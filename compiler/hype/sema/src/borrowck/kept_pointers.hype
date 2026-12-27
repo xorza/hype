@@ -1,0 +1,192 @@
+//! Whether a raw pointer to a value in no place is kept past the statement that the value ends with. A pointer
+//! holds no loan, so nothing but this check is told of it.
+
+use borrowck.Borrowck
+use borrowck.blame.kept_past_end
+use borrowck.constraints.{Loan, LoanId}
+use collections.bit_set.BitSet
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use mir.{LocalId, Operand, Place, Point, Projection, RESULT, Rvalue, Statement, WHOLE}
+use program.error.SemaError
+
+/// A local that holds a pointer to a value in no place, or a struct with one in it.
+struct Held {
+    holder: LocalId,
+    /// The `&` or the `&mut` that the pointer was made of.
+    loan: LoanId,
+    /// Whether the holder has ended since it was given the pointer. The blocks that leave early come
+    /// before the one that goes on, and end the same locals in the same order.
+    is_ended: bool,
+    /// The last place where the value ended before its holder, which is in no place either.
+    left: Option[Point],
+    /// Where the value had ended before a use of the pointer.
+    kept: Option[Point],
+}
+
+struct KeptPointers {
+    borrowck: &Borrowck,
+    /// The loan of a value in no place that each local, a reference, was made by.
+    lent: Vec[Option[LoanId]],
+    held: Vec[Held],
+}
+
+/// Reports each. What a call is given is its own to let go of, and what it gives back is not known.
+pub(parent) fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+    let mir = borrowck.of.mir
+    let has_pointer = mir.statements.iter().any(|one| *one is .Assign(value: .Pointer(_), ..))
+    if !has_pointer {
+        return
+    }
+    mut kept = KeptPointers(
+        borrowck:,
+        lent: Vec.filled(heap, mir.locals.len(), None),
+        held: Vec.new(heap),
+    )
+    for id in borrowck.solved.loans.ids() {
+        let Loan(place:, holder:, ..) = borrowck.solved.loans[id]
+        if kept.is_unnamed(place.local) && !mir.projection(place).contains(&Projection.Deref) {
+            kept.lent[holder.index()] = Some(id)
+        }
+    }
+    for block in mir.blocks.ids() {
+        let statements = mir.statements(block)
+        for nth in 0..statements.len() {
+            kept.pass(statements[nth], Point(block:, statement: nth))
+        }
+        if mir.blocks[block].terminator is .Call(args:, ..) {
+            for operand in mir.operands(args) {
+                kept.read(*operand)
+            }
+        }
+    }
+    mut told: BitSet[Loan] = BitSet.new(heap, borrowck.solved.loans.len())
+    for Held(loan:, kept: at, ..) in &kept.held {
+        if *at is Some(at) && !told.contains(*loan) {
+            told.insert(*loan)
+            errors.push(kept_past_end(borrowck, at, *loan))
+        }
+    }
+}
+
+impl KeptPointers {
+    /// Whether a local is a value's in no place, which ends with its statement.
+    fn is_unnamed(self: &Self, local: LocalId) -> bool {
+        let mir = self.borrowck.of.mir
+        local.index() > mir.param_count && mir.locals[local].name is None
+    }
+
+    fn pass(self: &mut Self, statement: Statement, at: Point) {
+        match statement {
+            .Assign(place:, value:) => self.assign(place, value),
+            .StorageDead(local) => self.end(local, at),
+            .StorageLive(_) | .Deinit(_) => { },
+        }
+    }
+
+    fn assign(self: &mut Self, place: Place, value: Rvalue) {
+        let program = self.borrowck.of.program
+        let mir = self.borrowck.of.mir
+        // What a reference leads to is not known to end.
+        let is_behind = mir.projection(place).contains(&Projection.Deref)
+        let holder = if is_behind { RESULT } else { place.local }
+        match value {
+            .Pointer(operand) => if operand.place() is Some(from) {
+                if from.projection == WHOLE && self.lent[from.local.index()] is Some(loan) {
+                    self.hold(holder, loan)
+                }
+                self.pass_on(from.local, holder)
+            },
+            .Use(operand) | .Unsize(operand) => if operand.place() is Some(from) {
+                if from.projection == WHOLE && place.projection == WHOLE {
+                    self.lend_again(from.local, place.local)
+                }
+                let is_pointer = program.types[mir.place_ty(program, from)] is .Ptr(..)
+                if from.projection == WHOLE || is_pointer {
+                    self.pass_on(from.local, holder)
+                }
+            },
+            .Ref(place: of, ..) => {
+                let steps = mir.projection(of)
+                let is_again = !steps.is_empty() &&
+                    steps[0] == Projection.Deref &&
+                    !steps[1..].contains(&Projection.Deref)
+                if is_again {
+                    self.lend_again(of.local, place.local)
+                }
+            },
+            .Aggregate(..) | .Variant(..) | .Repeat(..) => {
+                mir.each_operand(value, |operand| {
+                    if operand.place() is Some(from) {
+                        self.pass_on(from.local, holder)
+                    }
+                })
+            },
+            _ => { },
+        }
+        mir.each_operand(value, |operand| self.read(operand))
+        if value is .Ref(place: of, ..) | .Own(place: of, ..) | .Discriminant(of) {
+            self.use_local(of.local)
+        }
+    }
+
+    /// The reference `to` leads to what `from` does.
+    fn lend_again(self: &mut Self, from: LocalId, to: LocalId) {
+        let lent = self.lent[from.index()]
+        if lent is Some(_) {
+            self.lent[to.index()] = lent
+        }
+    }
+
+    fn hold(self: &mut Self, holder: LocalId, loan: LoanId) {
+        let is_known = self.held.iter().any(|held| {
+            held.holder == holder && held.loan == loan && !held.is_ended
+        })
+        if !is_known {
+            self.held.push(Held(holder:, loan:, is_ended: false, left: None, kept: None))
+        }
+    }
+
+    /// `to` holds what `from` does.
+    fn pass_on(self: &mut Self, from: LocalId, to: LocalId) {
+        for nth in 0..self.held.len() {
+            if self.held[nth].holder == from {
+                self.hold(to, self.held[nth].loan)
+            }
+        }
+    }
+
+    fn read(self: &mut Self, operand: Operand) {
+        if operand.place() is Some(place) {
+            self.use_local(place.local)
+        }
+    }
+
+    fn use_local(self: &mut Self, local: LocalId) {
+        for held in &mut self.held {
+            if held.holder == local && held.left is Some(_) {
+                held.kept = held.left
+            }
+        }
+    }
+
+    fn end(self: &mut Self, local: LocalId, at: Point) {
+        for nth in 0..self.held.len() {
+            let Held(holder:, loan:, is_ended:, ..) = self.held[nth]
+            if holder == local {
+                self.held[nth].is_ended = true
+            }
+            if self.borrowck.solved.loans[loan].place.local != local {
+                continue
+            }
+            if self.is_unnamed(holder) {
+                // One path that leaves early may end what the way on still reads.
+                self.held[nth].left = (!is_ended).then(|| at)
+                self.held[nth].kept = None
+            } else if !is_ended && self.held[nth].kept is None {
+                self.held[nth].kept = Some(at)
+            }
+        }
+    }
+}

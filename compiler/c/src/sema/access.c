@@ -117,7 +117,7 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
                   .note_span = span_of(loan->at->node),
                   .note = "lent here"});
 }
-static void ended(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
+void ended_value(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
     const Local *local = loans->locals[loan->args[0].slot].local;
     const bool result = escape == OUTLIVES_RESULT;
     const Expr *of = loan->at->first;
@@ -130,6 +130,8 @@ static void ended(const Loans *loans, const Instruction *loan, Escape escape, co
                       "")
         : result
             ? combine(loans->arena, "the result refers to ", name, ", which ends with the call")
+        : escape == OUTLIVES_POINTER
+            ? combine(loans->arena, name, " ends while a raw pointer to it is kept", "")
             : combine(loans->arena, name, " ends while a reference to it is still used", "");
     const Expr *base = of;
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
@@ -397,7 +399,7 @@ void check_access(Loans *loans) {
                     message(loans, loan->made->instruction, c->at, c->how);
                 } else if (!loan->reported_end) {
                     loan->reported_end = true;
-                    ended(loans, loan->made->instruction, loan->escape, c->at);
+                    ended_value(loans, loan->made->instruction, loan->escape, c->at);
                 }
             }
         }

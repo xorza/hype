@@ -1,0 +1,76 @@
+// A raw pointer to a value in no place is not kept past the statement the value ends with. A call may be given one.
+use core.marker.Copy
+
+@derive(Copy)
+struct Lasting { size: usize }
+struct Info { size: usize }
+struct Block { info: *Info, size: usize }
+struct Outer { block: Block, size: usize }
+
+comptime INFO = Info(size: 8)
+comptime LASTING = Lasting(size: 8)
+
+fn make() -> Info { Info(size: 1) }
+fn count() -> Option[usize] { Some(1) }
+fn take(at: *Info, size: usize) { }
+fn change(at: *mut Info) { }
+fn read(block: &Block) -> usize { block.size }
+fn same(at: *Info) -> *Info { at }
+
+// Kept by a name, by a place behind a reference, and by what a function gives.
+fn kept(block: &mut Block, held: Block) {
+    let one: *Info = &make()
+    let two: *mut Info = &mut make()
+    mut three: *Info = &held.info_or(&INFO)
+    three = &INFO
+    let four = Block(info: &INFO, size: 1)
+    block.info = &INFO
+    let five = Outer(block: Block(info: &INFO, size: 1), size: 1)
+    let six: Array[*Info, 2] = [&INFO, one]
+}
+
+impl Block {
+    fn info_or(self: &Self, other: &Info) -> Info { make() }
+}
+
+fn given() -> *Info { &INFO }
+fn given_in() -> Option[Block] { Some(Block(info: &INFO, size: count()?)) }
+fn given_early(yes: bool, held: &Info) -> *Info {
+    if yes { return &INFO }
+    held
+}
+fn given_by_closure() { let f = || Block(info: &INFO, size: 1) }
+
+// The value ends with the block or the arm, before the call.
+fn ended_before(yes: bool, held: &Info) {
+    take(if yes { &INFO } else { held }, 1)
+    take(match yes { true => held, false => &make() }, 1)
+    let block = { Block(info: &INFO, size: 1) }
+    let Block(info:, size:) = Block(info: &INFO, size: 1)
+}
+
+// All of these last as long as the pointer is used.
+fn right(held: &Info, mut own: Info) -> Option[()] {
+    take(&INFO, 1)
+    take(&INFO, count()?)
+    take(&make(), count()?)
+    change(&mut make())
+    read(&Block(info: &INFO, size: 1)).drop()
+    read(&Block(info: &INFO, size: count()?)).drop()
+    let size = Block(info: &INFO, size: 1).size
+    match Some(Block(info: &INFO, size: 1)) {
+        Some(Block(info:, size:)) => take(info, size),
+        None => { },
+    }
+    let named = make()
+    let one: *Info = &named
+    let two: *mut Info = &mut own
+    let three = Block(info: held, size: count()?)
+    // What a call gives is not known to be what it was given.
+    let four = same(&INFO)
+    let five: *Lasting = &LASTING
+    let six: *Lasting = &Lasting(size: 2)
+    Some(())
+}
+
+fn lasting() -> *Lasting { &LASTING }

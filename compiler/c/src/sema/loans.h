@@ -55,7 +55,8 @@ typedef struct {
 // What a region of a source is to one of the result that depends on it.
 typedef enum { TIE_NONE, TIE_OUTLIVES, TIE_SAME } Tie;
 
-typedef enum { OUTLIVES_USE, OUTLIVES_RESULT, OUTLIVES_CONSTANT } Escape;
+// `OUTLIVES_POINTER` is by a raw pointer made of the reference.
+typedef enum { OUTLIVES_USE, OUTLIVES_RESULT, OUTLIVES_CONSTANT, OUTLIVES_POINTER } Escape;
 struct Loan {
     Lifetime lifetime;
     Point *made;
@@ -138,3 +139,6 @@ const ClosureTie *given_ties(Loans *loans, Arena *scratch);
 const Function *function_inside(Type type);
 const ClosureUse *check_withs(Loans *loans, Arena *scratch);
 void check_access(Loans *loans);
+void check_kept_pointers(Loans *loans);
+// That what the ADDRESS `loan` lends ends at `at`, with what outlives it.
+void ended_value(const Loans *loans, const Instruction *loan, Escape escape, const Node *at);

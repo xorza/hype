@@ -35,7 +35,8 @@ enum Tagged { A, B }
 fn header(n: u8) -> Header { Header(a: n, b: 2, c: 3) }
 
 fn main() {
-    let n = Nested(head: header(1), heads: [header(2), header(3)], at: &mut 0_u8, next: None, flag: true, x: 0.5)
+    mut byte = 0_u8
+    let n = Nested(head: header(1), heads: [header(2), header(3)], at: &mut byte, next: None, flag: true, x: 0.5)
     n.drop()
 }
 

@@ -82,6 +82,7 @@ add_library(compiler OBJECT
     src/codegen/elf.c
     src/codegen/image.c
     src/codegen/pe.c
+    src/sema/kept_pointers.c
     src/sema/lang.c
     src/sema/lang_shape.c
     src/sema/warnings.c

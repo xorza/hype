@@ -161,6 +161,22 @@ pub(parent) fn ended_while_lent(
     } else {
         Outlived.Use
     }
+    ended(borrowck, at, place, loan, outlived)
+}
+
+/// The error of the value in no place that `loan` lends, which ends at `at` while a raw pointer made of the
+/// reference is kept.
+pub(parent) fn kept_past_end(borrowck: &Borrowck, at: Point, loan: LoanId) -> SemaError {
+    ended(borrowck, at, borrowck.solved.loans[loan].place, loan, Outlived.Pointer)
+}
+
+fn ended(
+    borrowck: &Borrowck,
+    at: Point,
+    place: Place,
+    loan: LoanId,
+    outlived: Outlived,
+) -> SemaError {
     let is_temporary = place.local.index() > borrowck.of.mir.param_count &&
         borrowck.of.mir.locals[place.local].name is None
     let ended = if is_temporary {

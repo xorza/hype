@@ -397,6 +397,7 @@ void check_loans(const Flow *paths) {
         prior == loans.syntax->error_count ? check_withs(&loans, paths->scratch) : NULL;
     assert(!loans.joins);
     check_access(&loans);
+    check_kept_pointers(&loans);
     if (loans.syntax->error_count != before) {
         f->invalid = true;
         if (f->origin) {

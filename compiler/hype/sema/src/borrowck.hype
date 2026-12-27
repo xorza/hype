@@ -12,6 +12,7 @@ use borrowck.constraints.TypedPlace
 use borrowck.effects.check_effects
 use borrowck.gather.gather
 use borrowck.instance.declared
+use borrowck.kept_pointers.check_kept_pointers
 use borrowck.loans.check_loans
 use borrowck.same_regions.SameRegions
 use borrowck.signature.{check_same, check_signature, given_ties}
@@ -62,6 +63,7 @@ impl Borrowck {
             facts.asked = check_withs(&borrowck, heap, closures, errors)
         }
         check_loans(&borrowck, heap, errors)
+        check_kept_pointers(&borrowck, heap, errors)
         if errors.is_empty() && body.root is .Closure(..) {
             match program.types[of.closure_ty()] {
                 .Closure(closure) => closures.insert(closure.def, facts.move()).drop(),

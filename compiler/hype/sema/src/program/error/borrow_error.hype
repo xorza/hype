@@ -92,6 +92,10 @@ impl BorrowError {
                             "the result refers to ${place}, which ends with the call",
                         )
                     },
+                    .Pointer => String.from(
+                        program.heap,
+                        "${place} ends while a raw pointer to it is kept",
+                    ),
                     .Constant => String.from(
                         program.heap,
                         "${place} ends, and a reference to it is given for a type that an `impl` gives as one to constant data",
@@ -339,6 +343,8 @@ pub enum Outlived {
     ResultTy,
     /// As a reference that lasts as long as the program.
     Constant,
+    /// By a raw pointer made of the reference.
+    Pointer,
 }
 
 /// The rule of `DESIGN.md` that says what a function's result depends on.

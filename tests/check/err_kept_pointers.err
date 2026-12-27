@@ -1,0 +1,108 @@
+src/main.hype:22:22: error: `make()` ends while a raw pointer to it is kept
+    let one: *Info = &make()
+                     ^^^^^^^
+src/main.hype:22:5: note: a value in no place ends with its statement
+    let one: *Info = &make()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:23:26: error: `make()` ends while a raw pointer to it is kept
+    let two: *mut Info = &mut make()
+                         ^^^^^^^^^^^
+src/main.hype:23:5: note: a value in no place ends with its statement
+    let two: *mut Info = &mut make()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:24:24: error: `held.info_or(&INFO)` ends while a raw pointer to it is kept
+    mut three: *Info = &held.info_or(&INFO)
+                       ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:24:5: note: a value in no place ends with its statement
+    mut three: *Info = &held.info_or(&INFO)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:25:13: error: `INFO` ends while a raw pointer to it is kept
+    three = &INFO
+            ^^^^^
+src/main.hype:25:5: note: a value in no place ends with its statement
+    three = &INFO
+    ^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:26:28: error: `INFO` ends while a raw pointer to it is kept
+    let four = Block(info: &INFO, size: 1)
+                           ^^^^^
+src/main.hype:26:5: note: a value in no place ends with its statement
+    let four = Block(info: &INFO, size: 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:27:18: error: `INFO` ends while a raw pointer to it is kept
+    block.info = &INFO
+                 ^^^^^
+src/main.hype:27:5: note: a value in no place ends with its statement
+    block.info = &INFO
+    ^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:28:41: error: `INFO` ends while a raw pointer to it is kept
+    let five = Outer(block: Block(info: &INFO, size: 1), size: 1)
+                                        ^^^^^
+src/main.hype:28:5: note: a value in no place ends with its statement
+    let five = Outer(block: Block(info: &INFO, size: 1), size: 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:29:33: error: `INFO` ends while a raw pointer to it is kept
+    let six: Array[*Info, 2] = [&INFO, one]
+                                ^^^^^
+src/main.hype:29:5: note: a value in no place ends with its statement
+    let six: Array[*Info, 2] = [&INFO, one]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:36:23: error: `INFO` ends while a raw pointer to it is kept
+fn given() -> *Info { &INFO }
+                      ^^^^^
+src/main.hype:36:23: note: a value in no place ends with its statement
+fn given() -> *Info { &INFO }
+                      ^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:37:51: error: `INFO` ends while a raw pointer to it is kept
+fn given_in() -> Option[Block] { Some(Block(info: &INFO, size: count()?)) }
+                                                  ^^^^^
+src/main.hype:37:34: note: a value in no place ends with its statement
+fn given_in() -> Option[Block] { Some(Block(info: &INFO, size: count()?)) }
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:39:21: error: `INFO` ends while a raw pointer to it is kept
+    if yes { return &INFO }
+                    ^^^^^
+src/main.hype:39:14: note: a value in no place ends with its statement
+    if yes { return &INFO }
+             ^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:42:48: error: `INFO` ends while a raw pointer to it is kept
+fn given_by_closure() { let f = || Block(info: &INFO, size: 1) }
+                                               ^^^^^
+src/main.hype:42:36: note: a value in no place ends with its statement
+fn given_by_closure() { let f = || Block(info: &INFO, size: 1) }
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:46:19: error: `INFO` ends while a raw pointer to it is kept
+    take(if yes { &INFO } else { held }, 1)
+                  ^^^^^
+src/main.hype:46:19: note: a value in no place ends with its statement
+    take(if yes { &INFO } else { held }, 1)
+                  ^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:47:45: error: `make()` ends while a raw pointer to it is kept
+    take(match yes { true => held, false => &make() }, 1)
+                                            ^^^^^^^
+src/main.hype:47:45: note: a value in no place ends with its statement
+    take(match yes { true => held, false => &make() }, 1)
+                                            ^^^^^^^
+src/main.hype:48:31: error: `INFO` ends while a raw pointer to it is kept
+    let block = { Block(info: &INFO, size: 1) }
+                              ^^^^^
+src/main.hype:48:19: note: a value in no place ends with its statement
+    let block = { Block(info: &INFO, size: 1) }
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
+src/main.hype:49:43: error: `INFO` ends while a raw pointer to it is kept
+    let Block(info:, size:) = Block(info: &INFO, size: 1)
+                                          ^^^^^
+src/main.hype:49:5: note: a value in no place ends with its statement
+    let Block(info:, size:) = Block(info: &INFO, size: 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
