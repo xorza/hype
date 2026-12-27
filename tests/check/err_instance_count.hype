@@ -1,11 +1,15 @@
 // Each instance makes two more, so the bound on how deep they are made inside one another holds nothing.
+// One call makes both, as which of two would be past the limit depends on how many `core` has.
 struct A[T] { }
 
 struct B[T] { }
 
+struct Both[T] { a: A[T], b: B[T] }
+
 fn f[T]() {
-    f[A[T]]()
-    f[B[T]]()
+    comptime for field in T.fields {
+        f[Both[field.type]]()
+    }
 }
 
-fn main() { f[u8]() }
+fn main() { f[Both[u8]]() }

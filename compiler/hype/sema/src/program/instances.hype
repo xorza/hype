@@ -26,6 +26,8 @@ export struct Instances {
     rows: SideTable[Instance, InstanceRow],
     /// In the order they were made, which a backend and the dumps go by.
     made: Table[MadeInstance],
+    /// How many of `made` are of a generic function.
+    generic_count: usize,
     /// The body of each generic function checked without an error, its parameters in it.
     generic: Map[DefId, Mir],
     pub defaults_taken: Vec[DefaultTaken],
@@ -64,6 +66,7 @@ impl Instances {
             named: Interner.new(heap),
             rows: SideTable.new(heap),
             made: Table.new(heap),
+            generic_count: 0,
             generic: Map.new(heap),
             defaults_taken: Vec.new(heap),
         )
@@ -117,6 +120,9 @@ impl Instances {
         }
         let made = self.made.push(MadeInstance(instance: id, mir: mir.copied(heap), signature:))
         self.rows[id].body = InstanceBody.Made(made)
+        if self.named[id].args != NO_ARGS {
+            self.generic_count += 1
+        }
     }
 
     /// Says that the body of `id` has an error. One that names a constant which calls it has it twice.
@@ -130,6 +136,11 @@ impl Instances {
     /// of a generic one as it was reached.
     export fn made(self: &Self) -> &Table[MadeInstance] {
         &self.made
+    }
+
+    /// How many of those with a body are of a generic function.
+    pub fn generic_count(self: &Self) -> usize {
+        self.generic_count
     }
 
     pub fn made_of(self: &Self, id: InstanceId) -> Option[&MadeInstance] {
@@ -207,4 +218,11 @@ test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
     assert(instances.made().len() == 2)
     assert(instances.made()[Id.new(0)].instance == ids[0])
     assert(instances.made()[Id.new(1)].instance == ids[2])
+    // Neither is of a generic function, and this one is.
+    assert(instances.generic_count() == 0)
+    let args = ArgsId.new(1)
+    assert(args != NO_ARGS)
+    let of_generic = instances.name(Instance(def: DefId.new(4), args:))
+    instances.keep(heap, of_generic, &main.mir, signature)
+    assert(instances.generic_count() == 1)
 }

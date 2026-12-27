@@ -106,8 +106,8 @@ test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
 }
 
 test "instances past the bound are reported at the call that makes the next" fn(heap: Heap) {
-    // `main` and the three instances it makes are four: `both[i64]` makes the fifth, and one
-    // more is the whole program.
+    // `main` makes three and is none itself: `both[i64]` makes the fourth, and one more is the whole
+    // program.
     let main = "
         struct Pair[A, B] { first: A, second: B }
         fn pair[A, B](first: A, second: B) -> Pair[A, B] {
@@ -123,11 +123,11 @@ test "instances past the bound are reported at the call that makes the next" fn(
         }
     "
     mut limits = RUN
-    limits.instance_count_max = 6
+    limits.instance_count_max = 5
     checks_within(heap, main, limits, "")
-    limits.instance_count_max = 4
+    limits.instance_count_max = 3
     let error = "
-        src/main.hype:5:40: error: this call makes an instance of a generic function past the 4 a program may have
+        src/main.hype:5:40: error: this call makes an instance of a generic function past the 3 a program may have
         fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
                                                ^^^^^^^^^^^^^^^^^^^^^^^^
 

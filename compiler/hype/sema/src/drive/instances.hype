@@ -410,7 +410,7 @@ impl Reach {
                     fail Refused.Broken(program.report(SemaError.Instance(error)))
                 }
                 let max = program.limits.instance_count_max
-                if program.instances.made().len() >= max {
+                if program.instances.generic_count() >= max {
                     let at = program.location(program.instances[caller].def, node)
                     let error = InstanceError.TooManyInstances(at:, max:)
                     fail Refused.Full(program.report(SemaError.Instance(error)))

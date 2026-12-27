@@ -12,7 +12,7 @@ pub comptime STACK_BYTES_MAX: u64 = 8 * 1024 * 1024
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
 @derive(Copy, Eq)
 export struct Limits {
-    /// How many instances a program has at most.
+    /// How many instances of generic functions a program has at most.
     pub instance_count_max: usize,
     /// How much work of the interpreter one comptime value takes at most: a statement or the end of a block
     /// each, and the bytes that take as long to write.
