@@ -1,8 +1,12 @@
 fn fib(n: u8) -> u8 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
-fn quotient(a: i32, b: i32) -> i32 { a / b }
-fn left(a: i32, b: i32) -> i32 { a % b }
+fn quotient(a: i32, b: i32) -> i32 {
+    a / b
+}
+fn left(a: i32, b: i32) -> i32 {
+    a % b
+}
 fn main() -> u8 {
     if false && 1_u8 / 0 == 0 {
         return 1
