@@ -10,7 +10,7 @@ use crate::SCRATCH;
 use crate::beside::{library_beside, workspace};
 use crate::compared::{cases, first_difference};
 use crate::compiler::COMPILER;
-use crate::host::HOST;
+use crate::host::{HOST, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
@@ -240,4 +240,113 @@ fn a_program_is_written_again_only_where_it_is_another() {
     }
     fs::write(&main, app).unwrap();
     assert_eq!(cache.run(&root, &["check", "app"]), printed(""));
+}
+
+/// Tests that end the same way each time, but for the last two: one uses an effect, and one fails.
+const TESTED: &str = r#"//- package
+name = "mona.tested"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"), lib: (path: "lib"))
+//- main
+use core.panic.assert
+use lib.number.one
+use std.out.Out
+use std.random.Random
+
+test "a sum" { assert(1_u8 + 1 == 2) }
+
+test "a number" fn() uses Random { Random.bits().drop() }
+
+test "of a dependency" { assert(one() == 1) }
+
+test "a line" fn() uses Out { Out.print("a") }
+
+test "wrong" { assert(one() == 2) }
+//- lib/package
+name = "mona.lib"
+//- lib/number
+export fn one() -> i32 { 1 }
+"#;
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
+    library_beside("self/kept/tests");
+    let folder = Program::of_case("self/kept/tests", "tested", TESTED).folder();
+    let cache = Cache::empty("self/kept/tests/cache");
+    // The names of the tests that are run, of those that are not, and of those that fail; and the last line.
+    let ran = |args: &[&str]| {
+        let run = cache.run(&folder, &[&["test"][..], args].concat());
+        let end_of = |end: &str| {
+            let names = run.stdout.lines().filter_map(|line| {
+                let line = line.strip_prefix("test main: ")?;
+                let line = line.split(" with --seed ").next()?;
+                line.strip_suffix(end)?.strip_suffix(" ... ")
+            });
+            names.collect::<Vec<_>>().join(", ")
+        };
+        let ends = ["ok", "ok (cached)", "failed"].map(end_of);
+        let summary = String::from(run.stdout.lines().last().unwrap_or(&run.stderr));
+        (ends, summary)
+    };
+    let expected = |ends: [&str; 3], summary: &str| (ends.map(String::from), String::from(summary));
+
+    assert_eq!(
+        ran(&["--only", "number"]),
+        expected(["a number", "", ""], "1 test passed, 4 not run")
+    );
+    // Those that passed add up, over runs of some of them.
+    let once = ["a sum, of a dependency, a line", "a number", "wrong"];
+    assert_eq!(ran(&[]), expected(once, "1 of 5 tests failed, 1 cached"));
+    let again = ["a line", "a sum, a number, of a dependency", "wrong"];
+    assert_eq!(ran(&[]), expected(again, "1 of 5 tests failed, 3 cached"));
+    let all = ["a sum, a number, of a dependency, a line", "", "wrong"];
+    assert_eq!(ran(&["--rerun"]), expected(all, "1 of 5 tests failed"));
+    assert_eq!(ran(&[]), expected(again, "1 of 5 tests failed, 3 cached"));
+
+    // Nothing is built for what does not run, and what is built is not built again.
+    let build = folder.join("build");
+    fs::remove_dir_all(&build).unwrap();
+    assert_eq!(
+        ran(&["--only", "sum"]),
+        expected(
+            ["", "a sum", ""],
+            "1 test passed, 1 of them cached, 4 not run"
+        )
+    );
+    assert!(!build.exists());
+    assert_eq!(ran(&[]), expected(again, "1 of 5 tests failed, 3 cached"));
+    let program = build
+        .join(*HOST)
+        .join(executable_name("mona.tested.test", *HOST));
+    let written = || fs::metadata(&program).unwrap().modified().unwrap();
+    let first = written();
+    assert_eq!(ran(&[]), expected(again, "1 of 5 tests failed, 3 cached"));
+    assert_eq!(written(), first);
+
+    // Other numbers, and other text: of the package, or of what it depends on.
+    assert_eq!(ran(&["--seed", "7"]), expected(all, "1 of 5 tests failed"));
+    assert_eq!(ran(&["--times", "2"]), expected(all, "1 of 5 tests failed"));
+    assert_eq!(ran(&[]), expected(again, "1 of 5 tests failed, 3 cached"));
+    let number = folder.join("lib/src/number.hype");
+    fs::write(&number, "export fn one() -> i32 { 2 }\n").unwrap();
+    let other = ["a sum, a number, a line, wrong", "", "of a dependency"];
+    assert_eq!(ran(&[]), expected(other, "1 of 5 tests failed"));
+    assert_eq!(
+        ran(&["--only", "nothing"]),
+        expected(["", "", ""], "error: no test's name holds `nothing`\n")
+    );
+
+    // A warning is told each time, and the tests are taken all the same.
+    let main = folder.join("src/main.hype");
+    let text = fs::read_to_string(&main).unwrap();
+    fs::write(&main, format!("use std.clock.Clock\n{text}")).unwrap();
+    assert_eq!(ran(&[]), expected(other, "1 of 5 tests failed"));
+    let run = cache.run(&folder, &["test"]);
+    assert!(run.stderr.contains(": warning: "), "{}", run.stderr);
+    assert!(
+        run.stdout.ends_with("1 of 5 tests failed, 3 cached\n"),
+        "{}",
+        run.stdout
+    );
 }

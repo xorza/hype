@@ -38,6 +38,8 @@ pub struct CheckedPackages {
     pub session: Session,
     /// Those that are asked for.
     pub roots: Vec[PackageId],
+    /// There was nothing to tell of them.
+    pub is_silent: bool,
     pub keys: Option[PackageKeys],
 }
 
@@ -85,14 +87,18 @@ impl ReadPackages {
         made.keep_proofs(&keys, &session.program)
         mut report = String.new(heap)
         let error_count = session.report(page(), &mut report)
-        if report.is_empty() {
-            made.keep_right(&keys)
-        }
         tell(report.as_str())
         if error_count > 0 {
             return None
         }
-        Some(CheckedPackages(session: session.move(), roots: roots.move(), keys: keys.move()))
+        Some(
+            CheckedPackages(
+                session: session.move(),
+                roots: roots.move(),
+                is_silent: report.is_empty(),
+                keys: keys.move(),
+            ),
+        )
     }
 }
 

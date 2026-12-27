@@ -1,7 +1,7 @@
 //! `run`, `test` and `bench`, which the compiler in Hype alone has.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::SCRATCH;
@@ -66,6 +66,11 @@ test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
     fail 9
 }
 "#;
+
+/// What `hype test` gives for `args`. Each test runs, also where another of this harness had one of the same package.
+fn tests_of(folder: &Path, args: &[&str]) -> Run {
+    hype(folder, &[&["test", "--rerun"][..], args].concat())
+}
 
 /// A type that says it is written as a struct, and is a text.
 const MISTOLD: &str = r#"//- package
@@ -138,8 +143,8 @@ test world.wait: waits and fails ... failed
     let failed = |stdout: &str| gave(1, stdout, "");
     // From above the package: a test runs in the package's folder all the same.
     let above = folder.parent().unwrap();
-    assert_eq!(hype(above, &["test", "tested"]), failed(expected));
-    assert_eq!(hype(&folder, &["test", "--jobs", "1"]), failed(expected));
+    assert_eq!(tests_of(above, &["tested"]), failed(expected));
+    assert_eq!(tests_of(&folder, &["--jobs", "1"]), failed(expected));
 
     let program = format!(
         "build/{}/{}",
@@ -174,7 +179,7 @@ test world.wait: waits and fails ... failed
 fn the_tests_whose_name_holds_a_text_are_run() {
     let folder = tested("tests-only", "tested");
     assert_eq!(
-        hype(&folder, &["test", "--only", "map: prints"]),
+        tests_of(&folder, &["--only", "map: prints"]),
         gave(
             1,
             "test world.map: prints ... ok\ntest world.map: prints and fails ... failed\n    \
@@ -183,7 +188,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         )
     );
     assert_eq!(
-        hype(&folder, &["test", "--only", "counts"]),
+        tests_of(&folder, &["--only", "counts"]),
         gave(
             0,
             "test main: counts ... ok\n\n1 test passed, 8 not run\n",
@@ -192,7 +197,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
     // A dependency's is none of them.
     assert_eq!(
-        hype(&folder, &["test", "--only", "is not run"]),
+        tests_of(&folder, &["--only", "is not run"]),
         gave(1, "", "error: no test's name holds `is not run`\n")
     );
 }
@@ -204,9 +209,9 @@ fn the_tests_whose_name_holds_a_text_are_run() {
 fn a_failure_is_made_smaller() {
     let folder = package_beside("tests-smaller", "properties");
     let ran = |only: &str, more: &[&str], expected: &str| {
-        let args = [&["test", "--only", only][..], more].concat();
+        let args = [&["--only", only][..], more].concat();
         let expected = format!("{expected}\n1 of 1 test failed, 10 not run\n");
-        assert_eq!(hype(&folder, &args), gave(1, &expected, ""));
+        assert_eq!(tests_of(&folder, &args), gave(1, &expected, ""));
     };
     let expected = "\
 test main: a list is empty ... failed at case 2 of 100
@@ -291,7 +296,7 @@ test main: leaves ... failed
 
 1 of 1 test failed
 ";
-    assert_eq!(hype(&folder, &["test"]), gave(1, expected, ""));
+    assert_eq!(tests_of(&folder, &[]), gave(1, expected, ""));
     assert!(folder.join("gone").exists());
 }
 
@@ -301,7 +306,7 @@ test main: leaves ... failed
 fn a_case_of_a_test_runs_alone() {
     let folder = package_beside("tests-cases", "properties");
     assert_eq!(
-        hype(&folder, &["test", "--only", "is itself"]),
+        tests_of(&folder, &["--only", "is itself"]),
         gave(
             0,
             "test main: an order is itself ... ok\n\n1 test passed, 10 not run\n",
@@ -449,7 +454,7 @@ fn a_package_with_no_tests_passes() {
             ("src/lib.hype", b"export fn one() -> i32 { 1 }\n"),
         ],
     );
-    assert_eq!(hype(&folder, &["test"]), passed);
+    assert_eq!(tests_of(&folder, &[]), passed);
     assert_eq!(hype(&folder, &["bench"]), printed("0 benches\n"));
     assert!(!folder.join("build").exists());
 }
@@ -497,7 +502,7 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
     );
     assert_eq!(hype(&folder, &["run"]), printed("program 1\n"));
     assert_eq!(
-        hype(&folder, &["test"]),
+        tests_of(&folder, &[]),
         printed("test main: is built ... ok\n\n1 test passed\n")
     );
 }
@@ -508,11 +513,11 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     let root = workspace("run/members");
     // The tests of one package are named as they are alone; of several, by its name too.
     assert_eq!(
-        hype(&root, &["test", "app"]),
+        tests_of(&root, &["app"]),
         printed("test main: runs ... ok\n\n1 test passed\n")
     );
     assert_eq!(
-        hype(&root, &["test"]),
+        tests_of(&root, &[]),
         printed(
             "test mona.app/main: runs ... ok\ntest mona.lib/number: counts ... ok\n\n\
              2 tests passed\n"
@@ -528,7 +533,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     }
     assert!(!root.join("app/build").exists());
     assert_eq!(
-        hype(&root, &["test", "--only", "mona.lib/"]),
+        tests_of(&root, &["--only", "mona.lib/"]),
         printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
     );
 
@@ -546,7 +551,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     let failing = "\n@cases(100)\ntest \"is low\" fn(a: u8) { assert(a < 200) }\n";
     fs::write(&app, format!("use core.panic.assert\n{code}{failing}")).unwrap();
     let [alone, among] = [(".", "mona.app/"), ("app", "")].map(|(folder, package)| {
-        let run = hype(&root, &["test", folder, "--only", "is low"]);
+        let run = tests_of(&root, &[folder, "--only", "is low"]);
         assert_eq!(run.end, End::Status(1));
         run.stdout
             .lines()
@@ -643,13 +648,13 @@ test "adds" fn(heap: Heap) uses Threads {
         let file = executable_name(&format!("mona.{name}.test"), *HOST);
         fs::read(root.join("build").join(*HOST).join(file)).unwrap()
     };
-    let run = hype(&root, &["test"]);
+    let run = tests_of(&root, &[]);
     assert!(run.stdout.ends_with("\n5 tests passed\n"), "{run:?}");
     let beside = members.map(built);
     // The names in it are those of the whole workspace, so that is what is asked for one package.
     for (name, beside) in members.into_iter().zip(beside) {
         let only = format!("mona.{name}/");
-        let run = hype(&root, &["test", "--only", &only]);
+        let run = tests_of(&root, &["--only", &only]);
         assert_eq!(run.end, End::Status(0), "{name}");
         assert!(built(name) == beside, "{name}");
     }
@@ -703,7 +708,7 @@ test "passes" { }
     );
     // The one of the tests is named after the package.
     assert_eq!(
-        hype(&above, &["test", &name]),
+        tests_of(&above, &[&name]),
         printed("test main: passes ... ok\n\n1 test passed\n")
     );
     let mut built: Vec<String> = fs::read_dir(build.join(*HOST))

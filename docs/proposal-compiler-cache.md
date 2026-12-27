@@ -196,13 +196,14 @@ Taken as the steps were built:
 - **An option is in the key by the text that sets it**, where a file does, as the manifest of the package has the other. So the same value from two files is one, and `2` and `0x2` are two.
 - **An executable that is as it was written is left alone, whoever may run it by now**: the mask of this command is not that of the one before, and `std` tells no mode of a file. To take it away builds it anew.
 - **What is wrong with a program does not keep its dependencies from being recorded, but where it keeps them from being checked**: with an error of syntax none is, and an error that leaves out the frames of `async` functions leaves out the packages of these.
+- **The list of the tests is kept with what is asked for, and not with each package's proof**, as `hype test` needs those of the packages it is asked for, and these have no proof. So a run that is asked for again takes the list, runs what uses an effect by the executable that is there, and checks nothing.
+- **The tests that passed are kept by their package's key alone**, so `hype test` of a workspace takes what a run of one member kept. One that fails under `--rerun` leaves the list.
 
 ## The plan
 
-Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
+Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
 [optimizer](proposal-optimizer.md), as both change the same files.
 
-5. **Tests that passed, by their package's key**, and `--rerun`.
 6. **Machine code by the function.** First, as *shape*, `SealedFunction`, with code generation reading nothing else; then the stencils, their files and how they join. It saves up to 0.7 s of the compiler's build.
 7. **The optimizing.** A function's key before it is made of its first form, of whether each callee is called once or is part of a ring, of its size, and of the finished keys of those callees that may go into it. These come first already, and still do where the [optimizer](proposal-optimizer.md) has no layer wait for another. That is up to 1.4 s more.
 8. **Tests that passed, by the code they reach**: the keys of every function and the contents of all data and tables from the test on. After 6.

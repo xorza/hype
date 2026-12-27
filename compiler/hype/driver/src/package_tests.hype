@@ -5,7 +5,23 @@ use core.string.String
 use core.vec.Vec
 use sema.program.entry.TestRuns
 
-/// The tests of a package that are to run.
+/// The tests of a package that is asked for, as its check finds them.
+pub struct DeclaredTests {
+    /// What the package is called in a run of several, and `None` where it is the one.
+    pub package: Option[String],
+    /// In the order they are declared.
+    pub tests: Vec[DeclaredTest],
+}
+
+pub struct DeclaredTest {
+    /// By which the executable of its package runs it.
+    pub name: String,
+    pub runs: TestRuns,
+    /// It uses an effect beside its own numbers.
+    pub has_effects: bool,
+}
+
+/// The tests of a package that are asked for.
 pub struct PackageTests {
     pub tests: Vec[PackageTest],
     /// Runs the test its first argument names.
@@ -39,4 +55,6 @@ pub struct PackageTest {
     pub runs: TestRuns,
     /// It uses an effect beside its own numbers, by which two that run at once may meet.
     pub has_effects: bool,
+    /// It passed before, and nothing that it is made of is another since: it is not run.
+    pub has_passed: bool,
 }

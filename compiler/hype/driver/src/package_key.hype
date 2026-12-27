@@ -41,6 +41,8 @@ pub struct PackageKeys {
     /// That of each package of the texts, as one that another depends on. A folder is none of what it is made of, so two
     /// copies of a package have one.
     pub packages: Vec[Key],
+    /// Where among them those are that are asked for, in the order of these.
+    pub roots: Vec[usize],
     /// That of what is asked for, all together: what a check of it tells.
     pub asked: Key,
 }
@@ -106,9 +108,10 @@ impl PackageKeys {
             keying.key(nth).drop()
         }
         let asked = keying.asked()
+        let roots = graph.roots.iter().map(|root| keying.place(*root)).collect(heap)
         let Keying(keys:, ..) = keying.move()
         let packages = keys.iter().map(|key| *key else { panic("each has one") }).collect(heap)
-        PackageKeys(packages: packages.move(), asked:)
+        PackageKeys(packages: packages.move(), roots: roots.move(), asked:)
     }
 }
 

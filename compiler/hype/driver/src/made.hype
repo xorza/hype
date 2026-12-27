@@ -15,8 +15,10 @@ use made_key.{Key, KeyWriter}
 use made_store.{MadeKind, MadeStore}
 use package_graph.PackageGraph
 use package_key.{BuildOf, PackageKeys}
+use package_tests.{DeclaredTest, DeclaredTests}
 use package_texts.PackageTexts
 use sema.program.Program
+use sema.program.entry.TestRuns
 use sema.program.package_proof.{PackageProof, ProvenEffect, proofs, prove}
 use serial.decode.Decode
 use serial.encode.Encode
@@ -31,6 +33,7 @@ use std.fs.{FileInfo, Fs}
 use std.threads.Threads
 use syntax.node.TestKind
 use target.platform.Target
+use test_run.TestOptions
 
 pub struct Made {
     heap: Heap,
@@ -57,6 +60,23 @@ struct KeptProgram {
     debug_path: String,
     debug: Written,
 }
+
+/// What is kept of what is asked for to test, where a check found it right and had nothing to tell.
+@derive(Decode, Encode)
+struct KeptTests { packages: Vec[KeptPackageTests] }
+
+@derive(Decode, Encode)
+struct KeptPackageTests { package: Option[String], tests: Vec[KeptTest] }
+
+@derive(Decode, Encode)
+struct KeptTest { name: String, runs: KeptRuns, has_effects: bool }
+
+@derive(Decode, Encode)
+enum KeptRuns { Alike, Drawn, Cases(count: u32) }
+
+/// What is kept of the tests of a package that passed.
+@derive(Decode, Encode)
+struct KeptPassed { names: Vec[String] }
 
 /// By what a file that the compiler wrote is known to be as it was.
 @derive(Copy, Decode, Encode, Eq)
@@ -207,6 +227,100 @@ impl Made {
             debug:,
         )
         self.keep(MadeKind.Program, place, packed.write(self.heap, &kept, Lists.ByRows))
+    }
+
+    /// The tests, or the benches, of each package that is asked for, where a check found them right and had nothing to tell.
+    pub fn tests(self: &Self, keys: &Option[PackageKeys]) -> Option[Vec[DeclaredTests]]
+            uses Clock, Fs {
+        let bytes = self.take(MadeKind.Package, keys.as_ref()?.asked)?
+        let kept: KeptTests = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
+            return None
+        }
+        mut declared: Vec[DeclaredTests] = Vec.new(self.heap)
+        for KeptPackageTests(package:, tests: kept) in kept.packages.move() {
+            mut tests: Vec[DeclaredTest] = Vec.new(self.heap)
+            for KeptTest(name:, runs:, has_effects:) in kept.move() {
+                let runs = match runs {
+                    .Alike => TestRuns.Alike,
+                    .Drawn => TestRuns.Drawn,
+                    .Cases(count) => TestRuns.Cases(count),
+                }
+                tests.push(DeclaredTest(name: name.move(), runs:, has_effects:))
+            }
+            declared.push(DeclaredTests(package: package.move(), tests: tests.move()))
+        }
+        Some(declared.move())
+    }
+
+    pub fn keep_tests(self: &mut Self, keys: &Option[PackageKeys], declared: &[DeclaredTests])
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return }
+        let copy = |text: &String| String.from(self.heap, text.as_str())
+        mut packages: Vec[KeptPackageTests] = Vec.new(self.heap)
+        for DeclaredTests(package:, tests: declared) in declared {
+            mut tests: Vec[KeptTest] = Vec.new(self.heap)
+            for DeclaredTest(name:, runs:, has_effects:) in declared {
+                let runs = match runs {
+                    .Alike => KeptRuns.Alike,
+                    .Drawn => KeptRuns.Drawn,
+                    .Cases(count) => KeptRuns.Cases(*count),
+                }
+                tests.push(KeptTest(name: copy(name), runs: runs.move(), has_effects: *has_effects))
+            }
+            let package = package.as_ref().map(|name| copy(name))
+            packages.push(KeptPackageTests(package: package.move(), tests: tests.move()))
+        }
+        let kept = KeptTests(packages: packages.move())
+        self.keep(MadeKind.Package, keys.asked, packed.write(self.heap, &kept, Lists.ByRows))
+    }
+
+    /// The names of the tests that are known to pass by the numbers of `options`, of the package that is the `nth` asked for.
+    pub fn passed(
+        self: &Self,
+        keys: &Option[PackageKeys],
+        nth: usize,
+        options: TestOptions,
+    ) -> Vec[String]
+            uses Clock, Fs {
+        let none = Vec.new(self.heap)
+        let keys = keys.as_ref() else { return none.move() }
+        let key = self.key_of_passed(keys, nth, options)
+        let bytes = self.take(MadeKind.Tests, key) else { return none.move() }
+        let kept: KeptPassed = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
+            return none.move()
+        }
+        kept.names.move()
+    }
+
+    pub fn keep_passed(
+        self: &mut Self,
+        keys: &Option[PackageKeys],
+        nth: usize,
+        options: TestOptions,
+        names: &[String],
+    )
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return }
+        let key = self.key_of_passed(keys, nth, options)
+        let names = names
+            .iter()
+            .map(|name| String.from(self.heap, name.as_str()))
+            .collect(self.heap)
+        let kept = KeptPassed(names: names.move())
+        self.keep(MadeKind.Tests, key, packed.write(self.heap, &kept, Lists.ByRows))
+    }
+
+    /// By the package, wherever it is tested, and what gives its tests their numbers.
+    fn key_of_passed(self: &Self, keys: &PackageKeys, nth: usize, options: TestOptions) -> Key {
+        mut writer = KeyWriter.new(self.heap)
+        writer.put(&keys.packages[keys.roots[nth]].digest)
+        let seed = match options.seed {
+            Some(seed) => String.from(self.heap, seed),
+            None => String.new(self.heap),
+        }
+        writer.put_text(seed.as_str())
+        writer.put_count(usize.from(options.times))
+        writer.key()
     }
 
     /// Ends the work of a command.

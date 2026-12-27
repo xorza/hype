@@ -37,6 +37,8 @@ A high-end laptop processor, medians of five, 2026-12-27. *Records* is a build a
 | `check`, nothing kept yet | 341 | 400 | 598 | 1,053 | 2,730 |
 | `check`, unchanged | 9 | 11 | 14 | 19 | 28 |
 
+`hype test` of the repository, 1,367 tests of 29 packages, takes 15.0 s with nothing kept and 3.6 s again, with 1,153 of them taken: the rest use effects, and 91 of `std` alone take 3.2 s of it, as some wait on purpose.
+
 ## The order of the checks
 
 Two copies of the compiler check what a program reaches before anything else. One then proves the rest of every dependency, the other takes all of them as proven. The best of 4 builds, 2 of the compiler, on the same processor:

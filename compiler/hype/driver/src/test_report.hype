@@ -18,6 +18,8 @@ use std.process.Ended
 pub enum TestEnd {
     /// `case` is what was found of one that fails in one of its cases.
     Ran(outcome: Outcome, case: Option[FailedCase]),
+    /// It is known to pass, and did not run.
+    Cached,
     /// The system did not start it, or lost it.
     NotRun(cause: IoError),
 }
@@ -57,12 +59,15 @@ pub struct TestReport {
     held: Vec[Option[String]],
     /// How many are printed: those before it.
     printed: usize,
-    failed: usize,
+    /// Of each, whether it ended and failed.
+    has_failed: Vec[bool],
+    cached: usize,
 }
 
 impl TestReport {
     pub fn new(heap: Heap, names: Vec[String], left_out: usize, seed: Option[u64]) -> TestReport {
         let held = (0..names.len()).map(|_| None).collect(heap)
+        let has_failed = Vec.filled(heap, names.len(), false)
         TestReport(
             heap:,
             names: names.move(),
@@ -70,7 +75,8 @@ impl TestReport {
             left_out:,
             held: held.move(),
             printed: 0,
-            failed: 0,
+            has_failed: has_failed.move(),
+            cached: 0,
         )
     }
 
@@ -82,7 +88,7 @@ impl TestReport {
             .Ran(outcome:, case:) => if outcome.is_passed() {
                 text.append("test ${*name} ... ok\n")
             } else {
-                self.failed += 1
+                self.has_failed[at] = true
                 text.append("test ${*name} ... failed")
                 if case is Some(.Found(nth:, count:, ..)) {
                     text.append(" at case ${nth + 1} of ${count}")
@@ -94,8 +100,12 @@ impl TestReport {
                 outcome.show(self.heap, &mut text)
                 case_note(case, &mut text)
             },
+            .Cached => {
+                self.cached += 1
+                text.append("test ${*name} ... ok (cached)\n")
+            },
             .NotRun(cause) => {
-                self.failed += 1
+                self.has_failed[at] = true
                 text.append("test ${*name} ... failed\n    not run: ${cause}\n")
             },
         }
@@ -122,10 +132,15 @@ impl TestReport {
         assert(self.printed == count)
         mut text = String.from(self.heap, if count == 0 { "" } else { "\n" })
         let tests = if count == 1 { "test" } else { "tests" }
-        if self.failed == 0 {
+        let failed = self.has_failed.iter().filter(|has_failed| **has_failed).count()
+        if failed == 0 {
             text.append("${count} ${tests} passed")
         } else {
-            text.append("${self.failed} of ${count} ${tests} failed")
+            text.append("${failed} of ${count} ${tests} failed")
+        }
+        if self.cached > 0 {
+            let among = if failed == 0 { "of them " } else { "" }
+            text.append(", ${self.cached} ${among}cached")
         }
         if self.left_out > 0 {
             text.append(", ${self.left_out} not run")
@@ -134,8 +149,10 @@ impl TestReport {
         text.move()
     }
 
-    pub fn is_passed(self: &Self) -> bool {
-        self.failed == 0
+    /// Of each test, whether it failed.
+    pub fn into_failed(self: Self) -> Vec[bool] {
+        let TestReport(has_failed:, ..) = self.move()
+        has_failed.move()
     }
 }
 
@@ -189,9 +206,9 @@ test "a test is printed once those before it are" fn(heap: Heap) {
         report.ended(0, passed(heap)).as_str() ==
             "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
     )
-    assert(report.ended(3, passed(heap)).as_str() == "test d ... ok\n")
-    assert(report.summary().as_str() == "\n1 of 4 tests failed\n")
-    assert(!report.is_passed())
+    assert(report.ended(3, TestEnd.Cached).as_str() == "test d ... ok (cached)\n")
+    assert(report.summary().as_str() == "\n1 of 4 tests failed, 1 cached\n")
+    assert(report.into_failed().as_slice() == &[false, false, true, false])
 }
 
 test "a status no text tells of is told" fn(heap: Heap) {
@@ -218,17 +235,24 @@ test "a status no text tells of is told" fn(heap: Heap) {
 
 test "a summary counts the tests" fn(heap: Heap) {
     let cases = [
-        (count: 0_usize, left_out: 0_usize, summary: "0 tests passed\n"),
-        (count: 1, left_out: 0, summary: "\n1 test passed\n"),
-        (count: 2, left_out: 3, summary: "\n2 tests passed, 3 not run\n"),
+        (count: 0_usize, cached: 0_usize, left_out: 0_usize, summary: "0 tests passed\n"),
+        (count: 1, cached: 0, left_out: 0, summary: "\n1 test passed\n"),
+        (count: 2, cached: 0, left_out: 3, summary: "\n2 tests passed, 3 not run\n"),
+        (count: 2, cached: 1, left_out: 0, summary: "\n2 tests passed, 1 of them cached\n"),
+        (
+            count: 1,
+            cached: 1,
+            left_out: 3,
+            summary: "\n1 test passed, 1 of them cached, 3 not run\n",
+        ),
     ]
     for case in &cases {
         mut report = report_of(heap, &["a", "b"][..case.count], case.left_out)
         for at in 0..case.count {
-            report.ended(at, passed(heap)).drop()
+            let end = if at < case.cached { TestEnd.Cached } else { passed(heap) }
+            report.ended(at, end.move()).drop()
         }
         assert(report.summary().as_str() == case.summary)
-        assert(report.is_passed())
     }
 }
 

@@ -106,6 +106,9 @@ pub struct Test {
         help: "How many times as many cases a test runs as its `@cases` states",
         value: "count",
     ) pub times: Count = Count(number: 1),
+    @Arg(
+        help: "Run the tests too that passed before and that nothing has changed since",
+    ) pub rerun: bool,
 }
 
 impl Test {
@@ -114,7 +117,7 @@ impl Test {
             Some(count) => Some(usize.from(count.number)),
             None => None,
         }
-        TestOptions(jobs:, seed: self.seed, times: self.times.number)
+        TestOptions(jobs:, seed: self.seed, times: self.times.number, is_rerun: self.rerun)
     }
 }
 

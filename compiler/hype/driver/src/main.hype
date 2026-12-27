@@ -155,6 +155,9 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump], made: &m
         return 0
     }
     let packages = packages.move().check(heap, &graph, hir.move(), made) else { return FAILURE }
+    if packages.is_silent {
+        made.keep_right(&packages.keys)
+    }
     let CheckedPackages(session:, roots:, ..) = packages.move()
     if dump == Some(Dump.Mir) {
         dump_mir(&session.program, &mut form)
@@ -272,6 +275,9 @@ fn build_package(
     let is_built = &output is Ok(output) && made.has_program(&packages.keys, output.as_str())
     if !is_built || !made.is_right(&packages.keys) {
         let packages = packages.move().check(heap, &alone, None, made)?
+        if packages.is_silent {
+            made.keep_right(&packages.keys)
+        }
         let entry = packages.session.program.entry(packages.roots[0]) else {
             let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
             tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
@@ -316,15 +322,21 @@ fn run(heap: Heap, folder: &Str, args: &[&Str], made: &mut Made) -> u8
     }
 }
 
-/// Runs the tests of the packages of `folder` whose name holds `only`. The
+/// Runs the tests of the packages of `folder` whose name holds `only`, but for those that are known to pass. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = FoundTests.find(heap, folder, only, TestKind.Test, made) else { return FAILURE }
-    let left_out = found.left_out
-    let packages = found.move().build(heap, made) else { return FAILURE }
-    match test_run.run(heap, packages.as_slice(), left_out, options) {
-        Ok(is_passed) => if is_passed { 0 } else { FAILURE },
+    mut found = found.move()
+    found.take_passed(options, made)
+    if found.build(heap, made) is None {
+        return FAILURE
+    }
+    match test_run.run(heap, found.packages.as_slice(), found.left_out, options) {
+        Ok(ran) => {
+            found.keep_passed(heap, ran.has_failed.as_slice(), options, made)
+            if ran.is_passed() { 0 } else { FAILURE }
+        },
         Err(error) => not_read(heap, error.move()),
     }
 }
@@ -334,6 +346,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made
 fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str], made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = FoundTests.find(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
+    mut found = found.move()
     // Nothing is written before the older build has told what it has.
     let older = match against {
         Some(executable) => match found.older_build(heap, executable, only else "") {
@@ -342,8 +355,10 @@ fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str], ma
         },
         None => None,
     }
-    let packages = found.move().build(heap, made) else { return FAILURE }
-    match bench_run.run(heap, packages.as_slice(), older.as_ref()) {
+    if found.build(heap, made) is None {
+        return FAILURE
+    }
+    match bench_run.run(heap, found.packages.as_slice(), older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
     }

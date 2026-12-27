@@ -120,25 +120,36 @@ test "a run of tests names them, how many at once and their numbers" fn(heap: He
             args: ["test"].as_slice(),
             package: ".",
             only: None,
-            options: TestOptions(jobs: None, seed: None, times: 1),
+            options: TestOptions(jobs: None, seed: None, times: 1, is_rerun: false),
         ),
         (
             args: &["test", "--only", ""],
             package: ".",
             only: Some(""),
-            options: TestOptions(jobs: None, seed: None, times: 1),
+            options: TestOptions(jobs: None, seed: None, times: 1, is_rerun: false),
         ),
         (
             args: &["test", "--only", "map.", "pong", "--jobs", "1"],
             package: "pong",
             only: Some("map."),
-            options: TestOptions(jobs: Some(1), seed: None, times: 1),
+            options: TestOptions(jobs: Some(1), seed: None, times: 1, is_rerun: false),
+        ),
+        (
+            args: &["test", "--rerun"],
+            package: ".",
+            only: None,
+            options: TestOptions(jobs: None, seed: None, times: 1, is_rerun: true),
         ),
         (
             args: &["test", "--seed", "18446744073709551615", "--times", "50"],
             package: ".",
             only: None,
-            options: TestOptions(jobs: None, seed: Some(0xffff_ffff_ffff_ffff), times: 50),
+            options: TestOptions(
+                jobs: None,
+                seed: Some(0xffff_ffff_ffff_ffff),
+                times: 50,
+                is_rerun: false,
+            ),
         ),
     ] {
         match asked(heap, case.args) {

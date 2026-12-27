@@ -48,6 +48,8 @@ pub enum MadeKind {
     Package,
     /// What an executable was built of.
     Program,
+    /// The tests of a package that passed.
+    Tests,
 }
 
 impl MadeKind {
@@ -55,6 +57,7 @@ impl MadeKind {
         match self {
             .Package => "packages",
             .Program => "programs",
+            .Tests => "tests",
         }
     }
 }

@@ -243,6 +243,7 @@ test "benches run in turns with an older build" fn(heap: Heap)
                 label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
                 runs: TestRuns.Alike,
                 has_effects: false,
+                has_passed: false,
             ),
         )
         .collect(heap)

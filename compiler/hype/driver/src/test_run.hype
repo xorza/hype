@@ -6,7 +6,7 @@ use core.cmp.{Eq, Ord}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
@@ -33,21 +33,34 @@ pub struct TestOptions {
     pub seed: Option[u64],
     /// How many times the cases that each test states it runs.
     pub times: u32,
+    /// One that is known to pass runs too.
+    pub is_rerun: bool,
 }
 
 /// How many tries for one that is smaller run at once at the most. What is tried beside the first that fails is
 /// run for nothing, so more of them gain little.
 comptime TRIES_MAX = 16_usize
 
-/// Runs the tests of `packages`, and reports each as those before it have
+/// How a run of tests ended.
+pub struct TestsRan {
+    /// Of each test, in the order of the packages.
+    pub has_failed: Vec[bool],
+}
+
+impl TestsRan {
+    pub fn is_passed(self: &Self) -> bool {
+        !self.has_failed.contains(&true)
+    }
+}
+
+/// Runs the tests of `packages`, but for those that are known to pass, and reports each as those before it have
 /// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
-/// Gives whether every one passed.
 pub fn run(
     heap: Heap,
     packages: &[PackageTests],
     left_out: usize,
     options: TestOptions,
-) -> Result[bool, LoadError]
+) -> Result[TestsRan, LoadError]
         uses Clock, Out, Processes, Threads {
     mut tests: Vec[Listed] = Vec.new(heap)
     mut names: Vec[String] = Vec.new(heap)
@@ -75,15 +88,19 @@ pub fn run(
             if at >= tests.len() {
                 break
             }
-            let end = match tests[at].run(heap, options, at, &report) {
-                Ok(outcome) => {
-                    if !outcome.is_passed() && tests[at].test.runs is .Cases(_) {
-                        failures.lock(move |all| all.push((at:, first: outcome.move())))
-                        continue
-                    }
-                    TestEnd.Ran(outcome: outcome.move(), case: None)
-                },
-                Err(cause) => TestEnd.NotRun(cause),
+            let end = if tests[at].test.has_passed {
+                TestEnd.Cached
+            } else {
+                match tests[at].run(heap, options, at, &report) {
+                    Ok(outcome) => {
+                        if !outcome.is_passed() && tests[at].test.runs is .Cases(_) {
+                            failures.lock(move |all| all.push((at:, first: outcome.move())))
+                            continue
+                        }
+                        TestEnd.Ran(outcome: outcome.move(), case: None)
+                    },
+                    Err(cause) => TestEnd.NotRun(cause),
+                }
             }
             // Printed inside the lock, so the lines keep their order.
             let printed = report.lock(
@@ -108,7 +125,7 @@ pub fn run(
         print_all(heap, report.ended(at, end.move()).as_str())?
     }
     print_all(heap, report.summary().as_str())?
-    Ok(report.is_passed())
+    Ok(TestsRan(has_failed: report.into_failed()))
 }
 
 /// A test and where it runs.
@@ -176,6 +193,7 @@ fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> PackageTests {
                 label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
                 runs:,
                 has_effects: false,
+                has_passed: false,
             ),
         )
         .collect(heap)
@@ -207,8 +225,8 @@ test "a test that takes long is named once" fn(heap: Heap)
     with Out = &printed {
         with Processes = &children {
             // One at once, so the lines have one order.
-            let options = TestOptions(jobs: Some(1), seed: None, times: 1)
-            assert(run(heap, &[package.move()], 2, options) is Ok(false))
+            let options = TestOptions(jobs: Some(1), seed: None, times: 1, is_rerun: false)
+            assert(run(heap, &[package.move()], 2, options) is Ok(ran) && !ran.is_passed())
         }
     }
     let expected = "
@@ -220,6 +238,30 @@ test "a test that takes long is named once" fn(heap: Heap)
             not run: no such file or folder
 
         1 of 3 tests failed, 2 not run
+
+    "
+    printed.text.lock(|text| assert(text.as_str() == expected))
+}
+
+test "a test that is known to pass is not started" fn(heap: Heap)
+        uses Clock, Threads {
+    mut package = package_of(heap, &["c", "a"], TestRuns.Alike)
+    package.tests[0].has_passed = true
+    let children = ScriptedChildren.new(heap, OneMissing())
+    let printed = Printed.new(heap)
+    with Out = &printed {
+        with Processes = &children {
+            let options = TestOptions(jobs: Some(1), seed: None, times: 1, is_rerun: false)
+            let ran = run(heap, &[package.move()], 0, options) catch _ { panic("it is printed") }
+            assert(ran.has_failed.as_slice() == &[false, false])
+        }
+    }
+    let expected = "
+        test p/c ... ok (cached)
+        test p/a has run for 60 s
+        test p/a ... ok
+
+        2 tests passed, 1 of them cached
 
     "
     printed.text.lock(|text| assert(text.as_str() == expected))
@@ -255,8 +297,8 @@ test "failures are searched in the order of the tests, whichever ended first" fn
     let printed = Printed.new(heap)
     with Out = &printed {
         with Processes = &children {
-            let options = TestOptions(jobs: Some(2), seed: None, times: 1)
-            assert(run(heap, &[package.move()], 0, options) is Ok(false))
+            let options = TestOptions(jobs: Some(2), seed: None, times: 1, is_rerun: false)
+            assert(run(heap, &[package.move()], 0, options) is Ok(ran) && !ran.is_passed())
         }
     }
     let expected = "
@@ -281,7 +323,7 @@ test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
     for case in &cases {
         let (jobs:, has_effects:, width:) = *case
         test.has_effects = has_effects
-        let options = TestOptions(jobs:, seed: None, times: 1)
+        let options = TestOptions(jobs:, seed: None, times: 1, is_rerun: false)
         assert(Listed(place:, test:).case_test(options).width == width)
     }
 }
