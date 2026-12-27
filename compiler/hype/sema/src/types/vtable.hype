@@ -1,6 +1,8 @@
+use core.alloc.Heap
 use core.iter.Iterator
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
+use machine.tests.Checked
 use program.Program
 use program.def.{DefId, DefKind}
 use program.error.trait_error.{DynWhy, NoDyn}
@@ -12,7 +14,7 @@ use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, written_generic_count}
 use program.vtable.{VTable, VTableId}
 use syntax.node.Asyncness
-use types.solve.{is_self, with_supertraits}
+use types.solve.{Called, instance_of, is_self, with_supertraits}
 use types.stated.stated_of
 
 /// The slot of the function that ends a value.
@@ -290,4 +292,54 @@ export fn vtable_upcasts(program: &Program, table: VTableId) -> Vec[VTableId] {
         .map(|to| vtable(program, ty, *to))
         .collect(program.heap)
     tables.move()
+}
+
+test "a call through a `dyn` finds the function of the type in the slot it counts" fn(heap: Heap) {
+    let of = Checked.new(heap, "
+        trait Super { fn s(self: &Self) -> u8 }
+        trait Sub: Super {
+            fn a(self: &Self) -> u8
+            fn b[T](self: Self, other: T) -> u8 { 1 }
+            fn c(self: Self) -> u8 { 2 }
+            fn d(self: &Self) -> u8 { 3 }
+        }
+        impl Super for u32 { fn s(self: &Self) -> u8 { 4 } }
+        impl Sub for u32 { fn a(self: &Self) -> u8 { 5 } }
+        fn main() {
+            let of: &dyn Sub = &6_u32
+        }
+    ")
+    mut program = of.program.move()
+    assert(program.tables.len() == 1)
+    let table = VTableId.new(0)
+    let VTable(ty:, of:) = program.tables[table]
+    let dyn_ty = match program.types[of] {
+        .Dyn(dyn_ty) => dyn_ty,
+        _ => panic("the table is of a `dyn`"),
+    }
+    mut found: Vec[usize] = Vec.new(heap)
+    for held in dyn_traits(&mut program, dyn_ty) {
+        let own = program.types.args.intern(&[Arg.Ty(ty)])
+        for name in &["s", "a", "d"] {
+            let def = program.members
+                .items_of(held.def)
+                .iter()
+                .find(|item| program.name(**item) == *name)
+                .map(|item| *item)
+            let def = def else { continue }
+            let slot = match instance_of(&mut program, def, held.args) {
+                Ok(.Virtual(slot)) => slot,
+                _ => panic("a call through a `dyn` is by its table"),
+            }
+            let called = match instance_of(&mut program, def, own) {
+                Ok(.Instance(called)) => called,
+                _ => panic("a call of a value of the type is of its function"),
+            }
+            assert(program.instances[program.tables.slots(table)[slot]] == called)
+            found.push(slot)
+        }
+    }
+    // What takes `self` by value has no slot.
+    assert(found.as_slice() == &[0_usize, 1, 2])
+    assert(program.tables.slots(table).len() == 3)
 }

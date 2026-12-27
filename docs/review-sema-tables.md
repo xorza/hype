@@ -820,13 +820,6 @@ Needs: sema-tables-11; for the warning also backend-37, core-std-18, driver-24 a
 - [ ] No compiler tells of a `use` that nothing reads, so such lines come back. Target, with a yes: a warning at the name, in both compilers, for a name of a `use` that no other node of the file's tree names. What a condition leaves out and a `test` count as readers, as another target or `hype test` reads them; an `export use` is read by others. The rule goes into `docs/DESIGN.md`. Own reasoning.
       Test: shared case `unread_imports`: one of two names in braces is unread and told; a name read only under `@when(target.os == Os.Windows)`, one read only in a `test` and one read only in a `use` in a function are not. The packages of the repository give no such warning.
 
-#### sema-tables-29. The slots of a table have a test of their own
-Files: `types/vtable.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/vtable.hype:195`: nothing holds that a table's slots are those that a call counts. Target: a test.
-      Test: a trait with `a`, `b[T]`, `c(self: Self)` and `d` over a supertrait with `s`: for each function in the table, the instance at `dyn_slot` of it is its own.
-
-
 ## Changed
 
 - **sema-tables-10.** `Frame`, `Spot`, `Wait` and `WaitOf` are in `program/frame.hype`, as the tables hold them, and `wait_of` is in `mir/held.hype`, as it reads a `Mir`. What tells a type's regions in their order went down to `program/adt_region.hype`, and `param_arg` to `program/generic_param.hype`. The list of `layers.rs` also holds the tables' uses of `Hir`, `Mir` and the walk of `drive.instances`, which `Program` keeps.
