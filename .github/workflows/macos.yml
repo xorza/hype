@@ -4,6 +4,8 @@ run-name: macOS, for run ${{ inputs.run }}
 # The job `macos` of `ci.yml` starts it by the token of its run, and so nobody is told where GitHub has no Mac for it:
 # `AGENTS.md`, "macOS has a workflow of its own".
 on:
+  push:
+    branches: [ci-one-compiler]
   workflow_dispatch:
     inputs:
       commit:
@@ -31,6 +33,7 @@ jobs:
   # One job, as each asks for a machine that may not come. `macos.py` reads how it ended.
   macos:
     name: macos-26
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 50
     steps:
