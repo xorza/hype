@@ -31,6 +31,10 @@ Decisions:
 - **A compiler is a folder of `compiler/`, named by the language it is written in**, with its own
   build files, so the root is the language's and no one toolchain's. Refused: a build of one toolchain at
   the root, as Rust and Gleam have, which reads as a project of its language; a folder at the root for each compiler.
+- **Every build writes to `build/` of the root**: `hype` to `<arch>-<os>/`, as the language has it for a workspace, CMake to `c/<preset>/` and cargo to `rust/`.
+  Two write elsewhere: Zed, which [names](https://github.com/zed-industries/zed/blob/main/crates/extension/src/extension_builder.rs) the folder of its extension itself, and
+  the tests of a package, whose files lie in a `build/` of the package, where they run. Refused: a temporary folder of the system's for these, by which each path of some 370 is
+  put together and none is relative.
 - **What more than one compiler reads is outside `compiler/`**: the library, the cases and the
   examples.
 

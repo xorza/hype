@@ -23,7 +23,7 @@ CMake 4.5 or newer, TinyCC and Make, run from the repository root
 cd compiler/c
 cmake --preset tcc
 cmake --build --preset tcc --target bootstrap-c
-build/tcc/bootstrap-c build ../hype/driver --output ../../build/first.exe
+../../build/c/tcc/bootstrap-c build ../hype/driver --output ../../build/first.exe
 ../../build/first.exe build ../hype/driver
 ```
 

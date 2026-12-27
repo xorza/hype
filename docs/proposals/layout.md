@@ -112,8 +112,6 @@ write names the script, and changes with it.
 - **A package may stand in the folder of another**: the bootstrap checks, builds and runs one that does, and only `src` is read as a package's modules. Whoever fetches the outer one gets what they get today, as the hash and the download are of the whole repository.
 - **The harness copies of the library each package's manifest and `src`**, where it copies the folder today. Refused: all of it, by which each group of cases gets 700 KB of programs that none names.
 - **The language decides that `build/` is the one folder**, as a workspace's executables go to its `build/<target>/`. CMake joins it by `binaryDir` of the presets and `.clangd`, cargo by `target-dir` in `tests/harness/.cargo/config.toml`, which starts at the folder above `.cargo`.
-- **A test that writes files takes a `TempFolder` of `std.temp`**, as Go's [`T.TempDir`](https://pkg.go.dev/testing#T.TempDir) is a folder of the system's and not of the package. That a path from the current folder works is held by `tests/cases/run/folders.hype` and `files.hype`. Cost: on macOS the folder is
-  behind a link, and on Windows it may have a short name, so what compares paths asks for the real one first.
 - **The Zed extension keeps its own folder**, as Zed itself [passes](https://github.com/zed-industries/zed/blob/main/crates/extension/src/extension_builder.rs) `--target-dir <extension>/target`.
 - **CI's cache needs no change.** `rust-cache` keeps what dependencies are built to, and the harness has none: it restores 0.5 MB. Refused: an input for the folder in the shared `setup` action.
 - **Where a review goes is said in the root's `AGENTS.md`**, which a tool that writes one follows. Refused: a change of the tool for one repository.
@@ -134,13 +132,6 @@ write names the script, and changes with it.
 
 Moves are commits of their own, with no edit but of names and paths. Moves of this size conflict with any branch open beside them, so each batch starts from `master` and is merged before the next. Every path of `AGENTS.md`, `README.md` and `docs/` that a batch breaks is mended in it.
 
-2. **One `build/`** (3).
-   - [ ] `binaryDir` is `${sourceDir}/../../build/c/${presetName}`; `.clangd`, the C `AGENTS.md`, `README.md`, `bootstrap.rs`, and `HYPE_BOOTSTRAP`, `run-clang-tidy -p` and the built paths in `ci.yml` and `network.yml` follow.
-   - [ ] `target-dir = "../../build/rust"` for the harness, and the step of `ci.yml` that reads `target/tmp/self/compilers`.
-   - [ ] `compiler/c/.gitignore` loses `/build/`, and the root's file its lines for `tests/harness/target/` and `tests/tls/peer/target/`. Each checkout deletes its old folders by hand.
-3. **Tests in a `TempFolder`** (3), a change of the tests alone.
-   - [ ] The 16 files of `std`, `tls`, `archive` and `driver` that name a path below `build/`, but for `destination`, which writes none.
-   - [ ] The lines for a package's `build/` leave `.gitignore`.
 4. **`tests/cases/`** (1).
    - [ ] The 11 suites move. `.gitattributes` moves its two paths in the same commit, or git rewrites the line ends that `crlf.hype` and `err_hidden.hype` test.
    - [ ] `corpus.rs`, `suites.rs`, `formatter.rs`, `beside.rs`, `repository.rs` and `commands.rs` of the harness, `CMakeLists.txt` and `tests/*.cmake` of the bootstrap, and `editors/check_grammars.py`.
@@ -159,3 +150,8 @@ Moves are commits of their own, with no edit but of names and paths. Moves of th
    - [ ] The two packages, with `export` for what the others name, `workspace.hype`, and an `AGENTS.md` each with their part of `driver`'s.
    - [ ] The list of packages in `compiler/hype/AGENTS.md`.
 9. **`ide/src/actions/`** (6).
+
+## Declined
+
+- **Tests that write files take a `TempFolder`** (batch 3). They name 371 paths below `build/` in 15 files, each a plain text. Each would become a join of the folder and a name, the tests of one system in `std` would lose the relative paths they hold, and what goes is a scratch folder that git ignores and that most tests empty again. A package's
+  `build/` stays, and the root's `AGENTS.md` names it.

@@ -34,7 +34,7 @@ fn built_here() -> PathBuf {
         let run = ended(Command::new("cmake").args(args), &folder);
         assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
     }
-    let build = folder.join("build/native");
+    let build = repository().join("build/c/native");
     let name = executable_name("bootstrap-c", *HOST);
     // Visual Studio has a folder for each configuration.
     let paths = ["", "Debug"].map(|configuration| build.join(configuration).join(&name));

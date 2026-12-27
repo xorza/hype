@@ -1,3 +1,7 @@
+# One folder for what every build writes, that of the workspace: `docs/DESIGN.md`, "Workspaces".
+[build]
+target-dir = "../../build/rust"
+
 # The gate, one alias a lane; `AGENTS.md`, "Verification", gives the chain.
 [alias]
 # `build.warnings` denies cargo's own lints, which clippy's `-D warnings` leaves out.

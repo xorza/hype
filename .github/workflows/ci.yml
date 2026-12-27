@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 60
     env:
       # What the tests start from, built below.
-      HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
+      HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
     # The package of the tests, whose aliases cargo finds from its folder. An action's own steps run
     # at the root whatever this says.
     defaults:
@@ -92,7 +92,7 @@ jobs:
         if: failure()
       # `gate-self` built the compiler for every target, which `same` holds to those of the other machines.
       - name: the bytes of the compilers
-        run: cd target/tmp/self/compilers && find . -type f | LC_ALL=C sort | xargs sha256sum -b | tee "$RUNNER_TEMP/bytes.txt"
+        run: cd ../../build/rust/tmp/self/compilers && find . -type f | LC_ALL=C sort | xargs sha256sum -b | tee "$RUNNER_TEMP/bytes.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bytes-${{ matrix.os }}
@@ -176,7 +176,7 @@ jobs:
         run: cmake --workflow debug
       # It reads how `debug` was compiled.
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: run-clang-tidy-23 -quiet -p build/debug
+        run: run-clang-tidy-23 -quiet -p ../../build/c/debug
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow asan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
@@ -185,7 +185,7 @@ jobs:
         if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: |
           for preset in tcc release; do
-            build/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
+            ../../build/c/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
           done
           cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/release/hype"
 
@@ -196,7 +196,7 @@ jobs:
     timeout-minutes: 30
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-      HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/asan/bootstrap-c
+      HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/asan/bootstrap-c
       # No status of a compiler's own: theirs, 1, is that of a program that is refused.
       ASAN_OPTIONS: exitcode=99
       UBSAN_OPTIONS: exitcode=99
@@ -238,7 +238,7 @@ jobs:
         id: compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       # GitHub turns some downloads away for a while. What is fetched changes only with the files that name it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -306,7 +306,7 @@ jobs:
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - run: tests/platform/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
       # So a test makes gamepads, and has them as the person at a machine has.
@@ -362,7 +362,7 @@ jobs:
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          compiler/c/build/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
+          build/c/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
           "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
       - run: python tests/platform/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
       # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
@@ -418,7 +418,7 @@ jobs:
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - name: a window
         run: |

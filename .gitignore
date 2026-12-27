@@ -3,9 +3,7 @@
 __pycache__/
 /.vscode
 
-/tests/harness/target/
-/tests/tls/peer/target/
-# What `hype build`, `hype run` and `hype test` write, and what a package's tests do in its folder.
+# What every build writes, and what a package's tests do in its folder.
 /build/
 /library/*/build/
 /compiler/hype/*/build/
