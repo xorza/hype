@@ -73,6 +73,9 @@ src/main.hype:101:19: error: `Text` does not implement `Index[RangeInclusive[{in
 src/main.hype:102:17: error: `Text` does not implement `Index[RangeFrom[{integer}]]`
     let tail = &text[1..]
                 ^^^^^^^^^
+src/main.hype:107:16: error: `C.Output` has no size of its own, so it is held behind a reference or a pointer
+    let value: C.Output = from[0_usize]
+               ^^^^^^^^
 src/main.hype:107:27: error: this is behind a reference, and what is not copyable is not moved out of one
     let value: C.Output = from[0_usize]
                           ^^^^^^^^^^^^^

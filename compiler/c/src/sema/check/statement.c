@@ -126,7 +126,7 @@ Expr *no_value(Checker *c, const Node *n) {
 Expr *let_statement(Checker *c, const Node *n) {
     const Node *pat = required(n, R_PATTERN);
     const Node *annotation = child(n, R_TY);
-    const Type ty = type_expression(c, annotation);
+    const Type ty = annotation ? read_type(c, annotation) : unknown_type();
     const Expect usage = annotation && ty.kind == UNKNOWN ? INVALID_GIVEN
                          : unpack(c, pat)                 ? PLACE
                                                           : GIVEN;

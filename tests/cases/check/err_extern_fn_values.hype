@@ -1,0 +1,24 @@
+//- package
+name = "corpus.err_extern_fn_values"
+unsafe = true
+//- main
+// A function of a library where a value of another type is taken, and a value whose stated type has no size.
+unsafe extern fn write(fd: i32, count: usize) -> isize
+unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+unsafe fn own(n: i32) { }
+fn takes(f: &fn(i32, usize) -> isize) { }
+fn number(n: i32) { }
+fn a() -> bool { write }
+fn b() { number(write) }
+fn c() { number(open) }
+fn d() { takes(write) }
+fn e() { takes(open) }
+fn f() { number(own) }
+fn g() { let x = own }
+fn h() { let x = open }
+fn i() { let x: i32 = open }
+fn made[T](f: fn() -> T) -> T { f() }
+fn k() { let b: [i32] = made(|| 1) }
+fn l() { let b: [i32] = 1 }
+fn m() { let b: [i32] = made(|| Some(1)? + 1) }
+fn main() { }

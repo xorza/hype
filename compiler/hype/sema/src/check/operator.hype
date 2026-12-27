@@ -1,6 +1,6 @@
 use check.Checker
 use check.expect.{Change, Expect}
-use check.fit.{given, held_to, known_for}
+use check.fit.{given, given_to, held_to, known_for}
 use check.literal.literal
 use check.overload.{
     assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
@@ -243,8 +243,11 @@ fn assign(
     }
     let expect = Expect.Ty(ty)
     // An operator reads its operand where it stands.
-    let value = if op is Some(_) { value } else { given(checker, value, expect, Borrow.Mutable) }
-    let value = held_to(checker, value, expect)
+    let value = if op is Some(_) {
+        held_to(checker, value, expect)
+    } else {
+        given_to(checker, value, expect, Borrow.Mutable)
+    }
     checker.push(Expr.Assign(op:, place:, value:), checker.unit, node)
 }
 

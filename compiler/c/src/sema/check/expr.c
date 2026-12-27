@@ -474,6 +474,26 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     }
     return hold_to(c, n, infer_expression(c, n, want, expect), want, expect);
 }
+// Whether `e`, which is given to a place of the type `want`, is a value that is not copied and is
+// of another type, which is told: `.move()` would not make it fit. A type with no size of its own
+// and a closure where a `fn` is taken are lent, which `given` tells. What a `dyn` asks of the value
+// of a `Box` is asked once that is given away.
+static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Expect expect) {
+    const Type type = e->type;
+    if (want.kind == INFER_TYPE || !is_place(e) || type.kind == MUT_REF || unsized(type) ||
+        (type.variable ? !never_copied(type) : copyable(type)) ||
+        (is_closure(type) &&
+         (expect == RETURNED || without_reference(want).kind == FUNCTION_TYPE)) ||
+        (is_lang(type, LI_BOX) && boxed_type(want).kind == DYN_TYPE)) {
+        return false;
+    }
+    Expr *tried = NEW(c->arena, Expr, 1);
+    *tried = *e;
+    if (expect == RETURNED) {
+        tried = returned(c, n, tried, want);
+    }
+    return !require_type(c, n, want, coerce(c, n, tried, want)->type);
+}
 Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     want = resolve_type(c->arena, want);
     if (gives_inner(e)) {
@@ -511,6 +531,10 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     } else if (expect != PLACE && expect != INVALID_HINT) {
         // A reference is no `Option`, so what the function returns of one is what that holds.
         const bool wraps = expect == RETURNED && same_type(want, result_type(c));
+        if (given_other(c, n, e, want, expect)) {
+            e->type = unknown_type();
+            return e;
+        }
         e = given(c, e, wraps ? success_type(want) : want, expect);
     }
     if (expect == RETURNED) {

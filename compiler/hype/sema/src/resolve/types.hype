@@ -176,11 +176,13 @@ fn ty_of_any_size(
             }
             let of = ty_behind(resolver, base, audience, Behind.Mark)
             // By the name: the type an impl is for is another's to state, as `I` in `impl[I] X for I`.
-            if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
+            let ty = if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
                     is_self_written(resolver, base) {
-                return own_assoc_ty(resolver, self_ty, name)
+                own_assoc_ty(resolver, self_ty, name)
+            } else {
+                assoc_ty(resolver, of, name, node)
             }
-            return assoc_ty(resolver, of, name, node)
+            return stands(resolver, ty, behind, node)
         } else {
             match resolver.module_at(base) {
                 Ok(module) => match resolver.member(module, name) {

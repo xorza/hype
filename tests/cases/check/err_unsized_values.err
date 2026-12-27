@@ -1,0 +1,42 @@
+src/main.hype:4:37: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn a[C: Tag](from: &C) { let value: C.Of = *from.of() }
+                                    ^^^^
+src/main.hype:4:44: error: this is behind a reference, and what is not copyable is not moved out of one
+fn a[C: Tag](from: &C) { let value: C.Of = *from.of() }
+                                           ^^^^^^^^^^
+src/main.hype:5:38: error: this is behind a reference, and what is not copyable is not moved out of one
+fn b[C: Tag](from: &C) { let value = *from.of() }
+                                     ^^^^^^^^^^
+src/main.hype:6:28: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn c[C: Tag](from: &C, it: C.Of) { }
+                           ^^^^
+src/main.hype:7:37: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn d[C: Tag](from: &C) { let value: C.Of = loop { } }
+                                    ^^^^
+src/main.hype:8:43: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn e[C: Tag](from: &C) { let value: Array[C.Of, 1] = loop { } }
+                                          ^^^^
+src/main.hype:9:21: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn f() { let value: Str = loop { } }
+                    ^^^
+src/main.hype:11:38: error: `T` has no size of its own, so it is held behind a reference or a pointer
+fn h[@unsized T](t: &T) { let value: T = loop { } }
+                                     ^
+src/main.hype:12:38: error: `T` has no size of its own, so it is held behind a reference or a pointer
+fn i[@unsized T](t: &T) { let value: T = *t }
+                                     ^
+src/main.hype:12:42: error: this is behind a reference, and what is not copyable is not moved out of one
+fn i[@unsized T](t: &T) { let value: T = *t }
+                                         ^^
+src/main.hype:13:22: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+struct J { it: Array[Str, 1] }
+                     ^^^
+src/main.hype:14:17: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn k(it: &Array[Str, 1]) { }
+                ^^^
+src/main.hype:15:24: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+struct L[C: Tag] { it: C.Of }
+                       ^^^^
+src/main.hype:17:27: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn n[C: Tag](from: &C) -> C.Of { loop { } }
+                          ^^^^

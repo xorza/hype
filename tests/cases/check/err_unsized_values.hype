@@ -1,0 +1,21 @@
+//- package
+name = "corpus.err_unsized_values"
+//- main
+// A value whose type has no size, or is an associated type that may be of none, is held behind a reference.
+trait Tag { @unsized type Of
+    fn of(self: &Self) -> &Self.Of }
+fn a[C: Tag](from: &C) { let value: C.Of = *from.of() }
+fn b[C: Tag](from: &C) { let value = *from.of() }
+fn c[C: Tag](from: &C, it: C.Of) { }
+fn d[C: Tag](from: &C) { let value: C.Of = loop { } }
+fn e[C: Tag](from: &C) { let value: Array[C.Of, 1] = loop { } }
+fn f() { let value: Str = loop { } }
+fn g() { let value: fn() = loop { } }
+fn h[@unsized T](t: &T) { let value: T = loop { } }
+fn i[@unsized T](t: &T) { let value: T = *t }
+struct J { it: Array[Str, 1] }
+fn k(it: &Array[Str, 1]) { }
+struct L[C: Tag] { it: C.Of }
+struct M[C: Tag] { it: &C.Of }
+fn n[C: Tag](from: &C) -> C.Of { loop { } }
+fn main() { }

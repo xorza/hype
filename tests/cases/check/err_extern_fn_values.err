@@ -1,0 +1,39 @@
+src/main.hype:7:18: error: expected `bool`, found `extern fn(i32, usize) -> isize`
+fn a() -> bool { write }
+                 ^^^^^
+src/main.hype:8:17: error: expected `i32`, found `extern fn(i32, usize) -> isize`
+fn b() { number(write) }
+                ^^^^^
+src/main.hype:9:17: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn c() { number(open) }
+                ^^^^
+src/main.hype:10:16: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+fn d() { takes(write) }
+               ^^^^^
+src/main.hype:11:16: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+fn e() { takes(open) }
+               ^^^^
+src/main.hype:12:17: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+fn f() { number(own) }
+                ^^^
+src/main.hype:13:18: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+fn g() { let x = own }
+                 ^^^
+src/main.hype:14:18: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn h() { let x = open }
+                 ^^^^
+src/main.hype:15:23: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn i() { let x: i32 = open }
+                      ^^^^
+src/main.hype:17:17: error: `[i32]` has no size of its own, so it is held behind a reference or a pointer
+fn k() { let b: [i32] = made(|| 1) }
+                ^^^^^
+src/main.hype:18:17: error: `[i32]` has no size of its own, so it is held behind a reference or a pointer
+fn l() { let b: [i32] = 1 }
+                ^^^^^
+src/main.hype:19:17: error: `[i32]` has no size of its own, so it is held behind a reference or a pointer
+fn m() { let b: [i32] = made(|| Some(1)? + 1) }
+                ^^^^^
+src/main.hype:19:38: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn m() { let b: [i32] = made(|| Some(1)? + 1) }
+                                     ^
