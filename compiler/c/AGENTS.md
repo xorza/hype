@@ -43,6 +43,11 @@ tracks what remains to bring up to that standard.
   and the [rounding interval](../../library/core/src/float_text.hype) for output as in core.
   A conversion through a host double can round an f32 twice.
 
+- **Keep a single MIR for each async body through checking.** Lay out what survives each wait before turning
+  waits into ordinary instructions for the interpreter and both emitters. This keeps the [shared MIR](../../tests/AGENTS.md)
+  independent of the machine and gives every execution the same frame.
+- **A check releases a concrete body after checking its calls.** Keep the templates, the bodies that determine frame layouts
+  and what the interpreter needs. The [memory limits](../../tests/harness/tests/hype/limits.rs) cover a check of the whole library.
 - **Embed only the source bytes of `core` at build time.** Use the library in the checkout so changes reach the executable without keeping another copy.
   The small host tool builds with the same C compiler as the driver.
 - **Use UTF-8 inside the driver.** The [Windows argument list](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw)
@@ -77,8 +82,7 @@ run-clang-tidy -p ../../build/c/debug &&
 cmake --workflow release
 ```
 
-Each workflow runs the [shared corpus](../../tests/AGENTS.md). Remove an exclusion from CTest and the harness
-together as its gap closes. A new feature takes a case for both compilers.
+Each workflow runs the [shared corpus](../../tests/AGENTS.md). A new feature takes a case for both compilers.
 
 Then run the [harness](../../tests/harness/AGENTS.md#verification), which builds the `native` preset and
 holds the bootstrap to the cases, to the programs it builds and to the compiler in Hype.

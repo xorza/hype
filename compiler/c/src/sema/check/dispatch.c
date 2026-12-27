@@ -101,7 +101,7 @@ static bool states_same(Type one, Type other, size_t index) {
         return false;
     }
     const Generics a = named_record(one)->generics, b = named_record(other)->generics;
-    return index < a.count && index < b.count && !argument_variable(a.args[index]) &&
+    return index < a.count && index < b.count && !open_argument(a.args[index]) &&
            same_argument(a.args[index], b.args[index]);
 }
 
@@ -134,7 +134,7 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
             // Report the first argument in declaration order that the impls do not all state alike.
             const Generics g = named_record(owner)->generics;
             for (size_t j = 0; j < g.count && j < fits.differing; ++j) {
-                if (argument_variable(g.args[j]) && !states_same(fits.first, own, j)) {
+                if (open_argument(g.args[j]) && !states_same(fits.first, own, j)) {
                     fits.differing = j;
                     break;
                 }
@@ -144,7 +144,7 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
     return fits;
 }
 bool possible_method(Checker *c, Type owner, const Token *at) {
-    return owner.variable &&
+    return owner.open &&
            (owner.kind == TYPE_PARAM || fitting_impls(c, owner, at).first.kind != UNKNOWN);
 }
 Function *bound_method(Checker *c, Type owner, const Token *at) {
@@ -159,7 +159,7 @@ static Function *trait_method(Checker *c, Type owner, const Token *at) {
 
 Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const Token *at) {
     Function *method = trait_method(c, *owner, at);
-    if (method || !owner->variable || !record_if_any(*owner)) {
+    if (method || !owner->open || !record_if_any(*owner)) {
         return method;
     }
     const Fits fits = fitting_impls(c, *owner, at);

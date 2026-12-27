@@ -32,8 +32,10 @@ static Operand part(Builder *b, Operand base, size_t start, size_t end, const Ex
                          .end = end,
                          .container = base.type,
                          .parent = base.field};
-    return (Operand){
-        .slot = base.slot, .field = path, .type = at->type, .use = base.use ? at : NULL};
+    return (Operand){.slot = base.slot,
+                     .field = path,
+                     .type = at->type,
+                     .source.use = base.slot != SIZE_MAX && base.source.use ? at : NULL};
 }
 static void check_edge(Builder *b, const Expr *at, Operand base, Operand pos, Operand length) {
     const Type byte = primitive("u8");
@@ -49,7 +51,7 @@ static void check_edge(Builder *b, const Expr *at, Operand base, Operand pos, Op
     place(b, inside);
     Operand value = part(b, base, pos.slot, SIZE_MAX, at);
     value.type = byte;
-    value.use = NULL;
+    value.source.use = NULL;
     binary(b, high, V_BIT_AND, value, constant(byte, 0xc0), at);
     binary(b, valid, V_NE, high, constant(byte, 0x80), at);
     emit(b, (Instruction){.kind = ASSERT_VALUE,
@@ -61,7 +63,9 @@ static void check_edge(Builder *b, const Expr *at, Operand base, Operand pos, Op
 }
 static Operand length_of(Builder *b, Operand base, const Expr *at) {
     base.moving = false;
-    base.use = base.use ? at : NULL;
+    if (base.slot != SIZE_MAX && base.source.use) {
+        base.source.use = at;
+    }
     Operand length = temp(b, primitive("usize"));
     emit(b,
          (Instruction){.kind = LENGTH, .dest = length.slot, .args = (Operand[1]){base}, .at = at});

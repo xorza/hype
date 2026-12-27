@@ -1,3 +1,5 @@
+use core.panic.panic
+
 struct Point { x: i32, y: f32, tag: &Str }
 
 enum Shape { Dot, Circle(r: f32) }
@@ -70,7 +72,23 @@ fn told[T](x: &T) -> &Str {
     number(x)
 }
 
+trait Parts {
+    type Item
+    fn part(self: &Self) -> Self.Item {
+        comptime for f in Self.fields {
+            let value: Self.Item = self.get(f)
+            return value
+        }
+        panic("no fields")
+    }
+}
+
+struct Single { value: i32 }
+
+impl Parts for Single { type Item = i32 }
+
 fn main() {
+    Single(value: 2).part().drop()
     let p = Point(x: 1, y: 2.0, tag: "p")
     names[Point]()
     names[(b: bool, a: u8)]()

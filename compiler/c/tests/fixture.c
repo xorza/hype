@@ -1,17 +1,19 @@
 #include "driver/host.h"
-#include "driver/known.h"
 #include "told.h"
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 // Writes a case as the packages that `tests/AGENTS.md` says it is.
 typedef struct Part Part;
+typedef struct File File;
+struct File {
+    const char *path;
+    Text text;
+    File *next;
+};
 struct Part {
-    Package package;
-    // Its `workspace.hype`, where it has one.
-    Source workspace;
-    Module **tail;
+    const char *folder;
+    bool manifest;
+    File *files, **tail;
     Part *next;
 };
 typedef struct {
@@ -19,19 +21,18 @@ typedef struct {
     Part *root;
     const char *name;
 } Fixture;
-enum { BROKEN = 2, HYPE_ONLY = 77 };
+enum { BROKEN = 2 };
 
 static Part *part_for(Fixture *fixture, const char *folder) {
     Part **tail = &fixture->root;
     while (*tail) {
-        if (!strcmp((*tail)->package.folder, folder)) {
+        if (!strcmp((*tail)->folder, folder)) {
             return *tail;
         }
         tail = &(*tail)->next;
     }
     Part *part = NEW(fixture->arena, Part, 1);
-    *part =
-        (Part){.package = {.folder = folder, .built = !*folder}, .tail = &part->package.modules};
+    *part = (Part){.folder = folder, .tail = &part->files};
     *tail = part;
     return part;
 }
@@ -50,27 +51,24 @@ static int section(Fixture *fixture, char *path, Text text) {
         return BROKEN;
     }
     Part *part = part_for(fixture, folder);
+    const char *name = NULL;
     if (!strcmp(path, "workspace")) {
-        part->workspace = source_make(arena, join(arena, folder, "workspace.hype"), text);
-        return 0;
-    }
-    const bool manifest = !strcmp(path, "package");
-    for (char *s = path; *s; ++s) {
-        if (*s == '.') {
-            *s = '/';
-        }
-    }
-    const char *file = manifest ? "package.hype" : combine(arena, "src/", path, ".hype");
-    Syntax syntax = {.arena = arena, .file = source_make(arena, join(arena, folder, file), text)};
-    lex(&syntax);
-    if (omitted(&syntax)) {
-        return HYPE_ONLY;
-    }
-    if (manifest) {
-        part->package.manifest.syntax = syntax;
+        name = "workspace.hype";
+    } else if (!strcmp(path, "package")) {
+        part->manifest = true;
+        name = "package.hype";
     } else {
-        part->tail = module_add(part->tail, syntax, path, text);
+        for (char *s = path; *s; ++s) {
+            if (*s == '.') {
+                *s = '/';
+            }
+        }
+        name = combine(arena, "src/", path, ".hype");
     }
+    File *file = NEW(arena, File, 1);
+    *file = (File){.path = name, .text = text};
+    *part->tail = file;
+    part->tail = &file->next;
     return 0;
 }
 
@@ -118,21 +116,6 @@ static int split(Fixture *fixture, const char *source) {
                    (Text){input.data ? input.data + start : "", input.length - start});
 }
 
-static void manifests(Fixture *fixture) {
-    Arena *arena = fixture->arena;
-    for (Part *part = fixture->root; part; part = part->next) {
-        Package *p = &part->package;
-        if (!p->manifest.syntax.file.path) {
-            const char *text =
-                combine(arena, "name = \"corpus.", p->built ? fixture->name : p->folder, "\"\n");
-            const char *file = join(arena, p->folder, "package.hype");
-            p->manifest.syntax = (Syntax){
-                .arena = arena, .file = source_make(arena, file, (Text){text, strlen(text)})};
-        }
-        read_manifest(&p->manifest, PACKAGE, NULL);
-    }
-}
-
 static bool materialized(Arena *arena, const char *path, Text text) {
     if (write_file(arena, path, text, SOURCE_FILE)) {
         return true;
@@ -143,58 +126,22 @@ static bool materialized(Arena *arena, const char *path, Text text) {
 static bool materialize(const Fixture *fixture, const char *folder) {
     Arena *arena = fixture->arena;
     for (const Part *part = fixture->root; part; part = part->next) {
-        const Package *p = &part->package;
-        const Source *manifest = &p->manifest.syntax.file;
-        if (!materialized(arena, join(arena, folder, manifest->path), manifest->text)) {
-            return false;
+        const char *base = join(arena, folder, part->folder);
+        if (!part->manifest) {
+            const char *name = *part->folder ? part->folder : fixture->name;
+            const char *text = combine(arena, "name = \"corpus.", name, "\"\n");
+            if (!materialized(arena, join(arena, base, "package.hype"),
+                              (Text){text, strlen(text)})) {
+                return false;
+            }
         }
-        const Source *workspace = &part->workspace;
-        if (workspace->path &&
-            !materialized(arena, join(arena, folder, workspace->path), workspace->text)) {
-            return false;
-        }
-        for (const Module *m = p->modules; m; m = m->next) {
-            const Source *file = &m->syntax->file;
-            if (!materialized(arena, join(arena, folder, file->path), file->text)) {
+        for (const File *file = part->files; file; file = file->next) {
+            if (!materialized(arena, join(arena, base, file->path), file->text)) {
                 return false;
             }
         }
     }
     return true;
-}
-
-// Whether a suite has as many cases that are Hype's alone as `expected` says. A case is told by its
-// file, so what tells too many leaves out the tests that would show it.
-static int count_skipped(Arena *arena, const char *expected, const char *folder) {
-    Directory cases = {0};
-    if (!directory_read(arena, folder, &cases)) {
-        tell(folder, INPUT_IO);
-        return BROKEN;
-    }
-    size_t skipped = 0;
-    for (size_t i = 0; i < cases.count; i++) {
-        const char *name = cases.names[i].text;
-        const size_t length = strlen(name);
-        if (length < 5 || strcmp(name + length - 5, ".hype") != 0) {
-            continue;
-        }
-        const ArenaMark mark = arena_mark(arena);
-        Fixture fixture = {.arena = arena};
-        const int status = split(&fixture, join(arena, folder, name));
-        arena_rewind(arena, mark);
-        if (status == BROKEN) {
-            return BROKEN;
-        }
-        skipped += status == HYPE_ONLY;
-    }
-    Buffer found = {.arena = arena};
-    decimal(&found, skipped);
-    if (equals((Text){found.data, found.length}, expected)) {
-        return 0;
-    }
-    printf("%s has %zu cases that the bootstrap leaves out, and CMakeLists.txt says %s\n", folder,
-           skipped, expected);
-    return 1;
 }
 
 static size_t digits(Text text, size_t at) {
@@ -264,7 +211,7 @@ static int leave_out_places(Arena *arena, const char *path) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2 || argc > 4) {
+    if (argc != 2 && argc != 4) {
         return BROKEN;
     }
     jmp_buf exhausted;
@@ -277,18 +224,10 @@ int main(int argc, char **argv) {
         arena_clear(&arena);
         return left;
     }
-    if (argc == 3) {
-        const int counted = count_skipped(&arena, argv[1], argv[2]);
-        arena_clear(&arena);
-        return counted;
-    }
     Fixture fixture = {.arena = &arena, .name = argv[1]};
     int status = split(&fixture, argv[2]);
-    if (!status) {
-        manifests(&fixture);
-        if (!materialize(&fixture, argv[3])) {
-            status = BROKEN;
-        }
+    if (!status && !materialize(&fixture, argv[3])) {
+        status = BROKEN;
     }
     arena_clear(&arena);
     return status;

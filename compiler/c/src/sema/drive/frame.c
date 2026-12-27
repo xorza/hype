@@ -1,0 +1,499 @@
+#include "sema/mir/held.h"
+#include "sema/types/dynamic.h"
+#include "sema/types/instance.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct PathStep PathStep;
+struct PathStep {
+    const Function *function;
+    const Node *at;
+    PathStep *outer;
+};
+typedef struct {
+    Checked *checked;
+    Arena *arena;
+    Arena scratch;
+    PathStep *step;
+} Frames;
+
+static bool frame(Frames *frames, Function *f);
+
+static const char *item_name(const Function *f) {
+    const Function *master = f->origin ? f->origin : f;
+    if (!master->enclosing) {
+        return master->name;
+    }
+    const Function *parent = master->enclosing;
+    return master->qualified + strlen(parent->qualified) - strlen(parent->name);
+}
+
+static bool cycle(Frames *frames, const Function *f) {
+    const PathStep *start = frames->step;
+    size_t count = 0;
+    while (start && start->function != f) {
+        ++count;
+        start = start->outer;
+    }
+    assert(start);
+    Arena *arena = frames->arena;
+    Note *notes = NEW(arena, Note, count);
+    size_t left = count;
+    for (const PathStep *p = frames->step; p != start; p = p->outer) {
+        notes[--left] = (Note){.file = &p->function->module->syntax->file,
+                               .span = span_of(p->at),
+                               .text = combine(arena, "`", item_name(p->function), "` waits here")};
+    }
+    const char *reason = "` waits here for a run of itself, which its state would hold: that of an "
+                         "`async` closure in a `Box` is on the heap";
+    diagnose(f->module->syntax, (Problem){.span = span_of(start->at),
+                                          .text = combine(arena, "`", item_name(f), reason),
+                                          .more_notes = notes,
+                                          .note_count = count});
+    return false;
+}
+
+static bool too_large(const Function *f) {
+    Syntax *s = f->module->syntax;
+    const Token *at = f->node->kind == N_CLOSURE ? f->node->first : token_of(f->node, R_NAME);
+    if (!at) {
+        at = f->node->first;
+    }
+    assert(at);
+    diagnose(s,
+             (Problem){.span = at->span,
+                       .text = combine(
+                           s->arena, "what `", copy_text(s->arena, spelling(s, at)),
+                           "` holds as it waits is too large: a value has less than 2^63 bytes")});
+    return false;
+}
+
+static const Function *run_in(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    const Record *r = record_if_any(type);
+    if (r && r->closure && r->closure->waits) {
+        return r->closure;
+    }
+    for (size_t i = 0; r && i < r->count; ++i) {
+        const Function *found = run_in(r->members[i].type);
+        if (found) {
+            return found;
+        }
+    }
+    return NULL;
+}
+
+static bool settle(Frames *frames, Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    Record *r = record_if_any(type) ? type.data.record : NULL;
+    if (!r || r->layout.state != LAID_OUT || r->settled || !names_room(type)) {
+        return !r || r->layout.state != TOO_LARGE;
+    }
+    for (size_t i = 0; i < r->count; ++i) {
+        if (!settle(frames, r->members[i].type)) {
+            return false;
+        }
+    }
+    if (r->closure && r->closure->waits) {
+        Function *f = function_instance(frames->arena, r->closure, r->generics);
+        if (f->mir && f->queued) {
+            if (!frame(frames, f)) {
+                return false;
+            }
+            r->run = f->mir->run;
+        }
+    }
+    r->settled = true;
+    if (layout_fields(r) == TOO_LARGE) {
+        const Function *closure = run_in(type);
+        assert(closure);
+        return too_large(closure);
+    }
+    return true;
+}
+
+static bool settle_params(Frames *frames, const Function *f) {
+    for (size_t i = 0; i < f->arity; ++i) {
+        const Type t = f->params[i].type;
+        if (!is_closure(t) && !settle(frames, t)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool waited_for(Frames *frames, const Instruction *i, Layout *callee, Layout *words) {
+    const Invocation *call = i->data.call;
+    *words = laid_out(0, 1);
+    *callee = laid_out(0, 1);
+    if (call->callee->intrinsic == END_TURN) {
+        return true;
+    }
+    if (!call->method_slot) {
+        if (!frame(frames, call->callee)) {
+            return false;
+        }
+        *callee = call->callee->mir->run->layout;
+        return true;
+    }
+    if (i->at->kind == CALL_FN) {
+        *words = laid_out(16, 8);
+        return true;
+    }
+    *words = laid_out(8, 8);
+    *callee = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES);
+    Type object = i->args[0].type;
+    if (reference(object)) {
+        object = *element_of(object);
+    }
+    object.threads = LOCAL_ONLY;
+    for (const VTable *t = frames->checked->tables; t; t = t->next) {
+        if (!same_type(t->object, object)) {
+            continue;
+        }
+        Function *method = t->methods[call->method_slot];
+        if (!frame(frames, method)) {
+            return false;
+        }
+        const Layout layout = method->mir->run->layout;
+        if (layout.size > callee->size) {
+            callee->size = layout.size;
+        }
+        if (layout.alignment > callee->alignment) {
+            callee->alignment = layout.alignment;
+        }
+    }
+    return true;
+}
+
+typedef struct {
+    enum { ROOM_LOCAL, ROOM_WAIT } kind;
+    size_t index, order;
+    Layout layout;
+    size_t start, end;
+} Room;
+
+typedef struct {
+    Room *rooms, *taken;
+    size_t count, placed;
+    Layout whole, result;
+    size_t result_start;
+    RunFrame *run;
+    const Held *held;
+} Placing;
+
+static int largest_first(const void *left, const void *right) {
+    const Room *a = left, *b = right;
+    if (a->layout.size != b->layout.size) {
+        return a->layout.size > b->layout.size ? -1 : 1;
+    }
+    return (a->order > b->order) - (a->order < b->order);
+}
+
+static bool apart(const Placing *p, const Room *a, const Room *b) {
+    if (a->kind == ROOM_LOCAL && b->kind == ROOM_LOCAL) {
+        return held_together(p->held, p->run, a->index, b->index);
+    }
+    if (a->kind == ROOM_WAIT && b->kind == ROOM_WAIT) {
+        return false;
+    }
+    return a->kind == ROOM_LOCAL ? held_during(p->held, p->run, a->index, b->index)
+                                 : held_during(p->held, p->run, b->index, a->index);
+}
+
+static bool place_room(Placing *p, Room room) {
+    size_t start = ASYNC_STATE_BYTES;
+    // Each conflict moves the start past a room that has been placed.
+    for (;;) {
+        room.start = align_up(start, room.layout.alignment);
+        if (room.start > INT64_MAX || room.layout.size > INT64_MAX - room.start) {
+            return false;
+        }
+        room.end = room.start + room.layout.size;
+        if (room.kind == ROOM_LOCAL && !room.index && p->result_start < room.end &&
+            room.start < p->result_start + p->result.size) {
+            start = p->result_start + p->result.size;
+            continue;
+        }
+        size_t j = 0;
+        while (j < p->placed) {
+            const Room *taken = &p->taken[j];
+            if (taken->start < room.end && room.start < taken->end && apart(p, &room, taken)) {
+                start = taken->end;
+                break;
+            }
+            ++j;
+        }
+        if (j == p->placed) {
+            break;
+        }
+    }
+    p->taken[p->placed++] = room;
+    if (room.end > p->whole.size) {
+        p->whole.size = room.end;
+    }
+    if (room.layout.alignment > p->whole.alignment) {
+        p->whole.alignment = room.layout.alignment;
+    }
+    if (room.kind == ROOM_LOCAL) {
+        p->run->locals[room.index].offset = room.start;
+    } else {
+        Wait *w = &p->run->waits[room.index];
+        w->callee = room.start;
+        w->words += room.start;
+        if (w->copies) {
+            for (size_t i = 0; i < w->block->last->data.call->arity; ++i) {
+                if (w->copies[i] != SIZE_MAX) {
+                    w->copies[i] += room.start;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+static void add_room(Placing *p, Room room) {
+    room.order = p->count;
+    p->rooms[p->count++] = room;
+}
+
+static bool place_locals(Frames *frames, Placing *p, const Function *f) {
+    RunFrame *run = p->run;
+    const Local **locals = (const Local **)NEW(&frames->scratch, const Local *, f->mir->count);
+    for (const Local *l = f->mir->locals; l; l = l->next) {
+        locals[l->slot] = l;
+    }
+    for (size_t i = 0; i < run->wait_count; ++i) {
+        frames->step->at = run->waits[i].block->last->at->node;
+        for (const HeldLocal *h = p->held->at[i]; h; h = h->next) {
+            const size_t slot = h->slot;
+            Spot *spot = &run->locals[slot];
+            if (spot->storage != ON_STACK) {
+                continue;
+            }
+            const Type type = locals[slot]->type;
+            if (!settle(frames, type)) {
+                return false;
+            }
+            const Layout layout = layout_of(type);
+            if (layout.state != LAID_OUT) {
+                return too_large(f);
+            }
+            if (!layout.size) {
+                continue;
+            }
+            spot->storage = p->held->lent[slot] || layout.size > SAVED_BYTES_MAX ? IN_FRAME : SAVED;
+            if (slot && slot <= f->arity) {
+                p->taken[p->placed++] = (Room){.kind = ROOM_LOCAL,
+                                               .index = slot,
+                                               .start = spot->offset,
+                                               .end = spot->offset + layout.size};
+            } else {
+                add_room(p, (Room){.kind = ROOM_LOCAL, .index = slot, .layout = layout});
+            }
+        }
+    }
+    for (size_t slot = 1; slot <= f->arity; ++slot) {
+        const Spot spot = run->locals[slot];
+        if (spot.storage != INDIRECT_PARAM) {
+            continue;
+        }
+        for (size_t i = 0; i < run->wait_count; ++i) {
+            if (held_during(p->held, run, slot, i)) {
+                p->taken[p->placed++] = (Room){.kind = ROOM_LOCAL,
+                                               .index = slot,
+                                               .start = spot.offset,
+                                               .end = spot.offset + 8};
+                break;
+            }
+        }
+    }
+    return true;
+}
+
+static bool place_waits(Frames *frames, Placing *p, const Function *f) {
+    RunFrame *run = p->run;
+    for (size_t i = 0; i < run->wait_count; ++i) {
+        Wait *w = &run->waits[i];
+        const Instruction *call = w->block->last;
+        frames->step->at = call->at->node;
+        Layout room, words;
+        if (!waited_for(frames, call, &room, &words)) {
+            return false;
+        }
+        if (!extend_frame(&room, words, &w->words)) {
+            return too_large(f);
+        }
+        const size_t args = call->data.call->arity;
+        for (size_t j = 0; j < args; ++j) {
+            const Type type = wait_parameter(call, j);
+            if (!lent_to_run(type) || leaves_local(call->args[j])) {
+                continue;
+            }
+            if (!settle(frames, type)) {
+                return false;
+            }
+            if (!w->copies) {
+                w->copies = NEW(frames->arena, size_t, args);
+                for (size_t k = 0; k < args; ++k) {
+                    w->copies[k] = SIZE_MAX;
+                }
+            }
+            if (!extend_frame(&room, layout_of(type), &w->copies[j])) {
+                return too_large(f);
+            }
+        }
+        for (const HeldLocal *h = p->held->at[i]; h; h = h->next) {
+            if (run->locals[h->slot].storage == SAVED) {
+                ++w->saved_count;
+            }
+        }
+        if (w->saved_count) {
+            w->saved = NEW(frames->arena, size_t, w->saved_count);
+            size_t count = 0;
+            for (const HeldLocal *h = p->held->at[i]; h; h = h->next) {
+                if (run->locals[h->slot].storage == SAVED) {
+                    w->saved[count++] = h->slot;
+                }
+            }
+        }
+        if (room.size) {
+            add_room(p, (Room){.kind = ROOM_WAIT, .index = i, .layout = room});
+        }
+    }
+    return true;
+}
+
+static bool make_frame(Frames *frames, Function *f) {
+    Mir *mir = f->mir;
+    RunFrame *run = mir->run;
+    if (!settle_params(frames, f) || !settle(frames, f->result)) {
+        return false;
+    }
+    run->locals = NEW(frames->arena, Spot, mir->count);
+    memset(run->locals, 0, mir->count * sizeof(Spot));
+    Layout given = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES);
+    for (size_t j = 0; j < f->arity; ++j) {
+        const Type type = f->params[j].type;
+        const bool lent = lent_to_run(type);
+        if (lent) {
+            run->locals[j + 1].storage = INDIRECT_PARAM;
+        }
+        if (!extend_frame(&given, lent ? laid_out(8, 8) : layout_of(type),
+                          &run->locals[j + 1].offset)) {
+            return too_large(f);
+        }
+    }
+    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
+        if (is_wait(b->last)) {
+            ++run->wait_count;
+        }
+    }
+    run->waits = NEW(frames->arena, Wait, run->wait_count);
+    size_t nth = 0;
+    for (BasicBlock *b = mir->blocks; b; b = b->next) {
+        const Instruction *call = b->last;
+        if (is_wait(call)) {
+            frames->step->at = call->at->node;
+            if (!settle_params(frames, call->data.call->callee)) {
+                return false;
+            }
+            run->waits[nth++] = (Wait){.block = b};
+        }
+    }
+    const Held held = held_over_waits(&frames->scratch, f);
+    const size_t count = mir->count + run->wait_count;
+    Placing p = {.run = run,
+                 .held = &held,
+                 .result = layout_of(f->result),
+                 .whole = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES),
+                 .rooms = NEW(&frames->scratch, Room, count),
+                 .taken = NEW(&frames->scratch, Room, count)};
+    if (!extend_frame(&p.whole, p.result, &p.result_start)) {
+        return too_large(f);
+    }
+    if (given.size > p.whole.size) {
+        p.whole.size = given.size;
+    }
+    if (given.alignment > p.whole.alignment) {
+        p.whole.alignment = given.alignment;
+    }
+    if (!place_locals(frames, &p, f) || !place_waits(frames, &p, f)) {
+        return false;
+    }
+    qsort(p.rooms, p.count, sizeof(Room), largest_first);
+    for (size_t i = 0; i < p.count; ++i) {
+        if (!place_room(&p, p.rooms[i])) {
+            return too_large(f);
+        }
+    }
+    p.whole.size = align_up(p.whole.size, p.whole.alignment);
+    if (p.whole.size > INT64_MAX) {
+        return too_large(f);
+    }
+    run->layout = p.whole;
+    return true;
+}
+
+static bool frame(Frames *frames, Function *f) {
+    Mir *mir = f->mir;
+    if (mir->run) {
+        if (mir->run->layout.state == NO_LAYOUT) {
+            return cycle(frames, f);
+        }
+        return mir->run->layout.state == LAID_OUT;
+    }
+    mir->run = NEW(frames->arena, RunFrame, 1);
+    *mir->run = (RunFrame){0};
+    PathStep step = {.outer = frames->step, .function = f, .at = f->node};
+    frames->step = &step;
+    const ArenaMark mark = arena_mark(&frames->scratch);
+    const bool ok = make_frame(frames, f);
+    if (!ok) {
+        mir->run->layout.state = TOO_LARGE;
+    }
+    arena_rewind(&frames->scratch, mark);
+    frames->step = step.outer;
+    return ok;
+}
+
+void lay_out_frames(Checked *checked) {
+    if (program_has_error(checked->program)) {
+        return;
+    }
+    Arena *arena = checked->program->arena;
+    Frames frames = {
+        .checked = checked, .arena = arena, .scratch = {.exhausted = arena->exhausted}};
+    for (Function *f = checked->reached; f; f = f->next_reached) {
+        if (f->waits) {
+            (void)frame(&frames, f);
+        }
+    }
+    for (Function *f = checked->reached; f; f = f->next_reached) {
+        if (!f->mir || !holds_room(f->mir)) {
+            continue;
+        }
+        for (const Local *local = f->mir->locals; local; local = local->next) {
+            (void)settle(&frames, local->type);
+        }
+        for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+            for (const Instruction *i = b->first; i; i = i->next) {
+                if (i->kind == QUERY_LAYOUT) {
+                    (void)settle(&frames, i->args[0].type);
+                }
+            }
+        }
+        prepare_frame(f, arena);
+    }
+    for (const VTable *t = checked->tables; t; t = t->next) {
+        if (names_room(t->owner) && settle(&frames, t->owner)) {
+            set_table_layout(checked, t);
+        }
+    }
+    arena_clear(&frames.scratch);
+}

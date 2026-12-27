@@ -1,4 +1,5 @@
 #include "base/bytes.h"
+#include "frame.h"
 #include "sema/resolve/lang.h"
 #include <assert.h>
 
@@ -227,6 +228,14 @@ LayoutState layout_fields(Record *record) {
         }
     }
     layout.size = align_up(layout.size, layout.alignment);
+    if (record->closure && record->closure->waits && layout.state == LAID_OUT) {
+        const Layout room =
+            record->run ? record->run->layout : laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES);
+        if (!extend_frame(&layout, room, &record->run_offset)) {
+            layout.state = TOO_LARGE;
+        }
+        layout.size = align_up(layout.size, layout.alignment);
+    }
     if (layout.size > INT64_MAX) {
         layout.state = TOO_LARGE;
     }

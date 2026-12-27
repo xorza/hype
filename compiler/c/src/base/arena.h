@@ -20,4 +20,5 @@ ArenaMark arena_mark(const Arena *arena);
 void arena_keep(Arena *arena);
 void arena_rewind(Arena *arena, ArenaMark mark);
 void arena_clear(Arena *arena);
+void arena_adopt(Arena *to, Arena *from);
 #define NEW(arena, type, count) arena_take((arena), (count), sizeof(type))

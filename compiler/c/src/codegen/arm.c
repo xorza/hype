@@ -148,9 +148,10 @@ static void address(Arm *a, size_t slot, const Projection *field) {
     address(a, slot, field->parent);
     if (field->kind == DEREF_PATH) {
         inst(a, 0xf9400129);
-    } else if (field->kind == FIELD_PATH) {
-        if (field->member->offset) {
-            immediate(a, 12, field->member->offset);
+    } else if (field->kind == FIELD_PATH || field->kind == BYTE_PATH) {
+        const size_t offset = member_offset(field);
+        if (offset) {
+            immediate(a, 12, offset);
             inst(a, 0x8b0c0129);
         }
     } else {
@@ -169,7 +170,7 @@ static void data_address(Arm *a, size_t offset) {
                     .reg = 9});
 }
 void arm_operand_address(Arm *a, Operand value) {
-    if (value.literal) {
+    if (value.kind == TEXT_OPERAND) {
         data_address(a, value.value);
     } else {
         address(a, value.slot, value.field);

@@ -11,7 +11,7 @@ use harness::repository;
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
-use crate::beside::{copy_tree, leave_out, library_beside, packages, std_and_a_program, workspace};
+use crate::beside::{copy_tree, library_beside, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, hold};
 #[cfg(unix)]
@@ -54,6 +54,18 @@ fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
         asked.run(&packages().join("clean"), &["check", "."]),
         silent
     );
+    let package = SCRATCH.folder(
+        &asked.place("async"),
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/jobs.hype", b"pub async fn size() -> usize { 7 }\n"),
+            (
+                "src/main.hype",
+                b"use jobs.size\nasync fn another() -> usize { size().await() }\nfn main() { }\n",
+            ),
+        ],
+    );
+    assert_eq!(asked.run(&package, &["check"]), silent);
     // The standard library too, which a case of `tests/cases/run` names.
     let library = repository().join("library");
     assert_eq!(asked.run(&library, &["check", "std"]), silent);
@@ -182,43 +194,6 @@ fn a_warning_prints_and_the_command_goes_on(asked: Compiler) {
             "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
                  fn main() { old() }\n            ^^^\n\
                  src/main.hype:3:25: panic: integer overflow\n"
-        )
-    );
-}
-
-#[test]
-fn a_file_that_is_left_out_is_named() {
-    let gone: &[u8] = b"pub struct Thing { }\nasync fn task() { }\n";
-    let package = SCRATCH.folder(
-        "left_out",
-        &[
-            ("package.hype", b"name = \"mona.game\""),
-            ("src/gone.hype", gone),
-            (
-                "src/main.hype",
-                b"use gone.Thing\nuse gone\nfn main() { }\n",
-            ),
-        ],
-    );
-    let error = "error: `src/gone.hype` holds what the bootstrap leaves out";
-    assert_eq!(
-        bootstrap(&package, &["check"]),
-        gave(
-            1,
-            "",
-            &format!(
-                "src/main.hype:1:5: {error}\nuse gone.Thing\n    ^^^^^^^^^^\n\
-                 src/main.hype:2:5: {error}\nuse gone\n    ^^^^\n"
-            )
-        )
-    );
-    fs::write(package.join("src/main.hype"), "async fn main() { }\n").unwrap();
-    assert_eq!(
-        bootstrap(&package, &["interpret"]),
-        gave(
-            1,
-            "",
-            "src/main.hype: error: holds what the bootstrap leaves out\n"
         )
     );
 }
@@ -1354,7 +1329,6 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     let root = workspace("self/commands");
-    leave_out(&root.with_file_name("library"));
     let programs = || {
         ["app", "tool"].map(|name| {
             let folder = root.join("build").join(*HOST);

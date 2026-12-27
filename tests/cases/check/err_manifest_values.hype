@@ -8,3 +8,19 @@ allow_unsafe = "hype.std"
 dependencies = "std"
 //- main
 fn main() { }
+
+struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }
+
+async fn both(a: &Half, b: &Half) { }
+
+// A manifest error leaves the frame unchecked.
+async fn large() {
+    let a = half()
+    let b = half()
+    wait().await()
+    both(&a, &b).await()
+}
+
+async fn wait() { }
+
+fn half() -> Half { loop { } }

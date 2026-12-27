@@ -146,7 +146,7 @@ struct Expr {
 };
 typedef struct Mir Mir;
 typedef struct VTable VTable;
-enum { TABLE_SIZE, TABLE_ALIGNMENT, TABLE_DROP, TABLE_METHODS };
+enum { TABLE_SIZE, TABLE_ALIGNMENT, TABLE_ROOM, TABLE_DROP, TABLE_METHODS };
 struct VTable {
     Type owner, object;
     size_t offset, count;
@@ -223,6 +223,7 @@ struct Function {
     Effects effects;
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
+    bool waits;
     // Of a closure that is lent its captures: whether what it gives away of them may be no copy.
     bool open_env;
     // Of a closure whose place states a wrong type for what it returns.
@@ -237,13 +238,20 @@ struct Function {
     // One that `calls_misread` calls a function whose signature holds an error: its body is
     // checked, and what it moves and lends is not.
     bool invalid, misfit, calls_misread, invalid_signature, invalid_value, unread_signature,
-        missing_body, checking, reflecting;
+        missing_body, checking, reflecting, queued;
     Constant *constant;
     Mir *mir;
     struct Start *start;
-    Function *next, *next_method, *next_body;
+    Function *next, *next_method, *next_body, *next_reached;
 };
 
+static inline bool run_job(Type type) {
+    if (type.kind != MUT_REF || element_of(type)->kind != FUNCTION_TYPE) {
+        return false;
+    }
+    const Function *job = signature_of(*element_of(type));
+    return job->waits && !job->arity && job->result.kind == UNIT;
+}
 static inline bool c_function(const Function *f) {
     return f->node && f->node->kind == N_FN && tag_of(f->node, R_LINKAGE) == V_EXTERN;
 }
@@ -317,10 +325,10 @@ typedef struct {
     struct TypeUse *uses;
     struct ArgumentUse *arguments;
     struct StatedUse *stated_uses;
-    bool supers_ready, headers_ready, holdings_ready, untimed;
+    bool supers_ready, headers_ready, holdings_ready, untimed, discard_mir;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
-    Function *bodies, **body_tail;
+    Function *bodies, **body_tail, *reached;
     size_t built, declared_records, constant_depth, constant_levels, effect_count, effect_queries;
     Proofs proofs;
     size_t projection_depth;

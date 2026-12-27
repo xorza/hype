@@ -9,7 +9,6 @@ struct Request {
 };
 bool packages_for(Program *program, const Command *command, Request **out);
 const char *destination(Program *program, const Package *package);
-Module **module_add(Module **tail, Syntax syntax, const char *name, Text source);
 void append_package(Program *program, Package *p);
 bool order_packages(Program *program);
 void embed_core(Program *program);

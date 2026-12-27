@@ -500,7 +500,10 @@ static void check_method(Checker *c, Function *f, HeaderState header) {
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
     const char *message = NULL;
-    if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
+    if (f->waits != decl->waits) {
+        message = f->waits ? "the trait declares this a `fn`, and the impl writes it `async fn`"
+                           : "the trait declares this an `async fn`, and the impl writes it `fn`";
+    } else if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
     } else {

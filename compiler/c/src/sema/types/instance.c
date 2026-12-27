@@ -116,7 +116,8 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
             f.params[i].type.name = qualified_type(arena, checked, f.params[i].type, naming);
         }
         f.result.name = qualified_type(arena, checked, f.result, naming);
-        const char *base = thread_type(arena, signature_type(arena, &f), type.threads).name;
+        const char *base =
+            thread_type(arena, signature_type(arena, &f, checked), type.threads).name;
         if (naming != TYPE_SYMBOL || !f.given_count) {
             return base;
         }
@@ -238,7 +239,7 @@ static void infer_type(Generics g, Type pattern, Type actual) {
     }
     if (has_signature(pattern)) {
         const Function *a = signature_of(pattern), *b = signature_of(actual);
-        if (a->arity == b->arity) {
+        if (a->waits == b->waits && a->arity == b->arity) {
             for (size_t i = 0; i < a->arity; i++) {
                 infer_type(g, a->params[i].type, b->params[i].type);
             }
@@ -298,7 +299,7 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     if (pattern.kind == INFER_TYPE || unbound_number(pattern)) {
         return resolve_type(arena, pattern);
     }
-    if ((!g.count && !pattern.variable) || !depends_on_arguments(pattern)) {
+    if ((!g.count && !pattern.open) || !depends_on_arguments(pattern)) {
         return pattern;
     }
     if (has_signature(pattern)) {
@@ -553,7 +554,7 @@ Type record_instance(Arena *arena, Record *master, Generics args) {
                   .data.record = r,
                   .name = r->name,
                   .nested = argument_types(r->generics),
-                  .variable = open_argument(r->generics)};
+                  .open = open_arguments(r->generics)};
 }
 static bool function_has(const void *function, const void *args) {
     return same_arguments(((const Function *)function)->generics, *(const Generics *)args);
@@ -594,6 +595,8 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->instances = NULL;
     f->next = NULL;
     f->next_body = NULL;
+    f->next_reached = NULL;
+    f->queued = false;
     f->checking = false;
     f->mir = NULL;
     intern(arena, instances(arena, &master->instances), hash, f);

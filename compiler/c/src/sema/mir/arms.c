@@ -67,7 +67,7 @@ static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type
 }
 static Operand matches_text(Builder *b, Operand value, const Expr *p) {
     Operand *args = NEW(b->arena, Operand, 2);
-    const Type ref = reference_to(b->arena, SHARED_REF, p->type);
+    const Type ref = reference_to(b->checked->program->arena, SHARED_REF, p->type);
     args[0] = (Operand){.type = ref, .slot = add_local(b->arena, b->mir, ref, NULL)};
     lend(b, value, args[0].slot, p, ref);
     Expr *text = NEW(b->arena, Expr, 1);
@@ -139,7 +139,7 @@ static bool is_path(const Expr *e) {
     return e->kind == LITERAL || e->kind == PARAM_VALUE || e->kind == BINDING || e->kind == GLOBAL;
 }
 static void protect(Builder *b, Subject *s) {
-    const Type ty = reference_to(b->arena, SHARED_REF, s->value.type);
+    const Type ty = reference_to(b->checked->program->arena, SHARED_REF, s->value.type);
     s->loan = (Operand){.slot = add_local(b->arena, b->mir, ty, NULL), .type = ty};
     Operand held = s->value;
     held.moving = false;
@@ -182,7 +182,7 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
             if (!name->guard_slot && !by_ref) {
                 value = pointed_to(b->arena, value);
             }
-            const Type ty = reference_to(b->arena, SHARED_REF, value.type);
+            const Type ty = reference_to(b->checked->program->arena, SHARED_REF, value.type);
             lend(b, value, name->guard_slot ? name->guard_slot : name->slot, p, ty);
         } else if (by_ref) {
             lend(b, value, name->slot, p, name->type);
@@ -222,8 +222,8 @@ static void end_taken(Builder *b, Operand value, const Shape *shape, bool root) 
         return;
     }
     b->mir->has_moves = true;
-    emit(b,
-         (Instruction){.kind = DEINIT, .dest = value.slot, .field = value.field, .at = value.use});
+    emit(b, (Instruction){
+                .kind = DEINIT, .dest = value.slot, .field = value.field, .at = value.source.use});
 }
 static void choose(Builder *b, const Expr *arm, Subjects values, const Name *names, Phase phase,
                    BasicBlock *fail, BasicBlock *body) {
@@ -364,7 +364,7 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
                 emit(b, (Instruction){.kind = DEINIT,
                                       .dest = value.slot,
                                       .field = value.field,
-                                      .at = value.use});
+                                      .at = value.source.use});
             }
             jump(b, after);
         }
@@ -404,7 +404,8 @@ static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *na
         if (lent_in_arm(arm, values.count, n->binding)) {
             n->binding->slot = add_local(b->arena, b->mir, n->binding->type, NULL);
         } else {
-            const Type type = reference_to(b->arena, SHARED_REF, n->binding->type);
+            const Type type =
+                reference_to(b->checked->program->arena, SHARED_REF, n->binding->type);
             n->binding->guard_slot = add_local(b->arena, b->mir, type, NULL);
         }
     }

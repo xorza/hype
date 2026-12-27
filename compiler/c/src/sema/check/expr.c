@@ -35,7 +35,7 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     }
     // Before anything is given up on here.
     const bool reported = holds_error(want, 0) || holds_error(actual, 0);
-    if (want.variable || actual.variable) {
+    if (want.open || actual.open) {
         if (equate(c->arena, want, actual)) {
             if (reported && want.kind != UNKNOWN) {
                 // What is wrong in one would have stated what is still open in the other.
@@ -311,6 +311,71 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
     e->value.binding = b;
     return e;
 }
+static const char *wait_refusal(Checker *c) {
+    const Function *f = c->function;
+    if (c->deferred) {
+        return "what is deferred does not wait";
+    }
+    if (f->enclosing) {
+        return f->waits ? NULL : "the closure that calls it is not: one is written `async ||`";
+    }
+    if (!f->node || (f->node->kind != N_FN && f->node->kind != N_TEST)) {
+        return "nothing waits as the program is compiled";
+    }
+    if (f->waits) {
+        return NULL;
+    }
+    const char *name = copy_text(c->arena, spelling(c->syntax, token_of(f->node, R_NAME)));
+    if (f->node->kind == N_TEST) {
+        name = combine(c->arena, "\"", name, "\"");
+    }
+    return combine(c->arena, "`", name, "`, which calls it, is not");
+}
+
+static Expr *wait_call(Checker *c, const Node *node, Type want) {
+    const bool awaited = node->kind == N_AWAIT;
+    const Node *call = awaited ? required(node, R_VALUE) : node;
+    if (call->kind != N_CALL) {
+        return check_expr(c, call, want);
+    }
+    Expr *value = constructed_value(c, call, want);
+    if (!value) {
+        value = check_call(c, call, want);
+    }
+    if (value->kind != CALL && value->kind != CALL_FN) {
+        if (!awaited || value->type.kind == UNKNOWN) {
+            return value;
+        }
+        check_error(
+            c, node,
+            "`.await()` stands after a call of an `async` function, and this makes a value");
+    } else {
+        const Function *callee = value->value.callee;
+        if (!callee) {
+            return value;
+        }
+        const char *why = NULL;
+        if (callee->waits) {
+            why = wait_refusal(c);
+            if (!why && !awaited) {
+                why = "is called with `.await()` after the call";
+            }
+        } else if (awaited) {
+            why = "is called with no `.await()`";
+        }
+        if (!why) {
+            return value;
+        }
+        const Function *def = callee->origin ? callee->origin : callee;
+        const char *name =
+            value->kind == CALL_FN ? "this `fn`" : combine(c->arena, "`", def->name, "`");
+        check_error(c, node,
+                    combine(c->arena, name,
+                            callee->waits ? " is `async`, and " : " is not `async`, and ", why));
+    }
+    return make_expr(c, node, LITERAL, unknown_type(), NULL);
+}
+
 // Each form of more than a few lines has a function of its own: expressions nest through this one,
 // and a compiler that does not optimize gives every form of a function room in its frame.
 static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
@@ -327,7 +392,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             return property;
         }
     }
-    if (n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME || n->kind == N_NAME) {
+    if (n->kind == N_FIELD || n->kind == N_VARIANT_NAME || n->kind == N_NAME) {
         Expr *made = constructed_value(c, n, want);
         if (made) {
             return made;
@@ -378,7 +443,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return check_string(c, n, want);
     case N_CHAR: {
         Expr *e = make_expr(c, n, LITERAL, primitive("char"), NULL);
-        e->value.bits = n->first->character;
+        e->value.bits = token_character(n->first);
         return e;
     }
     case N_TRUE:
@@ -388,7 +453,8 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return e;
     }
     case N_CALL:
-        return check_call(c, n, want);
+    case N_AWAIT:
+        return wait_call(c, n, want);
     case N_UNARY:
         return unary_expr(c, n, want, expect);
     case N_MATCH:
@@ -509,7 +575,7 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
 static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Expect expect) {
     const Type type = e->type;
     if (want.kind == INFER_TYPE || !is_place(e) || type.kind == MUT_REF || unsized(type) ||
-        (type.variable ? !never_copied(type) : copyable(type)) ||
+        (type.open ? !never_copied(type) : copyable(type)) ||
         (is_closure(type) &&
          (expect == RETURNED || without_reference(want).kind == FUNCTION_TYPE)) ||
         (is_lang(type, LI_BOX) && boxed_type(want).kind == DYN_TYPE)) {
@@ -535,6 +601,9 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     }
     while (n->kind == N_PAREN) {
         n = required(n, R_INNER);
+    }
+    if (n->kind == N_AWAIT) {
+        n = required(n, R_VALUE);
     }
     const Node *at = e->kind == TAKE ? e->node : n;
     if ((expect == DISCARD || (expect == RETURNED && want.kind == UNIT)) && must_close(e->type)) {
@@ -607,7 +676,7 @@ Expr *coerce(Checker *c, const Node *n, Expr *e, Type want) {
     }
     // Whether a `fn` or a `dyn` is one of another type is asked once what each is of is one.
     const Type held = boxed_type(want).kind == UNKNOWN ? without_reference(want) : boxed_type(want);
-    if (want.variable && (held.kind == FUNCTION_TYPE || held.kind == DYN_TYPE)) {
+    if (want.open && (held.kind == FUNCTION_TYPE || held.kind == DYN_TYPE)) {
         (void)equate(c->arena, want, e->type);
         want = resolve_type(c->arena, want);
     }

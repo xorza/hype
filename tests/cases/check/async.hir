@@ -43,31 +43,33 @@ async main.Count.all(self: &mut Count) -> i32
 async main.all(heap: Heap) -> ()
   Block: ()
     Let mut total: i32
-      Literal 0: i32
-    Assign Add: ()
-      Binding total: i32
-      Await twice: i32
-        Unsize: &mut async fn(i32) -> i32
-          Ref mut: &mut main.all.{closure#0}
-            Closure: main.all.{closure#0}
-              total: Ref mut: &mut i32
-                Binding total: i32
+      Call now: i32
+        Own: fn() -> i32
+          Closure: main.all.{closure#0}
     Assign Add: ()
       Binding total: i32
       Await twice: i32
         Unsize: &mut async fn(i32) -> i32
           Ref mut: &mut main.all.{closure#1}
             Closure: main.all.{closure#1}
+              total: Ref mut: &mut i32
+                Binding total: i32
+    Assign Add: ()
+      Binding total: i32
+      Await twice: i32
+        Unsize: &mut async fn(i32) -> i32
+          Ref mut: &mut main.all.{closure#2}
+            Closure: main.all.{closure#2}
     Assign Add: ()
       Binding total: i32
       Await once: i32
         Own: async fn() -> i32
-          Closure: main.all.{closure#2}
+          Closure: main.all.{closure#3}
             total: Binding total: i32
     Await kept: ()
       Unsize: &async fn() -> i32
-        Ref: &main.all.{closure#3}
-          Closure: main.all.{closure#3}
+        Ref: &main.all.{closure#4}
+          Closure: main.all.{closure#4}
     Assign Add: ()
       Binding total: i32
       Await boxed: i32
@@ -78,9 +80,9 @@ async main.all(heap: Heap) -> ()
       Await click: i32
         Struct: Button
           on_click: Unsize: Box[async fn(i32) -> i32, Heap]
-            Call Box.new[main.all.{closure#4}, Heap]: Box[main.all.{closure#4}, Heap]
+            Call Box.new[main.all.{closure#5}, Heap]: Box[main.all.{closure#5}, Heap]
               Binding heap: Heap
-              Closure: main.all.{closure#4}
+              Closure: main.all.{closure#5}
     Assign Add: ()
       Binding total: i32
       Await Count.all: i32
@@ -97,7 +99,9 @@ async main.all(heap: Heap) -> ()
     value: Drop: ()
       Await double: i32
         Binding total: i32
-async main.all.{closure#0}(n: i32) -> i32
+main.all.{closure#0}() -> i32
+  Literal 0: i32
+async main.all.{closure#1}(n: i32) -> i32
   captures &mut total
   Block: i32
     Assign Add: ()
@@ -105,16 +109,16 @@ async main.all.{closure#0}(n: i32) -> i32
       Binding n: i32
     value: Await double: i32
       Binding n: i32
-async main.all.{closure#1}(n#1: i32) -> i32
+async main.all.{closure#2}(n#1: i32) -> i32
   Await double: i32
     Binding n#1: i32
-async main.all.{closure#2}() -> i32
+async main.all.{closure#3}() -> i32
   captures total
   Binding total: i32
-async main.all.{closure#3}() -> i32
+async main.all.{closure#4}() -> i32
   Await double: i32
     Literal 4: i32
-async main.all.{closure#4}(n#2: i32) -> i32
+async main.all.{closure#5}(n#2: i32) -> i32
   Binding n#2: i32
 async main.boxed(heap: Heap, n: i32) -> i32
   Block: i32
@@ -257,3 +261,18 @@ async main.twice(f: &mut async fn(i32) -> i32) -> i32
       Ref mut: &mut async fn(i32) -> i32
         Deref: async fn(i32) -> i32
           Binding f: &mut async fn(i32) -> i32
+main.deferred(f: async fn() -> i32) -> ()
+  Block: ()
+main.later() -> ()
+  Block: ()
+    value: Call deferred: ()
+      Own: async fn() -> i32
+        Closure: main.later.{closure#0}
+async main.later.{closure#0}() -> i32
+  Await double: i32
+    Literal 3: i32
+main.now(f: fn() -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Move: fn() -> i32
+        Binding f: fn() -> i32

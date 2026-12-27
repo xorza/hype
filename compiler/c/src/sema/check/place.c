@@ -112,7 +112,9 @@ void changeable(Checker *c, Expr *place, Change change) {
             Expr *index = mutable_index(c, base->first);
             if (index) {
                 base = index;
-                change = BORROW_VALUE;
+                if (change != RUN_CLOSURE) {
+                    change = BORROW_VALUE;
+                }
                 indirect = false;
                 continue;
             }
@@ -141,12 +143,18 @@ void changeable(Checker *c, Expr *place, Change change) {
             Expr *box = mutable_box(c, base->first);
             if (box) {
                 base = box;
-                change = BORROW_VALUE;
+                if (change != RUN_CLOSURE) {
+                    change = BORROW_VALUE;
+                }
                 continue;
             }
             if (base->first->type.kind == SHARED_REF) {
-                check_error(c, place->node,
-                            "this is behind a `&`, and only a `&mut` changes what it refers to");
+                check_error(
+                    c, place->node,
+                    change == RUN_CLOSURE
+                        ? "an `async` closure runs one call at a time, so it is called by value, "
+                          "through a `&mut` or in a `Box`, and never through a `&`"
+                        : "this is behind a `&`, and only a `&mut` changes what it refers to");
                 return;
             }
             indirect = true;
@@ -176,7 +184,7 @@ void changeable(Checker *c, Expr *place, Change change) {
         return;
     }
     const Binding *b = base->value.binding;
-    if (!b->mutable) {
+    if (!b->mutable && change != RUN_CLOSURE) {
         diagnose(c->syntax,
                  (Problem){.span = span_of(place->node),
                            .text = combine(c->arena, "`", b->name, "` is not declared `mut`"),
@@ -263,7 +271,7 @@ static bool cannot_give_captured(Checker *c, const Expr *value) {
     return held && held->function != c->function && cannot_give(c, value->node, held);
 }
 Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
-    const Type type = value->type;
+    const Type type = resolve_type(c->arena, value->type);
     if (type.kind == MUT_REF && (is_place(value) || want.kind == SHARED_REF)) {
         Expr *place = deref(c, value->node, value);
         return borrow(c, value->node, place, want.kind == SHARED_REF ? SHARED_REF : MUT_REF);
@@ -271,7 +279,7 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (!is_place(value)) {
         return value;
     }
-    if (type.variable && !never_copied(type)) {
+    if (type.open && !never_copied(type)) {
         delay_use(c, expect == RETURNED ? GIVE_RESULT : GIVE_VALUE, value, want);
         return value;
     }

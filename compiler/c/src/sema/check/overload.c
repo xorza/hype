@@ -44,7 +44,7 @@ static Function *operator_method(Checker *c, const Node *n, Function *f, Type se
     // By now the operand after it has stated what it can. What is still open is held to its bounds
     // at the end of the body, where a later line has.
     args = substitute_arguments(c->arena, (Generics){0}, args);
-    if (!argument_variable(args.args[0]) && !check_bounds(c, n, f, args)) {
+    if (!open_argument(args.args[0]) && !check_bounds(c, n, f, args)) {
         abandon_inference(other);
         if (f->result.kind != TYPE_PARAM || !type_parameter(f->result)->projection) {
             return NULL;
@@ -172,9 +172,9 @@ static bool awaits_number(Type type) {
            (range(type) && unbound_number(named_record(type)->generics.args[0].type));
 }
 // Only an impossible receiver rules out the operator before a number has a type.
-static Type operand_type(Arena *arena, const Expr *value, OperandHint hint) {
+static Type operand_type(Arena *arena, Type owner, const Expr *value, OperandHint hint) {
     const Type type = resolve_type(arena, value->type);
-    return hint.candidate && awaits_number(type) ? unknown_type() : type;
+    return hint.candidate && !owner.open && awaits_number(type) ? unknown_type() : type;
 }
 
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
@@ -197,7 +197,7 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     Expr *value = check_as(c, index, hint.type, PLACE);
     c->invalid_hint = outer;
     settle_operand(c, LI_INDEX, owner, value);
-    const Type other = operand_type(c->arena, value, hint);
+    const Type other = operand_type(c->arena, owner, value, hint);
     place->next = given(c, value, other, GIVEN);
     Function *method = operator_method(c, n, decl, owner, other);
     Expr *call = call_expr(c, n, method, place);
@@ -227,7 +227,8 @@ Expr *mutable_index(Checker *c, Expr *call) {
     Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
     const OperandHint hint =
         awaits ? rhs_hint(c, LI_INDEX_MUT, base->type, index) : (OperandHint){0};
-    const Type other = awaits ? operand_type(c->arena, lent->next, hint) : lent->next->type;
+    const Type other =
+        awaits ? operand_type(c->arena, base->type, lent->next, hint) : lent->next->type;
     Function *method = operator_method(c, call->node, decl, base->type, other);
     if (!method) {
         c->function->invalid = true;
@@ -259,7 +260,7 @@ static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
     // Of an operand that is wrong nothing states what the other, not known yet, is.
-    if (left->type.variable && right->type.kind == UNKNOWN) {
+    if (left->type.open && right->type.kind == UNKNOWN) {
         left->next = right;
         Expr *failed = call_expr(c, n, NULL, left);
         if (op.lang == LI_EQ || op.lang == LI_ORD) {
@@ -321,7 +322,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         // Of an operand that is wrong nothing states what the other, not known yet, is.
         abandon_inference(right->type);
     }
-    const Type other = compare ? unknown_type() : operand_type(c->arena, right, hint);
+    const Type other = compare ? unknown_type() : operand_type(c->arena, type, right, hint);
     return operator_call(c, n, decl, left, right, other);
 }
 Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {

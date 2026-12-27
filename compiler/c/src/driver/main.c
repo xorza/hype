@@ -4,6 +4,7 @@
 #include "host.h"
 #include "prepare.h"
 #include "program.h"
+#include "sema/mir/mir.h"
 #include <errno.h>
 
 #include <stdio.h>
@@ -77,7 +78,9 @@ static int compile(Program *program, const Command *command, const Request *requ
     if (!load_packages(program, requests)) {
         return EXIT_FAILURE;
     }
-    Checked checked = {.program = program};
+    Checked checked = {.program = program,
+                       .discard_mir =
+                           command->kind == COMMAND_CHECK && command->options.dump != DUMP_MIR};
     if (!prepare(&checked)) {
         return EXIT_FAILURE;
     }
@@ -95,11 +98,11 @@ static int compile(Program *program, const Command *command, const Request *requ
         const Package *package = program->packages;
         write_path(&program->diagnostics, join(program->arena, package->folder, "src/main.hype"));
         write_string(&program->diagnostics, ": error: ");
-        write_string(&program->diagnostics,
-                     module_omitted(package, "main") ? LEFT_OUT : "no `fn main`");
+        write_string(&program->diagnostics, "no `fn main`");
         write_string(&program->diagnostics, "\n");
         return EXIT_FAILURE;
     }
+    lower_runs(&checked);
     if (command->kind == COMMAND_INTERPRET) {
         return run_program(&checked, command->options.arguments);
     }

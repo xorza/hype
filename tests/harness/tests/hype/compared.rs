@@ -6,15 +6,14 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use harness::{Corpus, Suite, side_by_side};
+use harness::{Corpus, side_by_side};
 
-use crate::beside::{leave_out, library_beside};
+use crate::beside::library_beside;
 use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::TARGETS;
 use crate::program::Program;
 use crate::run::{End, Run, ended, transcript, whole_transcript};
-use crate::texts::OF_BOTH;
 
 /// A run of `check` shared by the compilers.
 #[derive(Debug)]
@@ -274,11 +273,4 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
         }
     });
     written.collect()
-}
-
-/// The cases of a suite that both compilers check, beside what both have of the library.
-pub(crate) fn cases_of_both(suite: Suite) -> Vec<Case> {
-    let cases = cases("self", &suite.corpus().of(OF_BOTH));
-    leave_out(&cases[0].above().join("library"));
-    cases
 }

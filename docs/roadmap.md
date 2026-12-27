@@ -6,10 +6,10 @@ this file when it lands.
 
 ## Compiler parity
 
-Both compilers are held to [one contract](DESIGN.md#implementation). The work in C covers the full checker and library,
-the runtime on every target, debug information, packages, the command line, formatter,
-tests, benches and language server. Retire each difference with its shared tests, including the exclusions in CTest
-and the harness. Compiler caches and the optimizing backend stay in Hype alone. Parity takes priority over new language features.
+Both compilers are held to [one contract](DESIGN.md#implementation). The work left in C covers
+debug information, packages, the command line, formatter, tests, benches and language server.
+Retire each difference with shared tests. Compiler caches and the optimizing backend stay in Hype alone.
+Parity takes priority over new language features.
 
 ## In order
 

@@ -283,7 +283,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         if (owned) {
             assert(captures.count == 1);
         } else if (moves) {
-            if (value->type.variable) {
+            if (value->type.open) {
                 delay_use(c, CAPTURE_VALUE, value, value->type);
             } else {
                 value = capture_value(c, value);
@@ -356,12 +356,12 @@ static void remember(Checker *c, Binding *b) {
 }
 static void other_function(Checker *c, const Node *at, Function *named, const Function *target) {
     Function expected = *target;
-    const Type taken = signature_type(c->arena, &expected);
+    const Type taken = signature_type(c->arena, &expected, NULL);
     if (holds_error(taken, 0)) {
         // What is wrong there may be why it is another.
         return;
     }
-    Type actual = signature_type(c->arena, named);
+    Type actual = signature_type(c->arena, named, NULL);
     if (named->generics.count) {
         Generics g = fresh_arguments(c->arena, named->generics);
         for (size_t i = 0; i < g.count; ++i) {
@@ -559,7 +559,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
         f->misfit_name = true;
         return body;
     }
-    if (!open_argument(args)) {
+    if (!open_arguments(args)) {
         (void)check_bounds(c, n, named, args);
     } else if (!known_bounds_hold(c, n, args, ALL_BOUNDS)) {
         abandon_arguments(args);
@@ -583,6 +583,7 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
                    .name = c->function->name,
                    .generics = c->generics,
                    .owner = c->function->owner,
+                   .waits = original->waits,
                    .result = original->result,
                    .arity = original->arity,
                    .params = NEW(arena, Binding, original->arity),
@@ -775,7 +776,7 @@ static bool has_exit(const Node *n) {
 // an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
 static Type stated_result(Checker *c, Type result, const Node *body) {
     result = resolve_type(c->arena, result);
-    if (c->called && result.variable && has_exit(body)) {
+    if (c->called && result.open && has_exit(body)) {
         const Type given = substitute(c->arena, c->called->args, c->called->result);
         if (could_be(c->called->want, given)) {
             (void)equate(c->arena, given, c->called->want);
@@ -788,7 +789,7 @@ static Type stated_result(Checker *c, Type result, const Node *body) {
 // state it is the wrong place of the call that takes the closure.
 static bool states_nothing(const Checker *c, Type result) {
     const Type known = resolve_type(c->arena, result);
-    return known.kind == UNKNOWN || (known.variable && c->called && c->called->wrong_place);
+    return known.kind == UNKNOWN || (known.open && c->called && c->called->wrong_place);
 }
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     // What the place is of is told, and says nothing of the closure but that its body is checked.
@@ -819,7 +820,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                 return make_expr(c, n, FUNCTION_ADDRESS, unknown_type(), NULL);
             }
             Expr *address =
-                make_expr(c, n, FUNCTION_ADDRESS, signature_type(c->arena, named), NULL);
+                make_expr(c, n, FUNCTION_ADDRESS, signature_type(c->arena, named, NULL), NULL);
             address->value.callee = named;
             return address;
         }
@@ -852,12 +853,31 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
             }
         }
     }
+    const bool waits = named ? named->waits : tag_of(n, R_ASYNCNESS) == V_ASYNC;
+    if (waits && !target && !misplaced) {
+        check_error(c, n,
+                    "an `async` closure or function is a value only where an `async fn` is taken, "
+                    "as its run lies in what holds it");
+        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+    }
+    if (target && waits != target->waits) {
+        if (named) {
+            other_function(c, n, named, target);
+        } else {
+            check_error(
+                c, n,
+                waits ? "a `fn` that is not `async` is taken here, and nothing awaits this closure"
+                      : "an `async fn` is taken here, whose closure is written `async ||`");
+        }
+        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+    }
     const size_t before = c->syntax->error_count;
     Function *root = c->function->enclosing ? c->function->enclosing : c->function;
     Function *f = NEW(c->arena, Function, 1);
     *f = (Function){.module = c->module,
                     .package = c->function->package,
                     .enclosing = root,
+                    .waits = waits,
                     .node = n,
                     .name = root->name,
                     .generics = c->generics,
@@ -940,6 +960,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     // Its own parameters, whose types stay as they are known now: by what is inferred later, their
     // regions are told from those that the `fn` writes.
     *sig = (Function){.node = n,
+                      .waits = f->waits,
                       .name = "this `fn`",
                       .module = f->module,
                       .result = f->result,
@@ -957,7 +978,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
             positions[j] = j;
         }
     }
-    f->callable = signature_type(c->arena, sig);
+    f->callable = signature_type(c->arena, sig, NULL);
     if (target && !boxed) {
         f->callable = thread_type(c->arena, f->callable, expected.threads);
     }

@@ -78,6 +78,18 @@ static void free_after(Arena *arena, const Chunk *last) {
         arena->head = previous;
     }
 }
+void arena_adopt(Arena *to, Arena *from) {
+    if (!from->head) {
+        return;
+    }
+    Chunk *last = from->head;
+    while (last->previous) {
+        last = last->previous;
+    }
+    last->previous = to->head;
+    to->head = from->head;
+    from->head = NULL;
+}
 void arena_clear(Arena *arena) {
     free_after(arena, NULL);
 }

@@ -117,6 +117,8 @@ add_library(compiler OBJECT
     src/sema/types/layout_order.c
     src/sema/resolve/record.c
     src/sema/check/variant.c
+    src/sema/program.c
+    src/sema/drive/frame.c
     src/sema/drive/specialize.c
     src/sema/drive/check.c
     src/sema/resolve/declare.c
@@ -144,8 +146,11 @@ add_library(compiler OBJECT
     src/sema/types/associated.c
     src/sema/check/dispatch.c
     src/sema/types/dynamic.c
+    src/sema/types/frame.c
     src/sema/types/solve.c
     src/sema/resolve/stated_types.c
+    src/sema/mir/held.c
+    src/sema/mir/run.c
     src/sema/mir/mir.c
     src/sema/mir/moves.c
     src/sema/mir/paths.c
@@ -178,7 +183,6 @@ add_library(compiler OBJECT
     src/driver/calls/windows_calls.c
     src/driver/command.c
     src/driver/prepare.c
-    src/driver/known.c
     src/driver/program.c
     src/target/host.c
     src/target/platform.c)
@@ -197,11 +201,11 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(fixture tests/fixture.c tests/told.c)
-    target_link_libraries(fixture PRIVATE compiler encoders host_io frontend checks)
+    target_link_libraries(fixture PRIVATE host_io frontend checks)
     add_executable(corpus tests/corpus.c tests/dump.c tests/told.c)
     target_link_libraries(corpus PRIVATE host_io frontend checks)
     add_executable(texts tests/texts.c tests/dump.c)
-    target_link_libraries(texts PRIVATE compiler encoders host_io frontend checks)
+    target_link_libraries(texts PRIVATE host_io frontend checks)
     add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
     target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
     add_executable(float_test tests/float_test.c)
@@ -268,26 +272,19 @@ if(BUILD_TESTING)
                     "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
                     ${ARGN} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.cmake"
             BUILD_DEPENDS bootstrap-c fixture "tests/${script}.cmake")
-        set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60)
     endfunction()
-    # How many cases of a suite are Hype's alone, which each run skips.
-    set(skipped_check 14)
-    set(skipped_mir 1)
-    set(skipped_run 12)
-    set(skipped_build 0)
-    set(skipped_interpret 0)
-    set(skipped_target 0)
     foreach(suite IN ITEMS check mir run build interpret target)
-        add_test(NAME "skipped.${suite}" COMMAND fixture "${skipped_${suite}}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cases/${suite}" BUILD_DEPENDS fixture)
-        set_tests_properties("skipped.${suite}" PROPERTIES TIMEOUT 20)
         file(GLOB sources CONFIGURE_DEPENDS "../../tests/cases/${suite}/*.hype")
         foreach(source IN LISTS sources)
             cmake_path(GET source STEM name)
             program_test("${suite}" "${name}" shared)
         endforeach()
     endforeach()
-    foreach(name IN ITEMS packages images lowering paths stack_guard)
+    if(host STREQUAL "x86_64-linux")
+        program_test(programs stack_guard programs)
+    endif()
+    foreach(name IN ITEMS packages images lowering paths)
         program_test(programs "${name}" programs)
     endforeach()
 

@@ -261,7 +261,7 @@ static bool check_point(Visit *v) {
         }
     } else if (v->point->destroying) {
         if (i->dest == lent) {
-            const Expr *end = i->args[0].use ? i->args[0].use : i->at;
+            const Expr *end = i->args[0].source.use ? i->args[0].source.use : i->at;
             access_place(*v, lent, i->field, end ? end->node : f->body->node, DESTROY_VALUE);
         }
     } else {
@@ -277,9 +277,9 @@ static bool check_point(Visit *v) {
                 access_place(*v, lent, arg.field, i->at->first->node, how);
             } else if (i->kind == ERASE_TYPE && i->at->kind == OWN) {
                 access_place(*v, lent, arg.field, i->at->first->node, MOVE_VALUE);
-            } else if (arg.use) {
+            } else if (arg.source.use) {
                 const Access how = arg.moving ? MOVE_VALUE : READ;
-                access_place(*v, lent, arg.field, use_site(arg.use), how);
+                access_place(*v, lent, arg.field, use_site(arg.source.use), how);
             }
         }
         if (i->kind == INVOKE) {

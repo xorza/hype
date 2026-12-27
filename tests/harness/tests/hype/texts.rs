@@ -4,16 +4,11 @@
 use std::fmt::Write as _;
 use std::process::Command;
 
-use harness::{Fixture, Half, is_manifest_path, side_by_side};
+use harness::{Fixture, is_manifest_path, side_by_side};
 
 use crate::bootstrap::BOOTSTRAP;
 use crate::host::{HOST, executable_name};
 use crate::run::{End, output_of};
-
-/// The cases that hold nothing but what both compilers know.
-pub(crate) const OF_BOTH: Half = Half::OfBoth(left_out);
-/// The others, which the compiler in Hype alone is held to.
-pub(crate) const OF_HYPE: Half = Half::OfHype(left_out);
 
 /// A text, and the path that its errors name.
 #[derive(Debug, Clone, Copy)]
@@ -53,9 +48,6 @@ impl<'t> Text<'t> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Facts {
     pub(crate) parses: bool,
-    /// Whether it holds what the compiler in Hype alone has, for which the bootstrap leaves the
-    /// file out of its package.
-    pub(crate) is_left_out: bool,
     /// Whether a string of several lines is in it.
     pub(crate) has_block: bool,
 }
@@ -110,15 +102,12 @@ fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) 
 pub(crate) fn facts(texts: &[Text<'_>]) -> Vec<Facts> {
     asked("facts", texts, |answer| {
         let line = answer.line().as_bytes();
-        let [parses, is_left_out, has_block] = line else {
-            panic!("three facts: {line:?}")
+        let [parses, has_block] = line else {
+            panic!("expected two facts, got {line:?}")
         };
-        let [parses, is_left_out, has_block] =
-            [parses, is_left_out, has_block].map(|fact| *fact == b'1');
         Facts {
-            parses,
-            is_left_out,
-            has_block,
+            parses: *parses == b'1',
+            has_block: *has_block == b'1',
         }
     })
 }
@@ -144,47 +133,6 @@ pub(crate) fn deepest(nested: impl Fn(usize) -> String) -> usize {
     let texts: Vec<String> = (1..=256).map(nested).collect();
     let texts: Vec<Text<'_>> = texts.iter().map(|text| Text::module(text)).collect();
     facts(&texts).partition_point(|facts| facts.parses)
-}
-
-fn left_out(texts: &[&str]) -> Vec<bool> {
-    let texts: Vec<Text<'_>> = texts.iter().copied().map(Text::module).collect();
-    let facts = facts(&texts).into_iter();
-    facts.map(|facts| facts.is_left_out).collect()
-}
-
-#[test]
-fn only_async_code_still_leaves_a_file_out() {
-    let left_out = [
-        ("async fn f() { }", true),
-        ("fn f() { g(async || { }) }", true),
-        ("fn f() { g().await() }", true),
-        ("unsafe extern \"a.dll\" fn f()", false),
-        ("unsafe extern fn f()", false),
-        ("unsafe extern fn f(a: i32) -> i32 { a }", false),
-        ("extern fn f(\n    a: i32,\n)\n        uses Out {\n}", false),
-        ("unsafe extern fn f()\nfn g() { }", false),
-        ("struct S { f: extern fn(i32) -> i32 }", false),
-        ("@cases(3)\ntest \"a\" fn(a: u8) { }", false),
-        ("@cases", false),
-        ("@cases// A comment.\n", false),
-        ("bench \"a\" fn(b: Bench) { }", false),
-        ("fn f() { }\n// Of it.\nbench \"a\" { }", false),
-        (
-            "@when(bench)\nfn bench(bench: &Str) { bench(\"a\") }",
-            false,
-        ),
-        ("fn f(a: &[f16]) { g(5_f16, 1.5_f16) }", false),
-        ("// f16\nfn f() { g(\"f16\", \"${1.5}\") }", false),
-        ("@casesof(3)\nfn cases() { }", false),
-        // No word of the code.
-        ("// async\nfn f() -> &Str { \"async extern\" }", false),
-        ("fn asyncs(extern_: &Str) { }", false),
-        ("", false),
-    ];
-    let given = facts(&left_out.map(|(text, _)| Text::module(text)));
-    for ((text, is_left_out), facts) in left_out.into_iter().zip(given) {
-        assert_eq!(facts.is_left_out, is_left_out, "{text:?}");
-    }
 }
 
 #[test]

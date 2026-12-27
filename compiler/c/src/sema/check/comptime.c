@@ -5,6 +5,7 @@
 #include "sema/resolve/condition.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/dynamic.h"
+#include "sema/types/frame.h"
 #include "sema/types/instance.h"
 #include <assert.h>
 #include <string.h>
@@ -185,7 +186,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
     if (!check_callee(c, master)) {
         return false;
     }
-    lower_body(c->checked, master);
+    lower_body(c->checked, master, c->checked->program->arena);
     if (f->origin && !f->mir) {
         if (caller->depth >= 128 || oversized_list(argument_types(f->generics))) {
             return false;
@@ -219,8 +220,19 @@ static bool prepare_reachable(Checker *c, Pending *first) {
         if (!caller->mir || caller->mir->constant_ready || caller->mir->preparing == c->function) {
             continue;
         }
+        if (holds_room(caller->mir)) {
+            const Token *name =
+                caller->enclosing ? caller->node->first : token_of(caller->node, R_NAME);
+            diagnose(
+                caller->module->syntax,
+                (Problem){
+                    .span = name ? name->span : span_of(caller->node),
+                    .text = "a comptime value is computed by this function, which holds an `async` "
+                            "closure: the bytes of one are known once every function is checked"});
+            return false;
+        }
         caller->mir->preparing = c->function;
-        finalize_mir(c->checked, caller);
+        finalize_mir(c->checked, caller, c->checked->program->arena);
         if (caller->invalid) {
             return false;
         }
@@ -384,6 +396,9 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     }
     if (!more) {
         more = stated;
+    }
+    if (!more && tag_of(shape, R_ASYNCNESS) == V_ASYNC) {
+        more = shape;
     }
     if (!more && (!param || param->kind != N_PARAM)) {
         more = param ? param : shape;
@@ -569,7 +584,7 @@ static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
     if (f->origin && !f->origin->reflecting) {
-        lower_body(c->checked, f->origin);
+        lower_body(c->checked, f->origin, c->checked->program->arena);
         if (!f->origin->mir || f->origin->invalid) {
             f->invalid = true;
             return;
@@ -580,7 +595,7 @@ static void evaluate(Checker *c) {
         if ((!f->origin && f->generics.count) || f->invalid) {
             return;
         }
-        lower_body(c->checked, f);
+        lower_body(c->checked, f, c->checked->program->arena);
     }
     const size_t first = c->syntax->problem_count;
     if (f->invalid || !prepare_calls(c)) {
@@ -790,21 +805,16 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     check_available(c->module, id, f->module, f->node);
     const Node *base = required(n, R_BASE);
     const Item *type = record_if_any(owner) ? named_record(owner)->item : NULL;
-    if (base->kind == N_BRACKET && type) {
-        Generics g = fresh_arguments(c->arena, named_record(owner)->generics);
-        if (!read_arguments(c, base, type->name, g, 0, g.count) ||
-            !complete_arguments(c, base, g)) {
+    if (type && record_if_any(owner) == type->value.record &&
+        (base->kind == N_BRACKET || (named_record(owner)->generics.count &&
+                                     !equals(spelling(c->syntax, base->first), "Self")))) {
+        owner = infer_instance(c, base, type->value.record);
+        if (owner.kind == UNKNOWN) {
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
-        owner = record_instance(c->arena, type->value.record, g);
     }
     Generics g = fresh_arguments(c->arena, f->generics);
-    const bool implicit = type && record_if_any(owner) == type->value.record &&
-                          named_record(owner)->generics.count && base->kind == N_NAME &&
-                          !equals(spelling(c->syntax, base->first), "Self");
-    if (!implicit) {
-        infer(g, f->owner, owner);
-    }
+    infer(g, f->owner, owner);
     if (!complete_arguments(c, base, g)) {
         if (f->constant->state == PENDING) {
             compute_item(c, f->constant->item, n);
@@ -813,7 +823,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
             f->result.name && !depends_on_arguments(f->result) ? f->result : unknown_type();
         return make_expr(c, n, LITERAL, result, NULL);
     }
-    if (!implicit && !accepts_owner(c, id, f, owner, g)) {
+    if (!accepts_owner(c, id, f, owner, g)) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (g.count && !c->function) {

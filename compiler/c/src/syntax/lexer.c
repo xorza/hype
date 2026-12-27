@@ -47,8 +47,11 @@ static void emit(Lexer *l, Kind kind, size_t start, size_t end) {
         page->previous = l->page;
         l->page = page;
     }
+    const uint32_t scalar = kind == T_CHAR ? l->character : 0;
     l->page->tokens[at] =
-        (Token){kind, kind == T_CHAR ? l->character : 0, {(uint32_t)start, (uint32_t)end}};
+        (Token){.kind = (uint8_t)kind,
+                .character = {(uint8_t)scalar, (uint8_t)(scalar >> 8U), (uint8_t)(scalar >> 16U)},
+                .span = {(uint32_t)start, (uint32_t)end}};
 }
 
 // The parser keeps pointers into one contiguous array. Only the tokens emitted

@@ -18,6 +18,6 @@ bool holds_unknown(const Function *f);
 // Whether something of what a call of `f` is held to is not known: a type, or a bound.
 bool is_misread(const Function *f);
 Type function_type(Checker *c, const Node *n);
-Type signature_type(Arena *arena, Function *f);
+Type signature_type(Arena *arena, Function *f, const Checked *qualify);
 Type substitute_function(Arena *arena, Generics args, Type pattern);
 bool accepts_regions(const Function *given, const Function *target);

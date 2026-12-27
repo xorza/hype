@@ -91,3 +91,42 @@ fn misplaced() { nowhere(async || missing()) }
 src/main.hype:91:35: error: `missing` is not declared
 fn misplaced() { nowhere(async || missing()) }
                                   ^^^^^^^
+src/main.hype:93:27: error: `Unknown` is not declared
+fn broken[T](value: T) -> Unknown[T] { loop { } }
+                          ^^^^^^^
+src/main.hype:96:16: error: `Missing` is not declared
+    let first: Missing = Box.new(heap, async || { })
+               ^^^^^^^
+src/main.hype:96:40: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+    let first: Missing = Box.new(heap, async || { })
+                                       ^^^^^^^^^^^^
+src/main.hype:97:17: error: `Missing` is not declared
+    let second: Missing = broken(async || missing())
+                ^^^^^^^
+src/main.hype:97:43: error: `missing` is not declared
+    let second: Missing = broken(async || missing())
+                                          ^^^^^^^
+src/main.hype:102:42: error: `Missing` is not declared
+async fn called_beside_wrong_values() -> Missing {
+                                         ^^^^^^^
+src/main.hype:103:5: error: expected 1 argument, found 0
+    one().await()
+    ^^^^^
+src/main.hype:103:5: error: this value is not used: `.drop()` discards it
+    one().await()
+    ^^^^^
+src/main.hype:104:5: error: expected 0 arguments, found 1
+    two(1).await()
+    ^^^^^^
+src/main.hype:104:5: error: `two` is not `async`, and is called with no `.await()`
+    two(1).await()
+    ^^^^^^^^^^^^^^
+src/main.hype:105:5: error: `one` is `async`, and is called with `.await()` after the call
+    one()
+    ^^^^^
+src/main.hype:105:5: error: expected 1 argument, found 0
+    one()
+    ^^^^^
+src/main.hype:106:18: error: `Unstated` is not declared
+    let invalid: Unstated = given(3_i32).await()
+                 ^^^^^^^^

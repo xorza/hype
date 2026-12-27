@@ -28,16 +28,6 @@ static bool destroying(const Drop *drop) {
     }
     return false;
 }
-// Whether a write to the place reads what a local holds: a part of the local itself is written with
-// nothing of it read.
-static bool through_reference(const Projection *field) {
-    for (; field; field = field->parent) {
-        if (field->kind == DEREF_PATH) {
-            return true;
-        }
-    }
-    return false;
-}
 static size_t inputs(const Region *region, const Instruction *i) {
     if (i->kind == RET) {
         return 1;

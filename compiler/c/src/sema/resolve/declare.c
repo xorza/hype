@@ -107,6 +107,7 @@ static size_t declare(Checker *c, Function *f) {
     const Token *at = token_of(n, R_NAME);
     f->qualified = qualified_name(c->arena, c->checked, f->module, f->name);
     const bool variable = n->kind == N_EXTERN_LET;
+    f->waits = !variable && tag_of(n, R_ASYNCNESS) == V_ASYNC;
     const bool external = c_function(f);
     const bool callback = external && child(n, R_BODY);
     const bool unsafe_fn = n->kind != N_TEST && tag_of(n, R_SAFETY) == V_UNSAFE;
@@ -150,15 +151,6 @@ static size_t declare(Checker *c, Function *f) {
                                           .text = "a function of a library has no body, and one of "
                                                   "the program that C calls names no library"});
         }
-    }
-    if (external && tag_of(n, R_ASYNCNESS) == V_ASYNC) {
-        diagnose(
-            c->syntax,
-            (Problem){
-                .span = at->span,
-                .text =
-                    "an external function is no `async` one: "
-                    "it is called as C calls a function, and holds its thread until it returns"});
     }
     bool intrinsic = false, known = true;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {

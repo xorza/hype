@@ -477,13 +477,12 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
             (!comparison || call->data.call->callee != comparison->value.function)) {
             continue;
         }
-        const Expr *place = call->args[0].literal;
-        if (!place) {
+        if (call->args[0].kind != TEXT_OPERAND) {
             continue;
         }
         out->function = origin->function;
         out->at = call;
-        const Text start = place->value.text;
+        const Text start = call->args[0].source.literal->value.text;
         // Formatting the message can itself panic after printing part of it.
         for (size_t end = out->message.length; end >= start.length && end; end--) {
             if (!memcmp(out->message.data + end - start.length, start.data, start.length)) {
@@ -621,8 +620,8 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                     if (!table) {
                         return;
                     }
-                    const Layout owner = layout_of(table->owner);
-                    bytes = i->data.constant == TABLE_SIZE ? owner.size : owner.alignment;
+                    const unsigned char *data = (const unsigned char *)checked->constants.data;
+                    bytes = read_bits(data + table->offset + i->data.constant * 8, 8);
                 } else if (query.kind == SLICE_SIZE) {
                     const Cells descriptor = place_cells(
                         stack, mir, i->args[0].slot, i->args[0].field, laid_out(16, 8), OBSERVE);
@@ -725,7 +724,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 }
                 break;
             }
-            if (machine->externals && i->args[0].type.address_sized &&
+            if (machine->externals && address_sized(i->args[0].type) &&
                 (i->data.op == V_EQ || i->data.op == V_NE)) {
                 const Word left = operand_word(mir, stack, &i->args[0]);
                 const Word right = operand_word(mir, stack, &i->args[1]);

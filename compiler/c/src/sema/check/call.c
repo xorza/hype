@@ -190,21 +190,22 @@ static void check_variadic(Checker *c, const Expr *arg) {
 // Holds a call of `f` with something wrong beside to the bounds of what is known of its arguments.
 static void hold_known(Checker *c, const Node *n, const Function *f, Generics g) {
     g = substitute_arguments(c->arena, (Generics){0}, g);
-    if (open_argument(g) || !inferred(g)) {
+    if (open_arguments(g) || !inferred(g)) {
         (void)known_bounds_hold(c, n, g, ALL_BOUNDS);
     } else {
         (void)check_bounds(c, n, f, g);
     }
 }
 // The instance that the call `e` is of, once its arguments are read.
-static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const Node *inference_site,
+static void settle_callee(Checker *c, Expr *e, Generics g, const Node *inference_site,
                           bool valid_arguments) {
+    Function *f = e->value.callee;
     if ((inferred(g) || valid_arguments) && infer_missing(c, inference_site, g)) {
         infer_stated(c, e->node, g, true);
-        if (open_argument(g)) {
+        if (open_arguments(g)) {
             g = substitute_arguments(c->arena, (Generics){0}, g);
         }
-        if (!open_argument(g)) {
+        if (!open_arguments(g)) {
             (void)check_bounds(c, e->node, f, g);
         } else if (!known_bounds_hold(c, e->node, g, ALL_BOUNDS)) {
             abandon_arguments(g);
@@ -217,8 +218,6 @@ static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const No
         }
     } else {
         hold_known(c, e->node, f, g);
-    }
-    if (!e->value.callee) {
         for (const Expr *arg = e->first; arg; arg = arg->next) {
             abandon_inference(arg->type);
         }
@@ -325,6 +324,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     bool valid_arguments = true;
     Expr *e = make_expr(c, n, CALL, unknown_type(), receiver);
+    // Even where no instance can be made, the declaration says whether the call waits.
+    e->value.callee = f;
     Expr **tail = receiver ? &receiver->next : &e->first;
     size_t index = start;
     const Called called = {.args = g, .result = f->result, .want = want, .wrong_place = abandoned};
@@ -338,12 +339,12 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                 resolve_type(c->arena, expected).kind == INFER_TYPE) {
                 expected = unknown_type();
             }
-            if (pattern.kind == TYPE_PARAM && (misplaced || holds_error(want, 0)) &&
+            if (!unknown && pattern.kind == TYPE_PARAM && (misplaced || holds_error(want, 0)) &&
                 resolve_type(c->arena, expected).kind == UNKNOWN) {
                 c->unstated_arg = a;
             }
             if (pattern.kind == UNKNOWN ||
-                (unknown && depends_on_arguments(pattern) && expected.variable) ||
+                (unknown && depends_on_arguments(pattern) && expected.open) ||
                 (expected.kind == INFER_TYPE && resolve_type(c->arena, expected).kind == UNKNOWN)) {
                 *tail = check_argument(c, a, unknown_type(), INVALID_HINT);
             } else if (box.kind == FUNCTION_TYPE &&
@@ -360,7 +361,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             } else {
                 infer(g, pattern, (*tail)->type);
                 infer_stated(c, n, g, false);
-                if (((*tail)->type.variable || abandoned) && inferred(g)) {
+                if (((*tail)->type.open || abandoned) && inferred(g)) {
                     (void)equate(c->arena, substitute(c->arena, g, pattern), (*tail)->type);
                 }
             }
@@ -416,7 +417,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         e->type = substitute(c->arena, g, f->result);
         return e;
     }
-    settle_callee(c, e, f, g, inference_site, valid_arguments);
+    settle_callee(c, e, g, inference_site, valid_arguments);
     return e;
 }
 // What is written of the value a method is called on. One that is moved out is named by its place
@@ -542,7 +543,7 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
         Function *method = trait_method_of_type(c, &owner, required(id, R_BASE), at);
         if (method) {
             f = method;
-        } else if (owner.variable) {
+        } else if (owner.open) {
             abandon_inference(owner);
             if (before != c->syntax->error_count) {
                 return failed_call(c, n);
@@ -909,7 +910,13 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     if (!arguments(c, n, f->arity - f->effects.passed)) {
         return failed_call(c, n);
     }
-    if (type.kind == MUT_REF && fn->kind != ERASE && fn->kind != TAKE) {
+    if (type.kind == SHARED_REF && f->waits) {
+        const Node *written = required(n, R_CALLEE);
+        Expr *place = deref(c, written, fn);
+        changeable(c, place, RUN_CLOSURE);
+        fn = make_expr(c, written, BORROW, reference_to(c->arena, MUT_REF, target), place);
+        fn->value.reserved = true;
+    } else if (type.kind == MUT_REF && fn->kind != ERASE && fn->kind != TAKE) {
         fn = borrow(c, callee, deref(c, callee, fn), MUT_REF);
         fn->value.reserved = true;
     } else if (type.kind == FUNCTION_TYPE && is_place(fn)) {

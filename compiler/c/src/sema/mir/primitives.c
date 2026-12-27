@@ -20,7 +20,7 @@ static Operand panic_place(Builder *b, const Expr *call, Type type) {
 static Operand lent_copy(Builder *b, const Expr *call, Expr *source, Operand side) {
     const size_t copy = local(b, side.type, NULL);
     emit(b, (Instruction){.kind = COPY, .args = (Operand[1]){side}, .dest = copy, .at = call});
-    const Type ref = reference_to(b->arena, SHARED_REF, side.type);
+    const Type ref = reference_to(b->checked->program->arena, SHARED_REF, side.type);
     const size_t slot = local(b, ref, NULL);
     const Expr *at = new_expr(b->arena, call->node, BORROW, ref, source);
     emit(b, (Instruction){.kind = ADDRESS,
@@ -40,9 +40,9 @@ static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand si
     Trait *show = object_bound(*element_of(target))->trait;
     Bound goal = {.trait = show, .args = fresh_arguments(b->arena, show->generics)};
     goal.args.args[0].type = shown;
-    if (select_impl(b->arena, &goal).kind == MISSING) {
+    if (select_impl(b->checked->program->arena, &goal).kind == MISSING) {
         const char *name = combine(b->arena, "`", compared.name, "`, which has no `Show`");
-        const Type str = reference_to(b->arena, SHARED_REF, primitive("Str"));
+        const Type str = reference_to(b->checked->program->arena, SHARED_REF, primitive("Str"));
         side = lent_copy(b, call, source, literal_text(b, call, str, (Text){name, strlen(name)}));
     }
     const size_t slot = local(b, target, NULL);
@@ -143,24 +143,16 @@ static Operand core_files(Builder *b, const Expr *call) {
     for (const Module *m = core ? core->modules : NULL; m; m = m->next) {
         count += 2;
     }
-    const Omitted *omitted_file = core ? core->omitted : NULL;
-    for (const Omitted *file = omitted_file; file; file = file->next) {
-        count += 2;
-    }
     Expr *files = NULL, **tail = &files;
     const Module *module = core ? core->modules : NULL;
     for (size_t j = 0; j < count; j += 2) {
         const char *name = "package.hype";
         Text source = core->manifest.syntax.file.text;
-        if (j && module) {
+        if (j) {
+            assert(module);
             name = combine(b->arena, "src/", module->name, ".hype");
-            source = module->source;
+            source = module->syntax->file.text;
             module = module->next;
-        } else if (j) {
-            assert(omitted_file);
-            name = combine(b->arena, "src/", omitted_file->name, ".hype");
-            source = omitted_file->source;
-            omitted_file = omitted_file->next;
         }
         const Text parts[2] = {{name, strlen(name)}, source};
         for (size_t k = 0; k < 2; k++) {
@@ -173,9 +165,9 @@ static Operand core_files(Builder *b, const Expr *call) {
     const Argument length = {.type = primitive("usize"), .bits = count};
     Expr *array = new_expr(b->arena, call->node, ARRAY, array_of(b->arena, text, length), files);
     Expr *lent = new_expr(b->arena, call->node, BORROW,
-                          reference_to(b->arena, SHARED_REF, array->type), array);
+                          reference_to(b->checked->program->arena, SHARED_REF, array->type), array);
     Expr *slice = new_expr(b->arena, call->node, UNSIZE, call->type, lent);
-    const Type ref = reference_to(b->arena, SHARED_REF, call->type);
+    const Type ref = reference_to(b->checked->program->arena, SHARED_REF, call->type);
     const size_t slot = local(b, ref, NULL);
     emit(b, (Instruction){.kind = ADDRESS,
                           .at = new_expr(b->arena, call->node, BORROW, ref, slice),
@@ -331,7 +323,8 @@ void measure_pointee(Instruction *i) {
     }
 }
 LayoutQuery value_layout(const Instruction *i) {
-    const Type value = *element_of(i->args[0].type);
+    const Type arg = i->args[0].type;
+    const Type value = arg.kind == FUNCTION_TYPE ? arg : *element_of(arg);
     if (value.kind == DYN_TYPE || value.kind == FUNCTION_TYPE) {
         return (LayoutQuery){.kind = TABLE_LAYOUT};
     }

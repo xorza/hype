@@ -61,7 +61,7 @@ static inline bool invalid_place(Expect expect) {
     return expect >= INVALID_HINT;
 }
 
-typedef enum { ASSIGN_VALUE, BORROW_VALUE } Change;
+typedef enum { ASSIGN_VALUE, BORROW_VALUE, RUN_CLOSURE } Change;
 bool c_field(Type type);
 void external_type(Checker *c, const Node *at, Type type);
 typedef enum { WRITTEN_FIELD, IMPLICIT_FIELD } FieldAccess;
