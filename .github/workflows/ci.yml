@@ -205,7 +205,7 @@ jobs:
         with:
           persist-credentials: false
       - working-directory: compiler/c
-        run: cmake --preset asan && cmake --build --preset asan --target bootstrap-c
+        run: cmake --preset asan && cmake --build --preset asan
       - working-directory: tests/harness
         run: cargo --locked gate-test no_accepted_program
       - if: ${{ !cancelled() }}
