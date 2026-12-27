@@ -193,19 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-19. One `hype` by more than one way
-Files: `.github/workflows/ci.yml`, `suites.rs`, `docs/release-roadmap.md`
-Needs: harness-14 to harness-16; c-6 for the last but one      Waits for the owner: nothing
-- [ ] Until the compiler in Rust went, two compilers written apart had to give the same bytes of `hype`. Now nothing compares the bytes of one host with another's. Target: the test that builds the compiler for all four targets writes `sha256` sums to its scratch folder; the job uploads them; a job `same` holds the four files to be equal.
-      Test: that job. If two hosts differ, that is a bug of its own.
-- [ ] A fault that one C compiler puts into the bootstrap is in every `hype`. Target: in the job `bootstrap-c`, the bootstrap that TinyCC built and the one that GCC built each build `compiler/hype/driver` to an output of the same name, and the two are the same bytes. Some 20 s. A line in `docs/release-roadmap.md` says that from the first release the last released `hype` is a
-      further way, compared after its second round, by [diverse double compiling](https://dwheeler.com/trusting-trust/).
-      Test: that comparison.
-- [ ] `.github/workflows/ci.yml:120-121`: the sanitizers see the cases alone, which are few and mostly right. Target: with `HYPE_BOOTSTRAP` the one of `asan`: `gate-test no_accepted_program` and `gate-self a_file_is_parsed a_changed_package`. It shows little before the arena is poisoned, which is c-6.
-      Test: a read of one byte past a token, planted, is told.
-- [ ] `.github/workflows/ci.yml:127-137`: the network is tried against other programs on Linux alone, and macOS has other code for sockets. Target: a job on `macos-26` with both `connect.py`, without nginx, each night and by hand, as it takes some three minutes of the dearest runner.
-      Test: it is green once. Needs macOS.
-
 #### harness-21. One grammar
 Files: `editors/`
 Needs: nothing      Waits for the owner: nothing
@@ -277,3 +264,4 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-17**: a test of both is one fn that takes a `Compiler`, and the macro `of_both!` of `asked.rs` has it be two tests, as a `#[test]` written by hand for each is what is forgotten.
 - **harness-20**: no `hex`, as `std.hex` came since. `tests.support` has one module, `files`, and a file that is not there is told by its path. Which of `tests/` are packages is read from `workspace.hype`, and the formatter's test names the suites that are left out in place of what is held.
 - **harness-6.** A key with a compressed point is refused by both sides where it is the authority's. As the server's, both take the chain, since nothing here is signed by it. The answer read beside another is held to a long one, as a short one came through a client that held the connection up.
+- **harness-19.** The sums of the compilers are made by a step of the job and not by the test, which leaves the executables where it built them. The bootstrap of TinyCC is held to that of Clang's optimized build, as the machines of `gate` start from GCC's, Clang's and Visual Studio's, and `same` holds these to one another. The check of sockets on macOS is a workflow of its own, `network.yml`.

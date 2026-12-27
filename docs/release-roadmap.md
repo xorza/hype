@@ -14,7 +14,9 @@ The first release of Hype, and what who takes it needs, in the order it is recom
 
 ## Right after it
 
-6. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
-7. **LLDB shows an enum right, with no script.** It lists every variant of the form that gdb shows well, and may take the wrong tag where that is not
+6. **The released `hype` builds the next one too**, and what that builds is held to what the bootstrap leads to, byte for byte. It is a way that no C compiler
+   has a part in, by [diverse double compiling](https://dwheeler.com/trusting-trust/). Until then the ways are the C compilers that CI has: TinyCC, GCC, Clang and Visual Studio's.
+7. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
+8. **LLDB shows an enum right, with no script.** It lists every variant of the form that gdb shows well, and may take the wrong tag where that is not
    the first field. That is by its source, not tried, and matters once the types are written. What is looked into: a form
    that both read, one of its own for a `dSYM`, a script that comes with `hype`, and a change of LLDB.

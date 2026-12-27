@@ -487,7 +487,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |
 | harness-21 | One grammar | The grammars that nobody uses go | - |
 | harness-22 | Pins that are one fact | One fact, one pin | - |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |

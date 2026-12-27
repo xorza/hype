@@ -90,11 +90,34 @@ jobs:
         run: cargo --locked gate-debug
       - uses: xorza/rust-ci/failure-report@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         if: failure()
+      # `gate-self` built the compiler for every target, which `same` holds to those of the other machines.
+      - name: the bytes of the compilers
+        run: cd target/tmp/self/compilers && find . -type f | LC_ALL=C sort | xargs shasum -a 256 -b | tee "$RUNNER_TEMP/bytes.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bytes-${{ matrix.os }}
+          path: ${{ runner.temp }}/bytes.txt
+
+  # Each machine's compiler was led to by another C compiler, and is itself built for another system.
+  same:
+    name: one compiler from every machine
+    needs: gate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bytes-*
+      - run: |
+          files=(bytes-*/bytes.txt)
+          test "${#files[@]}" = 4
+          test "$(wc -l < "${files[0]}")" -ge 8
+          for file in "${files[@]}"; do diff "${files[0]}" "$file"; done
 
   bootstrap-c:
     name: bootstrap-c (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
     strategy:
@@ -158,6 +181,25 @@ jobs:
         run: cmake --workflow asan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
+      - name: one compiler by what TinyCC and Clang make of the bootstrap
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: |
+          for preset in tcc release; do
+            build/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
+          done
+          cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/release/hype"
+      # The cases are few and mostly right, and these are some thousands of changed ones.
+      - name: changed programs under the sanitizers
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        working-directory: tests/harness
+        env:
+          HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/asan/bootstrap-c
+          # No status of a compiler's own: theirs, 1, is that of a program that is refused.
+          ASAN_OPTIONS: exitcode=99
+          UBSAN_OPTIONS: exitcode=99
+        run: |
+          cargo --locked gate-test no_accepted_program
+          cargo --locked gate-self a_file_is_parsed a_changed_package
 
   crypto:
     name: crypto (${{ matrix.os }})

@@ -1,0 +1,38 @@
+name: Network
+
+# `ci.yml` holds TLS and HTTP to other programs on Linux. macOS has other code for sockets, and few machines.
+on:
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    name: TLS and HTTP (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/http/peer/go.mod
+          cache-dependency-path: tests/**/go.sum
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+          # The system's own `openssl` is LibreSSL.
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+      - run: tests/tls/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      - if: ${{ !cancelled() }}
+        run: tests/http/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http" --without-nginx
