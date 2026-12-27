@@ -193,13 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-26. A line of the library is no part of a case
-Files: `tests/harness/src/corpus.rs`, `compiler/c/tests/fixture.c`, 26 expected files of `tests/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/run/channels.out:23` and 25 more files hold a line and a column of a file of `core` or `std`, so an edit of the library changes cases that ask nothing of it. Target: both readers write `hype.std/src/scheduler.hype:LINE:COL` for those two packages, as rustc's
-      [UI tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization) do with `$SRC_DIR`; a case with a dependency of its own holds a true place.
-      Test: a blank line at the head of `library/core/src/simd.hype` changes no expected file.
-
 #### harness-27. A changed program is told of alike
 Files: `compared.rs`, `mutants.rs`, `tests/harness/AGENTS.md`
 Needs: and what changes a verdict or a text in both compilers: c-7 to c-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12      Waits for the owner: nothing
