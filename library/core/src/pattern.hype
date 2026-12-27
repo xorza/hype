@@ -1,9 +1,9 @@
 //! What a search of a text looks for, and the search.
 
 use character.encode
-use intrinsics.copy_bytes
 use marker.Copy
 use panic.assert
+use words.{HIGHEST, LOWEST, WORD, first_marked, word_at}
 
 /// What `find`, `split` and the others look for in a text: a character or a text.
 export trait Pattern {
@@ -60,27 +60,19 @@ impl View {
     }
 }
 
-/// The lowest bit of each byte of a word, and the highest.
-comptime LOWEST = 0x0101_0101_0101_0101_u64
-comptime HIGHEST = LOWEST << 7
-
 /// Where `byte` is in `bytes` first, from the position `from` on: eight are looked at at a time, by
 /// what [subtracting](https://graphics.stanford.edu/~seander/bithacks.html#ZeroInWord) 1 from each
 /// byte borrows. The lowest byte it marks is one that is looked for, as each lower one lends nothing.
 fn find_byte(bytes: &[u8], byte: u8, from: usize) -> Option[usize] {
     let everywhere = LOWEST.wrapping_mul(u64.from(byte))
-    let start = bytes.as_ptr()
     mut at = from
-    while bytes.len() - at >= 8 {
-        mut word = 0_u64
-        let whole: *mut u64 = &mut word
-        unsafe { copy_bytes(start.add(at), whole.cast(), 8) }
-        let apart = word ^ everywhere
+    while bytes.len() - at >= WORD {
+        let apart = word_at(bytes, at) ^ everywhere
         let marked = apart.wrapping_sub(LOWEST) & !apart & HIGHEST
         if marked != 0 {
-            return Some(at + usize.from(marked.trailing_zeros() / 8))
+            return Some(at + first_marked(marked))
         }
-        at += 8
+        at += WORD
     }
     while at < bytes.len() {
         if bytes[at] == byte {

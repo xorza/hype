@@ -1,0 +1,25 @@
+//! Bytes looked at eight at a time.
+
+use intrinsics.copy_bytes
+
+/// The lowest bit of each byte of a word, and the highest.
+pub comptime LOWEST = 0x0101_0101_0101_0101_u64
+pub comptime HIGHEST = LOWEST << 7
+
+/// How many bytes a word has.
+pub comptime WORD: usize = 8
+
+/// The eight bytes from `at` on, the first of them the lowest.
+pub fn word_at(bytes: &[u8], at: usize) -> u64 {
+    // No `assert`: texts are compared in a program with no `std` too, which has nothing to tell of one.
+    let part = &bytes[at..at + WORD]
+    mut word = 0_u64
+    let whole: *mut u64 = &mut word
+    unsafe { copy_bytes(part.as_ptr(), whole.cast(), WORD) }
+    word
+}
+
+/// How many bytes of a word come before the first that has a bit in `marks`.
+pub fn first_marked(marks: u64) -> usize {
+    usize.from(marks.trailing_zeros() / 8)
+}

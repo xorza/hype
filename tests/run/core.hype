@@ -1,5 +1,5 @@
 // A program whose manifest names no package: what the language needs is there without one.
-use core.cmp.Eq
+use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 
@@ -22,6 +22,18 @@ fn written(text: Fmt) -> usize {
     mut len = 0_usize
     text.show(&mut Writer.new(|piece| len += piece.len()))
     len
+}
+
+/// Whether texts of more than a word are told apart, put in order, searched and read from bytes.
+fn has_texts(text: &Str, after: &Str) -> bool {
+    text == "eight and two" &&
+        text != after &&
+        text.cmp(after) == Ordering.Less &&
+        text.find('w') == Some(11) &&
+        text.find("and") == Some(6) &&
+        Str.from_bytes(text.as_bytes()) == Some(text) &&
+        Str.from_bytes(&[0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0xff]) is None &&
+        text.chars().count() == 13
 }
 
 fn main() -> u8 {
@@ -47,6 +59,9 @@ fn main() -> u8 {
     }
     if [3_u8, 1, 2].len() != 3 {
         return 6
+    }
+    if !has_texts("eight and two", "eight and won") {
+        return 7
     }
     100
 }

@@ -10,6 +10,7 @@ use pattern
 use pattern.{Pattern, text_of}
 use split.{Lines, Split, Words}
 use string.String
+use words.{HIGHEST, WORD, word_at}
 
 @lang
 impl Str {
@@ -241,6 +242,14 @@ fn is_utf8(bytes: &[u8]) -> bool {
         let first = bytes[at]
         at += 1
         if first < 0x80 {
+            // Only at each multiple of a word, as in
+            // [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/core/src/str/validations.rs):
+            // a text where a whole word is seldom ASCII has few looked at in vain.
+            if at % WORD == 0 {
+                while bytes.len() - at >= WORD && word_at(bytes, at) & HIGHEST == 0 {
+                    at += WORD
+                }
+            }
             continue
         }
         if first < 0xc2 || first > 0xf4 {
@@ -300,13 +309,14 @@ test "bytes are a text where UTF-8 has them" {
         (bytes: &[0xff].as_slice(), is_text: false),
     ] {
         // At the start, and where a word of 8 bytes ends before, in and after it.
-        for before in &[0_usize, 7, 8, 9] {
-            mut room: Array[u8, 13] = Array.filled(0x61)
+        for before in &[0_usize, 7, 8, 9, 15, 16] {
+            mut room: Array[u8, 24] = Array.filled(0x61)
             let end = *before + bytes.len()
             room[*before..end].copy_from(**bytes)
             assert(is_utf8(&room[..end]) == *is_text)
-            // With a letter after it, and with its last byte cut off.
-            assert(end == room.len() || is_utf8(&room[..=end]) == *is_text)
+            // With a letter after it, with a word of them at the least, and with its last byte cut off.
+            assert(is_utf8(&room[..=end]) == *is_text)
+            assert(is_utf8(&room) == *is_text)
             if bytes.len() > 1 {
                 assert(!is_utf8(&room[..end - 1]))
             }

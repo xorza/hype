@@ -1,6 +1,7 @@
 //! The characters of a text.
 
 use iter.{DoubleEndedIterator, Iterator}
+use panic.assert
 
 /// The characters of a text that are not given yet, from either end.
 export struct Chars { rest: &Str }
@@ -37,6 +38,11 @@ impl Iterator for Chars {
         self.rest = &self.rest[len..bytes.len()]
         Some(decode(&bytes[..len]))
     }
+
+    fn left_min(self: &Self) -> usize {
+        // None has more than four bytes.
+        (self.rest.len() + 3) / 4
+    }
 }
 
 impl DoubleEndedIterator for Chars {
@@ -64,4 +70,20 @@ fn decode(bytes: &[u8]) -> char {
         number = number << 6 | u32.from(bytes[at] & 0x3f)
     }
     char.from(number)
+}
+
+test "characters are as many as their bytes make at the least" {
+    // One of each length: 10 bytes, then 9, 7 and 4.
+    let text = "aéह𐍈"
+    mut from_start = text.chars()
+    for left in &[3_usize, 3, 2, 1, 0] {
+        assert(from_start.left_min() == *left)
+        from_start.next().drop()
+    }
+    // 10 bytes, then 6, 3 and 1.
+    mut from_end = text.chars()
+    for left in &[3_usize, 2, 1, 1, 0] {
+        assert(from_end.left_min() == *left)
+        from_end.next_back().drop()
+    }
 }

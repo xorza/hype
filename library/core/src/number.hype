@@ -116,18 +116,23 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
     }
     let max = 0xffff_ffff_ffff_ffff_u64
     let base_wide = u64.from(base)
+    // The greatest number that one more digit may follow, and the greatest digit after that one.
+    let value_max = max / base_wide
+    let digit_max = max % base_wide
     mut value = 0_u64
     mut fits = true
-    mut at = start
-    for c in (&text[start..]).chars() {
-        let digit = u64.from(c.digit(base) else { fail ParseError.NotANumber(at) })
+    let bytes = text.as_bytes()
+    for at in start..bytes.len() {
+        // Each digit is a byte, and no byte of another character is one.
+        let digit = u64.from(char.from(bytes[at]).digit(base) else {
+            fail ParseError.NotANumber(at)
+        })
         // The rest may still be no digits.
-        if fits && value <= (max - digit) / base_wide {
+        if fits && (value < value_max || value == value_max && digit <= digit_max) {
             value = value * base_wide + digit
         } else {
             fits = false
         }
-        at += 1
     }
     if !fits {
         fail ParseError.OutOfRange
@@ -286,4 +291,35 @@ test "what a float is written as reads back as it" fn(heap: Heap) {
             assert(f32.parse(text.as_str()) == Ok(single))
         }
     }
+}
+
+test "the largest number of 64 bits is read in each base" {
+    for (base:, largest:, past:, longer:) in &[
+        (
+            base: 2_u32,
+            largest: "1111111111111111111111111111111111111111111111111111111111111111",
+            past: "10000000000000000000000000000000000000000000000000000000000000000",
+            longer: "11111111111111111111111111111111111111111111111111111111111111110",
+        ),
+        (
+            base: 10,
+            largest: "18446744073709551615",
+            past: "18446744073709551616",
+            longer: "184467440737095516150",
+        ),
+        (
+            base: 16,
+            largest: "ffffffffffffffff",
+            past: "10000000000000000",
+            longer: "ffffffffffffffff0",
+        ),
+        (base: 36, largest: "3w5e11264sgsf", past: "3w5e11264sgsg", longer: "3w5e11264sgsf0"),
+    ] {
+        assert(parse_digits(*largest, *base) == Ok(0xffff_ffff_ffff_ffff))
+        assert(parse_digits(*past, *base) == Err(ParseError.OutOfRange))
+        assert(parse_digits(*longer, *base) == Err(ParseError.OutOfRange))
+    }
+    // One digit less in front is one that fits.
+    assert(parse_digits("18446744073709551609", 10) == Ok(0xffff_ffff_ffff_fff9))
+    assert(parse_digits("9999999999999999999", 10) == Ok(9_999_999_999_999_999_999))
 }

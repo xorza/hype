@@ -348,9 +348,10 @@ fn show_integer(
     mut rest = magnitude
     loop {
         start -= 1
-        let digit = u8.from(rest % base)
+        let next = rest / base
+        let digit = u8.from(rest - next * base)
         bytes[start] = if digit < 10 { 0x30 + digit } else { 0x57 + digit }
-        rest = rest / base
+        rest = next
         if rest == 0 {
             break
         }

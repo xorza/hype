@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |
 | net-libs-20 | Speed | Ciphers, headers and buffers | - |
 | driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | - |
@@ -514,7 +513,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | backend-36 | Small things of the assemblers | Small things | - |
 | c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | - |
-| core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
+| core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | - |
 | harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | - |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | - |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |

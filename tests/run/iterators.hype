@@ -222,7 +222,7 @@ fn left() {
     assert(values.iter().skip(2).left_min() == 3)
     assert(values.iter().skip(9).left_min() == 0)
     assert(values.iter().rev().left_min() == 5)
-    assert("ab".chars().left_min() == 0)
+    assert("ab".chars().left_min() == 1)
 }
 
 comptime SUM: u32 = squares(4)

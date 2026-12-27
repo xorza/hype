@@ -462,20 +462,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-23. Texts, maps and integers
-Files: `core/{str,cmp,pattern,map,set,number,fmt,character}.hype`, `std/bench.hype`
-Needs: core-std-8 (its table comes first)      Waits for the owner: nothing
-- [ ] `core/cmp.hype:149`, `core/str.hype:239`: texts are compared and checked byte by byte: 15.8 against 4.7 ns for 24 bytes, 258 against 82 µs for 1 MiB. Target: `word_at(bytes, at)`, used by `find_byte` too. `Eq for Str` compares words and reads the last again from `len - 8`; below 8 bytes it goes byte by byte. `is_utf8` passes over a word with no high bit. `Ord for Str`
-      finds the first word that differs.
-      Test: every pair of lengths 0 to 17 with one byte changed at each place, against the loop of bytes; the table of `str.hype`.
-- [ ] `core/map.hype:254`: closing the gaps of a map holds 20 MB beside 24. Target: entries move down in place by `swap` and `truncate`, and `to` is a `Vec[u32]`. The list keeps its room, as `clear` does.
-      Test: 1,000 keys, 600 taken away: the order of the rest and each value are as before, and the bytes asked for are 4 for each entry.
-- [ ] `core/map.hype:82`: a comment says that a map fills seven places in eight, and it fills three in four. Target: the line goes.
-- [ ] `core/map.hype:346`, `core/set.hype:75`, `core/str.hype`: iterators that know how much is left say 0. Target: a count in `Iter` and `IterMut`, passed on by `Set.Iter` and the first half of `Union`; `Chars` gives `(bytes + 3) / 4`.
-      Test: `left_min` after 0, 1 and all steps from both ends.
-- [ ] `core/number.hype:113`, `core/fmt.hype:278`: a digit costs one division to read and two to write: 50.3 against 15.6 ns, 126 against 53.7. Target: the limit is worked out once before the loop; the remainder is `rest - base * quotient`.
-      Test: the largest of each width, one past it, and one digit more, in the bases 2, 10, 16 and 36.
-
 #### core-std-24. Files and streams are read into their list
 Files: `std/{reading,input}.hype`, `std/platform/windows.hype`
 Needs: core-std-18      Waits for the owner: nothing
@@ -531,3 +517,4 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-18**: `clock` and `terminal` are parted as `fs` is, as `Time` and `Size` had `platform` in the ring with them; `is_same_variable` stays in `platform/system.hype`, the one place that tells the systems apart, and `name_of` with the one that calls it; what `find_program` asks of the system is in `platform/child.hype`.
 - **core-std-20**: where a worker waits is not in its `Standing`, as it follows from who has the poller (`Idle.keeper`), so there is no `At`; `Look` has no `Dead`, as whether something else is waited for is asked under the lock only where every worker is settled; a worker without a processor is told by `not_started`, as one the system refuses, so `Idle` asks nothing. The test found a defect of the old code too: what a worker knew was left was forgotten while another searched. The four loops are the function `wait_in_line`, as they need no line. A wake costs some 4 % more, which core-std-22 is to measure with the rest.
 - **core-std-22**: `join` still has a worker called for its second half, so its waits a round went from 0.36 to 0.30 and not to near 0: with none, two that compute run one after the other. What waits for the pool is counted in an `Atomic` beside the pool's lock and not under it alone, as it is read under the lock of `idle`, which comes after the pool's. What a plain function wakes, as `Monitor.lock`, has a worker called for it as before, as nothing there says which worker runs it.
+- **core-std-23**: `word_at` checks its place by a slice and not by an `assert`: texts are compared in a program with no `std` too, which has nothing to write a panic with (`tests/run/core.hype` holds it). `is_utf8` looks at a whole word only where one byte of ASCII ended at a multiple of 8, as in [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/core/src/str/validations.rs): 1 MiB of ASCII takes 95 µs and not 190, and 1 MiB with a letter of two bytes in each four takes 531 and not 425; to look at each word first made that one 840. Reading a number goes by bytes and not by characters, which was as much of its time as the division.

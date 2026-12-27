@@ -2,7 +2,8 @@
 
 use fmt.Show
 use marker.Copy
-use panic.unreachable
+use panic.{assert, unreachable}
+use words.{WORD, first_marked, word_at}
 
 /// Values that are equal or not: `==` and `!=`. By `@derive(Eq)`, a struct is equal to one whose
 /// every field is, and a value of an enum to one of the same variant whose every field is.
@@ -63,7 +64,21 @@ impl Eq for () {
 
 impl Eq for Str {
     fn eq(self: &Self, other: &Self) -> bool {
-        self.as_bytes().eq(other.as_bytes())
+        let a = self.as_bytes()
+        let b = other.as_bytes()
+        if a.len() != b.len() || a.len() < WORD {
+            return a.eq(b)
+        }
+        let last = a.len() - WORD
+        mut at = 0_usize
+        while at < last {
+            if word_at(a, at) != word_at(b, at) {
+                return false
+            }
+            at += WORD
+        }
+        // It may hold some of the bytes of the one before.
+        word_at(a, last) == word_at(b, last)
     }
 }
 
@@ -183,7 +198,19 @@ impl Ord for () {
 /// By its bytes, which is the order of its characters' numbers.
 impl Ord for Str {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.as_bytes().cmp(other.as_bytes())
+        let a = self.as_bytes()
+        let b = other.as_bytes()
+        let len = min(a.len(), b.len())
+        mut at = 0_usize
+        while len - at >= WORD {
+            let apart = word_at(a, at) ^ word_at(b, at)
+            if apart != 0 {
+                let first = at + first_marked(apart)
+                return a[first].cmp(&b[first])
+            }
+            at += WORD
+        }
+        (&a[at..]).cmp(&b[at..])
     }
 }
 
@@ -205,5 +232,36 @@ impl[T: Ord] Ord for [T] {
 impl[T: Ord, comptime N: usize] Ord for Array[T, N] {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.as_slice().cmp(other.as_slice())
+    }
+}
+
+test "texts are told apart by the first byte that differs" {
+    for len in 0..=17_usize {
+        mut a: Array[u8, 17] = Array.filled(0x6d)
+        let a_text = Str.from_bytes(&a[..len]) else { unreachable() }
+        for longer in len..=17 {
+            let b_text = Str.from_bytes(&a[..longer]) else { unreachable() }
+            assert((a_text == b_text) == (len == longer))
+            assert((a_text.cmp(b_text) == Ordering.Equal) == (len == longer))
+            assert((a_text.cmp(b_text) == Ordering.Less) == (len < longer))
+            assert((b_text.cmp(a_text) == Ordering.Greater) == (len < longer))
+        }
+        for at in 0..len {
+            for (byte:, order:) in &[
+                (byte: 0x6c_u8, order: Ordering.Greater),
+                (byte: 0x6e, order: Ordering.Less),
+            ] {
+                mut b = a
+                b[at] = *byte
+                // What comes after counts for nothing.
+                for after in at + 1..len {
+                    b[after] = 0xd9 - *byte
+                }
+                let b_text = Str.from_bytes(&b[..len]) else { unreachable() }
+                assert(a_text != b_text)
+                assert(a_text.cmp(b_text) == *order)
+                assert((b_text < a_text) == (*order == Ordering.Greater))
+            }
+        }
     }
 }

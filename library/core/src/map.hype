@@ -82,7 +82,6 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
             let entry = self.entry_mut(nth)
             return Some(replace(&mut entry.value, value.move()))
         }
-        // Seven in eight, so a search ends soon.
         mut is_full = !has_room(self.entries.len(), self.places.len()) && self.grow()
         let nth = self.entries.len()
         // The number and one more take 32 bits.
@@ -160,12 +159,12 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
 impl[K, V, A: Alloc + Copy] Map[K, V, A] {
     /// Each key with its value, in the order the keys came in: `for (key:, value:) in &map`.
     export fn iter(self: &Self) -> Iter[K, V] {
-        Iter(entries: self.entries.iter())
+        Iter(entries: self.entries.iter(), left: self.len)
     }
 
     /// As `iter`, each value to change.
     export fn iter_mut(self: &mut Self) -> IterMut[K, V] {
-        IterMut(entries: self.entries.iter_mut())
+        IterMut(entries: self.entries.iter_mut(), left: self.len)
     }
 
     /// The number of the entry a key is in.
@@ -254,24 +253,25 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
         is_full
     }
 
-    /// Moves each entry to the front, over what was removed before it.
+    /// Moves each entry to the front, over what was removed before it. The list keeps its room.
     fn close_gaps(self: &mut Self) {
         // Where each entry goes, by where it is.
-        mut to: Vec[usize, A] = Vec.new(self.alloc)
+        mut to: Vec[u32, A] = Vec.new(self.alloc)
         to.reserve(self.entries.len())
-        mut entries: Vec[Option[Entry[K, V]], A] = Vec.new(self.alloc)
-        entries.reserve(self.len)
-        let old = replace(&mut self.entries, Vec.new(self.alloc))
-        for entry in old.move() {
-            to.push(entries.len())
-            if entry is Some(_) {
-                entries.push(entry.move())
+        mut len = 0_usize
+        for nth in 0..self.entries.len() {
+            to.push(u32.from(len))
+            if &self.entries[nth] is Some(_) {
+                if len < nth {
+                    self.entries.as_mut_slice().swap(len, nth)
+                }
+                len += 1
             }
         }
-        self.entries = entries.move()
+        self.entries.truncate(len)
         for place in self.places.as_mut_slice() {
             if *place != 0 {
-                *place = filled(*place, to[entry_at(*place)])
+                *place = filled(*place, usize.from(to[entry_at(*place)]))
             }
         }
     }
@@ -387,7 +387,11 @@ pub fn show_pair(at: usize, key: &dyn Show, value: &dyn Show, out: &mut Writer) 
 }
 
 /// The entries of a map from one on.
-export struct Iter[K, V] { entries: slice.Iter[Option[Entry[K, V]]] }
+export struct Iter[K, V] {
+    entries: slice.Iter[Option[Entry[K, V]]],
+    /// How many keys are left: a place that is empty is none.
+    left: usize,
+}
 
 impl[K, V] Iterator for Iter[K, V] {
     type Item = (key: &K, value: &V)
@@ -395,10 +399,17 @@ impl[K, V] Iterator for Iter[K, V] {
     fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {
         loop {
             match self.entries.next()? {
-                Some(entry) => return Some((key: &entry.key, value: &entry.value)),
+                Some(entry) => {
+                    self.left -= 1
+                    return Some((key: &entry.key, value: &entry.value))
+                },
                 None => (),
             }
         }
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.left
     }
 }
 
@@ -406,14 +417,21 @@ impl[K, V] DoubleEndedIterator for Iter[K, V] {
     fn next_back(self: &mut Self) -> Option[(key: &K, value: &V)] {
         loop {
             match self.entries.next_back()? {
-                Some(entry) => return Some((key: &entry.key, value: &entry.value)),
+                Some(entry) => {
+                    self.left -= 1
+                    return Some((key: &entry.key, value: &entry.value))
+                },
                 None => (),
             }
         }
     }
 }
 
-export struct IterMut[K, V] { entries: slice.IterMut[Option[Entry[K, V]]] }
+export struct IterMut[K, V] {
+    entries: slice.IterMut[Option[Entry[K, V]]],
+    /// As that of `Iter`.
+    left: usize,
+}
 
 impl[K, V] Iterator for IterMut[K, V] {
     type Item = (key: &K, value: &mut V)
@@ -421,10 +439,17 @@ impl[K, V] Iterator for IterMut[K, V] {
     fn next(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
         loop {
             match self.entries.next()? {
-                Some(entry) => return Some((key: &entry.key, value: &mut entry.value)),
+                Some(entry) => {
+                    self.left -= 1
+                    return Some((key: &entry.key, value: &mut entry.value))
+                },
                 None => (),
             }
         }
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.left
     }
 }
 
@@ -432,7 +457,10 @@ impl[K, V] DoubleEndedIterator for IterMut[K, V] {
     fn next_back(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
         loop {
             match self.entries.next_back()? {
-                Some(entry) => return Some((key: &entry.key, value: &mut entry.value)),
+                Some(entry) => {
+                    self.left -= 1
+                    return Some((key: &entry.key, value: &mut entry.value))
+                },
                 None => (),
             }
         }

@@ -1,0 +1,79 @@
+//! What a map asks its memory for, and what those that go through it know.
+
+@when(test) module
+
+use alloc.{Alloc, Heap}
+use iter.{DoubleEndedIterator, Iterator}
+use map.Map
+use panic.assert
+use sync.Atomic
+
+/// A heap that counts the bytes it was asked for.
+struct Counted { heap: Heap, asked: Atomic[usize] }
+
+unsafe impl Alloc for Counted {
+    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+        self.asked.add(size).drop()
+        self.heap.alloc(size, align)
+    }
+
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
+        unsafe { self.heap.free(pointer, size, align) }
+    }
+}
+
+test "gaps are closed in place" fn(heap: Heap) {
+    let counted = Counted(heap:, asked: Atomic.new(0))
+    mut map: Map[u64, u64, &Counted] = Map.new(&counted)
+    for key in 0..1000_u64 {
+        map.insert(key, key * 7).drop()
+    }
+    let asked = counted.asked.load()
+    // Of each five the first two stay. The gaps are closed once, with 495 left: 1,000 entries are
+    // more than twice those and 8.
+    for key in 0..1000_u64 {
+        if key % 5 >= 2 {
+            assert(map.remove(&key) == Some(key * 7))
+        }
+    }
+    assert(counted.asked.load() - asked == 4 * 1000)
+    mut nth = 0_u64
+    for (key:, value:) in &map {
+        assert(*key == nth / 2 * 5 + nth % 2)
+        assert(*value == *key * 7)
+        assert(map.get(key) == Some(value))
+        nth += 1
+    }
+    assert(nth == 400)
+}
+
+test "those that go through a map know how many are left" fn(heap: Heap) {
+    mut map: Map[u64, u64] = Map.new(heap)
+    for key in 0..6_u64 {
+        map.insert(key, key).drop()
+    }
+    // A place that is empty counts for none.
+    for key in &[0_u64, 3, 5] {
+        map.remove(key).drop()
+    }
+    for left in 0..=3_usize {
+        mut from_start = map.iter()
+        mut from_end = map.iter()
+        for _ in left..3 {
+            assert(from_start.next() is Some(_))
+            assert(from_end.next_back() is Some(_))
+        }
+        assert(from_start.left_min() == left)
+        assert(from_end.left_min() == left)
+        mut from_start = map.iter_mut()
+        for _ in left..3 {
+            assert(from_start.next() is Some(_))
+        }
+        assert(from_start.left_min() == left)
+        mut from_end = map.iter_mut()
+        for _ in left..3 {
+            assert(from_end.next_back() is Some(_))
+        }
+        assert(from_end.left_min() == left)
+    }
+}
