@@ -1,0 +1,61 @@
+//- package
+name = "corpus.unread_imports"
+//- main
+//! A name of a `use` that nothing in the file reads is told of, wherever a reader stands.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.{Copy, Send}
+use core.mem.{align_of, size_of}
+use core.ops.{Add, Index}
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use world
+use world.map
+use world.map.{Grid, Held, Kept, Named, Tile, near, size}
+
+/// A [`String`] that a comment names and a text. A field that has the name of a function is taken to read it.
+struct Place { near: u8 }
+
+fn text(place: &Place) -> bool {
+    let sum = place.near.add(1_u8)
+    "String" == "near" && sum == 2
+}
+
+// Another target reads it.
+@when(target.os == Os.Windows)
+fn left_out(kept: &Kept) { }
+
+fn asserted(heap: Heap) { assert(true) }
+
+// The trait of a method that is called, whoever's method it is, and that of a type an item of it names.
+fn methods(tile: &Tile) -> i32 { tile.held() }
+
+fn item[T: Index[usize]](t: &T, at: usize) -> &T.Output { &t[at] }
+
+@derive(Copy)
+struct Marked { size: u8 }
+
+fn size_of_grid() -> usize { size_of[Grid]() }
+
+fn main() { world.go() }
+//- world
+pub fn go() { }
+//- world.map
+pub trait Held { fn held(self: &Self) -> i32 }
+
+pub trait Named { type Name }
+
+pub struct Grid { }
+
+pub struct Kept { }
+
+pub struct Tile { }
+
+impl Held for Tile { fn held(self: &Self) -> i32 { 1 } }
+
+pub fn near() { }
+
+pub fn size() { }

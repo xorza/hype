@@ -200,3 +200,70 @@ void warn_unread_results(Checker *c) {
         }
     }
 }
+
+// The names that the `use` lines of a module bring in and that nothing in it was found to read.
+typedef struct {
+    const Item **items;
+    size_t count;
+} Unread;
+
+static bool has_item(const Item *trait, const char *name) {
+    Syntax *s = trait->module->syntax;
+    for (const Node *n = child(trait->node, R_ITEMS); n; n = n->next) {
+        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) &&
+            equals(spelling(s, token_of(n, R_NAME)), name)) {
+            return true;
+        }
+    }
+    return false;
+}
+// What a condition leaves out reads a name too, as another target has it.
+static void take_read(Unread *unread, Syntax *s, const Node *n) {
+    if (n->kind == N_USE || !unread->count) {
+        return;
+    }
+    if (n->kind == N_NAME || n->kind == N_FIELD) {
+        const char *name = token_text(s, n->kind == N_NAME ? n->first : token_of(n, R_NAME));
+        size_t kept = 0;
+        for (size_t i = 0; i < unread->count; ++i) {
+            const Item *item = unread->items[i];
+            // A trait is what lets its methods be called, so one of their names reads it, whoever's
+            // method it is.
+            const bool is_read = n->kind == N_NAME
+                                     ? !strcmp(item->name, name)
+                                     : item->node->kind == N_TRAIT && has_item(item, name);
+            if (!is_read) {
+                unread->items[kept++] = item;
+            }
+        }
+        unread->count = kept;
+    }
+    for (size_t i = 0; i < n->count; ++i) {
+        const Field field = n->fields[i];
+        if (field.kind == CHILD || field.kind == LIST) {
+            for (const Node *part = field.value.node; part; part = part->next) {
+                take_read(unread, s, part);
+            }
+        }
+    }
+}
+void warn_unread_imports(Module *m) {
+    const Scope *scope = m->scope;
+    if (!scope->package->built) {
+        return;
+    }
+    Syntax *s = m->syntax;
+    Unread unread = {.items = (const Item **)NEW(s->arena, const Item *, scope->capacity)};
+    for (size_t i = 0; i < scope->capacity; ++i) {
+        const Item *item = &scope->slots[i];
+        if (item->node && (item->module != m || item->node->kind == N_FILE)) {
+            unread.items[unread.count++] = item;
+        }
+    }
+    take_read(&unread, s, m->root);
+    for (size_t i = 0; i < unread.count; ++i) {
+        const Item *item = unread.items[i];
+        const char *text = combine(s->arena, "nothing in this file reads `", item->name, "`");
+        warn(m, item->at->span, (Text){text, strlen(text)});
+    }
+}

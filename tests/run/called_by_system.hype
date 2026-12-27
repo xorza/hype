@@ -7,7 +7,6 @@ dependencies = (std: (path: "../library/std"))
 //! Functions that C's rule calls, one for each way that the code of one may write a register that its caller
 //! has back: `build --verify` holds that each is saved.
 
-use core.iter.Iterator
 use core.simd.Simd
 use core.slice.from_parts
 use std.out.Out

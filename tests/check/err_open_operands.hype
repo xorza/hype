@@ -3,7 +3,6 @@ name = "corpus.err_open_operands"
 //- main
 // An operand that is no whole type yet: what the other states is taken, also by a later line, and of
 // two numbers that nothing states a type for the first is told of.
-use core.cmp.{Eq, Ord}
 use core.hash.Hash
 
 struct Plain { n: i32 }

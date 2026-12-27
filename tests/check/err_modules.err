@@ -55,6 +55,9 @@ fn helper() { }
 src/main.hype:14:5: error: `bool` is the language's name, and a program cannot declare it
 use bool
     ^^^^
+src/main.hype:15:13: warning: nothing in this file reads `leak`
+use player.{leak, missing, secret, Player, helper}
+            ^^^^
 src/main.hype:15:19: error: `missing` is not declared
 use player.{leak, missing, secret, Player, helper}
                   ^^^^^^^
@@ -112,6 +115,9 @@ use player.{u8, mode, mode}
 src/main.hype:18:13: error: `u8` is the language's name, and a program cannot declare it
 use player.{u8, mode, mode}
             ^^
+src/main.hype:18:17: warning: nothing in this file reads `mode`
+use player.{u8, mode, mode}
+                ^^^^
 src/main.hype:18:23: error: `mode` is already declared
 use player.{u8, mode, mode}
                       ^^^^

@@ -11,7 +11,6 @@ use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.panic.{assert, panic}
 use core.string.String
-use core.vec.Vec
 use std.clock.Clock
 use std.fs.{File, Fs, OpenMode}
 use std.log.{Level, Log, NoLog, Record}

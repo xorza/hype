@@ -8,8 +8,7 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.mem.forget
-use core.ops.{Destroy, Index}
-use core.slice
+use core.ops.Destroy
 use core.string.String
 use core.vec.Vec
 use std.out.Out

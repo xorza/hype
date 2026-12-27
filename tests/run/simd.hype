@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use core.marker.Copy
 use core.ops.Add
-use core.simd.{FloatPart, IntegerPart, Mask, Part, Simd, rotated}
+use core.simd.{FloatPart, Simd, rotated}
 use std.out.Out
 
 comptime COMMA = u8.from(u32.from(','))

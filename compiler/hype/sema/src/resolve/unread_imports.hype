@@ -1,0 +1,67 @@
+//! The names that a `use` brings into a file and that nothing in it reads.
+
+use core.iter.Iterator
+use core.set.Set
+use core.vec.Vec
+use program.Program
+use program.def.DefKind
+use program.module.Module
+use program.warning.{Warning, WarningKind, warn}
+use source.source_file.FileId
+use syntax.node.NodeId
+use syntax.token.TokenId
+use syntax.tokens.token_text
+use value.symbol.Symbol
+
+/// Warns of each, in what is built. What a condition leaves out reads a name too, since another target has it.
+pub fn warn_unread_imports(program: &mut Program) {
+    mut unread = Vec.new(program.heap)
+    for module in &program.sources.modules {
+        if !module.imports.is_empty() && program.sources.packages[module.package].is_built() {
+            find_unread(program, module, &mut unread)
+        }
+    }
+    for (file:, name:, token:) in unread.move() {
+        let at = program.token_location(file, token)
+        warn(program, Warning(kind: WarningKind.UnreadImport(name), at:))
+    }
+}
+
+/// Appends each that nothing in the file of `module` reads.
+fn find_unread(
+    program: &Program,
+    module: &Module,
+    unread: &mut Vec[(file: FileId, name: Symbol, token: TokenId)],
+) {
+    let ast = program.sources.ast(module.file)
+    let text = program.sources.files()[module.file].text()
+    let symbol = |token: TokenId| program.symbols.find(token_text(ast.tokens(), text, token))
+    // Those that stand by themselves or first in a path, and those after a dot.
+    mut names: Set[Symbol] = Set.new(program.heap)
+    mut members: Set[Symbol] = Set.new(program.heap)
+    mut left: Vec[NodeId] = Vec.new(program.heap)
+    ast.children(ast.root(), &mut left)
+    while left.pop() is Some(node) {
+        match ast.node(node) {
+            .Use(..) => continue,
+            .Name => if symbol(ast.first_token(node)) is Some(name) { names.insert(name).drop() },
+            .Field(name:, ..) => if symbol(name) is Some(name) { members.insert(name).drop() },
+            _ => { },
+        }
+        ast.children(node, &mut left)
+    }
+    for (key: name, value: import) in &module.imports {
+        let target = import.target catch _ { continue }
+        // A trait is what lets its methods be called, so one of their names reads it, whoever's method it is.
+        let is_read = names.contains(name) || match target {
+            .Def(def) if program.defs[def].kind == DefKind.Trait => {
+                let items = program.members.items_of(def)
+                items.iter().any(|item| members.contains(&program.defs[*item].name))
+            },
+            _ => false,
+        }
+        if !is_read {
+            unread.push((file: module.file, name: *name, token: import.name))
+        }
+    }
+}

@@ -6,7 +6,6 @@ dependencies = (std: (path: "../library/std"))
 // What a test that is given values gets wrong: how it states its cases, what it takes and what its
 // values are.
 use core.alloc.Heap
-use core.fmt.Show
 use core.vec.Vec
 use std.random.Random
 use std.random.made.Made

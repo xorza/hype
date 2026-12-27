@@ -9,7 +9,6 @@ use core.alloc.Heap
 use core.box.Box
 use core.marker.Copy
 use core.ops.Destroy
-use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use std.out.Out

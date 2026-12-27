@@ -16,7 +16,6 @@ impl Point {
 use core.alloc.Heap
 use core.marker.Copy
 use core.mem.size_of
-use core.string.String
 use core.vec.Vec
 use shapes
 use shapes.Point

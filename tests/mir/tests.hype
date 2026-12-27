@@ -2,7 +2,6 @@
 name = "hype.core"
 //- main
 // What an executable of tests starts at: it asks for each by its name, and starts the one there is.
-use fmt.Show
 
 test "first" { }
 

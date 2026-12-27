@@ -146,6 +146,11 @@ bool check(Checked *checked) {
     }
     collect_markers(checked);
     compute_conditions(c);
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            warn_unread_imports(m);
+        }
+    }
     check_bodies(checked, checked->functions);
     validate_markers(c);
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {

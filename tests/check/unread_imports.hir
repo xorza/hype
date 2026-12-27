@@ -1,0 +1,57 @@
+main.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime hype.core/target.os: Os
+    Ref: &Os
+      Variant Windows: Os
+main.text(place: &Place) -> bool
+  Block: bool
+    Let sum: u8
+      Call Add.add[u8, u8]: u8
+        Field near: u8
+          Deref: Place
+            Binding place: &Place
+        Literal 1: u8
+    value: And: bool
+      Call Eq.eq[&Str]: bool
+        Ref: &&Str
+          Literal "String": &Str
+        Ref: &&Str
+          Literal "near": &Str
+      Eq: bool
+        Binding sum: u8
+        Literal 2: u8
+main.left_out(kept: &Kept) -> ()
+  Block: ()
+main.asserted(heap: Heap) -> ()
+  Block: ()
+    value: Call assert: ()
+      Literal true: bool
+main.methods(tile: &Tile) -> i32
+  Block: i32
+    value: Call Held.held[Tile]: i32
+      Binding tile: &Tile
+main.item(t: &T, at: usize) -> &T.Output
+  Block: &T.Output
+    value: Ref: &T.Output
+      Deref: T.Output
+        Call Index.index[T, usize]: &T.Output
+          Ref: &T
+            Deref: T
+              Binding t: &T
+          Binding at: usize
+main.size_of_grid() -> usize
+  Block: usize
+    value: Call size_of[Grid]: usize
+main.main() -> ()
+  Block: ()
+    value: Call go: ()
+world.go() -> ()
+  Block: ()
+world.map.<Tile as Held>.held(self: &Tile) -> i32
+  Block: i32
+    value: Literal 1: i32
+world.map.near() -> ()
+  Block: ()
+world.map.size() -> ()
+  Block: ()

@@ -1,99 +1,99 @@
-src/main.hype:16:9: error: expected `u8`, found `Point`
+src/main.hype:15:9: error: expected `u8`, found `Point`
     let Mark(x: _) = count
         ^^^^^^^^^^
-src/main.hype:17:9: error: expected a type
+src/main.hype:16:9: error: expected a type
     let Count(x: _) = count
         ^^^^^
-src/main.hype:18:9: error: expected a type
+src/main.hype:17:9: error: expected a type
     let Array(x: _) = count
         ^^^^^
-src/main.hype:22:14: error: a pattern binds `Mark` to any value: a variant is `.Mark`, and a name for a value starts with a small letter
+src/main.hype:21:14: error: a pattern binds `Mark` to any value: a variant is `.Mark`, and a name for a value starts with a small letter
     point is Mark || n is Mark || point is Point
              ^^^^
-src/main.hype:22:14: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:21:14: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
              ^^^^
-src/main.hype:22:27: error: a pattern binds `Mark` to any value: a variant is `.Mark`, and a name for a value starts with a small letter
+src/main.hype:21:27: error: a pattern binds `Mark` to any value: a variant is `.Mark`, and a name for a value starts with a small letter
     point is Mark || n is Mark || point is Point
                           ^^^^
-src/main.hype:22:27: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:21:27: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
                           ^^^^
-src/main.hype:22:44: error: a pattern binds `Point` to any value: a variant is `.Point`, and a name for a value starts with a small letter
+src/main.hype:21:44: error: a pattern binds `Point` to any value: a variant is `.Point`, and a name for a value starts with a small letter
     point is Mark || n is Mark || point is Point
                                            ^^^^^
-src/main.hype:22:44: error: nothing can read `Point` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:21:44: error: nothing can read `Point` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
                                            ^^^^^
-src/main.hype:26:9: error: expected an integer, found `bool`
+src/main.hype:25:9: error: expected an integer, found `bool`
     let true = if flag { 1 } else { 0 }
         ^^^^
-src/main.hype:27:9: error: expected an integer, found `&Str`
+src/main.hype:26:9: error: expected an integer, found `&Str`
     let "one" = 1
         ^^^^^
-src/main.hype:29:9: error: expected an integer, found `Option[_]`
+src/main.hype:28:9: error: expected an integer, found `Option[_]`
     let None = 1
         ^^^^
-src/main.hype:29:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:28:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let None = 1
                ^
-src/main.hype:30:40: error: expected an integer, found `bool`
+src/main.hype:29:40: error: expected an integer, found `bool`
     match (if flag { 1 } else { 0 }) { true => { }, _ => { } }
                                        ^^^^
-src/main.hype:35:18: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+src/main.hype:34:18: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
         .Rect(w: LIMIT, ..) => true,
                  ^^^^^
-src/main.hype:40:10: note: declared here
+src/main.hype:39:10: note: declared here
 comptime LIMIT = 1_i32
          ^^^^^
-src/main.hype:44:22: error: `missing` is not declared
+src/main.hype:43:22: error: `missing` is not declared
     for (id:, ..) in missing {
                      ^^^^^^^
-src/main.hype:45:9: error: `lost` is not declared
+src/main.hype:44:9: error: `lost` is not declared
         lost(id)
         ^^^^
-src/main.hype:48:18: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `u8`
+src/main.hype:47:18: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `u8`
     for point in count {
                  ^^^^^
-src/main.hype:50:9: error: `lost` is not declared
+src/main.hype:49:9: error: `lost` is not declared
         lost(point)
         ^^^^
-src/main.hype:52:14: error: `lost` is not declared
+src/main.hype:51:14: error: `lost` is not declared
     for n in lost..count {
              ^^^^
-src/main.hype:53:26: error: expected `&Str`, found `u8`
+src/main.hype:52:26: error: expected `&Str`, found `u8`
         let text: &Str = 5_u8
                          ^^^^
-src/main.hype:55:17: error: `missing` is not declared
+src/main.hype:54:17: error: `missing` is not declared
     for None in missing { }
                 ^^^^^^^
-src/main.hype:59:18: error: `a` is not declared
+src/main.hype:58:18: error: `a` is not declared
     let first = |a.move(): Missing| lost(a)
                  ^
-src/main.hype:59:28: error: `Missing` is not declared
+src/main.hype:58:28: error: `Missing` is not declared
     let first = |a.move(): Missing| lost(a)
                            ^^^^^^^
-src/main.hype:59:37: error: `lost` is not declared
+src/main.hype:58:37: error: `lost` is not declared
     let first = |a.move(): Missing| lost(a)
                                     ^^^^
-src/main.hype:59:42: error: `a` is not declared
+src/main.hype:58:42: error: `a` is not declared
     let first = |a.move(): Missing| lost(a)
                                          ^
-src/main.hype:60:30: error: `Missing` is not declared
+src/main.hype:59:30: error: `Missing` is not declared
     let second = |Point(x:): Missing| lost(x)
                              ^^^^^^^
-src/main.hype:60:39: error: `lost` is not declared
+src/main.hype:59:39: error: `lost` is not declared
     let second = |Point(x:): Missing| lost(x)
                                       ^^^^
-src/main.hype:61:18: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+src/main.hype:60:18: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let third = |Point(x:)| lost(x)
                  ^^^^^^^^^
-src/main.hype:61:29: error: `lost` is not declared
+src/main.hype:60:29: error: `lost` is not declared
     let third = |Point(x:)| lost(x)
                             ^^^^
-src/main.hype:69:33: error: `Held` has a destructor, which runs on the whole value, so no part of it is moved out
+src/main.hype:68:33: error: `Held` has a destructor, which runs on the whole value, so no part of it is moved out
 fn taken(held: Held) -> Point { held.point.move() }
                                 ^^^^^^^^^^
-src/main.hype:72:5: error: `lost` is not declared
+src/main.hype:71:5: error: `lost` is not declared
     lost()
     ^^^^

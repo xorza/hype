@@ -94,6 +94,9 @@ src/main.hype:21:10: error: `turn` is private to `world` and the modules under i
 src/world/map.hype:11:20: note: declared here
     pub(parent) fn turn(self: &Self) -> Own { Own() }
                    ^^^^
+src/world.hype:1:15: warning: nothing in this file reads `count`
+use world.map.count
+              ^^^^^
 src/world.hype:2:21: error: `Tile` is private to `world.map` and the modules under it
 use world.map.tile.{Tile, near}
                     ^^^^

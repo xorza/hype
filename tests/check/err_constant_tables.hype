@@ -2,7 +2,6 @@
 name = "hype.core"
 unsafe = true
 //- main
-use lang.Copy
 
 struct Plain { x: i32 }
 struct Holds { f: fn(i32) -> i32, n: i32 }

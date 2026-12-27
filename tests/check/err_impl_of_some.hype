@@ -1,4 +1,3 @@
-use core.marker.Copy
 
 struct Grid[T] { cell: T }
 

@@ -29,6 +29,7 @@ use resolve.traits.bounds.bounds
 use resolve.traits.coherence.coherence
 use resolve.traits.conformance.{trait_impls, trait_signatures}
 use resolve.type_names.{find_type_names, type_names}
+use resolve.unread_imports.warn_unread_imports
 use syntax.ast.Unreadable
 use types.named_type.hold_named
 use types.subst.fill
@@ -75,6 +76,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
     settle_values(&mut Resolver.new(program, first))
     type_names(&mut Resolver.new(program, first))
     compute_conditions(program)
+    warn_unread_imports(program)
     program.progress = Progress.Bodies(next: 0, end: program.defs.len())
 }
 

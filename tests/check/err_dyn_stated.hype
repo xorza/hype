@@ -10,7 +10,6 @@ use core.alloc.Heap
 use core.box.Box
 use core.fmt.Show
 use core.iter.Iterator
-use core.marker.Send
 use core.vec.Vec
 
 trait Named { fn name(self: &Self) -> &Str }

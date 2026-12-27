@@ -5,7 +5,7 @@ use core.box.Box
 use core.cmp.Eq
 use core.fmt.Show
 use core.iter.Iterator
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use std.clock.Duration

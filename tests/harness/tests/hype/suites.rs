@@ -318,6 +318,7 @@ fn the_packages_of_the_repository_pass_their_tests() {
     let above = repository_beside("self-tests");
     let run = hype(&above, &["test"]);
     assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
+    assert!(!run.stderr.contains(": warning: "), "{}", run.stderr);
     // A test that no longer runs is no failure of its own.
     let mut left_out = members_with_tests();
     assert!(left_out.len() > 20, "{left_out:?}");

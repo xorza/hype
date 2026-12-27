@@ -1,5 +1,4 @@
 // The number of values is inferred or stated, and each lives no longer than what it refers to.
-use core.marker.Copy
 use core.cmp.Eq
 
 struct Name { of: i32 }

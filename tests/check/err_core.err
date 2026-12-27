@@ -5,4 +5,7 @@ use core.nothing.Thing
 src/main.hype:3:17: error: `Missing` is not declared
 use core.option.Missing
                 ^^^^^^^
+src/main.hype:4:10: warning: nothing in this file reads `vec`
+use core.vec
+         ^^^
 src/core/vec.hype: error: `core` starts a path in the package that every other one sees, so no module of a package's own is named so

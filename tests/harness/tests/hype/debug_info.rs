@@ -495,8 +495,6 @@ fn main() {
 }
 
 const NAMES: &str = "\
-use core.iter.Iterator
-
 struct Point { x: i64, y: i64 }
 
 fn twice(n: i64) -> i64 {
@@ -546,10 +544,10 @@ main.moved
     at: &main.Point
     name: &str
     by: hype.core/option.Option[i64]
-    let y: i64 from 12
-    let more: i64 from 12
-    let y: i64 from 13
-    let add: main.moved.{closure#0} from 14
+    let y: i64 from 10
+    let more: i64 from 10
+    let y: i64 from 11
+    let add: main.moved.{closure#0} from 12
     main.twice
         n: i64
 main.<main.Point as main.Cell[bool]>.unit
@@ -558,7 +556,7 @@ main.told
     it: &dyn main.Cell[bool, Unit = i64]
 main.moved.{closure#0}
     x: i64
-    let y: i64 from 13
+    let y: i64 from 11
 main.call
     f: &fn(i64) -> i64
 ";

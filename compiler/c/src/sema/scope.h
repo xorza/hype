@@ -21,6 +21,7 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute);
 void deprecated_blocks(Module *m);
 void note_use(Module *from, const Token *at, const Module *owner, const Token *name);
 void warn_unimplemented(Module *m, const Node *call);
+void warn_unread_imports(Module *m);
 
 typedef struct Guard Guard;
 struct Scope {

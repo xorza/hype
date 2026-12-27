@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The iterators over another: what each gives, that it asks for no more than it needs, and the
 // iterators that end at either end.
-use core.alloc.{Alloc, Heap}
+use core.alloc.Heap
 use core.iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use core.map.Map
 use core.panic.assert

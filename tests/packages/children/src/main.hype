@@ -12,7 +12,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use kid.kid
-use std.clock.{Clock, Duration, Instant}
+use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
