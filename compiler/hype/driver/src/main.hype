@@ -51,18 +51,16 @@ use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
 use test_run.TestOptions
+use tree_stack.TREE_STACK
 use update_run.update
 
 /// The status of a command that failed.
 comptime FAILURE: u8 = 1
 
-/// The stack for what walks a tree, which calls itself for each of its `HEIGHT_MAX` levels.
-comptime STACK = 1_usize << 30
-
 fn main(heap: Heap) -> u8
         uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
     let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
-    Threads.with_stack(STACK, || work(heap, &asked))
+    Threads.with_stack(TREE_STACK, || work(heap, &asked))
 }
 
 /// Does what is asked for, and gives the status of the process.
@@ -180,7 +178,7 @@ fn checked(
     tests: Option[TestKind],
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
-        uses Clock, Env, Fs, Out, Processes, Terminal {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut session = Session.new(heap, target, tests)
     let roots = match session.load(graph.move()) {
         Ok(roots) => roots.move(),

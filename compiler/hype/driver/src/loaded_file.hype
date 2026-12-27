@@ -1,10 +1,12 @@
 use core.string.String
 use core.vec.Vec
 use source.source_file.SourceFile
+use syntax.ast.Ast
 
 /// A module that is read, and that the program does not have yet.
 pub struct LoadedFile {
     /// Its path in the package: `["world", "map"]`.
     pub path: Vec[String],
     pub file: SourceFile,
+    pub ast: Option[Ast],
 }

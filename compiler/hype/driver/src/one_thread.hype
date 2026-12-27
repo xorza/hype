@@ -1,0 +1,21 @@
+//! Threads for a test that asks for the same with one and with many.
+
+@when(test) module
+
+use core.marker.{Send, Sync}
+use std.threads.Threads
+
+/// Threads whose calls run one after another.
+pub struct OneThread { }
+
+impl Threads for OneThread {
+    fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
+        for nth in 0..count {
+            job(nth)
+        }
+    }
+
+    fn call_with_stack(self: &Self, size: usize, job: &mut fn() + Send) {
+        job()
+    }
+}

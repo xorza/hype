@@ -3,11 +3,13 @@
 
 use cache.Cache
 use core.alloc.Heap
+use core.cmp.min
 use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
+use core.sync.Atomic
 use core.vec.Vec
 use folder.Folder
 use host.host
@@ -17,6 +19,7 @@ use load_error.LoadError
 use loaded_file.LoadedFile
 use manifest.dependency.Dependency
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
+use one_thread.OneThread
 use package_files
 use package_files.ModuleFile
 use package_graph.PackageGraph
@@ -31,6 +34,15 @@ use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
+use std.threads.Threads
+use syntax.ast.Ast
+use tree_stack.TREE_STACK
+
+/// For how many bytes of text a further thread parses.
+comptime BYTES_PER_PARSER: usize = 512 << 10
+
+/// The most threads that parse.
+comptime PARSERS_MAX: usize = 64
 
 /// Reads the packages of a graph, and then gives them to a program.
 struct PackageLoader {
@@ -64,7 +76,7 @@ pub fn load(
     program: &mut Program,
     graph: PackageGraph,
 ) -> Result[Vec[PackageId], LoadError]
-        uses Clock, Env, Fs, Out, Processes {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     mut graph = graph.move()
     graph.resolve()?
     let is_read = Vec.filled(heap, graph.nodes.len(), false)
@@ -79,7 +91,48 @@ pub fn load(
         loader.read_with_dependencies(loader.graph.roots[nth])?
     }
     loader.read_core()?
+    parse(heap, program, loader.files.as_mut_slice())
     Ok(declare(loader.move(), program))
+}
+
+/// Gives each file its tree: the one the program knows, or one that is made here, by several threads where
+/// that is much.
+fn parse(heap: Heap, program: &mut Program, files: &mut [LoadedFile])
+        uses Threads {
+    mut waiting: Vec[usize] = Vec.new(heap)
+    mut bytes = 0_usize
+    for nth in 0..files.len() {
+        let file = &mut files[nth]
+        file.ast = program.known_tree(&file.file)
+        if file.ast is None {
+            waiting.push(nth)
+            bytes += file.file.text().len()
+        }
+    }
+    let unreadable = program.unreadable()
+    let count = min(1 + bytes / BYTES_PER_PARSER, PARSERS_MAX)
+    mut parsers: Vec[Vec[(nth: usize, ast: Ast)]] = (0..count).map(|_| Vec.new(heap)).collect(heap)
+    let next = Atomic.new(0_usize)
+    let texts = &files[0..files.len()]
+    let waiting = waiting.as_slice()
+    Threads.each(parsers.as_mut_slice(), |parsed| {
+        Threads.with_stack(TREE_STACK, || {
+            loop {
+                let place = next.add(1)
+                if place >= waiting.len() {
+                    break
+                }
+                let nth = waiting[place]
+                let ast = Ast.parse_as(heap, texts[nth].file.text(), unreadable)
+                parsed.push((nth:, ast: ast.move()))
+            }
+        })
+    })
+    for parsed in parsers.move() {
+        for (nth:, ast:) in parsed.move() {
+            files[nth].ast = Some(ast.move())
+        }
+    }
 }
 
 /// Gives a program all that is read, and what each package depends on, and gives the packages that are asked for.
@@ -107,12 +160,13 @@ fn declare(loader: PackageLoader, program: &mut Program) -> Vec[PackageId]
         }
         for _ in 0..module_count {
             let module = files.next() else { panic("it is counted") }
-            let LoadedFile(path:, file:) = module.move()
+            let LoadedFile(path:, file:, ast:) = module.move()
+            let ast = ast.move() else { panic("each is parsed") }
             mut names: Vec[&Str] = Vec.new(heap)
             for name in &path {
                 names.push(name.as_str())
             }
-            program.add_module(id, names.as_slice(), file.move()).drop()
+            program.add_parsed(id, names.as_slice(), file.move(), ast.move()).drop()
         }
     }
     let id_of = |node: usize| ids[node] else { panic("what is needed is read") }
@@ -221,7 +275,7 @@ impl PackageLoader {
             let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
             let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
             let file = self.held_file(folder.as_str(), files[at], files[at + 1])?
-            self.files.push(LoadedFile(path: path.move(), file: file.move()))
+            self.files.push(LoadedFile(path: path.move(), file: file.move(), ast: None))
             at += 2
         }
         Ok(())
@@ -311,7 +365,7 @@ impl PackageLoader {
                 Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
                 None => package_files.read_as(heap, path, shown.move(), reader)?,
             }
-            self.files.push(LoadedFile(path: names.move(), file: file.move()))
+            self.files.push(LoadedFile(path: names.move(), file: file.move(), ast: None))
         }
         Ok(())
     }
@@ -344,7 +398,7 @@ fn core_folder(heap: Heap, reader: Reader) -> String
 }
 
 test "the files of a program are in the order its packages need each other" fn(heap: Heap)
-        uses Clock, Env, Fs, Out, Processes {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     let app = "name = \"mona.app\"\ndependencies = (b: (path: \"../b\"), a: (path: \"../a\"))"
     let b = "name = \"mona.b\"\ndependencies = (a: (path: \"../a\"))"
     let ordered =
@@ -407,4 +461,59 @@ test "the files of a program are in the order its packages need each other" fn(h
         }
         assert(told.as_str() == *expected)
     }
+}
+
+test "a program is the same whichever thread parses each file" fn(heap: Heap)
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    // Three of the files are each as much as a thread is taken for, and each has an error, after a tree as
+    // high as one gets.
+    let texts = ["fn a( { }", "fn b( { }", "fn c( { }"]
+        .iter()
+        .map(|line| {
+            mut text = String.from(heap, *line)
+            text.append("\nfn high(a: i64) -> i64 { if a == 0 { 0 }")
+            for _ in 0..16_379_usize {
+                text.append(" else if a == 1 { 1 }")
+            }
+            text.append(" else { 2 } }\n")
+            while text.len() <= BYTES_PER_PARSER {
+                text.append("// A line that a parser looks past, and that is as long as others.\n")
+            }
+            text
+        })
+        .collect(heap)
+    let listed = ListedFs.new(
+        heap,
+        &[
+            (path: "app/package.hype", text: "name = \"mona.app\""),
+            (path: "app/src/main.hype", text: "fn main() { }"),
+            (path: "app/src/a.hype", text: texts[0].as_str()),
+            (path: "app/src/b.hype", text: texts[1].as_str()),
+            (path: "app/src/c.hype", text: texts[2].as_str()),
+        ],
+    )
+    let told = || {
+        mut program = Program.new(heap, host())
+        with Fs = &listed {
+            let graph = PackageGraph.asked(heap, "app", Reader.Command) catch _ {
+                panic("it is one")
+            }
+            let roots = load(heap, &mut program, graph.move()) catch _ { panic("it is one") }
+            assert(roots.len() == 1)
+        }
+        mut told = String.new(heap)
+        for diagnostic in program.diagnostics() {
+            diagnostic.render(program.sources.files(), Page(), &mut told)
+        }
+        told
+    }
+    let by_one = with Threads = OneThread() { told() }
+    assert(by_one == told())
+    let errors = by_one.as_str().split('\n').filter(|line| line.contains(": error: ")).collect(heap)
+    let expected = [
+        "app/src/a.hype:1:7: error: expected a name, found `{`",
+        "app/src/b.hype:1:7: error: expected a name, found `{`",
+        "app/src/c.hype:1:7: error: expected a name, found `{`",
+    ]
+    assert(errors.as_slice() == &expected)
 }

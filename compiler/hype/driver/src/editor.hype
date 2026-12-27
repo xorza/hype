@@ -24,6 +24,7 @@ use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
+use std.threads.Threads
 
 /// The one path from the root of what is at `path`, or what it will be of a file that is not written yet.
 /// `None` where its folder is not there either.
@@ -101,7 +102,7 @@ pub fn program(
     before: Option[Program],
     reader: Reader,
 ) -> Result[Program, Report]
-        uses Clock, Env, Fs, Out, Processes {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     mut session = Session.for_editor(heap, host(), before.move())
     let read = match PackageGraph.asked(heap, folder, reader) {
         Ok(graph) => session.load(graph.move()),

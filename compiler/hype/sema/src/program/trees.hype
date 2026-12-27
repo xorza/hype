@@ -29,14 +29,14 @@ impl Trees {
         self.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
     }
 
-    /// The tree of the module `file`, which is taken from here where the text is the same.
-    pub(parent) fn take(self: &mut Self, heap: Heap, file: &SourceFile) -> Ast {
+    /// The tree of the module `file`, which is gone from here then, where the text is the same.
+    pub(parent) fn take(self: &mut Self, file: &SourceFile) -> Option[Ast] {
         if self.files.remove(file.name()) is Some((file: known, ast:)) {
             if known.text() == file.text() {
-                return ast.move()
+                return Some(ast.move())
             }
         }
-        Ast.parse_as(heap, file.text(), self.unreadable)
+        None
     }
 }
 

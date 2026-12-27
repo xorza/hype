@@ -89,8 +89,9 @@ Decisions:
 - **An argument that is not UTF-8 is an error**, as `Env.args` has it.
 - **Machine code is written by several threads, here alone**: a function's is made from the checked program, and
   names what it reaches by what that is, not by its number in the executable. The functions join the object in the
-  order they were first named, so the bytes do not depend on how the threads ran. Refused: threads in the check, where each body adds
-  types and instances the next one reads. The gain, from
+  order they were first named, so the bytes do not depend on how the threads ran. Files are parsed by several too, as a tree is
+  made of its text alone, and join the program [in their order](../../docs/research/2026-12-22-compiler-in-hype-measured.md#files-parsed-by-several-threads).
+  Refused: threads in the check of bodies, where each adds types and instances the next one reads. The gain, from
   before the backend optimized, is [measured](../../docs/research/2026-12-22-compiler-in-hype-measured.md).
 - **It builds itself, and the gate holds what it gives to be the same bytes again**, as
   [GCC](https://gcc.gnu.org/install/build.html) compares its stages. The one the bootstrap builds is run once, for that:

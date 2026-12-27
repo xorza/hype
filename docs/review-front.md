@@ -553,12 +553,6 @@ Needs: front-19. `Defs.bodies` has the rows for the third item      Waits for th
 - [ ] `compiler/hype/ide/src/used_lines.hype:64`: each of 100 offered names parses and formats all `use` lines: 19 ms of 125, and 33 of 152 in a file with many. Target: the parsed `use` tree is kept, and each name is put into it. Only where front-16 leaves the share above a tenth.
       Test: the tests of `used_lines.hype`; measured before and after.
 
-#### front-23. Files are parsed on several threads
-Files: `compiler/hype/driver/src/package_loader.hype`, `loaded_file.hype`, `compiler/hype/sema/src/program/trees.hype`, `compiler/hype/AGENTS.md`
-Needs: for `LoadedFile` and the loader; for `add_module` with a tree and `known_tree`      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/package_loader.hype:215`, `sema/src/program.hype:666`: each file is parsed where its module is declared, one after another. That is 6.3 % of a check of 2.0 to 2.2 s, some 130 ms, on a high-end laptop CPU. Target: `LoadedFile`, `Program.known_tree`, `Threads.each` over the files with no tree, then `add_module` in order. A loop on one thread where less than 256 KiB is left to parse, as a thread takes some 20 µs to start; the bound is measured in this batch. The bullet of `AGENTS.md` that refuses threads in the check says that it is of bodies.
-      Test: `check --dump` of the compiler's own packages is the same with one thread and with 16; an error in the third file of a package is the one told. Kept where the parse takes under 40 ms afterwards.
-
 #### front-25. Cleanup
 Files: many, a line or two in each
 Needs: front-14, front-24      Waits for the owner: nothing

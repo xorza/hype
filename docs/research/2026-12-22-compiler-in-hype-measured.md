@@ -22,3 +22,17 @@ optimizations.
 - **One loop is 7% alone**: the borrow check going over the ids of a body's loans.
 - **The library's heap asks the system for a block and gives it back 77,000 times** in one check, 1.4% of the time.
 - **The library alone is checked in 197 ms**, and parsed in 23 ms.
+
+## Files parsed by several threads
+
+On 2026-12-27, on a high-end laptop CPU of 2023 with 32 threads, a check of the compiler's own packages, 4 MB of text, the mean of five runs:
+
+| | Time | Of the processors |
+| --- | --- | --- |
+| Each file parsed where its module is declared | 2.62 s | 2.61 s |
+| A thread for each file, as many as start in time | 2.53 s | 2.72 s |
+| A thread for each 256 KiB of text | 2.54 s | 2.72 s |
+| A thread for each 512 KiB | 2.51 s | 2.68 s |
+| A thread for each 1 MiB | 2.53 s | 2.66 s |
+
+Of the 130 ms that the parse takes on one thread some 25 are left.

@@ -273,19 +273,44 @@ impl Program {
         assert(previous is None)
     }
 
-    /// Adds a module to a package, parsing its file. `path` is the module's path in the
-    /// package, a part the name of a folder or of the file, as `["world", "map"]` for
-    /// `src/world/map.hype`: not empty, and not one the package already has a module at. A
-    /// part that is not written as a name is an error of the program, about the file.
+    /// The tree of the module `file` that the program before this one had, where its text is the same. It is
+    /// given once.
+    export fn known_tree(self: &mut Self, file: &SourceFile) -> Option[Ast] {
+        self.sources.trees.take(file)
+    }
+
+    /// What the lists of its trees have where a text cannot be read.
+    export fn unreadable(self: &Self) -> Unreadable {
+        self.sources.trees.unreadable
+    }
+
+    /// As [`add_parsed`](Self.add_parsed), with the tree of a file that may not have one.
     export fn add_module(
         self: &mut Self,
         package: PackageId,
         path: &[&Str],
         file: SourceFile,
     ) -> ModuleId {
+        let ast = self.known_tree(&file) else {
+            Ast.parse_as(self.heap, file.text(), self.unreadable())
+        }
+        self.add_parsed(package, path, file.move(), ast.move())
+    }
+
+    /// Adds a module to a package, with its file and the tree of that, one of which the lists are as
+    /// [`unreadable`](Self.unreadable) says. `path` is the module's path in the
+    /// package, a part the name of a folder or of the file, as `["world", "map"]` for
+    /// `src/world/map.hype`: not empty, and not one the package already has a module at. A
+    /// part that is not written as a name is an error of the program, about the file.
+    export fn add_parsed(
+        self: &mut Self,
+        package: PackageId,
+        path: &[&Str],
+        file: SourceFile,
+        ast: Ast,
+    ) -> ModuleId {
         assert(self.progress is .Unread)
         assert(!path.is_empty())
-        let ast = self.sources.trees.take(self.heap, &file)
         let names = path
         mut symbols: Vec[Symbol] = Vec.new(self.heap)
         for name in names {

@@ -17,12 +17,13 @@ use std.input.In
 use std.out.Out
 use std.process.Processes
 use std.terminal.Terminal
+use std.threads.Threads
 use streams.tell_report
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
 pub fn serve(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Terminal {
+        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
     // It is asked for at each read of a program, and stays the same.
     let core = core_hash(heap)
     mut server = Server.new(heap)
@@ -74,7 +75,7 @@ fn is_waited_for() -> bool
 }
 
 fn do_work(heap: Heap, server: &mut Server, core: ContentHash, work: Work, out: &mut String)
-        uses Clock, Env, Fs, In, Out, Processes {
+        uses Clock, Env, Fs, In, Out, Processes, Threads {
     match work.move() {
         .Place(name:, path:) => {
             server.placed(name.as_str(), editor.real_path(heap, path.as_str()), out)

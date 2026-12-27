@@ -15,6 +15,7 @@ use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
+use std.threads.Threads
 use syntax.node.TestKind
 use target.platform.Target
 
@@ -35,7 +36,7 @@ impl Session {
 
     /// Reads the packages of `graph` that are asked for, and every package they depend on.
     pub fn load(self: &mut Self, graph: PackageGraph) -> Result[Vec[PackageId], LoadError]
-            uses Clock, Env, Fs, Out, Processes {
+            uses Clock, Env, Fs, Out, Processes, Threads {
         package_loader.load(self.heap, &mut self.program, graph.move())
     }
 

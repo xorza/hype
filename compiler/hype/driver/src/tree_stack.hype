@@ -1,0 +1,2 @@
+/// The stack for what makes a tree or walks one, which calls itself for each of its `HEIGHT_MAX` levels.
+pub comptime TREE_STACK = 1_usize << 30
