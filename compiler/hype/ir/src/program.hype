@@ -13,6 +13,7 @@ use dump.dump
 use error.Unbuilt
 use forms.Forms
 use function.Function
+use hoist.Hoister
 use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX, Made}
 use inst.{Callee, Op}
 use layers.{Calls, Layers}
@@ -93,6 +94,7 @@ struct Worker {
     rewriter: Rewriter,
     threader: Threader,
     searcher: Searcher,
+    hoister: Hoister,
     inliner: Inliner,
     /// The function that is made, and one to write it into anew. They grow as they are written, so one that is
     /// kept is a copy.
@@ -122,6 +124,7 @@ impl Functions {
                     rewriter: Rewriter.new(heap),
                     threader: Threader.new(heap),
                     searcher: Searcher.new(heap),
+                    hoister: Hoister.new(heap),
                     inliner: Inliner.new(heap),
                     work: Function.new(heap),
                     next: Function.new(heap),
@@ -174,29 +177,12 @@ impl Functions {
             reached.function(&function)
             workers[next % running].made.push((nth: next - 1, function: function.move()))
         }
-        // Last, as a chain of tests says more of what is known than a search does.
         Threads.each(&mut workers[..running], |worker| {
-            for (nth:, function:) in &mut worker.made {
-                if worker.searcher.search(function) {
-                    steps.hold(
-                        "search",
-                        reached.list[*nth],
-                        &mut worker.builder.leaves,
-                        function,
-                        Stage.Between,
-                    )
-                    worker.work.copy_from(function)
-                    worker.rewriter.rewrite(&mut worker.work).drop()
-                    steps.hold(
-                        "rewrite",
-                        reached.list[*nth],
-                        &mut worker.builder.leaves,
-                        &worker.work,
-                        Stage.Finished,
-                    )
-                    *function = worker.work.fitted(heap)
-                }
+            mut made = replace(&mut worker.made, Vec.new(heap))
+            for (nth:, function:) in &mut made {
+                finish(steps, worker, reached.list[*nth], function)
             }
+            worker.made = made.move()
         })
         mut left = Functions(list: Map.new(heap), calls_library: false)
         mut nth = 0_usize
@@ -441,6 +427,45 @@ fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId) {
     }
     worker.rewriter.rewrite(function).drop()
     steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
+}
+
+/// What is done to a function that is final, in this order.
+@derive(Copy)
+enum LastStep { Hoist, Search }
+
+impl LastStep {
+    fn name(self: Self) -> &Str {
+        match self {
+            .Hoist => "hoist",
+            .Search => "search",
+        }
+    }
+}
+
+/// Does to a function what is done once nothing goes into it any more and it goes into no other.
+fn finish(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mut Function) {
+    mut is_changed = false
+    // The search is last, as a chain of tests says more of what is known than it does.
+    for step in &[LastStep.Hoist, LastStep.Search] {
+        let now = if is_changed { &mut worker.work } else { &mut *function }
+        let is_done = match *step {
+            .Hoist => worker.hoister.hoist(now, steps.program.target.arch),
+            .Search => worker.searcher.search(now),
+        }
+        if !is_done {
+            continue
+        }
+        steps.hold(step.name(), instance, &mut worker.builder.leaves, now, Stage.Between)
+        if !is_changed {
+            worker.work.copy_from(function)
+            is_changed = true
+        }
+        worker.rewriter.rewrite(&mut worker.work).drop()
+        steps.hold("rewrite", instance, &mut worker.builder.leaves, &worker.work, Stage.Finished)
+    }
+    if is_changed {
+        *function = worker.work.fitted(steps.heap)
+    }
 }
 
 /// What puts into each function what it calls.

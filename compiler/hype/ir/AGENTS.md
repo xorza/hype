@@ -151,9 +151,11 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **Cases that differ by their own word alone become one test of two values**, so a derived `Eq` of an enum is one comparison.
 - **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. Of numbers
   without a sign alone. Refused: how two numbers are related, but for `a >= b` before `a - b`.
+- **What an innermost loop computes that is the same in each turn is taken before it, where it is costly**: a product, a quotient or what is of floats, six at the most, once a function is final, so that none that goes into another grows by it. A product that may panic goes as
+  its two halves, and the loop tests where it stood that the higher is zero, so the panic that comes first stays first. That is [14% of a product of matrices](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). Refused: all that stays the same, as a sum or an address takes a register for the whole loop,
+  for which GCC has [a cost](https://github.com/gcc-mirror/gcc/blob/master/gcc/tree-ssa-loop-im.cc) too; other checks, and a loop turned so that they can go before it, each for nothing that showed; loads, which any store may change.
 - **A step that no other needs stays where it is worth one of these**: the ten loops of [`tests/kernels`](../../../tests/kernels/) 3% faster in their mean or one of them 10%, the compiler 1% faster at checking itself, or its
-  code 1% smaller. It may cost the others half of that at the most, and a build of the compiler 1%. The mean of the ten moves by 3% from run to run. Refused: the compiler alone, which has few loops that compute. Refused so before the ten were there: values a loop
-  computes anew taken before it, as 2% of the instructions of inner loops of the compiler could go; vectorizing and unrolling, worth nothing
+  code 1% smaller. It may cost the others half of that at the most, and a build of the compiler 1%. The mean of the ten moves by 3% from run to run. Refused: the compiler alone, which has few loops that compute. Refused so before the ten were there: vectorizing and unrolling, worth nothing
   to that program.
 - **The backend takes at most half of the time a build of the compiler takes**, both packages of it.
 

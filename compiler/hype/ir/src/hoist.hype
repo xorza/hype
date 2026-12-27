@@ -1,0 +1,245 @@
+//! What a loop computes anew in each turn though it stays the same, taken before the loop. It is done once a function is final, so that none
+//! that goes into another grows by it.
+
+use collections.id.{Id, NO_RUN, Run}
+use core.alloc.Heap
+use core.vec.Vec
+use function.{Block, BlockId, End, Function, Origin}
+use halves.Halves
+use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use live.has_effect
+use loops.{Loop, Loops}
+use order.Order
+use preds.Preds
+use sema.value.panic_kind.PanicKind
+use target.platform.Arch
+use variable.Shown
+
+pub struct Hoister {
+    preds: Preds,
+    loops: Loops,
+    /// What is taken of the loop looked at, in the order it stands there.
+    taken: Vec[ValueId],
+    values: Vec[ValueId],
+    /// What stands for each value, by its index.
+    stands: Vec[ValueId],
+    order: Order,
+}
+
+/// The most that is taken of one loop, as each has a register or two for the whole of it: x86-64 has 15.
+comptime TAKEN_MAX: usize = 6
+
+impl Hoister {
+    pub fn new(heap: Heap) -> Self {
+        Hoister(
+            preds: Preds.new(heap),
+            loops: Loops.new(heap),
+            taken: Vec.new(heap),
+            values: Vec.new(heap),
+            stands: Vec.new(heap),
+            order: Order.new(heap),
+        )
+    }
+
+    /// Computes before each loop what stays the same in it, and says whether there was any: then the function is to be written again, without
+    /// what nothing reads now.
+    pub fn hoist(self: &mut Self, function: &mut Function, arch: Arch) -> bool {
+        if !self.find(function) {
+            return false
+        }
+        self.stands.clear()
+        for nth in 0..function.insts.len() {
+            self.stands.push(ValueId.new(nth))
+        }
+        mut is_any = false
+        for nth in 0..self.loops.list.len() {
+            let around = self.loops.list[nth]
+            if !around.is_innermost {
+                continue
+            }
+            self.scan(function, around)
+            if !self.taken.is_empty() {
+                self.compute(function, around.header, arch)
+                is_any = true
+            }
+        }
+        if is_any {
+            self.replace(function)
+            self.order.arrange(function)
+        }
+        is_any
+    }
+
+    /// Finds the loops, where there are any.
+    fn find(self: &mut Self, function: &Function) -> bool {
+        mut is_any = false
+        for id in function.blocks.ids() {
+            for to in function.blocks[id].end.targets() {
+                is_any = is_any || to <= id
+            }
+        }
+        if is_any {
+            self.preds.find(function)
+            self.loops.find(function, &self.preds)
+        }
+        is_any
+    }
+
+    /// Finds what is taken of a loop.
+    fn scan(self: &mut Self, function: &Function, around: Loop) {
+        self.taken.clear()
+        let (header:, last:) = (header: around.header, last: around.last)
+        let start = function.blocks[header].params.start()
+        for nth in header.index()..last.index() + 1 {
+            let id = BlockId.new(nth)
+            if !self.is_in(id, header) {
+                continue
+            }
+            // Nothing stands before every turn of a loop that is entered in two places.
+            for way in self.preds.of(id) {
+                if id != header && !(*way >= header && self.is_in(*way, header)) {
+                    self.taken.clear()
+                    return
+                }
+            }
+            for nth in function.blocks[id].insts {
+                let value = ValueId.new(nth)
+                let op = function.insts[value].op
+                if op is .EvenTiming(..) {
+                    // What is computed under it stays there.
+                    self.taken.clear()
+                    return
+                }
+                let can_go = is_costly(function, op) || factors(function, op) is Some(_)
+                if can_go && self.taken.len() < TAKEN_MAX && self.is_same(function, op, start) {
+                    self.taken.push(value)
+                }
+            }
+        }
+    }
+
+    /// Whether a block is in the innermost loop that starts at `header`.
+    fn is_in(self: &Self, id: BlockId, header: BlockId) -> bool {
+        self.loops.of(id) is Some(around) && around.header == header
+    }
+
+    /// Whether all that an instruction reads is the same in each turn of the loop whose values start at `start`. What is
+    /// given between the blocks of a loop and not in it is read by none of them.
+    fn is_same(self: &Self, function: &Function, op: Op, start: usize) -> bool {
+        for value in op.operands().own() {
+            let is_same = value.index() < start ||
+                function.insts[*value].op.is_remade() ||
+                self.taken.contains(value)
+            if !is_same {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Has all read what stands for a value in its place.
+    fn replace(self: &Self, function: &mut Function) {
+        for nth in 0..function.insts.len() {
+            let op = function.insts[ValueId.new(nth)].op
+            function.insts[ValueId.new(nth)].op = op.by(|value| self.now(value))
+        }
+        for value in &mut function.values {
+            *value = self.now(*value)
+        }
+        for id in function.blocks.ids() {
+            if function.blocks[id].end is .Branch(test:, yes:, no:) {
+                let test = test.by(|value| self.now(value))
+                function.blocks[id].end = End.Branch(test:, yes:, no:)
+            }
+        }
+        for mark in &mut function.marks {
+            if mark.shown is .Value(value) {
+                mark.shown = Shown.Value(self.now(value))
+            }
+        }
+    }
+
+    fn now(self: &Self, value: ValueId) -> ValueId {
+        // One made since stands for itself.
+        if value.index() < self.stands.len() { self.stands[value.index()] } else { value }
+    }
+
+    /// Adds a block before a loop which gives what was taken of it.
+    fn compute(self: &mut Self, function: &mut Function, header: BlockId, arch: Arch) {
+        let params = function.blocks[header].params
+        let count = function.blocks.len()
+        let start = function.insts.len()
+        mut origin: Option[Id[Origin]] = None
+        for nth in 0..self.preds.of(header).len() {
+            let way = self.preds.of(header)[nth]
+            // The others are the ends of its turns.
+            if way >= header {
+                continue
+            }
+            origin = Some(function.blocks[way].origin)
+            let end = function.blocks[way].end
+            let to = BlockId.new(count)
+            function.blocks[way].end = end.to(|now| if now == header { to } else { now })
+        }
+        let origin = origin else { return }
+        self.values.clear()
+        for nth in params {
+            let class = function.insts[ValueId.new(nth)].class
+            self.values.push(function.insts.push(Inst(op: Op.Param, class:, origin:)))
+        }
+        for value in &self.taken {
+            let Inst(op:, class:, origin: own) = function.insts[*value]
+            let op = op.by(|value| self.now(value))
+            // By its own place, a debugger would show the loop before it runs.
+            self.stands[value.index()] = if factors(function, op) is Some((lhs:, rhs:)) {
+                let Halves(high:, low:) = Halves.push(function, arch, lhs, rhs, origin)
+                let zero = function.insts.push(Inst(op: Op.Const(0), class:, origin:))
+                let test = Test(cond: Cond.Eq, lhs: high, rhs: zero)
+                let check = Op.Check(test:, kind: PanicKind.Overflow)
+                function.insts[*value] = Inst(op: check, class: Class.Nothing, origin: own)
+                low
+            } else {
+                function.insts.push(Inst(op:, class:, origin:))
+            }
+        }
+        let args = function.push_list(self.values.as_slice())
+        let first = start + params.len()
+        function.blocks
+            .push(
+                Block(
+                    params: Run.new(start, first),
+                    insts: Run.new(first, function.insts.len()),
+                    marks: NO_RUN,
+                    end: End.Jump(to: header, args:),
+                    origin:,
+                ),
+            )
+            .drop()
+    }
+}
+
+/// Whether an instruction takes longer than a register is worth over a whole loop, and does nothing but give a value.
+fn is_costly(function: &Function, op: Op) -> bool {
+    match op {
+        .Int(op: .MulWrapping, lhs:, rhs:, ..) => is_product(function, lhs, rhs),
+        .Int(op: .Div | .Rem, ..) => !has_effect(function, op),
+        .MulHigh(..) | .Float(..) | .FloatUnary(..) | .MulAdd(..) => true,
+        _ => false,
+    }
+}
+
+/// What a product is of that panics where its higher half is not zero. It is taken as its two halves, and the higher says whether it
+/// panics where it stood in the loop: something before it there may panic first, and a loop that is entered no time does not.
+fn factors(function: &Function, op: Op) -> Option[(lhs: ValueId, rhs: ValueId)] {
+    match op {
+        .Int(op: .Mul, ty:, lhs:, rhs:) if ty.bits() == 64 &&
+                ty.signedness() is .Unsigned &&
+                is_product(function, lhs, rhs) => { Some((lhs:, rhs:)) },
+        _ => None,
+    }
+}
+
+/// Whether a product is of two numbers that are not known: by one that is, it is as short as a sum.
+fn is_product(function: &Function, lhs: ValueId, rhs: ValueId) -> bool {
+    !(function.insts[lhs].op is .Const(..)) && !(function.insts[rhs].op is .Const(..))
+}

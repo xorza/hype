@@ -1,0 +1,31 @@
+//- package
+name = "corpus.panic_loop_order"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A product that is the same in each turn of a loop does not fit in 64 bits. It panics in no turn that is not run, in none that is left before
+// it, and not before what stands before it and panics too.
+use std.out.Out
+
+@cold
+fn summed(list: &[usize], a: usize, b: usize, count: usize, last: usize) -> usize {
+    mut sum = 0_usize
+    for at in 0..count {
+        sum += list[at]
+        if at == last {
+            break
+        }
+        sum ^= a * b
+    }
+    sum
+}
+
+fn main()
+        uses Out {
+    let large = 1_usize << 40
+    let list = [1_usize, 2, 3]
+    Out.print("${summed(&list, 3, 4, 3, 9)}")
+    Out.print("${summed(&list, large, large, 0, 9)}")
+    Out.print("${summed(&list, large, large, 3, 0)}")
+    summed(&[], large, large, 3, 9).drop()
+}

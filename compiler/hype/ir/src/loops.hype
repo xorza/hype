@@ -26,6 +26,8 @@ export struct Loop {
     export last: BlockId,
     /// The place in the list of the loop around it.
     above: Option[usize],
+    /// Whether it holds no other.
+    export is_innermost: bool,
 }
 
 impl Loops {
@@ -49,7 +51,7 @@ impl Loops {
                 continue
             }
             let nth = self.list.len()
-            self.list.push(Loop(header:, last: header, above: None))
+            self.list.push(Loop(header:, last: header, above: None, is_innermost: true))
             self.of[header.index()] = Some(nth)
             // Each block, or each loop found before, is taken into this one once.
             loop {
@@ -58,6 +60,7 @@ impl Loops {
                     Some(inner) if inner == nth => continue,
                     Some(inner) => {
                         self.list[inner].above = Some(nth)
+                        self.list[nth].is_innermost = false
                         let inner = self.list[inner]
                         let last = self.list[nth].last
                         self.list[nth].last = max(last, inner.last)
@@ -121,6 +124,9 @@ test "a block is in the innermost loop around it" fn(heap: Heap) {
     let expected = [None, outer, inner, inner, inner, outer, outer, own, None]
     for block in 0..expected.len() {
         assert(around(&loops, block) == expected[block])
+    }
+    for found in &loops.list {
+        assert(found.is_innermost == (found.header != BlockId.new(1)))
     }
     // The next function forgets it.
     let straight = graph(heap, &[&[1], &[]])

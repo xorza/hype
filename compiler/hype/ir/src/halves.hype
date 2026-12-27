@@ -1,0 +1,38 @@
+use collections.id.Id
+use core.marker.Copy
+use function.{Function, Origin}
+use inst.{Class, Inst, Op, ValueId}
+use sema.value.bin_op.BinOp
+use syntax.number_type.U64
+use target.platform.Arch
+
+/// The two words of a product of two words.
+@derive(Copy)
+pub struct Halves { pub high: ValueId, pub low: ValueId }
+
+impl Halves {
+    /// Adds what gives them on a kind of processor.
+    pub fn push(
+        function: &mut Function,
+        arch: Arch,
+        lhs: ValueId,
+        rhs: ValueId,
+        origin: Id[Origin],
+    ) -> Self {
+        mut push = |op: Op, class: Class| function.insts.push(Inst(op:, class:, origin:))
+        match arch {
+            .X86_64 => {
+                let call = push(Op.MulWide(lhs:, rhs:), Class.Nothing)
+                let low = push(Op.Given(call:, nth: 0), Class.Word)
+                Halves(low:, high: push(Op.Given(call:, nth: 1), Class.Word))
+            },
+            .Aarch64 => {
+                let high = push(Op.MulHigh(lhs:, rhs:), Class.Word)
+                Halves(
+                    high:,
+                    low: push(Op.Int(op: BinOp.MulWrapping, ty: U64, lhs:, rhs:), Class.Word),
+                )
+            },
+        }
+    }
+}

@@ -10,8 +10,9 @@ use core.panic.{assert, panic}
 use core.sync.Once
 use core.vec.Vec
 use function.{BlockId, End, Function, OWN, Origin, Slot}
+use hoist.Hoister
 use inline.{Facts, Finished, Going, Inliner, Made}
-use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Access, Address, Callee, Class, Cond, EvenTiming, Inst, Op, Test, ValueId}
 use rewrite.Rewriter
 use run.{Called, Ended, Trace, trace}
 use run.random.Random
@@ -22,7 +23,7 @@ use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use syntax.node.NodeId
 use syntax.number_type.IntType
-use target.platform.Target
+use target.platform.{Arch, Target}
 use thread.Threader
 use verify.{Stage, verify}
 
@@ -137,8 +138,9 @@ comptime FORM: InstanceId = Id.new(1)
 /// or anywhere.
 fn random_form(heap: Heap, seed: u64) -> Function {
     mut random = Random.new(seed)
-    match seed % 3 {
+    match seed % 4 {
         0 => random_chain(heap, &mut random),
+        3 => random_loop(heap, &mut random),
         nth => random_graph(heap, &mut random, nth == 1),
     }
 }
@@ -184,6 +186,67 @@ fn random_chain(heap: Heap, random: &mut Random) -> Function {
         builder.give(nth)
     }
     builder.function.move()
+}
+
+/// A loop that counts up to the first word, and of which each turn does some of what a loop may do before it or not: what is the same in each
+/// turn, what may panic, a call and a write.
+fn random_loop(heap: Heap, random: &mut Random) -> Function {
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    let second = ValueId.new(1)
+    builder.function.slots.push(Slot(size: 8, align: 8)).drop()
+    let slot = builder.word(Op.Slot(Id.new(0)))
+    builder.store(slot, second)
+    // A product of two such does not fit where both are large.
+    let shift = builder.constant(30)
+    let large = Op.Int(op: BinOp.Shl, ty: IntType.Usize, lhs: second, rhs: shift)
+    let large = builder.word(large)
+    let zero = builder.constant(0)
+    builder.jump(1, &[zero])
+    let count = builder.start(1)
+    mut values = Vec.from(heap, [first, second, large, count])
+    random_turn(&mut builder, random, slot, &mut values, 2)
+    let before = values.len()
+    builder.branch(Test(cond: Cond.Below, lhs: count, rhs: first), 2, 3)
+    builder.start(0).drop()
+    random_turn(&mut builder, random, slot, &mut values, 6)
+    let one = builder.constant(1)
+    let next = Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs: count, rhs: one)
+    let next = builder.word(next)
+    builder.jump(1, &[next])
+    builder.start(0).drop()
+    builder.give(values[random.below(before)])
+    builder.function.move()
+}
+
+/// Adds up to `most` instructions of a turn, and to the values what they give.
+fn random_turn(
+    builder: &mut Builder,
+    random: &mut Random,
+    slot: ValueId,
+    values: &mut Vec[ValueId],
+    most: usize,
+) {
+    for _ in 0..random.below(most + 1) {
+        let lhs = values[random.below(values.len())]
+        let rhs = values[random.below(values.len())]
+        let ty = IntType.Usize
+        match random.below(8) {
+            0 => builder.store(slot, lhs),
+            1 => values.push(builder.load(slot)),
+            2 => values.push(builder.call(2, &[lhs])),
+            3 | 4 => {
+                let op = [BinOp.Sub, BinOp.Rem, BinOp.Mul, BinOp.Mul][random.below(4)]
+                values.push(builder.word(Op.Int(op:, ty:, lhs:, rhs:)))
+            },
+            5 => {
+                let test = random_test(builder, random, values.as_slice())
+                let kind = PanicKind.IndexOutOfBounds
+                builder.push(Op.Check(test:, kind:), Class.Nothing).drop()
+            },
+            _ => values.push(builder.word(Op.Int(op: BinOp.MulWrapping, ty:, lhs:, rhs:))),
+        }
+    }
 }
 
 fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
@@ -233,7 +296,7 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
             builder.store(slot, values[random.below(2)])
         }
         for _ in 0..random.below(3) {
-            match random.below(6) {
+            match random.below(7) {
                 0 => builder.store(slot, values[random.below(values.len())]),
                 1 => values.push(builder.load(slot)),
                 2 => {
@@ -256,6 +319,13 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
                     let test = builder.test(Cond.Ne, odd, 0)
                     builder.push(Op.Holds(test), Class.Nothing).drop()
                     values.push(odd)
+                },
+                5 => {
+                    // It panics where that is less.
+                    let rhs = builder.constant(u64.from(1 + random.below(3)))
+                    let lhs = values[random.below(values.len())]
+                    let less = Op.Int(op: BinOp.Sub, ty: IntType.Usize, lhs:, rhs:)
+                    values.push(builder.word(less))
                 },
                 _ => {
                     let test = random_test(&mut builder, random, values.as_slice())
@@ -342,20 +412,22 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
     mut rewriter = Rewriter.new(heap)
     mut threader = Threader.new(heap)
     mut searcher = Searcher.new(heap)
+    mut hoister = Hoister.new(heap)
     mut inliner = Inliner.new(heap)
     mut ended = 0_usize
-    mut changed = [0_usize, 0, 0]
+    mut changed = [0_usize, 0, 0, 0]
     for seed in 0..forms {
         let held = Held.of(heap, seed, &random_form(heap, seed))
         ended += held.ended()
         for nth in 0..changed.len() {
-            let step = ["`thread`", "`join`", "`search`"][nth]
+            let step = ["`thread`", "`join`", "`search`", "`hoist`"][nth]
             mut function = random_form(heap, seed)
             rewriter.rewrite(&mut function).drop()
             held.hold(heap, &function, Stage.Finished, "`rewrite`")
             let is_changed = match nth {
                 0 => threader.thread(&mut function),
                 1 => searcher.join(&mut function),
+                3 => hoister.hoist(&mut function, Arch.Aarch64),
                 _ => searcher.search(&mut function),
             }
             if is_changed {
@@ -391,6 +463,29 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
     assert(2 * ended >= usize.from(forms) * 64)
     for count in &changed {
         assert(*count >= 20)
+    }
+}
+
+test "what stands beside one that sets how long instructions take stays in its loop" fn(
+    heap: Heap,
+) {
+    mut hoister = Hoister.new(heap)
+    for is_timed in &[false, true] {
+        mut builder = Builder.new(heap)
+        let first = builder.start(2)
+        builder.jump(1, &[])
+        builder.start(0).drop()
+        if *is_timed {
+            builder.word(Op.EvenTiming(is_on: first, by: EvenTiming.Asked)).drop()
+        }
+        let rhs = ValueId.new(1)
+        let product = Op.Int(op: BinOp.MulWrapping, ty: IntType.Usize, lhs: first, rhs:)
+        let product = builder.word(product)
+        let is_four = builder.test(Cond.Eq, product, 4)
+        builder.branch(is_four, 1, 2)
+        builder.start(0).drop()
+        builder.give(product)
+        assert(hoister.hoist(&mut builder.function, Arch.Aarch64) != *is_timed)
     }
 }
 

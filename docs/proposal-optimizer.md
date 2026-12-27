@@ -34,18 +34,6 @@ Smaller code:
 - **The frame is left as it is until it is known what would help.** A quarter of the code reads and writes frames, and offsets of 8 bits would save 7.6% at most, but to put the smallest slots first gave nothing. Slots whose locals are never alive at once could share memory; what this gives is
   counted on a copy before it is proposed.
 
-Loops:
-
-- **What a loop computes anew is taken before it**, by a step of its own, `Hoister` in `ir/src/hoist.hype`, once a function is final, so that no function that goes into another grows by it. The `Rewriter` runs after it where it did something, and `Searcher` last. It takes innermost loops alone, as [Go's](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/licm.go), and:
-  - what has no effect and cannot panic, by `has_effect`, and reads no memory, where its operands are from outside the loop or taken too;
-  - a check or arithmetic that may panic, where each turn comes to it and all that stands before it in the turn and writes, calls or may panic is taken too. So the first that fails is still the one that panics.
-  - At most 6 a loop, in their order. My own number, as x86-64 has 15 registers. A constant and an address are made again wherever they are read, and are not taken.
-  - Nothing from a loop that has an `EvenTiming`: what is computed under it must stay there.
-- **A loop of which something is taken that may panic is turned**: what stood before it tests once whether it is entered, by a copy of its first block where that has 6 instructions at most, as the threader's, and the test stands at the end of each turn. What the first block gave and the code after the loop reads becomes a parameter there, given by a block of its own on each of the two ways, as a branch gives nothing. Without it a loop that is entered no time
-  would panic. Refused: every loop turned, [0.5%](research/2026-12-23-optimizing-backend.md) of the compiler, and the body right after the test in place of it, which made one kernel of ten faster.
-- **What is taken out has the origin of the jump into the loop, unless it may panic**, or a debugger would step into the loop's body before the loop, for which LLVM [drops the place](https://llvm.org/docs/HowToUpdateDebugInfo.html#when-to-drop-an-instruction-location). One that may panic keeps its own, as its line is printed.
-- **`Loops` moves from `codegen` to `ir`**, as both ask for it.
-
 What is not in it, each by a measurement:
 
 - **No loop is made into vectors and none is unrolled.** Two of the ten kernels would gain, a sum of bytes and a product of matrices. It is the largest step others have, code grows by it, and a sum of floats could not be done so, as its order is kept. Who needs it has `Simd`.
@@ -57,12 +45,6 @@ What is not in it, each by a measurement:
 - **No level to choose, as `-O2` or `-Os`.** One way to build, for speed and for size. A second one is a second set of bytes to test, and a pick that a person has to make.
 - **No other form and no other allocator of registers**, as nothing measured points at either, and **no joining of functions that are the same**, for 1.1 to 2.5% of the code.
 
-## How it is held to be right
-
-- **`build --verify` holds each new step's result**, as it does the others', and `tests/ir/` keeps what small loops become. `Hoister` joins the steps that `ir/src/run/random.hype` runs the form before and after.
-- **The panic that comes first stays first.** `tests/run/` gets a case for each: a loop entered no time whose check would fail; a check that fails in the first turn after another that fails; one after a write, and one after a call, in the same turn; a product that overflows in a loop that is left before it.
-- **What is under an `EvenTiming` stays there**, by a case of `tests/ir/`.
-
 ## Decisions
 
 Taken as the steps were built:
@@ -70,14 +52,18 @@ Taken as the steps were built:
 - **The file of sizes is `tests/kernels/code_sizes.txt`, and its test one of `gate-self`**, as the compiler in Hype writes that code. A bench of a kernel takes a millisecond a call at the most, by a size smaller than those of the table above, as `hype bench` calls it many times.
 - **A pointer to all of what another leads to, `&*p`, keeps its address where that has no byte**, by a rule in `DESIGN.md`: C declares types of which it says nothing, and a handle to one is a pointer to a struct with no field. [Rust's](https://doc.rust-lang.org/std/ptr/index.html#safety) reference to such a type keeps its address too.
 - **The address of a panic's line is that of its length**, 4 bytes before the text, and not of the text: one address is as good as the other to pass, and what prints it computes no place below the one it was given.
+- **What is taken of a loop is what is costly**, as by GCC's [`stmt_cost`](https://github.com/gcc-mirror/gcc/blob/master/gcc/tree-ssa-loop-im.cc), which holds a product or a quotient worth a register, and a sum not.
+
+## Changed
+
+- **A loop is not turned, and what may panic is not taken before it, but by the halves of a product.** Turned loops with their checks taken made no kernel faster, and the product of matrices has its `k * n` after a sum that may panic first, so the rule as it stood took nothing there. By its halves it is taken wherever it
+  stands, and the panics keep their order: 13% of that kernel.
+- **Only products, quotients and what is of floats are taken**, not all that has no effect: held over a loop, sums and addresses took registers from it, and a bench of `serial` was 10% slower, one of `compress` 4%.
 
 ## The plan
 
 Each step leaves the gate green and is measured by the rule above when it lands, and one that does not hold is taken out. The research file gets the numbers.
 
-6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
 7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
 
 The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 change the same files, and may come now.
-
-When it lands, the decisions go to the notes of [`ir`](../compiler/hype/ir/AGENTS.md) and [`codegen`](../compiler/hype/codegen/AGENTS.md), in place of what they refuse today: values taken before a loop, and a loop's test after its body.

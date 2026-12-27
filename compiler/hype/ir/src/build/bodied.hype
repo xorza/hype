@@ -2,12 +2,11 @@
 
 use build.{Building, vector}
 use core.panic.panic
+use halves.Halves
 use inst.{Class, EvenTiming, Op}
 use sema.mir.{Operand, Place}
 use sema.program.instance.InstanceId
-use sema.value.bin_op.BinOp
 use sema.value.scalar.Scalar
-use syntax.number_type.U64
 
 /// Builds a call of `called` where the compiler has instructions for it: whether it does.
 pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {
@@ -18,19 +17,7 @@ pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest
         Some(.MulWide) => {
             let lhs = b.scalar(args[0]).value
             let rhs = b.scalar(args[1]).value
-            let (high:, low:) = match target.arch {
-                .X86_64 => {
-                    let product = b.push(Op.MulWide(lhs:, rhs:), Class.Nothing)
-                    let low = b.push(Op.Given(call: product, nth: 0), Class.Word)
-                    let high = b.push(Op.Given(call: product, nth: 1), Class.Word)
-                    (high:, low:)
-                },
-                .Aarch64 => {
-                    let high = b.push(Op.MulHigh(lhs:, rhs:), Class.Word)
-                    let low = b.push(Op.Int(op: BinOp.MulWrapping, ty: U64, lhs:, rhs:), Class.Word)
-                    (high:, low:)
-                },
-            }
+            let Halves(high:, low:) = Halves.push(b.out, target.arch, lhs, rhs, b.origin)
             b.write_pair(dest, high, low)
         },
         Some(.HiddenAddress) => {

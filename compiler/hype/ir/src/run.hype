@@ -169,6 +169,7 @@ impl Running {
                 self.calls.push(Called(callee:, args: given.move()))
                 u64.from(nth)
             },
+            .MulHigh(lhs:, rhs:) => self.of(lhs).mul_wide(self.of(rhs)).high,
             .Given(call:, ..) => self.of(call),
             _ => panic("the tests write no other"),
         }

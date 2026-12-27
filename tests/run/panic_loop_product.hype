@@ -1,0 +1,25 @@
+//- package
+name = "corpus.panic_loop_product"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A product that is the same in each turn of a loop panics after what the turn did before it.
+use std.out.Out
+
+@cold
+fn told(a: usize, b: usize, count: usize) -> usize
+        uses Out {
+    mut sum = 0_usize
+    for at in 0..count {
+        Out.print("turn ${at}")
+        sum ^= a * b
+    }
+    sum
+}
+
+fn main()
+        uses Out {
+    let large = 1_usize << 40
+    Out.print("${told(3, 4, 3)}")
+    told(large, large, 3).drop()
+}

@@ -152,7 +152,10 @@ On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its fi
 | Short branches | 8,876,368 | 1,818,448 | 37,408 | 44,736 | 2.88 | 3.87 to 3.92 |
 | No layers | 8,878,448 | | 37,408 | 44,736 | 2.89 | 3.70 |
 | `Holds` | 8,851,664 | 1,816,416 | 37,232 | 44,624 | 2.88 | 3.71 |
+| Costly values before a loop | 8,863,504 | 1,816,416 | 37,232 | 44,640 | 2.88 | 3.68 |
 
 - **The first three made the sieve 14% faster**, and no other kernel by more than it moves by chance. **Short branches made Fannkuch 13% faster**, and the sieve 6% slower.
 - **`Holds` made the sum of bytes 34% faster** and the sieve 9%. The matrices were 6% slower, by the same instructions at other addresses, so 6% of a kernel is what the place of its loop makes.
+- **Values before a loop made the matrices 14% faster**, by `k * n` alone. All that has no effect in place of products, quotients and floats gave them the same, and made a bench of `serial` 10% slower and one of `compress` 4%. Loops turned, so that their first checks go before them, changed no kernel, and the
+  checks that go without that saved 32 bytes of the compiler. In `server` the step changes no function.
 - **On aarch64 the first three took the compiler to 7,323,088 bytes** from 7,552,912 with the first alone.

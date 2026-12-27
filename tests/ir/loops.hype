@@ -1,0 +1,85 @@
+//- main
+// What an innermost loop computes that is the same in each turn is taken before it, where that is a product, a quotient or of floats.
+
+@cold fn seen(value: usize) { }
+
+// A product that may panic by its halves: the loop tests the higher one, after the sum that may panic first.
+@cold fn rows(row: usize, width: usize, count: usize) -> usize {
+    mut sum = 0_usize
+    for at in 0..count {
+        sum += at
+        sum ^= row * width ^ at
+    }
+    sum
+}
+
+// These may panic and are no such product, or take no longer than a register is worth.
+@cold fn stays(a: usize, b: usize, c: i64, d: i64, count: usize) -> usize {
+    mut sum = 0_usize
+    for at in 0..count {
+        sum ^= a + b
+        sum ^= usize.wrapping_from(c * d)
+        sum ^= a / b
+        sum ^= a * 24
+        sum ^= a ^ b
+        sum ^= at
+    }
+    sum
+}
+
+// What only one way in a turn computes is taken too.
+@cold fn on_one_way(a: usize, b: usize, count: usize) -> usize {
+    mut sum = 0_usize
+    for at in 0..count {
+        if at & 1 == 0 { sum ^= a.wrapping_mul(b) }
+        sum ^= at
+    }
+    sum
+}
+
+// Six at the most, in the order they stand in. One may be of another.
+@cold fn seven(a: f64, count: usize) -> f64 {
+    mut sum = 0.0_f64
+    for _ in 0..count {
+        let two = a * a
+        let four = two * two
+        let eight = four * four
+        let sixteen = eight * eight
+        sum = (sum + two) * four
+        sum = (sum + eight) * sixteen
+        sum = (sum + (a + two)) * (a + four)
+        sum = sum + (a + eight)
+    }
+    sum
+}
+
+// From the inner loop alone, to the turn of the outer one.
+@cold fn nested(a: usize, count: usize) -> usize {
+    mut sum = 0_usize
+    for row in 0..count {
+        sum ^= a.wrapping_mul(count)
+        for at in 0..count {
+            sum ^= at ^ row.wrapping_mul(a)
+        }
+    }
+    sum
+}
+
+// What is read may be another each turn, so what is computed of it too.
+@cold fn read(from: &usize, count: usize) -> usize {
+    mut sum = 0_usize
+    for _ in 0..count {
+        seen(sum)
+        sum ^= from.wrapping_mul(*from)
+    }
+    sum
+}
+
+fn main() {
+    rows(1, 2, 3).drop()
+    stays(1, 2, 3, 4, 5).drop()
+    on_one_way(1, 2, 3).drop()
+    seven(1.0, 3).drop()
+    nested(1, 3).drop()
+    read(&5, 3).drop()
+}

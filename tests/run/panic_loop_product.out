@@ -1,0 +1,8 @@
+turn 0
+turn 1
+turn 2
+12
+turn 0
+--- stderr
+src/main.hype:10:16: panic: integer overflow
+--- status 101
