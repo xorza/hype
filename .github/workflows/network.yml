@@ -35,4 +35,4 @@ jobs:
           echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
       - run: library/tls/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() }}
-        run: library/http/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http" --without-nginx
+        run: library/http/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http" --without nginx

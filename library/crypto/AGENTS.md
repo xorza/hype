@@ -14,7 +14,7 @@ What the package is and what differs from Go is in its [`README.md`](README.md),
 - **`tests/compare.py` gives made inputs to Go and to this package, and Wycheproof's vectors to the second.**
 - **Each function that takes a secret runs under Valgrind with the secret marked as undefined**, as
   [BoringSSL's](https://boringssl.googlesource.com/boringssl/+/a6a049a6fb51a052347611d41583a0622bc89d60) do, so a branch or an address made of it
-  fails CI on Linux, by `tests/timing.sh`. The marks are calls of a C library, in a program that is no part of the package.
+  fails CI on Linux, by `tests/timing.py`. The marks are calls of a C library, in a program that is no part of the package.
 - **A program's keys come from `Random`**, the system's unless its caller put another there, as is [decided](../std/AGENTS.md).
 - **What a function of the package gives away on purpose is a line of Valgrind's list `public.supp`**, by the function's name, as whether a tag is the right one, or a call of `told` where the
   answer comes back to the program, as BoringSSL marks such a value [in its

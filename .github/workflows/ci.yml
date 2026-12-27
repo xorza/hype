@@ -297,7 +297,7 @@ jobs:
       - if: ${{ !cancelled() }}
         run: library/http/tests/h2spec.py "$HYPE" "$RUNNER_TEMP/http"
       - if: ${{ !cancelled() }}
-        run: library/crypto/tests/timing.sh "$HYPE" "$RUNNER_TEMP/crypto"
+        run: library/crypto/tests/timing.py "$HYPE" "$RUNNER_TEMP/crypto"
       - if: ${{ !cancelled() }}
         run: library/tls/tests/timing.py "$HYPE" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() }}
@@ -324,23 +324,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-26.04, but: "" }
+          - { os: ubuntu-26.04, without: "" }
           # What Mesa 26.2.4 builds a scene of rays by crashes on ARM, with no shader of ours.
-          - { os: ubuntu-26.04-arm, but: "--no-rays" }
+          - { os: ubuntu-26.04-arm, without: "--without rays" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: KhronosGroup/Vulkan-Headers
-          ref: v1.4.370
-          path: build/vulkan-headers
       # Mesa's software driver, as no machine here has a GPU.
       - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon0 mesa-vulkan-drivers vulkan-validationlayers
-      - run: library/platform/tests/layouts.py "$HYPE" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      - run: library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform"
       # So a test makes gamepads, and has them as the person at a machine has.
       - run: |
           printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
@@ -348,34 +342,21 @@ jobs:
           sudo modprobe uinput
           sudo udevadm trigger --name-match=uinput --settle
           test -w /dev/uinput
-      - name: a window and a triangle
-        run: |
-          "$HYPE" build examples/triangle --output "$RUNNER_TEMP/triangle"
-          "$HYPE" build library/window/tests/events --output "$RUNNER_TEMP/events"
-          XDG_RUNTIME_DIR="$RUNNER_TEMP" library/window/tests/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
-      - name: a terminal
-        run: |
-          "$HYPE" build library/std/tests/terminal --output "$RUNNER_TEMP/keys"
-          library/std/tests/terminal.py "$RUNNER_TEMP/keys"
-      # The layer prints what it finds among what the program does.
-      - name: what a GPU gives back
+      - run: library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window"
+      - if: ${{ !cancelled() }}
+        run: library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal"
+      - if: ${{ !cancelled() }}
         env:
-          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
-          VK_VALIDATION_VALIDATE_SYNC: 1
-          BUT: ${{ matrix.but }}
-        run: |
-          "$HYPE" build library/gpu/tests/numbers --output "$RUNNER_TEMP/gpu"
-          "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"} 2>&1 | tee "$RUNNER_TEMP/gpu.log"
-          if [ "$BUT" = --no-rays ]; then sed -i "/^rays: /d" library/gpu/tests/numbers/expected.txt; fi
-          diff "$RUNNER_TEMP/gpu.log" library/gpu/tests/numbers/expected.txt
+          WITHOUT: ${{ matrix.without }}
+        run: library/gpu/tests/numbers.py "$HYPE" "$RUNNER_TEMP/gpu" $WITHOUT
       - name: where it crashed
         if: failure()
         env:
           DEBUGINFOD_URLS: https://debuginfod.ubuntu.com
-          BUT: ${{ matrix.but }}
+          BUT: ${{ matrix.without && '--no-rays' }}
         run: |
           sudo apt-get install --yes gdb
-          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"}
+          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu/numbers" --whole ${BUT:+"$BUT"}
 
   desktop:
     name: desktop (windows-2025)
@@ -387,13 +368,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: KhronosGroup/Vulkan-Headers
-          ref: v1.4.370
-          path: build/vulkan-headers
-      - run: python library/platform/tests/layouts.py "$HYPE" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      - run: python library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform"
       # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
       - name: what Windows lacks
         env:
@@ -416,23 +391,12 @@ jobs:
           # rights, to which the loader's variables say nothing.
           cp vulkan-1.dll "$(cygpath "$SYSTEMROOT")/System32/"
           MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath --windows "$PWD/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
-          cp GameInputRedist.dll "$RUNNER_TEMP/"
-      - name: a window and a triangle
-        run: |
-          "$HYPE" build examples/triangle --output "$RUNNER_TEMP/triangle.exe"
-          "$HYPE" build library/window/tests/events --output "$RUNNER_TEMP/events.exe"
-          python library/window/tests/desktop.py --pads "$RUNNER_TEMP/triangle.exe" "$RUNNER_TEMP/events.exe"
-      - name: what a GPU gives back
-        if: ${{ !cancelled() }}
-        run: |
-          "$HYPE" build library/gpu/tests/numbers --output "$RUNNER_TEMP/gpu.exe"
-          "$RUNNER_TEMP/gpu.exe" --whole 2>&1 | tee "$RUNNER_TEMP/gpu.log"
-          diff "$RUNNER_TEMP/gpu.log" library/gpu/tests/numbers/expected.txt
-      - name: a terminal
-        if: ${{ !cancelled() }}
-        run: |
-          "$HYPE" build library/std/tests/terminal --output "$RUNNER_TEMP/keys.exe"
-          python library/std/tests/terminal.py "$RUNNER_TEMP/keys.exe"
+          mkdir -p "$RUNNER_TEMP/window" && cp GameInputRedist.dll "$RUNNER_TEMP/window/"
+      - run: python library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window" --without layers
+      - if: ${{ !cancelled() }}
+        run: python library/gpu/tests/numbers.py "$HYPE" "$RUNNER_TEMP/gpu" --without layers
+      - if: ${{ !cancelled() }}
+        run: python library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal"
 
   # The GPU of these machines is a pretended one without Metal 4, so nothing is drawn here.
   desktop-macos:
@@ -446,16 +410,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - run: library/platform/tests/methods.py "$RUNNER_TEMP/platform"
-      - name: a window
-        run: |
-          "$HYPE" build library/window/tests/events --output "$RUNNER_TEMP/events"
-          library/window/tests/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
-      - name: a terminal
-        if: ${{ !cancelled() }}
-        run: |
-          "$HYPE" build library/std/tests/terminal --output "$RUNNER_TEMP/keys"
-          library/std/tests/terminal.py "$RUNNER_TEMP/keys"
+      - run: library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform"
+      - if: ${{ !cancelled() }}
+        run: library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window" --without gpu
+      - if: ${{ !cancelled() }}
+        run: library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal"
 
   workflows:
     name: workflow checks

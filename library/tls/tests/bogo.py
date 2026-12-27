@@ -6,7 +6,6 @@
 `<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs Go, git, curl, a C preprocessor and the network.
 """
 
-import argparse
 import json
 import pathlib
 import re
@@ -98,14 +97,11 @@ def config(folder, commit):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("hype", type=pathlib.Path)
-    parser.add_argument("folder", type=pathlib.Path)
-    parser.add_argument("--test", default="")
-    given = parser.parse_args()
+    arguments = peers.Arguments(__doc__)
+    arguments.add_argument("--test", default="")
+    given = arguments.given()
     commit = rustls()
-    folder = given.folder.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    folder = given.folder
 
     place, tests = runner(folder)
     program = folder / "bogo_shim"

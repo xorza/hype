@@ -6,7 +6,6 @@
 `<hype>` is the compiler and `<folder>` where what is built is kept. It needs Go and OpenSSL 3.5 or later.
 """
 
-import argparse
 import dataclasses
 import pathlib
 import shutil
@@ -260,12 +259,8 @@ def wrong_of(case, ran, expected, others):
 
 
 def main():
-    arguments = argparse.ArgumentParser()
-    arguments.add_argument("hype", type=pathlib.Path)
-    arguments.add_argument("folder", type=pathlib.Path)
-    given = arguments.parse_args()
-    folder = given.folder.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    given = peers.Arguments(__doc__).given()
+    folder = given.folder
 
     for end in ["client", "server"]:
         peers.build(given.hype, HERE / "connect" / end, folder / end)

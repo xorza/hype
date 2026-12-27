@@ -1,11 +1,8 @@
-#!/usr/bin/env python3
 """Runs the programs beside it on the desktop of Windows, as a person would: it types, moves the pointer, resizes and closes
 their windows, and compares what `events` prints with what was done, and the triangle on the screen with its colors.
 
-    desktop.py [--validated] [--pads] [<triangle>] <events>
-
-A machine with no GPU is given `events` alone. With --validated the validation layer reads what the triangle asks of Vulkan. With
---pads there is a GameInput that makes a gamepad for tests, of version 4.1 or later, as where its library lies beside `events`.
+`window.py` runs it, on Windows. For the gamepads there has to be a GameInput that makes one for tests, of version 4.1 or later, as where its library lies
+beside `events`.
 """
 
 import ctypes
@@ -808,39 +805,31 @@ def run(script, *command):
         program.process.kill()
 
 
-def main():
-    arguments = sys.argv[1:]
-    if arguments[:1] == ["--validated"]:
+def play(events, triangle, folder, without):
+    """`triangle` is `None` where nothing can draw it."""
+    if "layers" not in without:
         os.environ["VK_INSTANCE_LAYERS"] = "VK_LAYER_KHRONOS_validation"
-        del arguments[0]
-    has_pads = arguments[:1] == ["--pads"]
+    has_pads = "pads" not in without
     if has_pads:
         # It is read as the program first asks for GameInput.
         os.environ["GAMEINPUT_AUTOMATION_ENABLE"] = "1"
-        del arguments[0]
-    if len(arguments) not in (1, 2):
-        sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     faulthandler.dump_traceback_later(WHOLE_S, exit=True)
     # In pixels, as the programs are.
     user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))
-    for triangle in arguments[:-1]:
+    if triangle:
         with WholeWindows():
             run(play_triangle, triangle)
         print("the triangle is as large as its window")
-    run(play_events, arguments[-1], "--shown")
-    with tempfile.TemporaryDirectory() as folder:
-        folder = pathlib.Path(folder).resolve()
+    run(play_events, events, "--shown")
+    with tempfile.TemporaryDirectory() as files:
+        files = pathlib.Path(files).resolve()
         for name in ("one é.ini", "two.ini"):
-            (folder / name).touch()
-        (folder / "sub").mkdir()
-        run(lambda program: play_dialogs(program, folder), arguments[-1], "--shown", "--dialogs", str(folder))
-    run(play_composing, arguments[-1], "--shown", "--composes")
+            (files / name).touch()
+        (files / "sub").mkdir()
+        run(lambda program: play_dialogs(program, files), events, "--shown", "--dialogs", str(files))
+    run(play_composing, events, "--shown", "--composes")
     if has_pads:
-        run(play_pads, arguments[-1], "--shown", "--pads")
+        run(play_pads, events, "--shown", "--pads")
     print("each event is told")
-
-
-if __name__ == "__main__":
-    main()

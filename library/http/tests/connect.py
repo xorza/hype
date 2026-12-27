@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Has `hype.http` speak with Go, curl and nginx, as a client and as a server, without TLS, and with it by HTTP/1.1 and by HTTP/2.
 
-    library/http/tests/connect.py <hype> <folder> [--without-nginx]
+    library/http/tests/connect.py <hype> <folder> [--without nginx]
 
 `<hype>` is the compiler and `<folder>` where what is built is kept. It needs Go, curl, OpenSSL 3 and nginx. nginx is no end by itself: it
 passes on to `hype.http` what it is asked, so it is the client of one and the server of the other.
 """
 
-import argparse
 import contextlib
 import dataclasses
 import itertools
@@ -296,19 +295,14 @@ def held_to_cases(talk, port, folder):
 
 
 def main():
-    arguments = argparse.ArgumentParser()
-    arguments.add_argument("hype", type=pathlib.Path)
-    arguments.add_argument("folder", type=pathlib.Path)
-    arguments.add_argument("--without-nginx", action="store_true")
-    given = arguments.parse_args()
-    folder = given.folder.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    given = peers.Arguments(__doc__).given()
+    folder = given.folder
 
     build(given.hype, ["client", "server"], folder)
     subprocess.run(["go", "build", "-o", folder / "peer", "."], cwd=HERE / "connect/peer", check=True)
     make_certificates(folder)
 
-    held_to = list(talks(not given.without_nginx))
+    held_to = list(talks("nginx" not in given.without))
     with ThreadPoolExecutor(max_workers=len(held_to)) as pool:
         results = list(pool.map(lambda talk: list(held(talk, folder)), held_to))
     wrong = 0

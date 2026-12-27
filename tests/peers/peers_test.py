@@ -16,6 +16,21 @@ from unittest import mock
 import peers
 
 
+class Arguments(unittest.TestCase):
+    def test_paths_are_whole_and_the_folder_is_there(self):
+        with tempfile.TemporaryDirectory() as root, contextlib.chdir(root):
+            given = peers.Arguments("").given(["hype", "a/b"])
+            here = pathlib.Path.cwd().resolve()
+            self.assertEqual((given.hype, given.folder, given.without), (here / "hype", here / "a/b", []))
+            self.assertTrue(given.folder.is_dir())
+
+    def test_each_part_that_is_lacked_is_named(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertEqual(peers.Arguments("").given(["hype", root, "--without", "gpu", "--without", "nginx"]).without, ["gpu", "nginx"])
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                peers.Arguments("").given(["hype", root, "--without", "sound"])
+
+
 class Files(http.server.BaseHTTPRequestHandler):
     """`/whole` is there, `/cut` ends before it is whole, `/later` is there the third time, and nothing else is."""
 

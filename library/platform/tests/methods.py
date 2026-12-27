@@ -1,16 +1,12 @@
-#!/usr/bin/env python3
 """Holds what `hype.platform` declares of the frameworks of macOS to their headers: the types of each method, the fields of each struct that one
 is given or gives, and each number. So it does with the methods of `hype.window` that AppKit calls.
 
-    library/platform/tests/methods.py <folder>
-
-`<folder>` is where what is built is kept. It runs on macOS and needs `clang` with the system's SDK.
+`declared.py` runs it, on macOS. It needs `clang` with the system's SDK.
 """
 
 import pathlib
 import re
 import subprocess
-import sys
 
 LIBRARY = pathlib.Path(__file__).resolve().parents[2]
 DECLARED = LIBRARY / "platform/src/macos"
@@ -157,9 +153,7 @@ def plain(code):
     return re.sub(r"\{[^=]*=", "{", re.sub(r'"[^"]*"', "", code))
 
 
-def main():
-    folder = pathlib.Path(sys.argv[1])
-    folder.mkdir(parents=True, exist_ok=True)
+def hold(folder):
     texts = [it.read_text() for it in sorted(DECLARED.glob("*.hype"))]
     numbers = structs(texts)
     declared, lines = called(), []
@@ -206,6 +200,3 @@ def main():
     wrong += [f"nobody has {table} {name}" for table, name in declared.keys() - found]
     assert not wrong, "\n".join(sorted(wrong))
     print(f"{len(declared)} methods and {len(numbers)} numbers are the system's")
-
-
-main()

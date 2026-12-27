@@ -97,7 +97,7 @@ window, and a file stands beside them for each thing that a person has at hand.
   is told by D-Bus alone; [`sctk-adwaita`](https://github.com/PolyMeilex/sctk-adwaita), whose measures these are close to, brings libraries for
   both. The title is where the desktop lists its windows.
 
-- **`tests/compositor.py` is a compositor of Wayland with no screen**, which runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody which picture was for which size.
+- **`tests/window.py` builds `examples/triangle` and `events` and has them played with, by a module for each system.** `compositor.py` is a compositor of Wayland with no screen, which resizes the triangle as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody which picture was for which size.
 
 ## Windows
 
@@ -135,7 +135,7 @@ window, and a file stands beside them for each thing that a person has at hand.
   and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. Two
   things can't be done from outside and are tests of the package: another scale, and where the caret of a method of input is.
 
-- **With `--pads` `tests/events` makes a gamepad by
+- **For gamepads `tests/events` makes a gamepad by
   [`IGameInputAutomation`](https://www.nuget.org/packages/Microsoft.GameInput) and moves it**, as GameInput takes a gamepad of tests in the process that listens alone.
 - **Text is composed by a method of input within `events` too**, `text_hand.hype`, which writes by the
   [Text Services Framework](https://learn.microsoft.com/en-us/windows/win32/tsf/text-services-framework) under a class of its own, so Windows tells the window of it as of any. Refused: one of
@@ -189,5 +189,5 @@ window, and a file stands beside them for each thing that a person has at hand.
   filter, so it takes the files of all of them.
 - **There is no touch**, as no Mac has a screen that is touched.
 - **`tests/mac_desktop.py` gives the program its events from inside**, by `mac_hand.m`, a library that is loaded into it, as macOS lets nobody post them from outside without the
-  person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented. It needs no screen by `--ticks`, and on a lit one, as those of CI have,
+  person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented. It needs no screen where `--without screen` says so, and on a lit one, as those of CI have,
   it counts the ticks of the pace too. In CI it has no triangle either.

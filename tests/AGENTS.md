@@ -24,7 +24,7 @@ is a case. The file beside it holds the expected result, with its extension nami
 `harness/` is no suite: it is the package in Rust that runs both compilers over all of this.
 
 What holds a package of the library to another program is in the [`tests/` of that package](../library/AGENTS.md#its-tests-and-scripts), and `peers/` is what those have in common:
-`peers.py` fetches what is compared with, builds, makes certificates and runs programs, none of which outlives its
+`peers.py` reads what a script is given, fetches what is compared with, builds, makes certificates and runs programs, none of which outlives its
 case. `peers_test.py` beside it holds it to that, and needs neither the network nor a compiler. What a comparison finds wrong is whole in `wrong.txt` of its folder.
 
 `peers/support/` is a package of what the programs that speak TLS and HTTP do alike.

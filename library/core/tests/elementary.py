@@ -8,7 +8,6 @@ of CORE-MATH's lists of the hardest. `--each` asks one of an `f32` of the 2^32 t
 It needs curl, the network and `libmpfr`, which GCC needs too.
 """
 
-import argparse
 import array
 import ctypes
 import ctypes.util
@@ -305,17 +304,14 @@ def one_piece(program, function, first):
 
 
 def main():
-    given = argparse.ArgumentParser()
-    given.add_argument("hype", type=pathlib.Path)
-    given.add_argument("folder", type=pathlib.Path)
+    given = peers.Arguments(__doc__)
     given.add_argument("--seed", default="1")
     given.add_argument("--rounds", type=int, default=200_000)
     given.add_argument("--only", choices=[*OF_ONE, *OF_TWO])
     given.add_argument("--each", action="store_true")
     given.add_argument("--jobs", type=int)
-    args = given.parse_args()
-    args.folder.mkdir(parents=True, exist_ok=True)
-    program = args.folder.resolve() / "elementary"
+    args = given.given()
+    program = args.folder / "elementary"
     peers.build(args.hype, HERE / "elementary", program)
     functions = [args.only] if args.only else [*OF_ONE, *OF_TWO]
     with ProcessPoolExecutor(args.jobs) as pool, peers.Wrong(args.folder) as wrong:

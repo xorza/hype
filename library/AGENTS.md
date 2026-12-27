@@ -48,6 +48,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   the comparison finds is told by CI alone. What the scripts do alike is in [`tests/peers/`](../tests/AGENTS.md). Refused: a folder of each package in `tests/` at the root,
   by which what holds a package lies far from it, among the cases of the compilers; the same in `src/`, which a program that names the package reads. The user's choice, as Go has its [shim for BoringSSL's tests](https://github.com/golang/go/blob/master/src/crypto/tls/bogo_shim_test.go) in `crypto/tls`. Cost: whoever
   fetches the package fetches these too, as they did when the files lay elsewhere in the repository.
+- **A script is one command, `<script> <hype> <folder>`, that builds what it needs, holds all that it can, and says what is wrong**, so a person runs by hand what CI runs. What a machine lacks is named by `--without <part>`, of a list that all of them share, and one passes
+  over a part that it has no use for. Refused: options that some add and some leave out, by which each script is called in its own way; to look for what is there, by which a check that no longer runs is told by nothing.
 - **A package may stand in the folder of another**, as those of `tests/` do: only `src` is read as a package's modules.
 - **What they compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
   of a commit, and Wycheproof's are 34 MB.

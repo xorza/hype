@@ -1,13 +1,9 @@
-#!/usr/bin/env python3
 """Runs the programs beside it on the desktop of a Mac, as a person would: it types, moves the pointer, resizes and closes their
 windows by `mac_hand.m`, and compares what `events` prints with what was done, and the triangle in its window with its colors.
 
-    mac_desktop.py [--ticks] <folder> <events> [<triangle>]
-
-`<folder>` is where what is built is kept. A screen that is off or locked has no pace and shows no window: with `--ticks` a timer
+`window.py` runs it, on macOS. A screen that is off or locked has no pace and shows no window: without a screen a timer
 stands in, the picture is read that is presented, and what the system does to no window there is left out. On a lit
-one the system holds the edge of a window for a real pointer alone, and that is left out. A machine whose GPU has no Metal 4 is given
-`events` alone. It needs `clang` with the system's SDK.
+one the system holds the edge of a window for a real pointer alone, and that is left out. A GPU with no Metal 4 is none here. It needs `clang` with the system's SDK.
 """
 
 import faulthandler
@@ -506,11 +502,10 @@ def play_triangle(program, folder):
 WHOLE_S = 420
 
 
-def main():
+def play(events, triangle, folder, without):
+    """`triangle` is `None` where nothing can draw it."""
     faulthandler.dump_traceback_later(WHOLE_S, exit=True)
-    has_ticks = "--ticks" in sys.argv[1:]
-    folder, events, *triangle = (pathlib.Path(it).resolve() for it in sys.argv[1:] if not it.startswith("--"))
-    folder.mkdir(parents=True, exist_ok=True)
+    has_ticks = "screen" in without
     hand = folder / "hand.dylib"
     files = folder / "files"
     files.mkdir(exist_ok=True)
@@ -518,7 +513,7 @@ def main():
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "UniformTypeIdentifiers", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_pace, play_screen]), play_end]
-    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus], [play_dialogs]):
+    for played in (parts, *([] if "pads" in without else [[play_pads]]), *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus], [play_dialogs]):
         # What the program is started with, and what it says of it first.
         more, says = {
             play_pads: (["--pads"], ["Gamepads true"]),
@@ -527,24 +522,21 @@ def main():
         }.get(played[0], ([], []))
         program = Program(hand, events, "--shown", *more, has_ticks=has_ticks)
         program.folder = files
-        play = play_start
+        part = play_start
         try:
             play_start(program, *says)
-            for play in played:
-                play(program)
+            for part in played:
+                part(program)
         except SystemExit:
-            print(f"in {play.__name__}")
+            print(f"in {part.__name__}")
             raise
         finally:
             program.process.kill()
     print("each event is told")
     if triangle:
-        program = Program(hand, triangle[0], has_ticks=has_ticks)
+        program = Program(hand, triangle, has_ticks=has_ticks)
         try:
             play_triangle(program, folder)
         finally:
             program.process.kill()
         print("the triangle is as large as its window")
-
-
-main()

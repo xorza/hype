@@ -6,7 +6,6 @@
 `<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs cargo, curl, OpenSSL and the network.
 """
 
-import argparse
 import base64
 import collections
 import datetime
@@ -149,14 +148,11 @@ def lines_of(folder, seed, rounds):
 
 
 def main():
-    arguments = argparse.ArgumentParser()
-    arguments.add_argument("hype", type=pathlib.Path)
-    arguments.add_argument("folder", type=pathlib.Path)
+    arguments = peers.Arguments(__doc__)
     arguments.add_argument("--seed", default="1")
     arguments.add_argument("--rounds", type=int, default=20_000)
-    given = arguments.parse_args()
-    folder = given.folder.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    given = arguments.given()
+    folder = given.folder
 
     program = folder / "ours"
     peers.build(given.hype, HERE / "compare/ours", program)

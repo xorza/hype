@@ -2,16 +2,22 @@
 """Holds `Terminal` of `std` to a terminal, by a pseudo one: what a person types there, what the program makes of it, and what is
 left once it ended, however it did.
 
-    hype build library/std/tests/terminal --output build/keys && library/std/tests/terminal.py build/keys
+    library/std/tests/terminal.py <hype> <folder>
 """
 
 import faulthandler
 import os
+import pathlib
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[2] / "tests/peers"))
+
+import peers
 
 if os.name == "nt":
     from pseudo_console import Terminal
@@ -209,8 +215,9 @@ def elsewhere(program):
 
 
 def main():
+    given = peers.Arguments(__doc__).given()
     faulthandler.dump_traceback_later(WHOLE_S, exit=True)
-    program = os.path.abspath(sys.argv[1])
+    program = str(peers.build(given.hype, HERE / "terminal", given.folder / "terminal"))
     cases = [keys, full, panics]
     if not IS_WINDOWS:
         cases += [keys_of_a_terminal, stopped, elsewhere]
