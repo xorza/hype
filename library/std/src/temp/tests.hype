@@ -4,7 +4,7 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.path.{is_absolute, join, name}
 use core.string.String
 use core.target
@@ -36,6 +36,10 @@ impl Env for Set {
             },
             .NoText => fail VarError(),
         }
+    }
+
+    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+        panic("nobody asks for it")
     }
 }
 

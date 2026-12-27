@@ -1,0 +1,133 @@
+//! How many bytes something takes, as a person writes and reads it.
+
+use args.value.Value
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.number.Parse
+use core.panic.assert
+use core.string.String
+
+/// Shown in the unit of which it has the fewest, one at least, to a tenth: `1.2 GB`. Units are of 1,000, as those of disks are.
+@derive(Copy, Eq, Ord)
+pub struct ByteSize { pub bytes: u64 }
+
+/// Each unit after the byte and how many bytes it has, the smallest first.
+comptime UNITS: Array[(name: &Str, bytes: u64), 4] = [
+    (name: "KB", bytes: 1_000),
+    (name: "MB", bytes: 1_000_000),
+    (name: "GB", bytes: 1_000_000_000),
+    (name: "TB", bytes: 1_000_000_000_000),
+]
+
+/// The least that a file takes of a disk.
+comptime BLOCK_LEN: u64 = 4096
+
+comptime BYTES_MAX: u64 = 0xffff_ffff_ffff_ffff
+
+impl ByteSize {
+    /// What a file that holds `len` bytes takes of a disk.
+    pub fn on_disk(len: u64) -> ByteSize {
+        ByteSize(bytes: (len / BLOCK_LEN + if len % BLOCK_LEN == 0 { 0 } else { 1 }) * BLOCK_LEN)
+    }
+}
+
+impl Show for ByteSize {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.bytes < UNITS[0].bytes {
+            return out.write("${self.bytes} bytes")
+        }
+        for (name:, bytes:) in &UNITS {
+            let tenth = *bytes / 10
+            let rest = self.bytes % tenth
+            let tenths = self.bytes / tenth + if rest >= tenth / 2 { 1 } else { 0 }
+            if tenths >= 10_000 && *bytes < UNITS[UNITS.len() - 1].bytes {
+                continue
+            }
+            if self.bytes % *bytes == 0 {
+                return out.write("${tenths / 10} ${*name}")
+            }
+            return out.write("${tenths / 10}.${tenths % 10} ${*name}")
+        }
+    }
+}
+
+impl Value for ByteSize {
+    /// `10GB`, or 0.
+    fn read(_heap: Heap, text: &Str) -> Option[ByteSize] {
+        if text == "0" {
+            return Some(ByteSize(bytes: 0))
+        }
+        for (name:, bytes:) in &UNITS {
+            let digits = text.strip_suffix(*name) else { continue }
+            let count = u64.parse(digits) catch _ { return None }
+            return (count <= BYTES_MAX / *bytes).then(|| ByteSize(bytes: count * *bytes))
+        }
+        None
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a size, as `500MB` or `10GB`, or 0")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        self.show(out)
+    }
+}
+
+test "a size is shown to a tenth of its unit" fn(heap: Heap) {
+    let cases: Array[(bytes: u64, shown: &Str), 14] = [
+        (bytes: 0, shown: "0 bytes"),
+        (bytes: 999, shown: "999 bytes"),
+        (bytes: 1_000, shown: "1 KB"),
+        (bytes: 1_001, shown: "1.0 KB"),
+        (bytes: 1_049, shown: "1.0 KB"),
+        (bytes: 1_050, shown: "1.1 KB"),
+        (bytes: 12_345_678, shown: "12.3 MB"),
+        (bytes: 999_949, shown: "999.9 KB"),
+        // Not 1000.0 KB.
+        (bytes: 999_950, shown: "1.0 MB"),
+        (bytes: 5_000_000_000, shown: "5 GB"),
+        (bytes: 1_500_000_000, shown: "1.5 GB"),
+        (bytes: 2_000_000_000_000, shown: "2 TB"),
+        (bytes: 1_000_000_000_000_000, shown: "1000 TB"),
+        (bytes: BYTES_MAX, shown: "18446744.1 TB"),
+    ]
+    for (bytes:, shown:) in &cases {
+        assert(String.from(heap, ByteSize(bytes: *bytes)).as_str() == *shown)
+    }
+}
+
+test "a size is read by its unit" fn(heap: Heap) {
+    let cases: Array[(text: &Str, bytes: Option[u64]), 16] = [
+        (text: "0", bytes: Some(0)),
+        (text: "0GB", bytes: Some(0)),
+        (text: "7KB", bytes: Some(7_000)),
+        (text: "500MB", bytes: Some(500_000_000)),
+        (text: "10GB", bytes: Some(10_000_000_000)),
+        (text: "2TB", bytes: Some(2_000_000_000_000)),
+        // 2^64 is 18,446,744,073,709,551,616.
+        (text: "18446744TB", bytes: Some(18_446_744_000_000_000_000)),
+        (text: "18446745TB", bytes: None),
+        (text: "10", bytes: None),
+        (text: "GB", bytes: None),
+        (text: "1.5GB", bytes: None),
+        (text: "-1GB", bytes: None),
+        (text: "10 GB", bytes: None),
+        (text: "10gb", bytes: None),
+        (text: "10GiB", bytes: None),
+        (text: "", bytes: None),
+    ]
+    for (text:, bytes:) in &cases {
+        let read = ByteSize.read(heap, *text)
+        assert(read == bytes.map(|bytes| ByteSize(bytes:)))
+    }
+}
+
+test "a file takes whole blocks of a disk" {
+    assert(ByteSize.on_disk(0).bytes == 0)
+    assert(ByteSize.on_disk(1).bytes == 4096)
+    assert(ByteSize.on_disk(4096).bytes == 4096)
+    assert(ByteSize.on_disk(4097).bytes == 8192)
+}

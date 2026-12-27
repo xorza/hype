@@ -4,7 +4,7 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.{path, target}
 use core.string.String
 use core.target.Os
@@ -27,6 +27,10 @@ impl Env for Paths {
         let list: *Str = self.list.as_str()
         // It lives as long as the test.
         Ok(Some(unsafe { &*list }))
+    }
+
+    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+        panic("nobody asks for it")
     }
 }
 

@@ -410,6 +410,21 @@ pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
     Ok(())
 }
 
+pub(parent) unsafe fn executable(give: &mut fn(&[u8])) -> Result[(), IoError] {
+    mut units: Array[u16, SIZE] = Array.filled(0)
+    let into = units.as_mut_slice().as_mut_ptr()
+    let len = unsafe { kernel32.GetModuleFileNameW(0, into, u32.from(SIZE)) }
+    if len == 0 {
+        fail error(unsafe { last_error() })
+    }
+    // What does not fit is cut off.
+    if usize.from(len) >= SIZE {
+        fail IoError.InvalidPath
+    }
+    give_bytes(&units.as_slice()[..usize.from(len)], &mut new_given(), give)
+    Ok(())
+}
+
 /// How often a file is opened that may be about to go, a millisecond apart.
 comptime OPEN_TRIES_MAX = 50_u32
 

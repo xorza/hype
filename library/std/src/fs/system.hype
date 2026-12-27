@@ -48,12 +48,7 @@ impl Fs for SystemFs {
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
-        mut folder: Option[String] = None
-        unsafe { system.temp_folder(|path| folder = text_of(heap, path)) }?
-        match folder.move() {
-            Some(folder) => Ok(folder.move()),
-            None => fail IoError.NotUtf8,
-        }
+        given_path(heap, |give| unsafe { system.temp_folder(give) })
     }
 
     fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
@@ -129,10 +124,18 @@ impl Fs for SystemFs {
 
 /// As `Fs.real_path` of the system.
 pub fn real_path_of(heap: Heap, path: &Str) -> Result[String, IoError] {
-    mut real: Option[String] = None
-    unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
-    match real.move() {
-        Some(real) => Ok(real.move()),
+    given_path(heap, |give| unsafe { system.real_path(path, give) })
+}
+
+/// The path that `ask` gives, once.
+pub fn given_path(
+    heap: Heap,
+    ask: &mut fn(&mut fn(&[u8])) -> Result[(), IoError],
+) -> Result[String, IoError] {
+    mut given: Option[String] = None
+    ask(|path| given = text_of(heap, path))?
+    match given.move() {
+        Some(path) => Ok(path.move()),
         None => fail IoError.NotUtf8,
     }
 }

@@ -100,7 +100,7 @@ comptime EXCEPTION_DIRECTORY: usize = 3
 
 comptime RELOCATION_DIRECTORY: usize = 5
 
-comptime DEBUG_DIRECTORY: usize = 6
+pub comptime DEBUG_DIRECTORY: usize = 6
 
 comptime IMPORT_ADDRESS_DIRECTORY: usize = 12
 
@@ -129,11 +129,11 @@ comptime RUNTIME_FUNCTION_LEN: usize = 12
 
 /// The entry that says where the record of the PDB is, which follows it, and what of the
 /// record is before the id.
-comptime DEBUG_ENTRY_LEN: usize = 28
+pub comptime DEBUG_ENTRY_LEN: usize = 28
 
 comptime IMAGE_DEBUG_TYPE_CODEVIEW: usize = 2
 
-comptime PDB_MARK: &Str = "RSDS"
+pub comptime PDB_MARK: &Str = "RSDS"
 
 /// `RT_MANIFEST`, the kind of a resource that holds what the system reads of an executable, and the name that it has there.
 comptime MANIFEST_KIND: usize = 24

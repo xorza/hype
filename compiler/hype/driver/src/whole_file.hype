@@ -16,6 +16,9 @@ use std.time.Time
 /// How many names a new folder is given at most, where each is another run's.
 comptime NAMES_MAX: u32 = 1000
 
+/// What the name of each folder that is written in begins with.
+pub comptime SCRATCH: &Str = ".hype-"
+
 /// Writes `bytes` beside `path` and moves them there. What was there is another file, whose mode goes with it.
 pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
         uses Clock, Fs {
@@ -66,7 +69,7 @@ pub fn create(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
 pub fn make_scratch(heap: Heap, folder: &Str) -> Result[String, IoError]
         uses Clock, Fs {
     for _ in 0..NAMES_MAX {
-        let scratch = join(heap, folder, String.from(heap, ".hype-${Clock.now().ns}").as_str())
+        let scratch = join(heap, folder, String.from(heap, "${SCRATCH}${Clock.now().ns}").as_str())
         match Fs.make_folder(scratch.as_str()) {
             Ok(_) => return Ok(scratch.move()),
             Err(.AlreadyExists) => { },

@@ -27,7 +27,7 @@ comptime LC_SEGMENT_64: usize = 0x19
 
 pub comptime LC_SYMTAB: usize = 0x2
 
-comptime LC_UUID: usize = 0x1b
+pub comptime LC_UUID: usize = 0x1b
 
 comptime LC_BUILD_VERSION: usize = 0x32
 

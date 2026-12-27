@@ -1,0 +1,58 @@
+//! Which compiler this one is.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use link.build_id.build_id
+use link.identity.ID_LEN
+use std.env.Env
+use std.fs.{File, Fs, OpenMode}
+
+/// How much of the executable is read at once: most tell their id in as much.
+comptime PIECE_LEN: usize = 64 << 10
+
+/// The id that the linker gave this executable, a hash of its bytes. `None` for one that has none, as the bootstrap builds the
+/// first `hype` for Linux.
+pub fn of_this_compiler(heap: Heap) -> Option[Array[u8, ID_LEN]]
+        uses Env, Fs {
+    let path = Env.executable(heap) catch _ { return None }
+    of_executable(heap, path.as_str())
+}
+
+fn of_executable(heap: Heap, path: &Str) -> Option[Array[u8, ID_LEN]]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read) catch _ { return None }
+    defer file.close()
+    mut start: Vec[u8] = Vec.new(heap)
+    mut piece = Vec.filled(heap, PIECE_LEN, 0_u8)
+    mut needed = PIECE_LEN
+    loop {
+        while start.len() < needed {
+            let len = file.read(piece.as_mut_slice()) catch _ { return None }
+            if len == 0 {
+                break
+            }
+            start.push_all(&piece[..len])
+        }
+        match build_id(start.as_slice()) {
+            .Known(id) => return Some(id),
+            .Unknown => return None,
+            .Past(len) => {
+                assert(len > start.len())
+                if start.len() < needed {
+                    return None
+                }
+                needed = len
+            },
+        }
+    }
+}
+
+test "an executable of this compiler tells its id" fn(heap: Heap)
+        uses Env, Fs {
+    // This test's own.
+    assert(of_this_compiler(heap) is Some(_))
+    assert(of_executable(heap, "package.hype") is None)
+    assert(of_executable(heap, "src") is None)
+    assert(of_executable(heap, "none") is None)
+}

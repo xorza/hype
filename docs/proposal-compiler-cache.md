@@ -65,8 +65,7 @@ command -> graph (manifests) -> texts -> package keys -> asked for already? -> d
 In the driver:
 
 ```text
-made_store.hype     struct MadeStore { heap, root: String, compiler: BuildId, limit: u64, written: u64 }
-                      open(heap) -> Option<MadeStore>           None: limit 0, no build id, a folder that cannot be made
+made_store.hype     struct MadeStore { heap, folder: String, limit: ByteSize, written: u64 }
                       take(self, kind: MadeKind, name: Key) -> Option<Vec<u8>>      a miss for whatever is wrong
                       keep(self, kind: MadeKind, name: Key, bytes: &[u8])           what fails is told to nobody
                       files(self, group: Key) -> Vec<Key>                           the function files of one package
@@ -151,8 +150,7 @@ The folder and its limit:
 - **There is no index.** An entry's name is its key, so to find one is to open a file, and its size and the time of its last use are what the file system has of it. Go, ccache and Bazel's cache on disk do so. Refused: a database of what was used when, as [Cargo](https://github.com/rust-lang/cargo/blob/rust-1.80.0/src/cargo/core/global_cache_tracker.rs) has in
   SQLite for its packages, which needs a lock and a dependency, and is wrong once somebody takes a file away.
 - **What was used longest ago leaves first, until four fifths of the limit are left.** Refused: an age, as Go's 5 days, by which a cache within its limit still loses what somebody comes back to.
-- **The time of use is the time a file was changed, which the compiler sets itself** on a hit, where it is more than an hour old, as Go and ccache do. So a disk mounted with `noatime` or `relatime` changes nothing: the time a file was read is never asked for. It takes `Fs.set_modified(path, time)`, which Rust has as
-  [`File::set_modified`](https://doc.rust-lang.org/std/fs/struct.File.html#method.set_modified) and Go as [`os.Chtimes`](https://pkg.go.dev/os#Chtimes).
+- **The time of use is the time a file was changed, which the compiler sets itself** on a hit, where it is more than an hour old, as Go and ccache do. So a disk mounted with `noatime` or `relatime` changes nothing: the time a file was read is never asked for. It takes `File.set_modified(time)`, which `std` has.
 - **One small file says when to look at the folder.** A command that wrote entries appends a line to `made/written`: how many bytes, each file's rounded up to 4 KiB, as a small one takes that on the disk. The system puts each such write [at the end](https://pubs.opengroup.org/onlinepubs/9799919799/functions/write.html),
   so none is lost between two commands. Where the lines add up to more than the limit, a line cannot be read, or the file is over 64 KiB, the command lists the folder, takes away, and writes the file anew with the one number it found. A line that is added at that moment is lost, and the next look finds what it was for. Refused: a number that is read, added to and written back,
   which two commands at once lose; every folder listed after each build, 27 ms for 20,000 files.
@@ -188,14 +186,17 @@ A wrong hit gives a wrong program and says nothing, which is why Rust had to tur
 
 Taken as the steps were built:
 
-- **What the backend starts at is a root of the program**: the start, the lock of a panic and the two of a linked thread are checked with it, as code generation asks for them by their `@lang` and no body calls them.
+- **What the backend starts at is a root of the program**: the start, the lock of a panic and the two of a linked thread are checked with it, as code generation asks for them by their `@lang` and no body calls them. They come after all that the program reaches, in the bootstrap too, or which call is past the bound on instances would depend on what they have of `core`.
+- **An entry ends with the hash of its bytes and its key**, so what is taken is the file's own bytes, cut off there. Refused: both at its start, by which the bytes are copied.
+- **The store has the limit and the files, and no build id**, as `hype cache` works with a compiler that has none. Whoever makes a key asks for the id.
+- **`made/` has the `CACHEDIR.TAG`, not the folder above it**, as what was fetched may not be there to fetch again, which a backup is for.
+- **A limit that cannot be read is an error of `hype cache`, and keeps nothing for the other commands**: a person may have set it to 0.
 
 ## The plan
 
 Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
 [optimizer](proposal-optimizer.md), as both change the same files.
 
-3. **The store, its limit and `hype cache`.** `Fs.set_modified` and `Env.executable` in `std` for the three systems. Entries written, read, damaged, cut short, of another key. Which entries leave, by exact lists; the total after two commands at once; a limit of 0; a folder that cannot be written; a time of use set after an hour and not before.
 4. **A package found right, and a program already built.** The keys, the proofs and their effects, the record of an executable. An unchanged `check` or `build` reads and hashes the files and is done. The harness's tests of the section above.
 5. **Tests that passed, by their package's key**, and `--rerun`.
 6. **Machine code by the function.** First, as *shape*, `SealedFunction`, with code generation reading nothing else; then the stencils, their files and how they join. It saves up to 0.7 s of the compiler's build.

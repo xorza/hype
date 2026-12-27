@@ -7,7 +7,7 @@ use core.panic.assert
 use core.vec.Vec
 use std.threads.Threads
 
-pub comptime ID_LEN: usize = 16
+export comptime ID_LEN: usize = 16
 
 /// How much of a file is hashed by itself, so that several threads hash one.
 comptime PIECE_LEN: usize = 1 << 20

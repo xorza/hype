@@ -160,6 +160,7 @@ pub(parent) unsafe extern fn GetProcessAffinityMask(
     own: *mut u64,
     all: *mut u64,
 ) -> i32
+pub(parent) unsafe extern fn GetModuleFileNameW(module: isize, into: *mut u16, len: u32) -> u32
 pub(parent) unsafe extern fn GetStdHandle(stream: u32) -> isize
 pub(parent) unsafe extern fn GetSystemTimePreciseAsFileTime(into: *mut u64)
 pub(parent) unsafe extern fn GetTempPathW(size: u32, into: *mut u16) -> u32

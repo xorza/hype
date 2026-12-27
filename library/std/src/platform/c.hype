@@ -6,6 +6,7 @@ use core.target
 use core.target.Os
 
 pub unsafe extern fn __error() -> *mut i32
+pub(parent) unsafe extern fn _NSGetExecutablePath(into: *mut u8, size: *mut u32) -> i32
 pub(parent) unsafe extern fn access(path: *u8, mode: i32) -> i32
 @when(test)
 pub(parent) unsafe extern fn chmod(path: *u8, mode: u16) -> i32

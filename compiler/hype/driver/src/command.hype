@@ -8,6 +8,7 @@ use args.commands.Commands
 use args.stop.Stop
 use args.usage_error.UsageError
 use args.value.Value
+use byte_size.ByteSize
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Writer
@@ -41,6 +42,9 @@ pub enum Command {
     @Arg(
         help: "Move the dependencies of what lies in the current folder to their newest versions",
     ) Update(of: Update),
+    @Arg(help: "Print where the compiler's cache is and what room it takes, or change it") Cache(
+        of: CacheOptions,
+    ),
     @Arg(help: "Answer an editor, by the language server protocol") Lsp,
     /// What the harness reads of a file.
     @Arg(help: "Print the tree of each file, after what is wrong with it", is_hidden: true) Syntax(
@@ -203,6 +207,16 @@ pub struct Update {
         help: "What to move: every dependency where none is named",
         value: "name",
     ) pub labels: Vec[String],
+}
+
+@derive(Args)
+pub struct CacheOptions {
+    @Arg(
+        help:
+            "Keep as much of what the compiler makes, for every project, as 10GB: 5GB where none was set, and with 0 nothing",
+        value: "size",
+    ) pub limit: Option[ByteSize],
+    @Arg(help: "Take away what the compiler made, and leave what was fetched") pub clear: bool,
 }
 
 @derive(Args)

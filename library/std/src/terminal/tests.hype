@@ -2,8 +2,11 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.io_error.IoError
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.string.String
 use env.{ArgsError, Env, VarError}
 use terminal.colors.Colors
 
@@ -59,6 +62,10 @@ impl Env for Variables {
             "?" => fail VarError(),
             _ => Some(value),
         }
+    }
+
+    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+        panic("nobody asks for it")
     }
 }
 

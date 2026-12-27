@@ -165,6 +165,18 @@ pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) {
     give(if len == 0 || len > SIZE { "/tmp".as_bytes() } else { posix.text_in(&buffer, 0) })
 }
 
+/// The path the program was started by.
+pub(parent) unsafe fn executable(give: &mut fn(&[u8])) -> Result[(), IoError] {
+    mut buffer = new_buffer()
+    mut size = u32.from(SIZE)
+    // It says so where the path does not fit.
+    if unsafe { c._NSGetExecutablePath(buffer.as_mut_slice().as_mut_ptr(), &mut size) } != 0 {
+        fail IoError.InvalidPath
+    }
+    give(posix.text_in(&buffer, 0))
+    Ok(())
+}
+
 @when(test)
 pub(parent) unsafe fn set_mode_of(path: &Str, mode: usize) {
     let path = posix.zero_ended(path.as_bytes())

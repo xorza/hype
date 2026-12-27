@@ -1,0 +1,174 @@
+//! The id of a build, read from an executable that this package made.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use elf.section.PT_NOTE
+use executable.{Output, link}
+use file.{put_u32_at, u32_at}
+use frame.Caller
+use identity.ID_LEN
+use macho.commands.LC_UUID
+use object.Object
+use pe
+use row.Row
+use std.threads.Threads
+use target.platform.Target
+
+/// What the start of an executable tells of its id.
+@derive(Copy, Eq)
+export enum BuildId {
+    Known(id: Array[u8, ID_LEN]),
+    /// This many bytes are to be asked, or it has none where the file has fewer.
+    Past(len: usize),
+    /// It has none, or is not made by this package.
+    Unknown,
+}
+
+/// The id of the executable that begins with `start`.
+export fn build_id(start: &[u8]) -> BuildId {
+    let place = if start.starts_with(&[0x7f, 0x45, 0x4c, 0x46]) {
+        in_elf(start)
+    } else if start.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]) {
+        in_macho(start)
+    } else if start.starts_with("MZ".as_bytes()) {
+        in_pe(start)
+    } else {
+        Err(BuildId.Unknown)
+    }
+    let place = place catch why { return why }
+    let end = place + ID_LEN
+    if start.len() < end {
+        return BuildId.Past(end)
+    }
+    mut id: Array[u8, ID_LEN] = Array.filled(0)
+    id.as_mut_slice().copy_from(&start[place..end])
+    // The bootstrap leaves zeros there.
+    if id == Array.filled(0) { BuildId.Unknown } else { BuildId.Known(id) }
+}
+
+/// Where the id is that follows `mark`, which is at `at`.
+fn after(start: &[u8], at: usize, mark: &[u8]) -> Result[usize, BuildId] {
+    let end = at + mark.len()
+    if start.len() < end {
+        fail BuildId.Past(end)
+    }
+    if &start[at..end] != mark {
+        fail BuildId.Unknown
+    }
+    end
+}
+
+fn word(start: &[u8], at: usize) -> Result[usize, BuildId] {
+    if start.len() < at + 4 {
+        fail BuildId.Past(at + 4)
+    }
+    usize.from(u32_at(start, at))
+}
+
+fn in_elf(start: &[u8]) -> Result[usize, BuildId] {
+    // `e_phoff`, and `e_phnum` in the low half of a word.
+    let first = word(start, 32)?
+    let count = word(start, 56)? & 0xffff
+    for nth in 0..count {
+        let header = first + nth * 56
+        if word(start, header)? == PT_NOTE {
+            // Its one note has a name of 4 bytes, and is of the kind `NT_GNU_BUILD_ID`.
+            let mark = [4_u8, 0, 0, 0, 16, 0, 0, 0, 3, 0, 0, 0, 0x47, 0x4e, 0x55, 0]
+            return after(start, word(start, header + 8)?, &mark)
+        }
+    }
+    fail BuildId.Unknown
+}
+
+fn in_macho(start: &[u8]) -> Result[usize, BuildId] {
+    mut command = 32_usize
+    for _ in 0..word(start, 16)? {
+        if word(start, command)? == LC_UUID {
+            return Ok(command + 8)
+        }
+        command += word(start, command + 4)?
+    }
+    fail BuildId.Unknown
+}
+
+fn in_pe(start: &[u8]) -> Result[usize, BuildId] {
+    let header = word(start, 0x3c)?
+    let section_count = word(start, header + 4)? >> 16
+    let optional = header + 24
+    let sections = optional + (word(start, header + 20)? & 0xffff)
+    let entry = word(start, optional + 112 + pe.DEBUG_DIRECTORY * 8)?
+    for nth in 0..section_count {
+        let section = sections + nth * 40
+        let addr = word(start, section + 12)?
+        if addr <= entry && entry < addr + word(start, section + 16)? {
+            let at = word(start, section + 20)? + entry - addr
+            // `PointerToRawData`, the last of the entry.
+            return after(start, word(start, at + pe.DEBUG_ENTRY_LEN - 4)?, pe.PDB_MARK.as_bytes())
+        }
+    }
+    fail BuildId.Unknown
+}
+
+test "the id of an executable is read from its start" fn(heap: Heap)
+        uses Threads {
+    // What a function of a PE file starts with, and more than the first bytes that are asked.
+    mut code: Array[u8, 5000] = Array.filled(0xcc)
+    code.as_mut_slice()[..4].copy_from(&[0x55, 0x48, 0x89, 0xe5])
+    for name in &["aarch64-linux", "x86_64-linux", "aarch64-macos", "x86_64-windows"] {
+        let target = Target.from_name(*name) else { panic("it is a target") }
+        mut found = [BuildId.Unknown, BuildId.Unknown]
+        for nth in 0..2_usize {
+            mut object = Object.new(heap)
+            object.add_row(Row(offset: 0, place: None, scope: None))
+            object.add_function("start", &code[..code.len() - nth], Caller.OfRecord).drop()
+            let output = Output(target:, name: "a.exe", is_windowed: false, macos: None)
+            let linked = link(heap, &object, &output) catch error { panic("${error}") }
+            let file = linked.executable.as_slice()
+            mut len = 16_usize
+            loop {
+                match build_id(&file[..len]) {
+                    .Past(needed) => {
+                        assert(needed > len)
+                        len = needed
+                    },
+                    of => {
+                        found[nth] = of
+                        break
+                    },
+                }
+            }
+            assert(build_id(file) == found[nth])
+            let id = match found[nth] {
+                .Known(id) => id,
+                _ => panic("`${*name}` has one"),
+            }
+            // A debugger finds the other file by it.
+            let debug = linked.debug.as_slice()
+            assert((0..debug.len() - ID_LEN).any(|at| &debug[at..at + ID_LEN] == &id))
+        }
+        assert(found[0] != found[1])
+    }
+}
+
+test "what no build of this package began has no id" {
+    assert(build_id(&[]) == BuildId.Unknown)
+    assert(build_id("#!/bin/sh\n".as_bytes()) == BuildId.Unknown)
+    assert(build_id("MZ".as_bytes()) == BuildId.Past(0x40))
+    // One with no program header.
+    mut elf: Array[u8, 64] = Array.filled(0)
+    elf.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
+    assert(build_id(&elf) == BuildId.Unknown)
+    // One whose first header is of a note that lies past what is there, and one whose note is another.
+    mut other: Array[u8, 160] = Array.filled(0)
+    other.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
+    put_u32_at(other.as_mut_slice(), 32, 64)
+    put_u32_at(other.as_mut_slice(), 56, 1)
+    put_u32_at(other.as_mut_slice(), 64, 4)
+    put_u32_at(other.as_mut_slice(), 72, 152)
+    assert(build_id(&other) == BuildId.Past(168))
+    put_u32_at(other.as_mut_slice(), 72, 120)
+    assert(build_id(&other) == BuildId.Unknown)
+}

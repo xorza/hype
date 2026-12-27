@@ -293,6 +293,11 @@ test "a command line that is no command says why" fn(heap: Heap) {
             says: "`--times` takes a number from 1 on, not `two`",
         ),
         (
+            args: &["cache", "--limit", "10"],
+            command: "hype cache",
+            says: "`--limit` takes a size, as `500MB` or `10GB`, or 0, not `10`",
+        ),
+        (
             args: &["test", "--seed=-1"],
             command: "hype test",
             says: "`--seed` takes a whole number from 0 to 18446744073709551615, not `-1`",

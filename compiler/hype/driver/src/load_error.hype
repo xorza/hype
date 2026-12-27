@@ -61,6 +61,8 @@ pub enum LoadError {
     NoCache(variable: String),
     /// A variable that is not UTF-8.
     Variable(name: String),
+    /// The file of the cache's limit, which holds none.
+    CacheLimit(path: String),
 }
 
 impl LoadError {
@@ -197,12 +199,17 @@ impl LoadError {
                 heap,
                 String.from(
                     heap,
-                    "`HYPE_CACHE` is not set and `${Untrusted.of(&variable)}` holds no path from the root, so there is no place for what is fetched",
+                    "`HYPE_CACHE` is not set and `${Untrusted.of(&variable)}` holds no path from the root, so the cache has no place",
                 ),
             ),
             .Variable(name) => Report.nowhere(
                 heap,
                 String.from(heap, "the variable `${Untrusted.of(&name)}` is not UTF-8"),
+            ),
+            .CacheLimit(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "this holds no limit: `hype cache --limit 5GB` writes it anew"),
             ),
         }
     }
@@ -322,9 +329,13 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
             (
                 error: LoadError.NoCache(text("HOME")),
                 shown:
-                    "error: `HYPE_CACHE` is not set and `HOME` holds no path from the root, so there is no place for what is fetched\n",
+                    "error: `HYPE_CACHE` is not set and `HOME` holds no path from the root, so the cache has no place\n",
             ),
             (error: LoadError.Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
+            (
+                error: LoadError.CacheLimit(text("p")),
+                shown: "p: error: this holds no limit: `hype cache --limit 5GB` writes it anew\n",
+            ),
             // A path in it moves no cursor and ends no line.
             (
                 error: LoadError.Io(path: text("a\x1b]0;x\x07\n"), cause: IoError.NotFound),

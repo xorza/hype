@@ -3,8 +3,9 @@
 @when(test) module
 
 use core.alloc.Heap
+use core.io_error.IoError
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.target
 use core.target.Os
@@ -40,6 +41,10 @@ impl Env for Variables {
             }
         }
         Ok(None)
+    }
+
+    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+        panic("nobody asks for it")
     }
 }
 

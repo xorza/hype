@@ -330,6 +330,16 @@ pub unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
     Ok(())
 }
 
+/// A path to the file that the program runs from, which may be a link.
+pub unsafe fn executable(give: &mut fn(&[u8])) -> Result[(), IoError] {
+    comptime match target.os {
+        .Linux => give("/proc/self/exe".as_bytes()),
+        .Macos => return unsafe { macos.executable(give) },
+        .Windows => return unsafe { windows.executable(give) },
+    }
+    Ok(())
+}
+
 /// Each system reads a path up to a zero, and is given one shorter than a buffer.
 fn check_path(path: &Str) -> Result[(), IoError] {
     if path.len() >= PATH_MAX || path.contains('\0') {

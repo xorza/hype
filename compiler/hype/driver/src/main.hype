@@ -5,6 +5,7 @@ use add_run.add
 use args.commands.Commands
 use bench_run
 use bench_run.OlderBuild
+use cache_run.cache
 use collections.table.Table
 use command
 use command.{Command, Dump, text}
@@ -102,6 +103,7 @@ fn work(heap: Heap, asked: &Command) -> u8
             let labels = command.texts(heap, asked.labels.as_slice())
             ended(heap, update(heap, labels.as_slice()))
         },
+        .Cache(asked) => ended(heap, cache(heap, asked.limit, asked.clear)),
         .Lsp => serve(heap),
         .Syntax(asked) => {
             let files = command.texts(heap, asked.files.as_slice())

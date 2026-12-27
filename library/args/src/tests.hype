@@ -463,6 +463,10 @@ impl Env for World {
     fn var(self: &Self, _name: &Str) -> Result[Option[&Str], VarError] from static {
         None
     }
+
+    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+        panic("nobody asks for it")
+    }
 }
 
 /// Holds a program to the status it ends with, 100 where it has a command to run, and to what it prints.

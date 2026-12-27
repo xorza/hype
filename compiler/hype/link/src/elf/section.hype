@@ -21,7 +21,7 @@ pub comptime SYMBOL_LEN: usize = 24
 
 pub(parent) comptime PT_LOAD: usize = 1
 
-pub(parent) comptime PT_NOTE: usize = 4
+pub comptime PT_NOTE: usize = 4
 
 /// Where the program headers are, by which the loader learns how far the program was moved.
 pub(parent) comptime PT_PHDR: usize = 6

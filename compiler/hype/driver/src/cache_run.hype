@@ -1,0 +1,41 @@
+//! `cache`: where the cache is, what room it takes, and its limit.
+
+use byte_size.ByteSize
+use cache.Cache
+use core.alloc.Heap
+use core.string.String
+use load_error.LoadError
+use package_files.of_path
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use streams.print_all
+
+/// Sets the limit, takes away what the compiler made, or prints where the cache is and what it holds, where
+/// neither is asked for.
+pub fn cache(heap: Heap, limit: Option[ByteSize], is_cleared: bool) -> Result[(), LoadError]
+        uses Clock, Env, Fs, Out {
+    let cache = Cache.open(heap)?
+    let root = cache.root.as_str()
+    if limit is Some(limit) {
+        cache.set_limit(limit)?
+    }
+    if is_cleared {
+        of_path(heap, root, cache.made()?.clear())?
+    }
+    if limit is None && !is_cleared {
+        let made = cache.made()?
+        let size = of_path(heap, root, made.size())?
+        let kept = if made.limit.bytes == 0 {
+            String.from(heap, "nothing, as its limit is 0")
+        } else {
+            String.from(heap, "${size} of ${made.limit}")
+        }
+        let told = String.from(
+            heap,
+            "${root}\nmade by the compiler    ${kept}\nfetched                 ${cache.fetched_size()?}, outside the limit\n",
+        )
+        print_all(heap, told.as_str())?
+    }
+}

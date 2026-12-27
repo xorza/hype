@@ -1476,3 +1476,59 @@ fn the_name_of_a_file_is_told_by_what_it_holds() {
         );
     }
 }
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_cache_tells_what_it_holds() {
+    let root = SCRATCH.folder(
+        "self/cache",
+        &[
+            // A block of 4096 bytes each, and two for the last.
+            ("cache/commits/a", b"0"),
+            ("cache/repositories/b/src/c.hype", b"fn c() { }\n"),
+            ("cache/repositories/b/.list", &[0; 4097]),
+            ("cache/made/packages/d", b"5"),
+            ("cache/made/written", b"4096\n"),
+        ],
+    );
+    let cache = root.join("cache").canonicalize().unwrap();
+    let run = |args: &[&str]| {
+        let mut command = Command::new(&*COMPILER);
+        ended(
+            command
+                .arg("cache")
+                .args(args)
+                .env("HYPE_CACHE", root.join("cache")),
+            &root,
+        )
+    };
+    let told = |made: &str| {
+        let name = cache.to_str().unwrap();
+        let name = name.strip_prefix(r"\\?\").unwrap_or(name);
+        printed(&format!(
+            "{name}\nmade by the compiler    {made}\nfetched                 16.4 KB, outside the limit\n"
+        ))
+    };
+    assert_eq!(run(&[]), told("4.1 KB of 5 GB"));
+    assert_eq!(run(&["--limit", "10GB"]), printed(""));
+    assert_eq!(run(&[]), told("4.1 KB of 10 GB"));
+    assert_eq!(run(&["--clear"]), printed(""));
+    assert!(!cache.join("made").exists());
+    assert_eq!(run(&[]), told("0 bytes of 10 GB"));
+
+    // What is there leaves with a limit that it is past.
+    fs::create_dir_all(cache.join("made/packages")).unwrap();
+    fs::write(cache.join("made/packages/d"), "5").unwrap();
+    assert_eq!(run(&["--limit=0"]), printed(""));
+    assert!(!cache.join("made/packages/d").exists());
+    assert_eq!(run(&[]), told("nothing, as its limit is 0"));
+
+    let limit = cache.join("limit");
+    fs::write(&limit, "5 GB\n").unwrap();
+    let limit = limit.to_str().unwrap();
+    let limit = limit.strip_prefix(r"\\?\").unwrap_or(limit);
+    let error = "this holds no limit: `hype cache --limit 5GB` writes it anew";
+    assert_eq!(run(&[]), gave(1, "", &format!("{limit}: error: {error}\n")));
+    assert_eq!(run(&["--limit", "5GB"]), printed(""));
+    assert_eq!(run(&[]), told("0 bytes of 5 GB"));
+}
