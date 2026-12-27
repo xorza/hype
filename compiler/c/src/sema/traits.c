@@ -478,24 +478,30 @@ const Node *trait_item(const Trait *trait, const char *name) {
     }
     return NULL;
 }
-bool repeated_member(Checker *c, const Node *parent, const Node *node) {
-    const Token *at = token_of(node, R_NAME);
-    const Text name = spelling(c->syntax, at);
-    if (!check_member_name(c->syntax, node, name_at(c, at))) {
-        return true;
-    }
+const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node *node) {
+    const Text name = spelling(syntax, token_of(node, R_NAME));
     for (const Node *old = child(parent, R_ITEMS); old != node; old = old->next) {
         if (old->kind != N_FN && (old->kind != N_ASSOC_TYPE || parent->kind == N_EFFECT)) {
             continue;
         }
         const Token *other = token_of(old, R_NAME);
-        const Text previous = spelling(c->syntax, other);
+        const Text previous = spelling(syntax, other);
         if (name.length == previous.length && !memcmp(name.data, previous.data, name.length)) {
-            redeclared(c->syntax, at, name_at(c, at), other);
-            return true;
+            return other;
         }
     }
-    return false;
+    return NULL;
+}
+bool repeated_member(Checker *c, const Node *parent, const Node *node) {
+    const Token *at = token_of(node, R_NAME);
+    if (!check_member_name(c->syntax, node, name_at(c, at))) {
+        return true;
+    }
+    const Token *old = earlier_member(c->syntax, parent, node);
+    if (old) {
+        redeclared(c->syntax, at, name_at(c, at), old);
+    }
+    return old != NULL;
 }
 void trait_items(Checker *c, Trait *trait) {
     Generics g = trait->generics;

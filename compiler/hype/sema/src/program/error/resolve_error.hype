@@ -396,11 +396,10 @@ impl ResolveError {
                 ]
                 let most = params.len()
                 mut least = 0_usize
-                for item in params {
-                    if !(!(item.kind is .Ty(default: Some(_), ..))) {
-                        break
+                for nth in 0..most {
+                    if !(params[nth].kind is .Ty(default: Some(_), ..)) {
+                        least = nth + 1
                     }
-                    least += 1
                 }
                 let takes = match least, most {
                     1, 1 => String.from(program.heap, "1 generic argument"),

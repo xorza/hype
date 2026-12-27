@@ -53,7 +53,6 @@ pub(parent) fn intrinsic(
         resolver.program.intrinsics.insert(def, Err(reported))
         fail reported
     }
-    resolver.program.intrinsics.insert(def, Ok(intrinsic))
     let within = match self_ty {
         Some(self_ty) => Within.Block(self_ty),
         None => Within.Item,
@@ -61,8 +60,11 @@ pub(parent) fn intrinsic(
     let shape = resolver.program.lang_shapes.intrinsic(intrinsic)
     if !is_declared(resolver.program, def, signature, shape, within) ||
             !has_library(resolver, intrinsic, self_ty, signature) {
-        fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
+        let reported = resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
+        resolver.program.intrinsics.insert(def, Err(reported))
+        fail reported
     }
+    resolver.program.intrinsics.insert(def, Ok(intrinsic))
 }
 
 /// Whether the library has beside `intrinsic`, declared as its shape says, what no shape states.

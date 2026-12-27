@@ -83,6 +83,9 @@ void supertraits(Checker *c, Trait *trait);
 void settle_supertraits(Checker *c);
 void nested_test(Checker *c, const Node *n);
 const Node *trait_item(const Trait *trait, const char *name);
+// The name of a function or a type before `node` in `parent` that has its name, or null where none
+// has.
+const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node *node);
 bool repeated_member(Checker *c, const Node *parent, const Node *node);
 void trait_items(Checker *c, Trait *trait);
 bool implement(Checker *c, const Node *block);

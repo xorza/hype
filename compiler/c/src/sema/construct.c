@@ -108,6 +108,8 @@ Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want) {
         if (!name) {
             if (field->kind == N_COMPTIME) {
                 (void)expand_list(c, field, R_FIELDS);
+            } else if (value && field->kind != N_REST) {
+                (void)check_as(c, field, unknown_type(), INVALID_HINT);
             }
             continue;
         }
@@ -195,7 +197,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const Node *at = !variant && n->kind == N_CALL ? n : callee;
     if (!read_arguments(c, at, record->item->name, g, 0, g.count)) {
         value->type = unknown_type();
-        return value;
+        return n->kind == N_CALL ? failed_call(c, n) : value;
     }
     if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1 && !arguments(c, n, 1)) {
         return failed_call(c, n);
@@ -264,7 +266,8 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
                 (arg->kind == N_FIELD_VALUE && required(arg, R_NAME)->kind != N_NAME) ||
                 (ctor.fields == DECLARED_FIELDS && variant && length == 1)) {
                 named = false;
-            } else {
+            }
+            if (item->kind != N_REST) {
                 (void)check_as(c, item, unknown_type(), INVALID_HINT);
             }
             continue;

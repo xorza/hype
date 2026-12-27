@@ -1,0 +1,84 @@
+src/main.hype:5:13: error: `Missing0` is not declared
+fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
+            ^^^^^^^^
+src/main.hype:5:26: error: `Missing1` is not declared
+fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
+                         ^^^^^^^^
+src/main.hype:5:40: error: `Missing2` is not declared
+fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
+                                       ^^^^^^^^
+src/main.hype:9:12: error: `Self` is the language's name, and a program cannot declare it
+    fn put[Self](self: Self) -> Self { self }
+           ^^^^
+src/main.hype:10:13: error: `Self` is the language's name, and a program cannot declare it
+    fn take[Self](self: &Self) -> i32 { self.v }
+            ^^^^
+src/main.hype:17:8: error: `same` is already declared
+    fn same(self: &Self)
+       ^^^^
+src/main.hype:15:8: note: declared here
+    fn same(self: &Self)
+       ^^^^
+src/main.hype:19:16: error: `Out` is already declared
+    @cold type Out
+               ^^^
+src/main.hype:18:10: note: declared here
+    type Out
+         ^^^
+src/main.hype:23:19: error: `Out` is already declared
+    @unsized type Out = i32
+                  ^^^
+src/main.hype:22:10: note: declared here
+    type Out = i32
+         ^^^
+src/main.hype:26:8: error: `same` is already declared
+    fn same(self: &Self) { }
+       ^^^^
+src/main.hype:24:8: note: declared here
+    fn same(self: &Self) { }
+       ^^^^
+src/main.hype:29:5: error: an `impl` block of no trait holds functions and `comptime` values alone
+    @must_close
+    ^^^^^^^^^^^
+src/main.hype:34:27: error: expected a trait
+trait Bounded { type Out: Self }
+                          ^^^^
+src/main.hype:35:22: error: expected a trait or an effect
+fn takes(value: &dyn Self) { }
+                     ^^^^
+src/main.hype:39:8: error: an operation of an effect takes `self`
+    fn no_self[T]() -> i32 { 1 }
+       ^^^^^^^
+src/main.hype:40:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+    fn by_value[T](self: Self) -> i32 { 1 }
+       ^^^^^^^^
+src/main.hype:41:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
+    fn generic[T](self: &Self) -> Self { panic("") }
+       ^^^^^^^
+src/main.hype:41:42: error: `panic` is not declared
+    fn generic[T](self: &Self) -> Self { panic("") }
+                                         ^^^^^
+src/main.hype:42:8: error: an operation of an effect has no body: each implementation gives its own
+    fn body(self: &Self, other: Self) -> i32 { 1 }
+       ^^^^
+src/main.hype:43:8: error: an operation of an effect names `Self` in its `self` alone, as whoever calls it does not know the implementation
+    fn other(self: &Self, other: Self) -> i32
+       ^^^^^
+src/main.hype:47:25: error: a parameter after one with a default has one too
+struct Late[A, B = i32, C] { a: A, b: B, c: C }
+                        ^
+src/main.hype:47:16: note: a default is given here
+struct Late[A, B = i32, C] { a: A, b: B, c: C }
+               ^^^^^^^
+src/main.hype:48:16: error: `Late` takes 3 generic arguments, and 1 is written
+fn late(value: Late[i32]) { }
+               ^^^^^^^^^
+src/main.hype:51:22: error: `.first` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
+fn spaced() -> i32 { .          first }
+                     ^^^^^^^^^^^^^^^^
+src/main.hype:58:18: error: `Missing3` is not declared
+struct Sorted[T: Missing3] { value: T }
+                 ^^^^^^^^
+src/main.hype:60:14: error: `missing` is not declared
+fn path() -> missing.Player { 1 }
+             ^^^^^^^

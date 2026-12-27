@@ -334,6 +334,10 @@ static void reach_body(Work *work, Function *caller) {
     Function **created = checked->tail;
     finalize_mir(checked, caller);
     pending_bodies(checked, *created);
+    if (caller->invalid) {
+        // It is not run, so it reaches nothing.
+        return;
+    }
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
         if (b->last->kind != INVOKE || b->last->data.call->method_slot) {
             continue;

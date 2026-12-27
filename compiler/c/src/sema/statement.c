@@ -101,7 +101,10 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
         if (destructures(c, pat)) {
             value = pattern_subject(c, value);
         }
-        Expr *shape = check_pattern(c, pat, value, c->bindings);
+        // A value of another type than the stated one is reported, and the pattern is of that one.
+        Expr stated = *value;
+        stated.type = type;
+        Expr *shape = check_pattern(c, pat, &stated, c->bindings);
         shape->next = value;
         Expr *stmt = make_expr(c, n, UNPACK, type, shape);
         if (shape->type.kind != UNKNOWN && before == c->syntax->error_count) {
@@ -220,7 +223,7 @@ Expr *return_expr(Checker *c, const Node *n) {
         if (v) {
             (void)check_as(c, v, unknown_type(), INVALID_HINT);
         }
-        return make_expr(c, n, RETURN, primitive("Never"), NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const Type result = result_type(c);
     Expr *value = NULL;

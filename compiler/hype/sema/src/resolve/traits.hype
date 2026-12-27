@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.audience.Audience
+use program.builtin.Builtin
 use program.condition.condition_of
 use program.def.DefId
 use program.error.SemaError
@@ -79,6 +80,8 @@ pub(parent) enum Stating { Allowed, Refused }
 /// What the path of an item at `path` stands for: `None` where no path is written there.
 pub(parent) fn item_at(resolver: &mut Resolver, path: NodeId) -> Result[Option[Named], Reported] {
     match resolver.node(path) {
+        .Name if Builtin.from_name(resolver.token_text(resolver.first_token(path))) ==
+                Some(Builtin.SelfType) => { Ok(None) },
         .Name => Ok(Some(resolver.name_of_item(resolver.first_token(path))?)),
         .Field(base:, name:) => {
             let module = resolver.module_at(base)?

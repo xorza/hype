@@ -48,7 +48,7 @@ pub enum PatternError {
     /// `.Circle`, matched against a value of `ty`, which is no enum.
     VariantOfNoEnum(ty: TyId, at: Location),
     /// `.Circle` where no pattern stands.
-    VariantOutOfPattern(at: Location),
+    VariantOutOfPattern(name: Symbol, at: Location),
     /// A pattern of a `let`, a `for` or a parameter that may not match: `missing` is a value it does not, and
     /// `grows` the enum it is of, where that is one whose variants may grow.
     Refutable(missing: Symbol, grows: Option[Location], at: Location),
@@ -175,10 +175,10 @@ impl PatternError {
                 ),
                 location: at,
             ),
-            .VariantOutOfPattern(at) => (
+            .VariantOutOfPattern(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`${text_at(program, at)}` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`",
+                    "`.${program.symbols.text(name)}` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`",
                 ),
                 location: at,
             ),

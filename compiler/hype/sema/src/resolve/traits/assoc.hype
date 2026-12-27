@@ -255,7 +255,14 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
                 }
                 (own: BoundsOf.Def(item), around:)
             },
-            .Impl(..) => (own: reading, around: None),
+            // A derived one has the bounds of its type.
+            .Impl(block) => {
+                let around = match resolver.program.defs.impls[block].of {
+                    .Trait(derived: Some(def), ..) => Some(BoundsOf.Def(def)),
+                    .Trait(derived: None, ..) | .Ty(..) => None,
+                }
+                (own: reading, around:)
+            },
         }
         for nth in 0..resolver.program.traits.unread_bounds.len() {
             let UnreadBound(of:, ty: bounded) = resolver.program.traits.unread_bounds[nth]

@@ -450,8 +450,8 @@ void check_discard(Checker *c, const Node *at, Type type) {
 // Whether what it gives is what a block or an arm in it gives, which was checked as it was read.
 static bool gives_inner(const Expr *e) {
     return (e->kind == CHOSEN && e->type.kind != UNIT) ||
-           (e->kind == MATCH && e->node->kind == N_MATCH) || e->kind == UNPACK ||
-           (e->kind == BLOCK && e->node->kind == N_BLOCK) ||
+           (e->kind == MATCH && (e->node->kind == N_MATCH || e->node->kind == N_WITH)) ||
+           e->kind == UNPACK || (e->kind == BLOCK && e->node->kind == N_BLOCK) ||
            (e->kind == IF && e->first->next->next);
 }
 Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect) {
@@ -459,7 +459,12 @@ Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect) {
     return expect == PLACE && !gives_inner(e) ? given(c, e, unknown_type(), GIVEN) : e;
 }
 Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
+    const Type stated = want;
     want = resolve_type(c->arena, want);
+    if (want.kind == UNKNOWN && stated.kind != UNKNOWN && expect == GIVEN) {
+        // What was to say its type is reported.
+        expect = INVALID_HINT;
+    }
     return hold_to(c, n, infer_expression(c, n, want, expect), want, expect);
 }
 Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
@@ -472,6 +477,9 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
             abandon_inference(want);
         }
         return e;
+    }
+    while (n->kind == N_PAREN) {
+        n = required(n, R_INNER);
     }
     const Node *at = e->kind == TAKE ? e->node : n;
     if ((expect == DISCARD || (expect == RETURNED && want.kind == UNIT)) && must_close(e->type)) {

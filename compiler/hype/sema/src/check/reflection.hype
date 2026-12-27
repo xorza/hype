@@ -233,6 +233,11 @@ pub(parent) fn variant_of_name(
     }
 }
 
+/// Whether the name at `node` stands for what a `comptime for` reads of a type.
+pub(parent) fn is_reflected(checker: &mut Checker, node: NodeId) -> bool {
+    local_at(checker, node) is Some(.Reflected(..))
+}
+
 /// The variant all of whose fields the name at `node` stands for, and the first of their
 /// bindings.
 fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: BindingId)] {

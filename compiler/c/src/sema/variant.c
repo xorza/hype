@@ -10,6 +10,9 @@ static Type owner_of(Checker *c, const Node *base) {
     if (id->kind != N_NAME && id->kind != N_FIELD) {
         return unknown_type();
     }
+    if (local_binding(c, name)) {
+        return unknown_type();
+    }
     const Item *item = item_named(c->module, name);
     if (item && item->node && item->node->kind == N_FILE && id->kind == N_FIELD &&
         required(id, R_BASE)->kind == N_NAME) {

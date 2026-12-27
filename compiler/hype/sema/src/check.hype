@@ -816,9 +816,12 @@ impl Checker {
                 }
             },
             .Is(..) => condition_alone(self, node),
-            .VariantName(_) => {
+            .VariantName(name) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.Pattern(PatternError.VariantOutOfPattern(at))).drop()
+                let name = self.names.symbol(name)
+                self.names
+                    .error(SemaError.Pattern(PatternError.VariantOutOfPattern(name:, at:)))
+                    .drop()
                 self.error_expr(node)
             },
             .While(condition:, body:) => {

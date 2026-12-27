@@ -6,6 +6,12 @@ typedef struct Loop Loop;
 struct Loop {
     bool breaks;
 };
+// A call whose arguments are being checked: what its function gives, with the arguments that its
+// parameters stand for, and what the place that it is written in takes.
+typedef struct {
+    Generics args;
+    Type result, want;
+} Called;
 typedef struct {
     Checked *checked;
     Arena *arena;
@@ -25,6 +31,7 @@ typedef struct {
     Type boxed_fn;
     // The call whose value the function returns, where it is what the result may hold.
     const Node *returned_call;
+    const Called *called;
     Tag exposure;
     bool indirect;
     // A header of an `impl` or a bound.

@@ -1,0 +1,48 @@
+src/main.hype:6:43: error: `x` was moved, and holds no value here
+fn multiplied(x: i64) -> i64 { x.move() * x }
+                                          ^
+src/main.hype:6:32: note: moved here
+fn multiplied(x: i64) -> i64 { x.move() * x }
+                               ^
+src/main.hype:7:36: error: `p` was moved, and holds no value here
+fn passed(p: Pack) { two(p.move(), p.move()) }
+                                   ^
+src/main.hype:7:26: note: moved here
+fn passed(p: Pack) { two(p.move(), p.move()) }
+                         ^
+src/main.hype:8:65: error: `p` was moved, and holds no value here
+fn in_a_tuple(p: Pack) -> (a: Pack, b: Pack) { (a: p.move(), b: p.move()) }
+                                                                ^
+src/main.hype:8:52: note: moved here
+fn in_a_tuple(p: Pack) -> (a: Pack, b: Pack) { (a: p.move(), b: p.move()) }
+                                                   ^
+src/main.hype:9:59: error: `p` was moved, and holds no value here
+fn in_another_order(p: Pack) -> Two { Two(b: p.move(), a: p.move()) }
+                                                          ^
+src/main.hype:9:46: note: moved here
+fn in_another_order(p: Pack) -> Two { Two(b: p.move(), a: p.move()) }
+                                             ^
+src/main.hype:10:75: error: `p` was moved, and holds no value here
+fn three_times(p: Pack) -> (a: Pack, b: Pack, c: Pack) { (a: p.move(), b: p.move(), c: p.move()) }
+                                                                          ^
+src/main.hype:10:62: note: moved here
+fn three_times(p: Pack) -> (a: Pack, b: Pack, c: Pack) { (a: p.move(), b: p.move(), c: p.move()) }
+                                                             ^
+src/main.hype:10:88: error: `p` was moved, and holds no value here
+fn three_times(p: Pack) -> (a: Pack, b: Pack, c: Pack) { (a: p.move(), b: p.move(), c: p.move()) }
+                                                                                       ^
+src/main.hype:10:75: note: moved here
+fn three_times(p: Pack) -> (a: Pack, b: Pack, c: Pack) { (a: p.move(), b: p.move(), c: p.move()) }
+                                                                          ^
+src/main.hype:11:32: error: `p` was moved, and holds no value here
+fn in_a_loop(p: Pack) { loop { p.move().drop() } }
+                               ^
+src/main.hype:11:32: note: moved here, in an earlier turn of the loop
+fn in_a_loop(p: Pack) { loop { p.move().drop() } }
+                               ^
+src/main.hype:22:16: error: `near` ends while a reference to it is still used
+        held = &near
+               ^^^^^
+src/main.hype:23:5: note: it ends here
+    }
+    ^

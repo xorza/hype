@@ -65,18 +65,27 @@ impl Lowered {
         self.find_read(at, place) else self.mir.node_of(at)
     }
 
-    /// Where the read of `place` at a point is written, where the body names the place.
+    /// Where the first read of `place` at a point is written, where the body names the place.
     pub fn find_read(self: &Self, at: Point, place: Place) -> Option[NodeId] {
+        self.nth_read(at, place, 0)
+    }
+
+    /// Where the read of `place` at a point is written that has `earlier` others of it before it
+    /// there, as each argument of `f(x, x)` is one, or else the last.
+    pub fn nth_read(self: &Self, at: Point, place: Place, earlier: usize) -> Option[NodeId] {
         let first = self.reads.as_slice().count_before(|read| read.at < at)
+        mut found: Option[NodeId] = None
+        mut count = 0_usize
         for read in &self.reads[first..] {
-            if read.at != at {
+            if read.at != at || count > earlier {
                 break
             }
             if read.place == place {
-                return Some(read.node)
+                found = Some(read.node)
+                count += 1
             }
         }
-        None
+        found
     }
 
     /// Each part the body moves out of a value whose type has a destructor, or takes apart
@@ -159,6 +168,9 @@ test "a read is found by its point and its place" fn(heap: Heap) {
                 Read(at: at(2), place: place(1), node: NodeId.new(11)),
                 Read(at: at(2), place: place(2), node: NodeId.new(12)),
                 Read(at: at(5), place: place(2), node: NodeId.new(13)),
+                Read(at: at(6), place: place(1), node: NodeId.new(15)),
+                Read(at: at(6), place: place(2), node: NodeId.new(16)),
+                Read(at: at(6), place: place(1), node: NodeId.new(17)),
                 Read(
                     at: Point(block: BlockId.new(1), statement: 0),
                     place: place(1),
@@ -175,6 +187,10 @@ test "a read is found by its point and its place" fn(heap: Heap) {
     assert(lowered.find_read(at(2), place(2)) == Some(NodeId.new(12)))
     assert(lowered.find_read(at(5), place(2)) == Some(NodeId.new(13)))
     assert(lowered.find_read(at(3), place(2)) is None)
+    // Two of one place at one point, and no third.
+    assert(lowered.find_read(at(6), place(1)) == Some(NodeId.new(15)))
+    assert(lowered.nth_read(at(6), place(1), 1) == Some(NodeId.new(17)))
+    assert(lowered.nth_read(at(6), place(1), 2) == Some(NodeId.new(17)))
     // A read of another place there, and of this one elsewhere.
     assert(lowered.find_read(at(0), place(2)) is None)
     assert(lowered.find_read(at(5), place(1)) is None)

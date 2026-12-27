@@ -107,14 +107,14 @@ static void declare(Checker *c, Function *f) {
                                       .text = "an external function is written `unsafe extern fn`, "
                                               "and one that C calls has a body"});
     }
-    bool intrinsic = false;
+    bool intrinsic = false, known = true;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(c->syntax, a);
         if (kind == MARK_INTRINSIC && takes_marker(kind, n, n)) {
             intrinsic = true;
         } else if (kind == MARK_UNKNOWN && !test) {
             // What it takes and gives is not known under a marker that is not.
-            f->unread_signature = true;
+            known = false;
         }
     }
     if (main_function && child(n, R_GENERICS)) {
@@ -128,7 +128,8 @@ static void declare(Checker *c, Function *f) {
                       .text = "only a function of a library takes more arguments, past `...`"});
     }
     f->missing_body = !external && !intrinsic && !f->trait && !child(n, R_BODY);
-    if (f->unread_signature) {
+    if (!known) {
+        f->unread_signature = true;
         return;
     }
     function_bounds(c, f);

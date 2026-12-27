@@ -1,0 +1,60 @@
+// What a refused item is told of, once, and what it leaves to be read.
+struct Holder { v: i32 }
+
+// A function that names no effect has its other names read.
+fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
+
+// A name of the language stays that, whatever parameter is written with it.
+impl Holder {
+    fn put[Self](self: Self) -> Self { self }
+    fn take[Self](self: &Self) -> i32 { self.v }
+}
+
+// The markers of what stands twice are not looked at: the first has the name.
+trait Twice {
+    fn same(self: &Self)
+    @must_close
+    fn same(self: &Self)
+    type Out
+    @cold type Out
+}
+impl Twice for Holder {
+    type Out = i32
+    @unsized type Out = i32
+    fn same(self: &Self) { }
+    @must_close
+    fn same(self: &Self) { }
+}
+impl Holder {
+    @must_close
+    struct Inner { v: i32 }
+}
+
+// `Self` where a trait stands is no trait, which is all that is said of it.
+trait Bounded { type Out: Self }
+fn takes(value: &dyn Self) { }
+
+// Of what is wrong with an operation, the first in this order is told.
+effect Clock {
+    fn no_self[T]() -> i32 { 1 }
+    fn by_value[T](self: Self) -> i32 { 1 }
+    fn generic[T](self: &Self) -> Self { panic("") }
+    fn body(self: &Self, other: Self) -> i32 { 1 }
+    fn other(self: &Self, other: Self) -> i32
+}
+
+// A parameter without a default counts all those before it.
+struct Late[A, B = i32, C] { a: A, b: B, c: C }
+fn late(value: Late[i32]) { }
+
+// A variant with no enum before it is named as `.name`, however it is written.
+fn spaced() -> i32 { .          first }
+
+// A derived implementation has the bounds of its type, and one that is not read may be what lacks.
+trait Order { }
+trait Put[T] { }
+struct Set[T: Order] { value: T }
+@derive(Put[Set[T]])
+struct Sorted[T: Missing3] { value: T }
+
+fn path() -> missing.Player { 1 }

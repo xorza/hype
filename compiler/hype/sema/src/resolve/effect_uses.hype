@@ -13,6 +13,7 @@ use program.condition.{condition_of, condition_of_impl}
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectFormWhy, ImplUsesWhy, OperationWhy}
+use program.error.trait_error.DynWhy
 use program.generic_param.GenericParam
 use program.goal.self_arg
 use program.impl_block.{ImplBlock, ImplId}
@@ -213,20 +214,20 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
     let at = program.def_location(def)
     let effect_def = operation_of(program, def) else { panic("an effect's operation") }
     let params = program.types.lists.get(signature.params)
-    let why = if program.has_default(def) {
-        Some(OperationWhy.Body)
-    } else if signature.has_receiver && is_self(program, params[0]) {
+    // One a table cannot hold is refused under `impl` too: either kind of function
+    // calls the other.
+    let of_table = dyn_why(program, effect_def, def, signature)
+    let why = if !signature.has_receiver {
+        Some(OperationWhy.NoSelf)
+    } else if is_self(program, params[0]) {
         Some(OperationWhy.ByValue)
+    } else if of_table == Some(DynWhy.Generic) {
+        Some(OperationWhy.Generic)
+    } else if program.has_default(def) {
+        Some(OperationWhy.Body)
     } else {
-        // One a table cannot hold is refused under `impl` too: either kind of function
-        // calls the other.
-        match dyn_why(program, effect_def, def, signature) {
-            Some(.Generic) => Some(OperationWhy.Generic),
-            Some(.NoSelf) => Some(OperationWhy.NoSelf),
-            Some(.SelfType) => Some(OperationWhy.SelfType),
-            // One that declares an effect is reported for that, and one that waits is held.
-            Some(.Effect | .Async) | None => None,
-        }
+        // One that declares an effect is reported for that, and one that waits is held.
+        (of_table == Some(DynWhy.SelfType)).then(|| OperationWhy.SelfType)
     }
     if why is Some(why) {
         resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()

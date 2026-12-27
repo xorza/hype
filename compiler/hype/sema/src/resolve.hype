@@ -280,10 +280,14 @@ impl Resolver {
     }
 
     /// The generic parameter named `name` in the scope here, by its position in the run of
-    /// its definition.
+    /// its definition. One written `Self` is refused, and `Self` stays what it is without it.
     pub fn generic_named(self: &Self, name: Symbol) -> Option[(nth: usize, param: GenericParam)] {
         let params = items_of(self.program.defs.generic_params.as_slice(), self.scope.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
+        if Builtin.from_name(self.program.symbols.text(name)) == Some(Builtin.SelfType) &&
+                self.node(params[nth].node) is .TypeParam(..) | .ValueParam(..) {
+            return None
+        }
         Some((nth:, param: params[nth]))
     }
 
@@ -799,6 +803,13 @@ impl Resolver {
         match self.node(node) {
             .Name => { },
             _ => {
+                mut root = node
+                while self.node(root) is .Field(base:, ..) {
+                    root = base
+                }
+                if self.node(root) == Node.Name {
+                    self.name_of_item(self.first_token(root))?.drop()
+                }
                 let at = self.at(node)
                 fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
             },

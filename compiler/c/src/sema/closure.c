@@ -727,6 +727,41 @@ void settle_environments(Checker *c) {
     }
 }
 
+// Also in a closure inside it, whose own result may be that of the one around it.
+static bool has_exit(const Node *n) {
+    if (n->kind == N_TRY || n->kind == N_FAIL || n->kind == N_RETURN) {
+        return true;
+    }
+    for (size_t i = 0; i < n->count; i++) {
+        const Field *field = &n->fields[i];
+        if (field->kind == CHILD || field->kind == LIST) {
+            for (const Node *child_node = field->value.node; child_node;
+                 child_node = child_node->next) {
+                if (has_exit(child_node)) {
+                    return true;
+                }
+                if (field->kind == CHILD) {
+                    break;
+                }
+            }
+        }
+    }
+    return false;
+}
+// What a closure of the body `body` returns, which its `fn` says is `result`. Where nothing states
+// all of that yet and the body has an exit, what takes the result of the call that the closure is
+// an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
+static Type stated_result(Checker *c, Type result, const Node *body) {
+    result = resolve_type(c->arena, result);
+    if (c->called && result.variable && has_exit(body)) {
+        const Type given = substitute(c->arena, c->called->args, c->called->result);
+        if (could_be(c->called->want, given)) {
+            (void)equate(c->arena, given, c->called->want);
+        }
+        result = resolve_type(c->arena, result);
+    }
+    return result;
+}
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (c->invalid_hint) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
@@ -803,6 +838,9 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     }
     const bool valid_params = before == c->syntax->error_count;
     inner.invalid_hint = false;
+    if (!named) {
+        f->result = stated_result(c, f->result, required(n, R_BODY));
+    }
     Expr *body = named ? named_body(&inner, named, target)
                        : check_as(&inner, required(n, R_BODY), f->result,
                                   f->result.kind == UNIT ? DISCARD : RETURNED);
@@ -829,7 +867,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     if (f->invalid || before != c->syntax->error_count) {
-        if (!valid_params || named) {
+        if (!valid_params) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
         f->invalid = true;

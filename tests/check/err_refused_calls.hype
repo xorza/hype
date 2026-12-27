@@ -1,0 +1,66 @@
+// What a refused call or value is given is looked at all the same, and what comes of it is told of
+// nowhere else.
+struct Cell { v: i32 }
+impl Cell {
+    fn made(v: i32) -> Cell { Cell(v:) }
+    fn get(self: &Self) -> i32 { self.v }
+    fn take(self: Self) -> i32 { self.v }
+}
+struct Slot[T] { value: T }
+fn same[T](value: T) -> T { value }
+
+fn calls(cell: &Cell) {
+    cell.v(missing_0)
+    cell.made(missing_1)
+    cell.take(missing_2)
+    same[i32, bool](missing_3)
+    Slot[i32, bool](value: missing_4)
+    1_i32(missing_5)
+    1_i32.count_ones(missing_6)
+    Cell(v: 1, missing_7)
+    let pair: (a: i32, b: i32) = (a: 1, missing_8)
+    let of_missing: Missing = missing_9()
+}
+
+fn once(cell: &Cell) {
+    // An assignment to one says nothing more, and neither does one that is not used.
+    cell.nothing(1) = 2
+    let written = |a: Missing| missing_10(a)
+}
+
+fn told_by_a_with() -> i32 {
+    match 1_i32 {
+        _ => same(1_i32),
+    }
+    1
+}
+
+// In brackets, what is wrong is where the value stands and not the brackets.
+fn grouped() -> bool {
+    (same(1_i32))
+    let of_let: bool = (1_i32)
+    (same(1_i32))
+}
+
+// A name for a value is no type, here or in the first side of `|`.
+fn named_as_a_type(cell: Cell, held: Option[i32]) -> i32 {
+    match held {
+        cell.v => 1,
+        cell.move() => 2,
+        first | first.move() => 3,
+    }
+}
+
+// A pattern is of the type that is stated, whatever its value is.
+fn stated(pair: (min: i32, max: i32)) -> i32 {
+    let (min:, other:): (min: i32, other: i32) = pair
+    min + other
+}
+
+// What a call gives is held to its place once its arguments are read, so it is the call that is
+// wrong and not what it is given.
+fn held(x: bool) -> bool {
+    let a: bool = same(1_i32)
+    if held(same(2_i32)) { return same(3_i32) }
+    { same(4_i32) }
+}

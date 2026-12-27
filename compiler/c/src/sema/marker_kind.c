@@ -122,6 +122,11 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
         // What an impl states an associated type to be takes none, which is told where it is read.
         return;
     }
+    if (parent->kind == N_IMPL && n->kind != N_FN && n->kind != N_TYPE_PARAM &&
+        n->kind != N_VALUE_PARAM && (n->kind != N_COMPTIME_LET || child(parent, R_IMPLEMENTED))) {
+        // No block of its kind holds it, which is told where it is read.
+        return;
+    }
     const Node *firsts[MARK_COUNT] = {0};
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(s, a);

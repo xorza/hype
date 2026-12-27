@@ -31,6 +31,13 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     if (!test && !require_unconditional(f->module, at)) {
         return;
     }
+    if (!test) {
+        f->package->entry = f;
+    }
+    if (f->unread_signature) {
+        // One that is not read is reported as that.
+        return;
+    }
     const bool heap = f->arity == 1 && is_lang(f->params[0].type, LI_HEAP);
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
@@ -45,9 +52,6 @@ void check_entry(Checker *c, Function *f, const Token *at) {
                                           "returns nothing, a `u8` or a `Result` of either"});
     } else if (result) {
         entry_error(c, f, at->span, record_of(f->result)->members[1].type);
-    }
-    if (!test) {
-        f->package->entry = f;
     }
 }
 

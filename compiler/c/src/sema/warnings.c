@@ -1,5 +1,6 @@
 #include "condition.h"
 #include "marker_kind.h"
+#include "traits.h"
 #include <string.h>
 
 struct Deprecation {
@@ -51,6 +52,12 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
         return;
     }
     Syntax *s = m->syntax;
+    const bool of_trait = parent->kind == N_TRAIT || parent->kind == N_EFFECT ||
+                          (parent->kind == N_IMPL && child(parent, R_IMPLEMENTED));
+    if (of_trait && (n->kind == N_FN || n->kind == N_ASSOC_TYPE) && earlier_member(s, parent, n)) {
+        // It is refused where it is declared.
+        return;
+    }
     place_markers(s, n, parent);
     bool deprecated = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {

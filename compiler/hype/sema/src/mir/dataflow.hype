@@ -218,7 +218,7 @@ impl Dataflow {
         let mir = &lowered.mir
         self.walk(heap, mir, |at, nth, effect_def, state| {
             if self.missing(mir, effect_def, state) is Some(path) {
-                let used = match Dataflow.written(lowered, at, effect_def) {
+                let used = match Dataflow.written(lowered, at, nth, effect_def) {
                     Some(node) => node,
                     None => return,
                 }
@@ -297,12 +297,28 @@ impl Dataflow {
         false
     }
 
-    /// Where what a statement or a block's end does with a place is written.
-    fn written(lowered: &Lowered, at: Point, effect_def: Effect) -> Option[NodeId] {
+    /// Where the read of `place` is written that is the effect at position `nth` of a point.
+    fn read_of(lowered: &Lowered, at: Point, nth: usize, place: Place) -> Option[NodeId] {
+        mut position = 0_usize
+        mut earlier = 0_usize
+        MovePaths.effects(&lowered.mir, at, |effect_def| {
+            if position < nth && effect_def is .Read(other) | .Move(other) && other == place {
+                earlier += 1
+            }
+            position += 1
+        })
+        lowered.nth_read(at, place, earlier)
+    }
+
+    /// Where what a statement or a block's end does with a place, as the effect at position `nth`
+    /// of the point, is written.
+    fn written(lowered: &Lowered, at: Point, nth: usize, effect_def: Effect) -> Option[NodeId] {
         let mir = &lowered.mir
         match effect_def {
             // Only a place the body names is read where it may hold no value.
-            .Read(place) | .Move(place) => Some(lowered.read(at, place)),
+            .Read(place) | .Move(place) => {
+                Some(Dataflow.read_of(lowered, at, nth, place) else mir.node_of(at))
+            },
             // A part is written by a statement that is the assignment, and a call gives its
             // result to a whole local.
             .Write(..) => {
@@ -387,7 +403,9 @@ impl Dataflow {
                 }
                 // A place taken apart is moved out of where the scrutinee is written.
                 return match effect_def {
-                    .Move(..) | .Deinit(..) => { Before.Moved(lowered.read(at, place)) },
+                    .Move(..) | .Deinit(..) => {
+                        Before.Moved(Dataflow.read_of(lowered, at, nth, place) else mir.node_of(at))
+                    },
                     // The end of what a pattern leaves of a value is of the value it took.
                     .Drop(place) => match lowered.find_read(at, place) {
                         Some(node) => Before.Moved(node),

@@ -9,6 +9,8 @@
 typedef struct {
     Checker *c;
     const Binding *outer;
+    // The names that the first side of `|` binds, in a later one.
+    const Binding *first_side;
     TypeKind via;
     const Expr *source;
     enum { NO_ALTERNATIVE, FIRST_SIDE, LATER_SIDE } side;
@@ -168,6 +170,7 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
     }
     p.side = LATER_SIDE;
     Binding *first = c->bindings, *after = c->history;
+    p.first_side = first;
     Expr **tail = &e->first->next;
     for (size_t i = 1; i < count; i++) {
         c->history = history;
@@ -191,10 +194,16 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
     c->history = after;
     return e;
 }
-static const Item *pattern_item(Checker *c, const Node *id) {
+static const Item *pattern_item(Pattern p, const Node *id) {
+    Checker *c = p.c;
     const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
     const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
     const char *name = token_text(c->syntax, head->first);
+    if (id->kind == N_FIELD &&
+        (local_binding(c, name) || (p.first_side && find(p.first_side, p.outer, name)))) {
+        check_error(c, base, "expected a type");
+        return NULL;
+    }
     const Item *item = item_named(c->module, name);
     if (head->kind == N_NAME && id->kind == N_FIELD && item && item->node &&
         item->node->kind == N_FILE) {
@@ -471,7 +480,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                     type_phrase(c->arena, type), ", and no enum"));
             } else {
                 const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
-                const Item *item = pattern_item(c, id);
+                const Item *item = pattern_item(p, id);
                 if (type_name(item)) {
                     Type named = named_type(c, item, callee);
                     if (named.kind == STRUCT_TYPE && same_type(named, type)) {

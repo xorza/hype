@@ -20,7 +20,7 @@ use check.place.{
     through_references,
 }
 use check.reflection.{
-    field_by_name, get, holds_items, payload_field, reflected_len, variant_of_name,
+    field_by_name, get, holds_items, is_reflected, payload_field, reflected_len, variant_of_name,
 }
 use check.resolved.resolved
 use check.traits.{
@@ -656,6 +656,8 @@ pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
             .Labeled(value:, ..) => value,
             // Its fields may be right, were what takes them known.
             .Comptime(inner) if holds_items(checker, inner) => { continue },
+            // So may a word of a loop, as `f` of `value.get(f)`.
+            .Name if is_reflected(checker, checker.names.nth(args, nth)) => { continue },
             _ => checker.names.nth(args, nth),
         }
         // Nothing takes it, so a place is not held to how it is given.
