@@ -1,0 +1,19 @@
+//- package
+name = "corpus.panic_slot_map_gone"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The value of an id that is gone, whose slot another one has.
+use core.alloc.Heap
+use core.slot_map.SlotMap
+use std.out.Out
+
+fn main(heap: Heap)
+        uses Out {
+    mut map = SlotMap.new(heap)
+    let first = map.add(1_i32)
+    map.remove(first).drop()
+    let second = map.add(2_i32)
+    Out.print(map[second])
+    Out.print(map[first])
+}

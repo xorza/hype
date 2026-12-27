@@ -1,0 +1,4 @@
+1
+--- stderr
+hype.core/src/side_table.hype:LL:COL: panic: the table has no value of Id(1v0)
+--- status 101

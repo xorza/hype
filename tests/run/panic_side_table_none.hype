@@ -1,0 +1,21 @@
+//- package
+name = "corpus.panic_side_table_none"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The value of an id that a table was given none for, beside one of the same page.
+use core.alloc.Heap
+use core.side_table.SideTable
+use core.slot_map.SlotMap
+use std.out.Out
+
+fn main(heap: Heap)
+        uses Out {
+    mut map = SlotMap.new(heap)
+    let first = map.add("first")
+    let second = map.add("second")
+    mut table: SideTable[&Str, i32] = SideTable.new(heap)
+    table.insert(first, 1).drop()
+    Out.print(table[first])
+    Out.print(table[second])
+}

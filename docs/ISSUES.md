@@ -28,3 +28,8 @@
   - **An error where a `*T` made of a `&` to a value with no name is kept past its statement (my pick)**, as rustc [warns](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#dangling-pointers-from-temporaries)
     of what some methods give. Cost: a rule in both compilers; a call that is given such a pointer and lets go of it before it returns stays valid.
   - `&NAME` lasts wherever the type has no destructor and no `Atomic` in it, as in Rust. Cost: whether it lasts changes with a field that is added deep in a type, for which the rule of `Copy` was taken.
+- **May `update` of a `SlotMap` take a closure that adds an item with an id or a reference from outside, where the items hold references?** With `struct Item { name: &Str }` and `items.update(orc, |item, others| ...)`, a closure that puts such a value or
+  an `Id[Item]` of its own in `others` is refused: "a reference from `orc` is stored in what `others` reaches, which no `fn` type can show". `Id[T]` names its `T` and holds none, and a type parameter
+  that no field uses is exact, by [`DESIGN.md`](DESIGN.md). Items that own their texts, a `String`, are not touched.
+  - It stays, and the error says to hold a `String`. Cost: items with references are changed without `update`.
+  - **A marker on such a parameter says that the type holds no `T`, so any lifetime fits (my pick), once a program meets the error.** Any package can use it for its own ids. Cost: a marker more, in both compilers. Not tried.

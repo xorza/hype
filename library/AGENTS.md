@@ -118,6 +118,28 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html), walked from either end and by `iter_from(&key)` from a key on.
   Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in 60 ns, where a `Map` takes 5. A key is searched by what stands among
   the keys as it does, an `OrderOf[K]`, so one of `String` by a `&Str`.
+- **A `SlotMap[T]` names each value by an `Id[T]`, a slot and its version, which finds nothing once the value is gone.** It stands where another language has
+  a counted reference, which [`DESIGN.md`](../docs/DESIGN.md) refuses, and an index into a `Vec` that names whatever took the place of what is gone. Refused: one type of id for
+  all, as [`thunderdome`](https://docs.rs/thunderdome/latest/thunderdome/) has, by which a widget's finds an item. Cost: the id of one `SlotMap[Item]` may
+  find an item in another; a number of the map in each id would catch it, for four bytes more in every one.
+- **A slot whose versions have run out is not taken again**, so an id is never another's, which [`slotmap`](https://docs.rs/slotmap/latest/slotmap/) and
+  [Bevy](https://docs.rs/bevy/latest/bevy/ecs/entity/struct.EntityGeneration.html) do not promise, as theirs start over. Cost: a slot lost after four billion values.
+- **The slots stand in `Runs`, each run twice the last, and never move**, as in Odin's
+  [`handle_map`](https://github.com/odin-lang/Odin/blob/master/core/container/handle_map/dynamic_handle_map.odin): the slowest `add` of a million took
+  [0.2 to 0.3 ms](../docs/research/2026-12-27-slot-map.md), where a `Vec` that is copied took 6.5. Refused: the values side by side, as `DenseSlotMap`, for a second step at each
+  search. Cost: the memory is kept until the map ends, as a run given back would forget the versions of its slots.
+- **A bit for each slot says where a walk goes**, 64 slots at a time, so a walk of a map with one in ten left takes a fifth of a full one. Refused: a way of its own
+  for slots that are all taken, which was tried and gained nothing. Cost: a full walk takes 2 ns a value, and that of a `Map` 1.
+- **`update(id, |item, others| ...)` moves the value out and lends it beside the map**, whose slot awaits it, so a closure that clears the map or puts another in its
+  place ends no value that is lent. Refused: `get_two_mut(a, b)`, which does for two and no third; `detach` and `reattach`, as `slotmap` has, where one forgotten leaves the
+  item out. Cost: two moves of the value.
+- **A `SideTable[T, V]` is of one kind, for data that most items have and that few have**: a number by slot, and the values side by side. Refused:
+  `slotmap`'s `SecondaryMap` and `SparseSecondaryMap`, among which each user has to choose. Its `insert` gives what the table does not hold after it, also what an older id
+  had, as users of `slotmap` [ask for](https://github.com/orlp/slotmap/issues/55). It is told of no value that leaves the map, and `sweep(&map)` ends those that are gone. Refused:
+  a table the map keeps, by which each `remove` reaches every table. Cost: `remove` changes the order.
+- **The numbers of a `SideTable` stand in pages of 256, each made as one of its slots is first used**, as
+  [EnTT](https://github.com/skypjack/entt/wiki/Entity-Component-System) has them. Refused: a number for each slot up to the last, by which the first value
+  for the last of a million took [13 to 20 ms](../docs/research/2026-12-27-slot-map.md#as-built), and takes 0.05 at most now. Cost: 1 KiB for a table of one value.
 - **What finds by a key is equal to another where both hold the same**, of a `Map` and a `Set` in whatever order they were filled, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict) and Rust's `HashMap`, and shows as `{"a": 1}`, a `Set` as `{"a"}`, the way both write them. Neither has a `Hash`
   or an `Ord`, which two that are equal and filled in another order would have to share. `for` over one given away gives what it owns, a key too.
