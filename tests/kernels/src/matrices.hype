@@ -1,0 +1,44 @@
+//! Three loops, one in another, over two sides that are one index.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use std.bench.{Bench, hidden}
+
+/// The product of two matrices of `n` rows of `n`, each row after another.
+pub fn product(heap: Heap, a: &[f64], b: &[f64], n: usize) -> Vec[f64] {
+    mut out = Vec.filled(heap, n * n, 0.0_f64)
+    for i in 0..n {
+        for k in 0..n {
+            let factor = a[i * n + k]
+            for j in 0..n {
+                out[i * n + j] += factor * b[k * n + j]
+            }
+        }
+    }
+    out
+}
+
+/// A matrix of the numbers from `first` on.
+pub fn counted(heap: Heap, n: usize, first: usize) -> Vec[f64] {
+    mut out: Vec[f64] = Vec.new(heap)
+    for nth in 0..n * n {
+        out.push(f64.from(u32.from(first + nth)))
+    }
+    out
+}
+
+test "a product is the sums of the products of rows and columns" fn(heap: Heap) {
+    // (1 2 / 3 4) (5 6 / 7 8): 1*5 + 2*7, 1*6 + 2*8, 3*5 + 4*7, 3*6 + 4*8.
+    let a = counted(heap, 2, 1)
+    let b = counted(heap, 2, 5)
+    let out = product(heap, a.as_slice(), b.as_slice(), 2)
+    assert(out.as_slice() == &[19.0, 22.0, 43.0, 50.0])
+}
+
+bench "a product of two matrices of 100 by 100" fn(heap: Heap, bench: Bench) {
+    let n = hidden(100_usize)
+    let a = counted(heap, n, 1)
+    let b = counted(heap, n, 2)
+    bench.run(|| product(heap, a.as_slice(), b.as_slice(), n).len())
+}

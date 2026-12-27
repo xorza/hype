@@ -1,0 +1,69 @@
+//! Reads and writes at places that depend on what was read.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use mixed.mixed
+use std.bench.{Bench, hidden}
+
+pub fn heap_sort(values: &mut [u32]) {
+    mut root = values.len() / 2
+    while root > 0 {
+        root -= 1
+        sift(values, root, values.len())
+    }
+    mut end = values.len()
+    while end > 1 {
+        end -= 1
+        values.swap(0, end)
+        sift(values, 0, end)
+    }
+}
+
+/// Lets the value at `root` sink below those that are greater, in the heap that ends before `end`.
+fn sift(values: &mut [u32], root: usize, end: usize) {
+    mut root = root
+    loop {
+        mut child = 2 * root + 1
+        if child >= end {
+            return
+        }
+        if child + 1 < end && values[child + 1] > values[child] {
+            child += 1
+        }
+        if values[root] >= values[child] {
+            return
+        }
+        values.swap(root, child)
+        root = child
+    }
+}
+
+pub fn unsorted(heap: Heap, count: usize) -> Vec[u32] {
+    mut values: Vec[u32] = Vec.new(heap)
+    mut state = 1_u64
+    for _ in 0..count {
+        state = mixed(state)
+        values.push(u32.wrapping_from(state >> 32))
+    }
+    values
+}
+
+test "values are sorted" fn(heap: Heap) {
+    for count in &[0_usize, 1, 2, 3, 10, 1000] {
+        let values = unsorted(heap, *count)
+        mut sorted = Vec.from_slice(heap, values.as_slice())
+        heap_sort(sorted.as_mut_slice())
+        mut expected = values.move()
+        expected.as_mut_slice().sort()
+        assert(sorted.as_slice() == expected.as_slice())
+    }
+}
+
+bench "a heap sort of 20,000" fn(heap: Heap, bench: Bench) {
+    let values = unsorted(heap, hidden(20_000))
+    bench.run_on(
+        || Vec.from_slice(heap, values.as_slice()),
+        |values| heap_sort(values.as_mut_slice()),
+    )
+}

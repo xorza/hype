@@ -1,0 +1,118 @@
+//! Floats that are read, summed and written, in short loops.
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use std.bench.{Bench, hidden}
+
+@derive(Copy)
+pub struct Body { x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, mass: f64 }
+
+comptime PI = 3.141592653589793_f64
+comptime SOLAR_MASS: f64 = 4.0 * PI * PI
+comptime DAYS_PER_YEAR = 365.24_f64
+
+/// The sun and the four large planets, as [the Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/nbody.html)
+/// has them, with the sun moving so that the whole stands still.
+pub fn sun_and_planets() -> Array[Body, 5] {
+    let planet = |place: Array[f64, 3], speed: Array[f64, 3], mass: f64| Body(
+        x: place[0],
+        y: place[1],
+        z: place[2],
+        vx: speed[0] * DAYS_PER_YEAR,
+        vy: speed[1] * DAYS_PER_YEAR,
+        vz: speed[2] * DAYS_PER_YEAR,
+        mass: mass * SOLAR_MASS,
+    )
+    mut bodies = [
+        planet([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 1.0),
+        planet(
+            [4.841431442464721, -1.1603200440274284, -0.10362204447112311],
+            [0.001660076642744037, 0.007699011184197404, -6.90460016972063e-05],
+            0.0009547919384243266,
+        ),
+        planet(
+            [8.34336671824458, 4.124798564124305, -0.4035234171143214],
+            [-0.0027674251072624177, 0.004998528012349172, 2.3041729757376393e-05],
+            0.0002858859806661308,
+        ),
+        planet(
+            [12.894369562139131, -15.111151401698631, -0.22330757889265573],
+            [0.002964601375647616, 0.0023784717395948095, -2.9658956854023756e-05],
+            4.366244043351563e-05,
+        ),
+        planet(
+            [15.379697114850917, -25.919314609987964, 0.17925877295037118],
+            [0.0026806777249038932, 0.001628241700382423, -9.515922545197159e-05],
+            5.1513890204661145e-05,
+        ),
+    ]
+    mut momentum = (x: 0.0_f64, y: 0.0_f64, z: 0.0_f64)
+    for body in &bodies {
+        momentum.x += body.vx * body.mass
+        momentum.y += body.vy * body.mass
+        momentum.z += body.vz * body.mass
+    }
+    bodies[0].vx = -momentum.x / SOLAR_MASS
+    bodies[0].vy = -momentum.y / SOLAR_MASS
+    bodies[0].vz = -momentum.z / SOLAR_MASS
+    bodies
+}
+
+/// Moves the bodies on by `time`, `steps` times.
+pub fn advance(bodies: &mut [Body], time: f64, steps: usize) {
+    for _ in 0..steps {
+        for i in 0..bodies.len() {
+            for j in i + 1..bodies.len() {
+                let x = bodies[i].x - bodies[j].x
+                let y = bodies[i].y - bodies[j].y
+                let z = bodies[i].z - bodies[j].z
+                let square = x * x + y * y + z * z
+                let pull = time / (square * square.sqrt())
+                let of_i = bodies[i].mass * pull
+                let of_j = bodies[j].mass * pull
+                bodies[i].vx -= x * of_j
+                bodies[i].vy -= y * of_j
+                bodies[i].vz -= z * of_j
+                bodies[j].vx += x * of_i
+                bodies[j].vy += y * of_i
+                bodies[j].vz += z * of_i
+            }
+        }
+        for body in bodies {
+            body.x += time * body.vx
+            body.y += time * body.vy
+            body.z += time * body.vz
+        }
+    }
+}
+
+pub fn energy(bodies: &[Body]) -> f64 {
+    mut sum = 0.0_f64
+    for (at: i, item: body) in bodies.iter().enumerate() {
+        sum += 0.5 * body.mass * (body.vx * body.vx + body.vy * body.vy + body.vz * body.vz)
+        for other in &bodies[i + 1..] {
+            let x = body.x - other.x
+            let y = body.y - other.y
+            let z = body.z - other.z
+            sum -= body.mass * other.mass / (x * x + y * y + z * z).sqrt()
+        }
+    }
+    sum
+}
+
+test "the energy is what others compute" {
+    // To the nine places that the Benchmarks Game prints.
+    mut bodies = sun_and_planets()
+    assert((energy(&bodies) - -0.169075164).abs() < 0.0000000005)
+    advance(&mut bodies, 0.01, 1000)
+    assert((energy(&bodies) - -0.169087605).abs() < 0.0000000005)
+}
+
+bench "10,000 steps of five bodies" fn(bench: Bench) {
+    bench.run(|| {
+        mut bodies = sun_and_planets()
+        advance(&mut bodies, 0.01, hidden(10_000))
+        energy(&bodies)
+    })
+}

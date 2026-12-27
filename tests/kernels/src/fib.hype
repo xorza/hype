@@ -1,0 +1,23 @@
+//! Calls, and little else.
+
+use core.panic.assert
+use std.bench.{Bench, hidden}
+
+pub fn fib(n: i64) -> i64 {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+test "each is the sum of the two before it" {
+    for (n:, value:) in &[
+        (n: 0_i64, value: 0_i64),
+        (n: 1, value: 1),
+        (n: 2, value: 1),
+        (n: 20, value: 6765),
+    ] {
+        assert(fib(*n) == *value)
+    }
+}
+
+bench "fib of 25" fn(bench: Bench) {
+    bench.run(|| fib(hidden(25)))
+}

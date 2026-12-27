@@ -1,0 +1,100 @@
+//! Steps from one place in memory to another, by what is there.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use mixed.mixed
+use std.bench.{Bench, hidden}
+
+/// A binary tree that is not kept even, its nodes in one list.
+pub struct Tree { nodes: Vec[Node] }
+
+/// A place is the index of a node.
+struct Node { key: u64, less: Option[usize], greater: Option[usize] }
+
+impl Tree {
+    pub fn new(heap: Heap) -> Tree {
+        Tree(nodes: Vec.new(heap))
+    }
+
+    /// Whether the key is new.
+    pub fn insert(self: &mut Self, key: u64) -> bool {
+        let new = self.nodes.len()
+        mut at = 0_usize
+        while at < new {
+            let node = &mut self.nodes[at]
+            if key == node.key {
+                return false
+            }
+            let next = if key < node.key { &mut node.less } else { &mut node.greater }
+            match *next {
+                Some(next) => at = next,
+                None => {
+                    *next = Some(new)
+                    break
+                },
+            }
+        }
+        self.nodes.push(Node(key:, less: None, greater: None))
+        true
+    }
+
+    pub fn contains(self: &Self, key: u64) -> bool {
+        mut at = if self.nodes.is_empty() { None } else { Some(0_usize) }
+        while at is Some(place) {
+            let node = &self.nodes[place]
+            if key == node.key {
+                return true
+            }
+            at = if key < node.key { node.less } else { node.greater }
+        }
+        false
+    }
+}
+
+/// Puts `count` keys into a tree, and gives how many of as many others, every second of them one of these, are in it.
+pub fn found(heap: Heap, count: usize) -> usize {
+    mut tree = Tree.new(heap)
+    mut state = 1_u64
+    for _ in 0..count {
+        state = mixed(state)
+        tree.insert(state).drop()
+    }
+    mut found = 0_usize
+    state = 1
+    for nth in 0..count {
+        state = mixed(state)
+        if tree.contains(if nth % 2 == 0 { state } else { !state }) {
+            found += 1
+        }
+    }
+    found
+}
+
+test "a key is found where it was put in" fn(heap: Heap) {
+    mut tree = Tree.new(heap)
+    assert(!tree.contains(5))
+    for (key:, is_new:) in &[
+        (key: 5_u64, is_new: true),
+        (key: 2, is_new: true),
+        (key: 8, is_new: true),
+        (key: 2, is_new: false),
+        (key: 9, is_new: true),
+    ] {
+        assert(tree.insert(*key) == *is_new)
+    }
+    for (key:, is_there:) in &[
+        (key: 2_u64, is_there: true),
+        (key: 5, is_there: true),
+        (key: 9, is_there: true),
+        (key: 3, is_there: false),
+        (key: 10, is_there: false),
+    ] {
+        assert(tree.contains(*key) == *is_there)
+    }
+    assert(found(heap, 1001) == 501)
+}
+
+bench "a tree of 10,000 keys" fn(heap: Heap, bench: Bench) {
+    bench.run(|| found(heap, hidden(10_000)))
+}

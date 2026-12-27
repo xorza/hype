@@ -1,10 +1,12 @@
 //! What is in an executable: the addresses its data holds, and the libraries it names.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::fs;
 
-use harness::{Executable, Stated, sha256};
+use harness::{Executable, Mode, Stated, repository, sha256};
 
+use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
 use crate::beside::library_beside;
 use crate::compiler::hype;
@@ -272,4 +274,32 @@ unsafe extern fn GetTickCount64() -> u64
         program.name
     );
     assert_eq!(built("x86_64-linux"), of_linux);
+}
+
+/// How many bytes of instructions the ten loops of `tests/kernels` and the tour are, so a change that makes code larger is seen in
+/// its diff. The compiler and what has larger libraries is measured by hand, as those change with most commits.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_code_is_as_large_as_it_was() {
+    let folder = SCRATCH.folder("self/sizes", &[]);
+    let mut sizes = String::new();
+    for package in ["tests/kernels", "examples/tour"] {
+        for target in ["x86_64-linux", "aarch64-linux"] {
+            let output = folder.join("program");
+            let args = ["build", "--target", target, "--output"];
+            let args = [&args[..], &[output.to_str().unwrap(), package]].concat();
+            assert_eq!(hype(&repository(), &args), printed(""));
+            let read = Executable::read(&fs::read(&output).unwrap());
+            let code = read.section("text").unwrap();
+            writeln!(sizes, "{package} {target} {}", code.size).unwrap();
+        }
+    }
+    let kept = repository().join("tests/kernels/code_sizes.txt");
+    match Mode::from_env() {
+        Mode::Bless => fs::write(kept, sizes).unwrap(),
+        Mode::Compare => {
+            let kept = fs::read_to_string(kept).unwrap();
+            assert_eq!(sizes, kept, "HYPE_BLESS=1 writes them anew");
+        }
+    }
 }

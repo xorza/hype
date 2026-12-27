@@ -50,6 +50,10 @@ case. `peers_test.py` holds it to that, and needs neither the network nor a comp
 gives them and CORE-MATH's lists of the hardest to `elementary`, a program over `core`, and computes the same by `libmpfr`. The lists are of a
 [copy](https://github.com/mockingbirdnest/core-math) of CORE-MATH's repository, as the server of that turns most who ask away.
 
+`kernels/` is a package of ten small loops, each of another kind, with a test of what it computes and a bench: what the compiler makes is timed by them, `hype bench --against` an older build. `code_sizes.txt` is
+how many bytes of instructions they and `examples/tour` are, which `HYPE_BLESS=1 cargo gate-self the_code_is_as_large` writes. A size that a bench is of goes through `hidden`, as a loop of a size the compiler sees is
+another loop. Refused: the times as a test, which fail by what else the machine does; the programs of a benchmark suite, most of whose code is input, output and libraries.
+
 `support/` is a package of what the programs of `tls/` and `http/` do alike. `tls/bogo/main.hype` has its own, as it is built inside a copy of `hype.tls`.
 
 `platform/` holds [`hype.platform`](../library/platform/AGENTS.md) to the systems' own headers, in the job `graphics`: **`layouts.py`** has a C program say how large

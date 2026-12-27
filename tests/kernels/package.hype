@@ -1,0 +1,3 @@
+// Ten small loops, by which the code that the compiler makes is timed and its size held.
+name = "tests.kernels"
+dependencies = (std: workspace)

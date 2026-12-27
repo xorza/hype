@@ -1,0 +1,40 @@
+//! The least a loop can do with each item of a `Vec`.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use std.bench.{Bench, hidden}
+
+pub fn sum_of(bytes: &Vec[u8]) -> u64 {
+    mut sum = 0_u64
+    for byte in bytes {
+        sum += u64.from(*byte)
+    }
+    sum
+}
+
+/// The numbers from 0 to 255, over and over.
+pub fn bytes(heap: Heap, count: usize) -> Vec[u8] {
+    mut bytes: Vec[u8] = Vec.new(heap)
+    for nth in 0..count {
+        bytes.push(u8.wrapping_from(nth))
+    }
+    bytes
+}
+
+test "each byte is in the sum" fn(heap: Heap) {
+    // 0 to 255 is 255 * 128, and what is left of 600 is 0 to 87, 87 * 44.
+    for (count:, sum:) in &[
+        (count: 0_usize, sum: 0_u64),
+        (count: 2, sum: 1),
+        (count: 256, sum: 32_640),
+        (count: 600, sum: 2 * 32_640 + 3_828),
+    ] {
+        assert(sum_of(&bytes(heap, *count)) == *sum)
+    }
+}
+
+bench "a sum of 1,000,000 bytes" fn(heap: Heap, bench: Bench) {
+    let bytes = bytes(heap, hidden(1_000_000))
+    bench.run(|| sum_of(&bytes))
+}

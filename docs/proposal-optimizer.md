@@ -87,11 +87,16 @@ What is not in it, each by a measurement:
 - **`Once` makes its value one time** with several threads that ask at once, all of which get the same address.
 - **Two builds are the same bytes with a `Threads` that runs its calls backwards and with one that runs them in order**, for a program with functions that call each other in a ring and are called from outside it.
 
+## Decisions
+
+Taken as the steps were built:
+
+- **The file of sizes is `tests/kernels/code_sizes.txt`, and its test one of `gate-self`**, as the compiler in Hype writes that code. A bench of a kernel takes a millisecond a call at the most, by a size smaller than those of the table above, as `hype bench` calls it many times.
+
 ## The plan
 
 Each step leaves the gate green and is measured by the rule above when it lands, and one that does not hold is taken out. The research file gets the numbers.
 
-1. **What it is held to.** `tests/kernels` in the workspace, the file of sizes in the gate, and the rule in `ir`'s notes.
 2. **Small and sure.** The product where memory is given back, the address of no byte, the text's length before the text, a zero by `xor`.
 3. **Short jumps**, with `Code`'s map of places.
 4. **Less waiting.** `Once`, then the list in place of the layers. Before the loops, which add to the backend's work.

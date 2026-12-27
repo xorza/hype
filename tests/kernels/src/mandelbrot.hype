@@ -1,0 +1,55 @@
+//! A loop of floats in registers, left by what they are.
+
+use core.panic.assert
+use std.bench.{Bench, hidden}
+
+/// The turns after which a point that has not left counts as one that stays.
+comptime TURNS = 50_u32
+
+/// How many turns the points of a picture of `size` by `size` stay in all, from -1.5 - i to 0.5 + i.
+pub fn turns_of(size: u32) -> u64 {
+    mut sum = 0_u64
+    for row in 0..size {
+        let y = 2.0 * f64.from(row) / f64.from(size) - 1.0
+        for column in 0..size {
+            let x = 2.0 * f64.from(column) / f64.from(size) - 1.5
+            sum += u64.from(turns_at(x, y))
+        }
+    }
+    sum
+}
+
+fn turns_at(x: f64, y: f64) -> u32 {
+    mut re = 0.0_f64
+    mut im = 0.0_f64
+    mut turn = 0_u32
+    while turn < TURNS {
+        let re_square = re * re
+        let im_square = im * im
+        if re_square + im_square > 4.0 {
+            break
+        }
+        im = 2.0 * re * im + y
+        re = re_square - im_square + x
+        turn += 1
+    }
+    turn
+}
+
+test "a point stays until it is further than 2 from the middle" {
+    // 0 and -1 never leave. 1 goes by 1, 2 and 5, and 2 by 2 and 6: each is past 2 before the next turn.
+    for (x:, turns:) in &[
+        (x: 0.0_f64, turns: 50_u32),
+        (x: -1.0, turns: 50),
+        (x: 1.0, turns: 3),
+        (x: 2.0, turns: 2),
+    ] {
+        assert(turns_at(*x, 0.0) == *turns)
+    }
+    // As Python computes it.
+    assert(turns_of(100) == 244_052)
+}
+
+bench "a picture of 100 by 100 points" fn(bench: Bench) {
+    bench.run(|| turns_of(hidden(100)))
+}

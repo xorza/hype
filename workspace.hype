@@ -43,6 +43,7 @@ members = [
     "tests/http/client",
     "tests/http/server",
     "tests/elementary",
+    "tests/kernels",
     "tests/platform/layouts",
     "tests/terminal",
     "tests/window/events",

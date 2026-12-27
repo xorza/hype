@@ -1,0 +1,42 @@
+//! Writes at a distance, and a count.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use std.bench.{Bench, hidden}
+
+/// How many primes there are below `end`.
+pub fn primes_below(heap: Heap, end: usize) -> usize {
+    mut is_prime = Vec.filled(heap, end, true)
+    mut count = 0_usize
+    for n in 2..end {
+        if !is_prime[n] {
+            continue
+        }
+        count += 1
+        mut multiple = n * n
+        while multiple < end {
+            is_prime[multiple] = false
+            multiple += n
+        }
+    }
+    count
+}
+
+test "the primes below a number are counted" fn(heap: Heap) {
+    // 2, 3, 5 and 7 are below 10. The two others are known: <https://oeis.org/A006880>.
+    for (end:, count:) in &[
+        (end: 0_usize, count: 0_usize),
+        (end: 2, count: 0),
+        (end: 3, count: 1),
+        (end: 10, count: 4),
+        (end: 1000, count: 168),
+        (end: 100_000, count: 9592),
+    ] {
+        assert(primes_below(heap, *end) == *count)
+    }
+}
+
+bench "the primes below 500,000" fn(heap: Heap, bench: Bench) {
+    bench.run(|| primes_below(heap, hidden(500_000)))
+}

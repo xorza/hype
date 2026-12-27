@@ -1,0 +1,17 @@
+//! Numbers in no order, the same each time.
+
+use core.panic.assert
+
+/// The number after `state`, which is not 0, by [xorshift64*](https://vigna.di.unimi.it/ftp/papers/xorshift.pdf) with no product.
+pub fn mixed(state: u64) -> u64 {
+    mut next = state
+    next ^= next << 13
+    next ^= next >> 7
+    next ^= next << 17
+    next
+}
+
+test "a number follows from the one before it" {
+    // 1 ^ 1 << 13 is 0x2001; 0x2001 >> 7 is 0x40, so 0x2041; and 0x2041 << 17 is 0x40820000.
+    assert(mixed(1) == 0x4082_2041)
+}

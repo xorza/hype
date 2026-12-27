@@ -1,0 +1,39 @@
+//! One value that each turn takes from the last, with products that wrap.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use mixed.mixed
+use std.bench.{Bench, hidden}
+
+/// The hash of `words`, by the step of [FxHash](https://nnethercote.github.io/2021/12/08/a-brutally-effective-hash-function-in-rust.html).
+pub fn hash_of(words: &[u64]) -> u64 {
+    mut hash = 0_u64
+    for word in words {
+        hash = ((hash << 5 | hash >> 59) ^ *word).wrapping_mul(0x517c_c1b7_2722_0a95)
+    }
+    hash
+}
+
+pub fn words(heap: Heap, count: usize) -> Vec[u64] {
+    mut words: Vec[u64] = Vec.new(heap)
+    mut state = 1_u64
+    for _ in 0..count {
+        state = mixed(state)
+        words.push(state)
+    }
+    words
+}
+
+test "a hash is made of each word in turn" {
+    assert(hash_of(&[]) == 0)
+    assert(hash_of(&[1]) == 0x517c_c1b7_2722_0a95)
+    // As Python computes them.
+    assert(hash_of(&[1, 2]) == 0x6a4b_e67f_f98f_abc8)
+    assert(hash_of(&[2, 1]) == 0x6c07_9593_b6c9_8c79)
+}
+
+bench "a hash of 100,000 words" fn(heap: Heap, bench: Bench) {
+    let words = words(heap, hidden(100_000))
+    bench.run(|| hash_of(words.as_slice()))
+}
