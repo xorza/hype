@@ -63,7 +63,7 @@ comptime NAMES_SECTION: usize = 5
 /// The folders to look in, with a `:` between them.
 comptime DT_RUNPATH: usize = 29
 
-/// How many entries the table has beside one a library and one of the folders: those of [`Tables::entries`].
+/// How many entries the table has beside one a library and one of the folders: those of [`Tables.entries`].
 comptime ENTRY_COUNT: usize = 11
 
 /// The C library's own files, of which `libpthread.so.0` holds nothing since glibc 2.34. They are searched

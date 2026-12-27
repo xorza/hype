@@ -173,7 +173,7 @@ impl Symbols {
             self.object.add_return(*at)
         }
         if function.lines.is_empty() {
-            let row = Row(offset: start, place: None, scope: None, is_prologue_end: false)
+            let row = Row(offset: start, place: None, scope: None)
             self.object.add_row(row)
         }
         let first = self.object.scopes.len()
@@ -183,7 +183,6 @@ impl Symbols {
                 offset: start + at,
                 place: Some(self.place(program, place)),
                 scope: in_object(first, scope),
-                is_prologue_end: nth == 1,
             )
             self.object.add_row(row)
         }

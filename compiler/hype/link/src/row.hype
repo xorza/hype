@@ -1,6 +1,7 @@
 use collections.id.{Id, Run}
 use core.cmp.Eq
 use core.marker.Copy
+use core.panic.assert
 
 /// A source file code was written in, by the path a debugger looks for it under.
 @derive(Copy)
@@ -19,9 +20,12 @@ export struct Row {
     export place: Option[SourcePlace],
     /// The innermost it is in, or `None` for its function itself.
     export scope: Option[Id[Scope]],
-    /// The first instruction past what makes a function's frame, where a debugger that stops
-    /// at the function finds its arguments in place.
-    export is_prologue_end: bool,
+}
+
+/// The row of a function's `rows` that its body begins at, or `None` for one with no body: past what makes the frame,
+/// where a debugger that stops at the function finds its arguments in place.
+pub fn body_row(rows: &[Row]) -> Option[Row] {
+    if rows.len() > 1 { Some(rows[1]) } else { None }
 }
 
 /// A part of a function's code that has names of its own.
@@ -68,3 +72,11 @@ export struct Inlinee {
 /// A place in a source file, the line and the column counted from 1.
 @derive(Copy, Eq)
 export struct SourcePlace { export source: Id[Source], export line: usize, export col: usize }
+
+test "a body begins at the second row of its function" {
+    let row = |offset: usize| Row(offset:, place: None, scope: None)
+    let rows = [row(8), row(12), row(20)]
+    assert(body_row(&rows[..0]) == None)
+    assert(body_row(&rows[..1]) == None)
+    assert(body_row(&rows) == Some(row(12)))
+}

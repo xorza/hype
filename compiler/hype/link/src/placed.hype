@@ -30,7 +30,7 @@ pub struct DataLayout {
     pub writable: Data,
     /// Where each datum starts in the data of its kind, by the datum's index.
     pub offsets: Vec[usize],
-    /// Where each address is in the data of [`DatumKind::Addresses`], in order.
+    /// Where each address is in the data of [`DatumKind.Addresses`], in order.
     pub address_places: Vec[usize],
 }
 

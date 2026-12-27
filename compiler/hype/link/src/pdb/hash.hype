@@ -1,4 +1,5 @@
 use core.panic.assert
+use crc32.update
 
 /// The hash of a name, one for all cases of its letters, as each table of a PDB takes it:
 /// LLVM's [`hashStringV1`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp).
@@ -25,14 +26,7 @@ pub(parent) fn hash(name: &[u8]) -> u32 {
 /// [`hashBufferV8`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp),
 /// the CRC-32 that starts at zero and ends as it is.
 pub(parent) fn record_hash(record: &[u8]) -> u32 {
-    mut hash = 0_u32
-    for byte in record {
-        hash ^= u32.from(*byte)
-        for _ in 0..8_u32 {
-            hash = if hash & 1 == 1 { hash >> 1 ^ 0xedb8_8320 } else { hash >> 1 }
-        }
-    }
-    hash
+    update(0, record)
 }
 
 @when(test)

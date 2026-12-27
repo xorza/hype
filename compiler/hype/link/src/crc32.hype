@@ -1,0 +1,68 @@
+//! The CRC-32 of the polynomial 0x04c11db7, as gzip and Ethernet have it. The two ends of one, how it starts and
+//! what is done to the last value, are its caller's.
+
+use core.panic.assert
+use file.u32_at
+
+/// With its lowest bit first, as each byte is taken.
+comptime POLYNOMIAL: u32 = 0xedb8_8320
+
+/// How many bytes one step reads, each by a table of its own.
+comptime STEP: usize = 8
+
+comptime TABLE_LEN: usize = 256
+
+/// What a byte does to a checksum where no byte follows it, then where one does, up to seven.
+comptime TABLES: Array[Array[u32, TABLE_LEN], STEP] = tables()
+
+fn tables() -> Array[Array[u32, TABLE_LEN], STEP] {
+    mut tables: Array[Array[u32, TABLE_LEN], STEP] = Array.filled(Array.filled(0))
+    for byte in 0..TABLE_LEN {
+        mut value = u32.from(byte)
+        for _ in 0..8_u32 {
+            value = if value & 1 == 1 { value >> 1 ^ POLYNOMIAL } else { value >> 1 }
+        }
+        tables[0][byte] = value
+    }
+    for nth in 1..STEP {
+        for byte in 0..TABLE_LEN {
+            let value = tables[nth - 1][byte]
+            tables[nth][byte] = value >> 8 ^ tables[0][low_byte(value)]
+        }
+    }
+    tables
+}
+
+fn low_byte(value: u32) -> usize {
+    usize.from(value & 0xff)
+}
+
+/// Goes on with a checksum, `value` so far, over more bytes.
+pub fn update(mut value: u32, bytes: &[u8]) -> u32 {
+    mut at = 0_usize
+    while bytes.len() - at >= STEP {
+        let words = [value ^ u32_at(bytes, at), u32_at(bytes, at + 4)]
+        value = 0
+        for nth in 0..STEP {
+            let byte = low_byte(words[nth / 4] >> 8 * u32.from(nth % 4))
+            value ^= TABLES[STEP - 1 - nth][byte]
+        }
+        at += STEP
+    }
+    for byte in &bytes[at..] {
+        value = value >> 8 ^ TABLES[0][low_byte(value ^ u32.from(*byte))]
+    }
+    value
+}
+
+test "a checksum is that of every other tool" {
+    // The check value of CRC-32/ISO-HDLC, a step and a byte, then five steps and three bytes.
+    let digits = "123456789".as_bytes()
+    let fox = "The quick brown fox jumps over the lazy dog".as_bytes()
+    assert((!update(!0, digits)) == 0xcbf4_3926)
+    assert((!update(!0, fox)) == 0x414f_a339)
+    assert(update(7, &[]) == 7)
+    for at in 0..fox.len() {
+        assert(update(update(!0, &fox[..at]), &fox[at..]) == !0x414f_a339)
+    }
+}

@@ -27,7 +27,7 @@ use pdb.rules.rules
 use pdb.symbol_table.{SymbolRecord, symbol_table}
 use pdb.symbols.{Symbols, end_symbol, id_of}
 use pdb.types.Types
-use row.{Source, SourcePlace}
+use row.{Source, SourcePlace, body_row}
 use scopes.ScopeTree
 
 /// The number of each stream: the first five are fixed, and the rest are named by them.
@@ -101,15 +101,18 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[Debu
     if object.sources.len() > 0xffff {
         fail LinkError.TooLarge
     }
-    let types = Types.new(heap, object)
-    let module = Module.new(heap, object, types.numbers.as_slice())?
-    let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
-    mut sources = object.sources
+    mut names = object.sources
         .iter()
         .map(|source| object.text(source.name).as_bytes())
         .collect(heap)
-    let names = sources.as_slice()
-    let program = program_stream(heap, object, &module, names, section_headers)
+    // That of the rules is after those of the sources.
+    names.push("hype.natvis".as_bytes())
+    let strings = Strings.new(heap, names.as_slice())
+    let types = Types.new(heap, object)
+    let module = Module.new(heap, object, types.numbers.as_slice(), strings.offsets.as_slice())?
+    let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
+    let source_count = object.sources.len()
+    let program = program_stream(heap, object, &module, &names[..source_count], section_headers)
     mut module_stream = module.symbols.move()
     module_stream.put_bytes(module.lines.bytes.as_slice())
     // No references to global symbols.
@@ -129,14 +132,9 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[Debu
     streams.push(symbols.records.bytes.move())
     streams.push(Vec.from_slice(heap, section_headers))
     streams.push(module_stream.bytes.move())
-    // The rules' name is a string after those of the sources.
     let rules = rules(heap, object)
-    mut rules_name = 1_usize
-    for name in names {
-        rules_name += name.len() + 1
-    }
-    sources.push("hype.natvis".as_bytes())
-    streams.push(string_table(heap, sources.as_slice()).bytes.move())
+    let rules_name = strings.offsets[source_count]
+    streams.push(strings.file.bytes.move())
     streams.push(ids.hash_stream())
     streams.push(types.records.hash_stream())
     streams.push(added_files(heap, rules.as_str().as_bytes(), rules_name).bytes.move())
@@ -255,37 +253,53 @@ fn function_ids(heap: Heap, object: &Object) -> Records {
 }
 
 /// A table of strings, each found by its offset among them, and that by its hash.
-fn string_table(heap: Heap, names: &[&[u8]]) -> File {
-    // The one at 0 is empty.
-    mut strings = File.new(heap)
-    strings.put_u8(0)
-    // A quarter of the places at least are free, so a search ends.
-    mut places = Vec.filled(heap, names.len() * 4 / 3 + 1, 0_usize)
-    for name in names {
-        mut place = usize.from(hash(*name)) % places.len()
-        while places[place] != 0 {
-            place = (place + 1) % places.len()
-        }
-        places[place] = strings.len()
-        strings.put_bytes(*name)
-        strings.put_u8(0)
-    }
+struct Strings {
+    file: File,
+    /// Where each name it was made of starts.
+    offsets: Vec[usize],
+}
 
-    mut file = File.new(heap)
-    file.put_u32(0xeffe_effe)
-    file.put_u32(1)
-    file.put_u32(strings.len())
-    file.put_bytes(strings.bytes.as_slice())
-    file.put_u32(places.len())
-    for place in &places {
-        file.put_u32(*place)
+impl Strings {
+    fn new(heap: Heap, names: &[&[u8]]) -> Self {
+        mut offsets = Vec.new(heap)
+        // The one at 0 is empty.
+        mut strings = File.new(heap)
+        strings.put_u8(0)
+        // A quarter of the places at least are free, so a search ends.
+        mut places = Vec.filled(heap, names.len() * 4 / 3 + 1, 0_usize)
+        for name in names {
+            mut place = usize.from(hash(*name)) % places.len()
+            while places[place] != 0 {
+                place = (place + 1) % places.len()
+            }
+            places[place] = strings.len()
+            offsets.push(strings.len())
+            strings.put_bytes(*name)
+            strings.put_u8(0)
+        }
+
+        mut file = File.new(heap)
+        file.put_u32(0xeffe_effe)
+        file.put_u32(1)
+        file.put_u32(strings.len())
+        file.put_bytes(strings.bytes.as_slice())
+        file.put_u32(places.len())
+        for place in &places {
+            file.put_u32(*place)
+        }
+        file.put_u32(names.len())
+        Strings(file: file.move(), offsets: offsets.move())
     }
-    file.put_u32(names.len())
-    file
 }
 
 impl Module {
-    fn new(heap: Heap, object: &Object, types: &[usize]) -> Result[Self, LinkError] {
+    /// `names` is where the name of each source starts among the strings.
+    fn new(
+        heap: Heap,
+        object: &Object,
+        types: &[usize],
+        names: &[usize],
+    ) -> Result[Self, LinkError] {
         mut symbols = File.new(heap)
         // The format of what follows, `CV_SIGNATURE_C13`.
         symbols.put_u32(4)
@@ -310,7 +324,10 @@ impl Module {
         for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
-            let body = if rows.len() > 1 { rows[1].offset - code.start() } else { 0 }
+            let body = match body_row(rows) {
+                Some(row) => row.offset - code.start(),
+                None => 0,
+            }
             let start = begin_record(&mut symbols, S_GPROC32)
             functions.push(start)
             // Inside no other symbol, where it ends, filled in below, and no next one.
@@ -334,7 +351,7 @@ impl Module {
                 fail LinkError.TooLarge
             }
         }
-        let lines = lines(heap, object)
+        let lines = lines(heap, object, names)
         Ok(Module(symbols: symbols.move(), lines: lines.move(), functions: functions.move()))
     }
 }
@@ -362,16 +379,13 @@ fn end_part(file: &mut File, start: usize) {
 }
 
 /// The files, then the lines of each function.
-fn lines(heap: Heap, object: &Object) -> File {
+fn lines(heap: Heap, object: &Object, names: &[usize]) -> File {
     mut file = File.new(heap)
     let start = begin_part(&mut file, DEBUG_S_FILECHKSMS)
-    // As the table of strings has them: the empty one first.
-    mut name = 1_usize
-    for source in &object.sources {
-        file.put_u32(name)
+    for source in object.sources.ids() {
+        file.put_u32(names[source.index()])
         // No checksum, and zeros up to 4 bytes.
         file.put_u32(0)
-        name += source.name.len() + 1
     }
     end_part(&mut file, start)
     let start = begin_part(&mut file, DEBUG_S_INLINEELINES)
@@ -403,11 +417,11 @@ fn lines(heap: Heap, object: &Object) -> File {
         // them out as well.
         mut count = 0_u32
         mut last = 0_usize
+        let body = body_row(rows)
         for nth in 0..rows.len() {
             // What stands in the place of a call is of the call's line: its own are in the symbols.
             let line = line_of(object.place_in(rows[nth], None))
-            // The second row stays even so: it is where the body begins.
-            if nth >= 2 && line == last {
+            if nth != 0 && Some(rows[nth]) != body && line == last {
                 continue
             }
             file.put_u32(rows[nth].offset - function.code.start())
@@ -538,7 +552,7 @@ fn program_stream(
     let sections = section_map(heap, section_headers)
     let files = files(heap, names)
     // The names of files changed as they were debugged: none.
-    let changed = string_table(heap, &[])
+    let changed = Strings.new(heap, &[])
 
     mut file = File.new(heap)
     // The mark, `V70`, then where the symbols are, between the versions of the tools.
@@ -559,7 +573,7 @@ fn program_stream(
     // No other file of types, twice.
     file.put_u64(0)
     file.put_u32(2 * DATA_STREAM_COUNT)
-    file.put_u32(changed.len())
+    file.put_u32(changed.file.len())
     file.put_u16(0)
     file.put_u16(IMAGE_FILE_MACHINE_AMD64)
     file.put_u32(0)
@@ -568,7 +582,7 @@ fn program_stream(
     file.put_bytes(contributions.bytes.as_slice())
     file.put_bytes(sections.bytes.as_slice())
     file.put_bytes(files.bytes.as_slice())
-    file.put_bytes(changed.bytes.as_slice())
+    file.put_bytes(changed.file.bytes.as_slice())
     for nth in 0..DATA_STREAM_COUNT {
         file.put_u16(if nth == SECTION_HEADERS_DATA { SECTION_HEADERS } else { NO_STREAM })
     }
@@ -673,4 +687,12 @@ test "a line past what the format counts is of no source" {
         assert(line_of(Some(place)) == *expected)
     }
     assert(line_of(None) == LINE_HIDDEN)
+}
+
+test "a string is found by where it starts, after the empty one" fn(heap: Heap) {
+    let strings = Strings.new(heap, &["a".as_bytes(), "bc".as_bytes()])
+    assert(strings.offsets.as_slice() == &[1_usize, 3])
+    // Past the mark, the version and the length: 1 + 2 + 3 bytes.
+    assert(u32_at(strings.file.bytes.as_slice(), 8) == 6)
+    assert(&strings.file.bytes[12..18] == "\0a\0bc\0".as_bytes())
 }

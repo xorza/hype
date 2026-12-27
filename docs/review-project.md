@@ -491,7 +491,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-35 | Small things of the linker | Small things | - |
 | backend-36 | Small things of the assemblers | Small things | - |
 | c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | - |

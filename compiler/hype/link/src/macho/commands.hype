@@ -135,11 +135,7 @@ fn name16(file: &mut File, name: &Str) {
 
 /// Which power of two `align` is.
 pub(parent) fn bits_of(align: usize) -> usize {
-    mut bits = 0_usize
-    while 1_usize << bits < align {
-        bits += 1
-    }
-    bits
+    usize.from(align.trailing_zeros())
 }
 
 impl Commands {

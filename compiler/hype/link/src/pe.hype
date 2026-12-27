@@ -673,7 +673,7 @@ test "a program with windows holds what the system reads of it, and another has 
     assert(&bytes[88..] == "<a/>".as_bytes())
 
     mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+    object.add_row(Row(offset: 0, place: None, scope: None))
     object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
     for is_windowed in &[false, true] {
         let linked = link(heap, &object, "a.exe", *is_windowed) catch _ { panic("it is linked") }

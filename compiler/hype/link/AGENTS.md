@@ -92,8 +92,9 @@ Decisions of the files of the three systems, and of the debug info and the libra
   Microsoft's debuggers ask for the end of a column too, which no row knows.
 - **One unit for the program, and in it an entry a function.** Refused: a unit a module, which splits the generic
   functions of one module across the places they are used.
-- **Every string of the DWARF stands where it is used.** Refused: the string sections, which share a text that is
-  here never written twice but for the first file's name.
+- **Every string of the DWARF stands where it is used.** Refused: the string sections, which share a text that is written
+  twice. Most names are nearly as short as the four bytes of an offset to one, so they would take 5 % off
+  `.debug_info` of the compiler, for a second place to look in.
 
 ## The address of a program for Linux
 

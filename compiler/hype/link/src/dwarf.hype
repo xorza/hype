@@ -20,7 +20,7 @@ use file.{File, joined_len}
 use frame.Caller
 use object.Object
 use placed.Placed
-use row.{Row, SourcePlace}
+use row.{Row, SourcePlace, body_row}
 use std.threads.Threads
 
 /// A section of debug info, which each format names in its own way.
@@ -274,41 +274,44 @@ fn line_program(object: &Object, text: usize, file: &mut File) {
     mut source = 1_usize
     mut line = 1_usize
     mut col = 0_usize
-    for row in &object.rows {
-        // Code of no file has the line 0, and any file there is.
-        let to = match row.place {
-            Some(place) => (source: place.source.index(), line: place.line, col: place.col),
-            None => (source: 0, line: 0, col: 0),
+    for (rows:, ..) in object.functions_with_rows(object.all_functions()) {
+        let body = body_row(rows)
+        for row in rows {
+            // Code of no file has the line 0, and any file there is.
+            let to = match row.place {
+                Some(place) => (source: place.source.index(), line: place.line, col: place.col),
+                None => (source: 0, line: 0, col: 0),
+            }
+            if to.source != source {
+                file.put_u8(DW_LNS_SET_FILE)
+                file.put_uleb(to.source)
+            }
+            if to.col != col {
+                file.put_u8(DW_LNS_SET_COLUMN)
+                file.put_uleb(to.col)
+            }
+            if Some(*row) == body {
+                file.put_u8(DW_LNS_SET_PROLOGUE_END)
+            }
+            mut lines = i64.from(to.line) - i64.from(line)
+            if lines < LINE_BASE || lines >= LINE_BASE + LINE_RANGE {
+                file.put_u8(DW_LNS_ADVANCE_LINE)
+                file.put_sleb(lines)
+                lines = 0
+            }
+            let bytes = row.offset - offset
+            if opcode(lines, bytes) is Some(opcode) {
+                file.put_u8(opcode)
+            } else {
+                file.put_u8(DW_LNS_ADVANCE_PC)
+                file.put_uleb(bytes)
+                file.put_u8(opcode(lines, 0) else { panic("an opcode for each step of the line") })
+            }
+            offset = row.offset
+            source = to.source
+            line = to.line
+            col = to.col
         }
-        if to.source != source {
-            file.put_u8(DW_LNS_SET_FILE)
-            file.put_uleb(to.source)
-        }
-        if to.col != col {
-            file.put_u8(DW_LNS_SET_COLUMN)
-            file.put_uleb(to.col)
-        }
-        if row.is_prologue_end {
-            file.put_u8(DW_LNS_SET_PROLOGUE_END)
-        }
-        mut lines = i64.from(to.line) - i64.from(line)
-        if lines < LINE_BASE || lines >= LINE_BASE + LINE_RANGE {
-            file.put_u8(DW_LNS_ADVANCE_LINE)
-            file.put_sleb(lines)
-            lines = 0
-        }
-        let bytes = row.offset - offset
-        if opcode(lines, bytes) is Some(opcode) {
-            file.put_u8(opcode)
-        } else {
-            file.put_u8(DW_LNS_ADVANCE_PC)
-            file.put_uleb(bytes)
-            file.put_u8(opcode(lines, 0) else { panic("an opcode for each step of the line") })
-        }
-        offset = row.offset
-        source = to.source
-        line = to.line
-        col = to.col
     }
 
     file.put_u8(DW_LNS_ADVANCE_PC)
@@ -324,18 +327,18 @@ test "a row is one opcode where its line and its address are near enough" fn(hea
     let main = object.add_source("main.hype")
     assert(main.index() == 1)
     assert(none.index() == 0)
-    for (offset:, line:, is_prologue_end:) in &[
-        (offset: 0_usize, line: 10_usize, is_prologue_end: false),
-        (offset: 4, line: 18, is_prologue_end: true),
-        (offset: 8, line: 13, is_prologue_end: false),
-        (offset: 12, line: 7, is_prologue_end: false),
-        (offset: 28, line: 7, is_prologue_end: false),
-        (offset: 45, line: 7, is_prologue_end: false),
+    for (offset:, line:) in &[
+        (offset: 0_usize, line: 10_usize),
+        (offset: 4, line: 18),
+        (offset: 8, line: 13),
+        (offset: 12, line: 7),
+        (offset: 28, line: 7),
+        (offset: 45, line: 7),
     ] {
         let place = Some(SourcePlace(source: main, line: *line, col: 3))
-        object.add_row(Row(offset: *offset, place:, scope: None, is_prologue_end: *is_prologue_end))
+        object.add_row(Row(offset: *offset, place:, scope: None))
     }
-    object.add_row(Row(offset: 46, place: None, scope: None, is_prologue_end: false))
+    object.add_row(Row(offset: 46, place: None, scope: None))
     let code = Vec.filled(heap, 50, 0_u8)
     object.add_function("start", code.as_slice(), Caller.Nobody).drop()
 

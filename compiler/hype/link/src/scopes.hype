@@ -171,9 +171,7 @@ test "a call has the code of those inside it" fn(heap: Heap) {
     // A function before it, with a call of its own.
     let callee = object.add_inlinee("main.callee", at(source, 20))
     let other = object.add_scope(in_call(callee, None, at(source, 1)))
-    object.add_row(
-        Row(offset: 0, place: Some(at(source, 20)), scope: Some(other), is_prologue_end: false),
-    )
+    object.add_row(Row(offset: 0, place: Some(at(source, 20)), scope: Some(other)))
     object.add_function("first", &[0, 0], Caller.OfRecord).drop()
 
     // `a` holds `b`, `c` has no code, and `d` is after `a`.
@@ -183,12 +181,7 @@ test "a call has the code of those inside it" fn(heap: Heap) {
     let d = object.add_scope(in_call(callee, None, at(source, 4)))
     let scopes = [None, Some(a), Some(b), Some(a), Some(d), None, Some(b)]
     for nth in 0..scopes.len() {
-        let row = Row(
-            offset: 2 + nth * 2,
-            place: Some(at(source, 30 + nth)),
-            scope: scopes[nth],
-            is_prologue_end: false,
-        )
+        let row = Row(offset: 2 + nth * 2, place: Some(at(source, 30 + nth)), scope: scopes[nth])
         object.add_row(row)
     }
     let code = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]

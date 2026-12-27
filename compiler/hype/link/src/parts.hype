@@ -41,7 +41,7 @@ export enum DatumKind {
 export struct Library { pub name: Run }
 
 /// A function of a library, which the loader finds by its name and whose address it writes to eight
-/// bytes of the executable: a [`SymbolRef::Import`] is the address of those.
+/// bytes of the executable: a [`SymbolRef.Import`] is the address of those.
 @derive(Copy, Eq)
 export struct Import { pub name: Run, pub library: LibraryId }
 

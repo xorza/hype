@@ -401,7 +401,7 @@ test "the names of the imports fit the bits an import has for them" fn(heap: Hea
         (len: (1 << 23) - 2, is_linked: false),
     ] {
         mut object = Object.new(heap)
-        object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+        object.add_row(Row(offset: 0, place: None, scope: None))
         object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
         object.add_import(&text.as_str()[..*len], LIB_SYSTEM).drop()
         assert((link(heap, &object, "a", None) is Ok(_)) == *is_linked)
@@ -434,7 +434,7 @@ test "the loader is told of as many segments as there are commands of one" fn(he
         (has_import: false, has_address: true, count: 5),
     ] {
         mut object = Object.new(heap)
-        object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+        object.add_row(Row(offset: 0, place: None, scope: None))
         object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
         let datum = object.add_datum(&[1], 1, DatumKind.Writable)
         if *has_import {

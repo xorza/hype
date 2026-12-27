@@ -16,7 +16,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use elf.crc32.crc32
+use crc32
 use elf.debug_file
 use elf.dynamic.{Dynamic, Written}
 use elf.moved.{Moved, Protected, relr, table_at}
@@ -349,7 +349,9 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
     )?
 
     identify(heap, file.bytes.as_mut_slice(), id_at, &mut debug)
-    let checksum = crc32(heap, debug.bytes.as_slice())
+    // By which gdb holds the debug file that it finds to the executable
+    // (https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html).
+    let checksum = !crc32.update(!0, debug.bytes.as_slice())
     put_u32_at(file.bytes.as_mut_slice(), checksum_at, checksum)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move()))
@@ -383,7 +385,7 @@ test "a kind of data has a segment of its own where there is any" fn(heap: Heap)
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     let stack = Said(kind: PT_GNU_STACK, flags: PF_R | PF_W, offset: 0, addr: 0, size: 0)
     mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+    object.add_row(Row(offset: 0, place: None, scope: None))
     object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
 
     // 64 bytes and three headers of 56, the id of 32, a table of no address of 32, and the code at a multiple of 16.

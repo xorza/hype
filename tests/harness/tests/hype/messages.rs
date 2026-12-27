@@ -12,7 +12,7 @@ use crate::texts::{Text, strings};
 const TESTS: &str = "\ntest \"";
 
 /// The texts that no test prints, each with why.
-const UNSHOWN: [(&str, &str); 5] = [
+const UNSHOWN: [(&str, &str); 4] = [
     (
         " has no size of its own, and an array's values each have one: it holds references to such \
          values",
@@ -29,10 +29,6 @@ const UNSHOWN: [(&str, &str); 5] = [
     (
         "` is more than ",
         "a function of 128 MiB of code takes longer to compile than the suite has",
-    ),
-    (
-        "no executable is written for `",
-        "a target with no backend is told of before one is written",
     ),
 ];
 

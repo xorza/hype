@@ -28,7 +28,7 @@ pub fn identify(heap: Heap, executable: &mut [u8], id_at: usize, debug: &mut Deb
 
 /// The start of a hash of the hashes of the files' pieces, as
 /// [LLD](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Writer.cpp) makes one, so two builds of a
-/// program have one id. It is marked as a UUID made of a hash, which macOS and Windows take it for.
+/// program have one id. It is marked as a UUID made of a hash, which macOS takes it for.
 fn id_of(heap: Heap, executable: &[u8], debug: &[u8]) -> Array[u8, ID_LEN]
         uses Threads {
     mut pieces = Vec.new(heap)

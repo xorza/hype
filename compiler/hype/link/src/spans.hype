@@ -187,7 +187,7 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
         (offset: 60, scope: Some(block)),
         (offset: 70, scope: None),
     ] {
-        object.add_row(Row(offset: *offset, place:, scope: *scope, is_prologue_end: false))
+        object.add_row(Row(offset: *offset, place:, scope: *scope))
     }
     let ty = object.add_type("Pair", 16)
     let name = object.add_name("pair")

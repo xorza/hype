@@ -1,13 +1,10 @@
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.marker.Copy
-use target.platform.Target
 
 /// An object that is no executable.
 @derive(Copy, Eq)
 export enum LinkError {
-    /// No executable is written for the target yet.
-    Unsupported(target: Target),
     /// A jump or an address past what its instruction reaches, or more of something than
     /// the executable's format holds.
     TooLarge,
@@ -16,7 +13,6 @@ export enum LinkError {
 impl Show for LinkError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
-            .Unsupported(target) => out.write("no executable is written for `${target}` yet"),
             .TooLarge => out.put("the program is too large for one executable"),
         }
     }

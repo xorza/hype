@@ -31,10 +31,8 @@ export enum DataTarget {
     Distance(id: FunctionId),
     /// Four bytes: the distance from the datum's start to another's, with a sign.
     DatumDistance(id: DatumId),
-    /// Eight bytes, at a multiple of 8 of a datum of [`DatumKind::Addresses`]: the address
+    /// Eight bytes, at a multiple of 8 of a datum of [`DatumKind.Addresses`]: the address
     /// `offset` bytes into a datum, which a program reads as a pointer of its own.
-    ///
-    /// [`DatumKind::Addresses`]: crate::DatumKind::Addresses
     Address(datum: DatumId, offset: usize),
 }
 

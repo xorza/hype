@@ -562,18 +562,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Cleanup
 
-#### backend-35. Small things of the linker
-Files: `link/AGENTS.md`, `tests/harness/tests/hype/messages.rs`, `link/src/{identity,error,executable,row,dwarf,pdb,macho,relocation,object,crc32}.hype`, `link/src/pdb/hash.hype`, `link/src/elf/crc32.hype`, `codegen/src/symbols.hype`
-Needs: backend-7      Waits for the owner: nothing
-- [ ] `link/src/identity.hype:31`: the comment says that Windows takes the id for a UUID made of a hash. Windows reads that part with its low byte first and shows version 13. No debugger looks. Target: the comment claims it for macOS alone.
-- [ ] `link/src/error.hype:9`: no user can meet `Unsupported`, as `codegen` refuses such a target before. Target: `LinkError` keeps `TooLarge`, and `executable.link` panics for the pair. `tests/harness/tests/hype/messages.rs:34` lists the text as one that no test shows, and loses the entry.
-- [ ] `link/src/row.hype:24`: where a body begins is a flag that DWARF reads and a position that the PDB reads. Target: `body_row(rows)`, asked by both, and the flag goes. Test: of no row `None`, of one `None`, of three the second.
-- [ ] `link/src/elf/crc32.hype:37`, `link/src/pdb/hash.hype:27`: one checksum in two forms, one of them a bit at a time. Target: `link/src/crc32.hype` with `comptime` tables, which both compilers evaluated in a trial. Test: `update(!0, "123456789")` inverted is 0xcbf43926, and the hash of a record is what it was.
-- [ ] `link/src/pdb.hype:147`, `:271`, `:382`: where a name starts in the strings of the PDB is worked out three times. Target: `Strings`, made first and asked by the others. Test: of `a`, `bc` the offsets are 1 and 3, after the first zero byte.
-- [ ] `link/src/macho.hype:267`, `link/src/relocation.hype:37`, `link/src/object.hype:385`: a loop counts what `trailing_zeros` gives, and two links in comments are in Rust's form. Target: `usize.from(align.trailing_zeros())`, and the links as the other comments have them.
-
-- [ ] `link/AGENTS.md:93`: "a text that is here never written twice but for the first file's name" is false since variables are told of. The compiler's file has 438,383 names of parameters, of 818 kinds. Target: the reason by size, as in the decision of section 2.
-
 #### backend-36. Small things of the assemblers
 Files: `codegen/src/aarch64/{assembler,inst,vector,runtime}.hype`, `codegen/src/aarch64/runtime/linux.hype`, `codegen/src/x86_64/{assembler,vector,encoding,inst}.hype`, `codegen/src/machine.hype`
 Needs: backend-30, backend-31      Waits for the owner: nothing
