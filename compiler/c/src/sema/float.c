@@ -70,6 +70,9 @@ uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right) {
     FLOAT_OPERATIONS(x, y, one_nan64);
 }
 
+// Neither `trunc` nor `truncf` is called: the ones of TinyCC's `math.h` on Windows leave a result
+// on the stack of the x87, which is full after eight calls, and go through an integer, which holds
+// no infinity.
 uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64_t c) {
     if (width == 32) {
         const float x = unpack32(a);
@@ -81,7 +84,7 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
         case CEIL:
             return one_nan32(ceilf(x));
         case TRUNC:
-            return one_nan32(truncf(x));
+            return one_nan32(x < 0 ? ceilf(x) : floorf(x));
         case MUL_ADD:
             return one_nan32(fmaf(x, unpack32(b), unpack32(c)));
         default:
@@ -97,8 +100,6 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
     case CEIL:
         return one_nan64(ceil(x));
     case TRUNC:
-        // `trunc` of TinyCC's `math.h` on Windows leaves its result on the stack of the x87, which
-        // is full after eight calls.
         return one_nan64(x < 0 ? ceil(x) : floor(x));
     case MUL_ADD:
         break;
