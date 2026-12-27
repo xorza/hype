@@ -1,6 +1,5 @@
 //! Whether two headers, each with parameters of its own, may be one.
 
-use collections.all_below.all_below
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -44,7 +43,7 @@ pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count
     let a = &program.types.args[a]
     let b = &program.types.args[b]
     a.len() == b.len() &&
-        all_below(a.len(), |nth| {
+        (0..a.len()).all(|nth| {
             let a = a[nth]
             let b = b[nth]
             of.unify(a, b, &mut holes, 0)

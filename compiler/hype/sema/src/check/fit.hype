@@ -11,7 +11,6 @@ use check.pending.{Hiding, PutOff, Question, ask, crosses, discarded}
 use check.place.{Boxed, boxed, changeable, reach, taken_in_guard}
 use check.resolved.resolved
 use check.traits.{hides_other, is_bounded_by}
-use collections.all_below.all_below
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -549,7 +548,7 @@ pub(parent) fn unify(
         .Tuple(found), .Tuple(expected) => {
             let count = checker.names.program.types.tuples[found].len()
             count == checker.names.program.types.tuples[expected].len() &&
-                all_below(count, |nth| {
+                (0..count).all(|nth| {
                     let found = checker.names.program.types.tuples[found][nth]
                     let expected = checker.names.program.types.tuples[expected][nth]
                     found.name == expected.name &&
@@ -578,7 +577,7 @@ pub(parent) fn unify(
             {
                 let count = checker.names.program.types.lists[found].len()
                 count == checker.names.program.types.lists[expected].len() &&
-                    all_below(count, |nth| {
+                    (0..count).all(|nth| {
                         let lists = &checker.names.program.types.lists
                         unify(checker, lists[found][nth], lists[expected][nth], mode, is_open)
                     }) &&
@@ -613,7 +612,7 @@ pub(parent) fn takes_and_returns(
     let count = checker.names.program.types.lists[found.params].len()
     found.head.asyncness == expected.head.asyncness &&
         count == checker.names.program.types.lists[expected.params].len() &&
-        all_below(count, |nth| {
+        (0..count).all(|nth| {
             let program = &checker.names.program
             let found = program.types.lists[found.params][nth]
             let expected = program.types.lists[expected.params][nth]
@@ -650,7 +649,7 @@ fn unify_args(
     is_open: &mut bool,
 ) -> bool {
     let count = checker.names.program.types.args[found].len()
-    all_below(count, |nth| {
+    (0..count).all(|nth| {
         let program = &checker.names.program
         match program.types.args[found][nth], program.types.args[expected][nth] {
             .Ty(found), .Ty(expected) => unify(checker, found, expected, mode, is_open),

@@ -146,7 +146,7 @@ export enum Callee {
     /// A function with the arguments of its generic parameters, as lowered: those of a
     /// generic body name its parameters.
     Item(def: DefId, args: ArgsId),
-    /// The instance it is in a body that runs, as `Program::check` finds them.
+    /// The instance it is in a body that runs, as `drive.instances` finds them.
     Instance(value: InstanceId),
     /// As lowered, the function of the `fn` the first argument is or refers to, which takes
     /// the others: its closure's, which its table names.
@@ -317,11 +317,11 @@ export enum Rvalue {
     FromAddress(value: Operand),
 }
 
-/// Which way `Rvalue::Offset` moves a pointer.
+/// Which way `Rvalue.Offset` moves a pointer.
 @derive(Copy, Eq)
 export enum Step { Forward, Back }
 
-/// What `Rvalue::Measure` gives of a type and `Rvalue::MeasureOf` of a value.
+/// What `Rvalue.Measure` gives of a type and `Rvalue.MeasureOf` of a value.
 @derive(Copy, Eq)
 export enum Measure { Size, Align }
 

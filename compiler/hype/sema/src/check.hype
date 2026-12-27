@@ -106,7 +106,7 @@ pub struct Checker {
     pub body: BodyTables,
     pub flow: Flow,
     pub walk: Walk,
-    /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
+    /// The names a comptime value of the body sees, as [`Scope.outer_scope`](resolve.scope.Scope.outer_scope) gives
     /// them.
     pub scope: Vec[(name: Symbol, local: Local)],
     /// What a literal holds as it is read: a float's digits, or a string's text.
@@ -149,7 +149,7 @@ impl Checker {
     }
 
     /// Checks the definitions from the one at `next` to the one before `end`, but for what the compiler
-    /// [brings](Program::is_brought), and gives the one it stopped before, as `pause` said, asked before
+    /// [brings](Program.is_brought), and gives the one it stopped before, as `pause` said, asked before
     /// each.
     pub fn run(mut self: Self, next: usize, end: usize, pause: &mut fn() -> bool) -> Option[usize] {
         for index in next..end {

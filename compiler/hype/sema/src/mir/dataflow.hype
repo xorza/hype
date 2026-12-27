@@ -79,7 +79,7 @@ pub(parent) fn may_lack(state: &State, path: MovePathId) -> bool {
 }
 
 /// Makes what holds before a point, in `state`, what holds after it. `each` sees every effect in its
-/// order, as [`Dataflow::walk`] has it.
+/// order, as [`Dataflow.walk`] has it.
 pub(parent) fn step(
     paths: &MovePaths,
     mir: &Mir,

@@ -38,10 +38,6 @@ impl[T, V: Copy] SparseMap[T, V] {
         self.entries.len()
     }
 
-    export fn is_empty(self: &Self) -> bool {
-        self.entries.is_empty()
-    }
-
     export fn contains(self: &Self, id: Id[T]) -> bool {
         self.slots[id.index()] != 0
     }
@@ -110,11 +106,13 @@ impl[T, V: Copy] SparseMap[T, V] {
     }
 }
 
+@when(test)
 fn of(row: usize, value: char) -> Entry[u8, char] {
     Entry(id: Id.new(row), value:)
 }
 
 /// The rows of a map and their values, in the rows' order.
+@when(test)
 fn sorted(heap: Heap, map: &SparseMap[u8, char]) -> Vec[Entry[u8, char]] {
     mut rows = Vec.new(heap)
     for nth in 0..map.len() {
@@ -128,7 +126,7 @@ fn sorted(heap: Heap, map: &SparseMap[u8, char]) -> Vec[Entry[u8, char]] {
 
 test "a row has the value last given until it is taken out" fn(heap: Heap) {
     mut map: SparseMap[u8, char] = SparseMap.new(heap, 5)
-    assert(map.is_empty())
+    assert(map.len() == 0)
     for entry in &[of(4, 'a'), of(0, 'b'), of(2, 'c'), of(0, 'd')] {
         map.insert(entry.id, entry.value)
     }
@@ -148,7 +146,7 @@ test "a row has the value last given until it is taken out" fn(heap: Heap) {
     assert(sorted(heap, &map).as_slice() == &[of(1, 'x'), of(3, 'y')])
     assert(!map.contains(Id.new(2)))
     map.clear()
-    assert(map.is_empty())
+    assert(map.len() == 0)
     assert(!map.contains(Id.new(1)))
 }
 

@@ -206,7 +206,7 @@ impl Machine {
     }
 
     /// What the library's `panic` wrote before the run stopped, which stands before the line
-    /// of what stopped it: the whole of that line, where it is [`PanicKind::Message`].
+    /// of what stopped it: the whole of that line, where it is `PanicKind.Message`.
     pub fn panic_text(self: &Self) -> &[u8] {
         self.panic_text.as_slice()
     }

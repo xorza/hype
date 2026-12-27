@@ -122,9 +122,7 @@ impl[T, V] SideTable[T, V] {
     export fn len(self: &Self) -> usize {
         self.values.len()
     }
-}
 
-impl[T, V] SideTable[T, V] {
     /// The values, in the order of their ids.
     export fn into_values(self: Self) -> Vec[V] {
         let SideTable(values:) = self.move()

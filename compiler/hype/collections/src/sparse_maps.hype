@@ -9,7 +9,7 @@ use id.{Id, NO_RUN, Run}
 use sparse_map.{Entry, SparseMap}
 
 /// Many [`SparseMap`]s over one table, kept while none is in use: the entries of each a run of one
-/// buffer, so they take what is in them and no more than as much again.
+/// buffer, which is written anew where what is added leaves less than half of it in use.
 export struct SparseMaps[T, V: Copy + Eq] {
     heap: Heap,
     entries: Vec[Entry[T, V]],
@@ -114,10 +114,12 @@ impl[T, V: Copy + Eq] SparseMaps[T, V] {
     }
 }
 
+@when(test)
 fn of(row: usize, value: u8) -> Entry[u8, u8] {
     Entry(id: Id.new(row), value:)
 }
 
+@when(test)
 fn map(heap: Heap, rows: &[Entry[u8, u8]]) -> SparseMap[u8, u8] {
     mut map: SparseMap[u8, u8] = SparseMap.new(heap, 100)
     for entry in rows {
@@ -127,6 +129,7 @@ fn map(heap: Heap, rows: &[Entry[u8, u8]]) -> SparseMap[u8, u8] {
 }
 
 /// Whether the map at `nth` has these rows, which are in their order, and no others.
+@when(test)
 fn holds(heap: Heap, maps: &SparseMaps[u8, u8], nth: usize, rows: &[Entry[u8, u8]]) -> bool {
     mut found = Vec.from_slice(heap, maps.entries(nth))
     found.as_mut_slice().sort_by(|a, b| a.id.cmp(&b.id))
@@ -134,6 +137,7 @@ fn holds(heap: Heap, maps: &SparseMaps[u8, u8], nth: usize, rows: &[Entry[u8, u8
 }
 
 /// The larger, and 9 where one of the two has none.
+@when(test)
 fn larger(a: Option[u8], b: Option[u8]) -> u8 {
     if a is Some(a) && b is Some(b) { max(a, b) } else { 9 }
 }

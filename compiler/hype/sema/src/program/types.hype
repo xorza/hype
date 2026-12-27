@@ -1,9 +1,9 @@
-use collections.all_below.all_below
 use collections.id.Id
 use collections.interner.{Interner, SliceInterner}
 use collections.table.SideTable
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
+use core.iter.Iterator
 use core.marker.Copy
 use core.ops.Index
 use core.panic.{assert, panic}
@@ -233,7 +233,7 @@ impl Types {
     /// Whether each of some arguments is the generic parameter at its own position.
     pub fn are_params(self: &Self, args: ArgsId) -> bool {
         let args = &self.args[args]
-        all_below(args.len(), |nth| match args[nth] {
+        (0..args.len()).all(|nth| match args[nth] {
             .Ty(ty) => self.kinds[ty] is .Param(ParamTy(index:, ..)) && index == nth,
             .Value(value) => self.values[value] is .Param(index:, ..) && index == nth,
         })

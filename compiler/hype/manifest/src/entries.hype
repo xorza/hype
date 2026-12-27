@@ -53,7 +53,7 @@ impl Reader {
         let text = self.text
         let entries = match ast.node(ast.root()) {
             .Manifest(entries) => entries,
-            _ => { panic("the tree is `Ast::parse_manifest`'s") },
+            _ => { panic("the tree is `Ast.parse_manifest`'s") },
         }
         mut read: Vec[Entry[K]] = Vec.new(self.heap)
         for entry in ast.list(entries) {

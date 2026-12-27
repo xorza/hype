@@ -122,6 +122,9 @@ test "a target is read back from its name" fn(heap: Heap) {
         "x86_64-linux",
         "x86_64-linux-musl",
         "x86_64-windows",
+        // A program is checked for these two, and no code is made for them yet.
+        "aarch64-windows",
+        "x86_64-macos",
     ]
     for name in &names {
         let target = Target.from_name(*name) else { panic("a target") }

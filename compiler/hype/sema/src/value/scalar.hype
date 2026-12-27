@@ -27,7 +27,7 @@ export enum Scalar {
 @derive(Copy, Eq)
 export enum Repr {
     Scalar(value: Scalar),
-    /// Two scalars of a word each, the second [`Repr::PAIR_SECOND`] bytes in, as rustc's
+    /// Two scalars of a word each, the second [`PAIR_SECOND`] bytes in, as rustc's
     /// `ScalarPair`: a reference to a `Str`, its address and its length.
     Pair(first: Scalar, second: Scalar),
     /// In memory alone, as its layout says: a struct.

@@ -29,7 +29,7 @@ pub struct Unmet { pub goal: TraitRef, pub chain: Vec[Step], pub why: UnmetWhy }
 pub enum Step {
     /// An impl, by its bounds.
     Impl(block: ImplId),
-    /// A field of the struct or the enum `owner`, at `field` of `Program::fields`, which is
+    /// A field of the struct or the enum `owner`, at `field` of `Adts.fields`, which is
     /// `Send` or `Sync` as its fields are.
     Field(owner: DefId, field: usize),
     /// What the closure `closure` captures as `name`.

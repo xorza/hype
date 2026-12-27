@@ -2,7 +2,6 @@
 name = "hype.ide"
 dependencies = (
     std: workspace,
-    collections: workspace,
     source: workspace,
     syntax: workspace,
     target: workspace,

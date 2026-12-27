@@ -562,13 +562,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Cleanup
 
-#### backend-37. Remove imports that nothing reads
-Files: the files listed below
-Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: nothing
-- [ ] 19 names in `codegen/src`, 17 in `ir/src` and 5 in `link/src` are imported and never written again: in `codegen/src` in `aarch64/{runtime,vector}`, `allocate`, `allocate/tests`, `locate`, `locate/tests`, `scopes`, `writer`, `x86_64/{runtime,vector}` and `x86_64/runtime/linux`; in `ir/src` in `build`, `build/{bodied,float,variables,vector,wait}`, `c_rules`, `dominators`, `simplify`, `tracker` and `vectors`; in `link/src` in `dwarf/{frames,types,variables}`,
-      `elf/dynamic` and `pdb`. Target: they go. Test: the packages check with no error.
-
-
 ## Changed
 
 - **backend-4**: the function that C calls with a comparison of `u64` parts is `compared` in the program of `a_library_of_c_calls_functions_of_the_program` and not one of the random calls: those call other functions, for which every register is saved anyway.

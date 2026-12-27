@@ -31,7 +31,7 @@ pub(parent) comptime CONSTANT: RegionId = Id.new(0)
 
 /// The regions of one body: [`CONSTANT`], those of each local's type, the result's and the
 /// parameters' first, which are the signature's, then one each loan, and those of what a call's generic
-/// arguments are. A type has them in the order of [`Program::regions_of_type`].
+/// arguments are. A type has them in the order of [`regions_of_type`](program.adt_region.regions_of_type).
 pub struct Regions {
     /// The first region of each local's type, by the local's index, then how many the locals
     /// have.

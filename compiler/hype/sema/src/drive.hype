@@ -22,7 +22,7 @@ use resolve.dyn_types.refuse_dyns
 use source.source_file.{FileId, file_of}
 
 /// Checks every module added, once: what is wrong is in
-/// [`diagnostics`](Program::diagnostics) after it, and a function with nothing wrong has its
+/// [`diagnostics`](Program.diagnostics) after it, and a function with nothing wrong has its
 /// body ready to run.
 /// A program with a syntax error is not checked: a tree with a part missing is not what
 /// was written, and an error found in it could be an error of the tree alone. As Go's

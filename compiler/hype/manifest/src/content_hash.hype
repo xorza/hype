@@ -9,7 +9,7 @@ use core.string.String
 use std.hex
 
 /// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of the text of its
-/// [`ContentList`](content_list::ContentList). The form's name stands first, so another can follow.
+/// [`ContentList`](content_list.ContentList). The form's name stands first, so another can follow.
 @derive(Copy, Eq, Hash)
 export struct ContentHash { digest: Array[u8, DIGEST_LEN] }
 

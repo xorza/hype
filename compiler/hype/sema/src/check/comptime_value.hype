@@ -59,7 +59,7 @@ use value.symbol.Symbol
 /// What the `comptime` binding or condition `def` computes, named at `at`: computed the
 /// first time, once every struct and enum is read, where the body around it, if any,
 /// declared the names of `scope`. One that waits on itself, or is
-/// [`nested`](Program::nested) too deep, is reported there.
+/// [`nested`](Program.nested) too deep, is reported there.
 pub fn comptime_of(
     program: &mut Program,
     def: DefId,

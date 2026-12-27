@@ -34,7 +34,7 @@ use types.subst.{is_concrete, subst, subst_args}
 use types.unify.overlaps
 use types.vtable.{dyn_refusal, dyn_slot, dyn_traits}
 
-/// What a call runs, as [`Program::instance_of`] finds it.
+/// What a call runs, as [`instance_of`] finds it.
 @derive(Copy, Eq)
 pub enum Called {
     Instance(value: Instance),

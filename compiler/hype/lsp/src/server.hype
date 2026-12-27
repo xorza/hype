@@ -60,17 +60,17 @@ comptime FILES_CHANGED: &Str = "the files of the program changed"
 /// What the server needs done beside the messages, by whoever has the disk.
 export enum Work {
     /// Say what text the file at `path` has on the disk, as it is closed, given to
-    /// [`on_disk`](Server::on_disk).
+    /// [`on_disk`](Server.on_disk).
     Text(path: String),
     /// Say where the document `name` lies: the one path from the root of what is at `path`, given to
-    /// [`placed`](Server::placed).
+    /// [`placed`](Server.placed).
     Place(name: String, path: String),
-    /// Say which folder the file at `path` is checked with, given to [`housed`](Server::housed).
+    /// Say which folder the file at `path` is checked with, given to [`housed`](Server.housed).
     House(name: String, path: String),
-    /// Read the packages of a folder, given to [`read`](Server::read): in the place of `before`, where
+    /// Read the packages of a folder, given to [`read`](Server.read): in the place of `before`, where
     /// they were read once, and with `texts` for the files that have one there.
     Read(folder: String, before: Option[Program], texts: Map[String, String], reason: Reason),
-    /// Call [`check`](Server::check).
+    /// Call [`check`](Server.check).
     Check,
 }
 
@@ -80,7 +80,7 @@ export enum Reason {
     /// To answer the request `id` for what may be written: the text of its document `name` is `asked`'s.
     Completion(id: Json, name: String, asked: AskedText),
     /// To hold it to `trial`, as it has the changes that the request `id` asks for, whose places are in the `file_count` files of
-    /// the program before. Those have to be on the disk as they are there, or it is [`outdated`](Server::outdated). `answer`
+    /// the program before. Those have to be on the disk as they are there, or it is [`outdated`](Server.outdated). `answer`
     /// is what is said then.
     Trial(id: Json, changes: AskedChanges, trial: Trial, answer: String, file_count: usize),
 }

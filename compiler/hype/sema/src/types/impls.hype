@@ -1,6 +1,5 @@
 //! The impls of a trait, and which one is of given arguments.
 
-use collections.all_below.all_below
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
@@ -112,7 +111,7 @@ fn match_args(
     bindings: &mut [Option[Arg]],
 ) -> bool {
     pattern.len() == target.len() &&
-        all_below(pattern.len(), |nth| {
+        (0..pattern.len()).all(|nth| {
             let pattern = pattern[nth]
             let target = target[nth]
             match_arg(program, pattern, target, bindings)
@@ -187,7 +186,7 @@ pub(parent) fn match_ty(
             let count = program.types.lists[declared.params].len()
             declared.head == fn_ty.head &&
                 count == program.types.lists[fn_ty.params].len() &&
-                all_below(count, |nth| {
+                (0..count).all(|nth| {
                     let param = program.types.lists[declared.params][nth]
                     let to = program.types.lists[fn_ty.params][nth]
                     match_ty(program, param, to, bindings)
@@ -206,7 +205,7 @@ pub(parent) fn match_ty(
         .ExternFn(params:, ret:), .ExternFn(params: to, ret: to_ret) => {
             let count = program.types.lists[params].len()
             count == program.types.lists[to].len() &&
-                all_below(count, |nth| {
+                (0..count).all(|nth| {
                     let param = program.types.lists[params][nth]
                     match_ty(program, param, program.types.lists[to][nth], bindings)
                 }) &&
@@ -222,7 +221,7 @@ pub(parent) fn match_ty(
             let fields = &program.types.tuples[fields]
             let to = &program.types.tuples[to]
             fields.len() == to.len() &&
-                all_below(fields.len(), |nth| {
+                (0..fields.len()).all(|nth| {
                     let field = &fields[nth]
                     let to = &to[nth]
                     field.name == to.name && match_ty(program, field.ty, to.ty, bindings)
