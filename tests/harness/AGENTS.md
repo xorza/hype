@@ -52,7 +52,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
   functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
 - **`gate-changed` asks both compilers of changed copies of the cases**: that they are parsed, checked and formatted alike, that `hype lsp` lives through them, and that what is accepted does nothing undefined. It is a lane apart, as it is
-  most of the work of these tests, and a job of CI apart on each system. A filter after its name adds tests and takes none away, so one alone is `cargo test --test hype -- --ignored <name>`.
+  most of the work of these tests, and a job of CI apart on each system but macOS, which has [one for all](../../AGENTS.md#verification). A filter after its name adds tests and takes none away, so one alone is `cargo test --test hype -- --ignored <name>`.
 - **`soundness.rs` runs what the bootstrap accepts of changed cases**, by `interpret`, which ends with 102 where a program does what no rule gives a meaning. That `hype` accepts the same is what the changed copies of
   `mutants.rs` hold. A case with `unsafe`, or that reaches the system by more than `Out`, is left out: a change could make it do anything to this machine.
 - **`gate-self` holds the compiler in Hype to the bootstrap**, and what that one alone has, its formatter, its debug info and

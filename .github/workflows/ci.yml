@@ -210,7 +210,7 @@ jobs:
         with:
           without: ${{ matrix.without }}
 
-  # What the jobs above do, on macOS, in one job of `macos.yml`, which this one is as.
+  # What the jobs above do, on macOS, in the one job of `macos.yml`. This one waits for it and ends as it did.
   macos:
     name: macos
     needs: compiler

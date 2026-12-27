@@ -44,7 +44,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 
 - **What holds a package to another program stands in the package's `tests/`**: `<name>.py`, and beside it a folder `<name>/` with the programs it runs, `ours/` being
   what is written over the package and `peer/` the other one. A name says what is done: `compare` gives both the same made inputs, `connect` has them speak with each other. The packages there are members of the
-  workspace, so the gate checks them, and the job `library` of CI runs the scripts, as a developer's machine needs neither Go nor the network for the gate. Cost: a mistake that only
+  workspace, so the gate checks them, and CI runs the scripts, as a developer's machine needs neither Go nor the network for the gate. Cost: a mistake that only
   the comparison finds is told by CI alone. What the scripts do alike is in [`tests/peers/`](../tests/AGENTS.md). Refused: a folder of each package in `tests/` at the root,
   by which what holds a package lies far from it, among the cases of the compilers; the same in `src/`, which a program that names the package reads. The user's choice, as Go has its [shim for BoringSSL's tests](https://github.com/golang/go/blob/master/src/crypto/tls/bogo_shim_test.go) in `crypto/tls`. Cost: whoever
   fetches the package fetches these too, as they did when the files lay elsewhere in the repository.
@@ -71,6 +71,6 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **It keeps to its source**: the same files, functions, names and order, so a reader compares the two side by side, and a change there is carried over. What
   differs, as a slice for a pointer or a named result for two, is listed in the README with its reason. Refused: code as Hype would have it, which nobody
   can compare.
-- **It is held to more than its source's tests**: those run with the workspace's, and vectors, made inputs, other programs at the other end and Valgrind in a
-  [job of CI apart](#its-tests-and-scripts).
+- **It is held to more than its source's tests**: those run with the workspace's, and vectors, made inputs, other programs at the other end and Valgrind in
+  [scripts that CI runs](#its-tests-and-scripts).
 - **The license is that of the source**, whose text each folder has, and the README of the repository names them.

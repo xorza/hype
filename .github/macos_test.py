@@ -36,6 +36,23 @@ class VerdictOf(unittest.TestCase):
                 self.assertIs(macos.verdict_of(jobs), verdict)
 
 
+class Asked(unittest.TestCase):
+    def test_what_is_sent_is_sent_as_json_and_the_answer_is_read(self):
+        address = "repos/o/r/actions/runs/7"
+        for body, more, text in [
+            (None, [], None),
+            ({"ref": "b"}, ["--method", "POST", "--input", "-"], '{"ref": "b"}'),
+        ]:
+            ran = subprocess.CompletedProcess([], 0, stdout='{"status": "queued"}')
+            with (
+                self.subTest(body=body),
+                mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}),
+                mock.patch.object(macos.subprocess, "run", return_value=ran) as run,
+            ):
+                self.assertEqual(macos.asked("runs/7", body), {"status": "queued"})
+                run.assert_called_once_with(["gh", "api", address, *more], input=text, stdout=subprocess.PIPE, text=True, check=True)
+
+
 class Wait(unittest.TestCase):
     def waited(self, answers):
         """The status, what was said, what was asked for, and how often it paused."""

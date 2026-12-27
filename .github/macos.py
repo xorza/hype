@@ -38,9 +38,11 @@ def verdict_of(jobs):
 
 def asked(path, body=None):
     command = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"]
+    given = None
     if body is not None:
         command += ["--method", "POST", "--input", "-"]
-    run = subprocess.run(command, input=json.dumps(body), stdout=subprocess.PIPE, text=True, check=True)
+        given = json.dumps(body)
+    run = subprocess.run(command, input=given, stdout=subprocess.PIPE, text=True, check=True)
     return json.loads(run.stdout)
 
 

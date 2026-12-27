@@ -74,9 +74,13 @@ fn built_twice(compiler: &Path, folder: &Path) -> Result<PathBuf, String> {
 
 /// The files that differ between `built`, where this process built the compiler for each target, and the folder it is given.
 pub(crate) fn other_than_given(built: &Path) -> Vec<String> {
-    let Some(given) = &*GIVEN else {
-        return Vec::new();
-    };
+    GIVEN
+        .as_deref()
+        .map_or_else(Vec::new, |given| other_files(built, given))
+}
+
+/// The files of any target that two folders of compilers do not have alike, by their paths.
+fn other_files(built: &Path, given: &Path) -> Vec<String> {
     let mut other = Vec::new();
     for (target, _) in TARGETS {
         let [mut built, given] = [built, given].map(|folder| files_below(&folder.join(target)));
@@ -117,6 +121,35 @@ fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         }
     }
     files
+}
+
+#[test]
+fn each_file_that_two_folders_of_compilers_do_not_have_alike_is_named() {
+    let files = TARGETS.map(|(target, _)| {
+        [
+            (format!("{target}/hype"), b"code"),
+            (format!("{target}/deep/hype.debug"), b"info"),
+        ]
+    });
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .flatten()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        .collect();
+    let built = SCRATCH.folder("compilers_built", &files);
+    let given = SCRATCH.folder("compilers_given", &files);
+    assert_eq!(other_files(&built, &given), [""; 0]);
+
+    fs::write(given.join("aarch64-linux/hype"), b"cope").unwrap();
+    fs::remove_file(given.join("aarch64-macos/deep/hype.debug")).unwrap();
+    fs::write(given.join("x86_64-windows/more"), b"").unwrap();
+    let debug = Path::new("deep").join("hype.debug");
+    let expected = [
+        String::from("aarch64-linux/hype"),
+        format!("aarch64-macos/{}", debug.display()),
+        String::from("x86_64-windows/more"),
+    ];
+    assert_eq!(other_files(&built, &given), expected);
 }
 
 /// What the compiler in Hype gives for `args`, run from `folder`.
