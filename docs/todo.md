@@ -8,8 +8,9 @@
 ## Tests
 
 - as many runners as threads
-- reorganize tests and harness
+- reorganize tests and harness one build directory for c and hype, organize docs reviews and proposals
 - harness in Hype
+- review ci
 
 ## Libraries
 

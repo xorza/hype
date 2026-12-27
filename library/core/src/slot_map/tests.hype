@@ -1,0 +1,254 @@
+//! What the ids of a `SlotMap` find, and that each value ends once.
+
+@when(test) module
+
+use alloc.Heap
+use iter.{IntoIterator, Iterator}
+use map.Map
+use marker.Send
+use mem.replace
+use panic.{assert, panic}
+use runs.tests.{Counted, Ended}
+use slot_map.{Id, SlotMap}
+use string.String
+use sync.Atomic
+use vec.Vec
+
+struct Item { name: String, health: i32, own: Option[Id[Item]] }
+
+fn made(heap: Heap, name: &Str, health: i32) -> Item {
+    Item(name: String.from(heap, name), health:, own: None)
+}
+
+test "an id finds its value alone, also once its slot has another" fn(heap: Heap) {
+    mut items: SlotMap[Item] = SlotMap.new(heap)
+    assert(items.is_empty())
+    let orc = items.add(made(heap, "orc", 10))
+    let sword = items.add(made(heap, "sword", 4))
+    assert(items.get(sword) is Some(there) && there.health == 4)
+    let hit = items[sword].health
+    items[orc].health -= hit
+    assert(items[orc].health == 6)
+    assert(items.remove(sword) is Some(gone) && gone.name.as_str() == "sword")
+    assert(items.remove(sword) is None)
+    let potion = items.add(made(heap, "potion", 1))
+    assert(potion.slot == sword.slot)
+    assert(potion != sword)
+    assert(!items.contains(sword))
+    assert(items.get(sword) is None)
+    assert(items.get_mut(sword) is None)
+    assert(items.remove(sword) is None)
+    assert(items[potion].name.as_str() == "potion")
+    assert(items.len() == 2)
+    let ring = items.add_with(|id| Item(name: String.from(heap, "ring"), health: 0, own: Some(id)))
+    assert(items[ring].own == Some(ring))
+    assert(
+        String.from(heap, "${orc} ${sword} ${potion} ${ring}").as_str() ==
+            "Id(0v0) Id(1v0) Id(1v1) Id(2v0)",
+    )
+}
+
+test "a map given another's id finds what stands there" fn(heap: Heap) {
+    mut one: SlotMap[i32] = SlotMap.new(heap)
+    let two: SlotMap[i32] = SlotMap.new(heap)
+    let id = one.add(1)
+    assert(two.get(id) is None)
+    assert(!two.contains(id))
+}
+
+/// 200 slots, so four words of bits: the first of 48, then two whole ones, and one of 24.
+test "a walk meets each value once, whatever is gone between them" fn(heap: Heap) {
+    for apart in &[1_usize, 2, 7, 64, 199] {
+        mut map: SlotMap[usize] = SlotMap.new(heap)
+        mut ids: Vec[Id[usize]] = Vec.new(heap)
+        for nth in 0..200_usize {
+            ids.push(map.add(nth))
+        }
+        map.keep(|id, value| {
+            assert(ids[*value] == id)
+            let is_kept = *value % *apart == 0
+            *value += 1000
+            is_kept
+        })
+        let left = (199 / *apart) + 1
+        assert(map.len() == left)
+        assert(map.iter().left_min() == left)
+        mut nth = 0_usize
+        for (id:, value:) in &map {
+            assert(*value == nth + 1000)
+            assert(id == ids[nth])
+            nth += *apart
+        }
+        assert(nth == left * *apart)
+        for (value:, ..) in &mut map {
+            *value += 1
+        }
+        mut given = 0_usize
+        for (id:, value:) in map.move() {
+            assert(value == given + 1001)
+            assert(id == ids[given])
+            given += *apart
+        }
+        assert(given == nth)
+    }
+}
+
+test "a walk starts where the first value is" fn(heap: Heap) {
+    mut map: SlotMap[usize] = SlotMap.new(heap)
+    assert(map.iter().next() is None)
+    for nth in 0..200_usize {
+        map.add(nth).drop()
+    }
+    // Numbers of slots from 16 on: the last of the first run, the ends of the second, and those of a word.
+    for first in &[15_usize, 16, 47, 48, 111, 112, 199] {
+        map.keep(|_, value| *value >= *first)
+        assert(map.len() == 200 - *first)
+        assert(map.iter().next() is Some((value:, ..)) && *value == *first)
+        assert(map.iter().count() == 200 - *first)
+    }
+    map.clear()
+    assert(map.iter().next() is None)
+}
+
+fn sent[T: Send](value: T) -> T {
+    value.move()
+}
+
+test "a walk may go on in another thread" fn(heap: Heap) {
+    mut map: SlotMap[u8] = SlotMap.new(heap)
+    map.add(7).drop()
+    assert(sent(map.iter()).count() == 1)
+    assert(sent(map.iter_mut()).count() == 1)
+    assert(sent(map.move().into_iter()).next() is Some((value:, ..)) && value == 7)
+}
+
+test "a value is changed beside the others" fn(heap: Heap) {
+    mut items: SlotMap[Item] = SlotMap.new(heap)
+    let orc = items.add(made(heap, "orc", 10))
+    let sword = items.add(made(heap, "sword", 4))
+    let left = items.update(orc, |item, others| {
+        assert(others.get(orc) is None)
+        assert(others.remove(orc) is None)
+        assert(others.update(orc, |_, _| ()) is None)
+        assert(others.len() == 1)
+        assert(others.iter().count() == 1)
+        item.health -= others[sword].health
+        others.remove(sword).drop()
+        // The slot of the one that is lent is no free one.
+        let shield = others.add(made(heap, "shield", 7))
+        assert(shield.slot == sword.slot)
+        assert(others.add(made(heap, "ring", 1)).slot == 18)
+        item.health
+    })
+    assert(left == Some(6))
+    assert(items[orc].health == 6)
+    assert(items.len() == 3)
+    assert(items.remove(orc) is Some(_))
+    assert(items.update(orc, |item, _| item.health) is None)
+}
+
+test "one value is lent within another's turn" fn(heap: Heap) {
+    mut map: SlotMap[i32] = SlotMap.new(heap)
+    let one = map.add(1)
+    let two = map.add(2)
+    let sum = map.update(one, |one_value, others| {
+        others.update(two, |two_value, rest| {
+            assert(rest.is_empty())
+            *one_value += 10
+            *two_value += *one_value
+            *one_value + *two_value
+        })
+    })
+    assert(sum == Some(Some(24)))
+    assert(map[one] == 11)
+    assert(map[two] == 13)
+    assert(map.len() == 2)
+}
+
+test "a value ends where its map is cleared or replaced as it is lent" fn(heap: Heap) {
+    let ends = Atomic.new(0_u64)
+    mut map: SlotMap[Ended] = SlotMap.new(heap)
+    let first = map.add(Ended.new(&ends, 1))
+    let second = map.add(Ended.new(&ends, 2))
+    map
+        .update(first, |_, others| {
+            others.clear()
+            assert(ends.load() == 2)
+            // In the slot of the one that is lent, which is free now.
+            let third = others.add(Ended.new(&ends, 4))
+            assert(third.slot == first.slot)
+            assert(third != first)
+        })
+        .drop()
+    assert(ends.load() == 3)
+    assert(!map.contains(first))
+    assert(!map.contains(second))
+    assert(map.len() == 1)
+    let fourth = map.add(Ended.new(&ends, 8))
+    map
+        .update(fourth, |_, others| {
+            *others = SlotMap.new(heap)
+            assert(ends.load() == 7)
+            others.add(Ended.new(&ends, 16)).drop()
+            others.add(Ended.new(&ends, 32)).drop()
+        })
+        .drop()
+    assert(ends.load() == 15)
+    assert(map.len() == 2)
+    // One put back in its place has its value again.
+    let (id: fifth, ..) = map.iter().next() else { panic("two are there") }
+    map
+        .update(fifth, |_, others| {
+            let kept = replace(others, SlotMap.new(heap))
+            *others = kept.move()
+        })
+        .drop()
+    assert(map.contains(fifth))
+    assert(ends.load() == 15)
+    map.drop()
+    assert(ends.load() == 63)
+}
+
+/// The model finds each value by a number of its own, and keeps the ids that were given.
+test "a slot map is what a map by numbers is" fn(heap: Heap) {
+    mut state = 1_u64
+    let counted = Counted.new(heap)
+    mut map: SlotMap[u64, &Counted] = SlotMap.new(&counted)
+    mut model: Map[u64, u64] = Map.new(heap)
+    mut ids: Vec[Id[u64]] = Vec.new(heap)
+    for step in 0..6000_u64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        // More come than go at first, and more go than come at last.
+        if ids.is_empty() || (state >> 50) % 6000 > step {
+            model.insert(u64.from(ids.len()), step).drop()
+            ids.push(map.add(step))
+        } else {
+            let nth = usize.from((state >> 33) % u64.from(ids.len()))
+            assert(map.get(ids[nth]) == model.get(&u64.from(nth)))
+            assert(map.remove(ids[nth]) == model.remove(&u64.from(nth)))
+        }
+        if step == 3000 {
+            map.clear()
+            model.clear()
+        }
+        assert(map.len() == model.len())
+        if step % 64 == 0 {
+            mut there = 0_usize
+            for (at: nth, item: id) in ids.iter().enumerate() {
+                assert(map.get(*id) == model.get(&u64.from(nth)))
+                there += if map.contains(*id) { 1 } else { 0 }
+            }
+            assert(there == map.len())
+            mut sum = 0_u64
+            for (value:, ..) in &map {
+                sum += *value
+            }
+            for (value:, ..) in &model {
+                sum -= *value
+            }
+            assert(sum == 0)
+        }
+    }
+    map.drop()
+    assert(counted.is_unused())
+}

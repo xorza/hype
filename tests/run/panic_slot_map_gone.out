@@ -1,0 +1,4 @@
+2
+--- stderr
+hype.core/src/slot_map.hype:LL:COL: panic: the value of Id(0v0) is gone
+--- status 101

@@ -34,7 +34,7 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
    add one name do not build together. `DESIGN.md` refuses it, so it is a bug, in the [log](ISSUES.md). *Pick:* such a block is of `core` alone,
    the package that declares the types, which is the rule for every type.
 9. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
-10. **A slice is written to where a `Vec`, a `Map` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [slot map](proposal-slot-map.md), whose first step it is.
+10. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](roadmap.md), item 4.
 
 ## Decided by the user
 
@@ -68,7 +68,7 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 - **`@intrinsic` functions with no body**: any package may declare one, and it was tried. Those with a body, the vector ones and `mul_wide`, are of `core`
   alone, as nothing elsewhere holds the body to what the instruction does. Their use is open through `Simd` and `x.mul_wide(y)`.
 - **What open proposals add.** `test_assert`, whose condition is not evaluated in a program that ships: a function that takes a closure could do that, and could not show both sides. `embed_text` and `embed_bytes`, two `@intrinsic` functions of [embedded files](proposal-embed.md). The types, the five markers of a stage and the vector's parts of
-  [`gpu fn`](proposal-gpu-fn.md), each a thing that a GPU alone has. `SlotMap` and `SideTable` add nothing.
+  [`gpu fn`](proposal-gpu-fn.md), each a thing that a GPU alone has.
 - **`target_os` and `target_arch`** are known by name in a condition, `@when`, which is answered before any function is run.
 
 ## Order

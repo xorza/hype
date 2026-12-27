@@ -1,0 +1,179 @@
+//! A growing list whose values never move, for the containers of `core` that grow with no pause.
+
+use alloc.{Alloc, Heap}
+use iter.Iterator
+use marker.{Copy, Send, Sync}
+use mem.{align_of, size_of}
+use ops.{Destroy, Index, IndexMut}
+use panic.{assert, unreachable}
+
+/// The number of the first value, and how many the first run has room for. Each run has room for twice as many
+/// as the one before it, so the highest bit of a value's number says its run, and the bits below its place there.
+pub comptime FIRST = 1_usize << FIRST_BIT
+comptime FIRST_BIT = 4_usize
+/// As many as give each value a number of 32 bits.
+comptime RUNS_MAX = 32 - FIRST_BIT
+/// Past the last number there can be.
+comptime END_MAX = 1_usize << 32
+
+/// Values of one type in runs of memory, none of which is copied where one more is asked for: a `push` takes as
+/// long however many there are. They are numbered from `FIRST` on, so 0 is free to say that there is none.
+pub struct Runs[T, A: Alloc = Heap] {
+    starts: Array[Option[*mut T], RUNS_MAX],
+    /// The number of the next value.
+    end: usize,
+    alloc: A,
+}
+
+// It owns its values and its allocator alone, as a struct that holds them.
+unsafe impl[T: Send, A: Alloc + Send] Send for Runs[T, A] { }
+unsafe impl[T: Sync, A: Alloc + Sync] Sync for Runs[T, A] { }
+
+impl[T, A: Alloc] Runs[T, A] {
+    /// Runs of no value, which hold no memory yet.
+    pub fn new(alloc: A) -> Runs[T, A] {
+        Runs(starts: Array.filled(None), end: FIRST, alloc: alloc.move())
+    }
+
+    /// The number the next value gets.
+    pub fn end(self: &Self) -> usize {
+        self.end
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.end - FIRST
+    }
+
+    /// Puts `value` after the last, under the number `end`.
+    pub fn push(self: &mut Self, value: T) {
+        assert(self.end < END_MAX)
+        let nth = run_of(self.end)
+        let start = self.starts[nth] else {
+            let start: *mut T = self.alloc.alloc(room_of(nth) * size_of[T](), align_of[T]()).cast()
+            self.starts[nth] = Some(start)
+            start
+        }
+        unsafe { start.add(self.end - room_of(nth)).write(value.move()) }
+        self.end += 1
+    }
+
+    /// Takes the last value out, or `None` where there is none.
+    pub fn pop(self: &mut Self) -> Option[T] {
+        if self.end == FIRST {
+            return None
+        }
+        self.end -= 1
+        Some(unsafe { self.place(self.end).read() })
+    }
+
+    pub fn get(self: &Self, number: usize) -> Option[&T] {
+        if number < FIRST || number >= self.end {
+            return None
+        }
+        Some(unsafe { &*self.place(number) })
+    }
+
+    pub fn get_mut(self: &mut Self, number: usize) -> Option[&mut T] {
+        if number < FIRST || number >= self.end {
+            return None
+        }
+        Some(unsafe { &mut *self.place(number) })
+    }
+
+    /// Ends every value, the last first, and keeps the memory.
+    pub fn clear(self: &mut Self) {
+        while self.pop() is Some(value) {
+            value.drop()
+        }
+    }
+
+    pub fn iter(self: &Self) -> Iter[T, A] {
+        Iter(runs: self, next: FIRST)
+    }
+
+    pub fn iter_mut(self: &mut Self) -> IterMut[T, A] {
+        IterMut(runs: self, next: FIRST)
+    }
+
+    /// Where the value `number` is, which is there.
+    pub unsafe fn place(self: &Self, number: usize) -> *mut T {
+        let nth = run_of(number)
+        let start = self.starts[nth] else { unreachable() }
+        unsafe { start.add(number - room_of(nth)) }
+    }
+}
+
+/// The run that the value `number` is in.
+fn run_of(number: usize) -> usize {
+    63 - usize.from(number.leading_zeros()) - FIRST_BIT
+}
+
+/// How many values the `nth` run has room for, which is the number of its first as well.
+fn room_of(nth: usize) -> usize {
+    FIRST << nth
+}
+
+impl[T, A: Alloc] Index[usize] for Runs[T, A] {
+    type Output = T
+
+    fn index(self: &Self, number: usize) -> &T {
+        assert(number >= FIRST)
+        assert(number < self.end)
+        unsafe { &*self.place(number) }
+    }
+}
+
+impl[T, A: Alloc] IndexMut[usize] for Runs[T, A] {
+    fn index_mut(self: &mut Self, number: usize) -> &mut T {
+        assert(number >= FIRST)
+        assert(number < self.end)
+        unsafe { &mut *self.place(number) }
+    }
+}
+
+impl[T, A: Alloc] Destroy for Runs[T, A] {
+    fn destroy(self: &mut Self) {
+        self.clear()
+        for nth in 0..RUNS_MAX {
+            if self.starts[nth] is Some(start) {
+                let size = room_of(nth) * size_of[T]()
+                unsafe { self.alloc.free(start.cast(), size, align_of[T]()) }
+            }
+        }
+    }
+}
+
+pub struct Iter[T, A: Alloc] { runs: &Runs[T, A], next: usize }
+
+impl[T, A: Alloc] Iterator for Iter[T, A] {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option[&T] {
+        let value = self.runs.get(self.next)?
+        self.next += 1
+        Some(value)
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.runs.end - self.next
+    }
+}
+
+pub struct IterMut[T, A: Alloc] { runs: &mut Runs[T, A], next: usize }
+
+impl[T, A: Alloc] Iterator for IterMut[T, A] {
+    type Item = &mut T
+
+    fn next(self: &mut Self) -> Option[&mut T] {
+        if self.next == self.runs.end {
+            return None
+        }
+        self.next += 1
+        // No value is given twice.
+        Some(unsafe { &mut *self.runs.place(self.next - 1) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.runs.end - self.next
+    }
+}

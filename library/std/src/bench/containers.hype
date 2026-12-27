@@ -1,0 +1,150 @@
+//! How long the containers of `core` take with 100,000 values of 64 bytes, a `Map` by number beside those by id.
+
+@when(bench) module
+
+use bench.Bench
+use core.alloc.Heap
+use core.map.Map
+use core.marker.Copy
+use core.side_table.SideTable
+use core.slot_map.{Id, SlotMap}
+use core.vec.Vec
+
+comptime COUNT = 100_000_u64
+
+@derive(Copy)
+struct Item { words: Array[u64, 8] }
+
+fn item(nth: u64) -> Item {
+    Item(words: [nth, 0, 0, 0, 0, 0, 0, 0])
+}
+
+/// The numbers from 0 to before `COUNT`, in no order.
+fn mixed(nth: u64) -> u64 {
+    // Prime to `COUNT`.
+    nth * 61_803 % COUNT
+}
+
+struct Slots { map: SlotMap[Item], ids: Vec[Id[Item]] }
+
+/// Of each `apart` one is left.
+fn slots(heap: Heap, apart: u64) -> Slots {
+    mut map: SlotMap[Item] = SlotMap.new(heap)
+    mut ids: Vec[Id[Item]] = Vec.new(heap)
+    for nth in 0..COUNT {
+        ids.push(map.add(item(nth)))
+    }
+    map.keep(|_, value| value.words[0] % apart == 0)
+    Slots(map: map.move(), ids: ids.move())
+}
+
+fn numbered(heap: Heap) -> Map[u64, Item] {
+    mut map: Map[u64, Item] = Map.new(heap)
+    for nth in 0..COUNT {
+        map.insert(nth, item(nth)).drop()
+    }
+    map.move()
+}
+
+bench "100,000 come into a map" fn(heap: Heap, bench: Bench) {
+    bench.run(|| numbered(heap).len())
+}
+
+bench "100,000 come into a slot map" fn(heap: Heap, bench: Bench) {
+    bench.run(|| {
+        mut map: SlotMap[Item] = SlotMap.new(heap)
+        for nth in 0..COUNT {
+            map.add(item(nth)).drop()
+        }
+        map.len()
+    })
+}
+
+bench "100,000 searches of a map" fn(heap: Heap, bench: Bench) {
+    let map = numbered(heap)
+    bench.run(|| {
+        mut sum = 0_u64
+        for nth in 0..COUNT {
+            if map.get(&mixed(nth)) is Some(value) {
+                sum += value.words[0]
+            }
+        }
+        sum
+    })
+}
+
+bench "100,000 searches of a slot map" fn(heap: Heap, bench: Bench) {
+    let Slots(map:, ids:) = slots(heap, 1)
+    mut order: Vec[Id[Item]] = Vec.new(heap)
+    for nth in 0..COUNT {
+        order.push(ids[usize.from(mixed(nth))])
+    }
+    bench.run(|| {
+        mut sum = 0_u64
+        for id in &order {
+            sum += map[*id].words[0]
+        }
+        sum
+    })
+}
+
+bench "100,000 searches of a side table that has one in ten" fn(heap: Heap, bench: Bench) {
+    let Slots(ids:, ..) = slots(heap, 1)
+    mut table: SideTable[Item, u64] = SideTable.new(heap)
+    mut order: Vec[Id[Item]] = Vec.new(heap)
+    for nth in 0..COUNT {
+        let id = ids[usize.from(mixed(nth))]
+        order.push(id)
+        if nth % 10 == 0 {
+            table.insert(id, nth).drop()
+        }
+    }
+    bench.run(|| {
+        mut sum = 0_u64
+        for id in &order {
+            if table.get(*id) is Some(value) {
+                sum += *value
+            }
+        }
+        sum
+    })
+}
+
+bench "a side table has its first value, for the last of 100,000 ids" fn(heap: Heap, bench: Bench) {
+    let Slots(ids:, ..) = slots(heap, 1)
+    let last = ids[ids.len() - 1]
+    bench.run(|| {
+        mut table: SideTable[Item, u64] = SideTable.new(heap)
+        table.insert(last, 1).drop()
+        table.len()
+    })
+}
+
+bench "a walk of a map of 100,000" fn(heap: Heap, bench: Bench) {
+    let map = numbered(heap)
+    bench.run(|| {
+        mut sum = 0_u64
+        for (value:, ..) in &map {
+            sum += value.words[0]
+        }
+        sum
+    })
+}
+
+bench "a walk of a slot map of 100,000" fn(heap: Heap, bench: Bench) {
+    let Slots(map:, ..) = slots(heap, 1)
+    bench.run(|| walked(&map))
+}
+
+bench "a walk of a slot map that has one in ten of 100,000 left" fn(heap: Heap, bench: Bench) {
+    let Slots(map:, ..) = slots(heap, 10)
+    bench.run(|| walked(&map))
+}
+
+fn walked(map: &SlotMap[Item]) -> u64 {
+    mut sum = 0_u64
+    for (value:, ..) in map {
+        sum += value.words[0]
+    }
+    sum
+}

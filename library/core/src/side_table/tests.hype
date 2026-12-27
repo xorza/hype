@@ -1,0 +1,179 @@
+//! What a `SideTable` holds for ids that are there, that are gone, and that came later.
+
+@when(test) module
+
+use alloc.Heap
+use iter.Iterator
+use map.Map
+use panic.assert
+use runs.tests.{Counted, Ended}
+use side_table.SideTable
+use slot_map.{Id, SlotMap}
+use sync.Atomic
+use vec.Vec
+
+test "a table holds a value for some of the ids" fn(heap: Heap) {
+    mut items: SlotMap[u8] = SlotMap.new(heap)
+    mut ids: Vec[Id[u8]] = Vec.new(heap)
+    for _ in 0..40_usize {
+        ids.push(items.add(0))
+    }
+    mut table: SideTable[u8, i32] = SideTable.new(heap)
+    assert(table.is_empty())
+    assert(table.get(ids[0]) is None)
+    for nth in &[30_usize, 2, 17] {
+        assert(table.insert(ids[*nth], i32.from(*nth)) is None)
+    }
+    assert(table.insert(ids[2], 200) == Some(2))
+    assert(table.len() == 3)
+    table[ids[30]] += 1
+    assert(table[ids[30]] == 31)
+    assert(table.get(ids[39]) is None)
+    assert(!table.contains(ids[3]))
+    assert(table.remove(ids[3]) is None)
+    // The last takes the place of the first, and is found there.
+    assert(table.remove(ids[30]) == Some(31))
+    assert(table.remove(ids[30]) is None)
+    assert(table.iter().map(|entry| *entry.value).collect(heap).as_slice() == &[17, 200])
+    assert(table[ids[17]] == 17)
+    // The last itself.
+    assert(table.remove(ids[2]) == Some(200))
+    assert(table.contains(ids[17]))
+    for (value:, ..) in &mut table {
+        *value *= 2
+    }
+    assert(table.iter().left_min() == 1)
+    for (id:, value:) in table.move() {
+        assert(id == ids[17])
+        assert(value == 34)
+    }
+}
+
+/// A page is 256 numbers of four bytes, and the slots are numbered from 16 on: 239 is the last of the first page.
+test "a table has memory for the ids it was given alone" fn(heap: Heap) {
+    let counted = Counted.new(heap)
+    mut items: SlotMap[()] = SlotMap.new(heap)
+    mut ids: Vec[Id[()]] = Vec.new(heap)
+    for _ in 0..1000_usize {
+        ids.push(items.add(()))
+    }
+    mut table: SideTable[(), i32, &Counted] = SideTable.new(&counted)
+    assert(counted.is_unused())
+    table.insert(ids[999], 1).drop()
+    // The list of pages, one page, and the first run of values.
+    assert(counted.blocks.load() == 3)
+    for nth in &[0_usize, 239, 240, 998] {
+        assert(table.get(ids[*nth]) is None)
+        assert(table.remove(ids[*nth]) is None)
+    }
+    assert(counted.blocks.load() == 3)
+    table.insert(ids[239], 2).drop()
+    assert(counted.blocks.load() == 4)
+    table.insert(ids[0], 3).drop()
+    assert(counted.blocks.load() == 4)
+    table.insert(ids[240], 4).drop()
+    assert(counted.blocks.load() == 5)
+    assert(
+        table[ids[999]] + table[ids[239]] * 10 + table[ids[0]] * 100 + table[ids[240]] * 1000 ==
+            4321,
+    )
+    table.drop()
+    assert(counted.is_unused())
+}
+
+test "what a table holds for an older id is given back, and one for a later id stays" fn(
+    heap: Heap,
+) {
+    mut items: SlotMap[u8] = SlotMap.new(heap)
+    let old = items.add(0)
+    items.remove(old).drop()
+    let new = items.add(1)
+    assert(old.slot == new.slot)
+    mut table: SideTable[u8, i32] = SideTable.new(heap)
+    assert(table.insert(old, 1) is None)
+    assert(table.get(new) is None)
+    assert(table.remove(new) is None)
+    assert(table.insert(new, 2) == Some(1))
+    assert(table.get(old) is None)
+    assert(table.insert(old, 3) == Some(3))
+    assert(table[new] == 2)
+    assert(table.len() == 1)
+}
+
+test "a sweep ends the values of ids that are gone, each once" fn(heap: Heap) {
+    let ends = Atomic.new(0_u64)
+    let counted = Counted.new(heap)
+    mut items: SlotMap[u64] = SlotMap.new(heap)
+    mut table: SideTable[u64, Ended, &Counted] = SideTable.new(&counted)
+    mut ids: Vec[Id[u64]] = Vec.new(heap)
+    for nth in 0..50_u64 {
+        let id = items.add(nth)
+        ids.push(id)
+        table.insert(id, Ended.new(&ends, 1 << nth)).drop()
+    }
+    table.sweep(&items)
+    assert(table.len() == 50)
+    items.keep(|_, value| *value % 3 == 0)
+    assert(ends.load() == 0)
+    // The one that is lent is not gone.
+    items
+        .update(ids[0], |_, others| {
+            assert(!others.contains(ids[0]))
+            table.sweep(others)
+        })
+        .drop()
+    assert(table.len() == 17)
+    mut gone = 0_u64
+    for nth in 0..50_usize {
+        assert(table.contains(ids[nth]) == (nth % 3 == 0))
+        gone |= if nth % 3 == 0 { 0 } else { 1 << u64.from(nth) }
+    }
+    assert(ends.load() == gone)
+    table.clear()
+    assert(ends.load() == (1 << 50) - 1)
+    assert(table.get(ids[0]) is None)
+    table.insert(ids[3], Ended.new(&ends, 1 << 50)).drop()
+    assert(table.len() == 1)
+    table.drop()
+    assert(ends.load() == (1 << 51) - 1)
+    assert(counted.is_unused())
+}
+
+test "a table is what a map from ids is" fn(heap: Heap) {
+    mut state = 1_u64
+    mut items: SlotMap[()] = SlotMap.new(heap)
+    mut ids: Vec[Id[()]] = Vec.new(heap)
+    mut table: SideTable[(), u64] = SideTable.new(heap)
+    mut model: Map[Id[()], u64] = Map.new(heap)
+    for _ in 0..200_usize {
+        ids.push(items.add(()))
+    }
+    for step in 0..6000_u64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let nth = usize.from((state >> 33) % 200)
+        match (state >> 50) % 8 {
+            0 => {
+                items.remove(ids[nth]).drop()
+                ids[nth] = items.add(())
+            },
+            1 | 2 | 3 => assert(table.remove(ids[nth]) == model.remove(&ids[nth])),
+            _ => {
+                // What it gives is of the same id, as the model has it, or of an older one.
+                let was = table.insert(ids[nth], step)
+                let modeled = model.insert(ids[nth], step)
+                assert(modeled is None || was == modeled)
+            },
+        }
+        assert(table.get(ids[nth]) == model.get(&ids[nth]))
+        if step % 100 == 0 {
+            table.sweep(&items)
+            for (id:, value:) in &table {
+                assert(items.contains(id))
+                assert(model.get(&id) == Some(value))
+            }
+            for id in &ids {
+                assert(table.get(*id) == model.get(id))
+            }
+        }
+    }
+}

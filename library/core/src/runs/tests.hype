@@ -1,0 +1,135 @@
+//! That the values of `Runs` stay where they are, and that each ends once.
+
+@when(test) module
+
+use alloc.{Alloc, Heap}
+use iter.Iterator
+use ops.Destroy
+use panic.assert
+use runs.Runs
+use sync.Atomic
+
+/// The heap, and how much of it is in use.
+pub struct Counted { heap: Heap, pub blocks: Atomic[u64], bytes: Atomic[u64] }
+
+impl Counted {
+    pub fn new(heap: Heap) -> Counted {
+        Counted(heap:, blocks: Atomic.new(0), bytes: Atomic.new(0))
+    }
+
+    pub fn is_unused(self: &Self) -> bool {
+        self.blocks.load() == 0 && self.bytes.load() == 0
+    }
+}
+
+unsafe impl Alloc for Counted {
+    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+        self.blocks.add(1).drop()
+        self.bytes.add(u64.from(size)).drop()
+        self.heap.alloc(size, align)
+    }
+
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
+        self.blocks.sub(1).drop()
+        self.bytes.sub(u64.from(size)).drop()
+        unsafe { self.heap.free(pointer, size, align) }
+    }
+}
+
+/// The runs have room for 16, 32 and 64, so their first values are numbered 16, 32 and 64.
+test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
+    let counted = Counted.new(heap)
+    mut runs: Runs[u64, &Counted] = Runs.new(&counted)
+    assert(counted.is_unused())
+    assert(runs.pop() is None)
+    mut places: Array[usize, 128] = Array.filled(0)
+    for number in 16..128_usize {
+        assert(runs.end() == number)
+        runs.push(u64.from(number) * 3)
+        assert(runs[number] == u64.from(number) * 3)
+        let held = if number < 32 { 1_u64 } else if number < 64 { 2 } else { 3 }
+        assert(counted.blocks.load() == held)
+        let place: *u64 = &runs[number]
+        places[number] = place.address()
+    }
+    for number in 16..128_usize {
+        let place: *u64 = &runs[number]
+        assert(place.address() == places[number])
+    }
+    assert(runs.len() == 112)
+    assert(runs.get(15) is None)
+    assert(runs.get(16) == Some(&48))
+    assert(runs.get(127) == Some(&381))
+    assert(runs.get(128) is None)
+    assert(runs.get_mut(15) is None)
+    assert(runs.get_mut(128) is None)
+    // What was given back stays its own, and nothing more is asked for.
+    for number in 0..80_usize {
+        assert(runs.pop() == Some(u64.from(127 - number) * 3))
+    }
+    assert(runs.get(48) is None)
+    assert(runs.get(47) == Some(&141))
+    assert(counted.blocks.load() == 3)
+    for value in runs.iter_mut() {
+        *value += 1
+    }
+    mut number = 16_u64
+    for value in runs.iter() {
+        assert(*value == number * 3 + 1)
+        number += 1
+    }
+    assert(number == 48)
+    runs.clear()
+    assert(runs.len() == 0)
+    assert(runs.iter().next() is None)
+    assert(counted.blocks.load() == 3)
+    // 16, 32 and 64 values of 8 bytes.
+    assert(counted.bytes.load() == 896)
+    runs.drop()
+    assert(counted.is_unused())
+}
+
+test "runs of values that take no byte" fn(heap: Heap) {
+    mut runs: Runs[()] = Runs.new(heap)
+    for _ in 0..100_usize {
+        runs.push(())
+    }
+    assert(runs.iter().count() == 100)
+    assert(runs.pop() is Some(_))
+    assert(runs.len() == 99)
+}
+
+/// Adds `by` to a sum as it ends. It holds a pointer, as a closure can put no value with a reference in a list that
+/// it is lent.
+pub struct Ended { ends: *Atomic[u64], by: u64 }
+
+impl Ended {
+    /// `ends` has to be there as it ends.
+    pub fn new(ends: &Atomic[u64], by: u64) -> Ended {
+        Ended(ends:, by:)
+    }
+}
+
+impl Destroy for Ended {
+    fn destroy(self: &mut Self) {
+        unsafe { &*self.ends }.add(self.by).drop()
+    }
+}
+
+/// Each adds a power of two of its own, so the sum says which ended, and one that ends twice shows.
+test "each value ends once" fn(heap: Heap) {
+    let ends = Atomic.new(0_u64)
+    mut runs: Runs[Ended] = Runs.new(heap)
+    for nth in 0..40_u64 {
+        runs.push(Ended.new(&ends, 1 << nth))
+    }
+    runs.pop().drop()
+    assert(ends.load() == 1 << 39)
+    runs[16] = Ended.new(&ends, 1 << 40)
+    assert(ends.load() == (1 << 39) + 1)
+    runs.clear()
+    assert(ends.load() == (1 << 41) - 1)
+    runs.push(Ended.new(&ends, 1 << 41))
+    runs.drop()
+    assert(ends.load() == (1 << 42) - 1)
+}

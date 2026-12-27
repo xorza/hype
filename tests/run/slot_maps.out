@@ -1,0 +1,17 @@
+Id(0v0) orc 10, held by nobody
+Id(1v0) sword 4, held by orc
+6
+Id(1v0) sword 4, held by nobody
+Id(2v0) shadow of orc 0, held by nobody
+false true
+0 2
+Id(0v0) Id(0v1) false true
+true
+8
+elf
+sword
+shadow of orc
+85 2507415
+100
+true
+--- status 0

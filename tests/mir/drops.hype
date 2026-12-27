@@ -149,6 +149,12 @@ fn assigned_from_itself(flag: bool, mut player: Player) {
     }
 }
 
+/// What nothing goes on from is a block that leads to itself, joined here with that of a drop of nothing.
+fn assigned_and_never_left(never: Never, mut player: Player) {
+    player.pack = player.spare.move()
+    if never { }
+}
+
 fn assigned_through(player: &mut Player) {
     player.pack = make(3)
 }
