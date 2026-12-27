@@ -560,12 +560,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Speed
 
-#### backend-29. Take the checks off a difference that a test before allows
-Files: `ir/src/writer.hype`, `tests/ir/known.hype`, `tests/ir/known.ir`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/writer.hype:342`: what a test says is kept with the earlier value on the left. Before `a - b` the question is asked as it is written. So `if a >= b { a - b }` loses its check only where `a` was given first, and the usual `if start <= end { end - start }` keeps it. Target: `fn known_test(self: &Self, test: Test) -> Option[bool]`, which puts a test into the form that is kept, looks it up and asks the bounds. `decided` and `simpler` both use it. Test: `tests/ir/known.hype` gets
-      `left_after(b: u32, a: u32)` with the body of `left`: its form has `SubWrapping` and no `Check`, as `left` has.
-
 #### backend-30. Shorter code for numbers on x86-64
 Files: `codegen/src/x86_64/assembler.hype`, `codegen/src/x86_64/inst.hype`, `codegen/src/x86_64/assembler/tests.hype`, `codegen/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing

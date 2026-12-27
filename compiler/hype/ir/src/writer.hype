@@ -350,23 +350,24 @@ impl Writer {
         value
     }
 
-    fn simpler(self: &Self, op: Op, class: Class) -> Simpler {
+    fn simpler(self: &mut Self, op: Op, class: Class) -> Simpler {
         let simpler = simplify.simpler(&self.out, op, class)
-        if simpler == Simpler.Same && op is .Int(op:, ty:, lhs:, rhs:) {
-            if self.bounds.unchecked(&self.out, op, ty, lhs, rhs) is Some(op) {
-                return Simpler.Op(Op.Int(op:, ty:, lhs:, rhs:))
-            }
-            // A test said that no more is taken away than there is.
-            if op == BinOp.Sub && !(ty.signedness() is .Signed) {
-                let is_less = Op.Compare(Test(cond: Cond.Below, lhs:, rhs:))
-                if self.known.get(is_less, Class.Word) is Some(is_less) {
-                    if simplify.constant(&self.out, is_less) == Some(0) {
-                        return Simpler.Op(Op.Int(op: BinOp.SubWrapping, ty:, lhs:, rhs:))
-                    }
-                }
-            }
+        if simpler != Simpler.Same {
+            return simpler
         }
-        simpler
+        // A check for an overflow goes where what is known says that there is none.
+        let (op:, ty:, lhs:, rhs:) = match op {
+            .Int(op:, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => (op:, ty:, lhs:, rhs:),
+            _ => return simpler,
+        }
+        let unchecked = match op {
+            .Add if self.bounds.sum_fits(&self.out, ty, lhs, rhs) => BinOp.AddWrapping,
+            .Sub if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(false) => {
+                BinOp.SubWrapping
+            },
+            _ => return simpler,
+        }
+        Simpler.Op(Op.Int(op: unchecked, ty:, lhs:, rhs:))
     }
 
     /// An address with what was added to its base as its own offset.

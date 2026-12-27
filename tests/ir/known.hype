@@ -147,6 +147,12 @@ fn is_same(a: &Kind, b: &Kind) -> bool {
 // No more is taken away than there is.
 @cold fn left(a: u32, b: u32) -> u32 { if a >= b { a - b } else { 0 } }
 
+// Whichever was given first.
+@cold fn left_after(b: u32, a: u32) -> u32 { if a >= b { a - b } else { 0 } }
+
+// No less than one is there, and no less than what the test left.
+@cold fn before(a: u32, b: u32) -> u32 { if a != 0 && b >= 4 { (a - 1) ^ (b - 3) } else { 0 } }
+
 // A count of 3 bits at most is less than the width, which one of 6 is not.
 @cold fn shifted(a: u32, by: u32) -> u32 { (a >> (by & 7)) ^ (a >> (by & 63)) }
 
@@ -174,6 +180,8 @@ fn main() {
     alike(Kind.A, Kind.B).drop()
     summed(&[1, 2]).drop()
     left(3, 2).drop()
+    left_after(2, 3).drop()
+    before(3, 4).drop()
     shifted(9, 1).drop()
     undone(3, 4).drop()
     never(3).drop()

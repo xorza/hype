@@ -181,25 +181,15 @@ impl KnownBounds {
         }
     }
 
-    /// The operator without the check for an overflow that does not happen.
-    pub fn unchecked(
+    /// Whether the sum of two numbers with no sign is one of their type, where what is known says so.
+    pub fn sum_fits(
         self: &Self,
         function: &Function,
-        op: BinOp,
         ty: IntType,
         lhs: ValueId,
         rhs: ValueId,
-    ) -> Option[BinOp] {
-        if ty.signedness() is .Signed {
-            return None
-        }
-        let a = self.of(function, lhs)
-        let b = self.of(function, rhs)
-        match op {
-            .Add if fits(a.most, b.most, largest_word(ty)) => Some(BinOp.AddWrapping),
-            .Sub if a.least >= b.most => Some(BinOp.SubWrapping),
-            _ => None,
-        }
+    ) -> bool {
+        fits(self.of(function, lhs).most, self.of(function, rhs).most, largest_word(ty))
     }
 }
 
@@ -327,7 +317,12 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                 tried.learn(Cond.AboveEq, given.least)
                 tried.learn(Cond.BelowEq, given.most)
                 let rhs = tried.push(Op.Const(*number))
-                let unchecked = tried.known.unchecked(&tried.function, *op, ty, byte, rhs)
+                let is_below = Test(cond: Cond.Below, lhs: byte, rhs:)
+                let fits = match *op {
+                    .Add => tried.known.sum_fits(&tried.function, ty, byte, rhs),
+                    .Sub => tried.known.holds(&tried.function, is_below) == Some(false),
+                    _ => false,
+                }
                 let value = tried.push(Op.Int(op: *op, ty:, lhs: byte, rhs:))
                 tried.known.learn_int(&tried.function, value)
                 let words = all_of(*given, |byte| match op.eval_int(ty, byte, *number) {
@@ -350,7 +345,7 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                     assert(tried.of(byte) == if is_checked { passed } else { *given })
                 }
                 // The check goes where every byte passes it.
-                assert((unchecked is Some(_)) == (is_checked && passed == Some(*given)))
+                assert(fits == (is_checked && passed == Some(*given)))
                 tried.known.truncate(start)
             }
         }
