@@ -37,12 +37,12 @@ use macho.commands.{
     VM_PROT_READ, put_header,
 }
 use macho.debug_file
-use macho.fixups.{DATA_CONST, FIXUP_NAMES_LEN_MAX, data_const_bytes, filled_places, fixups}
+use macho.fixups.{DATA_CONST, FIXUP_NAMES_LEN_MAX, filled_places, fixups, put_data_const}
 use macho.libraries.Libraries
 use macho.signature.{sign, signature_len}
 use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN}
-use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data, patched_code}
+use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use relocation.{DataRelocation, DataTarget}
 use row.Row
 use std.threads.Threads
@@ -344,26 +344,24 @@ pub fn link(
     )
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: Arch.Aarch64, data: &data, addrs:)
-    let code = patched_code(heap, placed)?
 
     let commands = layout.commands(heap, import_count, paths, &data, macos)
     assert(commands.file.len() == commands_len)
-    mut file = File.new(heap)
+    mut file = File.with_room(heap, signature.end())
     put_header(&mut file, MH_EXECUTE, MH_FLAGS, &commands)
     file.pad_to(text.offset)
-    file.put_bytes(code.as_slice())
+    placed.put_code(&mut file)?
     file.pad_to(read_only.offset)
     file.put_bytes(data.read_only.bytes.as_slice())
     file.pad_to(data_const.offset)
     if data_const.size > 0 {
-        let bytes = data_const_bytes(
-            heap,
+        put_data_const(
+            &mut file,
             import_count,
             data.addresses.bytes.as_slice(),
             addresses_start,
             filled.as_slice(),
         )
-        file.put_bytes(bytes.bytes.as_slice())
     }
     file.pad_to(writable.offset)
     file.put_bytes(data.writable.bytes.as_slice())

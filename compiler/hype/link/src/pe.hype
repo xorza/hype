@@ -33,7 +33,7 @@ use parts.{ALIGN_MAX, FunctionId, ImportId}
 use pdb
 use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64, SECTION_HEADER_LEN}
 use pe.unwind.Unwind
-use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data, patched_code}
+use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use row.Row
 use std.threads.Threads
 use target.platform.Arch
@@ -166,7 +166,8 @@ struct Section {
     name: &Str,
     flags: usize,
     addr: usize,
-    bytes: &[u8],
+    /// How many bytes it has.
+    size: usize,
     /// Which of the directories is all of it, where one is.
     directory: Option[usize],
 }
@@ -178,7 +179,7 @@ struct Imports { file: File, descriptors: Directory, slots: Directory, slot_addr
 impl Section {
     /// The bytes it takes in the file.
     fn raw_size(self: Self) -> usize {
-        next_multiple(self.bytes.len(), FILE_ALIGN)
+        next_multiple(self.size, FILE_ALIGN)
     }
 }
 
@@ -415,34 +416,92 @@ impl Layout {
         )
     }
 
-    /// The bytes of `.rdata`.
-    fn read_only(self: &Self, heap: Heap, data: &DataLayout) -> File {
-        mut file = File.new(heap)
+    /// Appends the bytes of `.rdata`.
+    fn put_read_only(self: &Self, file: &mut File, data: &DataLayout) {
+        let start = file.len()
         file.put_bytes(data.read_only.bytes.as_slice())
-        file.pad_to(self.addresses_addr - self.read_only_addr)
+        file.pad_to(start + self.addresses_addr - self.read_only_addr)
         file.put_bytes(data.addresses.bytes.as_slice())
-        file.pad_to(self.imports_addr - self.read_only_addr)
+        file.pad_to(start + self.imports_addr - self.read_only_addr)
         file.put_bytes(self.imports.file.bytes.as_slice())
-        file.pad_to(self.unwind_addr - self.read_only_addr)
+        file.pad_to(start + self.unwind_addr - self.read_only_addr)
         file.put_bytes(self.unwind.records.as_slice())
-        file.pad_to(self.record_addr - self.read_only_addr)
+        file.pad_to(start + self.record_addr - self.read_only_addr)
         file.put_bytes(self.record.bytes.as_slice())
-        file
     }
 
-    /// The bytes of `.pdata`: where each function starts and ends, and its record.
-    fn exceptions(self: &Self, heap: Heap, object: &Object) -> File {
-        mut file = File.new(heap)
+    /// Appends the bytes of `.pdata`: where each function starts and ends, and its record.
+    fn put_exceptions(self: &Self, file: &mut File, object: &Object) {
         for id in object.functions.ids() {
             let function = &object.functions[id]
             file.put_u32(TEXT_ADDR + function.code.start())
             file.put_u32(TEXT_ADDR + function.code.end())
             file.put_u32(self.unwind_addr + self.unwind.places[id.index()])
         }
-        file
     }
 
-    /// The headers of the image, the last those of its `sections`. `entry` is where the code starts that runs first.
+    /// The sections of the image, in the order of their addresses and of the file.
+    fn sections(
+        self: &Self,
+        heap: Heap,
+        object: &Object,
+        data: &DataLayout,
+    ) -> Vec[Section] from static {
+        mut sections = Vec.new(heap)
+        for section in &[
+            Section(
+                name: ".text",
+                flags: CODE,
+                addr: TEXT_ADDR,
+                size: object.code_len(),
+                directory: None,
+            ),
+            Section(
+                name: ".rdata",
+                flags: INITIALIZED_DATA | READ,
+                addr: self.read_only_addr,
+                size: self.record_addr + self.record.len() - self.read_only_addr,
+                directory: None,
+            ),
+            Section(
+                name: ".data",
+                flags: INITIALIZED_DATA | READ | WRITE,
+                addr: self.writable_addr,
+                size: data.writable.bytes.len(),
+                directory: None,
+            ),
+            Section(
+                name: ".pdata",
+                flags: INITIALIZED_DATA | READ,
+                addr: self.pdata_addr,
+                size: RUNTIME_FUNCTION_LEN * object.functions.len(),
+                directory: Some(EXCEPTION_DIRECTORY),
+            ),
+            Section(
+                name: ".rsrc",
+                flags: INITIALIZED_DATA | READ,
+                addr: self.resources_addr,
+                size: self.resources.len(),
+                directory: Some(RESOURCE_DIRECTORY),
+            ),
+            Section(
+                name: ".reloc",
+                flags: INITIALIZED_DATA | DISCARDABLE | READ,
+                addr: self.relocations_addr,
+                size: self.relocations.len(),
+                directory: Some(RELOCATION_DIRECTORY),
+            ),
+        ] {
+            // The loader refuses a section of no bytes.
+            if section.size > 0 {
+                sections.push(*section)
+            }
+        }
+        sections
+    }
+
+    /// The headers of the image, the last those of its `sections`, in a file with room for all of it. `entry` is
+    /// where the code starts that runs first.
     fn headers(self: &Self, heap: Heap, sections: &[Section], entry: usize) -> File {
         mut directories = Vec.filled(heap, DIRECTORY_COUNT, NO_DIRECTORY)
         directories[IMPORT_DIRECTORY] = self.imports.descriptors
@@ -450,7 +509,7 @@ impl Layout {
         directories[DEBUG_DIRECTORY] = Directory(addr: self.record_addr, size: DEBUG_ENTRY_LEN)
         for section in sections {
             if section.directory is Some(nth) {
-                directories[nth] = Directory(addr: section.addr, size: section.bytes.len())
+                directories[nth] = Directory(addr: section.addr, size: section.size)
             }
         }
         let headers_len = DOS_HEADER_LEN +
@@ -464,7 +523,7 @@ impl Layout {
             data_size += section.raw_size()
         }
 
-        mut file = File.new(heap)
+        mut file = File.with_room(heap, headers_size + code_size + data_size)
         file.put_bytes("MZ".as_bytes())
         file.pad_to(DOS_HEADER_LEN - 4)
         file.put_u32(DOS_HEADER_LEN)
@@ -519,7 +578,7 @@ impl Layout {
             let end = file.len() + SECTION_NAME_LEN
             file.put_bytes(section.name.as_bytes())
             file.pad_to(end)
-            file.put_u32(section.bytes.len())
+            file.put_u32(section.size)
             file.put_u32(section.addr)
             file.put_u32(section.raw_size())
             file.put_u32(offset)
@@ -533,6 +592,12 @@ impl Layout {
     }
 }
 
+/// Zeros up to where the next section starts in the file.
+fn end_section(file: &mut File) {
+    let end = next_multiple(file.len(), FILE_ALIGN)
+    file.pad_to(end)
+}
+
 /// `name` is that of the executable's file.
 pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Result[Linked, LinkError]
         uses Threads {
@@ -544,74 +609,32 @@ pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Resul
     let layout = Layout.new(heap, object, &data, pdb_name.as_str(), is_windowed)?
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
-    let code = patched_code(heap, Placed(object:, arch: Arch.X86_64, data: &data, addrs:))?
+    let placed = Placed(object:, arch: Arch.X86_64, data: &data, addrs:)
 
-    let read_only = layout.read_only(heap, &data)
-    let exceptions = layout.exceptions(heap, object)
-    mut sections = Vec.new(heap)
-    for section in &[
-        Section(
-            name: ".text",
-            flags: CODE,
-            addr: TEXT_ADDR,
-            bytes: code.as_slice(),
-            directory: None,
-        ),
-        Section(
-            name: ".rdata",
-            flags: INITIALIZED_DATA | READ,
-            addr: layout.read_only_addr,
-            bytes: read_only.bytes.as_slice(),
-            directory: None,
-        ),
-        Section(
-            name: ".data",
-            flags: INITIALIZED_DATA | READ | WRITE,
-            addr: layout.writable_addr,
-            bytes: data.writable.bytes.as_slice(),
-            directory: None,
-        ),
-        Section(
-            name: ".pdata",
-            flags: INITIALIZED_DATA | READ,
-            addr: layout.pdata_addr,
-            bytes: exceptions.bytes.as_slice(),
-            directory: Some(EXCEPTION_DIRECTORY),
-        ),
-        Section(
-            name: ".rsrc",
-            flags: INITIALIZED_DATA | READ,
-            addr: layout.resources_addr,
-            bytes: layout.resources.bytes.as_slice(),
-            directory: Some(RESOURCE_DIRECTORY),
-        ),
-        Section(
-            name: ".reloc",
-            flags: INITIALIZED_DATA | DISCARDABLE | READ,
-            addr: layout.relocations_addr,
-            bytes: layout.relocations.bytes.as_slice(),
-            directory: Some(RELOCATION_DIRECTORY),
-        ),
-    ] {
-        // The loader refuses a section of no bytes.
-        if !section.bytes.is_empty() {
-            sections.push(*section)
-        }
-    }
+    let sections = layout.sections(heap, object, &data)
     let entry = object.functions[FunctionId.new(0)].code.start()
     mut file = layout.headers(heap, sections.as_slice(), entry)
     let headers_len = file.len()
-    mut read_only_at = 0_usize
+    end_section(&mut file)
+    mut size = file.len()
     for section in &sections {
-        let start = next_multiple(file.len(), FILE_ALIGN)
-        file.pad_to(start)
-        if section.addr == layout.read_only_addr {
-            read_only_at = start
-        }
-        file.put_bytes(section.bytes)
+        size += section.raw_size()
     }
-    let end = next_multiple(file.len(), FILE_ALIGN)
-    file.pad_to(end)
+    placed.put_code(&mut file)?
+    end_section(&mut file)
+    let read_only_at = file.len()
+    layout.put_read_only(&mut file, &data)
+    end_section(&mut file)
+    // One of no bytes, which has no header, adds none here.
+    file.put_bytes(data.writable.bytes.as_slice())
+    end_section(&mut file)
+    layout.put_exceptions(&mut file, object)
+    end_section(&mut file)
+    file.put_bytes(layout.resources.bytes.as_slice())
+    end_section(&mut file)
+    file.put_bytes(layout.relocations.bytes.as_slice())
+    end_section(&mut file)
+    assert(file.len() == size)
     let record_at = read_only_at + layout.record_addr - layout.read_only_addr + DEBUG_ENTRY_LEN
     put_u32_at(file.bytes.as_mut_slice(), record_at - 4, u32.from(record_at))
 

@@ -15,7 +15,7 @@ pub comptime HEADER_LEN: usize = 64
 
 pub comptime PROGRAM_HEADER_LEN: usize = 56
 
-comptime SECTION_HEADER_LEN: usize = 64
+pub comptime SECTION_HEADER_LEN: usize = 64
 
 pub comptime SYMBOL_LEN: usize = 24
 

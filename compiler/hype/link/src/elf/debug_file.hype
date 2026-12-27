@@ -4,11 +4,13 @@
 //! `.gnu_debuglink` holds, and LLDB by the id too.
 
 use core.alloc.Heap
+use core.panic.assert
 use core.vec.Vec
 use dwarf
 use elf.section.{
-    GLOBAL_FUNCTION, HEADER_LEN, Headers, NOTE_LEN, PROGRAM_HEADER_LEN, SHT_PROGBITS, SHT_STRTAB,
-    SHT_SYMTAB, SYMBOL_LEN, Section, add_name, add_names, put_note, put_sections,
+    GLOBAL_FUNCTION, HEADER_LEN, Headers, NOTE_LEN, PROGRAM_HEADER_LEN, SECTION_HEADER_LEN,
+    SHT_PROGBITS, SHT_STRTAB, SHT_SYMTAB, SYMBOL_LEN, Section, add_name, add_names, put_note,
+    put_sections,
 }
 use error.LinkError
 use file.{File, next_multiple}
@@ -62,18 +64,21 @@ pub(parent) fn write(heap: Heap, placed: Placed, headers: &Headers) -> Result[De
     let names_offset = strtab_offset + names.len()
     let sections_offset = add_names(&mut sections, &mut section_names, names_offset)
 
-    mut file = File.new(heap)
+    let size = sections_offset + SECTION_HEADER_LEN * sections.len()
+    mut file = File.with_room(heap, size)
     header.put(&mut file, segments.len(), sections_offset, sections.len())
     for segment in segments {
         segment.in_debug_file().write(&mut file)
     }
     let id_at = put_note(&mut file)
-    for section in &debug {
+    // Each ends once the file has it.
+    for section in debug.move() {
         file.put_bytes(section.bytes.as_slice())
     }
     file.pad_to(symtab_offset)
     file.put_bytes(symbols.bytes.as_slice())
     file.put_bytes(names.bytes.as_slice())
     put_sections(&mut file, sections.as_slice(), &section_names, sections_offset)
+    assert(file.len() == size)
     Ok(DebugFile(bytes: file.bytes.move(), id_at:))
 }

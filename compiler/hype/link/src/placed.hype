@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use error.LinkError
-use file.{next_multiple, put_u32_at, put_u64_at, u32_at}
+use file.{File, next_multiple, put_u32_at, put_u64_at, u32_at}
 use object.Object
 use parts.{DatumId, DatumKind}
 use relocation.distance
@@ -137,25 +137,6 @@ pub fn datum_address(
     addrs.data(object.datums[datum].kind) + layout.offsets[datum.index()]
 }
 
-/// The code of an object with every address in it.
-pub fn patched_code(heap: Heap, placed: Placed) -> Result[Vec[u8], LinkError] {
-    let Placed(object:, data:, addrs:, ..) = placed
-    mut code = Vec.from_slice(heap, object.code.as_slice())
-    for relocation in &object.relocations {
-        let target = match relocation.target {
-            .Function(id) => addrs.text + object.functions[id].code.start(),
-            .Datum(id) => datum_address(object, data, addrs, id),
-            .Import(id) => addrs.slots[id.index()],
-            .Moved => addrs.moved else { panic("the system moves the addresses") },
-        }
-        let at = relocation.offset
-        let instruction = u32_at(code.as_slice(), at)
-        let patched = relocation.kind.patch(instruction, addrs.text + at, target)?
-        put_u32_at(code.as_mut_slice(), at, patched)
-    }
-    Ok(code.move())
-}
-
 /// A program with a place for each of its parts, of which an address in it is made.
 @derive(Copy)
 pub struct Placed {
@@ -163,4 +144,26 @@ pub struct Placed {
     pub arch: Arch,
     pub data: &DataLayout,
     pub addrs: Addresses,
+}
+
+impl Placed {
+    /// Appends the code with every address in it.
+    pub fn put_code(self: Self, file: &mut File) -> Result[(), LinkError] {
+        let Placed(object:, data:, addrs:, ..) = self
+        let start = file.len()
+        file.put_bytes(object.code.as_slice())
+        let code = &mut file.bytes[start..]
+        for relocation in &object.relocations {
+            let target = match relocation.target {
+                .Function(id) => addrs.text + object.functions[id].code.start(),
+                .Datum(id) => datum_address(object, data, addrs, id),
+                .Import(id) => addrs.slots[id.index()],
+                .Moved => addrs.moved else { panic("the system moves the addresses") },
+            }
+            let at = relocation.offset
+            let patched = relocation.kind.patch(u32_at(code, at), addrs.text + at, target)?
+            put_u32_at(code, at, patched)
+        }
+        Ok(())
+    }
 }

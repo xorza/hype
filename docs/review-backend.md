@@ -584,13 +584,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `codegen/src/aarch64/assembler.hype:1046`: `even_timing` within `even_timing` prints 42 whatever is written to the processor's state. Target: in the same table, `Asked` with the operand in the result's register: `lsl`, `mrs` of the features, `ubfx` 48 by 4, `cbz` to the end, `mrs`, `ubfx` 24 by 1, `msr`. `WithBarrier`: `lsl`, `mrs`, `ubfx`, `msr`, `dsb`, `isb`.
 - [ ] `codegen/src/aarch64/assembler.hype:1194`: the last 15 bytes of a copy take four loads and four stores. Target: `Inst.LoadFpUnscaled` and `StoreFpUnscaled`, `ldur` and `stur`, for one last chunk that holds some bytes of the one before, for copies of 16 bytes and more that are written out. Pairs of 32 bytes wait for a measurement on ARM. `codegen/AGENTS.md:56` says that 32 bytes at a time are x86-64's. Test: 31 bytes are 4 instructions, the second load at 15; today 10.
 
-#### backend-32. Write each file once, at its size
-Files: `link/src/{file,placed,elf,macho,pe}.hype`, `link/src/elf/debug_file.hype`, `link/src/macho/debug_file.hype`, `link/src/dwarf.hype`
-Needs: backend-18, backend-22      Waits for the owner: nothing
-- [ ] `link/src/placed.hype`, `patched_code` (today `link/src/object.hype:555`): the code is copied to be filled in, copied into the file, and copied again as the file grows. Target: `File.with_room` of the size that each layout knows, and `Placed.put_code`, which fills in the addresses in the file. Test: the bytes do not change. The peak of a build is in the backend and not here, so this is simpler code and some milliseconds.
-- [ ] `link/src/pe.hype:354`: each section is copied from a list of tuples into a list of sections. Target: `Section { name: &Str, flags: usize, addr: usize, bytes: &[u8] }`.
-- [ ] `link/src/elf/debug_file.hype:75`, `link/src/macho/debug_file.hype:148`: all sections of DWARF live beside the file they are copied into. Target: they are taken by value, and each ends once it is put.
-
 #### backend-33. Build what the tests of all packages share once
 Files: `ir/src/program.hype`, `codegen/src/compile.hype`, `compiler/hype/driver/src/main.hype`, `compiler/hype/driver/src/executable.hype`
 Needs: backend-14      Waits for the owner: nothing

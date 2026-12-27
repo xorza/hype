@@ -22,8 +22,8 @@ use elf.dynamic.{Dynamic, Written}
 use elf.moved.{Moved, Protected, relr, table_at}
 use elf.section.{
     HEADER_LEN, Header, Headers, NOTE_LEN, PROGRAM_HEADER_LEN, PT_LOAD, PT_NOTE, PT_PHDR, Part,
-    SEGMENT_ALIGN, SHF_ALLOC, SHF_WRITE, SHT_NOTE, SHT_PROGBITS, Section, Segment, add_name,
-    add_names, put_note, put_sections,
+    SECTION_HEADER_LEN, SEGMENT_ALIGN, SHF_ALLOC, SHF_WRITE, SHT_NOTE, SHT_PROGBITS, Section,
+    Segment, add_name, add_names, put_note, put_sections,
 }
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
@@ -32,7 +32,7 @@ use identity.{DebugFile, identify}
 use linked.Linked
 use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN, FunctionId}
-use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data, patched_code}
+use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use relocation.{DataRelocation, DataTarget}
 use row.Row
 use std.threads.Threads
@@ -280,9 +280,8 @@ impl Executable {
         placed: Placed,
         layout: &Layout,
         headers: Headers,
-        code: &[u8],
         debug_name: &Str,
-    ) -> Self {
+    ) -> Result[Self, LinkError] {
         mut Headers(header:, segments:, sections:, names:, ..) = headers.move()
         let link_offset = next_multiple(layout.end(), 4)
         let checksum_at = next_multiple(link_offset + debug_name.len() + 1, 4)
@@ -293,7 +292,8 @@ impl Executable {
         sections.push(link)
         let sections_offset = add_names(&mut sections, &mut names, checksum_at + 4)
 
-        mut file = File.new(heap)
+        let size = sections_offset + SECTION_HEADER_LEN * sections.len()
+        mut file = File.with_room(heap, size)
         header.put(&mut file, segments.len(), sections_offset, sections.len())
         for segment in &segments {
             segment.write(&mut file)
@@ -307,7 +307,7 @@ impl Executable {
         let places = data.address_places.iter().map(|place| addrs.addresses + *place).collect(heap)
         layout.moved.put(&mut file, layout.protected, relr(heap, places.as_slice()).as_slice())
         file.pad_to(layout.text.offset)
-        file.put_bytes(code)
+        placed.put_code(&mut file)?
         for part in &layout.datas {
             file.pad_to(part.part.offset)
             match part.held {
@@ -321,7 +321,8 @@ impl Executable {
         file.put_text(debug_name)
         file.pad_to(checksum_at + 4)
         put_sections(&mut file, sections.as_slice(), &names, sections_offset)
-        Executable(file: file.move(), id_at:, checksum_at:)
+        assert(file.len() == size)
+        Ok(Executable(file: file.move(), id_at:, checksum_at:))
     }
 }
 
@@ -333,7 +334,6 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: target.arch, data: &data, addrs:)
-    let code = patched_code(heap, placed)?
 
     let entry = object.functions[FunctionId.new(0)]
     let header = Header(arch: target.arch, entry: addrs.text + entry.code.start())
@@ -345,9 +345,8 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
         placed,
         &layout,
         headers.move(),
-        code.as_slice(),
         debug_name.as_str(),
-    )
+    )?
 
     identify(heap, file.bytes.as_mut_slice(), id_at, &mut debug)
     let checksum = crc32(heap, debug.bytes.as_slice())

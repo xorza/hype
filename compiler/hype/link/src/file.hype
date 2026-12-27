@@ -76,6 +76,13 @@ impl File {
         File(bytes: Vec.new(heap))
     }
 
+    /// One that is `size` bytes in the end, so it is never copied as it grows.
+    pub fn with_room(heap: Heap, size: usize) -> Self {
+        mut file = File.new(heap)
+        file.bytes.reserve(size)
+        file
+    }
+
     pub fn len(self: &Self) -> usize {
         self.bytes.len()
     }
