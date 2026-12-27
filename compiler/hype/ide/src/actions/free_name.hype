@@ -1,6 +1,6 @@
+use actions.names_in.names_in
 use core.iter.Iterator
 use core.string.String
-use names_in.names_in
 use sema.program.Program
 use source.location.Location
 

@@ -1,10 +1,11 @@
 //! A part of a body that is written before it, by a name.
 
+use actions.rewrite.Rewrite
+use actions.selected.Selected
+use actions.type_text.type_text
 use core.string.String
 use core.vec.Vec
 use edit.Piece
-use rewrite.Rewrite
-use selected.Selected
 use sema.code.{Code, Named}
 use sema.code.open_numbers.open_numbers
 use sema.program.Program
@@ -12,7 +13,6 @@ use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.NodeId
-use type_text.type_text
 
 /// The value that a selection is, which may be a `let` before `statement`.
 struct Value {

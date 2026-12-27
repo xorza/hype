@@ -1,5 +1,7 @@
 //! What is written in a file by an action: parts of its text put in the place of others, in the one style.
 
+use actions.free_name.free_name
+use actions.selected.comments_in
 use change.Change
 use core.cmp.Ord
 use core.iter.Iterator
@@ -8,8 +10,6 @@ use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName, Piece}
 use fmt.format_tree
-use free_name.free_name
-use selected.comments_in
 use sema.program.Program
 use sema.program.audience.sees
 use sema.program.builtin.Builtin

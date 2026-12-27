@@ -1,12 +1,12 @@
 //! How each thing that is missing is written.
 
+use actions.rewrite.Rewrite
 use core.cmp.Ord
 use core.iter.Iterator
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use names.{def_of, names_of}
-use rewrite.Rewrite
 use sema.program.Program
 use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey

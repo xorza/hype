@@ -1,5 +1,6 @@
 //! A value that is written where a name of it was read.
 
+use actions.slot.{Parents, is_open}
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, Piece, splice}
@@ -8,7 +9,6 @@ use sema.code.open_numbers.OpenNumber
 use sema.code.reads.Read
 use sema.program.Program
 use sema.program.names.ty_source
-use slot.{Parents, is_open}
 use source.source_file.FileId
 use syntax.ast.Ast
 use syntax.node.{NO_NODES, Node, NodeId, UnaryOp}

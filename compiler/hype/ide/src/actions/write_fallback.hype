@@ -1,7 +1,7 @@
 //! A `match` of an `Option` as an `else`, and of a `Result` as a `catch`.
 
-use form.{Form, Side, Written}
-use rewrite.Rewrite
+use actions.form.{Form, Side, Written}
+use actions.rewrite.Rewrite
 use sema.code.tested.{Fallible, Matched, two_arms}
 use sema.program.Program
 use source.source_file.FileId

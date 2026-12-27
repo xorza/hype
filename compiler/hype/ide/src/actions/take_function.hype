@@ -1,22 +1,23 @@
 //! A part of a body that is written as a function after it.
 
+use actions.form.Side
+use actions.names_in.names_in
+use actions.rewrite.Rewrite
+use actions.selected.Selected
+use actions.slot.Parents
+use actions.type_text.type_text
 use core.alloc.Heap
 use core.cmp.Ord
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName, Piece, splice}
-use form.Side
 use names.binding_word
-use names_in.names_in
-use rewrite.Rewrite
-use selected.Selected
 use sema.code.Code
 use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
 use sema.program.Program
 use sema.program.adt_region.region_count
 use sema.program.ty.TyId
-use slot.Parents
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
@@ -24,7 +25,6 @@ use syntax.ast.Ast
 use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
 use syntax.token.TokenId
 use syntax.tokens.{Tokens, token_text}
-use type_text.type_text
 
 /// Where the function goes.
 struct House {

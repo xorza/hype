@@ -1,5 +1,18 @@
 //! What may be written at a place, by a title that a person picks.
 
+use actions.fixes.{
+    impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions,
+}
+use actions.join_if.join_if
+use actions.put_body.put_body
+use actions.put_value.put_value
+use actions.rewrite.Rewrite
+use actions.take_function.take_out_function
+use actions.take_out.take_out_value
+use actions.turn_if.turn_if
+use actions.write_fallback.write_fallback
+use actions.write_if.write_if
+use actions.write_match.write_match
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -7,12 +20,7 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use errors.errors_of
-use fixes.{impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions}
-use join_if.join_if
-use put_body.put_body
-use put_value.put_value
 use rename.names_known
-use rewrite.Rewrite
 use sema.code.tested.Fallible
 use sema.program.Program
 use sema.program.audience.sees
@@ -23,14 +31,8 @@ use sema.program.package.PackageId
 use source.source_file.FileId
 use source.span.Span
 use syntax.token.TokenKind
-use take_function.take_out_function
-use take_out.take_out_value
 use trial.{Trial, Tried}
-use turn_if.turn_if
 use used_lines.{packages_named, path_before}
-use write_fallback.write_fallback
-use write_if.write_if
-use write_match.write_match
 
 /// What a file may be given, and not how, which is known once it is picked.
 export struct Action {

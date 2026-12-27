@@ -1,8 +1,8 @@
 //! A type that the check knows, as a file writes it.
 
+use actions.rewrite.Rewrite
 use core.string.String
 use core.vec.Vec
-use rewrite.Rewrite
 use sema.program.Program
 use sema.program.names.{push_named, ty_source}
 use sema.program.ty.TyId

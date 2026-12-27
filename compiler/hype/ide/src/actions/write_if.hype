@@ -1,8 +1,8 @@
 //! A `match` of two arms as an `if`.
 
-use form.{Form, Side, Written}
-use rewrite.Rewrite
-use selected.has_comment
+use actions.form.{Form, Side, Written}
+use actions.rewrite.Rewrite
+use actions.selected.has_comment
 use sema.code.tested.{Matched, TestedArm, two_arms}
 use sema.program.Program
 use source.source_file.FileId

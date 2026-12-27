@@ -1,15 +1,18 @@
 //! A call that becomes the body of its function.
 
+use actions.fixes.past_modules
+use actions.rewrite.Rewrite
+use actions.selected.has_comment
+use actions.slot.{Parents, is_open}
+use actions.stand_in.{Placed, StandIn, moved_at, read_at, typed}
+use actions.type_text.type_text
 use core.cmp.Ord
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName, Piece, splice}
-use fixes.past_modules
 use names.{Named, binding_word, def_of, named_whole, names_of}
 use references.trait_of
-use rewrite.Rewrite
-use selected.has_comment
 use sema.code.Code
 use sema.code.called.{Argument, Called, called}
 use sema.program.Program
@@ -17,16 +20,13 @@ use sema.program.audience.sees
 use sema.program.member_key.NodeKey
 use sema.program.module.ModuleId
 use sema.program.record.NameUse
-use slot.{Parents, is_open}
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
-use stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
-use type_text.type_text
 
 /// A call in `file`, and the function of it, whose body is `body` in the file `of`.
 struct PutBody {

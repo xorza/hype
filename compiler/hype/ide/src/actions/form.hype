@@ -1,13 +1,13 @@
 //! What the changes of a form share: where one is asked for, and how its parts are written again.
 
+use actions.rewrite.Rewrite
+use actions.selected.has_comment
+use actions.slot.{Parents, is_open}
 use core.string.String
 use core.vec.Vec
 use edit.Piece
-use rewrite.Rewrite
-use selected.has_comment
 use sema.code.Code
 use sema.program.Program
-use slot.{Parents, is_open}
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast

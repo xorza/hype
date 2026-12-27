@@ -1,8 +1,8 @@
 //! An `if` by an `is`, an `else` or a `catch` as a `match`.
 
+use actions.form.{Form, Side, Written}
+use actions.rewrite.Rewrite
 use edit.Piece
-use form.{Form, Side, Written}
-use rewrite.Rewrite
 use sema.code.tested.{Tested, gives_away, tested}
 use sema.program.Program
 use source.location.Location

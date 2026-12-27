@@ -1,18 +1,18 @@
 //! A `let` whose value goes to where it is read.
 
+use actions.rewrite.Rewrite
+use actions.slot.Parents
+use actions.stand_in.{Placed, StandIn, read_at}
 use core.iter.Iterator
 use core.vec.Vec
 use names.{Named, named_whole}
-use rewrite.Rewrite
 use sema.code.Code
 use sema.code.called.Meant
 use sema.code.open_numbers.open_numbers
 use sema.code.put.{Put, put}
 use sema.program.Program
-use slot.Parents
 use source.source_file.FileId
 use source.span.Span
-use stand_in.{Placed, StandIn, read_at}
 
 /// Puts the value of the `let` whose name is selected, there or where it is read.
 pub fn put_value(
