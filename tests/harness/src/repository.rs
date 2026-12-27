@@ -28,10 +28,13 @@ fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<Strin
     /// Deeper than a package nests.
     const DEPTH_MAX: u32 = 8;
     assert!(depth <= DEPTH_MAX, "{folder} nests too deep");
+    let is_package = root.join(folder).join("package.hype").exists();
     for entry in fs::read_dir(root.join(folder)).unwrap() {
         let entry = entry.unwrap();
         let path = format!("{folder}/{}", entry.file_name().to_str().unwrap());
-        if path == "tests/harness" {
+        // What a package builds, and what its tests write as others read the files.
+        let is_output = is_package && entry.file_name() == "build";
+        if path == "tests/harness" || is_output {
             continue;
         }
         if entry.file_type().unwrap().is_dir() {
@@ -39,5 +42,41 @@ fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<Strin
         } else if Path::new(&path).extension().is_some_and(|it| it == "hype") {
             files.push(path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_package_builds_and_its_tests_write_is_no_code_of_the_repository() {
+        let root = std::env::temp_dir().join(format!("hype-repository-{}", std::process::id()));
+        let deep = "library/a/build/nested/1/2/3/4/5/6/7";
+        for folder in ["library/a/src/build", deep, "tests/build"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        for path in [
+            "library/a/package.hype",
+            "library/a/src/build/b.hype",
+            "library/a/build/nested/package.hype",
+            "tests/build/case.hype",
+            "tests/build/case.out",
+        ] {
+            fs::write(root.join(path), "").unwrap();
+        }
+        let mut files = Vec::new();
+        for folder in ["library", "tests"] {
+            hype_files_below(&root, folder, 0, &mut files);
+        }
+        files.sort_unstable();
+        fs::remove_dir_all(&root).unwrap();
+        // The folders `build` that stand beside no manifest are a module's and a suite's.
+        let expected = [
+            "library/a/package.hype",
+            "library/a/src/build/b.hype",
+            "tests/build/case.hype",
+        ];
+        assert_eq!(files, expected);
     }
 }

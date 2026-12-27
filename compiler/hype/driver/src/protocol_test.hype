@@ -107,9 +107,10 @@ fn written(heap: Heap, executable: &Str, args: &[&Str]) -> String
     outcome.output.text(heap)
 }
 
-test "a case is made of the numbers that it is handed" fn(heap: Heap)
+test "a case is made of the numbers that it is handed" fn(heap: Heap) -> Result[(), IoError]
         uses Clock, Env, Fs, Out, Processes, Threads {
-    let executable = built(heap, "build/protocol-tests", TestKind.Test)
+    let folder = "build/protocol-tests"
+    let executable = built(heap, folder, TestKind.Test)
     let place = TestPlace(executable: executable.as_str(), folder: ".")
     let handed = |numbers: &Numbers| {
         let args = ["main: a list", "numbers"]
@@ -144,11 +145,13 @@ test "a case is made of the numbers that it is handed" fn(heap: Heap)
     assert(by_seed.as_str().starts_with("list: ["))
     assert(handed(&Numbers.of_case(heap, 7, 3)) == by_seed)
     assert(handed(&Numbers.of_case(heap, 7, 2)) != by_seed)
+    Fs.remove_all(heap, folder)
 }
 
-test "a bench tells its name and what a turn of it found" fn(heap: Heap)
+test "a bench tells its name and what a turn of it found" fn(heap: Heap) -> Result[(), IoError]
         uses Clock, Env, Fs, Out, Processes, Threads {
-    let executable = built(heap, "build/protocol-benches", TestKind.Bench)
+    let folder = "build/protocol-benches"
+    let executable = built(heap, folder, TestKind.Bench)
     let names = written(heap, executable.as_str(), &[])
     let names = told(names.as_str()).collect(heap)
     assert(names.as_slice() == &["main: a block", "main: nothing"])
@@ -160,4 +163,5 @@ test "a bench tells its name and what a turn of it found" fn(heap: Heap)
     assert(turn.allocations == turn.calls)
     let text = written(heap, executable.as_str(), &["main: nothing"])
     assert(Turn.of_text(text.as_str()) is None)
+    Fs.remove_all(heap, folder)
 }
