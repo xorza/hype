@@ -7,9 +7,13 @@ use core.panic.assert
 use core.vec.Vec
 use file.{File, next_multiple}
 use macho.commands.bits_of
+use std.threads.Threads
 
 /// What a signature's hashes are of: a run of the file, whatever the loader's page is.
 comptime SIGNATURE_PAGE: usize = 1 << 12
+
+/// How many pages a thread hashes at a time: a page takes it a fraction of what its start does.
+comptime RUN_PAGES: usize = 256
 
 /// A hash of a signature is 32 bytes of SHA-256, which the kernel numbers 2.
 comptime HASH_LEN: usize = DIGEST_LEN
@@ -35,6 +39,9 @@ fn hash_count(covered: usize) -> usize {
     next_multiple(covered, SIGNATURE_PAGE) / SIGNATURE_PAGE
 }
 
+/// Some pages of a file, and the hash of each once it is made.
+struct PageRun { bytes: &[u8], hashes: Vec[u8] }
+
 /// How long the signature of a file is whose signature starts at `offset`.
 pub(parent) fn signature_len(offset: usize) -> usize {
     SIGNATURE_HEAD_LEN + SIGNATURE_IDENTIFIER.len() + 1 + hash_count(offset) * HASH_LEN
@@ -45,7 +52,8 @@ pub(parent) fn signature_len(offset: usize) -> usize {
 /// lays one out, every number high byte first: a list of one blob, the `CodeDirectory`, which
 /// holds the hash of each 4 KiB of the file. `text_segment_size` is how much of the file is
 /// mapped to run.
-pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
+pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize)
+        uses Threads {
     let covered = file.len()
     let size = signature_len(covered)
     let hash_offset = CODE_DIRECTORY_LEN + SIGNATURE_IDENTIFIER.len() + 1
@@ -85,15 +93,37 @@ pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
     file.put_u64_be(1)
     file.put_text(SIGNATURE_IDENTIFIER)
 
-    mut hashes = Vec.new(heap)
-    mut start = 0_usize
-    while start < covered {
-        let end = min(covered, start + SIGNATURE_PAGE)
-        hashes.push_all(&digest(&file.bytes[start..end]))
-        start = end
-    }
+    let hashes = page_hashes(heap, &file.bytes[..covered])
     file.put_bytes(hashes.as_slice())
     assert(file.len() == covered + size)
+}
+
+/// The hash of each page of `covered`, one after another.
+fn page_hashes(heap: Heap, covered: &[u8]) -> Vec[u8]
+        uses Threads {
+    mut runs = Vec.new(heap)
+    mut start = 0_usize
+    while start < covered.len() {
+        let end = min(covered.len(), start + RUN_PAGES * SIGNATURE_PAGE)
+        let bytes = &covered[start..end]
+        mut hashes = Vec.new(heap)
+        hashes.reserve(hash_count(bytes.len()) * HASH_LEN)
+        runs.push(PageRun(bytes:, hashes: hashes.move()))
+        start = end
+    }
+    Threads.each(runs.as_mut_slice(), |run| {
+        mut start = 0_usize
+        while start < run.bytes.len() {
+            let end = min(run.bytes.len(), start + SIGNATURE_PAGE)
+            run.hashes.push_all(&digest(&run.bytes[start..end]))
+            start = end
+        }
+    })
+    mut hashes: Vec[u8] = Vec.new(heap)
+    for run in &runs {
+        hashes.push_all(run.hashes.as_slice())
+    }
+    hashes
 }
 
 test "a signature has a hash of each 4 KiB and of what is left" fn() {
@@ -101,4 +131,22 @@ test "a signature has a hash of each 4 KiB and of what is left" fn() {
     assert(signature_len(1) == 114 + 32)
     assert(signature_len(4096) == 114 + 32)
     assert(signature_len(4097) == 114 + 2 * 32)
+}
+
+test "the hash of each page is of that page alone, whichever thread made it" fn(heap: Heap)
+        uses Threads {
+    // A run of 256 pages, then a page and a byte, the pages of a run each of its own bytes.
+    let size_of = |page: usize| if page < 257 { SIGNATURE_PAGE } else { 1 }
+    let byte_of = |page: usize| u8.from(page % 251)
+    mut covered = Vec.new(heap)
+    for page in 0_usize..258 {
+        covered.resize(covered.len() + size_of(page), byte_of(page))
+    }
+    let hashes = page_hashes(heap, covered.as_slice())
+    assert(hashes.len() == 258 * HASH_LEN)
+    for page in 0_usize..258 {
+        let bytes = Vec.filled(heap, size_of(page), byte_of(page))
+        let hash = digest(bytes.as_slice())
+        assert(&hashes[page * HASH_LEN..(page + 1) * HASH_LEN] == &hash)
+    }
 }

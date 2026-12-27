@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | - |
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |

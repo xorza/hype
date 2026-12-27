@@ -590,11 +590,6 @@ Needs: backend-14      Waits for the owner: nothing
 - [ ] `compiler/hype/driver/src/main.hype:398`: `built_tests` writes one executable for each package out of one checked program. Each builds and simplifies what `core`, `std` and the packages below give again, 19.5% of the time of the build of all tests here. Target: `Forms`, owned by `built_tests` and lent to `compile` and `Functions.build`. `build_reached` copies what is there and adds what is not. `link_threads` changes the copy. Test: the executables of `tests/packages/` with
       two packages that share one are the same bytes as each built alone. Measure: `hype test --only a .` before and after, and its peak, as the shared forms stay for all packages.
 
-#### backend-34. Sign the pages of a Mach-O file on all threads
-Files: `link/src/macho/signature.hype`, `link/src/identity.hype`
-Needs: backend-7; `digest` that gives an `Array[u8, 32]` and takes no heap: driver-21      Waits for the owner: nothing
-- [ ] `link/src/macho.hype:569`: 8.8 MB of the compiler are hashed in pages of 4 KiB by one thread, some 45 ms by the speed of the hash, right after all threads hashed the same bytes. Target: runs of 256 pages by `Threads.each`, each into its own part of the list. Test: a file of 257 pages and one byte has 258 hashes, each that of its page alone. By reading; the share of the build was not measured.
-
 ### Cleanup
 
 #### backend-35. Small things of the linker
