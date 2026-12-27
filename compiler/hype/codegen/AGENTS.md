@@ -53,7 +53,8 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   which sets the libraries up, calls the program's `main` as C's and ends it by `exit`. On macOS a program ends by `exit` too. A panic
   ends by the system call, and by `_exit`.
 - **The rest is code for that floor**, each choice [measured](../../../docs/research/2026-12-23-processor-core-source-text.md):
-  a shift by a register takes any, by `shlx` and its like, and no longer `rcx`; a copy goes 32 bytes at a time; an atomic
+  a shift by a register takes any, by `shlx` and its like, and no longer `rcx`; a copy goes 32 bytes at a time on x86-64 and 16 on
+  aarch64, and ends with [a chunk that may hold some bytes of the one before](../../../docs/research/2026-12-23-optimizing-backend.md#the-end-of-a-copy-on-aarch64); an atomic
   operation on aarch64 is one instruction, `casal` or `swpal`. Refused: loops made into vectors, for nothing in a compiler.
 - **A vector is in a float's register, 16 bytes or 32, and is spilled at its own size**, read at any address. So none lives across a
   call, as no float does, and a move says of which class it is, as one through a general register would lose most of it.

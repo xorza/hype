@@ -168,3 +168,16 @@ On 2026-12-27, on one core of a high-end laptop CPU of 2023, the time of a pass 
 | `u32 / u32`, the divisor unknown | 1.87 ns | 1.12 ns, `div` of 32 bits |
 | `i32 % i32`, the divisor unknown | 1.86 ns | 1.12 ns, `idiv` of 32 bits |
 | `i32 * i32` | 0.56 ns | 0.47 ns, one branch for the overflow instead of two |
+
+## The end of a copy on aarch64
+
+On 2026-12-27, on an Apple laptop processor, a pass that copies one struct of a list of 64 to another place in it, the best of three runs.
+Before, what was left of a copy after its chunks of 16 bytes went by chunks half as long each; after, by one that holds
+some bytes of the one before.
+
+| Bytes | Before | After |
+| --- | --- | --- |
+| 15 | 1.89 ns | 1.15 ns |
+| 31 | 2.19 ns | 1.18 ns |
+| 47 | 2.62 ns | 1.70 ns |
+| 143, by a loop | 5.26 ns | 4.46 ns |

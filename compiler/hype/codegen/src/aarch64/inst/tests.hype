@@ -511,6 +511,14 @@ test "a float register moves as many bytes as asked" {
     encodes(Inst.StoreFp(width: FpWidth.D, rt: V30, base: SP, offset: 8), 0xfd00_07fe)
     // `str q30, [sp, #16]`.
     encodes(Inst.StoreFp(width: FpWidth.Q, rt: V30, base: SP, offset: 16), 0x3d80_07fe)
+    // `ldur q31, [x1, #255]`.
+    encodes(Inst.LoadFpUnscaled(width: FpWidth.Q, rt: V31, base: X1, offset: 255), 0x3ccf_f03f)
+    // `ldur d31, [x1, #7]`.
+    encodes(Inst.LoadFpUnscaled(width: FpWidth.D, rt: V31, base: X1, offset: 7), 0xfc40_703f)
+    // `stur s30, [sp, #3]`.
+    encodes(Inst.StoreFpUnscaled(width: FpWidth.S, rt: V30, base: SP, offset: 3), 0xbc00_33fe)
+    // `stur h30, [sp, #1]`.
+    encodes(Inst.StoreFpUnscaled(width: FpWidth.H, rt: V30, base: SP, offset: 1), 0x7c00_13fe)
     // `fmov d31, d0`.
     encodes(Inst.Fmov(rd: V31, rn: V0), 0x1e60_401f)
     // `fmov d0, d31`.

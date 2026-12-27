@@ -76,6 +76,9 @@ pub(parent) enum Inst {
     /// `ldr` of the low bytes of a floating-point register, the rest zero, addressed as `Load`.
     LoadFp(width: FpWidth, rt: FpReg, base: Reg, offset: u64),
     StoreFp(width: FpWidth, rt: FpReg, base: Reg, offset: u64),
+    /// `ldur` and `stur`: at any offset below 256.
+    LoadFpUnscaled(width: FpWidth, rt: FpReg, base: Reg, offset: u64),
+    StoreFpUnscaled(width: FpWidth, rt: FpReg, base: Reg, offset: u64),
     LoadFpAt(width: FpWidth, rt: FpReg, base: Reg, index: Reg, is_scaled: bool),
     StoreFpAt(width: FpWidth, rt: FpReg, base: Reg, index: Reg, is_scaled: bool),
     /// `ldar`: the 8 bytes at `base`, an address that is a multiple of 8, read before any that a
@@ -436,6 +439,22 @@ impl FpWidth {
         }
     }
 
+    /// The widest that is in `size` bytes.
+    pub(parent) fn within(size: u64) -> Self {
+        assert(size > 0)
+        if size >= 16 {
+            FpWidth.Q
+        } else if size >= 8 {
+            FpWidth.D
+        } else if size >= 4 {
+            FpWidth.S
+        } else if size >= 2 {
+            FpWidth.H
+        } else {
+            FpWidth.B
+        }
+    }
+
     pub(parent) fn bytes(self: Self) -> u64 {
         match self {
             .B => 1,
@@ -600,6 +619,16 @@ impl Inst {
             .StoreFp(width:, rt:, base:, offset:) => 0x3d00_0000 |
                 width.fields() |
                 scaled(offset, width.bytes()) |
+                or_sp(base) << 5 |
+                fp(rt),
+            .LoadFpUnscaled(width:, rt:, base:, offset:) => 0x3c40_0000 |
+                width.fields() |
+                signed(i64.from(offset), 9) << 12 |
+                or_sp(base) << 5 |
+                fp(rt),
+            .StoreFpUnscaled(width:, rt:, base:, offset:) => 0x3c00_0000 |
+                width.fields() |
+                signed(i64.from(offset), 9) << 12 |
                 or_sp(base) << 5 |
                 fp(rt),
             .LoadFpAt(width:, rt:, base:, index:, is_scaled:) => 0x3c60_0000 |

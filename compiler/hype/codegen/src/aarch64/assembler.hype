@@ -1208,46 +1208,58 @@ impl A64Assembler {
     }
 
     /// Copies `size` bytes between two addresses, which are equal or whose bytes are apart: 16 at a
-    /// time, then the rest by chunks half as long each.
+    /// time, then the last ones by a chunk that may hold some of those before.
     fn copy(self: &mut Self, to: Place, from: Place, size: u64) {
         let is_unrolled = size <= COPY_UNROLLED_MAX
-        let to = self.copy_base(to, size, is_unrolled, TEMP)
-        let from = self.copy_base(from, size, is_unrolled, TEMP2)
-        mut offset = 0_u64
+        let whole = size - size % 16
+        let rest = FpWidth.within(if size > whole { size - whole } else { 16 })
+        let is_overlapping = size % rest.bytes() != 0
+        let last = if is_overlapping && whole > 0 { FpWidth.Q } else { rest }
+        let last_at = size - last.bytes()
+        let reach = if !is_unrolled {
+            // A loop counts from a register.
+            0
+        } else if is_overlapping {
+            // An offset that is no multiple of the chunk is below 256.
+            255 + last.bytes()
+        } else {
+            4096
+        }
+        let to = self.copy_base(to, size, reach, TEMP)
+        let from = self.copy_base(from, size, reach, TEMP2)
         if is_unrolled {
-            for _ in 0..size / 16 {
+            mut offset = 0_u64
+            while offset < whole {
                 self.copy_chunk(FpWidth.Q, to, from, offset)
                 offset += 16
             }
-        } else {
-            // The link register is on the stack, so this goes in it. The load and the store leave the
-            // flags.
-            offset = size - size % 16
-            let step = self.code.label()
-            self.mov_imm(LR, offset)
-            self.code.bind(step)
-            self.push(Inst.Imm(op: ImmOp.Subs, rd: LR, rn: LR, imm: 16))
-            self.copy_indexed(FpWidth.Q, to, from)
-            self.branch_if(Cond.Ne, step)
-        }
-        for width in &[FpWidth.D, FpWidth.S, FpWidth.H, FpWidth.B] {
-            if size & width.bytes() != 0 {
-                if is_unrolled {
-                    self.copy_chunk(*width, to, from, offset)
-                } else {
-                    self.mov_imm(LR, offset)
-                    self.copy_indexed(*width, to, from)
-                }
-                offset += width.bytes()
+            if is_overlapping && whole == 0 {
+                self.copy_chunk(last, to, from, 0)
             }
+            if size > whole {
+                self.copy_chunk(last, to, from, last_at)
+            }
+            return
+        }
+        // The link register is on the stack, so this goes in it. The load and the store leave the
+        // flags.
+        let step = self.code.label()
+        self.mov_imm(LR, whole)
+        self.code.bind(step)
+        self.push(Inst.Imm(op: ImmOp.Subs, rd: LR, rn: LR, imm: 16))
+        self.copy_indexed(FpWidth.Q, to, from)
+        self.branch_if(Cond.Ne, step)
+        if size > whole {
+            self.mov_imm(LR, last_at)
+            self.copy_indexed(last, to, from)
         }
     }
 
-    /// Where a copy counts from: `via` holds it where a chunk is out of reach from the stack pointer.
-    fn copy_base(self: &mut Self, place: Place, size: u64, is_unrolled: bool, via: Reg) -> Mem {
+    /// Where a copy counts from: `via` holds it where a chunk is out of reach from the stack pointer, past
+    /// which the copy ends within `reach`.
+    fn copy_base(self: &mut Self, place: Place, size: u64, reach: u64, via: Reg) -> Mem {
         let mem = place_of(place, 0)
-        // The narrowest chunk reaches 4096 bytes, and the widest a multiple of 16.
-        let is_reached = is_unrolled && mem.offset % 16 == 0 && mem.offset + i64.from(size) <= 4096
+        let is_reached = mem.offset % 16 == 0 && mem.offset + i64.from(size) <= i64.from(reach)
         if mem.offset == 0 || is_reached {
             return mem
         }
@@ -1256,10 +1268,16 @@ impl A64Assembler {
     }
 
     fn copy_chunk(self: &mut Self, width: FpWidth, to: Mem, from: Mem, at: u64) {
-        let offset = u64.from(from.offset) + at
-        self.push(Inst.LoadFp(width:, rt: FP_TEMP, base: from.base, offset:))
-        let offset = u64.from(to.offset) + at
-        self.push(Inst.StoreFp(width:, rt: FP_TEMP, base: to.base, offset:))
+        let rt = FP_TEMP
+        let load = u64.from(from.offset) + at
+        let store = u64.from(to.offset) + at
+        if at % width.bytes() == 0 {
+            self.push(Inst.LoadFp(width:, rt:, base: from.base, offset: load))
+            self.push(Inst.StoreFp(width:, rt:, base: to.base, offset: store))
+        } else {
+            self.push(Inst.LoadFpUnscaled(width:, rt:, base: from.base, offset: load))
+            self.push(Inst.StoreFpUnscaled(width:, rt:, base: to.base, offset: store))
+        }
     }
 
     /// Copies a chunk as far past both addresses as the link register says.

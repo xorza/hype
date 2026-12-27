@@ -560,14 +560,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Speed
 
-#### backend-31. Hold the sequences of the aarch64 assembler, and end a copy in one chunk
-Files: `codegen/src/aarch64/assembler/tests.hype`, `codegen/src/aarch64/assembler.hype`, `codegen/src/aarch64/inst.hype`, `codegen/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `codegen/src/aarch64/assembler.hype:1271`: the tests hold encodings and four helpers. What `int`, `shift`, `copy`, `grow` and the compare and swap write is held by runs on ARM machines alone. Target: `codegen/src/aarch64/assembler/tests.hype`, a table for each method of its places and its instructions. Test: `is_imm_either` is true for 4095, 4096, 0xff_f000 and their negatives, false for 4097, 2^24 and theirs; `copy` of 15, 16, 17, 127, 128 and 129 bytes, of which 16 is one load and one store and 128 eight of each;
-      `grow(4080, 0)`, `grow(4096, 0)` and `grow(4112, 0)` as on x86-64; a shift by 0 and by `bits - 1` for 8, 33, 63 and 64 bits; the compare and swap with its result in the register of the address and in that of the new number.
-- [ ] `codegen/src/aarch64/assembler.hype:1046`: `even_timing` within `even_timing` prints 42 whatever is written to the processor's state. Target: in the same table, `Asked` with the operand in the result's register: `lsl`, `mrs` of the features, `ubfx` 48 by 4, `cbz` to the end, `mrs`, `ubfx` 24 by 1, `msr`. `WithBarrier`: `lsl`, `mrs`, `ubfx`, `msr`, `dsb`, `isb`.
-- [ ] `codegen/src/aarch64/assembler.hype:1194`: the last 15 bytes of a copy take four loads and four stores. Target: `Inst.LoadFpUnscaled` and `StoreFpUnscaled`, `ldur` and `stur`, for one last chunk that holds some bytes of the one before, for copies of 16 bytes and more that are written out. Pairs of 32 bytes wait for a measurement on ARM. `codegen/AGENTS.md:56` says that 32 bytes at a time are x86-64's. Test: 31 bytes are 4 instructions, the second load at 15; today 10.
-
 ### Cleanup
 
 #### backend-35. Small things of the linker
