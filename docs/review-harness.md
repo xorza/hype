@@ -193,13 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-21. One grammar
-Files: `editors/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `editors/tree-sitter-hype-{ast,hir,mir}/`, `editors/dump_rules.js`, their TextMate grammars, queries, pins and checks do not read a real dump, as `Call [T].first`, `dyn Clock + Sync` or `MulAdd(_1, _2, _3)`. Target: deleted, `.err` with them. Test: `check_grammars.py` is green and reads nothing of `sema`; both extensions have one language.
-- [ ] `editors/tree-sitter-hype/src/scanner.c:244`: a closed block leaves its indent in the state, so equal places have unequal states. Target: `*scanner = (Scanner){.margin = scanner->margin};`, with the next change of the scanner and not alone. Test: the corpus parses as before.
-- [ ] `editors/tree-sitter-hype/src/parser.c`: 17.9 MB. Target: `tree-sitter generate --report-states-for-rule -` first, and the rule it names is written with fewer states. Needs tree-sitter.
-
 #### harness-22. Pins that are one fact
 Files: `tests/tls/bogo.py`, `.github/dependabot.yml`
 Needs: nothing      Waits for the owner: nothing
