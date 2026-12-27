@@ -64,6 +64,9 @@ pub(parent) enum Inst {
     Jmp,
     /// `jcc`, as `jmp`.
     Jcc(cond: Cond),
+    /// `jmp` and `jcc` in 2 bytes, to a place a distance past the next instruction.
+    JmpShort(distance: i8),
+    JccShort(cond: Cond, distance: i8),
     /// `call`, as `jmp`, for the linker to fill.
     Call,
     /// `call rn`: of the function whose address the register holds.
@@ -536,6 +539,14 @@ impl Inst {
             .Jcc(cond) => {
                 out.opcode2(0x80 + cond.number())
                 out.imm32(0)
+            },
+            .JmpShort(distance) => {
+                out.byte(0xeb)
+                out.byte(u8.wrapping_from(distance))
+            },
+            .JccShort(cond:, distance:) => {
+                out.byte(0x70 + cond.number())
+                out.byte(u8.wrapping_from(distance))
             },
             .Call => {
                 out.byte(0xe8)

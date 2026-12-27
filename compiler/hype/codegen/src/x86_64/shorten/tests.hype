@@ -1,0 +1,147 @@
+@when(test) module
+
+use any_reg.AnyReg
+use code.Code
+use collections.id.Id
+use core.alloc.Heap
+use core.panic.assert
+use link.relocation.RelocationKind
+use rows.CodePlace
+use x86_64.inst.Cond
+use x86_64.reg.RBX
+use x86_64.shorten.Stretches
+
+/// How long a function is once its branch is as short as it reaches: that branch, and a return at its end. `between` bytes are between the
+/// branch and the place it goes to, which is before it where `is_back`.
+fn len_with(heap: Heap, cond: Option[Cond], between: usize, is_back: bool) -> usize {
+    mut code = Code.new(heap)
+    mut stretches = Stretches.new(heap)
+    let to = code.label()
+    if is_back {
+        code.bind(to)
+        code.bytes.resize(between, 0x90)
+    }
+    stretches.branch(&mut code, cond, to)
+    if !is_back {
+        code.bytes.resize(code.here() + between, 0x90)
+        code.bind(to)
+    }
+    code.bytes.push(0xc3)
+    assert(stretches.shorten(&mut code))
+    code.here()
+}
+
+test "a branch is as short as it reaches" fn(heap: Heap) {
+    let holds = Some(Cond.G)
+    // What is between and a return, and 2 bytes of a branch, or 5 and 6.
+    for (cond:, between:, is_back:, len:) in &[
+        (cond: None, between: 0_usize, is_back: false, len: 1_usize),
+        (cond: holds, between: 0, is_back: false, len: 1),
+        (cond: holds, between: 1, is_back: false, len: 4),
+        (cond: None, between: 127, is_back: false, len: 130),
+        (cond: None, between: 128, is_back: false, len: 134),
+        (cond: holds, between: 128, is_back: false, len: 135),
+        // Back over the branch itself.
+        (cond: None, between: 0, is_back: true, len: 3),
+        (cond: None, between: 126, is_back: true, len: 129),
+        (cond: None, between: 127, is_back: true, len: 133),
+        (cond: holds, between: 127, is_back: true, len: 134),
+    ] {
+        assert(len_with(heap, *cond, *between, *is_back) == *len)
+    }
+}
+
+test "a branch that grows has the next one grow" fn(heap: Heap) {
+    mut code = Code.new(heap)
+    mut stretches = Stretches.new(heap)
+    let (first:, second:) = (first: code.label(), second: code.label())
+    // From the first one 124 bytes, the second one and 1 byte: 127 with a short one, and 131 with one that is long. The second goes 128
+    // bytes on.
+    stretches.branch(&mut code, Some(Cond.E), first)
+    code.bytes.resize(code.here() + 124, 0x90)
+    stretches.branch(&mut code, Some(Cond.O), second)
+    code.bytes.push(0x90)
+    code.bind(first)
+    code.bytes.resize(code.here() + 127, 0x90)
+    code.bind(second)
+    assert(stretches.shorten(&mut code))
+    assert(code.here() == 6 + 124 + 6 + 128)
+    assert(&code.bytes[..6] == &[0x0f, 0x84, 131, 0, 0, 0])
+    assert(&code.bytes[130..136] == &[0x0f, 0x80, 128, 0, 0, 0])
+}
+
+test "what was held is held where it is now" fn(heap: Heap) {
+    mut code = Code.new(heap)
+    mut stretches = Stretches.new(heap)
+    let row = |source: usize| CodePlace(call: None, source:)
+    code.row(row(1))
+    code.bytes.push(0x55)
+    code.save(AnyReg.general(RBX), 8)
+    let (head:, end:) = (head: code.label(), end: code.label())
+    code.row(row(2))
+    // Written at 1 to 7, and at 1 to 3 once it is short.
+    stretches.branch(&mut code, Some(Cond.E), end)
+    // Written up to 16, as it is then.
+    stretches.align_loop(&mut code)
+    code.bind(head)
+    code.row(row(3))
+    // A call, at 16 to 21.
+    code.bytes.push_all(&[0xe8, 0, 0, 0, 0])
+    code.link(17, RelocationKind.Rel32, Id.new(4))
+    // At 21 to 26, and to 23. Then one that goes nowhere, at 26 to 31, and is gone.
+    stretches.branch(&mut code, None, head)
+    code.row(row(4))
+    stretches.branch(&mut code, None, end)
+    code.bind(end)
+    code.row(row(5))
+    code.returns_here()
+    code.bytes.push(0xc3)
+    assert(stretches.shorten(&mut code))
+    assert(
+        code.bytes.as_slice() ==
+            &[
+                0x55, 0x74, 20, 0x66, 0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0, 0x0f, 0x1f, 0x40, 0, 0xe8, 0,
+                0, 0, 0, 0xeb, 0xf9, 0xc3,
+            ],
+    )
+    assert(code.place(head) == 16)
+    assert(code.place(end) == 23)
+    assert(code.links[0].at == 17)
+    assert(code.saved[0].at == 1)
+    assert(code.returns.as_slice() == &[23_usize])
+    // The row of what is gone is gone.
+    let rows = [
+        (at: 0_usize, source: 1_usize),
+        (at: 1, source: 2),
+        (at: 16, source: 3),
+        (at: 23, source: 5),
+    ]
+    assert(code.rows.list.len() == rows.len())
+    for nth in 0..rows.len() {
+        assert(code.rows.list[nth].at == rows[nth].at)
+        assert(code.rows.list[nth].place.source == rows[nth].source)
+    }
+}
+
+test "what fills up before a loop is as long as the branches before it leave" fn(heap: Heap) {
+    // A branch and `before` bytes are written before the loop, and the branch becomes 4 bytes shorter.
+    for (before:, written:, len:) in &[
+        (before: 10_usize, written: 16_usize, len: 16_usize),
+        (before: 11, written: 32, len: 16),
+        (before: 26, written: 32, len: 32),
+        (before: 14, written: 32, len: 16),
+        (before: 15, written: 32, len: 32),
+    ] {
+        mut code = Code.new(heap)
+        mut stretches = Stretches.new(heap)
+        let head = code.label()
+        stretches.branch(&mut code, Some(Cond.E), head)
+        code.bytes.resize(6 + *before, 0x90)
+        stretches.align_loop(&mut code)
+        code.bind(head)
+        assert(code.here() == *written)
+        assert(stretches.shorten(&mut code))
+        assert(code.here() == *len)
+        assert(code.bytes[1] == u8.from(*len - 2))
+    }
+}

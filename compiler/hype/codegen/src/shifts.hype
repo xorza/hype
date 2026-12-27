@@ -1,0 +1,63 @@
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+
+/// How far the parts of a function's code moved to its start once all was written.
+pub struct Shifts {
+    /// In the order of the code. None where nothing moved.
+    list: Vec[Shift],
+}
+
+/// What was written at `at` or after it, up to the next one, is `by` bytes before where it was.
+@derive(Copy)
+struct Shift { at: usize, by: usize }
+
+impl Shifts {
+    pub fn new(heap: Heap) -> Self {
+        Shifts(list: Vec.new(heap))
+    }
+
+    pub fn clear(self: &mut Self) {
+        self.list.clear()
+    }
+
+    /// Adds one, which is after the others or takes the place of the last one at the same byte.
+    pub fn push(self: &mut Self, at: usize, by: usize) {
+        self.list.push(Shift(at:, by:))
+    }
+
+    /// Where what was written at `at` is now.
+    pub fn now(self: &Self, at: usize) -> usize {
+        // How many are not after it, by halves.
+        mut low = 0_usize
+        mut high = self.list.len()
+        while low < high {
+            let middle = low + (high - low) / 2
+            if self.list[middle].at <= at { low = middle + 1 } else { high = middle }
+        }
+        if low == 0 { at } else { at - self.list[low - 1].by }
+    }
+}
+
+test "what was written is as far on as the last shift before it says" fn(heap: Heap) {
+    mut shifts = Shifts.new(heap)
+    assert(shifts.now(7) == 7)
+    shifts.push(6, 4)
+    shifts.push(16, 6)
+    // Two at one byte: nothing is between them, and what follows is past both.
+    shifts.push(16, 1)
+    shifts.push(30, 5)
+    for (at:, now:) in &[
+        (at: 0_usize, now: 0_usize),
+        (at: 5, now: 5),
+        (at: 6, now: 2),
+        (at: 15, now: 11),
+        (at: 16, now: 15),
+        (at: 29, now: 28),
+        (at: 30, now: 25),
+        (at: 100, now: 95),
+    ] {
+        assert(shifts.now(*at) == *now)
+    }
+}

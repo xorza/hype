@@ -73,8 +73,8 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   [Go's](https://github.com/golang/go/blob/master/src/runtime/panic.go) in a table, or by a number after the call. It saves 1.3% more, and each architecture would have its own way to it; one place that panics for the checks alike in a function, which is
   [5% smaller](../../../docs/research/2026-12-26-optimizer-measured.md#what-small-changes-gave), and of which a debugger would show any of them, as `link` tells of [each call that was put in place](../link/AGENTS.md#the-debug-info).
 - **On x86-64 a zero is an `xor`**, which changes the flags. So nothing makes a constant between a comparison and what reads its flags.
-- **On x86-64 every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the bytes, the
-  links and the rows of a function, for 5% of the code's size, until a program measures a need.
+- **A branch on x86-64 takes 2 bytes where that reaches, and one to what follows it none**, 6% of the compiler's code. All are written long, and once the function is whole each is taken for short, those that do not reach grow, and again until none does. One that grew stays long, so it ends; after 16 rounds, my own number, all are left
+  long. What fills up before a loop is as long as each round asks. The bytes move once, and each place that is held with them. Refused: short from the start and written again where one does not reach, which selects and encodes a function several times.
 - **`build --verify` runs a function's steps on the names of its values**, as [Cranelift's
   checker](https://cfallin.org/blog/2021/03/15/cranelift-isel-3/), and the gate sets it. It takes what an instruction asks of
   the registers for true, so that is held by tests of its own.

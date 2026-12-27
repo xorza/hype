@@ -514,6 +514,8 @@ test "a function is called and left" fn(heap: Heap) {
     encodes(heap, Inst.Xgetbv, "xgetbv", "0f 01 d0")
     encodes(heap, Inst.Jmp, "jmp 0", "e9 00 00 00 00")
     encodes(heap, Inst.Call, "call 0", "e8 00 00 00 00")
+    encodes(heap, Inst.JmpShort(-2), "jmp -2", "eb fe")
+    encodes(heap, Inst.JccShort(cond: Cond.G, distance: 127), "jg 127", "7f 7f")
     encodes(heap, Inst.Jcc(Cond.O), "jo 0", "0f 80 00 00 00 00")
     encodes(heap, Inst.Jcc(Cond.G), "jg 0", "0f 8f 00 00 00 00")
 }

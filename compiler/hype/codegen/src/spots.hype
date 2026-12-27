@@ -1,6 +1,7 @@
 use core.alloc.Heap
 use core.marker.Copy
 use core.vec.Vec
+use shifts.Shifts
 
 /// Where in a function's code each step of its plan is, in bytes from its start.
 pub struct Spots {
@@ -39,6 +40,23 @@ impl Spots {
         self.blocks.clear()
         self.checks.clear()
         self.blocks_end = 0
+    }
+
+    /// Has each spot be where its code is now.
+    pub fn move_places(self: &mut Self, shifts: &Shifts) {
+        let now = |spot: Spot| Spot(start: shifts.now(spot.start), end: shifts.now(spot.end))
+        for spot in &mut self.actions {
+            *spot = now(*spot)
+        }
+        for spot in &mut self.checks {
+            *spot = now(*spot)
+        }
+        for BlockSpot(start:, body:, end:) in &mut self.blocks {
+            *start = shifts.now(*start)
+            *body = shifts.now(*body)
+            *end = shifts.now(*end)
+        }
+        self.blocks_end = shifts.now(self.blocks_end)
     }
 
     /// Has the last code go on to the function's end, past what fills it up and never runs: what is somewhere up

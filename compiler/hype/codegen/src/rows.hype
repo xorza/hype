@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use sema.program.instance.InstanceId
+use shifts.Shifts
 
 /// Where the code of a function was written: the start of each run of it, and the place in the file
 /// of the function or of the one that stands in the place of a call.
@@ -13,6 +14,8 @@ pub struct Rows {
     /// The first is the function's own, whose code makes the frame, and the second where its
     /// body begins. None for a function no source file holds.
     pub list: Vec[CodeRow],
+    /// A buffer for the list.
+    written: Vec[CodeRow],
     /// The calls that what they call stands in the place of, each after the one it is in.
     pub calls: Table[CodeCall],
 }
@@ -43,12 +46,23 @@ pub struct CodeCall {
 
 impl Rows {
     pub fn new(heap: Heap) -> Self {
-        Rows(list: Vec.new(heap), calls: Table.new(heap))
+        Rows(list: Vec.new(heap), written: Vec.new(heap), calls: Table.new(heap))
     }
 
     pub fn clear(self: &mut Self) {
         self.list.clear()
         self.calls.clear()
+    }
+
+    /// Has each row be where its code is now. One whose code is gone gives its place to the next one.
+    pub fn move_places(self: &mut Self, shifts: &Shifts) {
+        self.written.clear()
+        self.written.push_all(self.list.as_slice())
+        self.list.clear()
+        for nth in 0..self.written.len() {
+            let row = self.written[nth]
+            self.push(shifts.now(row.at), row.place)
+        }
     }
 
     /// The code from `at` on, up to the next row, was written at `place`.

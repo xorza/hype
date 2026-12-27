@@ -31,9 +31,6 @@ What is held to what:
 
 Smaller code:
 
-- **A branch on x86-64 takes 2 bytes where that reaches, and one to what follows it none.** `X64Assembler.finish` does it, over the function as it is written now, all of them long. All are taken for short, those that do not reach grow, and again until none does, and the bytes are moved once. A branch that grew stays long, so it ends; after 16 rounds all that are left
-  are long. What fills up before a loop is measured anew in each round, so `align_loop` keeps where it stands. `Code` maps the places it holds, the labels, links, rows, saved registers and returns, and tells `Writer` where a byte is now, which maps `Spots` by it. This takes back what `codegen` refused, 5% then and 6% now, as size is a goal.
-  Refused: short from the start and written again where one does not reach, which selects and encodes a function several times. aarch64 has one length.
 - **The frame is left as it is until it is known what would help.** A quarter of the code reads and writes frames, and offsets of 8 bits would save 7.6% at most, but to put the smallest slots first gave nothing. Slots whose locals are never alive at once could share memory; what this gives is
   counted on a copy before it is proposed.
 
@@ -75,7 +72,6 @@ What is not in it, each by a measurement:
 - **`build --verify` holds each new step's result**, as it does the others', and `tests/ir/` keeps what small loops become. `Hoister` joins the steps that `ir/src/run/random.hype` runs the form before and after.
 - **The panic that comes first stays first.** `tests/run/` gets a case for each: a loop entered no time whose check would fail; a check that fails in the first turn after another that fails; one after a write, and one after a call, in the same turn; a product that overflows in a loop that is left before it.
 - **What is under an `EvenTiming` stays there**, by a case of `tests/ir/`.
-- **Short jumps are held at their ends**: a branch whose target is 127, 128, -128 and -129 bytes away, one to what follows it, a chain where one that grows has the next one grow, and a loop whose filling grows as a branch before it shrinks. The rows, spots and links after a branch that shrank are where their instructions are.
 - **`Once` makes its value one time** with several threads that ask at once, all of which get the same address.
 - **Two builds are the same bytes with a `Threads` that runs its calls backwards and with one that runs them in order**, for a program with functions that call each other in a ring and are called from outside it.
 
@@ -91,12 +87,11 @@ Taken as the steps were built:
 
 Each step leaves the gate green and is measured by the rule above when it lands, and one that does not hold is taken out. The research file gets the numbers.
 
-3. **Short jumps**, with `Code`'s map of places.
 4. **Less waiting.** `Once`, then the list in place of the layers. Before the loops, which add to the backend's work.
 5. **`Holds`.**
 6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
 7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
 
-The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 come after steps 3 and 4 here, as both change the same files.
+The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 come after step 4 here, as both change the same files.
 
-When it lands, the decisions go to the notes of [`ir`](../compiler/hype/ir/AGENTS.md) and [`codegen`](../compiler/hype/codegen/AGENTS.md), in place of what they refuse today: values taken before a loop, short jumps, a loop's test after its body, and the layers. `Once` goes to [the library's](../library/AGENTS.md).
+When it lands, the decisions go to the notes of [`ir`](../compiler/hype/ir/AGENTS.md) and [`codegen`](../compiler/hype/codegen/AGENTS.md), in place of what they refuse today: values taken before a loop, a loop's test after its body, and the layers. `Once` goes to [the library's](../library/AGENTS.md).

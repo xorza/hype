@@ -9,6 +9,7 @@ use link.frame.SavedReg
 use link.relocation.RelocationKind
 use names.Named
 use rows.{CodePlace, Rows}
+use shifts.Shifts
 
 /// The code of one function as it is written: its bytes, the places in it a branch aims at,
 /// and the places that wait for an address of the program. Cleared and filled again for the
@@ -26,6 +27,7 @@ pub struct Code {
     pub saved: Vec[SavedReg],
     /// Where each instruction is that returns, once the frame is gone.
     pub returns: Vec[usize],
+    pub shifts: Shifts,
 }
 
 /// A place in a function a branch aims at, bound to it before the function ends.
@@ -51,6 +53,7 @@ impl Code {
             rows: Rows.new(heap),
             saved: Vec.new(heap),
             returns: Vec.new(heap),
+            shifts: Shifts.new(heap),
         )
     }
 
@@ -62,6 +65,7 @@ impl Code {
         self.rows.clear()
         self.saved.clear()
         self.returns.clear()
+        self.shifts.clear()
     }
 
     /// The instructions written next are those of `source`, a place in the function's file.
@@ -113,5 +117,26 @@ impl Code {
     /// The four bytes at `at` hold an address.
     pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Named]) {
         self.links.push(Link(at:, kind:, target:))
+    }
+
+    /// Has each place that is held be where that is now, by the shifts.
+    pub fn move_places(self: &mut Self) {
+        let shifts = &self.shifts
+        for at in &mut self.labels {
+            if *at is Some(place) {
+                *at = Some(shifts.now(place))
+            }
+        }
+        for link in &mut self.links {
+            link.at = shifts.now(link.at)
+        }
+        for saved in &mut self.saved {
+            saved.at = shifts.now(saved.at)
+        }
+        for at in &mut self.returns {
+            *at = shifts.now(*at)
+        }
+        self.last_label = shifts.now(self.last_label)
+        self.rows.move_places(shifts)
     }
 }

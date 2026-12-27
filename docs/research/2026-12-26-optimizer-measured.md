@@ -138,3 +138,18 @@ On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its fi
 - **Go's failed index is a call and no more**: [`panicBounds`](https://github.com/golang/go/blob/master/src/runtime/panic.go) finds what failed by the address it was called from, in a table.
 - **Rust's advice for small programs** is to leave out the [place and the text](https://github.com/johnthagen/min-sized-rust) of a panic.
 - **Rust's [`OnceLock::get_or_init`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html#method.get_or_init)** makes a value by whoever asks first, and the others wait for it.
+
+## The steps as they landed
+
+2026-12-27, on the same machine, each step with those above it. The compiler at `966ba19d` has more code than the one above, as the cache came in between. Bytes of code on x86-64, the kernels by `hype bench tests/kernels --against`, and the least of 5 runs in seconds.
+
+| | The compiler | `server` | `tour` | `tests/kernels` | Checks itself, on one core | Builds itself |
+|---|---|---|---|---|---|---|
+| Before | 10,615,728 | | 42,688 | 52,384 | 2.92 | 3.92 |
+| Memory given back unchecked | 9,861,600 | 2,020,768 | 42,592 | 51,776 | | |
+| No address of a value of no byte | 9,862,112 | 2,020,704 | 42,576 | 50,672 | | |
+| One address for a panic, and a zero by `xor` | 9,485,296 | 1,968,832 | 40,160 | 47,808 | 2.90 | 3.93 |
+| Short branches | 8,876,368 | 1,818,448 | 37,408 | 44,736 | 2.89 | 3.87 |
+
+- **The first three made the sieve 14% faster**, and no other kernel by more than it moves by chance. **Short branches made Fannkuch 13% faster**, and the sieve 6% slower.
+- **On aarch64 the first three took the compiler to 7,323,088 bytes** from 7,552,912 with the first alone.

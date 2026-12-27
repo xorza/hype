@@ -2,6 +2,7 @@
 
 use any_reg.AnyReg
 use checks.{Checks, Site}
+use code.Label
 use collections.id.Id
 use core.alloc.Heap
 use core.marker.Copy
@@ -13,7 +14,6 @@ use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Address, Class, Op, Test}
 use ir.lanes.{Lanes, VectorOp}
-use link.file.put_u32_at
 use machine.{BranchStep, Machine, Place, Step}
 use needs.Need
 use reg.Reg
@@ -87,7 +87,7 @@ test "an `and` says by itself whether it gives zero" fn(heap: Heap) {
 @derive(Copy)
 struct Lead { from: usize, to: usize }
 
-/// Whether `write` writes `insts`, whose branches go where `leads` says: those of a check to their end.
+/// Whether `write` writes `insts`, whose branches go where `leads` says, one for each in their order: those of a check to their end.
 fn is_written(
     heap: Heap,
     insts: &[Inst],
@@ -102,19 +102,30 @@ fn is_written(
     }
     assert(asm.finish())
     mut expected = X64Assembler.new(heap)
-    mut starts = Vec.from(heap, [0_usize])
-    for inst in insts {
-        expected.push(*inst)
-        starts.push(expected.code.here())
+    mut labels: Vec[Label] = Vec.new(heap)
+    for _ in 0..insts.len() + 1 {
+        labels.push(expected.code.label())
     }
+    mut lead = 0_usize
+    for nth in 0..insts.len() {
+        expected.code.bind(labels[nth])
+        match insts[nth] {
+            .Jcc(cond) => {
+                assert(leads[lead].from == nth)
+                expected.branch_if(cond, labels[leads[lead].to])
+                lead += 1
+            },
+            .Jmp => {
+                assert(leads[lead].from == nth)
+                expected.branch(labels[leads[lead].to])
+                lead += 1
+            },
+            inst => expected.push(inst),
+        }
+    }
+    expected.code.bind(labels[insts.len()])
     // With what fills the last 16 bytes up.
     assert(expected.finish())
-    for Lead(from:, to:) in leads {
-        let end = starts[*from + 1]
-        let distance = u32.wrapping_from(i64.from(starts[*to]) - i64.from(end))
-        // The last four bytes of a branch.
-        put_u32_at(expected.code.bytes.as_mut_slice(), end - 4, distance)
-    }
     asm.code.bytes == expected.code.bytes
 }
 

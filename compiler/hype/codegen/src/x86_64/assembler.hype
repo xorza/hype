@@ -16,7 +16,6 @@ use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
-use link.file.put_u32_at
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
@@ -40,29 +39,16 @@ use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
 }
 use x86_64.runtime.{Runtime, linux}
+use x86_64.shorten.{DISTANCE_LEN, Stretches}
 use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32, second}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
     pub(parent) code: Code,
-    branches: Vec[Branch],
+    stretches: Stretches,
     /// The result of the last `and`, and where it ends: the flags after it say whether that is zero.
     masked: Option[(reg: Reg, at: usize)],
 }
-
-/// A branch whose distance is not written yet.
-@derive(Copy)
-struct Branch {
-    /// Where the distance is, in bytes: the last four of the branch.
-    at: usize,
-    to: Label,
-}
-
-/// The bytes a distance to a place takes, the last ones of an instruction that holds one.
-comptime DISTANCE_LEN: usize = 4
-
-/// What a loop begins at a multiple of: by measurement, as 32 is no quicker.
-comptime LOOP_ALIGN: usize = 16
 
 /// What an instruction needs on its way, which no value is in.
 pub(parent) comptime TEMP: Reg = R11
@@ -148,7 +134,7 @@ fn system_v(heap: Heap) -> Convention {
 
 impl Machine for X64Assembler {
     fn new(heap: Heap) -> Self {
-        X64Assembler(code: Code.new(heap), branches: Vec.new(heap), masked: None)
+        X64Assembler(code: Code.new(heap), stretches: Stretches.new(heap), masked: None)
     }
 
     fn registers(heap: Heap, system: Os) -> Registers {
@@ -313,18 +299,12 @@ impl Machine for X64Assembler {
     /// Every branch reaches 2 GiB.
     fn clear(self: &mut Self, form: BranchForm) {
         self.code.clear()
-        self.branches.clear()
+        self.stretches.clear()
         self.masked = None
     }
 
     fn align_loop(self: &mut Self) {
-        let left = (0_usize.wrapping_sub(self.code.here())) % LOOP_ALIGN
-        for _ in 0..left / 9 {
-            self.push(Inst.Nop(9))
-        }
-        if left % 9 > 0 {
-            self.push(Inst.Nop(left % 9))
-        }
+        self.stretches.align_loop(&mut self.code)
     }
 
     /// A function ends in an instruction that is not run, so that where a call at its end returns to is
@@ -332,10 +312,11 @@ impl Machine for X64Assembler {
     /// multiple of [`FUNCTION_ALIGN`](link.object.FUNCTION_ALIGN).
     fn finish(self: &mut Self) -> bool {
         self.push(Inst.Int3)
+        let fits = self.stretches.shorten(&mut self.code)
         while self.code.here() % FUNCTION_ALIGN != 0 {
             self.push(Inst.Int3)
         }
-        self.write_branches()
+        fits
     }
 
     fn enter(self: &mut Self, saved: &[AnyReg], size: u64) {
@@ -603,7 +584,7 @@ impl Machine for X64Assembler {
     }
 
     fn branch(self: &mut Self, to: Label) {
-        self.push_branch(Inst.Jmp, to)
+        self.stretches.branch(&mut self.code, None, to)
     }
 
     fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class) {
@@ -768,12 +749,7 @@ impl X64Assembler {
 
     /// `jcc` to a label.
     pub(parent) fn branch_if(self: &mut Self, cond: Cond, to: Label) {
-        self.push_branch(Inst.Jcc(cond), to)
-    }
-
-    fn push_branch(self: &mut Self, inst: Inst, to: Label) {
-        self.push(inst)
-        self.branches.push(Branch(at: self.code.here() - DISTANCE_LEN, to:))
+        self.stretches.branch(&mut self.code, Some(cond), to)
     }
 
     /// `rd = rd op rn`.
@@ -840,20 +816,6 @@ impl X64Assembler {
 
     pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
         self.push(Inst.Lea(rd:, of: address.Address.past(mem.base, mem.offset)))
-    }
-
-    /// Writes every branch's distance, now that every label has its place: whether each fits.
-    fn write_branches(self: &mut Self) -> bool {
-        for branch in &self.branches {
-            let to = self.code.place(branch.to)
-            let distance = i64.from(to) - i64.from(branch.at + DISTANCE_LEN)
-            if !is_imm32(distance) {
-                return false
-            }
-            let distance = u32.wrapping_from(distance)
-            put_u32_at(self.code.bytes.as_mut_slice(), branch.at, distance)
-        }
-        true
     }
 
     /// Moves the stack pointer down by `size`, below `saved` bytes of registers, with a write to every
@@ -1393,6 +1355,6 @@ test "a loop begins at a multiple of 16" fn(heap: Heap) {
         mut asm = X64Assembler.new(heap)
         asm.code.bytes.resize(before, 0)
         asm.align_loop()
-        assert(asm.code.here() == (before + LOOP_ALIGN - 1) / LOOP_ALIGN * LOOP_ALIGN)
+        assert(asm.code.here() == (before + 15) / 16 * 16)
     }
 }

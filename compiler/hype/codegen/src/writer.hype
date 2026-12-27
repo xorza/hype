@@ -412,6 +412,7 @@ impl[M: Machine] Writer[M] {
             emitter.asm.clear(*form)
             emitter.emit()
             if emitter.asm.finish() {
+                self.buffers.spots.move_places(&self.asm.code().shifts)
                 return Ok(())
             }
         }
