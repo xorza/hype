@@ -1,0 +1,26 @@
+//- package
+name = "corpus.err_derived_fields_unknown"
+//- main
+// Which fields a struct has is told not to be known only where what computes them is right.
+struct A[T] { comptime for f in T.a { f.name: f.type } }
+struct B[T] { comptime for f in T.fields { f.name: f.type = 1 } }
+struct C[T] { comptime for f in T.fields { 3: i32 } }
+struct D[T] { comptime for f in T.fields { Some: i32 } }
+struct E[T] { comptime for f in T.fields { @missing
+        f.name: i32 } }
+struct F[T] { comptime for f in T.fields { f.name: Missing } }
+struct G[T] { comptime for f in T.fields { f.what: i32 } }
+struct H[T] { comptime if T.what { a: i32 } }
+struct I[T] { comptime if 1_i32 { a: i32 } }
+struct J[T] { comptime for f in x { a: i32 } }
+fn a[T](x: &A[T]) { let a = &x.a }
+fn b[T](x: &B[T]) { let a = &x.a }
+fn c[T](x: &C[T]) { let a = &x.a }
+fn d[T](x: &D[T]) { let a = &x.a }
+fn e[T](x: &E[T]) { let a = &x.a }
+fn f[T](x: &F[T]) { let a = &x.a }
+fn g[T](x: &G[T]) { let a = &x.a }
+fn h[T](x: &H[T]) { let a = &x.a }
+fn i[T](x: &I[T]) { let a = &x.a }
+fn j[T](x: &J[T]) { let a = &x.a }
+fn main() { }

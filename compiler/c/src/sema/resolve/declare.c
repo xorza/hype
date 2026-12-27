@@ -122,6 +122,9 @@ static size_t declare(Checker *c, Function *f) {
             known = false;
         }
     }
+    if (unsafe_fn || external) {
+        check_unsafe(f->module, at->span);
+    }
     if (main_function && child(n, R_GENERICS)) {
         name_error(c, at, "` takes no generic parameters");
         return 0;
@@ -188,9 +191,6 @@ static size_t declare(Checker *c, Function *f) {
                 f->intrinsic = NO_INTRINSIC;
             }
         }
-    }
-    if (unsafe_fn || external) {
-        check_unsafe(f->module, at->span);
     }
     if (external) {
         if (f->result.kind != UNIT && f->result.kind != NEVER) {

@@ -1,0 +1,42 @@
+//- package
+name = "corpus.err_items_of_wrong_bounds"
+//- main
+// A wrong bound of an associated type is told once, where it stands, and the bodies that use the type are
+// still held to what they lend.
+trait Keep { type Item: Missing }
+struct Digits { }
+impl Keep for Digits { type Item = i32 }
+fn one[K: Keep](keep: &K, item: K.Item) { }
+fn lent(k: &Digits) -> &i32 {
+    let x = 1_i32
+    one(k, x)
+    &x
+}
+fn two[K: Missing](keep: &K) { }
+fn lent_two(k: &Digits) -> &i32 {
+    let x = 1_i32
+    two(k)
+    &x
+}
+trait Sub: Missing { }
+fn three[K: Sub](keep: &K) { }
+fn lent_three(k: &Digits) -> &i32 {
+    let x = 1_i32
+    three(k)
+    &x
+}
+fn four[K: Keep](keep: &K) { }
+fn lent_four(k: &Digits) -> &i32 {
+    let x = 1_i32
+    four(k)
+    &x
+}
+trait Hold { type Held: Missing }
+impl Hold for Digits { type Held = &i32 }
+fn five[H: Hold](hold: &H, held: H.Held) -> H.Held { held }
+fn right(k: &Digits, of: &i32) -> i32 { *five(k, of) }
+fn lent_five(k: &Digits) -> &i32 {
+    let x = 1_i32
+    five(k, &x)
+}
+fn main() { }

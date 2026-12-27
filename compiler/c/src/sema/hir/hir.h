@@ -228,6 +228,12 @@ struct Function {
     bool open_env;
     // Of a closure whose place states a wrong type for what it returns.
     bool misread_result;
+    // Of a closure made of a function's name, which is told not to fit the `fn` that it is given
+    // as.
+    bool misfit_name;
+    // Of an impl's function whose trait's, with the impl's arguments put in, holds an error: what
+    // its result may refer to is not known.
+    bool unheld;
     // A `misfit` is of another shape than its trait declares: its body is checked, and never run.
     // One that `calls_misread` calls a function whose signature holds an error: its body is
     // checked, and what it moves and lends is not.

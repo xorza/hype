@@ -35,6 +35,7 @@ Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect) {
                     "a `comptime` block in parentheses holds the fields of a struct's or a "
                     "variant's value, and what a function takes has no names: a value picked by "
                     "one is put in parentheses of its own");
+        abandon_inference(type);
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (n->kind == N_LABELED) {

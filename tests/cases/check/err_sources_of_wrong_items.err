@@ -1,0 +1,15 @@
+src/main.hype:15:22: error: expected a trait or an effect
+    type Item = &dyn i32
+                     ^^^
+src/main.hype:20:22: error: expected a trait or an effect
+    type Item = &dyn i32
+                     ^^^
+src/main.hype:21:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+    fn pick(self: Self, item: &dyn Show) -> &dyn Show { item }
+       ^^^^
+src/main.hype:6:8: note: declared here
+    fn pick(self: &Self, item: Self.Item) -> Self.Item
+       ^^^^
+src/main.hype:24:65: error: the result refers to `item`, and a method's result depends on `self` alone, unless `from` after its type names others
+impl Own { fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item } }
+                                                                ^^^^

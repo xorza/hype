@@ -13,7 +13,8 @@ and changes its scale while the program draws, and checks for each picture:
 
 Where it lacks `zxdg_decoration_manager_v1`, as GNOME's does, the program has to draw a title bar, which is looked at and used.
 
-Pictures come by `wl_shm`, as Mesa's software driver gives them, or as a dma-buf where the machine has a GPU.
+Pictures come by `wl_shm`, as Mesa's software driver gives them, or as a dma-buf where the machine has a GPU. NVIDIA's proprietary
+driver shows blocks whatever it is offered, and calls them rows where rows are all there is. So blocks are offered too, as a desktop does.
 """
 
 import array
@@ -61,6 +62,12 @@ OWN_WHOLE_BAR = {"zxdg_decoration_manager_v1", "wp_viewporter", "wp_fractional_s
 DMABUF = ("zwp_linux_dmabuf_v1", 4)
 XRGB8888 = 0x34325258
 ARGB8888 = 0x34325241
+# The modifiers of `drm_fourcc.h` that are read here: rows one after another, and the blocks of NVIDIA's GPUs from Turing to Ada, by
+# how many GOBs high one is.
+ROWS = 0
+BLOCKS = {0x0300000000606010 | height_log2: 1 << height_log2 for height_log2 in range(6)}
+GOB_WIDTH, GOB_ROWS, GOB_SIZE = 64, 8, 512
+SECTOR_WIDTH = 16
 DMA_BUF_IOCTL_SYNC = 0x40086200
 READ_START, READ_END = 1, 5
 
@@ -126,22 +133,41 @@ def expect(holds, message):
 
 
 class Buffer:
-    def __init__(self, fd, offset, width, height, stride, is_dmabuf):
-        self.fd, self.offset, self.is_dmabuf = fd, offset, is_dmabuf
+    def __init__(self, fd, offset, width, height, stride, modifier=None):
+        """`modifier` is that of a dma-buf."""
+        self.fd, self.offset, self.modifier = fd, offset, modifier
         self.width, self.height, self.stride = width, height, stride
 
     def rows(self):
         """The rows of pixels, each blue, green, red and one byte that says nothing."""
-        length = self.offset + self.stride * self.height
+        block_gobs = BLOCKS.get(self.modifier)
+        is_dmabuf = self.modifier is not None
+        # The last blocks are whole, whatever the height.
+        whole = GOB_ROWS * block_gobs if block_gobs else 1
+        length = self.offset + self.stride * (-(-self.height // whole) * whole)
         with mmap.mmap(self.fd, length, mmap.MAP_SHARED, mmap.PROT_READ) as memory:
             # Waits until the GPU has written it.
-            if self.is_dmabuf:
+            if is_dmabuf:
                 fcntl.ioctl(self.fd, DMA_BUF_IOCTL_SYNC, struct.pack("=Q", READ_START))
-            starts = [self.offset + y * self.stride for y in range(self.height)]
-            rows = [memory[start : start + self.width * 4] for start in starts]
-            if self.is_dmabuf:
+            pixels = memory[self.offset :]
+            if is_dmabuf:
                 fcntl.ioctl(self.fd, DMA_BUF_IOCTL_SYNC, struct.pack("=Q", READ_END))
-        return rows
+        if block_gobs is None:
+            return [pixels[y * self.stride :][: self.width * 4] for y in range(self.height)]
+        return [self.row_of_blocks(pixels, y, block_gobs) for y in range(self.height)]
+
+    def row_of_blocks(self, pixels, y, block_gobs):
+        """One row where a block is a GOB wide and `block_gobs` high, and a GOB is of columns of 16 bytes by 4 rows, as desktop GPUs have it."""
+        gob_y, in_gob = divmod(y, GOB_ROWS)
+        block_y, in_block = divmod(gob_y, block_gobs)
+        blocks = self.stride // GOB_WIDTH
+        row = bytearray()
+        for block_x in range(blocks):
+            gob = ((block_y * blocks + block_x) * block_gobs + in_block) * GOB_SIZE
+            for x in range(0, GOB_WIDTH, SECTOR_WIDTH):
+                at = gob | (x & 32) << 3 | (in_gob & 4) << 5 | (x & 16) << 2 | (in_gob & 3) << 4
+                row += pixels[at : at + SECTOR_WIDTH]
+        return bytes(row[: self.width * 4])
 
 
 class Surface:
@@ -536,7 +562,7 @@ class Compositor:
             self.objects[new] = "wl_buffer"
             # The pool may end before its buffers.
             fd = os.dup(self.pools[target])
-            self.buffers[new] = Buffer(fd, offset, width, height, stride, False)
+            self.buffers[new] = Buffer(fd, offset, width, height, stride)
         elif opcode == 1:
             os.close(self.pools.pop(target))
             self.deleted(target)
@@ -550,8 +576,8 @@ class Compositor:
             self.objects[new] = "zwp_linux_buffer_params_v1"
             return
         self.objects[new] = "zwp_linux_dmabuf_feedback_v1"
-        # Rows one after another, which is what is read here.
-        table = b"".join(struct.pack("=IIQ", code, 0, 0) for code in (XRGB8888, ARGB8888))
+        table = b"".join(struct.pack("=IIQ", code, 0, modifier) for code in (XRGB8888, ARGB8888) for modifier in (*BLOCKS, ROWS))
+        entries = range(len(table) // 16)
         with tempfile.TemporaryFile() as file:
             file.write(table)
             file.flush()
@@ -559,7 +585,7 @@ class Compositor:
         device = struct.pack("=IQ", 8, self.device)
         self.send(new, 2, device)
         self.send(new, 4, device)
-        self.send(new, 5, struct.pack("=IHH", 4, 0, 1))
+        self.send(new, 5, struct.pack(f"=I{len(entries)}H", 2 * len(entries), *entries))
         self.send(new, 6, struct.pack("=I", 0))
         self.send(new, 3)
         self.send(new, 0)
@@ -572,15 +598,16 @@ class Compositor:
             self.deleted(target)
         elif opcode == 1:
             _, offset, stride, high, low = struct.unpack("=IIIII", body)
-            expect((high, low) == (0, 0), "a picture whose rows are not one after another")
-            self.params[target] = (self.fds.pop(0), offset, stride)
+            modifier = high << 32 | low
+            expect(modifier == ROWS or modifier in BLOCKS, f"a picture of the modifier {modifier:#x}")
+            self.params[target] = (self.fds.pop(0), offset, stride, modifier)
         else:
             expect(opcode == 3, "a buffer is made at once")
             new, width, height, code, _ = struct.unpack("=IiiII", body)
             expect(code in (XRGB8888, ARGB8888), f"a picture of the format {code:#x}")
-            fd, offset, stride = self.params.pop(target)
+            fd, offset, stride, modifier = self.params.pop(target)
             self.objects[new] = "wl_buffer"
-            self.buffers[new] = Buffer(fd, offset, width, height, stride, True)
+            self.buffers[new] = Buffer(fd, offset, width, height, stride, modifier)
 
     def wl_buffer(self, target, _, body):
         os.close(self.buffers.pop(target).fd)

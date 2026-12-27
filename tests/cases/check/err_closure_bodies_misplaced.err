@@ -1,0 +1,45 @@
+src/main.hype:5:17: error: `Missing` is not declared
+fn wrong(f: &fn(Missing) -> i32) { }
+                ^^^^^^^
+src/main.hype:6:13: error: `Missing` is not declared
+fn worse(f: Missing) { }
+            ^^^^^^^
+src/main.hype:7:19: error: `nope` is not declared
+fn a() { worse(|| nope()) }
+                  ^^^^
+src/main.hype:8:20: error: `nope` is not declared
+fn b() { worse(|n| nope()) }
+                   ^^^^
+src/main.hype:9:29: error: expected `i32`, found `bool`
+fn c() { worse(|n: i32| n + true) }
+                            ^^^^
+src/main.hype:10:33: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
+fn d(key: Key) { worse(|| takes(key.move())) }
+                                ^^^
+src/main.hype:12:10: error: `missing` is not declared
+fn f() { missing(|| nope()) }
+         ^^^^^^^
+src/main.hype:12:21: error: `nope` is not declared
+fn f() { missing(|| nope()) }
+                    ^^^^
+src/main.hype:13:10: error: `missing` is not declared
+fn g() { missing(|n| nope()) }
+         ^^^^^^^
+src/main.hype:13:22: error: `nope` is not declared
+fn g() { missing(|n| nope()) }
+                     ^^^^
+src/main.hype:14:17: error: `Missing` is not declared
+fn h() { let f: Missing = |n| nope() }
+                ^^^^^^^
+src/main.hype:14:31: error: `nope` is not declared
+fn h() { let f: Missing = |n| nope() }
+                              ^^^^
+src/main.hype:15:20: error: `nope` is not declared
+fn i() { wrong(|n| nope()) }
+                   ^^^^
+src/main.hype:18:19: error: expected `i32`, found `bool`
+    worse(|| n += true)
+                  ^^^^
+src/main.hype:27:52: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+fn o(file: File) { worse(move || { let File(fd:) = file.move() }) }
+                                                   ^^^^

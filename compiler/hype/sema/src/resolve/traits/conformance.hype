@@ -324,11 +324,6 @@ fn is_fn_of_trait(
         Ok(signature), Ok(expected) => (signature:, expected:),
         _, _ => { return false },
     }
-    // What is wrong with either is reported, and may be all that tells them apart.
-    let types = &resolver.program.types
-    if signature.holds_error(types) || expected.holds_error(types) {
-        return false
-    }
     // An operation that uses an effect is reported as one, on either side.
     let is_effect_used = signature.effects != NO_EFFECTS || expected.effects != NO_EFFECTS
     if is_effect_used && is_effect(resolver.program, header.def) {
@@ -356,8 +351,15 @@ fn is_fn_of_trait(
             .drop()
         return false
     }
-    if resolver.program.defs.generics[declared].len() - trait_row != own {
+    let types = &resolver.program.types
+    if resolver.program.defs.generics[declared].len() - trait_row != own ||
+            types.lists[expected.params].len() != types.lists[signature.params].len() ||
+            expected.has_receiver != signature.has_receiver {
         resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
+        return false
+    }
+    // A type that is wrong is reported, and may be all that tells them apart.
+    if signature.holds_error(types) || expected.holds_error(types) {
         return false
     }
     for nth in 0..own {
@@ -382,8 +384,7 @@ fn is_fn_of_trait(
         resolver.program.heap,
         &resolver.program.types.lists[expected.params],
     )
-    mut is_same = params.len() == resolver.program.types.lists[signature.params].len() &&
-        expected.has_receiver == signature.has_receiver
+    mut is_same = true
     let count = resolver.program.defs.generics[def].len()
     mut stated = Vec.new(resolver.program.heap)
     // An argument of the impl that is wrong is reported, and says nothing of the types it is part of.
@@ -391,13 +392,10 @@ fn is_fn_of_trait(
     for nth in 0..params.len() {
         let param = &params[nth]
         let param = subst_in(resolver.program, *param, args, Some(&env))
-        let written = resolver.program.types.lists[signature.params].get(nth)
+        let written = resolver.program.types.lists[signature.params][nth]
         if resolver.program.types.facts(param).holds_error {
             is_known = false
-        } else if !(match written {
-            Some(ty) => is_written_alike(resolver.program, *ty, param, count),
-            None => false,
-        }) {
+        } else if !is_written_alike(resolver.program, written, param, count) {
             is_same = false
         }
         stated.push(param)
@@ -421,6 +419,9 @@ fn is_fn_of_trait(
         }
         resolver.program.defs.trait_fns.insert(def, Instance(def: declared, args:)).drop()
         resolver.program.defs.signatures[def] = Lazy.Done(Ok(signature.of_types(stated)))
+    }
+    if !is_known {
+        resolver.program.traits.unheld_fns.insert(def).drop()
     }
     let own_bounds = bounds_past(resolver, def, resolver.program.defs.impl_bounds[block].len())
     let expected_bounds = bounds_past(

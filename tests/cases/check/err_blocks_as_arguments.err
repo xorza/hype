@@ -1,0 +1,33 @@
+src/main.hype:7:38: error: a `comptime` block in parentheses holds the fields of a struct's or a variant's value, and what a function takes has no names: a value picked by one is put in parentheses of its own
+fn passes[T](x: &T) -> i32 { missing(comptime for f in T.fields { f.name: 1 }) }
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:13: note: found in the instance `passes[Vec2]`
+    let e = passes(&v)
+            ^^^^^^^^^^
+src/main.hype:8:34: error: expected `i32`, found `bool`
+fn passes_two[T](x: &T) -> i32 { plain(comptime for f in T.fields { f.name: 1 }) }
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:16:13: note: found in the instance `passes_two[Vec2]`
+    let f = passes_two(&v)
+            ^^^^^^^^^^^^^^
+src/main.hype:8:40: error: a `comptime` block in parentheses holds the fields of a struct's or a variant's value, and what a function takes has no names: a value picked by one is put in parentheses of its own
+fn passes_two[T](x: &T) -> i32 { plain(comptime for f in T.fields { f.name: 1 }) }
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:16:13: note: found in the instance `passes_two[Vec2]`
+    let f = passes_two(&v)
+            ^^^^^^^^^^^^^^
+src/main.hype:9:31: error: expected 1 argument, found 0
+fn no_count(x: &i32) -> i32 { missing() }
+                              ^^^^^^^^^
+src/main.hype:10:35: error: expected 1 argument, found 0
+fn no_count_two(x: &i32) -> i32 { plain() }
+                                  ^^^^^^^
+src/main.hype:10:35: error: expected `i32`, found `bool`
+fn no_count_two(x: &i32) -> i32 { plain() }
+                                  ^^^^^^^
+src/main.hype:11:36: error: expected `&_`, found `u8`
+fn number() { let x: i32 = missing(5_u8) }
+                                   ^^^^
+src/main.hype:12:29: error: a `comptime` block in parentheses holds the fields of a struct's or a variant's value, and what a function takes has no names: a value picked by one is put in parentheses of its own
+fn block() -> i32 { missing(comptime for f in i32.fields { f.name: 1 }) }
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

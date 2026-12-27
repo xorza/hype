@@ -342,6 +342,17 @@ pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> O
         }
         return Some(expr)
     }
+    let adapted = adapted(checker, expr, expected)
+    if adapted is None {
+        checker.body.pending.put_off.truncate(mark)
+    }
+    adapted
+}
+
+/// `expr`, whose type is not `expected`, as what `DESIGN.md` takes in the place of a value of it.
+pub(parent) fn adapted(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option[ExprId] {
+    let found = checker.ty(expr)
+    let at = checker.node(expr)
     if closure_given(checker, expr, found, expected) is Some(given) {
         return Some(given)
     }
@@ -354,7 +365,6 @@ pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> O
     if is_pointer_to(checker, found, expected, checker.names.at(at)) {
         return Some(checker.push(Expr.Pointer(expr), expected, at))
     }
-    checker.body.pending.put_off.truncate(mark)
     None
 }
 

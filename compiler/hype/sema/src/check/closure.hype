@@ -109,9 +109,7 @@ pub(parent) fn closure(
     body: NodeId,
     expect: Expect,
 ) -> ExprId {
-    if is_error_taken(checker, expect) {
-        return checker.error_expr(node)
-    }
+    let is_error = is_error_taken(checker, expect)
     let stated = fn_taken(checker, expect)
     let (ret:, env:, env_by:) = match stated {
         Some(taken) => {
@@ -145,11 +143,14 @@ pub(parent) fn closure(
             )
         },
         None => {
-            if asyncness == Asyncness.Async {
+            if asyncness == Asyncness.Async && !is_error {
                 return async_unstated(checker, node)
             }
-            let types = &mut checker.names.program.types
-            let ret = checker.body.infer.fresh(VarKind.Any, types)
+            let ret = if is_error {
+                checker.error
+            } else {
+                checker.body.infer.fresh(VarKind.Any, &mut checker.names.program.types)
+            }
             (ret:, env: Env.Shared, env_by: EnvBy.Body)
         },
     }
@@ -215,6 +216,13 @@ pub(parent) fn closure(
     checker.names.scope.leave(scope)
     checker.walk.in_force.truncate(in_force)
     let frame = leave_closure(checker, outer.move())
+    if is_error {
+        // It takes what it captures all the same.
+        for Captured(binding:, by:, node:, ..) in &frame.captures {
+            captured_value(checker, *binding, *by, *node).drop()
+        }
+        return checker.error_expr(node)
+    }
     if is_taken_wrong {
         // What it takes is not known, so neither is what it is.
         return checker.error_expr(node)

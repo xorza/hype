@@ -1,0 +1,14 @@
+//- package
+name = "corpus.err_misfit_names_in_fns"
+//- main
+// A function that is told not to fit the `fn` it is given as is not told again to give a closure there.
+struct Own { n: i32 }
+fn either(a: &Str, b: &Str) -> &Str from (a, b) { a }
+fn mixed[A](a: A, f: &fn(A, &Str) -> A) -> A { loop { } }
+fn grown(a: &mut Own) -> &mut i32 { &mut a.n }
+fn t(a: &Str) -> &Str { mixed(grown, either) }
+fn t2(a: &Str) { let x = mixed(grown, either) }
+fn t3(a: &Str) { let x = mixed(grown, |a, b| a) }
+fn t4(a: &Str) { let x = mixed(1_i32, either) }
+fn t5(a: &Str) -> &Str { mixed(|| 1_i32, either) }
+fn main() { }

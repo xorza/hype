@@ -1,0 +1,28 @@
+//- package
+name = "corpus.err_sources_of_wrong_items"
+//- main
+// What the result of an impl's function may refer to is what its trait says, and is not known where the
+// impl gives a wrong type for what the trait names there.
+trait Show { fn show(self: &Self) -> i32 }
+trait Keep {
+    type Item
+    fn pick(self: &Self, item: Self.Item) -> Self.Item
+}
+struct Shown { }
+impl Keep for Shown {
+    type Item = &dyn Show
+    fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
+}
+struct Invalid { }
+impl Keep for Invalid {
+    type Item = &dyn i32
+    fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
+}
+struct Other { }
+impl Keep for Other {
+    type Item = &dyn i32
+    fn pick(self: Self, item: &dyn Show) -> &dyn Show { item }
+}
+struct Own { }
+impl Own { fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item } }
+fn main() { }

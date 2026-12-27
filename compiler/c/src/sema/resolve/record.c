@@ -35,8 +35,21 @@ static bool names_format(Type type) {
     }
     return false;
 }
-static void declared_fields(Checker *c, DerivedFields *fields, const Node *members,
+// What a member is under a marker that is not known is not known either.
+static bool member_markers(const Syntax *syntax, const Node *member) {
+    for (const Node *a = child(member, R_ATTRIBUTES); a; a = a->next) {
+        if (marker_kind(syntax, a) == MARK_UNKNOWN) {
+            return false;
+        }
+    }
+    return true;
+}
+// Gives whether what they are is known: what is wrong with the type of one is of that field alone.
+static bool declared_fields(Checker *c, DerivedFields *fields, const Node *members,
                             Tag visibility) {
+    const size_t before = c->syntax->error_count;
+    size_t of_types = 0;
+    bool marked = false;
     const Expansion all = expand_list(c, members, R_MEMBERS);
     size_t count = 0;
     for (Expansion it = all; it.node; advance(&it)) {
@@ -47,6 +60,10 @@ static void declared_fields(Checker *c, DerivedFields *fields, const Node *membe
         const Node *d = it.node;
         assert(d->kind == N_FIELD_DECL);
         c->turn = it.turn;
+        if (!member_markers(c->syntax, d)) {
+            marked = true;
+            continue;
+        }
         const Node *fallback = child(d, R_DEFAULT);
         if (fallback) {
             check_error(
@@ -66,20 +83,14 @@ static void declared_fields(Checker *c, DerivedFields *fields, const Node *membe
         }
         c->exposure = exposed_by(c->module, d, visibility);
         c->field = required(d, R_TY);
+        const size_t told = c->syntax->error_count;
         const Type type = read_type(c, c->field);
+        of_types += c->syntax->error_count - told;
         const size_t i = fields->count++;
         fields->members[i] =
             (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
     }
-}
-// What a member is under a marker that is not known is not known either.
-static bool member_markers(const Syntax *syntax, const Node *member) {
-    for (const Node *a = child(member, R_ATTRIBUTES); a; a = a->next) {
-        if (marker_kind(syntax, a) == MARK_UNKNOWN) {
-            return false;
-        }
-    }
-    return true;
+    return !marked && c->syntax->error_count - before == of_types;
 }
 typedef struct FieldRequest FieldRequest;
 struct FieldRequest {
@@ -508,7 +519,7 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
             }
         }
         if (record->derived) {
-            declared_fields(inner, record->derived, members, visibility);
+            record->invalid_fields = !declared_fields(inner, record->derived, members, visibility);
             for (size_t i = 0; i < record->derived->count; ++i) {
                 record->holds_ref =
                     record->holds_ref || holds_reference(record->derived->members[i].type);

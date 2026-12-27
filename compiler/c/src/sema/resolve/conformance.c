@@ -402,9 +402,14 @@ static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
     }
     return (!left->unsized || right->unsized) && (!left->must_close || right->must_close);
 }
+// Whether both take as many parameters, of either kind, and a `self` or none, whatever the types
+// are.
+static bool same_form(const Function *f, const Function *decl) {
+    return f->arity == decl->arity && has_receiver(f) == has_receiver(decl) &&
+           f->generics.count - f->impl_count == decl->generics.count - decl->impl_count;
+}
 static bool implements_signature(Arena *arena, Function *f, const Function *decl) {
-    if (f->arity != decl->arity || has_receiver(f) != has_receiver(decl) ||
-        f->generics.count - f->impl_count != decl->generics.count - decl->impl_count) {
+    if (!same_form(f, decl)) {
         return false;
     }
     Generics g = fresh_arguments(arena, decl->generics);
@@ -421,11 +426,14 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
         }
     }
     const Type result = substitute(arena, g, decl->result);
-    if (result.kind != UNKNOWN && !written_alike(result, f->result)) {
-        return false;
+    f->unheld = result.kind == UNKNOWN;
+    for (size_t i = 0; i < f->arity; ++i) {
+        f->unheld = f->unheld || substitute(arena, g, decl->params[i].type).kind == UNKNOWN;
     }
-    bool complete = result.kind != UNKNOWN;
-    if (complete) {
+    if (result.kind != UNKNOWN) {
+        if (!written_alike(result, f->result)) {
+            return false;
+        }
         f->result = result;
     }
     for (size_t i = 0; i < f->arity; ++i) {
@@ -436,12 +444,10 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
                 return false;
             }
             f->params[i].type = ty;
-        } else {
-            complete = false;
         }
     }
     // An unresolved associated type leaves the body to the references it wrote.
-    if (complete) {
+    if (!f->unheld) {
         Contract *contract = NEW(arena, Contract, 1);
         *contract = (Contract){.declaration = decl, .arguments = g};
         f->contract = contract;
@@ -482,10 +488,11 @@ static void check_method(Checker *c, Function *f, HeaderState header) {
         return;
     }
     signature(c->checked, decl);
-    if (f->unread_signature || decl->unread_signature || f->invalid_value || holds_unknown(decl) ||
-        !f->result.name || holds_unknown(f)) {
+    if (f->unread_signature || decl->unread_signature) {
         return;
     }
+    const bool in_error =
+        f->invalid_value || holds_unknown(decl) || !f->result.name || holds_unknown(f);
     // An operation that uses an effect is told of as one.
     if (is_effect(trait) && (child(f->node, R_USES) || child(decl->node, R_USES))) {
         f->misfit = true;
@@ -497,8 +504,10 @@ static void check_method(Checker *c, Function *f, HeaderState header) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
     } else {
-        const bool matches = implements_signature(c->arena, f, decl);
-        if (!same_sources(c, f, decl) || !matches) {
+        // A type that is wrong may be all that tells them apart.
+        const bool matches =
+            in_error ? same_form(f, decl) : implements_signature(c->arena, f, decl);
+        if (!matches || (!in_error && !same_sources(c, f, decl))) {
             message = combine(
                 c->arena, "`", name,
                 is_effect(trait)

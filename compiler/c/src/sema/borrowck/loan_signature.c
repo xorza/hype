@@ -504,7 +504,7 @@ void check_signature(Loans *loans) {
             if (loans->constant.visited == found) {
                 violation(s, &prior, longer, &loans->constant, NULL);
             }
-            for (size_t k = 0; k <= f->arity; ++k) {
+            for (size_t k = f->unheld ? 1 : 0; k <= f->arity; ++k) {
                 const LocalInfo *local = &loans->locals[k];
                 for (size_t pos = 0; pos < local->count; ++pos) {
                     const Lifetime *shorter = &local->regions[pos];

@@ -1,0 +1,31 @@
+//- package
+name = "corpus.err_closure_bodies_misplaced"
+//- main
+// The body of a closure is checked wherever the closure stands: a place whose type is wrong says nothing
+// of what the closure takes and gives, and all of what is wrong inside it is told.
+struct Key { id: i32 }
+fn takes(key: Key) -> i32 { key.id }
+fn wrong(f: &fn(Missing) -> i32) { }
+fn worse(f: Missing) { }
+fn a() { worse(|| nope()) }
+fn b() { worse(|n| nope()) }
+fn c() { worse(|n: i32| n + true) }
+fn d(key: Key) { worse(|| takes(key.move())) }
+fn e(key: Key) { worse(move || takes(key.move())) }
+fn f() { missing(|| nope()) }
+fn g() { missing(|n| nope()) }
+fn h() { let f: Missing = |n| nope() }
+fn i() { wrong(|n| nope()) }
+fn j() {
+    mut n = 0_i32
+    worse(|| n += true)
+}
+// Nothing states what it returns, and that is no mistake of its own.
+fn k() { worse(|| { return 1 }) }
+fn l() { worse(|| Some(1_i32)?) }
+fn m() { worse(|| { 1_i32 }) }
+fn n() { worse(|| None) }
+@must_close
+struct File { fd: i32 }
+fn o(file: File) { worse(move || { let File(fd:) = file.move() }) }
+fn main() { }

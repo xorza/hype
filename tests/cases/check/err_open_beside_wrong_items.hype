@@ -1,0 +1,20 @@
+//- package
+name = "corpus.err_open_beside_wrong_items"
+//- main
+// An argument that an associated type may have stated is not asked for where the impl gives a wrong one.
+struct Made[T] { it: Option[T] }
+trait Has { type Of }
+impl[X] Has for Made[X] { type Of = Array }
+struct Kept[T] { it: Option[T] }
+impl[X] Has for Kept[X] { type Of = X }
+struct Held[T] { it: Option[T] }
+impl[X] Has for Held[X] { type Of = i32 }
+fn first[T, B: Has[Of = T]](it: &B) { }
+fn give[T, B: Has[Of = T]](it: &B) -> Option[T] { None }
+fn a() { first(&Made(it: None)) }
+fn b() { first(&Kept(it: None)) }
+fn c() { first(&Held(it: None)) }
+fn d() { let x: Option[i32] = give(&Kept(it: None)) }
+fn e() { let x: Option[i32] = give(&Made(it: None)) }
+fn f() { let x: Option[i32] = give(&Held(it: None)) }
+fn main() { }

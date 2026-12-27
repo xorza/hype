@@ -10,6 +10,7 @@ struct Associated {
     Bound goal;
     const char *name;
     Associated *next;
+    bool has_bounds;
 };
 
 const char *projection_name(const Parameter *p) {
@@ -29,11 +30,37 @@ static const Node *declaration(const Trait *trait, const char *name) {
     }
     return NULL;
 }
+// Gives `p`, the associated type `type` of what `goal` asks its trait of, the bounds of `own`, the
+// one of the trait's `Self`. They are read once, so what is wrong with one is told of once.
+static void bounds_as_of_self(Arena *arena, Parameter *p, Type type, const Bound *goal,
+                              const Parameter *own) {
+    p->unsized = own->unsized;
+    p->unread_bound = own->unread_bound;
+    p->invalid_bound = own->invalid_bound;
+    p->copyable = own->copyable;
+    Bound **tail = &p->bounds;
+    for (const Bound *b = own->bounds; b; b = b->next) {
+        // Each is of the type itself, which is not looked for again.
+        Bound others = *b;
+        others.args = fresh_arguments(arena, b->args);
+        memcpy(others.args.args, b->args.args, b->args.count * sizeof(Argument));
+        others.args.args[0].type = unit_type();
+        *tail = NEW(arena, Bound, 1);
+        **tail = asked_by(arena, &others, goal->args);
+        (*tail)->args.args[0].type = type;
+        tail = &(*tail)->next;
+    }
+}
 Type project_type(const Bound *goal, const char *name, const Node *node) {
     Trait *trait = goal->trait;
     Module *m = trait->item->module;
     Arena *arena = m->syntax->arena;
+    const Bound *of_self = trait->generics.params[0]->bounds;
+    const Associated *own = NULL;
     for (const Associated *a = trait->projections; a; a = a->next) {
+        if (a->has_bounds && a->value.node == node && same_arguments(a->goal.args, of_self->args)) {
+            own = a;
+        }
         if (a->value.node == node && same_arguments(a->goal.args, goal->args)) {
             return (Type){.name = a->value.name,
                           .kind = TYPE_PARAM,
@@ -50,6 +77,14 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
                            .projection = a,
                            .name = combine(arena, type.name, ".", name)};
     trait->projections = a;
+    const Type projected = {.name = a->value.name,
+                            .kind = TYPE_PARAM,
+                            .data.parameter = &a->value,
+                            .variable = open_argument(a->goal.args)};
+    if (own) {
+        bounds_as_of_self(arena, &a->value, projected, goal, &own->value);
+        return projected;
+    }
     Checker c = {.checked = trait->checked,
                  .arena = arena,
                  .module = m,
@@ -57,10 +92,8 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
                  .exposure = tag_of(trait->item->node, R_VISIBILITY),
                  .generics = goal->args};
     associated_bounds(&c, &a->value, node);
-    return (Type){.name = a->value.name,
-                  .kind = TYPE_PARAM,
-                  .data.parameter = &a->value,
-                  .variable = open_argument(a->goal.args)};
+    a->has_bounds = true;
+    return projected;
 }
 static Association *binding(const Implementation *impl, const char *name) {
     for (Association *b = impl->associated; b; b = b->next) {

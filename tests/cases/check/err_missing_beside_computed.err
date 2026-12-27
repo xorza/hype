@@ -1,0 +1,72 @@
+src/main.hype:5:61: error: a field of a type has no `nope`: `name`, `type`, `has_default` and `default` are read of one
+fn a[T](x: &T) { let a = Net(comptime for f in T.fields { f.nope: 1 }) }
+                                                            ^^^^
+src/main.hype:13:5: note: found in the instance `a[Vec2]`
+    a(&v)
+    ^^^^^
+src/main.hype:6:59: error: a field is named by a name, or by the `name` of a type's field or variant
+fn b[T](x: &T) { let a = Net(comptime for f in T.fields { g.name: 1 }) }
+                                                          ^^^^^^
+src/main.hype:14:5: note: found in the instance `b[Vec2]`
+    b(&v)
+    ^^^^^
+src/main.hype:7:26: error: the field `dirty` is missing
+fn c[T](x: &T) { let a = Net(comptime for f in T.fields { f.name: nope }) }
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:5: note: found in the instance `c[Vec2]`
+    c(&v)
+    ^^^^^
+src/main.hype:7:26: error: the field `it` is missing
+fn c[T](x: &T) { let a = Net(comptime for f in T.fields { f.name: nope }) }
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:5: note: found in the instance `c[Vec2]`
+    c(&v)
+    ^^^^^
+src/main.hype:7:59: error: `Net` has no field `x`
+fn c[T](x: &T) { let a = Net(comptime for f in T.fields { f.name: nope }) }
+                                                          ^^^^^^
+src/main.hype:15:5: note: found in the instance `c[Vec2]`
+    c(&v)
+    ^^^^^
+src/main.hype:7:59: error: `Net` has no field `y`
+fn c[T](x: &T) { let a = Net(comptime for f in T.fields { f.name: nope }) }
+                                                          ^^^^^^
+src/main.hype:15:5: note: found in the instance `c[Vec2]`
+    c(&v)
+    ^^^^^
+src/main.hype:7:67: error: `nope` is not declared
+fn c[T](x: &T) { let a = Net(comptime for f in T.fields { f.name: nope }) }
+                                                                  ^^^^
+src/main.hype:15:5: note: found in the instance `c[Vec2]`
+    c(&v)
+    ^^^^^
+src/main.hype:8:59: error: a field is named by a name, or by the `name` of a type's field or variant
+fn d[T](x: &T) { let a = Net(comptime for f in T.fields { f.type: 1 }) }
+                                                          ^^^^^^
+src/main.hype:16:5: note: found in the instance `d[Vec2]`
+    d(&v)
+    ^^^^^
+src/main.hype:9:26: error: the field `dirty` is missing
+fn e[T](x: &T) { let a = Net(comptime for f in T.fields { nope: 1 }) }
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:17:5: note: found in the instance `e[Vec2]`
+    e(&v)
+    ^^^^^
+src/main.hype:9:26: error: the field `it` is missing
+fn e[T](x: &T) { let a = Net(comptime for f in T.fields { nope: 1 }) }
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:17:5: note: found in the instance `e[Vec2]`
+    e(&v)
+    ^^^^^
+src/main.hype:9:59: error: `Net` has no field `nope`
+fn e[T](x: &T) { let a = Net(comptime for f in T.fields { nope: 1 }) }
+                                                          ^^^^
+src/main.hype:17:5: note: found in the instance `e[Vec2]`
+    e(&v)
+    ^^^^^
+src/main.hype:10:50: error: a type has no `nope`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
+fn f[T](x: &T) { let a = Net(comptime for f in T.nope { f.name: 1 }) }
+                                                 ^^^^
+src/main.hype:18:5: note: found in the instance `f[Vec2]`
+    f(&v)
+    ^^^^^

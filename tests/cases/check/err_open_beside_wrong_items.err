@@ -1,0 +1,12 @@
+src/main.hype:4:37: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 0 are written
+impl[X] Has for Made[X] { type Of = Array }
+                                    ^^^^^
+src/main.hype:12:10: error: nothing here states the argument of `T`: a call states it in `[]`
+fn b() { first(&Kept(it: None)) }
+         ^^^^^
+src/main.hype:13:17: error: nothing here states the argument of `T`: a call states it in `[]`
+fn c() { first(&Held(it: None)) }
+                ^^^^^^^^^^^^^^
+src/main.hype:16:37: error: nothing here states the argument of `T`: a call states it in `[]`
+fn f() { let x: Option[i32] = give(&Held(it: None)) }
+                                    ^^^^^^^^^^^^^^

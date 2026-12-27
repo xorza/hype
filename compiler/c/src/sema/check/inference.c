@@ -604,13 +604,37 @@ void infer_stated(Checker *c, const Node *n, Generics g, bool is_whole) {
     }
 }
 
+// Whether an impl of `trait` on what `type` is, whatever its arguments, gives a wrong type for an
+// associated type, which is told there.
+static bool gives_wrong(const Trait *trait, Type type) {
+    if (!record_if_any(type)) {
+        return false;
+    }
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const Type on = impl->header.args.args[0].type;
+        if (!record_if_any(on) || named_record(on)->item != named_record(type)->item) {
+            continue;
+        }
+        for (Association *a = impl->associated; a; a = a->next) {
+            if (impl_type(impl, a).kind == UNKNOWN) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 // Leaves untold what a bound of `g` alone would state, by an associated type of an argument that is
-// open itself or gives none: that one is told of.
+// open itself or gives none: that one is told of. Where the impl gives a wrong one, that is told,
+// and may have stated the argument too.
 static void abandon_stated(Checker *c, Generics g) {
     for (size_t i = 0; i < g.count; ++i) {
         for (const Bound *b = g.params[i]->bounds; b; b = b->next) {
             Bound need = *b;
             need.args = substitute_arguments(c->arena, g, b->args);
+            if (b->stated.count &&
+                gives_wrong(b->trait, resolve_type(c->arena, need.args.args[0].type))) {
+                abandon_arguments(need.args);
+            }
             for (size_t j = 0; j < b->stated.count; ++j) {
                 const Parameter *item = b->stated.params[j];
                 const Bound *s = next_giving(b->trait->generics.params[0]->bounds, item);
@@ -952,6 +976,13 @@ static bool holds_closure(Type type, bool within) {
     }
     return false;
 }
+// Whether `expr` gives a function named there as a `fn` that it is told not to fit.
+static bool names_misfit(const Expr *expr) {
+    while (expr->first && (expr->kind == ERASE || expr->kind == OWN || expr->kind == BORROW)) {
+        expr = expr->first;
+    }
+    return is_closure(expr->type) && named_record(expr->type)->closure->misfit_name;
+}
 // The first of `expr` and what it is made of, as they are evaluated, whose type holds a `fn` that
 // takes or gives a closure.
 static const Expr *fn_of_closure(const Expr *expr) {
@@ -967,7 +998,7 @@ static const Expr *fn_of_closure(const Expr *expr) {
             return found;
         }
     }
-    return holds_closure(expr->type, false) ? expr : NULL;
+    return holds_closure(expr->type, false) && !names_misfit(expr) ? expr : NULL;
 }
 static void refuse_fn_of_closure(Checker *c) {
     Function *root_fn = c->function;
@@ -977,7 +1008,7 @@ static void refuse_fn_of_closure(Checker *c) {
     const Expr *of_body = fn_of_closure(root_fn->body);
     const Node *found = of_body ? of_body->node : NULL;
     for (const Function *f = root_fn->first_closure; f && !found; f = f->next_closure) {
-        if (!f->misread_result && holds_closure(resolve_type(c->arena, f->result), true)) {
+        if (!f->misfit_name && holds_closure(resolve_type(c->arena, f->result), true)) {
             found = f->node;
         }
     }
@@ -1008,6 +1039,7 @@ void settle_body(Checker *c) {
     }
     for (const Inferred *it = wrong; it; it = it->next) {
         abandon_arguments(it->args);
+        abandon_stated(c, it->args);
     }
     for (const Inferred *it = open; it; it = it->next) {
         abandon_stated(c, it->args);

@@ -42,6 +42,9 @@ pub enum Filled {
     Not,
     /// Its fields are not known, for what is reported.
     Unknown,
+    /// Which fields it has is known once its arguments are, as those of a [derived](types.shape.is_derived)
+    /// struct.
+    Derived,
     /// Its fields' types are a run of [`Layouts.field_ty`]: those of a struct or a tuple, of every variant of an
     /// enum, or what a closure captures.
     Held(fields: Run, lies: Lies),

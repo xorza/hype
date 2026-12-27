@@ -1,0 +1,10 @@
+//- package
+name = "corpus.err_unsafe_of_unknown_marks"
+//- main
+// A function that is `unsafe` for no reason is told so beside a marker that is not known.
+@missing
+unsafe fn both() { }
+unsafe fn one() { }
+@missing
+fn other() { }
+fn main() { }

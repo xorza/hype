@@ -277,7 +277,9 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
             rest = field;
             continue;
         }
-        const Member *m = named_field(c, (Constructor){.type = type, .variant = variant}, field);
+        const NamedField found =
+            named_field(c, (Constructor){.type = type, .variant = variant}, field);
+        const Member *m = found.field;
         if (!m) {
             whole = false;
             if (field->kind == N_COMPTIME) {
@@ -286,9 +288,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
                 const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;
                 (void)read_pattern(p, value, unknown_type());
             }
-            if (field->kind != N_LABELED || (variant && count == 1)) {
-                labeled = false;
-            }
+            labeled = labeled && found.named;
             continue;
         }
         const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;

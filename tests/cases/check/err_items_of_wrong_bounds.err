@@ -1,0 +1,39 @@
+src/main.hype:3:25: error: `Missing` is not declared
+trait Keep { type Item: Missing }
+                        ^^^^^^^
+src/main.hype:10:5: error: the result refers to `x`, which ends with the call
+    &x
+    ^^
+src/main.hype:11:1: note: it ends here
+}
+^
+src/main.hype:12:11: error: `Missing` is not declared
+fn two[K: Missing](keep: &K) { }
+          ^^^^^^^
+src/main.hype:18:12: error: `Missing` is not declared
+trait Sub: Missing { }
+           ^^^^^^^
+src/main.hype:22:5: error: `Digits` does not implement `Sub`
+    three(k)
+    ^^^^^^^^
+src/main.hype:19:13: note: required by this bound
+fn three[K: Sub](keep: &K) { }
+            ^^^
+src/main.hype:29:5: error: the result refers to `x`, which ends with the call
+    &x
+    ^^
+src/main.hype:30:1: note: it ends here
+}
+^
+src/main.hype:31:25: error: `Missing` is not declared
+trait Hold { type Held: Missing }
+                        ^^^^^^^
+src/main.hype:34:42: error: a reference from `of` is given for a type that an `impl` gives as one to constant data
+fn right(k: &Digits, of: &i32) -> i32 { *five(k, of) }
+                                         ^^^^^^^^^^^
+src/main.hype:37:13: error: `x` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+    five(k, &x)
+            ^^
+src/main.hype:38:1: note: it ends here
+}
+^

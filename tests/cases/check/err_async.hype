@@ -90,3 +90,6 @@ fn unstated() {
     let _waits = async |n: i32| n
     let _named = one
 }
+
+// In a place that is wrong it is not known whether one is taken, and its body is checked all the same.
+fn misplaced() { nowhere(async || missing()) }

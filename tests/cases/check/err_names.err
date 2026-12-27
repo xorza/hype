@@ -166,6 +166,9 @@ src/main.hype:74:9: error: `u8` is the language's name, and a program cannot dec
 src/main.hype:75:5: error: expected a value
     u8.drop()
     ^^
+src/main.hype:76:17: error: `absent` is not declared
+    invalid(|n| absent)
+                ^^^^^^
 src/main.hype:77:17: error: `u16` is the language's name, and a program cannot declare it
     let copy = |u16: u16| u16.move()
                 ^^^

@@ -1,0 +1,54 @@
+src/main.hype:5:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut v = [1, 2, 3]
+             ^
+src/main.hype:6:29: error: `nope` is not declared
+    change_each(&mut v, |n| nope())
+                            ^^^^
+src/main.hype:9:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut v = [1, 2, 3]
+             ^
+src/main.hype:10:30: error: this operator does not take a closure
+    change_each(&mut v, |n| *run *= 2)
+                             ^^^
+src/main.hype:13:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut v = [1, 2, 3]
+             ^
+src/main.hype:14:39: error: a closure does not implement `Neg`
+    change_each(&mut v, |n| { let x = -run })
+                                      ^^^^
+src/main.hype:17:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut v = [1, 2, 3]
+             ^
+src/main.hype:18:44: error: expected `i32`, found `bool`
+    change_each(&mut v, |n| { let x: i32 = true })
+                                           ^^^^
+src/main.hype:21:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut v = [1, 2, 3]
+             ^
+src/main.hype:22:40: error: this operator does not take a closure
+    change_each(&mut v, |n| { let x = *run })
+                                       ^^^
+src/main.hype:25:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut v = [1, 2, 3]
+             ^
+src/main.hype:26:31: error: a closure does not implement `AddAssign[{integer}]`
+    change_each(&mut v, |n| { run += 1 })
+                              ^^^^^^^^
+src/main.hype:30:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let v = 1
+            ^
+src/main.hype:31:16: error: `nope` is not declared
+    one(v, |n| nope())
+               ^^^^
+src/main.hype:34:13: error: `nope` is not declared
+    let v = nope
+            ^^^^
+src/main.hype:35:16: error: `nope` is not declared
+    one(v, |n| nope())
+               ^^^^
+src/main.hype:37:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn i() { one(1, |n| nope()) }
+             ^
+src/main.hype:37:21: error: `nope` is not declared
+fn i() { one(1, |n| nope()) }
+                    ^^^^

@@ -105,12 +105,12 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
 void rest_outside_pattern(Checker *c, const Node *n) {
     check_error(c, n, "`..` stands for the fields a pattern leaves out, and this is none");
 }
-const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
+NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
     const Type type = ctor.type;
     const Variant *variant = ctor.variant;
     if (arg->kind == N_REST) {
         rest_outside_pattern(c, arg);
-        return NULL;
+        return (NamedField){0};
     }
     if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1) {
         if (arg->kind == N_LABELED) {
@@ -119,13 +119,13 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
                 (Problem){.span = token_of(arg, R_NAME)->span,
                           .text =
                               "a variant of one field is written without its name, as `Some(x)`"});
-            return NULL;
+            return (NamedField){0};
         }
-        return &record_of(type)->members[variant->start];
+        return (NamedField){.field = &record_of(type)->members[variant->start]};
     }
     const char *name = field_name(c, arg);
     if (!name) {
-        return NULL;
+        return (NamedField){0};
     }
     if (!variant) {
         if (arg->kind == N_FIELD_VALUE) {
@@ -135,13 +135,13 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
                     check_field_visibility(c, type, m, span_of(required(arg, R_NAME)),
                                            IMPLICIT_FIELD);
                 }
-                return m;
+                return (NamedField){.field = m, .named = true};
             }
             const char *start = combine(c->arena, "`", declared_name(type), "` has no field `");
             check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
-            return NULL;
+            return (NamedField){.named = true};
         }
-        return find_member(c, type, token_of(arg, R_NAME));
+        return (NamedField){.field = find_member(c, type, token_of(arg, R_NAME)), .named = true};
     }
     const Token *label = arg->kind == N_LABELED ? token_of(arg, R_NAME) : arg->first;
     const Member *member = variant_field(record_if_any(type), variant, name);
@@ -153,5 +153,5 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
         diagnose(c->syntax,
                  (Problem){.span = label->span, .text = combine(c->arena, prefix, name, "`")});
     }
-    return member;
+    return (NamedField){.field = member, .named = true};
 }

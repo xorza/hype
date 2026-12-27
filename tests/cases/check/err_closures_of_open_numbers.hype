@@ -1,0 +1,41 @@
+//- package
+name = "corpus.err_closures_of_open_numbers"
+//- main
+// A number that nothing gives a type is told of, and what is wrong in the body of a closure that takes one is too.
+fn run(f: fn()) { }
+fn change_each[T](items: &mut [T], f: &fn(&mut T)) { }
+fn a() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| nope())
+}
+fn b() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| *run *= 2)
+}
+fn c() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| { let x = -run })
+}
+fn d() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| { let x: i32 = true })
+}
+fn e() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| { let x = *run })
+}
+fn f() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| { run += 1 })
+}
+fn one[T](items: T, f: &fn(T)) { }
+fn g() {
+    let v = 1
+    one(v, |n| nope())
+}
+fn h() {
+    let v = nope
+    one(v, |n| nope())
+}
+fn i() { one(1, |n| nope()) }
+fn main() { }

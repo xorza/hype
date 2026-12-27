@@ -24,7 +24,7 @@ use types.closure.{fill_closure, subst_fn, subst_tys}
 use types.layouts.lay_out
 use types.named_values.def_named
 use types.normalize.{normalize, normalize_in}
-use types.shape.held_fields
+use types.shape.{held_fields, waits_for_args}
 use value.ValueId
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
@@ -207,7 +207,12 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
             }
             return FillEnd.Filled
         },
-        .Unknown => return FillEnd.Filled,
+        .Unknown | .Derived => return FillEnd.Filled,
+    }
+    // The body of a generic function hands on a value of one, and each instance has its fields.
+    if waits_for_args(program, ty) {
+        program.layouts.set(&program.types, ty, env, Filled.Derived)
+        return FillEnd.Filled
     }
     let fields = field_tys(program, ty, env)
     let fields = fields.move() else {
@@ -360,12 +365,15 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
         struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }
         struct Wrong { of: Missing }
         struct Whole { a: Half, b: Half }
+        struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+        struct Two { x: u32, y: u8 }
 
         fn held(a: Pair[u32], b: (x: u8, y: u32), c: Maybe[Pair[u8]], d: Of[u8], e: ()) { }
         fn led_to(a: &Pair[u16], b: *Pair[i16]) { }
         fn open[T: Held](a: Pair[T], b: (x: T, y: u8), c: Of[T]) { }
         fn wrong(a: Wrong, b: (x: Wrong, y: u8), c: Pair[Wrong], d: &Wrong) { }
         fn large(a: (x: Half, y: Half), b: Pair[Pair[Half]], c: Whole, d: (x: Whole)) { }
+        fn derived[T](a: Net[T], b: Net[Two], c: (x: Net[T])) { }
         fn main() { }
     "
     let cases: &[(name: &Str, params: &[&Str])] = &[
@@ -373,6 +381,8 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
         (name: "held", params: &["8 of 4: 0 4", "8 of 4: 4 0", "3 of 1: 0", "2 of 2: 0", "not"]),
         (name: "led_to", params: &["not", "not"]),
         (name: "open", params: &["open", "open", "open"]),
+        // `x`, then `dirty` and `y` as they are written.
+        (name: "derived", params: &["derived", "8 of 4: 4 0 5", "open"]),
         (name: "wrong", params: &["broken", "broken", "broken", "not"]),
         // 2^62 and 1 twice are less than 2^63. `Whole` is reported where it is declared.
         (
@@ -407,6 +417,7 @@ fn state(program: &Program, ty: TyId, env: &Run) -> String {
     let fields = match program.layouts.get_in(&program.types, ty, env) {
         .Not => return String.from(program.heap, "not"),
         .Unknown => return String.from(program.heap, "unknown"),
+        .Derived => return String.from(program.heap, "derived"),
         .Held(lies: .Open, ..) => return String.from(program.heap, "open"),
         .Held(lies: .Nowhere, ..) => return String.from(program.heap, "nowhere"),
         .Held(lies: .TooLarge, ..) => return String.from(program.heap, "too large"),

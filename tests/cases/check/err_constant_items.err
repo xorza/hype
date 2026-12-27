@@ -1,9 +1,6 @@
 src/main.hype:57:22: error: expected a trait or an effect
     type Item = &dyn i32
                      ^^^
-src/main.hype:59:58: error: the result refers to `item`, and a method's result depends on `self` alone, unless `from` after its type names others
-    fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
-                                                         ^^^^
 src/main.hype:71:36: error: `other` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
         fill(&Digits(), &mut slot, other.as_str())
                                    ^^^^^

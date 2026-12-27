@@ -40,3 +40,6 @@ fn i() { let f: i32 = |n| says(alloc) }
 src/main.hype:15:17: error: `Nope` is not declared
 fn j() { let f: Nope = |n| says(alloc) }
                 ^^^^
+src/main.hype:15:33: error: `alloc` is not declared
+fn j() { let f: Nope = |n| says(alloc) }
+                                ^^^^^

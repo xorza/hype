@@ -9,7 +9,7 @@ use check.call.forget_ty
 use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
 use check.expect.{Expect, FieldsOf, Use}
-use check.fit.{Unify, allowed, coerced, could_be, given, is_open_assoc, known, unify}
+use check.fit.{Unify, adapted, allowed, coerced, could_be, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.pending.{Question, ask}
@@ -134,7 +134,12 @@ pub(parent) fn wrapped_in(
     }
     let node = checker.node(expr)
     let value = resolved(checker, fallible.value)
-    let value = coerced(checker, expr, value)?
+    // Where it is no such value, it is held to the whole result, and what that tried states nothing.
+    let value = if could_be(checker, found, value) {
+        coerced(checker, expr, value)?
+    } else {
+        adapted(checker, expr, value)?
+    }
     Some(variant_of(checker, fallible, PRESENT, Some(value), node))
 }
 

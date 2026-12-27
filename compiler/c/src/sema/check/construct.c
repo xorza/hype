@@ -270,15 +270,12 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         c->turn = it.turn;
         c->loop = it.turn == saved ? outer : NULL;
         const Node *arg = it.node;
-        const Member *field = named_field(c, ctor, arg);
+        const NamedField written_field = named_field(c, ctor, arg);
+        const Member *field = written_field.field;
         const Node *item =
             arg->kind == N_LABELED || arg->kind == N_FIELD_VALUE ? required(arg, R_VALUE) : arg;
         if (!field) {
-            if (item == arg ||
-                (arg->kind == N_FIELD_VALUE && required(arg, R_NAME)->kind != N_NAME) ||
-                (ctor.fields == DECLARED_FIELDS && variant && length == 1)) {
-                named = false;
-            }
+            named = named && written_field.named;
             if (item->kind != N_REST) {
                 (void)check_as(c, item, unknown_type(), INVALID_HINT);
             }

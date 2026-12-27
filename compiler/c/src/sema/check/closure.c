@@ -555,7 +555,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     if (target && (!matches || (!is_given && !permitted_sources(named, target)))) {
         other_function(c, n, named, target);
         f->invalid = true;
-        f->misread_result = true;
+        f->misfit_name = true;
         return body;
     }
     if (!open_argument(args)) {
@@ -790,8 +790,10 @@ static bool states_nothing(const Checker *c, Type result) {
     return known.kind == UNKNOWN || (known.variable && c->called && c->called->wrong_place);
 }
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
-    const bool unstated = c->unstated_arg == n;
-    if (c->invalid_hint && !(unstated && !named)) {
+    // What the place is of is told, and says nothing of the closure but that its body is checked.
+    const bool misplaced = c->invalid_hint && c->unstated_arg != n;
+    const bool unstated = c->unstated_arg == n || misplaced;
+    if (misplaced && named) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     const bool boxed = c->boxed_arg == n;
@@ -849,7 +851,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                     .generics = c->generics,
                     .owner = c->function->owner,
                     .result = target ? target->result : unknown_type(),
-                    .misread_result = target && states_nothing(c, target->result)};
+                    .misread_result = misplaced || (target && states_nothing(c, target->result))};
     Checker inner = *c;
     inner.function = f;
     inner.deferred = false;
@@ -892,8 +894,10 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     }
     Expr *body = named ? named_body(&inner, named, opened, target)
                        : check_as(&inner, required(n, R_BODY), f->result,
-                                  f->result.kind == UNIT ? DISCARD : RETURNED);
-    if (f->result.kind == UNKNOWN) {
+                                  misplaced                ? INVALID_RETURNED
+                                  : f->result.kind == UNIT ? DISCARD
+                                                           : RETURNED);
+    if (f->result.kind == UNKNOWN && !misplaced) {
         f->result = body->type;
     } else {
         f->result = resolve_type(c->arena, f->result);
@@ -950,6 +954,11 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (prior != c->syntax->error_count) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+    }
+    if (misplaced) {
+        // What it is made of is still a part of the body around it.
+        c->function->invalid = true;
+        return make_expr(c, n, BLOCK, unknown_type(), closure);
     }
     return target && !boxed ? coerce_closure(c, n, closure, want) : closure;
 }

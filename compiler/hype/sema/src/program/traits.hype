@@ -43,6 +43,9 @@ pub struct Traits {
     pub unsized_assocs: Set[DefId],
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
     pub misfits: Set[DefId],
+    /// The functions of an impl whose trait's, with the impl's arguments put in, hold an error: what
+    /// their results may refer to is not known.
+    pub unheld_fns: Set[DefId],
     /// The effects of each function that declares any, read with the bounds.
     pub used_effects: Map[DefId, Result[EffectsId, Reported]],
     /// The bound of each effect's implementation by the effect, in `predicates`: what the
@@ -74,6 +77,7 @@ impl Traits {
             lacked_assocs: Set.new(heap),
             unsized_assocs: Set.new(heap),
             misfits: Set.new(heap),
+            unheld_fns: Set.new(heap),
             used_effects: Map.new(heap),
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),

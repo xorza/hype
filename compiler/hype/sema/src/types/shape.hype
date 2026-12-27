@@ -100,6 +100,17 @@ pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
     adt_fields(program, shape)
 }
 
+/// Whether which fields `ty` has is known once its arguments are: a derived struct's, in whose
+/// declaration nothing is wrong.
+pub fn waits_for_args(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Adt(def:, ..) => is_derived(program, def) &&
+            !is_concrete(program, ty) &&
+            adt_fields(program, def) is Some(_),
+        _ => false,
+    }
+}
+
 /// Whether the members of the struct `def` say which fields it has by its arguments.
 pub fn is_derived(program: &Program, def: DefId) -> bool {
     program.adts.derived.contains(def)

@@ -84,6 +84,7 @@ pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec
     mut assumed = assumed_of(borrowck, heap)
     mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
     mut reported: Vec[Told] = Vec.new(heap)
+    let is_unheld = program.traits.unheld_fns.contains(&borrowck.of.body.def)
     // How these are related is held to where the closure is made.
     mut of_closure: BitSet[Region] = BitSet.new(heap, assumed.region_count())
     for (region:, ..) in &closure_regions(borrowck, heap) {
@@ -108,6 +109,9 @@ pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec
                 }
                 let holder = holder_of(borrowck, *long, short)
                 let owner = holder_of(borrowck, short, short)
+                if owner.local == RESULT && is_unheld {
+                    continue
+                }
                 if reported.iter().any(|pair| pair.holder == holder && pair.owner == owner) {
                     continue
                 }

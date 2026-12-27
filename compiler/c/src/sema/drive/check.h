@@ -123,7 +123,13 @@ typedef struct {
 typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR, MARKER_CONSTRUCTOR } Construction;
 bool names_variant(Checker *c, const Node *id);
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
-const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
+typedef struct {
+    // Null where there is none, or none of the name, which is told.
+    const Member *field;
+    // Whether a name stands there, of a field or not.
+    bool named;
+} NamedField;
+NamedField named_field(Checker *c, Constructor ctor, const Node *arg);
 bool arguments(Checker *c, const Node *n, size_t arity);
 void rest_outside_pattern(Checker *c, const Node *n);
 const char *field_name(Checker *c, const Node *n);
