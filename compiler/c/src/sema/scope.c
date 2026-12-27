@@ -281,13 +281,13 @@ const Item *lookup_item(Module *here, const Node *path) {
                                        "one here, and an associated type after a type parameter")});
     return NULL;
 }
-bool module_omitted(const Package *package, const char *name) {
+const Omitted *module_omitted(const Package *package, const char *name) {
     for (const Omitted *file = package->omitted; file; file = file->next) {
         if (!strcmp(file->name, name)) {
-            return true;
+            return file;
         }
     }
-    return false;
+    return NULL;
 }
 
 static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
@@ -320,13 +320,13 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
         if (owner) {
             target = item_of(m, owner, at);
         } else {
-            const char *skipped = module_omitted(p, name)     ? name
-                                  : module_omitted(p, parent) ? parent
-                                                              : NULL;
+            const Omitted *skipped = module_omitted(p, name);
+            if (!skipped) {
+                skipped = module_omitted(p, parent);
+            }
             const char *text = "no module or item is at this path";
             if (skipped) {
-                const char *file = combine(s->arena, "src/", skipped, ".hype");
-                text = combine(s->arena, "`", join(s->arena, p->folder, file), "` " LEFT_OUT);
+                text = combine(s->arena, "`", skipped->path, "` " LEFT_OUT);
             }
             diagnose(s, (Problem){.span = span, .text = text});
         }

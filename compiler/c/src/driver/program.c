@@ -80,15 +80,9 @@ static bool fail(Program *program, const char *path, const char *reason) {
 
 static bool read_file(Program *program, const char *path, Syntax *s) {
     Buffer input = {.arena = program->arena};
-    switch (read_text(path, &input)) {
-    case INPUT_IO:
-        return fail(program, path, NULL);
-    case INPUT_UTF8:
-        return fail(program, path, "not UTF-8");
-    case INPUT_SIZE:
-        return fail(program, path, "the file is 4 GiB or larger");
-    case INPUT_OK:
-        break;
+    const InputError error = read_text(path, &input);
+    if (error != INPUT_OK) {
+        return fail(program, path, input_reason(error));
     }
     if (!utf8_valid((Text){path, strlen(path)})) {
         return fail(program, path, "the name is not UTF-8");
@@ -131,6 +125,7 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
                          Workspace **workspace) {
     Arena *arena = program->arena;
     char *above = copy_text(arena, (Text){real, strlen(real)});
+    const size_t root = path_root(above).length;
     const char *base = folder;
     for (;;) {
         const char *path = join(arena, above, "workspace.hype");
@@ -153,14 +148,12 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
             }
             return true;
         }
-        char *slash = strrchr(above, '/');
-        if (!slash || !strcmp(above, "/")) {
+        if (strlen(above) <= root) {
             return true;
         }
-        if (slash == above) {
-            slash++;
-        }
-        *slash = 0;
+        const char *slash = strrchr(above, '/');
+        const size_t end = slash ? (size_t)(slash - above) : 0;
+        above[end > root ? end : root] = 0;
         base = join(arena, base, "..");
     }
 }

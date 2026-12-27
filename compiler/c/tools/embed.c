@@ -5,10 +5,12 @@
 
 static bool embed(FILE *out, const char *path, int index) {
     if (strspn(path, "abcdefghijklmnopqrstuvwxyz0123456789_./") != strlen(path)) {
+        (void)fprintf(stderr, "%s: a name is of small letters, digits, `_`, `.` and `/`\n", path);
         return false;
     }
     FILE *in = fopen(path, "rb");
     if (!in) {
+        perror(path);
         return false;
     }
     bool ok = fprintf(out, "static const unsigned char data_%d[]={\n", index) >= 0;
@@ -16,6 +18,7 @@ static bool embed(FILE *out, const char *path, int index) {
     uint32_t length = 0;
     for (int c = fgetc(in); ok && c != EOF; c = fgetc(in)) {
         if (length == UINT32_MAX) {
+            (void)fprintf(stderr, "%s: the file is 4 GiB or larger\n", path);
             ok = false;
             break;
         }
@@ -27,6 +30,7 @@ static bool embed(FILE *out, const char *path, int index) {
         }
     }
     if (ferror(in)) {
+        perror(path);
         ok = false;
     }
     return fclose(in) == 0 && ok && fputs("0};\n", out) != EOF;
@@ -38,6 +42,7 @@ int main(int argc, char **argv) {
     }
     FILE *out = fopen(argv[1], "wb");
     if (!out) {
+        perror(argv[1]);
         return 1;
     }
     bool ok = true;

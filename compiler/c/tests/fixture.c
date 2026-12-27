@@ -1,6 +1,6 @@
 #include "driver/host.h"
-#include "driver/input.h"
 #include "driver/known.h"
+#include "told.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,7 +76,9 @@ static int section(Fixture *fixture, char *path, Text text) {
 
 static int split(Fixture *fixture, const char *source) {
     Buffer input = {.arena = fixture->arena};
-    if (read_text(source, &input) != INPUT_OK) {
+    const InputError error = read_text(source, &input);
+    if (error != INPUT_OK) {
+        tell(source, error);
         return BROKEN;
     }
     (void)part_for(fixture, "");
@@ -136,22 +138,29 @@ static void manifests(Fixture *fixture) {
     }
 }
 
+static bool materialized(Arena *arena, const char *path, Text text) {
+    if (write_file(arena, path, text, SOURCE_FILE)) {
+        return true;
+    }
+    tell(path, INPUT_IO);
+    return false;
+}
 static bool materialize(const Fixture *fixture, const char *folder) {
     Arena *arena = fixture->arena;
     for (const Part *part = fixture->root; part; part = part->next) {
         const Package *p = &part->package;
         const Source *manifest = &p->manifest.syntax.file;
-        if (!write_file(arena, join(arena, folder, manifest->path), manifest->text, SOURCE_FILE)) {
+        if (!materialized(arena, join(arena, folder, manifest->path), manifest->text)) {
             return false;
         }
         const Source *workspace = &part->workspace;
-        if (workspace->path && !write_file(arena, join(arena, folder, workspace->path),
-                                           workspace->text, SOURCE_FILE)) {
+        if (workspace->path &&
+            !materialized(arena, join(arena, folder, workspace->path), workspace->text)) {
             return false;
         }
         for (const Module *m = p->modules; m; m = m->next) {
             const Source *file = &m->syntax->file;
-            if (!write_file(arena, join(arena, folder, file->path), file->text, SOURCE_FILE)) {
+            if (!materialized(arena, join(arena, folder, file->path), file->text)) {
                 return false;
             }
         }
@@ -164,6 +173,7 @@ static bool materialize(const Fixture *fixture, const char *folder) {
 static int count_skipped(Arena *arena, const char *expected, const char *folder) {
     Directory cases = {0};
     if (!directory_read(arena, folder, &cases)) {
+        tell(folder, INPUT_IO);
         return BROKEN;
     }
     size_t skipped = 0;
@@ -223,7 +233,9 @@ static size_t place(Text line) {
 // `without_library_lines` in tests/harness/tests/hype/run.rs does.
 static int leave_out_places(Arena *arena, const char *path) {
     Buffer said = {.arena = arena};
-    if (read_text(path, &said) != INPUT_OK) {
+    const InputError error = read_text(path, &said);
+    if (error != INPUT_OK) {
+        tell(path, error);
         return BROKEN;
     }
     Buffer kept = {.arena = arena};
@@ -253,7 +265,7 @@ static int leave_out_places(Arena *arena, const char *path) {
         append(&kept, (Text){line.data + at, line.length - at});
         start = end;
     }
-    return write_file(arena, path, (Text){kept.data, kept.length}, SOURCE_FILE) ? 0 : BROKEN;
+    return materialized(arena, path, (Text){kept.data, kept.length}) ? 0 : BROKEN;
 }
 
 int main(int argc, char **argv) {

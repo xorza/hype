@@ -19,6 +19,14 @@ typedef void (*Work)(void *data);
 // Does `work` on a stack of `size` bytes, or on the one there is where the system has no such.
 void host_on_stack(size_t size, Work work, void *data);
 const char *host_path(Arena *arena, const char *path);
+// What a path starts with that no `..` goes above: the bytes of its drive or its share, which
+// Windows alone has, and those with the `/` after them, or the one it starts with.
+typedef struct {
+    size_t volume, length;
+} PathRoot;
+PathRoot path_root(const char *path);
+// The path of `part` as read from the folder `base`.
+const char *join(Arena *arena, const char *base, const char *part);
 FILE *open_input(Arena *arena, const char *path);
 PathKind path_kind(Arena *arena, const char *path);
 void directory_add(Arena *arena, Directory *dir, const char *name);

@@ -1,11 +1,13 @@
-#include "driver/input.h"
 #include "dump.h"
+#include "told.h"
 #include <stdio.h>
 #include <string.h>
 
 static int check(Arena *arena, const char *path, Grammar grammar, const char *expected) {
     Buffer input = {.arena = arena};
-    if (read_text(path, &input) != INPUT_OK) {
+    InputError error = read_text(path, &input);
+    if (error != INPUT_OK) {
+        tell(path, error);
         return 1;
     }
     const char *base = strrchr(path, '/');
@@ -18,7 +20,9 @@ static int check(Arena *arena, const char *path, Grammar grammar, const char *ex
         return fwrite(out.data, 1, out.length, stdout) == out.length ? 0 : 1;
     }
     Buffer want = {.arena = arena};
-    if (read_text(expected, &want) != INPUT_OK) {
+    error = read_text(expected, &want);
+    if (error != INPUT_OK) {
+        tell(expected, error);
         return 1;
     }
     if (want.length == out.length && !memcmp(out.data, want.data, out.length)) {

@@ -35,3 +35,16 @@ InputError read_text(const char *path, Buffer *out) {
     }
     return result;
 }
+
+const char *input_reason(InputError error) {
+    switch (error) {
+    case INPUT_SIZE:
+        return "the file is 4 GiB or larger";
+    case INPUT_UTF8:
+        return "not UTF-8";
+    case INPUT_OK:
+    case INPUT_IO:
+        break;
+    }
+    return NULL;
+}

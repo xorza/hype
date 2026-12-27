@@ -2,6 +2,7 @@
 #include "host.h"
 #include "prepare.h"
 #include "program.h"
+#include "runtime.h"
 #include "system.h"
 #include <errno.h>
 
@@ -38,51 +39,63 @@ static const char usage[] =
     "the one\n"
     "that has a program.\n";
 
-static int usage_error(Usage issue) {
-    const char *const arg = issue.argument;
-    int written = 0;
+enum { STANDARD_OUTPUT = 1, STANDARD_ERROR = 2 };
+
+static int usage_error(Arena *arena, Usage issue) {
+    const char *before = "";
+    const char *after = "`";
     switch (issue.error) {
     case USAGE_NO_COMMAND:
-        written = fputs("error: no command\n\n", stderr);
+        before = "no command";
+        after = "";
         break;
     case USAGE_UNKNOWN_COMMAND:
-        written = fprintf(stderr, "error: no command `%s`\n\n", arg);
+        before = "no command `";
         break;
     case USAGE_EXTRA_ARGUMENT:
-        written = fprintf(stderr, "error: one argument too many: `%s`\n\n", arg);
+        before = "one argument too many: `";
         break;
     case USAGE_UNKNOWN_OPTION:
-        written = fprintf(stderr, "error: no option `%s`\n\n", arg);
+        before = "no option `";
         break;
     case USAGE_MISSING_VALUE:
-        written = fprintf(stderr, "error: `%s` names nothing\n\n", arg);
+        before = "`";
+        after = "` names nothing";
         break;
     case USAGE_REPEATED_OPTION:
-        written = fprintf(stderr, "error: `%s` is given twice\n\n", arg);
+        before = "`";
+        after = "` is given twice";
         break;
     case USAGE_UNKNOWN_TARGET:
-        written = fprintf(stderr, "error: no target `%s`\n\n", arg);
+        before = "no target `";
         break;
     case USAGE_UNKNOWN_DUMP:
-        written = fprintf(stderr, "error: no form `%s`\n\n", arg);
+        before = "no form `";
         break;
-    case USAGE_NO_HOST:
-        (void)fputs("error: this machine is no target: `--target` names one\n", stderr);
+    case USAGE_NO_HOST: {
+        static const char none[] = "error: this machine is no target: `--target` names one\n";
+        (void)host_write(host_stream(STANDARD_ERROR), (Text){none, sizeof none - 1});
         return EXIT_FAILURE;
+    }
     case USAGE_OK:
         abort();
     }
-    if (written < 0 || fputs(usage, stderr) == EOF || fflush(stderr)) {
-        return EXIT_FAILURE;
-    }
-    return EXIT_USAGE;
+    Buffer out = {.arena = arena};
+    write_string(&out, "error: ");
+    write_string(&out, before);
+    write_string(&out, issue.argument ? issue.argument : "");
+    write_string(&out, after);
+    write_string(&out, "\n\n");
+    write_string(&out, usage);
+    return host_write(host_stream(STANDARD_ERROR), (Text){out.data, out.length}) ? EXIT_USAGE
+                                                                                 : EXIT_FAILURE;
 }
 
 // Writes what is told so far, before what comes next is written.
 static bool flush(Buffer *told) {
     const size_t length = told->length;
     told->length = 0;
-    return !length || (fwrite(told->data, 1, length, stderr) == length && !fflush(stderr));
+    return host_write(host_stream(STANDARD_ERROR), (Text){told->data, length});
 }
 
 static int compile(Program *program, const Command *command, const Request *requests) {
@@ -99,11 +112,9 @@ static int compile(Program *program, const Command *command, const Request *requ
     if (command->kind == COMMAND_CHECK) {
         Buffer dump = {.arena = program->arena};
         dump_checked(&checked, command->options.dump, &dump);
-        if (dump.length &&
-            (fwrite(dump.data, 1, dump.length, stdout) != dump.length || fflush(stdout))) {
-            return EXIT_FAILURE;
-        }
-        return EXIT_SUCCESS;
+        return host_write(host_stream(STANDARD_OUTPUT), (Text){dump.data, dump.length})
+                   ? EXIT_SUCCESS
+                   : EXIT_FAILURE;
     }
     if (!checked.entry) {
         const Package *package = program->packages;
@@ -174,10 +185,12 @@ static int dispatch(Arena *arena, int argc, char **argv) {
     Command command = {0};
     const Usage issue = command_parse(argc, argv, &command);
     if (issue.error != USAGE_OK) {
-        return usage_error(issue);
+        return usage_error(arena, issue);
     }
     if (command.kind == COMMAND_HELP) {
-        return fputs(usage, stdout) != EOF && !fflush(stdout) ? EXIT_SUCCESS : EXIT_FAILURE;
+        return host_write(host_stream(STANDARD_OUTPUT), (Text){usage, sizeof usage - 1})
+                   ? EXIT_SUCCESS
+                   : EXIT_FAILURE;
     }
     command.package = host_path(arena, command.package);
     if (command.kind == COMMAND_BUILD && command.options.output) {

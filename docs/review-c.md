@@ -377,25 +377,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Tests, platforms and structure
 
-#### c-18. Windows, by reading
-Files: `driver/windows.c`, `driver/host.h`, `driver/program.c`, `driver/unix.c`, `driver/system.c`, `compiler/c/tools/embed.c`, `compiler/c/tests/`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `driver/program.c:14`: a dependency at `C:/lib/json` is read from `app/C:/lib/json`. Target: `path_root` in `host.h`,
-      0 for a relative path; `join` asks it.
-      Test: `check app` on Windows with that path gives 0. By reading, needs Windows.
-- [ ] `driver/program.c:141`: the search for a workspace above `//server/share/p` goes on to `//server`, and the error of the
-      network may end the build. Target: it stops at `path_root`.
-      Test: `check //localhost/C$/p` gives 0. By reading, needs Windows; which error the system gives decides whether it fails
-      today.
-- [ ] `driver/windows.c:326`, `:438`: two loops write a file, and one asks for 0 bytes when a multiple of 4 GiB is left.
-      Target: `host_write` limits the block, `write_file` calls it. `embed`, `corpus` and `fixture` print
-      `<path>: <reason>` before they end with 1.
-      Test: `embed` with a name it does not take prints that name.
-- [ ] `driver/windows.c:438`: text for a console goes out as bytes, so `é` is two other characters. Target: `WriteConsoleW`
-      where `GetConsoleMode` takes the handle.
-      Test: `interpret` of `Out.print("é")` in a console of code page 437. By reading, needs Windows.
-
 ### Speed
 
 ### Cleanup

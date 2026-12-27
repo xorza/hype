@@ -1,21 +1,5 @@
 #include "text.h"
 #include <string.h>
-const char *join(Arena *arena, const char *base, const char *part) {
-    if (*part == '/' || !*base || !strcmp(base, ".")) {
-        return part;
-    }
-    if (!*part || !strcmp(part, ".")) {
-        return base;
-    }
-    const size_t n = strlen(base), m = strlen(part);
-    const size_t split = n + (base[n - 1] != '/' ? 1U : 0U);
-    char *path = NEW(arena, char, split + m + 1);
-    memcpy(path, base, n + 1);
-    path[n] = '/';
-    memcpy(path + split, part, m + 1);
-    return path;
-}
-
 char *copy_text(Arena *arena, Text text) {
     char *data = NEW(arena, char, text.length + 1);
     if (text.length) {

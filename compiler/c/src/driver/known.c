@@ -140,7 +140,7 @@ void known_module(ModuleList *list, Syntax syntax, const char *name) {
         arena_rewind(syntax.arena, mark);
     }
     Omitted *file = NEW(syntax.arena, Omitted, 1);
-    *file = (Omitted){.name = name, .source = source};
+    *file = (Omitted){.name = name, .path = syntax.file.path, .source = source};
     *list->skipped = file;
     list->skipped = &file->next;
 }

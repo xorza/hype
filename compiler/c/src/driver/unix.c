@@ -56,6 +56,9 @@ const char *host_path(Arena *arena, const char *path) {
     (void)arena;
     return path;
 }
+PathRoot path_root(const char *path) {
+    return (PathRoot){0, *path == '/' ? 1 : 0};
+}
 FILE *open_input(Arena *arena, const char *path) {
     (void)arena;
     return fopen(path, "rb");

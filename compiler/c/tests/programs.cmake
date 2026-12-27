@@ -110,6 +110,17 @@ executable = "answer"
     expect(1 "" "error: the interpreter has no external function `tell` of these types\n" "${compiler}" interpret)
     file(WRITE "${work}/src/main.hype" "unsafe extern fn main()\n")
     expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" interpret)
+elseif(name STREQUAL "paths")
+    file(WRITE "${work}/lib/package.hype" "name = \"corpus.lib\"\n")
+    file(WRITE "${work}/lib/src/numbers.hype" "export fn one() -> i32 { 1 }\n")
+    file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\ndependencies = (lib: (path: \"${work}/lib\"))\n")
+    file(WRITE "${work}/src/main.hype" "use lib.numbers.one\nfn main() { let _ = one() }\n")
+    expect(0 "" "" "${compiler}" check --target x86_64-linux)
+    # A share holds no folder above it to look for a workspace in.
+    string(REGEX REPLACE "^([A-Za-z]):" "//localhost/\\1$" shared "${work}/lib")
+    if(shared MATCHES "^//" AND EXISTS "${shared}/package.hype")
+        expect(0 "" "" "${compiler}" check --target x86_64-linux "${shared}")
+    endif()
 elseif(name STREQUAL "stack_guard")
     # What lies below the page that guards a thread's stack is mapped, so a frame that steps over the
     # page writes there and nothing tells.

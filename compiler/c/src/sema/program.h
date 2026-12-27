@@ -32,7 +32,7 @@ struct Workspace {
 };
 typedef struct Omitted Omitted;
 struct Omitted {
-    const char *name;
+    const char *name, *path;
     Text source;
     Omitted *next;
 };
@@ -58,4 +58,4 @@ typedef struct {
 } Program;
 // What is said of a file that the bootstrap skips, as `omitted` finds.
 #define LEFT_OUT "holds what the bootstrap leaves out"
-bool module_omitted(const Package *package, const char *name);
+const Omitted *module_omitted(const Package *package, const char *name);

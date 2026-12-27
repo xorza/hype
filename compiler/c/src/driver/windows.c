@@ -135,6 +135,22 @@ const char *host_path(Arena *arena, const char *path) {
     return name;
 }
 
+static bool drive(const char *path) {
+    return ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+           path[1] == ':';
+}
+PathRoot path_root(const char *path) {
+    size_t volume = 0;
+    if (drive(path)) {
+        volume = 2;
+    } else if (path[0] == '/' && path[1] == '/') {
+        const size_t server = 2 + strcspn(path + 2, "/");
+        const size_t share = path[server] ? strcspn(path + server + 1, "/") : 0;
+        volume = server > 2 && share ? server + 1 + share : 0;
+    }
+    return (PathRoot){volume, volume + (path[volume] == '/' ? 1U : 0U)};
+}
+
 // A UNC volume replaces its two leading slashes with \\?\UNC\.
 enum { UNC_EXTRA = 6 };
 
@@ -370,33 +386,22 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (file == INVALID_HANDLE_VALUE) {
         return failed(ERROR_FILE_EXISTS);
     }
-    DWORD error = ERROR_SUCCESS;
-    size_t offset = 0;
-    while (offset < bytes.length) {
-        const size_t left = bytes.length - offset;
-        const DWORD block = left > UINT32_MAX ? UINT32_MAX : (DWORD)left;
-        DWORD done = 0;
-        if (!WriteFile(file, bytes.data + offset, block, &done, NULL)) {
-            error = GetLastError();
-            break;
-        }
-        if (!done) {
-            error = ERROR_WRITE_FAULT;
-            break;
-        }
-        offset += done;
+    bool finished = host_write((HostFile){(intptr_t)file}, bytes);
+    int saved = errno;
+    if (!CloseHandle(file) && finished) {
+        finished = failed(GetLastError());
+        saved = errno;
     }
-    if (!CloseHandle(file)) {
-        error = GetLastError();
-    }
-    if (!error) {
+    if (finished) {
         if (MoveFileExW(temp, name, MOVEFILE_REPLACE_EXISTING)) {
             return true;
         }
-        error = GetLastError();
+        failed(GetLastError());
+        saved = errno;
     }
     DeleteFileW(temp);
-    return failed(error);
+    errno = saved;
+    return false;
 }
 bool start_runtime(HostRuntime *runtime, Arena *arena) {
     runtime->started_ns = monotonic_ns();
@@ -437,8 +442,7 @@ uint16_t uppercase_unit(const HostRuntime *runtime, uint16_t unit) {
                : unit;
 }
 static bool drive_root(const char *name) {
-    return ((name[0] >= 'A' && name[0] <= 'Z') || (name[0] >= 'a' && name[0] <= 'z')) &&
-           name[1] == ':' && (name[2] == '/' || name[2] == '\\');
+    return drive(name) && (name[2] == '/' || name[2] == '\\');
 }
 const char *from_posix(const char *path) {
     return *path == '/' && drive_root(path + 1) ? path + 1 : path;
@@ -482,12 +486,50 @@ bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count) {
     *read_count = count;
     return true;
 }
+enum { CONSOLE_BLOCK = 4096, WRITE_BLOCK = 1 << 30 };
+// A console takes bytes in a code page that may lack the characters, so it is given UTF-16.
+static bool print(HANDLE console, Text bytes) {
+    for (size_t done = 0; done < bytes.length;) {
+        const size_t left = bytes.length - done;
+        size_t block = left > CONSOLE_BLOCK ? CONSOLE_BLOCK : left;
+        // A character of four bytes at most is not cut.
+        for (int i = 0;
+             i < 3 && block < left && ((unsigned char)bytes.data[done + block] & 0xC0U) == 0x80U;
+             i++) {
+            block--;
+        }
+        wchar_t units[CONSOLE_BLOCK];
+        const int length =
+            MultiByteToWideChar(CP_UTF8, 0, bytes.data + done, (int)block, units, CONSOLE_BLOCK);
+        if (!length) {
+            return failed(GetLastError());
+        }
+        for (int at = 0; at < length;) {
+            DWORD count = 0;
+            if (!WriteConsoleW(console, units + at, (DWORD)(length - at), &count, NULL)) {
+                return failed(GetLastError());
+            }
+            if (!count) {
+                errno = EIO;
+                return false;
+            }
+            at += (int)count;
+        }
+        done += block;
+    }
+    return true;
+}
 bool host_write(HostFile file, Text bytes) {
+    DWORD mode = 0;
+    if (GetConsoleMode((HANDLE)file.value, &mode)) {
+        return print((HANDLE)file.value, bytes);
+    }
     size_t done = 0;
     while (done < bytes.length) {
+        const size_t left = bytes.length - done;
+        const DWORD block = left > WRITE_BLOCK ? WRITE_BLOCK : (DWORD)left;
         DWORD count = 0;
-        if (!WriteFile((HANDLE)file.value, bytes.data + done, (DWORD)(bytes.length - done), &count,
-                       NULL)) {
+        if (!WriteFile((HANDLE)file.value, bytes.data + done, block, &count, NULL)) {
             return failed(GetLastError());
         }
         if (!count) {
