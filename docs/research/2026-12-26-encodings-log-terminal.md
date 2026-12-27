@@ -1,6 +1,6 @@
 # Small encodings, a log and the terminal
 
-2026-12-26. For the proposals on [encodings](../../library/AGENTS.md#the-small-encodings), [the log](../../library/AGENTS.md#the-log) and [the terminal](../../library/AGENTS.md#the-terminal).
+2026-12-26. For the proposals on [encodings](../../library/std/AGENTS.md#the-small-encodings), [the log](../../library/std/AGENTS.md#the-log) and [the terminal](../../library/std/AGENTS.md#the-terminal).
 
 ## What was tried
 

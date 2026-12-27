@@ -40,7 +40,7 @@ touches no network, and the `Mux` reads and writes for it.
   three has one: the bytes of answers to frames that nobody reads, and the frames in a row that carry nothing. Resets are counted whoever sent them, as MadeYouReset
   made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack that is known by a name is a test**, in [a
-  world with its own clock and network](../AGENTS.md#tasks), so a slow client takes no time. `tests/connect.py` runs each case without TLS, and with it by HTTP/1.1 and by HTTP/2. nginx passes what it is
+  world with its own clock and network](../std/AGENTS.md#tasks), so a slow client takes no time. `tests/connect.py` runs each case without TLS, and with it by HTTP/1.1 and by HTTP/2. nginx passes what it is
   asked on to the server, so one case holds both ends to it, and both servers have a body that is packed by gzip. `tests/h2spec.py` holds the server alone, and its `go.mod` pins a commit behind
   the last release of h2spec, whose tests take a closed connection for the refusal it is. Parsers are held by [rules over made bytes](../../docs/DESIGN.md#attributes), and
   may fail but not panic.
@@ -72,7 +72,7 @@ touches no network, and the `Mux` reads and writes for it.
   where the server says that it has not looked at it**, three times at most and at once, as [Go](https://pkg.go.dev/net/http#Transport) and the
   [RFC](https://www.rfc-editor.org/rfc/rfc9113#section-8.7) have it. Refused: a wait between them, for which no server says how long.
 - **The connections of a client lie in a `Leases` of `std`**, as no list of the language holds a must-close value and none is shared but by who outlives its
-  users; [why it is no `Arc`](../AGENTS.md#tasks).
+  users; [why it is no `Arc`](../std/AGENTS.md#tasks).
 - **A request waits for its turn at a `Monitor`, by a closure that says whether it may go on**, and whoever gives something back changes the state after that, so nobody
   waits for what is already there. Refused: a hint handed on by who has no use for it, which can be lost between a look and the wait; a counter of changes, by which
   each that waits wakes at each change and loses its place in line. Cost: a change asks each that waits, and each looks at 100 connections at most.
@@ -121,13 +121,13 @@ touches no network, and the `Mux` reads and writes for it.
   for the 100 that the client was told of, as it [does not for the client](https://www.rfc-editor.org/rfc/rfc9113#section-5.1.2). A handler whose client left is told by
   its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream, or its connection of 1.1.
 - **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that
-  `serve` was given; [`Net.serve`](../AGENTS.md#tasks) runs it.
+  `serve` was given; [`Net.serve`](../std/AGENTS.md#tasks) runs it.
 - **Room is kept for sockets of Unix**: `serve` takes an enum `Listener`, which has `Tcp` alone for now, and `peer` gives an `Option[Address]`, also of a `TlsStream`. Go's
   `http.Serve` takes any [`net.Listener`](https://pkg.go.dev/net/http#Serve). Refused: all of it now, which nobody asked for; signatures that rule it out.
 - **What a server speaks over is an argument, `Over.Tcp` or `Over.Tls(&config)`**, so nobody serves in the clear by leaving something out. Refused: a second
   function for TLS, as Go's [`ServeTLS`](https://pkg.go.dev/net/http#Server.ServeTLS); a listener of either sort, which takes a trait for the two there are.
 - **Once the closure `until` ends, `serve` takes no more, closes the quiet connections, lets each request end for 30 s and stops the rest.** So it is given a
-  wait for [a request to stop](../AGENTS.md#requests-to-stop). As axum's
+  wait for [a request to stop](../std/AGENTS.md#requests-to-stop). As axum's
   [`with_graceful_shutdown`](https://docs.rs/axum/latest/axum/serve/struct.Serve.html#method.with_graceful_shutdown). A stop from outside cuts all, as
   everywhere. Refused: a `Server` with a `stop()`, for which a second task has to hold it; a stop that cuts all, by which each new version fails requests.
   Cost: one more argument for a server that never stops.
@@ -178,7 +178,7 @@ touches no network, and the `Mux` reads and writes for it.
 - **A request that is stopped as it writes harms no other of its connection**, as frames go out by [`write_some`](../tls/AGENTS.md) and what is left stays in
   the buffer for whoever writes next. Refused: the connection ended for all, as httpcore does; a task for each connection in a closure that the program works
   in.
-- **The state of a connection is a `Monitor` of `std`**, at which each request [waits for what it needs](../AGENTS.md#tasks): an answer, bytes of its body,
+- **The state of a connection is a `Monitor` of `std`**, at which each request [waits for what it needs](../std/AGENTS.md#tasks): an answer, bytes of its body,
   room to write.
 - **A first connection to a server of `https` is waited for by all who ask that server**, as one is enough where it turns out to be of 2, and each makes its
   own where it is of 1.1. As [httpcore](https://github.com/encode/httpcore/blob/master/httpcore/_async/connection.py). More are made once 100 requests, or as

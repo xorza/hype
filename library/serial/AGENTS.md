@@ -39,7 +39,7 @@ field is called in each.
 - **A map is an object where its key is a text, a whole number or a variant with no field**, and any other key is an error as the program is compiled. A `Map` has no order, so for equal bytes of
   equal values take an `OrderedMap`.
 - **`Json` is an enum of what JSON has, with the digits of its numbers kept**, and its members in the order of their names. It is for what has no type of its own, and reading to a struct makes none.
-- **`JsonForm` makes the lines of a [log](../AGENTS.md#the-log) JSON**, and has no effect, as an effect that a package uses is one that each program which names it has to grant. Refused: a `Log` of
+- **`JsonForm` makes the lines of a [log](../std/AGENTS.md#the-log) JSON**, and has no effect, as an effect that a package uses is one that each program which names it has to grant. Refused: a `Log` of
   its own here, by which reading a file of settings would take a grant of `Out`. The fields stand in an object of their own, so none has the name of the time, and of two of one name the inner stands.
 - **Held to [JSONTestSuite](https://github.com/nst/JSONTestSuite)**, whose texts are in `json/suite.hype`. Where the suite leaves the answer open or takes two members of one name, our rule stands there.
 

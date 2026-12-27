@@ -132,8 +132,6 @@ write names the script, and changes with it.
 
 Moves are commits of their own, with no edit but of names and paths. Moves of this size conflict with any branch open beside them, so each batch starts from `master` and is merged before the next. Every path of `AGENTS.md`, `README.md` and `docs/` that a batch breaks is mended in it.
 
-6. **`library/std/AGENTS.md` and `library/core/AGENTS.md`** (5).
-   - [ ] They take what `library/AGENTS.md` says of the two, whole sections as they are. It keeps what holds for every package.
 7. **The folders of the bootstrap** (6).
    - [ ] The table above, `intern` to `src/base`, and `driver/calls/`. `CMakeLists.txt` lists the new paths.
    - [ ] `layers.cmake` reads the folders below each layer too: today it takes the files of one level, and would pass with `sema` unread.
