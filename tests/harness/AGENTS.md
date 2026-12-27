@@ -68,6 +68,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   bootstrap builds is not optimized and is slow to build the next. The build that starts at the bootstrap still runs, beside
   the tests, and has to give the same bytes; it is also what the tests run where none is kept, or where the kept one does not
   compile the source.
+- **`HYPE_COMPILERS` names a folder of compilers that are already built, `<target>/hype`, and the tests run the one for this machine**, by which none waits for a build. CI builds the four in one job, `compiler`, and each machine holds them to
+  what its own bootstrap leads to and to what it builds for every target, debug files too. So all the machines are held to one another. Refused: a job that compares what each of them uploads, which names no test.
 - **The changed copies of the cases are checked 64 as one workspace, and the programs made at random built eight as one**, as
   reading `core` and checking `std` are most of what one alone costs
   ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the

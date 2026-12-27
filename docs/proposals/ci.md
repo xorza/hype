@@ -157,7 +157,6 @@ What runs where, the same as now but for macOS's two scripts, which ran at night
 
 Each leaves CI green, is tried on a branch by `workflow_dispatch`, and brings the guides it makes wrong up to date.
 
-4. **One compiler**: the job, the action, `HYPE_COMPILERS` in the harness, the sanitizers' build in `bootstrap-c`; `same` goes. Then the time is measured.
 5. **The scripts**: `--without`, `window.py`, `declared.py`, `numbers.py`, `terminal.py`, `timing.py`. The jobs stay as they are and call them.
 6. **One job `library`**: `crypto`, `graphics`, `desktop`, `desktop-macos` and `network.yml` go into it, with crash capture. What lasts of this file goes to the `AGENTS.md` of the root, `tests/`, `tests/harness/`, `compiler/c/` and `library/`, and it is deleted.
 

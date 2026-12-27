@@ -1,0 +1,28 @@
+name: Take the compiler
+description: >
+  Fetches what the job `compiler` built, sets `HYPE` to the one for this machine, and `HYPE_COMPILERS` to the folder of
+  all, `<target>/hype`, which the harness reads.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: compilers
+        path: ${{ runner.temp }}/compilers
+    - name: This machine's compiler
+      shell: bash
+      # What is written is a path of the runner's own.
+      run: | # zizmor: ignore[github-env]
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+        Linux-X64) hype=x86_64-linux/hype ;;
+        Linux-ARM64) hype=aarch64-linux/hype ;;
+        macOS-ARM64) hype=aarch64-macos/hype ;;
+        Windows-X64) hype=x86_64-windows/hype.exe ;;
+        *) echo "::error::no compiler is built for $RUNNER_OS on $RUNNER_ARCH" && exit 1 ;;
+        esac
+        # An artifact keeps no leave to run a file.
+        chmod +x "$RUNNER_TEMP/compilers/$hype"
+        {
+          echo "HYPE=$RUNNER_TEMP/compilers/$hype"
+          echo "HYPE_COMPILERS=$RUNNER_TEMP/compilers"
+        } >> "$GITHUB_ENV"

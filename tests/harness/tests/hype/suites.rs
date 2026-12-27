@@ -17,7 +17,7 @@ use crate::beside::{
 };
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::compared::{Build, Case, Check, Expects, cases, cases_of_both, hold};
-use crate::compiler::{COMPILER, PACKAGE, hype};
+use crate::compiler::{COMPILER, PACKAGE, hype, other_than_given};
 use crate::host::{HOST, TARGETS, executable, executable_name, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
@@ -498,6 +498,7 @@ fn a_program_gives_what_its_case_says() {
     }
     let wrong = side_by_side(&builds, |_, build| build.difference()).concat();
     assert!(wrong.is_empty(), "{wrong}");
+    assert_eq!(other_than_given(&compilers), [""; 0]);
 
     // The one built by itself builds itself again, and they are the same.
     let [second, third] = [COMPILER.clone(), third(*HOST)].map(|path| fs::read(path).unwrap());
