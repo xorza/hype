@@ -614,6 +614,11 @@ fn states_other(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
         return None
     }
     let asked = goal_of(checker, obligation)?
+    let env = checker.names.scope.env
+    let is_open = checker.names.program.types.args_facts(asked.trait_ref.args).holds_infer
+    if !is_open && solve(checker.names.program, asked.trait_ref, env) is Err(_) {
+        return None
+    }
     let other = differs(checker, asked)?
     let why = UnmetWhy.States(other)
     Some(Unmet(goal: asked.trait_ref, chain: Vec.new(checker.heap), why:))

@@ -28,6 +28,8 @@ struct Turn {
     const Node *loop;
     const Turn *outer;
     const char *name;
+    // The last one bound before it: a later one of its name hides it.
+    const Binding *bindings;
     Reflected value;
 };
 typedef struct {

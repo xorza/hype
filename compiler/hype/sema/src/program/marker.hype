@@ -82,19 +82,28 @@ fn is_own(ast: &Ast, text: &Str, path: NodeId) -> bool {
     }
 }
 
+/// What holds a function or a binding that a marker is written on.
+@derive(Copy, Eq)
+pub enum Within {
+    Module,
+    /// A trait, an effect or a type, whose blocks declare it.
+    Own,
+    /// A block of a trait, which gives its names.
+    TraitImpl,
+}
+
 /// What a marker is written on.
 @derive(Copy, Eq)
 pub enum Marked {
     Struct,
     Enum(visibility: Visibility),
-    /// A function: `is_named` where its name is its own, and no trait's that the block implements.
-    Fn(has_body: bool, is_named: bool),
+    Fn(has_body: bool, of: Within),
     /// A function of a library, with no body here.
     ExternFn,
     Trait,
     Effect,
     /// A `comptime` binding, or a variable of a library.
-    Binding,
+    Binding(of: Within),
     /// A field or a variant.
     Member,
     /// A type parameter of a struct or an enum.
@@ -119,22 +128,22 @@ impl Marked {
             .Lang => self is
                 .Struct |
                     .Enum(..) |
-                    .Fn(..) |
+                    .Fn(of: .Module, ..) |
                     .ExternFn |
                     .Trait |
                     .Effect |
-                    .Binding |
+                    .Binding(.Module) |
                     .Impl |
                     .TraitImpl,
             .Layout => self == Marked.Struct,
             .Deprecated => self is
                 .Struct |
                     .Enum(..) |
-                    .Fn(is_named: true, ..) |
+                    .Fn(of: .Module | .Own, ..) |
                     .ExternFn |
                     .Trait |
                     .Effect |
-                    .Binding |
+                    .Binding(..) |
                     .Member,
             .Cases => self == Marked.Test(TestKind.Test),
             .MustClose => self is .Struct | .Enum(..) | .Trait | .AdtParam | .Param,

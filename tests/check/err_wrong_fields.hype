@@ -1,0 +1,29 @@
+//- package
+name = "corpus.err_wrong_fields"
+//- main
+// A struct or an enum with a field that is wrong is told of where the field is: that nothing states
+// an argument of it may be for that.
+struct Alone[T] { field: Missing }
+struct Beside[T] { field: T, other: Missing }
+struct Holds[T] { field: Beside[T] }
+enum Either[T] { Left(it: T), Right(it: Missing) }
+
+fn alone() { let _ = Alone(field: 1) }
+
+fn beside() { let _ = Beside(field: 1, other: 2) }
+
+fn holds() { let _ = Holds(field: 1) }
+
+fn one_variant() { let _ = Either.Left(1) }
+
+// A `pub` and a default are wrong in a variant, and the type beside them is read.
+enum Marked { One(pub first: Nowhere), Two(second: Nowhere = 1) }
+
+// What `field` is given is told of, and not that it is given with no `.move()`.
+struct Named { field: i32 }
+
+fn unknown_field(held: Held) { let _ = Named(filed: held) }
+
+struct Held { n: i32 }
+
+fn main() { }

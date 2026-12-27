@@ -1,0 +1,41 @@
+//- package
+name = "corpus.err_beside_wrong_headers"
+//- main
+// A bound names no comptime value, one there is and one there is not; a block is held to its trait whatever
+// else is wrong with it; and `@lang` stands on no part of an item.
+use core.ops.Destroy
+
+trait Held[T] { }
+
+struct Player { hp: i32 }
+
+impl Player { comptime WIDE: usize = 4 }
+
+comptime Row = Array[u8, Player.WIDE]
+comptime Wrong = Array[u8, Player.NONE]
+
+struct There[T: Held[Array[u8, Player.WIDE]]] { t: T }
+
+struct Absent[T: Held[Array[u8, Player.NONE]]] { t: T }
+
+struct OfNumber[T: Held[Array[u8, u8.NONE]]] { t: T }
+
+fn named[T: Held[Row]](t: T) { }
+
+fn misnamed[T: Held[Wrong]](t: T) { }
+
+fn param(x: Array[u8, Player.NONE]) { }
+
+impl Destroy for Player { fn destructor(self: &mut Self) { } }
+
+impl Unknown uses Missing { fn area(self: &Self) { } }
+
+trait Marked {
+    @lang(runtime_start) fn runtime_start() -> u8
+
+    @lang(heap) struct Inner { n: u8 }
+}
+
+impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
+
+fn main() { }

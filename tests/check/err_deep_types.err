@@ -19,6 +19,3 @@ src/main.hype:71:192: error: this type is written with more than 65536 types or 
 src/main.hype:107:15: error: this type is written with more than 65536 types or nested more than 512 deep
 struct S6[T = S7] { value: T }
               ^^
-src/main.hype:1397:20: error: more than 768 types, names for types and defaults lead to this type, each to the next
-comptime Name769 = Name770
-                   ^^^^^^^

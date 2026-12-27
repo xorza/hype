@@ -328,8 +328,8 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
         }
     }
     const char *imported = token_text(s, at);
-    check_name(s, at, imported);
-    Item *use = insert(m, at, imported);
+    // Where the name is the language's, it stays what the language has it be.
+    Item *use = check_name(s, at, imported) ? insert(m, at, imported) : NULL;
     if (!use) {
         return;
     }

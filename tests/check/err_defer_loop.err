@@ -1,0 +1,9 @@
+src/main.hype:5:19: error: `break` cannot leave a deferred call
+    defer close({ break })
+                  ^^^^^
+src/main.hype:7:23: error: `continue` cannot leave a deferred call
+        defer close({ continue })
+                      ^^^^^^^^
+src/main.hype:12:13: error: `break` is outside a loop
+fn main() { break }
+            ^^^^^

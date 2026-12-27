@@ -210,10 +210,17 @@ pub(parent) fn closure(
     checker.names.scope.leave(scope)
     checker.walk.in_force.truncate(in_force)
     let frame = leave_closure(checker, outer.move())
-    if stated is Some(taken) {
-        return closure_value(checker, node, taken, frame.move(), params, root)
-    }
     let exprs = Run.new(first_expr, checker.body.hir.exprs.len())
+    if stated is Some(taken) {
+        let crossings = checker.body.pending.crossings.len()
+        let is_broken = has_error(checker, exprs)
+        let value = closure_value(checker, node, taken, frame.move(), params, root)
+        if is_broken {
+            // What it captures is not all known.
+            checker.body.pending.crossings.truncate(crossings)
+        }
+        return value
+    }
     let found = env_found(checker, &frame, exprs, first_asked)
     let taken = Taken(env: found else frame.env, fn_ty: fn_found(checker, params, ret), ty: None)
     let value = closure_value(checker, node, taken, frame.move(), params, root)
@@ -257,6 +264,16 @@ fn closure_param(
             .drop()
     }
     declared
+}
+
+/// Whether something in `exprs` is wrong, which is told.
+fn has_error(checker: &Checker, exprs: Run) -> bool {
+    for nth in exprs {
+        if checker.body.hir.exprs[ExprId.new(nth)] is .Error {
+            return true
+        }
+    }
+    false
 }
 
 /// How a closure that no `fn` states is given its captures: by value where its body, `exprs`, moves one
@@ -403,6 +420,9 @@ pub(parent) fn function_value(
     }
     let stated = fn_taken(checker, expect)
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
+    if stated is None && signature.holds_error(&checker.names.program.types) {
+        return checker.error_expr(node)
+    }
     if stated is None && checker.names.program.linkage(def) == Linkage.Extern {
         return extern_fn_value(checker, def, signature, node)
     }
@@ -587,15 +607,18 @@ fn fn_of(
 
 /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
 fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
+    let program = &*checker.names.program
+    let is_count_same = fn_written_count(program, found.params) ==
+        fn_written_count(program, expected.params)
+    let expected = checker.names.intern(TyKind.Fn(expected))
+    let found = checker.names.intern(TyKind.Fn(found))
+    // Beside one that is reported nothing says that the two are not of one type, but for how many each
+    // takes.
+    if is_count_same && checker.names.program.types.facts(found).holds_error {
+        return checker.error_expr(node)
+    }
     let at = checker.names.at(node)
-    let error = SemaError.Check(
-        CheckError.Mismatch(
-            expected: checker.names.intern(TyKind.Fn(expected)),
-            found: checker.names.intern(TyKind.Fn(found)),
-            at:,
-        ),
-    )
-    checker.names.error(error).drop()
+    checker.names.error(SemaError.Check(CheckError.Mismatch(expected:, found:, at:))).drop()
     checker.error_expr(node)
 }
 

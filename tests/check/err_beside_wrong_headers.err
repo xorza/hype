@@ -1,0 +1,45 @@
+src/main.hype:12:35: error: `Player` has no `comptime` value `NONE`
+comptime Wrong = Array[u8, Player.NONE]
+                                  ^^^^
+src/main.hype:14:32: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+struct There[T: Held[Array[u8, Player.WIDE]]] { t: T }
+                               ^^^^^^^^^^^
+src/main.hype:16:33: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+struct Absent[T: Held[Array[u8, Player.NONE]]] { t: T }
+                                ^^^^^^^^^^^
+src/main.hype:18:35: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+struct OfNumber[T: Held[Array[u8, u8.NONE]]] { t: T }
+                                  ^^^^^^^
+src/main.hype:20:18: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+fn named[T: Held[Row]](t: T) { }
+                 ^^^
+src/main.hype:24:30: error: `Player` has no `comptime` value `NONE`
+fn param(x: Array[u8, Player.NONE]) { }
+                             ^^^^
+src/main.hype:26:6: error: the impl lacks `destroy`, which the trait declares with no default
+impl Destroy for Player { fn destructor(self: &mut Self) { } }
+     ^^^^^^^
+hype.core/src/ops.hype:LL:COL: note: declared here
+    fn destroy(self: &mut Self)
+       ^^^^^^^
+src/main.hype:26:30: error: `destructor` is no item of the trait
+impl Destroy for Player { fn destructor(self: &mut Self) { } }
+                             ^^^^^^^^^^
+hype.core/src/ops.hype:LL:COL: note: the trait is declared here
+export trait Destroy {
+             ^^^^^^^
+src/main.hype:28:6: error: `Unknown` is not declared
+impl Unknown uses Missing { fn area(self: &Self) { } }
+     ^^^^^^^
+src/main.hype:28:19: error: an `impl` block declares no effect: each of its functions says its own
+impl Unknown uses Missing { fn area(self: &Self) { } }
+                  ^^^^^^^
+src/main.hype:31:5: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
+    @lang(runtime_start) fn runtime_start() -> u8
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:5: error: a trait holds functions and associated types alone
+    @lang(heap) struct Inner { n: u8 }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:36:15: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
+impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
+              ^^^^^^^^^^^^^^^^^^^^

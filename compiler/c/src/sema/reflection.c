@@ -114,6 +114,11 @@ bool reflects(Checker *c, const Node *node) {
 const Turn *turn_named(const Checker *c, const Node *n) {
     for (const Turn *turn = c->turn; turn; turn = turn->outer) {
         if (ident(c, n, turn->name)) {
+            for (const Binding *b = c->bindings; b && b != turn->bindings; b = b->outer) {
+                if (!strcmp(b->name, turn->name)) {
+                    return NULL;
+                }
+            }
             return turn;
         }
     }
@@ -191,6 +196,10 @@ Reflected read_reflected(Checker *c, const Node *n) {
     case INVALID_REFLECTION:
         return of;
     case REFLECT_TYPE:
+        if (type.kind == UNKNOWN && type_property(spelling(c->syntax, token_of(n, R_NAME)))) {
+            // The type is wrong, which is told of, and nothing is known of it.
+            return (Reflected){.kind = INVALID_REFLECTION};
+        }
         if (property(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = type.name};
         }
@@ -314,8 +323,11 @@ Turns turns(Checker *c, const Node *loop) {
     check_name(c->syntax, pat->first, name);
     if (list.owner.kind == TYPE_PARAM && c->layout && c->layout->derived) {
         Turn *turn = NEW(c->arena, Turn, 1);
-        *turn =
-            (Turn){.name = name, .loop = loop, .outer = c->turn, .value = {.owner = list.owner}};
+        *turn = (Turn){.name = name,
+                       .loop = loop,
+                       .outer = c->turn,
+                       .bindings = c->bindings,
+                       .value = {.owner = list.owner}};
         if (list.kind == REFLECT_FIELDS) {
             Member *field = NEW(c->arena, Member, 1);
             *field = (Member){.name = list.owner.name, .type = list.owner};
@@ -348,8 +360,11 @@ Turns turns(Checker *c, const Node *loop) {
     Turn *first = NEW(c->arena, Turn, count);
     for (size_t i = 0; i < count; ++i) {
         Turn *turn = &first[i];
-        *turn =
-            (Turn){.name = name, .loop = loop, .outer = c->turn, .value = {.owner = list.owner}};
+        *turn = (Turn){.name = name,
+                       .loop = loop,
+                       .outer = c->turn,
+                       .bindings = c->bindings,
+                       .value = {.owner = list.owner}};
         if (list.kind == REFLECT_FIELDS) {
             const size_t offset = list.part.variant ? list.part.variant->start : 0;
             turn->value.kind = REFLECT_FIELD;
@@ -542,9 +557,10 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
                                  ? variant_name(c->arena, turn->value.owner, field->variant)
                                  : turn->value.owner.name;
         const char *start =
-            combine(c->arena, "this reads a field of `", source, "`, and the value is `");
+            combine(c->arena, "this reads a field of `", source, "`, and the value is ");
         check_error(c, n,
-                    combine(c->arena, start, value->type.name, "`: `field` reads one by its name"));
+                    combine(c->arena, start, type_phrase(c->arena, value->type),
+                            ": `field` reads one by its name"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return projection(c, n, value, field, span_of(n));

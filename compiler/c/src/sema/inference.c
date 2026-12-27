@@ -211,7 +211,7 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
     return false;
 }
 static bool holds_error(Type type, size_t depth);
-static bool error_among(Generics args, size_t depth) {
+bool error_among(Generics args, size_t depth) {
     for (size_t i = 0; i < args.count; i++) {
         const Variable *v = argument_variable(args.args[i]);
         if ((v && v->assigned.name && v->assigned.kind == UNKNOWN) ||
@@ -226,7 +226,7 @@ static bool holds_error(Type type, size_t depth) {
     if (type.kind == UNKNOWN || too_deep(depth)) {
         return true;
     }
-    if (type.kind == INFER_TYPE) {
+    if (type.kind == INFER_TYPE || unbound_number(type)) {
         return false;
     }
     if (element_if_any(type)) {
@@ -249,8 +249,16 @@ static bool holds_error(Type type, size_t depth) {
         }
         return false;
     }
-    return (type.variable || record_if_any(type) || bound_if_any(type)) &&
-           error_among(variable_arguments(type), depth + 1);
+    if (!type.variable && !record_if_any(type) && !bound_if_any(type)) {
+        return false;
+    }
+    Generics args = variable_arguments(type);
+    if (type.kind == DYN_TYPE) {
+        // The first stands for the type that is hidden.
+        ++args.args;
+        --args.count;
+    }
+    return error_among(args, depth + 1);
 }
 static bool unify_arguments(Generics x, Generics y, size_t depth, Unification mode);
 static bool unify(Type a, Type b, size_t depth, Unification mode) {
@@ -420,13 +428,11 @@ bool equate(Arena *arena, Type left, Type right) {
 
 void type_needed(Checker *c, Type type, const Node *at) {
     check_error(c, at, "nothing before this states its type: write it where the value is made");
-    Variable *v = type.variable;
-    if (v && !v->assigned.name && v->value.type.kind == UNKNOWN) {
-        v->assigned = unknown_type();
-    }
+    abandon_inference(type);
 }
 
 bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
+    type = resolve_type(c->arena, type);
     if (type.kind != INFER_TYPE && (type.kind != TYPE_PARAM || !type.variable)) {
         return true;
     }
@@ -505,9 +511,10 @@ struct Obligation {
     union {
         Type found;
         Expr *value;
+        const Bound *goal;
     } input;
     // A type that a bound states is told of by the bound where it is another.
-    enum { TYPE_EQUALITY, STATED_TYPE, VALUE_USE } kind;
+    enum { TYPE_EQUALITY, STATED_TYPE, VALUE_USE, REQUIREMENT } kind;
     LateUse use;
     Obligation *next;
 };
@@ -525,6 +532,10 @@ void delay_use(Checker *c, LateUse use, Expr *value, Type want) {
                              .input.value = value,
                              .want = want,
                              .use = use});
+}
+void delay_requirement(Checker *c, const Node *n, const Bound *goal) {
+    remember(c,
+             (Obligation){.kind = REQUIREMENT, .node = n, .input.goal = goal, .want = unit_type()});
 }
 bool gives_capture_later(const Function *f) {
     for (const Obligation *p = f->obligations; p; p = p->next) {
@@ -638,7 +649,7 @@ static void settle_equalities(Checker *c, Function *f) {
     body.function = f;
     for (Obligation **at = &f->obligations; *at;) {
         const Obligation *p = *at;
-        if (p->kind != VALUE_USE) {
+        if (p->kind == TYPE_EQUALITY || p->kind == STATED_TYPE) {
             const Type want = resolve_type(c->arena, p->want);
             const Type actual = resolve_type(c->arena, p->input.found);
             if (!unresolved_projection(want) && !unresolved_projection(actual)) {
@@ -678,6 +689,12 @@ static void obligations(Checker *c, Function *f) {
     Checker body = *c;
     body.function = f;
     for (const Obligation *p = first; p; p = p->next) {
+        if (p->kind == REQUIREMENT) {
+            Bound goal = *p->input.goal;
+            goal.args = substitute_arguments(c->arena, (Generics){0}, goal.args);
+            (void)check_requirement(&body, p->node, &goal);
+            continue;
+        }
         const Type want = resolve_type(c->arena, p->want);
         if (want.variable) {
             continue;
@@ -745,9 +762,12 @@ static void settle_expr(Checker *c, Expr *expr) {
             item->label = &record_of(type)->members[item->label->index];
         }
     }
-    if (pending && reference(type) && element_of(type)->kind == DYN_TYPE &&
-        reference(expr->first->type)) {
-        if (!check_erasure(c, expr->node, *element_of(type), *element_of(expr->first->type))) {
+    if (pending) {
+        const bool lent = reference(type) && reference(expr->first->type);
+        const Type object = lent ? *element_of(type) : boxed_type(type);
+        const Type owner = lent ? *element_of(expr->first->type) : boxed_type(expr->first->type);
+        if (object.kind == DYN_TYPE && owner.kind != UNKNOWN &&
+            !check_erasure(c, expr->node, object, owner)) {
             c->function->invalid = true;
         }
     }
@@ -808,7 +828,7 @@ static void abandon(Type type, size_t depth) {
         }
     }
 }
-static void abandon_arguments(Generics args) {
+void abandon_arguments(Generics args) {
     for (size_t i = 0; i < args.count; ++i) {
         abandon(args.args[i].type, 0);
         abandon_value(args.args[i].symbol);
@@ -848,9 +868,10 @@ void settle_numbers(Checker *c, const Variable *mark) {
     }
 }
 void cannot_infer(Checker *c, const Node *site, const char *name) {
-    check_error(c, site,
-                combine(c->arena, "nothing here states the argument of `", name,
-                        "`: a call states it in `[]`"));
+    diagnose(c->syntax, (Problem){.span = span_of(site),
+                                  .after_inference = true,
+                                  .text = combine(c->arena, "nothing here states the argument of `",
+                                                  name, "`: a call states it in `[]`")});
 }
 void settle_body(Checker *c) {
     Function *root_fn = c->function;

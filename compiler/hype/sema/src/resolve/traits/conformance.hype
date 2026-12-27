@@ -292,6 +292,10 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             let trait_def = header.def
             resolver.error(SemaError.Trait(TraitError.ImplItemNotInTrait(at:, trait_def:))).drop()
             resolver.program.traits.misfits.insert(def).drop()
+            if resolver.program.defs[declared].kind == DefKind.AssocType {
+                let name = resolver.program.defs[def].name
+                resolver.program.traits.lacked_assocs.insert(ImplItemKey(block:, name:)).drop()
+            }
         } else if kind == DefKind.Fn && !is_fn_of_trait(resolver, def, declared, block, header) {
             resolver.program.traits.misfits.insert(def).drop()
         }
@@ -312,6 +316,11 @@ fn is_fn_of_trait(
         Ok(signature), Ok(expected) => (signature:, expected:),
         _, _ => { return false },
     }
+    // What is wrong with either is reported, and may be all that tells them apart.
+    let types = &resolver.program.types
+    if signature.holds_error(types) || expected.holds_error(types) {
+        return false
+    }
     // An operation that uses an effect is reported as one.
     if is_effect(resolver.program, header.def) && signature.effects != expected.effects {
         return false
@@ -329,12 +338,14 @@ fn is_fn_of_trait(
                 ),
             )
             .drop()
+        return false
     }
     if signature.asyncness != expected.asyncness {
         let declared = expected.asyncness
         resolver
             .error(SemaError.Trait(TraitError.ImplAsyncness(declared:, at:, declared_at:)))
             .drop()
+        return false
     }
     if resolver.program.defs.generics[declared].len() - trait_row != own {
         resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()

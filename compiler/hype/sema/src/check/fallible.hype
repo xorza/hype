@@ -194,7 +194,7 @@ pub(parent) fn variant_of(
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
 pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.first_token(node)
-    jump_from_defer(checker, EVERY_LOOP, token)
+    jump_from_defer(checker, EVERY_LOOP, token).drop()
     let at = checker.names.at_token(token)
     let ret = exit_result(
         checker,
@@ -221,7 +221,7 @@ pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprI
     let at = checker.names.at_token(token)
     let other = SemaError.Check(CheckError.TryReturn(item: held.item, at:))
     let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
-    jump_from_defer(checker, EVERY_LOOP, token)
+    jump_from_defer(checker, EVERY_LOOP, token).drop()
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
 }
 

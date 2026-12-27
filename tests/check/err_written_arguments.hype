@@ -1,0 +1,42 @@
+//- package
+name = "corpus.err_written_arguments"
+//- main
+// A generic argument that a call writes is held to its parameter there, once, and the bounds of a call
+// are asked where its arguments are known, whatever is wrong with what it is given.
+use core.marker.Copy
+
+struct Slot[T] { it: T }
+
+impl[T] Slot[T] {
+    fn new() { }
+
+    fn of[U](self: &Self) { }
+}
+
+trait Conv[A] { fn conv(self: &Self) }
+
+impl[A] Conv[A] for i32 { fn conv(self: &Self) { } }
+
+struct Own { n: i32 }
+
+fn copied[T: Copy](value: &T, is_told: bool) { }
+
+fn written() {
+    copied[Str]("a", true)
+    Slot[Str].new()
+    Slot(it: 1_u8).of[Str]()
+    Conv[Str].conv(&1_i32)
+}
+
+fn inferred() {
+    copied("a", true)
+    copied(&Own(n: 1), 5)
+    copied[Own](&Own(n: 1), 5)
+}
+
+// Nothing states `T`, which is told after what the value is not.
+fn round[T]() -> u8 { 1 }
+
+fn unstated() -> u8 { 1_u8 / round }
+
+fn main() { }

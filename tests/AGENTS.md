@@ -32,7 +32,7 @@ Valgrind runs, with each secret marked as undefined.
 - **`compare.py`** gives chains of certificates that are right, wrong, and with bytes changed to `harness` and `peer`, one program over the package and
   over rustls.
 - **`bogo.py`** runs BoringSSL's tests of the protocol, whose other end is made to do wrong what can be done wrong, against `bogo/main.hype`. Which of them are
-  left out, and what each error is called, is rustls' list with what differs here.
+  left out, and what each error is called, is rustls' list with what differs here. How many pass is stated exactly, as h2spec's are: a floor lets a test of a security protocol go unseen.
 - **`connect.py`** has `connect/client` and `connect/server` speak with OpenSSL and with Go.
 - **`timing.py`** runs `timing/main.hype` under Valgrind, by the script of `crypto/`.
 

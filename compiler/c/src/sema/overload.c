@@ -33,7 +33,7 @@ static Function *operator_method(Checker *c, const Node *n, Function *f, Type se
     }
     signature(c->checked, f);
     const size_t count = other.kind == UNKNOWN ? 1 : 2;
-    if (f->generics.count != count || f->invalid || !f->result.name) {
+    if (f->generics.count != count || f->invalid_signature || !f->result.name) {
         return NULL;
     }
     Generics args = fresh_arguments(c->arena, f->generics);
@@ -73,6 +73,9 @@ void text_equality(Checker *c, const Node *n) {
 static Expr *call_expr(Checker *c, const Node *n, Function *method, Expr *values) {
     Expr *call = make_expr(c, n, CALL, method ? method->result : unknown_type(), values);
     call->value.callee = method;
+    if (!method) {
+        c->function->invalid = true;
+    }
     return call;
 }
 
@@ -163,15 +166,15 @@ static void settle_operand(Checker *c, Lang lang, Type owner, Expr *value) {
     }
 }
 
+// Whether `type` is a number's with no type yet, or a range's of one.
+static bool awaits_number(Type type) {
+    return unbound_number(type) ||
+           (range(type) && unbound_number(named_record(type)->generics.args[0].type));
+}
 // Only an impossible receiver rules out the operator before a number has a type.
 static Type operand_type(Arena *arena, const Expr *value, OperandHint hint) {
     const Type type = resolve_type(arena, value->type);
-    if (hint.candidate &&
-        (unbound_number(type) ||
-         (range(type) && unbound_number(named_record(type)->generics.args[0].type)))) {
-        return unknown_type();
-    }
-    return type;
+    return hint.candidate && awaits_number(type) ? unknown_type() : type;
 }
 
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
@@ -202,15 +205,26 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
 }
 
 Expr *mutable_index(Checker *c, Expr *call) {
-    if (call->kind != CALL || call->node->kind != N_BRACKET || !call->value.callee ||
-        !call->value.callee->trait || call->value.callee->trait->lang != LI_INDEX) {
+    if (call->kind != CALL || call->node->kind != N_BRACKET) {
         return NULL;
     }
     Expr *lent = call->first;
+    const Function *shared = call->value.callee;
+    // What it calls is not known before the number has a type, and what it lends is.
+    const Node *index = child(call->node, R_ARGS);
+    const bool awaits = !shared && lent && lent->kind == BORROW && lent->next &&
+                        awaits_number(resolve_type(c->arena, lent->next->type)) &&
+                        rhs_hint(c, LI_INDEX, lent->first->type, index).candidate;
+    if (!awaits && (!shared || !shared->trait || shared->trait->lang != LI_INDEX)) {
+        return NULL;
+    }
     assert(lent->kind == BORROW);
     Expr *base = lent->first;
     Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
-    Function *method = operator_method(c, call->node, decl, base->type, lent->next->type);
+    const OperandHint hint =
+        awaits ? rhs_hint(c, LI_INDEX_MUT, base->type, index) : (OperandHint){0};
+    const Type other = awaits ? operand_type(c->arena, lent->next, hint) : lent->next->type;
+    Function *method = operator_method(c, call->node, decl, base->type, other);
     if (!method) {
         c->function->invalid = true;
     }
@@ -262,7 +276,12 @@ static Expr *operator_call(Checker *c, const Node *n, Expr *left, Expr *right, T
     }
     left->next = right;
     Function *method = operator_method(c, n, decl, type, other);
-    return call_expr(c, n, method, left);
+    Expr *call = call_expr(c, n, method, left);
+    if (op.lang == LI_EQ || op.lang == LI_ORD) {
+        // A comparison gives one also where the type has none.
+        call->type = primitive("bool");
+    }
+    return call;
 }
 Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const Operator op = operator_of(tag_of(n, R_OP));

@@ -50,12 +50,15 @@ static void place_name(Buffer *message, const Expr *binding) {
     }
 }
 static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
+    static const char here[] = "moved here",
+                      earlier_turn[] = "moved here, in an earlier turn of the loop";
     const Expr *binding = place(use);
     const Span at = span_of(binding->node);
     const Span source = span_of(place(moved)->node);
     for (size_t j = 0; j < syntax->problem_count; j++) {
         const Problem *earlier = &syntax->problems[j];
-        if (earlier->span.start == at.start && earlier->span.end == at.end) {
+        const bool of_move = earlier->note == here || earlier->note == earlier_turn;
+        if (of_move && earlier->span.start == at.start && earlier->span.end == at.end) {
             return;
         }
     }
@@ -70,8 +73,8 @@ static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
                                .note_span = source,
                                .note = source.start < at.start ||
                                                (source.start > at.start && source.end <= at.end)
-                                           ? "moved here"
-                                           : "moved here, in an earlier turn of the loop"});
+                                           ? here
+                                           : earlier_turn});
 }
 static Effect *effect(Scan *scan, Path *path) {
     Effect *old = path->effects;
@@ -418,6 +421,15 @@ static void prepare_frame(Function *f, Arena *arena) {
     }
     mir->offsets[mir->count] = mir->frame_size;
 }
+static void report_destroyed(const Function *f) {
+    Syntax *s = f->module->syntax;
+    for (const DestroyedMove *move = f->destroyed_moves; move; move = move->next) {
+        diagnose(s, (Problem){.span = span_of(move->at),
+                              .text = combine(s->arena, "`", move->owner.name,
+                                              "` has a destructor, which runs on the whole value, "
+                                              "so no part of it is moved out")});
+    }
+}
 typedef enum { CHECK_BODY, CHECK_ALTERNATIVES, DROP_CHOSEN } FlowStage;
 static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Mir *mir = f->mir;
@@ -425,6 +437,9 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     if (mir->has_moves) {
         const size_t before = f->module->syntax->error_count;
+        if (stage != DROP_CHOSEN) {
+            report_destroyed(f);
+        }
         collect_paths(&flow);
         const ArenaMark mark = arena_mark(arena);
         const bool *starts = chain_starts(arena, mir);

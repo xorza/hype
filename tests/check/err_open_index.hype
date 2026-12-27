@@ -1,0 +1,45 @@
+//- package
+name = "corpus.err_open_index"
+//- main
+// What an index that is a number of no type is given to is asked for `IndexMut` where nothing of the
+// receiver could be it, whatever type the number has.
+use core.ops.{Index, IndexMut}
+
+struct Row { cells: Array[u8, 4] }
+
+impl Index[usize] for Row {
+    type Output = u8
+    fn index(self: &Self, at: usize) -> &u8 { &self.cells[at] }
+}
+
+struct Column { cells: Array[u8, 4] }
+
+impl Index[usize] for Column {
+    type Output = u8
+    fn index(self: &Self, at: usize) -> &u8 { &self.cells[at] }
+}
+
+impl IndexMut[usize] for Column {
+    fn index_mut(self: &mut Self, at: usize) -> &mut u8 { &mut self.cells[at] }
+}
+
+fn reads(row: Row) { let _ = &row[0..1] }
+
+fn changes(row: Row) { let _ = &mut row[0..1] }
+
+fn changes_one(row: Row) { let _ = &mut row[0] }
+
+fn changes_a_column(column: Column) { let _ = &mut column[0..1] }
+
+fn changes_by_a_known(mut column: Column) { let _ = &mut column[0..1_u8] }
+
+// A slice is lent of an array, and what is lent of a value of another type is told of with its `&`.
+comptime GOOD: u8 = 1
+
+fn no_array(n: u8) {
+    let _: &[u8] = &n
+    let _: &[u8] = &GOOD
+    let _: &u16 = &GOOD
+}
+
+fn main() { }

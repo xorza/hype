@@ -71,13 +71,16 @@ Binding *pattern_binding(Checker *c, const Node *n, Type type) {
                                       .text = combine(
                                           c->arena, start, b->name,
                                           "`, and a name for a value starts with a small letter")});
+        c->function->invalid = true;
     }
     return b;
 }
 static Expr *bound(Pattern p, const Node *n, Type type) {
     Checker *c = p.c;
     const Type held = p.via == UNKNOWN ? type : reference_to(c->arena, p.via, type);
+    const size_t before = c->syntax->error_count;
     Binding *b = p.payload ? bind_local(c, n, held) : pattern_binding(c, n, held);
+    const bool refused = before != c->syntax->error_count;
     if (p.payload) {
         b->payload = p.payload;
         (void)shadows_constant(c, b);
@@ -105,7 +108,8 @@ static Expr *bound(Pattern p, const Node *n, Type type) {
                       .text = combine(c->arena, "the pattern binds this name as a `", held.name,
                                       "` to a part of what it matches, and takes no `mut` there")});
     }
-    if (!p.taking && p.via == UNKNOWN && !copyable(type)) {
+    if (!refused && !p.taking && p.via == UNKNOWN && p.source->type.kind != UNKNOWN &&
+        !copyable(type)) {
         check_error(
             c, n,
             behind_reference(p.source)
@@ -129,6 +133,7 @@ static void share_names(Pattern p, Expr *e, Binding *first, const Binding *outer
             check_error(p.c, e->node,
                         combine(p.c->arena, "this side of `|` binds `", b->name,
                                 "`, and the first does not"));
+            p.c->function->invalid = true;
             return;
         }
         if (other->mutable != b->mutable) {
@@ -214,7 +219,7 @@ static const Item *pattern_item(Pattern p, const Node *id) {
         check_error(c, base, "expected a type");
         return NULL;
     }
-    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Self") ||
+    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Self") || !strcmp(name, "Array") ||
         parameter_named(c->generics, name)) {
         check_error(c, base, "expected a type");
         return NULL;
@@ -348,6 +353,29 @@ static Expr *named_pattern(Pattern p, const Node *n, Type type, Constructor ctor
     }
     return aggregate(p, n, named, ctor.variant);
 }
+static bool is_pattern(const Node *n) {
+    switch (n->kind) {
+    case N_NAME:
+    case N_MUT_BIND:
+    case N_WILDCARD:
+    case N_CALL:
+    case N_FIELD:
+    case N_VARIANT_NAME:
+    case N_TUPLE:
+    case N_UNIT:
+    case N_TRUE:
+    case N_FALSE:
+    case N_CHAR:
+    case N_STR:
+    case N_INT:
+    case N_FLOAT:
+        return true;
+    case N_UNARY:
+        return tag_of(n, R_OP) == V_NEG;
+    default:
+        return false;
+    }
+}
 static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     Checker *c = p.c;
     if (n->kind == N_PAREN) {
@@ -355,6 +383,11 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     }
     if (either(n)) {
         return alternatives(p, n, type);
+    }
+    if (!is_pattern(n)) {
+        check_error(c, n, "expected a pattern");
+        c->function->invalid = true;
+        return make_expr(c, n, WILD, unknown_type(), NULL);
     }
     const bool implicit =
         n->kind == N_NAME && implicit_variant(spelling(c->syntax, n->first)) != LI_NONE;
@@ -481,23 +514,19 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             } else {
                 const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
                 const Item *item = pattern_item(p, id);
-                if (type_name(item)) {
-                    Type named = named_type(c, item, callee);
-                    if (named.kind == STRUCT_TYPE && same_type(named, type)) {
-                        return aggregate(p, n, type, NULL);
-                    }
-                    if (named.kind != UNKNOWN) {
-                        check_error(c, n, "expected a pattern");
-                    }
-                } else if (item && item->node && item->node->kind == N_STRUCT) {
-                    if (n->kind != N_CALL) {
+                const bool renamed = type_name(item);
+                if (renamed || (item && item->node && item->node->kind == N_STRUCT)) {
+                    const Type named =
+                        renamed ? named_type(c, item, callee) : declared_type(c, item);
+                    if (named.kind != STRUCT_TYPE) {
+                        if (named.kind != UNKNOWN) {
+                            check_error(c, callee, "expected a type");
+                        }
+                    } else if (n->kind != N_CALL) {
                         check_error(c, n,
-                                    combine(c->arena, "`", item->name,
+                                    combine(c->arena, "`", named_record(named)->item->name,
                                             "` is a struct, written with its fields in `()`"));
-                        return make_expr(c, n, WILD, type, NULL);
-                    }
-                    const Type named = declared_type(c, item);
-                    if (named.kind == STRUCT_TYPE) {
+                    } else {
                         return named_pattern(p, n, type,
                                              (Constructor){.type = named, .base = callee});
                     }
@@ -508,29 +537,27 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         c->function->invalid = true;
         return patterns_alone(p, n);
-    } else if (n->kind == N_TRUE || n->kind == N_FALSE || n->kind == N_CHAR || n->kind == N_STR ||
-               n->kind == N_INT || n->kind == N_FLOAT ||
-               (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {
-        if (p.never) {
+    }
+    if (p.never) {
+        return make_expr(c, n, WILD, type, NULL);
+    }
+    if (n->kind == N_STR && type.kind == STR_TYPE) {
+        text_equality(c, n);
+        Expr *text = check_string(c, n, type);
+        if (text->type.kind != SHARED_REF) {
+            require_type(c, n, type, text->type);
             return make_expr(c, n, WILD, type, NULL);
         }
-        if (n->kind == N_STR) {
-            text_equality(c, n);
-            if (type.kind == STR_TYPE) {
-                Expr *text = check_string(c, n, type);
-                if (text->type.kind != SHARED_REF) {
-                    require_type(c, n, type, text->type);
-                    return make_expr(c, n, WILD, type, NULL);
-                }
-                text->type = type;
-                return text;
-            }
-        }
-        return check_as(c, n, type, GIVEN);
-    } else {
-        check_error(c, n, "expected a pattern");
+        text->type = type;
+        return text;
     }
-    return make_expr(c, n, WILD, type, NULL);
+    const size_t before = c->syntax->error_count;
+    Expr *value = check_as(c, n, type, GIVEN);
+    if (before != c->syntax->error_count) {
+        // What is matched is told of here, and not again where nothing states its type.
+        abandon_inference(type);
+    }
+    return value;
 }
 bool destructures(Checker *c, const Node *pattern) {
     while (pattern->kind == N_PAREN || either(pattern)) {

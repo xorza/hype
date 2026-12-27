@@ -366,7 +366,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         if (tag_of(n, R_OP) == V_AND) {
             return check_condition(c, n, false);
         }
-        return binary_expr(c, n, want, expect);
+        return binary_expr(c, n, want);
     case N_IF:
         return if_expr(c, n, want, expect);
     case N_FOR:
@@ -422,7 +422,7 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
     const bool previous = c->invalid_hint;
     if (expect == INVALID_HINT) {
         c->invalid_hint = true;
-    } else if (want.kind != UNKNOWN || expect == PLACE) {
+    } else if (want.kind != UNKNOWN || expect == PLACE || expect == DISCARD) {
         c->invalid_hint = false;
     }
     Expr *e = check_inner(c, n, inner, expect);
@@ -460,7 +460,8 @@ Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect) {
 }
 Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     const Type stated = want;
-    want = resolve_type(c->arena, want);
+    // What is discarded is held to nothing.
+    want = expect == DISCARD ? unknown_type() : resolve_type(c->arena, want);
     if (want.kind == UNKNOWN && stated.kind != UNKNOWN && expect == GIVEN) {
         // What was to say its type is reported.
         expect = INVALID_HINT;
@@ -491,6 +492,11 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
             delay_use(c, DISCARD_VALUE, e, unit_type());
         } else {
             check_discard(c, at, e->type);
+            if (e->type.kind != UNIT && e->type.kind != NEVER && !unbound_number(e->type)) {
+                // What a branch beside it does not state is not asked for either.
+                e->type = unknown_type();
+                c->function->invalid = true;
+            }
         }
         return e;
     }
@@ -537,7 +543,7 @@ Expr *coerce(Checker *c, const Node *n, Expr *e, Type want) {
     }
     // A closure that is given away is no reference to one.
     if (e->kind != TAKE || !reference(want)) {
-        e = coerce_closure(c, n, e, want);
+        e = coerce_closure(c, at, e, want);
     }
     // Whether a `fn` or a `dyn` is one of another type is asked once what each is of is one.
     const Type held = boxed_type(want).kind == UNKNOWN ? without_reference(want) : boxed_type(want);

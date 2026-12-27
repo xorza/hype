@@ -1,6 +1,7 @@
 #include "dynamic.h"
 #include "base/bytes.h"
 #include "callable.h"
+#include "condition.h"
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
@@ -83,7 +84,8 @@ static bool lends_self(const Node *self) {
     return type->kind == N_UNARY &&
            (tag_of(type, R_OP) == V_REF || tag_of(type, R_OP) == V_REF_MUT);
 }
-static const char *unavailable(const Syntax *syntax, const Node *method) {
+static const char *unavailable(const Module *module, const Node *method) {
+    const Syntax *syntax = module->syntax;
     const Node *first = child(method, R_PARAMS);
     const bool has_self = first && equals(spelling(syntax, token_of(first, R_NAME)), "self");
     // One that takes `self` by value has no slot, so nothing else of it is asked.
@@ -94,7 +96,8 @@ static const char *unavailable(const Syntax *syntax, const Node *method) {
         return "` has parameters of its own";
     }
     for (const Node *use = child(method, R_USES); use; use = use->next) {
-        if (tag_of(use, R_FORM) != V_DYN) {
+        // One that is no effect is told of where it is written.
+        if (tag_of(use, R_FORM) != V_DYN && path_item(module, required(use, R_EFFECT))) {
             return "` uses an effect with no `dyn`, compiled for each";
         }
     }
@@ -173,7 +176,7 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
             return (Refusal){
                 .owner = item, .name = name, .text = combine(c->arena, text, "` is", "")};
         }
-        const char *why = unavailable(syntax, n);
+        const char *why = unavailable(item->module, n);
         if (why) {
             const char *qualified = qualified_name(c->arena, c->checked, item->module,
                                                    combine(c->arena, item->name, ".", id));
@@ -531,7 +534,7 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
         return make_expr(c, n, UNSIZE, want, value);
     }
     if (target.kind == DYN_TYPE && given.kind != DYN_TYPE && !unsized(given)) {
-        if (!check_erasure(c, n, target, given)) {
+        if (!target.variable && !given.variable && !check_erasure(c, n, target, given)) {
             c->function->invalid = true;
         }
         return make_expr(c, n, ERASE, want, value);

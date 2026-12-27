@@ -94,10 +94,10 @@ src/main.hype:19:33: error: `@layout(c)` stands on a struct: an enum's layout is
 src/main.hype:23:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
     @must_close @lang(copy) @lang @inline @default a: i32,
     ^^^^^^^^^^^
-src/main.hype:23:17: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+src/main.hype:23:17: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
     @must_close @lang(copy) @lang @inline @default a: i32,
                 ^^^^^^^^^^^
-src/main.hype:23:29: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+src/main.hype:23:29: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
     @must_close @lang(copy) @lang @inline @default a: i32,
                             ^^^^^
 src/main.hype:23:35: error: `@inline` hints how fast a function should be, and stands on one with a body
@@ -142,7 +142,7 @@ struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown 
 src/main.hype:30:11: error: `@exact` stands on a type parameter of a struct or an enum
 fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
           ^^^^^^
-src/main.hype:30:30: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+src/main.hype:30:30: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
 fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
                              ^^^^^
 src/main.hype:30:36: error: `@intrinsic` stands on a function of a library that the compiler has the body of
@@ -172,7 +172,7 @@ src/main.hype:34:17: error: `@inline` hints how fast a function should be, and s
 src/main.hype:34:25: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
     @must_close @inline @Skip @lang @deprecated("x") type Out
                         ^^^^^
-src/main.hype:34:31: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+src/main.hype:34:31: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
     @must_close @inline @Skip @lang @deprecated("x") type Out
                               ^^^^^
 src/main.hype:34:37: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant

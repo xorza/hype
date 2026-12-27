@@ -51,8 +51,12 @@ pub(parent) fn trait_ref_with(
 ) -> Result[TraitRef, Reported] {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
     let def = trait_written(resolver, node, audience, wanted, stating, &mut args)?
-    for arg in &args[1..] {
-        header_arg(resolver, *arg, node)?
+    for nth in 1..args.len() {
+        let written = match resolver.node(node) {
+            .Bracket(args:, ..) => resolver.nth(args, nth - 1),
+            _ => panic("what takes an argument is written with it"),
+        }
+        header_arg(resolver, args[nth], written)?
     }
     let args = resolver.program.types.args.intern(args.as_slice())
     let trait_ref = resolver.program.trait_ref(def, args)

@@ -1,0 +1,62 @@
+//- package
+name = "corpus.err_wrong_names"
+//- main
+// Each name that is wrong is told of once, where it stands, and what only follows from it is not.
+struct Pair[A, B] { a: A, b: B }
+
+fn each_argument(pair: Pair[First, Second]) { }
+
+impl[A] Pair[Third, Third] { }
+
+struct Of { none: Array[u8, Player.NONE], of_value: Array[u8, SIZE.NONE] }
+
+comptime SIZE: usize = 4
+
+trait Shown { fn shown() }
+
+impl Shown for Array[u8, Player.WIDE] { fn shown() { } }
+
+struct Bounded[T: Kept[Array[u8, Player.WIDE]]] { t: T }
+
+trait Kept[T] { }
+
+// A type's name in place of a function, a parameter's in place of a variant's, and what is no pattern.
+fn no_function() {
+    let _ = Array(1)
+    let _ = Array[u8]()
+    let _ = i32(1)
+}
+
+fn parameter[T](value: T) {
+    match value {
+        T(_) => { },
+        _ => { },
+    }
+}
+
+fn no_pattern(n: i32) -> bool { n is n[i32] }
+
+comptime IS: bool = missing() is fn(n)
+
+// A block of a type that is wrong is read: its names, and what they stand for.
+impl Nobody {
+    comptime Row = Array[u8, 4]
+
+    fn Array() { }
+}
+
+// A constant of a function that is a name for a type, where a function has the name too.
+fn Field() { }
+
+fn reads[T](value: &T) {
+    comptime for f in T.fields {
+        comptime Field = f.type
+        comptime Fields = [Field]
+        comptime Wrong = f.the
+        comptime Wrongs = [Wrong]
+    }
+}
+
+fn main() { reads(&Point(x: 1)) }
+
+struct Point { x: i32 }

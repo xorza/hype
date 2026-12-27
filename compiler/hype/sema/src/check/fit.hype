@@ -533,6 +533,10 @@ pub(parent) fn unify(
         }
         return true
     }
+    // What is wrong with either is reported, and it is no other type for that.
+    if found == checker.error || expected == checker.error {
+        return true
+    }
     match checker.kind(found), checker.kind(expected) {
         .Ref(mutability: found_mutability, pointee: found),
         .Ref(mutability: expected_mutability, pointee: expected) => found_mutability ==

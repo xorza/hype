@@ -458,7 +458,7 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         const Binding *beside = inner->bindings;
         if (simple) {
             inner->bindings = b;
-        } else if (pattern->kind != N_WILDCARD && type.kind != UNKNOWN) {
+        } else if (pattern->kind != N_WILDCARD) {
             Expr *source = binding(inner, pattern, b);
             if (!copyable(type)) {
                 source = make_expr(inner, pattern, TAKE, type, source);
@@ -788,10 +788,11 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
             for (size_t i = 0; i < named->arity && !incomplete; ++i) {
                 incomplete = named->params[i].type.kind == UNKNOWN;
             }
-            if (incomplete && target && !named->generics.count) {
+            if (incomplete && target && !named->generics.count &&
+                named->arity != target->arity - target->effects.passed) {
                 other_function(c, n, named, target);
             }
-            if (incomplete || named->generics.count) {
+            if (incomplete) {
                 return make_expr(c, n, CLOSURE, unknown_type(), NULL);
             }
         }
@@ -806,7 +807,8 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                     .name = root->name,
                     .generics = c->generics,
                     .owner = c->function->owner,
-                    .result = target ? target->result : unknown_type()};
+                    .result = target ? target->result : unknown_type(),
+                    .misread_result = target && target->result.kind == UNKNOWN};
     Checker inner = *c;
     inner.function = f;
     inner.deferred = false;
@@ -821,6 +823,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         if (!infer_missing(c, n, args)) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
+        infer_stated(c, n, args, true);
         inferred.arity = named->arity - named->effects.passed;
         inferred.params = NEW(c->arena, Binding, inferred.arity);
         for (size_t i = 0; i < inferred.arity; i++) {
@@ -867,6 +870,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     if (f->invalid || before != c->syntax->error_count) {
+        c->function->invalid = true;
         if (!valid_params) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }

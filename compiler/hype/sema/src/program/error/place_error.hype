@@ -234,10 +234,13 @@ impl PlaceError {
                 location: at,
             ),
             .UseAfterMove(at:, moved:) => {
-                let how = if at == moved {
-                    "moved here, in an earlier turn of the loop"
-                } else {
+                // One that stands before the use, or within it, runs before it.
+                let is_before = moved.span.start() < at.span.start() ||
+                    moved.span.start() > at.span.start() && moved.span.end() <= at.span.end()
+                let how = if is_before {
                     "moved here"
+                } else {
+                    "moved here, in an earlier turn of the loop"
                 }
                 notes = note(program, how, moved)
                 let message = String.from(

@@ -96,6 +96,14 @@ Type signature_type(Arena *arena, Function *f) {
                   .nested = nested,
                   .variable = variable};
 }
+bool holds_unknown(const Function *f) {
+    for (size_t i = 0; i < f->arity; i++) {
+        if (f->params[i].type.kind == UNKNOWN) {
+            return true;
+        }
+    }
+    return f->result.kind == UNKNOWN;
+}
 Type function_type(Checker *c, const Node *n) {
     const Node *params = child(n, R_PARAMS);
     Function *f = NEW(c->arena, Function, 1);
@@ -128,7 +136,7 @@ Type function_type(Checker *c, const Node *n) {
     read_effects(c, f);
     effect_parameters(c, f);
     ThreadMarks marks = LOCAL_ONLY;
-    if (!thread_marks(c, n, &marks) || !result_sources(c, f) || !valid) {
+    if (!thread_marks(c, n, &marks) || !result_sources(c, f) || !valid || f->unread_signature) {
         return unknown_type();
     }
     return thread_type(c->arena, signature_type(c->arena, f), marks);

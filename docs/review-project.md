@@ -10,7 +10,6 @@ Each batch that is left has a row in section 4. A plan whose last batch is in is
 | `backend` | `ir`, `codegen` and `link` |
 | `front` | text, syntax, formatter, errors and the editor |
 | `driver` | the driver, manifests, collections and targets |
-| `harness` | tests, CI, editors and documents |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -31,14 +30,14 @@ Each stands in several areas, and most batches repair one of them. The most impo
    Areas: `sema-tables`.
 5. **A walk or a wait has no bound of its own, or a bound on one measure alone.** Types grow in breadth, supertraits go in a circle, a comptime step costs 1 whatever it moves, a try of a test never ends, HTTP bounds a body and not the lines between its chunks, and the harness starts programs with no limit.
    A few lines hang both compilers, and a slow peer holds a server.
-   Areas: `sema-tables`, `front`, `driver`, `harness`.
+   Areas: `sema-tables`, `front`, `driver`.
 6. **One fact is kept in several words that are written one after another.** The free places of the client's pool are a counter, a channel and a count of who waits. A connection of HTTP/1 has five atomics, and an idle worker five flags.
    In C a struct is copied, and the copy goes on living. A reader between two writes sees a state that never was, and one path forgets a word.
    Areas: `sema-tables`, `front`.
 7. **A check that cannot fail looks like one that passes.** Two tests look for files that nothing writes, h2spec is green when it prints nothing, and four filters hide where the two compilers differ. The tests of `ir` hold text and not what a function does. This is why the faults above got through.
-   Areas: `harness`, `backend`, `front`, `driver`.
+   Areas: `backend`, `front`, `driver`.
 8. **An error loses its kind or its place on the way.** The driver turns an error of the backend or of a manifest into text, a hash that differs is told as a wrong encoding, C marks a function invalid and tells nobody, and a wait has no error for a time that is up.
-   Areas: `front`, `driver`, `harness`.
+   Areas: `front`, `driver`.
 9. **What is exported is not built to grow.** An effect cannot gain an operation, enums that a system or a protocol extends are closed, and names differ between siblings.
 10. **The order of the parts is written nowhere, so files and types grew by addition.** `Program` has 114 public fields, `Lowerer` 32 and the reader of declarations 26. A type and what acts on it share a file, which is what closes every large ring of modules: 149 files of `sema`, 39 of `std`, 25 of `link`.
     Areas: `sema-tables`, `backend`, `front`.
@@ -339,7 +338,7 @@ core ◄─ std ◄─ crypto ◄─ tls ◄─ http              http also uses
                all twelve ◄─ driver
 ```
 
-The arrow points at what is used. The target adds one edge, `ir` to `source`, for the `Diagnostic` that `ir` reaches through `sema` today (front-10), and one package that only tests use, `tests/support` (harness-20).
+The arrow points at what is used. The target adds one edge, `ir` to `source`, for the `Diagnostic` that `ir` reaches through `sema` today (front-10), and one package that only tests use, `tests/support`.
 
 #### Modules: the rings of today
 
@@ -424,7 +423,7 @@ Between packages:
 | `all_below` | `collections`, 11 calls | `(0..n).all` of `core`; the function goes (driver-24) |
 | `file_of` and the like for tests | `source`, `sema`, `ide` twice | `source`, for tests (front-25) |
 | `read_text` of a path, three times | `compiler/hype/driver/src/package_files.hype:185`, `driver/src/whole_file.hype:75`, `library/std/src/fs.hype:420` | in `driver` the first; in `std` its own |
-| Bytes from hex, reading a file, in test programs | `tests/crypto`, `tests/tls`, `library/crypto/src/test_data.hype` | `tests/support` (harness-20) |
+| Bytes from hex, reading a file, in test programs | `tests/crypto`, `tests/tls`, `library/crypto/src/test_data.hype` | `tests/support` |
 
 Inside a package, where the area carries it:
 
@@ -487,7 +486,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23 |
 | front-25 | Cleanup | What nothing uses in the editor | - |

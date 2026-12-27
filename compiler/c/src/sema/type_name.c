@@ -1,4 +1,5 @@
 #include "comptime.h"
+#include "reflection.h"
 #include <assert.h>
 #include <string.h>
 
@@ -60,6 +61,11 @@ static Head head(Module *module, const Node *n, const Checker *scope) {
             const Text id = spelling(s, n->first);
             const char *name = copy_text(s->arena, id);
             if (scope) {
+                const Turn *turn = turn_named(scope, n);
+                if (turn) {
+                    return (Head){.is_type = turn->value.kind == REFLECT_TYPE ||
+                                             turn->value.kind == INVALID_REFLECTION};
+                }
                 for (Binding *b = scope->bindings; b; b = b->outer) {
                     if (!strcmp(name, b->name)) {
                         return (Head){0};
@@ -120,7 +126,9 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     item = name->item;
     assert(name->kind == TYPE_NAME);
     if (at->kind == N_BRACKET) {
-        check_error(c, at, "this takes no generic arguments");
+        if (named_type(c, name->item, required(at, R_BASE)).kind != UNKNOWN) {
+            check_error(c, at, "this takes no generic arguments");
+        }
         return unknown_type();
     }
     if (name->state == EVALUATING) {
@@ -144,7 +152,8 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         // With no bound read yet, what an associated type is waits for who asks later.
         name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
     }
-    if (!taken_in_header(c, at, name->names)) {
+    const bool wrong = name->type.kind == UNKNOWN && !name->names.associated;
+    if (wrong || !taken_in_header(c, at, name->names)) {
         return unknown_type();
     }
     if (!c->indirect) {

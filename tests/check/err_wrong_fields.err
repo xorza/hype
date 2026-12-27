@@ -1,0 +1,30 @@
+src/main.hype:3:26: error: `Missing` is not declared
+struct Alone[T] { field: Missing }
+                         ^^^^^^^
+src/main.hype:4:37: error: `Missing` is not declared
+struct Beside[T] { field: T, other: Missing }
+                                    ^^^^^^^
+src/main.hype:6:41: error: `Missing` is not declared
+enum Either[T] { Left(it: T), Right(it: Missing) }
+                                        ^^^^^^^
+src/main.hype:12:35: error: expected `Beside[_]`, found an integer
+fn holds() { let _ = Holds(field: 1) }
+                                  ^
+src/main.hype:17:19: error: a variant's fields are seen wherever its enum is, and take no `pub`
+enum Marked { One(pub first: Nowhere), Two(second: Nowhere = 1) }
+                  ^^^^^^^^^^^^^^^^^^
+src/main.hype:17:30: error: `Nowhere` is not declared
+enum Marked { One(pub first: Nowhere), Two(second: Nowhere = 1) }
+                             ^^^^^^^
+src/main.hype:17:52: error: `Nowhere` is not declared
+enum Marked { One(pub first: Nowhere), Two(second: Nowhere = 1) }
+                                                   ^^^^^^^
+src/main.hype:17:62: error: a variant's field takes no default: a struct's alone does
+enum Marked { One(pub first: Nowhere), Two(second: Nowhere = 1) }
+                                                             ^
+src/main.hype:22:40: error: the field `field` is missing
+fn unknown_field(held: Held) { let _ = Named(filed: held) }
+                                       ^^^^^^^^^^^^^^^^^^
+src/main.hype:22:46: error: `Named` has no field `filed`
+fn unknown_field(held: Held) { let _ = Named(filed: held) }
+                                             ^^^^^

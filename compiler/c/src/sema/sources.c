@@ -116,6 +116,12 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
         b->from = source;
         return true;
     }
+    for (const Node *use = child(f->node, R_USES); use; use = use->next) {
+        if (equals(id, token_text(c->syntax, use->last))) {
+            // The effect of this name is told of where the list of them is read.
+            return false;
+        }
+    }
     check_error(c, source,
                 combine(c->arena, "the function has no parameter `", copy_text(c->arena, id), "`"));
     return false;

@@ -61,9 +61,6 @@ src/main.hype:26:19: error: nothing here states the argument of `T`: a call stat
 src/main.hype:26:27: error: expected `Never`, found an integer
     let missing = ignored(1)
                           ^
-src/main.hype:27:5: error: nothing here states the argument of `N`: a call states it in `[]`
-    named_count(&[1_u8])
-    ^^^^^^^^^^^
 src/main.hype:30:20: error: expected a type
 fn ty_arg(b: Boxed[4]) { }
                    ^

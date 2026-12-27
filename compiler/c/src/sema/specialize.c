@@ -288,8 +288,13 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
         schedule(work, callee);
         return;
     }
+    if (callee->origin && callee->origin->invalid_signature) {
+        caller->invalid = true;
+        return;
+    }
     for (size_t i = 0; i < callee->generics.count; ++i) {
-        if (incomplete_layout(callee->generics.args[i].type)) {
+        if (callee->generics.params[i]->invalid_bound ||
+            incomplete_layout(callee->generics.args[i].type)) {
             caller->invalid = true;
             return;
         }

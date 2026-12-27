@@ -176,6 +176,12 @@ typedef struct {
     Generics arguments;
 } Contract;
 
+typedef struct DestroyedMove DestroyedMove;
+struct DestroyedMove {
+    const Node *at;
+    Type owner;
+    const DestroyedMove *next;
+};
 struct Function {
     const char *name, *qualified;
     Package *package;
@@ -195,6 +201,8 @@ struct Function {
     Type callable;
     const struct ClosureUse *asks;
     const struct ClosureTie *ties;
+    // Where the body moves a part out of a value with a destructor, the last first.
+    const DestroyedMove *destroyed_moves;
     // Positions introduced by type arguments, counting the result before the parameters.
     size_t given_count;
     const size_t *given;
@@ -218,8 +226,13 @@ struct Function {
     Intrinsic intrinsic;
     // Of a closure that is lent its captures: whether what it gives away of them may be no copy.
     bool open_env;
-    bool invalid, invalid_signature, invalid_value, unread_signature, invalid_fn_type, missing_body,
-        checking, reflecting;
+    // Of a closure whose place states a wrong type for what it returns.
+    bool misread_result;
+    // A `misfit` is of another shape than its trait declares: its body is checked, and never run.
+    // One that `calls_misread` calls a function whose signature holds an error: its body is
+    // checked, and what it moves and lends is not.
+    bool invalid, misfit, calls_misread, invalid_signature, invalid_value, unread_signature,
+        invalid_fn_type, missing_body, checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;

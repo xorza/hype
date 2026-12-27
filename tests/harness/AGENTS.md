@@ -23,6 +23,10 @@ Decisions:
 - **No dependency**, which `the_harness_has_no_dependency` holds. Refused: criterion, and snapshot crates such as insta.
 - **Every program that a test starts goes through `run.rs`, and is killed after ten minutes**, as one that hangs else holds a lane of CI until
   that ends and names nothing. How it ended, by its status, a signal or that limit, is in what is compared, and `HYPE_BLESS=1` writes a status alone.
+- **A test of the language is one function that is given a compiler**, and `of_both!` has it be two tests. Refused: a file for each
+  compiler, by which `hype` is not asked what the bootstrap is.
+- **What a command line gives is a test of `commands.rs`, and no suite of cases.** Refused: a form of case with steps, a language of its own
+  for some forty tests.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
 - **No unsafe code**: `unsafe_code = "forbid"`, which no `allow` lifts.
 

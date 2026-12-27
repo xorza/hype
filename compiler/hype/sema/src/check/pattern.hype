@@ -1,7 +1,7 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
 use check.Checker
-use check.call.{forget_args, item_args, owner_named}
+use check.call.{forget_args, forget_ty, item_args, owner_named}
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
     positional_field, struct_fields,
@@ -486,6 +486,10 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
     let (named:, own:) = match checker.names.node(callee) {
         .Name => {
             let token = checker.names.first_token(callee)
+            let symbol = checker.names.symbol(token)
+            if checker.names.generic_named(symbol) is Some(_) {
+                fail checker.names.expected(Expected.Ty, callee)
+            }
             name_with_args(&mut checker.names, token, callee)?
         },
         .Field(base:, name:) => {
@@ -601,6 +605,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
     if !is_taken {
         let at = checker.names.at(node)
         checker.names.error(SemaError.Check(CheckError.Mismatch(expected: ty, found:, at:))).drop()
+        forget_ty(checker, ty)
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     let callee = lang_method(checker, LangItem.Eq, "eq", LangUse.Pattern, node) catch _ {
@@ -638,6 +643,7 @@ fn literal_against(checker: &mut Checker, literal: ExprId, ty: TyId, node: NodeI
                 .error(SemaError.Check(CheckError.Mismatch(expected: ty, found:, at:)))
                 .drop()
             fits(checker, found, checker.error, checker.names.at(node)).drop()
+            forget_ty(checker, ty)
             checker.body.hir.tys[literal] = checker.error
             checker.error
         },
@@ -727,14 +733,14 @@ fn fields_pattern(
             _ => {
                 let at = checker.names.at(field)
                 checker.names.error(SemaError.Check(CheckError.UnlabeledField(at))).drop()
-                pattern(checker, field, Part.given(checker.error)).drop()
+                pattern(checker, field, Part(ty: checker.error, lent:)).drop()
                 is_labeled = false
                 continue
             },
         }
         let name = checker.field_name(name)
         let position = field_position(checker, of, name) catch _ {
-            pattern(checker, inner, Part.given(checker.error)).drop()
+            pattern(checker, inner, Part(ty: checker.error, lent:)).drop()
             is_whole = false
             continue
         }
@@ -1042,9 +1048,9 @@ fn bind(
     if checker.names.is_constant_refused(token) {
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
-    if checker.names.token_text(token).chars().next() is Some(first) &&
-            first >= 'A' &&
-            first <= 'Z' {
+    let first = checker.names.token_text(token).chars().next()
+    let is_type_like = first is Some(first) && first >= 'A' && first <= 'Z'
+    if is_type_like {
         let at = checker.names.at_token(token)
         checker.names.error(SemaError.Check(CheckError.BoundAsType(at))).drop()
     }
@@ -1109,7 +1115,12 @@ fn bind(
     }) {
         checker.walk.or_names.push(OrName(name:, binding:, seen: None))
     }
-    push_bound(checker, Bound(binding:, lent:), part, node)
+    let pat = push_bound(checker, Bound(binding:, lent:), part, node)
+    if is_type_like {
+        // It was to be a variant, and says of no other arm that it is never reached.
+        checker.body.hir.pat_tys[pat] = checker.error
+    }
+    pat
 }
 
 /// Whether a pattern takes its value apart: names a struct, a tuple or a variant, on
@@ -1223,9 +1234,15 @@ pub(parent) fn bound_by(checker: &Checker, pat: PatId, bound: &mut Vec[Bound]) {
 /// any other place is read, so what a pattern binds of it is copied, or lent where a reference
 /// leads to it.
 pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> ExprId {
+    let ty = checker.ty(scrutinee)
+    let ty = resolved(checker, ty)
     mut names: Vec[Bound] = Vec.new(checker.heap)
     for pat in pats {
-        bound_by(checker, *pat, &mut names)
+        // What one of another type binds is no part of the value.
+        let matched = checker.body.hir.pat_tys[*pat]
+        if resolved(checker, matched) == ty {
+            bound_by(checker, *pat, &mut names)
+        }
     }
     mut lent_mut = None
     for bound in &names {
@@ -1239,7 +1256,9 @@ pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId
         changeable_through(checker, scrutinee, checker.names.at_token(token))
     }
     let reach = reach(checker, scrutinee) else { return scrutinee }
-    let ty = checker.ty(scrutinee)
+    if ty == checker.error {
+        return scrutinee
+    }
     if reach == Reach.Owned &&
             is_must_close(checker.names.program, ty) &&
             pats.iter().any(|pat| destructures(checker, *pat)) {

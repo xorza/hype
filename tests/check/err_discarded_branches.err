@@ -1,0 +1,33 @@
+src/main.hype:5:14: error: this value is not used: `.drop()` discards it
+        0 => 10_i32,
+             ^^^^^^
+src/main.hype:13:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        0 => 10,
+             ^^
+src/main.hype:14:14: error: this value is not used: `.drop()` discards it
+        1 => 20_u8,
+             ^^^^^
+src/main.hype:15:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        _ => 30,
+             ^^
+src/main.hype:21:14: error: this value is not used: `.drop()` discards it
+        0 => 10_i32,
+             ^^^^^^
+src/main.hype:22:14: error: this value is not used: `.drop()` discards it
+        1 => true,
+             ^^^^
+src/main.hype:28:17: error: this value is not used: `.drop()` discards it
+    if n == 0 { 10_i32 } else { 20 }
+                ^^^^^^
+src/main.hype:29:17: error: this value is not used: `.drop()` discards it
+    if n == 0 { 10_i32 } else { true }
+                ^^^^^^
+src/main.hype:29:33: error: this value is not used: `.drop()` discards it
+    if n == 0 { 10_i32 } else { true }
+                                ^^^^
+src/main.hype:33:11: error: `missing` is not declared
+    match missing {
+          ^^^^^^^
+src/main.hype:34:14: error: this value is not used: `.drop()` discards it
+        0 => 10_i32,
+             ^^^^^^

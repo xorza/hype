@@ -106,7 +106,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
     c->checked->constant_levels += master->node->height;
     check_body(c->checked, master);
     c->checked->constant_levels -= master->node->height;
-    if (master->invalid) {
+    if (master->invalid || master->misfit) {
         return false;
     }
     lower_body(c->checked, master);
@@ -306,10 +306,7 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     Type heap = unknown_type();
     if (!more) {
         heap = read_type(c, required(param, R_TY));
-        if (heap.kind == UNKNOWN) {
-            return false;
-        }
-        if (!is_lang(heap, LI_HEAP)) {
+        if (heap.kind != UNKNOWN && !is_lang(heap, LI_HEAP)) {
             more = param;
         }
     }
@@ -326,7 +323,7 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     f->arity = 1;
     const Node *ret = child(shape, R_RET);
     f->result = ret ? read_type(c, ret) : unit_type();
-    return f->result.kind != UNKNOWN;
+    return true;
 }
 static void check_value(Checker *c) {
     Function *f = c->function;
@@ -596,8 +593,12 @@ Expr *local_constant(Checker *c, const Node *n) {
                         "a name for a type is declared in a module, outside its functions and its "
                         "`impl` blocks");
         }
+        const char *name = token_text(c->syntax, id);
+        if (!check_name(c->syntax, id, name)) {
+            return make_expr(c, n, LITERAL, unit_type(), NULL);
+        }
         Turn *alias = NEW(c->arena, Turn, 1);
-        *alias = (Turn){.name = token_text(c->syntax, id), .outer = c->turn, .value = info};
+        *alias = (Turn){.name = name, .outer = c->turn, .bindings = c->bindings, .value = info};
         c->turn = alias;
     } else {
         Constant *value = local_value(c, n, id);

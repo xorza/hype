@@ -13,6 +13,8 @@ Expr *closure_receiver(Checker *c, const Node *n, Expr *value);
 // Says how each closure of the body that was left open is given its captures, and what each use of
 // it is.
 void settle_environments(Checker *c);
+// Whether a type that the signature writes is reported.
+bool holds_unknown(const Function *f);
 Type function_type(Checker *c, const Node *n);
 Type signature_type(Arena *arena, Function *f);
 Type substitute_function(Arena *arena, Generics args, Type pattern);

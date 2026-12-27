@@ -63,6 +63,7 @@ use program.error.resolve_error.{Expected, ResolveError}
 use program.instance.Instance
 use program.lazy.Lazy
 use program.local.Local
+use program.marker.MarkerKind
 use program.module.ModuleId
 use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
@@ -313,6 +314,19 @@ impl Checker {
         }
     }
 
+    /// Whether the function `def` is marked `@intrinsic`. One that the compiler has nothing for is told of.
+    fn is_marked_intrinsic(self: &Self, def: DefId) -> bool {
+        let attributes = self.names.function(self.names.program.defs[def].node).attributes
+        for nth in 0..attributes.len() {
+            let marker = self.names.nth(attributes, nth)
+            if MarkerKind.of(self.names.program, self.names.scope.file, marker) ==
+                    MarkerKind.Intrinsic {
+                return true
+            }
+        }
+        false
+    }
+
     /// What `def` is declared as, `written`, held to what one of its `kind` may be, and its signature.
     fn body_head(
         self: &mut Self,
@@ -345,11 +359,16 @@ impl Checker {
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
         refuse_dyns(&mut self.names, dyn_count)
+        if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
+                self.names.program.is_unsafe_refused(self.names.scope.module) {
+            let at = self.names.at_token(name)
+            self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+        }
         let is_intrinsic = self.names.program.intrinsics.get(def) is Some(_)
         match kind, body {
             // A trait's function with no body is one each impl writes, and the compiler
             // supplies an intrinsic's.
-            .Fn, None => if is_required || is_intrinsic { } else {
+            .Fn, None => if is_required || is_intrinsic || self.is_marked_intrinsic(def) { } else {
                 let at = self.names.at_token(name)
                 self.names.error(SemaError.Resolve(ResolveError.MissingBody(at))).drop()
             },
@@ -362,11 +381,6 @@ impl Checker {
                 self.names.error(SemaError.Resolve(ResolveError.ExternBody(at))).drop()
             },
             _, _ => { },
-        }
-        if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
-                self.names.program.is_unsafe_refused(self.names.scope.module) {
-            let at = self.names.at_token(name)
-            self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
         signature catch _ { fail self.names.assert_reported() }
     }

@@ -342,6 +342,14 @@ fn is_known(program: &Program, ty: TyId, env: &Run) -> bool {
     program.types[ty] != TyKind.Error && !is_broken(program, ty, env)
 }
 
+/// Whether a type in what the function `def` states is an error, so what a call gives it is held to none.
+fn is_misread(program: &Program, def: DefId) -> bool {
+    match program.defs.signatures[def] {
+        .Done(Ok(signature)) => signature.holds_error(&program.types),
+        _ => false,
+    }
+}
+
 impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
     /// and binding has its type. `ret` is what the function returns, where the bounds `env` hold.
@@ -350,6 +358,10 @@ impl Hir {
             self.tables.tys.iter().all(|ty| is_known(program, *ty, env)) &&
             self.tables.pat_tys.iter().all(|ty| is_known(program, *ty, env)) &&
             self.tables.bindings.iter().all(|binding| is_known(program, binding.ty, env)) &&
-            self.tables.exprs.iter().all(|expr| *expr != Expr.Error)
+            self.tables.exprs.iter().all(|expr| match *expr {
+                .Error => false,
+                .Call(callee:, ..) => !is_misread(program, callee),
+                _ => true,
+            })
     }
 }

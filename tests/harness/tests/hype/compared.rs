@@ -36,10 +36,6 @@ pub(crate) enum Expects {
     Read,
     /// A path of it may lead nowhere, and a manifest may be none.
     Anything,
-    /// Both compilers refuse it, or neither does and the dumps are the same. What each says of a
-    /// program that parses and is wrong is held by the cases: past them, the bootstrap tells some
-    /// errors in other words, and goes on from an error to others.
-    Verdict,
 }
 
 /// What a check gives by the compiler in Hype, and by the bootstrap.
@@ -49,14 +45,6 @@ struct Runs {
     expected: Run,
 }
 
-impl Runs {
-    fn agree(&self, expects: Expects) -> bool {
-        let refuses = |run: &Run| run.end == End::Status(1) && run.stderr.contains(": error: ");
-        self.given == self.expected
-            || expects == Expects::Verdict && refuses(&self.given) && refuses(&self.expected)
-    }
-}
-
 impl Check {
     /// The first difference from the bootstrap, or nothing.
     pub(crate) fn difference(&self) -> String {
@@ -64,7 +52,7 @@ impl Check {
         let is_expected = match self.expects {
             Expects::Dump => runs.expected.end == End::Status(0),
             Expects::Read => !runs.expected.is_unread(),
-            Expects::Anything | Expects::Verdict => true,
+            Expects::Anything => true,
         };
         if !is_expected {
             let place = self.folder.join(&self.package);
@@ -89,7 +77,7 @@ impl Check {
     }
 
     fn difference_of(&self, runs: Runs) -> String {
-        if runs.agree(self.expects) {
+        if runs.given == runs.expected {
             return String::new();
         }
         let first = first_difference(runs.given, runs.expected);
@@ -110,7 +98,6 @@ pub(crate) struct Batch {
     pub(crate) folder: PathBuf,
     pub(crate) members: Vec<String>,
     pub(crate) dump: &'static str,
-    pub(crate) expects: Expects,
 }
 
 impl Batch {
@@ -127,7 +114,7 @@ impl Batch {
             assert!(!errors.contains(file), "{errors}");
         }
         let refused = self.refused(&runs.expected);
-        if !runs.agree(self.expects) || self.refused(&runs.given) != refused {
+        if runs.given != runs.expected {
             return self.apart(&self.members, all.difference_of(runs));
         }
         let mut right = self.members.clone();
@@ -178,7 +165,7 @@ impl Batch {
             package: String::from("."),
             dump: self.dump,
             target: TARGETS[0].0,
-            expects: self.expects,
+            expects: Expects::Anything,
         }
     }
 }

@@ -103,6 +103,14 @@ pub(parent) fn told(message: String, location: Location, notes: Vec[Note]) -> Di
 pub enum FieldsOwner { Ty(ty: TyId), Def(def: DefId), Variant(def: DefId, variant: usize) }
 
 impl FieldsOwner {
+    /// The owner of what is named after a value of `ty`: its struct or enum, whatever its arguments.
+    pub fn of_ty(program: &Program, ty: TyId) -> FieldsOwner {
+        match program.types[ty] {
+            .Adt(def:, ..) => FieldsOwner.Def(def),
+            _ => FieldsOwner.Ty(ty),
+        }
+    }
+
     /// The owner as a message names it: `Shape.Circle` for a variant.
     pub(parent) fn phrase(self: Self, program: &Program) -> String {
         match self {

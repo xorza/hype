@@ -1,10 +1,11 @@
 use collections.id.Id
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
 use program.Program
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.ty.{PositionsId, TyId, TysId}
-use program.types.{NO_EFFECTS, NO_POSITIONS}
+use program.types.{NO_EFFECTS, NO_POSITIONS, Types}
 use program.used_effect.EffectsId
 use syntax.node.{Asyncness, Safety}
 
@@ -35,6 +36,12 @@ export struct Signature {
 impl Signature {
     pub fn types(self: Self) -> FnTypes {
         FnTypes(params: self.params, ret: self.ret)
+    }
+
+    /// Whether a type in it is wrong, which is reported.
+    pub fn holds_error(self: Self, types: &Types) -> bool {
+        mut params = types.lists.get(self.params).iter()
+        types.facts(self.ret).holds_error || params.any(|ty| types.facts(*ty).holds_error)
     }
 
     /// This one, of `types`.

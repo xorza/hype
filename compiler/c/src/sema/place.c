@@ -2,6 +2,7 @@
 #include "check.h"
 #include "inference.h"
 #include "instance.h"
+#include <assert.h>
 
 bool array_place(const Expr *value) {
     while (value->kind == PROJECT) {
@@ -15,16 +16,22 @@ bool behind_reference(const Expr *value) {
     }
     return value->kind == DEREF;
 }
+// Whether what a reference or a pointer leads to, which `value` is or is in, is behind a pointer.
+bool behind_pointer(const Expr *value) {
+    assert(behind_reference(value));
+    while (value->kind != DEREF) {
+        value = value->first;
+    }
+    return pointer(value->first->type);
+}
 
 void moved_part(Checker *c, const Node *site, Type owner) {
     if (c->function->invalid_signature || incomplete_layout(owner)) {
         return;
     }
-    check_error(
-        c, site,
-        combine(
-            c->arena, "`", owner.name,
-            "` has a destructor, which runs on the whole value, so no part of it is moved out"));
+    DestroyedMove *move = NEW(c->arena, DestroyedMove, 1);
+    *move = (DestroyedMove){.at = site, .owner = owner, .next = c->function->destroyed_moves};
+    c->function->destroyed_moves = move;
 }
 const Binding *base_binding(const Expr *place) {
     while (place->kind == PROJECT) {
@@ -33,13 +40,15 @@ const Binding *base_binding(const Expr *place) {
     return place->kind == BINDING ? place->value.binding : NULL;
 }
 bool cannot_take(Checker *c, const Expr *place) {
-    const Expr *base = place;
+    const Expr *base = place, *destroyed = NULL;
     while (base->kind == PROJECT) {
         base = base->first;
         if (has_destructor(base->type)) {
-            moved_part(c, place->node, base->type);
-            return true;
+            destroyed = base;
         }
+    }
+    if (destroyed) {
+        moved_part(c, place->node, destroyed->type);
     }
     if (base->kind != BINDING || !base->value.binding->guarded) {
         return false;
@@ -86,11 +95,24 @@ void changeable(Checker *c, Expr *place, Change change) {
     bool indirect = false;
     while (base->kind == PROJECT || base->kind == DEREF || base->kind == INDEX ||
            base->kind == SLICE) {
-        if ((base->kind == PROJECT && !base->value.member) ||
-            (base->kind == DEREF && base->first->type.kind == UNKNOWN)) {
+        if (base->kind == PROJECT && !base->value.member) {
+            return;
+        }
+        // What is no value of an array is told of, and says nothing of what it is written after.
+        if ((base->kind == INDEX || base->kind == SLICE) && base->type.kind == UNKNOWN) {
             return;
         }
         if (base->kind == DEREF) {
+            Expr *index = mutable_index(c, base->first);
+            if (index) {
+                base = index;
+                change = BORROW_VALUE;
+                indirect = false;
+                continue;
+            }
+            if (base->first->type.kind == UNKNOWN) {
+                return;
+            }
             if (pointer(base->first->type)) {
                 if (base->first->type.kind == RAW_PTR) {
                     check_error(
@@ -103,13 +125,6 @@ void changeable(Checker *c, Expr *place, Change change) {
             if (box) {
                 base = box;
                 change = BORROW_VALUE;
-                continue;
-            }
-            Expr *index = mutable_index(c, base->first);
-            if (index) {
-                base = index;
-                change = BORROW_VALUE;
-                indirect = false;
                 continue;
             }
             if (base->first->type.kind == SHARED_REF) {
@@ -199,6 +214,9 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
             combine(c->arena, "this operator does not take ", type_phrase(c->arena, type), ""));
         type = (Type){.kind = UNKNOWN, .name = "?"};
     }
+    if (incomplete_layout(type)) {
+        c->function->invalid = true;
+    }
     return make_expr(c, n, DEREF, type, value);
 }
 Expr *auto_deref(Checker *c, Expr *value) {
@@ -241,13 +259,9 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         check_error(c, value->node,
                     "a `Str` is reached through a reference alone, as `&text[i..j]`");
     } else if (behind_reference(value)) {
-        const Expr *base = value;
-        while (base->kind == PROJECT) {
-            base = base->first;
-        }
         check_error(
             c, value->node,
-            pointer(base->first->type)
+            behind_pointer(value)
                 ? "this is behind a pointer, and what is not copyable is not moved out of one"
                 : "this is behind a reference, and what is not copyable is not moved out of one");
     } else if (cannot_take(c, value)) {

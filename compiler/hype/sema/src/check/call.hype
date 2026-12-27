@@ -577,7 +577,9 @@ fn call_on_type(
                 if assoc.has_unread_bound(&mut checker.names, ty) {
                     Err(checker.names.assert_reported())
                 } else {
-                    Err(no_method(checker, ty, FieldsOwner.Ty(ty), name))
+                    // In an instance its parameter stands for what is given for it.
+                    let of = FieldsOwner.Ty(checker.names.in_instance(ty))
+                    Err(no_method(checker, ty, of, name))
                 }
             }
             if found is Ok((def:, args: instance)) {
@@ -696,10 +698,7 @@ fn function_of_type(
     let name = method.at
     let owner_args = args_before_dot(checker, owner, written, name, base)?
     let ty = OwnerRef(owner:, args: owner_args).ty(&mut checker.names.program.types)
-    let of = match owner {
-        .Adt(def) => FieldsOwner.Def(def),
-        _ => FieldsOwner.Ty(ty),
-    }
+    let of = FieldsOwner.of_ty(checker.names.program, ty)
     let symbol = checker.names.symbol(name)
     let found = if has_own_method(checker, owner, ty, symbol) {
         own_method(checker, owner, of, owner_args, method, node)
@@ -1037,10 +1036,7 @@ fn method_call(
             not_known(checker, ty, base).drop()
             break
         }
-        let of = match checker.kind(ty) {
-            .Adt(def:, ..) => FieldsOwner.Def(def),
-            _ => FieldsOwner.Ty(ty),
-        }
+        let of = FieldsOwner.of_ty(checker.names.program, ty)
         no_method(checker, ty, of, name).drop()
         break
     }
@@ -1114,10 +1110,7 @@ fn method_of(
     let OwnerRef(owner:, args:) = OwnerRef.of(ty, &mut checker.names.program.types) else {
         return trait_method(checker, ty, method, node)
     }
-    let of = match owner {
-        .Adt(def) => FieldsOwner.Def(def),
-        _ => FieldsOwner.Ty(ty),
-    }
+    let of = FieldsOwner.of_ty(checker.names.program, ty)
     let symbol = checker.names.symbol(name)
     if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
         return trait_method(checker, ty, method, node)
@@ -1195,7 +1188,11 @@ pub(parent) fn call_function(
             .drop()
     }
     // What is reported says why nothing states an argument.
-    if signature is Err(_) || !is_counted {
+    let is_broken = match signature {
+        Ok(signature) => signature.holds_error(&checker.names.program.types),
+        Err(_) => true,
+    }
+    if is_broken || !is_counted {
         forget_args(checker, instance)
     }
     let boxed = match signature {
@@ -1255,6 +1252,10 @@ pub(parent) fn call_function(
         Err(_) => checker.error,
     }
     oblige(checker, def, instance, node)
+    if expect is .Ty(expected) && checker.kind(expected) == TyKind.Error {
+        // What is wrong with its place may be why nothing states one.
+        forget_args(checker, instance)
+    }
     let call = Expr.Call(callee: def, generics: instance, args:)
     checker.push(call, ty, node)
 }

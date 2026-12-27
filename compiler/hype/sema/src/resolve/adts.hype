@@ -346,16 +346,6 @@ pub fn variant(
             },
             _ => { },
         }
-        if written != Visibility.Private {
-            let at = resolver.at(member)
-            result = Err(resolver.error(SemaError.Resolve(ResolveError.PubInVariant(at))))
-            continue
-        }
-        if default is Some(default) {
-            let at = resolver.at(default)
-            result = Err(resolver.error(SemaError.Resolve(ResolveError.DefaultInVariant(at))))
-            continue
-        }
         match resolver.node(field_name) {
             .Name => { },
             _ => {
@@ -385,6 +375,14 @@ pub fn variant(
             let first = resolver.at(first)
             result = Err(resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))))
             continue
+        }
+        if written != Visibility.Private {
+            let at = resolver.at(member)
+            result = Err(resolver.error(SemaError.Resolve(ResolveError.PubInVariant(at))))
+        }
+        if default is Some(default) {
+            let at = resolver.at(default)
+            result = Err(resolver.error(SemaError.Resolve(ResolveError.DefaultInVariant(at))))
         }
         let ty = match stored_ty(resolver, ty, audience) {
             Ok(ty) => ty,

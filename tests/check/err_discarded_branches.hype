@@ -1,0 +1,42 @@
+//- package
+name = "corpus.err_discarded_branches"
+//- main
+// What an arm or a branch gives is discarded where the whole is, each told of on its own; one beside an
+// error is not asked for a type that the other may have stated.
+fn typed_first(n: i32) {
+    match n {
+        0 => 10_i32,
+        1 => 20,
+        _ => 30,
+    }
+}
+
+fn typed_later(n: i32) {
+    match n {
+        0 => 10,
+        1 => 20_u8,
+        _ => 30,
+    }
+}
+
+fn of_two_types(n: i32) {
+    match n {
+        0 => 10_i32,
+        1 => true,
+        _ => { },
+    }
+}
+
+fn branches(n: i32) {
+    if n == 0 { 10_i32 } else { 20 }
+    if n == 0 { 10_i32 } else { true }
+}
+
+fn of_what_is_wrong() {
+    match missing {
+        0 => 10_i32,
+        _ => 20,
+    }
+}
+
+fn main() { }

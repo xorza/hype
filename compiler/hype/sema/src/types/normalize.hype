@@ -4,7 +4,7 @@ use collections.id.Run
 use core.panic.panic
 use core.vec.Vec
 use program.Program
-use program.def.DefId
+use program.def.{DefId, DefKind}
 use program.goal.{SOLVE_DEPTH_MAX, self_arg}
 use program.impl_block.ImplId
 use program.lang.LangItem
@@ -76,7 +76,10 @@ fn assoc_value(
     block: ImplId,
 ) -> Option[Result[TyId, Reported]] {
     let key = ImplItemKey(block:, name: program.defs[item].name)
-    let def = program.members.impl_item(block, key.name) else {
+    let given = program.members.impl_item(block, key.name)
+    let def = if given is Some(def) && program.defs[def].kind == DefKind.AssocType {
+        def
+    } else {
         return program.traits.lacked_assocs.contains(&key).then(|| Err(program.assert_reported()))
     }
     match *program.traits.assoc_values.get(&def)? {

@@ -362,7 +362,7 @@ fn comptime_fn(
     }
     let heap_ty = types.ty(&mut checker.names, ty, audience)
     let is_heap = match checker.kind(heap_ty) {
-        .Error => { fail checker.names.assert_reported() },
+        .Error => true,
         .Adt(def:, ..) => checker.names.program.lang.get(LangItem.Heap) == Some(def),
         _ => false,
     }
@@ -490,11 +490,10 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
         match reflected(&mut checker.names, value) {
             Some(Ok(.Text(..) | .Bool(..) | .Index(..) | .Id(..) | .Default(..))) | None => { },
             Some(reflected) => {
-                match checker.names.declarable(name), reflected {
-                    Ok(()), Ok(reflected) => {
-                        checker.names.scope.declare_local(symbol, Local.Reflected(reflected))
-                    },
-                    _, _ => { },
+                // What is wrong with it is reported, and the name stands for it all the same.
+                let reflected = reflected catch _ { Reflected.Ty(checker.error) }
+                if checker.names.declarable(name) is Ok(_) {
+                    checker.names.scope.declare_local(symbol, Local.Reflected(reflected))
                 }
                 return constant(checker, Value.Unit, checker.unit, node)
             },

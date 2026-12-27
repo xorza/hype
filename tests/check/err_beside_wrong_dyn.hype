@@ -1,0 +1,31 @@
+//- package
+name = "corpus.err_beside_wrong_dyn"
+//- main
+// A `dyn` whose trait has a function that is wrong is told of there, and not at each place that names it.
+trait Shape {
+    fn joined(self: Alone, other: &Self) -> i32
+    fn told(self: &Self) uses Nowhere
+}
+
+struct Square { side: i32 }
+
+fn through(shape: &dyn Shape) { }
+
+// What is wrong in a closure's body may be why it cannot be shared.
+use core.marker.{Send, Sync}
+
+struct Kept { at: *mut u8 }
+
+fn lend(f: &(fn() + Send + Sync)) { }
+
+fn shares(kept: Kept) {
+    lend(|| {
+        let _ = kept.at
+        missing()
+    })
+    lend(|| {
+        let _ = kept.at
+    })
+}
+
+fn main() { }

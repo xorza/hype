@@ -86,3 +86,28 @@ fn main() { }
 fn incomplete(h: Holder, other: Missing) {
     let guard = h.guard.move()
 }
+
+struct Inner { guard: Guard }
+
+struct Nested { inner: Inner, guard: Guard }
+
+impl Destroy for Inner { fn destroy(self: &mut Self) { } }
+
+impl Destroy for Nested { fn destroy(self: &mut Self) { } }
+
+// The outermost of them runs on all that is in it.
+fn nested(it: Nested) {
+    let guard = it.inner.guard.move()
+    let inner = it.inner.move()
+}
+
+enum Kept { Full(nested: Nested), Empty }
+
+fn guarded(kept: Kept) {
+    match kept.move() {
+        .Full(it) if ends(it.guard.move()) => { },
+        _ => { },
+    }
+}
+
+fn ends(guard: Guard) -> bool { true }

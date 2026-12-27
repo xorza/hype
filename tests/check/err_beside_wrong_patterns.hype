@@ -1,0 +1,79 @@
+//- package
+name = "corpus.err_beside_wrong_patterns"
+//- main
+// A pattern that is wrong, or that stands beside what is, is read for all that it holds, and what is told
+// of it once is told of nowhere else.
+use core.alloc.Heap
+use core.ops.Destroy
+
+struct Point { x: i32 }
+
+comptime Mark = Point
+comptime Count = u8
+
+enum Shape { Dot, Rect(w: Never, h: i32) }
+
+fn aliases(point: Point, never: Never, count: u8) {
+    let Mark(x:) = point
+    let Mark(x: _) = never
+    let Mark(x: _) = count
+    let Count(x: _) = count
+    let Array(x: _) = count
+}
+
+fn names(point: Point, n: usize) -> bool {
+    point is Mark || n is Mark || point is Point
+}
+
+fn values(flag: bool) {
+    let true = if flag { 1 } else { 0 }
+    let "one" = 1
+    let None = Some(1_u8)
+    let None = 1
+    match (if flag { 1 } else { 0 }) { true => { }, _ => { } }
+}
+
+fn never(shape: Shape) -> bool {
+    match shape {
+        .Rect(w: LIMIT, ..) => true,
+        _ => false,
+    }
+}
+
+comptime LIMIT = 1_i32
+
+// What a loop goes through is wrong, and its pattern and its body are read.
+fn loops(count: u8) {
+    for (id:, ..) in missing {
+        lost(id)
+        continue
+    }
+    for point in count {
+        point.go()
+        lost(point)
+    }
+    for n in lost..count {
+        let text: &Str = 5_u8
+    }
+    for None in missing { }
+}
+
+fn closures(count: u8) {
+    let first = |a.move(): Missing| lost(a)
+    let second = |Point(x:): Missing| lost(x)
+    let third = |Point(x:)| lost(x)
+}
+
+struct Held { point: Point }
+
+impl Destroy for Held { fn destroy(self: &mut Self) { } }
+
+// What a value with a destructor gives away is told of in a body with nothing else wrong.
+fn taken(held: Held) -> Point { held.point.move() }
+
+fn taken_beside(held: Held) -> Point {
+    lost()
+    held.point.move()
+}
+
+fn main() { }

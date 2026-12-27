@@ -14,7 +14,8 @@ const Parameter *parameter_named(Generics g, const char *name) {
     }
     return NULL;
 }
-void check_impl_parameters(Checker *c, Generics used) {
+bool check_impl_parameters(Checker *c, Generics used) {
+    bool whole = true;
     for (size_t i = 0; i < used.count; ++i) {
         if (used.args[i].type.kind != UNKNOWN) {
             continue;
@@ -24,7 +25,9 @@ void check_impl_parameters(Checker *c, Generics used) {
         check_error(c, param,
                     combine(c->arena, "`", declaration,
                             "` is a parameter of the impl that its header does not name"));
+        whole = false;
     }
+    return whole;
 }
 static size_t count(const Node *list) {
     size_t total = 0;
@@ -101,6 +104,10 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
         g.args[g.count++] = arg;
     }
     return g;
+}
+static bool is_declared(const Checker *c, const char *name) {
+    return local_binding(c, name) || parameter_named(c->generics, name) || reserved_name(name) ||
+           item_named(c->module, name);
 }
 static bool value_taken(Checker *c, const Node *at) {
     if (c->kept) {
@@ -191,6 +198,11 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         constant = value->value.constant;
     }
     if (constant || n->kind == N_FIELD) {
+        const Node *base = n->kind == N_FIELD ? required(n, R_BASE) : n;
+        if (base->kind == N_NAME && !is_declared(c, token_text(c->syntax, base->first))) {
+            (void)lookup_item(c->module, base);
+            return false;
+        }
         if (!value_taken(c, n)) {
             return false;
         }
@@ -198,8 +210,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     Expr *e = constant             ? computed(c, constant, n)
               : n->kind == N_FIELD ? associated_value(c, n)
                                    : NULL;
-    if (!e && n->kind == N_FIELD && required(n, R_BASE)->kind == N_BRACKET) {
-        (void)lookup_item(c->module, n);
+    if (!e && n->kind == N_FIELD && !lookup_item(c->module, n)) {
         return false;
     }
     if (e) {
@@ -405,7 +416,12 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         --min;
     }
     if (written < min || written > g.count) {
-        wrong_generic_count(c, site, item->name, min, g.count, written);
+        // Each that is written is read, and one that is wrong says nothing of those that are
+        // missing.
+        Generics given = fresh_arguments(c->arena, g);
+        if (written > g.count || read_arguments(c, n, item->name, given, 0, g.count)) {
+            wrong_generic_count(c, site, item->name, min, g.count, written);
+        }
         return unknown_type();
     }
     if (declared_type(c, item).kind == UNKNOWN) {
@@ -437,9 +453,7 @@ bool complete_arguments(Checker *c, const Node *n, Generics args) {
     bool complete = true;
     for (size_t i = 0; i < args.count; i++) {
         if (args.args[i].type.kind == UNKNOWN) {
-            check_error(c, n,
-                        combine(c->arena, "nothing here states the argument of `",
-                                args.params[i]->name, "`: a call states it in `[]`"));
+            cannot_infer(c, n, args.params[i]->name);
             complete = false;
         }
     }

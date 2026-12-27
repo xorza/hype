@@ -12,8 +12,9 @@ typedef struct {
 
 static const MarkerSpec specs[MARK_COUNT] = {
     [MARK_DERIVE] = {"derive", false, "`@derive` stands on a struct or an enum"},
-    [MARK_LANG] = {"lang", false,
-                   "`@lang` stands on an item, and on an `impl` block of a built-in type"},
+    [MARK_LANG] =
+        {"lang", false,
+         "`@lang` stands on an item of a module, and on an `impl` block of a built-in type"},
     [MARK_LAYOUT] = {"layout", false,
                      "`@layout(c)` stands on a struct: an enum's layout is the compiler's"},
     [MARK_DEPRECATED] = {"deprecated", false,
@@ -80,12 +81,14 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     const bool item = adt || n->kind == N_FN || n->kind == N_TRAIT || n->kind == N_EFFECT ||
                       n->kind == N_COMPTIME_LET || n->kind == N_EXTERN_LET;
     const bool of_trait = parent->kind == N_IMPL && child(parent, R_IMPLEMENTED);
+    const bool within =
+        parent->kind == N_IMPL || parent->kind == N_TRAIT || parent->kind == N_EFFECT;
     switch (kind) {
     case MARK_DERIVE:
         return adt;
     case MARK_LANG:
         // The item it names is of one kind, which is asked where it is read.
-        return item || n->kind == N_IMPL;
+        return (item && !within) || n->kind == N_IMPL;
     case MARK_LAYOUT:
         return n->kind == N_STRUCT;
     case MARK_DEPRECATED:
@@ -122,8 +125,14 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
         // What an impl states an associated type to be takes none, which is told where it is read.
         return;
     }
-    if (parent->kind == N_IMPL && n->kind != N_FN && n->kind != N_TYPE_PARAM &&
-        n->kind != N_VALUE_PARAM && (n->kind != N_COMPTIME_LET || child(parent, R_IMPLEMENTED))) {
+    const bool parameter = n->kind == N_TYPE_PARAM || n->kind == N_VALUE_PARAM;
+    if ((parent->kind == N_TRAIT || parent->kind == N_EFFECT) && n->kind != N_FN &&
+        n->kind != N_ASSOC_TYPE && !parameter) {
+        // So is what a trait and an effect hold none of.
+        return;
+    }
+    if (parent->kind == N_IMPL && n->kind != N_FN && !parameter &&
+        (n->kind != N_COMPTIME_LET || child(parent, R_IMPLEMENTED))) {
         // No block of its kind holds it, which is told where it is read.
         return;
     }

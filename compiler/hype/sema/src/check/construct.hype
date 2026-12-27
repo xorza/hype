@@ -7,6 +7,7 @@ use check.expect.{Expect, FieldName, FieldsOf, StatedArgs}
 use check.fit.{could_be, is_same, never_where_unstated}
 use check.offered.among_fields
 use check.pattern.variant_named
+use check.place.place
 use check.reflection.{holds_items, seeing_module}
 use check.resolved.resolved
 use check.traits.{infer_stated, oblige}
@@ -18,7 +19,7 @@ use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
 use hir.{Binding, Expr, ExprId, Init}
-use program.adt
+use program.{Program, adt}
 use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.audience.{audience, sees}
 use program.def.DefId
@@ -233,7 +234,7 @@ fn unlabeled(checker: &mut Checker, field: NodeId) -> Reported {
         let at = checker.names.at(field)
         checker.names.error(SemaError.Check(CheckError.UnlabeledField(at))).drop()
     }
-    checker.expr(field, Expect.Ty(checker.error)).drop()
+    place(checker, field, Expect.Ty(checker.error)).drop()
     checker.names.assert_reported()
 }
 
@@ -507,6 +508,9 @@ pub(parent) fn struct_value(
         return checker.error_expr(node)
     }
     let (inits:, is_known:) = inits(checker, of, args, node)
+    if has_wrong_field(checker.names.program, def) {
+        forget_args(checker, adt_args)
+    }
     let ty = if is_known {
         checker.names.intern(TyKind.Adt(def:, args: adt_args))
     } else {
@@ -514,6 +518,15 @@ pub(parent) fn struct_value(
         checker.error
     }
     checker.push(Expr.Struct(inits), ty, node)
+}
+
+/// Whether the type of a field of the struct or the enum `def` is reported, which may be why nothing
+/// states a generic argument.
+fn has_wrong_field(program: &Program, def: DefId) -> bool {
+    let fields = adt_fields(program, def) else { return true }
+    program.adts.fields[fields.start()..fields.end()]
+        .iter()
+        .any(|field| program.types.facts(field.ty).holds_error)
 }
 
 /// `Shape.Circle(1.0)`: a value of the variant at `variant` of the enum `def`, with
@@ -543,6 +556,9 @@ pub(parent) fn variant_value(
     if !is_known {
         forget_args(checker, adt_args)
         return checker.push(Expr.Variant(variant:, inits:), checker.error, node)
+    }
+    if has_wrong_field(checker.names.program, def) {
+        forget_args(checker, adt_args)
     }
     checker.push(Expr.Variant(variant:, inits:), ty, node)
 }
@@ -629,7 +645,19 @@ fn named_inits(
         }
     }
     checker.walk.set_fields.truncate(set_mark)
-    (inits: checker.take_inits(mark), is_known: field_count is Some(_))
+    // One with no name may be what states an argument of its type.
+    let is_known = field_count is Some(_) && (is_named || !is_open(checker, of))
+    (inits: checker.take_inits(mark), is_known:)
+}
+
+/// Whether an argument of the type of `of` is not known yet.
+fn is_open(checker: &mut Checker, of: FieldsOf) -> bool {
+    let ty = match of {
+        .Struct(def:, args:) => checker.names.intern(TyKind.Adt(def:, args:)),
+        .Variant(ty:, ..) | .Tuple(ty) => ty,
+    }
+    let ty = resolved(checker, ty)
+    checker.names.program.types.facts(ty).holds_infer
 }
 
 /// The fields at `missing` of a value, and what each may be given here. `None` where the module may not name one.
@@ -779,7 +807,8 @@ fn init(
                     (name:, value:)
                 },
                 Err(reported) => {
-                    checker.expr(value, Expect.Ty(checker.error)).drop()
+                    // Nothing takes it, so a place is not held to how it is given.
+                    place(checker, value, Expect.Ty(checker.error)).drop()
                     fail reported
                 },
             }
@@ -787,7 +816,7 @@ fn init(
         _ => { fail unlabeled(checker, node) },
     }
     let field = field_position(checker, of, name) catch _ {
-        checker.expr(value, Expect.Ty(checker.error)).drop()
+        place(checker, value, Expect.Ty(checker.error)).drop()
         return Ok(())
     }
     let ty = field_visible_ty(checker, of, field, name) catch _ { checker.error }

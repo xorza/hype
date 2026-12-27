@@ -1,0 +1,18 @@
+src/main.hype:3:21: error: `Alone` is not declared
+    fn joined(self: Alone, other: &Self) -> i32
+                    ^^^^^
+src/main.hype:4:31: error: `Nowhere` is not declared
+    fn told(self: &Self) uses Nowhere
+                              ^^^^^^^
+src/main.hype:21:9: error: `missing` is not declared
+        missing()
+        ^^^^^^^
+src/main.hype:23:10: error: `*mut u8` does not implement `Sync`
+    lend(|| {
+         ^^^^
+src/main.hype:23:10: note: this closure captures `kept`
+    lend(|| {
+         ^^
+src/main.hype:14:15: note: held by this field
+struct Kept { at: *mut u8 }
+              ^^

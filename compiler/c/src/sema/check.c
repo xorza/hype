@@ -121,6 +121,11 @@ bool check(Checked *checked) {
             function_bounds(&header, f);
         }
     }
+    for (Implementation *impl = checked->blocks; impl; impl = impl->next_block) {
+        for (Association *a = impl->associated; a; a = a->next) {
+            (void)impl_type(impl, a);
+        }
+    }
     if (!check_lang_shapes(checked)) {
         return false;
     }
@@ -152,6 +157,10 @@ bool check(Checked *checked) {
         }
         Generics args = method->generics;
         args.args = impl->header.args.args;
+        if (incomplete_layout(args.args[0].type)) {
+            // What is wrong with the type is told of where it is declared.
+            continue;
+        }
         Function *f = function_instance(c->arena, method, args);
         if (f->index == SIZE_MAX) {
             f->default_of = impl;
@@ -231,12 +240,14 @@ void check_body(Checked *checked, Function *f) {
     f->body = check_as(c, body, f->result, usage);
     settle_body(c);
     for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-        if (inner->callable.threads != LOCAL_ONLY && inner->params[0].type.kind != UNKNOWN) {
+        // What one with an error in it captures is not all known.
+        if (inner->callable.threads != LOCAL_ONLY && !inner->invalid &&
+            inner->params[0].type.kind != UNKNOWN) {
             const Type env = inner->params[0].type;
             (void)check_threads(c, inner->node, without_reference(env), inner->callable.threads);
         }
     }
-    if (before != c->syntax->error_count) {
+    if (before != c->syntax->error_count || f->calls_misread) {
         f->invalid = true;
     } else if (!f->reflecting && !f->invalid && f->package->built) {
         warn_unread_results(c);

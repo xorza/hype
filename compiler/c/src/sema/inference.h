@@ -16,7 +16,9 @@ bool overlapping_headers(Arena *arena, const Implementation *a, const Implementa
 bool written_alike(Type a, Type b);
 bool could_be(Type expected, Type found);
 bool equate(Arena *arena, Type left, Type right);
+void abandon_arguments(Generics args);
 void abandon_inference(Type type);
+bool error_among(Generics args, size_t depth);
 // The type of branches one of which gives the value: the first that one has, `Never` before any,
 // and the unknown one where one has an error and none a type. `want` is what the next is checked
 // with.
@@ -41,6 +43,7 @@ typedef enum {
 } LateUse;
 void delay_use(Checker *c, LateUse use, Expr *value, Type want);
 void delay_type(Checker *c, const Node *n, Type want, Type found);
+void delay_requirement(Checker *c, const Node *n, const Bound *goal);
 // Whether the closure `f` gives away what it captured, of a type that is not known yet.
 bool gives_capture_later(const Function *f);
 void settle_numbers(Checker *c, const Variable *mark);

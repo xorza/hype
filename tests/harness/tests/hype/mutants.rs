@@ -100,11 +100,6 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         let mutant_name = format!("{}_{}", mutant.case.case(), mutant.nth);
         let case = mutant.case.with_text(mutant.file, &mutant.text);
         let case = case.renamed(&mutant_name);
-        let expects = if mutant.parses {
-            Expects::Verdict
-        } else {
-            Expects::Anything
-        };
         let own_name = format!("name = \"corpus.{}\"\n", mutant.case.case());
         let is_batched = case.files().iter().enumerate().all(|(nth, (name, text))| {
             let rest = text.strip_prefix(&*own_name);
@@ -121,7 +116,7 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
                 package: String::from("."),
                 dump,
                 target: TARGETS[0].0,
-                expects,
+                expects: Expects::Anything,
             });
             continue;
         }
@@ -148,7 +143,6 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
             folder: above,
             members: Vec::new(),
             dump,
-            expects,
         });
         batch.members.push(name);
     }

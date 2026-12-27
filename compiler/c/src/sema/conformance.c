@@ -1,3 +1,4 @@
+#include "callable.h"
 #include "dynamic.h"
 #include "effects.h"
 #include "inference.h"
@@ -96,8 +97,7 @@ static bool allowed(Checker *c, const Implementation *impl) {
     }
     Generics used = fresh_arguments(c->arena, impl->generics);
     infer_arguments(used, header->args, header->args);
-    check_impl_parameters(c, used);
-    if (!inferred(used)) {
+    if (!check_impl_parameters(c, used)) {
         return false;
     }
     if (builtin_overlap(impl)) {
@@ -304,6 +304,22 @@ static void check_object_impl(Checker *c, const Implementation *impl) {
         }
     }
 }
+static void check_destroy(Checker *c, const Implementation *impl) {
+    const Type owner = impl->header.args.args[0].type;
+    const Node *at = impl->header.at;
+    if (owner.kind != STRUCT_TYPE && owner.kind != ENUM_TYPE) {
+        check_error(
+            c, at,
+            combine(c->arena, "a destructor is a struct's or an enum's, not `", owner.name, "`'s"));
+    } else if (must_close(owner)) {
+        check_error(c, at,
+                    combine(c->arena, "`", owner.name,
+                            "` is must-close, so it has no destructor: it is closed by a call "
+                            "written for it"));
+    } else {
+        check_destructor(c, impl, owner);
+    }
+}
 static void check_header(Checker *c, const Implementation *impl) {
     const Bound *header = &impl->header;
     const Trait *trait = header->trait;
@@ -332,21 +348,8 @@ static void check_header(Checker *c, const Implementation *impl) {
         share.at = trait->item->node;
         (void)check_requirement(c, at, &share);
     }
-    if (trait->lang == LI_DESTROY) {
-        if (owner.kind != STRUCT_TYPE && owner.kind != ENUM_TYPE) {
-            check_error(c, at,
-                        combine(c->arena, "a destructor is a struct's or an enum's, not `",
-                                owner.name, "`'s"));
-        } else if (must_close(owner)) {
-            check_error(c, at,
-                        combine(c->arena, "`", owner.name,
-                                "` is must-close, so it has no destructor: it is closed by a call "
-                                "written for it"));
-        } else {
-            check_destructor(c, impl, owner);
-        }
-    } else if (trait->lang != LI_COPY && must_close(owner) &&
-               !trait->generics.params[0]->must_close) {
+    if (trait->lang != LI_COPY && trait->lang != LI_DESTROY && must_close(owner) &&
+        !trait->generics.params[0]->must_close) {
         const char *prefix = combine(c->arena, "`", owner.name, "` is must-close, and `");
         trait_error(c, trait, span_of(at),
                     combine(c->arena, prefix, trait->item->name,
@@ -436,9 +439,6 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
     return true;
 }
 static bool same_sources(Checker *c, const Function *f, const Function *decl) {
-    if (f->result.kind == UNKNOWN) {
-        return true;
-    }
     if (!region_count(decl->result)) {
         return !child(f->node, R_FROM);
     }
@@ -455,7 +455,8 @@ static bool same_sources(Checker *c, const Function *f, const Function *decl) {
     }
     return true;
 }
-static void check_method(Checker *c, Function *f) {
+typedef enum { VALID_HEADER, INVALID_HEADER } HeaderState;
+static void check_method(Checker *c, Function *f, HeaderState header) {
     const Trait *trait = f->implementation->header.trait;
     const Token *token = token_of(f->node, R_NAME);
     const char *name = token_text(c->syntax, token);
@@ -467,15 +468,13 @@ static void check_method(Checker *c, Function *f) {
                     is_effect(trait) ? "` is no item of the effect" : "` is no item of the trait"));
         return;
     }
-    signature(c->checked, decl);
-    if (f->unread_signature || decl->unread_signature || f->invalid_value ||
-        decl->result.kind == UNKNOWN || !f->result.name) {
+    if (header == INVALID_HEADER) {
         return;
     }
-    for (size_t i = 0; i < decl->arity; i++) {
-        if (decl->params[i].type.kind == UNKNOWN) {
-            return;
-        }
+    signature(c->checked, decl);
+    if (f->unread_signature || decl->unread_signature || f->invalid_value || holds_unknown(decl) ||
+        !f->result.name || holds_unknown(f)) {
+        return;
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
     const char *message = NULL;
@@ -498,10 +497,9 @@ static void check_method(Checker *c, Function *f) {
                                       .note_file = &decl->module->syntax->file,
                                       .note_span = token_of(decl->node, R_NAME)->span,
                                       .note = "declared here"});
-        f->invalid = true;
+        f->misfit = true;
     }
 }
-typedef enum { VALID_HEADER, INVALID_HEADER } HeaderState;
 static void check_items(Checker *c, const Implementation *impl, HeaderState header) {
     const Trait *trait = impl->header.trait;
     const Item *item = trait->item;
@@ -561,10 +559,8 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         }
         refuse_must_close(c, type, a->node);
     }
-    if (header == VALID_HEADER) {
-        for (Function *f = impl->methods; f; f = f->next_method) {
-            check_method(c, f);
-        }
+    for (Function *f = impl->methods; f; f = f->next_method) {
+        check_method(c, f, header);
     }
 }
 void verify_traits(Checker *c) {
@@ -585,5 +581,8 @@ void verify_traits(Checker *c) {
             check_copy(c, impl);
         }
         check_items(c, impl, state);
+        if (impl->header.trait->lang == LI_DESTROY) {
+            check_destroy(c, impl);
+        }
     }
 }

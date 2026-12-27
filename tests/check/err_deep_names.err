@@ -1,0 +1,3 @@
+src/main.hype:771:20: error: more than 768 types, names for types and defaults lead to this type, each to the next
+comptime Name769 = Name770
+                   ^^^^^^^

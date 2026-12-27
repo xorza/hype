@@ -3,6 +3,7 @@
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
+#include "marker_kind.h"
 #include "traits.h"
 #include <string.h>
 
@@ -97,12 +98,23 @@ static bool builtin_header(Type type, Generics g, ImplMark mark) {
         return false;
     }
 }
+// Whether a constant of an `impl` block is a name for a type, which is told of.
+static bool names_type(Checker *c, const Node *n) {
+    if (child(n, R_TY) || !starts_type(c, required(n, R_VALUE))) {
+        return false;
+    }
+    diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span,
+                                  .text = "a name for a type is declared in a module, outside its "
+                                          "functions and its `impl` blocks"});
+    return true;
+}
 static bool methods(Checker *c, const Node *block, ImplMark mark) {
     const Node *trait = child(block, R_IMPLEMENTED);
     const bool library = c->module->scope->package->embedded;
     if (trait) {
         return implement(c, block);
     }
+    no_impl_effects(c, block);
     const Node *ty = required(block, R_TY);
     const bool builtin = mark != UNMARKED_IMPL;
     c->generics = parameters(c, (Generics){0}, block);
@@ -182,13 +194,14 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     }
     Generics used = fresh_arguments(c->arena, c->generics);
     infer(used, owner, owner);
-    check_impl_parameters(c, used);
+    if (!check_impl_parameters(c, used)) {
+        return false;
+    }
     Record *record = !effect && item ? item->value.record : NULL;
     Function **head = effect   ? &effect->functions
                       : record ? &record->methods
                                : &c->checked->builtin_methods;
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
-    no_impl_effects(c, block);
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
             continue;
@@ -235,11 +248,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                         .node = n,
                         .next_method = *head};
         if (n->kind == N_COMPTIME_LET) {
-            if (!child(n, R_TY) && starts_type(c, required(n, R_VALUE))) {
-                diagnose(c->syntax,
-                         (Problem){.span = at->span,
-                                   .text = "a name for a type is declared in a module, outside its "
-                                           "functions and its `impl` blocks"});
+            if (names_type(c, n)) {
                 continue;
             }
             f->result = unknown_type();
@@ -260,6 +269,14 @@ void missing_body(Syntax *syntax, const Node *n) {
     diagnose(syntax,
              (Problem){.span = token_of(n, R_NAME)->span, .text = "this function has no body"});
 }
+static bool is_intrinsic(const Syntax *s, const Node *f) {
+    for (const Node *a = child(f, R_ATTRIBUTES); a; a = a->next) {
+        if (marker_kind(s, a) == MARK_INTRINSIC) {
+            return true;
+        }
+    }
+    return false;
+}
 static void impl_items(Checker *c, const Node *block) {
     const bool of_trait = child(block, R_IMPLEMENTED) != NULL;
     const ImplMark mark = impl_mark(c->syntax, block, &(const Node *){NULL});
@@ -272,6 +289,13 @@ static void impl_items(Checker *c, const Node *block) {
             repeated_member(c, block, item)) {
             continue;
         }
+        if (!resolved && !of_trait && (item->kind == N_FN || item->kind == N_COMPTIME_LET) &&
+            !check_member_name(c->syntax, item, token_text(c->syntax, token_of(item, R_NAME)))) {
+            continue;
+        }
+        if (!resolved && !of_trait && item->kind == N_COMPTIME_LET && names_type(c, item)) {
+            continue;
+        }
         if (item->kind == N_TEST) {
             nested_test(c, item);
         } else if (item->kind == N_FN) {
@@ -282,7 +306,11 @@ static void impl_items(Checker *c, const Node *block) {
                 read_bounds(c, args, c->generics.count);
                 Function f = {.node = item, .module = c->module};
                 read_effects(c, &f);
-                if (!child(item, R_BODY) && tag_of(item, R_LINKAGE) != V_EXTERN) {
+                if (tag_of(item, R_SAFETY) == V_UNSAFE) {
+                    check_unsafe(c->module, token_of(item, R_NAME)->span);
+                }
+                if (!child(item, R_BODY) && tag_of(item, R_LINKAGE) != V_EXTERN &&
+                    !is_intrinsic(c->syntax, item)) {
                     missing_body(c->syntax, item);
                 }
             }

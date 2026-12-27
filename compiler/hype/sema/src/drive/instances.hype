@@ -26,6 +26,7 @@ use program.lazy.Lazy
 use program.limits.INSTANCE_DEPTH_MAX
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
+use program.trait_ref.BoundsOf
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
 use program.types.NO_ARGS
 use program.used_effect.written_count
@@ -461,6 +462,11 @@ fn make_body(program: &mut Program, instance: InstanceId) -> Result[(), Reported
         }
     }
     let signature = signature_with(program, def, args)?
+    // The body of one whose head is wrong says less than was written.
+    if signature.holds_error(&program.types) ||
+            program.traits.unread_bounds.iter().any(|bound| bound.of == BoundsOf.Def(def)) {
+        fail program.assert_reported()
+    }
     let passed = signature.of_types(
         FnTypes(params: passed_params(program, signature), ret: signature.ret),
     )

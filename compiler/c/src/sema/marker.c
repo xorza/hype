@@ -115,7 +115,9 @@ void validate_markers(Checker *c) {
     }
 }
 
-static Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at) {
+// The marker of the type `wanted`, or NULL. One of its place that is wrong may be of it, and says
+// so in `unread`.
+static Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at, bool *unread) {
     if (!record_if_any(target.owner) || !named_record(target.owner)->item) {
         return NULL;
     }
@@ -126,6 +128,10 @@ static Constant *attached(Checker *c, Reflected target, Type wanted, const Node 
     for (const Marker *m = item->module->scope->markers; m; m = m->next) {
         if (m->owner == name) {
             compute_item(c, m->value->item, at);
+            if (!m->value->value) {
+                *unread = true;
+                return NULL;
+            }
             if (same_type(m->value->type, wanted)) {
                 return m->value;
             }
@@ -146,7 +152,8 @@ Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg
     }
     Type type = type_expression(c, arg);
     if (type.kind != UNKNOWN) {
-        Constant *value = attached(c, target, type, n);
+        bool unread = false;
+        Constant *value = attached(c, target, type, n, &unread);
         if (equals(spelling(c->syntax, id), "has")) {
             Expr *result = make_expr(c, n, LITERAL, primitive("bool"), NULL);
             result->value.bits = value != NULL;
@@ -155,9 +162,11 @@ Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg
         if (value) {
             return computed(c, value, n);
         }
-        check_error(c, n,
-                    combine(c->arena, "there is no marker of the type `", type.name,
-                            "` here: `has` asks whether there is"));
+        if (!unread) {
+            check_error(c, n,
+                        combine(c->arena, "there is no marker of the type `", type.name,
+                                "` here: `has` asks whether there is"));
+        }
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }

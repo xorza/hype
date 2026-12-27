@@ -97,7 +97,7 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     if (type.kind == UNKNOWN && c->invalid_hint) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    if (type.kind == UNKNOWN || (type.kind == UNIT && expect == DISCARD) || unbound_number(type)) {
+    if (type.kind == UNKNOWN || unbound_number(type)) {
         const Type pending = type.kind == inferred.kind ? type : number_variable(c, n, inferred);
         Expr *e = make_expr(c, n, LITERAL, pending, NULL);
         e->value.number.digits = parsed.digits;
@@ -105,7 +105,7 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
         return e;
     }
     if (floating ? type.kind != FLOAT : !integer(type)) {
-        mismatch(c, n, type, inferred.name);
+        mismatch(c, n, expect == RETURNED ? result_type(c) : type, inferred.name);
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, LITERAL, type, NULL);
@@ -139,11 +139,16 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
         return make_expr(c, n, CALL, unknown_type(), NULL);
     }
     const Node *arg = required(n, R_ARGS);
+    // It states its own type, whatever is wrong with the place of the call.
+    const bool outer = c->invalid_hint;
+    c->invalid_hint = false;
     Expr *value = check_argument(c, arg, unknown_type(), GIVEN);
+    c->invalid_hint = outer;
     const Type from = value->type;
     if (from.kind == UNKNOWN || from.kind == NEVER) {
         return value;
     }
+    const size_t before = c->syntax->error_count;
     if (to.kind == CHARACTER) {
         if (!integer(from) && from.kind != UNBOUND_INT) {
             check_error(c, arg,
@@ -162,9 +167,15 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
                     combine(c->arena, "`wrapping_from` keeps the low bits of an integer, and ",
                             type_phrase(c->arena, target ? to : from), " is a float"));
     } else if (!numeric(from) && !unbound_number(from)) {
-        check_error(c, arg,
-                    combine(c->arena, "`from` converts a number, and this is ",
-                            type_phrase(c->arena, from), ""));
+        const char *start = combine(c->arena, "`",
+                                    op == FITS       ? "checked_from"
+                                    : op == WRAPPING ? "wrapping_from"
+                                                     : "from",
+                                    "` converts a number, and this is ");
+        check_error(c, arg, combine(c->arena, start, type_phrase(c->arena, from), ""));
+    }
+    if (before != c->syntax->error_count) {
+        return make_expr(c, n, CALL, unknown_type(), NULL);
     }
     if (op == FITS) {
         return checked_conversion(c, n, to, value);

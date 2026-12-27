@@ -1,6 +1,7 @@
 #include "effects.h"
 #include "condition.h"
 #include "dynamic.h"
+#include "inference.h"
 #include "marker_kind.h"
 #include <assert.h>
 #include <string.h>
@@ -457,8 +458,14 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     if (!hold_asked(c, source, effect, owner, &asks)) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    const Bound goal = goal_for(c->arena, effect, owner);
-    const bool given = check_requirement(c, source, &goal);
+    Bound *goal = NEW(c->arena, Bound, 1);
+    *goal = goal_for(c->arena, effect, owner);
+    // What a later line states of its type may be what implements the effect.
+    const bool open = open_argument(goal->args) != NULL;
+    if (open) {
+        delay_requirement(c, source, goal);
+    }
+    const bool given = open || check_requirement(c, source, goal);
     Binding *outer = c->bindings;
     Binding *stored = bind_name(c, name->last, value->type);
     stored->effect = effect;

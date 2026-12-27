@@ -273,7 +273,7 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
     const Node *head = written->kind == N_BRACKET ? required(written, R_BASE) : written;
     if (head->kind == N_NAME && primitive(token_text(c->syntax, head->first)).kind != UNKNOWN) {
         check_error(c, head, "expected a type");
-        return make_expr(c, n, STRUCT, unknown_type(), NULL);
+        return failed_call(c, n);
     }
     if (head->kind == N_NAME || head->kind == N_FIELD) {
         const Item *item = path_item(c->module, head);
@@ -283,7 +283,7 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
         }
         if (item && item->node && !type_name(item)) {
             check_error(c, written, "expected a type");
-            return make_expr(c, n, STRUCT, unknown_type(), NULL);
+            return failed_call(c, n);
         }
     }
     return NULL;

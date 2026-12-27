@@ -1,0 +1,15 @@
+//- package
+name = "corpus.err_defer_loop"
+//- main
+// A jump that would leave a deferred call is told of as that alone.
+fn close(n: i32) { }
+
+fn leaves() {
+    defer close({ break })
+    loop {
+        defer close({ continue })
+        break
+    }
+}
+
+fn main() { break }

@@ -117,7 +117,7 @@ void read_held(Checker *c, Type type);
 void refuse_circles(Checker *c, Record *record);
 const Parameter *parameter_named(Generics g, const char *name);
 Generics parameters(Checker *c, Generics outer, const Node *owner);
-void check_impl_parameters(Checker *c, Generics used);
+bool check_impl_parameters(Checker *c, Generics used);
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
                          size_t written);
@@ -169,6 +169,7 @@ bool result_sources(Checker *c, Function *f);
 bool several_sources(Checker *c, const Function *f);
 void check_receiver(Checker *c, Function *f, const Node *param, size_t index);
 bool behind_reference(const Expr *value);
+bool behind_pointer(const Expr *value);
 void moved_part(Checker *c, const Node *site, Type owner);
 bool cannot_take(Checker *c, const Expr *place);
 // The binding that `place` is, or is a part of.
@@ -205,7 +206,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);
 // The value of a type or of a variant that is written so, or null where it is none.
 Expr *constructed_value(Checker *c, const Node *n, Type want);
 
-Expr *binary_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *binary_expr(Checker *c, const Node *n, Type want);
 Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect);
 
 Expr *check_block(Checker *c, const Node *n, Type want, Expect expect);

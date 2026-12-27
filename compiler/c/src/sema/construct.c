@@ -244,7 +244,11 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     if (!c->function || c->invalid_hint) {
         infer(g, type, want);
     }
-    if (!inferred(g) && c->function) {
+    bool broken = record->invalid_fields;
+    for (size_t i = 0; i < record->count && !broken; ++i) {
+        broken = record->members[i].type.kind == UNKNOWN;
+    }
+    if (!broken && !inferred(g) && c->function) {
         (void)infer_missing(c, n, g);
     }
     size_t *seen = NEW(c->arena, size_t, length);
@@ -301,7 +305,11 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             }
         }
     }
-    if (g.count && (inferred(g) || (!c->invalid_hint && infer_missing(c, n, g)))) {
+    if (broken) {
+        // What is wrong with them may be why nothing states one.
+        abandon_arguments(g);
+    }
+    if (g.count && (inferred(g) || (!broken && !c->invalid_hint && infer_missing(c, n, g)))) {
         infer_stated(c, n, g, true);
         value->type = record_instance(c->arena, record->item->value.record, g);
         // One that is not known yet is asked of once it is, in `settle_expr`.
@@ -319,6 +327,8 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         for (Expr *arg = value->first; arg; arg = arg->next) {
             arg->label = &record_of(value->type)->members[arg->label->index];
         }
+    } else if (g.count && broken) {
+        value->type = unknown_type();
     }
     if (named && !variant && inferred(g)) {
         const Record *instance = record_of(value->type);

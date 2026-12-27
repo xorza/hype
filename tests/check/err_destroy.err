@@ -37,3 +37,18 @@ src/main.hype:61:22: note: lent here
 src/main.hype:83:33: error: `Missing` is not declared
 fn incomplete(h: Holder, other: Missing) {
                                 ^^^^^^^
+src/main.hype:97:17: error: `Nested` has a destructor, which runs on the whole value, so no part of it is moved out
+    let guard = it.inner.guard.move()
+                ^^^^^^^^^^^^^^
+src/main.hype:98:17: error: `Nested` has a destructor, which runs on the whole value, so no part of it is moved out
+    let inner = it.inner.move()
+                ^^^^^^^^
+src/main.hype:98:17: error: `it.inner.guard` was moved, and holds no value here
+    let inner = it.inner.move()
+                ^^^^^^^^
+src/main.hype:97:17: note: moved here
+    let guard = it.inner.guard.move()
+                ^^^^^^^^^^^^^^
+src/main.hype:105:27: error: a guard reads what its arm binds, and `it` is taken here: it is the arm's once the guard holds
+        .Full(it) if ends(it.guard.move()) => { },
+                          ^^^^^^^^

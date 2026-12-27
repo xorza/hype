@@ -1,5 +1,6 @@
 #include "dynamic.h"
 #include "effects.h"
+#include "inference.h"
 #include "instance.h"
 #include "stated_types.h"
 #include "traits.h"
@@ -530,7 +531,8 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     const Bound *cause = result.cause;
     const Bound *failed = cause ? cause : bound;
     const Type type = failed->args.args[0].type;
-    if (type.kind == TYPE_PARAM && type_parameter(type)->invalid_bound) {
+    if (error_among(failed->args, 0) ||
+        (type.kind == TYPE_PARAM && type_parameter(type)->invalid_bound)) {
         return false;
     }
     const char *prefix = is_closure(type)
@@ -539,7 +541,7 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
                                    ? token_of(n, R_NAME)->span
                                    : span_of(n),
-                       .after_inference = true,
+                       .after_inference = !open_argument(bound->args),
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
     if (result.reason == STATES_OTHER) {
         problem.text = stated_other_text(c->arena, result.other);
@@ -604,6 +606,10 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
             }
             const Bound needed = asked_by(c->arena, b, args);
             if (!check_requirement(c, n, &needed)) {
+                if (open_argument(args)) {
+                    // The rest are asked of what is given up on here.
+                    return false;
+                }
                 valid = false;
             }
         }
@@ -645,42 +651,56 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
     if (is_effect(function->trait)) {
         return true;
     }
+    // Of one that is wrong, or that nothing states, the rest is not asked.
+    if (error_among(args, 0)) {
+        return true;
+    }
     bool valid = true;
+    // One that the call writes was held to its parameter as it was read.
+    const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
+    const Node *given = callee->kind == N_BRACKET ? child(callee, R_ARGS) : NULL;
+    const Node *path = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+    const Node *base = path->kind == N_FIELD ? required(path, R_BASE) : NULL;
+    const size_t of_owner = base && base->kind == N_BRACKET ? node_count(child(base, R_ARGS)) : 0;
     for (size_t i = 0; i < args.count; ++i) {
+        if (i >= function->impl_count && given) {
+            given = given->next;
+            continue;
+        }
         const Parameter *p = args.params[i];
         const Type type = args.args[i].type;
         if (type.kind == UNKNOWN || type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT) {
             continue;
         }
-        const Node *at = n->kind == N_CALL && !function->impl_count ? required(n, R_CALLEE) : n;
+        const Node *at = function->impl_count ? n : callee;
         const char *name = function->name;
         if (i < function->impl_count && record_if_any(function->owner) && !function->trait) {
             const Record *master = named_record(function->owner)->item->value.record;
             const Generics g = named_record(function->owner)->generics;
             const Parameter *declared = NULL;
+            bool is_read = false;
             for (size_t j = 0; j < g.count; ++j) {
                 if (g.args[j].type.kind == TYPE_PARAM && parameter_if_any(g.args[j].type) == p) {
                     declared = master->generics.params[j];
+                    is_read = j < of_owner;
                     break;
                 }
+            }
+            if (is_read) {
+                continue;
             }
             if (declared && (must_close(type) ? !declared->must_close : !declared->unsized)) {
                 if (has_receiver(function)) {
                     continue;
                 }
                 name = named_record(function->owner)->item->name;
-                if (n->kind == N_CALL) {
-                    const Node *callee = required(n, R_CALLEE);
-                    if (callee->kind == N_BRACKET) {
-                        callee = required(callee, R_BASE);
-                    }
-                    if (callee->kind == N_FIELD) {
-                        at = required(callee, R_BASE);
-                    }
+                if (n->kind == N_CALL && base) {
+                    at = base;
                 }
             }
         }
-        if (!(function->trait && !i) && !accepts_argument(c, at, name, p, type)) {
+        // The first of a trait's is its `Self`.
+        if (!(function->trait && i <= of_owner) && !accepts_argument(c, at, name, p, type)) {
             valid = false;
         }
     }

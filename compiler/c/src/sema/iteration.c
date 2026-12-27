@@ -14,6 +14,11 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     const Item *item =
         require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this range is");
     if (!item || declared_type(c, item).kind == UNKNOWN) {
+        Expr *first = start ? check_as(c, start, unknown_type(), GIVEN) : NULL;
+        if (end) {
+            (void)check_as(c, end, first ? first->type : primitive("usize"),
+                           first && first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN);
+        }
         return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
     Record *record = item->value.record;
@@ -193,6 +198,20 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
     match->value.arity = 1;
     return make_expr(c, n, LOOP, unit_type(), match);
 }
+// A loop whose value it goes through no way, which is told of: its pattern and its body are checked
+// for what else is wrong.
+static Expr *unlooped(Checker *c, const Node *n) {
+    Binding *outer = c->bindings;
+    Loop *enclosing = c->loop;
+    Loop loop = {0};
+    c->loop = &loop;
+    Expr *item = make_expr(c, n, LITERAL, unknown_type(), NULL);
+    (void)let_pattern(c, n, required(n, R_PATTERN), item, item->type);
+    (void)check_as(c, required(n, R_BODY), unit_type(), DISCARD);
+    c->loop = enclosing;
+    c->bindings = outer;
+    return make_expr(c, n, LOOP, unknown_type(), NULL);
+}
 Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
     Expr *value = check_as(c, source, unknown_type(), GIVEN);
@@ -201,7 +220,7 @@ Expr *for_loop(Checker *c, const Node *n) {
         ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
          (unbound_number(named_record(type)->generics.args[0].type) ||
           !known_for(c, named_record(type)->generics.args[0].type, LI_NONE, source)))) {
-        return make_expr(c, n, LOOP, unknown_type(), NULL);
+        return unlooped(c, n);
     }
     Binding *outer = c->bindings;
     Loop *enclosing = c->loop;
@@ -248,7 +267,7 @@ Expr *for_loop(Checker *c, const Node *n) {
     c->loop = enclosing;
     c->bindings = outer;
     if (!each) {
-        return make_expr(c, n, BLOCK, unknown_type(), NULL);
+        return unlooped(c, n);
     }
     Expr *binding = make_expr(c, n, BOUND, type, NULL);
     binding->value.binding = var;

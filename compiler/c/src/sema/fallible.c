@@ -31,10 +31,12 @@ static bool returns_wrong_type(const Checker *c) {
     return !c->function->enclosing && !standalone_constant(c->function) &&
            result_type(c).kind == UNKNOWN;
 }
-// Whether an exit of the closure being checked was told of, as nothing states what it returns.
+// Whether what the closure being checked returns is told of: the type its place states is wrong, or
+// an earlier exit was told that nothing states one.
 bool told_result(const Checker *c) {
-    return c->function->enclosing && c->function->result.kind != UNKNOWN &&
-           result_type(c).kind == UNKNOWN;
+    const Function *f = c->function;
+    return f->enclosing &&
+           (f->misread_result || (f->result.kind != UNKNOWN && result_type(c).kind == UNKNOWN));
 }
 // Whether an exit leaves a closure with a `lang` that nothing states, or whose error nothing does.
 static bool missing_result(Checker *c, Lang lang, const Token *site) {

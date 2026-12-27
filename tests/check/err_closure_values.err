@@ -184,9 +184,6 @@ src/main.hype:176:5: error: a closure that uses `Log` does not implement `Send`:
 src/main.hype:22:12: note: required by this bound
 fn need[T: Send](x: &T) { }
            ^^^^
-src/main.hype:177:11: error: expected `fn(i32) -> i32`, found `fn({error}) -> i32`
-    apply(broken).drop()
-          ^^^^^^
 src/main.hype:181:18: error: `Missing` is not declared
     let a = |hp: Missing| hp
                  ^^^^^^^

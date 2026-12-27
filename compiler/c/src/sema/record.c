@@ -618,6 +618,7 @@ void derived_fields(Record *record) {
                  .generics = record->generics,
                  .function = context};
     const size_t first = m->syntax->problem_count;
+    const size_t errors = m->syntax->error_count;
     Declaration declaration = {.checker = c,
                                .record = record,
                                .type = type,
@@ -625,4 +626,7 @@ void derived_fields(Record *record) {
     read_fields(&declaration, NULL, child(item->node, R_MEMBERS));
     check_layout_fields(&c, record);
     note_instance(context, first);
+    if (errors != m->syntax->error_count) {
+        record->invalid_fields = true;
+    }
 }

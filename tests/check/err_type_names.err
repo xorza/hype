@@ -91,12 +91,6 @@ src/main.hype:39:5: error: `Pair` names `(x: i32, y: i32)`, which is no struct a
 src/main.hype:42:6: error: expected a trait or an effect
 impl SecretId for Secret { }
      ^^^^^^^^
-src/main.hype:43:27: error: `size` is not of the shape its trait declares, with the impl's arguments put in
-impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
-                          ^^^^
-src/main.hype:6:17: note: declared here
-trait Size { fn size(self: &Self) -> i32 }
-                ^^^^
 src/main.hype:43:48: error: `SecretId` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
                                                ^^^^^^^^

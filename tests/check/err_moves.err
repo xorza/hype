@@ -304,3 +304,9 @@ src/main.hype:223:5: error: `player` was moved, and holds no value here
 src/main.hype:222:5: note: moved here
     player.drop()
     ^^^^^^
+src/main.hype:229:21: error: `name` was moved, and holds no value here
+        let count = name.len()
+                    ^^^^
+src/main.hype:230:20: note: moved here, in an earlier turn of the loop
+        let next = name.move()
+                   ^^^^

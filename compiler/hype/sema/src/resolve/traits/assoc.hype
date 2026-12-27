@@ -31,6 +31,7 @@ use types.normalize.normalize
 use types.ownership.{is_must_close, is_unsized}
 use types.solve.{assoc_bounds, is_self, own_assoc_bounds, with_supertraits}
 use types.stated.{asked_of, stated_in}
+use value.symbol.Symbol
 
 /// Reads the type each associated type of an impl of a trait states.
 pub fn assoc_values(resolver: &mut Resolver) {
@@ -161,6 +162,13 @@ pub fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool
     is_whole
 }
 
+/// Whether the trait of the impl `block` has an associated type `name`.
+fn is_of_trait(resolver: &Resolver, block: ImplId, name: Symbol) -> bool {
+    let header = resolver.program.defs.impls[block].header() else { return false }
+    let item = resolver.program.members.item(header.def, name) else { return false }
+    resolver.program.defs[item].kind == DefKind.AssocType
+}
+
 /// The associated type `name` that the impl being read states: `Self.Item`, in one for `self_ty`.
 pub fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
     let block = match resolver.current_parent() {
@@ -170,6 +178,8 @@ pub fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> Ty
     let symbol = resolver.symbol(name)
     let def = match resolver.program.members.impl_item(block, symbol) {
         Some(def) if resolver.program.defs[def].kind == DefKind.AssocType => def,
+        // What the impl lacks of its trait is told of the impl.
+        _ if is_of_trait(resolver, block, symbol) => return resolver.intern(TyKind.Error),
         _ => return no_assoc_ty(resolver, self_ty, name),
     }
     resolver.note_def(name, def)

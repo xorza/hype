@@ -90,7 +90,7 @@ pub(parent) fn constant_before_dot(
     if !is_effect && !is_type_with_members(resolver, base) {
         return None
     }
-    if !resolver.program.has_read(Read.Members) {
+    if resolver.scope.in_bound || !resolver.program.has_read(Read.Members) {
         let at = resolver.at(node)
         return Some(Err(resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))))
     }
@@ -116,7 +116,7 @@ fn constant_after(
         if resolver.program.types[ty] == TyKind.Error {
             fail resolver.assert_reported()
         }
-        let of = FieldsOwner.Ty(ty)
+        let of = FieldsOwner.of_ty(resolver.program, ty)
         let target = OwnerRef.of(ty, &mut resolver.program.types) else {
             fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
         }

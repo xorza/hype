@@ -64,8 +64,9 @@ Decisions:
   repository, this one among them, and changed copies of the cases. Refused: the expected files alone, which say
   nothing of a program with no case. A change of a stage is made in both, but for a new feature of the language, which
   is made here alone, as `DESIGN.md` has it: its cases hold it.
-- **Of a changed copy that parses and is refused, the two are held to the verdict alone.** They look for errors in another order
-  past the first, so what follows from it is told in other words by each. Cost: a message that no case has is held by nothing.
+- **Of a changed copy that is refused, the two tell the same errors, each at the same place and in the same words.** Refused: the
+  verdict alone, or the first error, by which a message that no case has is held by nothing, and one that only follows from another goes
+  unseen. Cost: what each goes on to say past an error is made in both.
 - **An executable is held to what its case prints**, the `.out` the bootstrap's gives, and to a check of its
   own registers, `build --verify`, which no help names. Refused: the same bytes, as this backend optimizes and the
   bootstrap's does not.

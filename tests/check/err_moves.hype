@@ -222,3 +222,11 @@ fn part_of_what_is_gone(mut player: Player) {
     player.drop()
     player.hp = 4
 }
+
+// The move stands after the use, and is of an earlier turn.
+fn looped(mut name: &Str) {
+    loop {
+        let count = name.len()
+        let next = name.move()
+    }
+}

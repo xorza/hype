@@ -16,7 +16,7 @@ use program.error.trait_error.TraitError
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
-use program.marker.{Marked, MarkerKind, check_markers, is_name}
+use program.marker.{Marked, MarkerKind, Within, check_markers, is_name}
 use program.member_key.MemberKey
 use program.module.{Module, ModuleId}
 use program.package.PackageId
@@ -324,9 +324,7 @@ impl Collector {
         }
         let at = self.program.token_location(file, name)
         let lang = match attributes {
-            Some(attributes) if kind != DefKind.AssocType => {
-                self.lang(module, kind, name, attributes)
-            },
+            Some(attributes) if parent is .Module => { self.lang(module, kind, name, attributes) },
             _ => Ok(None),
         }
         let ast = self.program.sources.ast(file)
@@ -370,25 +368,28 @@ impl Collector {
         }
         if attributes is Some(attributes) {
             // A function of a trait's impl has the name the trait gives it, and is deprecated there.
-            let is_of_trait = match parent {
-                .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
-                _ => false,
+            let of = match parent {
+                .Impl(block) if self.program.defs.impls[block].of is .Trait(..) => {
+                    Within.TraitImpl
+                },
+                .Module => Within.Module,
+                _ => Within.Own,
             }
             let marked = match self.program.sources.ast(file).node(item) {
                 .Fn(..) if kind == DefKind.ExternFn => Marked.ExternFn,
-                .Fn(body:, ..) => Marked.Fn(has_body: body is Some(_), is_named: !is_of_trait),
+                .Fn(body:, ..) => Marked.Fn(has_body: body is Some(_), of:),
                 .Struct(..) => Marked.Struct,
                 .Enum(..) => Marked.Enum(visibility),
                 .Trait(..) => Marked.Trait,
                 .Effect(..) => Marked.Effect,
                 .AssocType(..) => Marked.AssocType,
-                _ => Marked.Binding,
+                _ => Marked.Binding(of),
             }
             // What an impl states an associated type to be takes none, which is told where it is read.
-            if !(is_of_trait && marked == Marked.AssocType) {
+            if !(of == Within.TraitImpl && marked == Marked.AssocType) {
                 check_markers(self.program, file, attributes, marked)
             }
-            if !is_of_trait {
+            if of != Within.TraitImpl {
                 read_deprecated(self.program, file, item, attributes)
             }
         }
