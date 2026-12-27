@@ -17,7 +17,6 @@
 
 - as many runners as threads
 - harness in Hype
-- review ci
 
 ## Libraries
 
