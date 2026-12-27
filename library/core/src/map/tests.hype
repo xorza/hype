@@ -5,6 +5,7 @@
 use alloc.{Alloc, Heap}
 use iter.{DoubleEndedIterator, Iterator}
 use map.Map
+use ordered_map.OrderedMap
 use panic.assert
 use sync.Atomic
 
@@ -76,4 +77,36 @@ test "those that go through a map know how many are left" fn(heap: Heap) {
         }
         assert(from_end.left_min() == left)
     }
+}
+
+test "values of no size are kept under their keys" fn(heap: Heap) {
+    mut map: Map[u64, ()] = Map.new(heap)
+    // Of an ordered map 2,000 keys are three nodes high.
+    mut ordered: OrderedMap[u64, ()] = OrderedMap.new(heap)
+    for key in 0..2000_u64 {
+        // Prime to 2,000.
+        let key = key * 7 % 2000
+        assert(map.insert(key, ()) is None)
+        assert(ordered.insert(key, ()) is None)
+    }
+    assert(map.insert(3, ()) == Some(()))
+    assert(ordered.insert(3, ()) == Some(()))
+    for key in 0..2000_u64 {
+        if key % 3 != 0 {
+            assert(map.remove(&key) == Some(()))
+            assert(ordered.remove(&key) == Some(()))
+        }
+        assert(map.contains(&key) == (key % 3 == 0))
+        assert(ordered.contains(&key) == (key % 3 == 0))
+    }
+    // 0, 3, and so on to 1,998.
+    assert(map.len() == 667)
+    assert(ordered.len() == 667)
+    assert(map.iter().count() == 667)
+    mut nth = 0_u64
+    for (key:, ..) in &ordered {
+        assert(*key == nth * 3)
+        nth += 1
+    }
+    assert(nth == 667)
 }

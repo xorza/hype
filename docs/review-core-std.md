@@ -462,14 +462,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-25. What no test reaches
-Files: `core/{map,ordered_map}.hype`, `std/bench.hype`, `tests/run/{sorting,simd_instructions}.hype`, `tests/elementary` (new), `.github/workflows`
-Needs: core-std-23      Waits for the owner: nothing
-- [ ] Test: in `core/map.hype` a map that has taken a key of its own is halved by `remove`, read whole, cleared and filled again; values of no size in `Map` and `OrderedMap`; a sort of 5,000 with 4 keys stays in order among equals; benches for `Map` by a `u64` and by a text, and for a number put into a `String`.
-- [ ] Test: `tests/run/simd_instructions.hype` runs 2, 8, 32 and 64 parts for each type. The 38 sizes left out gave no wrong result when run once.
-- [ ] `library/AGENTS.md`, "One of these that changes is run against MPFR": the program that does it is nowhere. Target: `tests/elementary`: a harness in Hype that reads a function's name and bits, and `compare.py` over `libmpfr`, with random numbers, CORE-MATH's lists, subnormal results and the ties of `atan2`.
-      Test: it finds core-std-8 on the code of before batch 8.
-
 ## Changed
 
 - **core-std-19.** A closure that a place keeps may not name the four effects, as the checker says, so `Place.new` takes no closure: each place has a copy of the
@@ -510,3 +502,4 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-22**: `join` still has a worker called for its second half, so its waits a round went from 0.36 to 0.30 and not to near 0: with none, two that compute run one after the other. What waits for the pool is counted in an `Atomic` beside the pool's lock and not under it alone, as it is read under the lock of `idle`, which comes after the pool's. What a plain function wakes, as `Monitor.lock`, has a worker called for it as before, as nothing there says which worker runs it.
 - **core-std-23**: `word_at` checks its place by a slice and not by an `assert`: texts are compared in a program with no `std` too, which has nothing to write a panic with (`tests/run/core.hype` holds it). `is_utf8` looks at a whole word only where one byte of ASCII ended at a multiple of 8, as in [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/core/src/str/validations.rs): 1 MiB of ASCII takes 95 µs and not 190, and 1 MiB with a letter of two bytes in each four takes 531 and not 425; to look at each word first made that one 840. Reading a number goes by bytes and not by characters, which was as much of its time as the division.
 - **core-std-24**: the room doubles where it is full, and what came short of it is read on into the rest, so no byte is zeroed twice. 10 MiB take 19 reads and not some 2,560, but 15.5 ms and not 17.3, as the pages that the list grows by take most of it.
+- **core-std-25**: CORE-MATH's lists come from a copy of its repository on GitHub, as INRIA's server turns most who ask away. MPFR is called by `ctypes`, so no C is built. Each of the 2^32 `f32` is held first to the function of an `f64` rounded, and MPFR is asked where that cannot tell. The check found a power of an `f64` rounded wrongly below the smallest normal number, which has a commit of its own.

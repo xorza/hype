@@ -491,7 +491,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | - |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | - |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |
 | harness-21 | One grammar | The grammars that nobody uses go | - |

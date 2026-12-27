@@ -1,4 +1,4 @@
-"""What the scripts of `crypto/`, `tls/` and `http/` do alike: they fetch, build, make certificates, and run programs that speak with each other."""
+"""What the scripts of `crypto/`, `tls/`, `http/` and `elementary/` do alike: they fetch, build, make certificates, and run programs that speak with each other."""
 
 import dataclasses
 import os

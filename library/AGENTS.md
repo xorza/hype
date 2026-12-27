@@ -350,8 +350,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   CORE-MATH's, a second and a third step of its own for each function, some 690 KB of C where these are 45 KB, with inputs listed one by one.
   Cost: 20 to 70 ns, and one call in some 16,000 takes 7 to 16 µs. The C is likely faster, which was not measured. A check of any
   program takes 1 ms more, as it reads all of `core`.
-- **One of these that changes is run against [MPFR](https://www.mpfr.org/)**: one of an `f32` for each of the 2^32 there are, which takes seconds, and the others
-  for some million random numbers of each kind and CORE-MATH's lists of the hardest. The case `tests/run/float_functions` has sums of the results of
+- **One of these that changes is run against [MPFR](https://www.mpfr.org/)** by `tests/elementary/compare.py`: one of an `f32` for each of the 2^32 there are, by `--each`,
+  and the others for some million random numbers of each kind and CORE-MATH's lists of the hardest, of which CI takes some thousands. The case `tests/run/float_functions` has sums of the results of
   each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.
 - **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](#the-network), and for random
   numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. Each is loaded by a program that uses it alone. The library splits the

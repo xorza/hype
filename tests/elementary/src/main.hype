@@ -1,0 +1,153 @@
+//! `elementary <type> <function>` reads the bits of numbers, 8 bytes each with the lowest first, and writes the bits of each result.
+//! A function of two takes them in pairs. `elementary each <function> <first> <count>` reads nothing: it writes those `f32` among `count`
+//! from the bits `first` on that need another to say what is right, as their result is not what the function of an `f64` rounds to.
+
+use core.alloc.Heap
+use core.float.{f32_bits, f32_of, f64_bits, f64_of}
+use core.half.{f16_bits, f16_of}
+use core.io_error.IoError
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.vec.Vec
+use std.env.Env
+use std.input.In
+use std.out.Out
+
+comptime WORD = 8_usize
+
+/// The bits of the first `f64` that no `f32` is near: half a step past the largest.
+comptime PAST = 0x47ef_ffff_f000_0000_u64
+
+fn main(heap: Heap) -> Result[(), IoError]
+        uses Env, In, Out {
+    let args = Env.args() catch _ { panic("an argument is not UTF-8") }
+    mut results: Vec[u8] = Vec.new(heap)
+    if args[1] == "each" {
+        let first = u64.parse(args[3]) catch _ { panic("no number") }
+        let count = u64.parse(args[4]) catch _ { panic("no number") }
+        for bits in first..first + count {
+            if !is_as_wide(args[2], f32_of(u32.from(bits))) {
+                put(&mut results, bits)
+            }
+        }
+        return Out.write(results.as_slice())
+    }
+    let name = args[2]
+    let input = In.read_all(heap)?
+    let words = input.as_slice()
+    assert(words.len() % WORD == 0)
+    results.reserve(words.len())
+    mut at = 0_usize
+    while at < words.len() {
+        let x = word(words, at)
+        at += WORD
+        mut y = 0_u64
+        if is_of_two(name) {
+            y = word(words, at)
+            at += WORD
+        }
+        put(&mut results, match args[1] {
+            "f16" => u64.from(f16_bits(of_f16(name, f16_of(u16.from(x)), f16_of(u16.from(y))))),
+            "f32" => u64.from(f32_bits(of_f32(name, f32_of(u32.from(x)), f32_of(u32.from(y))))),
+            "f64" => f64_bits(of_f64(name, f64_of(x), f64_of(y))),
+            _ => panic("no such type"),
+        })
+    }
+    Out.write(results.as_slice())
+}
+
+fn word(words: &[u8], at: usize) -> u64 {
+    mut bits = 0_u64
+    for nth in 0..WORD {
+        bits |= u64.from(words[at + nth]) << 8 * u64.from(nth)
+    }
+    bits
+}
+
+fn put(results: &mut Vec[u8], bits: u64) {
+    for nth in 0..WORD {
+        results.push(u8.wrapping_from(bits >> 8 * u64.from(nth)))
+    }
+}
+
+fn is_of_two(name: &Str) -> bool {
+    name == "pow" || name == "atan2" || name == "remainder"
+}
+
+/// Whether the result for `x` is that of the function of an `f64` rounded, with nothing between two `f32` near.
+fn is_as_wide(name: &Str, x: f32) -> bool {
+    let narrow = of_f32(name, x, 0.0)
+    let wide = of_f64(name, f64.from(x), 0.0)
+    if wide != wide {
+        return narrow != narrow
+    }
+    let size = f64_bits(wide.abs())
+    if size == 0 || size > PAST + 1 {
+        let nearest = if size == 0 { wide } else { wide * (1.0 / 0.0) }
+        return f64_bits(f64.from(narrow)) == f64_bits(nearest)
+    }
+    if size >= PAST - 1 {
+        return false
+    }
+    let bits = f64_bits(wide)
+    let expected = f32_bits(narrow)
+    f32_bits(f32.from(f64_of(bits - 1))) == expected &&
+        f32_bits(f32.from(f64_of(bits + 1))) == expected
+}
+
+fn of_f16(name: &Str, x: f16, y: f16) -> f16 {
+    match name {
+        "exp" => x.exp(),
+        "ln" => x.ln(),
+        "log2" => x.log2(),
+        "log10" => x.log10(),
+        "sin" => x.sin(),
+        "cos" => x.cos(),
+        "tan" => x.tan(),
+        "asin" => x.asin(),
+        "acos" => x.acos(),
+        "atan" => x.atan(),
+        "pow" => x.pow(y),
+        "atan2" => x.atan2(y),
+        "remainder" => x.remainder(y),
+        _ => panic("no such function"),
+    }
+}
+
+fn of_f32(name: &Str, x: f32, y: f32) -> f32 {
+    match name {
+        "exp" => x.exp(),
+        "ln" => x.ln(),
+        "log2" => x.log2(),
+        "log10" => x.log10(),
+        "sin" => x.sin(),
+        "cos" => x.cos(),
+        "tan" => x.tan(),
+        "asin" => x.asin(),
+        "acos" => x.acos(),
+        "atan" => x.atan(),
+        "pow" => x.pow(y),
+        "atan2" => x.atan2(y),
+        "remainder" => x.remainder(y),
+        _ => panic("no such function"),
+    }
+}
+
+fn of_f64(name: &Str, x: f64, y: f64) -> f64 {
+    match name {
+        "exp" => x.exp(),
+        "ln" => x.ln(),
+        "log2" => x.log2(),
+        "log10" => x.log10(),
+        "sin" => x.sin(),
+        "cos" => x.cos(),
+        "tan" => x.tan(),
+        "asin" => x.asin(),
+        "acos" => x.acos(),
+        "atan" => x.atan(),
+        "pow" => x.pow(y),
+        "atan2" => x.atan2(y),
+        "remainder" => x.remainder(y),
+        _ => panic("no such function"),
+    }
+}

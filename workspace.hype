@@ -42,6 +42,7 @@ members = [
     "tests/tls/harness",
     "tests/http/client",
     "tests/http/server",
+    "tests/elementary",
     "tests/platform/layouts",
     "tests/terminal",
     "tests/window/events",

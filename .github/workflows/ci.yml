@@ -193,7 +193,8 @@ jobs:
           path: |
             ${{ runner.temp }}/crypto/fetched
             ${{ runner.temp }}/tls/fetched
-          key: fetched-${{ hashFiles('tests/crypto/vectors.py', 'tests/tls/compare.py', 'tests/tls/bogo.py') }}
+            ${{ runner.temp }}/elementary/fetched
+          key: fetched-${{ hashFiles('tests/crypto/vectors.py', 'tests/tls/compare.py', 'tests/tls/bogo.py', 'tests/elementary/compare.py') }}
       - run: tests/peers_test.py
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
@@ -211,6 +212,8 @@ jobs:
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: tests/elementary/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/elementary" --rounds 50000
       # What the steps above say is in a file, as it is more than a log shows.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -220,6 +223,7 @@ jobs:
           path: |
             ${{ runner.temp }}/crypto/wrong.txt
             ${{ runner.temp }}/tls/wrong.txt
+            ${{ runner.temp }}/elementary/wrong.txt
             ${{ runner.temp }}/tls/bogo.txt
             ${{ runner.temp }}/tls/config.json
 

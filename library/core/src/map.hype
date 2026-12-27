@@ -599,6 +599,35 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
             assert(before <= *value)
             before = *value
         }
+        // With a key of its own it is halved, read whole, emptied and filled as with none.
+        for nth in 0..2000_u64 {
+            if nth % 2 == 0 {
+                assert(map.remove(&key_of(nth)) == Some(if nth == 100 { 512 } else { nth }))
+            }
+        }
+        assert(map.len() == 1000)
+        for nth in 0..2000_u64 {
+            assert(map.contains(&key_of(nth)) == (nth % 2 == 1))
+        }
+        // 511 came in once 510 were there, and last of these.
+        mut nth = 0_u64
+        for (key:, value:) in &map {
+            assert(*value == nth * 2 + 1)
+            assert(*key == key_of(*value))
+            nth += 1
+        }
+        assert(nth == 1000)
+        map.clear()
+        assert(map.is_empty())
+        assert(map.key is Some(_))
+        assert(map.get(&key_of(1)) is None)
+        assert(map.iter().next() is None)
+        for nth in 0..2000_u64 {
+            assert(map.insert(key_of(nth), nth + 1) is None)
+        }
+        for nth in 0..2000_u64 {
+            assert(map.get(&key_of(nth)) == Some(&(nth + 1)))
+        }
     }
 }
 

@@ -43,8 +43,12 @@ Valgrind runs, with each secret marked as undefined.
 - **`h2spec.py`** has `server` answer [h2spec](https://github.com/summerwind/h2spec), which asks what RFC 9113 and RFC 7541 forbid. `h2spec/go.mod` pins a commit behind
   its last release, whose tests take a closed connection for the refusal it is.
 
-`peers.py` is what the scripts of these three do alike: they fetch what they compare with, build, make certificates and run programs, none of which outlives its
+`peers.py` is what the scripts of these four do alike: they fetch what they compare with, build, make certificates and run programs, none of which outlives its
 case. `peers_test.py` holds it to that, and needs neither the network nor a compiler. What a comparison finds wrong is whole in `wrong.txt` of its folder.
+
+`elementary/` holds the functions of `core`'s floats, as `exp` and `atan2`, to [MPFR](https://www.mpfr.org/) in that job: **`compare.py`** makes numbers of each kind that a function may get wrong,
+gives them and CORE-MATH's lists of the hardest to `elementary`, a program over `core`, and computes the same by `libmpfr`. The lists are of a
+[copy](https://github.com/mockingbirdnest/core-math) of CORE-MATH's repository, as the server of that turns most who ask away.
 
 `support/` is a package of what the programs of `tls/` and `http/` do alike. `tls/bogo/main.hype` has its own, as it is built inside a copy of `hype.tls`.
 
@@ -101,7 +105,7 @@ where one with `core` takes 15 to 23 (a high-end laptop CPU), of which the chang
 
 Decisions:
 
-- **What `crypto/` and `tls/` compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
+- **What `crypto/`, `tls/` and `elementary/` compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
   of a commit, and Wycheproof's are 34 MB. So the gate on a developer's machine needs neither Go nor the network. Cost: a mistake that only the
   comparison finds is told by CI alone.
 - **What a function gives away on purpose is a line of `public.supp` by its name**, as whether a tag is the right one, or a call of `told` where the
