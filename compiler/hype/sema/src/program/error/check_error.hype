@@ -9,7 +9,7 @@ use program.lang.LangItem
 use program.names.{is_fmt, item_name, ty_name, ty_path, ty_phrase}
 use program.ty.{TyId, TyKind}
 use source.diagnostic.Diagnostic
-use source.span.Location
+use source.location.Location
 use syntax.node.Asyncness
 use syntax.number_type.NumberType
 use value.symbol.Symbol

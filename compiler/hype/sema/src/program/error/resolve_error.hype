@@ -13,7 +13,7 @@ use program.ty.TyId
 use program.types.{DEPTH_MAX, NODES_MAX, READ_DEPTH_MAX}
 use program.used_effect.{outer_generic_count, written_generic_count}
 use source.diagnostic.Diagnostic
-use source.span.Location
+use source.location.Location
 use value.symbol.Symbol
 
 /// What is wrong with a declaration, or with a name or a type as it is written.

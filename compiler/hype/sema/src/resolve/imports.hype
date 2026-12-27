@@ -12,7 +12,7 @@ use program.record.Meaning
 use program.reported.Reported
 use resolve.Resolver
 use resolve.scope.Scope
-use source.span.Location
+use source.location.Location
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use value.symbol.Symbol

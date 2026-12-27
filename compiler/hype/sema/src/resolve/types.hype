@@ -36,7 +36,7 @@ use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.traits.{Stating, trait_written}
 use resolve.traits.assoc.{assoc_ty, own_assoc_ty}
 use resolve.type_names.{is_wrong_type_name, named_ty}
-use source.span.Location
+use source.location.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}

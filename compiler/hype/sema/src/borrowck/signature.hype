@@ -21,7 +21,7 @@ use program.error.borrow_error.{BorrowError, Reached, ResultRule, StoredBy}
 use program.instance.{Instance, specialized}
 use program.result_source.{ResultSource, is_by_rule, result_of}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use types.assoc_regions.ArgRegions
 use types.regions.{handed_params, nested_regions, params_in}

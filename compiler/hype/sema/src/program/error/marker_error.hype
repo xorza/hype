@@ -8,7 +8,7 @@ use program.marker.MarkerKind
 use program.names.ty_name
 use program.ty.TyId
 use source.diagnostic.Diagnostic
-use source.span.Location
+use source.location.Location
 use syntax.node.TestKind
 
 /// What is wrong with a marker.

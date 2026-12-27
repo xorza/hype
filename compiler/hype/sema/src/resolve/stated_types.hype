@@ -26,7 +26,7 @@ use resolve.traits.assoc.{dropped_assoc, hold_assoc}
 use resolve.traits.{bound_list, item_at}
 use resolve.traits.bounds.own_supertraits
 use resolve.types.ty_behind
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
 use types.normalize.normalize_in

@@ -7,7 +7,7 @@ use program.def.DefId
 use program.error.place_error.{CaptureWhy, Through}
 use program.impl_block.Owner
 use program.ty.{ArgsId, FnTy, TyId}
-use source.span.Location
+use source.location.Location
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use value.symbol.Symbol

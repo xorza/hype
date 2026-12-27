@@ -10,7 +10,8 @@ use core.vec.Vec
 use edit.Piece
 use rename_tests.{MAIN, program}
 use rewrite.Rewrite
-use source.span.{Location, Span}
+use source.location.Location
+use source.span.Span
 
 comptime SHAPES: &Str = "
     use core.cmp

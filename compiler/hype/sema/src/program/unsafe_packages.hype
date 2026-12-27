@@ -9,7 +9,7 @@ use program.error.SemaError
 use program.error.package_error.PackageError
 use program.listing.{Listing, listings}
 use program.package.rules_of
-use source.span.Location
+use source.location.Location
 
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.

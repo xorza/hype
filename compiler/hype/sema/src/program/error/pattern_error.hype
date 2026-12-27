@@ -9,7 +9,7 @@ use program.error.{FieldsOwner, note, text_at, told}
 use program.names.{item_name, ty_name, ty_phrase}
 use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note}
-use source.span.Location
+use source.location.Location
 use value.symbol.Symbol
 
 /// What is wrong with a pattern, or with the patterns of a `match`.

@@ -27,7 +27,7 @@ use program.shape.OfRegion
 use program.trait_ref.{Asked, Bound, BoundedAssoc, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.used_effect.operation_of
-use source.span.Location
+use source.location.Location
 use types.assoc_regions
 use types.assoc_regions.ArgRegions
 use types.impls.match_impl

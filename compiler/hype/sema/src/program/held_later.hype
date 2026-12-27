@@ -3,7 +3,7 @@
 use core.vec.Vec
 use program.trait_ref.{Asked, BoundsOf}
 use program.ty.DynTy
-use source.span.Location
+use source.location.Location
 
 /// A `dyn` of a trait a program writes, at `at`, told of once the functions of every trait are read:
 /// one may take the `dyn` itself, as a node's next does.

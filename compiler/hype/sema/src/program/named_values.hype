@@ -12,7 +12,7 @@ use program.def.DefId
 use program.signature.FnTypes
 use program.trait_ref.BoundsOf
 use program.ty.ArgsId
-use source.span.Location
+use source.location.Location
 use value.ValueId
 
 pub struct NamedValues {

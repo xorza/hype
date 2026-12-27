@@ -2,7 +2,7 @@ use core.iter.Iterator
 use core.string.String
 use names_in.names_in
 use sema.program.Program
-use source.span.Location
+use source.location.Location
 
 /// `wanted`, or that with the first number from 2 on that no name in the texts at `among` is.
 pub fn free_name(program: &Program, wanted: &Str, among: &[Location]) -> String {

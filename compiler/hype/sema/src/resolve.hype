@@ -43,7 +43,8 @@ use resolve.scope.{Scope, SelfOf}
 use resolve.traits.assoc.names_each_param
 use resolve.traits.{conformance, header_arg, trait_header}
 use resolve.types.ty_behind
-use source.span.{Location, Span}
+use source.location.Location
+use source.span.Span
 use syntax.function.{Function, function}
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.token.{TokenId, TokenKind}

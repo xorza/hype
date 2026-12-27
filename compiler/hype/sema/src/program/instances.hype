@@ -18,8 +18,9 @@ use program.reported.Reported
 use program.signature.Signature
 use program.ty.ArgsId
 use program.types.NO_ARGS
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 
 export struct Instances {
     named: Interner[Instance],

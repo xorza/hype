@@ -13,7 +13,7 @@ use program.goal.Step
 use program.instance.{InstanceErrors, InstanceId}
 use program.reported.Reported
 use program.warning.Warning
-use source.span.Location
+use source.location.Location
 
 /// What the check tells, but for what is wrong with the syntax, which each tree holds.
 pub struct Told {

@@ -20,7 +20,7 @@ use program.types.NO_ARGS
 use resolve.{Resolver, signatures}
 use resolve.adts.enum_variants
 use resolve.signatures.signature
-use source.span.Location
+use source.location.Location
 use syntax.node.Mutability
 use syntax.token.TokenId
 use types.ownership.is_unsized

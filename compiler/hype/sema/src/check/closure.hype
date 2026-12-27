@@ -54,7 +54,7 @@ use program.used_effect.{
 use resolve.signatures.signature
 use resolve.types
 use resolve.types.reference
-use source.span.Location
+use source.location.Location
 use syntax.node.{
     Asyncness, Capture, Linkage, Mutability, Node, NodeId, NodeList, Safety, Visibility,
 }

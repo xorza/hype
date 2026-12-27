@@ -11,7 +11,7 @@ use program.deprecated.deprecated_places
 use program.error.package_error.named
 use program.package.PackageId
 use source.diagnostic.{Diagnostic, Place, Severity}
-use source.span.Location
+use source.location.Location
 use value.symbol.Symbol
 
 @derive(Copy)

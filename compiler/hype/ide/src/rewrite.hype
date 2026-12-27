@@ -15,8 +15,9 @@ use sema.program.audience.sees
 use sema.program.builtin.Builtin
 use sema.program.def.DefId
 use sema.program.module.{Entity, ModuleId}
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
 use text_edit.{TextEdit, difference}

@@ -10,8 +10,9 @@ use core.vec.Vec
 use names.{declared_at, names_of}
 use sema.program.Program
 use sema.program.member_key.NodeKey
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use syntax.node.Node
 use syntax.token.{TokenId, TokenKind}
 

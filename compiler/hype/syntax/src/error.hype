@@ -8,8 +8,9 @@ use core.string.String
 use hidden.{describe, describe_invalid}
 use node.TestKind
 use source.diagnostic.{Diagnostic, Place}
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use token.TokenKind
 
 /// How deep brackets, blocks and operators nest at most: more than written code has, and what clang's

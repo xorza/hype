@@ -10,7 +10,7 @@ use program.ty.{AssocTy, DynTy, TyKind}
 use resolve.Resolver
 use resolve.scope.Scope
 use resolve.traits.assoc.{dropped_assoc, hold_assoc}
-use source.span.Location
+use source.location.Location
 use types.stated.stated_of
 use types.vtable.{dyn_refusal, dyn_trait_ref, dyn_traits, stated_ty}
 

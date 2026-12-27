@@ -19,7 +19,7 @@ use program.intrinsic.Intrinsic
 use program.lang.PLACED
 use program.ty.{TyId, TyKind}
 use program.vtable.VTableId
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
 use types.layouts.{

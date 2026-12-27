@@ -13,8 +13,8 @@ use program.member_key.NodeKey
 use program.missing.{MissingArms, MissingField}
 use program.module.ModuleId
 use program.ty.TyId
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use syntax.node.Mutability
 use syntax.token.TokenId
 

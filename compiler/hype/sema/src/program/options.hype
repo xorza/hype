@@ -11,8 +11,8 @@ use program.error.package_error.PackageError
 use program.member_key.NodeKey
 use program.package.{PackageId, Role}
 use program.record.Meaning
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use syntax.node.NodeId
 use value.symbol.Symbol
 

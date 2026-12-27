@@ -67,8 +67,8 @@ use program.types.{NO_ARGS, Types}
 use program.vtable.Tables
 use program.warning.warning_diagnostics
 use source.diagnostic.{Diagnostic, Note, Place}
+use source.location.Location
 use source.source_file.{FileId, SourceFile}
-use source.span.Location
 use syntax.ast.{Ast, Unreadable}
 use syntax.name.is_name
 use syntax.node.{Asyncness, Linkage, NodeId, Safety, TestKind, Visibility}

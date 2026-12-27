@@ -22,8 +22,8 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
+use source.location.Location
 use source.source_file.{FileId, LineCol}
-use source.span.Location
 use syntax.node.TestKind
 use value.{ValueId, ValueText}
 use value.panic_kind.PanicKind

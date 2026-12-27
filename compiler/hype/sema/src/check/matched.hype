@@ -14,7 +14,7 @@ use program.error.SemaError
 use program.error.pattern_error.PatternError
 use program.ty.{TyId, TyKind}
 use resolve.Resolver
-use source.span.Location
+use source.location.Location
 use value.symbol.Symbol
 
 /// What patterns are held to what they match.

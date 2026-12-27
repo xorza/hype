@@ -12,8 +12,9 @@ use program.Program
 use program.instance.{InstanceId, instance}
 use program.limits.STACK_BYTES_MAX
 use program.tests.{empty_program, rendered}
+use source.location.Location
 use source.source_file.file_of
-use source.span.{Location, Span}
+use source.span.Span
 use value.panic_kind.PanicKind
 
 /// More steps than any run here takes.

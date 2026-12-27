@@ -9,7 +9,7 @@ use program.error.{note, text_at, told}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use source.diagnostic.Diagnostic
-use source.span.Location
+use source.location.Location
 
 /// What is wrong with a declaration of `core` that the language names.
 @derive(Copy, Eq)

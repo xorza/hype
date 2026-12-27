@@ -1,0 +1,21 @@
+//! Places in the files of a program.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.hash.Hash
+use core.marker.Copy
+use source_file.FileId
+use span.Span
+
+/// A span and the file it is in.
+@derive(Copy, Eq, Hash, Show)
+export struct Location { export file: FileId, export span: Span }
+
+impl Location {
+    /// Whether `inner` is in this one's text.
+    export fn holds(self: Self, inner: Self) -> bool {
+        self.file == inner.file &&
+            self.span.start() <= inner.span.start() &&
+            inner.span.end() <= self.span.end()
+    }
+}

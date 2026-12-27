@@ -18,7 +18,7 @@ use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.ty.{Arg, TyId, TyKind}
 use program.types.NO_ARGS
-use source.span.Location
+use source.location.Location
 use syntax.number_type.IntType
 use types.named_type.hold_named
 use types.subst.subst

@@ -14,7 +14,7 @@ use program.names.{item_name, ty_name, ty_phrase}
 use program.ty.TyId
 use program.types.{DEPTH_MAX, NODES_MAX}
 use source.diagnostic.{Diagnostic, Note}
-use source.span.Location
+use source.location.Location
 
 /// What is wrong with the program as it is built from its `main`: its entry, its instances and their sizes.
 @derive(Copy, Eq)

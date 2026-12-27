@@ -5,7 +5,7 @@ use core.marker.Copy
 use program.Program
 use program.def.DefId
 use program.ty.ArgsId
-use source.span.Location
+use source.location.Location
 
 export comptime InstanceId = Id[Instance]
 

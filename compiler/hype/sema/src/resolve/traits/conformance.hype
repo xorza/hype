@@ -30,7 +30,7 @@ use resolve.effect_uses.{effect_default, impl_effects}
 use resolve.scope.Scope
 use resolve.signatures.signature
 use resolve.traits.assoc.{assoc_impl, assoc_types, dropped_assoc, has_unread_bound}
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use types.impls.header_of
 use types.named_values.is_unsure

@@ -17,8 +17,9 @@ use sema.program.Program
 use sema.program.adt_region.region_count
 use sema.program.ty.TyId
 use slot.Parents
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
 use syntax.token.TokenId

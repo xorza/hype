@@ -8,8 +8,8 @@ use program.Program
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList, TestKind, Visibility}
 use syntax.tokens.token_text

@@ -7,7 +7,7 @@ use program.def.DefId
 use program.lazy.Lazy
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, Marks, ParamTy, TyId, TyKind}
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
 use value.Value

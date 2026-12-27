@@ -8,8 +8,9 @@ use selected.Selected
 use sema.code.{Code, Named}
 use sema.code.open_numbers.open_numbers
 use sema.program.Program
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use syntax.node.NodeId
 use type_text.type_text
 

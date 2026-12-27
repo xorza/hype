@@ -18,8 +18,9 @@ use sema.program.member_key.NodeKey
 use sema.program.module.ModuleId
 use sema.program.record.NameUse
 use slot.{Parents, is_open}
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}

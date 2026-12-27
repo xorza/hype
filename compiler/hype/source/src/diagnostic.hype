@@ -10,9 +10,10 @@ use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use hidden_char.{CODE_DIGITS, Untrusted, put_hidden}
+use location.Location
 use page.Page
 use source_file.{FileId, SourceFile, file_of}
-use span.{Location, Span}
+use span.Span
 use std.terminal.color.Color
 use std.terminal.colors.Colors
 use std.terminal.paint.{Paint, Painted, Style}

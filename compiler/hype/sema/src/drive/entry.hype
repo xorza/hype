@@ -35,7 +35,7 @@ use program.signature.{Arity, Signature}
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
 use program.types.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
-use source.span.Location
+use source.location.Location
 use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
 use syntax.number_type.{U32, U8}
 use types.ownership.is_must_close

@@ -29,7 +29,7 @@ use program.types.Types
 use program.used_effect.is_effect
 use resolve.traits
 use resolve.types.reference
-use source.span.Location
+use source.location.Location
 use syntax.node.{Mutability, NodeId}
 use types.closure.{given_params_through, given_through}
 use types.ownership.{is_copy, is_must_close, is_unsized}

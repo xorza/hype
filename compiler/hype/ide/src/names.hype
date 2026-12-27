@@ -8,8 +8,9 @@ use sema.program.def.DefId
 use sema.program.member_key.NodeKey
 use sema.program.record.{Meaning, NameUse}
 use sema.program.ty.TyId
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use syntax.ast.Ast
 use syntax.node.Mutability
 use syntax.token.{TokenId, TokenKind}

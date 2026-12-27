@@ -21,7 +21,7 @@ use resolve.{Behind, Resolver, Wanted}
 use resolve.scope.Scope
 use resolve.traits.bounds.{asked, bounds}
 use resolve.types.{self_ty, ty, ty_behind}
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
 use types.named_values.assoc_with_values

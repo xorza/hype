@@ -8,9 +8,10 @@ use core.string.String
 use core.vec.Vec
 use diagnostic.{Diagnostic, Note, Place}
 use hidden_char.Untrusted
+use location.Location
 use page.Page
 use source_file.{FileId, SourceFile, file_of}
-use span.{Location, Span}
+use span.Span
 
 /// Files, and what is wrong in them.
 export struct Report { files: Table[SourceFile], errors: Vec[Diagnostic] }

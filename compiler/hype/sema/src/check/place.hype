@@ -33,7 +33,7 @@ use program.types.NO_ARGS
 use resolve.{Named, types}
 use resolve.reflection.reflected
 use resolve.signatures.signature
-use source.span.Location
+use source.location.Location
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.IntType
 use syntax.token.TokenId

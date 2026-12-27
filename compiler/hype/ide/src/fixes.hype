@@ -12,8 +12,9 @@ use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.missing.{MissingField, uses_of}
 use sema.program.record.{Meaning, TokenKey}
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.{Tokens, token_text}

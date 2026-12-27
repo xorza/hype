@@ -8,8 +8,8 @@ use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.package.{Chooser, PackageId}
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use value.symbol.Symbol
 
 /// A file that lists packages, and the packages being built that it speaks for.

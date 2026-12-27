@@ -31,7 +31,7 @@ use program.ty.{ArgsId, DynTy, InferVar, NO_THREADS, ThreadMarks, ThreadTrait, T
 use resolve.MarkedArg
 use resolve.traits.conformance
 use resolve.types.marked_arg
-use source.span.Location
+use source.location.Location
 use syntax.node.NodeId
 use types.ownership.{is_copy, is_must_close}
 use types.solve.{solve, solve_asked, thread_goal}

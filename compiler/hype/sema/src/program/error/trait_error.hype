@@ -13,7 +13,7 @@ use program.ty.TyId
 use program.types.{DEPTH_MAX, NODES_MAX}
 use program.used_effect.{is_effect, operation_of}
 use source.diagnostic.{Diagnostic, Note}
-use source.span.Location
+use source.location.Location
 use syntax.node.{Asyncness, Safety}
 use value.symbol.Symbol
 

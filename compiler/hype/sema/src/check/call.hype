@@ -59,7 +59,7 @@ use resolve.signatures.signature
 use resolve.traits.assoc
 use resolve.type_names.member_with_args
 use resolve.types.{array_ty, param_before_dot}
-use source.span.Location
+use source.location.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType}
 use syntax.token.TokenId

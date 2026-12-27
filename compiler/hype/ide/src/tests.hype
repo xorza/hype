@@ -13,9 +13,10 @@ use names.{definitions, type_definitions, uses_in_file}
 use sema.drive.check
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
+use source.location.Location
 use source.page.Page
 use source.source_file.{FileId, file_of}
-use source.span.{Location, Span}
+use source.span.Span
 use syntax.token.TokenKind
 use target.platform.Target
 

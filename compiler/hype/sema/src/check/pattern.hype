@@ -46,7 +46,7 @@ use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
 use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
-use source.span.Location
+use source.location.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.token.TokenId
 use types.ownership.is_must_close

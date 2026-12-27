@@ -6,8 +6,8 @@ use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use syntax.token.TokenId
 
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and

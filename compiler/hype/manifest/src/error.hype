@@ -4,8 +4,9 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use source.diagnostic.{Diagnostic, Place, Severity}
+use source.location.Location
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 
 /// What is wrong with a manifest. Each is about one file, which the reader of it knows.
 @derive(Copy, Eq)

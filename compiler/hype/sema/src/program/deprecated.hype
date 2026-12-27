@@ -10,8 +10,8 @@ use program.marker.MarkerKind
 use program.member_key.NodeKey
 use program.record.Meaning
 use program.warning.{Warning, WarningKind, warn}
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use syntax.node.{NodeId, NodeList}
 use value.symbol.Symbol
 

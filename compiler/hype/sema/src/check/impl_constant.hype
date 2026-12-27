@@ -20,7 +20,7 @@ use program.reported.Reported
 use program.ty.TyId
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
-use source.span.Location
+use source.location.Location
 use types.layouts.layout
 use types.subst.{fill, subst}
 use value.ValueId

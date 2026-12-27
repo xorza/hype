@@ -28,7 +28,7 @@ use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind}
 use resolve.adts.enum_variants
-use source.span.Location
+use source.location.Location
 use syntax.node.{Mutability, NodeId}
 use syntax.token.{TokenId, TokenKind}
 

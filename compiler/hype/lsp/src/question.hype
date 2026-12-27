@@ -26,7 +26,7 @@ use said.{FilePlace, MarkupContent, answer, answer_null, markdown}
 use sema.program.Program
 use serial.encode.Encode
 use serial.json.value.Json
-use source.span.Location
+use source.location.Location
 use told.text_of
 
 /// A request that waits where a program is not read yet.

@@ -9,8 +9,8 @@ use program.Program
 use program.def.DefId
 use program.signature.Signature
 use program.ty.TyId
+use source.location.Location
 use source.source_file.FileId
-use source.span.Location
 use syntax.node.NodeId
 
 /// A body to check.
