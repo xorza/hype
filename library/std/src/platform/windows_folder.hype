@@ -20,8 +20,8 @@ use platform.utf16.Units
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
     FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    GENERIC_WRITE, OPEN_EXISTING, PATH_MAX, SHARE_ALL, WidePath, error, give_bytes, last_error,
-    new_wide_path, open_at_last, time_of,
+    GENERIC_WRITE, GIVEN_MAX, OPEN_EXISTING, PATH_MAX, SHARE_ALL, WidePath, error, give_bytes,
+    last_error, new_given, new_wide_path, open_at_last, time_of,
 }
 
 /// Rights to an open file.
@@ -233,12 +233,13 @@ pub(parent) unsafe fn read_names(
     is_again: bool,
     give: &mut fn(&[u8], bool) -> Result[(), IoError],
 ) -> Result[(), IoError] {
+    mut room = new_given()
     let class = if is_again { FILE_FULL_DIRECTORY_RESTART_INFO } else { FILE_FULL_DIRECTORY_INFO }
     unsafe {
         read_entries(folder, class, FILE_FULL_DIRECTORY_INFO, |entry| unsafe {
             // Each a `FILE_FULL_DIR_INFO`: 64 bytes that both have alike, the tag of a link, and the name.
             let kind = Kind(attributes: entry.add(14).read(), tag: entry.add(16).read())
-            give_name(entry, 17, |name| give(name, kind.is_folder()))
+            give_name(entry, 17, &mut room, |name| give(name, kind.is_folder()))
         })
     }
 }
@@ -250,6 +251,7 @@ pub(parent) unsafe fn look_into(
     give: &mut fn(&[u8], Seen) -> Result[(), IoError],
 ) -> Result[(), IoError] {
     let class = FILE_ID_BOTH_DIRECTORY_INFO
+    mut room = new_given()
     unsafe {
         let disk = seen_of(isize.wrapping_from(folder))?.disk
         read_entries(folder, class, class, |entry| unsafe {
@@ -258,7 +260,7 @@ pub(parent) unsafe fn look_into(
             let kind = Kind(attributes: entry.add(14).read(), tag: entry.add(16).read())
             let file = two_words(entry, 24)
             let info = info_of(&kind, two_words(entry, 10), two_words(entry, 6))
-            give_name(entry, 26, |name| {
+            give_name(entry, 26, &mut room, |name| {
                 if name == ".".as_bytes() || name == "..".as_bytes() {
                     return Ok(())
                 }
@@ -290,13 +292,14 @@ unsafe fn two_words(entry: *u32, nth: usize) -> u64 {
 unsafe fn give_name(
     entry: *u32,
     nth: usize,
+    room: &mut Array[u8, GIVEN_MAX],
     give: &mut fn(&[u8]) -> Result[(), IoError],
 ) -> Result[(), IoError] {
     let name = unsafe {
         slice.from_parts(entry.add(nth).cast(), usize.from(entry.add(15).read()) / 2)
     }
     mut given: Result[(), IoError] = Ok(())
-    give_bytes(name, |name| given = give(name))
+    give_bytes(name, room, |name| given = give(name))
     given
 }
 
@@ -475,7 +478,7 @@ unsafe fn is_named(file: isize, name: &Str) -> bool {
         let len = usize.from(into.cast[u32]().read()) / 2
         mut is_same = false
         let units: *u16 = into.add(4).cast()
-        give_bytes(slice.from_parts(units, len), |path| {
+        give_bytes(slice.from_parts(units, len), &mut new_given(), |path| {
             let start = path.len() - min(path.len(), name.len())
             is_same = &path[start..] == name.as_bytes()
         })

@@ -407,7 +407,7 @@ pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
     if len > 260 {
         fail IoError.InvalidPath
     }
-    give_bytes(&units.as_slice()[..usize.from(len)], give)
+    give_bytes(&units.as_slice()[..usize.from(len)], &mut new_given(), give)
     Ok(())
 }
 
@@ -601,6 +601,7 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
 
 /// Gives each name that `find` finds, of which the first is in `found`, a `WIN32_FIND_DATAW`.
 unsafe fn read_found(find: isize, found: *mut u8, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    mut room = new_given()
     loop {
         unsafe {
             let name: *u16 = found.add(44).cast()
@@ -608,7 +609,7 @@ unsafe fn read_found(find: isize, found: *mut u8, give: &mut fn(&[u8])) -> Resul
             while name.add(len).read() != 0 {
                 len += 1
             }
-            give_bytes(slice.from_parts(name, len), give)
+            give_bytes(slice.from_parts(name, len), &mut room, give)
         }
         if unsafe { kernel32.FindNextFileW(find, found) } == 0 {
             let code = unsafe { last_error() }
@@ -622,20 +623,24 @@ unsafe fn close_find(find: isize) {
 }
 
 /// Three bytes a unit at most, of as many units as a buffer has bytes at most.
-comptime GIVEN_MAX = 3 * SIZE
+pub comptime GIVEN_MAX = 3 * SIZE
 
-/// Gives units as UTF-8.
-pub fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
-    mut bytes: Array[u8, GIVEN_MAX] = Array.filled(0)
-    let start = bytes.as_mut_slice().as_mut_ptr()
-    assert(units.len() <= bytes.len() / 3)
+/// Room for what `give_bytes` gives, which who has many names makes once for all.
+pub fn new_given() -> Array[u8, GIVEN_MAX] {
+    Array.filled(0)
+}
+
+/// Gives units as UTF-8, written to `room`.
+pub fn give_bytes(units: &[u16], room: &mut Array[u8, GIVEN_MAX], give: &mut fn(&[u8])) {
+    let start = room.as_mut_slice().as_mut_ptr()
+    assert(units.len() <= room.len() / 3)
     unsafe {
         mut writer = Utf8Writer.new(start)
         for unit in units {
             writer.put(*unit)
         }
         writer.end()
-        give(&bytes[..writer.len])
+        give(&room[..writer.len])
     }
 }
 
@@ -761,7 +766,7 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
                 fail IoError.InvalidPath
             }
             if windows_folder.is_at(handle(file), start) {
-                give_bytes(without_mark(&mut units[..usize.from(len)]), give)
+                give_bytes(without_mark(&mut units[..usize.from(len)]), &mut new_given(), give)
                 return Ok(())
             }
         }

@@ -2,6 +2,7 @@
 8 bytes: some €
 0 bytes: 
 not UTF-8
+[255, 0]
 --- stderr
 hype.std/src/input.hype:LL:COL: panic: assertion `left >= right` failed
   left:  3

@@ -4,8 +4,9 @@ use core.alloc.Alloc
 use core.io_error.IoError
 use core.panic.assert
 use core.string.String
+use core.vec.Vec
 use platform.system
-use reading.all_text
+use reading.{all_bytes, all_text}
 
 /// The standard input. Its operations are `&Self`, so threads share it.
 export effect In {
@@ -19,7 +20,13 @@ export effect In {
 }
 
 impl In {
-    /// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
+    /// The bytes that are left of the standard input.
+    export fn read_all[A: Alloc](alloc: A) -> Result[Vec[u8, A], IoError]
+            uses In {
+        all_bytes(alloc.move(), |into| In.read(into))
+    }
+
+    /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
             uses In {
         all_text(alloc.move(), |into| In.read(into))

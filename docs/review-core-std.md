@@ -462,15 +462,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-24. Files and streams are read into their list
-Files: `std/{reading,input}.hype`, `std/platform/windows.hype`
-Needs: core-std-18      Waits for the owner: nothing
-- [ ] `std/reading.hype:10`: a file is read 4 KiB at a time and copied twice. Target: into the room of the list itself, a piece that doubles from 4 KiB to 1 MiB while reads fill it.
-      Test: 10 MiB through a `Fs` that counts take under 30 reads; a `Fs` that gives 1 byte a time gives the same bytes.
-- [ ] `std/platform/windows.hype:405`: 12 KiB are zeroed for each name of a folder. Target: `give_bytes` takes the room; `list` has one for the call.
-- [ ] `std/input.hype:21`: `In` cannot be read to its end as bytes. Target: `In.read_all(alloc)`, one line over `all_bytes`.
-      Test: `ff 00` come back.
-
 #### core-std-25. What no test reaches
 Files: `core/{map,ordered_map}.hype`, `std/bench.hype`, `tests/run/{sorting,simd_instructions}.hype`, `tests/elementary` (new), `.github/workflows`
 Needs: core-std-23      Waits for the owner: nothing
@@ -518,3 +509,4 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-20**: where a worker waits is not in its `Standing`, as it follows from who has the poller (`Idle.keeper`), so there is no `At`; `Look` has no `Dead`, as whether something else is waited for is asked under the lock only where every worker is settled; a worker without a processor is told by `not_started`, as one the system refuses, so `Idle` asks nothing. The test found a defect of the old code too: what a worker knew was left was forgotten while another searched. The four loops are the function `wait_in_line`, as they need no line. A wake costs some 4 % more, which core-std-22 is to measure with the rest.
 - **core-std-22**: `join` still has a worker called for its second half, so its waits a round went from 0.36 to 0.30 and not to near 0: with none, two that compute run one after the other. What waits for the pool is counted in an `Atomic` beside the pool's lock and not under it alone, as it is read under the lock of `idle`, which comes after the pool's. What a plain function wakes, as `Monitor.lock`, has a worker called for it as before, as nothing there says which worker runs it.
 - **core-std-23**: `word_at` checks its place by a slice and not by an `assert`: texts are compared in a program with no `std` too, which has nothing to write a panic with (`tests/run/core.hype` holds it). `is_utf8` looks at a whole word only where one byte of ASCII ended at a multiple of 8, as in [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/core/src/str/validations.rs): 1 MiB of ASCII takes 95 µs and not 190, and 1 MiB with a letter of two bytes in each four takes 531 and not 425; to look at each word first made that one 840. Reading a number goes by bytes and not by characters, which was as much of its time as the division.
+- **core-std-24**: the room doubles where it is full, and what came short of it is read on into the rest, so no byte is zeroed twice. 10 MiB take 19 reads and not some 2,560, but 15.5 ms and not 17.3, as the pages that the list grows by take most of it.

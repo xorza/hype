@@ -1,24 +1,39 @@
 //! What is read to its end.
 
-use core.alloc.Alloc
+use core.alloc.{Alloc, Heap}
+use core.cmp.min
 use core.io_error.IoError
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use platform.buffer.new_buffer
 
-/// Every byte `read` gives: it fills a buffer from its start and says of how many, 0 at the end.
+/// How much more room the list takes the first time it is full, which doubles each time up to the last.
+comptime MORE_MIN = 4096_usize
+comptime MORE_MAX = 1_048_576_usize
+
+/// The least room that is read into: `In.read` takes no less.
+comptime READ_MIN = 4_usize
+
+/// Every byte `read` gives: it fills 4 bytes or more from their start and says of how many, 0 at the end.
 pub fn all_bytes[A: Alloc](
     alloc: A,
     read: &mut fn(&mut [u8]) -> Result[usize, IoError],
 ) -> Result[Vec[u8, A], IoError] {
     mut bytes: Vec[u8, A] = Vec.new(alloc.move())
-    mut piece = new_buffer()
+    // Those after `len` are zeros to read into.
+    mut len = 0_usize
+    mut more = MORE_MIN
     loop {
-        let count = read(piece.as_mut_slice())?
+        if bytes.len() - len < READ_MIN {
+            bytes.resize(bytes.len() + more, 0)
+            more = min(more * 2, MORE_MAX)
+        }
+        let count = read(&mut bytes[len..])?
         if count == 0 {
+            bytes.truncate(len)
             return Ok(bytes.move())
         }
-        bytes.push_all(&piece.as_slice()[..count])
+        len += count
     }
 }
 
@@ -31,4 +46,42 @@ pub fn all_text[A: Alloc](
         Some(text) => Ok(text.move()),
         None => fail IoError.NotUtf8,
     }
+}
+
+/// Reads `whole` by at most `most` bytes a call, and gives what came and how many calls it took.
+@when(test)
+fn read_by(heap: Heap, whole: &[u8], most: usize) -> (bytes: Vec[u8], calls: usize) {
+    mut at = 0_usize
+    mut calls = 0_usize
+    let bytes = all_bytes(heap, |into| {
+        assert(into.len() >= READ_MIN)
+        let count = min(min(into.len(), most), whole.len() - at)
+        (&mut into[..count]).copy_from(&whole[at..at + count])
+        at += count
+        calls += 1
+        Ok(count)
+    }) catch why { panic("${why}") }
+    (bytes: bytes.move(), calls:)
+}
+
+test "what is read is whole, however much comes at once" fn(heap: Heap) {
+    mut whole: Vec[u8] = Vec.new(heap)
+    for nth in 0..10_485_760_u32 {
+        whole.push(u8.wrapping_from(nth * 31 >> 8 ^ nth))
+    }
+    let whole = whole.as_slice()
+    // The room is 4 KiB, 12, 28 and on to 2 MiB less 4 KiB, which takes 9 calls, 9 more of up to 1 MiB
+    // give the rest, and one finds the end.
+    let read = read_by(heap, whole, whole.len())
+    assert(read.calls == 19)
+    assert(read.bytes.as_slice() == whole)
+    // Nothing, less than the first room, its last bytes, and one more.
+    for len in &[0_usize, 1, 4091, 4092, 4093, 4095, 4096, 4097, 12_288] {
+        for most in &[1_usize, 3, 4096, 65_536] {
+            let read = read_by(heap, &whole[..*len], *most)
+            assert(read.bytes.as_slice() == &whole[..*len])
+        }
+    }
+    // One at a time takes as many calls and one for the end.
+    assert(read_by(heap, &whole[..12_288], 1).calls == 12_289)
 }

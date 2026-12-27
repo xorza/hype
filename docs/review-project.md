@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |
 | net-libs-20 | Speed | Ciphers, headers and buffers | - |
 | driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | - |
 

@@ -11,8 +11,8 @@ use core.{slice, target}
 use core.target.Os
 use platform.{kernel32, system}
 use platform.windows.{
-    FILE_FLAG_BACKUP_SEMANTICS, OPEN_EXISTING, SHARE_ALL, error, give_bytes, last_error,
-    new_wide_path,
+    FILE_FLAG_BACKUP_SEMANTICS, GIVEN_MAX, OPEN_EXISTING, SHARE_ALL, error, give_bytes, last_error,
+    new_given, new_wide_path,
 }
 use tasks.Stopped
 use tasks.operation.Operation
@@ -162,6 +162,7 @@ pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
 
 /// Each a `FILE_NOTIFY_INFORMATION`: how far the next is, or 0, what came, the bytes of the path below the root, and the path.
 unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
+    mut room = new_given()
     mut event = events
     loop {
         let (next:, what:, units:) = unsafe {
@@ -169,7 +170,7 @@ unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
             let units: &mut [u16] = slice.from_parts_mut(event.add(3).cast(), len)
             (next: event.read(), what: event.add(1).read(), units:)
         }
-        tell(units, what, give)
+        tell(units, what, &mut room, give)
         if next == 0 {
             return
         }
@@ -180,7 +181,7 @@ unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
 /// The longest path that is told as text.
 comptime UNITS_MAX = 4096_usize
 
-fn tell(units: &mut [u16], what: u32, give: &mut fn(&Str, Where)) {
+fn tell(units: &mut [u16], what: u32, room: &mut Array[u8, GIVEN_MAX], give: &mut fn(&Str, Where)) {
     if units.len() > UNITS_MAX {
         return give("", Where.AllBelow)
     }
@@ -190,7 +191,7 @@ fn tell(units: &mut [u16], what: u32, give: &mut fn(&Str, Where)) {
         }
     }
     let is_new = what == FILE_ACTION_ADDED || what == FILE_ACTION_RENAMED_NEW_NAME
-    give_bytes(units, |bytes| {
+    give_bytes(units, room, |bytes| {
         // One that is no text is an error of the list.
         let path = Str.from_bytes(bytes) else { return give("", Where.AllBelow) }
         match start_of_short_name(path) {

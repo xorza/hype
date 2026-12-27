@@ -48,6 +48,13 @@ fn main(heap: Heap)
     with In = Given(bytes: &[0x61, 0xff], at: Atomic.new(0)) {
         say(heap)
     }
+    // What is no text is read as bytes.
+    with In = Given(bytes: &[0xff, 0x00], at: Atomic.new(0)) {
+        match In.read_all(heap) {
+            Ok(bytes) => Out.print("${bytes}"),
+            Err(error) => Out.print("${error}"),
+        }
+    }
     mut small = [0_u8, 0, 0]
     In.read(&mut small).drop()
 }
