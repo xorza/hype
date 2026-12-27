@@ -116,7 +116,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   are then no slice; a list of links, as [`std::list`](https://en.cppreference.com/w/cpp/container/list), which asks for memory with each value.
 - **`OrderedMap[K, V]` is a B-tree of up to 11 keys a node**, as Rust's
   [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html), walked from either end and by `iter_from(&key)` from a key on.
-  Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in 60 ns, where a `Map` takes 5. A key is searched by what stands among
+  Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in [82 ns, where a `Map` takes 9.5](../docs/research/2026-12-27-core-measured.md#searches). A key is searched by what stands among
   the keys as it does, an `OrderOf[K]`, so one of `String` by a `&Str`.
 - **A `SlotMap[T]` names each value by an `Id[T]`, a slot and its version, which finds nothing once the value is gone.** It stands where another language has
   a counted reference, which [`DESIGN.md`](../docs/DESIGN.md) refuses, and an index into a `Vec` that names whatever took the place of what is gone. Refused: one type of id for
@@ -348,8 +348,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
   2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:
   CORE-MATH's, a second and a third step of its own for each function, some 690 KB of C where these are 45 KB, with inputs listed one by one.
-  Cost: 20 to 70 ns, and one call in some 16,000 takes 7 to 16 µs. The C is likely faster, which was not measured. A check of any
-  program takes 1 ms more, as it reads all of `core`.
+  Cost: [13 to 65 ns](../docs/research/2026-12-27-core-measured.md#elementary-functions), and one call in some 20,000 takes 6 to 17 µs.
 - **One of these that changes is run against [MPFR](https://www.mpfr.org/)** by `tests/elementary/compare.py`: one of an `f32` for each of the 2^32 there are, by `--each`,
   and the others for some million random numbers of each kind and CORE-MATH's lists of the hardest, of which CI takes some thousands. The case `tests/run/float_functions` has sums of the results of
   each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.

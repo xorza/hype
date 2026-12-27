@@ -63,9 +63,8 @@ let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"], Duration
 - **`connect` and `accept` take the time that a handshake may last**, as whoever says nothing holds up the other end without it. `Tasks.timeout` bounds
   any other wait.
 - **A second connection by the same settings goes on with the session of the first**, which saves the certificates and their signatures. A client keeps
-  the sessions of 256 servers in its settings, and a server gives its own to the clients, sealed by a key that it keeps in its settings and changes
-  every six hours, so two processes that share a name do not know each other's. By 1.3 each connection has fresh keys all the same. By 1.2 it goes on
-  with those of the session, so who steals the key of a server's sessions reads the connections of the hours it counts for.
+  the sessions of 256 servers in its settings, and a server gives its own to the clients, sealed by a key of its settings, so two processes that share a
+  name do not know each other's.
 - **`ServerConfig.add_certificate` serves another name**, chosen by the one that the client asks for.
 - **`ServerConfig.ask_certificate` has clients show who they are**, by one of the `Authorities` that the program lists, and `peer_certificates` gives what one showed.
   A client shows its own by `ClientConfig.present_certificate`.
@@ -118,10 +117,9 @@ The files, the functions, their names and their order are those of the sources, 
   by its place, `MessageSpan`.
 - **The extensions of a hello are a struct that is written and read by reflection**, for rustls' macro, and a random number sets their order, as there.
 - **What waits to be sent or read is one block of bytes**, `ByteQueue`, for rustls' list of records.
-- **A server looks at a client's certificate at once**, as an authority of the program's own is judged by webpki, which asks no network. It is judged
-  again each time that the client goes on with a session, and a client's sessions end seven days after the server showed its certificate.
-- **Tickets are the only sessions of a server**, for rustls' store of 256 of them, and its trait. ChaCha20-Poly1305 seals them. One of 1.2 is not made
-  anew as a session goes on, so its secret is of use no longer than the ticket.
+- **A server looks at a client's certificate at once**, and again each time that the client goes on with a session, and a client's sessions end seven days
+  after the server showed its certificate.
+- **Tickets are the only sessions of a server**, for rustls' store of 256 of them, and its trait. One of 1.2 is not made anew as a session goes on.
 - **`provider.tls12` has the function that keys are made by in 1.2**, and `tls12.handshake` what rustls has once for each side.
 - **A server chooses a suite of 1.2 by the key of its certificate**, where rustls leaves out the suites that do not go with it before.
 - **A word on another handshake in the first of a connection has to be empty**, by [RFC 5746](https://www.rfc-editor.org/rfc/rfc5746#section-3.4),

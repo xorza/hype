@@ -33,15 +33,12 @@ touches no network, and the `Mux` reads and writes for it.
   the first. On 2 so are a name in upper case, a header that is 1.1's alone, a `\r`, `\n` or zero in a value, and a length that is not the body's. A client
   refuses the same in an answer, but reads a folded header as one with spaces, as the [RFC](https://www.rfc-editor.org/rfc/rfc9112#section-5.2) asks. A header
   a program makes is checked as it is made, and the length, the chunks and `Connection` are this package's alone to write.
-- **Everything the other end can make this one hold or do has a limit, with a number in one place.** A stream too many is refused alone. A request too long is
-  answered 414, 431 or 413, and a late one 408. Past any other limit the connection ends. The numbers: a line 8 KiB; the headers 32 KiB, each counted with 32
-  bytes more, and 100 of them, and 64 KiB as HTTP/2 packs them; 30 s for the headers; 60 s for each next piece of a body, read or written; 75 s with no request; 100 streams, and 200 requests whose handlers have not ended; 400 refused
-  streams; 16 KiB of the lines of chunks beyond what small chunks need, by the rule of Go's
-  [`chunkedReader`](https://github.com/golang/go/blob/go1.23.0/src/net/http/internal/chunked.go); 1 MiB of a body not yet read, for a stream and for a
-  connection; 64 KiB of answers to frames not yet written; 100 frames in a row that carry nothing; 4 KiB for each table of HPACK. They are those of
-  [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.core.kestrelserverlimits),
-  [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html) and Go, but for the 64 KiB and the 100 empty frames, which are my own. Resets are counted
-  whoever sent them, as MadeYouReset made servers send them. Cost: one byte each 59 s holds a place.
+- **Everything the other end can make this one hold or do has a limit, a constant beside what it bounds, or a default in `limits` where a program may set it.** A stream too many is refused alone, a request too long is answered 414, 431 or 413 and a late one 408, and past any other limit the
+  connection ends. They are those of [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.core.kestrelserverlimits),
+  [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html) and Go, by whose
+  [`chunkedReader`](https://github.com/golang/go/blob/go1.23.0/src/net/http/internal/chunked.go) the lines of chunks are held to the bytes they bring. Two are my own, as none of the
+  three has one: the bytes of answers to frames that nobody reads, and the frames in a row that carry nothing. Resets are counted whoever sent them, as MadeYouReset
+  made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack that is known by a name is a test**, in [a
   world with its own clock and network](../AGENTS.md#tasks), so a slow client takes no time. `h2spec` holds the server alone. What needs one of those programs
   runs in the [job of CI apart](../../tests/AGENTS.md) that `hype.tls` has. Parsers are held by [rules over made bytes](../../docs/DESIGN.md#attributes), and

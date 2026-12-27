@@ -99,7 +99,7 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   library's `runtime_thread` and end the thread. Refused: a function type of C's in the language, for one use.
 - **On macOS the program calls `libSystem`**, never the kernel, whose calls are no interface Apple keeps.
 - **On Windows the program calls `kernel32.dll`**, and an `unsafe extern fn` that names no library is a function of it. Refused:
-  `ntdll.dll`, whose entry points Microsoft does not promise to keep.
+  `ntdll.dll`, whose entry points Microsoft [does not promise to keep](../../../docs/research/2026-12-22-x86-64-and-windows.md).
 
 ## The data
 

@@ -57,7 +57,7 @@ The files, the functions, their names and their order are Go's, but for:
   2048 bits, which Go takes from 1024 on.
 - **A key of RSA has two primes of the same length**, as FIPS 186-5 asks and *ring* does. Go signs by others too.
 - **A salt of PSS is as long as the hash**, both signed and verified, as TLS has it. Go finds the length out of a signature.
-- **P-384 has no table of the generator**, so a key is made as slow as an agreement: 0.6 ms for the 0.1 ms that 200 KB in every program would buy.
+- **P-384 has no table of the generator**, so a key is made as slowly as a secret is agreed on, in some 0.6 ms.
 - **The tables of edwards25519 are written out**, where Go computes them when they are first needed, as nothing here is global and changes.
 - **AES and GHASH are written on the processor's instructions**, by `Simd`, after Go's assembly for x86-64, and are the same on aarch64. Go's own for a
   processor without them looks bytes up in tables by the key, which the cache tells.

@@ -193,14 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-24. The documents say one thing once
-Files: `library/{http,tls,crypto}/`, `library/AGENTS.md`, `docs/DESIGN.md`, `docs/research/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/AGENTS.md:36-43`: "a number in one place", and then fourteen numbers. Target: whose limits they are, which are our own and why; the numbers stay in the code.
-- [ ] `library/tls/README.md:66-68,88,120-121`, `library/crypto/README.md:50,54`: reasons and refused options that `AGENTS.md` has too. Target: a README says what a user sees, as what `SSL_CERT_FILE` does and how slow P-384 is.
-- [ ] `library/crypto/AGENTS.md:25`, `:36`, `library/AGENTS.md:108`, `:274`, `docs/DESIGN.md:807`: measurements with no source. Target: a dated file in `docs/research/` for each package, measured again, or the number goes.
-- [ ] `docs/research/2026-12-24-language-audit.md`: a journal of advice with two dead links. Target: what still waits goes to "Not decided yet", and the file goes. The other files that nobody cites stay; `2026-12-22-x86-64-and-windows.md` is cited where `ntdll.dll` is named.
-
 #### harness-25. What the removal left behind
 Files: `tests/harness/src/{lib,suite}.rs`, `tests/harness/clippy.toml`, `self_hosted.rs`, `README.md`, `compiler/c/tests/fixture.c`, `compiler/c/AGENTS.md`, `editors/tree-sitter-hype/grammar.js`, `compiler/hype/{source/src/width,syntax/src/error}.hype`
 Needs: nothing      Waits for the owner: nothing

@@ -1,4 +1,4 @@
-//! How long the containers of `core` take with 100,000 values of 64 bytes, a `Map` by number beside those by id.
+//! How long the containers of `core` take with 100,000 values of 64 bytes, a `Map` by number beside an `OrderedMap` and those by id.
 
 @when(bench) module
 
@@ -6,6 +6,7 @@ use bench.Bench
 use core.alloc.Heap
 use core.map.Map
 use core.marker.Copy
+use core.ordered_map.OrderedMap
 use core.side_table.SideTable
 use core.slot_map.{Id, SlotMap}
 use core.string.String
@@ -63,6 +64,22 @@ bench "100,000 come into a slot map" fn(heap: Heap, bench: Bench) {
 
 bench "100,000 searches of a map" fn(heap: Heap, bench: Bench) {
     let map = numbered(heap)
+    bench.run(|| {
+        mut sum = 0_u64
+        for nth in 0..COUNT {
+            if map.get(&mixed(nth)) is Some(value) {
+                sum += value.words[0]
+            }
+        }
+        sum
+    })
+}
+
+bench "100,000 searches of an ordered map" fn(heap: Heap, bench: Bench) {
+    mut map: OrderedMap[u64, Item] = OrderedMap.new(heap)
+    for nth in 0..COUNT {
+        map.insert(nth, item(nth)).drop()
+    }
     bench.run(|| {
         mut sum = 0_u64
         for nth in 0..COUNT {
