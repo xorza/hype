@@ -32,6 +32,7 @@ typedef enum {
 // The most types that a type is written with, and that stand in one another in it: no walk of one
 // runs out of stack.
 enum { TYPE_LIMIT = 65536, TYPE_DEPTH_LIMIT = 512 };
+#define OVERSIZED "written with more than 65536 types or nested more than 512 deep"
 // The most types, names for types and defaults that lead to a type as it is read: as deep as a type
 // may be, and some for the names.
 enum { TYPE_READ_LIMIT = TYPE_DEPTH_LIMIT + 256 };
@@ -72,7 +73,9 @@ typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } Thr
 typedef struct ArrayType ArrayType;
 struct Type {
     TypeKind kind;
-    unsigned bits;
+    uint16_t bits;
+    // Of a `usize`, which may hold the address of something.
+    bool address_sized;
     const char *name;
     Variable *variable;
     Nested nested;
@@ -313,6 +316,12 @@ static inline const Record *record_of(Type type) {
     return whole_record(type);
 }
 
+static inline Type unknown_type(void) {
+    return (Type){.kind = UNKNOWN, .name = "?"};
+}
+static inline Type unit_type(void) {
+    return (Type){.kind = UNIT, .name = "()"};
+}
 Type primitive(const char *name);
 const char *type_phrase(Arena *arena, Type type);
 bool depends_on_arguments(Type type);

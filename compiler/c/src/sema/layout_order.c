@@ -28,7 +28,7 @@ static const Item *field_item(const Item *owner, const Node *base) {
     }
     Syntax *s = owner->module->syntax;
     const ArenaMark mark = arena_mark(s->arena);
-    const char *name = copy_text(s->arena, spelling(s, base->first));
+    const char *name = token_text(s, base->first);
     Record *record = owner->node->kind == N_COMPTIME_LET ? NULL : owner->value.record;
     const Parameter *param = record ? parameter_named(record->generics, name) : NULL;
     if (param && record->state == ORDERING_LAYOUT && base->kind == N_NAME) {
@@ -37,7 +37,7 @@ static const Item *field_item(const Item *owner, const Node *base) {
     const Item *item = param ? NULL : item_named(owner->module, name);
     if (base->kind == N_FIELD) {
         if (item && item->node && item->node->kind == N_FILE) {
-            const char *member = copy_text(s->arena, spelling(s, token_of(base, R_NAME)));
+            const char *member = token_text(s, token_of(base, R_NAME));
             item = item_named(item->module, member);
         } else {
             item = NULL;

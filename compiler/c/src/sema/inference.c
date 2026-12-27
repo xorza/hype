@@ -422,7 +422,7 @@ void type_needed(Checker *c, Type type, const Node *at) {
     check_error(c, at, "nothing before this states its type: write it where the value is made");
     Variable *v = type.variable;
     if (v && !v->assigned.name && v->value.type.kind == UNKNOWN) {
-        v->assigned = (Type){.name = "?"};
+        v->assigned = unknown_type();
     }
 }
 
@@ -769,7 +769,7 @@ static void abandon_value(const Parameter *p) {
     if (p && p->inferred) {
         const Argument arg = resolve_value((Argument){.symbol = p});
         if (arg.symbol && arg.symbol->inferred) {
-            arg.symbol->inferred->assigned = (Type){.name = "?"};
+            arg.symbol->inferred->assigned = unknown_type();
         }
     }
 }
@@ -779,7 +779,7 @@ static void abandon(Type type, size_t depth) {
         return;
     }
     if (unbound_number(type) || type.kind == INFER_TYPE) {
-        type.variable->assigned = (Type){.name = "?"};
+        type.variable->assigned = unknown_type();
         return;
     }
     if (too_deep(depth)) {
@@ -842,7 +842,7 @@ void settle_numbers(Checker *c, const Variable *mark) {
                                .after_inference = true,
                                .text = "a number needs a type here: a suffix, as `5_i32`, "
                                        "or a place that states one"});
-            v->assigned = (Type){.name = "?"};
+            v->assigned = unknown_type();
             c->function->invalid = true;
         }
     }
@@ -876,7 +876,7 @@ void settle_body(Checker *c) {
     for (Variable *v = root_fn->variables; v; v = v->next) {
         if (open_variable(v)) {
             cannot_infer(c, v->site, v->name);
-            v->assigned = (Type){.name = "?"};
+            v->assigned = unknown_type();
         }
     }
     settle_expr(c, root_fn->body);

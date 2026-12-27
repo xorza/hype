@@ -178,8 +178,7 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
     Operand *arg = NEW(b->arena, Operand, 1);
     *arg = temporary(b, ref);
     arg->moving = true;
-    Expr *borrow = NEW(b->arena, Expr, 1);
-    *borrow = (Expr){.node = b->body->node, .kind = BORROW, .type = ref};
+    const Expr *borrow = new_expr(b->arena, b->body->node, BORROW, ref, NULL);
     emit(b, (Instruction){
                 .kind = ADDRESS, .args = (Operand[1]){value}, .at = borrow, .dest = arg->slot});
     const Operand dest = temporary(b, method->result);
@@ -196,9 +195,7 @@ void expand_destructors(Checked *checked, Function *f) {
     Builder b = {.arena = checked->program->arena, .checked = checked, .function = f, .mir = mir};
     b.body = f->body;
     if (!b.body) {
-        Expr *source = NEW(b.arena, Expr, 1);
-        *source = (Expr){.kind = BLOCK, .node = f->node, .type = f->result};
-        b.body = source;
+        b.body = new_expr(b.arena, f->node, BLOCK, f->result, NULL);
     }
     BasicBlock *last = mir->end;
     for (BasicBlock *block = mir->blocks; block; block = block->next) {

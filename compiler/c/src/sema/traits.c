@@ -13,7 +13,7 @@ Bound goal_for(Arena *arena, Trait *trait, Type owner) {
     return (Bound){.trait = trait, .args = args};
 }
 static const char *name_at(Checker *c, const Token *at) {
-    return copy_text(c->arena, spelling(c->syntax, at));
+    return token_text(c->syntax, at);
 }
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind) {
     Trait *trait = NEW(arena, Trait, 1);

@@ -12,13 +12,11 @@
 // The trees of the values that wait on one another are checked on one stack: two may be as deep as
 // a text nests.
 
-static const Type unknown = {.name = "?"};
-
 const Item *constant_item(Checker *c, const Node *n) {
     if (n->kind != N_NAME && (n->kind != N_FIELD || required(n, R_BASE)->kind != N_NAME)) {
         return NULL;
     }
-    const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+    const char *name = token_text(c->syntax, n->first);
     const Item *item = item_named(c->module, name);
     if (n->kind == N_FIELD) {
         if (!item || !item->node || item->node->kind != N_FILE) {
@@ -40,7 +38,7 @@ void collect_constant(Checked *checked, const Item *item) {
                     .name = item->name,
                     .node = item->node,
                     .constant = value,
-                    .result = unknown,
+                    .result = unknown_type(),
                     .qualified =
                         qualified_name(checked->program->arena, checked, item->module, item->name)};
     value->function = f;
@@ -257,13 +255,15 @@ static void failed(Checker *c, Execution result) {
         problem.note = "panicked here";
         break;
     case OUT_OF_STEPS:
-        problem.text = combine(c->arena, name, "takes more than 100000000 steps", "");
+        problem.text = combine(c->arena, name, "takes more than ",
+                               combine(c->arena, numeral(c->arena, CONSTANT_STEPS), " steps", ""));
         break;
     case CALL_LIMIT:
-        problem.text = combine(
-            c->arena, name,
-            "makes more than 10000 calls inside one another, or more than 8 MiB of their locals",
-            "");
+        problem.text = combine(c->arena, name, "makes more than ",
+                               combine(c->arena, numeral(c->arena, CONSTANT_CALLS),
+                                       " calls inside one another, or more than ",
+                                       combine(c->arena, numeral(c->arena, STACK_BYTES / MIB),
+                                               " MiB of their locals", "")));
         problem.note = "called here";
         break;
     case INVALID_REFERENCE: {
@@ -303,7 +303,7 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     if (!more && (!param || param->kind != N_PARAM)) {
         more = param ? param : shape;
     }
-    Type heap = unknown;
+    Type heap = unknown_type();
     if (!more) {
         heap = read_type(c, required(param, R_TY));
         if (heap.kind == UNKNOWN) {
@@ -325,7 +325,7 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     f->params->mutable = tag_of(param, R_MUTABILITY) == V_MUTABLE;
     f->arity = 1;
     const Node *ret = child(shape, R_RET);
-    f->result = ret ? read_type(c, ret) : (Type){.kind = UNIT, .name = "()"};
+    f->result = ret ? read_type(c, ret) : unit_type();
     return f->result.kind != UNKNOWN;
 }
 static void check_value(Checker *c) {
@@ -459,15 +459,18 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
         cycle(c->syntax, item, at);
         return;
     }
-    if (c->checked->constant_depth > 128) {
-        check_error(c, at, "more than 128 comptime values wait on this one");
+    if (c->checked->constant_depth > CONSTANT_DEPTH) {
+        check_error(c, at,
+                    combine(c->arena, "more than ", numeral(c->arena, CONSTANT_DEPTH),
+                            " comptime values wait on this one"));
         return;
     }
     const size_t height = item->node->height;
     if (c->checked->constant_levels + height > HEIGHT_MAX) {
-        check_error(
-            c, at,
-            "this comptime value and those that wait on it nest deeper than 16384 levels together");
+        check_error(c, at,
+                    combine(c->arena,
+                            "this comptime value and those that wait on it nest deeper than ",
+                            numeral(c->arena, HEIGHT_MAX), " levels together"));
         return;
     }
     collect_constant(c->checked, item);
@@ -501,7 +504,7 @@ Expr *computed(Checker *c, Constant *constant, const Node *at) {
     compute_item(c, constant->item, at);
     const Expr *value = constant->value;
     if (!value) {
-        return make_expr(c, at, LITERAL, unknown, NULL);
+        return make_expr(c, at, LITERAL, unknown_type(), NULL);
     }
     Expr *expr = make_expr(c, at, value->kind, value->type, NULL);
     expr->value = value->value;
@@ -539,7 +542,7 @@ void declare_defaults(Checker *c, Record *record) {
         if (id->kind != N_NAME) {
             continue;
         }
-        const char *name = copy_text(c->arena, spelling(c->syntax, id->first));
+        const char *name = token_text(c->syntax, id->first);
         const Node *prior = members;
         for (; prior != d; prior = prior->next) {
             const Node *other = required(prior, R_NAME);
@@ -557,7 +560,7 @@ void declare_defaults(Checker *c, Record *record) {
     }
 }
 static Constant *local_value(Checker *c, const Node *n, const Token *id) {
-    const char *name = copy_text(c->arena, spelling(c->syntax, id));
+    const char *name = token_text(c->syntax, id);
     const char *parent = c->function->name;
     const char *dot = c->function->owner.name || c->function->effect_owner || c->function->trait ||
                               c->function->implementation
@@ -594,14 +597,13 @@ Expr *local_constant(Checker *c, const Node *n) {
                         "`impl` blocks");
         }
         Turn *alias = NEW(c->arena, Turn, 1);
-        *alias = (Turn){
-            .name = copy_text(c->arena, spelling(c->syntax, id)), .outer = c->turn, .value = info};
+        *alias = (Turn){.name = token_text(c->syntax, id), .outer = c->turn, .value = info};
         c->turn = alias;
     } else {
         Constant *value = local_value(c, n, id);
-        bind_name(c, id, value->value ? value->type : unknown)->constant = value;
+        bind_name(c, id, value->value ? value->type : unknown_type())->constant = value;
     }
-    return make_expr(c, n, LITERAL, (Type){.kind = UNIT, .name = "()"}, NULL);
+    return make_expr(c, n, LITERAL, unit_type(), NULL);
 }
 static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     const Token *id = token_of(n, R_NAME);
@@ -614,7 +616,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
         Generics g = fresh_arguments(c->arena, named_record(owner)->generics);
         if (!read_arguments(c, base, type->name, g, 0, g.count) ||
             !complete_arguments(c, base, g)) {
-            return make_expr(c, n, LITERAL, unknown, NULL);
+            return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         owner = record_instance(c->arena, type->value.record, g);
     }
@@ -630,11 +632,11 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
             compute_item(c, f->constant->item, n);
         }
         const Type result =
-            f->result.name && !depends_on_arguments(f->result) ? f->result : unknown;
+            f->result.name && !depends_on_arguments(f->result) ? f->result : unknown_type();
         return make_expr(c, n, LITERAL, result, NULL);
     }
     if (!implicit && !accepts_owner(c, id, f, owner, g)) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (g.count && !c->function) {
         diagnose(c->syntax, (Problem){.span = id->span,
@@ -643,7 +645,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
                                       .note_file = &f->module->syntax->file,
                                       .note_span = at->span,
                                       .note = "declared here"});
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return constant_instance(c, n, f, g);
 }
@@ -653,20 +655,17 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     }
     if (f->constant->state == EVALUATING && f->result.kind == UNKNOWN) {
         cycle(c->syntax, f->constant->item, n);
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (f->constant->state == PENDING) {
         compute_item(c, f->constant->item, n);
     }
     if (f->invalid || f->result.kind == UNKNOWN) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (oversized_list(argument_types(g))) {
-        check_error(c, n,
-                    combine(c->arena, "`", f->name,
-                            "` is asked here of a type written with more than 65536 types or "
-                            "nested more than 512 deep"));
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        check_error(c, n, combine(c->arena, "`", f->name, "` is asked here of a type " OVERSIZED));
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Function *instance = function_instance(c->arena, f, g);
     if (instance->constant == f->constant) {
@@ -696,7 +695,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
     if (head->kind != N_NAME && head->kind != N_FIELD) {
         return (MemberConstant){0};
     }
-    const char *name = copy_text(c->arena, spelling(c->syntax, head->first));
+    const char *name = token_text(c->syntax, head->first);
     if (local_binding(c, name)) {
         return (MemberConstant){0};
     }
@@ -710,15 +709,14 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
                 required(head, R_BASE)->kind != N_NAME) {
                 return (MemberConstant){0};
             }
-            item = item_named(item->module, copy_text(c->arena, spelling(c->syntax, head->last)));
+            item = item_named(item->module, token_text(c->syntax, head->last));
         }
         if (!item || !item->node) {
             return (MemberConstant){0};
         }
         if (item->node->kind == N_EFFECT) {
             const Token *id = token_of(n, R_NAME);
-            Function *value = named_method(item->value.trait->functions,
-                                           copy_text(c->arena, spelling(c->syntax, id)));
+            Function *value = named_method(item->value.trait->functions, token_text(c->syntax, id));
             return (MemberConstant){.kind = EFFECT_OWNER,
                                     .constant = value ? value->constant : NULL};
         }
@@ -736,7 +734,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
         return (MemberConstant){0};
     }
     const Token *id = token_of(n, R_NAME);
-    const char *member = copy_text(c->arena, spelling(c->syntax, id));
+    const char *member = token_text(c->syntax, id);
     const Function *f = associated_item(c->checked, owner, member);
     return (MemberConstant){.kind = TYPE_OWNER, .owner = owner, .constant = f ? f->constant : NULL};
 }
@@ -759,12 +757,12 @@ Expr *associated_value(Checker *c, const Node *n) {
     }
     if (found.kind == EFFECT_OWNER) {
         check_error(c, required(n, R_BASE), "expected a value");
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const Token *id = token_of(n, R_NAME);
-    const char *member = copy_text(c->arena, spelling(c->syntax, id));
+    const char *member = token_text(c->syntax, id);
     const char *start =
         combine(c->arena, "`", named_record(owner)->item->name, "` has no `comptime` value `");
     diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
-    return make_expr(c, n, LITERAL, unknown, NULL);
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }

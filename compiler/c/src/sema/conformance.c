@@ -8,9 +8,6 @@
 #include <assert.h>
 #include <string.h>
 
-static const char *id(Checker *c, const Token *token) {
-    return copy_text(c->arena, spelling(c->syntax, token));
-}
 static void trait_error(Checker *c, const Trait *trait, Span at, const char *message) {
     const Item *item = trait->item;
     diagnose(c->syntax, (Problem){.span = at,
@@ -461,7 +458,7 @@ static bool same_sources(Checker *c, const Function *f, const Function *decl) {
 static void check_method(Checker *c, Function *f) {
     const Trait *trait = f->implementation->header.trait;
     const Token *token = token_of(f->node, R_NAME);
-    const char *name = id(c, token);
+    const char *name = token_text(c->syntax, token);
     Function *decl = method_of(trait, name);
     if (!decl) {
         trait_error(
@@ -514,7 +511,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
             continue;
         }
         const Token *at = token_of(n, R_NAME);
-        const char *name = copy_text(c->arena, spelling(item->module->syntax, at));
+        const char *name = token_text(item->module->syntax, at);
         if (reserved_member_name(name)) {
             continue;
         }

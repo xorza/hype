@@ -28,6 +28,7 @@ void append(Buffer *out, Text text);
 void write_string(Buffer *out, const char *string);
 void repeat(Buffer *out, int byte, size_t count);
 void decimal(Buffer *out, size_t value);
+const char *numeral(Arena *arena, size_t value);
 // In four digits, or as many as it takes.
 void hex_code(Buffer *out, uint32_t code);
 // Appends a text that others wrote, each hidden character by its number, so that none drives the

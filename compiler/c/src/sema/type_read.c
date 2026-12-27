@@ -8,38 +8,35 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type unit = {.kind = UNIT, .bits = 0, .name = "()"},
-                  unknown = {.kind = UNKNOWN, .bits = 0, .name = "?"};
 static Type any_size_behind(Checker *c, const Node *n, TypeKind outer);
 static Type type_path(Checker *c, Type root, const Node *path) {
     if (path->kind == N_NAME) {
         return root;
     }
     const Type left = type_path(c, root, required(path, R_BASE));
-    return left.kind == UNKNOWN ? unknown : associated_type(c, left, path);
+    return left.kind == UNKNOWN ? unknown_type() : associated_type(c, left, path);
 }
-// One past the limit is unknown from here on, so no walk of a type meets one.
+// One past the limit is unknown_type() from here on, so no walk of a type meets one.
 static Type behind(Checker *c, const Node *n, TypeKind outer) {
     // A name for a type and a default lead on to what they stand for, with no end that is written.
     if (c->type_depth > TYPE_READ_LIMIT) {
         check_error(c, n,
                     "more than 768 types, names for types and defaults lead to this type, each to "
                     "the next");
-        return unknown;
+        return unknown_type();
     }
     ++c->type_depth;
     const Type type = any_size_behind(c, n, outer);
     --c->type_depth;
     if (oversized(type.nested)) {
-        check_error(c, n,
-                    "this type is written with more than 65536 types or nested more than 512 deep");
-        return unknown;
+        check_error(c, n, "this type is " OVERSIZED);
+        return unknown_type();
     }
     return type;
 }
 static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     if (!n) {
-        return unknown;
+        return unknown_type();
     }
     if (c->turn) {
         const Node *of = n->kind == N_BRACKET ? required(n, R_BASE) : n;
@@ -55,7 +52,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
             if (found.kind != INVALID_REFLECTION) {
                 check_error(c, n, of == n ? "expected a type" : "this takes no generic arguments");
             }
-            return unknown;
+            return unknown_type();
         }
     }
     if (n->kind == N_FN_TYPE) {
@@ -65,10 +62,10 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         return dynamic_type(c, n, outer);
     }
     if (n->kind == N_TUPLE) {
-        return type_of_tuple(c, n, NULL, unknown);
+        return type_of_tuple(c, n, NULL, unknown_type());
     }
     if (n->kind == N_UNIT) {
-        return unit;
+        return unit_type();
     }
     if (n->kind == N_ARRAY ||
         ((n->kind == N_NAME || (n->kind == N_BRACKET && required(n, R_BASE)->kind == N_NAME)) &&
@@ -93,13 +90,13 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         }
     }
     if (n->kind == N_NAME) {
-        const char *name = token_text(c, n->first);
+        const char *name = token_text(c->syntax, n->first);
         if (!strcmp(name, "Self")) {
             if (c->function && c->function->effect_owner) {
                 check_error(c, n,
                             "an `impl` block of an effect has no `Self`: a function that takes one "
                             "is an operation, which the effect declares");
-                return unknown;
+                return unknown_type();
             }
             if (c->function && c->function->owner.name) {
                 return c->function->owner;
@@ -108,13 +105,13 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                 return c->generics.args[0].type;
             }
             check_error(c, n, "`Self` is the type of an `impl` block, and this is in none");
-            return unknown;
+            return unknown_type();
         }
         const Parameter *param = parameter_named(c->generics, name);
         if (param) {
             if (param->node->kind != N_TYPE_PARAM) {
                 check_error(c, n, "expected a type");
-                return unknown;
+                return unknown_type();
             }
             return c->generics.args[param->index].type;
         }
@@ -124,25 +121,25 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         }
     } else if (n->kind == N_STATED_TYPE) {
         stated_elsewhere(c, n);
-        return unknown;
+        return unknown_type();
     } else if (n->kind != N_FIELD && n->kind != N_BRACKET) {
         check_error(c, n, "expected a type");
-        return unknown;
+        return unknown_type();
     }
     const Node *base = n->kind == N_BRACKET ? required(n, R_BASE) : n;
     if (base->kind != N_NAME && base->kind != N_FIELD) {
         check_error(c, base, "expected a type");
-        return unknown;
+        return unknown_type();
     }
     if (n->kind == N_BRACKET && base->kind == N_NAME) {
-        const char *name = token_text(c, base->first);
+        const char *name = token_text(c->syntax, base->first);
         if (!strcmp(name, "Self") && (!c->function || !c->function->owner.name)) {
             return type_expression(c, base);
         }
         if (primitive(name).kind != UNKNOWN || !strcmp(name, "Self") ||
             parameter_named(c->generics, name)) {
             check_error(c, n, "this takes no generic arguments");
-            return unknown;
+            return unknown_type();
         }
     }
     if (base->kind == N_FIELD) {
@@ -151,10 +148,10 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
             root = required(root, R_BASE);
         }
         if (root->kind == N_NAME) {
-            const char *id = token_text(c, root->first);
+            const char *id = token_text(c->syntax, root->first);
             if (!strcmp(id, "Self")) {
                 const Type owner = type_expression(c, root);
-                return owner.kind == UNKNOWN ? unknown : type_path(c, owner, base);
+                return owner.kind == UNKNOWN ? unknown_type() : type_path(c, owner, base);
             }
             const Parameter *param = parameter_named(c->generics, id);
             if (param && param->node->kind == N_TYPE_PARAM) {
@@ -169,11 +166,11 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     if (base->kind == N_NAME && implicit_variant(spelling(c->syntax, base->first)) != LI_NONE) {
         check_error(c, n,
                     n->kind == N_BRACKET ? "this takes no generic arguments" : "expected a type");
-        return unknown;
+        return unknown_type();
     }
     const Item *item = lookup_item(c->module, base);
     if (!item || !item->node) {
-        return unknown;
+        return unknown_type();
     }
     if (type_name(item)) {
         check_exposure(c->module, base->last, c->exposure, item);
@@ -184,7 +181,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         return read_instance(c, item, n);
     }
     check_error(c, n, n->kind == N_BRACKET ? "this takes no generic arguments" : "expected a type");
-    return unknown;
+    return unknown_type();
 }
 Type type_expression(Checker *c, const Node *n) {
     return behind(c, n, UNKNOWN);
@@ -196,7 +193,7 @@ Type read_type(Checker *c, const Node *n) {
             c, n,
             combine(c->arena, "`", type.name,
                     "` has no size of its own, so it is held behind a reference or a pointer"));
-        return unknown;
+        return unknown_type();
     }
     return type;
 }

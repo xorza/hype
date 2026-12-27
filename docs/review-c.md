@@ -381,19 +381,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Cleanup
 
-#### c-24. Small repetition
-Files: `sema/type.h`, `sema/scope.h`, the 19 files of `sema/` with `unknown`, `sema/comptime.c`, `sema/operands.c`, `sema/lower.c`, `sema/primitives.c`
-Needs: c-20      Waits for the owner: nothing
-
-- [ ] `sema/check.c:24`, `sema/scope.c:8`: `unknown` is declared in 19 files, `unit` in 4, `text` and `named` twice. Target:
-      `unknown_type()`, `unit_type()`, and one `text` and `named` on `Syntax *` in `scope.h`.
-- [ ] `sema/comptime.c:255`, `sema/operands.c:159`: three limits are written as text beside their constants, and `usize` is
-      told from `u64` by its name. Target: `decimal(&text, CONSTANT_STEPS)` and the like; `bool address_sized` on `Type`, set
-      in `primitive`.
-      Test: `tests/check/err_comptime.err` does not change.
-- [ ] `sema/lower.c:108`, `:555`, `sema/primitives.c:20`: expressions are made up in the lowering, some with no `node`.
-      Target: one helper that always sets it, and an assert in `emit`. Test: `tests/mir` passes with the assert.
-
 ## Changed
 
 - **c-1**: what an assignment reads is compared with what it writes by their bindings, where the target had one reader of a slot, `binding_place`. `hype` compares them so too, as all that a closure captured is in one local.

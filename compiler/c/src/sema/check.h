@@ -174,7 +174,6 @@ Expr *through_boxes(Checker *c, Expr *value);
 Expr *auto_deref(Checker *c, Expr *value);
 Expr *given(Checker *c, Expr *value, Type want, Expect expect);
 
-const char *token_text(Checker *c, const Token *at);
 void name_error(Checker *c, const Token *at, const char *reason);
 Expr *check_expr(Checker *c, const Node *n, Type want);
 void mismatch(Checker *c, const Node *n, Type want, const char *found);

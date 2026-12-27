@@ -75,8 +75,7 @@ static Head head(Module *module, const Node *n, const Checker *scope) {
                 if (!item || !item->node || item->node->kind != N_FILE) {
                     return (Head){0};
                 }
-                item =
-                    item_named(item->module, copy_text(s->arena, spelling(s, token_of(n, R_NAME))));
+                item = item_named(item->module, token_text(s, token_of(n, R_NAME)));
             } else if (implicit_variant(id) != LI_NONE) {
                 return (Head){0};
             }
@@ -122,13 +121,13 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     assert(name->kind == TYPE_NAME);
     if (at->kind == N_BRACKET) {
         check_error(c, at, "this takes no generic arguments");
-        return (Type){.name = "?"};
+        return unknown_type();
     }
     if (name->state == EVALUATING) {
         diagnose(item->module->syntax, (Problem){.span = item->at->span,
                                                  .text = combine(c->arena, "the type `", item->name,
                                                                  "` names needs itself")});
-        return (Type){.name = "?"};
+        return unknown_type();
     }
     if (name->state == PENDING) {
         name->state = EVALUATING;
@@ -146,7 +145,7 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
     }
     if (!taken_in_header(c, at, name->names)) {
-        return (Type){.name = "?"};
+        return unknown_type();
     }
     if (!c->indirect) {
         read_held(c, name->type);

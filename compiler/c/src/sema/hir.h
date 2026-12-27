@@ -315,6 +315,9 @@ uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
 uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
+// Each expression stands at a node, whether a check or the lowering made it: a panic names its
+// place.
+Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first);
 Tag assignment_op(Tag op);
 bool check_packages(Program *program);
 bool check(Checked *checked);

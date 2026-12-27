@@ -81,9 +81,8 @@ Expr *fail_expr(Checker *c, const Node *n) {
                       .text = "`fail` returns an error, and what it leaves returns no `Result`"});
     }
     if (!value) {
-        const Type unknown = {.name = "?"};
-        (void)check_as(c, required(n, R_VALUE), unknown, INVALID_HINT);
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        (void)check_as(c, required(n, R_VALUE), unknown_type(), INVALID_HINT);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
 }
@@ -118,19 +117,18 @@ Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
         require_lang(c->syntax, &c->checked->lang, LI_OPTION, span_of(n), "`checked_from` gives");
     if (!item || declared_type(c, item).kind == UNKNOWN ||
         item->value.record->generics.count != 1) {
-        return make_expr(c, n, BLOCK, (Type){.name = "?"}, NULL);
+        return make_expr(c, n, BLOCK, unknown_type(), NULL);
     }
     Generics g = fresh_arguments(c->arena, item->value.record->generics);
     g.args[0].type = to;
     const Type option = record_instance(c->arena, item->value.record, g);
     if (!holds(option, LI_OPTION)) {
-        return make_expr(c, n, BLOCK, (Type){.name = "?"}, NULL);
+        return make_expr(c, n, BLOCK, unknown_type(), NULL);
     }
     const Token *name = token_of(required(n, R_CALLEE), R_NAME);
     Binding *b = bind_name(c, name, value->type);
     c->bindings = b->outer;
-    const Type unit = {.kind = UNIT, .name = "()"};
-    Expr *stmt = make_expr(c, n, LET, unit, value);
+    Expr *stmt = make_expr(c, n, LET, unit_type(), value);
     stmt->value.binding = b;
     Expr *arg = make_expr(c, n, BINDING, value->type, NULL);
     arg->value.binding = b;
@@ -144,7 +142,6 @@ Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
     stmt->next = make_expr(c, n, IF, option, fits);
     return make_expr(c, n, BLOCK, option, stmt);
 }
-static const Type unknown = {.name = "?"};
 
 Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value) {
     pat->next = value;
@@ -193,9 +190,9 @@ static Expr *wrong_type(Checker *c, const Node *n, Type type) {
     }
     const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
     if (handler) {
-        (void)check_as(c, handler, unknown, INVALID_HINT);
+        (void)check_as(c, handler, unknown_type(), INVALID_HINT);
     }
-    return make_expr(c, n, MATCH, unknown, NULL);
+    return make_expr(c, n, MATCH, unknown_type(), NULL);
 }
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
     if (unresolved_projection(held->type)) {
@@ -242,10 +239,10 @@ static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
 }
 Expr *split_fallible(Checker *c, const Node *n) {
     const Node *operand = required(n, R_VALUE);
-    Expr *source = pattern_subject(c, check_as(c, operand, unknown, PLACE));
+    Expr *source = pattern_subject(c, check_as(c, operand, unknown_type(), PLACE));
     const Type type = source->type;
     if (!known_for(c, type, LI_NONE, operand)) {
-        return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
+        return make_expr(c, n, MATCH, unknown_type(), NULL);
     }
     const bool option = holds(type, LI_OPTION);
     const bool result = holds(type, LI_RESULT);
@@ -256,7 +253,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
         if (returns_wrong_type(c) || missing_result(c, expected, op)) {
-            return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
+            return make_expr(c, n, MATCH, unknown_type(), NULL);
         }
         if (standalone_constant(c->function) || !holds(result_type(c), expected)) {
             diagnose(c->syntax,
@@ -265,7 +262,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
                                                 "it leaves returns no `Option`"
                                               : "`?` on a `Result` returns its error, and what it "
                                                 "leaves returns no `Result`"});
-            return make_expr(c, n, MATCH, unknown, NULL);
+            return make_expr(c, n, MATCH, unknown_type(), NULL);
         }
         if (c->deferred) {
             diagnose(c->syntax,

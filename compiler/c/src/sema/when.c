@@ -52,8 +52,8 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
             return;
         }
     }
-    const char *start = combine(s->arena, "`", copy_text(s->arena, spelling(owner->syntax, name)),
-                                "` is there only where `");
+    const char *start =
+        combine(s->arena, "`", token_text(owner->syntax, name), "` is there only where `");
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, start, condition_text(s->arena, needed),
                                           "` holds, which is not known here"),
@@ -69,7 +69,7 @@ bool require_unconditional(Module *m, const Token *at) {
     }
     Syntax *s = m->syntax;
     diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, "`", copy_text(s->arena, spelling(s, at)),
+                          .text = combine(s->arena, "`", token_text(s, at),
                                           "` is there in every build, as the language names "
                                           "it, and takes no condition")});
     return false;

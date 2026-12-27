@@ -173,7 +173,7 @@ static uint32_t size_code(size_t bytes) {
 void arm_narrow(Arm *a, unsigned reg, Type type) {
     if (type.bits && type.bits < 64) {
         const uint32_t op = type.kind == SIGNED ? 0x93400000U : 0xd3400000U;
-        inst(a, op | ((type.bits - 1) << 10U) | (reg << 5U) | reg);
+        inst(a, op | ((type.bits - 1U) << 10U) | (reg << 5U) | reg);
     }
 }
 void arm_load(Arm *a, unsigned reg, Operand value) {

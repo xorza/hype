@@ -221,6 +221,7 @@ typedef struct {
 void diagnose(Syntax *s, Problem problem);
 Text span_text(const Syntax *s, Span span);
 Text spelling(const Syntax *s, const Token *token);
+const char *token_text(const Syntax *s, const Token *token);
 Kind keyword(Text word);
 Kind punctuation(Text rest, size_t *length);
 void report(Syntax *s, Buffer *out);

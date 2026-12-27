@@ -8,7 +8,6 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
 Generics fresh_arguments(Arena *arena, Generics parameters) {
     if (parameters.count) {
         parameters.args = NEW(arena, Argument, parameters.count);
@@ -310,7 +309,7 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         bound.args = substitute_arguments(arena, g, bound.args);
         for (size_t i = 1; i < bound.args.count; i++) {
             if (bound.args.args[i].type.kind == UNKNOWN) {
-                return unknown;
+                return unknown_type();
             }
         }
         return thread_type(arena, object_type(arena, bound), pattern.threads);
@@ -328,14 +327,14 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     if (element_if_any(pattern)) {
         Type item = substitute(arena, g, *element_of(pattern));
         if (item.kind == UNKNOWN) {
-            return unknown;
+            return unknown_type();
         }
         if (pattern.kind == ARRAY_TYPE) {
             const Argument length = replace_argument(arena, g,
                                                      (Argument){.type = primitive("usize"),
                                                                 .symbol = parameter_if_any(pattern),
                                                                 .bits = array_length(pattern)});
-            return length.type.kind == UNKNOWN ? unknown : array_of(arena, item, length);
+            return length.type.kind == UNKNOWN ? unknown_type() : array_of(arena, item, length);
         }
         if (pattern.kind == SLICE_TYPE) {
             return slice_of(arena, item);
@@ -349,7 +348,7 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
             fields[i] = record_of(pattern)->members[i];
             fields[i].type = substitute(arena, g, fields[i].type);
             if (fields[i].type.kind == UNKNOWN) {
-                return unknown;
+                return unknown_type();
             }
         }
         return tuple_type(arena, fields, count);
@@ -357,7 +356,7 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     if (record_if_any(pattern) && named_record(pattern)->generics.count) {
         Generics args = substitute_arguments(arena, g, named_record(pattern)->generics);
         if (!inferred(args)) {
-            return unknown;
+            return unknown_type();
         }
         return record_instance(arena, named_record(pattern)->item->value.record, args);
     }
@@ -425,13 +424,11 @@ static void find_members(Arena *arena, Record *master, Record *record) {
         Member *m = &record->members[i];
         *m = master->members[i];
         // One that holds itself has no end, so nothing asks for the rest of its fields.
-        m->type = record->recursive ? unknown : substitute(arena, record->generics, m->type);
+        m->type = record->recursive ? unknown_type() : substitute(arena, record->generics, m->type);
         if (oversized(m->type.nested)) {
             diagnose(master->item->module->syntax,
-                     (Problem){.span = m->at->span,
-                               .text = "the type of this is written with more than 65536 types or "
-                                       "nested more than 512 deep"});
-            m->type = unknown;
+                     (Problem){.span = m->at->span, .text = "the type of this is " OVERSIZED});
+            m->type = unknown_type();
         }
         record->needs_drop = record->needs_drop || needs_drop(m->type);
         if (!record->recursive && holds_itself(arena, master, record, i)) {

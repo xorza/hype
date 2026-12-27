@@ -5,10 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char *text(Syntax *s, const Token *t) {
-    return copy_text(s->arena, spelling(s, t));
-}
-
 static void named(Syntax *s, const Token *at, const char *name, const char *reason) {
     diagnose(s, (Problem){.span = at->span, .text = combine(s->arena, "`", name, reason)});
 }
@@ -227,17 +223,17 @@ bool check_visibility(Module *from, const Token *at, const Module *owner, const 
     }
     const Tag visible = tag_of(item, R_VISIBILITY);
     Syntax *s = from->syntax;
-    diagnose(
-        s, (Problem){.span = at->span,
-                     .text = combine(s->arena, "`", text(s, at), privacy(s->arena, owner, visible)),
-                     .note_file = &owner->syntax->file,
-                     .note_span = declared->span,
-                     .note = "declared here"});
+    diagnose(s, (Problem){.span = at->span,
+                          .text = combine(s->arena, "`", token_text(s, at),
+                                          privacy(s->arena, owner, visible)),
+                          .note_file = &owner->syntax->file,
+                          .note_span = declared->span,
+                          .note = "declared here"});
     return false;
 }
 static const Item *item_of(Module *from, Module *module, const Token *at) {
     Syntax *s = from->syntax;
-    const char *name = text(s, at);
+    const char *name = token_text(s, at);
     const Item *item = item_named(module, name);
     if (!item || item->module != module || !item->node || item->node == module->root) {
         named(s, at, name, "` is not declared");
@@ -249,7 +245,7 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
 }
 const Item *lookup_item(Module *here, const Node *path) {
     Syntax *s = here->syntax;
-    const char *name = text(s, path->first);
+    const char *name = token_text(s, path->first);
     const Item *item = item_named(here, name);
     if (!item && implicit_type(name) != LI_NONE) {
         return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
@@ -331,7 +327,7 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
             diagnose(s, (Problem){.span = span, .text = text});
         }
     }
-    const char *imported = text(s, at);
+    const char *imported = token_text(s, at);
     check_name(s, at, imported);
     Item *use = insert(m, at, imported);
     if (!use) {
@@ -432,7 +428,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             check_unsafe(m, token_of(n, R_NAME)->span);
         }
         const Token *at = token_of(n, R_NAME);
-        const char *name = text(s, at);
+        const char *name = token_text(s, at);
         const size_t before = s->error_count;
         const Lang kind = read_lang(s, n);
         if (kind != LI_NONE) {

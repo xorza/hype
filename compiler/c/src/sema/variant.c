@@ -1,34 +1,33 @@
 #include "comptime.h"
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
-
 static Type owner_of(Checker *c, const Node *base) {
     const Node *id = base->kind == N_BRACKET ? required(base, R_BASE) : base;
-    const char *name = copy_text(c->arena, spelling(c->syntax, id->first));
+    const char *name = token_text(c->syntax, id->first);
     if (id->kind == N_NAME && !strcmp(name, "Self") && c->function) {
         return c->function->owner;
     }
     if (id->kind != N_NAME && id->kind != N_FIELD) {
-        return unknown;
+        return unknown_type();
     }
     const Item *item = item_named(c->module, name);
     if (item && item->node && item->node->kind == N_FILE && id->kind == N_FIELD &&
         required(id, R_BASE)->kind == N_NAME) {
-        const char *member = copy_text(c->arena, spelling(c->syntax, id->last));
+        const char *member = token_text(c->syntax, id->last);
         const Item *other = item_named(item->module, member);
         if (other && other->node && (other->node->kind == N_ENUM || type_name(other))) {
             item = lookup_item(c->module, id);
         } else {
-            return unknown;
+            return unknown_type();
         }
     } else if (id->kind != N_NAME) {
-        return unknown;
+        return unknown_type();
     }
     if (type_name(item)) {
         return named_type(c, item, base);
     }
-    return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item) : unknown;
+    return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item)
+                                                            : unknown_type();
 }
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
@@ -46,7 +45,7 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         const Item *item =
             require_lang(c->syntax, &c->checked->lang, lang, id->first->span, "this names");
         if (!item) {
-            return (Constructor){.type = unknown, .base = base};
+            return (Constructor){.type = unknown_type(), .base = base};
         }
         type = declared_type(c, item);
     } else if (id->kind == N_FIELD) {
@@ -55,7 +54,7 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         return (Constructor){0};
     }
     const Token *token = id->kind == N_NAME ? id->first : token_of(id, R_NAME);
-    const char *name = copy_text(c->arena, spelling(c->syntax, token));
+    const char *name = token_text(c->syntax, token);
     if (type.kind != ENUM_TYPE) {
         return (Constructor){0};
     }
@@ -67,12 +66,12 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
             return (Constructor){0};
         }
         if (record->invalid_fields) {
-            return (Constructor){.type = unknown, .base = base};
+            return (Constructor){.type = unknown_type(), .base = base};
         }
         const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");
         diagnose(c->syntax,
                  (Problem){.span = token->span, .text = combine(c->arena, start, name, "`")});
-        return (Constructor){.type = unknown, .base = base};
+        return (Constructor){.type = unknown_type(), .base = base};
     }
     note_use(c->module, token, record->item->module, variant->at);
     if ((variant->count != 0) != (n->kind == N_CALL)) {
@@ -81,10 +80,10 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
                     combine(c->arena, "`", full,
                             variant->count ? "` has fields, which a value of it sets, as a struct's"
                                            : "` has no fields, and is written with no `()`"));
-        return (Constructor){.type = unknown, .base = base};
+        return (Constructor){.type = unknown_type(), .base = base};
     }
     if (use == PATTERN_CONSTRUCTOR && variant->count == 1 && !arguments(c, n, 1)) {
-        return (Constructor){.type = unknown, .base = base};
+        return (Constructor){.type = unknown_type(), .base = base};
     }
     return (Constructor){.type = type, .variant = variant, .base = base};
 }

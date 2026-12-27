@@ -16,11 +16,8 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
     assert(record_of(result)->variant_count == 3);
     BasicBlock *outcomes[3];
     for (size_t i = 0; i < 3; ++i) {
-        Expr *variant = NEW(b->arena, Expr, 1);
-        *variant = (Expr){.kind = VARIANT,
-                          .type = result,
-                          .node = call->at->node,
-                          .value.variant = &record_of(result)->variants[i]};
+        Expr *variant = new_expr(b->arena, call->at->node, VARIANT, result, NULL);
+        variant->value.variant = &record_of(result)->variants[i];
         outcomes[i] = assign_operator(
             b, (Instruction){.kind = ASSEMBLE, .at = variant, .dest = call->dest}, call->target);
     }
@@ -124,8 +121,8 @@ void operator_method_body(Checked *checked, Function *f) {
         args[j] = (Operand){
             .type = type, .slot = add_local(arena, mir, type, NULL), .moving = !copyable(type)};
     }
-    Expr *op = NEW(arena, Expr, 1);
-    *op = (Expr){.kind = CALL, .node = f->node, .type = f->result, .value.callee = f};
+    Expr *op = new_expr(arena, f->node, CALL, f->result, NULL);
+    op->value.callee = f;
     BasicBlock *start = fresh(&b), *done = fresh(&b);
     place(&b, start);
     Instruction *call =

@@ -5,7 +5,6 @@
 #include "traits.h"
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
 static void label(Buffer *out, size_t i) {
     repeat(out, 'p', 1);
     decimal(out, i);
@@ -104,8 +103,7 @@ Type function_type(Checker *c, const Node *n) {
                     .module = c->module,
                     .node = n,
                     .arity = node_count(params),
-                    .result = child(n, R_RET) ? read_type(c, required(n, R_RET))
-                                              : (Type){.kind = UNIT, .name = "()"}};
+                    .result = child(n, R_RET) ? read_type(c, required(n, R_RET)) : unit_type()};
     f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_USES)));
     bool valid = f->result.kind != UNKNOWN;
     for (size_t i = 0; params; i++, params = params->next) {
@@ -113,7 +111,7 @@ Type function_type(Checker *c, const Node *n) {
         const Token *at = named ? token_of(params, R_NAME) : params->first;
         const char *name = NULL;
         if (named) {
-            name = copy_text(c->arena, spelling(c->syntax, at));
+            name = token_text(c->syntax, at);
         } else {
             Buffer id = {.arena = c->arena};
             label(&id, i);
@@ -131,7 +129,7 @@ Type function_type(Checker *c, const Node *n) {
     effect_parameters(c, f);
     ThreadMarks marks = LOCAL_ONLY;
     if (!thread_marks(c, n, &marks) || !result_sources(c, f) || !valid) {
-        return unknown;
+        return unknown_type();
     }
     return thread_type(c->arena, signature_type(c->arena, f), marks);
 }

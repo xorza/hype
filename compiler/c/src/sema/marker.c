@@ -159,5 +159,5 @@ Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg
                     combine(c->arena, "there is no marker of the type `", type.name,
                             "` here: `has` asks whether there is"));
     }
-    return make_expr(c, n, LITERAL, (Type){.name = "?"}, NULL);
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }

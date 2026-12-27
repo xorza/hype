@@ -19,8 +19,6 @@ Type projection_owner(const Parameter *p) {
     return p->projection->goal.args.args[0].type;
 }
 
-static const Type unknown = {.name = "?"};
-
 static const Node *declaration(const Trait *trait, const char *name) {
     const Item *item = trait->item;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
@@ -88,7 +86,7 @@ Type impl_type(const Implementation *impl, Association *assoc) {
         diagnose(m->syntax, (Problem){.span = token_of(assoc->node, R_NAME)->span,
                                       .text = combine(m->syntax->arena, "the type `", assoc->name,
                                                       "` names needs itself")});
-        return unknown;
+        return unknown_type();
     }
     arena_keep(m->syntax->arena);
     assoc->resolving = true;
@@ -110,7 +108,7 @@ Type impl_type(const Implementation *impl, Association *assoc) {
 }
 bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, const Node *at) {
     const Module *m = of->trait->item->module;
-    const char *name = copy_text(c->arena, spelling(m->syntax, token_of(decl, R_NAME)));
+    const char *name = token_text(m->syntax, token_of(decl, R_NAME));
     const Type stated = project_type(of, name, decl);
     if (unsized(type) && !type_parameter(stated)->unsized) {
         const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
@@ -138,8 +136,7 @@ bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, 
 void refuse_must_close(Checker *c, Type type, const Node *at) {
     if (must_close(type)) {
         const Token *name = token_of(at, R_NAME);
-        const char *prefix =
-            combine(c->arena, "`", copy_text(c->arena, spelling(c->syntax, name)), "` is `");
+        const char *prefix = combine(c->arena, "`", token_text(c->syntax, name), "` is `");
         diagnose(c->syntax,
                  (Problem){.span = name->span,
                            .text = combine(c->arena, prefix, type.name,
@@ -161,7 +158,7 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
 }
 Type associated_type(Checker *c, Type base, const Node *path) {
     const Token *at = token_of(path, R_NAME);
-    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *name = token_text(c->syntax, at);
     const bool self =
         required(path, R_BASE)->kind == N_NAME && equals(spelling(c->syntax, path->first), "Self");
     if (self && c->function && c->function->implementation) {
@@ -171,7 +168,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
             return impl_type(impl, a);
         }
         if (declaration(impl->header.trait, name)) {
-            return unknown;
+            return unknown_type();
         }
     } else if (base.kind == TYPE_PARAM) {
         if (c->kept) {
@@ -182,10 +179,10 @@ Type associated_type(Checker *c, Type base, const Node *path) {
                         "read before what gives one");
         }
         if (c->reading_header) {
-            return unknown;
+            return unknown_type();
         }
         if (type_parameter(base)->invalid_bound) {
-            return unknown;
+            return unknown_type();
         }
         const Bound *found = NULL;
         const Node *node = NULL;
@@ -204,7 +201,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
                              (Problem){.span = at->span,
                                        .text = combine(c->arena, prefix, traits,
                                                        "`, and nothing tells which is meant")});
-                    return unknown;
+                    return unknown_type();
                 }
                 found = b;
                 node = item;
@@ -222,12 +219,12 @@ Type associated_type(Checker *c, Type base, const Node *path) {
         check_error(c, path,
                     "an associated type is named after a type parameter, or after `Self` in a "
                     "trait or an impl of one: the type that this stands for is written itself");
-        return unknown;
+        return unknown_type();
     }
     const char *prefix = combine(c->arena, "`", base.name, "` has no associated type `");
     diagnose(c->syntax, (Problem){.span = at->span,
                                   .text = combine(c->arena, prefix, name, "` of its bounds")});
-    return unknown;
+    return unknown_type();
 }
 
 Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
@@ -235,7 +232,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     Bound goal = a->goal;
     goal.args = substitute_arguments(arena, args, goal.args);
     if (!inferred(goal.args)) {
-        return unknown;
+        return unknown_type();
     }
     const Type type = goal.args.args[0].type;
     if (type.kind == INFER_TYPE || unbound_number(type)) {
@@ -246,7 +243,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
         if (goal.trait->lang == LI_PARSE) {
             const Item *item = goal.trait->checked->lang.items[LI_PARSE_ERROR];
             if (!item) {
-                return unknown;
+                return unknown_type();
             }
             Checker c = {.checked = goal.trait->checked,
                          .arena = arena,
@@ -280,7 +277,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
         if (open_argument(goal.args)) {
             return project_type(&goal, a->name, param->node);
         }
-        return unknown;
+        return unknown_type();
     }
     // Impl headers can refer to one another. Stop the whole substitution on
     // reaching the bound, or every field of a tuple starts the same walk again.
@@ -288,14 +285,14 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     if (checked->endless_projection || checked->projection_depth > SOLVE_DEPTH_MAX ||
         oversized_list(argument_types(match.args))) {
         checked->endless_projection = checked->projection_depth != 0;
-        return unknown;
+        return unknown_type();
     }
     ++checked->projection_depth;
     const Type result = substitute(arena, match.args, impl_type(match.impl, b));
     --checked->projection_depth;
     if (checked->endless_projection) {
         checked->endless_projection = checked->projection_depth != 0;
-        return unknown;
+        return unknown_type();
     }
     return result;
 }

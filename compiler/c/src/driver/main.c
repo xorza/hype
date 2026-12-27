@@ -42,53 +42,28 @@ static const char usage[] =
 enum { STANDARD_OUTPUT = 1, STANDARD_ERROR = 2 };
 
 static int usage_error(Arena *arena, Usage issue) {
-    const char *before = "";
-    const char *after = "`";
-    switch (issue.error) {
-    case USAGE_NO_COMMAND:
-        before = "no command";
-        after = "";
-        break;
-    case USAGE_UNKNOWN_COMMAND:
-        before = "no command `";
-        break;
-    case USAGE_EXTRA_ARGUMENT:
-        before = "one argument too many: `";
-        break;
-    case USAGE_UNKNOWN_OPTION:
-        before = "no option `";
-        break;
-    case USAGE_MISSING_VALUE:
-        before = "`";
-        after = "` names nothing";
-        break;
-    case USAGE_REPEATED_OPTION:
-        before = "`";
-        after = "` is given twice";
-        break;
-    case USAGE_UNKNOWN_TARGET:
-        before = "no target `";
-        break;
-    case USAGE_UNKNOWN_DUMP:
-        before = "no form `";
-        break;
-    case USAGE_NO_HOST: {
-        static const char none[] = "error: this machine is no target: `--target` names one\n";
-        (void)host_write(host_stream(STANDARD_ERROR), (Text){none, sizeof none - 1});
-        return EXIT_FAILURE;
-    }
-    case USAGE_OK:
-        abort();
-    }
+    // What stands before the argument, and after it.
+    static const struct {
+        const char *before, *after;
+    } reasons[] = {[USAGE_NO_COMMAND] = {"no command", ""},
+                   [USAGE_UNKNOWN_COMMAND] = {"no command `", "`"},
+                   [USAGE_EXTRA_ARGUMENT] = {"one argument too many: `", "`"},
+                   [USAGE_UNKNOWN_OPTION] = {"no option `", "`"},
+                   [USAGE_MISSING_VALUE] = {"`", "` names nothing"},
+                   [USAGE_REPEATED_OPTION] = {"`", "` is given twice"},
+                   [USAGE_UNKNOWN_TARGET] = {"no target `", "`"},
+                   [USAGE_UNKNOWN_DUMP] = {"no form `", "`"},
+                   [USAGE_NO_HOST] = {"this machine is no target: `--target` names one", ""}};
+    const bool no_host = issue.error == USAGE_NO_HOST;
     Buffer out = {.arena = arena};
     write_string(&out, "error: ");
-    write_string(&out, before);
+    write_string(&out, reasons[issue.error].before);
     write_string(&out, issue.argument ? issue.argument : "");
-    write_string(&out, after);
-    write_string(&out, "\n\n");
-    write_string(&out, usage);
-    return host_write(host_stream(STANDARD_ERROR), (Text){out.data, out.length}) ? EXIT_USAGE
-                                                                                 : EXIT_FAILURE;
+    write_string(&out, reasons[issue.error].after);
+    write_string(&out, no_host ? "\n" : "\n\n");
+    write_string(&out, no_host ? "" : usage);
+    const bool written = host_write(host_stream(STANDARD_ERROR), (Text){out.data, out.length});
+    return written && !no_host ? EXIT_USAGE : EXIT_FAILURE;
 }
 
 // Writes what is told so far, before what comes next is written.

@@ -6,8 +6,6 @@
 #include "regions.h"
 #include <assert.h>
 
-static const Type unknown = {.name = "?"};
-
 static bool c_field(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *element_of(type);
@@ -62,7 +60,7 @@ static void declared_fields(Checker *c, DerivedFields *fields, const Node *membe
                 c, id, "a field is named by a name, or by the `name` of a type's field or variant");
             continue;
         }
-        const char *name = copy_text(c->arena, spelling(c->syntax, id->first));
+        const char *name = token_text(c->syntax, id->first);
         if (id->kind == N_NAME) {
             check_name(c->syntax, id->first, name);
         }
@@ -108,7 +106,7 @@ static void set_field_type(Checker *c, Record *record, Member *member, Type type
         check_error(c, c->field,
                     "a `Fmt` refers to the values of its literal and is held in no field: a "
                     "`String` keeps the text");
-        type = unknown;
+        type = unknown_type();
     }
     if (member) {
         member->type = type;
@@ -153,8 +151,8 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
         const Node *id = required(d, R_NAME);
         const Token *token = id->first;
         const size_t before = c->syntax->error_count;
-        const char *name = id->kind == N_NAME ? copy_text(c->arena, spelling(c->syntax, token))
-                                              : reflected_name(c, id);
+        const char *name =
+            id->kind == N_NAME ? token_text(c->syntax, token) : reflected_name(c, id);
         if (!name && before != c->syntax->error_count) {
             continue;
         }
@@ -378,7 +376,7 @@ void refuse_circles(Checker *c, Record *record) {
                                .text = combine(c->arena, "this field makes `",
                                                held->record->item->name, "` hold itself")});
             // It holds nothing more, and nothing lays out what has no end.
-            held->field->type = unknown;
+            held->field->type = unknown_type();
             top->record->incomplete = true;
         }
     }
@@ -556,7 +554,7 @@ Type declared_type(Checker *c, const Item *item) {
         return type;
     }
     if (record->state == READING) {
-        return field_cycle(c->checked, record) ? unknown : type;
+        return field_cycle(c->checked, record) ? unknown_type() : type;
     }
     // A chain of declarations is as long as the list of types in the program. A record
     // already on the stack is READING, so no declaration can be pushed twice.

@@ -8,8 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const Type unit = {.kind = UNIT, .bits = 0, .name = "()"},
-                  unknown = {.kind = UNKNOWN, .bits = 0, .name = "?"};
 static void declare(Checker *c, Function *f);
 bool c_pointer(Type type) {
     if (is_lang(type, LI_OPTION) && named_record(type)->generics.count == 1) {
@@ -134,14 +132,14 @@ static void declare(Checker *c, Function *f) {
         return;
     }
     function_bounds(c, f);
-    f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit;
+    f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit_type();
     const Node *params = child(n, R_PARAMS);
     f->arity = node_count(params);
     f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_USES)));
     for (size_t i = 0; i < f->arity; i++, params = params->next) {
         const Token *token = token_of(params, R_NAME);
         Binding *b = &f->params[i];
-        *b = (Binding){.name = token_text(c, token),
+        *b = (Binding){.name = token_text(c->syntax, token),
                        .at = token,
                        .function = f,
                        .type = read_type(c, required(params, R_TY)),
@@ -200,7 +198,7 @@ static void declare(Checker *c, Function *f) {
     effect_parameters(c, f);
     if (!external && !f->unread_signature && !result_sources(c, f)) {
         f->unread_signature = true;
-        f->result = unknown;
+        f->result = unknown_type();
     }
     if (!f->unread_signature) {
         for (size_t i = 0; i < written; ++i) {

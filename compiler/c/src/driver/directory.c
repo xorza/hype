@@ -14,15 +14,8 @@ const char *join(Arena *arena, const char *base, const char *part) {
     // `C:`.
     const size_t n = own.length ? above.volume : strlen(base);
     const bool bare = own.length || (base[0] != '/' && n == above.volume);
-    const size_t split = n + (bare || base[n - 1] == '/' ? 0U : 1U);
-    const size_t m = strlen(part);
-    char *path = NEW(arena, char, split + m + 1);
-    memcpy(path, base, n);
-    if (split != n) {
-        path[n] = '/';
-    }
-    memcpy(path + split, part, m + 1);
-    return path;
+    const char *between = bare || base[n - 1] == '/' ? "" : "/";
+    return combine(arena, copy_text(arena, (Text){base, n}), between, part);
 }
 
 static int by_name(const void *a, const void *b) {

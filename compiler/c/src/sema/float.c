@@ -115,7 +115,7 @@ bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {
         const uint64_t magnitude = minus ? (0 - value) & mask_of(from) : value;
         *bits = integer_float(to.bits, magnitude);
         if (minus) {
-            *bits |= UINT64_C(1) << (to.bits - 1);
+            *bits |= UINT64_C(1) << (to.bits - 1U);
         }
         return true;
     }

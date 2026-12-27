@@ -43,7 +43,7 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
         (owner.kind == ARRAY_TYPE && !element_if_any(owner))) {
         return NULL;
     }
-    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *name = token_text(c->syntax, at);
     Function *found = NULL;
     const bool bounded = b != NULL;
     const Bound *giving = NULL;
@@ -108,7 +108,7 @@ static bool states_same(Type one, Type other, size_t index) {
 static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
     Fits fits = {.differing = SIZE_MAX};
     const Scope *scope = c->module->scope;
-    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *name = token_text(c->syntax, at);
     for (size_t i = 0; i < scope->trait_count; ++i) {
         const Trait *trait = scope->traits[i];
         if (!method_of(trait, name)) {
@@ -225,7 +225,7 @@ Function *resolve_method(Arena *arena, Function *instance) {
     return function_instance(arena, method, args);
 }
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
-    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *name = token_text(c->syntax, at);
     if (owner.kind == DYN_TYPE) {
         return lookup_method(c, owner, at, object_bound(owner));
     }

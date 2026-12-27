@@ -4,8 +4,6 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
-
 bool builtin_operand(Type type) {
     switch (type.kind) {
     case UNKNOWN:
@@ -64,7 +62,7 @@ void text_equality(Checker *c, const Node *n) {
             require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by");
         if (item) {
             Function *eq = method_of(item->value.trait, operator_of(V_EQ).name);
-            c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown);
+            c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown_type());
         }
     }
     if (!c->checked->text_eq) {
@@ -73,7 +71,7 @@ void text_equality(Checker *c, const Node *n) {
 }
 
 static Expr *call_expr(Checker *c, const Node *n, Function *method, Expr *values) {
-    Expr *call = make_expr(c, n, CALL, method ? method->result : unknown, values);
+    Expr *call = make_expr(c, n, CALL, method ? method->result : unknown_type(), values);
     call->value.callee = method;
     return call;
 }
@@ -103,7 +101,7 @@ static StatedOperand stated_operand(Checker *c, const Implementation *impl, Type
         return (StatedOperand){0};
     }
     if (!inferred(args)) {
-        return (StatedOperand){.type = unknown, .fits = true, .open = true};
+        return (StatedOperand){.type = unknown_type(), .fits = true, .open = true};
     }
     return (StatedOperand){.type = substitute(c->arena, args, header.args[1].type), .fits = true};
 }
@@ -115,7 +113,7 @@ static const Trait *operand_trait(const Checker *c, Lang lang) {
 
 static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
     const Trait *trait = operand_trait(c, lang);
-    OperandHint hint = {.type = unknown};
+    OperandHint hint = {.type = unknown_type()};
     if (!trait) {
         return hint;
     }
@@ -138,7 +136,7 @@ static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
                                                      : at->kind == N_INT && range(stated.type))) {
             continue;
         }
-        hint.type = found++ ? unknown : stated.type;
+        hint.type = found++ ? unknown_type() : stated.type;
     }
     return hint;
 }
@@ -149,7 +147,7 @@ static void settle_operand(Checker *c, Lang lang, Type owner, Expr *value) {
     if (!trait || owner.kind == TYPE_PARAM || value->type.kind == UNKNOWN) {
         return;
     }
-    Type only = unknown;
+    Type only = unknown_type();
     for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
         const StatedOperand stated = stated_operand(c, impl, owner);
         if (!stated.fits || (!stated.open && !could_be(stated.type, value->type))) {
@@ -171,7 +169,7 @@ static Type operand_type(Arena *arena, const Expr *value, OperandHint hint) {
     if (hint.candidate &&
         (unbound_number(type) ||
          (range(type) && unbound_number(named_record(type)->generics.args[0].type)))) {
-        return unknown;
+        return unknown_type();
     }
     return type;
 }
@@ -179,13 +177,13 @@ static Type operand_type(Arena *arena, const Expr *value, OperandHint hint) {
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     const Type owner = base->type;
     if (!known_for(c, owner, LI_INDEX, base->node)) {
-        return make_expr(c, n, INDEX, unknown, base);
+        return make_expr(c, n, INDEX, unknown_type(), base);
     }
     Function *decl = operator_decl(c, n, (Operator){LI_INDEX, "index"});
     if (!decl) {
         // An open range only has a meaning once the index operation is known.
         if (index->kind != N_RANGE) {
-            (void)check_as(c, index, unknown, PLACE);
+            (void)check_as(c, index, unknown_type(), PLACE);
         }
         return call_expr(c, n, NULL, NULL);
     }
@@ -219,7 +217,7 @@ Expr *mutable_index(Checker *c, Expr *call) {
     lent->type = reference_to(c->arena, MUT_REF, base->type);
     lent->value.reserved = true;
     call->value.callee = method;
-    call->type = method ? method->result : unknown;
+    call->type = method ? method->result : unknown_type();
     return base;
 }
 
@@ -227,10 +225,10 @@ Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
     const Operator op = operator_of(tag_of(n, R_OP));
     if (!known_for(c, type, op.lang, arg->node)) {
-        return make_expr(c, n, CALL, unknown, arg);
+        return make_expr(c, n, CALL, unknown_type(), arg);
     }
     Expr *value = given(c, arg, type, GIVEN);
-    Function *method = operator_method(c, n, operator_decl(c, n, op), type, unknown);
+    Function *method = operator_method(c, n, operator_decl(c, n, op), type, unknown_type());
     return call_expr(c, n, method, value);
 }
 
@@ -271,13 +269,13 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
     if (!known_for(c, type, op.lang, left->node)) {
-        return make_expr(c, n, CALL, unknown, left);
+        return make_expr(c, n, CALL, unknown_type(), left);
     }
     if (!op.name) {
         check_error(c, left->node,
                     combine(c->arena, "this operator does not take `", type.name, "`"));
-        (void)check_as(c, rhs, unknown, PLACE);
-        return make_expr(c, n, CALL, unknown, NULL);
+        (void)check_as(c, rhs, unknown_type(), PLACE);
+        return make_expr(c, n, CALL, unknown_type(), NULL);
     }
     const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
     const OperandHint hint =
@@ -286,7 +284,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     if (!compare) {
         settle_operand(c, op.lang, type, right);
     }
-    const Type other = compare ? unknown : operand_type(c->arena, right, hint);
+    const Type other = compare ? unknown_type() : operand_type(c->arena, right, hint);
     return operator_call(c, n, left, right, other);
 }
 Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {

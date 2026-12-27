@@ -77,7 +77,7 @@ static void divide(Arm *a, const Instruction *i, Type type) {
     inst(a, 0xf100003f);
     arm_trap(a, i, EQ, ZERO_DIVISION);
     if (type.kind == SIGNED && i->op == V_DIV) {
-        immediate(a, 2, UINT64_MAX << (type.bits - 1));
+        immediate(a, 2, UINT64_MAX << (type.bits - 1U));
         inst(a, 0xb100043f);
         inst(a, 0xfa420000);
         arm_trap(a, i, EQ, OVERFLOW);
@@ -146,7 +146,7 @@ void arm_calculate(Arm *a, const Instruction *i) {
         return;
     case V_SHL:
     case V_SHR:
-        inst(a, 0xf100003fU | (type.bits << 10U));
+        inst(a, 0xf100003fU | ((uint32_t)type.bits << 10U));
         arm_trap(a, i, HS, OVERFLOW);
         inst(a, i->op == V_SHL ? 0x9ac12000U : sign ? 0x9ac12800U : 0x9ac12400U);
         arm_narrow(a, 0, type);
@@ -248,7 +248,7 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
         return;
     case LEADING_ZEROS:
         inst(a, 0xdac01000);
-        inst(a, 0xd1000000U | ((64 - type.bits) << 10U));
+        inst(a, 0xd1000000U | ((64U - type.bits) << 10U));
         return;
     case TRAILING_ZEROS:
         if (type.bits < 64) {

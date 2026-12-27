@@ -298,9 +298,7 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     Arena *arena = checked->program->arena;
     if (oversized_list(argument_types(callee->generics))) {
         caller->invalid = true;
-        refuse_instance(arena, caller, callee, caller, at,
-                        "` whose arguments are written with more than 65536 types or nested more "
-                        "than 512 deep");
+        refuse_instance(arena, caller, callee, caller, at, "` whose arguments are " OVERSIZED);
         return;
     }
     callee->depth = caller->depth + 1;
@@ -325,9 +323,7 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     enqueue(checked, callee);
     if (!instantiate(checked, callee)) {
         caller->invalid = true;
-        refuse_instance(
-            arena, caller, callee, caller, at,
-            "` that holds a type written with more than 65536 types or nested more than 512 deep");
+        refuse_instance(arena, caller, callee, caller, at, "` that holds a type " OVERSIZED);
         return;
     }
     schedule(work, callee);

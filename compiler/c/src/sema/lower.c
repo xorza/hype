@@ -16,6 +16,9 @@ Instruction *emit(Builder *b, Instruction value) {
     if (!b->block) {
         return NULL;
     }
+    if (value.at) {
+        assert(value.at->node);
+    }
     if (value.dest == SIZE_MAX && value.kind >= COPY && value.kind <= INVOKE) {
         assert(value.at);
         value.dest = local(b, value.at->type, NULL);
@@ -684,8 +687,7 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
     const Member *to = record_of(expr->type)->members;
     Operand *args = NEW(b->arena, Operand, 2);
     args[0] = (Operand){.type = to[0].type, .slot = local(b, to[0].type, NULL)};
-    Expr *cast = NEW(b->arena, Expr, 1);
-    *cast = (Expr){.node = expr->node, .kind = expr->kind, .type = to[0].type};
+    const Expr *cast = new_expr(b->arena, expr->node, expr->kind, to[0].type, NULL);
     Operand pointer_value = project(b->arena, whole, &from[0]);
     pointer_value.moving = false;
     emit(b, (Instruction){.kind = expr->kind == ERASE ? ERASE_TYPE : TO_SLICE,
@@ -698,8 +700,7 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
     emit(b, (Instruction){
                 .kind = COPY, .at = expr, .args = (Operand[1]){alloc}, .dest = args[1].slot});
     emit(b, (Instruction){.kind = DEINIT, .dest = whole.slot, .at = expr});
-    Expr *box = NEW(b->arena, Expr, 1);
-    *box = (Expr){.node = expr->node, .kind = STRUCT, .type = expr->type};
+    const Expr *box = new_expr(b->arena, expr->node, STRUCT, expr->type, NULL);
     emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .dest = dest});
 }
 // Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
@@ -860,11 +861,8 @@ static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
     if (expr->kind == OWN && arg->kind == CLOSURE && promotable(arg)) {
         const Type ref = reference_to(b->arena, MUT_REF, arg->type);
         const size_t ptr = local(b, ref, NULL);
-        Expr *at = NEW(b->arena, Expr, 1);
-        *at = (Expr){.node = arg->node,
-                     .kind = BORROW,
-                     .first = expr->first,
-                     .type = reference_to(b->arena, SHARED_REF, arg->type)};
+        const Expr *at = new_expr(b->arena, arg->node, BORROW,
+                                  reference_to(b->arena, SHARED_REF, arg->type), expr->first);
         emit(b, (Instruction){.kind = ADDRESS,
                               .at = at,
                               .dest = ptr,

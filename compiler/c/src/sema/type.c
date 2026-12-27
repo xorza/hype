@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
 Type primitive(const char *name) {
     if (!strcmp(name, "Str")) {
         return (Type){.kind = STR_TYPE, .name = "Str"};
@@ -24,26 +23,26 @@ Type primitive(const char *name) {
         return (Type){.kind = NEVER, .bits = 0, .name = "Never"};
     }
     if (name[0] != 'u' && name[0] != 'i') {
-        return unknown;
+        return unknown_type();
     }
     const TypeKind kind = name[0] == 'u' ? UNSIGNED : SIGNED;
     if (!strcmp(name + 1, "size")) {
-        return (Type){.kind = kind, .bits = 64, .name = name};
+        return (Type){.kind = kind, .bits = 64, .address_sized = kind == UNSIGNED, .name = name};
     }
     if (name[1] < '1' || name[1] > '9') {
-        return unknown;
+        return unknown_type();
     }
     unsigned bits = 0;
     for (size_t i = 1; name[i]; i++) {
         if (name[i] < '0' || name[i] > '9') {
-            return unknown;
+            return unknown_type();
         }
         bits = bits * 10 + (unsigned)(name[i] - '0');
         if (bits > 64) {
-            return unknown;
+            return unknown_type();
         }
     }
-    return (Type){.kind = kind, .bits = bits, .name = name};
+    return (Type){.kind = kind, .bits = (uint16_t)bits, .name = name};
 }
 bool reference(Type type) {
     return type.kind == SHARED_REF || type.kind == MUT_REF;
@@ -58,7 +57,7 @@ static const Type *inner_type(Arena *arena, Type type) {
 }
 Type slice_of(Arena *arena, Type element) {
     if (element.kind == UNKNOWN) {
-        return unknown;
+        return unknown_type();
     }
     return (Type){.kind = SLICE_TYPE,
                   .data.element = inner_type(arena, element),
@@ -68,7 +67,7 @@ Type slice_of(Arena *arena, Type element) {
 }
 Type array_of(Arena *arena, Type element, Argument length) {
     if (element.kind == UNKNOWN) {
-        return unknown;
+        return unknown_type();
     }
     Buffer name = {.arena = arena};
     write_string(&name, "Array[");

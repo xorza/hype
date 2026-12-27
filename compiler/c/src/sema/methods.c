@@ -36,7 +36,7 @@ bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, G
     if (equate(c->arena, expected, owner)) {
         return true;
     }
-    const char *name = copy_text(c->arena, spelling(c->syntax, id));
+    const char *name = token_text(c->syntax, id);
     const char *start = combine(c->arena, "`", name, "` is declared for `");
     const char *middle = combine(c->arena, start, f->owner.name, "`, not for `");
     diagnose(c->syntax,
@@ -194,7 +194,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
             continue;
         }
         const Token *at = token_of(n, R_NAME);
-        const char *name = copy_text(c->arena, spelling(c->syntax, at));
+        const char *name = token_text(c->syntax, at);
         if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN) {
             diagnose(c->syntax, (Problem){.span = at->span,
                                           .text = "an `impl` block holds no `extern` function: it "
@@ -242,7 +242,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                                            "functions and its `impl` blocks"});
                 continue;
             }
-            f->result = (Type){.name = "?"};
+            f->result = unknown_type();
             f->qualified = qualified_name(c->arena, c->checked, c->module, f->name);
             f->constant = constant_definition(c, n, at, f->name);
             f->constant->function = f;
@@ -301,7 +301,7 @@ static void collect_test(Checker *c, Package *p, const Node *n) {
         check_error(c, a, "a test takes no marker but `@cases(100)`, how many times it runs");
     }
     const Token *at = token_of(n, R_NAME);
-    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *name = token_text(c->syntax, at);
     for (const Node *old = child(c->module->root, R_ITEMS); old != n; old = old->next) {
         if (old->kind == N_TEST && equals(spelling(c->syntax, token_of(old, R_NAME)), name)) {
             redeclared(c->syntax, at, name, token_of(old, R_NAME));
@@ -321,8 +321,7 @@ void collect_functions(Checker *c) {
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
                 if (n->kind == N_TRAIT || n->kind == N_EFFECT || n->kind == N_STRUCT ||
                     n->kind == N_ENUM) {
-                    const Item *item = item_named(
-                        m, copy_text(c->arena, spelling(c->syntax, token_of(n, R_NAME))));
+                    const Item *item = item_named(m, token_text(c->syntax, token_of(n, R_NAME)));
                     if (!item || item->node != n) {
                         continue;
                     }
@@ -340,8 +339,7 @@ void collect_functions(Checker *c) {
                     impl_items(c, n);
                     c->generics = (Generics){0};
                 } else if ((n->kind == N_FN || n->kind == N_COMPTIME_LET) && !p->embedded) {
-                    const char *name =
-                        copy_text(c->arena, spelling(c->syntax, token_of(n, R_NAME)));
+                    const char *name = token_text(c->syntax, token_of(n, R_NAME));
                     const Item *it = item_named(m, name);
                     if (it && it->node == n) {
                         if (n->kind == N_COMPTIME_LET) {

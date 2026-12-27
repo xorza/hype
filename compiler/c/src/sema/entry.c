@@ -72,9 +72,7 @@ static Function *begin(Builder *b, Checked *checked, const Function *entry, cons
     return start;
 }
 static Expr *source(Builder *b, ExprKind kind, Type type) {
-    Expr *e = NEW(b->arena, Expr, 1);
-    *e = (Expr){.node = b->function->node, .kind = kind, .type = type};
-    return e;
+    return new_expr(b->arena, b->function->node, kind, type, NULL);
 }
 static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlock *next) {
     Expr *at = source(b, CALL, f->result);

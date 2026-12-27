@@ -6,7 +6,6 @@
 #include "traits.h"
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
 const Parameter *parameter_named(Generics g, const char *name) {
     for (size_t i = 0; i < g.count; ++i) {
         if (!strcmp(g.params[i]->name, name)) {
@@ -50,7 +49,7 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
     const Node *first_default = NULL;
     for (const Node *n = list; n; n = n->next) {
         const Token *at = token_of(n, R_NAME);
-        const char *name = copy_text(c->arena, spelling(c->syntax, at));
+        const char *name = token_text(c->syntax, at);
         if (check_name(c->syntax, at, name)) {
             const Parameter *old = parameter_named(g, name);
             if (old) {
@@ -77,9 +76,8 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
         Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .data.parameter = p}};
         if (n->kind == N_VALUE_PARAM) {
             const Node *ty = required(n, R_TY);
-            Type type = ty->kind == N_NAME
-                            ? primitive(copy_text(c->arena, spelling(c->syntax, ty->first)))
-                            : unknown;
+            Type type =
+                ty->kind == N_NAME ? primitive(token_text(c->syntax, ty->first)) : unknown_type();
             if (type.kind != SIGNED && type.kind != UNSIGNED) {
                 check_error(c, ty, "a value parameter is of an integer type");
                 p->invalid_bound = true;
@@ -143,7 +141,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     Constant *constant = NULL;
     const Item *value = NULL;
     if (n->kind == N_NAME) {
-        const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+        const char *name = token_text(c->syntax, n->first);
         const Binding *binding = local_binding(c, name);
         const Parameter *param = parameter_named(c->generics, name);
         if (binding) {
@@ -171,7 +169,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             }
         }
     } else if (n->kind == N_FIELD && required(n, R_BASE)->kind == N_NAME) {
-        const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+        const char *name = token_text(c->syntax, n->first);
         const Item *base = item_named(c->module, name);
         if (base) {
             if (!base->node) {
@@ -344,7 +342,7 @@ static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
     const Node *def = required(p->node, R_DEFAULT);
     if (p->default_state == DEFAULT_RUNNING) {
         check_error(&inner, def, "this default needs itself");
-        return unknown;
+        return unknown_type();
     }
     p->default_state = DEFAULT_RUNNING;
     const Type type = read_type(&inner, def);
@@ -392,7 +390,7 @@ static bool gives_parameter(Type type) {
 Type infer_instance(Checker *c, const Node *base, Record *master) {
     Generics g = fresh_arguments(c->arena, master->generics);
     if (!read_arguments(c, base, master->item->name, g, 0, g.count) || !infer_missing(c, base, g)) {
-        return unknown;
+        return unknown_type();
     }
     return record_instance(c->arena, master, g);
 }
@@ -408,19 +406,19 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
     }
     if (written < min || written > g.count) {
         wrong_generic_count(c, site, item->name, min, g.count, written);
-        return unknown;
+        return unknown_type();
     }
     if (declared_type(c, item).kind == UNKNOWN) {
-        return unknown;
+        return unknown_type();
     }
     Generics args = fresh_arguments(c->arena, g);
     if (!read_arguments(c, n, item->name, args, 0, g.count)) {
-        return unknown;
+        return unknown_type();
     }
     for (size_t i = written; i < g.count; i++) {
         const Type ty = default_type(c, item, g.params[i]);
         if (!taken_in_header(c, n, g.params[i]->default_names) || ty.kind == UNKNOWN) {
-            return unknown;
+            return unknown_type();
         }
         if (c->field && gives_parameter(ty)) {
             const char *name = copy_text(c->arena, span_text(c->syntax, span_of(n)));
@@ -428,7 +426,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
                         combine(c->arena, "a default of `", name,
                                 "` is a `fn` that gives or takes a parameter of the type, and a "
                                 "field's type writes such an argument out"));
-            return unknown;
+            return unknown_type();
         }
         args.args[i].type = substitute(c->arena, args, ty);
     }

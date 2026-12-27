@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const Type unknown = {.kind = UNKNOWN, .bits = 0, .name = "?"};
 static unsigned digit_value(char ch) {
     if (ch >= '0' && ch <= '9') {
         return (unsigned)(ch - '0');
@@ -40,7 +39,7 @@ static Number number(Checker *c, const Node *n) {
         digits.data += 2;
         digits.length -= 2;
     }
-    Type suffix = unknown;
+    Type suffix = unknown_type();
     for (size_t i = digits.length; i > 0; i--) {
         if (digits.data[i - 1] != '_') {
             continue;
@@ -96,7 +95,7 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     const Type inferred = floating ? (Type){.kind = UNBOUND_FLOAT, .bits = 0, .name = "a float"}
                                    : (Type){.kind = UNBOUND_INT, .bits = 0, .name = "an integer"};
     if (type.kind == UNKNOWN && c->invalid_hint) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (type.kind == UNKNOWN || (type.kind == UNIT && expect == DISCARD) || unbound_number(type)) {
         const Type pending = type.kind == inferred.kind ? type : number_variable(c, n, inferred);
@@ -107,7 +106,7 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     }
     if (floating ? type.kind != FLOAT : !integer(type)) {
         mismatch(c, n, type, inferred.name);
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, LITERAL, type, NULL);
     e->value.number.digits = parsed.digits;
@@ -126,7 +125,7 @@ void finish_number(Checker *c, Expr *e) {
     if (floating) {
         fits = parse_float(type.bits, parsed.digits, &e->value.bits);
         if (sign == NEGATIVE) {
-            e->value.bits ^= UINT64_C(1) << (type.bits - 1);
+            e->value.bits ^= UINT64_C(1) << (type.bits - 1U);
         }
     } else {
         fits = integer_bits(parsed, sign, type, &e->value.bits);
@@ -137,10 +136,10 @@ void finish_number(Checker *c, Expr *e) {
 }
 Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op) {
     if (!arguments(c, n, 1)) {
-        return make_expr(c, n, CALL, unknown, NULL);
+        return make_expr(c, n, CALL, unknown_type(), NULL);
     }
     const Node *arg = required(n, R_ARGS);
-    Expr *value = check_argument(c, arg, unknown, GIVEN);
+    Expr *value = check_argument(c, arg, unknown_type(), GIVEN);
     const Type from = value->type;
     if (from.kind == UNKNOWN || from.kind == NEVER) {
         return value;

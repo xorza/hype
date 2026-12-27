@@ -4,8 +4,6 @@
 #include "reflection.h"
 #include <assert.h>
 
-static const Type unknown = {.name = "?"}, unit = {.name = "()", .kind = UNIT};
-
 typedef struct {
     const Node **values;
     size_t count, picked;
@@ -22,22 +20,22 @@ static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect
     if (is_chosen_alone(c)) {
         Expr *value = NULL;
         if (cases.picked == cases.count) {
-            value = make_expr(c, n, LITERAL, unit, NULL);
+            value = make_expr(c, n, LITERAL, unit_type(), NULL);
         } else if (!cases.has_else) {
-            value = statements(c, n, check_as(c, cases.values[cases.picked], unit, DISCARD));
+            value = statements(c, n, check_as(c, cases.values[cases.picked], unit_type(), DISCARD));
         } else {
             value = check_as(c, cases.values[cases.picked], want, expect);
         }
         return make_expr(c, n, CHOSEN, value->type, value);
     }
     BranchType given = {.type = primitive("Never"), .want = want};
-    Expr *e = make_expr(c, n, CHOSEN, unit, NULL);
+    Expr *e = make_expr(c, n, CHOSEN, unit_type(), NULL);
     e->value.chosen = cases.picked;
     Expr **tail = &e->first;
     for (size_t i = 0; i < cases.count; ++i) {
         const Node *branch = cases.values[i];
         const Expect use = cases.has_else ? expect : DISCARD;
-        Expr *value = check_as(c, branch, cases.has_else ? given.want : unit, use);
+        Expr *value = check_as(c, branch, cases.has_else ? given.want : unit_type(), use);
         if (!cases.has_else) {
             value = statements(c, n, value);
         } else {
@@ -49,7 +47,7 @@ static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect
     if (cases.has_else) {
         e->type = given.type;
     } else {
-        *tail = make_expr(c, n, LITERAL, unit, NULL);
+        *tail = make_expr(c, n, LITERAL, unit_type(), NULL);
     }
     return e;
 }
@@ -101,7 +99,7 @@ static Expr *choose_match(Checker *c, const Node *n, const Node *inner, Type wan
     const Node *arms = child(inner, R_ARMS);
     Expr *which = pick_value(c, n);
     if (!which) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const size_t count = node_count(arms);
     assert(which->value.bits < count);
@@ -126,7 +124,7 @@ Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect) {
     if (inner->kind == N_IF) {
         const Branches cases = branches(c, n, inner);
         return cases.count ? chosen(c, n, cases, want, expect)
-                           : make_expr(c, n, LITERAL, unknown, NULL);
+                           : make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (inner->kind == N_MATCH) {
         return choose_match(c, n, inner, want, expect);

@@ -7,8 +7,8 @@
 #include <string.h>
 
 static Operand literal_text(Builder *b, const Expr *call, Type type, Text text) {
-    Expr *e = NEW(b->arena, Expr, 1);
-    *e = (Expr){.node = call->node, .kind = LITERAL, .type = type, .value.text = text};
+    Expr *e = new_expr(b->arena, call->node, LITERAL, type, NULL);
+    e->value.text = text;
     return operand(b, e);
 }
 static Operand panic_place(Builder *b, const Expr *call, Type type) {
@@ -22,8 +22,7 @@ static Operand lent_copy(Builder *b, const Expr *call, Expr *source, Operand sid
     emit(b, (Instruction){.kind = COPY, .args = (Operand[1]){side}, .dest = copy, .at = call});
     const Type ref = reference_to(b->arena, SHARED_REF, side.type);
     const size_t slot = local(b, ref, NULL);
-    Expr *at = NEW(b->arena, Expr, 1);
-    *at = (Expr){.kind = BORROW, .type = ref, .node = call->node, .first = source};
+    const Expr *at = new_expr(b->arena, call->node, BORROW, ref, source);
     emit(b, (Instruction){.kind = ADDRESS,
                           .args = (Operand[1]){{.type = side.type, .slot = copy}},
                           .dest = slot,
@@ -47,8 +46,7 @@ static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand si
         side = lent_copy(b, call, source, literal_text(b, call, str, (Text){name, strlen(name)}));
     }
     const size_t slot = local(b, target, NULL);
-    Expr *at = NEW(b->arena, Expr, 1);
-    *at = (Expr){.kind = ERASE, .type = target, .node = call->node, .first = source};
+    const Expr *at = new_expr(b->arena, call->node, ERASE, target, source);
     emit(b, (Instruction){.kind = ERASE_TYPE, .args = (Operand[1]){side}, .dest = slot, .at = at});
     return (Operand){.type = target, .slot = slot};
 }
@@ -149,7 +147,7 @@ static Operand core_files(Builder *b, const Expr *call) {
     for (const Omitted *file = omitted_file; file; file = file->next) {
         count += 2;
     }
-    Expr *files = NEW(b->arena, Expr, count);
+    Expr *files = NULL, **tail = &files;
     const Module *module = core ? core->modules : NULL;
     for (size_t j = 0; j < count; j += 2) {
         const char *name = "package.hype";
@@ -164,36 +162,26 @@ static Operand core_files(Builder *b, const Expr *call) {
             source = omitted_file->source;
             omitted_file = omitted_file->next;
         }
-        files[j] = (Expr){.kind = LITERAL,
-                          .node = call->node,
-                          .type = text,
-                          .value.text = {name, strlen(name)},
-                          .next = &files[j + 1]};
-        files[j + 1] = (Expr){.kind = LITERAL,
-                              .node = call->node,
-                              .type = text,
-                              .value.text = source,
-                              .next = j + 2 < count ? &files[j + 2] : NULL};
+        const Text parts[2] = {{name, strlen(name)}, source};
+        for (size_t k = 0; k < 2; k++) {
+            Expr *part = new_expr(b->arena, call->node, LITERAL, text, NULL);
+            part->value.text = parts[k];
+            *tail = part;
+            tail = &part->next;
+        }
     }
     const Argument length = {.type = primitive("usize"), .bits = count};
-    Expr *items = NEW(b->arena, Expr, 4);
-    items[0] = (Expr){.kind = ARRAY,
-                      .type = array_of(b->arena, text, length),
-                      .node = call->node,
-                      .first = count ? files : NULL};
-    items[1] = (Expr){.kind = BORROW,
-                      .type = reference_to(b->arena, SHARED_REF, items[0].type),
-                      .node = call->node,
-                      .first = items};
-    items[2] = (Expr){.kind = UNSIZE, .type = call->type, .node = call->node, .first = &items[1]};
+    Expr *array = new_expr(b->arena, call->node, ARRAY, array_of(b->arena, text, length), files);
+    Expr *lent = new_expr(b->arena, call->node, BORROW,
+                          reference_to(b->arena, SHARED_REF, array->type), array);
+    Expr *slice = new_expr(b->arena, call->node, UNSIZE, call->type, lent);
     const Type ref = reference_to(b->arena, SHARED_REF, call->type);
-    items[3] = (Expr){.kind = BORROW, .type = ref, .node = call->node, .first = &items[2]};
     const size_t slot = local(b, ref, NULL);
     emit(b, (Instruction){.kind = ADDRESS,
-                          .at = &items[3],
+                          .at = new_expr(b->arena, call->node, BORROW, ref, slice),
                           .dest = slot,
                           .args = (Operand[1]){{.type = call->type, .slot = SIZE_MAX}},
-                          .data.constant = promote(b->checked, &items[2])});
+                          .data.constant = promote(b->checked, slice)});
     return pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
 }
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
@@ -213,9 +201,8 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         const char *name = op == TARGET_OS ? os_variant(target.os) : arch_variant(target.arch);
         const Variant *variant = variant_named(record_if_any(expr->type), name);
         assert(variant && !variant->count);
-        Expr *value = NEW(b->arena, Expr, 1);
-        *value = (Expr){
-            .kind = VARIANT, .node = expr->node, .type = expr->type, .value.variant = variant};
+        Expr *value = new_expr(b->arena, expr->node, VARIANT, expr->type, NULL);
+        value->value.variant = variant;
         into(b, value, dest);
         return true;
     }

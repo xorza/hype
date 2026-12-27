@@ -5,7 +5,6 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
 bool is_effect(const Trait *trait) {
     return trait && trait->item->node->kind == N_EFFECT;
 }
@@ -54,7 +53,7 @@ void check_default(Checker *c, Implementation *impl) {
 }
 
 static Type erased(Arena *arena, Trait *trait) {
-    return object_type(arena, goal_for(arena, trait, unknown));
+    return object_type(arena, goal_for(arena, trait, unknown_type()));
 }
 void no_reference(Checker *c, const Node *at, const Trait *trait) {
     check_error(
@@ -103,7 +102,7 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
         if (of == OF_FN_TYPE && !dyn) {
             check_error(c, use,
                         combine(c->arena, "the effect of a `fn` type is a `dyn`, `uses dyn ",
-                                copy_text(c->arena, spelling(c->syntax, use->last)),
+                                token_text(c->syntax, use->last),
                                 "`, as its code is reached through a table"));
             dyn = true;
         }
@@ -115,7 +114,7 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
                             : "an external function is passed no implementation, and names its "
                               "effect alone, as `uses Out`");
         }
-        Trait *trait = read_bound(c, unknown, required(use, R_EFFECT), EFFECT_ONLY).trait;
+        Trait *trait = read_bound(c, unknown_type(), required(use, R_EFFECT), EFFECT_ONLY).trait;
         if (!trait) {
             whole = false;
             continue;
@@ -357,11 +356,11 @@ static Expr *as_table(Checker *c, const Node *n, Trait *trait, Expr *ref) {
 Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
     if (trait->exclusive) {
         no_reference(c, at, trait);
-        return make_expr(c, at, LITERAL, unknown, NULL);
+        return make_expr(c, at, LITERAL, unknown_type(), NULL);
     }
     Expr *ref = implementation(c, at, trait, "a reference to its implementation");
     if (!ref) {
-        return make_expr(c, at, LITERAL, unknown, NULL);
+        return make_expr(c, at, LITERAL, unknown_type(), NULL);
     }
     Expr *table = as_table(c, at, trait, ref);
     return make_expr(c, at, UNMARK, table->type, table);
@@ -442,20 +441,20 @@ static bool hold_asked(Checker *c, const Node *n, Trait *effect, Type type, Effe
 Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *name = required(n, R_EFFECT);
     const Node *source = required(n, R_VALUE);
-    Trait *effect = read_bound(c, unknown, name, EFFECT_ONLY).trait;
-    Expr *value = check_as(c, source, unknown, GIVEN);
+    Trait *effect = read_bound(c, unknown_type(), name, EFFECT_ONLY).trait;
+    Expr *value = check_as(c, source, unknown_type(), GIVEN);
     if (!effect || value->type.kind == UNKNOWN) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const bool referred = refers_to_one(c, effect, value->type);
     if (referred && effect->exclusive) {
         no_reference(c, source, effect);
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const Type owner = referred ? *element_of(value->type) : value->type;
     Effects asks = {0};
     if (!hold_asked(c, source, effect, owner, &asks)) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const Bound goal = goal_for(c->arena, effect, owner);
     const bool given = check_requirement(c, source, &goal);
@@ -480,7 +479,7 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
         given ? ref->type : reference_to(c->arena, SHARED_REF, erased(c->arena, effect));
     Binding *current = bind_name(c, name->last, in_force);
     current->effect = effect;
-    Expr *start = make_expr(c, n, LET, (Type){.name = "()", .kind = UNIT}, ref);
+    Expr *start = make_expr(c, n, LET, unit_type(), ref);
     start->value.binding = current;
     const Node *body = required(n, R_BODY);
     start->next = check_as(c, body, want, expect);

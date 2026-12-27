@@ -3,8 +3,6 @@
 #include "lower.h"
 #include <assert.h>
 
-static const Type unknown = {.name = "?"};
-
 typedef struct {
     unsigned width, precision;
     bool has_width, zeros, fixed, hex;
@@ -200,7 +198,7 @@ static Expr *piece(Checker *c, const Node *n, Type type, PieceKind kind, Expr *v
 static Expr *substitution(Checker *c, const Node *p, Type type) {
     assert(record_if_any(type));
     const Node *n = required(p, R_VALUE);
-    Expr *value = check_as(c, n, unknown, PLACE);
+    Expr *value = check_as(c, n, unknown_type(), PLACE);
     const Type original = value->type;
     if (original.kind == UNKNOWN || original.kind == UNBOUND_INT ||
         original.kind == UNBOUND_FLOAT) {
@@ -303,12 +301,12 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
     for (const Node *p = pieces; p && !formatted; p = p->next) {
         formatted = p->kind == N_SUBST;
     }
-    Type fmt = unknown, part = unknown;
+    Type fmt = unknown_type(), part = unknown_type();
     if (formatted) {
         const Item *item = require_lang(c->syntax, &c->checked->lang, LI_FMT, span_of(n),
                                         "a literal with a substitution is");
         if (!item) {
-            return make_expr(c, n, LITERAL, unknown, NULL);
+            return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         fmt = declared_type(c, item);
         const Item *element = c->checked->lang.items[LI_PIECE];
@@ -317,7 +315,7 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
         }
         if (!valid_shape(fmt, part)) {
             check_error(c, n, "the declared format has the wrong shape");
-            return make_expr(c, n, LITERAL, unknown, NULL);
+            return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
     }
     Buffer decoded = {.arena = c->arena};
@@ -355,7 +353,7 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
         }
     }
     if (!valid) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Type array = array_of(c->arena, part, (Argument){.type = primitive("usize"), .bits = length});
     Expr *ref = borrow(c, n, make_expr(c, n, ARRAY, array, first), SHARED_REF);

@@ -5,8 +5,9 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
-static const Type unit = {.kind = UNIT, .name = "()"};
+// The most turns that the `comptime for` loops of a body take together.
+enum { TURNS_MAX = 10000 };
+
 static bool ident(const Checker *c, const Node *n, const char *name) {
     return n->kind == N_NAME && equals(spelling(c->syntax, n->first), name);
 }
@@ -143,7 +144,7 @@ static Reflected reflected_base(Checker *c, const Node *n) {
 }
 static Reflected no_property(Checker *c, const Node *n, const char *subject, const char *why) {
     const Token *at = token_of(n, R_NAME);
-    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *name = token_text(c->syntax, at);
     const char *prefix = combine(c->arena, subject, " has no `", name);
     diagnose(c->syntax, (Problem){.span = at->span, .text = combine(c->arena, prefix, "`: ", why)});
     return (Reflected){.kind = INVALID_REFLECTION};
@@ -281,7 +282,7 @@ Reflected read_reflected(Checker *c, const Node *n) {
 }
 Type reflected_type(Checker *c, const Node *n) {
     const Reflected value = read_reflected(c, n);
-    return value.kind == REFLECT_TYPE ? value.owner : unknown;
+    return value.kind == REFLECT_TYPE ? value.owner : unknown_type();
 }
 static size_t list_count(Reflected list) {
     const Record *record = whole_record(list.owner);
@@ -309,7 +310,7 @@ Turns turns(Checker *c, const Node *loop) {
         check_error(c, pat, "expected a name");
         return (Turns){0};
     }
-    const char *name = copy_text(c->arena, spelling(c->syntax, pat->first));
+    const char *name = token_text(c->syntax, pat->first);
     check_name(c->syntax, pat->first, name);
     if (list.owner.kind == TYPE_PARAM && c->layout && c->layout->derived) {
         Turn *turn = NEW(c->arena, Turn, 1);
@@ -337,8 +338,10 @@ Turns turns(Checker *c, const Node *loop) {
     }
     const size_t count = list_count(list);
     Function *body = c->function->enclosing ? c->function->enclosing : c->function;
-    if (count > 10000 - body->turn_count) {
-        check_error(c, iterable, "the `comptime for` loops of one body take more than 10000 turns");
+    if (count > TURNS_MAX - body->turn_count) {
+        check_error(c, iterable,
+                    combine(c->arena, "the `comptime for` loops of one body take more than ",
+                            numeral(c->arena, TURNS_MAX), " turns"));
         return (Turns){0};
     }
     body->turn_count += count;
@@ -367,7 +370,7 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     Expr **tail = &block->first;
     for (size_t i = 0; i < list.count; ++i) {
         c->turn = &list.first[i];
-        *tail = check_as(c, required(loop, R_BODY), unit, DISCARD);
+        *tail = check_as(c, required(loop, R_BODY), unit_type(), DISCARD);
         tail = &(*tail)->next;
     }
     c->turn = outer;
@@ -414,7 +417,7 @@ Expr *reflected_value(Checker *c, const Node *n) {
         check_error(c, n, "expected a value");
         break;
     }
-    return make_expr(c, n, LITERAL, unknown, NULL);
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
 
 static const char *field_argument(Checker *c, const Node *arg) {
@@ -453,7 +456,7 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
         check_error(c, n,
                     combine(c->arena, start, variant_name(c->arena, payload->type, variant),
                             "`: `field` reads one by its name"));
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     for (const Expr *part = payload->first; part; part = part->next) {
         if (!strcmp(part->label->name, name)) {
@@ -466,12 +469,12 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
     const char *start =
         combine(c->arena, "`", variant_name(c->arena, payload->type, variant), "` has no field `");
     check_error(c, required(n, R_ARGS), combine(c->arena, start, name, "`"));
-    return make_expr(c, n, LITERAL, unknown, NULL);
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
 
 static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field, Span at) {
     if (field->declaration && !check_field_visibility(c, value->type, field, at, IMPLICIT_FIELD)) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, PROJECT, field->type, value);
     e->value.member = field;
@@ -482,14 +485,14 @@ Expr *field_by_name(Checker *c, const Node *n, Expr *value) {
     const Node *arg = required(n, R_ARGS);
     const char *name = field_argument(c, arg);
     if (!name) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     value = auto_deref(c, value);
     const Member *field = member_of(value->type, name);
     if (!field) {
         const char *start = combine(c->arena, "`", value->type.name, "` has no field `");
         check_error(c, arg, combine(c->arena, start, name, "`"));
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return projection(c, n, value, field, span_of(arg));
 }
@@ -503,7 +506,7 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
             return counted(c, n, list_count(list));
         }
         if (list.kind == INVALID_REFLECTION) {
-            return make_expr(c, n, LITERAL, unknown, NULL);
+            return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         return NULL;
     }
@@ -519,19 +522,18 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
         return NULL;
     }
     if (base->kind == N_NAME) {
-        const Binding *binding =
-            local_binding(c, copy_text(c->arena, spelling(c->syntax, base->first)));
+        const Binding *binding = local_binding(c, token_text(c->syntax, base->first));
         if (binding && binding->payload &&
             !(c->function->constant && binding->function != c->function)) {
             const char *name = field ? field->name : field_argument(c, arg);
             return name ? payload_field(c, n, binding->payload, turn, name)
-                        : make_expr(c, n, LITERAL, unknown, NULL);
+                        : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
     }
     if (!field) {
         return NULL;
     }
-    Expr *value = auto_deref(c, check_as(c, base, unknown, PLACE));
+    Expr *value = auto_deref(c, check_as(c, base, unknown_type(), PLACE));
     if (value->type.kind == UNKNOWN) {
         return value;
     }
@@ -543,7 +545,7 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
             combine(c->arena, "this reads a field of `", source, "`, and the value is `");
         check_error(c, n,
                     combine(c->arena, start, value->type.name, "`: `field` reads one by its name"));
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return projection(c, n, value, field, span_of(n));
 }

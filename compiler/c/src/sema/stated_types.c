@@ -197,7 +197,7 @@ bool read_stated(Checker *c, const Node *n, Bound *bound) {
             place += declared_before(c->checked, all[i].declared, declared);
         }
         if (before) {
-            const char *name = copy_text(c->arena, spelling(c->syntax, at));
+            const char *name = token_text(c->syntax, at);
             diagnose(c->syntax, (Problem){.span = at->span,
                                           .text = combine(c->arena, "the associated type `", name,
                                                           "` is stated already"),
@@ -218,7 +218,7 @@ bool read_stated(Checker *c, const Node *n, Bound *bound) {
     bound->stated = with_room(c->arena, (Generics){0}, count);
     Parameter *params = NEW(c->arena, Parameter, count);
     for (size_t i = 0; i < count; ++i) {
-        params[i] = (Parameter){.name = copy_text(c->arena, spelling(c->syntax, all[i].at)),
+        params[i] = (Parameter){.name = token_text(c->syntax, all[i].at),
                                 .node = all[i].declared.node,
                                 .index = SIZE_MAX};
         bound->stated.params[i] = &params[i];
@@ -274,7 +274,7 @@ Type stated_in(Arena *arena, const Bound *bounds, const Bound *goal, const Node 
             return stated->type;
         }
     }
-    return (Type){.name = "?"};
+    return unknown_type();
 }
 const Bound *next_giving(const Bound *from, const Parameter *item) {
     while (from && !declares(from->trait, item->node)) {
@@ -371,7 +371,7 @@ static Type stated_by_trait(Type object, const Node *node) {
             }
         }
     }
-    return (Type){.name = "?"};
+    return unknown_type();
 }
 Type stated_type(Type object, const Node *node) {
     const Generics args = object_bound(object)->args;

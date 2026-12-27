@@ -2,7 +2,6 @@
 #include "reflection.h"
 #include <assert.h>
 
-static const Type unknown = {.name = "?"};
 Span list_span(const Node *items) {
     Span span = span_of(items);
     while (items->next) {
@@ -46,7 +45,7 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     if (n->kind != N_IS) {
         return check_as(c, n, boolean, PLACE);
     }
-    Expr *value = check_as(c, required(n, R_VALUE), unknown, PLACE);
+    Expr *value = check_as(c, required(n, R_VALUE), unknown_type(), PLACE);
     if (destructures(c, required(n, R_PATTERN))) {
         value = pattern_subject(c, value);
     }
@@ -93,7 +92,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     const bool picking = n == c->picking;
     size_t index = 0;
     for (const Node *source = sources; source; source = source->next) {
-        *tail = check_as(c, source, unknown, PLACE);
+        *tail = check_as(c, source, unknown_type(), PLACE);
         needs_ownership =
             needs_ownership || must_close((*tail)->type) || has_destructor((*tail)->type);
         if ((*tail)->type.kind == UNKNOWN) {
@@ -149,7 +148,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             wrong_count(c, patterns, arity);
             complete = false;
         }
-        Expr *branch = make_expr(c, arm, ARM, unknown, NULL);
+        Expr *branch = make_expr(c, arm, ARM, unknown_type(), NULL);
         branch->value.arm.looped = looped;
         const size_t variants = c->variant_patterns;
         if (it.selected) {
@@ -160,7 +159,8 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
         const Expr *value = values;
         const size_t before = c->syntax->error_count;
         for (const Node *pat = patterns; pat; pat = pat->next) {
-            const Expr *subject = aligned ? value : make_expr(c, pat, LITERAL, unknown, NULL);
+            const Expr *subject =
+                aligned ? value : make_expr(c, pat, LITERAL, unknown_type(), NULL);
             assert(subject);
             *parts = check_pattern(c, pat, subject, outer);
             assert(*parts);

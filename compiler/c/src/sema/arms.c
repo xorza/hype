@@ -54,11 +54,9 @@ static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
     return field;
 }
 static Expr *loan_of(Builder *b, const Expr *site, Type type) {
-    Expr *loan = NEW(b->arena, Expr, 1);
     Expr *place_expr = NEW(b->arena, Expr, 1);
     *place_expr = *site;
-    *loan = (Expr){.kind = BORROW, .first = place_expr, .node = site->node, .type = type};
-    return loan;
+    return new_expr(b->arena, site->node, BORROW, type, place_expr);
 }
 static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
     source.moving = false;
@@ -319,21 +317,16 @@ static const Expr *rest_of(Arena *arena, const Expr *test) {
             continue;
         }
         const Variant *variant = &r->variants[i];
-        Expr *fields = NEW(arena, Expr, variant->count);
+        Expr *fields = NULL, **tail = &fields;
         Shape *parts = NEW(arena, Shape, variant->count);
         for (size_t j = 0; j < variant->count; j++) {
-            fields[j] = (Expr){.kind = WILD,
-                               .type = r->members[variant->start + j].type,
-                               .node = test->node,
-                               .next = j + 1 < variant->count ? &fields[j + 1] : NULL};
-            parts[j] = (Shape){.pattern = &fields[j]};
+            const Type type = r->members[variant->start + j].type;
+            *tail = new_expr(arena, test->node, WILD, type, NULL);
+            parts[j] = (Shape){.pattern = *tail};
+            tail = &(*tail)->next;
         }
-        Expr *side = NEW(arena, Expr, 1);
-        *side = (Expr){.kind = VARIANT,
-                       .type = p->type,
-                       .node = test->node,
-                       .first = variant->count ? fields : NULL,
-                       .value.variant = variant};
+        Expr *side = new_expr(arena, test->node, VARIANT, p->type, fields);
+        side->value.variant = variant;
         rows[count] = NEW(arena, Shape, 1);
         *rows[count] = (Shape){.pattern = side, .fields = parts};
         count++;
@@ -341,8 +334,9 @@ static const Expr *rest_of(Arena *arena, const Expr *test) {
     if (!count) {
         return NULL;
     }
-    Expr *rest = NEW(arena, Expr, 1);
-    *rest = (Expr){.kind = ARM, .node = test->node, .value.arm = {.rows = rows, .count = count}};
+    Expr *rest = new_expr(arena, test->node, ARM, unknown_type(), NULL);
+    rest->value.arm.rows = rows;
+    rest->value.arm.count = count;
     return rest;
 }
 void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {

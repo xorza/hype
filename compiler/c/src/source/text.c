@@ -135,6 +135,12 @@ void decimal(Buffer *out, size_t value) {
     } while (value);
     append(out, (Text){digits + i, sizeof digits - i});
 }
+const char *numeral(Arena *arena, size_t value) {
+    Buffer out = {.arena = arena};
+    decimal(&out, value);
+    repeat(&out, 0, 1);
+    return out.data;
+}
 void hex_code(Buffer *out, uint32_t code) {
     const size_t count = code < 0x10000 ? 4 : code < 0x100000 ? 5 : 6;
     char *digits = extend(out, count);

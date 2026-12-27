@@ -238,7 +238,7 @@ static Entry *options(Syntax *s, const Node *value) {
             wrong(s, it, need_options);
             break;
         }
-        const char *name = copy_text(s->arena, spelling(s, it->first));
+        const char *name = token_text(s, it->first);
         if (entry_find(entries, name)) {
             issue(s, it->first->span, "this option is named twice");
             break;
@@ -307,7 +307,7 @@ static void dependencies(Manifest *m, const Node *value, Standing standing,
             wrong(s, f, need_deps);
             break;
         }
-        const char *name = copy_text(s->arena, spelling(s, f->first));
+        const char *name = token_text(s, f->first);
         if (!strcmp(name, "core")) {
             issue(s, f->first->span,
                   "every package has `core` with no entry, and no other dependency is named so");

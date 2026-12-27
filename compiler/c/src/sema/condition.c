@@ -274,7 +274,7 @@ const Item *path_item(const Module *m, const Node *n) {
 
 // Whether `n`, a name, is one that the body or its generics declare, which no other place has.
 static bool of_body(const Checker *c, const Node *n) {
-    const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+    const char *name = token_text(c->syntax, n->first);
     return local_binding(c, name) || turn_named(c, n) || parameter_named(c->generics, name);
 }
 static bool names_body(const Checker *c, const Node *n) {

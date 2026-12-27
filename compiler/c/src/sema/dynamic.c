@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const Type unknown = {.name = "?"};
 struct ObjectType {
     Type type;
     Bound bound;
@@ -165,7 +164,7 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
             continue;
         }
         const Token *name = token_of(n, R_NAME);
-        const char *id = copy_text(c->arena, spelling(syntax, name));
+        const char *id = token_text(syntax, name);
         if (n->kind == N_ASSOC_TYPE) {
             if (object.kind == UNKNOWN || stated_type(object, n).kind != UNKNOWN) {
                 continue;
@@ -185,9 +184,9 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
     return (Refusal){0};
 }
 bool has_dyn(Checker *c, const Trait *trait) {
-    bool has = !refusal(c, trait, unknown, "").text;
+    bool has = !refusal(c, trait, unknown_type(), "").text;
     for (const Bound *s = trait->supers; s && has; s = s->next) {
-        has = !refusal(c, s->trait, unknown, "").text;
+        has = !refusal(c, s->trait, unknown_type(), "").text;
     }
     return has;
 }
@@ -212,14 +211,14 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
     ThreadMarks marks = LOCAL_ONLY;
     const bool valid = thread_marks(c, n, &marks);
     const Node *ty = required(n, R_TY);
-    Bound bound = read_bound(c, unknown, ty, BEHIND_DYN);
+    Bound bound = read_bound(c, unknown_type(), ty, BEHIND_DYN);
     Trait *trait = bound.trait;
     if (!trait || !valid) {
-        return unknown;
+        return unknown_type();
     }
     if (trait->exclusive) {
         no_reference(c, n, trait);
-        return unknown;
+        return unknown_type();
     }
     const Type type = object_type(c->arena, behind_object(c->arena, &bound));
     if (is_effect(trait)) {
@@ -228,12 +227,12 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
                 c, n,
                 combine(c->arena, "`", type.name,
                         "` stands behind a `&`, as what is in force for an effect is lent"));
-            return unknown;
+            return unknown_type();
         }
         if (marks) {
             check_error(c, n,
                         combine(c->arena, "`", type.name, "` is `Send` and `Sync` with no mark"));
-            return unknown;
+            return unknown_type();
         }
     }
     if (check_declared(c, n, type)) {
@@ -284,7 +283,7 @@ Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     if (!want.variable && !value->type.variable &&
         !check_erasure(c, n, object, *element_of(value->type))) {
         c->function->invalid = true;
-        return make_expr(c, n, ERASE, unknown, value);
+        return make_expr(c, n, ERASE, unknown_type(), value);
     }
     return make_expr(c, n, ERASE, want, value);
 }
@@ -455,7 +454,7 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
 Type boxed_type(Type box) {
     if (!is_lang(box, LI_BOX) || record_of(box)->count != 2 ||
         record_of(box)->members[0].type.kind != MUT_PTR) {
-        return unknown;
+        return unknown_type();
     }
     return *element_of(record_of(box)->members[0].type);
 }
@@ -519,7 +518,7 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             }
             if (!target.variable && !may_upcast(target, given)) {
                 (void)check_erasure(c, n, target, given);
-                return make_expr(c, n, ERASE, unknown, value);
+                return make_expr(c, n, ERASE, unknown_type(), value);
             }
             return make_expr(c, n, ERASE, want, value);
         }

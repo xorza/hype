@@ -3,8 +3,6 @@
 #include "traits.h"
 #include <assert.h>
 
-static const Type unit = {.kind = UNIT, .name = "()"}, unknown = {.name = "?"};
-
 Lang range_kind(const Node *n) {
     return !child(n, R_END)                  ? LI_RANGE_FROM
            : tag_of(n, R_LIMITS) == V_CLOSED ? LI_RANGE_INCLUSIVE
@@ -16,26 +14,26 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     const Item *item =
         require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this range is");
     if (!item || declared_type(c, item).kind == UNKNOWN) {
-        return make_expr(c, n, STRUCT, unknown, NULL);
+        return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
     Record *record = item->value.record;
     const size_t count = end ? 2 : 1;
     if (record->count != count || record->generics.count != 1) {
         check_error(c, n, "the declared range has the wrong shape");
-        return make_expr(c, n, STRUCT, unknown, NULL);
+        return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
-    Type bound = unknown;
+    Type bound = unknown_type();
     if (!start) {
         bound = primitive("usize");
     } else if (is_lang(want, lang)) {
         bound = named_record(want)->generics.args[0].type;
     }
     if (bound.kind == NEVER) {
-        bound = unknown;
+        bound = unknown_type();
     }
     Expr *first = start ? check_as(c, start, bound, GIVEN) : make_expr(c, n, LITERAL, bound, NULL);
     if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
-        return make_expr(c, n, STRUCT, unknown, first);
+        return make_expr(c, n, STRUCT, unknown_type(), first);
     }
     if (end) {
         const Expect end_usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
@@ -50,7 +48,7 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
         limit = first->next->type;
     }
     if (limit.kind == UNKNOWN) {
-        return make_expr(c, n, STRUCT, unknown, first);
+        return make_expr(c, n, STRUCT, unknown_type(), first);
     }
     Generics args = fresh_arguments(c->arena, record->generics);
     args.args[0].type = limit;
@@ -76,7 +74,7 @@ static Expr *field(Checker *c, const Node *n, Binding *range, size_t index) {
 static Expr *operation(Checker *c, const Node *n, Tag op, Expr *left, Expr *right) {
     assert(!left->next);
     left->next = right;
-    const Type type = op >= V_ASSIGN ? unit : primitive("bool");
+    const Type type = op >= V_ASSIGN ? unit_type() : primitive("bool");
     Expr *e = make_expr(c, n, BINARY, type, left);
     e->value.op = op;
     return e;
@@ -96,7 +94,7 @@ static Expr *increment(Checker *c, const Node *n, Expr *place) {
 static Expr *counter(Checker *c, const Node *n, Expr *value) {
     Binding *b = bind_name(c, n->first, value->type);
     b->mutable = true;
-    Expr *let = make_expr(c, n, LET, unit, value);
+    Expr *let = make_expr(c, n, LET, unit_type(), value);
     let->value.binding = b;
     return let;
 }
@@ -107,9 +105,9 @@ static Expr *body(Checker *c, const Node *n, Expr *item, Expr *update, Expr *con
     while (tail->next) {
         tail = tail->next;
     }
-    tail->next = check_as(c, required(n, R_BODY), unit, DISCARD);
+    tail->next = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
     cond->next = statements(c, n, let);
-    return make_expr(c, n, WHILE, unit, cond);
+    return make_expr(c, n, WHILE, unit_type(), cond);
 }
 static Expr *count_range(Checker *c, const Node *n, Binding *range) {
     range->mutable = true;
@@ -125,7 +123,7 @@ static Expr *count_range(Checker *c, const Node *n, Binding *range) {
     Expr *update = operation(c, n, V_ASSIGN, name(c, n, more), test);
     Expr *cond = name(c, n, more);
     cond->next = statements(c, n, step);
-    update->next = make_expr(c, n, IF, unit, cond);
+    update->next = make_expr(c, n, IF, unit_type(), cond);
     init->next = body(c, n, item, update, name(c, n, more));
     return statements(c, n, init);
 }
@@ -186,24 +184,24 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
         record_match(c, unpack);
     }
     Expr *some = make_variant(c, n, option, 0, pat);
-    Expr *block = check_as(c, required(n, R_BODY), unit, DISCARD);
+    Expr *block = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
     Expr *arm = match_arm(c, n, some, block);
     Expr *none = make_variant(c, n, option, 1, NULL);
     arm->next = match_arm(c, n, none, make_expr(c, n, BREAK, primitive("Never"), NULL));
     arm->next->next = next;
-    Expr *match = make_expr(c, n, MATCH, unit, arm);
+    Expr *match = make_expr(c, n, MATCH, unit_type(), arm);
     match->value.arity = 1;
-    return make_expr(c, n, LOOP, unit, match);
+    return make_expr(c, n, LOOP, unit_type(), match);
 }
 Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
-    Expr *value = check_as(c, source, unknown, GIVEN);
+    Expr *value = check_as(c, source, unknown_type(), GIVEN);
     Type type = value->type;
     if (!known_for(c, type, LI_INTO_ITERATOR, source) ||
         ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
          (unbound_number(named_record(type)->generics.args[0].type) ||
           !known_for(c, named_record(type)->generics.args[0].type, LI_NONE, source)))) {
-        return make_expr(c, n, LOOP, unknown, NULL);
+        return make_expr(c, n, LOOP, unknown_type(), NULL);
     }
     Binding *outer = c->bindings;
     Loop *enclosing = c->loop;
@@ -250,13 +248,13 @@ Expr *for_loop(Checker *c, const Node *n) {
     c->loop = enclosing;
     c->bindings = outer;
     if (!each) {
-        return make_expr(c, n, BLOCK, unknown, NULL);
+        return make_expr(c, n, BLOCK, unknown_type(), NULL);
     }
     Expr *binding = make_expr(c, n, BOUND, type, NULL);
     binding->value.binding = var;
     Expr *arm = match_arm(c, n, binding, each);
     arm->next = value;
-    Expr *e = make_expr(c, n, MATCH, unit, arm);
+    Expr *e = make_expr(c, n, MATCH, unit_type(), arm);
     e->value.arity = 1;
     return e;
 }

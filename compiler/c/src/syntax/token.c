@@ -95,6 +95,9 @@ Text span_text(const Syntax *s, Span span) {
 Text spelling(const Syntax *s, const Token *token) {
     return span_text(s, token->span);
 }
+const char *token_text(const Syntax *s, const Token *token) {
+    return copy_text(s->arena, spelling(s, token));
+}
 
 Kind keyword(Text word) {
     for (Kind i = T_BLANK; i <= T_WITH; ++i) {

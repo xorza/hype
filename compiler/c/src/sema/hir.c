@@ -18,6 +18,12 @@ bool is_place(const Expr *value) {
     return value->kind == BINDING || value->kind == PROJECT || value->kind == DEREF ||
            value->kind == INDEX || value->kind == SLICE;
 }
+Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first) {
+    assert(node);
+    Expr *e = NEW(arena, Expr, 1);
+    *e = (Expr){.kind = kind, .type = type, .node = node, .first = first};
+    return e;
+}
 Tag assignment_op(Tag op) {
     static const Tag assignment[] = {
         [V_ADD_ASSIGN] = V_ADD,       [V_SUB_ASSIGN] = V_SUB,

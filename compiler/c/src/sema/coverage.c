@@ -60,7 +60,7 @@ static Head constructor_of(const Shape *s) {
             return (Head){.literal = p};
         }
         uint64_t bits = p->value.bits;
-        if (p->type.kind == FLOAT && bits == (UINT64_C(1) << (p->type.bits - 1))) {
+        if (p->type.kind == FLOAT && bits == (UINT64_C(1) << (p->type.bits - 1U))) {
             bits = 0;
         }
         return (Head){.bits = bits};
@@ -98,7 +98,7 @@ static bool seen(Matrix m, Head h) {
 }
 static uint64_t candidate(const Type *type, size_t i) {
     if (type->kind == SIGNED) {
-        const uint64_t half = UINT64_C(1) << (type->bits - 1);
+        const uint64_t half = UINT64_C(1) << (type->bits - 1U);
         if (i >= half) {
             return (half - 1 - i) & mask_of(*type);
         }

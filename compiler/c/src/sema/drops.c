@@ -2,8 +2,6 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type boolean = {.kind = BOOLEAN, .bits = 1, .name = "bool"};
-
 typedef struct Step Step;
 struct Step {
     const Projection *field;
@@ -80,10 +78,10 @@ static void set_flags(const Flow *flow, BasicBlock *block, const Path *p, bool v
         if (part->flagged) {
             make_instruction(
                 flow->arena, block,
-                (Instruction){
-                    .kind = COPY,
-                    .dest = part->flag,
-                    .args = (Operand[1]){{.type = boolean, .slot = SIZE_MAX, .value = value}}});
+                (Instruction){.kind = COPY,
+                              .dest = part->flag,
+                              .args = (Operand[1]){
+                                  {.type = primitive("bool"), .slot = SIZE_MAX, .value = value}}});
         }
     }
 }
@@ -130,7 +128,7 @@ static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instru
         if (step->guard) {
             BasicBlock *drop = additional(arena, extra);
             make_instruction(arena, drop, end);
-            arg = (Operand){.type = boolean, .slot = step->guard->flag};
+            arg = (Operand){.type = primitive("bool"), .slot = step->guard->flag};
             branch = (Branch){.other = drop};
             end = (Instruction){
                 .kind = SWITCH, .args = &arg, .target = after, .data.branch = &branch};
@@ -147,7 +145,7 @@ void elaborate_drops(const Flow *flow) {
     for (size_t index = 0; index < flow->count; index++) {
         Path *path = flow->paths[index];
         if (path->flagged) {
-            path->flag = add_local(flow->arena, mir, boolean, NULL);
+            path->flag = add_local(flow->arena, mir, primitive("bool"), NULL);
             flags = true;
         }
     }

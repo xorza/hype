@@ -2,9 +2,6 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type unit = {.kind = UNIT, .bits = 0, .name = "()"},
-                  boolean = {.kind = BOOLEAN, .bits = 1, .name = "bool"},
-                  unknown = {.kind = UNKNOWN, .bits = 0, .name = "?"};
 void wrong_operand(Checker *c, const Node *n, Type type) {
     const char *name = unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
     check_error(c, n, combine(c->arena, "this operator does not take ", name, ""));
@@ -16,9 +13,9 @@ Expr *binary_expr(Checker *c, const Node *n, Type want, Expect expect) {
     const bool logic = op == V_AND || op == V_OR;
     const bool assign = op >= V_ASSIGN;
     const bool overloaded = !logic && op != V_ASSIGN;
-    Type expected = compare || assign || expect == DISCARD ? unknown : want;
+    Type expected = compare || assign || expect == DISCARD ? unknown_type() : want;
     if (logic) {
-        expected = boolean;
+        expected = primitive("bool");
     }
     Expr *lhs = infer_expression(c, left, expected, PLACE);
     if (overloaded && !builtin_operand(lhs->type)) {
@@ -59,13 +56,13 @@ Expr *binary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         !((compare || arithmetic) && (type.kind == FLOAT || type.kind == UNBOUND_FLOAT)) &&
         !((op == V_EQ || op == V_NE) && type.kind == BOOLEAN)) {
         wrong_operand(c, left, type);
-        type = unknown;
+        type = unknown_type();
     }
     Type result = type;
     if (assign) {
-        result = unit;
+        result = unit_type();
     } else if (compare || logic) {
-        result = boolean;
+        result = primitive("bool");
     }
     Expr *expr = make_expr(c, n, BINARY, result, lhs);
     expr->value.op = op;
@@ -78,21 +75,21 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         return number_literal(c, n, want, expect, NEGATIVE);
     }
     if (op == V_REF || op == V_REF_MUT) {
-        Type hint_type = reference(want) || pointer(want) ? *element_of(want) : unknown;
+        Type hint_type = reference(want) || pointer(want) ? *element_of(want) : unknown_type();
         // What is lent as a `fn` or a `dyn` is of a type of its own.
         if (hint_type.kind == FUNCTION_TYPE || hint_type.kind == DYN_TYPE) {
-            hint_type = unknown;
+            hint_type = unknown_type();
         }
         const Expect usage = expect == INVALID_HINT ? INVALID_HINT : PLACE;
         Expr *place = check_as(c, operand, hint_type, usage);
         if (place->type.kind == UNKNOWN) {
-            return make_expr(c, n, BORROW, unknown, place);
+            return make_expr(c, n, BORROW, unknown_type(), place);
         }
         if (place->type.kind == FUNCTION_TYPE && !behind_reference(place)) {
             check_error(c, n,
                         "a `fn` held by value is called once, and is not lent: a `&fn` is "
                         "called any number of times");
-            return make_expr(c, n, BORROW, unknown, place);
+            return make_expr(c, n, BORROW, unknown_type(), place);
         }
         return borrow(c, n, place, op == V_REF ? SHARED_REF : MUT_REF);
     }
@@ -100,20 +97,20 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         check_error(c, n,
                     "`*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` "
                     "reads what `x` refers to");
-        Expr *none = make_expr(c, operand, LITERAL, unknown, NULL);
-        return make_expr(c, n, DEREF, unknown, none);
+        Expr *none = make_expr(c, operand, LITERAL, unknown_type(), NULL);
+        return make_expr(c, n, DEREF, unknown_type(), none);
     }
     if (op == V_DEREF) {
-        Expr *arg = check_as(c, operand, unknown, PLACE);
+        Expr *arg = check_as(c, operand, unknown_type(), PLACE);
         if (!known_for(c, arg->type, LI_NONE, operand)) {
-            return make_expr(c, n, DEREF, unknown, arg);
+            return make_expr(c, n, DEREF, unknown_type(), arg);
         }
         return deref(c, n, arg);
     }
     if (op != V_NEG && op != V_NOT) {
         return no_value(c, n);
     }
-    const Type expected = expect == DISCARD ? unknown : want;
+    const Type expected = expect == DISCARD ? unknown_type() : want;
     Expr *arg = infer_expression(c, operand, expected, PLACE);
     if (!builtin_operand(arg->type)) {
         return unary_trait(c, n, arg);
@@ -124,10 +121,10 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound_number(type)
                      : !integer(type) && type.kind != UNBOUND_INT && type.kind != BOOLEAN)) {
         wrong_operand(c, arg->node, type);
-        arg->type = unknown;
+        arg->type = unknown_type();
     } else if (op == V_NEG && unbound_number(type)) {
         // Whether it has a sign is known once its type is.
-        delay_use(c, NEGATE_VALUE, arg, unknown);
+        delay_use(c, NEGATE_VALUE, arg, unknown_type());
     }
     Expr *e = make_expr(c, n, UNARY, arg->type, arg);
     e->value.op = op;

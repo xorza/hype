@@ -2,7 +2,6 @@
 #include "dynamic.h"
 #include "inference.h"
 
-static const Type unknown = {.name = "?"};
 bool can_unsize(Arena *arena, Type want, Type found) {
     if (want.kind == DYN_TYPE && found.kind != UNKNOWN &&
         (found.kind != DYN_TYPE || may_upcast(want, found))) {
@@ -26,7 +25,7 @@ Type read_array(Checker *c, const Node *n) {
         const Node *element = child(n, R_ITEMS);
         if (!element || element->next) {
             check_error(c, n, "expected a type");
-            return unknown;
+            return unknown_type();
         }
         return slice_of(c->arena, read_type(c, element));
     }
@@ -44,27 +43,28 @@ Type read_array(Checker *c, const Node *n) {
         write_string(&msg, count == 1 ? " is written" : " are written");
         repeat(&msg, 0, 1);
         check_error(c, n, msg.data);
-        return unknown;
+        return unknown_type();
     }
     const Type item = read_type(c, element);
     if (item.kind == UNKNOWN && c->reading_header) {
-        return unknown;
+        return unknown_type();
     }
     Argument length = {0};
     if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
-        return unknown;
+        return unknown_type();
     }
-    return allowed(c, n, item) ? array_of(c->arena, item, length) : unknown;
+    return allowed(c, n, item) ? array_of(c->arena, item, length) : unknown_type();
 }
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *values = child(n, R_ITEMS);
-    Type item = want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *element_of(want) : unknown;
+    Type item =
+        want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *element_of(want) : unknown_type();
     if (!values && item.kind == UNKNOWN && expect != INVALID_HINT) {
         check_error(c, n,
                     "nothing states the type of this array's values: state it, as `let a: "
                     "Array[u8, 0] = []`");
     }
-    Expr *result = make_expr(c, n, ARRAY, unknown, NULL);
+    Expr *result = make_expr(c, n, ARRAY, unknown_type(), NULL);
     // Until a value that is no `Never`, which fits any type, states it.
     bool open = item.kind == UNKNOWN;
     Expr **tail = &result->first;
@@ -98,16 +98,16 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
         Type array = arg && arg->kind == N_RANGE ? want : slice_of(c->arena, want);
         base = array_literal(c, of, array, PLACE);
     } else {
-        base = through_boxes(c, check_as(c, of, unknown, PLACE));
+        base = through_boxes(c, check_as(c, of, unknown_type(), PLACE));
     }
     const Type type = base->type;
     if (type.kind == UNKNOWN) {
-        return make_expr(c, n, INDEX, unknown, base);
+        return make_expr(c, n, INDEX, unknown_type(), base);
     }
     if (!arg || arg->next) {
         check_error(c, n,
                     "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`");
-        return make_expr(c, n, INDEX, unknown, base);
+        return make_expr(c, n, INDEX, unknown_type(), base);
     }
     const bool range = arg->kind == N_RANGE;
     if (type.kind != SLICE_TYPE && type.kind != ARRAY_TYPE && !(range && type.kind == STR_TYPE)) {
@@ -119,7 +119,7 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
         check_error(
             c, n,
             combine(c->arena, subject, " is no array or slice, and has no values to index", ""));
-        return make_expr(c, n, INDEX, unknown, base);
+        return make_expr(c, n, INDEX, unknown_type(), base);
     }
     const Type position = primitive("usize");
     if (!range) {

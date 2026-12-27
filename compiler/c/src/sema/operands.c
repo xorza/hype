@@ -155,8 +155,7 @@ void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *v
         return;
     }
     if (layout.size == 8 &&
-        (pointer(value->type) || reference(value->type) ||
-         (value->type.kind == UNSIGNED && !strcmp(value->type.name, "usize")))) {
+        (pointer(value->type) || reference(value->type) || value->type.address_sized)) {
         const Word word = get_word(stack->storage, from);
         put_word(dest, word);
     } else if (value->type.bits && layout.size <= 8) {

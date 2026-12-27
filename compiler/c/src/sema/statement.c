@@ -7,13 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const Type unit = {.kind = UNIT, .bits = 0, .name = "()"},
-                  never = {.kind = NEVER, .bits = 0, .name = "Never"},
-                  unknown = {.kind = UNKNOWN, .bits = 0, .name = "?"};
 Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     const Turn *saved_turn = c->turn;
     Binding *outer = c->bindings;
-    Expr *block = make_expr(c, n, BLOCK, unit, NULL);
+    Expr *block = make_expr(c, n, BLOCK, unit_type(), NULL);
     Expr **tail = &block->first;
     bool has_value = false;
     const Node *statements = child(n, R_STATEMENTS);
@@ -31,14 +28,14 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         }
         const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
         const Variable *mark = owner->variables;
-        Expr *e = check_tail(c, stmt, value ? want : unit, usage);
+        Expr *e = check_tail(c, stmt, value ? want : unit_type(), usage);
         if (!value && owner->variables != mark) {
             settle_numbers(c, mark);
         }
         *tail = e;
         tail = &e->next;
         if (value) {
-            block->type = e->kind == UNPACK ? unit : e->type;
+            block->type = e->kind == UNPACK ? unit_type() : e->type;
         }
         index_names(c, &names);
     }
@@ -50,7 +47,7 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
             success_type(want).kind == UNIT) {
             return returned(c, n, block, want);
         } else {
-            require_type(c, n, want, unit);
+            require_type(c, n, want, unit_type());
         }
     }
     return block;
@@ -58,7 +55,7 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
 static Binding *new_binding(Checker *c, const Token *at, Type type) {
     Binding *b = NEW(c->arena, Binding, 1);
     *b = (Binding){.function = c->function,
-                   .name = token_text(c, at),
+                   .name = token_text(c->syntax, at),
                    .at = at,
                    .type = type,
                    .outer = c->bindings};
@@ -88,7 +85,7 @@ static bool variant_pattern(Checker *c, const Node *pat) {
     if (pat->kind == N_FIELD) {
         const Node *base = required(pat, R_BASE);
         const Item *item =
-            base->kind == N_NAME ? item_named(c->module, token_text(c, base->first)) : NULL;
+            base->kind == N_NAME ? item_named(c->module, token_text(c->syntax, base->first)) : NULL;
         return !item || !item->node || item->node->kind != N_FILE;
     }
     return pat->kind == N_VARIANT_NAME ||
@@ -114,7 +111,7 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
     }
     Binding *b = n->kind == N_FOR ? pattern_binding(c, pat, type) : bind_local(c, pat, type);
     check_binding_name(c->syntax, b);
-    Expr *e = make_expr(c, n, LET, unit, value);
+    Expr *e = make_expr(c, n, LET, unit_type(), value);
     e->value.binding = b;
     return e;
 }
@@ -124,7 +121,7 @@ Expr *no_value(Checker *c, const Node *n) {
     } else {
         check_error(c, n, "expected a value");
     }
-    return make_expr(c, n, LITERAL, unknown, NULL);
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
 Expr *let_statement(Checker *c, const Node *n) {
     const Node *pat = required(n, R_PATTERN);
@@ -145,9 +142,10 @@ Expr *let_statement(Checker *c, const Node *n) {
                            .text = "this `else` is for the `None` of an `Option`, as `(x else "
                                    "y)`, and not for what the pattern does not match, which an "
                                    "`if … is` or a `match` tests for"});
-        (void)check_as(c, taken, unknown, PLACE);
-        (void)check_as(c, required(init, R_OTHERWISE), unknown, INVALID_HINT);
-        return let_pattern(c, n, pat, make_expr(c, init, LITERAL, unknown, NULL), unknown);
+        (void)check_as(c, taken, unknown_type(), PLACE);
+        (void)check_as(c, required(init, R_OTHERWISE), unknown_type(), INVALID_HINT);
+        return let_pattern(c, n, pat, make_expr(c, init, LITERAL, unknown_type(), NULL),
+                           unknown_type());
     }
     Expr *value = check_as(c, init, ty, usage);
     const Type type = annotation ? ty : value->type;
@@ -158,10 +156,10 @@ Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect) {
     Expr *cond = check_condition(c, required(n, R_CONDITION), true);
     const Node *other = child(n, R_OTHERWISE);
     const Expect usage = other ? expect : DISCARD;
-    Expr *then = check_as(c, required(n, R_THEN), other ? want : unit, usage);
+    Expr *then = check_as(c, required(n, R_THEN), other ? want : unit_type(), usage);
     c->bindings = outer;
     cond->next = then;
-    Type result = unit;
+    Type result = unit_type();
     if (other) {
         BranchType given = {.type = primitive("Never"), .want = want};
         take_branch(c, &given, then);
@@ -178,36 +176,37 @@ Expr *while_loop(Checker *c, const Node *n) {
     Loop *outer = c->loop;
     Loop loop = {0};
     c->loop = &loop;
-    Expr *body = check_as(c, required(n, R_BODY), unit, DISCARD);
+    Expr *body = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
     c->loop = outer;
     c->bindings = before;
     if (cond) {
         cond->next = body;
     }
     Expr *first = cond ? cond : body;
-    return make_expr(c, n, cond ? WHILE : LOOP, cond || loop.breaks ? unit : never, first);
+    return make_expr(c, n, cond ? WHILE : LOOP,
+                     cond || loop.breaks ? unit_type() : primitive("Never"), first);
 }
 Expr *leave_loop(Checker *c, const Node *n) {
     if (!c->loop && c->turn) {
         name_error(
             c, n->first,
             "` does not leave a `comptime for`, which is unrolled as the program is compiled");
-        return make_expr(c, n, BREAK, never, NULL);
+        return make_expr(c, n, BREAK, primitive("Never"), NULL);
     }
     if (!c->loop && c->deferred) {
         name_error(c, n->first, "` cannot leave a deferred call");
-        return make_expr(c, n, BREAK, never, NULL);
+        return make_expr(c, n, BREAK, primitive("Never"), NULL);
     }
     if (!c->loop) {
         check_error(c, n,
                     n->kind == N_BREAK ? "`break` is outside a loop"
                                        : "`continue` is outside a loop");
-        return make_expr(c, n, BREAK, never, NULL);
+        return make_expr(c, n, BREAK, primitive("Never"), NULL);
     }
     if (n->kind == N_BREAK) {
         c->loop->breaks = true;
     }
-    return make_expr(c, n, n->kind == N_BREAK ? BREAK : CONTINUE, never, NULL);
+    return make_expr(c, n, n->kind == N_BREAK ? BREAK : CONTINUE, primitive("Never"), NULL);
 }
 Expr *return_expr(Checker *c, const Node *n) {
     if (c->deferred) {
@@ -219,9 +218,9 @@ Expr *return_expr(Checker *c, const Node *n) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`return` is outside a function"});
         if (v) {
-            (void)check_as(c, v, unknown, INVALID_HINT);
+            (void)check_as(c, v, unknown_type(), INVALID_HINT);
         }
-        return make_expr(c, n, RETURN, never, NULL);
+        return make_expr(c, n, RETURN, primitive("Never"), NULL);
     }
     const Type result = result_type(c);
     Expr *value = NULL;
@@ -235,12 +234,12 @@ Expr *return_expr(Checker *c, const Node *n) {
             c, n,
             combine(c->arena, "expected `", result.name, "`, found `()`: `return ()` gives one"));
     } else {
-        require_type(c, n, result, unit);
+        require_type(c, n, result, unit_type());
     }
     if (c->function->enclosing && c->function->result.kind == UNKNOWN) {
-        c->function->result = value ? value->type : unit;
+        c->function->result = value ? value->type : unit_type();
     }
-    return make_expr(c, n, RETURN, never, value);
+    return make_expr(c, n, RETURN, primitive("Never"), value);
 }
 Expr *defer_call(Checker *c, const Node *n) {
     const Node *call_node = required(n, R_VALUE);
@@ -249,8 +248,8 @@ Expr *defer_call(Checker *c, const Node *n) {
                  (Problem){.span = call_node->last->span,
                            .text = "`?` cannot leave a deferred call, which runs as its block "
                                    "ends: a call whose error is returned is made before"});
-        (void)check_expr(c, required(call_node, R_VALUE), unknown);
-        return make_expr(c, n, DEFER, unit, NULL);
+        (void)check_expr(c, required(call_node, R_VALUE), unknown_type());
+        return make_expr(c, n, DEFER, unit_type(), NULL);
     }
     const bool call = call_node->kind == N_CALL;
     if (!call) {
@@ -261,17 +260,17 @@ Expr *defer_call(Checker *c, const Node *n) {
     c->loop = NULL;
     c->deferred = true;
     const Expect usage = call ? DISCARD : INVALID_HINT;
-    Expr *value = check_as(c, call_node, call ? unit : unknown, usage);
+    Expr *value = check_as(c, call_node, call ? unit_type() : unknown_type(), usage);
     c->deferred = deferred;
     c->loop = outer;
-    return make_expr(c, n, DEFER, unit, value);
+    return make_expr(c, n, DEFER, unit_type(), value);
 }
 Expr *attribute_value(Checker *c, const Node *n, Type want) {
     const Node *written = n->kind == N_CALL ? required(n, R_CALLEE) : n;
     const Node *head = written->kind == N_BRACKET ? required(written, R_BASE) : written;
-    if (head->kind == N_NAME && primitive(token_text(c, head->first)).kind != UNKNOWN) {
+    if (head->kind == N_NAME && primitive(token_text(c->syntax, head->first)).kind != UNKNOWN) {
         check_error(c, head, "expected a type");
-        return make_expr(c, n, STRUCT, unknown, NULL);
+        return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
     if (head->kind == N_NAME || head->kind == N_FIELD) {
         const Item *item = path_item(c->module, head);
@@ -281,7 +280,7 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
         }
         if (item && item->node && !type_name(item)) {
             check_error(c, written, "expected a type");
-            return make_expr(c, n, STRUCT, unknown, NULL);
+            return make_expr(c, n, STRUCT, unknown_type(), NULL);
         }
     }
     return NULL;
