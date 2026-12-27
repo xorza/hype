@@ -16,7 +16,7 @@ use std::thread;
 use harness::{repository, sha256};
 
 use crate::SCRATCH;
-use crate::beside::{copy_tree, library_beside};
+use crate::beside::{copy_library, library_beside};
 use crate::compiler::COMPILER;
 use crate::lsp::real;
 use crate::run::{End, Run, ended, gave, printed};
@@ -1694,7 +1694,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
 fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     let remotes = Remotes::new("library");
     let folder = remotes.root.join("remotes/hype");
-    copy_tree(&repository().join("library"), &folder.join("library"), 0);
+    copy_library(&folder.join("library"));
     // By which one package of the library names another.
     fs::copy(
         repository().join("workspace.hype"),

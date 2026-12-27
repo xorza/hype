@@ -15,8 +15,19 @@ pub(crate) fn packages() -> PathBuf {
 /// Copies the repository's `library` beside the cases of `group`, which name a package of it
 /// by the path `../library/<package>`.
 pub(crate) fn library_beside(group: &str) {
-    let library = SCRATCH.folder(&format!("{group}/library"), &[]);
-    copy_tree(&repository().join("library"), &library, 0);
+    copy_library(&SCRATCH.folder(&format!("{group}/library"), &[]));
+}
+
+/// Copies to `to` what a build reads of each package of the repository's `library`: its manifest and its modules.
+pub(crate) fn copy_library(to: &Path) {
+    for entry in fs::read_dir(repository().join("library")).unwrap() {
+        let entry = entry.unwrap();
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if from.join("package.hype").exists() {
+            copy_tree(&from.join("src"), &to.join("src"), 0);
+            fs::copy(from.join("package.hype"), to.join("package.hype")).unwrap();
+        }
+    }
 }
 
 /// Removes from the folder `package`, and what is in it, the files that the bootstrap leaves out of a
