@@ -366,7 +366,8 @@ impl Lexer {
                 self.check_block_line(within)
             },
             .Open(next) => {
-                self.pos = if next > open { next } else { open + 1 }
+                assert(next > open)
+                self.pos = next
                 self.is_cut = true
             },
         }

@@ -244,6 +244,31 @@ impl Formatter {
         self.layout.push(Op.Indent(1))
     }
 
+    /// A list that is written anew, up to `closer`: `count` items, each by `item`, a comma and `gap` between two.
+    pub fn made_list(
+        self: &mut Self,
+        count: usize,
+        gap: Op,
+        closer: TokenKind,
+        item: &fn(&mut Self, usize),
+    ) {
+        let group = self.layout.open(GroupKind.Whole)
+        self.layout.push(Op.Indent(1))
+        self.layout.push(Op.Line(is_spaced: false, is_blank: false))
+        for nth in 0..count {
+            if nth > 0 {
+                self.layout.push(Op.Token(TokenKind.Comma))
+                self.layout.push(gap)
+            }
+            item(self, nth)
+        }
+        self.layout.push(Op.CommaIfBroken)
+        self.layout.push(Op.Dedent(1))
+        self.layout.push(Op.Line(is_spaced: false, is_blank: false))
+        self.layout.close(group, None)
+        self.layout.push(Op.Token(closer))
+    }
+
     pub fn dedent(self: &mut Self) {
         self.layout.push(Op.Dedent(1))
     }

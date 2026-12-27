@@ -523,7 +523,7 @@ static Node *field_value(Parser *p) {
     const Kind next = nth(p, 1);
     Node *value = NULL;
     if (field->kind == N_NAME && peek(p) == T_COLON &&
-        (next == T_COMMA || next == T_RC || next == T_NL)) {
+        (next == T_COMMA || next == T_RC)) {
         value = leaf(p, start, N_NAME);
     }
     expect(p, T_COLON);

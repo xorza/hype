@@ -1474,7 +1474,7 @@ impl Parser {
         let name = expression.postfix(self)
         let is_short = self.node(name) == Node.Name &&
             self.at(TokenKind.Colon) &&
-            self.nth(1) is .Comma | .RBrace | .Newline
+            self.nth(1) is .Comma | .RBrace
         let value = if is_short {
             let value = self.finish(start, Node.Name)
             self.skip()

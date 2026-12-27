@@ -316,12 +316,8 @@ fn item_body(f: &mut Formatter, items: NodeList) {
 }
 
 fn write_generics(f: &mut Formatter, generics: NodeList) {
-    // `[]` is no generic parameter, and is not written.
     if !f.ast.list(generics).is_empty() {
         comma_list(f, TokenKind.LBracket, generics, Brackets.Tight, Items.GenericParam).drop()
-    } else if f.kind() == TokenKind.LBracket {
-        f.take_any()
-        empty(f, Brackets.Tight)
     }
 }
 
@@ -423,10 +419,7 @@ pub(parent) fn uses_of(f: &mut Formatter, used_effects: NodeList) {
             f.comma()
             f.line(true)
         }
-        if f.kind() == TokenKind.KwImpl || f.kind() == TokenKind.KwDyn {
-            f.take_any()
-            f.space()
-        }
+        f.eat_word(TokenKind.KwDyn)
         match f.node(used_effects[nth]) {
             .UsedEffect(effect_path:, ..) => value(f, effect_path),
             _ => { panic("a list of effects holds nothing else") },

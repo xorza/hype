@@ -81,7 +81,7 @@ export fn rename(
     name: &Str,
 ) -> Result[Tried, String] {
     let heap = program.heap
-    if !is_name(heap, name) {
+    if !is_name(name) {
         fail String.from(heap, "`${name}` is not a name")
     }
     let of = renamable(program, folder, file, offset)?

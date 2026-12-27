@@ -329,7 +329,7 @@ impl Program {
         for nth in 0..symbols.len() {
             let part = symbols[nth]
             let name = &names[nth]
-            if !is_name(self.heap, *name) {
+            if !is_name(*name) {
                 self.report(SemaError.Package(PackageError.ModuleName(module:, part:))).drop()
             }
         }

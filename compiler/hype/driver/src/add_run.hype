@@ -206,7 +206,7 @@ fn named(heap: Heap, label: &Str, by: &Str) -> Result[(), LoadError] {
     if label == CORE {
         fail refused(heap, by, EditError.Core)
     }
-    if !is_name(heap, label) {
+    if !is_name(label) {
         fail refused(heap, by, EditError.NoName(String.from(heap, label)))
     }
     Ok(())

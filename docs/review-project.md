@@ -486,8 +486,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-25 | Cleanup | What nothing uses in the editor | - |
-| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | front-25 |
+| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | - |
 
 ## 5. Decisions of the owner
 

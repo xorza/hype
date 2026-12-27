@@ -1,26 +1,23 @@
 //! What is written as a name is.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
-use error.SyntaxError
+use core.panic.assert
+use scan.{byte_at, end_while, is_word}
 use token.TokenKind
-use tokens.{Tokens, token_text}
 
 /// Whether `text` is written as a name is: what a `use` writes for a part of a module's path. A
 /// keyword and `_` are none.
-export fn is_name(heap: Heap, text: &Str) -> bool {
-    mut errors: Vec[SyntaxError] = Vec.new(heap)
-    let tokens = Tokens.lex(heap, text, &mut errors)
-    let first = tokens.ids().next() else { panic("the closing `Eof`") }
-    tokens.get(first).kind == TokenKind.Ident && token_text(&tokens, text, first) == text
+export fn is_name(text: &Str) -> bool {
+    let first = byte_at(text, 0) else { return false }
+    is_word(first) &&
+        !first.is_ascii_digit() &&
+        end_while(text, 0, is_word) == text.len() &&
+        TokenKind.of_word(text) == TokenKind.Ident
 }
 
-test "a name is one word and no keyword" fn(heap: Heap) {
+test "a name is one word and no keyword" {
     let names = ["a", "_private", "__", "Map", "world2", "a_b9", "Self"]
     for name in &names {
-        assert(is_name(heap, *name))
+        assert(is_name(*name))
     }
     // Nothing, `_` and keywords; a digit first; what is more than a word, before it, in it or
     // after it; a letter no name is written with.
@@ -38,8 +35,9 @@ test "a name is one word and no keyword" fn(heap: Heap) {
         "a\n",
         "a.b",
         "é",
+        "aé",
     ]
     for name in &none {
-        assert(!is_name(heap, *name))
+        assert(!is_name(*name))
     }
 }

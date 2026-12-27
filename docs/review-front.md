@@ -539,22 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-25. Cleanup
-Files: many, a line or two in each
-Needs: front-14, front-24      Waits for the owner: nothing
-- [ ] `compiler/hype/syntax/src/lexer.hype:358`, `parser.hype:1417`, `name.hype:14`: a branch that cannot be taken, a `.Newline` that never stands there with a comment that says it does, and a heap for the lexing of one word. Target: `assert(next > open)`; the pattern and the comment without it; `is_name(text)` for its three callers.
-      Test: the 13 texts of `name.hype`.
-- [ ] `compiler/hype/fmt/src/formatter/item.hype:300`, `:408`: branches for `[]` and for `uses impl`, which the parser refuses. Target: the first `if` alone; `f.eat_word(TokenKind.KwDyn)`.
-      Test: the cases of `tests/fmt`.
-- [ ] `compiler/hype/fmt/src/formatter/derives.hype:123`, `used_names.hype:129`: the frame of a list is written twice by hand. Target: one helper in `layout.hype` for the two.
-      Test: the cases of `tests/fmt`.
-- [ ] `compiler/hype/source/src/span.hype`: `span` and `source_file` import each other. Target: `Location` in `location.hype`.
-      Test: none; a move.
-- [ ] `compiler/hype/sema/src/program/error/resolve_error.hype:391`: `if !(!(…))`. Target: the condition itself.
-      Test: the cases of `tests/check`.
-- [ ] `compiler/hype/fmt/src/formatter/derives.hype:12`, `compiler/hype/syntax/src/escape.hype:6`, `syntax/src/lexer.hype:13`, `lsp/src/offers.hype:9`, `lsp/src/workspaces.hype:18`, and in `compiler/hype/ide/src` `actions.hype:23-25`, `colors.hype:14`, `completion.hype:8`, `:17`, `:18`, `:20`, `:25`, `fixes.hype:15`, `hints.hype:12`, `:16`, `join_if.hype:9`, `names.hype:9`, `:12`, `:16`, `open_number.hype:7`, `parameters.hype:12-14`, `:18`, `put_body.hype:17`, `put_value.hype:17`, `refactoring_tests.hype:8`, `references.hype:9`, `selected.hype:13`, `slot.hype:8`, `stand_in.hype:15`, `take_function.hype:20`, `take_out.hype:10`, `:15`, `tests.hype:11`, `trial.hype:11`, `turn_if.hype:9`, `used_lines.hype:16`, `writing_tests.hype:5`: names that a `use` brings and nothing reads. Target: those names go. They are searched for once more then, as earlier batches move some of the lines.
-      Test: `hype check` of the workspace.
-
 ## Changed
 
 - **front-4.** `may_leave` asks for what a value refers to too: `g(&seen(1))` was offered to be taken out, and gave a program that is refused. A `with` between counts for an argument that the body of a function reads as well.

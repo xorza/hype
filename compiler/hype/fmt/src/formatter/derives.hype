@@ -6,7 +6,7 @@ use formatter.Formatter
 use formatter.expression.value
 use formatter.item.attribute
 use formatter.run_line.RunLine
-use layout.{GroupKind, Op}
+use layout.Op
 use syntax.node.{NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 
@@ -108,13 +108,8 @@ fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
 /// A `@derive(…)` with no comment in it.
 fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
     f.layout.push(Op.Derive)
-    let group = f.layout.open(GroupKind.Whole)
-    f.layout.push(Op.Indent(1))
-    for nth in 0..traits.len() {
-        if nth > 0 {
-            f.layout.push(Op.Token(TokenKind.Comma))
-        }
-        f.layout.push(Op.Line(is_spaced: nth > 0, is_blank: false))
+    let gap = Op.Line(is_spaced: true, is_blank: false)
+    f.made_list(traits.len(), gap, TokenKind.RParen, |f, nth| {
         let tokens = f.ast.tokens()
         for at in f.ast.first_token(traits[nth]).index()..f.ast.last_token(traits[nth]).index() +
             1 {
@@ -122,10 +117,5 @@ fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
                 f.layout.push(Op.Text(tokens.span(f.text, TokenId.new(at))))
             }
         }
-    }
-    f.layout.push(Op.CommaIfBroken)
-    f.layout.push(Op.Dedent(1))
-    f.layout.push(Op.Line(is_spaced: false, is_blank: false))
-    f.layout.close(group, None)
-    f.layout.push(Op.Token(TokenKind.RParen))
+    })
 }
