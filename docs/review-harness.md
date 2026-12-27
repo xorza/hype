@@ -193,14 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-7. The times of secrets are held for what TLS signs with
-Files: `tests/crypto/timing/`, `tests/crypto/timing.sh`, `tests/tls/timing/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/crypto/timing/src/main.hype:84-90,109-125`: `ecdsa.PrivateKey.sign`, `ecdsa.PrivateKey.generate` and `rsa.sign_pss` never run with a marked secret, though `library/crypto/AGENTS.md:14` says that each does. Target: each runs with `SecretRandom`, which moves from `tests/tls/timing/main.hype:27-37` to `marks.hype`.
-      Test: with the entries of `public.supp` taken away by hand, each name is in the output. Needs Valgrind.
-- [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.
-- [ ] `tests/crypto/timing.sh`: nothing shows that a mark arrives. Target: `timing leaks` branches on one marked byte; it runs first and must end with 1. Test: that run.
-
 #### harness-19. One `hype` by more than one way
 Files: `.github/workflows/ci.yml`, `suites.rs`, `docs/release-roadmap.md`
 Needs: harness-14 to harness-16; c-6 for the last but one      Waits for the owner: nothing

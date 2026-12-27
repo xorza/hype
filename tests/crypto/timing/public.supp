@@ -132,3 +132,23 @@
    Memcheck:Cond
    fun:*rsa.PublicKey.signature_if_right
 }
+{
+   whether a character of a file with a key ends a line, as none of base 64 does
+   Memcheck:Cond
+   ...
+   fun:*iter.Iterator.position*
+   fun:*pem.SliceIter*.next
+}
+{
+   whether a line of a file with a key is the first or the last, as none of base 64 is
+   Memcheck:Cond
+   ...
+   fun:*slice.*starts_with*
+   ...
+   fun:*pem.SliceIter*.next
+}
+{
+   whether a character of a file with a key is white space, padding or none of base 64
+   Memcheck:Cond
+   fun:pki_types.base64.decode
+}

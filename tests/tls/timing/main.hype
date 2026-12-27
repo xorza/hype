@@ -3,18 +3,21 @@
 
 use common_state.{CommonState, Side}
 use core.alloc.Heap
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use crypto.mlkem
 use crypto.subtle.constant_time_compare
 use enums.{ContentType, ProtocolVersion}
-use marks.{SecretRandom, is_under_valgrind, public, secret, told}
+use marks.{SecretRandom, has_leaked, is_under_valgrind, public, secret, secret_part, told}
 use msgs.handshake.HelloRandom
+use pki_types.pem.{Section, SectionKind, SliceIter}
 use provider.hash.Output
 use provider.kx.{KX_GROUPS, KxGroup}
 use provider.secret.SecretBlock
 use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
 use std.clock.Clock
+use std.env.Env
 use std.out.Out
 use std.random.Random
 use ticketer.TicketRotator
@@ -23,8 +26,12 @@ use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
 use tls13.key_schedule.{KeyScheduleEarly, KeySchedulePreHandshake}
 
 fn main(heap: Heap)
-        uses Clock, Out {
+        uses Clock, Env, Out {
     assert(is_under_valgrind())
+    if has_leaked() {
+        return
+    }
+    by_pem(heap)
     with Random = SecretRandom.new() {
         for group in &KX_GROUPS {
             by_exchange(heap, *group)
@@ -39,6 +46,28 @@ fn main(heap: Heap)
         by_suite_of_tls12(heap, *suite)
     }
     Out.print("every function ran")
+}
+
+/// Reads a file with a key, whose lines between the first and the last are secret.
+fn by_pem(heap: Heap) {
+    let start = "-----BEGIN PRIVATE KEY-----\n"
+    let lines =
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4v\nMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5f\n"
+    mut text = Vec.from_slice(heap, start.as_bytes())
+    text.push_all(lines.as_bytes())
+    text.push_all("-----END PRIVATE KEY-----\n".as_bytes())
+    secret_part(&mut text[start.len()..start.len() + lines.len()])
+
+    let section = SliceIter.new(heap, text.as_slice()).next() else { panic("the text has a key") }
+    let section = section.move() catch _ { panic("the key is of base 64") }
+    assert(section.kind == SectionKind.PrivateKey)
+    let Section(der:, ..) = section.move()
+    mut der = der.move()
+    public(der.as_mut_slice())
+    assert(der.len() == 96)
+    for nth in 0..der.len() {
+        assert(usize.from(der[nth]) == nth)
+    }
 }
 
 fn by_exchange(heap: Heap, group: KxGroup)

@@ -18,4 +18,17 @@ if [ "$(uname -m)" = aarch64 ]; then
     "$here/timing/no_half_floats.py" "$folder/timing"
 fi
 cc -shared -fPIC -O2 -o "$folder/libmarks.so" "$here/timing/marks.c"
-valgrind --error-exitcode=1 --gen-suppressions=all --num-callers=20 --suppressions="$here/timing/public.supp" "$folder/timing"
+
+watched() {
+    valgrind --error-exitcode=1 --gen-suppressions=all --num-callers=20 --suppressions="$here/timing/public.supp" "$folder/timing" "$@"
+}
+
+# What follows says nothing unless a branch on a secret is told of.
+status=0
+watched leaks >"$folder/leaks.txt" 2>&1 || status=$?
+if [ "$status" != 1 ] || ! grep -q "Conditional jump or move depends on uninitialised value" "$folder/leaks.txt"; then
+    cat "$folder/leaks.txt"
+    echo "Valgrind says nothing of a branch on a secret, and ends with $status"
+    exit 1
+fi
+watched

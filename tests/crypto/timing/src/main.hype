@@ -10,14 +10,18 @@ use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
 use crypto.hmac.Hmac
 use crypto.rsa.pkcs1v15.HashName
-use marks.{SecretRandom, is_under_valgrind, public, secret, secret_part, told}
+use marks.{SecretRandom, has_leaked, is_under_valgrind, public, secret, secret_part, told}
 use rsa_key.{RSA_KEY, SECRETS_START}
+use std.env.Env
 use std.out.Out
 use std.random.Random
 
 fn main(heap: Heap)
-        uses Out {
+        uses Env, Out {
     assert(is_under_valgrind())
+    if has_leaked() {
+        return
+    }
     by_hash(sha256.Digest.new())
     by_hash(sha512.Digest.new384())
     by_hash(sha3.Digest.new256())
@@ -88,6 +92,10 @@ fn by_ecdsa(curve: ecdsa.Curve, scalar: &[u8]) {
         panic("the scalar is below the order")
     }
     key.sign_deterministic(sha256.Digest.new(), &digest).drop()
+    with Random = SecretRandom.new() {
+        key.sign(&digest).drop()
+        ecdsa.PrivateKey.generate(curve).drop()
+    }
 }
 
 fn by_ed25519() {
@@ -122,5 +130,9 @@ fn by_rsa() {
         at += header + len
     }
     let key = rsa.PrivateKey.from_der(&der) else { panic("the key is one") }
-    assert(key.sign_pkcs1v15(HashName.Sha256, &Array[u8, 32].filled(3)) is Some(_))
+    let digest = Array[u8, 32].filled(3)
+    assert(key.sign_pkcs1v15(HashName.Sha256, &digest) is Some(_))
+    with Random = SecretRandom.new() {
+        assert(key.sign_pss(sha256.Digest.new(), &digest) is Some(_))
+    }
 }
