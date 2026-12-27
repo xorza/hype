@@ -119,10 +119,12 @@ impl Program {
     /// Has the compiler run it for `target`, which for `hype` is this machine.
     pub(crate) fn run_by(&self, asked: Compiler, target: &str) -> Command {
         let mut command = asked.command();
-        command.arg(asked.runs());
         match asked {
-            Compiler::InC => _ = command.args(["--target", target]),
-            Compiler::InHype => assert_eq!(target, *HOST),
+            Compiler::InC => _ = command.args(["interpret", "--target", target]),
+            Compiler::InHype => {
+                assert_eq!(target, *HOST);
+                command.arg("run");
+            }
         }
         command.arg(&self.name);
         command

@@ -1,6 +1,6 @@
 # fmt
 
-Decisions of the one style, and of the formatter that writes it, which this compiler alone has.
+Decisions of the one style and of the formatters that write it.
 
 ## The style
 

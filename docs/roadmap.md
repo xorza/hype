@@ -7,7 +7,7 @@ this file when it lands.
 ## Compiler parity
 
 Both compilers are held to [one contract](DESIGN.md#implementation). The work left in C covers
-debug information, packages, the command line, formatter, tests, benches and language server.
+debug information, Git packages and the language server.
 Retire each difference with shared tests. Compiler caches and the optimizing backend stay in Hype alone.
 Parity takes priority over new language features.
 

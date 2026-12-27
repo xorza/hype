@@ -124,7 +124,12 @@ static void use_operand(Scan *scan, Operand arg) {
         return;
     }
     Flow *flow = scan->flow;
-    const Found found = find_path(&flow->locals[arg.slot], arg.field);
+    Path *local = flow->locals[arg.slot];
+    if (!local) {
+        assert(!arg.moving);
+        return;
+    }
+    const Found found = find_path(local, arg.field);
     const Path *p = found.path;
     const size_t end = found.exact ? p->end : p->index + 1;
     for (size_t j = p->index; j < end; j++) {
@@ -142,7 +147,10 @@ static void use_operand(Scan *scan, Operand arg) {
 }
 static void write_place(Scan *scan, const Instruction *i) {
     Flow *flow = scan->flow;
-    Path *local = &flow->locals[i->dest];
+    Path *local = flow->locals[i->dest];
+    if (!local) {
+        return;
+    }
     if (i->field && i->at && (i->at->kind == BINARY || i->field->kind == DEREF_PATH)) {
         Path *parent = find_path(local, i->field->parent).path;
         observe(scan, effect(scan, parent), (Read){.use = i->at});
@@ -238,8 +246,11 @@ static void propagate(Scan *scan) {
     Work work = {.entries = NEW(flow->arena, BlockState, mir->block_count),
                  .queue = NEW(flow->arena, Edge, mir->block_count)};
     memset(work.entries, 0, mir->block_count * sizeof(BlockState));
-    const size_t param_end = flow->locals[flow->function->arity].end;
-    for (size_t index = flow->locals[0].end; index < flow->count; index++) {
+    for (size_t index = 0; index < flow->count; ++index) {
+        const size_t slot = flow->paths[index]->local->slot;
+        if (!slot) {
+            continue;
+        }
         // Equal-length paths to the same use prefer the earlier predecessor.
         Effect *effects = NULL;
         bool needs_input = false;
@@ -258,7 +269,7 @@ static void propagate(Scan *scan) {
         for (const Effect *s = effects; s; s = s->previous) {
             work.entries[s->block->id].effect = s;
         }
-        const Holding initial = index < param_end ? FULL : EMPTY;
+        const Holding initial = slot <= flow->function->arity ? FULL : EMPTY;
         for (unsigned pass = 0; pass < 2; pass++) {
             const Holding state = pass ? FULL : EMPTY;
             work.count = 0;
@@ -325,7 +336,7 @@ static void check_closing(Scan *scan) {
             continue;
         }
         const Expr *end = i->args[0].source.use;
-        const char *name = flow->locals[i->dest].local->name;
+        const char *name = flow->locals[i->dest]->local->name;
         const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
         const char *what = name ? combine(flow->arena, "`", name, "`") : "this value";
         diagnose(scan->syntax,

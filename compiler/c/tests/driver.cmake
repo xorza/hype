@@ -11,48 +11,39 @@ function(expect_result status out err)
     endif()
 endfunction()
 
-set(usage [=[
-Usage: bootstrap-c <command> [package] [options] [-- arguments]
+file(STRINGS "${core}/package.hype" version REGEX "^version = ")
+string(REGEX REPLACE "^version = \"(.*)\"$" "hype \\1\n" version "${version}")
+execute_process(COMMAND "${compiler}" --version ${capture})
+expect_result(0 "${version}" "")
 
-Commands:
-  check        Report every error in a package
-  interpret    Run a package's program in the compiler
-  build        Compile a package's program to an executable
-  help         Print this text
-
-Options of check, interpret and build:
-  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
-                          where none is named
-
-Options of build:
-  --output <path>         Where the executable is written: build/<target>/<name> in the
-                          package's folder, or its workspace's, where none is named
-
-What follows `--` goes to the program that interpret runs.
-
-A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
-In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes the one
-that has a program.
-]=])
+execute_process(COMMAND "${compiler}" --help ${capture})
+set(usage "${actual_out}")
+string(FIND "${usage}" "${version}The compiler of Hype, and its tools\n\nUsage: hype [options] <command>\n" start)
+if(NOT start EQUAL 0)
+    message(FATAL_ERROR "unexpected help [${usage}]")
+endif()
 foreach(command IN ITEMS help --help -h)
     execute_process(COMMAND "${compiler}" "${command}" ${capture})
     expect_result(0 "${usage}" "")
 endforeach()
 
+function(refused command reason)
+    expect_result(2 "" "error: ${reason}\nfor more: hype${command} --help\n")
+endfunction()
 execute_process(COMMAND "${compiler}" ${capture})
-expect_result(2 "" "error: no command\n\n${usage}")
+refused("" "no command")
 
 foreach(command IN ITEMS compile "" "help;extra")
     execute_process(COMMAND "${compiler}" "${command}" ${capture})
-    expect_result(2 "" "error: no command `${command}`\n\n${usage}")
+    refused("" "no command `${command}`")
 endforeach()
 
 execute_process(COMMAND "${compiler}" help "" ${capture})
-expect_result(2 "" "error: one argument too many: ``\n\n${usage}")
+refused("" "no command ``")
 execute_process(COMMAND "${compiler}" --help extra more ${capture})
-expect_result(2 "" "error: one argument too many: `extra`\n\n${usage}")
+expect_result(0 "${usage}" "")
 execute_process(COMMAND "${compiler}" -h --fast ${capture})
-expect_result(2 "" "error: no option `--fast`\n\n${usage}")
+expect_result(0 "${usage}" "")
 
 if(IS_WRITABLE "/dev/full")
     execute_process(COMMAND "${compiler}" help OUTPUT_FILE /dev/full RESULT_VARIABLE status)
@@ -66,12 +57,14 @@ if(IS_WRITABLE "/dev/full")
 endif()
 
 execute_process(COMMAND "${compiler}" check --target x86_64-bogus ${capture})
-expect_result(2 "" "error: no target `x86_64-bogus`\n\n${usage}")
+refused(" check" "`--target` takes a target, as `aarch64-linux`, not `x86_64-bogus`")
 execute_process(COMMAND "${compiler}" build --output ${capture})
-expect_result(2 "" "error: `--output` names nothing\n\n${usage}")
-execute_process(COMMAND "${compiler}" check --dump ast ${capture})
-expect_result(2 "" "error: no form `ast`\n\n${usage}")
+refused(" build" "`--output` takes a value, `--output <path>`")
+foreach(form IN ITEMS ast ir)
+    execute_process(COMMAND "${compiler}" check --dump "${form}" ${capture})
+    refused(" check" "`--dump` takes `hir` or `mir`, not `${form}`")
+endforeach()
 execute_process(COMMAND "${compiler}" check --dump hir --dump mir ${capture})
-expect_result(2 "" "error: `--dump` is given twice\n\n${usage}")
+refused(" check" "`--dump` is given twice")
 execute_process(COMMAND "${compiler}" interpret --output here ${capture})
-expect_result(2 "" "error: no option `--output`\n\n${usage}")
+refused(" interpret" "no option `--output`")

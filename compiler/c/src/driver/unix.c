@@ -1,3 +1,4 @@
+#include "unix.h"
 #include "driver/calls/runtime.h"
 #include <dirent.h>
 #include <errno.h>
@@ -143,39 +144,39 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     return status == 0;
 }
 
-void system_error(Buffer *out, int number) {
-    char reason[512];
-    if (strerror_r(number, reason, sizeof reason) == 0) {
-        write_string(out, reason);
-    } else {
-        write_string(out, "unknown error");
-    }
-    write_string(out, " (os error ");
-    decimal(out, (size_t)number);
-    write_string(out, ")");
+static bool flush_file(int fd) {
+    int result = 0;
+    do {
+        result = fsync(fd);
+    } while (result < 0 && errno == EINTR);
+    return result == 0;
 }
 
-enum { TEMP_SUFFIX_MAX = 48 };
-bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
-    const size_t n = strlen(path);
-    char *temp = NEW(arena, char, n + TEMP_SUFFIX_MAX);
-    memcpy(temp, path, n + 1);
-    for (size_t i = 1; i < n; i++) {
-        if (temp[i] != '/') {
-            continue;
-        }
-        temp[i] = 0;
-        if (mkdir(temp, 0777) != 0 && errno != EEXIST) {
+enum { TEMP_NAME_MAX = 48 };
+bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
+    mode_t permissions = mode == EXECUTABLE_FILE ? 0777 : 0666;
+    if (mode == EDITED_FILE) {
+        struct stat old;
+        if (stat(path, &old) < 0 || access(path, W_OK) < 0) {
             return false;
         }
-        temp[i] = '/';
+        if (!S_ISREG(old.st_mode)) {
+            errno = EEXIST;
+            return false;
+        }
+        permissions = old.st_mode & 0777U;
     }
+    const char *slash = strrchr(path, '/');
+    const size_t n = slash ? (size_t)(slash + 1 - path) : 0;
+    char *temp = NEW(arena, char, n + TEMP_NAME_MAX);
+    memcpy(temp, path, n);
     int fd = -1;
     for (unsigned attempt = 0; fd < 0 && attempt < 128; ++attempt) {
-        (void)snprintf(temp + n, TEMP_SUFFIX_MAX, ".tmp.%ld.%u", (long)getpid(), attempt);
-        // What the mask leaves of the mode is what the file has, as of any that a linker writes.
-        fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
-                  mode == EXECUTABLE_FILE ? 0777 : 0666);
+        (void)snprintf(temp + n, TEMP_NAME_MAX, ".hype-write-%ld-%u", (long)getpid(), attempt);
+        if (!strcmp(temp, path)) {
+            continue;
+        }
+        fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, permissions);
         if (fd < 0 && errno != EEXIST) {
             return false;
         }
@@ -183,7 +184,10 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (fd < 0) {
         return false;
     }
-    const bool finished = host_write((HostFile){fd}, bytes);
+    // The mask applies only to a new file. An edit keeps all the old access bits.
+    const bool finished = (mode != EDITED_FILE || fchmod(fd, permissions) == 0) &&
+                          host_write((HostFile){fd}, bytes) &&
+                          (mode != EDITED_FILE || flush_file(fd));
     int saved = errno;
     const int result = close(fd);
     if (finished) {
@@ -196,15 +200,19 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     errno = saved;
     return false;
 }
-bool start_runtime(HostRuntime *runtime, Arena *arena) {
-    // POSIX publishes the environment through this variable. The interpreter only reads it.
+char **unix_environment(void) {
+    // POSIX publishes the environment through this variable.
     extern char **environ; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+    return environ;
+}
+
+bool start_runtime(HostRuntime *runtime, Arena *arena) {
     (void)arena;
     // A closed pipe must reach the program as a failed write.
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
         return false;
     }
-    runtime->environment = environ;
+    runtime->environment = unix_environment();
     runtime->started_ns = monotonic_ns();
     runtime->case_mapping = newlocale(LC_CTYPE_MASK, "C.UTF-8", NULL);
     if (!runtime->case_mapping) {
@@ -228,6 +236,9 @@ const char *from_posix(const char *path) {
 const char *to_posix(Arena *arena, const char *path) {
     (void)arena;
     return path;
+}
+const char *host_null_device(void) {
+    return "/dev/null";
 }
 HostFile host_stream(unsigned file) {
     return (HostFile){(intptr_t)file};

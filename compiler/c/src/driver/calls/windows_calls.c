@@ -98,12 +98,22 @@ static uint64_t compare_units(System *io, const Word *args) {
     }
     return left == right ? 2U : left < right ? 1U : 3U;
 }
+static bool null_device(const char *path) {
+    if (!strncmp(path, "\\\\.\\", 4)) {
+        path += 4;
+    }
+    return (path[0] == 'N' || path[0] == 'n') && (path[1] == 'U' || path[1] == 'u') &&
+           (path[2] == 'L' || path[2] == 'l') && !path[3];
+}
 static uint64_t create_file(System *io, const Word *args) {
     const uint64_t access = number(io, args[1]), action = number(io, args[4]),
                    flags = number(io, args[5]);
     const char *path = wide_path(io, args[0]);
     if (!path) {
         return 0;
+    }
+    if (null_device(path)) {
+        path = host_null_device();
     }
     // `FILE_FLAG_BACKUP_SEMANTICS`: what is there, a folder too, to be asked of or taken away.
     if (flags & 0x2000000U && action == 3) {
@@ -331,7 +341,8 @@ bool windows_call(System *io, External call, Word *result) {
         } else if (named(call, "GetFullPathNameW", 4)) {
             const char *path = wide_text(io, a[0]);
             if (path) {
-                const char *whole = absolute_path(&io->scratch, path);
+                const char *whole =
+                    null_device(path) ? "\\\\.\\NUL" : absolute_path(&io->scratch, path);
                 result->bits = whole ? give_path(io, whole, a[2], a[1]) : fail_call(io, IO_INVALID);
             }
         } else {

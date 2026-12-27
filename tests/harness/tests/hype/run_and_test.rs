@@ -1,15 +1,32 @@
-//! `run`, `test` and `bench`, which the compiler in Hype alone has.
+//! `run`, `test` and `bench`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::SCRATCH;
+use crate::asked::{Compiler, of_both};
 use crate::beside::{library_beside, package_beside, repository_beside, workspace};
-use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, fed, gave, printed};
+
+of_both! {
+    the_tests_of_a_package_are_run_and_reported_in_their_order,
+    the_tests_whose_name_holds_a_text_are_run,
+    a_failure_is_made_smaller,
+    #[cfg(unix)]
+    a_pipe_is_no_place_for_an_executable,
+    a_failure_is_told_where_its_case_is_not_found,
+    a_case_of_a_test_runs_alone,
+    the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one,
+    a_package_with_no_tests_passes,
+    a_condition_knows_whether_the_tests_are_built,
+    a_workspace_runs_its_program_and_the_tests_of_its_members,
+    the_tests_of_a_package_are_built_the_same_alone_and_beside_others,
+    a_program_is_built_and_run,
+    a_type_that_writes_what_it_does_not_tell_is_a_panic,
+}
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
@@ -68,8 +85,8 @@ test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
 "#;
 
 /// What `hype test` gives for `args`. Each test runs, also where another of this harness had one of the same package.
-fn tests_of(folder: &Path, args: &[&str]) -> Run {
-    hype(folder, &[&["test", "--rerun"][..], args].concat())
+fn tests_of(asked: Compiler, folder: &Path, args: &[&str]) -> Run {
+    asked.run(folder, &[&["test", "--rerun"][..], args].concat())
 }
 
 /// A type that says it is written as a struct, and is a text.
@@ -114,10 +131,8 @@ fn tested(group: &str, case: &str) -> PathBuf {
     folder
 }
 
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
-    let folder = tested("tests-all", "tested");
+fn the_tests_of_a_package_are_run_and_reported_in_their_order(asked: Compiler) {
+    let folder = tested(&asked.place("tests-all"), "tested");
     let expected = "\
 test main: counts ... ok
 test main: is not equal ... failed
@@ -143,8 +158,8 @@ test world.wait: waits and fails ... failed
     let failed = |stdout: &str| gave(1, stdout, "");
     // From above the package: a test runs in the package's folder all the same.
     let above = folder.parent().unwrap();
-    assert_eq!(tests_of(above, &["tested"]), failed(expected));
-    assert_eq!(tests_of(&folder, &["--jobs", "1"]), failed(expected));
+    assert_eq!(tests_of(asked, above, &["tested"]), failed(expected));
+    assert_eq!(tests_of(asked, &folder, &["--jobs", "1"]), failed(expected));
 
     let program = format!(
         "build/{}/{}",
@@ -174,12 +189,10 @@ test world.wait: waits and fails ... failed
     }
 }
 
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_tests_whose_name_holds_a_text_are_run() {
-    let folder = tested("tests-only", "tested");
+fn the_tests_whose_name_holds_a_text_are_run(asked: Compiler) {
+    let folder = tested(&asked.place("tests-only"), "tested");
     assert_eq!(
-        tests_of(&folder, &["--only", "map: prints"]),
+        tests_of(asked, &folder, &["--only", "map: prints"]),
         gave(
             1,
             "test world.map: prints ... ok\ntest world.map: prints and fails ... failed\n    \
@@ -188,7 +201,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         )
     );
     assert_eq!(
-        tests_of(&folder, &["--only", "counts"]),
+        tests_of(asked, &folder, &["--only", "counts"]),
         gave(
             0,
             "test main: counts ... ok\n\n1 test passed, 8 not run\n",
@@ -197,21 +210,19 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
     // A dependency's is none of them.
     assert_eq!(
-        tests_of(&folder, &["--only", "is not run"]),
+        tests_of(asked, &folder, &["--only", "is not run"]),
         gave(1, "", "error: no test's name holds `is not run`\n")
     );
 }
 
 /// Each test here fails with the least of its values at once, so its search ends well before the 10 seconds a run has, also
 /// on a slow machine: a try is a process. The tests of `case_search` hold what longer searches end at.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_failure_is_made_smaller() {
-    let folder = package_beside("tests-smaller", "properties");
+fn a_failure_is_made_smaller(asked: Compiler) {
+    let folder = package_beside(&asked.place("tests-smaller"), "properties");
     let ran = |only: &str, more: &[&str], expected: &str| {
         let args = [&["--only", only][..], more].concat();
         let expected = format!("{expected}\n1 of 1 test failed, 10 not run\n");
-        assert_eq!(tests_of(&folder, &args), gave(1, &expected, ""));
+        assert_eq!(tests_of(asked, &folder, &args), gave(1, &expected, ""));
     };
     let expected = "\
 test main: a list is empty ... failed at case 2 of 100
@@ -239,22 +250,20 @@ test main: a throw is the same in each run ... failed
 
 /// What is written goes to a file, so a device or a pipe there stays, also at the end of a link.
 #[cfg(unix)]
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_pipe_is_no_place_for_an_executable() {
+fn a_pipe_is_no_place_for_an_executable(asked: Compiler) {
     use std::os::unix::fs::{FileTypeExt, symlink};
     let files: [(&str, &[u8]); 2] = [
         ("package.hype", b"name = \"t.app\"\n"),
         ("src/main.hype", b"fn main() { }\n"),
     ];
-    let root = SCRATCH.folder("run/pipe", &files);
+    let root = SCRATCH.folder(&asked.place("run/pipe"), &files);
     let made = Command::new("mkfifo").arg(root.join("pipe")).status();
     assert!(made.unwrap().success());
     symlink("pipe", root.join("link")).unwrap();
     for name in ["pipe", "link"] {
         let error = format!("{name}: error: is no file\n");
         assert_eq!(
-            hype(&root, &["build", "--output", name]),
+            asked.run(&root, &["build", "--output", name]),
             gave(1, "", &error)
         );
     }
@@ -268,9 +277,7 @@ fn a_pipe_is_no_place_for_an_executable() {
 }
 
 /// A test whose executable is gone when it is looked for which of its cases failed is told with what it wrote.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_failure_is_told_where_its_case_is_not_found() {
+fn a_failure_is_told_where_its_case_is_not_found(asked: Compiler) {
     const LEAVES: &str = r#"//- package
 name = "mona.leaves"
 allow_unsafe = ["hype.std"]
@@ -287,8 +294,8 @@ test "leaves" fn(a: u8) uses Env, Fs {
     panic("with no executable")
 }
 "#;
-    let folder = Program::of_case("leaves", "leaves", LEAVES).folder();
-    library_beside("leaves");
+    let folder = Program::of_case(&asked.place("leaves"), "leaves", LEAVES).folder();
+    library_beside(&asked.place("leaves"));
     let expected = "\
 test main: leaves ... failed
     src/main.hype:9:5: panic: with no executable
@@ -296,17 +303,15 @@ test main: leaves ... failed
 
 1 of 1 test failed
 ";
-    assert_eq!(tests_of(&folder, &[]), gave(1, expected, ""));
+    assert_eq!(tests_of(asked, &folder, &[]), gave(1, expected, ""));
     assert!(folder.join("gone").exists());
 }
 
 /// The executable runs the cases it is asked for, and prints the values of one that runs alone.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_case_of_a_test_runs_alone() {
-    let folder = package_beside("tests-cases", "properties");
+fn a_case_of_a_test_runs_alone(asked: Compiler) {
+    let folder = package_beside(&asked.place("tests-cases"), "properties");
     assert_eq!(
-        tests_of(&folder, &["--only", "is itself"]),
+        tests_of(asked, &folder, &["--only", "is itself"]),
         gave(
             0,
             "test main: an order is itself ... ok\n\n1 test passed, 10 not run\n",
@@ -390,11 +395,9 @@ test "is no bench" { }
 "#;
 
 /// The ten turns of a bench that passes take 2 s, so one turn of it runs here, by the executable.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
-    let program = Program::of_case("benches", "benched", BENCHED);
-    library_beside("benches");
+fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one(asked: Compiler) {
+    let program = Program::of_case(&asked.place("benches"), "benched", BENCHED);
+    library_beside(&asked.place("benches"));
     let folder = program.folder();
     let above = folder.parent().unwrap();
     let nothing =
@@ -402,11 +405,11 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
     let expected =
         format!("bench main: times nothing ... failed\n{nothing}\n1 of 1 bench failed\n");
     let only = |text| ["bench", "benched", "--only", text];
-    assert_eq!(hype(above, &only("times")), gave(1, &expected, ""));
+    assert_eq!(asked.run(above, &only("times")), gave(1, &expected, ""));
     let expected = "bench main: fails ... failed\n    error: 7\n\n1 of 1 bench failed\n";
-    assert_eq!(hype(above, &only("fail")), gave(1, expected, ""));
+    assert_eq!(asked.run(above, &only("fail")), gave(1, expected, ""));
     let no_name = "error: no bench's name holds `is not`\n";
-    assert_eq!(hype(above, &only("is not")), gave(1, "", no_name));
+    assert_eq!(asked.run(above, &only("is not")), gave(1, "", no_name));
 
     let built = format!(
         "benched/build/{}/{}",
@@ -430,11 +433,11 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
     assert!(call_ns.parse::<f64>().unwrap() > 0.0, "{line:?}");
     assert_eq!(allocations, calls);
 
-    let against = |older| hype(above, &["bench", "benched", "--against", older]);
+    let against = |older| asked.run(above, &["bench", "benched", "--against", older]);
     let is_new =
         ": error: this run writes the file: a copy under another name stays the older build\n";
     assert_eq!(against(&built), gave(1, "", &format!("{built}{is_new}")));
-    let older = COMPILER.to_str().unwrap();
+    let older = asked.path().to_str().unwrap();
     let no_names =
         ": error: this tells no benches: `hype bench` of the older code builds one that does\n";
     // A path is told with `/` on every system.
@@ -442,28 +445,24 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
     assert_eq!(against(older), gave(1, "", &format!("{told}{no_names}")));
 }
 
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_package_with_no_tests_passes() {
+fn a_package_with_no_tests_passes(asked: Compiler) {
     let passed = gave(0, "0 tests passed\n", "");
     // It has no `main` either.
     let folder = SCRATCH.folder(
-        "no-tests/lib",
+        &asked.place("no-tests/lib"),
         &[
             ("package.hype", b"name = \"mona.lib\""),
             ("src/lib.hype", b"export fn one() -> i32 { 1 }\n"),
         ],
     );
-    assert_eq!(tests_of(&folder, &[]), passed);
-    assert_eq!(hype(&folder, &["bench"]), printed("0 benches\n"));
+    assert_eq!(tests_of(asked, &folder, &[]), passed);
+    assert_eq!(asked.run(&folder, &["bench"]), printed("0 benches\n"));
     assert!(!folder.join("build").exists());
 }
 
 /// `test` holds in what `hype test` builds, a dependency's code included, and in no other program. A
 /// test whose condition does not hold there is none.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_condition_knows_whether_the_tests_are_built() {
+fn a_condition_knows_whether_the_tests_are_built(asked: Compiler) {
     const MAIN: &str = r#"use lib.kind.kind
 use std.out.Out
 use core.panic.assert
@@ -486,9 +485,9 @@ test "is never there" { }
     const KIND: &str = "\
 export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
 ";
-    library_beside("tests-when");
+    library_beside(&asked.place("tests-when"));
     let folder = SCRATCH.folder(
-        "tests-when/app",
+        &asked.place("tests-when/app"),
         &[
             (
                 "package.hype",
@@ -500,24 +499,22 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
             ("lib/src/kind.hype", KIND.as_bytes()),
         ],
     );
-    assert_eq!(hype(&folder, &["run"]), printed("program 1\n"));
+    assert_eq!(asked.run(&folder, &["run"]), printed("program 1\n"));
     assert_eq!(
-        tests_of(&folder, &[]),
+        tests_of(asked, &folder, &[]),
         printed("test main: is built ... ok\n\n1 test passed\n")
     );
 }
 
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
-    let root = workspace("run/members");
+fn a_workspace_runs_its_program_and_the_tests_of_its_members(asked: Compiler) {
+    let root = workspace(&asked.place("run/members"));
     // The tests of one package are named as they are alone; of several, by its name too.
     assert_eq!(
-        tests_of(&root, &["app"]),
+        tests_of(asked, &root, &["app"]),
         printed("test main: runs ... ok\n\n1 test passed\n")
     );
     assert_eq!(
-        tests_of(&root, &[]),
+        tests_of(asked, &root, &[]),
         printed(
             "test mona.app/main: runs ... ok\ntest mona.lib/number: counts ... ok\n\n\
              2 tests passed\n"
@@ -533,7 +530,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     }
     assert!(!root.join("app/build").exists());
     assert_eq!(
-        tests_of(&root, &["--only", "mona.lib/"]),
+        tests_of(asked, &root, &["--only", "mona.lib/"]),
         printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
     );
 
@@ -552,7 +549,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
                    assert(!(a && b && c && d))\n}\n";
     fs::write(&app, format!("use core.panic.assert\n{code}{failing}")).unwrap();
     let [alone, among] = [(".", "mona.app/"), ("app", "")].map(|(folder, package)| {
-        let run = tests_of(&root, &[folder, "--only", "not all"]);
+        let run = tests_of(asked, &root, &[folder, "--only", "not all"]);
         assert_eq!(run.end, End::Status(1));
         run.stdout
             .lines()
@@ -583,28 +580,26 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     let several = "error: `--against` takes an older build of one package, and several have benches: \
                    `app`, `libs/lib`\n";
     assert_eq!(
-        hype(&root, &["bench", "--against", "old"]),
+        asked.run(&root, &["bench", "--against", "old"]),
         gave(1, "", several)
     );
 
     // Two programs: `run` is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
-    assert_eq!(hype(&root, &["run"]), gave(1, "", several));
-    assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &["run"]), gave(1, "", several));
+    assert_eq!(asked.run(&root, &["run", "tool"]), gave(2, "", ""));
     fs::write(
         root.join("workspace.hype"),
         "members = [\"libs/lib\"]\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n",
     )
     .unwrap();
     let none = "workspace.hype: error: no member has a `src/main.hype`\n";
-    assert_eq!(hype(&root, &["run"]), gave(1, "", none));
+    assert_eq!(asked.run(&root, &["run"]), gave(1, "", none));
 }
 
 /// What several packages run is built once, also where one loads a library, for which the threads of `std` are others.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_tests_of_a_package_are_built_the_same_alone_and_beside_others() {
+fn the_tests_of_a_package_are_built_the_same_alone_and_beside_others(asked: Compiler) {
     const APART: &str = r#"use core.alloc.Heap
 use core.panic.assert
 use core.sync.Atomic
@@ -628,8 +623,8 @@ test "adds" fn(heap: Heap) uses Threads {
          test \"asks a library\" {{ assert(unsafe {{ abs(-7) }} == 7) }}\n"
     );
     let members = ["loads", "apart", "loads_too"];
-    library_beside("run/shared");
-    let root = SCRATCH.folder("run/shared/workspace", &[]);
+    library_beside(&asked.place("run/shared"));
+    let root = SCRATCH.folder(&asked.place("run/shared/workspace"), &[]);
     let allowed = members.map(|name| format!("\"mona.{name}\"")).join(", ");
     let file = format!(
         "members = [\"loads\", \"apart\", \"loads_too\"]\nallow_unsafe = [\"hype.std\", {allowed}]\n\
@@ -649,22 +644,20 @@ test "adds" fn(heap: Heap) uses Threads {
         let file = executable_name(&format!("mona.{name}.test"), *HOST);
         fs::read(root.join("build").join(*HOST).join(file)).unwrap()
     };
-    let run = tests_of(&root, &[]);
+    let run = tests_of(asked, &root, &[]);
     assert!(run.stdout.ends_with("\n5 tests passed\n"), "{run:?}");
     let beside = members.map(built);
     // The names in it are those of the whole workspace, so that is what is asked for one package.
     for (name, beside) in members.into_iter().zip(beside) {
         let only = format!("mona.{name}/");
-        let run = tests_of(&root, &["--only", &only]);
+        let run = tests_of(asked, &root, &["--only", &only]);
         assert_eq!(run.end, End::Status(0), "{name}");
         assert!(built(name) == beside, "{name}");
     }
 }
 
 /// It has this program's three streams, what follows `--`, and its status is the command's.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_program_is_built_and_run() {
+fn a_program_is_built_and_run(asked: Compiler) {
     const PROGRAM: &str = r#"//- package
 name = "corpus.program"
 executable = "greet"
@@ -694,12 +687,12 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
 
 test "passes" { }
 "#;
-    let Program { above, name } = Program::of_case("run/program", "program", PROGRAM);
-    library_beside("run/program");
+    let Program { above, name } = Program::of_case(&asked.place("run/program"), "program", PROGRAM);
+    library_beside(&asked.place("run/program"));
     let build = above.join(&name).join("build");
     let run = |args: &[&str]| {
         let _none = fs::remove_dir_all(&build);
-        fed(Command::new(&*COMPILER).args(args), &above, b"some\ntext")
+        fed(asked.command().args(args), &above, b"some\ntext")
     };
     let stderr = "some\ntext";
     assert_eq!(run(&["run", &name]), gave(3, "", stderr));
@@ -709,7 +702,7 @@ test "passes" { }
     );
     // The one of the tests is named after the package.
     assert_eq!(
-        tests_of(&above, &[&name]),
+        tests_of(asked, &above, &[&name]),
         printed("test main: passes ... ok\n\n1 test passed\n")
     );
     let mut built: Vec<String> = fs::read_dir(build.join(*HOST))
@@ -729,18 +722,16 @@ test "passes" { }
 
     #[cfg(unix)]
     assert_eq!(
-        hype(&above, &["run", &name, "--", "crash"]),
+        asked.run(&above, &["run", &name, "--", "crash"]),
         gave(1, "", "error: the program was ended: signal 11\n")
     );
 }
 
 /// Nobody could read the file, so it is told where it would be written.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_type_that_writes_what_it_does_not_tell_is_a_panic() {
-    repository_beside("self/mistold");
-    let program = Program::of_case("self/mistold", "mistold", MISTOLD);
-    let run = hype(&program.above, &["run", &program.name]);
+fn a_type_that_writes_what_it_does_not_tell_is_a_panic(asked: Compiler) {
+    repository_beside(&asked.place("mistold"));
+    let program = Program::of_case(&asked.place("mistold"), "mistold", MISTOLD);
+    let run = asked.run(&program.above, &["run", &program.name]);
     assert_eq!((run.end, &*run.stdout), (End::Status(101), ""));
     let told = "a type tells by its `shape` that it is a struct, and writes a text\n";
     assert!(run.stderr.ends_with(told), "{}", run.stderr);

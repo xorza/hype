@@ -1,4 +1,4 @@
-#include "dump.h"
+#include "syntax/dump.h"
 #include "told.h"
 #include <stdio.h>
 #include <string.h>

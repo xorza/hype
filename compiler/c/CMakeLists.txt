@@ -18,6 +18,7 @@ add_library(frontend OBJECT
     src/source/text.c
     src/source/source.c
     src/syntax/token.c
+    src/syntax/dump.c
     src/syntax/lexer.c
     src/syntax/parser.c
     src/syntax/expression.c
@@ -46,7 +47,7 @@ add_custom_command(OUTPUT core.inc
     DEPENDS embed "${core}/package.hype" ${sources}
     VERBATIM)
 
-add_library(host_io OBJECT src/driver/input.c src/driver/directory.c)
+add_library(host_io OBJECT src/driver/input.c src/driver/directory.c src/driver/process.c)
 target_link_libraries(host_io PRIVATE frontend checks)
 if(WIN32)
     target_sources(host_io PRIVATE src/driver/windows.c)
@@ -66,10 +67,16 @@ if(WIN32)
 else()
     find_package(Threads REQUIRED)
     target_link_libraries(host_io PUBLIC Threads::Threads)
-    target_sources(host_io PRIVATE src/driver/unix.c)
+    target_sources(host_io PRIVATE src/driver/unix.c src/driver/unix_process.c)
+    # posix_spawn_file_actions_addchdir_np changes the child's folder without changing ours.
+    set_source_files_properties(src/driver/unix_process.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
     target_compile_definitions(host_io PRIVATE _XOPEN_SOURCE=700)
     if(APPLE)
+        target_sources(host_io PRIVATE src/driver/macos_processors.c)
         target_compile_definitions(host_io PRIVATE _DARWIN_C_SOURCE)
+    else()
+        target_sources(host_io PRIVATE src/driver/linux_processors.c)
+        set_source_files_properties(src/driver/linux_processors.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
     endif()
 endif()
 
@@ -182,7 +189,22 @@ add_library(compiler OBJECT
     src/driver/calls/linux_calls.c
     src/driver/calls/mac_calls.c
     src/driver/calls/windows_calls.c
+    src/fmt/chain.c
+    src/fmt/expression.c
+    src/fmt/formatter.c
+    src/fmt/item.c
+    src/fmt/layout.c
+    src/fmt/list.c
+    src/fmt/names.c
+    src/fmt/printer.c
+    src/fmt/runs.c
+    src/fmt/verify.c
     src/driver/command.c
+    src/driver/format_run.c
+    src/driver/testing.c
+    src/driver/cases.c
+    src/driver/benches.c
+    src/driver/bench_report.c
     src/driver/prepare.c
     src/driver/program.c
     src/target/host.c
@@ -203,12 +225,16 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(fixture tests/fixture.c tests/told.c)
     target_link_libraries(fixture PRIVATE host_io frontend checks)
-    add_executable(corpus tests/corpus.c tests/dump.c tests/told.c)
+    add_executable(corpus tests/corpus.c tests/told.c)
     target_link_libraries(corpus PRIVATE host_io frontend checks)
-    add_executable(texts tests/texts.c tests/dump.c)
+    add_executable(texts tests/texts.c)
     target_link_libraries(texts PRIVATE host_io frontend checks)
     add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
     target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
+    add_executable(report_test tests/report_test.c)
+    target_link_libraries(report_test PRIVATE compiler encoders host_io frontend checks)
+    add_test(NAME report COMMAND report_test BUILD_DEPENDS report_test)
+    set_tests_properties(report PROPERTIES TIMEOUT 5)
     add_executable(float_test tests/float_test.c)
     target_link_libraries(float_test PRIVATE compiler encoders host_io frontend checks)
     add_test(NAME float COMMAND float_test BUILD_DEPENDS float_test)
@@ -217,6 +243,13 @@ if(BUILD_TESTING)
     target_link_libraries(intern_test PRIVATE compiler encoders host_io frontend checks)
     add_executable(path_test tests/path_test.c)
     target_link_libraries(path_test PRIVATE host_io frontend checks)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(processors_test tests/linux_processors.c)
+        target_compile_definitions(processors_test PRIVATE _GNU_SOURCE)
+        target_link_libraries(processors_test PRIVATE host_io frontend checks)
+        add_test(NAME processors COMMAND processors_test BUILD_DEPENDS processors_test)
+        set_tests_properties(processors PROPERTIES TIMEOUT 5)
+    endif()
     add_test(NAME path COMMAND path_test BUILD_DEPENDS path_test)
     set_tests_properties(path PROPERTIES TIMEOUT 5)
     # A file of `core` whose name the tool does not take.
@@ -297,7 +330,7 @@ if(BUILD_TESTING)
 
     add_test(NAME driver
         COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/driver.cmake"
+                "-Dcore=${core}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/driver.cmake"
         BUILD_DEPENDS bootstrap-c tests/driver.cmake)
     set_tests_properties(driver PROPERTIES TIMEOUT 10)
 endif()

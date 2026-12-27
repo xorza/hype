@@ -1,4 +1,5 @@
 #include "host.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,4 +50,112 @@ bool directory_read(Arena *arena, const char *path, Directory *dir) {
         qsort(dir->names, dir->count, sizeof(*dir->names), by_name);
     }
     return true;
+}
+
+void io_reason(Buffer *out, int error) {
+    switch (error) {
+    case ENOENT:
+        write_string(out, "no such file or folder");
+        break;
+    case EACCES:
+    case EPERM:
+    case EROFS:
+        write_string(out, "permission denied");
+        break;
+    case EEXIST:
+        write_string(out, "the file exists already");
+        break;
+    case ENOTDIR:
+        write_string(out, "not a folder");
+        break;
+    case EISDIR:
+        write_string(out, "is a folder");
+        break;
+    case ENOTEMPTY:
+        write_string(out, "the folder is not empty");
+        break;
+    case ENOSPC:
+        write_string(out, "no space left");
+        break;
+    case EPIPE:
+        write_string(out, "the pipe is closed");
+        break;
+    case EINVAL:
+        write_string(out, "not a valid argument");
+        break;
+    default:
+        write_string(out, "system error ");
+        decimal(out, (unsigned)error);
+        break;
+    }
+}
+
+static size_t name_end(const char *path, size_t start, size_t length) {
+    while (length > start && path[length - 1] == '/') {
+        --length;
+    }
+    return length;
+}
+
+Text file_name(const char *path) {
+    const size_t root = path_root(path).length;
+    const size_t end = name_end(path, root, strlen(path));
+    size_t start = end;
+    while (start > root && path[start - 1] != '/') {
+        --start;
+    }
+    const Text name = {path + start, end - start};
+    return equals(name, ".") || equals(name, "..") ? (Text){0} : name;
+}
+
+static bool make_folder(Arena *arena, const char *path) {
+    if (host_mkdir(arena, path)) {
+        return true;
+    }
+    const int error = errno;
+    if (path_kind(arena, path) == PATH_DIRECTORY) {
+        return true;
+    }
+    errno = error;
+    return false;
+}
+
+bool make_folders(Arena *arena, const char *folder) {
+    if (!*folder || make_folder(arena, folder)) {
+        return true;
+    }
+    if (errno != ENOENT) {
+        return false;
+    }
+    const size_t length = strlen(folder);
+    char *path = copy_text(arena, (Text){folder, length});
+    for (size_t i = path_root(path).length; i < length; ++i) {
+        if (path[i] == '/' && i && path[i - 1] != '/') {
+            path[i] = 0;
+            if (!make_folder(arena, path)) {
+                return false;
+            }
+            path[i] = '/';
+        }
+    }
+    return make_folder(arena, path);
+}
+
+WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
+    const Text name = file_name(path);
+    if (!name.length) {
+        return (WriteError){path, EINVAL};
+    }
+    const size_t end = name_end(path, path_root(path).length, (size_t)(name.data - path));
+    if (end) {
+        const char *parent = copy_text(arena, (Text){path, end});
+        if (!make_folders(arena, parent)) {
+            return (WriteError){parent, errno};
+        }
+    }
+    if (!host_replace(arena, path, bytes, mode)) {
+        const int saved = errno;
+        return (WriteError){path, path_kind(arena, path) == PATH_DIRECTORY ? EEXIST : saved};
+    }
+    return (WriteError){0};
 }

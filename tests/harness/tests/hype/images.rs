@@ -45,9 +45,17 @@ fn an_executable_states_what_it_needs(asked: Compiler) {
             },
         };
         assert_eq!(Executable::stated(&file), expected, "{target}");
-        if target == WINDOWS {
+        let id = if target == WINDOWS {
             assert!(Executable::read(&file).section("rsrc").is_none());
-        }
+            let (id, age, pdb) = Executable::pdb_record(&file);
+            assert_eq!(age, 1);
+            assert_eq!(pdb, "stated.pdb");
+            id
+        } else {
+            Executable::id(&file)
+        };
+        assert_eq!(id[6] >> 4, 3, "{target}");
+        assert_eq!(id[8] >> 6, 2, "{target}");
     }
     let program = Program::of_case(
         &asked.place("required"),

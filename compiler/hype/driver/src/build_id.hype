@@ -11,8 +11,7 @@ use std.fs.{File, Fs, OpenMode}
 /// How much of the executable is read at once: most tell their id in as much.
 comptime PIECE_LEN: usize = 64 << 10
 
-/// The id that the linker gave this executable, a hash of its bytes. `None` for one that has none, as the bootstrap builds the
-/// first `hype` for Linux.
+/// The id that the linker gave this executable, or `None` where it cannot be read.
 pub fn of_this_compiler(heap: Heap) -> Option[Array[u8, ID_LEN]]
         uses Env, Fs {
     let path = Env.executable(heap) catch _ { return None }

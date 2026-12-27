@@ -41,7 +41,6 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields);
 Node *leaf(Parser *p, const Token *start, NodeKind kind);
 bool enter(Parser *p);
 bool enter_link(Parser *p);
-bool same_power(Tag a, Tag b);
 void add(List *list, Node *node);
 Kind nth(const Parser *p, size_t n);
 Kind peek(const Parser *p);

@@ -23,18 +23,12 @@ Source source_make(Arena *arena, const char *path, Text text) {
     return file;
 }
 
-size_t cells(uint32_t code) {
+size_t character_cells(uint32_t code) {
     static const struct {
         uint32_t lo, hi, width;
     } widths[] = {
 #include "width.inc"
     };
-    if (code == '\t') {
-        return 4;
-    }
-    if (hidden(code)) {
-        return 8;
-    }
     if (code < widths[0].lo) {
         return 1;
     }
@@ -50,6 +44,13 @@ size_t cells(uint32_t code) {
         }
     }
     return 1;
+}
+
+size_t cells(uint32_t code) {
+    if (code == '\t') {
+        return 4;
+    }
+    return hidden(code) ? 8 : character_cells(code);
 }
 
 static size_t group(const char *data, size_t *i, size_t end) {

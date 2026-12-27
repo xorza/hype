@@ -19,6 +19,7 @@ const char *combine(Arena *arena, const char *a, const char *b, const char *c);
 char *copy_text(Arena *arena, Text text);
 bool equals(Text text, const char *string);
 bool utf8_valid(Text text);
+void append_readable(Buffer *out, Text text);
 uint32_t scalar(const char *input, size_t *offset);
 bool white_space(uint32_t ch);
 bool hidden(uint32_t code);
@@ -29,6 +30,7 @@ void write_string(Buffer *out, const char *string);
 // Appends the texts in their order, each by its bytes.
 void append_sorted(Buffer *out, Buffer *texts, size_t count);
 void repeat(Buffer *out, int byte, size_t count);
+bool decimal_value(const char *word, uint64_t *result);
 void decimal(Buffer *out, size_t value);
 const char *numeral(Arena *arena, size_t value);
 // In four digits, or as many as it takes.

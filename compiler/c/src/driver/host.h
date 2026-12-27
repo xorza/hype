@@ -15,6 +15,17 @@ typedef struct {
 } HostArguments;
 // Opens what is closed of the standard streams too, as the next file would have the number of one.
 HostArguments host_arguments(Arena *arena, int argc, char **argv);
+typedef struct {
+    const char *program;
+    const char *const *args;
+    size_t count;
+} HostCommand;
+typedef struct {
+    uint32_t code;
+    bool killed;
+} Ended;
+bool host_run(Arena *arena, HostCommand start, Ended *end);
+void write_end(Buffer *out, Ended end);
 typedef void (*Work)(void *data);
 // Does `work` on a stack of `size` bytes, or on the one there is where the system has no such.
 void host_on_stack(size_t size, Work work, void *data);
@@ -34,7 +45,15 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir);
 const char *absolute_path(Arena *arena, const char *path);
 const char *canonical(Arena *arena, const char *path);
 bool directory_read(Arena *arena, const char *path, Directory *dir);
-void system_error(Buffer *out, int number);
-typedef enum { SOURCE_FILE, EXECUTABLE_FILE } FileMode;
+void io_reason(Buffer *out, int error);
+typedef enum { GENERATED_FILE, EXECUTABLE_FILE, EDITED_FILE } FileMode;
 // A name beside `path` is written and moved there, so `path` has all of it or what it had.
-bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode);
+bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode);
+bool host_mkdir(Arena *arena, const char *path);
+typedef struct {
+    const char *path;
+    int number;
+} WriteError;
+bool make_folders(Arena *arena, const char *folder);
+Text file_name(const char *path);
+WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode);

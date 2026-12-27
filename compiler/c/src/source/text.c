@@ -139,6 +139,27 @@ void repeat(Buffer *out, int byte, size_t count) {
         memset(extend(out, count), byte, count);
     }
 }
+bool decimal_value(const char *word, uint64_t *result) {
+    if (*word == '+') {
+        ++word;
+    }
+    if (!*word) {
+        return false;
+    }
+    uint64_t n = 0;
+    for (; *word; ++word) {
+        if (*word < '0' || *word > '9') {
+            return false;
+        }
+        const unsigned digit = (unsigned)(*word - '0');
+        if (n > (UINT64_MAX - digit) / 10U) {
+            return false;
+        }
+        n = n * 10U + digit;
+    }
+    *result = n;
+    return true;
+}
 void decimal(Buffer *out, size_t value) {
     char digits[3 * sizeof(size_t)];
     size_t i = sizeof digits;
@@ -163,10 +184,32 @@ void hex_code(Buffer *out, uint32_t code) {
     }
 }
 
+static size_t readable_width(Text text, size_t at) {
+    const size_t size = 1U + trailing((unsigned char)text.data[at]);
+    return size <= text.length - at && utf8_valid((Text){text.data + at, size}) ? size : 0;
+}
+
+void append_readable(Buffer *out, Text text) {
+    size_t start = 0;
+    for (size_t pos = 0; pos < text.length;) {
+        const size_t width = readable_width(text, pos);
+        if (width) {
+            pos += width;
+        } else {
+            append(out, (Text){text.data + start, pos - start});
+            write_scalar(out, 0xfffd);
+            start = ++pos;
+        }
+    }
+    if (start < text.length) {
+        append(out, (Text){text.data + start, text.length - start});
+    }
+}
+
 void append_visible(Buffer *out, Text text, const char *tab) {
     for (size_t pos = 0; pos < text.length;) {
-        const size_t start = pos, size = 1U + trailing((unsigned char)text.data[pos]);
-        if (size > text.length - pos || !utf8_valid((Text){text.data + pos, size})) {
+        const size_t start = pos;
+        if (!readable_width(text, pos)) {
             write_scalar(out, 0xfffd);
             ++pos;
             continue;
