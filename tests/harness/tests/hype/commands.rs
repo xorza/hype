@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::Path;
-#[cfg(unix)]
 use std::process::Command;
 #[cfg(unix)]
 use std::thread;
@@ -15,9 +14,9 @@ use crate::asked::{Compiler, of_both};
 use crate::beside::{copy_tree, leave_out, library_beside, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, hold};
-use crate::compiler::hype;
 #[cfg(unix)]
-use crate::compiler::{COMPILER, scratch_left_in};
+use crate::compiler::scratch_left_in;
+use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS, debug_file, executable, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
@@ -1527,7 +1526,10 @@ fn the_cache_tells_what_it_holds() {
     let limit = cache.join("limit");
     fs::write(&limit, "5 GB\n").unwrap();
     let limit = limit.to_str().unwrap();
-    let limit = limit.strip_prefix(r"\\?\").unwrap_or(limit);
+    let limit = limit
+        .strip_prefix(r"\\?\")
+        .unwrap_or(limit)
+        .replace('\\', "/");
     let error = "this holds no limit: `hype cache --limit 5GB` writes it anew";
     assert_eq!(run(&[]), gave(1, "", &format!("{limit}: error: {error}\n")));
     assert_eq!(run(&["--limit", "5GB"]), printed(""));
