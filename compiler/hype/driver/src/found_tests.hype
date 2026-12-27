@@ -1,6 +1,5 @@
 //! The tests of the packages that a command asks for, or their benches, from their files to their executables.
 
-use bench_run.OlderBuild
 use checked_packages.{CheckedPackages, ReadPackages}
 use core.alloc.Heap
 use core.iter.{IntoIterator, Iterator}
@@ -12,13 +11,13 @@ use destination
 use host.host
 use ir.forms.Forms
 use ir.verify.Verify
-use load_error.LoadError
 use made.Made
-use package_files.of_path
-use package_graph.PackageGraph
 use package_key.PackageKeys
-use package_tests.{DeclaredTest, DeclaredTests, PackageTest, PackageTests, TestLabel}
-use reader.Reader
+use packages.load_error.LoadError
+use packages.package_files.of_path
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
+use packages.streams.tell_report
 use sema.program.names.test_name
 use source.report.Report
 use std.clock.Clock
@@ -28,9 +27,10 @@ use std.out.Out
 use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
-use streams.tell_report
 use syntax.node.TestKind
-use test_run.TestOptions
+use testing.bench_run.OlderBuild
+use testing.package_tests.{DeclaredTest, DeclaredTests, PackageTest, PackageTests, TestLabel}
+use testing.test_run.TestOptions
 
 comptime CORE_ALONE: &Str =
     "`hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too"
@@ -99,9 +99,9 @@ impl FoundTests {
         mut of: Vec[FoundPackage] = Vec.new(heap)
         mut left_out = 0_usize
         for (at: root, item: declared) in declared.move().into_iter().enumerate() {
-            let DeclaredTests(package: name, tests:) = declared.move()
+            let DeclaredTests(package: name, tests:, ..) = declared.move()
             mut listed: Vec[PackageTest] = Vec.new(heap)
-            for DeclaredTest(name: test_name, runs:, has_effects:) in tests.move() {
+            for DeclaredTest(name: test_name, runs:, has_effects:, ..) in tests.move() {
                 let package = match &name {
                     Some(name) => Some(name.as_str()),
                     None => None,

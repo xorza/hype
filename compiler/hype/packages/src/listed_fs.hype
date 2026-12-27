@@ -15,7 +15,7 @@ use std.time.Time
 
 /// Files that are only read, by their paths, whose current folder is the root `/`. It keeps the path of each that was
 /// opened.
-pub struct ListedFs { heap: Heap, files: Vec[Listed], opened: Mutex[Vec[Opened]] }
+export struct ListedFs { heap: Heap, files: Vec[Listed], opened: Mutex[Vec[Opened]] }
 
 /// A file, by its path from the root.
 struct Listed { path: String, text: String }
@@ -24,7 +24,7 @@ struct Listed { path: String, text: String }
 struct Opened { file: usize, read_size: usize }
 
 impl ListedFs {
-    pub fn new(heap: Heap, files: &[(path: &Str, text: &Str)]) -> ListedFs {
+    export fn new(heap: Heap, files: &[(path: &Str, text: &Str)]) -> ListedFs {
         mut listed: Vec[Listed] = Vec.new(heap)
         for (path:, text:) in files {
             listed.push(Listed(path: join(heap, "/", *path), text: String.from(heap, *text)))

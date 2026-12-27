@@ -43,7 +43,7 @@ comptime END_LEN: usize = 2 * DIGEST_LEN
 
 /// What an entry is, each kind in a folder of its own.
 @derive(Copy, Eq)
-pub enum MadeKind {
+export enum MadeKind {
     /// That a package is right.
     Package,
     /// What an executable was built of.
@@ -62,11 +62,11 @@ impl MadeKind {
     }
 }
 
-pub struct MadeStore {
+export struct MadeStore {
     heap: Heap,
     folder: String,
     /// How much is kept: nothing where it is 0.
-    pub limit: ByteSize,
+    export limit: ByteSize,
     /// How much this command wrote.
     written: u64,
 }
@@ -84,7 +84,7 @@ impl MadeStore {
     }
 
     /// The bytes of the entry, where it is there and whole.
-    pub fn take(self: &Self, kind: MadeKind, key: Key) -> Option[Vec[u8]]
+    export fn take(self: &Self, kind: MadeKind, key: Key) -> Option[Vec[u8]]
             uses Clock, Fs {
         let place = self.place(kind, key)
         mut bytes = read_bytes(self.heap, place.as_str()) catch _ { return None }
@@ -102,7 +102,7 @@ impl MadeStore {
         Some(bytes.move())
     }
 
-    pub fn keep(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec[u8])
+    export fn keep(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec[u8])
             uses Clock, Fs {
         if self.limit.bytes == 0 {
             return
@@ -121,7 +121,7 @@ impl MadeStore {
     }
 
     /// Ends the work of a command, and takes away what was used longest ago where the folder is past its limit.
-    pub fn end(self: &mut Self)
+    export fn end(self: &mut Self)
             uses Clock, Fs {
         if self.written != 0 {
             self.add_written().drop()
@@ -171,7 +171,7 @@ impl MadeStore {
         put(WRITTEN, String.from(self.heap, "${size}\n").as_str())
     }
 
-    pub fn clear(self: &Self) -> Result[(), IoError]
+    export fn clear(self: &Self) -> Result[(), IoError]
             uses Fs {
         match Fs.remove_all(self.heap, self.folder.as_str()) {
             Err(.NotFound) => Ok(()),
@@ -180,7 +180,7 @@ impl MadeStore {
     }
 
     /// How much room it takes.
-    pub fn size(self: &Self) -> Result[ByteSize, IoError]
+    export fn size(self: &Self) -> Result[ByteSize, IoError]
             uses Clock, Fs {
         mut size = 0_u64
         for entry in &self.look()?.entries {

@@ -19,17 +19,17 @@ comptime LINE_START = '\u{0}'
 
 /// What one turn of a bench found.
 @derive(Copy)
-pub struct Turn {
+export struct Turn {
     /// The median of what a call took in each of its runs.
-    pub call_ns: f64,
+    export call_ns: f64,
     /// In all of its runs, which had `calls` calls.
-    pub allocations: u64,
-    pub calls: u64,
+    export allocations: u64,
+    export calls: u64,
 }
 
 impl Turn {
     /// What the last line for this program tells in what a bench wrote. `None` where there is none.
-    pub fn of_text(text: &Str) -> Option[Turn] {
+    export fn of_text(text: &Str) -> Option[Turn] {
         mut line: Option[&Str] = None
         for later in told(text) {
             line = Some(later)
@@ -43,11 +43,11 @@ impl Turn {
 }
 
 /// The lines of `text` for this program, less what begins each.
-pub fn told(text: &Str) -> Told {
+export fn told(text: &Str) -> Told {
     Told(rest: text)
 }
 
-pub struct Told { rest: &Str }
+export struct Told { rest: &Str }
 
 impl Iterator for Told {
     type Item = &Str

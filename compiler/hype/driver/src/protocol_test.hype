@@ -3,8 +3,6 @@
 
 @when(test) module
 
-use bench_report.{Turn, told}
-use case_search.Numbers
 use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.Iterator
@@ -16,8 +14,9 @@ use executable
 use host.host
 use ir.forms.Forms
 use ir.verify.Verify
-use package_graph.PackageGraph
-use reader.Reader
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
+use packages.whole_file
 use sema.drive
 use session.Session
 use source.page.Page
@@ -28,8 +27,9 @@ use std.out.Out
 use std.process.Processes
 use std.threads.Threads
 use syntax.node.TestKind
-use test_process.{TestPlace, run_to_end, run_while}
-use whole_file
+use testing.bench_report.{Turn, told}
+use testing.case_search.Numbers
+use testing.test_process.{TestPlace, run_to_end, run_while}
 
 comptime MANIFEST = "
     name = "mona.app"

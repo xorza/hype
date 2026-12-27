@@ -15,11 +15,11 @@ use std.fs.{File, Fs, OpenMode}
 
 /// What a repository holds at one commit, as it lies in the cache: whatever was changed there since is an
 /// error, as a build is of what its manifests state.
-pub struct Kept { pub folder: String, pub list: ContentList }
+export struct Kept { pub folder: String, export list: ContentList }
 
 impl Kept {
     /// Reads the file at `path`, from the repository's root, which is named `shown`.
-    pub fn read(
+    export fn read(
         self: &Self,
         heap: Heap,
         path: &Str,
@@ -48,7 +48,11 @@ impl Kept {
 
     /// Every source file under the `src` of the package in the folder `package`, both from the repository's
     /// root.
-    pub fn modules(self: &Self, heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError] {
+    export fn modules(
+        self: &Self,
+        heap: Heap,
+        package: &Str,
+    ) -> Result[Vec[ModuleFile], LoadError] {
         mut modules: Vec[ModuleFile] = Vec.new(heap)
         let above = String.from(heap, "${join(heap, package, FOLDER)}/")
         for path in &self.list.paths(heap) {

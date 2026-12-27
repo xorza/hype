@@ -1,7 +1,6 @@
 //! The files of the packages of a build, each folder read once, however many paths lead to it, so a build holds one copy
 //! of each.
 
-use cache.Cache
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
@@ -9,14 +8,15 @@ use core.panic.panic
 use core.path.join
 use core.string.String
 use core.vec.Vec
-use intrinsics.core_files
-use load_error.LoadError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use manifest.source_folder.{EXTENSION, FOLDER}
-use package_files
-use package_files.ModuleFile
-use package_graph.PackageGraph
-use reader.Reader
+use packages.cache.Cache
+use packages.intrinsics.core_files
+use packages.load_error.LoadError
+use packages.package_files
+use packages.package_files.ModuleFile
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -187,7 +187,7 @@ impl Reading {
             PackageText(node: Some(place), manifest: manifest.move(), module_count: modules.len()),
         )
         for module in modules.move() {
-            let ModuleFile(path:, names:) = module.move()
+            let ModuleFile(path:, names:, ..) = module.move()
             let path = path.as_str()
             let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
             let shown = join(heap, node.folder.shown.as_str(), inner)

@@ -46,11 +46,11 @@ comptime DEPTH_MAX: usize = 64
 /// The file beside those of a repository that lists them. No file or folder that is kept has a name that starts so.
 comptime LIST: &Str = ".list"
 
-pub struct Cache { heap: Heap, pub root: String }
+export struct Cache { heap: Heap, export root: String }
 
 impl Cache {
     /// The cache of this user, or the one `HYPE_CACHE` names, which is made where there is none.
-    pub fn open(heap: Heap) -> Result[Cache, LoadError]
+    export fn open(heap: Heap) -> Result[Cache, LoadError]
             uses Env, Fs {
         let root = root(heap)?
         of_path(heap, root.as_str(), Fs.make_folders(root.as_str()))?
@@ -59,14 +59,14 @@ impl Cache {
     }
 
     /// What the compiler made.
-    pub fn made(self: &Self) -> Result[MadeStore, LoadError]
+    export fn made(self: &Self) -> Result[MadeStore, LoadError]
             uses Fs {
         let folder = join(self.heap, self.root.as_str(), MADE)
         Ok(MadeStore.new(self.heap, folder.move(), self.limit()?))
     }
 
     /// Keeps as much of what the compiler makes as `limit` from now on, for every project.
-    pub fn set_limit(self: &Self, limit: ByteSize) -> Result[(), LoadError]
+    export fn set_limit(self: &Self, limit: ByteSize) -> Result[(), LoadError]
             uses Clock, Fs {
         let place = join(self.heap, self.root.as_str(), LIMIT)
         let text = String.from(self.heap, "${limit.bytes}\n")
@@ -95,7 +95,7 @@ impl Cache {
     }
 
     /// How much room what was fetched takes.
-    pub fn fetched_size(self: &Self) -> Result[ByteSize, LoadError]
+    export fn fetched_size(self: &Self) -> Result[ByteSize, LoadError]
             uses Fs {
         mut size = 0_u64
         for name in list(self.heap, self.root.as_str())? {
@@ -158,7 +158,7 @@ impl Cache {
 
     /// The folder of the `core` this compiler holds, whose [`core_hash`] is `hash`. It is written where it is
     /// not there yet.
-    pub fn core(self: &Self, hash: ContentHash) -> Result[String, LoadError]
+    export fn core(self: &Self, hash: ContentHash) -> Result[String, LoadError]
             uses Clock, Fs {
         let heap = self.heap
         let folder = self.place(REPOSITORIES, hash.digits(heap).as_str())
@@ -285,7 +285,7 @@ impl Cache {
 }
 
 /// The hash of the `core` this compiler holds, which is worked out from all of its text.
-pub fn core_hash(heap: Heap) -> ContentHash {
+export fn core_hash(heap: Heap) -> ContentHash {
     ContentList.of(heap, core_contents(heap).as_slice()).hash
 }
 

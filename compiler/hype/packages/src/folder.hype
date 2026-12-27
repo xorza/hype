@@ -10,25 +10,25 @@ use reader.Reader
 use std.fs.Fs
 
 /// A folder of a package or of a workspace, by its paths.
-pub struct Folder {
+export struct Folder {
     /// The one its files are named by.
-    pub shown: String,
+    export shown: String,
     /// The one it is read by: `shown`, but for a folder that was fetched.
-    pub at: String,
+    export at: String,
     /// The one from the root, with no link in it.
-    pub real: String,
+    export real: String,
 }
 
 impl Folder {
     /// The path of `name` in it, as its file is read, and as that is named.
-    pub fn file(self: &Self, heap: Heap, name: &Str) -> (at: String, shown: String) {
+    export fn file(self: &Self, heap: Heap, name: &Str) -> (at: String, shown: String) {
         (
             at: path.join(heap, self.at.as_str(), name),
             shown: path.join(heap, self.shown.as_str(), name),
         )
     }
 
-    pub fn copy(self: &Self, heap: Heap) -> Folder {
+    export fn copy(self: &Self, heap: Heap) -> Folder {
         Folder(
             shown: String.from(heap, self.shown.as_str()),
             at: String.from(heap, self.at.as_str()),
@@ -69,7 +69,7 @@ impl Folder {
     }
 
     /// The folder of a real path, which is shown by it too.
-    pub fn of_real(heap: Heap, real: String) -> Folder {
+    export fn of_real(heap: Heap, real: String) -> Folder {
         Folder.local(heap, String.from(heap, real.as_str()).as_str(), real.move())
     }
 

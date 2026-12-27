@@ -7,7 +7,7 @@ use source.uri
 
 /// Whom packages are read for.
 @derive(Copy)
-pub enum Reader {
+export enum Reader {
     /// A command: a file is named by the shortest path from the current folder, and a release that is not
     /// in the cache is fetched.
     Command,
@@ -21,7 +21,7 @@ pub enum Reader {
 
 impl Reader {
     /// The text of the file at `path`, where the reader has it.
-    pub fn text(self: Self, heap: Heap, path: &Str) -> Option[&Str] {
+    export fn text(self: Self, heap: Heap, path: &Str) -> Option[&Str] {
         match self {
             .Command | .Formatter => None,
             .Editor(texts:, ..) => Some(texts.get(uri.of_path(heap, path).as_str())?.as_str()),

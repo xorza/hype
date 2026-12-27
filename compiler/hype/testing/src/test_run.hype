@@ -11,30 +11,30 @@ use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
 use failed_case.CaseTest
-use load_error.LoadError
 use outcome.Outcome
 use package_tests.{PackageTest, PackageTests, TestLabel}
+use packages.load_error.LoadError
+use packages.streams.{Printed, print_all, tell}
 use sema.program.entry.TestRuns
 use std.clock.{Clock, Duration}
 use std.out.Out
 use std.process.{Command, Ended, Processes}
 use std.random.case_numbers.CaseNumbers
 use std.threads.Threads
-use streams.{Printed, print_all, tell}
 use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
 use test_report.{TestEnd, TestReport}
 
 /// What a run of tests is asked for.
 @derive(Copy, Eq)
-pub struct TestOptions {
+export struct TestOptions {
     /// How many run at once at most: as many as there are processors where no number is given.
-    pub jobs: Option[usize],
+    export jobs: Option[usize],
     /// Where the numbers of each test begin: at what its name gives where none is given.
-    pub seed: Option[u64],
+    export seed: Option[u64],
     /// How many times the cases that each test states it runs.
-    pub times: u32,
+    export times: u32,
     /// One that is known to pass runs too.
-    pub is_rerun: bool,
+    export is_rerun: bool,
 }
 
 /// How many tries for one that is smaller run at once at the most. What is tried beside the first that fails is
@@ -42,20 +42,20 @@ pub struct TestOptions {
 comptime TRIES_MAX = 16_usize
 
 /// How a run of tests ended.
-pub struct TestsRan {
+export struct TestsRan {
     /// Of each test, in the order of the packages.
-    pub has_failed: Vec[bool],
+    export has_failed: Vec[bool],
 }
 
 impl TestsRan {
-    pub fn is_passed(self: &Self) -> bool {
+    export fn is_passed(self: &Self) -> bool {
         !self.has_failed.contains(&true)
     }
 }
 
 /// Runs the tests of `packages`, but for those that are known to pass, and reports each as those before it have
 /// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
-pub fn run(
+export fn run(
     heap: Heap,
     packages: &[PackageTests],
     left_out: usize,

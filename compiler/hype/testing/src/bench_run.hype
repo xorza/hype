@@ -8,19 +8,19 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
-use load_error.LoadError
 use outcome.Outcome
-use package_files.of_path
 use package_tests.{PackageTest, PackageTests, TestLabel}
+use packages.load_error.LoadError
+use packages.package_files.of_path
+use packages.streams.{Printed, print_all, tell}
 use sema.program.entry.TestRuns
 use std.clock.{Clock, Duration}
 use std.out.Out
 use std.process.{Command, Ended, Processes}
-use streams.{Printed, print_all, tell}
 use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
 
 /// The benches of an older build.
-pub struct OlderBuild {
+export struct OlderBuild {
     /// Runs the bench its one argument names.
     executable: String,
     benches: Vec[TestLabel],
@@ -29,7 +29,7 @@ pub struct OlderBuild {
 impl OlderBuild {
     /// Asks the executable at `path` for the names of its benches, and keeps those that hold `only` as they
     /// are printed, after the name of the `package` where the run is of several.
-    pub fn read(
+    export fn read(
         heap: Heap,
         path: &Str,
         package: Option[&Str],
@@ -61,7 +61,7 @@ impl OlderBuild {
 
 /// Runs the benches of `packages` in the order they are declared, and prints a line of each as it has ended.
 /// With an `older` build, which one package has at most, both run in turns. Gives whether none failed.
-pub fn run(
+export fn run(
     heap: Heap,
     packages: &[PackageTests],
     older: Option[&OlderBuild],

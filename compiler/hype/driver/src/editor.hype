@@ -4,16 +4,16 @@ use core.alloc.Heap
 use core.map.Map
 use core.path.{join, name, parent}
 use core.string.String
-use folder.Folder
 use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
 use manifest.source_folder.FOLDER
 use manifest.workspace.WORKSPACE_FILE
-use package_files
-use package_files.exists
-use package_graph.PackageGraph
-use reader.Reader
+use packages.folder.Folder
+use packages.package_files
+use packages.package_files.exists
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
 use sema.program.Program
 use session.Session
 use source.report.Report

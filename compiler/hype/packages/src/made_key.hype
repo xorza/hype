@@ -13,7 +13,7 @@ use std.hex
 
 /// Shown as 64 digits.
 @derive(Copy, Eq, Hash)
-pub struct Key { pub digest: Array[u8, DIGEST_LEN] }
+export struct Key { export digest: Array[u8, DIGEST_LEN] }
 
 impl Show for Key {
     fn show(self: &Self, out: &mut Writer) {
@@ -22,30 +22,30 @@ impl Show for Key {
 }
 
 /// The parts that a key is made of, each after its length, so that no two lists of them run together.
-pub struct KeyWriter { bytes: Vec[u8] }
+export struct KeyWriter { bytes: Vec[u8] }
 
 impl KeyWriter {
-    pub fn new(heap: Heap) -> KeyWriter {
+    export fn new(heap: Heap) -> KeyWriter {
         KeyWriter(bytes: Vec.new(heap))
     }
 
-    pub fn put(self: &mut Self, part: &[u8]) {
+    export fn put(self: &mut Self, part: &[u8]) {
         self.put_count(part.len())
         self.bytes.push_all(part)
     }
 
-    pub fn put_text(self: &mut Self, part: &Str) {
+    export fn put_text(self: &mut Self, part: &Str) {
         self.put(part.as_bytes())
     }
 
     /// How many parts follow, or any number: 8 bytes, which need no length.
-    pub fn put_count(self: &mut Self, count: usize) {
+    export fn put_count(self: &mut Self, count: usize) {
         for nth in 0_u64..8 {
             self.bytes.push(u8.wrapping_from(u64.from(count) >> 8 * nth))
         }
     }
 
-    pub fn key(self: &Self) -> Key {
+    export fn key(self: &Self) -> Key {
         Key(digest: digest(self.bytes.as_slice()))
     }
 }

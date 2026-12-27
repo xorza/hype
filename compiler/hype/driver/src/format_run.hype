@@ -7,11 +7,12 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use fmt.format_tree.format
-use load_error.LoadError
 use manifest.workspace.WORKSPACE_FILE
-use package_files.{manifest, modules, of_path, read, replace, source, unmarked}
-use package_graph.PackageGraph
-use reader.Reader
+use packages.load_error.LoadError
+use packages.package_files.{manifest, modules, of_path, read, replace, source, unmarked}
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
+use packages.streams.{page, print_all, tell}
 use source.hidden_char.{BYTE_ORDER_MARK, Untrusted}
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -19,7 +20,6 @@ use std.fs.Fs
 use std.input.In
 use std.out.Out
 use std.terminal.Terminal
-use streams.{page, print_all, tell}
 use syntax.ast.Ast
 use syntax.syntax_errors.render_errors
 

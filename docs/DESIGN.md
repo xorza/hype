@@ -1347,7 +1347,7 @@ fn update(w: &mut World)
 }
 ```
 
-`hype test` runs each test in a process of its own, with all its cases; how, and what it prints, is in [the driver](../compiler/hype/driver/AGENTS.md#hype-test). One that passed, that uses no effect but `Random` and of whose code nothing has changed is not run again, and is told as `ok (cached)`; `--rerun` runs it.
+`hype test` runs each test in a process of its own, with all its cases; how, and what it prints, is in [the driver](../compiler/hype/testing/AGENTS.md#hype-test). One that passed, that uses no effect but `Random` and of whose code nothing has changed is not run again, and is told as `ok (cached)`; `--rerun` runs it.
 
 A bench is `bench "a key is found" fn(bench: Bench) { }`, an item with the rules of a test: where it stands, its name, its effects, that every command checks it and no program holds it. `hype bench` alone runs it.
 

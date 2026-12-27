@@ -6,42 +6,42 @@ use core.vec.Vec
 use sema.program.entry.TestRuns
 
 /// The tests of a package that is asked for, as its check finds them.
-pub struct DeclaredTests {
+export struct DeclaredTests {
     /// What the package is called in a run of several, and `None` where it is the one.
-    pub package: Option[String],
+    export package: Option[String],
     /// In the order they are declared.
-    pub tests: Vec[DeclaredTest],
+    export tests: Vec[DeclaredTest],
 }
 
-pub struct DeclaredTest {
+export struct DeclaredTest {
     /// By which the executable of its package runs it.
-    pub name: String,
-    pub runs: TestRuns,
+    export name: String,
+    export runs: TestRuns,
     /// It uses an effect beside its own numbers.
-    pub has_effects: bool,
+    export has_effects: bool,
 }
 
 /// The tests of a package that are asked for.
-pub struct PackageTests {
-    pub tests: Vec[PackageTest],
+export struct PackageTests {
+    export tests: Vec[PackageTest],
     /// Runs the test its first argument names.
-    pub executable: String,
+    export executable: String,
     /// Where each test runs: the package's folder.
-    pub folder: String,
+    export folder: String,
 }
 
 /// How a test or a bench is called.
-pub struct TestLabel {
+export struct TestLabel {
     /// By which the executable of its package runs it, `world.map: a row is read`. It gives the test's numbers, so they
     /// are the same wherever it runs.
-    pub name: String,
+    export name: String,
     /// What is printed, and what `--only` is held against: the name, after that of the package where the run is of
     /// several, `mona.app/world.map: a row is read`.
-    pub shown: String,
+    export shown: String,
 }
 
 impl TestLabel {
-    pub fn new(heap: Heap, package: Option[&Str], name: String) -> TestLabel {
+    export fn new(heap: Heap, package: Option[&Str], name: String) -> TestLabel {
         let shown = match package {
             Some(package) => String.from(heap, "${package}/${name}"),
             None => String.from(heap, name.as_str()),
@@ -50,11 +50,11 @@ impl TestLabel {
     }
 }
 
-pub struct PackageTest {
-    pub label: TestLabel,
-    pub runs: TestRuns,
+export struct PackageTest {
+    export label: TestLabel,
+    export runs: TestRuns,
     /// It uses an effect beside its own numbers, by which two that run at once may meet.
-    pub has_effects: bool,
+    export has_effects: bool,
     /// It passed before, and nothing that it is made of is another since: it is not run.
-    pub has_passed: bool,
+    export has_passed: bool,
 }

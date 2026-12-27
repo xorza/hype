@@ -14,11 +14,12 @@ use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, link}
 use link.linked.Linked
-use listed_fs.ListedFs
 use one_thread.OneThread
-use package_graph.PackageGraph
 use package_loader.load
-use reader.Reader
+use packages.listed_fs.ListedFs
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
+use packages.whole_file
 use sema.drive
 use sema.program.Program
 use sema.program.instance.InstanceId
@@ -31,7 +32,6 @@ use std.fs.{FileInfo, Fs, OpenMode}
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes}
 use std.threads.Threads
-use whole_file
 
 /// Why a program with nothing wrong is no executable.
 pub enum BuildError {

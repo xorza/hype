@@ -2,7 +2,6 @@
 //! that are built. A command that can keep nothing does all of its work.
 
 use build_id.of_this_compiler
-use cache.Cache
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
@@ -11,12 +10,12 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use link.identity.ID_LEN
-use made_key.{Key, KeyWriter}
-use made_store.{MadeKind, MadeStore}
-use package_graph.PackageGraph
 use package_key.{BuildOf, PackageKeys}
-use package_tests.{DeclaredTest, DeclaredTests}
 use package_texts.PackageTexts
+use packages.cache.Cache
+use packages.made_key.{Key, KeyWriter}
+use packages.made_store.{MadeKind, MadeStore}
+use packages.package_graph.PackageGraph
 use sema.program.Program
 use sema.program.entry.TestRuns
 use sema.program.package_proof.{PackageProof, ProvenEffect, proofs, prove}
@@ -33,7 +32,8 @@ use std.fs.{FileInfo, Fs}
 use std.threads.Threads
 use syntax.node.TestKind
 use target.platform.Target
-use test_run.TestOptions
+use testing.package_tests.{DeclaredTest, DeclaredTests}
+use testing.test_run.TestOptions
 
 pub struct Made {
     heap: Heap,
@@ -257,9 +257,9 @@ impl Made {
         let keys = keys.as_ref() else { return }
         let copy = |text: &String| String.from(self.heap, text.as_str())
         mut packages: Vec[KeptPackageTests] = Vec.new(self.heap)
-        for DeclaredTests(package:, tests: declared) in declared {
+        for DeclaredTests(package:, tests: declared, ..) in declared {
             mut tests: Vec[KeptTest] = Vec.new(self.heap)
-            for DeclaredTest(name:, runs:, has_effects:) in declared {
+            for DeclaredTest(name:, runs:, has_effects:, ..) in declared {
                 let runs = match runs {
                     .Alike => KeptRuns.Alike,
                     .Drawn => KeptRuns.Drawn,

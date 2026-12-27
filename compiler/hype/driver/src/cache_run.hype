@@ -1,16 +1,16 @@
 //! `cache`: where the cache is, what room it takes, and its limit.
 
-use byte_size.ByteSize
-use cache.Cache
 use core.alloc.Heap
 use core.string.String
-use load_error.LoadError
-use package_files.of_path
+use packages.byte_size.ByteSize
+use packages.cache.Cache
+use packages.load_error.LoadError
+use packages.package_files.of_path
+use packages.streams.print_all
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
 use std.out.Out
-use streams.print_all
 
 /// Sets the limit, takes away what the compiler made, or prints where the cache is and what it holds, where
 /// neither is asked for.

@@ -9,7 +9,7 @@ use source.readable.readable
 use source.report.Report
 
 /// Why a release cannot be used.
-pub enum ReleaseError {
+export enum ReleaseError {
     /// `git` did not do what was asked: `output` is what it said, a server's words among them.
     Git(output: String),
     /// `git show` prints another count of bytes than `git ls-tree` listed.

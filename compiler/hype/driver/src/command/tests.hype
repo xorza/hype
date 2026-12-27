@@ -11,7 +11,7 @@ use manifest.release.{At, CommitId}
 use manifest.repository.Repository
 use manifest.version.Version
 use target.platform.Target
-use test_run.TestOptions
+use testing.test_run.TestOptions
 
 /// What `args` ask for.
 fn asked(heap: Heap, args: &[&Str]) -> Command {

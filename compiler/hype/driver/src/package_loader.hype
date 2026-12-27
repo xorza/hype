@@ -8,14 +8,14 @@ use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
 use host.host
-use intrinsics.core_files
-use listed_fs.ListedFs
-use load_error.LoadError
 use manifest.choice.Chooser
 use one_thread.OneThread
-use package_graph.PackageGraph
 use package_texts.{ModuleText, PackageText, PackageTexts}
-use reader.Reader
+use packages.intrinsics.core_files
+use packages.listed_fs.ListedFs
+use packages.load_error.LoadError
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
 use sema.program.Program
 use sema.program.package.{PackageId, PackagePlace, Role}
 use source.page.Page

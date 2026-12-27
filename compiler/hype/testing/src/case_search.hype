@@ -23,14 +23,14 @@ use std.random.made.Made
 /// What a case is made of: the numbers that its values are, and those that the test asks for itself. Zeros come
 /// after each.
 @derive(Eq)
-pub struct Numbers { pub of_values: Vec[u64], pub of_test: Vec[u64] }
+export struct Numbers { export of_values: Vec[u64], export of_test: Vec[u64] }
 
 /// How many of the test's own are handed over at the most: what the input of a process has room for.
 comptime OF_TEST_MAX = INPUT_BYTES_MAX / 8 - 1 - BY_CHANCE
 
 impl Numbers {
     /// Those of the case at the position `case` of a test whose numbers begin at `seed`, as the library has them.
-    pub fn of_case(heap: Heap, seed: u64, case: u64) -> Numbers {
+    export fn of_case(heap: Heap, seed: u64, case: u64) -> Numbers {
         let CaseNumbers(of_values:, of_test:, ..) = CaseNumbers.new(seed, case)
         Numbers(
             of_values: drawn(heap, of_values.move(), BY_CHANCE),
@@ -40,7 +40,7 @@ impl Numbers {
 
     /// The input by which an executable of tests is given them: words of 8 bytes, the lowest first, of which one
     /// says how many are of values.
-    pub fn input(self: &Self, heap: Heap) -> Vec[u8] {
+    export fn input(self: &Self, heap: Heap) -> Vec[u8] {
         mut bytes = Vec.new(heap)
         bytes.reserve((1 + self.of_values.len() + self.of_test.len()) * 8)
         push_word(&mut bytes, u64.from(self.of_values.len()))

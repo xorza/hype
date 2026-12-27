@@ -23,7 +23,7 @@ use whole_file
 pub comptime FOLDER_DEPTH_MAX: usize = 32
 
 /// A source file of a package, and the names of its module path.
-pub struct ModuleFile { pub path: String, pub names: Vec[String] }
+export struct ModuleFile { export path: String, export names: Vec[String] }
 
 impl ModuleFile {
     /// The file at `path` from the folder `root`, whose way down from the package's `src` is `inner`. `None` where
@@ -82,12 +82,12 @@ pub fn folder_of(package: &Str) -> &Str {
 }
 
 /// Where the manifest of the package in the folder `package` lies.
-pub fn manifest(heap: Heap, package: &Str) -> String {
+export fn manifest(heap: Heap, package: &Str) -> String {
     join(heap, package, MANIFEST_FILE)
 }
 
 /// Where the file of the workspace in the folder `workspace` lies.
-pub fn workspace(heap: Heap, workspace: &Str) -> String {
+export fn workspace(heap: Heap, workspace: &Str) -> String {
     join(heap, folder_of(workspace), WORKSPACE_FILE)
 }
 
@@ -129,7 +129,7 @@ pub fn has_program(heap: Heap, package: &Str) -> Result[bool, LoadError]
 }
 
 /// Whether there is a file at `path`.
-pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
+export fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
         uses Fs {
     match Fs.info(path) {
         Ok(_) => Ok(true),
@@ -164,7 +164,7 @@ fn source_folder(heap: Heap, package: &Str) -> Result[Folder, LoadError]
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
-pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
+export fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
         uses Fs {
     mut modules: Vec[ModuleFile] = Vec.new(heap)
     mut folders: Vec[Folder] = Vec.new(heap)
@@ -207,13 +207,13 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
 }
 
 /// Reads one file.
-pub fn read(heap: Heap, path: String, reader: Reader) -> Result[SourceFile, LoadError]
+export fn read(heap: Heap, path: String, reader: Reader) -> Result[SourceFile, LoadError]
         uses Fs {
     read_as(heap, path.as_str(), String.from(heap, path.as_str()), reader)
 }
 
 /// Reads one file, which is named `shown`.
-pub fn read_as(
+export fn read_as(
     heap: Heap,
     path: &Str,
     shown: String,
@@ -231,19 +231,19 @@ pub fn read_as(
 }
 
 /// `text` without the byte order mark it starts with, where it does: the one style has none.
-pub fn unmarked(text: &Str) -> &Str {
+export fn unmarked(text: &Str) -> &Str {
     text.strip_prefix(BYTE_ORDER_MARK) else text
 }
 
 /// The source file `text`, named `path`.
-pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, LoadError] {
+export fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, LoadError] {
     match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
         Ok(file) => Ok(file.move()),
         Err(cause) => fail LoadError.Source(path: path.move(), cause:),
     }
 }
 
-pub fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
+export fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
@@ -259,7 +259,7 @@ pub fn read_bytes(heap: Heap, path: &Str) -> Result[Vec[u8], IoError]
 }
 
 /// Writes `text` over the file `path`, whose text was `before` as it was read.
-pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[(), LoadError]
+export fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[(), LoadError]
         uses Clock, Fs {
     let is_written = of_path(heap, path, whole_file.replace(heap, path, before, text))?
     if !is_written {
@@ -269,7 +269,7 @@ pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[(), L
 }
 
 /// What was asked of the file or the folder `path`, with the path where it was not done.
-pub fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[T, LoadError] {
+export fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[T, LoadError] {
     match answer.move() {
         Ok(value) => Ok(value.move()),
         Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),

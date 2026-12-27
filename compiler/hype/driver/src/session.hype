@@ -3,10 +3,10 @@
 use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
-use load_error.LoadError
-use package_graph.PackageGraph
 use package_loader
 use package_texts.PackageTexts
+use packages.load_error.LoadError
+use packages.package_graph.PackageGraph
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity

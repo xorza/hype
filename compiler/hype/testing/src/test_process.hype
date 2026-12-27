@@ -1,6 +1,5 @@
 //! One run of a test, in a process of its own.
 
-use child.end
 use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.Iterator
@@ -11,26 +10,27 @@ use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use outcome.{Outcome, Tail}
+use packages.child.end
 use std.clock.{Clock, Instant}
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 
 /// Where the tests of a package run.
 @derive(Copy)
-pub struct TestPlace {
+export struct TestPlace {
     /// Runs the test its first argument names.
-    pub executable: &Str,
+    export executable: &Str,
     /// The package's folder.
-    pub folder: &Str,
+    export folder: &Str,
 }
 
 /// How long a test runs before it is named, as Cargo names one.
 pub comptime SLOW_S = 60_i64
 
 /// What is told once of a run that takes long.
-pub struct Late { pub at: Instant, pub tell: &mut fn() }
+export struct Late { pub at: Instant, pub tell: &mut fn() }
 
 /// Runs what `args` name to its end, which nothing cuts short.
-pub fn run_to_end(
+export fn run_to_end(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
@@ -55,7 +55,7 @@ pub fn run_to_end(
 
 /// Runs what `args` name, with `input` to read, for as long as it is `wanted`: that gives the moment to ask again, and
 /// `None` to have it killed, or not started, and then there is no outcome.
-pub fn run_while(
+export fn run_while(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
@@ -141,7 +141,7 @@ impl Run {
 pub struct ChildScript {
     /// `None` of one that goes on until it is killed.
     pub ended: Option[Ended],
-    pub output: &Str = "",
+    export output: &Str = "",
     /// How many children have ended before it does. It gives up on them after a while, as nobody promises that two
     /// run at once.
     pub after: usize = 0,

@@ -15,13 +15,13 @@ use std.terminal.{Stream, Terminal}
 
 /// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
 /// no one to tell, and the exit status says the rest.
-pub fn tell(text: &Str)
+export fn tell(text: &Str)
         uses Out {
     Out.write_error(text.as_bytes()).drop()
 }
 
 /// What `tell` writes on.
-pub fn page() -> Page
+export fn page() -> Page
         uses Terminal {
     let columns = match Terminal.size(Stream.Error) {
         Some(size) => min(size.columns, COLUMNS_MAX),
@@ -31,7 +31,7 @@ pub fn page() -> Page
 }
 
 /// Tells what is wrong as it prints.
-pub fn tell_report(heap: Heap, report: &Report)
+export fn tell_report(heap: Heap, report: &Report)
         uses Out, Terminal {
     mut told = String.new(heap)
     report.render(page(), &mut told)
@@ -39,18 +39,18 @@ pub fn tell_report(heap: Heap, report: &Report)
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
-pub fn print_all(heap: Heap, text: &Str) -> Result[(), LoadError]
+export fn print_all(heap: Heap, text: &Str) -> Result[(), LoadError]
         uses Out {
     of_path(heap, "<stdout>", Out.write(text.as_bytes()))
 }
 
 /// Keeps what is printed.
 @when(test)
-pub struct Printed { pub text: Mutex[String] }
+export struct Printed { export text: Mutex[String] }
 
 @when(test)
 impl Printed {
-    pub fn new(heap: Heap) -> Printed {
+    export fn new(heap: Heap) -> Printed {
         Printed(text: Mutex.new(String.new(heap)))
     }
 

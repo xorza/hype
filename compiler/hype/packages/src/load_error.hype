@@ -17,7 +17,7 @@ use source.report.Report
 use source.source_file.{SourceError, SourceFile}
 use syntax.ast.Ast
 
-pub enum LoadError {
+export enum LoadError {
     Io(path: String, cause: IoError),
     Source(path: String, cause: SourceError),
     /// A file or a folder under `src` whose name is no text, as it is shown.
@@ -68,7 +68,7 @@ pub enum LoadError {
 impl LoadError {
     /// The error as a reader sees it. A path or a name may hold a character that drives the terminal, or that
     /// ends the line, so each is [`Untrusted`].
-    pub fn report(self: Self, heap: Heap) -> Report {
+    export fn report(self: Self, heap: Heap) -> Report {
         match self.move() {
             .Manifest(report) => report.move(),
             .Io(path:, cause:) => {

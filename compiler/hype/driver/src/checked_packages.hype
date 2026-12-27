@@ -7,9 +7,10 @@ use executable
 use ir.forms.Forms
 use ir.verify.Verify
 use made.Made
-use package_graph.PackageGraph
 use package_key.PackageKeys
 use package_texts.PackageTexts
+use packages.package_graph.PackageGraph
+use packages.streams.{page, tell, tell_report}
 use sema.drive
 use sema.program.instance.InstanceId
 use sema.program.package.PackageId
@@ -21,7 +22,6 @@ use std.out.Out
 use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
-use streams.{page, tell, tell_report}
 use syntax.node.TestKind
 use target.platform.Target
 

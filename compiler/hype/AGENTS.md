@@ -13,6 +13,7 @@ A folder is a package, one where data crosses in one direction, each after the o
 - **`target`** — what an executable runs on: an architecture and a system.
 - **[`syntax`](syntax/AGENTS.md)** — source text to tokens and to a tree: the lexer and the parser.
 - **`manifest`** — what a `package.hype` and a `workspace.hype` state, and which release of a package is taken.
+- **[`packages`](packages/AGENTS.md)** — which files a build has, the graph of its packages, what is fetched from a repository, and what is kept.
 - **[`fmt`](fmt/AGENTS.md)** — a tree to its one text.
 - **[`link`](link/AGENTS.md)** — machine code and data, with the places an address goes, to the bytes of an executable and
   of its debug info. It knows no `Mir`.
@@ -21,9 +22,10 @@ A folder is a package, one where data crosses in one direction, each after the o
   comptime.
 - **[`ir`](ir/AGENTS.md)** — a function's blocks to a form in SSA, and the steps that make it do less.
 - **[`codegen`](codegen/AGENTS.md)** — that form to machine code, and the few functions no source file holds.
+- **[`testing`](testing/AGENTS.md)** — the executables of tests and benches run, and what is told of them.
 - **[`ide`](ide/AGENTS.md)** and **[`lsp`](lsp/AGENTS.md)** — an editor's questions answered in names and places, and the
   protocol they are asked by.
-- **[`driver`](driver/AGENTS.md)** — the command line, every file read and written, and the order the stages run in. It is
+- **[`driver`](driver/AGENTS.md)** — the command line, and the order the stages run in. It is
   named `hype.compiler` and its executable `hype`, the others `hype.<folder>`. Refused: the name `hype.hype`, which says little.
 
 Decisions:
@@ -35,9 +37,11 @@ Decisions:
 - **The target is a package below every stage**, as rustc's
   [`rustc_target`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_target/index.html) stands apart from its backends: a
   stage that needs the target takes it without the linker.
-- **What reads the two manifests is a package below the check**, as the driver finds the packages of a workspace by one and
-  checks nothing, and so does what fetches packages.
-- **A stage does no I/O**: the driver reads each file and hands over its text, as [sans-I/O](https://sans-io.readthedocs.io/)
+- **What reads the two manifests, and what finds and fetches packages, are packages below the check**, as neither checks anything. So rust-analyzer learns of a project in a crate of its own,
+  [`project-model`](https://rust-analyzer.github.io/book/contributing/architecture.html). Refused: both as folders of `driver`, whose edges only a test would hold.
+- **What several stages share is `collections`, and there is no other package for common code.** Refused: `sema.value` with `syntax.number_type` below both, by which `ir` and `codegen` would
+  need `sema` and `syntax` all the same; `sema` in two, as 222 of its 256 modules are one cycle.
+- **A stage does no I/O**: `packages` reads each file and the driver hands over its text, as [sans-I/O](https://sans-io.readthedocs.io/)
   libraries are built, so a stage runs the same in a test, in the compiler and in the server.
 - **Data the compiler needs from a standard is a table in this repository**, written by a script beside it and committed, as the
   grammars' parsers are: `library/scripts/unicode.py` writes the cells of each character, for the bootstrap too, and the upper
@@ -78,7 +82,7 @@ Decisions:
   no `cc`, it is `rustc`, which passes a `#[repr(C)]` struct by the same rules.
 - **The interpreter is comptime's alone here.** A call of an external function ends the run. The bootstrap
   answers those calls in `interpret` to test its backend.
-- **[Fetching](driver/AGENTS.md) is here alone.** The bootstrap builds packages in folders and reports a `git` entry
+- **[Fetching](packages/AGENTS.md) is here alone.** The bootstrap builds packages in folders and reports a `git` entry
   or `pins` as unsupported. So the packages of this repository name each other, and `std`, by `path`.
 - **[The formatter](fmt/AGENTS.md) and [the debug info](link/AGENTS.md) are here alone**, so no second one says
   what they give: `cargo gate-self` holds them to the cases and to what reads them.

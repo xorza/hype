@@ -13,10 +13,10 @@ comptime PANICKED = Ended.Exited(101)
 comptime FAILED = Ended.Exited(1)
 
 /// How a run of a test ended, with the ends of what it wrote.
-pub struct Outcome { pub ended: Ended, pub output: Tail, pub error: Tail }
+export struct Outcome { export ended: Ended, export output: Tail, export error: Tail }
 
 impl Outcome {
-    pub fn is_passed(self: &Self) -> bool {
+    export fn is_passed(self: &Self) -> bool {
         self.ended == Ended.Exited(0)
     }
 
@@ -48,7 +48,7 @@ impl Outcome {
 
 /// The last bytes a test wrote to a stream: what says why it failed is at the end, and a test
 /// that never stops writing fills no memory.
-pub struct Tail {
+export struct Tail {
     /// Those that came last, and as many as are kept before them, so no byte is moved.
     parts: Array[Vec[u8], 2],
     last: usize,
@@ -90,7 +90,7 @@ impl Tail {
         self.dropped + self.excess() == 0
     }
 
-    pub fn text(self: &Self, heap: Heap) -> String {
+    export fn text(self: &Self, heap: Heap) -> String {
         readable(heap, self.kept(heap).as_slice())
     }
 

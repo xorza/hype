@@ -27,20 +27,20 @@ use std.process.Processes
 
 /// The files that say what the packages kept together depend on, none with an error: a workspace's and
 /// its members', or that of one package.
-pub struct Listing {
-    pub graph: PackageGraph,
+export struct Listing {
+    export graph: PackageGraph,
     /// The one in the folder that is asked for: the workspace's where there are two.
-    pub here: Stating,
-    pub files: Vec[Stating],
+    export here: Stating,
+    export files: Vec[Stating],
 }
 
 /// A file that states dependencies, by its place in the graph.
 @derive(Copy, Eq)
-pub enum Stating { Package(node: usize), Workspace(place: usize) }
+export enum Stating { Package(node: usize), Workspace(place: usize) }
 
 impl Listing {
     /// Reads those of the package or the workspace in `folder`.
-    pub fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
+    export fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
             uses Fs {
         mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
         let (here:, workspace:) = match graph.asked_workspace {
@@ -67,7 +67,7 @@ impl Listing {
     }
 
     /// The path of a file, as it is told to a reader and read from the current folder.
-    pub fn path(self: &Self, heap: Heap, of: Stating) -> String {
+    export fn path(self: &Self, heap: Heap, of: Stating) -> String {
         match of {
             .Package(node) => self.graph.nodes[node].folder.file(heap, MANIFEST_FILE).shown.move(),
             .Workspace(place) => {
@@ -76,14 +76,14 @@ impl Listing {
         }
     }
 
-    pub fn text(self: &Self, of: Stating) -> &Str {
+    export fn text(self: &Self, of: Stating) -> &Str {
         match of {
             .Package(node) => self.graph.nodes[node].text(),
             .Workspace(place) => self.graph.workspaces[place].source.text(),
         }
     }
 
-    pub fn dependencies(self: &Self, of: Stating) -> &[Dependency] {
+    export fn dependencies(self: &Self, of: Stating) -> &[Dependency] {
         match of {
             .Package(node) => self.graph.whole_manifest(node).dependencies(),
             .Workspace(place) => self.graph.whole_workspace(place).dependencies(),
@@ -91,19 +91,19 @@ impl Listing {
     }
 
     /// What a file states for the whole build: `None` for a member of a workspace.
-    pub fn rules(self: &Self, of: Stating) -> Option[&RootRules] {
+    export fn rules(self: &Self, of: Stating) -> Option[&RootRules] {
         match of {
             .Package(node) => self.graph.whole_manifest(node).rules(),
             .Workspace(place) => Some(self.graph.whole_workspace(place).rules()),
         }
     }
 
-    pub fn has_label(self: &Self, of: Stating, label: &Str) -> bool {
+    export fn has_label(self: &Self, of: Stating, label: &Str) -> bool {
         self.dependencies(of).iter().any(|one| self.graph.label(one) == label)
     }
 
     /// Whether a file has a dependency on a package of the repository at `address`.
-    pub fn has_repository(self: &Self, address: &Repository) -> bool {
+    export fn has_repository(self: &Self, address: &Repository) -> bool {
         self.files.iter().any(|file| {
             self.dependencies(*file).iter().any(|one| match &one.source {
                 .Repository(release) => &release.origin.repository == address,
@@ -113,7 +113,7 @@ impl Listing {
     }
 
     /// The manifest of the package at `origin`, which the file `by` is to name.
-    pub fn release(
+    export fn release(
         self: &mut Self,
         heap: Heap,
         releases: &mut Releases,
@@ -145,7 +145,7 @@ impl Listing {
     }
 
     /// The name that the package of the `nth` dependency of a file declares.
-    pub fn package_name(
+    export fn package_name(
         self: &mut Self,
         heap: Heap,
         of: Stating,

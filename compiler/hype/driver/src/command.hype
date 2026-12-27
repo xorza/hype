@@ -8,7 +8,6 @@ use args.commands.Commands
 use args.stop.Stop
 use args.usage_error.UsageError
 use args.value.Value
-use byte_size.ByteSize
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Writer
@@ -18,12 +17,13 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use format_run.FormatMode
-use intrinsics.core_files
 use manifest.folder_path.is_inward
 use manifest.release.At
 use manifest.repository.Repository
+use packages.byte_size.ByteSize
+use packages.intrinsics.core_files
 use target.platform.Target
-use test_run.TestOptions
+use testing.test_run.TestOptions
 
 @derive(Commands)
 pub enum Command {

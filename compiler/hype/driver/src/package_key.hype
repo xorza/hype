@@ -11,13 +11,13 @@ use core.path.join
 use core.string.String
 use core.vec.Vec
 use link.identity.ID_LEN
-use listed_fs.ListedFs
-use made_key.{Key, KeyWriter}
 use manifest.dependency.Dependency
 use manifest.package.CORE_PACKAGE
-use package_graph.PackageGraph
 use package_texts.PackageTexts
-use reader.Reader
+use packages.listed_fs.ListedFs
+use packages.made_key.{Key, KeyWriter}
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env

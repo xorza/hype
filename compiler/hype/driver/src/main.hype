@@ -3,7 +3,6 @@
 
 use add_run.add
 use args.commands.Commands
-use bench_run
 use cache_run.cache
 use checked_packages.{CheckedPackages, ReadPackages}
 use collections.table.Table
@@ -21,12 +20,13 @@ use host.host
 use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
-use load_error.LoadError
 use lsp_run.serve
 use made.Made
-use package_files
-use package_graph.PackageGraph
-use reader.Reader
+use packages.load_error.LoadError
+use packages.package_files
+use packages.package_graph.PackageGraph
+use packages.reader.Reader
+use packages.streams.{page, print_all, tell, tell_report}
 use sema.mir.dump.dump_mir
 use source.page.Page
 use source.report.Report
@@ -39,13 +39,12 @@ use std.out.Out
 use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
-use streams.{page, print_all, tell, tell_report}
 use syntax.ast.Ast
 use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
 use target.platform.Target
-use test_run
-use test_run.TestOptions
+use testing.{bench_run, test_run}
+use testing.test_run.TestOptions
 use tree_stack.TREE_STACK
 use update_run.update
 

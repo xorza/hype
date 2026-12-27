@@ -25,7 +25,7 @@ use std.out.Out
 use std.process.Processes
 use streams.tell
 
-pub struct Releases {
+export struct Releases {
     heap: Heap,
     reader: Reader,
     /// `None` until something is asked of it, so a build with nothing to fetch needs no place for it.
@@ -37,7 +37,7 @@ pub struct Releases {
 }
 
 impl Releases {
-    pub fn new(heap: Heap, reader: Reader) -> Releases {
+    export fn new(heap: Heap, reader: Reader) -> Releases {
         Releases(heap:, reader:, cache: None, git: None, kept: Map.new(heap))
     }
 
@@ -47,7 +47,7 @@ impl Releases {
     }
 
     /// The repository that holds `origin`, at its commit. `by` is the manifest that asks.
-    pub fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result[&Kept, LoadError]
+    export fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result[&Kept, LoadError]
             uses Clock, Env, Fs, Out, Processes {
         let hash = origin.hash
         if !self.kept.contains(&hash) {
@@ -62,7 +62,7 @@ impl Releases {
     }
 
     /// The hash of what a repository holds at a commit, which is in the cache after this.
-    pub fn hash(
+    export fn hash(
         self: &mut Self,
         repository: &Repository,
         at: At,
@@ -73,7 +73,7 @@ impl Releases {
     }
 
     /// The highest version that a repository has a tag of. `by` is the manifest it is asked for.
-    pub fn newest(
+    export fn newest(
         self: &mut Self,
         repository: &Repository,
         by: &Str,

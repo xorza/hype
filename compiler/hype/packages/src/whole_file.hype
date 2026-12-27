@@ -20,7 +20,7 @@ comptime NAMES_MAX: u32 = 1000
 pub comptime SCRATCH: &Str = ".hype-"
 
 /// Writes `bytes` beside `path` and moves them there. What was there is another file, whose mode goes with it.
-pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
+export fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
         uses Clock, Fs {
     let name = name(path) else { fail IoError.InvalidPath }
     let scratch = make_scratch(heap, parent(path) else "")?
@@ -56,7 +56,7 @@ pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[bool,
 }
 
 /// Writes a file where nobody looks for one yet.
-pub fn create(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
+export fn create(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
         uses Fs {
     let file = File.open(at, mode)?
     let written = file.write(bytes)
