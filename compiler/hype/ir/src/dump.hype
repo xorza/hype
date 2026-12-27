@@ -310,6 +310,11 @@ impl Dump {
                 self.out.append("AtomicCompareSwap(")
                 self.three(at, old, new)
             },
+            .Holds(test) => {
+                self.out.append("Holds(")
+                self.test(test)
+                self.out.append(")")
+            },
             .Check(test:, kind:) => {
                 self.out.append("Check(")
                 self.test(test)

@@ -17,18 +17,20 @@ b0:
     v22: word = Call main.turned(s0, 3)
     v25: word = Call main.copied(const Array[Array[i64, 10], 2] "00000000000000000100000000000000020000000000000003000000000000000400000000000000050000000000000006000000000000000700000000000000080000000000000009000000000000000900000000000000080000000000000007000000000000000600000000000000050000000000000004000000000000000300000000000000020000000000000001000000000000000000000000000000", 1)
     v27: word = Call main.threaded(4)
-    v29: word = Call main.asked(1)
-    v32: word = Call main.pair(0, 3)
-    v35: word = Call main.searched(8)
-    v37: word = Call main.in_turn(3)
-    v39: word = Call main.alike(0, 1)
-    v42: word = Call main.summed(const Array[i64, 2] "01000000000000000200000000000000", 2)
-    v44: word = Call main.left(3, 2)
-    v46: word = Call main.left_after(2, 3)
-    v48: word = Call main.before(3, 4)
-    v51: word = Call main.shifted(9, 1)
-    v53: word = Call main.undone(3, 4)
-    v55: word = Call main.never(3)
+    v29: word = Call main.wrapped(s0, 1)
+    v32: word = Call main.pointed(0)
+    v34: word = Call main.asked(1)
+    v36: word = Call main.pair(0, 3)
+    v39: word = Call main.searched(8)
+    v41: word = Call main.in_turn(3)
+    v43: word = Call main.alike(0, 1)
+    v46: word = Call main.summed(const Array[i64, 2] "01000000000000000200000000000000", 2)
+    v48: word = Call main.left(3, 2)
+    v50: word = Call main.left_after(2, 3)
+    v52: word = Call main.before(3, 4)
+    v55: word = Call main.shifted(9, 1)
+    v57: word = Call main.undone(3, 4)
+    v59: word = Call main.never(3)
     return
 main.twice
 b0(v0: word):
@@ -132,6 +134,34 @@ b4:
     jump b5(2)
 b5(v9: word):
     return v9
+main.wrapped
+b0(v0: word, v1: word):
+    ; row = v0
+    ; is_there = v1
+    ; row of found = v0
+    ; is_there of found = v1
+    branch v1 == 0, b1, b2
+b1:
+    jump b3(0)
+b2:
+    Holds(v0 != 0)
+    ; row = v0
+    v6: word = Load[word](v0)
+    jump b3(v6)
+b3(v7: word):
+    return v7
+main.pointed
+b0(v0: word):
+    ; found = v0
+    branch v0 != 0, b1, b2
+b1:
+    ; row = v0
+    v3: word = Load[word](v0)
+    jump b3(v3)
+b2:
+    jump b3(0)
+b3(v5: word):
+    return v5
 main.asked
 b0(v0: word):
     ; kind = v0

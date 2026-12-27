@@ -114,6 +114,9 @@ impl Selected {
         self.counts_before.refill(function.insts.len(), 0)
         for inst in &function.insts {
             self.ops.push(inst.op)
+            if inst.op is .Holds(..) {
+                continue
+            }
             for value in inst.op.operands().own() {
                 self.counts_before[value.index()] += 1
             }

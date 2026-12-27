@@ -151,6 +151,8 @@ On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its fi
 | One address for a panic, and a zero by `xor` | 9,485,296 | 1,968,832 | 40,160 | 47,808 | 2.90 | 3.93 |
 | Short branches | 8,876,368 | 1,818,448 | 37,408 | 44,736 | 2.88 | 3.87 to 3.92 |
 | No layers | 8,878,448 | | 37,408 | 44,736 | 2.89 | 3.70 |
+| `Holds` | 8,851,664 | 1,816,416 | 37,232 | 44,624 | 2.88 | 3.71 |
 
 - **The first three made the sieve 14% faster**, and no other kernel by more than it moves by chance. **Short branches made Fannkuch 13% faster**, and the sieve 6% slower.
+- **`Holds` made the sum of bytes 34% faster** and the sieve 9%. The matrices were 6% slower, by the same instructions at other addresses, so 6% of a kernel is what the place of its loop makes.
 - **On aarch64 the first three took the compiler to 7,323,088 bytes** from 7,552,912 with the first alone.

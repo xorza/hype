@@ -449,6 +449,7 @@ impl Machine for A64Assembler {
                 }
             },
             .Param |
+            .Holds(..) |
             .Const(..) |
             .Undefined |
             .Name(..) |

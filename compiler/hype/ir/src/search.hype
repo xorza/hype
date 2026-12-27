@@ -310,7 +310,7 @@ fn is_alike(function: &Function, preds: &Preds, a: Case, b: Case) -> bool {
 fn is_short(function: &Function, id: BlockId) -> bool {
     mut count = 0_usize
     for nth in function.blocks[id].insts {
-        if !function.insts[ValueId.new(nth)].op.is_remade() {
+        if !function.insts[ValueId.new(nth)].op.is_silent() {
             count += 1
         }
     }
@@ -322,7 +322,7 @@ fn loaded(function: &Function, id: BlockId) -> Option[ValueId] {
     for nth in function.blocks[id].insts {
         let value = ValueId.new(nth)
         let op = function.insts[value].op
-        if !op.is_remade() {
+        if !op.is_silent() {
             return (op is .Load(..)).then(|| value)
         }
     }
@@ -357,7 +357,7 @@ fn is_given_alike(function: &Function, args: Run, others: Run) -> bool {
 fn is_empty(function: &Function, id: BlockId) -> bool {
     let block = function.blocks[id]
     for nth in block.insts {
-        if !function.insts[ValueId.new(nth)].op.is_remade() {
+        if !function.insts[ValueId.new(nth)].op.is_silent() {
             return false
         }
     }

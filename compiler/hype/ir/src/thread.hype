@@ -28,6 +28,9 @@ pub struct Threader {
     homes: Vec[BlockId],
     /// The nearest block that dominates all those that read a value, but the one that gives it.
     readers: Vec[Option[BlockId]],
+    /// The tests that a `Holds` says hold, of each block those from its place in `holds_of` on.
+    holds: Vec[Test],
+    holds_of: Vec[usize],
     /// What reads a value in another block now, where that is not the value.
     stands: Vec[Option[Stand]],
     /// What each instruction of the block is in a copy of it, by its place there.
@@ -69,6 +72,8 @@ impl Threader {
             alone: Vec.new(heap),
             homes: Vec.new(heap),
             readers: Vec.new(heap),
+            holds: Vec.new(heap),
+            holds_of: Vec.new(heap),
             stands: Vec.new(heap),
             copies: Vec.new(heap),
             read: Vec.new(heap),
@@ -153,10 +158,17 @@ impl Threader {
             }
         }
         self.readers.refill(count, None)
+        self.holds.clear()
+        self.holds_of.clear()
         for id in function.blocks.ids() {
             let block = function.blocks[id]
+            self.holds_of.push(self.holds.len())
             for nth in block.insts {
-                let operands = function.insts[ValueId.new(nth)].op.operands()
+                let op = function.insts[ValueId.new(nth)].op
+                if op is .Holds(test) {
+                    self.holds.push(test)
+                }
+                let operands = op.operands()
                 self.reads(id, operands.own())
                 self.reads(id, function.list(operands.listed))
             }
@@ -164,6 +176,7 @@ impl Threader {
             self.reads(id, operands.own())
             self.reads(id, function.list(operands.listed))
         }
+        self.holds_of.push(self.holds.len())
         self.stands.refill(count, None)
         self.is_copied.refill(function.blocks.len(), false)
         self.between.clear()
@@ -316,6 +329,12 @@ impl Threader {
     fn decided(self: &Self, function: &Function, way: WayTo, test: Test) -> Option[bool] {
         mut way = way
         for _ in 0..ABOVE_MAX {
+            let from = way.from.index()
+            for known in &self.holds[self.holds_of[from]..self.holds_of[from + 1]] {
+                if implied(function, *known, test) is Some(holds) {
+                    return Some(holds)
+                }
+            }
             // As it was before any way was led past another.
             if self.ends[way.from.index()] is .Branch(test: known, ..) {
                 // One of floats that does not hold says nothing of another.
@@ -344,8 +363,8 @@ impl Threader {
         given: Run,
     ) {
         for nth in block.params.start()..block.insts.end() {
-            let is_remade = function.insts[ValueId.new(nth)].op.is_remade()
-            if !is_remade && (nth >= block.insts.start() || self.readers[nth] is Some(_)) {
+            let is_silent = function.insts[ValueId.new(nth)].op.is_silent()
+            if !is_silent && (nth >= block.insts.start() || self.readers[nth] is Some(_)) {
                 return
             }
         }
@@ -640,7 +659,7 @@ struct Idle {
 /// The loop that starts at a block, where it counts by one while it is below a number that stays: that has an end and no panic.
 fn idle(function: &Function, id: BlockId) -> Option[Idle] {
     let block = function.blocks[id]
-    if block.params.len() != 1 || !only_remade(function, block) {
+    if block.params.len() != 1 || !is_silent(function, block) {
         return None
     }
     let count = ValueId.new(block.params.start())
@@ -669,7 +688,7 @@ fn idle(function: &Function, id: BlockId) -> Option[Idle] {
     }
     for nth in turn.insts {
         let nth = ValueId.new(nth)
-        if nth != next && !function.insts[nth].op.is_remade() {
+        if nth != next && !function.insts[nth].op.is_silent() {
             return None
         }
     }
@@ -683,9 +702,9 @@ fn idle(function: &Function, id: BlockId) -> Option[Idle] {
     }
 }
 
-fn only_remade(function: &Function, block: Block) -> bool {
+fn is_silent(function: &Function, block: Block) -> bool {
     for nth in block.insts {
-        if !function.insts[ValueId.new(nth)].op.is_remade() {
+        if !function.insts[ValueId.new(nth)].op.is_silent() {
             return false
         }
     }
@@ -702,7 +721,7 @@ fn tested(function: &Function, id: BlockId) -> Option[Test] {
     let is_plain = block.params.is_empty() &&
         function.insts[test.lhs].class == Class.Word &&
         simplify.constant(function, test.rhs) is Some(_)
-    if is_plain && only_remade(function, block) { Some(test) } else { None }
+    if is_plain && is_silent(function, block) { Some(test) } else { None }
 }
 
 /// Whether a test of words holds where another one does.

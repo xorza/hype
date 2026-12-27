@@ -725,6 +725,23 @@ impl Building {
         }
     }
 
+    /// Says that what the fields of the one variant with any were given, by the instructions from `start` on, is not the number by which
+    /// the enum holds the other, where the scalar that has it was written by itself.
+    fn say_other(self: &mut Self, to: Place, spare: Spare, start: usize) {
+        let to = self.place(to)
+        let to = self.address(to.base, to.offset + spare.offset)
+        for nth in start..self.out.insts.len() {
+            if self.out.insts[ValueId.new(nth)].op is .Store(access:, to: at, value:) &&
+                    at == to &&
+                    access == tag_access(spare.scalar) {
+                let number = self.word(as_held(spare.scalar, spare.first))
+                let test = Test(cond: Cond.Ne, lhs: value, rhs: number)
+                self.push(Op.Holds(test), Class.Nothing).drop()
+                return
+            }
+        }
+    }
+
     /// The hidden tag whose variant's position a switch on `value` is by, where that is one.
     fn hidden_read(self: &Self, value: Operand) -> Option[HiddenRead] {
         let read = self.hidden?
@@ -826,11 +843,17 @@ impl Building {
             .Repeat(ty:, value:) => self.repeat(place, ty, value),
             // The bytes of the other variants' fields stay as they were.
             .Variant(ty:, variant:, fields:) => {
-                self.write_variant(place, tag(program, ty), variant)
+                let tag = tag(program, ty)
+                self.write_variant(place, tag, variant)
+                let start = self.out.insts.len()
                 let operands = mir.operands(fields)
                 for nth in 0..operands.len() {
                     let field = variant_field_slot(program, ty, variant, nth)
                     self.write(place, field.offset, field.ty, operands[nth])
+                }
+                // Of more variants, the test is of a number that nothing else reads.
+                if tag is .Hidden(tag) && tag.variant_count == 2 && tag.number(variant) is None {
+                    self.say_other(place, tag.spare, start)
                 }
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),

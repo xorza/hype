@@ -189,7 +189,7 @@ impl Rewriter {
             let start = self.takes.len()
             for nth in old.blocks[block].params {
                 let value = ValueId.new(nth)
-                self.takes.push(Take(what: What.Param(value), is_param: self.live.has(value)))
+                self.takes.push(Take(what: What.Param(value), is_param: self.live.has(old, value)))
             }
             for piece in self.joins.of(block) {
                 self.takes.push(Take(what: What.Piece(piece), is_param: true))
@@ -253,7 +253,7 @@ impl Rewriter {
             let value = ValueId.new(nth)
             // One that is made again is where it is read.
             let is_remade = old.insts[value].op.is_remade()
-            if !is_remade && self.live.has(value) && !self.pieces.is_gone(old, value) {
+            if !is_remade && self.live.has(old, value) && !self.pieces.is_gone(old, value) {
                 self.inst(old, value)
             }
             self.tracker.wrote(
@@ -536,6 +536,10 @@ impl Rewriter {
                 let held = self.pieces.list[piece].access
                 let value = self.converted(self.value(value), access, held)
                 self.hold(piece, value)
+                return
+            },
+            .Holds(test) => {
+                self.writer.holds(test.by(|value| self.value(value)))
                 return
             },
             .Check(test:, kind:) => {

@@ -549,6 +549,7 @@ impl Machine for X64Assembler {
                 self.push(Inst.LockCmpxchg(rn: word(places[2]), at:))
             },
             .Param |
+            .Holds(..) |
             .Const(..) |
             .Undefined |
             .Name(..) |

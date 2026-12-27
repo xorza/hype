@@ -465,6 +465,14 @@ impl Writer {
         }
     }
 
+    /// That a test holds, unless that is known. Where it is known not to, no run comes.
+    pub fn holds(self: &mut Self, test: Test) {
+        if self.decided(test) is .Test(test) {
+            self.append(Op.Holds(test), Class.Nothing).drop()
+            self.learn(test)
+        }
+    }
+
     /// A panic where the test does not hold, unless it is known to.
     pub fn check(self: &mut Self, test: Test, kind: PanicKind) {
         let test = match self.decided(test) {

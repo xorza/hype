@@ -155,6 +155,10 @@ impl Running {
                 }
                 0
             },
+            .Holds(test) => {
+                assert(self.holds(test))
+                0
+            },
             .Check(test:, kind:) => if self.holds(test) { 0 } else { fail kind },
             .Call(callee:, args:) => {
                 let nth = self.calls.len()

@@ -157,14 +157,14 @@ impl Tracker {
             .Store(access:, to:, value:) => {
                 let at = old.slot_place(to.base) else { return }
                 if self.of_slot[at.slot.index()] is None ||
-                        live.has(id) && pieces.taken(id) is None {
+                        live.has(old, id) && pieces.taken(id) is None {
                     return
                 }
                 let offset = at.offset.wrapping_add(u64.wrapping_from(i64.from(to.offset)))
                 let shown = self.shown(old, value, now, writer)
                 self.tell(at.slot, Bytes(offset:, size: access.bytes()), shown, writer)
             },
-            .Copy(to:, size:, ..) if !live.has(id) => {
+            .Copy(to:, size:, ..) if !live.has(old, id) => {
                 let at = old.slot_place(to) else { return }
                 self.tell(at.slot, Bytes(offset: at.offset, size:), Shown.Nowhere, writer)
             },

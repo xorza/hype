@@ -164,6 +164,9 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   as rustc does before LLVM, whose sizes say little: a method of one line is mostly storage and copies.
 - **A step of its own, which copies and no more**, and the walk simplifies after it. Refused: that walk itself, which would
   keep two functions' state at once.
+- **`Holds(test)` says what the program is known to do and no instruction shows**, and writes no code. The builder puts one after the fields of a variant whose enum tells its one other by a number that the field cannot be, as `Some(&x)`, so a loop over the addresses of a list does not
+  ask each whether it is null: [34% of a sum of bytes](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). The walk and the threader learn from it as from a branch. It keeps no value that nothing else reads, of which LLVM [warns](https://llvm.org/docs/LangRef.html#llvm-assume-intrinsic) for its
+  `assume`. Refused: every address with an offset taken for not null, which a pointer's `add` does not promise; an iterator in `core` written so that it has no tag, by which each iterator of a program would still have one. An enum of more variants gets none, as its test is of a number that nothing else reads.
 - **No layer of the call graph waits for another.** The functions stand in one list, layer after layer, the largest of each first. A thread takes the next one, has each function made that goes into it, and makes its own, each in a `Once`. A function depends on
   its callees alone, so the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls, and do not ask for each other. A build of the compiler takes [6% less](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed) than with a layer at a time. Refused: a queue of those that are
   ready, which needs a lock and a way to wait that no library type gives.

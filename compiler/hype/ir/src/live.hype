@@ -93,8 +93,18 @@ impl Live {
         }
     }
 
-    pub fn has(self: &Self, value: ValueId) -> bool {
-        self.are[value.index()]
+    pub fn has(self: &Self, function: &Function, value: ValueId) -> bool {
+        match function.insts[value].op {
+            // What it says is of use where something else reads what it is said of.
+            .Holds(test) => {
+                self.is_there(function, test.lhs) && self.is_there(function, test.rhs)
+            },
+            _ => self.are[value.index()],
+        }
+    }
+
+    fn is_there(self: &Self, function: &Function, value: ValueId) -> bool {
+        self.are[value.index()] || function.insts[value].op.is_remade()
     }
 
     fn mark(self: &mut Self, value: ValueId) {

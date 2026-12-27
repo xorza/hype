@@ -36,8 +36,6 @@ Smaller code:
 
 Loops:
 
-- **That a value is not one of the numbers of a hidden tag is said by an instruction, `Holds(test)`, which writes no code.** The builder puts one after the fields of a `Variant` whose tag is hidden in them, `Some(&x)` among them, by the test that `variant_test` makes, and the walk learns from it as from a branch. `Live` counts no read by it: it goes where nothing else reads the value. `Selected` leaves it out, and `Facts`
-  does not count it. So it keeps nothing alive, of which LLVM [warns](https://llvm.org/docs/LangRef.html#llvm-assume-intrinsic) for its `assume`. Refused: every address with an offset taken for not null, which a pointer's `add` does not promise; an iterator in `core` written so that it has no tag, by which each iterator of a program would still have one.
 - **What a loop computes anew is taken before it**, by a step of its own, `Hoister` in `ir/src/hoist.hype`, once a function is final, so that no function that goes into another grows by it. The `Rewriter` runs after it where it did something, and `Searcher` last. It takes innermost loops alone, as [Go's](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/licm.go), and:
   - what has no effect and cannot panic, by `has_effect`, and reads no memory, where its operands are from outside the loop or taken too;
   - a check or arithmetic that may panic, where each turn comes to it and all that stands before it in the turn and writes, calls or may panic is taken too. So the first that fails is still the one that panics.
@@ -77,7 +75,6 @@ Taken as the steps were built:
 
 Each step leaves the gate green and is measured by the rule above when it lands, and one that does not hold is taken out. The research file gets the numbers.
 
-5. **`Holds`.**
 6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
 7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
 

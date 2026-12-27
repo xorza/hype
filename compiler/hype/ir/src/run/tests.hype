@@ -233,7 +233,7 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
             builder.store(slot, values[random.below(2)])
         }
         for _ in 0..random.below(3) {
-            match random.below(5) {
+            match random.below(6) {
                 0 => builder.store(slot, values[random.below(values.len())]),
                 1 => values.push(builder.load(slot)),
                 2 => {
@@ -246,6 +246,16 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
                 3 => {
                     let nth = builder.constant(u64.from(block))
                     values.push(builder.call(2, &[nth, values[random.below(values.len())]]))
+                },
+                4 => {
+                    // It is no less than one, which nothing but this says.
+                    let one = builder.constant(1)
+                    let lhs = values[random.below(values.len())]
+                    let odd = Op.Int(op: BinOp.BitOr, ty: IntType.Usize, lhs:, rhs: one)
+                    let odd = builder.word(odd)
+                    let test = builder.test(Cond.Ne, odd, 0)
+                    builder.push(Op.Holds(test), Class.Nothing).drop()
+                    values.push(odd)
                 },
                 _ => {
                     let test = random_test(&mut builder, random, values.as_slice())

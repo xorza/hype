@@ -51,7 +51,7 @@ impl Facts {
             if inst.op is .EvenTiming(..) {
                 is_timing = true
             }
-            if !inst.op.is_remade() && !(inst.op is .Param | .Given(..)) {
+            if !inst.op.is_silent() && !(inst.op is .Param | .Given(..)) {
                 size += 1
             }
         }

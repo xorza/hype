@@ -73,7 +73,7 @@ impl Pieces {
         for id in function.blocks.ids() {
             for nth in function.blocks[id].insts {
                 let value = ValueId.new(nth)
-                if live.has(value) {
+                if live.has(function, value) {
                     self.inst(function, id, value)
                 }
             }

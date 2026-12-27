@@ -236,7 +236,7 @@ impl Checked {
     /// The class of each value an instruction reads.
     fn classes(self: &Self, block: BlockId, inst: Inst) -> Result[(), Fault] {
         match inst.op {
-            .Compare(test) | .Check(test:, ..) => return self.test(block, test),
+            .Compare(test) | .Check(test:, ..) | .Holds(test) => return self.test(block, test),
             .Load(from:, ..) => return self.address(block, from),
             .Store(access:, to:, value:) => {
                 self.address(block, to)?
@@ -347,9 +347,13 @@ fn class_of(inst: Inst) -> Class {
         .AtomicSwap(..) |
         .AtomicCompareSwap(..) |
         .Syscall(..) => Class.Word,
-        .Store(..) | .Copy(..) | .AtomicStore(..) | .Check(..) | .Call(..) | .MulWide(..) => {
-            Class.Nothing
-        },
+        .Store(..) |
+        .Copy(..) |
+        .AtomicStore(..) |
+        .Check(..) |
+        .Holds(..) |
+        .Call(..) |
+        .MulWide(..) => { Class.Nothing },
     }
 }
 
