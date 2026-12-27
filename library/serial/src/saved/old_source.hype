@@ -1,7 +1,6 @@
 //! Values that are read as those of a later type.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
@@ -10,8 +9,8 @@ use form.Form
 use name.{NAMELESS, TypeName}
 use packed.byte_source.ByteSource
 use read_error.{ReadError, ReadErrorKind}
-use saved.plan.{Plan, Step}
-use schema.{Node, Schema}
+use saved.plan.Plan
+use schema.Schema
 use source.{Found, Run, Source, Tag}
 
 /// How deep what is passed lies in itself, which bounds the stack: 128 structs in each other, with lists and options between.

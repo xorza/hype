@@ -1,6 +1,6 @@
 use build.Builder
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, min}
+use core.cmp.{Ord, min}
 use core.iter.Iterator
 use core.map.Map
 use core.marker.{Copy, Sync}

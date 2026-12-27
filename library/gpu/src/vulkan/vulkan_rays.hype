@@ -22,7 +22,6 @@ use platform.vulkan.{
     VkDeviceOrHostAddressKHR,
 }
 use pointer.at
-use ray_mesh.RayHits
 use ray_scene.RayInstance
 use vulkan.vulkan_driver.VulkanDriver
 

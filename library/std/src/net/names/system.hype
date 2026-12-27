@@ -4,7 +4,6 @@
 @when(target.os != Os.Linux) module
 
 use core.alloc.Heap
-use core.marker.Sync
 use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
 use core.ptr.from_address

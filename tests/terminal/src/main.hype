@@ -13,9 +13,9 @@ use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.out.Out
 use std.signals.Signals
-use std.tasks.{Stopped, Tasks, TimedOut}
+use std.tasks.{Tasks, TimedOut}
 use std.terminal.{Stream, Terminal}
-use std.terminal.event.{Event, Key}
+use std.terminal.event.Event
 use std.terminal.screen.{Screen, ScreenOptions, Screens}
 
 @derive(Args)

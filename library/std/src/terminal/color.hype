@@ -1,5 +1,4 @@
 use core.cmp.{Eq, max, min}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use terminal.colors.Colors

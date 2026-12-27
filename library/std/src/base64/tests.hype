@@ -2,8 +2,6 @@
 
 use base64.{Alphabet, of, read}
 use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
 use core.panic.assert
 use core.string.String
 use core.vec.Vec

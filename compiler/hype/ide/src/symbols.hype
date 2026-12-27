@@ -1,8 +1,7 @@
 //! What the packages of a workspace declare, found by a part of its name.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
-use core.iter.Iterator
+use core.cmp.{Ord, Ordering}
 use core.panic.assert
 use core.string.String
 use core.vec.Vec

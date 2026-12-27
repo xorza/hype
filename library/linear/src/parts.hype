@@ -1,6 +1,5 @@
 //! What each vector does part by part, once for all of them.
 
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.simd.{FloatPart, Part, Simd}

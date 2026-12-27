@@ -5,7 +5,7 @@ use core.{path, target}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
-use entry.{Entry, EntryKind}
+use entry.Entry
 use extract.ExtractLimits
 use extract.name.{is_inside, place}
 use extract.new_file.NewFile

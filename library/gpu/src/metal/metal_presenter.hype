@@ -19,7 +19,7 @@ use picture.{Picture, Samples}
 use platform.macos.core_graphics
 use platform.macos.core_graphics.{CGColorSpaceCreateWithName, CGColorSpaceRelease, CGSize}
 use platform.macos.objective_c.{Id, objc_release, objc_retain}
-use platform.surface.{Pixels, Surface, SystemSurface}
+use platform.surface.{Pixels, Surface}
 use swapchain.{ColorRange, EXTENDED_FORMAT, NO_PICTURE}
 use texture.{Texture, TextureOptions}
 

@@ -1,7 +1,6 @@
 //! What rays meet: which mesh, which triangle of it, from which side and where.
 
 use checks.{Bench, same}
-use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use gpu.buffer.Buffer

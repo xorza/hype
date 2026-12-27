@@ -3,7 +3,6 @@
 use collections.id.Run
 use collections.table.Ids
 use core.alloc.Heap
-use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec

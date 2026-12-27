@@ -1,7 +1,5 @@
 //! The cells that text takes in a row of a terminal.
 
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use terminal.width.table.RUNS

@@ -29,7 +29,7 @@ use resolve.{Resolver, Wanted, effect_uses}
 use resolve.scope.Scope
 use resolve.traits.{Stating, trait_written}
 use resolve.types.reference
-use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
+use syntax.node.{Mutability, NodeId, NodeList}
 use types.solve.is_self
 use types.vtable.dyn_why
 

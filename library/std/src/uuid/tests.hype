@@ -2,7 +2,6 @@
 
 use clock.{Clock, Instant}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
 use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String

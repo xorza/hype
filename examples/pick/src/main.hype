@@ -8,7 +8,6 @@ use args.arg.{Arg, Place}
 use args.args.Args
 use core.alloc.Heap
 use core.cmp.min
-use core.fmt.Show
 use core.io_error.IoError
 use core.iter.Iterator
 use core.panic.assert
@@ -18,7 +17,7 @@ use std.env.Env
 use std.out.Out
 use std.terminal.{Size, Stream, Terminal}
 use std.terminal.color.Color
-use std.terminal.event.{Event, Key}
+use std.terminal.event.Key
 use std.terminal.paint.{Paint, Style}
 use std.terminal.screen.{ScreenOptions, Screens}
 use std.terminal.width.cells_of

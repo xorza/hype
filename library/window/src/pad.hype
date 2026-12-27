@@ -3,7 +3,6 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
-use core.target
 
 /// Which gamepad, as long as it is plugged in.
 @derive(Copy, Eq, Show)

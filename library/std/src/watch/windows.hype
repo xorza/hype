@@ -17,7 +17,6 @@ use platform.windows.{
 use tasks.Stopped
 use tasks.operation.Operation
 use tasks.scheduler.Scheduler
-use tasks.source.Source
 use watch.{Below, WatchError, Where}
 
 unsafe extern "kernel32.dll" fn ReadDirectoryChangesW(

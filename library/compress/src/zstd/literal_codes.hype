@@ -4,7 +4,7 @@ use bit_writer.BitWriter
 use code_lengths.CodeLengths
 use core.alloc.Heap
 use core.cmp.max
-use zstd.huffman.{BITS_MAX, WEIGHTS}
+use zstd.huffman.BITS_MAX
 use zstd.state_codes.{StateCodes, put_shares, share_out}
 
 pub struct LiteralCodes {

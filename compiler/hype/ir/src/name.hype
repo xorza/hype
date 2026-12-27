@@ -1,7 +1,7 @@
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
-use sema.program.comptime_value.{Global, GlobalId}
+use sema.program.comptime_value.GlobalId
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
 use sema.program.vtable.VTableId

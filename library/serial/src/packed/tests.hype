@@ -2,12 +2,10 @@
 @when(test) module
 
 use core.alloc.Heap
-use core.box.Box
 use core.cmp.{Eq, max, min}
 use core.deque.Deque
 use core.float.{f32_bits, f32_of}
 use core.fmt.Show
-use core.iter.Iterator
 use core.ordered_map.OrderedMap
 use core.panic.{assert, panic}
 use core.string.String
@@ -20,7 +18,7 @@ use packed
 use read_error.{ReadError, ReadErrorKind}
 use sink.Sink
 use source.Source
-use tests.{Item, Nothing, Percent, Save, Side, Tree, error_of, save}
+use tests.{Nothing, Percent, Side, Tree, error_of, save}
 
 @derive(Decode, Encode, Eq, Show)
 struct Row { id: u8, name: String }

@@ -5,7 +5,7 @@
 use core.alloc.Heap
 use core.io_error.IoError
 use core.panic.assert
-use core.path.{is_absolute, is_inside, join, name}
+use core.path.{is_absolute, join, name}
 use core.string.String
 use core.target
 use core.target.Os

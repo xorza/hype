@@ -1,6 +1,6 @@
 //! How a trait is written, with its arguments, and the header of each impl.
 
-use core.cmp.{Eq, Ord}
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic

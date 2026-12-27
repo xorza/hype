@@ -1,7 +1,6 @@
 //! What is written as a name is.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec

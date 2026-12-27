@@ -1,5 +1,5 @@
 use collections.id.{Id, Run}
-use collections.interner.{Interner, SliceInterner, StrInterner}
+use collections.interner.{SliceInterner, StrInterner}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
 use core.fmt.Writer
@@ -36,7 +36,7 @@ use program.fn_shape.Within
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
-use program.instances.{InstanceBody, Instances}
+use program.instances.Instances
 use program.intrinsic.Intrinsic
 use program.intrinsics.Intrinsics
 use program.lang.{LangItem, LangItems}

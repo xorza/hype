@@ -15,7 +15,6 @@ use package_name.PackageName
 use release.{At, CommitId, Origin, Release}
 use repository.Repository
 use root_rules.RootRules
-use source.diagnostic.Place
 use source.source_file.FileId
 use source.span.Span
 use standing.Standing

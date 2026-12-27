@@ -4,7 +4,6 @@
 
 use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, Rank, completion}
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String

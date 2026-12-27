@@ -2,7 +2,6 @@
 
 use core.alloc.Alloc
 use core.fmt.Show
-use core.iter.Iterator
 use core.string.String
 use time.Time
 

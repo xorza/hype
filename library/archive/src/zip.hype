@@ -1,7 +1,6 @@
 use archive_error.{ArchiveError, Unsupported}
 use compress.crc32.Crc32
 use compress.deflate.Format
-use compress.unpack_error.UnpackError
 use compress.zstd
 use core.alloc.Heap
 use core.cmp.Ord

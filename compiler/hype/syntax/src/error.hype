@@ -5,10 +5,9 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.string.String
-use core.vec.Vec
 use hidden.{describe, describe_invalid}
 use node.TestKind
-use source.diagnostic.{Diagnostic, Place, Severity}
+use source.diagnostic.{Diagnostic, Place}
 use source.source_file.FileId
 use source.span.{Location, Span}
 use token.TokenKind

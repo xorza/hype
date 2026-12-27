@@ -2,7 +2,6 @@
 
 use cache.Cache
 use core.alloc.Heap
-use core.cmp.Ord
 use core.map.Map
 use core.panic.panic
 use core.path.join

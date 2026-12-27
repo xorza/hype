@@ -5,7 +5,7 @@ use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
 use core.vec.Vec
-use image.{Channels, Image, Samples}
+use image.Image
 use png.chunk.{put_chunk, put_number}
 use png.filter
 use png.filter.{BEFORE, SPARE}

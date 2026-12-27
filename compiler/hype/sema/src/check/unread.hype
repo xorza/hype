@@ -2,9 +2,7 @@
 
 use check.Checker
 use collections.bit_set.BitSet
-use core.cmp.Eq
-use core.iter.Iterator
-use hir.{Binding, BindingId, Expr, Hir, Role}
+use hir.{Binding, BindingId, Hir, Role}
 use program.lang.LangItem
 use program.warning.{Warning, WarningKind, warn}
 

@@ -35,7 +35,7 @@ use syntax.node.{Mutability, NodeId}
 use types.closure.{given_params_through, given_through}
 use types.ownership.{is_copy, is_must_close, is_unsized}
 use types.vtable.dyn_traits
-use value.{Value, ValueId}
+use value.ValueId
 
 /// What an expression is where its value is given away. A place's value is copied where
 /// its type is, and a `&mut` lent: as shared where a `&` is taken, as a `&mut` in no place

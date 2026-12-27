@@ -3,7 +3,7 @@
 
 use core.alloc.Heap
 use core.box.Box
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.Eq
 use core.deque.Deque
 use core.fmt.{Show, Writer}
 use core.hash.Hash
@@ -24,7 +24,7 @@ use json.json_form.JsonForm
 use json.value.{Json, JsonNumber}
 use layout.Layout
 use name.{JsonName, JsonNames, JsonOmit, JsonTag, Spelling, Was}
-use read_error.{Kind, ReadError, ReadErrorKind}
+use read_error.{ReadError, ReadErrorKind}
 use source.Source
 use std.log.{Level, Log, Record}
 use std.log.log_form.LogForm

@@ -1,6 +1,6 @@
 //! The end of a program this one started and has no more use for.
 
-use std.process.{Child, Processes, StopError}
+use std.process.{Child, Processes}
 
 /// Kills a child, or waits for one that may not be killed: it is never left behind.
 pub fn end(child: Child)

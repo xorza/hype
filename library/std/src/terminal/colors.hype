@@ -1,6 +1,5 @@
 use core.cmp.Eq
 use core.fmt.Show
-use core.iter.Iterator
 use core.marker.Copy
 use core.target
 use core.target.Os

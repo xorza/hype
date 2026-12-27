@@ -3,7 +3,6 @@
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec

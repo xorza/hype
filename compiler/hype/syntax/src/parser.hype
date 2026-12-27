@@ -2,7 +2,7 @@
 
 use ast.{Ast, Unreadable}
 use core.alloc.Heap
-use core.cmp.{Eq, max, min}
+use core.cmp.{max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace

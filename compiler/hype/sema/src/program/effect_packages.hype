@@ -3,7 +3,6 @@
 
 use core.cmp.{Eq, Ord, Ordering}
 use core.hash.Hash
-use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use manifest.effect_lists.EffectLists

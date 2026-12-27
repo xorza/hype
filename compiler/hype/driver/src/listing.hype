@@ -7,7 +7,6 @@ use core.path.join
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
-use folder.Folder
 use load_error.LoadError
 use manifest.choice.conflict.Conflict
 use manifest.dependency.Dependency

@@ -5,7 +5,7 @@ use check.call.forget_ty
 use check.expect.Expect
 use check.resolved.resolved
 use hir.ExprId
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 
 /// The type of branches one of which gives the value, as they are checked one after another.
 pub(parent) struct Branches {

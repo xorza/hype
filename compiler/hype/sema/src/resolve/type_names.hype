@@ -10,7 +10,7 @@ use program.def.{Def, DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
-use program.module.{Module, ModuleId}
+use program.module.ModuleId
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}

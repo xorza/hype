@@ -1,5 +1,5 @@
 use core.alloc.Heap
-use core.cmp.{Eq, max, min}
+use core.cmp.{max, min}
 use core.vec.Vec
 use deflate.Format
 use deflate.inflate.Stop

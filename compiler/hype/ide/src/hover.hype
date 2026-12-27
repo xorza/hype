@@ -1,7 +1,6 @@
 //! What is shown of the name the pointer is on.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use names.named

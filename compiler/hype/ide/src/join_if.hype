@@ -6,7 +6,7 @@ use sema.code.tested.guards_alike
 use sema.program.Program
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 
 pub fn join_if(
     program: &Program,

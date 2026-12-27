@@ -14,7 +14,7 @@ use gpu.buffer.{Buffer, BufferOptions}
 use gpu.commands.{ColorTarget, Commands, DepthTarget, Load, Targets}
 use gpu.data.{Address, GpuData}
 use gpu.device.Device
-use gpu.draw_pass.{Draw, DrawPass}
+use gpu.draw_pass.Draw
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError

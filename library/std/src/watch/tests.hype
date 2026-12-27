@@ -14,10 +14,10 @@ use core.sync.Mutex
 use core.vec.Vec
 use fs.{FileInfo, FileKind, Seen}
 use random.Random
-use tasks.{Stopped, Tasks, WaitError}
+use tasks.{Stopped, Tasks}
 use tasks.world.{Weather, World}
 use time.Time
-use watch.{Below, Change, ChangeKind, Watch, WatchError, WatchOptions, Watches, Where}
+use watch.{Below, Change, Watch, WatchError, WatchOptions, Watches, Where}
 use watch.tree.Tree
 
 struct Disk { heap: Heap, state: Mutex[State], called: Channel[()] }

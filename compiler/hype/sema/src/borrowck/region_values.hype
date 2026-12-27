@@ -4,7 +4,7 @@ use borrowck.constraints.Outlives
 use borrowck.regions.{Element, RegionId}
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, max}
+use core.cmp.{Ord, max}
 use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec

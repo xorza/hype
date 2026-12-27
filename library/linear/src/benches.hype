@@ -1,7 +1,6 @@
 //! What a matrix is held as `Simd` for.
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.vec.Vec
 use mat4.Mat4
 use quat.Quat

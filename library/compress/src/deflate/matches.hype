@@ -2,7 +2,7 @@
 
 use copy.{four_at, same_len}
 use core.alloc.Heap
-use core.cmp.{max, min}
+use core.cmp.min
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec

@@ -3,7 +3,6 @@
 use core.alloc.Heap
 use core.cmp.max
 use core.float.{f32_bits, f64_bits}
-use core.iter.Iterator
 use core.panic.assert
 use core.simd.Simd
 use core.vec.Vec

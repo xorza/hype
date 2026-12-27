@@ -1,5 +1,4 @@
 use core.alloc.Heap
-use core.io_error.IoError
 use core.string.String
 use extract_error.ExtractError
 use std.fs.{File, Fs}

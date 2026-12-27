@@ -2,9 +2,7 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
 use core.ops.Destroy
-use core.panic.assert
 use core.string.String
 use core.target
 use core.target.Os

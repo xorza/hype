@@ -8,7 +8,6 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.io_error.IoError
-use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
 use core.panic.{assert, panic}
@@ -23,7 +22,6 @@ use std.terminal.{Size, Stream, Terminal}
 use std.terminal.colors.Colors
 use std.terminal.paint.Paint
 use stop.Stop
-use usage_error.UsageError
 use value.Value
 
 @derive(Copy, Eq, Show, Value)

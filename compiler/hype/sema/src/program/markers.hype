@@ -2,7 +2,6 @@
 
 use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
-use core.hash.Hash
 use core.map.Map
 use core.panic.assert
 use core.vec.Vec

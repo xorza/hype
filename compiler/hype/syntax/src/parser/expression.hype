@@ -1,7 +1,6 @@
 //! Statements, expressions, types and patterns: one grammar, of operators over what stands alone.
 
 use ast.Unreadable
-use core.cmp.{Eq, Ord}
 use core.mem.replace
 use core.panic.panic
 use error.{Expected, SyntaxErrorKind}

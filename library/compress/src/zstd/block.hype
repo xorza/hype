@@ -3,7 +3,6 @@
 use copy.{PAD, put, repeat, word_at}
 use core.alloc.Heap
 use core.box.Box
-use core.cmp.min
 use core.marker.Copy
 use core.vec.Vec
 use place.Place

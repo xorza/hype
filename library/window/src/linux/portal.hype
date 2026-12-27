@@ -3,7 +3,6 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
-use core.cmp.min
 use core.deque.Deque
 use core.iter.Iterator
 use core.panic.{assert, panic}
@@ -12,10 +11,10 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use file_dialog.{FileDialog, FileDialogKind, FileFilter}
+use file_dialog.{FileDialog, FileFilter}
 use linux.bus.connection.Connection
-use linux.bus.message.{Body, Message, Method}
-use linux.bus.writer.{Writer, shown}
+use linux.bus.message.{Body, Method}
+use linux.bus.writer.Writer
 use linux.uri_list.path_of
 use platform.linux.system
 use platform.linux.system.pollfd

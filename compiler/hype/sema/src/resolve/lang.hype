@@ -2,12 +2,11 @@
 
 use collections.id.items_of
 use core.iter.Iterator
-use core.panic.panic
 use core.vec.Vec
 use program.{Program, adt}
 use program.adt.{adt_fields, fields, variants}
 use program.builtin.Builtin
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.error.SemaError
 use program.error.lang_error.{LangError, LangUse}
 use program.fn_shape.{FnKind, FnShape, Within}
@@ -16,7 +15,7 @@ use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.reported.Reported
 use program.signature.Signature
-use program.ty.{Arg, TyId, TyKind}
+use program.ty.{TyId, TyKind}
 use program.types.NO_ARGS
 use resolve.{Resolver, signatures}
 use resolve.adts.enum_variants

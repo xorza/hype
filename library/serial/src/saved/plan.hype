@@ -10,7 +10,7 @@ use core.vec.Vec
 use form.Form
 use read_error.{ReadError, ReadErrorKind}
 use saved.read_schema.ReadSchema
-use schema.{Member, Node, Schema}
+use schema.Schema
 
 /// How many types lie in each other at the most.
 comptime DEPTH_MAX: usize = 128

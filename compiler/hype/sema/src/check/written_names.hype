@@ -1,7 +1,6 @@
 //! What the names of a body stand for, as an editor asks it.
 
 use check.Checker
-use core.cmp.Eq
 use core.mem.replace
 use hir.{Binding, Role}
 use program.cursor.Cursor

@@ -5,9 +5,8 @@
 //! from every other.
 
 use core.alloc.Heap
-use core.cmp.{Eq, min}
+use core.cmp.min
 use core.iter.Iterator
-use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use terminal.event.{Event, Key, Modifiers}

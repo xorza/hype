@@ -15,7 +15,6 @@ use std.input.In
 use std.out.Out
 use std.time.Time
 use tls.authorities.Authorities
-use tls.certificate_error.CertificateError
 use tls.server_name.ServerName
 use tls.trust.Trust
 

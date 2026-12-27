@@ -4,7 +4,6 @@ use about.About
 use core.alloc.Heap
 use core.cmp.max
 use core.fmt.{Show, Writer}
-use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use page.Page

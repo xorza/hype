@@ -10,8 +10,8 @@ use core.string.String
 use core.target
 use core.target.Os
 use event.Event
-use keyboard.{Key, KeyCode, KeyPress, KeyState, Modifiers, NamedKey}
-use macos.keys.{CAPS_LOCK, GRAVE, SECTION, code_of, named_of}
+use keyboard.{Key, KeyPress, KeyState, Modifiers}
+use macos.keys.{CAPS_LOCK, GRAVE, SECTION, code_of}
 use macos.layout.{Layout, Level}
 use platform.macos.app_kit
 use platform.macos.carbon.{KBGetLayoutType, LMGetKbdType, kKeyboardISO}

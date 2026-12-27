@@ -7,7 +7,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.vec.Vec
-use function.{ENTRY, End, Function}
+use function.{ENTRY, Function}
 use inst.{Address, Callee, Class, Inst, Test, ValueId}
 use sema.value.bin_op.bit
 use sema.value.int

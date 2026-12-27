@@ -3,7 +3,6 @@
 
 use core.alloc.Heap
 use core.cmp.{Eq, max}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use serial.decode.Decode

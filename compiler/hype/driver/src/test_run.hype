@@ -6,7 +6,7 @@ use core.cmp.{Eq, Ord}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec

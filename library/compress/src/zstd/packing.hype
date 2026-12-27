@@ -3,7 +3,6 @@
 use copy.same_len
 use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
 use core.vec.Vec
 use effort.Effort
 use zstd.block.BLOCK_MAX

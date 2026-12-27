@@ -1,7 +1,6 @@
 use color.{Cicp, Color}
 use compress.deflate.Format
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.vec.Vec
 use image_error.{ImageError, Unsupported}

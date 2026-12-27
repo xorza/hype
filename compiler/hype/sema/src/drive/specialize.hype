@@ -2,12 +2,11 @@
 //! type parameter is, so there is no one body of it, as Zig checks a generic function
 //! ([Generic Data Structures](https://ziglang.org/documentation/master/#Generic-Data-Structures)).
 
-use check.Checker
 use core.panic.panic
 use program.Program
 use program.def.DefId
 use program.defs.Made
-use program.instance.{Instance, InstanceId, specialized}
+use program.instance.{Instance, InstanceId}
 use program.lazy.Lazy
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}

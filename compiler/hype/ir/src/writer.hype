@@ -19,7 +19,7 @@ use sema.value.un_op.UnOp
 use simplify
 use simplify.Simpler
 use syntax.node.NodeId
-use syntax.number_type.{FloatType, IntType, U8}
+use syntax.number_type.{IntType, U8}
 use variable
 use variable.{Bytes, Shown, Variable}
 

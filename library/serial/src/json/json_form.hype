@@ -8,7 +8,7 @@ use layout.Layout
 use sink.Sink
 use std.log.Record
 use std.log.log_form.LogForm
-use std.log.logged.{Fields, LogValue}
+use std.log.logged.Fields
 use std.time.Time
 
 /// Lines of a log for a program that reads them, by `LineLog.in_form(Level.Info, &JsonForm.new(heap))`:

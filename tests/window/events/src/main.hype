@@ -4,7 +4,6 @@ use args.about.About
 use args.arg.Arg
 use args.args.Args
 use core.alloc.Heap
-use core.panic.panic
 use core.string.String
 use core.target
 use core.target.Os
@@ -20,7 +19,7 @@ use window.desktop_error.DesktopError
 use window.feature.Feature
 use window.file_dialog.{FileDialog, FileDialogKind, FileFilter}
 use window.geometry.Points
-use window.keyboard.{KeyCode, KeyPress, KeyState}
+use window.keyboard.{KeyPress, KeyState}
 use window.macos.menu_bar
 use window.macos.menu_bar.{Menu, MenuChoice, MenuItem, MenuKey}
 use window.pointer.Place

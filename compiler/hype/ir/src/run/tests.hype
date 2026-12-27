@@ -2,7 +2,7 @@
 
 @when(test) module
 
-use collections.id.{Id, Run}
+use collections.id.Id
 use core.alloc.Heap
 use core.iter.Iterator
 use core.map.Map

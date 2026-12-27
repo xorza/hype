@@ -6,14 +6,14 @@ use commands.Targets
 use core.iter.Iterator
 use core.marker.Copy
 use core.{mem, target}
-use core.panic.{assert, unreachable}
+use core.panic.unreachable
 use core.target.Os
 use core.vec.Vec
 use driver.{CommandsHandle, PassPart, RecorderHandles}
 use gpu_error.GpuError
 use metal.indirect_draws.IndirectDraws
 use metal.metal_builds.Build
-use metal.metal_driver.{MetalDriver, NUMBERS_AT, in_pool}
+use metal.metal_driver.{MetalDriver, in_pool}
 use metal.metal_handles
 use metal.metal_handles.object
 use metal.metal_pipeline.MetalPipeline

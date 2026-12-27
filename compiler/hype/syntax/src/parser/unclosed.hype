@@ -6,7 +6,6 @@
 
 use core.alloc.Heap
 use core.cmp.{Ord, min}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec

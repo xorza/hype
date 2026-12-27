@@ -10,7 +10,7 @@ use extract.packing.{Packing, TOLD_BY}
 use extract.tree.Tree
 use extract_error.ExtractError
 use std.fs.Fs
-use tar_reader.{TarPart, TarReader}
+use tar_reader.TarReader
 
 /// Unpacks a tar that comes piece by piece into a folder, as it is or in gzip, zstd or xz, by the rules of `extract`.
 export struct Extractor {

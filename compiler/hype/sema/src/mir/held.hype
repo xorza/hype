@@ -6,8 +6,7 @@ use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.panic
 use core.vec.Vec
 use mir.{
-    Block, BlockId, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, Statement,
-    callee_types,
+    BlockId, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, callee_types,
 }
 use mir.move_paths.{Effect, MovePaths}
 use program.Program

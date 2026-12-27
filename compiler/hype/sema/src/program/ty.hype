@@ -7,7 +7,7 @@ use program.def.DefId
 use program.result_source.ResultSource
 use syntax.node.{Asyncness, Mutability}
 use syntax.number_type.{FloatType, IntType}
-use value.{Value, ValueId}
+use value.ValueId
 use value.symbol.Symbol
 
 export comptime TyId = Id[TyKind]

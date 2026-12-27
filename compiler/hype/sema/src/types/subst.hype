@@ -25,7 +25,7 @@ use types.layouts.lay_out
 use types.named_values.def_named
 use types.normalize.{normalize, normalize_in}
 use types.shape.held_fields
-use value.{Value, ValueId}
+use value.ValueId
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
 /// reference to an error, and a tuple that holds one, is the error. With no arguments a parameter

@@ -7,7 +7,6 @@ use core.simd.Simd
 use core.vec.Vec
 use png.filter
 use png.filter.SPARE
-use png.header.Kind
 use png.layout.Layout
 
 /// A picture as it comes to be, of numbers of 8 or of 16 bits.

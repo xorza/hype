@@ -6,10 +6,9 @@ use compress.crc32.Crc32
 use compress.deflate.Format
 use compress.effort.Effort
 use core.alloc.Heap
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
-use image.{Channels, Image, Samples}
+use image.{Channels, Image}
 use image_error.{ImageError, Unsupported}
 use png.chunk.{Chunk, put_chunk}
 use png.parts.SIGNATURE

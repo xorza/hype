@@ -3,10 +3,9 @@
 
 use color.Color
 use core.alloc.Heap
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
-use image.{Image, Samples}
+use image.Image
 use image_error.{ImageError, Unsupported}
 use jpeg.read
 use jpeg.suite.SUITE

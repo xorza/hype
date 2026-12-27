@@ -3,25 +3,17 @@
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
-use program.Program
-use program.adt.option_inner
 use program.audience.audience_of_member
-use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.effect_error.{EffectError, OperationWhy}
-use program.error.lang_error.LangError
 use program.error.resolve_error.ResolveError
-use program.generic_param.GenericParam
-use program.intrinsic.{Intrinsic, START_WORDS}
-use program.lang.LangItem
-use program.lang_shapes.LangTy
 use program.lazy.Lazy
 use program.marker.MarkerKind
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
-use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
+use program.ty.{TyId, TyKind}
 use program.types.{NO_EFFECTS, NO_POSITIONS}
 use program.used_effect.{operation_of, passed_effects}
 use resolve.Resolver
@@ -32,16 +24,12 @@ use resolve.borrowed_from.{
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.intrinsics.intrinsic
 use resolve.markers.own_marker
-use resolve.reflection.holds
-use resolve.scope.{Scope, SelfOf}
-use resolve.types.{reference, ty}
+use resolve.scope.Scope
+use resolve.types.ty
 use syntax.function.Function
-use syntax.node.{Asyncness, Linkage, Mutability, Safety}
-use syntax.number_type.IntType
+use syntax.node.{Asyncness, Linkage, Safety}
 use syntax.token.TokenKind
-use types.layouts.elem
 use types.named_values.signature_with_values
-use types.ownership.is_copy
 
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {

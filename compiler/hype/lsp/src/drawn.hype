@@ -1,7 +1,6 @@
 //! What an editor draws of a text: the color of each name, and the types that are not written.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec

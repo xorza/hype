@@ -1,7 +1,6 @@
 //! The matrices, held to numbers worked out by hand.
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use mat3.Mat3

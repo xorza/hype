@@ -1,7 +1,7 @@
 //! How long the code of each symbol is, so that all of them together are the shortest.
 
 use core.alloc.Heap
-use core.cmp.{Ord, Ordering}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert

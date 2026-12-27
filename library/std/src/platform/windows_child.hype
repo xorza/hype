@@ -6,7 +6,6 @@
 @when(target.os == Os.Windows) module
 
 use core.io_error.IoError
-use core.iter.Iterator
 use core.mem.size_of
 use core.target
 use core.target.Os
@@ -14,8 +13,8 @@ use platform.buffer.new_buffer
 use platform.child.{Pipe, Ready, Started, whole_ms}
 use platform.{kernel32, system, windows}
 use platform.windows.{
-    ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, FILE_TYPE_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE,
-    OPEN_EXISTING, SHARE_ALL, WidePath, error, handle, last_error, variable_order,
+    ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, FILE_TYPE_PIPE, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
+    SHARE_ALL, WidePath, error, handle, last_error, variable_order,
 }
 use platform.windows_command.WideText
 use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX}

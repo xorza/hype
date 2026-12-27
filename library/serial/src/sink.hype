@@ -1,7 +1,7 @@
 //! Where a value goes, piece by piece.
 
 use json.value.Json
-use name.{JsonOmit, Name}
+use name.Name
 
 /// The variant that a value is.
 export struct VariantHead {

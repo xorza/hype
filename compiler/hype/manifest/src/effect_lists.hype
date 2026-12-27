@@ -1,6 +1,5 @@
 use collections.id.Id
 use core.cmp.Eq
-use core.iter.Iterator
 use core.vec.Vec
 use entries.{NamedField, Reader}
 use error.{Form, ManifestError}

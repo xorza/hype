@@ -4,12 +4,11 @@
 
 use clock.Duration
 use core.alloc.Heap
-use core.convert.From
 use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use core.vec.Vec
-use net.{Net, TcpStream, calls}
+use net.{Net, calls}
 use net.address.Address
 use net.calls.{Kind, windows}
 use net.calls.windows.{AcceptRoom, RoomAsked}

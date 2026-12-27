@@ -11,7 +11,7 @@ use core.target.Os
 use fs.{FileInfo, FileKind, Itself, OpenMode, Seen}
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
-use platform.{c, posix, system}
+use platform.{c, posix}
 use platform.system.{FAULT_STACK, Tried, Wanted, stack_size}
 use terminal.Size
 use time.Time

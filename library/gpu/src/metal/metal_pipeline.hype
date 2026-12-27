@@ -11,7 +11,7 @@ use gpu_error.GpuError
 use metal.metal_driver.{MetalDriver, in_pool}
 use metal.metal_handles
 use metal.metal_numbers.{comparison, count_of, number_of, size_of_sides}
-use pipeline.{Compare, Depth, DrawPipelineOptions, Formats, Topology}
+use pipeline.{Depth, DrawPipelineOptions, Formats, Topology}
 use platform.macos.metal
 use platform.macos.metal.MTLSize
 use platform.macos.objective_c.{Id, class, objc_release}

@@ -1,7 +1,6 @@
 //! Values that are read from the syntax of Hype.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.number.{Parse, parse_digits}

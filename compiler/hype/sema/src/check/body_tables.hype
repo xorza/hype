@@ -1,6 +1,5 @@
 use check.infer.InferTable
 use check.pending.Pending
-use collections.list_pool.ListPool
 use core.alloc.Heap
 use core.cmp.Eq
 use core.map.Map

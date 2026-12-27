@@ -2,13 +2,11 @@
 
 use core.alloc.Heap
 use core.fmt.{Show, Writer}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.string.String
-use date.Date
 use log.{Level, Record}
-use log.logged.{LogValue, Named}
+use log.logged.Named
 use terminal.color.Color
 use terminal.colors.Colors
 use terminal.paint.{Paint, Style}

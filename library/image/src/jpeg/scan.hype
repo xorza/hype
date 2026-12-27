@@ -1,6 +1,5 @@
 //! What the bits of a scan say of its blocks.
 
-use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec

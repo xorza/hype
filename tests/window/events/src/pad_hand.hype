@@ -7,7 +7,7 @@ use core.alloc.Heap
 use core.target
 use core.target.Os
 use platform.windows.game_input
-use platform.windows.game_input.{GameInputGamepadState, IGameInput}
+use platform.windows.game_input.GameInputGamepadState
 use platform.windows.ole32.GUID
 
 comptime IID_IGameInputAutomation = GUID(

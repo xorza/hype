@@ -1,7 +1,7 @@
 //! Numbers left to chance.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.ops.Rem

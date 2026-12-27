@@ -1,9 +1,8 @@
 //! The escapes of a string and of a character literal.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use error.SyntaxErrorKind
 use scan

@@ -7,14 +7,14 @@ use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
-use core.panic.{assert, unreachable}
+use core.panic.unreachable
 use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
 use core.vec.Vec
 use data.GpuData
 use device.Device
-use draw_pass.{Draw, IndexSize, IndexedDraw}
+use draw_pass.{Draw, IndexedDraw}
 use driver.{
     BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
     MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
@@ -26,8 +26,8 @@ use memory.{BufferPlace, Kind}
 use metal.commit_watch.CommitWatch
 use metal.{indirect_draws, metal_commands, metal_memory, metal_pipeline, metal_rays, metal_texture}
 use metal.metal_builds.BuildQueue
-use metal.metal_commands.{Step, commands_at}
-use metal.metal_handles.{number_of_object, object}
+use metal.metal_commands.commands_at
+use metal.metal_handles.object
 use metal.metal_numbers.size_of_sides
 use metal.metal_pipeline.{MetalPipeline, pipeline_at}
 use metal.metal_presenter.MetalPresenter

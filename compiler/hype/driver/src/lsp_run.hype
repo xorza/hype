@@ -6,7 +6,7 @@ use core.string.String
 use core.vec.Vec
 use editor
 use lsp.framing.Frames
-use lsp.server.{Next, Server, Work}
+use lsp.server.{Server, Work}
 use manifest.content_hash.ContentHash
 use package_files
 use reader.Reader

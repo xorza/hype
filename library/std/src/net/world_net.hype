@@ -19,7 +19,7 @@ use random.handed.HandedRandom
 use tasks.{Tasks, task}
 use tasks.source.{Side, Source}
 use tasks.task.{Task, spend, this_task}
-use tasks.timers.{Calls, NEVER, Timer}
+use tasks.timers.{Calls, Timer}
 use tasks.world.{Weather, World}
 
 /// The network of a `World`, between the tasks of its own: `with Net = world.net()`. It is one machine's that has every

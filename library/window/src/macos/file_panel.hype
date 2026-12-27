@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
 use core.marker.Copy
 use core.mem.{replace, size_of}
 use core.panic.assert
@@ -10,7 +9,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use file_dialog.{FileDialog, FileDialogKind}
+use file_dialog.FileDialog
 use macos.drag.paths_of
 use macos.mac_windows.in_pool
 use macos.session_state.State

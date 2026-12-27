@@ -11,7 +11,7 @@ use check.flow.LoopFrame
 use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
 use core.panic.panic
-use hir.{Binding, BindingId, Expr, ExprId}
+use hir.{BindingId, Expr, ExprId}
 use program.adt.field
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError

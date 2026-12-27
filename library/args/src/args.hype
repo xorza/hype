@@ -3,7 +3,6 @@ use arg.{Arg, Place, Rest, Sub}
 use commands.Commands
 use core.alloc.Heap
 use core.fmt.Writer
-use core.iter.Iterator
 use core.panic.panic
 use core.string.String
 use core.vec.Vec

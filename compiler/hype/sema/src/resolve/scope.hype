@@ -14,7 +14,6 @@ use program.impl_block.{ImplId, Owner, OwnerRef}
 use program.instance.{Instance, specialized}
 use program.local.Local
 use program.module.ModuleId
-use program.reflected.Reflected
 use program.reported.Reported
 use program.trait_ref.BoundsOf
 use program.ty.{ArgsId, TyId}

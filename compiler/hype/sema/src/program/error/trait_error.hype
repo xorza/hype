@@ -3,7 +3,7 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use program.Program
-use program.def.{Def, DefId}
+use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
 use program.goal.{SOLVE_DEPTH_MAX, SUPERTRAITS_MAX, StatedPair, UnmetWhy, self_arg}
 use program.lang.LangItem

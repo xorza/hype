@@ -1,9 +1,7 @@
 //! The bounds of every definition and block, and what each trait builds on.
 
 use collections.id.Run
-use core.cmp.{Eq, Ord}
 use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec

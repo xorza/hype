@@ -10,7 +10,7 @@ use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
 use sema.value.nan.is_nan
-use sema.value.un_op.{UnOp, mul_add}
+use sema.value.un_op.mul_add
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U64}
 
 /// What an instruction may be in place of itself.

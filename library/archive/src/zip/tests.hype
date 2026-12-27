@@ -1,16 +1,16 @@
 //! Reading, held to what other programs write, and writing, held to what is read.
 @when(test) module
 
-use archive_error.{ArchiveError, Unsupported}
+use archive_error.ArchiveError
 use compress.adler32.Adler32
 use compress.effort.Effort
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use entry.{Entry, EntryKind}
+use entry.Entry
 use std.time.Time
-use suite.{Case, show}
+use suite.show
 use zip.Zip
 use zip.listed.Listed
 use zip.test_data.{MADE, PROGRAMS}

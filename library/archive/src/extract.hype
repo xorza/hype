@@ -3,7 +3,6 @@
 use core.alloc.Heap
 use core.marker.Copy
 use core.vec.Vec
-use entry.EntryKind
 use extract.tree.Tree
 use extract_error.ExtractError
 use extractor.Extractor

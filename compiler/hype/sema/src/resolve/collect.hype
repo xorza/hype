@@ -1,5 +1,4 @@
 use collections.bit_set.BitSet
-use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
@@ -18,7 +17,7 @@ use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, Within, check_markers, is_name}
 use program.member_key.MemberKey
-use program.module.{Module, ModuleId}
+use program.module.ModuleId
 use program.package.PackageId
 use program.reflected.is_of_type
 use program.reported.Reported

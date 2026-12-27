@@ -4,7 +4,6 @@ use byte_buffer.ByteBuffer
 use core.alloc.Heap
 use core.cmp.max
 use core.mem.replace
-use core.panic.assert
 use core.vec.Vec
 use lists.Lists
 use name.Name

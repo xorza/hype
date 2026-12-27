@@ -4,7 +4,7 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.adt.variants
-use program.def.{Def, DefId}
+use program.def.DefId
 use program.error.borrow_error.BorrowError
 use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
@@ -20,7 +20,7 @@ use program.error.trait_error.TraitError
 use program.names.{item_name, ty_phrase}
 use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
-use source.span.{Location, Span}
+use source.span.Location
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
 /// place a reader is shown.

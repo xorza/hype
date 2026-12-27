@@ -23,11 +23,11 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.path.name
 use core.vec.Vec
-use hir.{Binding, BindingId, Expr, ExprId, Pat, PatId}
+use hir.{BindingId, Expr, ExprId, Pat, PatId}
 use program.adt.{variant_fields, variants_of}
 use program.cursor.Slot
 use program.def
-use program.def.{Def, DefId, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError

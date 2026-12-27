@@ -5,7 +5,7 @@ use core.cmp.max
 use core.panic.panic
 use core.slice
 use core.vec.Vec
-use data.{Address, GpuData, Layout}
+use data.{Address, GpuData}
 use device.{Device, ROOT_SIZE_MAX}
 use driver.{CommandsHandle, RecorderHandles}
 use gpu_error.GpuError

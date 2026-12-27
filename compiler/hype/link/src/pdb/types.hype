@@ -7,7 +7,6 @@ use collections.id.{Id, items_of}
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec

@@ -14,7 +14,7 @@ use source.hidden_char.Untrusted
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenKind
 use syntax.tokens.token_text
 use used_names.used_names
 

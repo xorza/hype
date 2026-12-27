@@ -3,7 +3,6 @@
 //! [libuv's](https://github.com/libuv/libuv/blob/v1.49.2/src/heap-inl.h).
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
 use core.ptr.dangling

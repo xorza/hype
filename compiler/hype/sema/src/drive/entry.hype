@@ -1,7 +1,6 @@
 //! Where a package's program starts: its `main` or one of its tests, and what the result ends the
 //! program with.
 
-use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{panic, unreachable}

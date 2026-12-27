@@ -1,7 +1,6 @@
 //! A change of a text to the one style, no larger than it has to be.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.string.String
 use fmt.format_tree

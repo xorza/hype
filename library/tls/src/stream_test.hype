@@ -29,7 +29,7 @@ use stream.{TlsError, TlsStream}
 use test_clock.At
 use test_ends.Cast
 use trust.Trust
-use webpki.test_pki.{Params, Party, authority, certificate, some}
+use webpki.test_pki.{Params, Party, certificate, some}
 
 /// 15 June 2025.
 comptime NOW = At(unix_s: 1_750_000_000)

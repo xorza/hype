@@ -1,7 +1,6 @@
 //! What the server of an editor asks of the disk. `reader` is the editor's.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.map.Map
 use core.path.{join, name, parent}
 use core.string.String

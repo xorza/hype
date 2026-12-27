@@ -5,7 +5,6 @@
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.deque.Deque
-use core.marker.Copy
 use core.{mem, target}
 use core.panic.{assert, panic}
 use core.string.String

@@ -3,8 +3,7 @@
 use bit_writer.BitWriter
 use core.alloc.Heap
 use core.box.Box
-use core.cmp.{max, min}
-use core.marker.Copy
+use core.cmp.min
 use core.vec.Vec
 use zstd.block.{LEN_MEANINGS, RUN_MEANINGS, USUAL_DISTANCES, USUAL_LENS, USUAL_RUNS}
 use zstd.literal_codes.LiteralCodes

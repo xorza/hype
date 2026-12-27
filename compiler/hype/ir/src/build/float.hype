@@ -2,12 +2,10 @@
 //! back alone.
 
 use build.Building
-use core.panic.panic
 use inst.{Class, Op, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.un_op.UnOp
 use syntax.number_type.FloatType
-use target.platform.Arch
 
 /// The bits of an `f64`'s fraction that an `f32` has none for.
 comptime LOST: u64 = (1 << 29) - 1

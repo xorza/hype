@@ -1,8 +1,6 @@
 //! Why a package cannot be read.
 
-use collections.table.Table
 use core.alloc.Heap
-use core.cmp.Ord
 use core.io_error.IoError
 use core.iter.Iterator
 use core.panic.assert

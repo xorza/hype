@@ -16,7 +16,7 @@ use program.goal.{Step, self_arg}
 use program.impl_block.{Owner, OwnerRef}
 use program.instance.{Instance, specialized}
 use program.lang.LangItem
-use program.module.{EXTENSION, FOLDER, Module, ModuleId}
+use program.module.{EXTENSION, FOLDER, ModuleId}
 use program.result_source.{ResultOf, is_by_rule}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
@@ -25,7 +25,7 @@ use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
 use syntax.node.TestKind
-use value.{Value, ValueId, ValueText}
+use value.{ValueId, ValueText}
 use value.panic_kind.PanicKind
 
 /// The file of a function that ran, by its module's path under its package's name, with

@@ -4,7 +4,6 @@
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
-use core.iter.Iterator
 use core.ordered_map.OrderedMap
 use core.panic.{assert, panic}
 use core.string.String

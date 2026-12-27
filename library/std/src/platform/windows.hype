@@ -5,9 +5,8 @@
 @when(target.os == Os.Windows) module
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ordering, max}
+use core.cmp.{Ordering, max}
 use core.io_error.IoError
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.path.{is_absolute, parent}
 use core.{slice, target}
@@ -16,7 +15,7 @@ use core.target.Os
 use fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
-use platform.buffer.{Buffer, SIZE, new_buffer}
+use platform.buffer.{SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
 use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}

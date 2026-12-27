@@ -1,18 +1,13 @@
 //! The instructions of what is done with vectors. No branch and no address depends on the parts, so
 //! the time it takes says nothing of them.
 
-use core.cmp.Eq
 use core.panic.panic
-use extension.Extension
 use float.FloatSize
-use ir.function.Function
-use ir.inst.{Class, Op}
+use ir.inst.Class
 use ir.lanes.{Lanes, VectorOp}
-use ir.simplify.constant
 use machine.{Place, Places, Step, fp, given, given_fp}
 use reg.{FpReg, Reg}
 use sema.value.bin_op.BinOp
-use width.Width
 use x86_64.assembler.{FP_TEMP, Fused, TEMP, X64Assembler, word}
 use x86_64.encoding.{Prefix, Size, Table, Vex}
 use x86_64.inst.{Block, Inst, ShiftOp}

@@ -3,7 +3,7 @@
 
 use adler32.Adler32
 use core.alloc.Heap
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.vec.Vec
 use deflate.Format
 use deflate.test_data.{GRAIN, GRAIN_SUM, LOG, LOG_SUM}

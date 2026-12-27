@@ -1,7 +1,6 @@
 //! Number literals.
 
 use core.cmp.Eq
-use core.fmt.Show
 use core.marker.Copy
 use core.panic.assert
 use error.{SyntaxError, SyntaxErrorKind}

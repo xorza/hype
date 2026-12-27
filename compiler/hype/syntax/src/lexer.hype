@@ -1,7 +1,6 @@
 //! Source text to tokens.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -10,7 +9,7 @@ use error.{SyntaxError, SyntaxErrorKind}
 use escape.Escape
 use hidden.{Hidden, hidden_at}
 use lexer.block
-use lexer.block.{Block, Opened, Reach}
+use lexer.block.{Block, Reach}
 use number.Number
 use scan
 use source.hidden_char.BYTE_ORDER_MARK

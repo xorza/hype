@@ -4,7 +4,6 @@ use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
-use core.hash.Hash
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec

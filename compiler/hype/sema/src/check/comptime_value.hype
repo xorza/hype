@@ -8,7 +8,6 @@ use check.marker.marker_value
 use check.pending.settle_body
 use check.statement.{ArmValues, match_}
 use collections.id.NO_RUN
-use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace

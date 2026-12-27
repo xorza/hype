@@ -10,7 +10,6 @@
 //! - else bits 8 to 23 are a length or a distance, to which the bits after the code are added
 
 use core.iter.Iterator
-use core.panic.assert
 
 pub comptime LITERAL = 0x8000_0000_u32
 pub comptime SPECIAL = 0x4000_0000_u32

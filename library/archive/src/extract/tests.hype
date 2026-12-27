@@ -9,7 +9,6 @@ use compress.{xz, zstd}
 use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.{path, target}
 use core.string.String
@@ -22,7 +21,7 @@ use extract_error.ExtractError
 use extractor.Extractor
 use std.base64
 use std.base64.Alphabet
-use std.fs.{File, FileKind, Fs, OpenMode}
+use std.fs.{File, Fs, OpenMode}
 use std.time.Time
 use tar_writer.TarWriter
 use zip_writer.{ZipMethod, ZipWriter}

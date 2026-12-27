@@ -4,9 +4,7 @@
 //! bounds grow as small numbers with a point do, eight to each doubling, and two levels of bits say which bins hold any.
 
 use core.alloc.Heap
-use core.cmp.max
 use core.marker.Copy
-use core.mem
 use core.panic.{assert, panic}
 use core.vec.Vec
 use std.random.Random

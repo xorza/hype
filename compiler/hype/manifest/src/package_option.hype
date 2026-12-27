@@ -6,7 +6,7 @@ use core.vec.Vec
 use entries.{NamedField, Reader}
 use error.{Form, ManifestError}
 use source.span.Span
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 
 /// An option as a package declares it, with its default, or as what is built sets it:
 /// `audio: false`.

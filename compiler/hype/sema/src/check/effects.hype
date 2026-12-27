@@ -18,7 +18,7 @@ use core.panic.panic
 use core.string.String
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role}
 use program.audience.{Audience, audience, sees}
-use program.def.{Def, DefId}
+use program.def.DefId
 use program.effect_packages.note_effect_use
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError

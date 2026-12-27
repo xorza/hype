@@ -1,11 +1,11 @@
 //! What one argument says.
 
 use core.alloc.Heap
-use core.fmt.{Show, Writer}
+use core.fmt.Writer
 use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use name.Typed

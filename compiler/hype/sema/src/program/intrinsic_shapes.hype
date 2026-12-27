@@ -3,7 +3,7 @@
 use program.fn_shape.{IntrinsicPlace, SAFE, SAFE_ASYNC, UNSAFE, UNSAFE_ASYNC}
 use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
-use program.lang_shapes.{ArrayLen, KnownTys, LangShapes, LangTy, StatedParam, stated}
+use program.lang_shapes.{ArrayLen, KnownTys, LangShapes, LangTy, stated}
 use syntax.node.Mutability
 use syntax.number_type.{IntType, U64}
 

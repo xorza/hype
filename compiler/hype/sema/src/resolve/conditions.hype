@@ -18,7 +18,6 @@ use resolve.imports.imported_module
 use resolve.scope.Scope
 use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
 use syntax.token.TokenId
-use target.platform.{Arch, Os}
 use value.symbol.Symbol
 
 /// What of the target is asked.

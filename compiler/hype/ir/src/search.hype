@@ -3,7 +3,7 @@
 
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}

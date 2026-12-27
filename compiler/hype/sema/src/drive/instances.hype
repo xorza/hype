@@ -20,7 +20,6 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.InstanceError
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
-use program.instances.InstanceBody
 use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.limits.INSTANCE_DEPTH_MAX

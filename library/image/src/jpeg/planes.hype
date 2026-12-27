@@ -4,7 +4,7 @@ use core.alloc.Heap
 use core.cmp.min
 use core.simd.Simd
 use core.vec.Vec
-use image.{Channels, Image, Samples, of_wide}
+use image.{Image, of_wide}
 
 comptime Four = Simd[i32, 4]
 

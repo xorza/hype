@@ -11,13 +11,11 @@ use core.path.join
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
-use folder.Folder
 use host.host
 use intrinsics.core_files
 use listed_fs.ListedFs
 use load_error.LoadError
 use loaded_file.LoadedFile
-use manifest.dependency.Dependency
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use one_thread.OneThread
 use package_files

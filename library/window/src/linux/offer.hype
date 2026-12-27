@@ -3,7 +3,7 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
-use core.cmp.{Eq, min}
+use core.cmp.min
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert

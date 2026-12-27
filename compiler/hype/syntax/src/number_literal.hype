@@ -1,8 +1,6 @@
 //! What a number literal says.
 
 use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String

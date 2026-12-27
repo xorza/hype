@@ -7,7 +7,6 @@ use core.cmp.{Eq, Ord}
 use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.Borrow

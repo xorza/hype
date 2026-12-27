@@ -2,7 +2,6 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.assert
 use core.{path, target}
 use core.string.String
 use core.target.Os

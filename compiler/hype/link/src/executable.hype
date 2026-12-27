@@ -12,7 +12,7 @@ use object.Object
 use pe
 use row.Row
 use std.threads.Threads
-use target.platform.{Arch, Target}
+use target.platform.Target
 
 /// The executable for `target`, which starts at the first function, and its debug file. The code
 /// is of the target's architecture, which nothing here can see.

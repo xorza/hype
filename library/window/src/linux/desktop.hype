@@ -25,7 +25,7 @@ use linux.monitors.{Monitors, OUTPUT_VERSION_MIN}
 use linux.pad_devices.PadDevices
 use linux.portal.Portal
 use linux.seat.{SEAT_VERSION_MIN, Seat}
-use linux.shared_surface.{SharedDisplay, SharedSurface}
+use linux.shared_surface.SharedDisplay
 use linux.text_input.KeptArea
 use linux.toplevel.Toplevel
 use monitor.{Monitor, MonitorId}
@@ -34,7 +34,7 @@ use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
 use platform.linux.system.text
 use platform.linux.wayland.{bind, wl_argument, wl_message}
-use platform.linux.wayland_protocol.{Object, WlDisplay, WlRegistry, WlRegistryEvent}
+use platform.linux.wayland_protocol.{WlDisplay, WlRegistry}
 use platform.surface.{Pixels, Surface}
 use pointer.Place
 use system.Alarm

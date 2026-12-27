@@ -2,13 +2,12 @@
 
 use buffer.{Buffer, write_all}
 use compute_pipeline.ComputePipeline
-use core.iter.Iterator
 use core.marker.{Copy, Sync}
 use core.mem
 use core.ops.Destroy
 use core.panic.panic
 use core.vec.Vec
-use data.{Address, GpuData, Layout}
+use data.{Address, GpuData}
 use device.{Device, Garbage}
 use draw_pass.{DrawPass, Index}
 use driver.{

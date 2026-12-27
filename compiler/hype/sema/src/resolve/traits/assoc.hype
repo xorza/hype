@@ -1,9 +1,7 @@
 //! The associated types: what each impl gives, and what one is of a type.
 
 use collections.id.Run
-use core.cmp.{Eq, Ord}
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.Program
@@ -19,7 +17,7 @@ use program.lazy.Lazy
 use program.progress.Read
 use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
 use program.ty.{ArgsId, AssocTy, TyId, TyKind}
-use resolve.{Behind, Resolver, Wanted, types}
+use resolve.{Behind, Resolver, Wanted}
 use resolve.scope.Scope
 use resolve.traits.bounds.{asked, bounds}
 use resolve.types.{self_ty, ty, ty_behind}

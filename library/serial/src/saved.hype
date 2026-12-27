@@ -26,7 +26,6 @@
 //!   names of its variants, and the type of the fields of each.
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.mem.replace
 use core.vec.Vec
 use decode

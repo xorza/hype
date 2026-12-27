@@ -2,7 +2,7 @@
 
 use alloc.{Alloc, Heap}
 use iter.Iterator
-use marker.{Copy, Send, Sync}
+use marker.{Send, Sync}
 use mem.{align_of, size_of}
 use ops.{Destroy, Index, IndexMut}
 use panic.{assert, unreachable}

@@ -4,7 +4,6 @@
 @when(target.os == Os.Windows) module
 
 use core.alloc.{Alloc, Heap}
-use core.iter.Iterator
 use core.mem.{align_of, size_of}
 use core.target
 use core.target.Os

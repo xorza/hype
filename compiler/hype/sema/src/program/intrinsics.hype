@@ -1,7 +1,6 @@
 //! The functions of a program that the compiler supplies.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.map.Map
 use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.DefId

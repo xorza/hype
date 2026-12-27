@@ -4,7 +4,6 @@
 
 use change.changed
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String

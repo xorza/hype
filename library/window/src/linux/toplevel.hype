@@ -12,7 +12,7 @@ use core.target.Os
 use core.vec.Vec
 use cursor.Cursor
 use event.Event
-use linux.bar_look.{Abilities, BAR_HEIGHT, BarButton}
+use linux.bar_look.{Abilities, BAR_HEIGHT}
 use linux.globals.Globals
 use linux.listener.Listener
 use linux.shape.{Extent, Shape}

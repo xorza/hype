@@ -8,7 +8,6 @@ use sema.program.instance.InstanceId
 use sema.value.bin_op.BinOp
 use sema.value.scalar.Scalar
 use syntax.number_type.U64
-use target.platform.{Arch, Os}
 
 /// Builds a call of `called` where the compiler has instructions for it: whether it does.
 pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {

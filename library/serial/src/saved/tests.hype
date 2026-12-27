@@ -3,12 +3,10 @@
 
 use core.alloc.{Alloc, Heap}
 use core.box.Box
-use core.cmp.{Eq, Ord}
+use core.cmp.Eq
 use core.deque.Deque
 use core.fmt.Show
-use core.hash.Hash
 use core.iter.Iterator
-use core.marker.Copy
 use core.ordered_map.OrderedMap
 use core.panic.{assert, panic}
 use core.set.Set

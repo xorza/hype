@@ -5,7 +5,6 @@ use cmp.{Eq, Ord}
 use decimal
 use float
 use fmt.Show
-use iter.Iterator
 use marker.Copy
 use ops.{Mul, Neg}
 use panic.assert

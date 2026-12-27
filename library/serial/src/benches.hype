@@ -2,7 +2,6 @@
 @when(bench) module
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.string.String

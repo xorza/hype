@@ -1,7 +1,6 @@
 //! Reading, held to what other programs write, and writing, held to what is read and to Python.
 @when(test) module
 
-use archive_error.{ArchiveError, Unsupported}
 use compress.adler32.Adler32
 use core.alloc.Heap
 use core.cmp.min
@@ -13,7 +12,7 @@ use std.time.Time
 use suite.{Case, show}
 use tar.head.{Head, Kind, More}
 use tar.test_data.{MADE, PROGRAMS}
-use tar_reader.{TarPart, TarReader}
+use tar_reader.TarReader
 use tar_writer.{TarWriter, lines_of}
 
 /// A line for each entry, with the sum of its bytes, and how it ends, where at most `len` bytes are given at once.

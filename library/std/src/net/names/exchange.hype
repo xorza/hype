@@ -4,7 +4,7 @@
 
 use clock.Duration
 use core.alloc.Heap
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use core.target
 use core.target.Os

@@ -1,6 +1,5 @@
 use core.alloc.Heap
 use core.mem.size_of
-use core.panic.assert
 use core.vec.Vec
 use std.out.Out
 

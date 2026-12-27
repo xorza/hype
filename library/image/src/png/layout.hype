@@ -1,6 +1,6 @@
 use core.iter.Iterator
 use image.Channels
-use png.header.{Header, Kind}
+use png.header.Header
 
 /// What makes pixels of the bytes of a row.
 pub struct Layout {

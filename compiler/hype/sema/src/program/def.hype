@@ -4,8 +4,7 @@ use core.fmt.Show
 use core.marker.Copy
 use core.panic.panic
 use program.impl_block.ImplId
-use program.module.{Module, ModuleId}
-use program.ty.TyId
+use program.module.ModuleId
 use syntax.ast.Ast
 use syntax.node.{NodeId, Visibility}
 use syntax.token.TokenId

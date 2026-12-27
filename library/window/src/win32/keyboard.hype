@@ -9,7 +9,7 @@ use core.string.String
 use core.target
 use core.target.Os
 use event.Event
-use keyboard.{Key, KeyCode, KeyPress, KeyState, Modifiers, NamedKey}
+use keyboard.{Key, KeyPress, KeyState, Modifiers, NamedKey}
 use platform.windows.user32
 use platform.windows.user32.{GetKeyState, GetKeyboardLayout, MSG, MapVirtualKeyExW, PeekMessageW}
 use utf16.character

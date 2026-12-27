@@ -4,7 +4,6 @@
 
 use core.alloc.Heap
 use core.convert.From
-use core.mem.size_of
 use core.panic.panic
 use core.ptr.from_address
 use core.{slice, target}

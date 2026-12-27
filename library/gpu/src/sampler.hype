@@ -2,7 +2,7 @@
 
 use core.cmp.Eq
 use core.marker.Copy
-use data.{GpuData, Layout}
+use data.GpuData
 use device.Device
 use gpu_error.GpuError
 use pipeline.Compare

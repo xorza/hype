@@ -4,7 +4,7 @@
 
 use code.Label
 use extension.Extension
-use machine.{Machine, Mem}
+use machine.Mem
 use names.Names
 use reg.Reg
 use width.Width

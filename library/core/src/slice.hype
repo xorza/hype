@@ -2,7 +2,7 @@
 
 use cmp.{Eq, Ord, Ordering}
 use copy.{copy_values, copy_values_down, copy_values_up}
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use iter.{DoubleEndedIterator, Iterator}
 use marker.Copy
 use panic.{assert, panic}
 use range.Range

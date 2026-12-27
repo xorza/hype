@@ -1,7 +1,6 @@
 //! Values that are written as bytes, each held to the shape that its type tells.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec

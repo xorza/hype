@@ -6,14 +6,13 @@ use clock.{Clock, Duration}
 use core.alloc.Heap
 use core.io_error.IoError
 use core.panic.{assert, panic}
-use core.path.join
 use core.string.String
 use core.target
 use core.target.Os
 use fs.Fs
 use fs.tests.{make_empty, write_text}
 use platform.system
-use tasks.{Tasks, WaitError}
+use tasks.Tasks
 use watch.{Watch, WatchError, WatchOptions, Watches}
 use watch.tests.text_of
 

@@ -11,12 +11,11 @@ use core.{mem, target}
 use core.panic.assert
 use core.target.Os
 use core.vec.Vec
-use data.{GpuData, Layout}
-use draw_pass.IndexSize
+use data.GpuData
 use driver.{Indices, ListPlaces}
 use gpu_error.GpuError
 use metal.metal_commands.MetalCommands
-use metal.metal_driver.{MetalDriver, NUMBERS_AT, ROOT_AT, SAMPLERS_AT, TEXTURES_AT, in_pool}
+use metal.metal_driver.{MetalDriver, NUMBERS_AT, ROOT_AT, in_pool}
 use metal.metal_memory
 use metal.metal_pipeline.compute_state
 use platform.macos.metal

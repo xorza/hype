@@ -1,5 +1,4 @@
 use core.alloc.Heap
-use core.cmp.Eq
 use core.hash.{Hash, Hasher}
 use core.marker.Copy
 use core.vec.Vec

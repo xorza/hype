@@ -1,6 +1,5 @@
-use choice.{Choice, Need, Node, Unchosen}
+use choice.{Choice, Node, Unchosen}
 use choice.conflict.Conflict
-use choice.roots.Fixed
 use choice.settled.{Settled, SettledRelease, Taken}
 use core.map.Map
 use core.panic.panic

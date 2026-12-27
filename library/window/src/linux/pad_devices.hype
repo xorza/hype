@@ -16,7 +16,7 @@ use linux.pipe.{File, is_later}
 use pad.PadId
 use pads.Pads
 use platform.linux.{evdev, system}
-use platform.linux.evdev.{dirent, inotify_event, input_absinfo, input_event, input_id}
+use platform.linux.evdev.{inotify_event, input_absinfo, input_event, input_id}
 use platform.linux.system.{pollfd, text}
 
 /// How many events are read of a gamepad in one turn of the loop, which none makes in one.

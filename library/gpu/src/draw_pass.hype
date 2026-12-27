@@ -5,7 +5,7 @@ use commands.{DispatchArguments, GROUPS_MAX}
 use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
-use data.{Address, GpuData, Layout}
+use data.{Address, GpuData}
 use device.Device
 use driver.{CommandsHandle, Driver, Indices, ListPlaces}
 use pipeline.{DrawPipeline, Formats}

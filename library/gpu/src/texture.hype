@@ -5,7 +5,7 @@ use core.marker.Copy
 use core.ops.Destroy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use data.{GpuData, Layout}
+use data.GpuData
 use device.{Device, Garbage}
 use driver.{ImageHandle, ViewHandle}
 use format.Format

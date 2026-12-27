@@ -6,7 +6,7 @@ use core.panic.{panic, unreachable}
 use core.vec.Vec
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
-use program.def.{Def, DefId, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
@@ -46,7 +46,7 @@ use types.ownership.is_unsized
 use types.regions.gives_param
 use types.stated.asked_by
 use types.subst.subst
-use value.{Value, ValueId, int_value}
+use value.{ValueId, int_value}
 
 /// The type written at `node`, in what something that `audience` sees declares: a `pub`
 /// item's parameter, result or `pub` field, which names only `pub` types, or anything

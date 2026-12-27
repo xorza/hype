@@ -1,7 +1,6 @@
 //! What the constants of the instances of a program compute, and which values wait on which as they are computed.
 
 use core.alloc.Heap
-use core.iter.DoubleEndedIterator
 use core.map.Map
 use core.vec.Vec
 use program.comptime_value.Comptime
