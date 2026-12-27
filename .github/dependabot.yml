@@ -19,6 +19,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # Its newest by number, 2.2.1, is of 2019, and older than the commit that `library/http/AGENTS.md` has it pinned to.
+      - dependency-name: github.com/summerwind/h2spec
   - package-ecosystem: cargo
     directory: /library/tls/tests/compare/peer
     schedule:
