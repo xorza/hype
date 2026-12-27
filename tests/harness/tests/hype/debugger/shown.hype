@@ -1,7 +1,6 @@
 //! What a debugger shows: a value of each kind of type, and variables that move as the code runs.
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.vec.Vec
 
 struct Point { x: i32, y: f32 }
