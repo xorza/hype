@@ -62,9 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each is a target `build` has code for, macOS's runner an arm64 one, so on each the
-        # tests run the executables they build for it.
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -202,8 +200,6 @@ jobs:
           - { os: ubuntu-26.04 }
           # What Mesa 26.2.4 builds a scene of rays by crashes on ARM, with no shader of ours.
           - { os: ubuntu-26.04-arm, without: rays }
-          # The GPU of these machines is a pretended one without Metal 4.
-          - { os: macos-26, without: "gpu,nginx" }
           - { os: windows-2025, without: layers }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,6 +209,35 @@ jobs:
       - uses: ./.github/actions/library
         with:
           without: ${{ matrix.without }}
+
+  # What the jobs above do, on macOS, in one job of `macos.yml`, which this one is as.
+  macos:
+    name: macos
+    needs: compiler
+    if: ${{ !github.event.pull_request.head.repo.fork }} # The token of a fork may start nothing.
+    runs-on: ubuntu-26.04
+    # What GitHub takes to give up on a machine, some 17, and the limit of `macos.yml`.
+    timeout-minutes: 75
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: start
+        run: .github/macos.py start "$BRANCH"
+      - run: .github/macos.py wait "$RUN"
+        env:
+          RUN: ${{ steps.start.outputs.run }}
+      # Else the Mac works on for a run that nobody reads.
+      - if: ${{ cancelled() && steps.start.outputs.run }}
+        run: gh run cancel "$RUN"
+        env:
+          RUN: ${{ steps.start.outputs.run }}
 
   # What the other jobs rest on: the workflows themselves, and what the scripts share.
   workflows:
@@ -243,3 +268,5 @@ jobs:
         run: '"$RUNNER_TEMP/zizmor" --offline .'
       - if: ${{ !cancelled() }}
         run: tests/peers/peers_test.py
+      - if: ${{ !cancelled() }}
+        run: .github/macos_test.py

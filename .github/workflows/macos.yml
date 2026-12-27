@@ -1,0 +1,52 @@
+name: macOS
+run-name: macOS, for run ${{ inputs.run }}
+
+# The job `macos` of `ci.yml` starts it by the token of its run, and so nobody is told where GitHub has no Mac for it:
+# `AGENTS.md`, "macOS has a workflow of its own".
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit to check.
+        required: true
+        type: string
+      run:
+        description: The run of `ci.yml` that built the compiler.
+        required: true
+        type: string
+
+permissions:
+  actions: read # The compiler is an artifact of another run.
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # One job, as each asks for a machine that may not come. `macos.py` reads how it ended.
+  macos:
+    name: macos-26
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/compiler
+        with:
+          run: ${{ inputs.run }}
+      - uses: ./.github/actions/gate
+      - if: ${{ !cancelled() }}
+        working-directory: tests/harness
+        run: cargo --locked gate-changed
+      # The GPU of these machines is a pretended one without Metal 4.
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/library
+        with:
+          without: gpu,nginx

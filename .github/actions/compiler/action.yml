@@ -2,6 +2,10 @@ name: Take the compiler
 description: >
   Fetches what the job `compiler` built, sets `HYPE` to the one for this machine, and `HYPE_COMPILERS` to the folder of
   all, `<target>/hype`, which the harness reads.
+inputs:
+  run:
+    description: The run that built it, where that is another. It takes the permission `actions` to read.
+    default: ""
 runs:
   using: composite
   steps:
@@ -9,6 +13,8 @@ runs:
       with:
         name: compilers
         path: ${{ runner.temp }}/compilers
+        run-id: ${{ inputs.run || github.run_id }}
+        github-token: ${{ inputs.run && github.token }}
     - name: This machine's compiler
       shell: bash
       # What is written is a path of the runner's own.

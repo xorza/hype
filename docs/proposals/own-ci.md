@@ -133,5 +133,4 @@ The limit is what GitHub takes to give up, some 17 minutes, and the 50 of the Ma
 
 Each is tried on the branch by `workflow_dispatch` and leaves the guides right.
 
-2. **macOS**: `macos.yml`, `macos.py` with its test, the input `run` of `compiler`, the job `macos`, and what the guides say of a missing Mac. The rows for macOS go. GitHub starts a workflow by hand only [once it is on the default branch or has run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch), so on the branch `macos.yml` has a `push` too for one run, which does nothing, and which is taken out again.
 3. **What lasts** of this file and of [`ci.md`](ci.md) goes to the guides, and both are deleted.

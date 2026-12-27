@@ -51,7 +51,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **A script is one command, `<script> <hype> <folder>`, that builds what it needs, holds all that it can, and says what is wrong**, so a person runs by hand what CI runs. What a machine lacks is named by `--without <part>,<part>`, of a list that all of them share, and one passes
   over a part that it has no use for. Refused: options that some add and some leave out, by which each script is called in its own way; to look for what is there, by which a check that no longer runs is told by nothing.
 - **A package may stand in the folder of another**, as those of `tests/` do: only `src` is read as a package's modules.
-- **CI runs them in one job on every system, and each runs those that it can**, so a machine is made ready once, and a new script is a line there. `connect.py` runs on macOS as on Linux, as the code for sockets is another, and what needs Valgrind on Linux alone. Refused: a job for each package, or for each
+- **CI runs them on every system by one action, `.github/actions/library`, and each runs those that it can**, so a machine is made ready once, and a new script is a line there. `connect.py` runs on macOS as on Linux, as the code for sockets is another, and what needs Valgrind on Linux alone. Refused: a job for each package, or for each
   kind of them; a workflow at night, which tells of a mistake a day later.
 - **What they compare with is fetched by its script, at a commit it names**, and not kept here. Who names `std` fetches every file
   of a commit, and Wycheproof's are 34 MB.
