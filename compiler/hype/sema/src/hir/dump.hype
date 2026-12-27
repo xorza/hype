@@ -27,7 +27,7 @@ pub fn dump(hir: &Hir, program: &Program, def: DefId, ret: TyId, out: &mut Strin
         if binding.mutability == Mutability.Mutable {
             out.append("mut ")
         }
-        let name = program.symbols.text(binding.name)
+        let name = &program.symbols[binding.name]
         out.append("${name}: ${ty_name(program, binding.ty)}")
     }
     out.append(") -> ${ty_name(program, ret)}\n")
@@ -309,7 +309,7 @@ fn dump_expr(
             Some(variant) => variant_fields(program, of, variant)[field].name,
             None => field_symbol(program, of, field),
         }
-        let label = String.from(program.heap, "${program.symbols.text(name)}: ")
+        let label = String.from(program.heap, "${program.symbols[name]}: ")
         dump_expr(hir, program, value, label.as_str(), depth + 1, out)
     }
     for nth in arms_first {
@@ -412,7 +412,7 @@ fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize,
             _, None => Some(field_symbol(program, ty, nth)),
         }
         let label = match name {
-            Some(name) => String.from(program.heap, "${program.symbols.text(name)}: "),
+            Some(name) => String.from(program.heap, "${program.symbols[name]}: "),
             None => String.new(program.heap),
         }
         dump_pat(hir, program, item, label.as_str(), depth + 1, out)
@@ -437,7 +437,7 @@ fn dumped_name(hir: &Hir, program: &Program, id: BindingId) -> &Str from program
     let Binding(name:, role:, ..) = hir.tables.bindings[id]
     match role {
         .Pattern => "_",
-        .Named | .Effect(..) | .Implementation(..) => program.symbols.text(name),
+        .Named | .Effect(..) | .Implementation(..) => &program.symbols[name],
     }
 }
 

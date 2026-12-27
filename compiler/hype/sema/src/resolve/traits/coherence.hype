@@ -160,7 +160,7 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
     if resolver.program.defs[header.def].module == module {
         return true
     }
-    for arg in resolver.program.types.args.get(header.args) {
+    for arg in &resolver.program.types.args[header.args] {
         let ty = match *arg {
             .Ty(ty) => ty,
             .Value(..) => continue,

@@ -295,8 +295,8 @@ impl Checker {
         // package without one, so the answer does not hang on who calls it.
         if reflects(self.names.program, def) {
             let at = self.names.at_token(written.name)
-            for nth in 0..self.names.program.types.effects.get(signature.effects).len() {
-                let used = self.names.program.types.effects.get(signature.effects)[nth]
+            for nth in 0..self.names.program.types.effects[signature.effects].len() {
+                let used = self.names.program.types.effects[signature.effects][nth]
                 note_effect_use(self.names.program, def, used.def, at)
             }
             return Ok(BodyState.OfEachInstance)
@@ -304,7 +304,7 @@ impl Checker {
         match kind, written.body {
             .Fn, Some(body) => {
                 let root = self.body_block(def, node, body, signature)
-                let param_count = self.names.program.types.lists.get(signature.params).len()
+                let param_count = self.names.program.types.lists[signature.params].len()
                 let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count)
                 let mir = mir.move() else { fail self.names.assert_reported() }
                 self.keep_mir(def, mir.move(), signature)
@@ -396,7 +396,7 @@ impl Checker {
                 .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
                 _ => { panic("a tree with no error holds whole parameters") },
             }
-            let ty = self.names.program.types.lists.get(signature.params)[nth]
+            let ty = self.names.program.types.lists[signature.params][nth]
             // Parameters are declared together, so none hides another: only they are
             // visible here.
             let symbol = self.names.symbol(name)
@@ -439,10 +439,7 @@ impl Checker {
         }
         let token = self.names.first_token(node)
         let first = written_count(self.names.program, signature)
-        let passed = Vec.from_slice(
-            self.heap,
-            self.names.program.types.effects.get(signature.effects),
-        )
+        let passed = Vec.from_slice(self.heap, &self.names.program.types.effects[signature.effects])
         mut nth_next = first
         for used in &passed {
             if used.passing == Passing.Nothing {
@@ -451,7 +448,7 @@ impl Checker {
             }
             let nth = nth_next
             nth_next += 1
-            let ty = self.names.program.types.lists.get(signature.params)[nth]
+            let ty = self.names.program.types.lists[signature.params][nth]
             enter_effect(self, used.def, ty, token).drop()
         }
         let kept = Vec.from_slice(self.heap, effects_of_impl(self.names.program, def))

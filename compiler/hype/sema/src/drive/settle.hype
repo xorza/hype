@@ -32,8 +32,8 @@ fn hold_unsure_fns(program: &mut Program) {
             continue
         }
         let count = program.defs.generics[def].len()
-        let params = program.types.lists.get(written.params)
-        let others = program.types.lists.get(stated.params)
+        let params = &program.types.lists[written.params]
+        let others = &program.types.lists[stated.params]
         mut is_same = is_written_alike(program, written.ret, stated.ret, count)
         for nth in 0..params.len() {
             is_same = is_same && is_written_alike(program, params[nth], others[nth], count)

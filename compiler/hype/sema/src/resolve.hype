@@ -284,7 +284,7 @@ impl Resolver {
     pub fn generic_named(self: &Self, name: Symbol) -> Option[(nth: usize, param: GenericParam)] {
         let params = items_of(self.program.defs.generic_params.as_slice(), self.scope.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
-        if Builtin.from_name(self.program.symbols.text(name)) == Some(Builtin.SelfType) &&
+        if Builtin.from_name(&self.program.symbols[name]) == Some(Builtin.SelfType) &&
                 self.node(params[nth].node) is .TypeParam(..) | .ValueParam(..) {
             return None
         }

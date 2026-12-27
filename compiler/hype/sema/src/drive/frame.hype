@@ -197,8 +197,8 @@ impl Framer {
 
     /// Finds the layouts of parameters. A closure is lent whatever it holds, and its run is given itself.
     fn settle_params(self: &mut Self, tys: TysId) -> Result[(), Reported] {
-        for nth in 0..self.program.types.lists.get(tys).len() {
-            let ty = self.program.types.lists.get(tys)[nth]
+        for nth in 0..self.program.types.lists[tys].len() {
+            let ty = self.program.types.lists[tys][nth]
             if !(self.program.types[ty] is .Closure(..)) {
                 self.settle(ty)?
             }
@@ -250,7 +250,7 @@ impl Framer {
                 if has_room.contains(local) || !held.waits[nth].locals.contains(local) {
                     continue
                 }
-                let params = self.program.types.lists.get(signature.params)
+                let params = &self.program.types.lists[signature.params]
                 if 0 < local.index() && local.index() <= params.len() {
                     let param = params[local.index() - 1]
                     let is_by_address = is_lent(self.program, param)
@@ -304,7 +304,7 @@ impl Framer {
             }
             let lent_start = lent.len()
             for arg in 0..each.args {
-                let params = self.program.types.lists.get(each.params)
+                let params = &self.program.types.lists[each.params]
                 if arg >= params.len() || !is_lent(self.program, params[arg]) {
                     continue
                 }
@@ -350,7 +350,7 @@ impl Framer {
             result_size: result.size,
             taken: Vec.new(heap),
         )
-        let params = self.program.types.lists.get(signature.params)
+        let params = &self.program.types.lists[signature.params]
         mut given_whole = STATE
         for param in params {
             given_whole = placed(given_whole, given(self.program, *param)).layout

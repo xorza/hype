@@ -93,7 +93,7 @@ impl PlaceError {
                 (
                     message: String.from(
                         program.heap,
-                        "`${program.symbols.text(name)}` is not declared `mut`",
+                        "`${program.symbols[name]}` is not declared `mut`",
                     ),
                     location: at,
                 )
@@ -178,7 +178,7 @@ impl PlaceError {
                 location: at,
             ),
             .MoveOutOfCapture(name:, why:, at:) => {
-                let name = program.symbols.text(name)
+                let name = &program.symbols[name]
                 let message = match why {
                     .ByReference => String.from(
                         program.heap,
@@ -194,7 +194,7 @@ impl PlaceError {
             .ClosureChanges(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the closure changes `${program.symbols.text(name)}`, and is taken as `&fn`, which changes nothing: `&mut fn` does",
+                    "the closure changes `${program.symbols[name]}`, and is taken as `&fn`, which changes nothing: `&mut fn` does",
                 ),
                 location: at,
             ),
@@ -283,7 +283,7 @@ impl PlaceError {
             ),
             .NotClosed(name:, at:) => {
                 let what = match name {
-                    Some(name) => String.from(program.heap, "`${program.symbols.text(name)}`"),
+                    Some(name) => String.from(program.heap, "`${program.symbols[name]}`"),
                     None => String.from(program.heap, "this value"),
                 }
                 (

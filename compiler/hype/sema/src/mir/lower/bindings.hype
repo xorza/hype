@@ -19,7 +19,7 @@ use syntax.tokens.token_text
 pub(parent) fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId {
     lowerer.builder.locals.push(Local(ty: closure.ret, name: None, known: None)).drop()
     let signature = lowerer.program.signature(closure.def)
-    let env_ty = lowerer.program.types.lists.get(signature.params)[0]
+    let env_ty = lowerer.program.types.lists[signature.params][0]
     let captures_symbol = lowerer.program.symbols.intern("captures")
     let name = LocalName.Name(captures_symbol)
     let env = lowerer.builder.locals.push(Local(ty: env_ty, name: Some(name), known: None))
@@ -66,7 +66,7 @@ fn is_named(lowerer: &Lowerer, binding: BindingId) -> bool {
     role == Role.Named &&
         tokens.get(token).kind == TokenKind.Ident &&
         token_text(tokens, lowerer.program.sources.files()[lowerer.file].text(), token) ==
-            lowerer.program.symbols.text(name)
+            &lowerer.program.symbols[name]
 }
 
 /// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.

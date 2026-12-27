@@ -249,7 +249,7 @@ pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
     }
     // One with arguments is told of where a body uses it: its declaration is not at fault.
     match program.types[ty] {
-        .Adt(def:, args:) if program.types.args.get(args).is_empty() => {
+        .Adt(def:, args:) if program.types.args[args].is_empty() => {
             let at = program.def_location(def)
             program.report(SemaError.Instance(InstanceError.TooLarge(at))).drop()
             Lies.Nowhere

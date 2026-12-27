@@ -119,10 +119,7 @@ pub(parent) fn step_note(program: &Program, step: Step) -> Note {
             location: program.field_location(owner, &program.adts.fields[field]),
         ),
         .Captured(closure:, name:) => (
-            message: String.from(
-                program.heap,
-                "this closure captures `${program.symbols.text(name)}`",
-            ),
+            message: String.from(program.heap, "this closure captures `${program.symbols[name]}`"),
             location: program.def_location(closure),
         ),
         .Shared(effect_def) => (
@@ -135,7 +132,7 @@ pub(parent) fn step_note(program: &Program, step: Step) -> Note {
 
 /// The type of the argument `nth` of `args`, which is a type's.
 pub fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
-    match program.types.args.get(args)[nth] {
+    match program.types.args[args][nth] {
         .Ty(ty) => ty,
         .Value(..) => panic("the argument is a type parameter's"),
     }
@@ -195,23 +192,21 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
         .Ref(pointee: inner, ..) => push_defs(program, inner, out),
         .Adt(def:, args:) => {
             out.push(def)
-            let args = program.types.args.get(args)
+            let args = &program.types.args[args]
             push_args_defs(program, &args[..stated_count(program, def, args)], out)
         },
         .Dyn(DynTy(def:, args:, ..)) => {
             out.push(def)
-            push_args_defs(program, program.types.args.get(args), out)
+            push_args_defs(program, &program.types.args[args], out)
         },
-        .Assoc(AssocTy(args:, ..)) => {
-            push_args_defs(program, program.types.args.get(args), out)
-        },
+        .Assoc(AssocTy(args:, ..)) => { push_args_defs(program, &program.types.args[args], out) },
         .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
-            for param in program.types.lists.get(params) {
+            for param in &program.types.lists[params] {
                 push_defs(program, *param, out)
             }
             push_defs(program, ret, out)
         },
-        .Tuple(fields) => for field in program.types.tuples.get(fields) {
+        .Tuple(fields) => for field in &program.types.tuples[fields] {
             push_defs(program, field.ty, out)
         },
     }
@@ -227,7 +222,7 @@ fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec[DefId]) {
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
-    ArgsText(program:, args: program.types.args.get(args), stated: &[], naming: Naming.Name)
+    ArgsText(program:, args: &program.types.args[args], stated: &[], naming: Naming.Name)
 }
 
 /// A value a body names, as a program writes it.
@@ -302,8 +297,8 @@ impl Show for RunFile {
         let RunFile(program:, module:) = *self
         program.package_prefix(program.sources.modules[module].package, PathKind.File, out)
         out.put(FOLDER)
-        for part in program.paths.get(program.sources.modules[module].path) {
-            out.write("/${program.symbols.text(*part)}")
+        for part in &program.paths[program.sources.modules[module].path] {
+            out.write("/${program.symbols[*part]}")
         }
         out.write(".${EXTENSION}")
     }
@@ -330,8 +325,8 @@ impl Show for DefPath {
         let module = self.program.defs[self.def].module
         let package = self.program.sources.modules[module].package
         self.program.package_prefix(package, PathKind.Definition, out)
-        for part in self.program.paths.get(self.program.sources.modules[module].path) {
-            out.write("${self.program.symbols.text(*part)}.")
+        for part in &self.program.paths[self.program.sources.modules[module].path] {
+            out.write("${self.program.symbols[*part]}.")
         }
         ItemName(program: self.program, def: self.def, naming: self.naming).show(out)
     }
@@ -359,12 +354,12 @@ impl Show for TestName {
     fn show(self: &Self, out: &mut Writer) {
         let program = self.program
         let Def(module:, name:, ..) = program.defs[self.def]
-        let path = program.paths.get(program.sources.modules[module].path)
+        let path = &program.paths[program.sources.modules[module].path]
         for nth in 0..path.len() {
             out.put(if nth == 0 { "" } else { "." })
-            out.put(program.symbols.text(path[nth]))
+            out.put(&program.symbols[path[nth]])
         }
-        out.write(": ${program.symbols.text(name)}")
+        out.write(": ${program.symbols[name]}")
     }
 }
 
@@ -380,7 +375,7 @@ impl Show for ItemName {
             .Module => { },
             .Body(owner) => out.write("${ItemName(program:, def: owner, naming:)}."),
             .Trait(owner) | .Struct(owner) => {
-                out.write("${symbols.text(program.defs[owner].name)}.")
+                out.write("${&symbols[program.defs[owner].name]}.")
             },
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             .Impl(block) => match program.defs.impls[block].header(), owner(program, self.def) {
@@ -391,7 +386,7 @@ impl Show for ItemName {
                     out.write("<${ty} as ${of}>.")
                 },
                 None, Some(.Adt(owner) | .Effect(owner)) => {
-                    out.write("${symbols.text(program.defs[owner].name)}.")
+                    out.write("${&symbols[program.defs[owner].name]}.")
                 },
                 None, Some(.Builtin(ty)) => {
                     out.write("${TyName(program:, ty:, naming:, tail: Tail.Open)}.")
@@ -405,7 +400,7 @@ impl Show for ItemName {
                 None, None => panic("a block's function has its type"),
             },
         }
-        let name = symbols.text(program.defs[self.def].name)
+        let name = &symbols[program.defs[self.def].name]
         // A test's name is a text, and holds no `"`.
         if test_kind(program, self.def) is Some(_) {
             return out.write("\"${name}\"")
@@ -414,9 +409,7 @@ impl Show for ItemName {
         // The body of one instance alone, and the fields of one type.
         if program.defs[self.def].kind is .Fn | .Struct {
             if specialized(program, self.def) is Some(Instance(args:, ..)) {
-                ArgsText(program:, args: program.types.args.get(args), stated: &[], naming:).show(
-                    out,
-                )
+                ArgsText(program:, args: &program.types.args[args], stated: &[], naming:).show(out)
             }
         }
     }
@@ -430,7 +423,7 @@ impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
         let InstancePath(program:, instance: Instance(def:, args:), naming:) = *self
         DefPath(program:, def:, naming:).show(out)
-        ArgsText(program:, args: program.types.args.get(args), stated: &[], naming:).show(out)
+        ArgsText(program:, args: &program.types.args[args], stated: &[], naming:).show(out)
     }
 }
 
@@ -450,7 +443,7 @@ impl Naming {
     /// Writes what this calls `def`, a struct, an enum or a trait.
     fn def(self: Self, program: &Program, def: DefId, out: &mut Writer) {
         match self {
-            .Name | .Source => out.put(program.symbols.text(program.defs[def].name)),
+            .Name | .Source => out.put(&program.symbols[program.defs[def].name]),
             .Path | .Symbol => DefPath(program:, def:, naming: self).show(out),
         }
     }
@@ -525,7 +518,7 @@ impl TyName {
     fn args(self: &Self, args: ArgsId) -> ArgsText {
         ArgsText(
             program: self.program,
-            args: self.program.types.args.get(args),
+            args: &self.program.types.args[args],
             stated: &[],
             naming: self.naming,
         )
@@ -580,7 +573,7 @@ impl Show for TyName {
                 out.put("dyn ")
                 self.def(def, out)
                 mut args = self.args(args)
-                args.stated = self.program.types.items.get(stated)
+                args.stated = &self.program.types.items[stated]
                 args.show(out)
                 // One of an effect is both with no mark.
                 if !is_effect(self.program, def) {
@@ -598,15 +591,14 @@ impl Show for TyName {
             ) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
-                let all = program.types.lists.get(params)
+                let all = &program.types.lists[params]
                 let params = &all[..written]
                 let passed = &all[written..]
                 // A type has no names for its parameters: they are told by their positions.
-                let sources = program.types.result_sources.get(result_from)
+                let sources = &program.types.result_sources[result_from]
                 // What is written so with no `from`, and one of nothing but what is given, which
                 // none says.
-                let is_given = region_count(program, ret) ==
-                    program.types.positions.get(given).len()
+                let is_given = region_count(program, ret) == program.types.positions[given].len()
                 let is_unsaid = is_given ||
                     is_by_rule(program, sources, params, ret, ResultOf.Function)
                 let from = if is_unsaid { &sources[..0] } else { sources }
@@ -672,7 +664,7 @@ impl Show for TyName {
                         (start: " given result(", regions: given),
                         (start: " given params(", regions: given_params),
                     ] {
-                        let regions = program.types.positions.get(*regions)
+                        let regions = &program.types.positions[*regions]
                         for nth in 0..regions.len() {
                             out.write("${if nth == 0 { *start } else { ", " }}${regions[nth]}")
                         }
@@ -685,7 +677,7 @@ impl Show for TyName {
             },
             .ExternFn(params:, ret:) => {
                 out.put("extern fn(")
-                let params = self.program.types.lists.get(params)
+                let params = &self.program.types.lists[params]
                 for nth in 0..params.len() {
                     if nth > 0 {
                         out.put(", ")
@@ -710,20 +702,20 @@ impl Show for TyName {
                 }
                 ArgsText(program:, args: &args[..count], stated: &[], naming:).show(out)
             },
-            .Param(param) => out.put(self.program.symbols.text(param.name)),
+            .Param(param) => out.put(&self.program.symbols[param.name]),
             .Assoc(assoc) => {
                 let program = self.program
-                let item = program.symbols.text(program.defs[assoc.item].name)
+                let item = &program.symbols[program.defs[assoc.item].name]
                 out.write("${self.part(args_ty(program, assoc.args, 0))}.${item}")
             },
             .Tuple(fields) => {
                 out.put("(")
-                for nth in 0..self.program.types.tuples.get(fields).len() {
-                    let field = &self.program.types.tuples.get(fields)[nth]
+                for nth in 0..self.program.types.tuples[fields].len() {
+                    let field = &self.program.types.tuples[fields][nth]
                     if nth > 0 {
                         out.put(", ")
                     }
-                    let name = self.program.symbols.text(field.name)
+                    let name = &self.program.symbols[field.name]
                     out.write("${name}: ${self.part(field.ty)}")
                 }
                 out.put(")")
@@ -773,7 +765,7 @@ impl Show for TraitName {
     fn show(self: &Self, out: &mut Writer) {
         let TraitName(program:, of:, naming:) = *self
         naming.def(program, of.def, out)
-        let args = program.types.args.get(of.args)
+        let args = &program.types.args[of.args]
         ArgsText(program:, args: &args[1..], stated: &[], naming:).show(out)
     }
 }

@@ -68,8 +68,7 @@ pub fn names_room(program: &Program, ty: TyId) -> bool {
                 None => false,
             },
         .Adt(args:, ..) => of_args(program, args),
-        .Tuple(fields) => program.types.tuples
-            .get(fields)
+        .Tuple(fields) => program.types.tuples[fields]
             .iter()
             .any(|field| names_room(program, field.ty)),
         .ArrayTy(elem: of, ..) | .Slice(of) | .Ref(pointee: of, ..) | .Ptr(pointee: of, ..) => {
@@ -80,7 +79,7 @@ pub fn names_room(program: &Program, ty: TyId) -> bool {
 }
 
 fn of_args(program: &Program, args: ArgsId) -> bool {
-    program.types.args.get(args).iter().any(|arg| match *arg {
+    program.types.args[args].iter().any(|arg| match *arg {
         .Ty(ty) => names_room(program, ty),
         .Value(..) => false,
     })

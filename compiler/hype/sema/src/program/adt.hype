@@ -51,9 +51,9 @@ pub fn adt_fields(program: &Program, def: DefId) -> Option[Run] {
 /// How many fields a struct whose fields are read, or a tuple, `ty`, has.
 export fn field_count(program: &Program, ty: TyId) -> usize {
     match program.types[ty] {
-        .Tuple(fields) => program.types.tuples.get(fields).len(),
+        .Tuple(fields) => program.types.tuples[fields].len(),
         .Closure(..) => match program.types[captures(program, ty)] {
-            .Tuple(fields) => program.types.tuples.get(fields).len(),
+            .Tuple(fields) => program.types.tuples[fields].len(),
             _ => 0,
         },
         _ => {
@@ -72,7 +72,7 @@ pub fn field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
 /// What [`field_ty`] gives in a body where the bounds `env` hold.
 pub fn field_ty_in(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
     match program.types[ty] {
-        .Tuple(fields) => program.types.tuples.get(fields)[field].ty,
+        .Tuple(fields) => program.types.tuples[fields][field].ty,
         .Closure(..) => field_ty_in(program, captures(program, ty), field, env),
         _ => adt_field_ty(program, ty, field, env),
     }
@@ -167,7 +167,7 @@ export fn variant_fields(program: &Program, ty: TyId, variant: usize) -> &[Field
 }
 
 pub fn variant_name(program: &Program, ty: TyId, variant: usize) -> &Str {
-    program.symbols.text(variant_symbol(program, ty, variant))
+    &program.symbols[variant_symbol(program, ty, variant)]
 }
 
 export fn variant_symbol(program: &Program, ty: TyId, variant: usize) -> Symbol {
@@ -186,7 +186,7 @@ export fn is_enum(program: &Program, ty: TyId) -> bool {
 pub fn option_inner(program: &Program, ty: TyId) -> Option[TyId] {
     match program.types[ty] {
         .Adt(def:, args:) if program.lang.get(LangItem.OptionTy) == Some(def) =>
-            match program.types.args.get(args)[0] {
+            match program.types.args[args][0] {
                 .Ty(inner) => Some(inner),
                 _ => panic("an `Option` is of one type"),
             },
@@ -205,14 +205,14 @@ pub fn field(program: &Program, ty: TyId, field: usize) -> Field {
 }
 
 pub fn field_name(program: &Program, ty: TyId, field: usize) -> &Str {
-    program.symbols.text(field_symbol(program, ty, field))
+    &program.symbols[field_symbol(program, ty, field)]
 }
 
 /// The name of the field at a position in a struct whose fields are read, a tuple, or a
 /// closure: the name of what it captures there.
 export fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
     match program.types[ty] {
-        .Tuple(fields) => program.types.tuples.get(fields)[field].name,
+        .Tuple(fields) => program.types.tuples[fields][field].name,
         .Closure(..) => field_symbol(program, captures(program, ty), field),
         _ => adt.field(program, ty, field).name,
     }

@@ -87,7 +87,7 @@ impl EffectError {
                         ),
                         .FnTy(name) => String.from(
                             program.heap,
-                            "the effect of a `fn` type is a `dyn`, `uses dyn ${program.symbols.text(name)}`, as its code is reached through a table",
+                            "the effect of a `fn` type is a `dyn`, `uses dyn ${program.symbols[name]}`, as its code is reached through a table",
                         ),
                     },
                     location: at,
@@ -232,7 +232,7 @@ impl EffectError {
                     .Used => String.from(program.heap, "what is passed here uses `${effect_def}`"),
                     .Unknown(name) => String.from(
                         program.heap,
-                        "what `${program.symbols.text(name)}` holds may be a closure that uses `${effect_def}`",
+                        "what `${program.symbols[name]}` holds may be a closure that uses `${effect_def}`",
                     ),
                     .Param => {
                         String.from(
@@ -255,7 +255,7 @@ impl EffectError {
                     .Used => String.from(program.heap, "this holds a closure that uses an effect"),
                     .Unknown(name) => String.from(
                         program.heap,
-                        "what `${program.symbols.text(name)}` holds may be a closure that uses an effect",
+                        "what `${program.symbols[name]}` holds may be a closure that uses an effect",
                     ),
                     .Param => String.from(
                         program.heap,
@@ -274,7 +274,7 @@ impl EffectError {
                 let what = match name {
                     Some(name) => String.from(
                         program.heap,
-                        "what `${program.symbols.text(name)}` holds",
+                        "what `${program.symbols[name]}` holds",
                     ),
                     None => String.from(program.heap, "a value of a type parameter"),
                 }
@@ -298,7 +298,7 @@ impl EffectError {
             .AskedOfCaller(effect_def:, name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the `fn` type of this closure does not declare `dyn ${program.name(effect_def)}`, and what `${program.symbols.text(name)}` holds may ask its caller's",
+                    "the `fn` type of this closure does not declare `dyn ${program.name(effect_def)}`, and what `${program.symbols[name]}` holds may ask its caller's",
                 ),
                 location: at,
             ),

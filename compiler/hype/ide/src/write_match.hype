@@ -83,7 +83,7 @@ fn write_others(form: &Form, pattern: NodeId, tested: &Tested, written: &mut Wri
         .VariantName(_) => written.text("."),
         _ => { },
     }
-    written.text(form.program.symbols.text(other.name))
+    written.text(&form.program.symbols[other.name])
     if other.fields.start() < other.fields.end() {
         written.text(if tested.fallible is Some(_) { "(_)" } else { "(..)" })
     }

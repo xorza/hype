@@ -128,7 +128,7 @@ impl Tables {
 
     /// Where `table` is, if it is made.
     pub fn get(self: &Self, table: &VTable) -> Option[VTableId] {
-        self.ids.get(table)
+        self.ids.find(table)
     }
 
     /// Adds `table`, which is not made yet, whose slots call `slots` in their order.

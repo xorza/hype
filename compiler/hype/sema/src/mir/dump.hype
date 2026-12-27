@@ -37,7 +37,7 @@ export fn dump_mir(program: &Program, out: &mut String) {
     // Then each instance of a generic function, in the order they are made.
     for MadeInstance(instance:, mir:, ..) in program.instances.made() {
         let instance = program.instances[*instance]
-        if !program.types.args.get(instance.args).is_empty() && !program.is_brought(instance.def) {
+        if !program.types.args[instance.args].is_empty() && !program.is_brought(instance.def) {
             out.append("${instance_path(program, instance)}\n")
             dump(mir, program, out)
         }
@@ -52,7 +52,7 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
         nth_next += 1
         out.append("    _${nth}: ${ty_name(program, local.ty)}")
         match local.name {
-            Some(.Name(name)) => out.append(" ${program.symbols.text(name)}"),
+            Some(.Name(name)) => out.append(" ${program.symbols[name]}"),
             Some(.Pattern(..)) => out.append(" _"),
             None => { },
         }
@@ -98,7 +98,7 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
                     },
                     .Const(..) => None,
                 }
-                for case in mir.cases.get(cases) {
+                for case in &mir.cases[cases] {
                     let number = match int_ty {
                         Some(ty) => int.value(ty, case.value),
                         None => Number.new(false, case.value),
@@ -114,7 +114,7 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
                     .Instance(instance) => Some(program.instances[instance]),
                     .Fn(..) | .Virtual(..) | .Pointer(..) => None,
                 }
-                mut args = mir.operands.get(args)
+                mut args = &mir.operands[args]
                 // A call through a `fn` or a `dyn` names no function: its first argument
                 // holds the table it is found in, and where the closure or the value is.
                 match instance, callee {
@@ -164,7 +164,7 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
 /// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, `(*_1).hp` for a field of what
 /// a reference refers to, and `(_1 as Circle).r` for a field of a variant.
 fn dump_place(mir: &Mir, program: &Program, place: Place, out: &mut String) {
-    let projection = mir.projections.get(place.projection)
+    let projection = &mir.projections[place.projection]
     mut text = String.from(program.heap, "_${place.local.index()}")
     mut ty = mir.locals[place.local].ty
     for nth in 0..projection.len() {
@@ -173,7 +173,7 @@ fn dump_place(mir: &Mir, program: &Program, place: Place, out: &mut String) {
             .Field(field) => { text.append(".${field_name(program, ty, field)}") },
             .VariantField(variant:, field:) => {
                 let of_variant = &variant_fields(program, ty, variant)[field]
-                let name = program.symbols.text(of_variant.name)
+                let name = &program.symbols[of_variant.name]
                 text = String.from(
                     program.heap,
                     "(${text} as ${variant_name(program, ty, variant)}).${name}",
@@ -213,8 +213,8 @@ fn dump_operands(
     label: &fn(usize, &mut String),
     out: &mut String,
 ) {
-    for nth in 0..mir.operands.get(operands).len() {
-        let operand = mir.operands.get(operands)[nth]
+    for nth in 0..mir.operands[operands].len() {
+        let operand = mir.operands[operands][nth]
         if nth > 0 {
             out.append(", ")
         }
@@ -297,7 +297,7 @@ fn dump_rvalue(mir: &Mir, program: &Program, rvalue: Rvalue, out: &mut String) {
                     mir,
                     program,
                     fields,
-                    |nth, out| { out.append("${program.symbols.text(of_variant[nth].name)}: ") },
+                    |nth, out| { out.append("${&program.symbols[of_variant[nth].name]}: ") },
                     out,
                 )
                 out.append(')')

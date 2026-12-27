@@ -164,7 +164,7 @@ fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: Args
     let declared = resolver.program.defs.generics[def]
     mut own: Vec[Option[Arg]] = Vec.filled(resolver.program.heap, given.len(), None)
     for nth in 0..declared.len() {
-        let arg = resolver.program.types.args.get(args)[nth]
+        let arg = resolver.program.types.args[args][nth]
         let index = param_index(resolver.program, arg)
         if index is Some(index) && own[index] is None {
             let param = param_arg(resolver.program, declared, nth) catch _ { return }
@@ -360,7 +360,7 @@ fn is_fn_of_trait(
             return false
         }
     }
-    mut args = Vec.from_slice(resolver.program.heap, resolver.program.types.args.get(header.args))
+    mut args = Vec.from_slice(resolver.program.heap, &resolver.program.types.args[header.args])
     for nth in 0..own {
         match param_arg(resolver.program, resolver.program.defs.generics[def], block_row + nth) {
             Ok(arg) => args.push(arg),
@@ -371,16 +371,16 @@ fn is_fn_of_trait(
     let env = resolver.program.defs.bounds[def]
     let params = Vec.from_slice(
         resolver.program.heap,
-        resolver.program.types.lists.get(expected.params),
+        &resolver.program.types.lists[expected.params],
     )
-    mut is_same = params.len() == resolver.program.types.lists.get(signature.params).len() &&
+    mut is_same = params.len() == resolver.program.types.lists[signature.params].len() &&
         expected.has_receiver == signature.has_receiver
     let count = resolver.program.defs.generics[def].len()
     mut stated = Vec.new(resolver.program.heap)
     for nth in 0..params.len() {
         let param = &params[nth]
         let param = subst_in(resolver.program, *param, args, Some(&env))
-        let written = resolver.program.types.lists.get(signature.params).get(nth)
+        let written = resolver.program.types.lists[signature.params].get(nth)
         if !(match written {
             Some(ty) => is_written_alike(resolver.program, *ty, param, count),
             None => false,

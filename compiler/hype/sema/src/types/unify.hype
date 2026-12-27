@@ -42,8 +42,8 @@ impl Holes {
 pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count: usize) -> bool {
     mut holes = Holes.new(program.heap, a_count, b_count)
     let of = Sides(program:, a: Side.A, b: Side.B)
-    let a = program.types.args.get(a)
-    let b = program.types.args.get(b)
+    let a = &program.types.args[a]
+    let b = &program.types.args[b]
     a.len() == b.len() &&
         all_below(a.len(), |nth| {
             let a = a[nth]
@@ -127,8 +127,8 @@ impl Sides {
             .Ptr(mutability:, pointee:), .Ptr(mutability: other, pointee: other_pointee) =>
                 mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
             .Tuple(fields), .Tuple(other) => {
-                let fields = program.types.tuples.get(fields)
-                let other = program.types.tuples.get(other)
+                let fields = &program.types.tuples[fields]
+                let other = &program.types.tuples[other]
                 if fields.len() != other.len() {
                     return false
                 }
@@ -149,8 +149,8 @@ impl Sides {
                 of.unify(Arg.Value(len), Arg.Value(other_len), holes, inner),
             .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner),
             .Fn(fn_ty), .Fn(other) => {
-                let params = program.types.lists.get(fn_ty.params)
-                let other_params = program.types.lists.get(other.params)
+                let params = &program.types.lists[fn_ty.params]
+                let other_params = &program.types.lists[other.params]
                 if fn_ty.head != other.head || params.len() != other_params.len() {
                     return false
                 }
@@ -162,8 +162,8 @@ impl Sides {
                 of.unify_tys(fn_ty.ret, other.ret, holes, inner)
             },
             .ExternFn(params:, ret:), .ExternFn(params: other, ret: other_ret) => {
-                let params = program.types.lists.get(params)
-                let other = program.types.lists.get(other)
+                let params = &program.types.lists[params]
+                let other = &program.types.lists[other]
                 if params.len() != other.len() {
                     return false
                 }
@@ -184,8 +184,8 @@ impl Sides {
 
     /// Unifies the arguments of one definition.
     fn unify_args(self: Self, a: ArgsId, b: ArgsId, holes: &mut Holes, depth: usize) -> bool {
-        let a = self.program.types.args.get(a)
-        let b = self.program.types.args.get(b)
+        let a = &self.program.types.args[a]
+        let b = &self.program.types.args[b]
         for nth in 0..a.len() {
             if !self.unify(a[nth], b[nth], holes, depth) {
                 return false

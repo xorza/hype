@@ -194,18 +194,18 @@ impl LangShapes {
 
     /// What `@lang(…)` names an item by.
     pub(parent) fn marker(self: &Self, item: LangItem) -> &Str {
-        self.names.text(self.spec(item).marker)
+        &self.names[self.spec(item).marker]
     }
 
     /// The name the library declares an item by: the language's for an enum, which no other item
     /// may declare.
     pub fn name(self: &Self, item: LangItem) -> &Str {
-        self.names.text(self.spec(item).name)
+        &self.names[self.spec(item).name]
     }
 
     /// A name that a shape holds.
     pub fn text(self: &Self, name: Symbol) -> &Str {
-        self.names.text(name)
+        &self.names[name]
     }
 
     pub fn kind(self: &Self, item: LangItem) -> DefKind {
@@ -226,7 +226,7 @@ impl LangShapes {
     /// The position of the variant `name` of an enum the compiler knows.
     pub(parent) fn variant_position(self: &Self, item: LangItem, name: &Str) -> usize {
         mut variants = self.variants(item).iter()
-        variants.position(|variant| self.names.text(variant.name) == name) else {
+        variants.position(|variant| &self.names[variant.name] == name) else {
             panic("the enum has the variant")
         }
     }
@@ -872,8 +872,8 @@ impl LangShapes {
     pub(parent) fn write_ty(self: &Self, ty: Id[LangTy], names: &[Symbol], out: &mut Writer) {
         match self.tys[ty] {
             .SelfTy => out.put("Self"),
-            .Param(nth) => out.put(self.names.text(names[nth])),
-            .Assoc(name) => out.write("Self.${self.names.text(name)}"),
+            .Param(nth) => out.put(&self.names[names[nth]]),
+            .Assoc(name) => out.write("Self.${self.names[name]}"),
             .Ref(mutability:, pointee:) => {
                 out.put(match mutability {
                     .Shared => "&",
@@ -897,11 +897,11 @@ impl LangShapes {
             .Of(item) => {
                 out.put(self.name(item))
                 for nth in 0..names.len() {
-                    out.write("${if nth == 0 { "[" } else { ", " }}${self.names.text(names[nth])}")
+                    out.write("${if nth == 0 { "[" } else { ", " }}${&self.names[names[nth]]}")
                 }
                 out.put("]")
             },
-            .Named(name) | .Any(name) => out.put(self.names.text(name)),
+            .Named(name) | .Any(name) => out.put(&self.names[name]),
             .Pointer(mutability:, pointee:) => {
                 out.put(if mutability == Mutability.Mutable { "*mut " } else { "*" })
                 self.write_ty(pointee, names, out)
@@ -919,7 +919,7 @@ impl LangShapes {
                 out.put("Array[")
                 self.write_ty(elem, names, out)
                 match len {
-                    .Param(nth) => out.write(", ${self.names.text(names[nth])}]"),
+                    .Param(nth) => out.write(", ${&self.names[names[nth]]}]"),
                     .Count(count) => out.write(", ${count}]"),
                 }
             },
@@ -945,7 +945,7 @@ impl LangShapes {
         for nth in 0..fields.len() {
             let field = fields[nth]
             out.put(separator(nth, fields.len(), " and "))
-            out.write("`${self.names.text(field.name)}: ")
+            out.write("`${self.names[field.name]}: ")
             self.write_ty(field.ty, self.params(item), out)
             out.put("`")
         }
@@ -960,7 +960,7 @@ impl LangShapes {
             let declared = items[nth]
             out.put(separator(nth, items.len(), " and "))
             let shape = declared.function else {
-                out.write("the associated type `${self.names.text(declared.name)}`")
+                out.write("the associated type `${self.names[declared.name]}`")
                 continue
             }
             out.put("the function `")
@@ -978,11 +978,11 @@ impl LangShapes {
         for nth in 0..variants.len() {
             let variant = variants[nth]
             out.put(separator(nth, variants.len(), ", and "))
-            out.write("`${self.names.text(variant.name)}`, with ")
+            out.write("`${self.names[variant.name]}`, with ")
             let fields = self.fields_at(variant.fields)
             if fields.is_empty() {
                 out.put("none")
-            } else if fields.len() == 1 && self.names.text(fields[0].name).is_empty() {
+            } else if fields.len() == 1 && self.names[fields[0].name].is_empty() {
                 out.put("one field of type `")
                 self.write_ty(fields[0].ty, self.params(item), out)
                 out.put("`")

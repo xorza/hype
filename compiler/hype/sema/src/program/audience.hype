@@ -90,7 +90,7 @@ pub fn is_seen_by(program: &Program, seen: Audience, audience: Audience) -> bool
 
 /// Whether `path` is `parent`, or is under it.
 fn is_under(program: &Program, path: PathId, parent: PathId) -> bool {
-    program.paths.get(path).starts_with(program.paths.get(parent))
+    program.paths[path].starts_with(&program.paths[parent])
 }
 
 /// Who of `audience` sees every type that `args` are written with too.
@@ -101,7 +101,7 @@ pub fn with_args(
     package: PackageId,
 ) -> Audience {
     mut audience = audience
-    for arg in program.types.args.get(args) {
+    for arg in &program.types.args[args] {
         if *arg is .Ty(ty) {
             narrow(program, ty, package, &mut audience)
         }

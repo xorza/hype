@@ -167,7 +167,7 @@ pub(parent) fn check_withs(
 /// Whether the body declares the effect: a function by its `uses`, a closure by that of its `fn`
 /// type.
 fn declares(borrowck: &Borrowck, effect_def: DefId) -> bool {
-    let effects = borrowck.of.program.types.effects.get(borrowck.of.body.signature.effects)
+    let effects = &borrowck.of.program.types.effects[borrowck.of.body.signature.effects]
     effects.iter().any(|used| used.def == effect_def)
 }
 
@@ -211,14 +211,14 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec[Ask] {
                     Run.new(0, 1)
                 } else {
                     let signature = program.signature(def)
-                    for used in program.types.effects.get(signature.effects) {
+                    for used in &program.types.effects[signature.effects] {
                         asked.push(used.def)
                     }
                     Run.new(0, written_count(program, signature))
                 }
             },
             .Fn(fn_ty) => {
-                for ty in program.types.lists.get(fn_ty.params) {
+                for ty in &program.types.lists[fn_ty.params] {
                     if effect_of_pair(program, *ty) is Some(effect_def) {
                         asked.push(effect_def)
                     }
@@ -278,7 +278,7 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec[Ask]) 
                 None => None,
             }
             if effects is Some(effects) {
-                for used in program.types.effects.get(*effects) {
+                for used in &program.types.effects[*effects] {
                     asked.push(used.def)
                 }
             }
@@ -416,9 +416,9 @@ fn given_to_closure(
     let (start:, fn_ty:) = fn_regions(program, mir.place_ty(program, place)) else {
         panic("a closure is taken as a `fn`")
     }
-    let params = program.types.positions.get(fn_ty.given_params)
+    let params = &program.types.positions[fn_ty.given_params]
     let nth = params.iter().position(|given| *given == position)?
-    let before = program.types.positions.get(fn_ty.given).len() + nth
+    let before = program.types.positions[fn_ty.given].len() + nth
     let TypedPlace(regions:, ..) = borrowck.place(place)
     given.push(borrowck.solved.regions.nth(regions, start + 1 + before))
     Some(given.move())
@@ -427,7 +427,7 @@ fn given_to_closure(
 /// The parameter of a `fn` that the region at `position` among those of all of them is of, and the
 /// region's position among the parameter's.
 fn param_of(program: &Program, fn_ty: FnTy, position: usize) -> (nth: usize, position: usize) {
-    let params = program.types.lists.get(fn_ty.params)
+    let params = &program.types.lists[fn_ty.params]
     mut position = position
     for nth in 0..params.len() {
         let count = region_count(program, params[nth])

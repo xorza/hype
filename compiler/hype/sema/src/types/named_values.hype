@@ -127,13 +127,13 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
 
 /// Whether one of `types` names a value, so what they are the same as is not known.
 pub fn is_unsure(program: &Program, types: FnTypes) -> bool {
-    let params = program.types.lists.get(types.params)
+    let params = &program.types.lists[types.params]
     program.types.facts(types.ret).names_value ||
         params.iter().any(|ty| program.types.facts(*ty).names_value)
 }
 
 pub fn holds_error(program: &Program, types: FnTypes) -> bool {
-    let params = program.types.lists.get(types.params)
+    let params = &program.types.lists[types.params]
     program.types[types.ret] == TyKind.Error ||
         params.iter().any(|ty| program.types[*ty] == TyKind.Error)
 }
@@ -149,7 +149,7 @@ pub fn signature_with_values(program: &mut Program, def: DefId, signature: Signa
 }
 
 pub fn fn_with_values(program: &mut Program, types: FnTypes, within: Location) -> FnTypes {
-    mut params = Vec.from_slice(program.heap, program.types.lists.get(types.params))
+    mut params = Vec.from_slice(program.heap, &program.types.lists[types.params])
     for param in &mut params {
         *param = with_values(program, *param, within)
     }

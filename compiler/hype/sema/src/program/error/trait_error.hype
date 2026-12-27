@@ -703,7 +703,7 @@ impl TraitError {
                 (
                     message: String.from(
                         program.heap,
-                        "the field `${program.symbols.text(name)}` is declared twice",
+                        "the field `${program.symbols[name]}` is declared twice",
                     ),
                     location: at,
                 )

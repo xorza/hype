@@ -95,12 +95,12 @@ fn hold_bounded_params(program: &mut Program) {
         mut named: Vec[usize] = Vec.new(program.heap)
         for nth in program.defs.bounds[def] {
             let Bound(trait_ref:, stated:, ..) = program.defs.predicates[nth]
-            for arg in program.types.args.get(trait_ref.args) {
+            for arg in &program.types.args[trait_ref.args] {
                 if *arg is .Ty(ty) {
                     params_in(program, ty, |param| named.push(param))
                 }
             }
-            for ty in program.types.lists.get(stated.tys) {
+            for ty in &program.types.lists[stated.tys] {
                 params_in(program, *ty, |param| named.push(param))
             }
         }
@@ -159,8 +159,8 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
         },
         .Tuple(fields) => {
             mut is_changed = false
-            for nth in 0..program.types.tuples.get(fields).len() {
-                if hold_params(program, start, program.types.tuples.get(fields)[nth].ty, held) {
+            for nth in 0..program.types.tuples[fields].len() {
+                if hold_params(program, start, program.types.tuples[fields][nth].ty, held) {
                     is_changed = true
                 }
             }
@@ -169,8 +169,8 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
         .ArrayTy(elem:, ..) | .Slice(elem) => hold_params(program, start, elem, held),
         .Adt(def:, args:) => {
             mut is_changed = false
-            for nth in 0..program.types.args.get(args).len() {
-                let arg = match program.types.args.get(args)[nth] {
+            for nth in 0..program.types.args[args].len() {
+                let arg = match program.types.args[args][nth] {
                     .Ty(arg) => arg,
                     _ => { continue },
                 }
@@ -196,8 +196,8 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             let given = Held(by_value: false, invariant:, lent:, is_used:)
             mut is_changed = hold_params(program, start, ret, given)
             let kept = Held(by_value: false, invariant: true, lent:, is_used:)
-            for nth in 0..program.types.lists.get(params).len() {
-                if hold_params(program, start, program.types.lists.get(params)[nth], kept) {
+            for nth in 0..program.types.lists[params].len() {
+                if hold_params(program, start, program.types.lists[params][nth], kept) {
                     is_changed = true
                 }
             }
@@ -208,8 +208,8 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             let Held(lent:, is_used:, ..) = held
             let held = Held(by_value: false, invariant: true, lent:, is_used:)
             mut is_changed = hold_params(program, start, ret, held)
-            for nth in 0..program.types.lists.get(params).len() {
-                if hold_params(program, start, program.types.lists.get(params)[nth], held) {
+            for nth in 0..program.types.lists[params].len() {
+                if hold_params(program, start, program.types.lists[params][nth], held) {
                     is_changed = true
                 }
             }
@@ -220,8 +220,8 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             let Held(lent:, is_used:, ..) = held
             let held = Held(by_value: false, invariant: true, lent:, is_used:)
             mut is_changed = false
-            for nth in 0..program.types.args.get(args).len() {
-                if program.types.args.get(args)[nth] is .Ty(arg) {
+            for nth in 0..program.types.args[args].len() {
+                if program.types.args[args][nth] is .Ty(arg) {
                     if hold_params(program, start, arg, held) {
                         is_changed = true
                     }
@@ -252,7 +252,7 @@ fn field_region(program: &Program, ty: TyId) -> Option[AdtRegion] {
 /// `Box[dyn Trait]`, its caller holds the two together; it is refused in the body where it
 /// was lent one alone.
 pub fn handed_params(program: &Program, params: TysId, handed: &mut Vec[usize]) {
-    for param in program.types.lists.get(params) {
+    for param in &program.types.lists[params] {
         params_at(program, *param, Stands.Whole, |param, stands| {
             if stands == Stands.Whole {
                 handed.push(param)
@@ -273,26 +273,24 @@ pub fn gives_param(program: &Program, ty: TyId) -> bool {
         .Fn(FnTy(params:, ret:, ..)) => {
             mut is_found = false
             params_in(program, ret, |_| is_found = true)
-            for param in program.types.lists.get(params) {
+            for param in &program.types.lists[params] {
                 params_in(program, *param, |_| is_found = true)
             }
             is_found ||
                 gives_param(program, ret) ||
-                program.types.lists.get(params).iter().any(|ty| gives_param(program, *ty))
+                program.types.lists[params].iter().any(|ty| gives_param(program, *ty))
         },
         .Ref(pointee: inner, ..) |
         .Ptr(pointee: inner, ..) |
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => gives_param(program, inner),
-        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => program.types.args
-            .get(args)
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => program.types.args[args]
             .iter()
             .any(|arg| match *arg {
                 .Ty(ty) => gives_param(program, ty),
                 _ => false,
             }),
-        .Tuple(fields) => program.types.tuples
-            .get(fields)
+        .Tuple(fields) => program.types.tuples[fields]
             .iter()
             .any(|field| gives_param(program, field.ty)),
         _ => false,
@@ -317,7 +315,7 @@ fn params_at(program: &Program, ty: TyId, stands: Stands, each: &mut fn(usize, S
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => params_at(program, inner, stands, each),
         .Adt(args:, ..) | .Assoc(AssocTy(args:, ..)) | .Dyn(DynTy(args:, ..)) => {
-            for arg in program.types.args.get(args) {
+            for arg in &program.types.args[args] {
                 match *arg {
                     .Ty(arg) => { params_at(program, arg, stands, each) },
                     _ => { },
@@ -325,7 +323,7 @@ fn params_at(program: &Program, ty: TyId, stands: Stands, each: &mut fn(usize, S
             }
         },
         .Tuple(fields) => {
-            for field in program.types.tuples.get(fields) {
+            for field in &program.types.tuples[fields] {
                 params_at(program, field.ty, stands, each)
             }
         },
@@ -347,15 +345,12 @@ fn hides(program: &Program, ty: TyId) -> bool {
                 Some(region) => region.hides,
                 None => false,
             }) ||
-                program.types.args.get(args).iter().any(|arg| match *arg {
+                program.types.args[args].iter().any(|arg| match *arg {
                     .Ty(arg) => hides(program, arg),
                     _ => false,
                 })
         },
-        .Tuple(fields) => program.types.tuples
-            .get(fields)
-            .iter()
-            .any(|field| hides(program, field.ty)),
+        .Tuple(fields) => program.types.tuples[fields].iter().any(|field| hides(program, field.ty)),
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) |
         .Ptr(pointee: inner, ..) |
@@ -400,9 +395,9 @@ pub fn declared_regions(
             if program.adts.regions.get(&def) is Some(region) {
                 each(DeclaredRegion.Written(region.hides), 1)
             }
-            for nth in 0..program.types.args.get(outer).len() {
-                let outer = program.types.args.get(outer)[nth]
-                let arg = program.types.args.get(args)[nth]
+            for nth in 0..program.types.args[outer].len() {
+                let outer = program.types.args[outer][nth]
+                let arg = program.types.args[args][nth]
                 match outer, arg {
                     .Ty(outer), .Ty(arg) => { declared_regions(program, outer, arg, each) },
                     _, _ => { },
@@ -411,9 +406,9 @@ pub fn declared_regions(
         },
         .Dyn(outer), .Dyn(dyn_ty) => {
             each(DeclaredRegion.Written(true), 1)
-            for nth in 0..program.types.args.get(outer.args).len() {
-                let outer = program.types.args.get(outer.args)[nth]
-                let arg = program.types.args.get(dyn_ty.args)[nth]
+            for nth in 0..program.types.args[outer.args].len() {
+                let outer = program.types.args[outer.args][nth]
+                let arg = program.types.args[dyn_ty.args][nth]
                 match outer, arg {
                     .Ty(outer), .Ty(arg) => { declared_regions(program, outer, arg, each) },
                     _, _ => { },
@@ -421,9 +416,9 @@ pub fn declared_regions(
             }
         },
         .Tuple(outer), .Tuple(fields) => {
-            for nth in 0..program.types.tuples.get(outer).len() {
-                let outer = &program.types.tuples.get(outer)[nth]
-                let field = &program.types.tuples.get(fields)[nth]
+            for nth in 0..program.types.tuples[outer].len() {
+                let outer = &program.types.tuples[outer][nth]
+                let field = &program.types.tuples[fields][nth]
                 declared_regions(program, outer.ty, field.ty, each)
             }
         },
@@ -440,7 +435,7 @@ fn lent_regions(program: &Program, ty: TyId) -> (start: usize, of: TyId) {
     match program.types[ty] {
         .Ref(pointee:, ..) => (start: 1, of: pointee),
         .Ptr(pointee:, ..) => (start: 0, of: pointee),
-        .Adt(args:, ..) => match program.types.args.get(args).first() {
+        .Adt(args:, ..) => match program.types.args[args].first() {
             Some(.Ty(of)) => (start: arg_regions(program, ty, 0), of: *of),
             _ => (start: 0, of: ty),
         },
@@ -465,8 +460,8 @@ pub fn asked_regions(program: &Program, ty: TyId) -> Run {
     let (start:, of:) = lent_regions(program, ty)
     match program.types[of] {
         .Fn(fn_ty) => {
-            let first = start + 1 + program.types.positions.get(fn_ty.given).len()
-            Run.new(first, first + program.types.positions.get(fn_ty.given_params).len())
+            let first = start + 1 + program.types.positions[fn_ty.given].len()
+            Run.new(first, first + program.types.positions[fn_ty.given_params].len())
         },
         .Dyn(..) => Run.new(start + 1, start + region_count(program, of)),
         _ => Run.new(0, 0),
@@ -484,9 +479,9 @@ fn declared_given(
     mut push = |region: DeclaredRegion, at: Run| found.push((region:, nth: at.len()))
     GivenRegions.new(program, declared.given).each(program, declared.ret, fn_ty.ret, &mut push)
     mut given = GivenRegions.new(program, declared.given_params)
-    let params = program.types.lists.get(fn_ty.params)
+    let params = &program.types.lists[fn_ty.params]
     for nth in 0..params.len() {
-        let declared = program.types.lists.get(declared.params)[nth]
+        let declared = program.types.lists[declared.params][nth]
         given.each(program, declared, params[nth], &mut push)
     }
     found
@@ -503,7 +498,7 @@ pub(parent) struct GivenRegions {
 
 impl GivenRegions {
     pub fn new(program: &Program, before: PositionsId) -> Self {
-        GivenRegions(before: program.types.positions.get(before), declared_count: 0, count: 0)
+        GivenRegions(before: &program.types.positions[before], declared_count: 0, count: 0)
     }
 
     /// Calls `each` with every given region of `ty`, which is `declared`, and where it stands among those of the types
@@ -543,7 +538,7 @@ pub fn field_regions(
     found: &mut Vec[OfRegion[usize]],
 ) {
     if program.types[ty] is .Tuple(fields) {
-        let before = &program.types.tuples.get(fields)[..field]
+        let before = &program.types.tuples[fields][..field]
         mut start = 0_usize
         for field in before {
             start += region_count(program, field.ty)
@@ -576,7 +571,7 @@ pub fn member_regions(
         .Adt(args:, ..) => args,
         _ => { panic("a struct or an enum has fields") },
     }
-    let own = program.types.args.get(args).len()
+    let own = program.types.args[args].len()
     mut env: Vec[ArgRegions[usize]] = Vec.new(program.heap)
     mut next = 0_usize
     declared_regions(program, declared, part, |region, count| {
@@ -613,7 +608,7 @@ pub fn member_regions(
 /// The arguments `args` of `ty`, a struct or an enum, with their regions among its own.
 fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec[ArgRegions[usize]] {
     mut env = Vec.new(program.heap)
-    let args = program.types.args.get(args)
+    let args = &program.types.args[args]
     for nth in 0..args.len() {
         let start = arg_regions(program, ty, nth)
         let count = match args[nth] {
@@ -629,7 +624,7 @@ fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec[ArgRegions[usize]] 
 /// Where the regions of what `dyn_ty` states for the associated type `item` are among its own, where
 /// it states it.
 pub fn stated_regions(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[Run] {
-    let nth = program.types.items.get(dyn_ty.stated).position(&item)?
+    let nth = program.types.items[dyn_ty.stated].position(&item)?
     Some(dyn_arg_regions(program, dyn_ty, trait_arg_count(program, dyn_ty) + nth))
 }
 
@@ -637,7 +632,7 @@ pub fn stated_regions(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[R
 pub fn dyn_arg_regions(program: &Program, dyn_ty: DynTy, nth: usize) -> Run {
     // After the `dyn`'s own.
     mut start = 1_usize
-    let args = program.types.args.get(dyn_ty.args)
+    let args = &program.types.args[dyn_ty.args]
     for arg in &args[..nth] {
         start += arg_region_count(program, *arg)
     }
@@ -659,7 +654,7 @@ pub fn arg_regions(program: &Program, ty: TyId, param: usize) -> usize {
         .Adt(def:, args:) => (def:, args:),
         _ => { panic("only a struct or an enum has arguments") },
     }
-    let before = &program.types.args.get(args)[..param]
+    let before = &program.types.args[args][..param]
     let before: usize = {
         mut sum = 0_usize
         for arg in before {
@@ -696,8 +691,8 @@ pub fn nested_regions(
             let has_own = program.adts.regions.contains(&def)
             let start = program.defs.generics[def].start()
             mut next = first + (if has_own { 1 } else { 0 })
-            for nth in 0..program.types.args.get(args).len() {
-                let arg = program.types.args.get(args)[nth]
+            for nth in 0..program.types.args[args].len() {
+                let arg = program.types.args[args][nth]
                 let arg = match arg {
                     .Ty(arg) => arg,
                     _ => { continue },
@@ -714,14 +709,14 @@ pub fn nested_regions(
         },
         .Tuple(fields) => {
             mut next = first
-            for field in program.types.tuples.get(fields) {
+            for field in &program.types.tuples[fields] {
                 next = nested_regions(program, field.ty, next, each)
             }
             next
         },
         .Dyn(DynTy(args:, ..)) => {
             mut next = first + 1
-            for arg in program.types.args.get(args) {
+            for arg in &program.types.args[args] {
                 if *arg is .Ty(arg) {
                     next = nested_regions(program, arg, next, each)
                 }

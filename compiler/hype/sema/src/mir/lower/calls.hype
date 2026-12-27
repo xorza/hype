@@ -80,7 +80,7 @@ pub(parent) fn lower_call(
         } else if intrinsic == Some(Intrinsic.Forget) {
             let value = lowerer.operand_stack[mark]
             lowerer.operand_stack.truncate(mark)
-            let ty = match lowerer.program.types.args.get(generics)[0] {
+            let ty = match lowerer.program.types.args[generics][0] {
                 .Ty(ty) => ty,
                 _ => { panic("what is forgotten is of a type") },
             }

@@ -46,7 +46,7 @@ pub(parent) fn declared_region(of: CheckedBody, local: LocalId, position: usize)
             if local == RESULT {
                 signature.ret
             } else {
-                program.types.lists.get(signature.params)[local.index() - 1]
+                program.types.lists[signature.params][local.index() - 1]
             }
         },
         None => ty,

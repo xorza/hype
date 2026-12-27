@@ -190,7 +190,7 @@ pub fn of_async_start(
     mut builder = BodyBuilder.new(program.heap)
     let u8_ty = program.types.intern(TyKind.Int(U8))
     let run = program.lang.get(LangItem.RuntimeRun) else { panic("the library has what runs it") }
-    let job_ty = program.types.lists.get(program.signature(run).params)[0]
+    let job_ty = program.types.lists[program.signature(run).params][0]
     let status = builder.local(u8_ty)
     if cases is Some(cases) {
         builder.local(cases).drop()

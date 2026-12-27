@@ -50,7 +50,7 @@ fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
     let trait_ref = dyn_trait_ref(resolver.program, ty, dyn_ty)
     for held in dyn_traits(resolver.program, dyn_ty) {
         for nth in 0..places.len() {
-            let item = resolver.program.types.items.get(dyn_ty.stated)[nth]
+            let item = resolver.program.types.items[dyn_ty.stated][nth]
             if resolver.program.defs[item].parent == Parent.Trait(held.def) &&
                     stated_ty(resolver.program, dyn_ty, item) is Some(ty) {
                 let of = Vec.from(resolver.program.heap, [Asked(trait_ref:, stated: NO_STATED)])

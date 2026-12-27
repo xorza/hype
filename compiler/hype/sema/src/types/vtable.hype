@@ -30,13 +30,13 @@ export fn first_slot(program: &Program) -> usize {
 
 /// How many of the arguments of `dyn_ty` are its trait's.
 pub fn trait_arg_count(program: &Program, dyn_ty: DynTy) -> usize {
-    program.types.args.get(dyn_ty.args).len() - program.types.items.get(dyn_ty.stated).len()
+    program.types.args[dyn_ty.args].len() - program.types.items[dyn_ty.stated].len()
 }
 
 /// The type that `dyn_ty` states for the associated type `item`, where it does.
 pub fn stated_ty(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[TyId] {
-    let nth = program.types.items.get(dyn_ty.stated).position(&item)?
-    let args = program.types.args.get(dyn_ty.args)
+    let nth = program.types.items[dyn_ty.stated].position(&item)?
+    let args = &program.types.args[dyn_ty.args]
     match args[trait_arg_count(program, dyn_ty) + nth] {
         .Ty(ty) => Some(ty),
         .Value(_) => panic("an associated type is a type"),
@@ -58,7 +58,7 @@ pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Opt
 pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
     mut args = Vec.new(program.heap)
     args.push(Arg.Ty(self_ty))
-    args.push_all(&program.types.args.get(dyn_ty.args)[..trait_arg_count(program, dyn_ty)])
+    args.push_all(&program.types.args[dyn_ty.args][..trait_arg_count(program, dyn_ty)])
     let args = program.types.args.intern(args.as_slice())
     program.trait_ref(dyn_ty.def, args)
 }
@@ -89,7 +89,7 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args:
                 program.defs.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
-                program.types[program.types.lists.get(signature.params)[0]] is .Ref(..)
+                program.types[program.types.lists[signature.params][0]] is .Ref(..)
             if takes_reference {
                 slots.push((def: *item, args: held.args))
             }
@@ -112,7 +112,7 @@ fn trait_signature(program: &Program, item: DefId) -> Option[Signature] {
 
 /// Whether a function of a trait takes its `self` by value: no `dyn` has a slot for it.
 fn takes_value(program: &Program, signature: Signature) -> bool {
-    signature.has_receiver && is_self(program, program.types.lists.get(signature.params)[0])
+    signature.has_receiver && is_self(program, program.types.lists[signature.params][0])
 }
 
 /// The first of what the trait of `dyn_ty` and those it builds on declare that a `dyn` cannot have,
@@ -176,7 +176,7 @@ fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option[No
         }
         // What is wrong with its `self` is told where it is declared.
         if signature.has_receiver &&
-                program.types[program.types.lists.get(signature.params)[0]] == TyKind.Error {
+                program.types[program.types.lists[signature.params][0]] == TyKind.Error {
             continue
         }
         // An effect's is called with the room of the largest implementation, which are known.
@@ -196,11 +196,11 @@ fn gives_self(program: &Program, def: DefId) -> bool {
     for nth in program.defs.bounds[def] {
         let Bound(trait_ref: bound, stated:, ..) = program.defs.predicates[nth]
         let own = if is_self(program, self_arg(program, bound)) { 1_usize } else { 0 }
-        mut given = program.types.args.get(bound.args)[own..].iter()
+        mut given = program.types.args[bound.args][own..].iter()
         if given.any(|arg| program.types.holds_param(*arg, 0)) {
             return true
         }
-        mut stated = program.types.lists.get(stated.tys).iter()
+        mut stated = program.types.lists[stated.tys].iter()
         if stated.any(|ty| program.types.holds_param(Arg.Ty(*ty), 0)) {
             return true
         }
@@ -216,7 +216,7 @@ pub fn dyn_why(
     item: DefId,
     signature: Signature,
 ) -> Option[DynWhy] {
-    let params = program.types.lists.get(signature.params)
+    let params = &program.types.lists[signature.params]
     let written = written_generic_count(program, item)
     if takes_value(program, signature) {
         None
@@ -247,7 +247,7 @@ fn names_self(program: &Program, arg: Arg) -> bool {
     match program.types[ty] {
         .Param(_) => true,
         .Assoc(AssocTy(args:, ..)) => {
-            let args = program.types.args.get(args)
+            let args = &program.types.args[args]
             let is_own = args[0] is .Ty(of) && is_self(program, of)
             let from = if is_own { 1_usize } else { 0 }
             args[from..].iter().any(|arg| names_self(program, *arg))

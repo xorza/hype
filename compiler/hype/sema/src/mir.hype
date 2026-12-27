@@ -346,7 +346,7 @@ impl Mir {
 
     /// `place` one step further in.
     pub fn project(self: &mut Self, heap: Heap, place: Place, step: Projection) -> Place {
-        mut projection = Vec.from_slice(heap, self.projections.get(place.projection))
+        mut projection = Vec.from_slice(heap, &self.projections[place.projection])
         projection.push(step)
         Place(local: place.local, projection: self.projections.push(projection.as_slice()))
     }
@@ -372,16 +372,16 @@ impl Mir {
     }
 
     export fn operands(self: &Self, operands: OperandsId) -> &[Operand] {
-        self.operands.get(operands)
+        &self.operands[operands]
     }
 
     export fn cases(self: &Self, cases: CasesId) -> &[Case] {
-        self.cases.get(cases)
+        &self.cases[cases]
     }
 
     /// From a place's local inwards, to the place.
     export fn projection(self: &Self, place: Place) -> &[Projection] {
-        self.projections.get(place.projection)
+        &self.projections[place.projection]
     }
 
     /// A block's statements.
@@ -420,7 +420,7 @@ impl Mir {
         match self.blocks[block].terminator {
             .Goto(target) => each(target),
             .Switch(cases:, otherwise:, ..) => {
-                for case in self.cases.get(cases) {
+                for case in &self.cases[cases] {
                     each(case.target)
                 }
                 each(otherwise)
@@ -451,7 +451,7 @@ impl Mir {
     /// The locals a place reads to find where it is: the positions of its indexes and its
     /// ranges.
     pub fn index_locals(self: &Self, place: Place) -> IndexLocals {
-        IndexLocals(steps: self.projections.get(place.projection), next: 0, range_end: None)
+        IndexLocals(steps: &self.projections[place.projection], next: 0, range_end: None)
     }
 
     /// How many steps of a place come before the first through a pointer, where one does. What
@@ -471,18 +471,18 @@ impl Mir {
 
     /// The type of what a place holds.
     export fn place_ty(self: &Self, program: &Program, place: Place) -> TyId {
-        let projection = self.projections.get(place.projection)
+        let projection = &self.projections[place.projection]
         Projection.ty_of(program, self.locals[place.local].ty, projection, &self.env)
     }
 
     /// Whether a place is what a reference or a pointer refers to, whole.
     pub fn is_behind(self: &Self, place: Place) -> bool {
-        self.projections.get(place.projection).last() == Some(&Projection.Deref)
+        self.projections[place.projection].last() == Some(&Projection.Deref)
     }
 
     /// The reference or the pointer that `place` is what it refers to.
     pub fn holder(self: &mut Self, heap: Heap, place: Place) -> Place {
-        let steps = self.projections.get(place.projection)
+        let steps = &self.projections[place.projection]
         let last = steps.len() - 1
         assert(steps[last] == Projection.Deref)
         if last == 0 {
@@ -516,7 +516,7 @@ impl Mir {
                     self.visit_operand(value, each)
                 },
                 .Call(args:, dest:, ..) => {
-                    for value in self.operands.get(args) {
+                    for value in &self.operands[args] {
                         self.visit_operand(*value, each)
                     }
                     self.visit_place(dest, each)
@@ -554,7 +554,7 @@ impl Mir {
                 each(rhs)
             },
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
-                for operand in self.operands.get(fields) {
+                for operand in &self.operands[fields] {
                     each(*operand)
                 }
             },
@@ -744,7 +744,7 @@ export fn callee_types(program: &Program, callee: Callee) -> (params: &[TyId], r
     match callee {
         .Instance(callee) => program.signature_types(callee),
         .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) => (
-            params: program.types.lists.get(params),
+            params: &program.types.lists[params],
             ret:,
         ),
         .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
@@ -834,7 +834,7 @@ pub fn virtual_callee(
     let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
     mut all = Vec.new(program.heap)
     all.push(first)
-    all.push_all(program.types.lists.get(params))
+    all.push_all(&program.types.lists[params])
     Callee.Virtual(asyncness:, params: program.types.lists.intern(all.as_slice()), ret:, slot:)
 }
 

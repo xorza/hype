@@ -483,7 +483,7 @@ fn iterate(
 
 /// The type of the bounds of a `Range` of the arguments `args`.
 fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
-    let args = checker.names.program.types.args.get(args)
+    let args = &checker.names.program.types.args[args]
     if args.len() != 1 {
         return None
     }

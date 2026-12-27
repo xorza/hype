@@ -149,8 +149,7 @@ pub fn dropped_assoc(resolver: &mut Resolver, ty: TyId, at: Location) {
 pub fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool {
     mut is_whole = true
     for nth in 0..row.end() - row.start() {
-        if !resolver.program.types.args
-            .get(args)
+        if !resolver.program.types.args[args]
             .iter()
             .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
             let param = resolver.program.defs.generic_params[row.start() + nth]

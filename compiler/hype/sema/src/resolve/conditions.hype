@@ -408,7 +408,7 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
     }
     if resolver.node(node) is .Call(callee:, ..) {
         let def = resolver.program.defs[declared_at(resolver, callee)?]
-        let (asked:, item:) = match resolver.program.symbols.text(def.name) {
+        let (asked:, item:) = match &resolver.program.symbols[def.name] {
             "target_os" => (asked: Asked.Os, item: LangItem.Os),
             "target_arch" => (asked: Asked.Arch, item: LangItem.Arch),
             _ => return None,

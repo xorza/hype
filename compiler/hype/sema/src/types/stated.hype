@@ -40,7 +40,7 @@ pub fn stated_types(program: &mut Program, items: ItemsId, tys: &[TyId]) -> Stat
 pub fn stated_by_dyn(program: &mut Program, dyn_ty: DynTy) -> Stated {
     let first = trait_arg_count(program, dyn_ty)
     mut tys = Vec.new(program.heap)
-    for arg in &program.types.args.get(dyn_ty.args)[first..] {
+    for arg in &program.types.args[dyn_ty.args][first..] {
         tys.push(match *arg {
             .Ty(ty) => ty,
             .Value(_) => panic("an associated type is a type"),
@@ -58,11 +58,11 @@ pub fn stated_pairs(program: &mut Program, asked: Asked, env: &Run) -> Vec[State
         return pairs
     }
     for held in with_supertraits(program, Vec.from(program.heap, [trait_ref])) {
-        for nth in 0..program.types.items.get(items).len() {
-            let item = program.types.items.get(items)[nth]
+        for nth in 0..program.types.items[items].len() {
+            let item = program.types.items[items][nth]
             if program.defs[item].parent == Parent.Trait(held.def) {
                 let found = normalize_in(program, AssocTy(item:, args: held.args), env)
-                pairs.push(StatedPair(item:, found:, stated: program.types.lists.get(tys)[nth]))
+                pairs.push(StatedPair(item:, found:, stated: program.types.lists[tys][nth]))
             }
         }
     }
@@ -91,7 +91,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyI
     for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(Asked(trait_ref: bound.trait_ref, stated: bound.stated))
     }
-    let of = match program.types.args.get(assoc.args)[0] {
+    let of = match program.types.args[assoc.args][0] {
         .Ty(ty) => program.types[ty],
         .Value(_) => panic("a trait's `Self` is a type"),
     }
@@ -117,10 +117,10 @@ pub fn stated_of(program: &mut Program, mut held: Vec[Asked], assoc: AssocTy) ->
     while nth < held.len() {
         let Asked(trait_ref:, stated: Stated(items:, tys:)) = held[nth]
         nth += 1
-        if program.types.items.get(items).position(&assoc.item) is Some(at) {
+        if program.types.items[items].position(&assoc.item) is Some(at) {
             let of = Vec.from(program.heap, [trait_ref])
             if with_supertraits(program, of.move()).contains(&goal) {
-                return Some(program.types.lists.get(tys)[at])
+                return Some(program.types.lists[tys][at])
             }
         }
         for bound in program.defs.bounds[trait_ref.def] {

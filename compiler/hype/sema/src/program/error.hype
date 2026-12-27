@@ -61,9 +61,9 @@ impl SemaError {
                 })
             },
             .Instance(.ExecutableOfNothing(_)) => Some("main"),
-            .Check(.NoField(name:, ..)) => Some(program.symbols.text(name)),
+            .Check(.NoField(name:, ..)) => Some(&program.symbols[name]),
             .Trait(.ImplItemMissing(declared:, ..)) => {
-                Some(program.symbols.text(program.defs[declared].name))
+                Some(&program.symbols[program.defs[declared].name])
             },
             _ => None,
         }
@@ -118,7 +118,7 @@ impl FieldsOwner {
             .Def(def) => String.from(program.heap, "`${item_name(program, def)}`"),
             .Variant(def:, variant:) => String.from(
                 program.heap,
-                "`${item_name(program, def)}.${program.symbols.text(variants(program, def)[variant].name)}`",
+                "`${item_name(program, def)}.${&program.symbols[variants(program, def)[variant].name]}`",
             ),
         }
     }

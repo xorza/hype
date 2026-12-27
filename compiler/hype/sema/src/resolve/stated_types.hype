@@ -69,9 +69,9 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
                 continue
             }
             let Asked(stated: Stated(items:, tys:), ..) = asked_by(program, bound, held.args, None)
-            for at in 0..program.types.items.get(items).len() {
-                let key = TraitItem(trait_def:, item: program.types.items.get(items)[at])
-                let ty = program.types.lists.get(tys)[at]
+            for at in 0..program.types.items[items].len() {
+                let key = TraitItem(trait_def:, item: program.types.items[items][at])
+                let ty = program.types.lists[tys][at]
                 let is_other = program.traits.stated_by_traits.get(&key) is Some(found) &&
                     *found != Some(ty)
                 program.traits.stated_by_traits
@@ -85,7 +85,7 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
 fn hold_stated(resolver: &mut Resolver, asked: Asked, places: &[Location]) {
     let Asked(trait_ref:, stated: Stated(items:, tys:)) = asked
     for nth in 0..places.len() {
-        let ty = resolver.program.types.lists.get(tys)[nth]
+        let ty = resolver.program.types.lists[tys][nth]
         if region_count(resolver.program, ty) > 0 {
             let at = places[nth]
             resolver.error(SemaError.Trait(TraitError.StatedReference(ty:, at:))).drop()
@@ -94,11 +94,11 @@ fn hold_stated(resolver: &mut Resolver, asked: Asked, places: &[Location]) {
     let env = resolver.scope.env
     for held in with_supertraits(resolver.program, Vec.from(resolver.program.heap, [trait_ref])) {
         for nth in 0..places.len() {
-            let item = resolver.program.types.items.get(items)[nth]
+            let item = resolver.program.types.items[items][nth]
             if resolver.program.defs[item].parent != Parent.Trait(held.def) {
                 continue
             }
-            let stated = resolver.program.types.lists.get(tys)[nth]
+            let stated = resolver.program.types.lists[tys][nth]
             let at = places[nth]
             dropped_assoc(resolver, stated, at)
             hold_assoc(resolver, item, held, stated, at)

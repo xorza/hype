@@ -209,7 +209,7 @@ pub(parent) fn boxed(checker: &Checker, ty: TyId) -> Option[Boxed] {
         .Adt(def:, args:) => (def:, args:),
         _ => { return None },
     }
-    let args = checker.names.program.types.args.get(args)
+    let args = &checker.names.program.types.args[args]
     if args.len() != 2 || checker.names.program.lang.get(LangItem.Box) != Some(def) {
         return None
     }
@@ -236,7 +236,7 @@ pub(parent) fn box_get(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
         .Adt(args:, ..) => args,
         _ => { panic("a `Box` is a struct") },
     }
-    let args = Vec.from_slice(checker.heap, checker.names.program.types.args.get(args))
+    let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])
     let place = through_references(checker, expr)
     let lent = borrowed(checker, place)
     let call = lang_call(checker, def, args.as_slice(), &[lent], checker.node(expr))
@@ -259,7 +259,7 @@ pub(parent) fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool
     let program = &*checker.names.program
     match checker.kind(ty) {
         .Adt(def:, ..) => program.adts.field_indices.contains(&MemberKey(def:, name:)),
-        .Tuple(fields) => program.types.tuples.get(fields).iter().any(|field| field.name == name),
+        .Tuple(fields) => program.types.tuples[fields].iter().any(|field| field.name == name),
         _ => false,
     }
 }

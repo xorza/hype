@@ -32,7 +32,7 @@ impl CppName {
     fn is_template(self: Self) -> bool {
         match self.program.types[self.ty] {
             .Bool | .Char | .Int(_) | .Float(_) | .NeverTy | .StrTy => false,
-            .Adt(args:, ..) => !self.program.types.args.get(args).is_empty(),
+            .Adt(args:, ..) => !self.program.types.args[args].is_empty(),
             _ => true,
         }
     }
@@ -89,8 +89,8 @@ impl CppName {
                 out.put("::")
             }
         }
-        for part in program.paths.get(module.path) {
-            put_name(program.symbols.text(*part), out)
+        for part in &program.paths[module.path] {
+            put_name(&program.symbols[*part], out)
             out.put("::")
         }
         self.put_item(def, out)
@@ -111,7 +111,7 @@ impl CppName {
                 out.write("${block.index()}::")
             },
         }
-        let name = program.symbols.text(name)
+        let name = &program.symbols[name]
         if kind == DefKind.Closure {
             let nth = name.strip_prefix("{closure#") else name
             out.put("closure$")
@@ -121,7 +121,7 @@ impl CppName {
         }
         // A body that only one instance has.
         if kind == DefKind.Fn && specialized(program, def) is Some(Instance(args:, ..)) {
-            self.put_args(program.types.args.get(args), &[], "<", out)
+            self.put_args(&program.types.args[args], &[], "<", out)
         }
     }
 }
@@ -249,32 +249,32 @@ impl Show for CppName {
             .Dyn(DynTy(def:, args:, stated:, ..)) => {
                 out.put("dyn$<")
                 self.put_path(def, out)
-                let args = types.args.get(args)
-                self.put_args(args, types.items.get(stated), "<", out)
+                let args = &types.args[args]
+                self.put_args(args, &types.items[stated], "<", out)
                 out.put(if args.is_empty() { ">" } else { " >" })
             },
             .Fn(FnTy(params:, ret:, ..)) => {
                 out.put("fn$<")
-                self.put_function(ret, types.lists.get(params), out)
+                self.put_function(ret, &types.lists[params], out)
             },
             .ExternFn(params:, ret:) => {
                 out.put("extern_fn$<")
-                self.put_function(ret, types.lists.get(params), out)
+                self.put_function(ret, &types.lists[params], out)
             },
             .Closure(ClosureTy(def:, args:)) => {
                 self.put_path(def, out)
-                self.put_args(types.args.get(args), &[], "<", out)
+                self.put_args(&types.args[args], &[], "<", out)
             },
             .Adt(def:, args:) => {
                 self.put_path(def, out)
-                self.put_args(types.args.get(args), &[], "<", out)
+                self.put_args(&types.args[args], &[], "<", out)
             },
             .Tuple(fields) => {
                 out.put("tuple$<")
-                let fields = types.tuples.get(fields)
+                let fields = &types.tuples[fields]
                 for nth in 0..fields.len() {
                     out.put(if nth == 0 { "" } else { "," })
-                    out.write("${program.symbols.text(fields[nth].name)}$<")
+                    out.write("${&program.symbols[fields[nth].name]}$<")
                     self.of(fields[nth].ty).end(out)
                 }
                 out.put(" >")

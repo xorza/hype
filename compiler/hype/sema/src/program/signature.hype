@@ -40,7 +40,7 @@ impl Signature {
 
     /// Whether a type in it is wrong, which is reported.
     pub fn holds_error(self: Self, types: &Types) -> bool {
-        mut params = types.lists.get(self.params).iter()
+        mut params = types.lists[self.params].iter()
         types.facts(self.ret).holds_error || params.any(|ty| types.facts(*ty).holds_error)
     }
 

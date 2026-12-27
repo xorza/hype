@@ -448,7 +448,7 @@ fn meaning_at(program: &Program, file: FileId, start: usize) -> Option[Meaning] 
 fn not_implemented(program: &Program) -> Result[DefId, String] {
     if program.sources.core is Some(core) {
         for (key: path, value: module) in &program.sources.packages[core].modules {
-            let names = program.paths.get(*path)
+            let names = &program.paths[*path]
             if names.len() != 1 || program.text(names[0]) != "panic" {
                 continue
             }

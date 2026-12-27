@@ -166,7 +166,7 @@ impl Types {
 
     /// The id of a type interned, or `None` where it is not.
     export fn get(self: &Self, kind: &TyKind) -> Option[TyId] {
-        self.kinds.get(kind)
+        self.kinds.find(kind)
     }
 
     pub fn intern(self: &mut Self, kind: TyKind) -> TyId {
@@ -207,7 +207,7 @@ impl Types {
     /// What is so of any of some arguments, and of how many types they are.
     pub fn args_facts(self: &Self, args: ArgsId) -> TyFacts {
         mut facts = NO_FACTS
-        for arg in self.args.get(args) {
+        for arg in &self.args[args] {
             facts = facts.and(self.arg_facts(*arg))
         }
         facts
@@ -232,7 +232,7 @@ impl Types {
 
     /// Whether each of some arguments is the generic parameter at its own position.
     pub fn are_params(self: &Self, args: ArgsId) -> bool {
-        let args = self.args.get(args)
+        let args = &self.args[args]
         all_below(args.len(), |nth| match args[nth] {
             .Ty(ty) => self.kinds[ty] is .Param(ParamTy(index:, ..)) && index == nth,
             .Value(value) => self.values[value] is .Param(index:, ..) && index == nth,
@@ -264,7 +264,7 @@ impl Types {
             .Assoc(AssocTy(args:, ..)) |
             .Dyn(DynTy(args:, ..)) |
             .Closure(ClosureTy(args:, ..)) => {
-                for arg in self.args.get(args) {
+                for arg in &self.args[args] {
                     if is_sought(*arg) {
                         return true
                     }
@@ -274,7 +274,7 @@ impl Types {
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => is_sought(Arg.Ty(pointee)),
             .ArrayTy(elem:, len:) => is_sought(Arg.Ty(elem)) || is_sought(Arg.Value(len)),
             .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
-                for param in self.lists.get(params) {
+                for param in &self.lists[params] {
                     if is_sought(Arg.Ty(*param)) {
                         return true
                     }
@@ -282,7 +282,7 @@ impl Types {
                 is_sought(Arg.Ty(ret))
             },
             .Tuple(fields) => {
-                for field in self.tuples.get(fields) {
+                for field in &self.tuples[fields] {
                     if is_sought(Arg.Ty(field.ty)) {
                         return true
                     }

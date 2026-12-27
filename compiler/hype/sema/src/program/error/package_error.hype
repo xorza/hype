@@ -107,7 +107,7 @@ impl PackageError {
             },
             .EffectNotAllowed(package:, effect_name:, file:, list:, used:) => {
                 let name = named(program, package).name
-                let effect_name = program.symbols.text(effect_name)
+                let effect_name = &program.symbols[effect_name]
                 let entry = String.from(program.heap, "${effect_name}: [\"${name}\"]")
                 let shown = match list {
                     Some(_) => entry.move(),
@@ -130,7 +130,7 @@ impl PackageError {
                 (
                     message: String.from(
                         program.heap,
-                        "`${name}` uses `${program.symbols.text(effect_name)}`, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
+                        "`${name}` uses `${program.symbols[effect_name]}`, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
                     ),
                     place: Place.Span(list),
                 )
@@ -138,7 +138,7 @@ impl PackageError {
             .ModuleName(module:, part:) => {
                 let message = String.from(
                     program.heap,
-                    "`${program.symbols.text(part)}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
+                    "`${program.symbols[part]}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
                 )
                 (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },

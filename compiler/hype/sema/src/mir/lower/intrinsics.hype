@@ -88,7 +88,7 @@ pub(parent) fn lower_intrinsic(
     let args = &lowerer.operand_stack[mark..]
     match intrinsic {
         .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
-            let ty = ty_arg(lowerer.program.types.args.get(generics)[0])
+            let ty = ty_arg(lowerer.program.types.args[generics][0])
             let measure = match intrinsic {
                 .SizeOf | .SizeOfValue => Measure.Size,
                 _ => Measure.Align,

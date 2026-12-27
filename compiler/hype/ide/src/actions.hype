@@ -353,7 +353,7 @@ impl Offers {
             if *module == from {
                 continue
             }
-            let names = program.paths.get(*path)
+            let names = &program.paths[*path]
             let is_named = names.last() == Some(&symbol)
             let has_name = match program.sources.modules[*module].items.get(&symbol) {
                 Some(def) => sees(program, from, *module, program.defs[*def].visibility),

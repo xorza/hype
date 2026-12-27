@@ -49,7 +49,7 @@ pub(parent) fn impl_of(
     program: &mut Program,
     goal: TraitRef,
 ) -> Option[(block: ImplId, args: ArgsId)] {
-    let (block:, args:) = match_impl(program, goal.def, program.types.args.get(goal.args))?
+    let (block:, args:) = match_impl(program, goal.def, &program.types.args[goal.args])?
     Some((block:, args: program.types.args.intern(args.as_slice())))
 }
 
@@ -68,12 +68,7 @@ pub fn match_impl(
     for block in impls_for(program, trait_def, ty) {
         let header = header_of(program, block)
         bindings.refill(program.defs.impl_generics[block].len(), None)
-        if match_args(
-            program,
-            program.types.args.get(header.args),
-            target,
-            bindings.as_mut_slice(),
-        ) {
+        if match_args(program, &program.types.args[header.args], target, bindings.as_mut_slice()) {
             mut args = Vec.new(program.heap)
             for arg in bindings.move() {
                 args.push(arg else { panic("an impl's every parameter is in its header") })
@@ -87,12 +82,12 @@ pub fn match_impl(
 /// Whether a type whose arguments are `args`, any of them not known yet, has `def`, a function of one of
 /// its blocks: the block's header may be the type.
 pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> bool {
-    let of = program.types.args.get(args)
+    let of = &program.types.args[args]
     if of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
         return true
     }
     let target = owner_ref(program, def) else { return false }
-    let pattern = program.types.args.get(target.args)
+    let pattern = &program.types.args[target.args]
     let count = program.defs.generics[def].len()
     mut bindings: Vec[Option[Arg]] = Vec.filled(program.heap, count, None)
     match_args(program, pattern, of, bindings.as_mut_slice())
@@ -173,57 +168,47 @@ pub(parent) fn match_ty(
             }
         },
         .Adt(def:, args:), .Adt(def: to, args: to_args) => def == to &&
-            match_args(
-                program,
-                program.types.args.get(args),
-                program.types.args.get(to_args),
-                bindings,
-            ),
+            match_args(program, &program.types.args[args], &program.types.args[to_args], bindings),
         .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: to, args: to_args)) => def ==
             to &&
-            match_args(
-                program,
-                program.types.args.get(args),
-                program.types.args.get(to_args),
-                bindings,
-            ),
+            match_args(program, &program.types.args[args], &program.types.args[to_args], bindings),
         .Dyn(dyn_ty), .Dyn(to) => {
             dyn_ty.def == to.def &&
                 dyn_ty.stated == to.stated &&
                 dyn_ty.threads == to.threads &&
                 match_args(
                     program,
-                    program.types.args.get(dyn_ty.args),
-                    program.types.args.get(to.args),
+                    &program.types.args[dyn_ty.args],
+                    &program.types.args[to.args],
                     bindings,
                 )
         },
         .Fn(declared), .Fn(fn_ty) => {
-            let count = program.types.lists.get(declared.params).len()
+            let count = program.types.lists[declared.params].len()
             declared.head == fn_ty.head &&
-                count == program.types.lists.get(fn_ty.params).len() &&
+                count == program.types.lists[fn_ty.params].len() &&
                 all_below(count, |nth| {
-                    let param = program.types.lists.get(declared.params)[nth]
-                    let to = program.types.lists.get(fn_ty.params)[nth]
+                    let param = program.types.lists[declared.params][nth]
+                    let to = program.types.lists[fn_ty.params][nth]
                     match_ty(program, param, to, bindings)
                 }) &&
                 match_ty(program, declared.ret, fn_ty.ret, bindings) &&
                 given_in(program, declared.ret, declared.given, fn_ty.ret).as_slice() ==
-                    program.types.positions.get(fn_ty.given) &&
+                    &program.types.positions[fn_ty.given] &&
                 given_params_in(
                     program,
                     declared.params,
                     declared.given_params,
                     fn_ty.params,
                 ).as_slice() ==
-                    program.types.positions.get(fn_ty.given_params)
+                    &program.types.positions[fn_ty.given_params]
         },
         .ExternFn(params:, ret:), .ExternFn(params: to, ret: to_ret) => {
-            let count = program.types.lists.get(params).len()
-            count == program.types.lists.get(to).len() &&
+            let count = program.types.lists[params].len()
+            count == program.types.lists[to].len() &&
                 all_below(count, |nth| {
-                    let param = program.types.lists.get(params)[nth]
-                    match_ty(program, param, program.types.lists.get(to)[nth], bindings)
+                    let param = program.types.lists[params][nth]
+                    match_ty(program, param, program.types.lists[to][nth], bindings)
                 }) &&
                 match_ty(program, ret, to_ret, bindings)
         },
@@ -234,8 +219,8 @@ pub(parent) fn match_ty(
             to &&
             match_ty(program, pointee, to_pointee, bindings),
         .Tuple(fields), .Tuple(to) => {
-            let fields = program.types.tuples.get(fields)
-            let to = program.types.tuples.get(to)
+            let fields = &program.types.tuples[fields]
+            let to = &program.types.tuples[to]
             fields.len() == to.len() &&
                 all_below(fields.len(), |nth| {
                     let field = &fields[nth]

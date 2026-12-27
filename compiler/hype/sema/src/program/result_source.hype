@@ -111,8 +111,7 @@ pub fn is_by_rule(
 /// The parameters a closure's function depends on by `sources`, those of its `fn` type: one
 /// further each, after its captures.
 pub fn past_captures(program: &Program, sources: Id[[ResultSource]]) -> Vec[ResultSource] {
-    let past = program.types.result_sources
-        .get(sources)
+    let past = program.types.result_sources[sources]
         .iter()
         .map(|source| source.at(source.param() + 1))
         .collect(program.heap)

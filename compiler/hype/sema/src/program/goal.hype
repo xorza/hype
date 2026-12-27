@@ -81,7 +81,7 @@ pub comptime SUPERTRAITS_MAX: usize = 1024
 
 /// The type `Self` of a trait's arguments.
 pub fn self_arg(program: &Program, trait_ref: TraitRef) -> TyId {
-    match program.types.args.get(trait_ref.args)[0] {
+    match program.types.args[trait_ref.args][0] {
         .Ty(ty) => ty,
         .Value(..) => panic("a trait's first parameter is its type, `Self`"),
     }

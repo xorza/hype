@@ -162,8 +162,7 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId]
     }
     match program.defs.signatures[declared] {
         .Done(Ok(signature)) => {
-            program.types.effects
-                .get(signature.effects)
+            program.types.effects[signature.effects]
                 .iter()
                 .any(|used| used.def == effect_def)
                 .then(|| user)

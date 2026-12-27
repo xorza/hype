@@ -310,7 +310,7 @@ impl Machine {
                         Ok((bits:, ..)) => bits,
                         Err(what) => return undefined(program, frame, block, what),
                     }
-                    let case = mir.cases.get(cases).iter().find(|case| case.value == value)
+                    let case = mir.cases[cases].iter().find(|case| case.value == value)
                     block_id = match case {
                         Some(case) => case.target,
                         None => otherwise,
@@ -338,7 +338,7 @@ impl Machine {
                     }
                 },
                 .Call(callee:, args:, dest:, next:) => {
-                    let args = mir.operands.get(args)
+                    let args = &mir.operands[args]
                     let (callee:, through:) = match callee {
                         .Instance(callee) => (callee:, through: false),
                         .Virtual(slot:, ..) => {
@@ -883,8 +883,8 @@ impl Machine {
                 self.write_second(to, len else { panic("an array states its number of values") })?
             },
             .Aggregate(ty:, fields:) => {
-                for nth in 0..body.mir.operands.get(fields).len() {
-                    let operand = body.mir.operands.get(fields)[nth]
+                for nth in 0..body.mir.operands[fields].len() {
+                    let operand = body.mir.operands[fields][nth]
                     let field = field_slot(program, ty, nth)
                     let to = to.moved(field.offset)?
                     self.store(body, operand, to, field.ty)?
@@ -907,8 +907,8 @@ impl Machine {
             // The bytes of the other variants' fields stay as they were.
             .Variant(ty:, variant:, fields:) => {
                 self.memory.write_variant(to, tag(program, ty), variant)?
-                for nth in 0..body.mir.operands.get(fields).len() {
-                    let operand = body.mir.operands.get(fields)[nth]
+                for nth in 0..body.mir.operands[fields].len() {
+                    let operand = body.mir.operands[fields][nth]
                     let field = variant_field_slot(program, ty, variant, nth)
                     let to = to.moved(field.offset)?
                     self.store(body, operand, to, field.ty)?

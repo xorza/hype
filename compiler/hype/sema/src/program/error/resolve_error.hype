@@ -233,7 +233,7 @@ impl ResolveError {
             ),
             .UnseenField(name:, at:, declared:, seen:) => {
                 notes = note(program, "declared here", declared)
-                let name = program.symbols.text(name)
+                let name = &program.symbols[name]
                 let private = private_to(program, seen)
                 let message = String.from(program.heap, "the field `${name}` ${private}")
                 (message: message.move(), location: at)
@@ -367,7 +367,7 @@ impl ResolveError {
             .Cycle(def:, at:) => (
                 message: String.from(
                     program.heap,
-                    "this field makes `${program.symbols.text(program.defs[def].name)}` hold itself",
+                    "this field makes `${&program.symbols[program.defs[def].name]}` hold itself",
                 ),
                 location: at,
             ),
@@ -429,7 +429,7 @@ impl ResolveError {
             .MustCloseArg(ty:, of: .Param(def:, name:), at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} is must-close, and `${program.symbols.text(name)}` of `${item_name(program, def)}` takes no must-close type: a parameter marked `@must_close` does",
+                    "${ty_phrase(program, ty)} is must-close, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no must-close type: a parameter marked `@must_close` does",
                 ),
                 location: at,
             ),
@@ -443,7 +443,7 @@ impl ResolveError {
             .UnsizedArg(ty:, of: .Param(def:, name:), at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} has no size of its own, and `${program.symbols.text(name)}` of `${item_name(program, def)}` takes no such type: a parameter marked `@unsized` does",
+                    "${ty_phrase(program, ty)} has no size of its own, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no such type: a parameter marked `@unsized` does",
                 ),
                 location: at,
             ),
@@ -683,8 +683,8 @@ fn private_to(program: &Program, seen: Audience) -> String {
         .Under(path) => {
             mut text = String.from(program.heap, "is private to `")
             mut separator = ""
-            for part in program.paths.get(path) {
-                text.append("${separator}${program.symbols.text(*part)}")
+            for part in &program.paths[path] {
+                text.append("${separator}${program.symbols[*part]}")
                 separator = "."
             }
             text.append("` and the modules under it")

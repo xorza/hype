@@ -381,8 +381,8 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
     let from = match checker.kind(from), checker.kind(to) {
         .Fn(from), .Fn(to) => if from.head.threads.cover(to.head.threads) {
             let positions = &checker.names.program.types.positions
-            let given = positions.get(to.given_params)
-            let takes_more = positions.get(from.given_params).iter().all(|at| given.contains(at))
+            let given = &positions[to.given_params]
+            let takes_more = positions[from.given_params].iter().all(|at| given.contains(at))
             TyKind.Fn(
                 FnTy(
                     head: FnHead(
@@ -547,11 +547,11 @@ pub(parent) fn unify(
             expected_mutability &&
             unify(checker, found, expected, mode, is_open),
         .Tuple(found), .Tuple(expected) => {
-            let count = checker.names.program.types.tuples.get(found).len()
-            count == checker.names.program.types.tuples.get(expected).len() &&
+            let count = checker.names.program.types.tuples[found].len()
+            count == checker.names.program.types.tuples[expected].len() &&
                 all_below(count, |nth| {
-                    let found = checker.names.program.types.tuples.get(found)[nth]
-                    let expected = checker.names.program.types.tuples.get(expected)[nth]
+                    let found = checker.names.program.types.tuples[found][nth]
+                    let expected = checker.names.program.types.tuples[expected][nth]
                     found.name == expected.name &&
                         unify(checker, found.ty, expected.ty, mode, is_open)
                 })
@@ -576,17 +576,11 @@ pub(parent) fn unify(
         },
         .ExternFn(params: found, ret: found_ret), .ExternFn(params: expected, ret: expected_ret) =>
             {
-                let count = checker.names.program.types.lists.get(found).len()
-                count == checker.names.program.types.lists.get(expected).len() &&
+                let count = checker.names.program.types.lists[found].len()
+                count == checker.names.program.types.lists[expected].len() &&
                     all_below(count, |nth| {
                         let lists = &checker.names.program.types.lists
-                        unify(
-                            checker,
-                            lists.get(found)[nth],
-                            lists.get(expected)[nth],
-                            mode,
-                            is_open,
-                        )
+                        unify(checker, lists[found][nth], lists[expected][nth], mode, is_open)
                     }) &&
                     unify(checker, found_ret, expected_ret, mode, is_open)
             },
@@ -616,13 +610,13 @@ pub(parent) fn takes_and_returns(
     mode: Unify,
     is_open: &mut bool,
 ) -> bool {
-    let count = checker.names.program.types.lists.get(found.params).len()
+    let count = checker.names.program.types.lists[found.params].len()
     found.head.asyncness == expected.head.asyncness &&
-        count == checker.names.program.types.lists.get(expected.params).len() &&
+        count == checker.names.program.types.lists[expected.params].len() &&
         all_below(count, |nth| {
             let program = &checker.names.program
-            let found = program.types.lists.get(found.params)[nth]
-            let expected = program.types.lists.get(expected.params)[nth]
+            let found = program.types.lists[found.params][nth]
+            let expected = program.types.lists[expected.params][nth]
             unify(checker, found, expected, mode, is_open)
         }) &&
         unify(checker, found.ret, expected.ret, mode, is_open)
@@ -637,8 +631,8 @@ pub(parent) fn settled_given(checker: &mut Checker, ret: TyId, given: PositionsI
 /// The regions of a `fn`'s parameters that are given, as far as their types are known now.
 fn settled_given_params(checker: &mut Checker, fn_ty: FnTy) -> PositionsId {
     mut known = Vec.new(checker.heap)
-    for nth in 0..checker.names.program.types.lists.get(fn_ty.params).len() {
-        let param = checker.names.program.types.lists.get(fn_ty.params)[nth]
+    for nth in 0..checker.names.program.types.lists[fn_ty.params].len() {
+        let param = checker.names.program.types.lists[fn_ty.params][nth]
         known.push(resolved(checker, param))
     }
     let program = &mut *checker.names.program
@@ -655,10 +649,10 @@ fn unify_args(
     mode: Unify,
     is_open: &mut bool,
 ) -> bool {
-    let count = checker.names.program.types.args.get(found).len()
+    let count = checker.names.program.types.args[found].len()
     all_below(count, |nth| {
         let program = &checker.names.program
-        match program.types.args.get(found)[nth], program.types.args.get(expected)[nth] {
+        match program.types.args[found][nth], program.types.args[expected][nth] {
             .Ty(found), .Ty(expected) => unify(checker, found, expected, mode, is_open),
             .Value(found), .Value(expected) => is_same_value(checker, found, expected, mode),
             _, _ => panic("one parameter takes one kind of argument"),

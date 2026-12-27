@@ -171,7 +171,7 @@ fn lower_box_unsized(
     expr: ExprId,
 ) {
     let node = lowerer.hir.tables.nodes[expr]
-    let items = lowerer.program.types.args.get(args)
+    let items = &lowerer.program.types.args[args]
     if items.len() != 2 {
         panic("a `Box` is of a value and an allocator")
     }

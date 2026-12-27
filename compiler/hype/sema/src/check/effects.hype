@@ -265,8 +265,8 @@ pub(parent) fn pass_effects(
 ) {
     let callee = EffectCallee.Function(def)
     mut param = first
-    for nth in 0..checker.names.program.types.effects.get(effects).len() {
-        let used = checker.names.program.types.effects.get(effects)[nth]
+    for nth in 0..checker.names.program.types.effects[effects].len() {
+        let used = checker.names.program.types.effects[effects][nth]
         let result = match used.passing {
             .Nothing => {
                 let held = hold_in_force(checker, used.def, callee, node)
@@ -279,7 +279,7 @@ pub(parent) fn pass_effects(
             .Direct => match effect_value(checker, used.def, callee, node) {
                 Ok(passed) => Ok({
                     let signature = checker.names.program.signature(def)
-                    let declared = checker.names.program.types.lists.get(signature.params)[param]
+                    let declared = checker.names.program.types.lists[signature.params][param]
                     let declared = call.declared(checker, declared, instance)
                     let found = checker.ty(passed)
                     // It is inferred here alone, or forgotten for what is told of another.
@@ -354,7 +354,7 @@ fn operation_receiver(
     }
     let instance = [Arg.Ty(implementation)]
     let instance = checker.names.program.types.args.intern(&instance)
-    let this = checker.names.program.types.lists.get(signature.params)[0]
+    let this = checker.names.program.types.lists[signature.params][0]
     let this = declared(checker, this, instance)
     let receiver = match checker.kind(this) {
         .Ref(..) => if checker.ty(passed) == this {
@@ -464,8 +464,8 @@ fn holds_what_it_asks(
     for (block:, ..) in impls_that_may_be(checker, effect_def, ty) {
         let effects = checker.names.program.traits.impl_effects.get(&block) else { continue }
         let effects = *effects
-        for nth in 0..checker.names.program.types.effects.get(effects).len() {
-            let used = checker.names.program.types.effects.get(effects)[nth]
+        for nth in 0..checker.names.program.types.effects[effects].len() {
+            let used = checker.names.program.types.effects[effects][nth]
             let callee = EffectCallee.Implementation(effect_def)
             if hold_in_force(checker, used.def, callee, node) is Err(reported) {
                 result = Err(reported)

@@ -601,11 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-26 stands where it belongs, before what waits for it.
 
-#### driver-20. An interner is read one way
-Files: `collections/interner.hype`, and the callers in `compiler/hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
-
 #### driver-24. What nothing uses
 Files: `collections/*`, `manifest/*`, `driver/*`, `compiler/hype/{ide,lsp}/package.hype`, `compiler/hype/sema/src/{check,program}/*`, `compiler/hype/target/src/platform.hype`
 Needs: driver-1 to driver-23, driver-26: it is the last of this area      Waits for the owner: nothing

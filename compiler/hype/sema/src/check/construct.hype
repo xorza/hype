@@ -178,7 +178,7 @@ pub(parent) fn tuple_value(
                     .Tuple(fields) => fields,
                     _ => unreachable(),
                 }
-                let fields = checker.names.program.types.tuples.get(fields)
+                let fields = &checker.names.program.types.tuples[fields]
                 fields.iter().find(|field| field.name == symbol).map(|field| field.ty)
             },
             None => None,
@@ -390,7 +390,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
                 .Tuple(fields) => fields,
                 _ => { panic("a tuple's fields are a tuple's") },
             }
-            let fields = checker.names.program.types.tuples.get(fields)
+            let fields = &checker.names.program.types.tuples[fields]
             let found = fields.iter().position(|field| field.name == symbol)
             (found:, owner: FieldsOwner.Ty(ty))
         },

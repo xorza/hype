@@ -111,7 +111,7 @@ impl Collector {
     fn parents_at_top(self: &mut Self, module: ModuleId) {
         let program = &mut *self.program
         let file = program.sources.modules[module].file
-        if !program.paths.get(program.sources.modules[module].parent).is_empty() {
+        if !program.paths[program.sources.modules[module].parent].is_empty() {
             return
         }
         let tokens = program.sources.ast(file).tokens()

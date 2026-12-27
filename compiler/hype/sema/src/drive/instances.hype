@@ -285,7 +285,7 @@ impl Reach {
                     // takes as the first word of the reference to the `dyn`.
                     let params = Vec.from_slice(
                         program.heap,
-                        &program.types.lists.get(signature.params)[1..],
+                        &program.types.lists[signature.params][1..],
                     )
                     let params = program.types.lists.intern(params.as_slice())
                     let params = subst_tys(program, params, args, None)
@@ -348,7 +348,7 @@ impl Reach {
         }
         mut whole = Ok(())
         for (def:, args: trait_args) in trait_slots.move() {
-            mut args = Vec.from_slice(program.heap, program.types.args.get(trait_args))
+            mut args = Vec.from_slice(program.heap, &program.types.args[trait_args])
             args[0] = Arg.Ty(ty)
             let args = program.types.args.intern(args.as_slice())
             match called_of(program, def, args, caller, node) {
@@ -398,7 +398,7 @@ impl Reach {
         if !is_supplied(program, called) {
             check_called(program, called.def, node, caller)?
         }
-        let is_generic = !program.types.args.get(called.args).is_empty()
+        let is_generic = !program.types.args[called.args].is_empty()
         match program.instances.body(instance) {
             .Made(_) => { },
             .Failed(reported) => fail Refused.Broken(reported),
@@ -450,8 +450,8 @@ pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Re
 fn make_body(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
     let called = program.instances[instance]
     let Instance(def:, args:) = called
-    for nth in 0..program.types.args.get(args).len() {
-        match program.types.args.get(args)[nth] {
+    for nth in 0..program.types.args[args].len() {
+        match program.types.args[args][nth] {
             .Ty(ty) => {
                 fill(program, ty, &NO_BOUNDS)
                 if is_broken(program, ty, &NO_BOUNDS) {
@@ -513,10 +513,10 @@ fn write_body(
     let Instance(def:, args:) = called
     let at = program.defs[def].node
     mut mir = if program.intrinsics.drop_in_place() == Some(def) {
-        let pointer = program.types.lists.get(signature.params)[0]
+        let pointer = program.types.lists[signature.params][0]
         of_drop(program.heap, pointer, signature.ret, at)
     } else if builtin_operator(program, called) is Some(_) {
-        let params = program.types.lists.get(signature.params)
+        let params = &program.types.lists[signature.params]
         of_operator(program.heap, called, params, signature.ret, at)
     } else {
         let generic = program.instances.generic(def) else { fail program.assert_reported() }
@@ -549,7 +549,7 @@ fn holds_too_large(program: &Program, mir: &Mir) -> bool {
 /// implementation of an effect that has no bytes, as the function knows all there is of it
 /// by its type.
 fn passed_params(program: &mut Program, signature: Signature) -> TysId {
-    mut params = Vec.from_slice(program.heap, program.types.lists.get(signature.params))
+    mut params = Vec.from_slice(program.heap, &program.types.lists[signature.params])
     let first = written_count(program, signature)
     for nth in first..params.len() {
         let pointee = program.pointee(params[nth])
@@ -584,7 +584,7 @@ pub(parent) fn check_defaults(
             Checker.check_body(program, item)
         }
         // One with parameters of its own holds for no arguments but a call's.
-        if program.defs.generics[item].len() != program.types.args.get(args).len() ||
+        if program.defs.generics[item].len() != program.types.args[args].len() ||
                 program.defs.bodies[item] != Lazy.Done(Ok(BodyState.OfEachInstance)) {
             continue
         }
@@ -622,7 +622,7 @@ fn reached_by(
     node: NodeId,
 ) -> InstanceId {
     let instance = program.instances.name(called)
-    if !program.types.args.get(called.args).is_empty() {
+    if !program.types.args[called.args].is_empty() {
         let at = program.location(program.instances[caller].def, node)
         program.instances.reach(instance, Caller(instance: Some(caller), at:))
     }

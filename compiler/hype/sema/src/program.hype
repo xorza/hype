@@ -377,8 +377,8 @@ impl Program {
         files.push(String.from(heap, self.sources.files()[core.manifest_file].text()))
         for (key: path, value: module) in &core.modules {
             mut shown = String.from(heap, FOLDER)
-            for name in self.paths.get(*path) {
-                shown.append("/${self.symbols.text(*name)}")
+            for name in &self.paths[*path] {
+                shown.append("/${self.symbols[*name]}")
             }
             shown.append(".${EXTENSION}")
             files.push(shown.move())
@@ -400,7 +400,7 @@ impl Program {
 
     /// The trait `def` with `args`, one for each of its parameters.
     pub fn trait_ref(self: &Self, def: DefId, args: ArgsId) -> TraitRef {
-        assert(self.types.args.get(args).len() == self.defs.generics[def].len())
+        assert(self.types.args[args].len() == self.defs.generics[def].len())
         TraitRef(def:, args:)
     }
 
@@ -631,7 +631,7 @@ impl Program {
 
     /// The name an item is declared under.
     export fn name(self: &Self, def: DefId) -> &Str {
-        self.symbols.text(self.defs[def].name)
+        &self.symbols[self.defs[def].name]
     }
 
     /// Every file added, manifests among them, in the order they were.
@@ -651,7 +651,7 @@ impl Program {
         let name = self.package_name(package) else { return }
         out.put(name)
         if path == PathKind.File && self.sources.packages[package].place.release is Some(release) {
-            out.write("@${self.symbols.text(release)}")
+            out.write("@${self.symbols[release]}")
         }
         out.put("/")
     }
@@ -806,7 +806,7 @@ impl Program {
 
     /// The number that the last generic parameter of an instance is given, which is a value.
     export fn last_number(self: &Self, instance: InstanceId) -> u64 {
-        let args = self.types.args.get(self.instances[instance].args)
+        let args = &self.types.args[self.instances[instance].args]
         match args[args.len() - 1] {
             .Value(value) if self.types.values[value] is .Int(bits:, ..) => bits,
             _ => panic("a function that runs has a number for it"),
@@ -914,7 +914,7 @@ impl Program {
     /// returns.
     export fn signature_types(self: &Self, instance: InstanceId) -> (params: &[TyId], ret: TyId) {
         let signature = self.instance_signature(instance)
-        (params: self.types.lists.get(signature.params), ret: signature.ret)
+        (params: &self.types.lists[signature.params], ret: signature.ret)
     }
 
     pub fn instance_signature(self: &Self, instance: InstanceId) -> Signature {
@@ -923,14 +923,14 @@ impl Program {
         }
         let Instance(def:, args:) = self.instances[instance]
         // An external function, or one whose body is not checked yet.
-        assert(self.types.args.get(args).is_empty())
+        assert(self.types.args[args].is_empty())
         self.signature(def)
     }
 
     /// The types that the function at an `extern fn`, of the type `ty`, takes and returns.
     export fn extern_fn_types(self: &Self, ty: TyId) -> (params: &[TyId], ret: TyId) {
         match self.types[ty] {
-            .ExternFn(params:, ret:) => (params: self.types.lists.get(params), ret:),
+            .ExternFn(params:, ret:) => (params: &self.types.lists[params], ret:),
             _ => panic("another type is no address of a function"),
         }
     }
@@ -947,7 +947,7 @@ impl Program {
 
     /// The text of a string literal.
     export fn text(self: &Self, text: Symbol) -> &Str {
-        self.symbols.text(text)
+        &self.symbols[text]
     }
 
     /// How many bytes the text has, as a reference to it holds beside where it is.
@@ -990,7 +990,7 @@ impl Program {
             return self.types.intern(TyKind.Error)
         }
         let symbols = &self.symbols
-        fields.sort_by(|a, b| symbols.text(a.name).cmp(symbols.text(b.name)))
+        fields.sort_by(|a, b| symbols[a.name].cmp(&symbols[b.name]))
         for nth in 1..fields.len() {
             assert(fields[nth - 1].name != fields[nth].name)
         }
@@ -1029,8 +1029,8 @@ impl Program {
                 param.index == (if within is .Trait { nth + 1 } else { nth })
             },
             .Assoc(name), .Assoc(AssocTy(item:, args:)) => {
-                self.symbols.text(self.defs[item].name) == self.lang_shapes.text(name) &&
-                    (match self.types.args.get(args)[0] {
+                &self.symbols[self.defs[item].name] == self.lang_shapes.text(name) &&
+                    (match self.types.args[args][0] {
                         .Ty(of) => self.is_lang_ty(Within.Trait, of, LangTy.SelfTy),
                         .Value(..) => false,
                     })
@@ -1056,13 +1056,13 @@ impl Program {
                 }
             },
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
-                let params = self.types.lists.get(params)
+                let params = &self.types.lists[params]
                 self.types[ret] == TyKind.Unit &&
                     params.len() == 1 &&
                     self.is_lang_id(within, params[0], inner)
             },
             .AsyncFn, .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
-                self.types.lists.get(params).is_empty() && self.types[ret] == TyKind.Unit
+                self.types.lists[params].is_empty() && self.types[ret] == TyKind.Unit
             },
             .OptionTy(inner), .Adt(def:, args:) => {
                 self.lang.get(LangItem.OptionTy) == Some(def) &&
@@ -1077,7 +1077,7 @@ impl Program {
                 self.lang.get(named) == Some(def) && args == NO_ARGS
             },
             .Of(named), .Adt(def:, args:) => {
-                let args = self.types.args.get(args)
+                let args = &self.types.args[args]
                 self.lang.get(named) == Some(def) &&
                     (0..args.len()).all(|nth| match args[nth] {
                         .Ty(ty) => self.types[ty] is .Param(ParamTy(index:, ..)) && index == nth,
@@ -1090,7 +1090,7 @@ impl Program {
             .Named(name), .Adt(def:, args:) => {
                 self.defs[def].kind == DefKind.Struct &&
                     args == NO_ARGS &&
-                    self.symbols.text(self.defs[def].name) == self.lang_shapes.text(name)
+                    &self.symbols[self.defs[def].name] == self.lang_shapes.text(name)
             },
             .Dyn(named), .Dyn(DynTy(def:, args:, ..)) => {
                 self.lang.get(named) == Some(def) && args == NO_ARGS
@@ -1118,7 +1118,7 @@ impl Program {
         nth: usize,
         shape: Id[LangTy],
     ) -> bool {
-        match self.types.args.get(args)[nth] {
+        match self.types.args[args][nth] {
             .Ty(ty) => self.is_lang_id(within, ty, shape),
             .Value(..) => false,
         }

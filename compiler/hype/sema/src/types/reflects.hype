@@ -117,7 +117,7 @@ struct ParamsNamed {
 impl ParamsNamed {
     fn is_param(self: Self, name: &Str) -> bool {
         self.has_self && name == "Self" ||
-            self.params.iter().any(|param| self.program.symbols.text(param.name) == name)
+            self.params.iter().any(|param| &self.program.symbols[param.name] == name)
     }
 
     /// Whether `node` is one, in parentheses or not.
@@ -163,7 +163,7 @@ pub fn sees_as_impl(program: &Program, def: DefId) -> Option[(ty: TyId, module: 
         .Trait(trait_def) => trait_def,
         _ => { return None },
     }
-    let header = &program.types.args.get(args)[..program.defs.generics[trait_def].len()]
+    let header = &program.types.args[args][..program.defs.generics[trait_def].len()]
     let ty = match header[0] {
         .Ty(ty) => ty,
         _ => { panic("a trait's first parameter is its type, `Self`") },

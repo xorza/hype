@@ -70,7 +70,7 @@ impl EffectHolds {
             },
             .Tuple(fields) => {
                 mut next = first
-                for field in program.types.tuples.get(fields) {
+                for field in &program.types.tuples[fields] {
                     next = self.walk(field.ty, next, found)
                 }
                 next
@@ -106,7 +106,7 @@ impl EffectHolds {
 
     fn walk_args(self: &Self, args: ArgsId, first: usize, found: &mut Vec[EffectHold]) -> usize {
         mut next = first
-        for arg in self.program.types.args.get(args) {
+        for arg in &self.program.types.args[args] {
             match *arg {
                 .Ty(arg) => { next = self.walk(arg, next, found) },
                 .Value(..) => { },
@@ -120,7 +120,7 @@ impl EffectHolds {
     /// whoever wrote it declares.
     fn walk_fn(self: &Self, fn_ty: FnTy, first: usize, found: &mut Vec[EffectHold]) {
         let program = self.program
-        let given = program.types.positions.get(fn_ty.given)
+        let given = &program.types.positions[fn_ty.given]
         let of_type = |position: usize| match given.iter().position(|given| *given == position) {
             Some(nth) => first + 1 + nth,
             None => first,
@@ -175,7 +175,7 @@ fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Ve
             continue
         }
         let signature = program.signature(*item)
-        let effects = program.types.effects.get(signature.effects)
+        let effects = &program.types.effects[signature.effects]
         if effects.iter().any(|used| used.def == effect_def) ||
                 may_ask(program, signature.ret, effect_def, seen) {
             return true
@@ -192,7 +192,7 @@ fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Ve
 }
 
 fn args_may_ask(program: &Program, args: ArgsId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
-    for arg in program.types.args.get(args) {
+    for arg in &program.types.args[args] {
         match *arg {
             .Ty(ty) => if may_ask(program, ty, effect_def, seen) { return true },
             .Value(..) => { },
@@ -249,7 +249,7 @@ pub fn any_held(
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
         .Tuple(fields) => {
-            for field in program.types.tuples.get(fields) {
+            for field in &program.types.tuples[fields] {
                 if any_held(program, field.ty, is_arg, seen, is_one) {
                     return true
                 }
@@ -261,7 +261,7 @@ pub fn any_held(
             any_held(program, program.closures.captures(closure.def), is_arg, seen, is_one)
         },
         .Adt(def:, args:) => {
-            for arg in program.types.args.get(args) {
+            for arg in &program.types.args[args] {
                 match *arg {
                     .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
                     .Value(..) => { },

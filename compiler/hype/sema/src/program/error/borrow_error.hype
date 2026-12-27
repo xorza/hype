@@ -136,7 +136,7 @@ impl BorrowError {
                 (
                     message: String.from(
                         program.heap,
-                        "a reference from `${program.symbols.text(stored)}` is stored in what `${program.symbols.text(owner)}` reaches, which no ${kind} can show: the ${body} returns a new value instead",
+                        "a reference from `${program.symbols[stored]}` is stored in what `${program.symbols[owner]}` reaches, which no ${kind} can show: the ${body} returns a new value instead",
                     ),
                     location: at,
                 )
@@ -144,7 +144,7 @@ impl BorrowError {
             .SeveralSources(file:, params:, ret:, sources:) => {
                 let ast = program.sources.ast(file)
                 let written = ast.list(params)
-                let sources = program.types.result_sources.get(sources)
+                let sources = &program.types.result_sources[sources]
                 mut names = String.new(program.heap)
                 for place in 0..sources.len() {
                     let param = written[sources[place].param()]
@@ -175,7 +175,7 @@ impl BorrowError {
                 message: match why {
                     .NoParam(name) => String.from(
                         program.heap,
-                        "the function has no parameter `${program.symbols.text(name)}`",
+                        "the function has no parameter `${program.symbols[name]}`",
                     ),
                     .NoResult => String.from(
                         program.heap,
@@ -199,7 +199,7 @@ impl BorrowError {
                     ),
                     .InnerByValue(name) => String.from(
                         program.heap,
-                        "`${program.symbols.text(name)}` is given by value, and lends what it refers to with no `inner`",
+                        "`${program.symbols[name]}` is given by value, and lends what it refers to with no `inner`",
                     ),
                     .StaticBeside => String.from(
                         program.heap,
@@ -255,7 +255,7 @@ impl BorrowError {
                 (
                     message: String.from(
                         program.heap,
-                        "the result refers to `${program.symbols.text(from)}`, and ${rule}${unless}",
+                        "the result refers to `${program.symbols[from]}`, and ${rule}${unless}",
                     ),
                     location: at,
                 )
@@ -264,7 +264,7 @@ impl BorrowError {
                 message: match reached {
                     .Param(name) => String.from(
                         program.heap,
-                        "the result reaches what `${program.symbols.text(name)}` holds, through which a caller could store a shorter reference there, and no signature can show that",
+                        "the result reaches what `${program.symbols[name]}` holds, through which a caller could store a shorter reference there, and no signature can show that",
                     ),
                     .Constant => String.from(
                         program.heap,
@@ -280,14 +280,14 @@ impl BorrowError {
             .NotConstant(at:, from:) => (
                 message: String.from(
                     program.heap,
-                    "a reference from `${program.symbols.text(from)}` is given for a type that an `impl` gives as one to constant data",
+                    "a reference from `${program.symbols[from]}` is given for a type that an `impl` gives as one to constant data",
                 ),
                 location: at,
             ),
             .FnGivesArgument(function:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the result of `${program.symbols.text(program.defs[function].name)}` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments",
+                    "the result of `${&program.symbols[program.defs[function].name]}` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments",
                 ),
                 location: at,
             ),

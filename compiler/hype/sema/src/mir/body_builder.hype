@@ -216,7 +216,7 @@ impl BodyBuilder {
     pub(parent) fn deinit(self: &mut Self, place: Place, node: NodeId) {
         // A value of an array has no path of its own to end.
         assert(
-            self.projections.get(place.projection).iter().all(|step| {
+            self.projections[place.projection].iter().all(|step| {
                 step is .Field(..) | .VariantField(..)
             }),
         )
@@ -267,7 +267,7 @@ impl BodyBuilder {
     /// What a place holds one step inwards.
     pub(parent) fn part(self: &mut Self, of: Place, step: Projection) -> Place {
         self.projection.clear()
-        self.projection.push_all(self.projections.get(of.projection))
+        self.projection.push_all(&self.projections[of.projection])
         self.projection.push(step)
         Place(local: of.local, projection: self.projections.intern(self.projection.as_slice()))
     }
@@ -359,7 +359,7 @@ impl BodyBuilder {
             match self.blocks[slot].ended().terminator {
                 .Goto(target) => found.push(target),
                 .Switch(cases:, otherwise:, ..) => {
-                    for case in self.cases.get(cases) {
+                    for case in &self.cases[cases] {
                         found.push(case.target)
                     }
                     found.push(otherwise)
@@ -384,7 +384,7 @@ impl BodyBuilder {
             .Goto(target) => Terminator.Goto(numbers[target.index()]),
             .Switch(value:, cases: old, otherwise:) => {
                 list.clear()
-                for case in self.cases.get(old) {
+                for case in &self.cases[old] {
                     let item = Case(value: case.value, target: numbers[case.target.index()])
                     list.push(item)
                 }

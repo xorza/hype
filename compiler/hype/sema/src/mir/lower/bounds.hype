@@ -90,7 +90,7 @@ pub(parent) fn check_step(lowerer: &mut Lowerer, of: Place, step: Projection, no
 }
 
 fn is_text(lowerer: &Lowerer, place: Place) -> bool {
-    let projection = lowerer.builder.projections.get(place.projection)
+    let projection = &lowerer.builder.projections[place.projection]
     let ty = Projection.ty_of(
         lowerer.program,
         lowerer.builder.locals[place.local].ty,
@@ -146,12 +146,12 @@ fn check_edge(lowerer: &mut Lowerer, of: Place, position: LocalId, len: LocalId,
 /// ran since it was found that may have changed the reference to the slice. An array's
 /// number of values is its type's, which no code changes.
 pub(parent) fn check_again(lowerer: &mut Lowerer, place: Place, node: NodeId) {
-    let steps = lowerer.builder.projections.get(place.projection).len()
+    let steps = lowerer.builder.projections[place.projection].len()
     let outer = lowerer.builder.wait_reads()
     mut of = Place.whole(place.local)
     mut ty = lowerer.builder.locals[place.local].ty
     for nth in 0..steps {
-        let step = lowerer.builder.projections.get(place.projection)[nth]
+        let step = lowerer.builder.projections[place.projection][nth]
         if lowerer.program.types[ty] is .Slice(..) | .StrTy && step is .Index(..) | .Range(..) {
             check_step(lowerer, of, step, node)
         }

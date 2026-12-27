@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.marker.Copy
+use core.ops.Index
 use core.panic.assert
 use core.vec.Vec
 use id.{Id, Run, items_of}
@@ -20,10 +21,6 @@ impl[T: Copy] Slices[T] {
         let id = Id.new(self.runs.len())
         self.runs.push(Run.new(start, self.items.len()))
         id
-    }
-
-    export fn get(self: &Self, id: Id[[T]]) -> &[T] {
-        items_of(self.items.as_slice(), self.runs[id.index()])
     }
 
     /// How many slices there are.
@@ -45,6 +42,14 @@ impl[T: Copy] Slices[T] {
     }
 }
 
+impl[T: Copy] Index[Id[[T]]] for Slices[T] {
+    type Output = [T]
+
+    fn index(self: &Self, id: Id[[T]]) -> &[T] {
+        items_of(self.items.as_slice(), self.runs[id.index()])
+    }
+}
+
 test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
     mut slices: Slices[u8] = Slices.new(heap)
     let first = slices.push(&[3, 5])
@@ -52,7 +57,7 @@ test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
     let equal = slices.push(&[3, 5])
     assert(slices.len() == 3)
     assert(first != equal)
-    assert(slices.get(none).is_empty())
+    assert(slices[none].is_empty())
 
     mut copy = slices.copied(heap)
     let last = copy.push(&[7])
@@ -60,10 +65,10 @@ test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
         *item += 1
     }
     assert(copy.len() == 4)
-    assert(copy.get(first) == &[4, 6])
-    assert(copy.get(none).is_empty())
-    assert(copy.get(equal) == &[4, 6])
-    assert(copy.get(last) == &[8])
+    assert(&copy[first] == &[4, 6])
+    assert(copy[none].is_empty())
+    assert(&copy[equal] == &[4, 6])
+    assert(&copy[last] == &[8])
     assert(slices.len() == 3)
-    assert(slices.get(equal) == &[3, 5])
+    assert(&slices[equal] == &[3, 5])
 }

@@ -301,7 +301,7 @@ impl PackageGraph {
 
     /// What the text of a dependency's name is.
     pub fn label(self: &Self, dependency: &Dependency) -> &Str {
-        self.symbols.text(dependency.name)
+        &self.symbols[dependency.name]
     }
 
     /// Holds that a workspace's file has no error, as what follows needs its members.

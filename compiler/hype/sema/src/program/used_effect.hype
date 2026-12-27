@@ -54,7 +54,7 @@ pub fn effects_of_impl(program: &Program, def: DefId) -> &[UsedEffect] {
         _ => return &[],
     }
     match program.traits.impl_effects.get(&block) {
-        Some(effects) => program.types.effects.get(*effects),
+        Some(effects) => &program.types.effects[*effects],
         None => &[],
     }
 }
@@ -113,7 +113,7 @@ pub fn effect_of_pair(program: &Program, ty: TyId) -> Option[DefId] {
 
 /// How many of the parameters of a `fn` type a call writes: those for its effects follow.
 pub fn fn_written_count(program: &Program, params: TysId) -> usize {
-    let params = program.types.lists.get(params)
+    let params = &program.types.lists[params]
     mut count = params.len()
     while count > 0 && effect_of_pair(program, params[count - 1]) is Some(_) {
         count -= 1
@@ -125,7 +125,7 @@ pub fn fn_written_count(program: &Program, params: TysId) -> usize {
 /// follow, in the order of its list of them.
 pub fn written_count(program: &Program, signature: Signature) -> usize {
     let hidden = passed_effects(program, signature.effects).len()
-    program.types.lists.get(signature.params).len() - hidden
+    program.types.lists[signature.params].len() - hidden
 }
 
 /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:
@@ -139,7 +139,7 @@ pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Opt
 /// parameters.
 pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
     mut passed = Vec.new(program.heap)
-    for used in program.types.effects.get(effects) {
+    for used in &program.types.effects[effects] {
         if used.passing != Passing.Nothing {
             passed.push(used.def)
         }

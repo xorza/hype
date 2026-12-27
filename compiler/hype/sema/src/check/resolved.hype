@@ -35,8 +35,8 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
         .Tuple(fields) => {
             let mark = checker.walk.tuple_fields.len()
             mut is_changed = false
-            for nth in 0..checker.names.program.types.tuples.get(fields).len() {
-                let field = checker.names.program.types.tuples.get(fields)[nth]
+            for nth in 0..checker.names.program.types.tuples[fields].len() {
+                let field = checker.names.program.types.tuples[fields][nth]
                 let inner = resolved(checker, field.ty)
                 if inner != field.ty {
                     is_changed = true
@@ -150,8 +150,8 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
 /// The types of a list, each resolved: an error where one is.
 fn resolved_list(checker: &mut Checker, tys: TysId) -> Result[TysId, Reported] {
     mut known = Vec.new(checker.heap)
-    for nth in 0..checker.names.program.types.lists.get(tys).len() {
-        let ty = checker.names.program.types.lists.get(tys)[nth]
+    for nth in 0..checker.names.program.types.lists[tys].len() {
+        let ty = checker.names.program.types.lists[tys][nth]
         known.push(resolved(checker, ty))
     }
     if known.contains(&checker.error) {
@@ -164,8 +164,8 @@ fn resolved_list(checker: &mut Checker, tys: TysId) -> Result[TysId, Reported] {
 pub fn resolved_args(checker: &mut Checker, args: ArgsId) -> Result[ArgsId, Reported] {
     let mark = checker.walk.arg_stack.len()
     mut result = Ok(())
-    for nth in 0..checker.names.program.types.args.get(args).len() {
-        let arg = match checker.names.program.types.args.get(args)[nth] {
+    for nth in 0..checker.names.program.types.args[args].len() {
+        let arg = match checker.names.program.types.args[args][nth] {
             .Ty(ty) => {
                 let ty = resolved(checker, ty)
                 if ty == checker.error {

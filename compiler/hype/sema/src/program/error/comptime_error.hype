@@ -194,7 +194,7 @@ impl ComptimeError {
             .NoDefault(field:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the field `${program.symbols.text(field)}` has no default: `has_default` asks whether there is",
+                    "the field `${program.symbols[field]}` has no default: `has_default` asks whether there is",
                 ),
                 location: at,
             ),
@@ -265,7 +265,7 @@ impl ComptimeError {
                 notes = note(program, "panicked here", panicked)
                 let message = String.from(
                     program.heap,
-                    "computing ${computed_name(program, def)} panicked: ${program.symbols.text(what)}",
+                    "computing ${computed_name(program, def)} panicked: ${program.symbols[what]}",
                 )
                 (message: message.move(), location: program.def_location(def))
             },

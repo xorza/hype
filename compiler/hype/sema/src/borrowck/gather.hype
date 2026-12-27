@@ -456,7 +456,7 @@ fn tie_given(
         _ => { panic("it is a closure's type") },
     }
     let given = match program.types[to] {
-        .Fn(fn_ty) => program.types.positions.get(fn_ty.given),
+        .Fn(fn_ty) => &program.types.positions[fn_ty.given],
         _ => { panic("a closure is taken as a `fn`") },
     }
     // One whose body is wrong has none.
@@ -507,8 +507,8 @@ fn relate_narrowed(
     let program = gatherer.of.program
     let (start:, fn_ty:) = fn_regions(program, ty) else { panic("a `fn` takes more alone") }
     let (fn_ty: narrow, ..) = fn_regions(program, to) else { panic("it is taken as a `fn`") }
-    let before = program.types.positions.get(fn_ty.given_params)
-    let after = program.types.positions.get(narrow.given_params)
+    let before = &program.types.positions[fn_ty.given_params]
+    let after = &program.types.positions[narrow.given_params]
     let taken = asked_regions(program, to)
     mut nth = 0_usize
     mut pairs: Vec[(long: usize, short: usize)] = Vec.new(program.heap)
@@ -552,7 +552,7 @@ fn constrain_call(
     let (first:, declared:, ret: declared_ret, sources:, given:) = match callee {
         .Item(def: callee, args: generics) => {
             let signature = program.signature(callee)
-            if !program.types.args.get(generics).is_empty() {
+            if !program.types.args[generics].is_empty() {
                 group_args(gatherer, heap, generics)
                 same = Some(gatherer.of.same.of_call(callee, generics))
             }
@@ -579,9 +579,7 @@ fn constrain_call(
         .Instance(..) | .Virtual(..) => { panic("a body is checked as it is lowered") },
     }
     // The effects that a `fn` uses are passed after what its type writes.
-    let args = &gatherer.of.mir.operands(args)[
-        first..first + program.types.lists.get(declared).len(),
-    ]
+    let args = &gatherer.of.mir.operands(args)[first..first + program.types.lists[declared].len()]
     // Nothing is stated then, which is most calls. What effects ask is asked of the arguments later.
     if gatherer.groups.is_empty() && results.len() == 0 {
         for arg in args {
@@ -631,7 +629,7 @@ fn signed_value(gatherer: &Gatherer, heap: Heap, ty: TyId, regions: PlaceRegions
 /// Gives each generic argument of a call regions of the call's own.
 fn group_args(gatherer: &mut Gatherer, heap: Heap, generics: ArgsId) {
     let program = gatherer.of.program
-    for arg in program.types.args.get(generics) {
+    for arg in &program.types.args[generics] {
         let (count:, hidden:) = match *arg {
             .Ty(ty) => (count: region_count(program, ty), hidden: hidden_in(gatherer, heap, ty)),
             .Value(..) => (count: 0, hidden: Vec.new(heap)),
@@ -661,7 +659,7 @@ fn relate_given(
         _ => 1,
     }
     let in_given = given_regions(program, fn_ty)
-    let given = program.types.positions.get(fn_ty.given)
+    let given = &program.types.positions[fn_ty.given]
     mut others = in_given.iter()
     mut nth_next = first
     for position in given {
@@ -672,11 +670,11 @@ fn relate_given(
         let short = gatherer.to.regions.nth(results, *position)
         gatherer.to.relate_one(long, short, region.variance, at)
     }
-    let given = program.types.positions.get(fn_ty.given_params)
+    let given = &program.types.positions[fn_ty.given_params]
     if given.is_empty() {
         return
     }
-    let params = program.types.lists.get(fn_ty.params)
+    let params = &program.types.lists[fn_ty.params]
     mut next = 0_usize
     for nth in 0..params.len() {
         let start = next

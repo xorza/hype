@@ -57,7 +57,7 @@ pub(parent) fn check_same(borrowck: &Borrowck, errors: &mut Vec[SemaError]) {
             }
         }
         if mir.blocks[block].terminator is .Call(callee: .Item(def:, args:), ..) &&
-                !borrowck.of.program.types.args.get(args).is_empty() {
+                !borrowck.of.program.types.args[args].is_empty() {
             check_narrow(
                 borrowck,
                 borrowck.of.same.of_call(def, args),
@@ -249,7 +249,7 @@ fn handed_over(borrowck: &Borrowck, heap: Heap) -> Vec[usize] {
     mut declared: Vec[usize] = Vec.new(heap)
     handed_params(program, program.signature(def).params, &mut declared)
     for param in &declared {
-        if program.types.args.get(args)[*param] is .Ty(ty) {
+        if program.types.args[args][*param] is .Ty(ty) {
             params_in(program, ty, |param| handed.push(param))
         }
     }
@@ -321,7 +321,7 @@ fn sources_at(borrowck: &Borrowck, position: usize) -> &[ResultSource] from inne
     if is_given(borrowck, position) {
         return &[ResultSource.Inner(0)]
     }
-    borrowck.of.program.types.result_sources.get(borrowck.of.body.signature.result_from)
+    &borrowck.of.program.types.result_sources[borrowck.of.body.signature.result_from]
 }
 
 /// What the body may assume of its universal regions: what the signature that a caller knows it by
@@ -340,7 +340,7 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
         }).drop()
     }
     let signature = borrowck.of.body.signature
-    for position in program.types.positions.get(signature.given) {
+    for position in &program.types.positions[signature.given] {
         let short = borrowck.solved.regions.nth(borrowck.solved.regions.of_local(RESULT), *position)
         for long in borrowck.solved.regions.listed(captured_regions(borrowck)) {
             stated.push(Stated(long: *long, short:))
@@ -354,7 +354,7 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
     mut same: Option[&Same] = None
     let (declared:, ret:) = match declared(borrowck.of.body, program) {
         Some(Instance(def:, args:)) => {
-            let args_of = program.types.args.get(args)
+            let args_of = &program.types.args[args]
             for arg in args_of {
                 let first = count
                 if *arg is .Ty(ty) {
@@ -426,7 +426,7 @@ pub(parent) fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec[ClosureTie] {
         regions.push((region:, of: ClosureRegion.Captured(position)))
     }
     let results = borrowck.solved.regions.of_local(RESULT)
-    for position in borrowck.of.program.types.positions.get(borrowck.of.body.signature.given) {
+    for position in &borrowck.of.program.types.positions[borrowck.of.body.signature.given] {
         let region = borrowck.solved.regions.nth(results, *position)
         regions.push((region:, of: ClosureRegion.Given(*position)))
     }
@@ -460,7 +460,7 @@ fn param_name(borrowck: &Borrowck, param: usize) -> Symbol {
 /// Whether the region at a position of the result's is of what a closure gives at each call
 /// alike: of what it captures by reference, which its first parameter holds.
 fn is_given(borrowck: &Borrowck, position: usize) -> bool {
-    borrowck.of.program.types.positions.get(borrowck.of.body.signature.given).contains(&position)
+    borrowck.of.program.types.positions[borrowck.of.body.signature.given].contains(&position)
 }
 
 /// The function as it is declared, of an instance the one it is of.
@@ -493,9 +493,9 @@ fn result_rule(borrowck: &Borrowck, short: RegionId) -> ResultRule {
     let program = borrowck.of.program
     let def = declared_def(borrowck)
     let signature = program.signature(def)
-    let params = &program.types.lists.get(signature.params)[..written_count(program, signature)]
+    let params = &program.types.lists[signature.params][..written_count(program, signature)]
     let of = result_of(program, def, signature.has_receiver)
-    let sources = program.types.result_sources.get(signature.result_from)
+    let sources = &program.types.result_sources[signature.result_from]
     if !is_by_rule(program, sources, params, signature.ret, of) {
         return if sources.is_empty() { ResultRule.Static } else { ResultRule.From }
     }

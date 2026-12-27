@@ -98,7 +98,7 @@ impl OwnerRef {
             .StrTy => TyKind.StrTy,
             .Slice => TyKind.Slice(first_ty(types, args)),
             .ArrayTy => {
-                let len = match types.args.get(args)[1] {
+                let len = match types.args[args][1] {
                     .Value(len) => len,
                     .Ty(..) => panic("an array has the number of its values"),
                 }
@@ -112,7 +112,7 @@ impl OwnerRef {
 }
 
 fn first_ty(types: &Types, args: ArgsId) -> TyId {
-    match types.args.get(args)[0] {
+    match types.args[args][0] {
         .Ty(ty) => ty,
         .Value(..) => panic("a type of the language's own has a type first"),
     }

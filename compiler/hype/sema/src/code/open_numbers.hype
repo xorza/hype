@@ -225,7 +225,7 @@ impl Open {
         }
         let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
         match program.types[hir.tables.tys[made else { return Said.Type }]] {
-            .Adt(args: of, ..) if !program.types.args.get(of).is_empty() => self.any(args),
+            .Adt(args: of, ..) if !program.types.args[of].is_empty() => self.any(args),
             _ => Said.Type,
         }
     }
@@ -238,7 +238,7 @@ impl Open {
             .Done(Ok(signature)) => signature,
             _ => return Said.Type,
         }
-        let params = types.lists.get(signature.params)
+        let params = &types.lists[signature.params]
         let start = self.numbers.len()
         mut said: Vec[(what: Said, end: usize)] = Vec.new(program.heap)
         for one in given {

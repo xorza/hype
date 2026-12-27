@@ -73,7 +73,7 @@ struct Part { step: Option[Step], which: ThreadTrait, pub(parent) ty: TyId }
 
 /// `of` asked of `ty`: its other arguments are its own.
 pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
-    mut args = Vec.from_slice(program.heap, program.types.args.get(of.args))
+    mut args = Vec.from_slice(program.heap, &program.types.args[of.args])
     args[0] = Arg.Ty(ty)
     let args = program.types.args.intern(args.as_slice())
     program.trait_ref(of.def, args)
@@ -257,7 +257,7 @@ fn solve_impl(
     let params = program.defs.impl_generics[block]
     for nth in 0..params.len() {
         match program.defs.generic_params[params.start() + nth].kind,
-                program.types.args.get(args)[nth] {
+                program.types.args[args][nth] {
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks.closing == Closing.Dropped && is_must_close(program, ty) {
                     fail search.unmet(program.heap, goal, UnmetWhy.MustClose)
@@ -305,8 +305,7 @@ fn solve_thread(
         .Ref(mutability: .Mutable, pointee: held) | .ArrayTy(elem: held, ..) | .Slice(held) =>
             Vec.from(program.heap, [Part(step: None, which:, ty: held)]),
         .Tuple(fields) => {
-            let found = program.types.tuples
-                .get(fields)
+            let found = program.types.tuples[fields]
                 .iter()
                 .map(|field| Part(step: None, which:, ty: field.ty))
                 .collect(program.heap)
@@ -344,7 +343,7 @@ fn solve_thread(
             match program.types[captures(program, ty)] {
                 .Tuple(fields) => {
                     mut found = Vec.new(program.heap)
-                    for field in program.types.tuples.get(fields) {
+                    for field in &program.types.tuples[fields] {
                         if effects.iter().all(|used| used.field != field.name) {
                             found.push(
                                 Part(
@@ -405,7 +404,7 @@ pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Optio
 /// Whether the compiler gives a type the trait `goal`, which is `item`: a number or a `bool` that of an
 /// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
 pub(parent) fn has_builtin(program: &Program, item: LangItem, goal: TraitRef) -> bool {
-    let args = program.types.args.get(goal.args)
+    let args = &program.types.args[goal.args]
     args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
 }
 
@@ -422,7 +421,7 @@ pub fn operator_of(program: &Program, def: DefId) -> Option[LangOperator] {
         _ => return None,
     }
     let item = program.lang.item_of(trait_def)?
-    LangOperator.find(item, program.symbols.text(program.defs[def].name))
+    LangOperator.find(item, &program.symbols[program.defs[def].name])
 }
 
 /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
@@ -444,7 +443,7 @@ pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -
     let item = program.lang.item_of(header.def) else { return false }
     // Every operand is of one type: the first the header states, or any number.
     mut stated: Option[TyId] = None
-    for arg in program.types.args.get(header.args) {
+    for arg in &program.types.args[header.args] {
         let ty = match *arg {
             .Ty(ty) => ty,
             .Value(..) => continue,
@@ -459,7 +458,7 @@ pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -
     }
     // `isize` has every operator an integer has.
     let ty = stated else program.types.intern(TyKind.Int(IntType.Isize))
-    let args = Vec.filled(program.heap, program.types.args.get(header.args).len(), Arg.Ty(ty))
+    let args = Vec.filled(program.heap, program.types.args[header.args].len(), Arg.Ty(ty))
     let args = program.types.args.intern(args.as_slice())
     let goal = TraitRef(def: header.def, args:)
     has_builtin(program, item, goal) && overlaps(program, header.args, count, args, 0)
@@ -622,7 +621,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
     let count = program.defs.generics[trait_def].len()
-    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.types.args.get(args)[..count])
+    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.types.args[args][..count])
     let trait_args = program.types.args.intern(trait_args.as_slice())
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, NO_BOUNDS)
@@ -654,8 +653,8 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
             Some(written) if program.traits.misfits.contains(&written) =>
                 fail program.assert_reported(),
             Some(written) => {
-                mut all = Vec.from_slice(program.heap, program.types.args.get(impl_args))
-                all.push_all(&program.types.args.get(args)[count..])
+                mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])
+                all.push_all(&program.types.args[args][count..])
                 Instance(def: written, args: program.types.args.intern(all.as_slice()))
             },
             None => Instance(def:, args:),
@@ -693,7 +692,7 @@ test "what holds of a type with no parameter is found once for every bound" fn(h
         (asked_of: two, env_of: two, expected: "bound", kept_at: program.defs.bounds[two]),
         (asked_of: one, env_of: plain, expected: "none", kept_at: NO_BOUNDS),
     ] {
-        let ty = program.types.lists.get(program.signature(*asked_of).params)[0]
+        let ty = program.types.lists[program.signature(*asked_of).params][0]
         let args = program.types.args.intern(&[Arg.Ty(ty)])
         let goal = TraitRef(def: shown, args:)
         let env = program.defs.bounds[*env_of]

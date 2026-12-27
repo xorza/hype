@@ -27,8 +27,8 @@ pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
 /// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.
 pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option[&Run]) -> TysId {
     mut substituted = Vec.new(program.heap)
-    for nth in 0..program.types.lists.get(tys).len() {
-        substituted.push(subst_in(program, program.types.lists.get(tys)[nth], args, env))
+    for nth in 0..program.types.lists[tys].len() {
+        substituted.push(subst_in(program, program.types.lists[tys][nth], args, env))
     }
     program.types.lists.intern(substituted.as_slice())
 }
@@ -99,8 +99,8 @@ pub(parent) fn given_params_in(
     given: PositionsId,
     params: TysId,
 ) -> Vec[usize] {
-    let declared = program.types.lists.get(declared)
-    let params = program.types.lists.get(params)
+    let declared = &program.types.lists[declared]
+    let params = &program.types.lists[params]
     mut found = Vec.new(program.heap)
     mut given = GivenRegions.new(program, given)
     for nth in 0..params.len() {

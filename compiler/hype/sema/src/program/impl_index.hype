@@ -132,7 +132,7 @@ impl ImplIndex {
 
     /// The impls of the trait `def` whose type is of `head` itself, in order.
     pub fn at_head(self: &Self, def: DefId, head: Head) -> &[ImplId] {
-        match self.keys.get(&Key(def:, head:)) {
+        match self.keys.find(&Key(def:, head:)) {
             Some(key) => self.by_key.of(key.index()),
             None => &[],
         }

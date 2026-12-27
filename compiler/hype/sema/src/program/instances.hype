@@ -83,7 +83,7 @@ impl Instances {
 
     /// The id of one that is named.
     export fn find(self: &Self, instance: &Instance) -> Option[InstanceId] {
-        self.named.get(instance)
+        self.named.find(instance)
     }
 
     /// Says that `caller` reached `id`, of a generic function: the first to is kept.

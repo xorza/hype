@@ -432,7 +432,7 @@ impl CheckError {
             .NoField(of:, name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${of.phrase(program)} has no field `${program.symbols.text(name)}`",
+                    "${of.phrase(program)} has no field `${program.symbols[name]}`",
                 ),
                 location: at,
             ),
@@ -440,7 +440,7 @@ impl CheckError {
                 (
                     message: String.from(
                         program.heap,
-                        "the field `${program.symbols.text(name)}` is missing",
+                        "the field `${program.symbols[name]}` is missing",
                     ),
                     location: at,
                 )
@@ -449,7 +449,7 @@ impl CheckError {
                 (
                     message: String.from(
                         program.heap,
-                        "the field `${program.symbols.text(name)}` is written twice",
+                        "the field `${program.symbols[name]}` is written twice",
                     ),
                     location: at,
                 )
@@ -640,7 +640,7 @@ impl CheckError {
             .CannotInfer(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "nothing here states the argument of `${program.symbols.text(name)}`: a call states it in `[]`",
+                    "nothing here states the argument of `${program.symbols[name]}`: a call states it in `[]`",
                 ),
                 location: at,
             ),

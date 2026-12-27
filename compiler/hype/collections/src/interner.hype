@@ -124,7 +124,7 @@ impl[T: Hash + Eq] Interner[T] {
     }
 
     /// The id of a value interned, or `None` where it is not.
-    export fn get(self: &Self, value: &T) -> Option[Id[T]] {
+    export fn find(self: &Self, value: &T) -> Option[Id[T]] {
         self.find_hashed(hash_of(value), value)
     }
 
@@ -170,7 +170,7 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
 
     export fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
         let hash = hash_of(slice)
-        if self.index.find(hash, |index| self.get(Id[[T]].new(index)) == slice) is Some(index) {
+        if self.index.find(hash, |index| &self.slices[Id.new(index)] == slice) is Some(index) {
             return Id.new(index)
         }
         let id = self.slices.push(slice)
@@ -188,9 +188,13 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
     export fn len(self: &Self) -> usize {
         self.slices.len()
     }
+}
 
-    export fn get(self: &Self, id: Id[[T]]) -> &[T] {
-        self.slices.get(id)
+impl[T: Hash + Eq + Copy] Index[Id[[T]]] for SliceInterner[T] {
+    type Output = [T]
+
+    fn index(self: &Self, id: Id[[T]]) -> &[T] {
+        &self.slices[id]
     }
 }
 
@@ -200,10 +204,6 @@ export struct StrInterner { text: String, runs: Vec[Run], index: IdTable, heap: 
 impl StrInterner {
     export fn new(heap: Heap) -> StrInterner {
         StrInterner(text: String.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
-    }
-
-    export fn text(self: &Self, id: Id[Str]) -> &Str {
-        self.row(id.index())
     }
 
     /// The id of `text`, where it is interned.
@@ -232,6 +232,14 @@ impl StrInterner {
     fn row(self: &Self, index: usize) -> &Str {
         let run = self.runs[index]
         &self.text.as_str()[run.start()..run.end()]
+    }
+}
+
+impl Index[Id[Str]] for StrInterner {
+    type Output = Str
+
+    fn index(self: &Self, id: Id[Str]) -> &Str {
+        self.row(id.index())
     }
 }
 
@@ -288,7 +296,7 @@ test "a value is hashed once each time it is interned" fn(heap: Heap) {
     }
     assert(count.load() == 4000)
     let absent = Counted(value: 1000, count: &count)
-    assert(values.get(&absent) is None)
+    assert(values.find(&absent) is None)
     assert(count.load() == 4001)
     assert(values.len() == 1000)
     assert(slices.len() == 1000)
@@ -297,7 +305,7 @@ test "a value is hashed once each time it is interned" fn(heap: Heap) {
     assert(count.load() == 4001)
     assert(slices.len() == 1000)
     for value in 0_u32..1000 {
-        let slice = slices.get(Id.new(usize.from(value)))
+        let slice = &slices[Id.new(usize.from(value))]
         assert(slice.len() == 1)
         assert(slice[0].value == value)
     }
@@ -310,9 +318,9 @@ test "a text has the id of its first time" fn(heap: Heap) {
             assert(texts.intern(String.from(heap, "${nth}").as_str()).index() == nth)
         }
     }
-    assert(texts.text(Id.new(999)) == "999")
+    assert(&texts[Id.new(999)] == "999")
     assert(texts.find("0").map(|id| id.index()) == Some(0))
     assert(texts.find("") is None)
     assert(texts.intern("").index() == 1000)
-    assert(texts.text(Id.new(1000)) == "")
+    assert(&texts[Id.new(1000)] == "")
 }

@@ -140,7 +140,7 @@ pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Optio
 /// The path of a module in its package.
 pub fn path_of(program: &Program, module: ModuleId) -> String {
     mut path = String.new(program.heap)
-    for name in program.paths.get(program.sources.modules[module].path) {
+    for name in &program.paths[program.sources.modules[module].path] {
         if !path.is_empty() {
             path.append(".")
         }

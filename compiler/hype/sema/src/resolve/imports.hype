@@ -34,7 +34,7 @@ pub fn imports(resolver: &mut Resolver) {
         let paths = &resolver.program.paths
         for dependency in manifest.dependencies() {
             for (key: path, value: module) in &package.modules {
-                if paths.get(*path)[0] == dependency.name {
+                if paths[*path][0] == dependency.name {
                     let at = Location(file: package.manifest_file, span: dependency.at)
                     clashes.push((at:, module: *module))
                     break
@@ -67,7 +67,7 @@ fn shared_name(resolver: &mut Resolver) {
     let module = resolver.scope.module
     let Module(package:, path:, parent:, ..) = &resolver.program.sources.modules[module]
     let parent = resolver.program.sources.packages[*package].modules.get(parent) else { return }
-    let name = resolver.program.paths.get(*path).last() else { panic("a module has a name") }
+    let name = resolver.program.paths[*path].last() else { panic("a module has a name") }
     if resolver.program.sources.modules[*parent].items.get(name) is Some(def) {
         let at = resolver.program.def_location(*def)
         resolver.error(SemaError.Package(PackageError.SharesModuleName(at:, module:))).drop()
@@ -115,7 +115,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
     // A path that starts with a dependency's name, or with `core`, and goes on, is a path in that
     // package. `core` names its own modules as any other does.
     let package = resolver.program.sources.modules[resolver.scope.module].package
-    let is_core = resolver.program.symbols.text(path[0]) == CORE &&
+    let is_core = &resolver.program.symbols[path[0]] == CORE &&
         resolver.program.sources.core != Some(package)
     let dependency = if is_core && resolver.program.sources.core is Some(core) {
         Some(core)

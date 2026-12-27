@@ -533,7 +533,7 @@ impl Check {
             .Single, .Adt(def:, ..) => {
                 is_of_another = program.sources.modules[program.defs[def].module].package !=
                     self.of.package
-                out.append(program.symbols.text(program.defs[def].name))
+                out.append(&program.symbols[program.defs[def].name])
                 if !named.contains(&def) {
                     named.push(def)
                 }
@@ -550,9 +550,9 @@ impl Check {
                 continue
             }
             let name = match ctor {
-                .Variant(variant) => program.symbols.text(
+                .Variant(variant) => &program.symbols[
                     variant_fields(program, ty, variant)[nth].name,
-                ),
+                ],
                 _ => field_name(program, ty, nth),
             }
             out.append("${separator}${name}: ")
@@ -1098,7 +1098,7 @@ fn write_witness(
         },
         .Variant(variant) => match kind {
             .Adt(def:, ..) => {
-                let enum_name = program.symbols.text(program.defs[def].name)
+                let enum_name = &program.symbols[program.defs[def].name]
                 out.append("${enum_name}.${variant_name(program, ty, variant)}")
                 if fields.is_empty() {
                     return
@@ -1116,7 +1116,7 @@ fn write_witness(
                 write_witness(program, &fields[0], out, grows)
                 return
             },
-            .Adt(def:, ..) => out.append(program.symbols.text(program.defs[def].name)),
+            .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name]),
             .Tuple(..) => { },
             _ => { panic("no other type has one constructor") },
         },
@@ -1133,7 +1133,7 @@ fn write_witness(
                 write_witness(program, &fields[0], out, grows)
                 break
             } else {
-                program.symbols.text(variant_fields(program, ty, variant)[nth].name)
+                &program.symbols[variant_fields(program, ty, variant)[nth].name]
             },
             _ => field_name(program, ty, nth),
         }

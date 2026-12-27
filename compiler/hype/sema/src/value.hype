@@ -126,8 +126,8 @@ impl Show for ValueText {
                 out.put("'")
             },
             .Unit => out.put("()"),
-            .Text(value) => quote(self.texts.text(value), out),
-            .Param(name:, ..) | .Named(name:, ..) => out.put(self.texts.text(name)),
+            .Text(value) => quote(&self.texts[value], out),
+            .Param(name:, ..) | .Named(name:, ..) => out.put(&self.texts[name]),
             .Infer(..) => out.put("_"),
         }
     }

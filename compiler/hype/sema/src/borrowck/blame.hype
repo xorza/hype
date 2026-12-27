@@ -84,7 +84,7 @@ pub(parent) fn holder_name(borrowck: &Borrowck, holder: Holder) -> Symbol {
 
 /// The position of the capture that a place reached through a closure's is in.
 fn capture_of(borrowck: &Borrowck, place: Place) -> Option[usize] {
-    for step in borrowck.of.mir.projections.get(place.projection) {
+    for step in &borrowck.of.mir.projections[place.projection] {
         if *step is .Field(field) {
             return Some(field)
         }
@@ -101,7 +101,7 @@ fn captured_fields(borrowck: &Borrowck) -> &[TupleField] {
         _ => ty,
     }
     match program.types[captures(program, env)] {
-        .Tuple(fields) => program.types.tuples.get(fields),
+        .Tuple(fields) => &program.types.tuples[fields],
         _ => panic("captures are a tuple"),
     }
 }

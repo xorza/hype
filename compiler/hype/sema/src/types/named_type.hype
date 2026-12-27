@@ -16,7 +16,7 @@ pub fn hold_named(program: &mut Program, known: &[ValueId]) {
     mut kept = Vec.new(program.heap)
     for named in replace(&mut program.named_values.types, Vec.new(program.heap)) {
         mut values = Vec.new(program.heap)
-        for arg in program.types.args.get(named.args) {
+        for arg in &program.types.args[named.args] {
             program.types.values_named(*arg, &mut values)
         }
         if values.iter().all(|value| known.contains(value)) {

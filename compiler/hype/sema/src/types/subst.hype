@@ -43,7 +43,7 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option[&Run]
     }
     match program.types[ty] {
         .Param(_) if args == NO_ARGS => ty,
-        .Param(param) => match program.types.args.get(args)[param.index] {
+        .Param(param) => match program.types.args[args][param.index] {
             .Ty(ty) => ty,
             .Value(..) => panic("a type parameter's argument is a type"),
         },
@@ -88,8 +88,8 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option[&Run]
         },
         .Tuple(fields) => {
             mut substituted = Vec.new(program.heap)
-            for nth in 0..program.types.tuples.get(fields).len() {
-                let field = program.types.tuples.get(fields)[nth]
+            for nth in 0..program.types.tuples[fields].len() {
+                let field = program.types.tuples[fields][nth]
                 substituted.push(
                     TupleField(name: field.name, ty: subst_in(program, field.ty, args, env)),
                 )
@@ -133,12 +133,12 @@ pub fn subst_args_in(
     args: ArgsId,
     env: Option[&Run],
 ) -> ArgsId {
-    if program.types.args.get(inner).is_empty() {
+    if program.types.args[inner].is_empty() {
         return inner
     }
     mut substituted = Vec.new(program.heap)
-    for nth in 0..program.types.args.get(inner).len() {
-        substituted.push(match program.types.args.get(inner)[nth] {
+    for nth in 0..program.types.args[inner].len() {
+        substituted.push(match program.types.args[inner][nth] {
             .Ty(ty) => Arg.Ty(subst_in(program, ty, args, env)),
             .Value(value) => Arg.Value(subst_value(program, value, args)),
         })
@@ -155,7 +155,7 @@ pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
             _ => value,
         },
         .Param(..) if args == NO_ARGS => value,
-        .Param(index:, ..) => match program.types.args.get(args)[index] {
+        .Param(index:, ..) => match program.types.args[args][index] {
             .Value(value) => value,
             .Ty(..) => panic("a value parameter's argument is a value"),
         },
@@ -262,7 +262,7 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option[Vec[TyId]] {
         },
         .Tuple(fields) => {
             mut found = Vec.new(program.heap)
-            for field in program.types.tuples.get(fields) {
+            for field in &program.types.tuples[fields] {
                 found.push(field.ty)
             }
             return Some(found.move())
@@ -392,7 +392,7 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
         let def = program.defs.ids().find(|def| program.name(*def) == *name) else {
             panic("the module has it")
         }
-        let found = program.types.lists.get(program.signature(def).params)
+        let found = &program.types.lists[program.signature(def).params]
         assert(found.len() == params.len())
         let env = program.defs.bounds[def]
         for nth in 0..found.len() {

@@ -87,14 +87,14 @@ impl PatternError {
             .GuardTakes(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "a guard reads what its arm binds, and `${program.symbols.text(name)}` is taken here: it is the arm's once the guard holds",
+                    "a guard reads what its arm binds, and `${program.symbols[name]}` is taken here: it is the arm's once the guard holds",
                 ),
                 location: at,
             ),
             .GuardChanges(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "a guard reads what its arm binds, and `${program.symbols.text(name)}` is changed here",
+                    "a guard reads what its arm binds, and `${program.symbols[name]}` is changed here",
                 ),
                 location: at,
             ),
@@ -157,7 +157,7 @@ impl PatternError {
                 notes = grown(program, grows)
                 let message = String.from(
                     program.heap,
-                    "this `match` does not cover `${program.symbols.text(missing)}`",
+                    "this `match` does not cover `${program.symbols[missing]}`",
                 )
                 (message: message.move(), location: at)
             },
@@ -178,7 +178,7 @@ impl PatternError {
             .VariantOutOfPattern(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`.${program.symbols.text(name)}` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`",
+                    "`.${program.symbols[name]}` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`",
                 ),
                 location: at,
             ),
@@ -186,7 +186,7 @@ impl PatternError {
                 notes = grown(program, grows)
                 let message = String.from(
                     program.heap,
-                    "a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `${program.symbols.text(missing)}`",
+                    "a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `${program.symbols[missing]}`",
                 )
                 (message: message.move(), location: at)
             },
@@ -209,7 +209,7 @@ impl PatternError {
                 (message: String.from(program.heap, "no value reaches this pattern"), location: at)
             },
             .OrBinding(name:, differs:, at:) => {
-                let name = program.symbols.text(name)
+                let name = &program.symbols[name]
                 let message = match differs {
                     .Missing => {
                         String.from(

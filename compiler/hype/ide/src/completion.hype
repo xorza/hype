@@ -372,7 +372,7 @@ impl Offers {
         let program = self.program
         let own = program.sources.modules[self.module].package
         let imports = &program.sources.modules[self.module].imports
-        let before = program.paths.get(path)
+        let before = &program.paths[path]
         mut seen: Set[Symbol] = Set.new(program.heap)
         if package == own && before.is_empty() {
             for (name:, ..) in &packages_named(program, own) {
@@ -380,7 +380,7 @@ impl Offers {
             }
         }
         for (key: one, value: module) in &program.sources.packages[package].modules {
-            let names = program.paths.get(*one)
+            let names = &program.paths[*one]
             if *module != self.module && names.len() > before.len() && names.starts_with(before) {
                 let next = names[before.len()]
                 if seen.insert(next) {
