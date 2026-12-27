@@ -1,0 +1,161 @@
+//! The tests of the packages that a command asks for, or their benches, from their files to their executables.
+
+use bench_run.OlderBuild
+use checked_packages.{CheckedPackages, ReadPackages}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use destination
+use host.host
+use ir.forms.Forms
+use ir.verify.Verify
+use load_error.LoadError
+use made.Made
+use package_files.of_path
+use package_graph.PackageGraph
+use package_tests.{PackageTest, PackageTests, TestLabel}
+use reader.Reader
+use sema.program.instance.InstanceId
+use sema.program.names.test_name
+use sema.program.package.PackageId
+use source.report.Report
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+use std.terminal.Terminal
+use std.threads.Threads
+use streams.tell_report
+use syntax.node.TestKind
+
+comptime CORE_ALONE: &Str =
+    "`hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too"
+
+/// The tests or the benches of some packages that are to run.
+pub struct FoundTests {
+    of: CheckedPackages,
+    packages: Vec[FoundPackage],
+    /// How many the packages have beside them.
+    pub left_out: usize,
+}
+
+/// The tests of a package, whose executable is not written yet, and what it starts at.
+struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
+
+impl FoundTests {
+    /// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
+    /// anything wrong, or where none has such a name, which is printed.
+    pub fn find(
+        heap: Heap,
+        folder: &Str,
+        only: Option[&Str],
+        kind: TestKind,
+        made: &mut Made,
+    ) -> Option[FoundTests]
+            uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+        mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
+            Ok(graph) => graph.move(),
+            Err(error) => {
+                tell_report(heap, &error.report(heap))
+                return None
+            },
+        }
+        let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made)?
+        let checked = read.move().check(heap, &graph, None, made)?
+        let CheckedPackages(session:, roots:, ..) = &checked
+        mut packages: Vec[FoundPackage] = Vec.new(heap)
+        mut left_out = 0_usize
+        for nth in 0..roots.len() {
+            let root = roots[nth]
+            let tests = session.program.tests(root) else {
+                // It has no benches, as what times one is `std`'s.
+                if kind == TestKind.Test &&
+                        session.program.sources.core == Some(root) &&
+                        session.program.has_tests(root) {
+                    tell_report(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
+                    return None
+                }
+                continue
+            }
+            let package = session.program.package_name(root)
+            mut listed: Vec[PackageTest] = Vec.new(heap)
+            for test in &tests.tests {
+                let name = String.from(heap, test_name(&session.program, test.def))
+                let label = TestLabel.new(heap, package, name.move())
+                if label.shown.as_str().contains(only else "") {
+                    let runs = test.runs
+                    let has_effects = test.has_effects
+                    listed.push(PackageTest(label: label.move(), runs:, has_effects:))
+                } else {
+                    left_out += 1
+                }
+            }
+            if listed.is_empty() {
+                continue
+            }
+            let folder = graph.nodes[graph.roots[nth]].folder.at.as_str()
+            let of = PackageTests(
+                tests: listed.move(),
+                executable: destination.of_tests(heap, &graph, graph.roots[nth], kind, host()),
+                // A program is started in no folder of an empty path.
+                folder: String.from(heap, if folder.is_empty() { "." } else { folder }),
+            )
+            packages.push(FoundPackage(package: root, of: of.move(), entry: tests.entry))
+        }
+        if only is Some(only) && packages.is_empty() {
+            let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")
+            tell_report(heap, &Report.nowhere(heap, message.move()))
+            return None
+        }
+        Some(FoundTests(of: checked.move(), packages: packages.move(), left_out:))
+    }
+
+    /// Writes the executable of each package. `None` with anything in the way, which is printed.
+    pub fn build(self: Self, heap: Heap, made: &mut Made) -> Option[Vec[PackageTests]]
+            uses Clock, Fs, Out, Terminal, Threads {
+        let FoundTests(of: checked, packages: found, ..) = self.move()
+        mut packages: Vec[PackageTests] = Vec.new(heap)
+        // Every package runs much of `core` and `std`.
+        mut forms = Forms.shared(heap)
+        for FoundPackage(of:, entry:, ..) in found.move() {
+            let output = of.executable.as_str()
+            if !made.has_program(&checked.keys, output) {
+                checked.write_executable(heap, entry, output, Verify.Skip, &mut forms, made)?
+            }
+            packages.push(of.move())
+        }
+        Some(packages.move())
+    }
+
+    /// What the older build at `executable` has of the same package's benches.
+    pub fn older_build(
+        self: &Self,
+        heap: Heap,
+        executable: &Str,
+        only: &Str,
+    ) -> Result[OlderBuild, LoadError]
+            uses Fs, Processes {
+        if self.packages.len() > 1 {
+            let folders = self.packages
+                .iter()
+                .map(|package| String.from(heap, package.of.folder.as_str()))
+                .collect(heap)
+            fail LoadError.SeveralBenched(folders.move())
+        }
+        let real = of_path(heap, executable, Fs.real_path(heap, executable))?
+        for package in &self.packages {
+            // One that is not there yet is no file.
+            let output = Fs.real_path(heap, package.of.executable.as_str()) catch _ { continue }
+            if output == real {
+                fail LoadError.OlderIsNew(String.from(heap, executable))
+            }
+        }
+        let package = match self.packages.first() {
+            Some(package) => self.of.session.program.package_name(package.package),
+            None => None,
+        }
+        OlderBuild.read(heap, executable, package, only)
+    }
+}

@@ -4,19 +4,19 @@
 use add_run.add
 use args.commands.Commands
 use bench_run
-use bench_run.OlderBuild
 use cache_run.cache
+use checked_packages.{CheckedPackages, ReadPackages}
 use collections.table.Table
 use command
 use command.{Command, Dump, text}
 use core.alloc.Heap
-use core.iter.Iterator
 use core.path
 use core.string.String
 use core.vec.Vec
 use destination
 use executable
 use format_run.{format_input, format_packages}
+use found_tests.FoundTests
 use host.host
 use ir.forms.Forms
 use ir.program.Functions
@@ -25,18 +25,9 @@ use load_error.LoadError
 use lsp_run.serve
 use made.Made
 use package_files
-use package_files.of_path
 use package_graph.PackageGraph
-use package_key.PackageKeys
-use package_tests.{PackageTest, PackageTests, TestLabel}
-use package_texts.PackageTexts
 use reader.Reader
-use sema.drive
 use sema.mir.dump.dump_mir
-use sema.program.instance.InstanceId
-use sema.program.names.test_name
-use sema.program.package.PackageId
-use session.Session
 use source.page.Page
 use source.report.Report
 use source.source_file.SourceFile
@@ -159,11 +150,11 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump], made: &m
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let packages = read(heap, &mut graph, target, None, made) else { return FAILURE }
+    let packages = ReadPackages.read(heap, &mut graph, target, None, made) else { return FAILURE }
     if made.is_right(&packages.keys) {
         return 0
     }
-    let packages = checked(heap, &graph, packages.move(), hir.move(), made) else { return FAILURE }
+    let packages = packages.move().check(heap, &graph, hir.move(), made) else { return FAILURE }
     let CheckedPackages(session:, roots:, ..) = packages.move()
     if dump == Some(Dump.Mir) {
         dump_mir(&session.program, &mut form)
@@ -208,75 +199,6 @@ fn not_read(heap: Heap, error: LoadError) -> u8
         uses Out, Terminal {
     tell_report(heap, &error.report(heap))
     FAILURE
-}
-
-/// The files of the packages of a build, and what these are known by to later commands.
-struct ReadPackages {
-    texts: PackageTexts,
-    target: Target,
-    tests: Option[TestKind],
-    keys: Option[PackageKeys],
-}
-
-/// The packages of a build that have nothing wrong.
-struct CheckedPackages {
-    session: Session,
-    /// Those that are asked for.
-    roots: Vec[PackageId],
-    keys: Option[PackageKeys],
-}
-
-/// Reads the packages that `graph` was asked for, to check them for `target` and to build `tests` of them. `None` where one
-/// cannot be read, which is printed.
-fn read(
-    heap: Heap,
-    graph: &mut PackageGraph,
-    target: Target,
-    tests: Option[TestKind],
-    made: &Made,
-) -> Option[ReadPackages]
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    match PackageTexts.read(heap, graph) {
-        Ok(texts) => {
-            let keys = made.keys(graph, &texts, target, tests)
-            Some(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
-        },
-        Err(error) => {
-            not_read(heap, error.move()).drop()
-            None
-        },
-    }
-}
-
-/// Checks `packages`, which `graph` was asked for, as one program, and prints what there is to tell. Its bodies are appended to
-/// `hir`, where one is given. `None` with anything wrong.
-fn checked(
-    heap: Heap,
-    graph: &PackageGraph,
-    packages: ReadPackages,
-    hir: Option[&mut String],
-    made: &mut Made,
-) -> Option[CheckedPackages]
-        uses Clock, Fs, Out, Terminal, Threads {
-    let ReadPackages(texts:, target:, tests:, keys:) = packages.move()
-    mut session = Session.new(heap, target, tests)
-    let roots = session.take(graph, texts.move())
-    made.prove(&keys, &mut session.program)
-    match hir.move() {
-        Some(out) => drive.check_with_hir(&mut session.program, out),
-        None => drive.check(&mut session.program),
-    }
-    made.keep_proofs(&keys, &session.program)
-    mut report = String.new(heap)
-    let error_count = session.report(page(), &mut report)
-    if report.is_empty() {
-        made.keep_right(&keys)
-    }
-    tell(report.as_str())
-    if error_count > 0 {
-        return None
-    }
-    Some(CheckedPackages(session: session.move(), roots: roots.move(), keys: keys.move()))
 }
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
@@ -346,10 +268,10 @@ fn build_package(
         Some(output) => Ok(String.from(heap, output)),
         None => destination.of_program(heap, graph, node, target),
     }
-    let packages = read(heap, &mut alone, target, None, made)?
+    let packages = ReadPackages.read(heap, &mut alone, target, None, made)?
     let is_built = &output is Ok(output) && made.has_program(&packages.keys, output.as_str())
     if !is_built || !made.is_right(&packages.keys) {
-        let packages = checked(heap, &alone, packages.move(), None, made)?
+        let packages = packages.move().check(heap, &alone, None, made)?
         let entry = packages.session.program.entry(packages.roots[0]) else {
             let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
             tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
@@ -357,37 +279,13 @@ fn build_package(
         }
         if !is_built && &output is Ok(output) {
             mut forms = Forms.unshared(heap)
-            write_executable(heap, &packages, entry, output.as_str(), verify, &mut forms, made)?
+            packages.write_executable(heap, entry, output.as_str(), verify, &mut forms, made)?
         }
     }
     match output.move() {
         Ok(output) => Some(output.move()),
         Err(error) => {
             not_read(heap, error.move()).drop()
-            None
-        },
-    }
-}
-
-/// Compiles the program of `packages` from `entry` to an executable at `output`. `None` with anything in the way,
-/// which is printed.
-fn write_executable(
-    heap: Heap,
-    packages: &CheckedPackages,
-    entry: InstanceId,
-    output: &Str,
-    verify: Verify,
-    forms: &mut Forms,
-    made: &mut Made,
-) -> Option[()]
-        uses Clock, Fs, Out, Terminal, Threads {
-    let program = &packages.session.program
-    match executable.write(heap, program, entry, output, verify, forms) {
-        Ok(debug_path) => Some(made.keep_program(&packages.keys, output, debug_path.move())),
-        Err(error) => {
-            mut told = String.new(heap)
-            error.render(heap, program, page(), &mut told)
-            tell(told.as_str())
             None
         },
     }
@@ -418,16 +316,13 @@ fn run(heap: Heap, folder: &Str, args: &[&Str], made: &mut Made) -> u8
     }
 }
 
-comptime CORE_ALONE: &Str =
-    "`hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too"
-
 /// Runs the tests of the packages of `folder` whose name holds `only`. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    let found = found_tests(heap, folder, only, TestKind.Test, made) else { return FAILURE }
+    let found = FoundTests.find(heap, folder, only, TestKind.Test, made) else { return FAILURE }
     let left_out = found.left_out
-    let packages = built_tests(heap, found.move(), made) else { return FAILURE }
+    let packages = found.move().build(heap, made) else { return FAILURE }
     match test_run.run(heap, packages.as_slice(), left_out, options) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
@@ -438,144 +333,20 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
 fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str], made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    let found = found_tests(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
+    let found = FoundTests.find(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
     // Nothing is written before the older build has told what it has.
     let older = match against {
-        Some(executable) => match older_build(heap, &found, executable, only else "") {
+        Some(executable) => match found.older_build(heap, executable, only else "") {
             Ok(older) => Some(older.move()),
             Err(error) => return not_read(heap, error.move()),
         },
         None => None,
     }
-    let packages = built_tests(heap, found.move(), made) else { return FAILURE }
+    let packages = found.move().build(heap, made) else { return FAILURE }
     match bench_run.run(heap, packages.as_slice(), older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
     }
-}
-
-fn older_build(
-    heap: Heap,
-    found: &FoundTests,
-    executable: &Str,
-    only: &Str,
-) -> Result[OlderBuild, LoadError]
-        uses Fs, Processes {
-    if found.packages.len() > 1 {
-        let folders = found.packages
-            .iter()
-            .map(|package| String.from(heap, package.of.folder.as_str()))
-            .collect(heap)
-        fail LoadError.SeveralBenched(folders.move())
-    }
-    let real = of_path(heap, executable, Fs.real_path(heap, executable))?
-    for package in &found.packages {
-        // One that is not there yet is no file.
-        let output = Fs.real_path(heap, package.of.executable.as_str()) catch _ { continue }
-        if output == real {
-            fail LoadError.OlderIsNew(String.from(heap, executable))
-        }
-    }
-    let package = match found.packages.first() {
-        Some(package) => found.of.session.program.package_name(package.package),
-        None => None,
-    }
-    OlderBuild.read(heap, executable, package, only)
-}
-
-/// The tests or the benches of some packages that are to run.
-struct FoundTests {
-    of: CheckedPackages,
-    packages: Vec[FoundPackage],
-    /// How many the packages have beside them.
-    left_out: usize,
-}
-
-/// The tests of a package, whose executable is not written yet, and what it starts at.
-struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
-
-/// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
-/// anything wrong, or where none has such a name, which is printed.
-fn found_tests(
-    heap: Heap,
-    folder: &Str,
-    only: Option[&Str],
-    kind: TestKind,
-    made: &mut Made,
-) -> Option[FoundTests]
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
-        Ok(graph) => graph.move(),
-        Err(error) => {
-            not_read(heap, error.move()).drop()
-            return None
-        },
-    }
-    let read = read(heap, &mut graph, host(), Some(kind), made)?
-    let checked = checked(heap, &graph, read.move(), None, made)?
-    let CheckedPackages(session:, roots:, ..) = &checked
-    mut packages: Vec[FoundPackage] = Vec.new(heap)
-    mut left_out = 0_usize
-    for nth in 0..roots.len() {
-        let root = roots[nth]
-        let tests = session.program.tests(root) else {
-            // It has no benches, as what times one is `std`'s.
-            if kind == TestKind.Test &&
-                    session.program.sources.core == Some(root) &&
-                    session.program.has_tests(root) {
-                tell_report(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
-                return None
-            }
-            continue
-        }
-        let package = session.program.package_name(root)
-        mut listed: Vec[PackageTest] = Vec.new(heap)
-        for test in &tests.tests {
-            let name = String.from(heap, test_name(&session.program, test.def))
-            let label = TestLabel.new(heap, package, name.move())
-            if label.shown.as_str().contains(only else "") {
-                let runs = test.runs
-                let has_effects = test.has_effects
-                listed.push(PackageTest(label: label.move(), runs:, has_effects:))
-            } else {
-                left_out += 1
-            }
-        }
-        if listed.is_empty() {
-            continue
-        }
-        let folder = graph.nodes[graph.roots[nth]].folder.at.as_str()
-        let of = PackageTests(
-            tests: listed.move(),
-            executable: destination.of_tests(heap, &graph, graph.roots[nth], kind, host()),
-            // A program is started in no folder of an empty path.
-            folder: String.from(heap, if folder.is_empty() { "." } else { folder }),
-        )
-        packages.push(FoundPackage(package: root, of: of.move(), entry: tests.entry))
-    }
-    if only is Some(only) && packages.is_empty() {
-        let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")
-        tell_report(heap, &Report.nowhere(heap, message.move()))
-        return None
-    }
-    Some(FoundTests(of: checked.move(), packages: packages.move(), left_out:))
-}
-
-/// Writes the executable of each package. `None` with anything in the way, which is printed.
-fn built_tests(heap: Heap, found: FoundTests, made: &mut Made) -> Option[Vec[PackageTests]]
-        uses Clock, Fs, Out, Terminal, Threads {
-    let FoundTests(of: checked, packages: found, ..) = found.move()
-    mut packages: Vec[PackageTests] = Vec.new(heap)
-    // Every package runs much of `core` and `std`.
-    mut forms = Forms.shared(heap)
-    for FoundPackage(of:, entry:, ..) in found.move() {
-        let output = of.executable.as_str()
-        if !made.has_program(&checked.keys, output) {
-            write_executable(heap, &checked, entry, output, Verify.Skip, &mut forms, made)?
-        }
-        packages.push(of.move())
-    }
-    Some(packages.move())
 }
 
 /// Prints the tree of each file, after what is wrong with it.

@@ -1,0 +1,123 @@
+//! The packages that a command asks for, from their files to an executable. What is wrong is printed as it is found.
+
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use executable
+use ir.forms.Forms
+use ir.verify.Verify
+use made.Made
+use package_graph.PackageGraph
+use package_key.PackageKeys
+use package_texts.PackageTexts
+use sema.drive
+use sema.program.instance.InstanceId
+use sema.program.package.PackageId
+use session.Session
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+use std.terminal.Terminal
+use std.threads.Threads
+use streams.{page, tell, tell_report}
+use syntax.node.TestKind
+use target.platform.Target
+
+/// The files of the packages of a build, and what these are known by to later commands.
+pub struct ReadPackages {
+    texts: PackageTexts,
+    target: Target,
+    tests: Option[TestKind],
+    pub keys: Option[PackageKeys],
+}
+
+/// The packages of a build that have nothing wrong.
+pub struct CheckedPackages {
+    pub session: Session,
+    /// Those that are asked for.
+    pub roots: Vec[PackageId],
+    pub keys: Option[PackageKeys],
+}
+
+impl ReadPackages {
+    /// Reads the packages that `graph` was asked for, to check them for `target` and to build `tests` of them. `None` where one
+    /// cannot be read, which is printed.
+    pub fn read(
+        heap: Heap,
+        graph: &mut PackageGraph,
+        target: Target,
+        tests: Option[TestKind],
+        made: &Made,
+    ) -> Option[ReadPackages]
+            uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+        match PackageTexts.read(heap, graph) {
+            Ok(texts) => {
+                let keys = made.keys(graph, &texts, target, tests)
+                Some(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
+            },
+            Err(error) => {
+                tell_report(heap, &error.report(heap))
+                None
+            },
+        }
+    }
+
+    /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. Its bodies are appended to
+    /// `hir`, where one is given. `None` with anything wrong.
+    pub fn check(
+        self: Self,
+        heap: Heap,
+        graph: &PackageGraph,
+        hir: Option[&mut String],
+        made: &mut Made,
+    ) -> Option[CheckedPackages]
+            uses Clock, Fs, Out, Terminal, Threads {
+        let ReadPackages(texts:, target:, tests:, keys:) = self.move()
+        mut session = Session.new(heap, target, tests)
+        let roots = session.take(graph, texts.move())
+        made.prove(&keys, &mut session.program)
+        match hir.move() {
+            Some(out) => drive.check_with_hir(&mut session.program, out),
+            None => drive.check(&mut session.program),
+        }
+        made.keep_proofs(&keys, &session.program)
+        mut report = String.new(heap)
+        let error_count = session.report(page(), &mut report)
+        if report.is_empty() {
+            made.keep_right(&keys)
+        }
+        tell(report.as_str())
+        if error_count > 0 {
+            return None
+        }
+        Some(CheckedPackages(session: session.move(), roots: roots.move(), keys: keys.move()))
+    }
+}
+
+impl CheckedPackages {
+    /// Compiles the program from `entry` to an executable at `output`. `None` with anything in the way,
+    /// which is printed.
+    pub fn write_executable(
+        self: &Self,
+        heap: Heap,
+        entry: InstanceId,
+        output: &Str,
+        verify: Verify,
+        forms: &mut Forms,
+        made: &mut Made,
+    ) -> Option[()]
+            uses Clock, Fs, Out, Terminal, Threads {
+        let program = &self.session.program
+        match executable.write(heap, program, entry, output, verify, forms) {
+            Ok(debug_path) => Some(made.keep_program(&self.keys, output, debug_path.move())),
+            Err(error) => {
+                mut told = String.new(heap)
+                error.render(heap, program, page(), &mut told)
+                tell(told.as_str())
+                None
+            },
+        }
+    }
+}
