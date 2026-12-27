@@ -7,17 +7,9 @@ fmt.is_test(name: &Str) -> bool
 fmt.no_test() -> u8
   Block: u8
     value: Literal 1: u8
-main.load(path: &Str) -> i32
+main."loads"() -> ()
   Block: Never
     value: Call not_implemented: Never
-main.first(a: T, b: T) -> T
-  Block: Never
-    value: Call not_implemented: Never
-main.run(f: fn() -> i32) -> i32
-  Block: i32
-    value: CallFn: i32
-      Move: fn() -> i32
-        Binding f: fn() -> i32
 main.calls(n: i32) -> i32
   Block: i32
     value: Match: i32
@@ -45,9 +37,17 @@ main.calls(n: i32) -> i32
       Binding n: i32
 main.calls.{closure#0}() -> i32
   Call not_implemented: Never
+main.first(a: T, b: T) -> T
+  Block: Never
+    value: Call not_implemented: Never
+main.load(path: &Str) -> i32
+  Block: Never
+    value: Call not_implemented: Never
 main.read() -> i32
   Block: Never
     value: Call not_implemented: Never
-main."loads"() -> ()
-  Block: Never
-    value: Call not_implemented: Never
+main.run(f: fn() -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Move: fn() -> i32
+        Binding f: fn() -> i32

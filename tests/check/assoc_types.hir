@@ -1,31 +1,128 @@
-bounded.<Item as Named>.name(self: &Item) -> i32
-  Block: i32
-    value: Field n: i32
-      Deref: Item
-        Binding self: &Item
 bounded.<Box as Holds>.item(self: &Box) -> &Item
   Block: &Item
     value: Ref: &Item
       Field item: Item
         Deref: Box
           Binding self: &Box
-main.<Down as Iterator>.next(self: &mut Down) -> Option[i32]
-  Block: Option[i32]
-    value: Variant None: Option[i32]
+bounded.<Item as Named>.name(self: &Item) -> i32
+  Block: i32
+    value: Field n: i32
+      Deref: Item
+        Binding self: &Item
 main.<Bag as IntoIterator>.into_iter(self: Bag) -> Down
   Block: Down
     value: Struct: Down
       left: Field left: i32
         Binding self: Bag
-main.first(from: I) -> Option[I.IntoIter.Item]
-  Block: Option[I.IntoIter.Item]
-    Let mut iter: I.IntoIter
-      Call IntoIterator.into_iter[I]: I.IntoIter
+main.<Down as Iterator>.next(self: &mut Down) -> Option[i32]
+  Block: Option[i32]
+    value: Variant None: Option[i32]
+main.<I as Paired>.is_empty(self: &mut I) -> bool
+  Block: bool
+    Let first: Option[I.Item]
+      Call Iterator.next[I]: Option[I.Item]
+        Ref mut: &mut I
+          Deref: I
+            Binding self: &mut I
+    Let count: i64
+      Literal 0: i64
+    value: And: bool
+      Is: bool
+        Variant None: Option[I.Item]
+        Binding first: Option[I.Item]
+      Eq: bool
+        Binding count: i64
+        Literal 0: i64
+main.<Pair[I] as IntoIterator>.into_iter(self: Pair[I]) -> Walk[I.IntoIter]
+  Block: Walk[I.IntoIter]
+    value: Struct: Walk[I.IntoIter]
+      held: Call IntoIterator.into_iter[I]: I.IntoIter
         Move: I
-          Binding from: I
-    value: Call Iterator.next[I.IntoIter]: Option[I.IntoIter.Item]
-      Ref mut: &mut I.IntoIter
-        Binding iter: I.IntoIter
+          Field held: I
+            Binding self: Pair[I]
+main.<Row as IndexMut[Range[usize]]>.index_mut(self: &mut Row, index: Range[usize]) -> &mut [i32]
+  Block: &mut [i32]
+    value: Ref mut: &mut [i32]
+      Slice: [i32]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &mut Row
+        start: Field start: usize
+          Binding index: Range[usize]
+        end: Field end: usize
+          Binding index: Range[usize]
+main.<Row as Index[RangeFrom[usize]]>.index(self: &Row, index: RangeFrom[usize]) -> &[i32]
+  Block: &[i32]
+    value: Unsize: &[i32]
+      Ref: &Array[i32, 4]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+main.<Row as Index[RangeInclusive[usize]]>.index(self: &Row, index: RangeInclusive[usize]) -> &[i32]
+  Block: &[i32]
+    value: Unsize: &[i32]
+      Ref: &Array[i32, 4]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+main.<Row as Index[Range[usize]]>.index(self: &Row, index: Range[usize]) -> &[i32]
+  Block: &[i32]
+    value: Ref: &[i32]
+      Slice: [i32]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+        start: Field start: usize
+          Binding index: Range[usize]
+        end: Field end: usize
+          Binding index: Range[usize]
+main.<Row as Index[usize]>.index(self: &Row, index: usize) -> &i32
+  Block: &i32
+    value: Ref: &i32
+      Index: i32
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+        index: Binding index: usize
+main.<Row as Stored>.slot(self: &Row) -> Option[(key: i32, value: i64)]
+  Block: Option[(key: i32, value: i64)]
+    value: Variant Some: Option[(key: i32, value: i64)]
+      value: Tuple: (key: i32, value: i64)
+        key: Index: i32
+          Field cells: Array[i32, 4]
+            Deref: Row
+              Binding self: &Row
+          index: Literal 0: usize
+        value: Literal 1: i64
+main.<Walk[W] as Iterator>.next(self: &mut Walk[W]) -> Option[W.Item]
+  Block: Option[W.Item]
+    value: Call Iterator.next[W]: Option[W.Item]
+      Ref mut: &mut W
+        Field held: W
+          Deref: Walk[W]
+            Binding self: &mut Walk[W]
+main.begin(from: I) -> I.IntoIter
+  Block: I.IntoIter
+    value: Call IntoIterator.into_iter[I]: I.IntoIter
+      Move: I
+        Binding from: I
+main.both(bag: Bag, down: Down) -> ()
+  Block: ()
+    Let a: Option[i32]
+      Call first[Bag]: Option[i32]
+        Move: Bag
+          Binding bag: Bag
+    Let b: Option[i32]
+      Call first[Down]: Option[i32]
+        Move: Down
+          Binding down: Down
+    Call passed[Down]: ()
+      Struct: Down
+        left: Literal 1: i32
+    Let own: Down
+      Call IntoIterator.into_iter[Down]: Down
+        Struct: Down
+          left: Literal 1: i32
 main.counted(from: I) -> ()
   Block: ()
     value: Match: ()
@@ -46,55 +143,20 @@ main.counted(from: I) -> ()
       Call IntoIterator.into_iter[I]: I.IntoIter
         Move: I
           Binding from: I
-main.passed(from: I) -> ()
-  Block: ()
-    value: Call counted[I]: ()
-      Move: I
-        Binding from: I
-main.begin(from: I) -> I.IntoIter
-  Block: I.IntoIter
-    value: Call IntoIterator.into_iter[I]: I.IntoIter
-      Move: I
-        Binding from: I
 main.direct(from: I) -> I
   Block: I
     value: Call IntoIterator.into_iter[I]: I
       Move: I
         Binding from: I
-main.same(from: I) -> I
-  Block: I
-    value: Call begin[I]: I
-      Move: I
-        Binding from: I
-main.stepped(from: I) -> Option[I.Item]
-  Block: Option[I.Item]
-    Let mut iter: I
-      Call begin[I]: I
+main.first(from: I) -> Option[I.IntoIter.Item]
+  Block: Option[I.IntoIter.Item]
+    Let mut iter: I.IntoIter
+      Call IntoIterator.into_iter[I]: I.IntoIter
         Move: I
           Binding from: I
-    value: Call Iterator.next[I]: Option[I.Item]
-      Ref mut: &mut I
-        Binding iter: I
-main.twice(from: I) -> I.IntoIter
-  Block: I.IntoIter
-    value: Call begin[I.IntoIter]: I.IntoIter
-      Call begin[I]: I.IntoIter
-        Move: I
-          Binding from: I
-main.<Walk[W] as Iterator>.next(self: &mut Walk[W]) -> Option[W.Item]
-  Block: Option[W.Item]
-    value: Call Iterator.next[W]: Option[W.Item]
-      Ref mut: &mut W
-        Field held: W
-          Deref: Walk[W]
-            Binding self: &mut Walk[W]
-main.<Pair[I] as IntoIterator>.into_iter(self: Pair[I]) -> Walk[I.IntoIter]
-  Block: Walk[I.IntoIter]
-    value: Struct: Walk[I.IntoIter]
-      held: Call IntoIterator.into_iter[I]: I.IntoIter
-        Move: I
-          Field held: I
-            Binding self: Pair[I]
+    value: Call Iterator.next[I.IntoIter]: Option[I.IntoIter.Item]
+      Ref mut: &mut I.IntoIter
+        Binding iter: I.IntoIter
 main.held(from: I) -> I
   Block: I
     value: Move: I
@@ -103,67 +165,30 @@ main.held(from: I) -> I
           Struct: Pair[I]
             held: Move: I
               Binding from: I
-main.both(bag: Bag, down: Down) -> ()
+main.key_of(row: &Row) -> i32
+  Block: i32
+    Let: (key: i32, value: i64)
+      Tuple: (key: i32, value: i64)
+        key: Binding key: i32
+        value: Wild: i64
+      Match: (key: i32, value: i64)
+        Arm: (key: i32, value: i64)
+          Variant Some: Option[(key: i32, value: i64)]
+            value: Binding else: (key: i32, value: i64)
+          Binding else: (key: i32, value: i64)
+        Arm: Never
+          Variant None: Option[(key: i32, value: i64)]
+          Block: Never
+            value: Return: Never
+              Literal 0: i32
+        Call Stored.slot[Row]: Option[(key: i32, value: i64)]
+          Binding row: &Row
+    value: Binding key: i32
+main.passed(from: I) -> ()
   Block: ()
-    Let a: Option[i32]
-      Call first[Bag]: Option[i32]
-        Move: Bag
-          Binding bag: Bag
-    Let b: Option[i32]
-      Call first[Down]: Option[i32]
-        Move: Down
-          Binding down: Down
-    Call passed[Down]: ()
-      Struct: Down
-        left: Literal 1: i32
-    Let own: Down
-      Call IntoIterator.into_iter[Down]: Down
-        Struct: Down
-          left: Literal 1: i32
-main.<Row as Index[usize]>.index(self: &Row, index: usize) -> &i32
-  Block: &i32
-    value: Ref: &i32
-      Index: i32
-        Field cells: Array[i32, 4]
-          Deref: Row
-            Binding self: &Row
-        index: Binding index: usize
-main.<Row as Index[Range[usize]]>.index(self: &Row, index: Range[usize]) -> &[i32]
-  Block: &[i32]
-    value: Ref: &[i32]
-      Slice: [i32]
-        Field cells: Array[i32, 4]
-          Deref: Row
-            Binding self: &Row
-        start: Field start: usize
-          Binding index: Range[usize]
-        end: Field end: usize
-          Binding index: Range[usize]
-main.<Row as IndexMut[Range[usize]]>.index_mut(self: &mut Row, index: Range[usize]) -> &mut [i32]
-  Block: &mut [i32]
-    value: Ref mut: &mut [i32]
-      Slice: [i32]
-        Field cells: Array[i32, 4]
-          Deref: Row
-            Binding self: &mut Row
-        start: Field start: usize
-          Binding index: Range[usize]
-        end: Field end: usize
-          Binding index: Range[usize]
-main.<Row as Index[RangeInclusive[usize]]>.index(self: &Row, index: RangeInclusive[usize]) -> &[i32]
-  Block: &[i32]
-    value: Unsize: &[i32]
-      Ref: &Array[i32, 4]
-        Field cells: Array[i32, 4]
-          Deref: Row
-            Binding self: &Row
-main.<Row as Index[RangeFrom[usize]]>.index(self: &Row, index: RangeFrom[usize]) -> &[i32]
-  Block: &[i32]
-    value: Unsize: &[i32]
-      Ref: &Array[i32, 4]
-        Field cells: Array[i32, 4]
-          Deref: Row
-            Binding self: &Row
+    value: Call counted[I]: ()
+      Move: I
+        Binding from: I
 main.ranges(row: Row, at: Range[usize]) -> ()
   Block: ()
     Let mut row#1: Row
@@ -236,55 +261,11 @@ main.ranges(row: Row, at: Range[usize]) -> ()
             Struct: Range[usize]
               start: Literal 1: usize
               end: Literal 3: usize
-main.<I as Paired>.is_empty(self: &mut I) -> bool
-  Block: bool
-    Let first: Option[I.Item]
-      Call Iterator.next[I]: Option[I.Item]
-        Ref mut: &mut I
-          Deref: I
-            Binding self: &mut I
-    Let count: i64
-      Literal 0: i64
-    value: And: bool
-      Is: bool
-        Variant None: Option[I.Item]
-        Binding first: Option[I.Item]
-      Eq: bool
-        Binding count: i64
-        Literal 0: i64
-main.<Row as Stored>.slot(self: &Row) -> Option[(key: i32, value: i64)]
-  Block: Option[(key: i32, value: i64)]
-    value: Variant Some: Option[(key: i32, value: i64)]
-      value: Tuple: (key: i32, value: i64)
-        key: Index: i32
-          Field cells: Array[i32, 4]
-            Deref: Row
-              Binding self: &Row
-          index: Literal 0: usize
-        value: Literal 1: i64
-main.key_of(row: &Row) -> i32
-  Block: i32
-    Let: (key: i32, value: i64)
-      Tuple: (key: i32, value: i64)
-        key: Binding key: i32
-        value: Wild: i64
-      Match: (key: i32, value: i64)
-        Arm: (key: i32, value: i64)
-          Variant Some: Option[(key: i32, value: i64)]
-            value: Binding else: (key: i32, value: i64)
-          Binding else: (key: i32, value: i64)
-        Arm: Never
-          Variant None: Option[(key: i32, value: i64)]
-          Block: Never
-            value: Return: Never
-              Literal 0: i32
-        Call Stored.slot[Row]: Option[(key: i32, value: i64)]
-          Binding row: &Row
-    value: Binding key: i32
-main.shows(box: &Box) -> i32
-  Block: i32
-    value: Call show[Box]: i32
-      Binding box: &Box
+main.same(from: I) -> I
+  Block: I
+    value: Call begin[I]: I
+      Move: I
+        Binding from: I
 main.show[Box](value: &Box) -> i32
   Block: i32
     Block: ()
@@ -292,3 +273,22 @@ main.show[Box](value: &Box) -> i32
     value: Call Named.name[Item]: i32
       Call Holds.item[Box]: &Item
         Binding value: &Box
+main.shows(box: &Box) -> i32
+  Block: i32
+    value: Call show[Box]: i32
+      Binding box: &Box
+main.stepped(from: I) -> Option[I.Item]
+  Block: Option[I.Item]
+    Let mut iter: I
+      Call begin[I]: I
+        Move: I
+          Binding from: I
+    value: Call Iterator.next[I]: Option[I.Item]
+      Ref mut: &mut I
+        Binding iter: I
+main.twice(from: I) -> I.IntoIter
+  Block: I.IntoIter
+    value: Call begin[I.IntoIter]: I.IntoIter
+      Call begin[I]: I.IntoIter
+        Move: I
+          Binding from: I

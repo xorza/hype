@@ -204,6 +204,18 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html) for the same end. Refused: every
   error, of which one cut brace gave 48 that were none; none at all while a file has a syntax error, by which the
   errors of all others go and come at each word.
+- **What the program reaches is checked first, and what is left of each dependency after it**, each after those it
+  depends on. So what is made of the order, the numbers of `T.id` and the frames, is that of the program alone, whatever
+  else a dependency has, and one that is known to be right need not be checked again. Refused: the bodies in the order
+  declared, by which a line that no program reaches gives another executable; a dependency checked only as it is reached,
+  where a mistake waits for the one who comes to it.
+- **What is wrong with a dependency does not depend on the program it is in.** So the rest of one has a bound on its
+  instances of its own, and a frame there has no room for what an awaited `dyn` runs, which only a program knows. Cost: a
+  ring of waits through a `dyn` is told once a program reaches it.
+- **A debugger is told how a type lies where the program asked**, not where the rest of a dependency did.
+- **`--dump` prints the bodies in the order of their texts**, in both compilers, as they check them in different orders and
+  a test compares what they print. Refused: the order declared, which a closure, a computed condition and an instance have
+  no place in.
 - **The check can stop before each body, each reflecting default and each instance**, and goes on from there. The three
   are asked one closure, `pause`, which is what the server looks for a message with.
 - **What may be written is found where the check would report the name as unknown**: there it says what it knows of the place,

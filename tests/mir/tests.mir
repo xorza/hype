@@ -1,14 +1,19 @@
-fmt.show_piece
+fmt.Show.show[i64]
     _0: ()
-    _1: &Piece piece
-    _2: &mut Writer out
+    _1: &i64
+    _2: &mut Writer
+    _3: Piece
+    _4: Fill
+    _5: &Piece
 bb0:
+    goto bb2
+bb1:
     return
-fmt.main_failed
-    _0: ()
-    _1: &dyn Show error
-bb0:
-    return
+bb2:
+    _4 = Fill.Spaces
+    _3 = Piece.Signed(value: *_1, width: 0_usize, fill: _4)
+    _5 = &_3
+    _0 = call fmt.show_piece(_5, move _2) -> bb1
 fmt.is_test
     _0: bool
     _1: &Str name
@@ -19,14 +24,33 @@ bb0:
     _0 = Eq(_2, 0_usize)
     StorageDead(_2)
     return
+fmt.main_failed
+    _0: ()
+    _1: &dyn Show error
+bb0:
+    return
 fmt.no_test
     _0: u8
 bb0:
     _0 = 1_u8
     return
+fmt.show_piece
+    _0: ()
+    _1: &Piece piece
+    _2: &mut Writer out
+bb0:
+    return
 main."first"
     _0: ()
 bb0:
+    return
+main."first".start
+    _0: u8
+    _1: ()
+bb0:
+    _1 = call main."first"() -> bb1
+bb1:
+    _0 = 0_u8
     return
 main."second"
     _0: Result[(), i64]
@@ -36,27 +60,6 @@ bb0:
     _1 = ()
     _0 = Result[(), i64].Ok(value: _1)
     StorageDead(_1)
-    return
-world.map."third"
-    _0: ()
-bb0:
-    return
-world.map."off"
-    _0: ()
-bb0:
-    return
-world.map.when
-    _0: bool
-bb0:
-    _0 = false
-    return
-main."first".start
-    _0: u8
-    _1: ()
-bb0:
-    _1 = call main."first"() -> bb1
-bb1:
-    _0 = 0_u8
     return
 main."second".start
     _0: u8
@@ -81,14 +84,6 @@ bb4:
     drop (_1 as Err).error -> bb5
 bb5:
     _0 = 1_u8
-    return
-world.map."third".start
-    _0: u8
-    _1: ()
-bb0:
-    _1 = call world.map."third"() -> bb1
-bb1:
-    _0 = 0_u8
     return
 main.tests.start
     _0: u8
@@ -115,19 +110,24 @@ bb9:
     _0 = call fmt.no_test() -> bb10
 bb10:
     return
-fmt.Show.show[i64]
+world.map."off"
     _0: ()
-    _1: &i64
-    _2: &mut Writer
-    _3: Piece
-    _4: Fill
-    _5: &Piece
 bb0:
-    goto bb2
-bb1:
     return
-bb2:
-    _4 = Fill.Spaces
-    _3 = Piece.Signed(value: *_1, width: 0_usize, fill: _4)
-    _5 = &_3
-    _0 = call fmt.show_piece(_5, move _2) -> bb1
+world.map."third"
+    _0: ()
+bb0:
+    return
+world.map."third".start
+    _0: u8
+    _1: ()
+bb0:
+    _1 = call world.map."third"() -> bb1
+bb1:
+    _0 = 0_u8
+    return
+world.map.when
+    _0: bool
+bb0:
+    _0 = false
+    return

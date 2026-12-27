@@ -10,6 +10,11 @@ main.<Quiet as Out>.put
     _2: i64 x
 bb0:
     return
+main.Clock.STEP
+    _0: i64
+bb0:
+    _0 = 1_i64
+    return
 main.Clock.tick
     _0: i64
     _1: &impl Clock Clock
@@ -20,6 +25,21 @@ bb0:
     StorageLive(_3)
     _3 = Cast(_1)
     _2 = call main.Clock.now[impl Clock](move _3) -> bb1
+bb1:
+    _0 = Add(_2, 1_i64)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.Clock.tick[main.Fake]
+    _0: i64
+    _1: &Fake Clock
+    _2: i64
+    _3: &mut Fake
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = Cast(_1)
+    _2 = call main.<main.Fake as main.Clock>.now(move _3) -> bb1
 bb1:
     _0 = Add(_2, 1_i64)
     StorageDead(_3)
@@ -46,6 +66,27 @@ bb1:
 bb2:
     StorageDead(_6)
     return
+main.both[main.Fake]
+    _0: ()
+    _1: i64 x
+    _2: &Fake Clock
+    _3: &dyn Out Out
+    _4: &mut dyn Out
+    _5: ()
+    _6: i64 t
+bb0:
+    StorageLive(_4)
+    _4 = Cast(_3)
+    StorageLive(_5)
+    _5 = call slot 1 of move _4(_1) -> bb1
+bb1:
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageLive(_6)
+    _6 = call main.Clock.tick[main.Fake](_2) -> bb2
+bb2:
+    StorageDead(_6)
+    return
 main.call
     _0: ()
     _1: &fn(i64) uses dyn Out f
@@ -61,6 +102,67 @@ bb0:
 bb1:
     StorageDead(_4)
     StorageDead(_3)
+    return
+main.call[main.Quiet]
+    _0: ()
+    _1: &fn(i64) uses dyn Out f
+    _2: &Quiet Out
+    _3: &fn(i64) uses dyn Out
+    _4: &dyn Out
+bb0:
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    _4 = Erase(_2 as dyn Out)
+    _0 = call slot 1 of _3(1_i64, _4) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.sized
+    _0: i32
+    _1: &impl Sizes Sizes
+    _2: &fn() -> i32
+    _3: &main.sized.{closure#1}[impl Sizes]
+    _4: main.sized.{closure#1}[impl Sizes]
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = (corpus.other/sizes.Sizes: _1)
+    _3 = &_4
+    _2 = Erase(_3 as fn() -> i32)
+    _0 = call main.sum(_2) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.sized.{closure#0}
+    _0: i32
+    _1: &main.sized.{closure#0}[impl Sizes] captures
+bb0:
+    _0 = call corpus.other/sizes.Sizes.size[impl Sizes]((*_1).corpus.other/sizes.Sizes) -> bb1
+bb1:
+    return
+main.sized.{closure#1}
+    _0: i32
+    _1: &main.sized.{closure#1}[impl Sizes] captures
+    _2: &fn() -> i32
+    _3: &main.sized.{closure#0}[impl Sizes]
+    _4: main.sized.{closure#0}[impl Sizes]
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = (corpus.other/sizes.Sizes: (*_1).corpus.other/sizes.Sizes)
+    _3 = &_4
+    _2 = Erase(_3 as fn() -> i32)
+    _0 = call main.sum(_2) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.start
     _0: ()
@@ -125,41 +227,6 @@ bb7:
 bb8:
     StorageDead(_1)
     return
-main.sized
-    _0: i32
-    _1: &impl Sizes Sizes
-    _2: &fn() -> i32
-    _3: &main.sized.{closure#1}[impl Sizes]
-    _4: main.sized.{closure#1}[impl Sizes]
-bb0:
-    StorageLive(_2)
-    StorageLive(_3)
-    StorageLive(_4)
-    _4 = (corpus.other/sizes.Sizes: _1)
-    _3 = &_4
-    _2 = Erase(_3 as fn() -> i32)
-    _0 = call main.sum(_2) -> bb1
-bb1:
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.sum
-    _0: i32
-    _1: &fn() -> i32 f
-    _2: i32
-bb0:
-    StorageLive(_2)
-    _2 = call slot 1 of _1() -> bb1
-bb1:
-    _0 = Add(_2, 1_i32)
-    StorageDead(_2)
-    return
-main.Clock.STEP
-    _0: i64
-bb0:
-    _0 = 1_i64
-    return
 main.start.{closure#0}
     _0: ()
     _1: &main.start.{closure#0} captures
@@ -173,81 +240,14 @@ bb0:
 bb1:
     StorageDead(_4)
     return
-main.sized.{closure#0}
+main.sum
     _0: i32
-    _1: &main.sized.{closure#0}[impl Sizes] captures
-bb0:
-    _0 = call corpus.other/sizes.Sizes.size[impl Sizes]((*_1).corpus.other/sizes.Sizes) -> bb1
-bb1:
-    return
-main.sized.{closure#1}
-    _0: i32
-    _1: &main.sized.{closure#1}[impl Sizes] captures
-    _2: &fn() -> i32
-    _3: &main.sized.{closure#0}[impl Sizes]
-    _4: main.sized.{closure#0}[impl Sizes]
+    _1: &fn() -> i32 f
+    _2: i32
 bb0:
     StorageLive(_2)
-    StorageLive(_3)
-    StorageLive(_4)
-    _4 = (corpus.other/sizes.Sizes: (*_1).corpus.other/sizes.Sizes)
-    _3 = &_4
-    _2 = Erase(_3 as fn() -> i32)
-    _0 = call main.sum(_2) -> bb1
+    _2 = call slot 1 of _1() -> bb1
 bb1:
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.both[main.Fake]
-    _0: ()
-    _1: i64 x
-    _2: &Fake Clock
-    _3: &dyn Out Out
-    _4: &mut dyn Out
-    _5: ()
-    _6: i64 t
-bb0:
-    StorageLive(_4)
-    _4 = Cast(_3)
-    StorageLive(_5)
-    _5 = call slot 1 of move _4(_1) -> bb1
-bb1:
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageLive(_6)
-    _6 = call main.Clock.tick[main.Fake](_2) -> bb2
-bb2:
-    StorageDead(_6)
-    return
-main.call[main.Quiet]
-    _0: ()
-    _1: &fn(i64) uses dyn Out f
-    _2: &Quiet Out
-    _3: &fn(i64) uses dyn Out
-    _4: &dyn Out
-bb0:
-    StorageLive(_3)
-    _3 = _1
-    StorageLive(_4)
-    _4 = Erase(_2 as dyn Out)
-    _0 = call slot 1 of _3(1_i64, _4) -> bb1
-bb1:
-    StorageDead(_4)
-    StorageDead(_3)
-    return
-main.Clock.tick[main.Fake]
-    _0: i64
-    _1: &Fake Clock
-    _2: i64
-    _3: &mut Fake
-bb0:
-    StorageLive(_2)
-    StorageLive(_3)
-    _3 = Cast(_1)
-    _2 = call main.<main.Fake as main.Clock>.now(move _3) -> bb1
-bb1:
-    _0 = Add(_2, 1_i64)
-    StorageDead(_3)
+    _0 = Add(_2, 1_i32)
     StorageDead(_2)
     return

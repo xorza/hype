@@ -25,6 +25,9 @@ pub struct Layouts {
     open: Map[OpenTy, Filled],
     field_tys: Vec[TyId],
     laid: Table[Laid],
+    /// How many of `laid`, from the first, what is built needs: the others are there only to check the rest of a
+    /// dependency.
+    built_count: usize,
     field_offsets: Vec[u64],
 }
 
@@ -61,6 +64,7 @@ pub enum Lies {
 /// How the values of a type lie in memory.
 @derive(Copy)
 pub struct Laid {
+    pub ty: TyId,
     pub layout: Layout,
     /// Where each field starts, in the order of the fields' run, and then the room of a run in an `async`
     /// closure.
@@ -82,6 +86,7 @@ impl Layouts {
             open: Map.new(heap),
             field_tys: Vec.new(heap),
             laid: Table.new(heap),
+            built_count: 0,
             field_offsets: Vec.new(heap),
         )
     }
@@ -127,9 +132,10 @@ impl Layouts {
         self.field_tys[field]
     }
 
-    /// Keeps how the values of one type lie, whose fields start at `offsets`.
+    /// Keeps how the values of `ty` lie, whose fields start at `offsets`.
     pub fn push_laid(
         self: &mut Self,
+        ty: TyId,
         layout: Layout,
         offsets: &[u64],
         spare: Option[Spare],
@@ -140,7 +146,7 @@ impl Layouts {
             self.field_offsets.push(*offset)
         }
         let field_offsets = Run.new(start, self.field_offsets.len())
-        self.laid.push(Laid(layout:, field_offsets:, spare:, tag:))
+        self.laid.push(Laid(ty:, layout:, field_offsets:, spare:, tag:))
     }
 
     /// How the values of `ty` lie, or `None` where nobody asked or they have no layout.
@@ -148,6 +154,29 @@ impl Layouts {
         match self.get(ty) {
             .Held(lies: .At(laid), ..) => Some(&self.laid[laid]),
             _ => None,
+        }
+    }
+
+    /// How often a type was laid out, one that has the room of a run in it anew as that is known.
+    pub fn laid_count(self: &Self) -> usize {
+        self.laid.len()
+    }
+
+    /// The type that was laid out at a position among them all.
+    pub fn laid_ty(self: &Self, nth: usize) -> TyId {
+        self.laid[Id.new(nth)].ty
+    }
+
+    /// Says that all that what is built needs is laid out.
+    pub fn end_program(self: &mut Self) {
+        self.built_count = self.laid.len()
+    }
+
+    /// Whether what is built needs how the values of `ty` lie, which they do.
+    pub fn is_of_program(self: &Self, ty: TyId) -> bool {
+        match self.get(ty) {
+            .Held(lies: .At(laid), ..) => laid.index() < self.built_count,
+            _ => false,
         }
     }
 

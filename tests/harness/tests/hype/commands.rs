@@ -1035,8 +1035,8 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
                     "main.main",
                     "mixed.<f16 as Run>.fire",
                     "mixed.value",
-                    "other.f",
-                    "other.child.local"
+                    "other.child.local",
+                    "other.f"
                 ]
             );
         } else {

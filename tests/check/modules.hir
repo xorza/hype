@@ -23,14 +23,25 @@ main.main() -> ()
       Move: bool
         Field solid: bool
           Binding other: Tile
+player.full() -> i32
+  Block: i32
+    value: Literal 100: i32
 player.spawn(id: u32) -> Player
   Block: Player
     value: Struct: Player
       id: Binding id: u32
       hp: Call full: i32
-player.full() -> i32
-  Block: i32
-    value: Literal 100: i32
+world.keep(hidden: Hidden) -> Hidden
+  Block: Hidden
+    value: Move: Hidden
+      Binding hidden: Hidden
+world.map.at(x: u32, y: u32) -> Tile
+  Block: Tile
+    value: Struct: Tile
+      height: Add: u32
+        Binding x: u32
+        Binding y: u32
+      solid: Literal false: bool
 world.size() -> u32
   Block: u32
     Let tile: Tile
@@ -43,14 +54,3 @@ world.size() -> u32
           inner: Struct: Inner
     value: Field height: u32
       Binding tile: Tile
-world.keep(hidden: Hidden) -> Hidden
-  Block: Hidden
-    value: Move: Hidden
-      Binding hidden: Hidden
-world.map.at(x: u32, y: u32) -> Tile
-  Block: Tile
-    value: Struct: Tile
-      height: Add: u32
-        Binding x: u32
-        Binding y: u32
-      solid: Literal false: bool

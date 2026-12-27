@@ -1,15 +1,14 @@
+main.<Counted as Destroy>.destroy
+    _0: ()
+    _1: &mut Counted self
+bb0:
+    (*_1).ends = Add((*_1).ends, 1_i32)
+    return
 main.apply
     _0: i32
     _1: &fn(i32) -> i32 f
 bb0:
     _0 = call slot 0 of _1(1_i32) -> bb1
-bb1:
-    return
-main.drop
-    _0: ()
-    _1: fn() -> i32 f
-bb0:
-    goto bb1
 bb1:
     return
 main.consume
@@ -20,21 +19,49 @@ bb0:
     drop _1 -> bb1
 bb1:
     return
-main.once
-    _0: i32
-    _1: fn(Player) -> i32 f
-    _2: fn(Player) -> i32
-    _3: Player
+main.drop
+    _0: ()
+    _1: fn() -> i32 f
+bb0:
+    goto bb1
+bb1:
+    return
+main.itself
+    _0: ()
+    _1: Counted a
+    _2: main.itself.{closure#0} same
+    _3: fn()
+    _4: main.itself.{closure#0}
 bb0:
     StorageLive(_2)
-    _2 = move _1
+    _2 = (a: move _1)
     StorageLive(_3)
-    _3 = Player(hp: 7_i32)
-    _0 = call slot 0 of move _2(move _3) -> bb1
+    StorageLive(_4)
+    _4 = move _2
+    _3 = Own(_4 as fn())
+    _0 = call slot 0 of move _3() -> bb1
 bb1:
+    StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
     return
+main.itself.{closure#0}
+    _0: ()
+    _1: main.itself.{closure#0} captures
+    _2: Counted
+    _3: &mut Counted
+    _4: ()
+bb0:
+    StorageLive(_2)
+    _2 = move _1.a
+    _1.a = move _2
+    StorageDead(_2)
+    goto bb2
+bb1:
+    return
+bb2:
+    _3 = &mut _1.a
+    _4 = call main.<main.Counted as ops.Destroy>.destroy(move _3) -> bb1
 main.main
     _0: ()
     _1: i32 n
@@ -146,67 +173,6 @@ bb6:
     StorageDead(_2)
     StorageDead(_1)
     return
-main.moved
-    _0: ()
-    _1: &mut fn(i32) f
-    _2: &mut fn(i32)
-    _3: ()
-bb0:
-    StorageLive(_2)
-    _2 = &mut *_1
-    StorageLive(_3)
-    _3 = call slot 0 of move _2(1_i32) -> bb1
-bb1:
-    StorageDead(_3)
-    StorageDead(_2)
-    _0 = call slot 0 of move _1(2_i32) -> bb2
-bb2:
-    return
-main.<Counted as Destroy>.destroy
-    _0: ()
-    _1: &mut Counted self
-bb0:
-    (*_1).ends = Add((*_1).ends, 1_i32)
-    return
-main.replaced
-    _0: ()
-    _1: Counted a
-    _2: Counted b
-    _3: main.replaced.{closure#0} other
-    _4: fn()
-    _5: main.replaced.{closure#0}
-bb0:
-    StorageLive(_3)
-    _3 = (a: move _1, b: move _2)
-    StorageLive(_4)
-    StorageLive(_5)
-    _5 = move _3
-    _4 = Own(_5 as fn())
-    _0 = call slot 0 of move _4() -> bb1
-bb1:
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
-    return
-main.itself
-    _0: ()
-    _1: Counted a
-    _2: main.itself.{closure#0} same
-    _3: fn()
-    _4: main.itself.{closure#0}
-bb0:
-    StorageLive(_2)
-    _2 = (a: move _1)
-    StorageLive(_3)
-    StorageLive(_4)
-    _4 = move _2
-    _3 = Own(_4 as fn())
-    _0 = call slot 0 of move _3() -> bb1
-bb1:
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
 main.main.{closure#0}
     _0: i32
     _1: &main.main.{closure#0} captures
@@ -248,6 +214,57 @@ bb0:
     _0 = call main.consume(move _2) -> bb1
 bb1:
     return
+main.moved
+    _0: ()
+    _1: &mut fn(i32) f
+    _2: &mut fn(i32)
+    _3: ()
+bb0:
+    StorageLive(_2)
+    _2 = &mut *_1
+    StorageLive(_3)
+    _3 = call slot 0 of move _2(1_i32) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
+    _0 = call slot 0 of move _1(2_i32) -> bb2
+bb2:
+    return
+main.once
+    _0: i32
+    _1: fn(Player) -> i32 f
+    _2: fn(Player) -> i32
+    _3: Player
+bb0:
+    StorageLive(_2)
+    _2 = move _1
+    StorageLive(_3)
+    _3 = Player(hp: 7_i32)
+    _0 = call slot 0 of move _2(move _3) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.replaced
+    _0: ()
+    _1: Counted a
+    _2: Counted b
+    _3: main.replaced.{closure#0} other
+    _4: fn()
+    _5: main.replaced.{closure#0}
+bb0:
+    StorageLive(_3)
+    _3 = (a: move _1, b: move _2)
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = move _3
+    _4 = Own(_5 as fn())
+    _0 = call slot 0 of move _4() -> bb1
+bb1:
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
 main.replaced.{closure#0}
     _0: ()
     _1: main.replaced.{closure#0} captures
@@ -268,20 +285,3 @@ bb3:
 bb4:
     _4 = &mut _1.a
     _5 = call main.<main.Counted as ops.Destroy>.destroy(move _4) -> bb2
-main.itself.{closure#0}
-    _0: ()
-    _1: main.itself.{closure#0} captures
-    _2: Counted
-    _3: &mut Counted
-    _4: ()
-bb0:
-    StorageLive(_2)
-    _2 = move _1.a
-    _1.a = move _2
-    StorageDead(_2)
-    goto bb2
-bb1:
-    return
-bb2:
-    _3 = &mut _1.a
-    _4 = call main.<main.Counted as ops.Destroy>.destroy(move _3) -> bb1

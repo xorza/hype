@@ -1,3 +1,33 @@
+main.<&T as Shape>.area(self: &&T) -> i64
+  Block: i64
+    value: Call Shape.area[T]: i64
+      Deref: &T
+        Binding self: &&T
+main.<&T as Shape>.draw(self: &&T, out: &mut Canvas) -> ()
+  Block: ()
+    value: Call Shape.draw[T]: ()
+      Deref: &T
+        Binding self: &&T
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.<View as Shape>.area(self: &View) -> i64
+  Block: i64
+    value: Deref: i64
+      Field n: &i64
+        Deref: View
+          Binding self: &View
+main.<View as Shape>.draw(self: &View, out: &mut Canvas) -> ()
+  Block: ()
+    value: CallFn: ()
+      Literal "view": &Str
+      Ref mut: &mut fn(&Str)
+        Deref: fn(&Str)
+          Field sink: &mut fn(&Str)
+            Deref: Canvas
+              Binding out: &mut Canvas
+main.<Watching as Destroy>.destroy(self: &mut Watching) -> ()
+  Block: ()
 main.Buf.first(self: &Buf) -> &i64
   Block: &i64
     value: Ref: &i64
@@ -16,6 +46,20 @@ main.Buf.push(self: &mut Buf, x: i64) -> ()
         Deref: Buf
           Binding self: &mut Buf
       Binding x: i64
+main.Cursor.bytes(self: &Cursor) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Deref: i64
+        Field bytes: &mut i64
+          Deref: Cursor
+            Binding self: &Cursor
+main.Cursor.rest(self: &mut Cursor) -> &mut i64
+  Block: &mut i64
+    value: Ref mut: &mut i64
+      Deref: i64
+        Field bytes: &mut i64
+          Deref: Cursor
+            Binding self: &mut Cursor
 main.Parser.next(self: &mut Parser) -> &Str
   Block: &Str
     Assign Add: ()
@@ -26,40 +70,54 @@ main.Parser.next(self: &mut Parser) -> &Str
     value: Field input: &Str
       Deref: Parser
         Binding self: &mut Parser
-main.Cursor.rest(self: &mut Cursor) -> &mut i64
-  Block: &mut i64
-    value: Ref mut: &mut i64
-      Deref: i64
-        Field bytes: &mut i64
-          Deref: Cursor
-            Binding self: &mut Cursor
-main.Cursor.bytes(self: &Cursor) -> &i64
-  Block: &i64
-    value: Ref: &i64
-      Deref: i64
-        Field bytes: &mut i64
-          Deref: Cursor
-            Binding self: &Cursor
-main.make() -> Buf
-  Block: Buf
-    value: Struct: Buf
-      first: Literal 1: i64
-      len: Literal 1: i64
-main.show(n: &i64) -> ()
+main.draw_all(n: &i64, out: &mut Canvas) -> ()
   Block: ()
-main.pick(a: &Str, b: &Str, first: bool) -> &Str
-  Block: &Str
-    value: If: &Str
-      cond: Binding first: bool
-      then: Block: &Str
-        value: Binding a: &Str
-      else: Block: &Str
-        value: Binding b: &Str
-main.with_input(s: &Str) -> Parser
-  Block: Parser
-    value: Struct: Parser
-      input: Binding s: &Str
-      pos: Literal 0: usize
+    Let view: View
+      Struct: View
+        n: Binding n: &i64
+    Call Shape.draw[View]: ()
+      Ref: &View
+        Binding view: View
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+    Call draw_any[View]: ()
+      Ref: &View
+        Binding view: View
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+    value: Call draw_dyn: ()
+      Unsize: &dyn Shape
+        Ref: &View
+          Binding view: View
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.draw_any(shape: &T, out: &mut Canvas) -> ()
+  Block: ()
+    value: Call Shape.draw[T]: ()
+      Binding shape: &T
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.draw_dyn(shape: &dyn Shape, out: &mut Canvas) -> ()
+  Block: ()
+    value: Call Shape.draw[dyn Shape]: ()
+      Binding shape: &dyn Shape
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.fatal() -> Never
+  Block: Never
+    value: Call panic: Never
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Text: Piece
+                value: Literal "no": &Str
+                width: Literal 0: usize
 main.grow(v: &mut Buf) -> ()
   Block: ()
     value: Call Buf.push: ()
@@ -70,6 +128,13 @@ main.grow(v: &mut Buf) -> ()
         Ref: &Buf
           Deref: Buf
             Binding v: &mut Buf
+main.held(w: Holding) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Field first: i64
+        Deref: Buf
+          Field of: &mut Buf
+            Binding w: Holding
 main.main() -> ()
   Block: ()
     Let mut v: Buf
@@ -169,104 +234,11 @@ main.main() -> ()
       Literal 2: i64
     value: Call show: ()
       Binding r: &i64
-main.<View as Shape>.area(self: &View) -> i64
-  Block: i64
-    value: Deref: i64
-      Field n: &i64
-        Deref: View
-          Binding self: &View
-main.<View as Shape>.draw(self: &View, out: &mut Canvas) -> ()
-  Block: ()
-    value: CallFn: ()
-      Literal "view": &Str
-      Ref mut: &mut fn(&Str)
-        Deref: fn(&Str)
-          Field sink: &mut fn(&Str)
-            Deref: Canvas
-              Binding out: &mut Canvas
-main.<&T as Shape>.area(self: &&T) -> i64
-  Block: i64
-    value: Call Shape.area[T]: i64
-      Deref: &T
-        Binding self: &&T
-main.<&T as Shape>.draw(self: &&T, out: &mut Canvas) -> ()
-  Block: ()
-    value: Call Shape.draw[T]: ()
-      Deref: &T
-        Binding self: &&T
-      Ref mut: &mut Canvas
-        Deref: Canvas
-          Binding out: &mut Canvas
-main.draw_dyn(shape: &dyn Shape, out: &mut Canvas) -> ()
-  Block: ()
-    value: Call Shape.draw[dyn Shape]: ()
-      Binding shape: &dyn Shape
-      Ref mut: &mut Canvas
-        Deref: Canvas
-          Binding out: &mut Canvas
-main.draw_any(shape: &T, out: &mut Canvas) -> ()
-  Block: ()
-    value: Call Shape.draw[T]: ()
-      Binding shape: &T
-      Ref mut: &mut Canvas
-        Deref: Canvas
-          Binding out: &mut Canvas
-main.draw_all(n: &i64, out: &mut Canvas) -> ()
-  Block: ()
-    Let view: View
-      Struct: View
-        n: Binding n: &i64
-    Call Shape.draw[View]: ()
-      Ref: &View
-        Binding view: View
-      Ref mut: &mut Canvas
-        Deref: Canvas
-          Binding out: &mut Canvas
-    Call draw_any[View]: ()
-      Ref: &View
-        Binding view: View
-      Ref mut: &mut Canvas
-        Deref: Canvas
-          Binding out: &mut Canvas
-    value: Call draw_dyn: ()
-      Unsize: &dyn Shape
-        Ref: &View
-          Binding view: View
-      Ref mut: &mut Canvas
-        Deref: Canvas
-          Binding out: &mut Canvas
-main.sink(put: &mut fn(&Str)) -> Sink
-  Block: Sink
-    value: Struct: Sink
-      put: Ref mut: &mut fn(&Str)
-        Deref: fn(&Str)
-          Binding put: &mut fn(&Str)
-main.<Watching as Destroy>.destroy(self: &mut Watching) -> ()
-  Block: ()
-main.watched(w: Watching) -> &i64
-  Block: &i64
-    value: Ref: &i64
-      Field first: i64
-        Deref: Buf
-          Field of: &Buf
-            Binding w: Watching
-main.held(w: Holding) -> &i64
-  Block: &i64
-    value: Ref: &i64
-      Field first: i64
-        Deref: Buf
-          Field of: &mut Buf
-            Binding w: Holding
-main.fatal() -> Never
-  Block: Never
-    value: Call panic: Never
-      Struct: Fmt
-        pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
-              Variant Text: Piece
-                value: Literal "no": &Str
-                width: Literal 0: usize
+main.make() -> Buf
+  Block: Buf
+    value: Struct: Buf
+      first: Literal 1: i64
+      len: Literal 1: i64
 main.moved_on_the_way_out(b: Buf, is_bad: bool, stop: &fn() -> Never) -> ()
   Block: ()
     If: ()
@@ -307,3 +279,31 @@ main.moved_on_the_way_out(b: Buf, is_bad: bool, stop: &fn() -> Never) -> ()
     value: Drop: ()
       Move: Buf
         Binding b: Buf
+main.pick(a: &Str, b: &Str, first: bool) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Binding first: bool
+      then: Block: &Str
+        value: Binding a: &Str
+      else: Block: &Str
+        value: Binding b: &Str
+main.show(n: &i64) -> ()
+  Block: ()
+main.sink(put: &mut fn(&Str)) -> Sink
+  Block: Sink
+    value: Struct: Sink
+      put: Ref mut: &mut fn(&Str)
+        Deref: fn(&Str)
+          Binding put: &mut fn(&Str)
+main.watched(w: Watching) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Field first: i64
+        Deref: Buf
+          Field of: &Buf
+            Binding w: Watching
+main.with_input(s: &Str) -> Parser
+  Block: Parser
+    value: Struct: Parser
+      input: Binding s: &Str
+      pos: Literal 0: usize

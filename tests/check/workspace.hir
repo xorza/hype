@@ -1,12 +1,12 @@
-corpus.own/list.first() -> i32
-  Block: i32
-    value: Literal 2: i32
-corpus.json/parse.depth() -> i32
-  Block: i32
-    value: Literal 1: i32
 corpus.audio/level.volume() -> i32
   Block: i32
     value: Call depth: i32
+corpus.json/parse.depth() -> i32
+  Block: i32
+    value: Literal 1: i32
+corpus.own/list.first() -> i32
+  Block: i32
+    value: Literal 2: i32
 corpus.workspace/main.main() -> ()
   Block: ()
     Let sum: i32

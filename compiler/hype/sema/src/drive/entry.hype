@@ -31,6 +31,7 @@ use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.names.{args_ty, item_name, test_kind, test_name}
 use program.package.{PackageId, PathId}
+use program.progress.Part
 use program.signature.{Arity, Signature}
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
 use program.types.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS}
@@ -67,13 +68,16 @@ struct Started {
     has_effects: bool,
 }
 
-/// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
+/// Finds the `fn main` of each package of `part`, in its module `main`, and makes the instance of it its
 /// run starts at, or reports why there is none. Then as much for the tests and the benches: those of a
 /// dependency, and what is not built of the two, are held to their shape and never run.
-pub(parent) fn entries(program: &mut Program) {
+pub(parent) fn entries(program: &mut Program, part: Part) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
     for package in program.sources.packages.ids() {
+        if !part.has(program, package) {
+            continue
+        }
         let def = main_function(program, package, path, main) else {
             executable_of_nothing(program, package)
             continue
@@ -103,12 +107,14 @@ pub(parent) fn entries(program: &mut Program) {
     }
     mut tests: Vec[DefId] = Vec.new(program.heap)
     for module in program.sources.modules.ids() {
+        if !part.has(program, program.sources.modules[module].package) {
+            continue
+        }
         for (value: def, ..) in &program.sources.modules[module].tests {
             tests.push(*def)
         }
     }
     let built = program.builds else TestKind.Test
-    mut is_untimed = false
     mut started = Vec.new(program.heap)
     for def in &tests {
         let def = *def
@@ -116,12 +122,11 @@ pub(parent) fn entries(program: &mut Program) {
         let kind = test_kind(program, def) else { panic("each was declared as one") }
         if kind == TestKind.Bench && bench_ty(program) is None {
             // Once, as it is of the program and of no one bench.
-            if !is_untimed {
+            if !is_told_untimed(program) {
                 let at = program.def_location(def)
                 let error = LangError.LangMissing(item: LangItem.BenchOf, by: LangUse.Bench, at:)
                 program.report(SemaError.Lang(error)).drop()
             }
-            is_untimed = true
             continue
         }
         let entry = Entry.of_test(kind)
@@ -160,6 +165,13 @@ pub(parent) fn entries(program: &mut Program) {
             program.sources.packages[package].tests = tests.move()
         }
     }
+}
+
+/// Whether it is told that nothing in the program times a bench.
+fn is_told_untimed(program: &Program) -> bool {
+    program.told.errors().iter().any(|error| {
+        error is .Lang(.LangMissing(item: .BenchOf, by: .Bench, ..))
+    })
 }
 
 /// The function `name` of the module at `path` of `package`.

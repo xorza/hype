@@ -1,3 +1,34 @@
+main.Counter.add
+    _0: i64
+    _1: Counter self
+    _2: i64 by
+bb0:
+    _0 = Add(_1.n, _2)
+    drop _1 -> bb1
+bb1:
+    return
+main.Counter.new
+    _0: Counter
+    _1: i64 n
+bb0:
+    _0 = Counter(n: _1)
+    return
+main.compound
+    _0: i64
+    _1: i64 a
+    _2: i64
+    _3: i64
+bb0:
+    StorageLive(_2)
+    _2 = _1
+    StorageLive(_3)
+    _1 = 5_i64
+    _3 = 1_i64
+    _1 = Add(_2, _3)
+    StorageDead(_3)
+    StorageDead(_2)
+    _0 = _1
+    return
 main.fib
     _0: i64
     _1: i64 n
@@ -36,6 +67,27 @@ bb5:
     goto bb6
 bb6:
     return
+main.inert
+    _0: i64
+    _1: i64 a
+    _2: i64 b
+    _3: i64
+    _4: i64
+bb0:
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = call main.fib(_1) -> bb1
+bb1:
+    _3 = Add(_4, _2)
+    _0 = Add(_3, _1)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.label
+    _0: &Str
+bb0:
+    _0 = "fib\t"
+    return
 main.main
     _0: ()
     _1: i64
@@ -57,10 +109,17 @@ bb3:
     _0 = call math.halt() -> bb4
 bb4:
     goto bb4
-main.label
-    _0: &Str
+main.methods
+    _0: i64
+    _1: i64 by
+    _2: Counter
 bb0:
-    _0 = "fib\t"
+    StorageLive(_2)
+    _2 = call main.Counter.new(1_i64) -> bb1
+bb1:
+    _0 = call main.Counter.add(move _2, _1) -> bb2
+bb2:
+    StorageDead(_2)
     return
 main.order
     _0: i64
@@ -81,74 +140,15 @@ bb0:
     StorageDead(_3)
     StorageDead(_2)
     return
-main.inert
-    _0: i64
-    _1: i64 a
-    _2: i64 b
-    _3: i64
-    _4: i64
-bb0:
-    StorageLive(_3)
-    StorageLive(_4)
-    _4 = call main.fib(_1) -> bb1
-bb1:
-    _3 = Add(_4, _2)
-    _0 = Add(_3, _1)
-    StorageDead(_4)
-    StorageDead(_3)
-    return
-main.compound
-    _0: i64
-    _1: i64 a
-    _2: i64
-    _3: i64
-bb0:
-    StorageLive(_2)
-    _2 = _1
-    StorageLive(_3)
-    _1 = 5_i64
-    _3 = 1_i64
-    _1 = Add(_2, _3)
-    StorageDead(_3)
-    StorageDead(_2)
-    _0 = _1
-    return
-main.Counter.new
-    _0: Counter
-    _1: i64 n
-bb0:
-    _0 = Counter(n: _1)
-    return
-main.Counter.add
-    _0: i64
-    _1: Counter self
-    _2: i64 by
-bb0:
-    _0 = Add(_1.n, _2)
-    drop _1 -> bb1
-bb1:
-    return
-main.methods
-    _0: i64
-    _1: i64 by
-    _2: Counter
-bb0:
-    StorageLive(_2)
-    _2 = call main.Counter.new(1_i64) -> bb1
-bb1:
-    _0 = call main.Counter.add(move _2, _1) -> bb2
-bb2:
-    StorageDead(_2)
-    return
-math.square
-    _0: i64
-    _1: i64 x
-bb0:
-    _0 = Mul(_1, _1)
-    return
 math.halt
     _0: Never
 bb0:
     goto bb1
 bb1:
     goto bb1
+math.square
+    _0: i64
+    _1: i64 x
+bb0:
+    _0 = Mul(_1, _1)
+    return

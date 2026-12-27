@@ -1,4 +1,5 @@
 #include "text.h"
+#include <stdlib.h>
 #include <string.h>
 char *copy_text(Arena *arena, Text text) {
     char *data = NEW(arena, char, text.length + 1);
@@ -120,6 +121,18 @@ void write_scalar(Buffer *out, uint32_t code) {
 }
 void write_string(Buffer *out, const char *string) {
     append(out, (Text){string, strlen(string)});
+}
+static int by_bytes(const void *left, const void *right) {
+    const Buffer *a = left, *b = right;
+    const size_t shared = a->length < b->length ? a->length : b->length;
+    const int order = shared ? memcmp(a->data, b->data, shared) : 0;
+    return order ? order : (a->length > b->length) - (a->length < b->length);
+}
+void append_sorted(Buffer *out, Buffer *texts, size_t count) {
+    qsort(texts, count, sizeof *texts, by_bytes);
+    for (size_t i = 0; i < count; ++i) {
+        append(out, (Text){texts[i].data, texts[i].length});
+    }
 }
 void repeat(Buffer *out, int byte, size_t count) {
     if (count) {

@@ -23,70 +23,6 @@ main.<Rocket as IntoIterator>.into_iter(self: Rocket) -> Countdown
     value: Struct: Countdown
       left: Field seconds: u32
         Binding self: Rocket
-main.ranges(n: usize) -> Range[usize]
-  Block: Range[usize]
-    Let empty: Range[i32]
-      Struct: Range[i32]
-        start: Literal 0: i32
-        end: Literal 0: i32
-    Match: ()
-      Arm: ()
-        Binding mut for: Range[usize]
-        While: ()
-          cond: Lt: bool
-            Field start: usize
-              Binding for: Range[usize]
-            Field end: usize
-              Binding for: Range[usize]
-          body: Block: ()
-            Let i: usize
-              Field start: usize
-                Binding for: Range[usize]
-            Assign Add: ()
-              Field start: usize
-                Binding for: Range[usize]
-              Literal 1: usize
-            Block: ()
-              If: ()
-                cond: Eq: bool
-                  Binding i: usize
-                  Literal 2: usize
-                then: Block: Never
-                  value: Continue: Never
-              value: If: ()
-                cond: Eq: bool
-                  Binding i: usize
-                  Literal 5: usize
-                then: Block: Never
-                  value: Break: Never
-      Struct: Range[usize]
-        start: Literal 0: usize
-        end: Binding n: usize
-    Match: ()
-      Arm: ()
-        Binding mut for#1: Range[i1]
-        While: ()
-          cond: Lt: bool
-            Field start: i1
-              Binding for#1: Range[i1]
-            Field end: i1
-              Binding for#1: Range[i1]
-          body: Block: ()
-            Let: i1
-              Wild: i1
-              Field start: i1
-                Binding for#1: Range[i1]
-            Assign Sub: ()
-              Field start: i1
-                Binding for#1: Range[i1]
-              Literal -1: i1
-            Block: ()
-      Struct: Range[i1]
-        start: Literal 0: i1
-        end: Literal 0: i1
-    value: Struct: Range[usize]
-      start: Literal 0: usize
-      end: Binding n: usize
 main.arrays(mut values: Array[i32, 3], slice: &[i32]) -> i32
   Block: i32
     Let mut sum: i32
@@ -178,6 +114,31 @@ main.arrays(mut values: Array[i32, 3], slice: &[i32]) -> i32
                     Binding v#2: &i32
       Binding slice: &[i32]
     value: Binding sum: i32
+main.generic(it: I) -> u32
+  Block: u32
+    Let mut count: u32
+      Literal 0: u32
+    Match: ()
+      Arm: ()
+        Binding mut for: I
+        Loop: ()
+          Match: ()
+            Arm: ()
+              Variant Some: Option[I.Item]
+                value: Wild: I.Item
+              Block: ()
+                value: Assign Add: ()
+                  Binding count: u32
+                  Literal 1: u32
+            Arm: Never
+              Variant None: Option[I.Item]
+              Break: Never
+            Call Iterator.next[I]: Option[I.Item]
+              Ref mut: &mut I
+                Binding for: I
+      Move: I
+        Binding it: I
+    value: Binding count: u32
 main.iterators(countdown: Countdown, rocket: Rocket) -> u32
   Block: u32
     Let mut sum: u32
@@ -224,28 +185,67 @@ main.iterators(countdown: Countdown, rocket: Rocket) -> u32
         Move: Rocket
           Binding rocket: Rocket
     value: Binding sum: u32
-main.generic(it: I) -> u32
-  Block: u32
-    Let mut count: u32
-      Literal 0: u32
+main.ranges(n: usize) -> Range[usize]
+  Block: Range[usize]
+    Let empty: Range[i32]
+      Struct: Range[i32]
+        start: Literal 0: i32
+        end: Literal 0: i32
     Match: ()
       Arm: ()
-        Binding mut for: I
-        Loop: ()
-          Match: ()
-            Arm: ()
-              Variant Some: Option[I.Item]
-                value: Wild: I.Item
-              Block: ()
-                value: Assign Add: ()
-                  Binding count: u32
-                  Literal 1: u32
-            Arm: Never
-              Variant None: Option[I.Item]
-              Break: Never
-            Call Iterator.next[I]: Option[I.Item]
-              Ref mut: &mut I
-                Binding for: I
-      Move: I
-        Binding it: I
-    value: Binding count: u32
+        Binding mut for: Range[usize]
+        While: ()
+          cond: Lt: bool
+            Field start: usize
+              Binding for: Range[usize]
+            Field end: usize
+              Binding for: Range[usize]
+          body: Block: ()
+            Let i: usize
+              Field start: usize
+                Binding for: Range[usize]
+            Assign Add: ()
+              Field start: usize
+                Binding for: Range[usize]
+              Literal 1: usize
+            Block: ()
+              If: ()
+                cond: Eq: bool
+                  Binding i: usize
+                  Literal 2: usize
+                then: Block: Never
+                  value: Continue: Never
+              value: If: ()
+                cond: Eq: bool
+                  Binding i: usize
+                  Literal 5: usize
+                then: Block: Never
+                  value: Break: Never
+      Struct: Range[usize]
+        start: Literal 0: usize
+        end: Binding n: usize
+    Match: ()
+      Arm: ()
+        Binding mut for#1: Range[i1]
+        While: ()
+          cond: Lt: bool
+            Field start: i1
+              Binding for#1: Range[i1]
+            Field end: i1
+              Binding for#1: Range[i1]
+          body: Block: ()
+            Let: i1
+              Wild: i1
+              Field start: i1
+                Binding for#1: Range[i1]
+            Assign Sub: ()
+              Field start: i1
+                Binding for#1: Range[i1]
+              Literal -1: i1
+            Block: ()
+      Struct: Range[i1]
+        start: Literal 0: i1
+        end: Literal 0: i1
+    value: Struct: Range[usize]
+      start: Literal 0: usize
+      end: Binding n: usize

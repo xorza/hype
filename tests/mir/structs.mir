@@ -1,7 +1,17 @@
-main.origin
-    _0: Point
+main.empty
+    _0: Empty
+    _1: Empty e
+    _2: Empty
 bb0:
-    _0 = Point(x: 0_i32, y: 0_i32)
+    StorageLive(_1)
+    _1 = Empty()
+    StorageLive(_2)
+    _2 = Empty()
+    drop _2 -> bb1
+bb1:
+    StorageDead(_2)
+    _0 = move _1
+    StorageDead(_1)
     return
 main.field
     _0: i32
@@ -31,57 +41,6 @@ bb4:
     StorageDead(_3)
     drop _1 -> bb5
 bb5:
-    return
-main.swap
-    _0: Point
-    _1: Point p
-    _2: Point
-    _3: Point q
-bb0:
-    StorageLive(_2)
-    _2 = Point(x: _1.y, y: _1.x)
-    drop _1 -> bb1
-bb1:
-    _1 = move _2
-    StorageDead(_2)
-    StorageLive(_3)
-    _3 = move _1
-    _0 = move _3
-    StorageDead(_3)
-    return
-main.nested
-    _0: Line
-    _1: u8 w
-    _2: u8
-    _3: Point
-    _4: Point
-bb0:
-    StorageLive(_2)
-    _2 = _1
-    StorageLive(_3)
-    _3 = Point(x: 1_i32, y: 2_i32)
-    StorageLive(_4)
-    _4 = call main.origin() -> bb1
-bb1:
-    _0 = Line(from: move _4, to: move _3, width: _2)
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.empty
-    _0: Empty
-    _1: Empty e
-    _2: Empty
-bb0:
-    StorageLive(_1)
-    _1 = Empty()
-    StorageLive(_2)
-    _2 = Empty()
-    drop _2 -> bb1
-bb1:
-    StorageDead(_2)
-    _0 = move _1
-    StorageDead(_1)
     return
 main.main
     _0: ()
@@ -117,4 +76,45 @@ bb7:
     drop _1.to -> bb8
 bb8:
     StorageDead(_1)
+    return
+main.nested
+    _0: Line
+    _1: u8 w
+    _2: u8
+    _3: Point
+    _4: Point
+bb0:
+    StorageLive(_2)
+    _2 = _1
+    StorageLive(_3)
+    _3 = Point(x: 1_i32, y: 2_i32)
+    StorageLive(_4)
+    _4 = call main.origin() -> bb1
+bb1:
+    _0 = Line(from: move _4, to: move _3, width: _2)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.origin
+    _0: Point
+bb0:
+    _0 = Point(x: 0_i32, y: 0_i32)
+    return
+main.swap
+    _0: Point
+    _1: Point p
+    _2: Point
+    _3: Point q
+bb0:
+    StorageLive(_2)
+    _2 = Point(x: _1.y, y: _1.x)
+    drop _1 -> bb1
+bb1:
+    _1 = move _2
+    StorageDead(_2)
+    StorageLive(_3)
+    _3 = move _1
+    _0 = move _3
+    StorageDead(_3)
     return

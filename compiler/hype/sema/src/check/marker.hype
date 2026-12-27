@@ -21,6 +21,7 @@ use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.impl_block.Owner
 use program.member_key.NodeKey
+use program.progress.Part
 use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
@@ -62,7 +63,7 @@ pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
 }
 
 /// Computes every marker, read or not, and holds each item to one of a type.
-pub(parent) fn markers(checker: &mut Checker) {
+pub(parent) fn markers(checker: &mut Checker, part: Part) {
     let program = &mut *checker.names.program
     mut runs = Vec.new(checker.heap)
     for (value: item, ..) in program.markers.runs() {
@@ -72,6 +73,9 @@ pub(parent) fn markers(checker: &mut Checker) {
         mut found: Vec[(ty: TyId, def: DefId)] = Vec.new(checker.heap)
         for nth in run {
             let marker = program.markers.get(nth)
+            if !part.has(program, program.sources.modules[program.defs[marker].module].package) {
+                continue
+            }
             let at = program.def_location(marker)
             // What is wrong with it is reported.
             let computed = comptime_of(program, marker, at, &[]) catch _ { continue }

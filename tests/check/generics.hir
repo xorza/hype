@@ -1,7 +1,16 @@
-main.id(x: T) -> T
-  Block: T
-    value: Move: T
-      Binding x: T
+main.Boxed.new(value: T, alloc: A) -> Boxed[T, A]
+  Block: Boxed[T, A]
+    value: Struct: Boxed[T, A]
+      value: Move: T
+        Binding value: T
+      alloc: Move: A
+        Binding alloc: A
+main.Pair.first(self: &Pair[A, B]) -> &A
+  Block: &A
+    value: Ref: &A
+      Field first: A
+        Deref: Pair[A, B]
+          Binding self: &Pair[A, B]
 main.Pair.new(first: A, second: B) -> Pair[A, B]
   Block: Pair[A, B]
     value: Struct: Pair[A, B]
@@ -9,12 +18,6 @@ main.Pair.new(first: A, second: B) -> Pair[A, B]
         Binding first: A
       second: Move: B
         Binding second: B
-main.Pair.first(self: &Pair[A, B]) -> &A
-  Block: &A
-    value: Ref: &A
-      Field first: A
-        Deref: Pair[A, B]
-          Binding self: &Pair[A, B]
 main.Pair.swap(self: Pair[A, B]) -> Pair[B, A]
   Block: Pair[B, A]
     Let: Pair[A, B]
@@ -28,20 +31,10 @@ main.Pair.swap(self: Pair[A, B]) -> Pair[B, A]
         Binding second: B
       second: Move: A
         Binding first: A
-main.or(maybe: Maybe[T], other: T) -> T
-  Block: T
-    value: Match: T
-      Arm: T
-        Variant Just: Maybe[T]
-          value: Binding value: T
-        Move: T
-          Binding value: T
-      Arm: T
-        Variant Nothing: Maybe[T]
-        Move: T
-          Binding other: T
-      Move: Maybe[T]
-        Binding maybe: Maybe[T]
+main.boxed(b: Boxed[i32, Heap]) -> Boxed[i32, Heap]
+  Block: Boxed[i32, Heap]
+    value: Move: Boxed[i32, Heap]
+      Binding b: Boxed[i32, Heap]
 main.capacity(buffer: &Buffer[N]) -> usize
   Block: usize
     value: Sub: usize
@@ -49,17 +42,10 @@ main.capacity(buffer: &Buffer[N]) -> usize
       Field used: usize
         Deref: Buffer[N]
           Binding buffer: &Buffer[N]
-main.Boxed.new(value: T, alloc: A) -> Boxed[T, A]
-  Block: Boxed[T, A]
-    value: Struct: Boxed[T, A]
-      value: Move: T
-        Binding value: T
-      alloc: Move: A
-        Binding alloc: A
-main.boxed(b: Boxed[i32, Heap]) -> Boxed[i32, Heap]
-  Block: Boxed[i32, Heap]
-    value: Move: Boxed[i32, Heap]
-      Binding b: Boxed[i32, Heap]
+main.id(x: T) -> T
+  Block: T
+    value: Move: T
+      Binding x: T
 main.in_arena(b: Boxed[i32, Arena]) -> Boxed[i32, Arena]
   Block: Boxed[i32, Arena]
     value: Move: Boxed[i32, Arena]
@@ -111,3 +97,17 @@ main.main() -> ()
       Call Boxed.new[i32, Arena]: Boxed[i32, Arena]
         Literal 1: i32
         Struct: Arena
+main.or(maybe: Maybe[T], other: T) -> T
+  Block: T
+    value: Match: T
+      Arm: T
+        Variant Just: Maybe[T]
+          value: Binding value: T
+        Move: T
+          Binding value: T
+      Arm: T
+        Variant Nothing: Maybe[T]
+        Move: T
+          Binding other: T
+      Move: Maybe[T]
+        Binding maybe: Maybe[T]

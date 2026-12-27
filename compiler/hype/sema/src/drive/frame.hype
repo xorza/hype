@@ -2,14 +2,14 @@
 //! while it waits.
 
 use collections.bit_set.BitSet
-use collections.id.Run
+use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
-use core.set.Set
 use core.vec.Vec
+use drive.check
 use machine.tests.Checked
 use mir.{BlockId, Local, LocalId, Mir, RESULT}
 use mir.held.{Held, is_behind_address, wait_of}
@@ -19,9 +19,10 @@ use program.error.SemaError
 use program.error.instance_error.{InstanceError, RingStep}
 use program.frame.{Frame, LentCopy, Spot, Wait, WaitOf}
 use program.instance.{Instance, InstanceId}
-use program.instances.MadeInstance
 use program.layouts.{Filled, Lies, NO_BOUNDS, Slot}
+use program.progress.Part
 use program.reported.Reported
+use program.tests.dependent_program
 use program.ty.{ClosureTy, DynTy, TyId, TysId}
 use program.vtable.VTableId
 use syntax.node.NodeId
@@ -33,41 +34,44 @@ use value.layout.{EMPTY, Layout, POINTER, rounded_up}
 /// one stays there.
 comptime SAVED_MAX: u64 = 64
 
-/// Lays out the frame of each instance that may wait, once every instance is made, and then anew each
-/// type that has the room of a run in it. An instance whose frame would hold itself is reported.
-pub(parent) fn lay_out_frames(program: &mut Program) {
+/// Lays out the frame of each instance of `part` that may wait, once all of them are made, and then anew each type
+/// that has the room of a run in it. An instance whose frame would hold itself is reported.
+/// What an awaited call under `dyn` runs is known of a program and not of a dependency, whose implementations are any
+/// that the program has: so the rest of a dependency has no room for it, and what is wrong with a dependency does not
+/// depend on the program it is in.
+pub(parent) fn lay_out_frames(program: &mut Program, part: Part) {
     mut waiting: Vec[InstanceId] = Vec.new(program.heap)
-    for MadeInstance(instance:, ..) in program.instances.made() {
-        if program.is_async(program.instances[*instance].def) {
-            waiting.push(*instance)
+    let made = program.instances.made()
+    for nth in program.frames.made_count..made.len() {
+        let instance = made[Id.new(nth)].instance
+        if program.is_async(program.instances[instance].def) {
+            waiting.push(instance)
         }
     }
-    mut framer = Framer(
-        settled: Set.new(program.heap),
-        failed: Set.new(program.heap),
-        going: Vec.new(program.heap),
-        program:,
-    )
+    program.frames.made_count = made.len()
+    mut framer = Framer(part:, going: Vec.new(program.heap), program:)
     for instance in &waiting {
         // What is wrong with one is reported.
         let _ = framer.frame(*instance)
     }
-    // A closure is made where no run of one is.
-    for nth in 0..framer.program.types.len() {
-        let ty = TyId.new(nth)
-        if framer.program.layouts.laid(ty) is Some(_) {
-            let _ = framer.settle(ty)
-        }
+    // A closure is made where no run of one is. One that is laid out anew comes after those there are.
+    while framer.program.frames.laid_count < framer.program.layouts.laid_count() {
+        let ty = framer.program.layouts.laid_ty(framer.program.frames.laid_count)
+        framer.program.frames.laid_count += 1
+        let _ = framer.settle(ty)
     }
+}
+
+/// Leaves out the frames of what is there by now, as the program has an error and none is asked for.
+pub(parent) fn leave_out_frames(program: &mut Program) {
+    program.frames.made_count = program.instances.made().len()
+    program.frames.laid_count = program.layouts.laid_count()
 }
 
 /// The frames being laid out, each after those it holds.
 struct Framer {
     program: &mut Program,
-    /// The types whose layout is the last one.
-    settled: Set[TyId],
-    /// The instances with no frame, for what is reported.
-    failed: Set[InstanceId],
+    part: Part,
     /// Those whose frames wait for the next one's, each with where it holds that one.
     going: Vec[Going],
 }
@@ -92,7 +96,7 @@ impl Framer {
         if self.program.frames.get(instance) is Some(frame) {
             return Ok(frame.layout)
         }
-        if self.failed.contains(&instance) {
+        if self.program.frames.failed.contains(&instance) {
             fail self.program.assert_reported()
         }
         let start = self.going.iter().position(|going| going.instance == instance)
@@ -110,7 +114,7 @@ impl Framer {
                 Ok(layout)
             },
             Err(reported) => {
-                self.failed.insert(instance).drop()
+                self.program.frames.failed.insert(instance).drop()
                 fail reported
             },
         }
@@ -128,7 +132,7 @@ impl Framer {
 
     /// Finds the layout of a type whose own has the room of a run in it.
     fn settle(self: &mut Self, ty: TyId) -> Result[(), Reported] {
-        if self.settled.contains(&ty) {
+        if self.program.frames.settled.contains(&ty) {
             return Ok(())
         }
         if names_room(self.program, ty) {
@@ -138,7 +142,7 @@ impl Framer {
                 _ => { },
             }
         }
-        self.settled.insert(ty).drop()
+        self.program.frames.settled.insert(ty).drop()
         Ok(())
     }
 
@@ -291,7 +295,10 @@ impl Framer {
             self.goes_on_at(each.node)
             let callee = match each.of {
                 .Function(callee) => self.frame(callee)?,
-                .Dyn(ty:, slot:) => self.largest(ty, slot)?,
+                .Dyn(ty:, slot:) => match self.part {
+                    .Built => self.largest(ty, slot)?,
+                    .Dependency(_) => EMPTY,
+                },
                 .Fn | .Turn => EMPTY,
             }
             let words = match each.of {
@@ -628,5 +635,31 @@ test "a frame holds what is there at a wait, once" fn(heap: Heap) {
             }
         }
         assert(is_found)
+    }
+}
+
+test "what an awaited `dyn` runs is asked of the program, and of no dependency" fn(heap: Heap) {
+    let lib = "
+        effect Source { async fn next(self: &Self) }
+        struct Round { }
+        impl Source for Round { async fn next(self: &Self) { round().await() } }
+        async fn again() uses dyn Source { Source.next().await() }
+        export async fn round() { with Source = Round() { again().await() } }
+    "
+    let cases = [
+        (
+            main: "use lib.lib.round\nasync fn reaches() { round().await() }\nfn main() { }",
+            ring_count: 1_usize,
+        ),
+        (main: "fn main() { }", ring_count: 0),
+    ]
+    for (main:, ring_count:) in &cases {
+        (mut program:, ..) = dependent_program(heap, *main, lib)
+        check(&mut program)
+        let errors = program.told.errors()
+        assert(
+            errors.iter().filter(|error| error is .Instance(.AsyncRing(_))).count() == *ring_count,
+        )
+        assert(errors.len() == *ring_count)
     }
 }

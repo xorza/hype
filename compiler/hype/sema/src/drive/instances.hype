@@ -2,6 +2,7 @@
 
 use check.Checker
 use check.impl_constant.put_constants
+use collections.id.Id
 use core.cmp.Eq
 use core.convert.From
 use core.iter.Iterator
@@ -20,9 +21,11 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.InstanceError
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
+use program.lang.OF_BACKEND
 use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.limits.INSTANCE_DEPTH_MAX
+use program.progress.Part
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.trait_ref.BoundsOf
@@ -65,7 +68,7 @@ pub fn reach_instances(
     Reach.new(program, roots.move(), run_by).run(program, || false) else { unreachable() }
 }
 
-/// The walk of [`reach_instances`], which can stop between two bodies.
+/// The walk of [`reach_instances`], which can stop between two bodies, and goes on from other roots.
 pub struct Reach {
     /// The instances to walk, after those walked, `cursor` of them.
     queue: Vec[(instance: InstanceId, depth: usize)],
@@ -73,6 +76,12 @@ pub struct Reach {
     queued: Set[InstanceId],
     run_by: RunBy,
     reached: Result[(), Reported],
+    /// The program has as many instances as it may, so no more is walked.
+    is_full: bool,
+    /// The program's own roots are walked before those of the backend.
+    is_backend_next: bool,
+    /// How many of the instances made were looked at for roots.
+    looked_at: usize,
     /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
     /// its own builds on, each function it takes the address of, and the instances of all.
     calls: Vec[Call],
@@ -121,6 +130,9 @@ impl Reach {
             queued: queued.move(),
             run_by:,
             reached: Ok(()),
+            is_full: false,
+            is_backend_next: false,
+            looked_at: 0,
             calls: Vec.new(program.heap),
             tables: Vec.new(program.heap),
             upcasts: Vec.new(program.heap),
@@ -128,6 +140,41 @@ impl Reach {
             reaches: Vec.new(program.heap),
             slots: Vec.new(program.heap),
         )
+    }
+
+    /// Takes each instance that was made since the last time and is not walked for a root of `part`.
+    pub(parent) fn begin(self: &mut Self, program: &mut Program, part: Part) {
+        if self.is_full {
+            return
+        }
+        self.reached = Ok(())
+        self.is_backend_next = part is .Built
+        self.take_made(program)
+    }
+
+    /// Checks what the backend starts at, for its roots. It comes after all that the program reaches, or which of its calls is past the
+    /// bound on instances would depend on what it has of `core`, which the bootstrap does not check.
+    fn begin_backend(self: &mut Self, program: &mut Program) {
+        self.is_backend_next = false
+        for item in &OF_BACKEND {
+            let def = program.lang.get(*item) else { continue }
+            // What is wrong with it is reported.
+            if program.defs.bodies[def] == Lazy.Pending {
+                Checker.check_body(program, def)
+            }
+        }
+        self.take_made(program)
+    }
+
+    fn take_made(self: &mut Self, program: &Program) {
+        let made = program.instances.made()
+        for nth in self.looked_at..made.len() {
+            let instance = made[Id.new(nth)].instance
+            if self.queued.insert(instance) {
+                self.queue.push((instance:, depth: 0_usize))
+            }
+        }
+        self.looked_at = made.len()
     }
 
     /// Goes on until every body is walked, or `pause` says to stop, asked before each: `None` then. What has
@@ -138,8 +185,15 @@ impl Reach {
         pause: &mut fn() -> bool,
     ) -> Option[Result[(), Reported]] {
         loop {
-            if self.cursor == self.queue.len() {
+            if self.is_full {
                 return Some(self.reached)
+            }
+            if self.cursor == self.queue.len() {
+                if !self.is_backend_next {
+                    return Some(self.reached)
+                }
+                self.begin_backend(program)
+                continue
             }
             if pause() {
                 return None
@@ -147,17 +201,17 @@ impl Reach {
             let (instance: caller, depth:) = self.queue[self.cursor]
             self.cursor += 1
             if self.read_body(program, caller) is Err(reported) {
-                self.reached = Err(reported)
+                self.break_at(program, caller, reported)
                 continue
             }
             for nth in 0..self.calls.len() {
                 if self.rewrite_call(program, caller, self.calls[nth]) is Err(reported) {
-                    self.reached = Err(reported)
+                    self.break_at(program, caller, reported)
                 }
             }
             for nth in 0..self.functions.len() {
                 if self.reach_function(program, caller, nth) is Err(reported) {
-                    self.reached = Err(reported)
+                    self.break_at(program, caller, reported)
                 }
             }
             for (from:, to:, node:) in &self.upcasts {
@@ -173,17 +227,29 @@ impl Reach {
                 let made = self.tables[next]
                 next += 1
                 if self.make_table(program, caller, made) is Err(reported) {
-                    self.reached = Err(reported)
+                    self.break_at(program, caller, reported)
                 }
             }
             for nth in 0..self.reaches.len() {
                 let (instance:, node:) = self.reaches[nth]
                 match self.enqueue(program, caller, depth, instance, node) {
                     Ok(_) => { },
-                    Err(.Broken(reported)) => self.reached = Err(reported),
-                    Err(.Full(reported)) => return Some(Err(reported)),
+                    Err(.Broken(reported)) => self.break_at(program, caller, reported),
+                    Err(.Full(reported)) => {
+                        self.break_at(program, caller, reported)
+                        self.is_full = true
+                        return Some(self.reached)
+                    },
                 }
             }
+        }
+    }
+
+    /// Keeps that `caller` cannot run. An executable's has no frame.
+    fn break_at(self: &mut Self, program: &mut Program, caller: InstanceId, reported: Reported) {
+        self.reached = Err(reported)
+        if self.run_by == RunBy.Executable {
+            program.frames.failed.insert(caller).drop()
         }
     }
 
@@ -564,12 +630,13 @@ fn passed_params(program: &mut Program, signature: Signature) -> TysId {
     program.types.lists.intern(params.as_slice())
 }
 
-/// Checks each default that reflects for the type of each impl that takes it, called or not:
+/// Checks each default that reflects for the type of each impl of `part` that takes it, called or not:
 /// the impl states that the function holds for the type, as a derive of it does. One of an
 /// impl with generic parameters is checked where an instance of it is reached. It starts at the one at
 /// `from`, and gives the one it stopped before, as `pause` said, asked before each.
 pub(parent) fn check_defaults(
     program: &mut Program,
+    part: Part,
     from: usize,
     pause: &mut fn() -> bool,
 ) -> Option[usize] {
@@ -578,6 +645,10 @@ pub(parent) fn check_defaults(
             return Some(nth)
         }
         let DefaultTaken(item:, args:, at:) = program.instances.defaults_taken[nth]
+        let module = program.sources.module_of(at.file) else { panic("an impl is in a module") }
+        if !part.has(program, program.sources.modules[module].package) {
+            continue
+        }
         // One of what the compiler brings is not checked yet.
         if program.defs.bodies[item] == Lazy.Pending {
             Checker.check_body(program, item)

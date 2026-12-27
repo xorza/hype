@@ -1,23 +1,7 @@
-main.WORD() -> &Str
-  Literal "word": &Str
-main.word_of(size: &i64) -> &Str
+main.<Circle as Shape>.name(self: &Circle) -> &Str
   Block: &Str
-    value: If: &Str
-      cond: Gt: bool
-        Deref: i64
-          Binding size: &i64
-        Literal 1: i64
-      then: Block: &Str
-        value: Literal "large": &Str
-      else: Block: &Str
-        value: Literal "word": &Str
-main.by_value(named: Named, size: &i64) -> &Str
-  Block: &Str
-    value: Literal "named": &Str
-main.made(name: &Str) -> Named
-  Block: Named
-    value: Struct: Named
-      name: Literal "made": &Str
+    value: Call Circle.kind: &Str
+      Binding self: &Circle
 main.Circle.grow(self: &mut Circle) -> ()
   Block: ()
     value: Assign Add: ()
@@ -25,21 +9,57 @@ main.Circle.grow(self: &mut Circle) -> ()
         Deref: Circle
           Binding self: &mut Circle
       Literal 1: i64
-main.Circle.kind(self: &Circle) -> &Str
-  Block: &Str
-    value: Literal "circle": &Str
 main.Circle.into_kind(self: Circle) -> &Str
   Block: &Str
     value: Call word_of: &Str
       Ref: &i64
         Field size: i64
           Binding self: Circle
-main.<Circle as Shape>.name(self: &Circle) -> &Str
+main.Circle.kind(self: &Circle) -> &Str
   Block: &Str
-    value: Call Circle.kind: &Str
-      Binding self: &Circle
-main.takes(a: &Str) -> ()
+    value: Literal "circle": &Str
+main.WORD() -> &Str
+  Literal "word": &Str
+main.behind(shape: &mut T, other: T) -> &Str
+  Block: &Str
+    Let name: &Str
+      Call Shape.name[T]: &Str
+        Ref: &T
+          Deref: T
+            Binding shape: &mut T
+    Assign: ()
+      Deref: T
+        Binding shape: &mut T
+      Move: T
+        Binding other: T
+    value: Binding name: &Str
+main.by_value(named: Named, size: &i64) -> &Str
+  Block: &Str
+    value: Literal "named": &Str
+main.call(f: &fn(&i64) -> &Str from static) -> &Str
+  Block: &Str
+    Let own: i64
+      Literal 5: i64
+    value: CallFn: &Str
+      Ref: &i64
+        Binding own: i64
+      Binding f: &fn(&i64) -> &Str from static
+main.call_by_name(f: &fn(p0: &i64, &i64) -> &Str from p0, n: &i64) -> ()
   Block: ()
+    value: Drop: ()
+      CallFn: &Str
+        Binding n: &i64
+        Binding n: &i64
+        Binding f: &fn(p0: &i64, &i64) -> &Str from p0
+main.call_by_rule(f: &fn(&i64) -> &Str, n: &i64) -> ()
+  Block: ()
+    value: Drop: ()
+      CallFn: &Str
+        Binding n: &i64
+        Binding f: &fn(&i64) -> &Str
+main.first_word(a: &i64, b: &i64) -> &Str
+  Block: &Str
+    value: Literal "a": &Str
 main.in_use(shape: &mut Circle, Words: &impl Words) -> ()
   Block: ()
     Let kind: &Str
@@ -78,25 +98,10 @@ main.in_use(shape: &mut Circle, Words: &impl Words) -> ()
       Binding word: &Str
     value: Call takes: ()
       Binding next: &Str
-main.behind(shape: &mut T, other: T) -> &Str
-  Block: &Str
-    Let name: &Str
-      Call Shape.name[T]: &Str
-        Ref: &T
-          Deref: T
-            Binding shape: &mut T
-    Assign: ()
-      Deref: T
-        Binding shape: &mut T
-      Move: T
-        Binding other: T
-    value: Binding name: &Str
-main.outlives() -> &Str
-  Block: &Str
-    value: Call Shape.name[Circle]: &Str
-      Ref: &Circle
-        Struct: Circle
-          size: Literal 1: i64
+main.made(name: &Str) -> Named
+  Block: Named
+    value: Struct: Named
+      name: Literal "made": &Str
 main.made_from_own() -> Named
   Block: Named
     value: Call made: Named
@@ -104,30 +109,12 @@ main.made_from_own() -> Named
         Ref: &Circle
           Struct: Circle
             size: Literal 1: i64
-main.call(f: &fn(&i64) -> &Str from static) -> &Str
+main.outlives() -> &Str
   Block: &Str
-    Let own: i64
-      Literal 5: i64
-    value: CallFn: &Str
-      Ref: &i64
-        Binding own: i64
-      Binding f: &fn(&i64) -> &Str from static
-main.call_by_rule(f: &fn(&i64) -> &Str, n: &i64) -> ()
-  Block: ()
-    value: Drop: ()
-      CallFn: &Str
-        Binding n: &i64
-        Binding f: &fn(&i64) -> &Str
-main.call_by_name(f: &fn(p0: &i64, &i64) -> &Str from p0, n: &i64) -> ()
-  Block: ()
-    value: Drop: ()
-      CallFn: &Str
-        Binding n: &i64
-        Binding n: &i64
-        Binding f: &fn(p0: &i64, &i64) -> &Str from p0
-main.first_word(a: &i64, b: &i64) -> &Str
-  Block: &Str
-    value: Literal "a": &Str
+    value: Call Shape.name[Circle]: &Str
+      Ref: &Circle
+        Struct: Circle
+          size: Literal 1: i64
 main.passed(n: &i64) -> ()
   Block: ()
     Drop: ()
@@ -162,3 +149,16 @@ main.passed.{closure#3}(a: &i64, b: &i64) -> &Str
   Call first_word: &Str
     Binding a: &i64
     Binding b: &i64
+main.takes(a: &Str) -> ()
+  Block: ()
+main.word_of(size: &i64) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Gt: bool
+        Deref: i64
+          Binding size: &i64
+        Literal 1: i64
+      then: Block: &Str
+        value: Literal "large": &Str
+      else: Block: &Str
+        value: Literal "word": &Str

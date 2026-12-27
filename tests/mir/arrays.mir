@@ -1,244 +1,52 @@
-main.get
+main.at
+    _0: usize
+bb0:
+    _0 = 1_usize
+    return
+main.behind
     _0: i64
-    _1: &[i64] xs
-    _2: usize at
-    _3: usize
-    _4: usize
-    _5: bool
-bb0:
-    StorageLive(_3)
-    _3 = _2
-    StorageLive(_4)
-    _4 = Len(*_1)
-    StorageLive(_5)
-    _5 = Lt(_3, _4)
-    assert(_5, "index out of bounds") -> bb1
-bb1:
-    _0 = (*_1)[_3]
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
-    return
-main.part
-    _0: &[i64]
-    _1: &Array[i64, 4] xs
+    _1: &[&[i64]] rows
     _2: usize
     _3: usize
-    _4: usize
-    _5: bool
-    _6: bool
-bb0:
-    StorageLive(_2)
-    _2 = 1_usize
-    StorageLive(_3)
-    _3 = 3_usize
-    StorageLive(_4)
-    _4 = Len(*_1)
-    StorageLive(_5)
-    _5 = Le(_2, _3)
-    assert(_5, "slice bounds out of range") -> bb1
-bb1:
-    StorageLive(_6)
-    _6 = Le(_3, _4)
-    assert(_6, "slice bounds out of range") -> bb2
-bb2:
-    _0 = &(*_1)[_2.._3]
-    StorageDead(_6)
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.inner
-    _0: &[i64]
-    _1: &[i64] xs
-    _2: usize
-    _3: usize
-    _4: usize
-    _5: bool
-    _6: bool
-    _7: usize
-    _8: usize
-    _9: usize
-    _10: bool
-    _11: bool
-bb0:
-    StorageLive(_2)
-    _2 = 1_usize
-    StorageLive(_3)
-    _3 = 4_usize
-    StorageLive(_4)
-    _4 = Len(*_1)
-    StorageLive(_5)
-    _5 = Le(_2, _3)
-    assert(_5, "slice bounds out of range") -> bb1
-bb1:
-    StorageLive(_6)
-    _6 = Le(_3, _4)
-    assert(_6, "slice bounds out of range") -> bb2
-bb2:
-    StorageLive(_7)
-    _7 = 0_usize
-    StorageLive(_8)
-    _8 = 2_usize
-    StorageLive(_9)
-    _9 = Len((*_1)[_2.._3])
-    StorageLive(_10)
-    _10 = Le(_7, _8)
-    assert(_10, "slice bounds out of range") -> bb3
-bb3:
-    StorageLive(_11)
-    _11 = Le(_8, _9)
-    assert(_11, "slice bounds out of range") -> bb4
-bb4:
-    _0 = &(*_1)[_2.._3][_7.._8]
-    StorageDead(_11)
-    StorageDead(_10)
-    StorageDead(_9)
-    StorageDead(_8)
-    StorageDead(_7)
-    StorageDead(_6)
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.second
-    _0: i64
-    _1: &[i64] xs
-    _2: usize
-    _3: usize
-    _4: usize
-    _5: bool
-    _6: bool
-    _7: usize
+    _4: bool
+    _5: usize
+    _6: usize
+    _7: bool
     _8: usize
     _9: bool
 bb0:
     StorageLive(_2)
-    _2 = 1_usize
-    StorageLive(_3)
-    _3 = 4_usize
-    StorageLive(_4)
-    _4 = Len(*_1)
-    StorageLive(_5)
-    _5 = Le(_2, _3)
-    assert(_5, "slice bounds out of range") -> bb1
-bb1:
-    StorageLive(_6)
-    _6 = Le(_3, _4)
-    assert(_6, "slice bounds out of range") -> bb2
-bb2:
-    StorageLive(_7)
-    _7 = 1_usize
-    StorageLive(_8)
-    _8 = Len((*_1)[_2.._3])
-    StorageLive(_9)
-    _9 = Lt(_7, _8)
-    assert(_9, "index out of bounds") -> bb3
-bb3:
-    _0 = (*_1)[_2.._3][_7]
-    StorageDead(_9)
-    StorageDead(_8)
-    StorageDead(_7)
-    StorageDead(_6)
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.main
-    _0: ()
-    _1: Array[i64, 4] xs
-    _2: usize
-    _3: usize
-    _4: bool
-    _5: i64
-    _6: &[i64]
-    _7: &Array[i64, 4]
-    _8: &[i64] tail
-    _9: &Array[i64, 4]
-    _10: u8 both
-bb0:
-    StorageLive(_1)
-    _1 = [1_i64, 2_i64, 3_i64, 4_i64]
-    StorageLive(_2)
     _2 = 0_usize
-    StorageLive(_3)
-    _3 = Len(_1)
-    StorageLive(_4)
-    _4 = Lt(_2, _3)
-    assert(_4, "index out of bounds") -> bb1
-bb1:
-    StorageLive(_5)
-    StorageLive(_6)
-    StorageLive(_7)
-    _7 = &_1
-    _6 = Unsize(_7)
-    _5 = call main.get(_6, 3_usize) -> bb2
-bb2:
-    _1[_2] = _5
-    StorageDead(_7)
-    StorageDead(_6)
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    StorageLive(_8)
-    StorageLive(_9)
-    _9 = &_1
-    _8 = call main.part(_9) -> bb3
-bb3:
-    StorageDead(_9)
-    StorageLive(_10)
-    _10 = call main.lasts() -> bb4
-bb4:
-    StorageDead(_10)
-    StorageDead(_8)
-    StorageDead(_1)
-    return
-main.last
-    _0: u8
-    _1: &Array[u8, N] xs
-    _2: usize
-    _3: usize
-    _4: bool
-bb0:
-    StorageLive(_2)
-    _2 = Sub(N, 1_usize)
     StorageLive(_3)
     _3 = Len(*_1)
     StorageLive(_4)
     _4 = Lt(_2, _3)
     assert(_4, "index out of bounds") -> bb1
 bb1:
-    _0 = (*_1)[_2]
-    StorageDead(_4)
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.lasts
-    _0: u8
-    _1: u8
-    _2: &Array[u8, 2]
-    _3: u8
-    _4: &Array[u8, 3]
-bb0:
-    StorageLive(_1)
-    StorageLive(_2)
-    _2 = &const Array[u8, 2] "0102"
-    _1 = call main.last[2](_2) -> bb1
-bb1:
-    StorageLive(_3)
-    StorageLive(_4)
-    _4 = &const Array[u8, 3] "010203"
-    _3 = call main.last[3](_4) -> bb2
+    StorageLive(_5)
+    _5 = call main.at() -> bb2
 bb2:
-    _0 = Add(_1, _3)
+    StorageLive(_6)
+    _6 = Len(*_1)
+    StorageLive(_7)
+    _7 = Lt(_2, _6)
+    assert(_7, "index out of bounds") -> bb3
+bb3:
+    StorageLive(_8)
+    _8 = Len(*(*_1)[_2])
+    StorageLive(_9)
+    _9 = Lt(_5, _8)
+    assert(_9, "index out of bounds") -> bb4
+bb4:
+    _0 = (*(*_1)[_2])[_5]
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    StorageDead(_1)
     return
 main.beside
     _0: i64
@@ -321,42 +129,72 @@ bb5:
     StorageDead(_4)
     StorageDead(_3)
     return
-main.behind
+main.get
     _0: i64
-    _1: &[&[i64]] rows
+    _1: &[i64] xs
+    _2: usize at
+    _3: usize
+    _4: usize
+    _5: bool
+bb0:
+    StorageLive(_3)
+    _3 = _2
+    StorageLive(_4)
+    _4 = Len(*_1)
+    StorageLive(_5)
+    _5 = Lt(_3, _4)
+    assert(_5, "index out of bounds") -> bb1
+bb1:
+    _0 = (*_1)[_3]
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.inner
+    _0: &[i64]
+    _1: &[i64] xs
     _2: usize
     _3: usize
-    _4: bool
-    _5: usize
-    _6: usize
-    _7: bool
+    _4: usize
+    _5: bool
+    _6: bool
+    _7: usize
     _8: usize
-    _9: bool
+    _9: usize
+    _10: bool
+    _11: bool
 bb0:
     StorageLive(_2)
-    _2 = 0_usize
+    _2 = 1_usize
     StorageLive(_3)
-    _3 = Len(*_1)
+    _3 = 4_usize
     StorageLive(_4)
-    _4 = Lt(_2, _3)
-    assert(_4, "index out of bounds") -> bb1
-bb1:
+    _4 = Len(*_1)
     StorageLive(_5)
-    _5 = call main.at() -> bb2
-bb2:
+    _5 = Le(_2, _3)
+    assert(_5, "slice bounds out of range") -> bb1
+bb1:
     StorageLive(_6)
-    _6 = Len(*_1)
+    _6 = Le(_3, _4)
+    assert(_6, "slice bounds out of range") -> bb2
+bb2:
     StorageLive(_7)
-    _7 = Lt(_2, _6)
-    assert(_7, "index out of bounds") -> bb3
-bb3:
+    _7 = 0_usize
     StorageLive(_8)
-    _8 = Len(*(*_1)[_2])
+    _8 = 2_usize
     StorageLive(_9)
-    _9 = Lt(_5, _8)
-    assert(_9, "index out of bounds") -> bb4
+    _9 = Len((*_1)[_2.._3])
+    StorageLive(_10)
+    _10 = Le(_7, _8)
+    assert(_10, "slice bounds out of range") -> bb3
+bb3:
+    StorageLive(_11)
+    _11 = Le(_8, _9)
+    assert(_11, "slice bounds out of range") -> bb4
 bb4:
-    _0 = (*(*_1)[_2])[_5]
+    _0 = &(*_1)[_2.._3][_7.._8]
+    StorageDead(_11)
+    StorageDead(_10)
     StorageDead(_9)
     StorageDead(_8)
     StorageDead(_7)
@@ -366,10 +204,25 @@ bb4:
     StorageDead(_3)
     StorageDead(_2)
     return
-main.at
-    _0: usize
+main.last
+    _0: u8
+    _1: &Array[u8, N] xs
+    _2: usize
+    _3: usize
+    _4: bool
 bb0:
-    _0 = 1_usize
+    StorageLive(_2)
+    _2 = Sub(N, 1_usize)
+    StorageLive(_3)
+    _3 = Len(*_1)
+    StorageLive(_4)
+    _4 = Lt(_2, _3)
+    assert(_4, "index out of bounds") -> bb1
+bb1:
+    _0 = (*_1)[_2]
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.last[2]
     _0: u8
@@ -407,6 +260,153 @@ bb0:
     assert(_4, "index out of bounds") -> bb1
 bb1:
     _0 = (*_1)[_2]
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.lasts
+    _0: u8
+    _1: u8
+    _2: &Array[u8, 2]
+    _3: u8
+    _4: &Array[u8, 3]
+bb0:
+    StorageLive(_1)
+    StorageLive(_2)
+    _2 = &const Array[u8, 2] "0102"
+    _1 = call main.last[2](_2) -> bb1
+bb1:
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = &const Array[u8, 3] "010203"
+    _3 = call main.last[3](_4) -> bb2
+bb2:
+    _0 = Add(_1, _3)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+main.main
+    _0: ()
+    _1: Array[i64, 4] xs
+    _2: usize
+    _3: usize
+    _4: bool
+    _5: i64
+    _6: &[i64]
+    _7: &Array[i64, 4]
+    _8: &[i64] tail
+    _9: &Array[i64, 4]
+    _10: u8 both
+bb0:
+    StorageLive(_1)
+    _1 = [1_i64, 2_i64, 3_i64, 4_i64]
+    StorageLive(_2)
+    _2 = 0_usize
+    StorageLive(_3)
+    _3 = Len(_1)
+    StorageLive(_4)
+    _4 = Lt(_2, _3)
+    assert(_4, "index out of bounds") -> bb1
+bb1:
+    StorageLive(_5)
+    StorageLive(_6)
+    StorageLive(_7)
+    _7 = &_1
+    _6 = Unsize(_7)
+    _5 = call main.get(_6, 3_usize) -> bb2
+bb2:
+    _1[_2] = _5
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageLive(_8)
+    StorageLive(_9)
+    _9 = &_1
+    _8 = call main.part(_9) -> bb3
+bb3:
+    StorageDead(_9)
+    StorageLive(_10)
+    _10 = call main.lasts() -> bb4
+bb4:
+    StorageDead(_10)
+    StorageDead(_8)
+    StorageDead(_1)
+    return
+main.part
+    _0: &[i64]
+    _1: &Array[i64, 4] xs
+    _2: usize
+    _3: usize
+    _4: usize
+    _5: bool
+    _6: bool
+bb0:
+    StorageLive(_2)
+    _2 = 1_usize
+    StorageLive(_3)
+    _3 = 3_usize
+    StorageLive(_4)
+    _4 = Len(*_1)
+    StorageLive(_5)
+    _5 = Le(_2, _3)
+    assert(_5, "slice bounds out of range") -> bb1
+bb1:
+    StorageLive(_6)
+    _6 = Le(_3, _4)
+    assert(_6, "slice bounds out of range") -> bb2
+bb2:
+    _0 = &(*_1)[_2.._3]
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.second
+    _0: i64
+    _1: &[i64] xs
+    _2: usize
+    _3: usize
+    _4: usize
+    _5: bool
+    _6: bool
+    _7: usize
+    _8: usize
+    _9: bool
+bb0:
+    StorageLive(_2)
+    _2 = 1_usize
+    StorageLive(_3)
+    _3 = 4_usize
+    StorageLive(_4)
+    _4 = Len(*_1)
+    StorageLive(_5)
+    _5 = Le(_2, _3)
+    assert(_5, "slice bounds out of range") -> bb1
+bb1:
+    StorageLive(_6)
+    _6 = Le(_3, _4)
+    assert(_6, "slice bounds out of range") -> bb2
+bb2:
+    StorageLive(_7)
+    _7 = 1_usize
+    StorageLive(_8)
+    _8 = Len((*_1)[_2.._3])
+    StorageLive(_9)
+    _9 = Lt(_7, _8)
+    assert(_9, "index out of bounds") -> bb3
+bb3:
+    _0 = (*_1)[_2.._3][_7]
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)

@@ -1,9 +1,31 @@
-main.read
+main.KEPT
     _0: i64
-    _1: &fn(i64) -> i64 f
+    _1: &fn(i64) -> i64
+    _2: &main.KEPT.{closure#0}
 bb0:
-    _0 = call slot 1 of _1(1_i64) -> bb1
+    StorageLive(_1)
+    StorageLive(_2)
+    _2 = &const () ""
+    _1 = Erase(_2 as fn(i64) -> i64)
+    _0 = call main.read(_1) -> bb1
 bb1:
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+main.KEPT.{closure#0}
+    _0: i64
+    _1: &main.KEPT.{closure#0} captures
+    _2: i64 x
+    _3: i64
+    _4: i64
+bb0:
+    StorageLive(_3)
+    _3 = _2
+    StorageLive(_4)
+    _4 = 1_i64
+    _0 = Add(_3, _4)
+    StorageDead(_4)
+    StorageDead(_3)
     return
 main.change
     _0: ()
@@ -16,27 +38,10 @@ bb0:
 bb1:
     StorageDead(_2)
     return
-main.own
-    _0: i64
-    _1: fn() -> i64 f
+main.comptime
+    _0: bool
 bb0:
-    _0 = call slot 1 of move _1() -> bb1
-bb1:
-    return
-main.pair
-    _0: i64
-    _1: &fn((a: i64, b: i64)) -> i64 f
-    _2: &fn((a: i64, b: i64)) -> i64
-    _3: (a: i64, b: i64)
-bb0:
-    StorageLive(_2)
-    _2 = _1
-    StorageLive(_3)
-    _3 = (a: 3_i64, b: 4_i64)
-    _0 = call slot 1 of _2(_3) -> bb1
-bb1:
-    StorageDead(_3)
-    StorageDead(_2)
+    _0 = true
     return
 main.increment
     _0: ()
@@ -44,41 +49,10 @@ main.increment
 bb0:
     *_1 = Add(*_1, 1_i64)
     return
-main.modify
-    _0: ()
-    _1: &fn(&mut i64) op
-    _2: &mut i64 value
-    _3: &fn(&mut i64)
-    _4: &mut i64
+main.kept[i64]
+    _0: i64
 bb0:
-    StorageLive(_3)
-    _3 = _1
-    StorageLive(_4)
-    _4 = &mut *_2
-    _0 = call slot 1 of _3(move _4) -> bb1
-bb1:
-    StorageDead(_4)
-    StorageDead(_3)
-    return
-main.visit
-    _0: ()
-    _1: &mut fn(i64) f
-    _2: &i64 input
-    _3: &i64 x
-    _4: &mut fn(i64)
-    _5: i64
-bb0:
-    StorageLive(_3)
-    _3 = _2
-    StorageLive(_4)
-    _4 = &mut *_1
-    StorageLive(_5)
-    _5 = *_3
-    _0 = call slot 1 of move _4(_5) -> bb1
-bb1:
-    StorageDead(_5)
-    StorageDead(_4)
-    StorageDead(_3)
+    _0 = 2_i64
     return
 main.main
     _0: ()
@@ -306,42 +280,68 @@ bb1:
     _0 = _3
     StorageDead(_3)
     return
-main.KEPT
-    _0: i64
-    _1: &fn(i64) -> i64
-    _2: &main.KEPT.{closure#0}
+main.modify
+    _0: ()
+    _1: &fn(&mut i64) op
+    _2: &mut i64 value
+    _3: &fn(&mut i64)
+    _4: &mut i64
 bb0:
-    StorageLive(_1)
-    StorageLive(_2)
-    _2 = &const () ""
-    _1 = Erase(_2 as fn(i64) -> i64)
-    _0 = call main.read(_1) -> bb1
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    _4 = &mut *_2
+    _0 = call slot 1 of _3(move _4) -> bb1
 bb1:
-    StorageDead(_2)
-    StorageDead(_1)
+    StorageDead(_4)
+    StorageDead(_3)
     return
-main.comptime
-    _0: bool
-bb0:
-    _0 = true
-    return
-main.KEPT.{closure#0}
+main.own
     _0: i64
-    _1: &main.KEPT.{closure#0} captures
-    _2: i64 x
-    _3: i64
-    _4: i64
+    _1: fn() -> i64 f
+bb0:
+    _0 = call slot 1 of move _1() -> bb1
+bb1:
+    return
+main.pair
+    _0: i64
+    _1: &fn((a: i64, b: i64)) -> i64 f
+    _2: &fn((a: i64, b: i64)) -> i64
+    _3: (a: i64, b: i64)
+bb0:
+    StorageLive(_2)
+    _2 = _1
+    StorageLive(_3)
+    _3 = (a: 3_i64, b: 4_i64)
+    _0 = call slot 1 of _2(_3) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.read
+    _0: i64
+    _1: &fn(i64) -> i64 f
+bb0:
+    _0 = call slot 1 of _1(1_i64) -> bb1
+bb1:
+    return
+main.visit
+    _0: ()
+    _1: &mut fn(i64) f
+    _2: &i64 input
+    _3: &i64 x
+    _4: &mut fn(i64)
+    _5: i64
 bb0:
     StorageLive(_3)
     _3 = _2
     StorageLive(_4)
-    _4 = 1_i64
-    _0 = Add(_3, _4)
+    _4 = &mut *_1
+    StorageLive(_5)
+    _5 = *_3
+    _0 = call slot 1 of move _4(_5) -> bb1
+bb1:
+    StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
-    return
-main.kept[i64]
-    _0: i64
-bb0:
-    _0 = 2_i64
     return

@@ -1,79 +1,12 @@
-main.between
-    _0: ()
+main.Made.comptime
+    _0: bool
 bb0:
+    _0 = false
     return
-main.Test.c
-    _0: u8
+main.Made.comptime
+    _0: bool
 bb0:
-    _0 = 4_u8
-    return
-main.main
-    _0: u8
-    _1: Test
-    _2: Option[u8]
-bb0:
-    StorageLive(_1)
-    StorageLive(_2)
-    _2 = Option[u8].None
-    _1 = call main.Made.made[main.Test](_2) -> bb1
-bb1:
-    _0 = _1.c
-    drop _2 -> bb2
-bb2:
-    StorageDead(_2)
-    drop _1 -> bb3
-bb3:
-    StorageDead(_1)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 0_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 1_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 2_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 3_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 4_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 5_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 6_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 7_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 9_usize)
-    return
-main.Mark
-    _0: Mark
-bb0:
-    _0 = Mark(nth: 8_usize)
+    _0 = false
     return
 main.Made.comptime
     _0: bool
@@ -84,16 +17,6 @@ main.Made.comptime
     _0: bool
 bb0:
     _0 = true
-    return
-main.Made.comptime
-    _0: bool
-bb0:
-    _0 = false
-    return
-main.Made.comptime
-    _0: bool
-bb0:
-    _0 = false
     return
 main.Made.comptime
     _0: bool
@@ -149,4 +72,81 @@ bb10:
     StorageDead(_2)
     drop _1 -> bb11
 bb11:
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 0_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 1_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 2_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 3_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 4_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 5_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 6_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 7_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 8_usize)
+    return
+main.Mark
+    _0: Mark
+bb0:
+    _0 = Mark(nth: 9_usize)
+    return
+main.Test.c
+    _0: u8
+bb0:
+    _0 = 4_u8
+    return
+main.between
+    _0: ()
+bb0:
+    return
+main.main
+    _0: u8
+    _1: Test
+    _2: Option[u8]
+bb0:
+    StorageLive(_1)
+    StorageLive(_2)
+    _2 = Option[u8].None
+    _1 = call main.Made.made[main.Test](_2) -> bb1
+bb1:
+    _0 = _1.c
+    drop _2 -> bb2
+bb2:
+    StorageDead(_2)
+    drop _1 -> bb3
+bb3:
+    StorageDead(_1)
     return

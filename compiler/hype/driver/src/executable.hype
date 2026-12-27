@@ -7,6 +7,7 @@ use core.io_error.IoError
 use core.panic.{assert, panic}
 use core.path
 use core.string.String
+use core.vec.Vec
 use host.host
 use ir.forms.Forms
 use ir.verify.Verify
@@ -21,6 +22,7 @@ use reader.Reader
 use sema.drive
 use sema.program.Program
 use sema.program.instance.InstanceId
+use sema.program.package.PackageId
 use source.page.Page
 use source.report.Report
 use std.clock.Clock
@@ -160,24 +162,12 @@ fn output_of(heap: Heap, path: &Str, result: Result[(), IoError]) -> Result[(), 
     }
 }
 
-test "an executable is the same whichever thread writes each function" fn(heap: Heap)
+/// The program of the package in the folder `app` of `files`.
+@when(test)
+fn loaded(heap: Heap, files: &[(path: &Str, text: &Str)]) -> (program: Program, root: PackageId)
         uses Clock, Env, Fs, Out, Processes, Threads {
-    // Enough functions for five threads, each called by itself and by the one before it.
-    mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")
-    for nth in 0..40_i64 {
-        text.append("fn step${nth}(n: i64) -> i64 {\n")
-        text.append(
-            "    if n < ${nth} { n } else { step${nth}(n - 2) + step${nth + 1}(n / 3) }\n}\n",
-        )
-    }
-    let files = ListedFs.new(
-        heap,
-        &[
-            (path: "app/package.hype", text: "name = \"mona.app\""),
-            (path: "app/src/main.hype", text: text.as_str()),
-        ],
-    )
     mut program = Program.new(heap, host())
+    let files = ListedFs.new(heap, files)
     let roots = with Fs = &files {
         match PackageGraph.asked(heap, "app", Reader.Command) {
             Ok(graph) => load(heap, &mut program, graph.move()),
@@ -189,8 +179,29 @@ test "an executable is the same whichever thread writes each function" fn(heap: 
         error.report(heap).render(Page(), &mut told)
         panic("${told}")
     }
+    let root = roots[0]
+    (program: program.move(), root:)
+}
+
+test "an executable is the same whichever thread writes each function" fn(heap: Heap)
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    // Enough functions for five threads, each called by itself and by the one before it.
+    mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")
+    for nth in 0..40_i64 {
+        text.append("fn step${nth}(n: i64) -> i64 {\n")
+        text.append(
+            "    if n < ${nth} { n } else { step${nth}(n - 2) + step${nth + 1}(n / 3) }\n}\n",
+        )
+    }
+    (mut program:, let root:) = loaded(
+        heap,
+        &[
+            (path: "app/package.hype", text: "name = \"mona.app\""),
+            (path: "app/src/main.hype", text: text.as_str()),
+        ],
+    )
     drive.check(&mut program)
-    let entry = program.entry(roots[0]) else { panic("it has a `main`") }
+    let entry = program.entry(root) else { panic("it has a `main`") }
     mut forms = Forms.unshared(heap)
     let by_many = linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
         panic("it is one")
@@ -200,6 +211,106 @@ test "an executable is the same whichever thread writes each function" fn(heap: 
             panic("it is one")
         }
     }
-    assert(by_one.executable == by_many.executable)
-    assert(by_one.debug == by_many.debug)
+    // Not in the asserts, which would print the files.
+    let is_same = by_one.executable == by_many.executable
+    let is_same_debug = by_one.debug == by_many.debug
+    assert(is_same)
+    assert(is_same_debug)
+}
+
+test "an executable is the same whether its dependencies are proven or checked with it" fn(
+    heap: Heap,
+)
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    // What the program does not reach makes a type, an instance, a constant, a table of a `dyn` and a frame of its own.
+    // One of its instances is that of the program as well, and it needs how a type lies that the program only points to.
+    let lib = "
+        export effect Source { async fn next(self: &Self) -> i64 }
+        export struct Ones { }
+        impl Source for Ones { async fn next(self: &Self) -> i64 { 1 } }
+        export async fn two() -> i64 uses dyn Source { Source.next().await() + Source.next().await() }
+        export fn same[T](x: T) -> T { x }
+        export fn reached(n: i64) -> i64 { same(n) + WIDE.a }
+        export struct Led[T] { n: T }
+        struct Pair[T] { a: T, b: T }
+        comptime WIDE: Pair[i64] = Pair(a: 3, b: 4)
+        comptime TABLE = [1_u16, 2, 3]
+        trait Named { fn name(self: &Self) -> &Str }
+        impl Named for Pair[u8] { fn name(self: &Self) -> &Str { \"unreached\" } }
+        fn told(named: &dyn Named) -> usize { named.name().len() + TABLE.len() }
+        fn unreached() -> usize {
+            same(5_i64).drop()
+            let led = Led(n: 1_usize)
+            let closure = |n: usize| same(n) + 1
+            closure(told(&Pair(a: 1_u8, b: 2)) + led.n)
+        }
+        async fn unreached_wait() -> i64 { with Source = Ones() { two().await() + 1 } }
+    "
+    // Its run of `two` keeps more than any that the dependency has.
+    let main = "
+        use lib.lib.{Led, Source, reached, same, two}
+        @intrinsic
+        unsafe fn start_run(job: &mut async fn())
+        @intrinsic
+        unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+        @intrinsic
+        async unsafe fn end_turn()
+        struct Many { held: Array[i64, 40], led: Option[&Led[usize]] }
+        impl Source for Many {
+            async fn next(self: &Self) -> i64 {
+                let held = self.held
+                unsafe { end_turn().await() }
+                held[0] + held[39]
+            }
+        }
+        fn run(job: &mut async fn()) {
+            unsafe { start_run(job) }
+            mut task = 0_u8
+            while !unsafe { resume(job, &mut task) } { }
+        }
+        fn main() {
+            run(async || { with Source = Many(held: Array.filled(reached(1)), led: None) { two().await().drop() } })
+            same(5_i64).drop()
+        }
+    "
+    let files = [
+        (
+            path: "app/package.hype",
+            text: "name = \"mona.app\"\nunsafe = true\ndependencies = (lib: (path: \"../lib\"))",
+        ),
+        (path: "app/src/main.hype", text: main),
+        (path: "lib/package.hype", text: "name = \"mona.lib\""),
+        (path: "lib/src/lib.hype", text: lib),
+    ]
+    mut written: Vec[Linked] = Vec.new(heap)
+    for is_proven in &[false, true] {
+        (mut program:, let root:) = loaded(heap, &files)
+        if *is_proven {
+            for package in program.sources.packages.ids() {
+                if package != root {
+                    program.proven.insert(package).drop()
+                }
+            }
+        }
+        drive.check(&mut program)
+        if !program.is_sound() {
+            mut told = String.new(heap)
+            for diagnostic in &program.diagnostics() {
+                diagnostic.render(program.sources.files(), Page(), &mut told)
+            }
+            panic("${told}")
+        }
+        let entry = program.entry(root) else { panic("it has a `main`") }
+        mut forms = Forms.unshared(heap)
+        written.push(
+            (linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
+                panic("it is one")
+            }),
+        )
+    }
+    // Not in the asserts, which would print the files.
+    let is_same = written[0].executable == written[1].executable
+    let is_same_debug = written[0].debug == written[1].debug
+    assert(is_same)
+    assert(is_same_debug)
 }

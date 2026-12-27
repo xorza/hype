@@ -15,6 +15,40 @@ main.doubled(x: i64) -> i64
     value: Mul: i64
       Literal 2: i64
       Binding x: i64
+main.gives(f: &fn(i32)) -> ()
+  Block: ()
+    value: CallFn: ()
+      Literal 1: i32
+      Binding f: &fn(i32)
+main.kept_of_u8() -> ()
+  Block: ()
+    Let kept: Option[extern fn(*u8) -> i32]
+      Variant Some: Option[extern fn(*u8) -> i32]
+        value: Call same[u8]: extern fn(*u8) -> i32
+          Function of_u8: extern fn(*u8) -> i32
+main.mirrored(p: Point, n: u8) -> Point
+  Block: Point
+    value: Struct: Point
+      x: Field y: f64
+        Binding p: Point
+      y: Field x: f64
+        Binding p: Point
+main.of_u8(p: *u8) -> i32
+  Block: i32
+    value: Literal 1: i32
+main.passes_structs(points: Array3) -> Point
+  Block: Point
+    Let point: Point
+      Block: Point
+        value: Call moved: Point
+          Function mirrored: extern fn(Point, u8) -> Point
+          Move: Array3
+            Binding points: Array3
+    value: Block: Point
+      value: Call mirrored: Point
+        Move: Point
+          Binding point: Point
+        Literal 1: u8
 main.prints(into: *mut u8, n: i32) -> ()
   Block: ()
     Let into#1: *Handed
@@ -53,16 +87,14 @@ main.prints.{closure#0}(m: i32) -> ()
   Block: ()
     value: Call says: ()
       Binding m: i32
-main.gives(f: &fn(i32)) -> ()
-  Block: ()
-    value: CallFn: ()
-      Literal 1: i32
-      Binding f: &fn(i32)
 main.runs(f: &fn(i64) -> i64) -> i64
   Block: i64
     value: CallFn: i64
       Literal 1: i64
       Binding f: &fn(i64) -> i64
+main.same(f: extern fn(*T) -> i32) -> extern fn(*T) -> i32
+  Block: extern fn(*T) -> i32
+    value: Binding f: extern fn(*T) -> i32
 main.uses_them(data: *mut u8, Out: &impl Out) -> i64
   Block: i64
     Let order: extern fn(*u8, *u8) -> i32
@@ -125,35 +157,3 @@ main.uses_them(data: *mut u8, Out: &impl Out) -> i64
 main.uses_them.{closure#0}(x: i64) -> i64
   Call doubled: i64
     Binding x: i64
-main.mirrored(p: Point, n: u8) -> Point
-  Block: Point
-    value: Struct: Point
-      x: Field y: f64
-        Binding p: Point
-      y: Field x: f64
-        Binding p: Point
-main.passes_structs(points: Array3) -> Point
-  Block: Point
-    Let point: Point
-      Block: Point
-        value: Call moved: Point
-          Function mirrored: extern fn(Point, u8) -> Point
-          Move: Array3
-            Binding points: Array3
-    value: Block: Point
-      value: Call mirrored: Point
-        Move: Point
-          Binding point: Point
-        Literal 1: u8
-main.of_u8(p: *u8) -> i32
-  Block: i32
-    value: Literal 1: i32
-main.same(f: extern fn(*T) -> i32) -> extern fn(*T) -> i32
-  Block: extern fn(*T) -> i32
-    value: Binding f: extern fn(*T) -> i32
-main.kept_of_u8() -> ()
-  Block: ()
-    Let kept: Option[extern fn(*u8) -> i32]
-      Variant Some: Option[extern fn(*u8) -> i32]
-        value: Call same[u8]: extern fn(*u8) -> i32
-          Function of_u8: extern fn(*u8) -> i32

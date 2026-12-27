@@ -118,6 +118,8 @@ export struct Program {
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
     export builds: Option[TestKind],
     pub progress: Progress,
+    /// The dependencies whose bodies are known to have nothing wrong: they are checked as they are reached.
+    export proven: Set[PackageId],
     /// What an editor asks, where the program is one's.
     export editor: Option[Editor],
 }
@@ -156,6 +158,7 @@ impl Program {
             conditions: Conditions.new(heap),
             builds: None,
             progress: Progress.Unread,
+            proven: Set.new(heap),
             editor: None,
         )
     }
@@ -348,13 +351,13 @@ impl Program {
         module
     }
 
-    /// Whether `def` is of a `core` that is not what is built, as the compiler brings it: its bodies
-    /// are checked as they are reached, since an error in one would be of the compiler and not of
-    /// the program, and no dump has them.
+    /// Whether `def` is of a `core` that is not what is built, as the compiler brings it, or of a dependency that is
+    /// [proven](Program.proven): its bodies are checked as they are reached, since an error in one would be of the
+    /// compiler and not of the program, and no dump has them.
     pub fn is_brought(self: &Self, def: DefId) -> bool {
-        self.sources.core is Some(core) &&
-            self.sources.modules[self.defs[def].module].package == core &&
-            !self.sources.packages[core].is_built()
+        let package = self.sources.modules[self.defs[def].module].package
+        self.sources.core == Some(package) && !self.sources.packages[package].is_built() ||
+            self.proven.contains(&package)
     }
 
     /// Whether a file is of a `core` that the compiler [brings](Program.is_brought).
@@ -394,7 +397,7 @@ impl Program {
         match &self.progress {
             .Unread | .Stopped => false,
             .Reading(last) => last.rank() >= read.rank(),
-            .Bodies(..) | .Defaults(..) | .Instances(..) | .Done => true,
+            .Checking(..) | .Done => true,
         }
     }
 

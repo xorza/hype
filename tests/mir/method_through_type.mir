@@ -17,7 +17,7 @@ main.Player.retire
 bb0:
     _0 = move _1.pack
     return
-main.through_its_type
+main.through_a_value
     _0: Pack
     _1: Player p
     _2: &mut Player w
@@ -52,7 +52,7 @@ bb3:
     _0 = call main.Player.retire(move _1) -> bb4
 bb4:
     return
-main.through_a_value
+main.through_its_type
     _0: Pack
     _1: Player p
     _2: &mut Player w

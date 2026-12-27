@@ -17,17 +17,27 @@ use target.platform.Target
 pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
-    let package = add_package(&mut program, "name = \"test.program\"\nunsafe = true")
+    let package = add_package(&mut program, "name = \"test.program\"\nunsafe = true", Role.Built)
     (program: program.move(), package:)
 }
 
-fn add_package(program: &mut Program, manifest: &Str) -> PackageId {
-    let place = PackagePlace(
-        workspace: None,
-        role: Role.Built,
-        chooser: Chooser.Root,
-        release: None,
-    )
+/// A program of the module `main`, which depends on a package of the module `lib`, and that package.
+pub fn dependent_program(
+    heap: Heap,
+    main: &Str,
+    lib: &Str,
+) -> (program: Program, package: PackageId) {
+    (mut program:, package: let root) = empty_program(heap)
+    let package = add_package(&mut program, "name = \"test.lib\"", Role.Dependency)
+    let name = program.symbols.intern("lib")
+    program.add_dependency(root, name, package)
+    program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
+    program.add_module(package, &["lib"], file_of(heap, "lib/src/lib.hype", lib)).drop()
+    (program: program.move(), package:)
+}
+
+fn add_package(program: &mut Program, manifest: &Str, role: Role) -> PackageId {
+    let place = PackagePlace(workspace: None, role:, chooser: Chooser.Root, release: None)
     program.add_package(file_of(program.heap, "package.hype", manifest), place)
 }
 
@@ -135,11 +145,44 @@ test "instances past the bound are reported at the call that makes the next" fn(
     checks_within(heap, main, limits, error)
 }
 
+test "the bound on instances is of the program, and of the rest of each dependency" fn(heap: Heap) {
+    let main = "
+        fn same[T](x: T) -> T { x }
+        fn main() {
+            same(1_u8).drop()
+            same(1_i8).drop()
+        }
+    "
+    // Two as well, of its own.
+    let lib = "
+        fn same[T](x: T) -> T { x }
+        fn first() { same(1_u8).drop() }
+        fn second() { same(1_i8).drop() }
+    "
+    let error = "
+        lib/src/lib.hype:3:15: error: this call makes an instance of a generic function past the 1 a program may have
+        fn second() { same(1_i8).drop() }
+                      ^^^^^^^^^^
+
+    "
+    let cases = [
+        (instance_count_max: 2_usize, main:, error: ""),
+        (instance_count_max: 1, main: "fn main() { }", error:),
+    ]
+    for (instance_count_max:, main:, error:) in &cases {
+        (mut program:, ..) = dependent_program(heap, *main, lib)
+        mut limits = RUN
+        limits.instance_count_max = *instance_count_max
+        check_into(&mut program, limits)
+        assert(rendered(&program).as_str() == *error)
+    }
+}
+
 /// The first line of each error of a program of an editor's, of the modules `main` and `b`.
 fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
-    let package = add_package(&mut program, manifest)
+    let package = add_package(&mut program, manifest, Role.Built)
     program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
     program.add_module(package, &["b"], file_of(heap, "b", b)).drop()
     check(&mut program)

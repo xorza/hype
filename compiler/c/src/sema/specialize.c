@@ -376,8 +376,9 @@ static void reach_body(Work *work, Function *caller) {
     }
 }
 
-// Every concrete body is a root. New closures created during specialization
-// join the queue when the table that calls them becomes reachable.
+// Every concrete body is a root: first those of the program, so that which of its calls is past the
+// bound on instances does not hang on what the backend needs of `core`. New closures created during
+// specialization join the queue when the table that calls them becomes reachable.
 void specialize(Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->origin && !f->mir) {
@@ -386,16 +387,19 @@ void specialize(Checked *checked) {
     }
     Work work = {.checked = checked};
     work.tail = &work.first;
-    for (Function *f = checked->bodies; f; f = f->next_body) {
-        if (f->enclosing && !f->origin) {
-            continue;
+    Function **next = &work.first;
+    for (int embedded = 0; embedded < 2; ++embedded) {
+        for (Function *f = checked->bodies; f; f = f->next_body) {
+            if (f->package->embedded != embedded || (f->enclosing && !f->origin)) {
+                continue;
+            }
+            for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+                schedule(&work, inner);
+            }
+            schedule(&work, f);
         }
-        for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-            schedule(&work, inner);
+        for (; *next && !work.full; next = &(*next)->mir->next_reached) {
+            reach_body(&work, *next);
         }
-        schedule(&work, f);
-    }
-    for (Function *f = work.first; f && !work.full; f = f->mir->next_reached) {
-        reach_body(&work, f);
     }
 }

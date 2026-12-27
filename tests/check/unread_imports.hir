@@ -1,9 +1,28 @@
-main.when() -> bool
-  Call Eq.eq[Os]: bool
-    Ref: &Os
-      Comptime hype.core/target.os: Os
-    Ref: &Os
-      Variant Windows: Os
+main.asserted(heap: Heap) -> ()
+  Block: ()
+    value: Call assert: ()
+      Literal true: bool
+main.item(t: &T, at: usize) -> &T.Output
+  Block: &T.Output
+    value: Ref: &T.Output
+      Deref: T.Output
+        Call Index.index[T, usize]: &T.Output
+          Ref: &T
+            Deref: T
+              Binding t: &T
+          Binding at: usize
+main.left_out(kept: &Kept) -> ()
+  Block: ()
+main.main() -> ()
+  Block: ()
+    value: Call go: ()
+main.methods(tile: &Tile) -> i32
+  Block: i32
+    value: Call Held.held[Tile]: i32
+      Binding tile: &Tile
+main.size_of_grid() -> usize
+  Block: usize
+    value: Call size_of[Grid]: usize
 main.text(place: &Place) -> bool
   Block: bool
     Let sum: u8
@@ -21,31 +40,12 @@ main.text(place: &Place) -> bool
       Eq: bool
         Binding sum: u8
         Literal 2: u8
-main.left_out(kept: &Kept) -> ()
-  Block: ()
-main.asserted(heap: Heap) -> ()
-  Block: ()
-    value: Call assert: ()
-      Literal true: bool
-main.methods(tile: &Tile) -> i32
-  Block: i32
-    value: Call Held.held[Tile]: i32
-      Binding tile: &Tile
-main.item(t: &T, at: usize) -> &T.Output
-  Block: &T.Output
-    value: Ref: &T.Output
-      Deref: T.Output
-        Call Index.index[T, usize]: &T.Output
-          Ref: &T
-            Deref: T
-              Binding t: &T
-          Binding at: usize
-main.size_of_grid() -> usize
-  Block: usize
-    value: Call size_of[Grid]: usize
-main.main() -> ()
-  Block: ()
-    value: Call go: ()
+main.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime hype.core/target.os: Os
+    Ref: &Os
+      Variant Windows: Os
 world.go() -> ()
   Block: ()
 world.map.<Tile as Held>.held(self: &Tile) -> i32

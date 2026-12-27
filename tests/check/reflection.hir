@@ -1,11 +1,13 @@
-main.take(name: &Str) -> ()
-  Block: ()
-main.<i32 as Zero>.zero() -> i32
-  Block: i32
-    value: Literal 0: i32
 main.<f32 as Zero>.zero() -> f32
   Block: f32
     value: Literal 0.0: f32
+main.<i32 as Zero>.zero() -> i32
+  Block: i32
+    value: Literal 0: i32
+main.IS_NUMBER() -> bool
+  Literal false: bool
+main.IS_NUMBER() -> bool
+  Literal true: bool
 main.Point.own(self: &Point) -> ()
   Block: ()
     value: Block: ()
@@ -22,18 +24,66 @@ main.WIDE() -> bool
   Gt: bool
     Literal 4: u8
     Literal 3: u8
+main.arms[Shape](e: &Shape, own: Shape) -> Shape
+  Block: Shape
+    Match: ()
+      Arm: ()
+        Deref: &Shape
+          Variant Dot: Shape
+        Block: ()
+          value: Block: ()
+      Arm: ()
+        Deref: &Shape
+          Variant Circle: Shape
+            r: Binding &a: f32
+        Block: ()
+          value: Block: ()
+            Block: ()
+              Let x: &f32
+                Ref: &f32
+                  Deref: f32
+                    Binding a: &f32
+      Binding e: &Shape
+    value: Match: Shape
+      Arm: Shape
+        Variant Dot: Shape
+        Variant Dot: Shape
+      Arm: Shape
+        Variant Circle: Shape
+          r: Binding a#1: f32
+        Variant Circle: Shape
+          r: Binding a#1: f32
+      Arm: Shape
+        Wild: Shape
+        Move: Shape
+          Binding own: Shape
+      Binding own: Shape
+main.comptime() -> bool
+  Literal false: bool
+main.comptime() -> bool
+  Literal false: bool
+main.comptime() -> bool
+  Literal false: bool
 main.comptime() -> bool
   Literal true: bool
-main.plain(x: T) -> T
-  Block: T
+main.comptime() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.first[Point, f32](x: &Point) -> f32
+  Block: f32
     Literal (): ()
-    value: Chosen 0: T
-      Block: T
-        value: Move: T
-          Binding x: T
-      Block: T
-        value: Move: T
-          Binding x: T
+    Let zero: f32
+      Call Zero.zero[f32]: f32
+    value: Chosen 0: f32
+      Block: f32
+        value: Call Zero.zero[f32]: f32
 main.main() -> ()
   Block: ()
     Let p: Point
@@ -72,6 +122,15 @@ main.main() -> ()
       Call first[Point, f32]: f32
         Ref: &Point
           Binding p: Point
+main.names[(a: u8, b: bool)]() -> ()
+  Block: ()
+    value: Block: ()
+      Block: ()
+        value: Call take: ()
+          Literal "a": &Str
+      Block: ()
+        value: Call take: ()
+          Literal "b": &Str
 main.names[Point]() -> ()
   Block: ()
     value: Block: ()
@@ -84,24 +143,9 @@ main.names[Point]() -> ()
       Block: ()
         value: Call take: ()
           Literal "tag": &Str
-main.names[(a: u8, b: bool)]() -> ()
-  Block: ()
-    value: Block: ()
-      Block: ()
-        value: Call take: ()
-          Literal "a": &Str
-      Block: ()
-        value: Call take: ()
-          Literal "b": &Str
 main.names[i32]() -> ()
   Block: ()
     value: Block: ()
-main.comptime() -> bool
-  Literal true: bool
-main.comptime() -> bool
-  Literal true: bool
-main.comptime() -> bool
-  Literal false: bool
 main.numbers[Point](x: &Point) -> i32
   Block: i32
     Let mut sum: i32
@@ -133,57 +177,18 @@ main.numbers[Point](x: &Point) -> i32
         value: Chosen 0: ()
           Literal (): ()
     value: Binding sum: i32
-main.variants[Shape]() -> ()
+main.plain(x: T) -> T
+  Block: T
+    Literal (): ()
+    value: Chosen 0: T
+      Block: T
+        value: Move: T
+          Binding x: T
+      Block: T
+        value: Move: T
+          Binding x: T
+main.take(name: &Str) -> ()
   Block: ()
-    value: Block: ()
-      Block: ()
-        value: Call take: ()
-          Literal "Dot": &Str
-      Block: ()
-        value: Call take: ()
-          Literal "Circle": &Str
-main.comptime() -> bool
-  Literal true: bool
-main.comptime() -> bool
-  Literal true: bool
-main.arms[Shape](e: &Shape, own: Shape) -> Shape
-  Block: Shape
-    Match: ()
-      Arm: ()
-        Deref: &Shape
-          Variant Dot: Shape
-        Block: ()
-          value: Block: ()
-      Arm: ()
-        Deref: &Shape
-          Variant Circle: Shape
-            r: Binding &a: f32
-        Block: ()
-          value: Block: ()
-            Block: ()
-              Let x: &f32
-                Ref: &f32
-                  Deref: f32
-                    Binding a: &f32
-      Binding e: &Shape
-    value: Match: Shape
-      Arm: Shape
-        Variant Dot: Shape
-        Variant Dot: Shape
-      Arm: Shape
-        Variant Circle: Shape
-          r: Binding a#1: f32
-        Variant Circle: Shape
-          r: Binding a#1: f32
-      Arm: Shape
-        Wild: Shape
-        Move: Shape
-          Binding own: Shape
-      Binding own: Shape
-main.IS_NUMBER() -> bool
-  Literal false: bool
-main.comptime() -> bool
-  Literal false: bool
 main.told[Point](x: &Point) -> &Str
   Block: &Str
     Literal (): ()
@@ -199,10 +204,6 @@ main.told[Point].{closure#0}(x#1: &Point) -> &Str
     value: Chosen 0: &Str
       Block: &Str
         value: Literal "other": &Str
-main.IS_NUMBER() -> bool
-  Literal true: bool
-main.comptime() -> bool
-  Literal true: bool
 main.told[u8](x: &u8) -> &Str
   Block: &Str
     Literal (): ()
@@ -227,13 +228,12 @@ main.told[u8].{closure#0}(x#1: &u8) -> &Str
             value: Literal "number": &Str
           else: Block: &Str
             value: Literal "none": &Str
-main.comptime() -> bool
-  Literal false: bool
-main.first[Point, f32](x: &Point) -> f32
-  Block: f32
-    Literal (): ()
-    Let zero: f32
-      Call Zero.zero[f32]: f32
-    value: Chosen 0: f32
-      Block: f32
-        value: Call Zero.zero[f32]: f32
+main.variants[Shape]() -> ()
+  Block: ()
+    value: Block: ()
+      Block: ()
+        value: Call take: ()
+          Literal "Dot": &Str
+      Block: ()
+        value: Call take: ()
+          Literal "Circle": &Str

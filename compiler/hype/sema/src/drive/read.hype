@@ -1,8 +1,9 @@
 //! Reads what a program declares, once, after which its bodies are checked.
 
 use core.iter.Iterator
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.vec.Vec
+use drive.instances.{Reach, RunBy}
 use drive.settle.{compute_conditions, settle_values}
 use program.Program
 use program.def.DefId
@@ -10,7 +11,8 @@ use program.layouts.NO_BOUNDS
 use program.limits.Limits
 use program.module.ModuleId
 use program.options.set_options
-use program.progress.{Progress, Read}
+use program.package.PackageId
+use program.progress.{Checking, Part, Progress, Read, Step}
 use program.trees.Trees
 use program.ty.TyKind
 use program.types.NO_ARGS
@@ -77,7 +79,40 @@ export fn read_program(program: &mut Program, limits: Limits) {
     type_names(&mut Resolver.new(program, first))
     compute_conditions(program)
     warn_unread_imports(program)
-    program.progress = Progress.Bodies(next: 0, end: program.defs.len())
+    program.progress = Progress.Checking(
+        Checking(
+            end: program.defs.len(),
+            part: Part.Built,
+            step: Step.Bodies(0),
+            left: to_prove(program),
+            reach: Reach.new(program, Vec.new(program.heap), RunBy.Executable),
+        ),
+    )
+}
+
+/// The dependencies that are not [proven](Program.proven), each before those it depends on, as they are taken from
+/// the end.
+fn to_prove(program: &Program) -> Vec[PackageId] {
+    mut left = Vec.new(program.heap)
+    for package in program.sources.packages.ids() {
+        if Some(package) != program.sources.core &&
+                !program.sources.packages[package].is_built() &&
+                !program.proven.contains(&package) {
+            left.push(package)
+        }
+    }
+    // The next is the first that none of those left depends on. No package depends on itself.
+    for done in 0..left.len() {
+        let next = (done..left.len()).find(|nth| {
+            !left[done..].iter().any(|other| depends_on(program, *other, left[*nth]))
+        }) else { panic("the packages depend on each other in no circle") }
+        left.as_mut_slice().swap(done, next)
+    }
+    left
+}
+
+fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
+    program.sources.packages[package].dependencies.iter().any(|entry| *entry.value == other)
 }
 
 /// Reads what every module declares, and says which structs hold others, each after those it

@@ -12,6 +12,10 @@ main.range(a: i32, b: i32) -> (max: i32, min: i32)
         value: Tuple: (max: i32, min: i32)
           max: Binding a: i32
           min: Binding b: i32
+main.single() -> (only: u8)
+  Block: (only: u8)
+    value: Tuple: (only: u8)
+      only: Literal 7: u8
 main.sum(pair: (a: i32, b: bool)) -> i32
   Block: i32
     value: If: i32
@@ -22,10 +26,6 @@ main.sum(pair: (a: i32, b: bool)) -> i32
           Binding pair: (a: i32, b: bool)
       else: Block: i32
         value: Literal 0: i32
-main.single() -> (only: u8)
-  Block: (only: u8)
-    value: Tuple: (only: u8)
-      only: Literal 7: u8
 main.tuples() -> i32
   Block: i32
     Let ab: (a: i32, b: bool)

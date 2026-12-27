@@ -106,6 +106,15 @@ export enum LangItem {
     Simd,
 }
 
+/// What a backend calls though no body does: as a program starts and as one panics, and in the place of
+/// [`LangItem.StartThread`] and [`LangItem.WaitThread`] in one that loads a library.
+pub comptime OF_BACKEND: Array[LangItem, 4] = [
+    LangItem.RuntimeStart,
+    LangItem.RuntimePanicLock,
+    LangItem.StartLinkedThread,
+    LangItem.WaitLinkedThread,
+]
+
 /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
 /// it.
 pub comptime PLACED: Array[LangItem, 2] = [LangItem.PanicAt, LangItem.AssertFailedAt]

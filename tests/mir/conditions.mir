@@ -1,9 +1,3 @@
-main.make
-    _0: Held
-    _1: i64 n
-bb0:
-    _0 = Held.Empty
-    return
 main.chain
     _0: i64
     _1: i64 a
@@ -93,41 +87,6 @@ bb22:
     goto bb23
 bb23:
     return
-main.value
-    _0: bool
-    _1: Held h
-    _2: i64 n
-    _3: u8
-    _4: bool
-bb0:
-    _3 = discriminant(_1)
-    switch _3 [1: bb1, else: bb2]
-bb1:
-    StorageLive(_2)
-    _2 = (_1 as Bare).n
-    goto bb3
-bb2:
-    goto bb6
-bb3:
-    StorageLive(_4)
-    _4 = Gt(_2, 1_i64)
-    switch _4 [0: bb4, else: bb5]
-bb4:
-    StorageDead(_4)
-    StorageDead(_2)
-    goto bb6
-bb5:
-    StorageDead(_4)
-    StorageDead(_2)
-    _0 = true
-    goto bb7
-bb6:
-    _0 = false
-    goto bb7
-bb7:
-    drop _1 -> bb8
-bb8:
-    return
 main.discard
     _0: ()
     _1: i64 n
@@ -164,6 +123,32 @@ bb8:
     StorageLive(_5)
     _5 = Exact(_1 to u8)
     StorageDead(_5)
+    return
+main.main
+    _0: ()
+    _1: i64
+    _2: Held
+    _3: bool
+bb0:
+    StorageLive(_1)
+    _1 = call main.chain(1_i64) -> bb1
+bb1:
+    StorageDead(_1)
+    StorageLive(_2)
+    _2 = Held.Empty
+    StorageLive(_3)
+    _3 = call main.value(move _2) -> bb2
+bb2:
+    StorageDead(_3)
+    StorageDead(_2)
+    _0 = call main.turns(1_i64) -> bb3
+bb3:
+    return
+main.make
+    _0: Held
+    _1: i64 n
+bb0:
+    _0 = Held.Empty
     return
 main.turns
     _0: ()
@@ -229,23 +214,38 @@ bb16:
     goto bb1
 bb17:
     return
-main.main
-    _0: ()
-    _1: i64
-    _2: Held
-    _3: bool
+main.value
+    _0: bool
+    _1: Held h
+    _2: i64 n
+    _3: u8
+    _4: bool
 bb0:
-    StorageLive(_1)
-    _1 = call main.chain(1_i64) -> bb1
+    _3 = discriminant(_1)
+    switch _3 [1: bb1, else: bb2]
 bb1:
-    StorageDead(_1)
     StorageLive(_2)
-    _2 = Held.Empty
-    StorageLive(_3)
-    _3 = call main.value(move _2) -> bb2
+    _2 = (_1 as Bare).n
+    goto bb3
 bb2:
-    StorageDead(_3)
-    StorageDead(_2)
-    _0 = call main.turns(1_i64) -> bb3
+    goto bb6
 bb3:
+    StorageLive(_4)
+    _4 = Gt(_2, 1_i64)
+    switch _4 [0: bb4, else: bb5]
+bb4:
+    StorageDead(_4)
+    StorageDead(_2)
+    goto bb6
+bb5:
+    StorageDead(_4)
+    StorageDead(_2)
+    _0 = true
+    goto bb7
+bb6:
+    _0 = false
+    goto bb7
+bb7:
+    drop _1 -> bb8
+bb8:
     return

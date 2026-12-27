@@ -26,6 +26,8 @@ bool direction(uint32_t code);
 void write_scalar(Buffer *out, uint32_t code);
 void append(Buffer *out, Text text);
 void write_string(Buffer *out, const char *string);
+// Appends the texts in their order, each by its bytes.
+void append_sorted(Buffer *out, Buffer *texts, size_t count);
 void repeat(Buffer *out, int byte, size_t count);
 void decimal(Buffer *out, size_t value);
 const char *numeral(Arena *arena, size_t value);

@@ -1,7 +1,14 @@
-main.say
+main.early
     _0: ()
-    _1: i64 x
+    _1: ()
+    _2: ()
 bb0:
+    goto bb1
+bb1:
+    StorageLive(_1)
+    _1 = call main.say(4_i64) -> bb2
+bb2:
+    StorageDead(_1)
     return
 main.ends
     _0: i64
@@ -93,18 +100,6 @@ bb19:
     StorageDead(_13)
     StorageDead(_2)
     return
-main.early
-    _0: ()
-    _1: ()
-    _2: ()
-bb0:
-    goto bb1
-bb1:
-    StorageLive(_1)
-    _1 = call main.say(4_i64) -> bb2
-bb2:
-    StorageDead(_1)
-    return
 main.main
     _0: ()
     _1: i64
@@ -113,4 +108,9 @@ bb0:
     _1 = call main.ends(3_i64) -> bb1
 bb1:
     StorageDead(_1)
+    return
+main.say
+    _0: ()
+    _1: i64 x
+bb0:
     return

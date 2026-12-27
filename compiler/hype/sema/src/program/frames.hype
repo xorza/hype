@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.map.Map
+use core.set.Set
 use program.frame.Frame
 use program.instance.InstanceId
 use program.ty.TyId
@@ -13,11 +14,25 @@ export struct Frames {
     /// The room each type of an `async` closure has for its run. None is made of one that nothing
     /// runs.
     rooms: Map[TyId, Layout],
+    /// The instances that have none, for what is reported.
+    pub failed: Set[InstanceId],
+    /// The types whose layout is the last one.
+    pub settled: Set[TyId],
+    /// How many of the instances made have their frames, and of the types laid out are settled.
+    pub made_count: usize,
+    pub laid_count: usize,
 }
 
 impl Frames {
     pub fn new(heap: Heap) -> Frames {
-        Frames(of: Map.new(heap), rooms: Map.new(heap))
+        Frames(
+            of: Map.new(heap),
+            rooms: Map.new(heap),
+            failed: Set.new(heap),
+            settled: Set.new(heap),
+            made_count: 0,
+            laid_count: 0,
+        )
     }
 
     export fn get(self: &Self, instance: InstanceId) -> Option[&Frame] {

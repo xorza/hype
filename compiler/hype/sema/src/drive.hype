@@ -8,15 +8,18 @@ use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use drive.entry.entries
-use drive.frame.lay_out_frames
-use drive.instances.{Reach, RunBy, check_defaults}
+use drive.frame.{lay_out_frames, leave_out_frames}
+use drive.instances.check_defaults
 use drive.read.read_program
+use mir.dump.append_bodies
 use program.Program
 use program.def.DefId
 use program.effect_packages.hold_to_effect_lists
+use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
-use program.progress.Progress
-use program.tests.{empty_program, rendered}
+use program.names.instance_path
+use program.progress.{Checking, Part, Progress, Step}
+use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
 use source.source_file.{FileId, file_of}
@@ -31,14 +34,12 @@ export fn check(program: &mut Program) {
     check_into(program, RUN)
 }
 
-/// [`check`], and appends the body of each function that has nothing wrong
-/// as it is checked, with the type of every expression: what a test of the checker
-/// reads. A body lives no longer than its check, so this is the one time it can be
-/// written.
+/// [`check`], and appends the body of each function that has nothing wrong, with the type of every expression: what a
+/// test of the checker reads. A body lives no longer than its check, so it is written as it is checked.
 export fn check_with_hir(program: &mut Program, hir: &mut String) {
-    program.told.hir_dump = Some(String.new(program.heap))
+    program.told.hir_dump = Some(Vec.new(program.heap))
     check_into(program, RUN)
-    hir.append((replace(&mut program.told.hir_dump, None) else { unreachable() }))
+    append_bodies((replace(&mut program.told.hir_dump, None) else { unreachable() }), hir)
 }
 
 /// As [`check`], to other limits: a test lowers one to reach it.
@@ -50,14 +51,14 @@ pub fn check_into(program: &mut Program, limits: Limits) {
 /// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
 /// says to stop, asked before each. Gives whether it is through.
 export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
-    let (next:, end:) = match program.progress {
-        .Bodies(next:, end:) => (next:, end:),
+    let end = match &program.progress {
+        .Checking(checking) => checking.end,
         // They were checked with the rest.
         _ => return true,
     }
     let module = program.sources.module_of(file) else { return true }
     mut checker = Checker.new(program, module)
-    for index in next..end {
+    for index in 0..end {
         let def = DefId.new(index)
         if checker.names.program.defs[def].module != module {
             continue
@@ -73,8 +74,8 @@ export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bo
 /// Checks the body in `file` that holds `offset`, where the cursor of an editor is, and no other.
 export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
     // A library that is not what the compiler asks for has no body to check.
-    let end = match program.progress {
-        .Bodies(end:, ..) => end,
+    let end = match &program.progress {
+        .Checking(checking) => checking.end,
         _ => return,
     }
     let module = program.sources.module_of(file) else { return }
@@ -90,61 +91,73 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
     }
 }
 
-/// Goes on with the check, in the order the program is written in, until all is checked or `pause` says
-/// to stop, asked before each body, each default, and each instance. Gives whether it is through.
+/// Goes on with the check, in the order of its [parts](Checking) and in each in that the program is written in,
+/// until all is checked or `pause` says to stop, asked before each body, each default, and each instance. Gives
+/// whether it is through.
 export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
-    loop {
-        // It is set again by each stage that is left, so none is worked on twice.
-        match replace(&mut program.progress, Progress.Done) {
-            .Unread | .Reading(..) => { panic("the declarations are read first") },
-            .Stopped => {
-                program.progress = Progress.Stopped
-                return true
-            },
-            .Bodies(next:, end:) => {
-                let first = program.sources.modules.ids().next() else { unreachable() }
-                let next = Checker.new(program, first).run(next, end, pause)
-                if next is Some(next) {
-                    program.progress = Progress.Bodies(next:, end:)
-                    return false
-                }
-                program.progress = Progress.Defaults(0)
-            },
-            .Defaults(next) => {
-                if check_defaults(program, next, pause) is Some(next) {
-                    program.progress = Progress.Defaults(next)
-                    return false
-                }
-                entries(program)
-                if program.sources.modules.ids().next() is Some(first) {
-                    refuse_dyns(&mut Resolver.new(program, first), 0)
-                }
-                mut roots = Vec.new(program.heap)
-                for made in program.instances.made() {
-                    roots.push((instance: made.instance, depth: 0_usize))
-                }
-                let reach = Reach.new(program, roots.move(), RunBy.Executable)
-                program.progress = Progress.Instances(reach.move())
-            },
-            .Instances(mut reach) => {
-                let reached = reach.run(program, pause) else {
-                    program.progress = Progress.Instances(reach.move())
-                    return false
-                }
-                hold_to_effect_lists(program)
-                // Every body is checked, and one with an error reported, so what is not reached is
-                // not asked for.
-                if reached is Err(_) {
-                    program.assert_reported().drop()
-                }
-                program.told.assert_paid()
-                if reached is Ok(_) && !program.has_error() {
-                    lay_out_frames(program)
-                }
-            },
-            .Done => return true,
-        }
+    // It is set again where the check is left, so nothing is worked on twice.
+    mut checking = match replace(&mut program.progress, Progress.Done) {
+        .Unread | .Reading(..) => { panic("the declarations are read first") },
+        .Stopped => {
+            program.progress = Progress.Stopped
+            return true
+        },
+        .Checking(checking) => checking.move(),
+        .Done => return true,
     }
+    loop {
+        if !check_part(program, &mut checking, pause) {
+            program.progress = Progress.Checking(checking.move())
+            return false
+        }
+        let next = checking.left.pop() else { break }
+        checking.part = Part.Dependency(next)
+        program.instances.count_anew()
+        checking.step = Step.Bodies(0)
+    }
+    hold_to_effect_lists(program)
+    program.told.assert_paid()
+    true
+}
+
+/// Goes on with the check of one part. Gives whether it is through.
+fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -> bool) -> bool {
+    let first = program.sources.modules.ids().next() else { unreachable() }
+    let part = checking.part
+    if checking.step is .Bodies(next) {
+        if Checker.new(program, first).run(part, next, checking.end, pause) is Some(next) {
+            checking.step = Step.Bodies(next)
+            return false
+        }
+        checking.step = Step.Defaults(0)
+    }
+    if checking.step is .Defaults(next) {
+        if check_defaults(program, part, next, pause) is Some(next) {
+            checking.step = Step.Defaults(next)
+            return false
+        }
+        entries(program, part)
+        refuse_dyns(&mut Resolver.new(program, first), 0)
+        checking.reach.begin(program, part)
+        checking.step = Step.Instances
+    }
+    let reached = checking.reach.run(program, pause) else { return false }
+    // One with an error is reported, so what is not reached is not asked for.
+    if reached is Err(_) {
+        program.assert_reported().drop()
+    }
+    match part {
+        .Built => {
+            if reached is Ok(_) && !program.has_error() {
+                lay_out_frames(program, part)
+            } else {
+                leave_out_frames(program)
+            }
+            program.layouts.end_program()
+        },
+        .Dependency(_) => lay_out_frames(program, part),
+    }
+    true
 }
 
 /// A program of two modules, each with an error, an instance and a comptime value.
@@ -243,4 +256,45 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
     assert(step_count == 7)
     assert(rendered(&stepped) == rendered(&whole))
     assert(check_more(&mut stepped, || true))
+}
+
+test "a dependency is checked after what the program reaches, unless it is proven" fn(heap: Heap) {
+    let main = "
+        use lib.lib.reached
+        fn main() { reached(1_i32).drop() }
+    "
+    let lib = "
+        export fn reached[T](x: T) -> T { x }
+        fn alone[T](x: T) -> T { x }
+        fn unreached() { alone(2_u8).drop() }
+        fn wrong() -> u8 { true }
+    "
+    let error = "
+        lib/src/lib.hype:4:20: error: expected `u8`, found `bool`
+        fn wrong() -> u8 { true }
+                           ^^^^
+
+    "
+    let cases = [
+        (is_proven: false, error:, made: "test.lib/lib.reached[i32]\ntest.lib/lib.alone[u8]\n"),
+        (is_proven: true, error: "", made: "test.lib/lib.reached[i32]\n"),
+    ]
+    for (is_proven:, error:, made:) in &cases {
+        (mut program:, let package:) = dependent_program(heap, main, lib)
+        if *is_proven {
+            program.proven.insert(package).drop()
+        }
+        check(&mut program)
+        assert(rendered(&program).as_str() == *error)
+        mut names = String.new(heap)
+        for MadeInstance(instance:, ..) in program.instances.made() {
+            let instance = program.instances[*instance]
+            let is_generic = !program.types.args[instance.args].is_empty()
+            if is_generic &&
+                    program.sources.modules[program.defs[instance.def].module].package == package {
+                names.append("${instance_path(&program, instance)}\n")
+            }
+        }
+        assert(names.as_str() == *made)
+    }
 }

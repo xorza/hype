@@ -1,5 +1,3 @@
-fmt.show_piece(piece: &Piece, out: &mut Writer) -> ()
-  Block: ()
 fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
   Block: ()
     value: Call Show.show[T]: ()
@@ -8,6 +6,8 @@ fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
       Ref mut: &mut Writer
         Deref: Writer
           Binding out: &mut Writer
+fmt.show_piece(piece: &Piece, out: &mut Writer) -> ()
+  Block: ()
 main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
   Block: ()
     value: Call take: ()
@@ -38,6 +38,34 @@ main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
               Variant Text: Piece
                 value: Literal ")": &Str
                 width: Literal 0: usize
+main.generic(value: T) -> ()
+  Block: ()
+    value: Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Value: Piece
+                value: Unsize: &dyn Show
+                  Ref: &T
+                    Binding value: T
+main.plain() -> ()
+  Block: ()
+    Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Text: Piece
+                value: Literal "plain": &Str
+                width: Literal 0: usize
+    Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 0]
+            Array: Array[Piece, 0]
+    Let text: &Str
+      Literal "plain": &Str
 main.take(text: Fmt) -> ()
   Block: ()
 main.values(at: &Vec2, name: &&Str, id: &mut i8) -> ()
@@ -73,31 +101,3 @@ main.values(at: &Vec2, name: &&Str, id: &mut i8) -> ()
                 value: Unsize: &dyn Show
                   Ref: &&Vec2
                     Binding at: &Vec2
-main.plain() -> ()
-  Block: ()
-    Call take: ()
-      Struct: Fmt
-        pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
-              Variant Text: Piece
-                value: Literal "plain": &Str
-                width: Literal 0: usize
-    Call take: ()
-      Struct: Fmt
-        pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 0]
-            Array: Array[Piece, 0]
-    Let text: &Str
-      Literal "plain": &Str
-main.generic(value: T) -> ()
-  Block: ()
-    value: Call take: ()
-      Struct: Fmt
-        pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
-              Variant Value: Piece
-                value: Unsize: &dyn Show
-                  Ref: &T
-                    Binding value: T

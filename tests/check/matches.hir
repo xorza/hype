@@ -50,42 +50,6 @@ main.both(a: Sign, b: Sign) -> i32
         Literal 3: i32
       Binding a: Sign
       Binding b: Sign
-main.sized(shape: Shape, least: i32) -> i32
-  Block: i32
-    value: Match: i32
-      Arm: i32
-        Variant Circle: Shape
-          r: Binding r: i32
-        guard: Gt: bool
-          Binding r: i32
-          Binding least: i32
-        Binding r: i32
-      Arm: i32
-        Variant Rect: Shape
-          w: Binding w: i32
-          h: Binding h: i32
-        guard: And: bool
-          Gt: bool
-            Binding w: i32
-            Binding least: i32
-          Is: bool
-            Or: i32
-              Literal 1: i32
-              Literal 2: i32
-            Binding h: i32
-        Binding w: i32
-      Arm: i32
-        Or: Shape
-          Variant Circle: Shape
-            r: Binding r#1: i32
-          Variant Rect: Shape
-            w: Binding r#1: i32
-            h: Wild: i32
-        Binding r#1: i32
-      Arm: i32
-        Wild: Shape
-        Literal 0: i32
-      Binding shape: Shape
 main.found(a: i32, of: &fn(i32) -> Slot) -> i32
   Block: i32
     value: Match: i32
@@ -108,42 +72,6 @@ main.found(a: i32, of: &fn(i32) -> Slot) -> i32
           Binding n#1: i32
           Literal 1: i32
       Binding a: i32
-main.taken(slot: Slot, name: Name) -> i32
-  Block: i32
-    value: Match: i32
-      Arm: i32
-        Variant Open: Slot
-          file: Binding file: File
-        Binding n: Name
-        guard: Gt: bool
-          Field text: i32
-            Binding n: Name
-          Field fd: i32
-            Binding file: File
-        Block: i32
-          Call File.close: ()
-            Move: File
-              Binding file: File
-          value: Field text: i32
-            Binding n: Name
-      Arm: i32
-        Variant Open: Slot
-          file: Binding file#1: File
-        Wild: Name
-        Block: i32
-          Call File.close: ()
-            Move: File
-              Binding file#1: File
-          value: Literal 0: i32
-      Arm: i32
-        Variant Shut: Slot
-        Binding n#1: Name
-        Field text: i32
-          Binding n#1: Name
-      Move: Slot
-        Binding slot: Slot
-      Move: Name
-        Binding name: Name
 main.grown(name: &mut Name, sign: &Sign) -> ()
   Block: ()
     value: Match: ()
@@ -173,30 +101,6 @@ main.grown(name: &mut Name, sign: &Sign) -> ()
             Literal 0: i32
       Binding name: &mut Name
       Binding sign: &Sign
-main.sides(size: Size) -> i32
-  Block: i32
-    Let: Size
-      Struct: Size
-        w: Binding w: i32
-        h: Wild: i32
-      Binding size: Size
-    Let: Size
-      Struct: Size
-        w: Wild: i32
-        h: Binding h: i32
-      Binding size: Size
-    value: Match: i32
-      Arm: i32
-        Struct: Size
-          w: Literal 1: i32
-          h: Literal 2: i32
-        Binding w: i32
-      Arm: i32
-        Struct: Size
-          w: Wild: i32
-          h: Wild: i32
-        Binding h: i32
-      Binding size: Size
 main.named(shape: &Shape) -> bool
   Block: bool
     value: Is: bool
@@ -236,3 +140,99 @@ main.shown_apart(heap: Heap, a: &Shape, b: &Shape) -> Option[String[Heap]]
                       value: Unsize: &dyn Show
                         Ref: &&Shape
                           Binding b: &Shape
+main.sides(size: Size) -> i32
+  Block: i32
+    Let: Size
+      Struct: Size
+        w: Binding w: i32
+        h: Wild: i32
+      Binding size: Size
+    Let: Size
+      Struct: Size
+        w: Wild: i32
+        h: Binding h: i32
+      Binding size: Size
+    value: Match: i32
+      Arm: i32
+        Struct: Size
+          w: Literal 1: i32
+          h: Literal 2: i32
+        Binding w: i32
+      Arm: i32
+        Struct: Size
+          w: Wild: i32
+          h: Wild: i32
+        Binding h: i32
+      Binding size: Size
+main.sized(shape: Shape, least: i32) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Circle: Shape
+          r: Binding r: i32
+        guard: Gt: bool
+          Binding r: i32
+          Binding least: i32
+        Binding r: i32
+      Arm: i32
+        Variant Rect: Shape
+          w: Binding w: i32
+          h: Binding h: i32
+        guard: And: bool
+          Gt: bool
+            Binding w: i32
+            Binding least: i32
+          Is: bool
+            Or: i32
+              Literal 1: i32
+              Literal 2: i32
+            Binding h: i32
+        Binding w: i32
+      Arm: i32
+        Or: Shape
+          Variant Circle: Shape
+            r: Binding r#1: i32
+          Variant Rect: Shape
+            w: Binding r#1: i32
+            h: Wild: i32
+        Binding r#1: i32
+      Arm: i32
+        Wild: Shape
+        Literal 0: i32
+      Binding shape: Shape
+main.taken(slot: Slot, name: Name) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Open: Slot
+          file: Binding file: File
+        Binding n: Name
+        guard: Gt: bool
+          Field text: i32
+            Binding n: Name
+          Field fd: i32
+            Binding file: File
+        Block: i32
+          Call File.close: ()
+            Move: File
+              Binding file: File
+          value: Field text: i32
+            Binding n: Name
+      Arm: i32
+        Variant Open: Slot
+          file: Binding file#1: File
+        Wild: Name
+        Block: i32
+          Call File.close: ()
+            Move: File
+              Binding file#1: File
+          value: Literal 0: i32
+      Arm: i32
+        Variant Shut: Slot
+        Binding n#1: Name
+        Field text: i32
+          Binding n#1: Name
+      Move: Slot
+        Binding slot: Slot
+      Move: Name
+        Binding name: Name

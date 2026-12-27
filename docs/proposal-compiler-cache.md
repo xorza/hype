@@ -184,13 +184,17 @@ A wrong hit gives a wrong program and says nothing, which is why Rust had to tur
 - **A change to the order of the checks is held by the same comparison**, with the records of some dependencies and not of others: none, all, and each one alone missing.
 - **The gate starts with an empty cache of its own**, which its tests then share. So it never reads a person's cache, and `std` is checked once for the many cases that check it in each run now.
 
+## Decisions
+
+Taken as the steps were built:
+
+- **What the backend starts at is a root of the program**: the start, the lock of a panic and the two of a linked thread are checked with it, as code generation asks for them by their `@lang` and no body calls them.
+
 ## The plan
 
 Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
 [optimizer](proposal-optimizer.md), as both change the same files.
 
-1. **The order of the checks.** What a program reaches, then the rest of each dependency, a package at a time; the types told to a debugger. The bootstrap checks in the order it does now, so `check --dump mir` prints instances by their paths, in both compilers. Its test: a build with every
-   dependency said to be proven has the bytes of one with none.
 2. ***Shape*: files are read before they are parsed**, `package_texts.hype` from `package_loader.hype`, and the place of an executable is told from the graph's manifests, not from a checked `Program`.
 3. **The store, its limit and `hype cache`.** `Fs.set_modified` and `Env.executable` in `std` for the three systems. Entries written, read, damaged, cut short, of another key. Which entries leave, by exact lists; the total after two commands at once; a limit of 0; a folder that cannot be written; a time of use set after an hour and not before.
 4. **A package found right, and a program already built.** The keys, the proofs and their effects, the record of an executable. An unchanged `check` or `build` reads and hashes the files and is done. The harness's tests of the section above.

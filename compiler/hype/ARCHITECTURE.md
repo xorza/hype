@@ -52,8 +52,9 @@ its `Machine` dropped.
 
 ```text
 check            Session.load       reads each package asked for, its workspace's file, then each dependency
-                 drive.check        items and imports, then each body on demand: Hir, Mir, moves,
-                                    borrows, drops; then every instance the program reaches
+                 drive.check        items and imports, then the bodies of what is asked for: Hir, Mir,
+                                    moves, borrows, drops; every instance that the program reaches;
+                                    then as much of the rest of each dependency, a package at a time
                  Session.report     every error, by file and position
 build            … with no error: each instance through `ir` and `codegen` on several threads, one link,
                  the debug file and the executable written

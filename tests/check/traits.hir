@@ -1,18 +1,9 @@
-main.Eq.ne(self: &Self, other: &Self) -> bool
-  Block: bool
-    value: Not: bool
-      Call Eq.eq[Self]: bool
-        Binding self: &Self
-        Binding other: &Self
-main.Ord.at_most(self: &Self, other: &Self) -> bool
-  Block: bool
-    value: Or: bool
-      Call Ord.less[Self]: bool
-        Binding self: &Self
-        Binding other: &Self
-      Call Eq.eq[Self]: bool
-        Binding self: &Self
-        Binding other: &Self
+main.<Parser as Position>.at(self: &Parser) -> &usize
+  Block: &usize
+    value: Ref: &usize
+      Field pos: usize
+        Deref: Parser
+          Binding self: &Parser
 main.<Square as Eq>.eq(self: &Square, other: &Square) -> bool
   Block: bool
     value: Eq: bool
@@ -40,6 +31,15 @@ main.<Square as Shape>.area(self: &Square) -> i64
       Field side: i64
         Deref: Square
           Binding self: &Square
+main.<Wrap[T] as Make[Couple[T]]>.make(value: Couple[T]) -> Wrap[T]
+  Block: Wrap[T]
+    value: Struct: Wrap[T]
+      value: Field left: T
+        Binding value: Couple[T]
+main.<Wrap[T] as Make[T]>.make(value: T) -> Wrap[T]
+  Block: Wrap[T]
+    value: Struct: Wrap[T]
+      value: Binding value: T
 main.<i32 as Eq>.eq(self: &i32, other: &i32) -> bool
   Block: bool
     value: Eq: bool
@@ -54,51 +54,30 @@ main.<i32 as Ord>.less(self: &i32, other: &i32) -> bool
         Binding self: &i32
       Deref: i32
         Binding other: &i32
-main.largest(a: T, b: T) -> T
-  Block: T
-    value: If: T
-      cond: Call Ord.less[T]: bool
-        Ref: &T
-          Binding a: T
-        Ref: &T
-          Binding b: T
-      then: Block: T
-        value: Binding b: T
-      else: Block: T
-        value: Binding a: T
-main.under_ord(a: &T, b: &T) -> bool
+main.Eq.ne(self: &Self, other: &Self) -> bool
   Block: bool
-    value: And: bool
-      Call Eq.ne[T]: bool
-        Binding a: &T
-        Binding b: &T
-      Call Ord.at_most[T]: bool
-        Binding a: &T
-        Binding b: &T
-main.area_of(s: &S) -> S.Unit
-  Block: S.Unit
-    value: Call Shape.area[S]: S.Unit
-      Binding s: &S
-main.through_types(a: &T, s: &Square) -> bool
+    value: Not: bool
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.Ord.at_most(self: &Self, other: &Self) -> bool
   Block: bool
-    value: And: bool
-      And: bool
-        Call Eq.eq[T]: bool
-          Binding a: &T
-          Binding a: &T
-        Call Eq.eq[Square]: bool
-          Binding s: &Square
-          Binding s: &Square
-      Call Eq.ne[i32]: bool
-        Ref: &i32
-          Literal 1: i32
-        Ref: &i32
-          Literal 2: i32
+    value: Or: bool
+      Call Ord.less[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
 main.Twice.twice(self: &Self) -> bool
   Block: bool
     value: Call Eq.eq[Self]: bool
       Binding self: &Self
       Binding self: &Self
+main.area_of(s: &S) -> S.Unit
+  Block: S.Unit
+    value: Call Shape.area[S]: S.Unit
+      Binding s: &S
 main.calls(s: Square, t: Square) -> bool
   Block: bool
     Let a: i64
@@ -138,6 +117,18 @@ main.calls(s: Square, t: Square) -> bool
           Binding s: Square
         Ref: &Square
           Binding t: Square
+main.largest(a: T, b: T) -> T
+  Block: T
+    value: If: T
+      cond: Call Ord.less[T]: bool
+        Ref: &T
+          Binding a: T
+        Ref: &T
+          Binding b: T
+      then: Block: T
+        value: Binding b: T
+      else: Block: T
+        value: Binding a: T
 main.pairs() -> i32
   Block: i32
     Let p: Pair[i32]
@@ -171,27 +162,45 @@ main.refs(s: &Square) -> i64
         Deref: Square
           Field r: &Square
             Binding c: Ref[Square]
-main.<Parser as Position>.at(self: &Parser) -> &usize
-  Block: &usize
-    value: Ref: &usize
-      Field pos: usize
-        Deref: Parser
-          Binding self: &Parser
 main.scaled(v: Vec2) -> Vec2
   Block: Vec2
     value: Call Mul.mul[f32, Vec2]: Vec2
       Literal 2.0: f32
       Move: Vec2
         Binding v: Vec2
-main.<Wrap[T] as Make[T]>.make(value: T) -> Wrap[T]
-  Block: Wrap[T]
-    value: Struct: Wrap[T]
-      value: Binding value: T
-main.<Wrap[T] as Make[Couple[T]]>.make(value: Couple[T]) -> Wrap[T]
-  Block: Wrap[T]
-    value: Struct: Wrap[T]
-      value: Field left: T
-        Binding value: Couple[T]
+main.through_types(a: &T, s: &Square) -> bool
+  Block: bool
+    value: And: bool
+      And: bool
+        Call Eq.eq[T]: bool
+          Binding a: &T
+          Binding a: &T
+        Call Eq.eq[Square]: bool
+          Binding s: &Square
+          Binding s: &Square
+      Call Eq.ne[i32]: bool
+        Ref: &i32
+          Literal 1: i32
+        Ref: &i32
+          Literal 2: i32
+main.under_ord(a: &T, b: &T) -> bool
+  Block: bool
+    value: And: bool
+      Call Eq.ne[T]: bool
+        Binding a: &T
+        Binding b: &T
+      Call Ord.at_most[T]: bool
+        Binding a: &T
+        Binding b: &T
+vec.<&Str as Told>.told(self: &&Str) -> i32
+  Block: i32
+    value: Literal 2: i32
+vec.<&T as Told>.told(self: &&T) -> i32
+  Block: i32
+    value: Literal 1: i32
+vec.<&[u8] as Told>.told(self: &&[u8]) -> i32
+  Block: i32
+    value: Literal 3: i32
 vec.<f32 as Mul[Vec2]>.mul(self: f32, rhs: Vec2) -> Vec2
   Block: Vec2
     value: Struct: Vec2
@@ -205,6 +214,11 @@ vec.<f32 as Mul[Vec2]>.mul(self: f32, rhs: Vec2) -> Vec2
           Binding rhs: Vec2
 vec.Goal.reach(self: &Self) -> ()
   Block: ()
+vec.deep() -> ()
+  Block: ()
+    value: Call near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]: ()
+vec.near() -> ()
+  Block: ()
 vec.reached(x: &T) -> ()
   Block: ()
     value: Call Goal.reach[T]: ()
@@ -215,20 +229,6 @@ vec.reaches(x: &T) -> ()
       Binding x: &T
     value: Call reached[T]: ()
       Binding x: &T
-vec.near() -> ()
-  Block: ()
-vec.deep() -> ()
-  Block: ()
-    value: Call near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]: ()
-vec.<&T as Told>.told(self: &&T) -> i32
-  Block: i32
-    value: Literal 1: i32
-vec.<&Str as Told>.told(self: &&Str) -> i32
-  Block: i32
-    value: Literal 2: i32
-vec.<&[u8] as Told>.told(self: &&[u8]) -> i32
-  Block: i32
-    value: Literal 3: i32
 vec.tells(text: &Str, bytes: &[u8], n: &u8) -> i32
   Block: i32
     value: Add: i32

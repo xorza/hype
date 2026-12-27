@@ -1,7 +1,10 @@
 //! How far the check of a program is.
 
 use core.marker.Copy
+use core.vec.Vec
 use drive.instances.Reach
+use program.Program
+use program.package.PackageId
 
 /// How far the check of a program is.
 pub enum Progress {
@@ -12,14 +15,52 @@ pub enum Progress {
     /// The declarations are not what a body can be checked against, by a syntax error or a library that
     /// is not what the compiler asks for: nothing more is checked.
     Stopped,
-    /// The bodies are checked, those before `next` of the first `end` definitions.
-    Bodies(next: usize, end: usize),
-    /// The defaults that reflect are checked for the impls that take them, those before `next`.
-    Defaults(next: usize),
-    /// The instances that the program runs are made.
-    Instances(reach: Reach),
+    /// The bodies are checked.
+    Checking(checking: Checking),
     /// Everything is checked.
     Done,
+}
+
+/// How far the check of the bodies is. What the program reaches comes first, and then what is left of each
+/// dependency, so what is made of the order, as the number of a type, is the same whichever of them are
+/// [proven](Program.proven) already.
+pub struct Checking {
+    /// How many definitions are declared.
+    pub end: usize,
+    pub part: Part,
+    pub step: Step,
+    /// The dependencies to be checked after `part`, the last of them first.
+    pub left: Vec[PackageId],
+    pub reach: Reach,
+}
+
+/// What of a program is checked together.
+@derive(Copy)
+pub enum Part {
+    /// The packages that are asked for, and what they reach of the others.
+    Built,
+    /// The rest of one that others depend on.
+    Dependency(package: PackageId),
+}
+
+impl Part {
+    pub fn has(self: Self, program: &Program, package: PackageId) -> bool {
+        match self {
+            .Built => program.sources.packages[package].is_built(),
+            .Dependency(of) => of == package,
+        }
+    }
+}
+
+/// How far the check of a [`Part`] is, each step after those before it.
+@derive(Copy)
+pub enum Step {
+    /// The bodies of the definitions, those before `next`.
+    Bodies(next: usize),
+    /// The defaults that reflect, for the impls that take them, those before `next`.
+    Defaults(next: usize),
+    /// The instances that its bodies reach.
+    Instances,
 }
 
 /// What of the declarations is read, each after those before it.

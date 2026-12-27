@@ -47,13 +47,10 @@ main.speak(Say: &impl Say) -> ()
     value: Call Say.say[impl Say]: ()
       Binding Say: &impl Say
       Literal 1: i32
-world.total(map: &Map) -> i32
+world.map.kept(tile: Tile) -> i32
   Block: i32
-    value: Add: i32
-      Field size: i32
-        Deref: Map
-          Binding map: &Map
-      Call near_count: i32
+    value: Field near: i32
+      Binding tile: Tile
 world.map.near_count() -> i32
   Block: i32
     value: Add: i32
@@ -61,25 +58,11 @@ world.map.near_count() -> i32
         Call near: Tile
       Call kept: i32
         Call near: Tile
-world.map.kept(tile: Tile) -> i32
-  Block: i32
-    value: Field near: i32
-      Binding tile: Tile
 world.map.tile.Tile.new(at: i32) -> Tile
   Block: Tile
     value: Struct: Tile
       at: Binding at: i32
       near: Literal 1: i32
-world.map.tile.tile_of(map: &Map) -> Tile
-  Block: Tile
-    value: Struct: Tile
-      at: Field size: i32
-        Deref: Map
-          Binding map: &Map
-      near: Literal 0: i32
-world.map.tile.near() -> Tile
-  Block: Tile
-    value: Call beside: Tile
 world.map.tile.beside() -> Tile
   Block: Tile
     value: Call Tile.new: Tile
@@ -92,3 +75,20 @@ world.map.tile.edge.edge() -> i32
       Field near: i32
         Call Tile.new: Tile
           Literal 2: i32
+world.map.tile.near() -> Tile
+  Block: Tile
+    value: Call beside: Tile
+world.map.tile.tile_of(map: &Map) -> Tile
+  Block: Tile
+    value: Struct: Tile
+      at: Field size: i32
+        Deref: Map
+          Binding map: &Map
+      near: Literal 0: i32
+world.total(map: &Map) -> i32
+  Block: i32
+    value: Add: i32
+      Field size: i32
+        Deref: Map
+          Binding map: &Map
+      Call near_count: i32

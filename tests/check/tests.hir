@@ -6,9 +6,6 @@ fmt.is_test(name: &Str) -> bool
 fmt.no_test() -> u8
   Block: u8
     value: Literal 1: u8
-main.<SystemClock as Clock>.now(self: &mut SystemClock) -> i64
-  Block: i64
-    value: Literal 1: i64
 main."returns nothing"() -> ()
   Block: ()
 main."same"(Clock: &impl Clock) -> ()
@@ -16,6 +13,9 @@ main."same"(Clock: &impl Clock) -> ()
     Let _now: i64
       Call same[impl Clock]: i64
         Binding Clock: &impl Clock
+main.<SystemClock as Clock>.now(self: &mut SystemClock) -> i64
+  Block: i64
+    value: Literal 1: i64
 main.same(Clock: &impl Clock) -> i64
   Block: i64
     value: Call Clock.now[impl Clock]: i64

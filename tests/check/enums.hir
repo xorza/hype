@@ -1,7 +1,3 @@
-main.Shape.unit() -> Shape
-  Block: Shape
-    value: Variant Circle: Shape
-      r: Literal 1.0: f32
 main.Shape.area(self: &Shape) -> f32
   Block: f32
     value: Match: f32
@@ -25,6 +21,10 @@ main.Shape.area(self: &Shape) -> f32
         Literal 0.0: f32
       Deref: Shape
         Binding self: &Shape
+main.Shape.unit() -> Shape
+  Block: Shape
+    value: Variant Circle: Shape
+      r: Literal 1.0: f32
 main.make(flag: bool) -> Shape
   Block: Shape
     value: If: Shape

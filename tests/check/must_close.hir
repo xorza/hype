@@ -1,7 +1,8 @@
-main.File.open(fd: i32) -> File
-  Block: File
-    value: Struct: File
-      fd: Binding fd: i32
+main.<File as Close>.close_it(self: File) -> ()
+  Block: ()
+    value: Call File.close: ()
+      Move: File
+        Binding self: File
 main.File.close(self: File) -> ()
   Block: ()
     Let: File
@@ -12,6 +13,20 @@ main.File.close(self: File) -> ()
     value: Block: ()
       value: Call close_fd: ()
         Binding fd: i32
+main.File.open(fd: i32) -> File
+  Block: File
+    value: Struct: File
+      fd: Binding fd: i32
+main.close_any(x: T) -> ()
+  Block: ()
+    value: Call Close.close_it[T]: ()
+      Move: T
+        Binding x: T
+main.closes() -> ()
+  Block: ()
+    value: Call close_any[File]: ()
+      Call File.open: File
+        Literal 5: i32
 main.logs() -> u32
   Block: u32
     Let log: Log
@@ -36,18 +51,3 @@ main.logs() -> u32
         Move: File
           Binding other: File
     value: Binding lines: u32
-main.<File as Close>.close_it(self: File) -> ()
-  Block: ()
-    value: Call File.close: ()
-      Move: File
-        Binding self: File
-main.close_any(x: T) -> ()
-  Block: ()
-    value: Call Close.close_it[T]: ()
-      Move: T
-        Binding x: T
-main.closes() -> ()
-  Block: ()
-    value: Call close_any[File]: ()
-      Call File.open: File
-        Literal 5: i32

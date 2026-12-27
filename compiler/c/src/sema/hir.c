@@ -1,4 +1,5 @@
 #include "float.h"
+#include "mir.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -325,42 +326,43 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         show(out, expr->first, indent + 2, "");
     }
 }
-void dump_hir(const Checked *checked, Buffer *out) {
-    for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (!f->body || (f->origin && !f->reflecting) ||
-            (!f->package->built && f->package == checked->program->core)) {
-            continue;
-        }
-        write_string(out, f->qualified);
-        write_string(out, "(");
-        const size_t start = f->enclosing ? 1U : 0U;
-        for (size_t i = start; i < f->arity; i++) {
-            if (i != start) {
-                write_string(out, ", ");
-            }
-            binding_name(out, &f->params[i]);
-        }
-        write_string(out, ") -> ");
-        write_string(out, f->result.name);
-        write_string(out, "\n");
-        if (f->enclosing) {
-            const Type env = f->params[0].type;
-            const Record *r = record_of(without_reference(env));
-            if (r->count) {
-                write_string(out, "  captures ");
-                for (size_t i = 0; i < r->count; i++) {
-                    const Member *m = &r->members[i];
-                    if (i) {
-                        write_string(out, ", ");
-                    }
-                    if (!m->captured_by_value) {
-                        write_string(out, m->type.kind == MUT_REF ? "&mut " : "&");
-                    }
-                    show_binding(out, m->capture);
-                }
-                write_string(out, "\n");
-            }
-        }
-        show(out, f->body, 2, "");
+static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
+    (void)checked;
+    if (!f->body || (f->origin && !f->reflecting)) {
+        return;
     }
+    write_string(out, f->qualified);
+    write_string(out, "(");
+    const size_t start = f->enclosing ? 1U : 0U;
+    for (size_t i = start; i < f->arity; i++) {
+        if (i != start) {
+            write_string(out, ", ");
+        }
+        binding_name(out, &f->params[i]);
+    }
+    write_string(out, ") -> ");
+    write_string(out, f->result.name);
+    write_string(out, "\n");
+    if (f->enclosing) {
+        const Type env = f->params[0].type;
+        const Record *r = record_of(without_reference(env));
+        if (r->count) {
+            write_string(out, "  captures ");
+            for (size_t i = 0; i < r->count; i++) {
+                const Member *m = &r->members[i];
+                if (i) {
+                    write_string(out, ", ");
+                }
+                if (!m->captured_by_value) {
+                    write_string(out, m->type.kind == MUT_REF ? "&mut " : "&");
+                }
+                show_binding(out, m->capture);
+            }
+            write_string(out, "\n");
+        }
+    }
+    show(out, f->body, 2, "");
+}
+void dump_hir(const Checked *checked, Buffer *out) {
+    dump_bodies(checked, out, dump_body);
 }

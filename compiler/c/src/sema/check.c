@@ -156,8 +156,10 @@ bool check(Checked *checked) {
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {
         Function *method = taken->method;
         const Implementation *impl = taken->impl;
+        // One of what the compiler brings is checked as it is reached.
         if (!method->reflecting || method->invalid ||
-            method->generics.count != impl->header.args.count) {
+            method->generics.count != impl->header.args.count ||
+            impl->module->scope->package->embedded) {
             continue;
         }
         Generics args = method->generics;

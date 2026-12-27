@@ -1,15 +1,8 @@
-main.run(f: fn() -> Result[i32, u8]) -> i32
-  Block: i32
-    value: Literal 0: i32
 main.made(f: fn() -> T) -> T
   Block: T
     value: CallFn: T
       Move: fn() -> T
         Binding f: fn() -> T
-main.step() -> Result[i32, u8]
-  Block: Result[i32, u8]
-    value: Variant Ok: Result[i32, u8]
-      value: Literal 1: i32
 main.main() -> ()
   Block: ()
     Let a: i32
@@ -106,3 +99,10 @@ main.main.{closure#3}() -> Result[i32, u8]
               error: Binding ?#4: u8
         Call step: Result[i32, u8]
       Literal 1: i32
+main.run(f: fn() -> Result[i32, u8]) -> i32
+  Block: i32
+    value: Literal 0: i32
+main.step() -> Result[i32, u8]
+  Block: Result[i32, u8]
+    value: Variant Ok: Result[i32, u8]
+      value: Literal 1: i32

@@ -4,92 +4,18 @@ main.DOUBLE() -> usize
   Mul: usize
     Literal 4: usize
     Literal 2: usize
+main.GREETING() -> &Str
+  Literal "hi": &Str
 main.TABLE() -> Array[i32, 3]
   Array: Array[i32, 3]
     Literal 1: i32
     Literal 2: i32
     Literal 3: i32
-main.GREETING() -> &Str
-  Literal "hi": &Str
-main.sum(xs: &[i32]) -> i32
-  Block: i32
-    value: Add: i32
-      Add: i32
-        Index: i32
-          Deref: [i32]
-            Binding xs: &[i32]
-          index: Literal 0: usize
-        Index: i32
-          Deref: [i32]
-            Binding xs: &[i32]
-          index: Literal 1: usize
-      Index: i32
-        Deref: [i32]
-          Binding xs: &[i32]
-        index: Literal 2: usize
 main.TOTAL() -> i32
   Call sum: i32
     Unsize: &[i32]
       Ref: &Array[i32, 3]
         Comptime main.TABLE: Array[i32, 3]
-main.comptime() -> bool
-  Gt: bool
-    Literal 8: usize
-    Literal 4: usize
-main.reads() -> i32
-  Block: i32
-    Literal (): ()
-    value: Chosen 0: i32
-      Block: i32
-        value: Literal 6: i32
-      Block: i32
-        value: Literal 0: i32
-main.comptime() -> bool
-  Literal false: bool
-main.comptime() -> bool
-  Literal false: bool
-main.if() -> bool
-  Gt: bool
-    Literal 8: usize
-    Literal 4: usize
-main.if() -> bool
-  Eq: bool
-    Literal 4: usize
-    Literal 0: usize
-main.comptime() -> usize
-  Match: usize
-    Arm: usize
-      Literal 0: usize
-      Literal 0: usize
-    Arm: usize
-      Literal 4: usize
-      Literal 1: usize
-    Arm: usize
-      Wild: usize
-      Literal 2: usize
-    Literal 4: usize
-main.comptime() -> usize
-  Match: usize
-    Arm: usize
-      Literal 2: i32
-      Literal false: bool
-      Literal 0: usize
-    Arm: usize
-      Literal 2: i32
-      Literal true: bool
-      Literal 1: usize
-    Arm: usize
-      Wild: i32
-      Wild: bool
-      Literal 2: usize
-    Index: i32
-      Comptime main.TABLE: Array[i32, 3]
-      index: Literal 1: usize
-    Eq: bool
-      Literal 4: usize
-      Literal 4: usize
-main.comptime() -> bool
-  Literal false: bool
 main.checked() -> ()
   Block: ()
     Chosen 1: ()
@@ -128,3 +54,77 @@ main.checked() -> ()
           value: Literal 1: u8
         Block: u8
           value: Literal 2: u8
+main.comptime() -> bool
+  Gt: bool
+    Literal 8: usize
+    Literal 4: usize
+main.comptime() -> bool
+  Literal false: bool
+main.comptime() -> bool
+  Literal false: bool
+main.comptime() -> bool
+  Literal false: bool
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Literal 0: usize
+      Literal 0: usize
+    Arm: usize
+      Literal 4: usize
+      Literal 1: usize
+    Arm: usize
+      Wild: usize
+      Literal 2: usize
+    Literal 4: usize
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Literal 2: i32
+      Literal false: bool
+      Literal 0: usize
+    Arm: usize
+      Literal 2: i32
+      Literal true: bool
+      Literal 1: usize
+    Arm: usize
+      Wild: i32
+      Wild: bool
+      Literal 2: usize
+    Index: i32
+      Comptime main.TABLE: Array[i32, 3]
+      index: Literal 1: usize
+    Eq: bool
+      Literal 4: usize
+      Literal 4: usize
+main.if() -> bool
+  Eq: bool
+    Literal 4: usize
+    Literal 0: usize
+main.if() -> bool
+  Gt: bool
+    Literal 8: usize
+    Literal 4: usize
+main.reads() -> i32
+  Block: i32
+    Literal (): ()
+    value: Chosen 0: i32
+      Block: i32
+        value: Literal 6: i32
+      Block: i32
+        value: Literal 0: i32
+main.sum(xs: &[i32]) -> i32
+  Block: i32
+    value: Add: i32
+      Add: i32
+        Index: i32
+          Deref: [i32]
+            Binding xs: &[i32]
+          index: Literal 0: usize
+        Index: i32
+          Deref: [i32]
+            Binding xs: &[i32]
+          index: Literal 1: usize
+      Index: i32
+        Deref: [i32]
+          Binding xs: &[i32]
+        index: Literal 2: usize

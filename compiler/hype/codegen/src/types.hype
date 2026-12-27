@@ -18,7 +18,9 @@ use sema.program.adt.{
 use sema.program.cpp_names.ty_cpp
 use sema.program.names.ty_symbol
 use sema.program.ty.{TyId, TyKind}
-use sema.types.layouts.{array_len, field_slot, int_ty, layout, tag, variant_field_slot}
+use sema.types.layouts.{
+    array_len, field_slot, int_ty, layout, layout_in_program, tag, variant_field_slot,
+}
 use sema.types.ownership.is_unsized
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
@@ -77,7 +79,11 @@ impl Types {
         while self.queue.pop() is Some((key:, id:)) {
             let kind = match key {
                 .To(ty) => TypeKind.Pointer(Some(self.id(program, object, Key.Ty(ty)))),
-                .Ty(ty) if layout(program, ty) is Some(_) => self.kind(program, object, ty),
+                .Ty(ty) if layout_in_program(program, ty) is Some(_) => self.kind(
+                    program,
+                    object,
+                    ty,
+                ),
                 .Ty(_) => TypeKind.Unknown,
             }
             object.describe(id, kind)
@@ -97,7 +103,7 @@ impl Types {
             },
             .Ty(ty) => {
                 self.put_name(program, ty)
-                if layout(program, ty) is Some(of) { usize.from(of.size) } else { 0 }
+                if layout_in_program(program, ty) is Some(of) { usize.from(of.size) } else { 0 }
             },
         }
         let id = object.add_type(self.name.as_str(), size)

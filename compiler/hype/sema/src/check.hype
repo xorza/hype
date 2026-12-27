@@ -36,7 +36,7 @@ use collections.list_pool.IdList
 use core.alloc.Heap
 use core.map.Map
 use core.mem.replace
-use core.panic.{assert, panic, unreachable}
+use core.panic.{assert, panic}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
@@ -65,6 +65,7 @@ use program.lazy.Lazy
 use program.local.Local
 use program.marker.MarkerKind
 use program.module.ModuleId
+use program.progress.Part
 use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
 use program.signature.Signature
@@ -148,13 +149,19 @@ impl Checker {
         )
     }
 
-    /// Checks the definitions from the one at `next` to the one before `end`, but for what the compiler
-    /// [brings](Program.is_brought), and gives the one it stopped before, as `pause` said, asked before
-    /// each.
-    pub fn run(mut self: Self, next: usize, end: usize, pause: &mut fn() -> bool) -> Option[usize] {
+    /// Checks the definitions of `part` from the one at `next` to the one before `end`, and gives the one it
+    /// stopped before, as `pause` said, asked before each.
+    pub fn run(
+        mut self: Self,
+        part: Part,
+        next: usize,
+        end: usize,
+        pause: &mut fn() -> bool,
+    ) -> Option[usize] {
         for index in next..end {
             let def = DefId.new(index)
-            if self.names.program.is_brought(def) {
+            let program = &*self.names.program
+            if !part.has(program, program.sources.modules[program.defs[def].module].package) {
                 continue
             }
             if pause() {
@@ -162,7 +169,7 @@ impl Checker {
             }
             self.definition(def)
         }
-        markers(&mut self)
+        markers(&mut self, part)
         None
     }
 
@@ -506,9 +513,11 @@ impl Checker {
         }
         let program = &mut *self.names.program
         if program.told.hir_dump is Some(_) && !program.is_brought(def) {
-            mut text = replace(&mut program.told.hir_dump, None) else unreachable()
+            mut text = String.new(self.heap)
             dump(&hir, program, def, signature.ret, &mut text)
-            program.told.hir_dump = Some(text.move())
+            if &mut program.told.hir_dump is Some(bodies) {
+                bodies.push(text.move())
+            }
         }
         // What an instance alone has may be a `Result` by its arguments.
         if !reflects(program, def) {

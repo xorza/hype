@@ -10,6 +10,10 @@ main.<Square as Shape>.area(self: &Square) -> i64
       Field side: i64
         Deref: Square
           Binding self: &Square
+main.<Square as Shape>.consume(self: Square) -> i64
+  Block: i64
+    value: Field side: i64
+      Binding self: Square
 main.<Square as Shape>.grow(self: &mut Square, by: i64) -> ()
   Block: ()
     value: Assign Add: ()
@@ -17,32 +21,6 @@ main.<Square as Shape>.grow(self: &mut Square, by: i64) -> ()
         Deref: Square
           Binding self: &mut Square
       Binding by: i64
-main.<Square as Shape>.consume(self: Square) -> i64
-  Block: i64
-    value: Field side: i64
-      Binding self: Square
-main.total(shape: &dyn Shape) -> i64
-  Block: i64
-    value: Add: i64
-      Add: i64
-        Call Shape.area[dyn Shape]: i64
-          Binding shape: &dyn Shape
-        Call Named.name[dyn Shape]: i64
-          Binding shape: &dyn Shape
-      Call Shape.area[dyn Shape]: i64
-        Binding shape: &dyn Shape
-main.grown(shape: &mut dyn Shape) -> ()
-  Block: ()
-    value: Call Shape.grow[dyn Shape]: ()
-      Ref mut: &mut dyn Shape
-        Deref: dyn Shape
-          Binding shape: &mut dyn Shape
-      Literal 1: i64
-main.generic(value: &T) -> i64
-  Block: i64
-    value: Call total: i64
-      Unsize: &dyn Shape
-        Binding value: &T
 main.calls() -> i64
   Block: i64
     Let mut square: Square
@@ -66,6 +44,23 @@ main.calls() -> i64
       Call lent: i64
         Ref mut: &mut Square
           Binding square: Square
+main.generic(value: &T) -> i64
+  Block: i64
+    value: Call total: i64
+      Unsize: &dyn Shape
+        Binding value: &T
+main.given(takes: &dyn Takes, top: &dyn Top) -> ()
+  Block: ()
+    value: Call Taking.take[dyn Takes, &dyn Top]: ()
+      Binding takes: &dyn Takes
+      Binding top: &dyn Top
+main.grown(shape: &mut dyn Shape) -> ()
+  Block: ()
+    value: Call Shape.grow[dyn Shape]: ()
+      Ref mut: &mut dyn Shape
+        Deref: dyn Shape
+          Binding shape: &mut dyn Shape
+      Literal 1: i64
 main.lent(square: &mut Square) -> i64
   Block: i64
     Let shape: &dyn Shape
@@ -75,16 +70,21 @@ main.lent(square: &mut Square) -> i64
             Binding square: &mut Square
     value: Call Shape.area[dyn Shape]: i64
       Binding shape: &dyn Shape
-main.low_of(top: &dyn Top) -> u8
-  Block: u8
-    value: Call Low.low[dyn Top]: u8
-      Binding top: &dyn Top
-main.given(takes: &dyn Takes, top: &dyn Top) -> ()
-  Block: ()
-    value: Call Taking.take[dyn Takes, &dyn Top]: ()
-      Binding takes: &dyn Takes
-      Binding top: &dyn Top
 main.low_below(top: &dyn Top) -> u8
   Block: u8
     value: Call Low.low[dyn Top]: u8
       Binding top: &dyn Top
+main.low_of(top: &dyn Top) -> u8
+  Block: u8
+    value: Call Low.low[dyn Top]: u8
+      Binding top: &dyn Top
+main.total(shape: &dyn Shape) -> i64
+  Block: i64
+    value: Add: i64
+      Add: i64
+        Call Shape.area[dyn Shape]: i64
+          Binding shape: &dyn Shape
+        Call Named.name[dyn Shape]: i64
+          Binding shape: &dyn Shape
+      Call Shape.area[dyn Shape]: i64
+        Binding shape: &dyn Shape

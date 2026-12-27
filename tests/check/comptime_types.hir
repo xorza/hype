@@ -1,13 +1,9 @@
-main.MAX() -> usize
-  Literal 4: usize
-world.SIZE() -> usize
-  Literal 4: usize
 main.HALF() -> usize
   Div: usize
     Literal 4: usize
     Literal 2: usize
-main.fill(buffer: &mut Array[u8, 4]) -> ()
-  Block: ()
+main.MAX() -> usize
+  Literal 4: usize
 main.N() -> usize
   Literal 2: usize
 main.both() -> ()
@@ -36,3 +32,7 @@ main.both() -> ()
         Literal 6: u8
         Literal 7: u8
         Literal 8: u8
+main.fill(buffer: &mut Array[u8, 4]) -> ()
+  Block: ()
+world.SIZE() -> usize
+  Literal 4: usize

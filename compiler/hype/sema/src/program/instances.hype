@@ -27,7 +27,7 @@ export struct Instances {
     rows: SideTable[Instance, InstanceRow],
     /// In the order they were made, which a backend and the dumps go by.
     made: Table[MadeInstance],
-    /// How many of `made` are of a generic function.
+    /// How many of a generic function were made since they were counted anew.
     generic_count: usize,
     /// The body of each generic function checked without an error, its parameters in it.
     generic: Map[DefId, Mir],
@@ -139,7 +139,12 @@ impl Instances {
         &self.made
     }
 
-    /// How many of those with a body are of a generic function.
+    /// Counts the instances of generic functions from here on, as one part of the program is through.
+    pub fn count_anew(self: &mut Self) {
+        self.generic_count = 0
+    }
+
+    /// How many of a generic function were made since they were [counted anew](Self.count_anew).
     pub fn generic_count(self: &Self) -> usize {
         self.generic_count
     }

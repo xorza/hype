@@ -1,3 +1,31 @@
+main.*mut T.drop_in_place[main.set.{closure#0}]
+    _0: ()
+    _1: *mut main.set.{closure#0}
+bb0:
+    drop *_1 -> bb1
+bb1:
+    return
+main.*mut T.drop_in_place[main.take[i64].{closure#0}]
+    _0: ()
+    _1: *mut main.take[i64].{closure#0}
+bb0:
+    drop *_1 -> bb1
+bb1:
+    return
+main.apply
+    _0: T
+    _1: fn() -> T f
+bb0:
+    _0 = call move _1() -> bb1
+bb1:
+    return
+main.apply[i64]
+    _0: i64
+    _1: fn() -> i64 f
+bb0:
+    _0 = call slot 1 of move _1() -> bb1
+bb1:
+    return
 main.clear
     _0: usize
     _1: *mut T p
@@ -26,24 +54,33 @@ bb1:
     StorageDead(_4)
     StorageDead(_2)
     return
-main.span
-    _0: &[T]
-    _1: *T start
-    _2: *T end
-    _3: *T
-    _4: usize
-    _5: isize
+main.clear[u32]
+    _0: usize
+    _1: *mut u32 p
+    _2: usize bytes
+    _3: *mut u32
+    _4: usize align
+    _5: *mut u32
+    _6: *mut u32
 bb0:
+    StorageLive(_2)
     StorageLive(_3)
     _3 = _1
+    _2 = SizeOf(u32)
+    StorageDead(_3)
     StorageLive(_4)
     StorageLive(_5)
-    _5 = Distance(_2 - _1)
-    _4 = Exact(_5 to usize)
-    _0 = Parts(_3, _4)
+    _5 = _1
+    _4 = AlignOf(u32)
     StorageDead(_5)
+    StorageLive(_6)
+    _6 = _1
+    drop *_6 -> bb1
+bb1:
+    StorageDead(_6)
+    _0 = Add(_2, _4)
     StorageDead(_4)
-    StorageDead(_3)
+    StorageDead(_2)
     return
 main.clear_word
     _0: usize
@@ -52,21 +89,11 @@ bb0:
     _0 = call main.clear[u32](_1) -> bb1
 bb1:
     return
-main.keep
-    _0: ()
-    _1: T value
-    _2: T
+main.comptime
+    _0: bool
 bb0:
-    StorageLive(_2)
-    _2 = move _1
-    StorageDead(_2)
+    _0 = true
     return
-main.stop
-    _0: Never
-bb0:
-    assert(false, "") -> bb1
-bb1:
-    goto bb1
 main.found
     _0: *u8
     _1: Found at
@@ -97,25 +124,14 @@ bb6:
     drop _1 -> bb7
 bb7:
     return
-main.measure
-    _0: usize
-    _1: usize
-    _2: usize
+main.keep
+    _0: ()
+    _1: T value
+    _2: T
 bb0:
-    StorageLive(_1)
-    _1 = SizeOf(T)
     StorageLive(_2)
-    _2 = AlignOf(T)
-    _0 = Add(_1, _2)
+    _2 = move _1
     StorageDead(_2)
-    StorageDead(_1)
-    return
-main.apply
-    _0: T
-    _1: fn() -> T f
-bb0:
-    _0 = call move _1() -> bb1
-bb1:
     return
 main.main
     _0: ()
@@ -206,6 +222,32 @@ bb4:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.measure
+    _0: usize
+    _1: usize
+    _2: usize
+bb0:
+    StorageLive(_1)
+    _1 = SizeOf(T)
+    StorageLive(_2)
+    _2 = AlignOf(T)
+    _0 = Add(_1, _2)
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+main.measure[i32]
+    _0: usize
+    _1: usize
+    _2: usize
+bb0:
+    StorageLive(_1)
+    _1 = SizeOf(i32)
+    StorageLive(_2)
+    _2 = AlignOf(i32)
+    _0 = Add(_1, _2)
+    StorageDead(_2)
+    StorageDead(_1)
+    return
 main.run
     _0: ()
     _1: &fn() job
@@ -242,72 +284,24 @@ main.set.{closure#0}
 bb0:
     *(*(*_1).at) = 1_i32
     return
-main.comptime
-    _0: bool
+main.span
+    _0: &[T]
+    _1: *T start
+    _2: *T end
+    _3: *T
+    _4: usize
+    _5: isize
 bb0:
-    _0 = true
-    return
-main.take[i64].{closure#0}
-    _0: i64
-    _1: main.take[i64].{closure#0} captures
-bb0:
-    _0 = move _1.x
-    return
-main.clear[u32]
-    _0: usize
-    _1: *mut u32 p
-    _2: usize bytes
-    _3: *mut u32
-    _4: usize align
-    _5: *mut u32
-    _6: *mut u32
-bb0:
-    StorageLive(_2)
     StorageLive(_3)
     _3 = _1
-    _2 = SizeOf(u32)
-    StorageDead(_3)
     StorageLive(_4)
     StorageLive(_5)
-    _5 = _1
-    _4 = AlignOf(u32)
+    _5 = Distance(_2 - _1)
+    _4 = Exact(_5 to usize)
+    _0 = Parts(_3, _4)
     StorageDead(_5)
-    StorageLive(_6)
-    _6 = _1
-    drop *_6 -> bb1
-bb1:
-    StorageDead(_6)
-    _0 = Add(_2, _4)
     StorageDead(_4)
-    StorageDead(_2)
-    return
-main.take[i64]
-    _0: i64
-    _1: i64 x
-    _2: fn() -> i64
-    _3: main.take[i64].{closure#0}
-bb0:
-    StorageLive(_2)
-    StorageLive(_3)
-    _3 = (x: _1)
-    _2 = Own(_3 as fn() -> i64)
-    _0 = call main.apply[i64](move _2) -> bb1
-bb1:
     StorageDead(_3)
-    StorageDead(_2)
-    return
-main.measure[i32]
-    _0: usize
-    _1: usize
-    _2: usize
-bb0:
-    StorageLive(_1)
-    _1 = SizeOf(i32)
-    StorageLive(_2)
-    _2 = AlignOf(i32)
-    _0 = Add(_1, _2)
-    StorageDead(_2)
-    StorageDead(_1)
     return
 main.span[i64]
     _0: &[i64]
@@ -328,24 +322,30 @@ bb0:
     StorageDead(_4)
     StorageDead(_3)
     return
-main.*mut T.drop_in_place[main.set.{closure#0}]
-    _0: ()
-    _1: *mut main.set.{closure#0}
+main.stop
+    _0: Never
 bb0:
-    drop *_1 -> bb1
+    assert(false, "") -> bb1
 bb1:
-    return
-main.apply[i64]
+    goto bb1
+main.take[i64]
     _0: i64
-    _1: fn() -> i64 f
+    _1: i64 x
+    _2: fn() -> i64
+    _3: main.take[i64].{closure#0}
 bb0:
-    _0 = call slot 1 of move _1() -> bb1
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = (x: _1)
+    _2 = Own(_3 as fn() -> i64)
+    _0 = call main.apply[i64](move _2) -> bb1
 bb1:
+    StorageDead(_3)
+    StorageDead(_2)
     return
-main.*mut T.drop_in_place[main.take[i64].{closure#0}]
-    _0: ()
-    _1: *mut main.take[i64].{closure#0}
+main.take[i64].{closure#0}
+    _0: i64
+    _1: main.take[i64].{closure#0} captures
 bb0:
-    drop *_1 -> bb1
-bb1:
+    _0 = move _1.x
     return

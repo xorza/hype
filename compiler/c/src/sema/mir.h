@@ -168,6 +168,12 @@ void drop_method(Checked *checked, Function *drop);
 void expand_destructors(Checked *checked, Function *f);
 const char *trap_message(Trap trap);
 void specialize(Checked *checked);
+// Appends the text of a body, or nothing for one the dump leaves out.
+typedef void DumpBody(const Checked *checked, Buffer *out, const Function *f);
+// Appends the bodies of a program, but for those of a `core` that is brought, in the order of their
+// texts: a function before the closures in it, and the same whatever the order they were checked
+// in.
+void dump_bodies(const Checked *checked, Buffer *out, DumpBody *dump);
 void dump_mir(const Checked *checked, Buffer *out);
 void write_location(Buffer *out, const Function *f, const Expr *at);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);

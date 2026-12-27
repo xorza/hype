@@ -29,8 +29,8 @@ pub struct Told {
     pub ring_steps: Vec[RingStep],
     /// Where each package first uses an effect of another, in the order of the files.
     pub effect_uses: Map[EffectUse, Location],
-    /// The text of each body checked, where the check is asked for it, as it is checked.
-    pub hir_dump: Option[String],
+    /// The text of each body checked, where the check is asked for them.
+    pub hir_dump: Option[Vec[String]],
 }
 
 impl Told {

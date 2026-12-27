@@ -1,31 +1,8 @@
-main.sum
-    _0: i64
-    _1: i64 a
-    _2: i64 b
-    _3: i64 c
-    _4: i64 d
+main.behind_none
+    _0: Never
+    _1: &Never a
 bb0:
-    StorageLive(_3)
-    _3 = Add(_1, _2)
-    StorageLive(_4)
-    _4 = Mul(_3, 2_i64)
-    _4 = Sub(_4, 1_i64)
-    _0 = _4
-    StorageDead(_4)
-    StorageDead(_3)
-    return
-main.diverges
-    _0: i64
-    _1: Never a
-    _2: i64 b
-    _3: i64 value
-bb0:
-    StorageLive(_3)
     goto bb0
-main.nothing
-    _0: ()
-bb0:
-    return
 main.constants
     _0: f32
     _1: bool on
@@ -51,21 +28,17 @@ bb0:
     StorageDead(_2)
     StorageDead(_1)
     return
-main.units
-    _0: ()
-    _1: () x
-    _2: () y
+main.diverges
+    _0: i64
+    _1: Never a
+    _2: i64 b
+    _3: i64 value
 bb0:
-    StorageLive(_1)
-    _1 = ()
-    _1 = call main.nothing() -> bb1
-bb1:
-    _1 = ()
-    StorageLive(_2)
-    _2 = _1
-    _1 = _2
-    StorageDead(_2)
-    StorageDead(_1)
+    StorageLive(_3)
+    goto bb0
+main.nothing
+    _0: ()
+bb0:
     return
 main.of_no_element
     _0: Never
@@ -84,13 +57,40 @@ bb0:
     assert(_5, "index out of bounds") -> bb1
 bb1:
     goto bb1
-main.behind_none
-    _0: Never
-    _1: &Never a
-bb0:
-    goto bb0
 main.of_no_field
     _0: Never
     _1: &(gone: Never, kept: i32) pair
 bb0:
     goto bb0
+main.sum
+    _0: i64
+    _1: i64 a
+    _2: i64 b
+    _3: i64 c
+    _4: i64 d
+bb0:
+    StorageLive(_3)
+    _3 = Add(_1, _2)
+    StorageLive(_4)
+    _4 = Mul(_3, 2_i64)
+    _4 = Sub(_4, 1_i64)
+    _0 = _4
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.units
+    _0: ()
+    _1: () x
+    _2: () y
+bb0:
+    StorageLive(_1)
+    _1 = ()
+    _1 = call main.nothing() -> bb1
+bb1:
+    _1 = ()
+    StorageLive(_2)
+    _2 = _1
+    _1 = _2
+    StorageDead(_2)
+    StorageDead(_1)
+    return

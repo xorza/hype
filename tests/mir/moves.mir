@@ -11,76 +11,6 @@ main.Player.retire
 bb0:
     _0 = move _1.pack
     return
-main.store
-    _0: ()
-    _1: Player player
-    _2: Player
-bb0:
-    StorageLive(_2)
-    _2 = move _1
-    drop _2 -> bb1
-bb1:
-    StorageDead(_2)
-    return
-main.read
-    _0: i32
-    _1: &Player player
-bb0:
-    _0 = (*_1).hp
-    return
-main.change
-    _0: ()
-    _1: &mut Player player
-    _2: Player
-    _3: Pack
-bb0:
-    StorageLive(_2)
-    StorageLive(_3)
-    _3 = Pack(weight: 2_u32)
-    _2 = Player(hp: 1_i32, pack: move _3)
-    drop *_1 -> bb1
-bb1:
-    *_1 = move _2
-    StorageDead(_3)
-    StorageDead(_2)
-    return
-main.moves
-    _0: Player
-    _1: Player a
-    _2: Player b
-    _3: Pack pack
-    _4: ()
-    _5: Player
-    _6: Pack
-    _7: Player
-    _8: Pack
-bb0:
-    StorageLive(_3)
-    _3 = move _1.pack
-    StorageLive(_4)
-    _4 = call main.store(move _2) -> bb1
-bb1:
-    StorageDead(_4)
-    StorageLive(_5)
-    _5 = Player(hp: _1.hp, pack: move _3)
-    _2 = move _5
-    StorageDead(_5)
-    StorageLive(_6)
-    StorageLive(_7)
-    StorageLive(_8)
-    _8 = Pack(weight: 3_u32)
-    _7 = Player(hp: 2_i32, pack: move _8)
-    _6 = call main.Player.retire(move _7) -> bb2
-bb2:
-    drop _2.pack -> bb3
-bb3:
-    _2.pack = move _6
-    StorageDead(_8)
-    StorageDead(_7)
-    StorageDead(_6)
-    _0 = move _2
-    StorageDead(_3)
-    return
 main.borrows
     _0: i32
     _1: Player p
@@ -135,6 +65,22 @@ bb2:
     StorageDead(_3)
     drop _1 -> bb3
 bb3:
+    return
+main.change
+    _0: ()
+    _1: &mut Player player
+    _2: Player
+    _3: Pack
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = Pack(weight: 2_u32)
+    _2 = Player(hp: 1_i32, pack: move _3)
+    drop *_1 -> bb1
+bb1:
+    *_1 = move _2
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.lends
     _0: i32
@@ -195,4 +141,58 @@ bb6:
     StorageDead(_13)
     StorageDead(_12)
     StorageDead(_9)
+    return
+main.moves
+    _0: Player
+    _1: Player a
+    _2: Player b
+    _3: Pack pack
+    _4: ()
+    _5: Player
+    _6: Pack
+    _7: Player
+    _8: Pack
+bb0:
+    StorageLive(_3)
+    _3 = move _1.pack
+    StorageLive(_4)
+    _4 = call main.store(move _2) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageLive(_5)
+    _5 = Player(hp: _1.hp, pack: move _3)
+    _2 = move _5
+    StorageDead(_5)
+    StorageLive(_6)
+    StorageLive(_7)
+    StorageLive(_8)
+    _8 = Pack(weight: 3_u32)
+    _7 = Player(hp: 2_i32, pack: move _8)
+    _6 = call main.Player.retire(move _7) -> bb2
+bb2:
+    drop _2.pack -> bb3
+bb3:
+    _2.pack = move _6
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    _0 = move _2
+    StorageDead(_3)
+    return
+main.read
+    _0: i32
+    _1: &Player player
+bb0:
+    _0 = (*_1).hp
+    return
+main.store
+    _0: ()
+    _1: Player player
+    _2: Player
+bb0:
+    StorageLive(_2)
+    _2 = move _1
+    drop _2 -> bb1
+bb1:
+    StorageDead(_2)
     return

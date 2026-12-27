@@ -44,11 +44,6 @@ main.log(mut level: u8) -> ()
     value: Assign Add: ()
       Binding level: u8
       Literal 1: u8
-main.quit() -> Never
-  Block: Never
-    value: Block: Never
-      value: Call exit: Never
-        Literal 1: i32
 main.main() -> ()
   Block: ()
     Call log: ()
@@ -110,3 +105,8 @@ main.main() -> ()
           Literal 2: usize
           Literal 0.5: f64
           Binding path: *u8
+main.quit() -> Never
+  Block: Never
+    value: Block: Never
+      value: Call exit: Never
+        Literal 1: i32

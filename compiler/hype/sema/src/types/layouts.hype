@@ -89,6 +89,19 @@ export fn room_offset(program: &Program, closure: TyId) -> u64 {
     program.layouts.offset(laid, fields.len())
 }
 
+/// How a type's values lie, or `None` also for one that [is not of the program](Layouts.is_of_program), as what a
+/// pointer leads to may be.
+export fn layout_in_program(program: &Program, ty: TyId) -> Option[Layout] {
+    mut of = ty
+    while program.types[of] is .ArrayTy(elem:, ..) {
+        of = elem
+    }
+    match program.types[of] {
+        .Adt(..) | .Tuple(_) | .Closure(..) if !program.layouts.is_of_program(of) => None,
+        _ => layout(program, ty),
+    }
+}
+
 /// The fields of a struct, an enum, a tuple or a closure, `ty`, and how it lies.
 fn known(program: &Program, ty: TyId) -> (fields: Run, laid: &Laid) {
     match program.layouts.get(ty), program.layouts.laid(ty) {
@@ -238,7 +251,7 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
 pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
     mut offsets = Vec.new(program.heap)
     if parts_of(program, ty, fields, &mut offsets) is Some(Parts(layout:, spare:, tag:)) {
-        return Lies.At(program.layouts.push_laid(layout, offsets.as_slice(), spare, tag))
+        return Lies.At(program.layouts.push_laid(ty, layout, offsets.as_slice(), spare, tag))
     }
     for nth in fields {
         let field = program.layouts.field_ty(nth)

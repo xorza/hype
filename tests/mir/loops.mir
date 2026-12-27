@@ -71,6 +71,22 @@ bb0:
     goto bb1
 bb1:
     goto bb1
+main.main
+    _0: ()
+    _1: u32
+    _2: u32
+bb0:
+    StorageLive(_1)
+    _1 = call main.count(40_u32) -> bb1
+bb1:
+    StorageLive(_2)
+    _2 = call main.find(_1) -> bb2
+bb2:
+    StorageDead(_2)
+    StorageDead(_1)
+    _0 = call main.outer(2_u32) -> bb3
+bb3:
+    return
 main.outer
     _0: ()
     _1: u32 n
@@ -97,20 +113,4 @@ bb6:
     StorageDead(_3)
     goto bb7
 bb7:
-    return
-main.main
-    _0: ()
-    _1: u32
-    _2: u32
-bb0:
-    StorageLive(_1)
-    _1 = call main.count(40_u32) -> bb1
-bb1:
-    StorageLive(_2)
-    _2 = call main.find(_1) -> bb2
-bb2:
-    StorageDead(_2)
-    StorageDead(_1)
-    _0 = call main.outer(2_u32) -> bb3
-bb3:
     return

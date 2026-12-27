@@ -551,6 +551,9 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
     write_string(out, "\n");
 }
 static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
+    if (!f->mir) {
+        return;
+    }
     write_string(out, f->origin ? symbol_name(out->arena, f, checked) : f->qualified);
     write_string(out, "\n");
     for (const Local *l = f->mir->locals; l; l = l->next) {
@@ -573,28 +576,23 @@ static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
         }
     }
 }
+void dump_bodies(const Checked *checked, Buffer *out, DumpBody *dump) {
+    size_t count = 0;
+    for (const Function *f = checked->bodies; f; f = f->next_body) {
+        ++count;
+    }
+    Buffer *bodies = NEW(out->arena, Buffer, count);
+    count = 0;
+    for (const Function *f = checked->bodies; f; f = f->next_body) {
+        if (f->package->built || f->package != checked->program->core) {
+            bodies[count] = (Buffer){.arena = out->arena};
+            dump(checked, &bodies[count++], f);
+        }
+    }
+    append_sorted(out, bodies, count);
+}
 void dump_mir(const Checked *checked, Buffer *out) {
-    const Function **ordered = (const Function **)NEW(out->arena, Function *, checked->count);
-    for (size_t i = 0; i < checked->count; i++) {
-        ordered[i] = NULL;
-    }
-    for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (f->mir && !f->origin && (f->package->built || f->package != checked->program->core)) {
-            assert(f->index < checked->count);
-            assert(!ordered[f->index]);
-            ordered[f->index] = f;
-        }
-    }
-    for (size_t i = 0; i < checked->count; i++) {
-        if (ordered[i]) {
-            dump_body(checked, out, ordered[i]);
-        }
-    }
-    for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (f->mir && f->origin && (f->package->built || f->package != checked->program->core)) {
-            dump_body(checked, out, f);
-        }
-    }
+    dump_bodies(checked, out, dump_body);
 }
 
 void write_location(Buffer *out, const Function *f, const Expr *at) {

@@ -1,6 +1,8 @@
 //! A lowered body as text, a line a statement.
 
+use core.cmp.Ord
 use core.string.String
+use core.vec.Vec
 use mir.{BlockId, Mir, Operand, OperandsId, Place, Projection, Rvalue}
 use program.Program
 use program.adt.{field_name, variant_fields, variant_name}
@@ -13,16 +15,15 @@ use syntax.node.Asyncness
 use value.int
 use value.int.Number
 
-/// Appends the body of every function that has one, in the order declared, as the
-/// blocks it runs in: a generic one's with its parameters, as it is checked, and after
-/// them each instance's. What a test of the lowering reads.
+/// Appends the body of every function that has one, as the blocks it runs in: a generic one's with its parameters, as
+/// it is checked, and each instance's. What a test of the lowering reads.
 export fn dump_mir(program: &Program, out: &mut String) {
+    mut bodies: Vec[String] = Vec.new(program.heap)
     for def in program.defs.ids() {
         if program.is_brought(def) {
             continue
         }
-        let instance = Instance(def:, args: NO_ARGS)
-        let mir = match program.instances.find(&instance) {
+        let mir = match program.instances.find(&Instance(def:, args: NO_ARGS)) {
             Some(instance) => match program.instances.made_of(instance) {
                 Some(made) => Some(&made.mir),
                 None => None,
@@ -30,17 +31,29 @@ export fn dump_mir(program: &Program, out: &mut String) {
             None => program.instances.generic(def),
         }
         if mir is Some(mir) {
-            out.append("${def_path(program, def)}\n")
-            dump(mir, program, out)
+            mut text = String.from(program.heap, "${def_path(program, def)}\n")
+            dump(mir, program, &mut text)
+            bodies.push(text.move())
         }
     }
-    // Then each instance of a generic function, in the order they are made.
     for MadeInstance(instance:, mir:, ..) in program.instances.made() {
         let instance = program.instances[*instance]
         if !program.types.args[instance.args].is_empty() && !program.is_brought(instance.def) {
-            out.append("${instance_path(program, instance)}\n")
-            dump(mir, program, out)
+            mut text = String.from(program.heap, "${instance_path(program, instance)}\n")
+            dump(mir, program, &mut text)
+            bodies.push(text.move())
         }
+    }
+    append_bodies(bodies.move(), out)
+}
+
+/// Appends the text of each body of a dump, in the order of the texts: a function before the closures in it, and the
+/// same whatever the order they were checked or made in.
+pub fn append_bodies(bodies: Vec[String], out: &mut String) {
+    mut bodies = bodies.move()
+    bodies.as_mut_slice().sort_by(|a, b| a.as_str().cmp(b.as_str()))
+    for body in &bodies {
+        out.append(body.as_str())
     }
 }
 
