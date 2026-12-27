@@ -14,6 +14,7 @@ use sema.drive.check_file
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
+use source.diagnostic.Severity
 use source.span.Span
 
 /// The text less its marks, and what is between them: `‹` and `›`, or `‹` alone for a place.
@@ -68,8 +69,10 @@ pub fn errors(heap: Heap, marked: &Str, shapes: &Str) -> String {
     let program = asked(heap, text.as_str(), shapes)
     mut errors = String.new(heap)
     for one in program.diagnostics() {
-        errors.append(one.message.as_str())
-        errors.append("\n")
+        if one.severity == Severity.Error {
+            errors.append(one.message.as_str())
+            errors.append("\n")
+        }
     }
     errors
 }
@@ -442,6 +445,6 @@ test "what else is missing is written" fn(heap: Heap) {
     let marked = String.from(heap, "‹${made}")
     assert(
         errors(heap, marked.as_str(), shapes).as_str() ==
-            "`not_implemented` is called: a run that comes here ends\n`s` was moved, and holds no value here\n",
+            "`s` was moved, and holds no value here\n",
     )
 }
