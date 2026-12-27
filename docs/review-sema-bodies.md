@@ -575,15 +575,6 @@ None is open: each answer is among the decisions of section 2.
 
 ## 4. Batches
 
-#### sema-bodies-22. Tests and one loop of the move analysis
-Files: `mir/entry_states.hype`, `mir/held.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `mir/entry_states.hype:31`: the fixpoint that moves and loans rest on has no test, and takes only a graph. Target: a table of small bodies made by `push_block`.
-      Test: a block that leads to itself and gives row 0 a value starts with the join of none and that value; of a chain of three blocks the last two have no list, and `visit` gives them what the one before ends with; a block nothing leads to starts empty.
-- [ ] `mir/held.hype:131`: for each write of a kept local every local of the body is asked. Target: `for other in among.iter()`.
-      Test: `program/frame.hype`, its test of `Held`, unchanged.
-
 ## Changed
 
 - **sema-bodies-1**: a type that `Never` leaves open becomes `Never` only where the value itself makes it, an array with no stated type or a closure's own result. `both(|| n, 1_u8)` was refused by `hype`, as the closure took `T` for `Never` before the

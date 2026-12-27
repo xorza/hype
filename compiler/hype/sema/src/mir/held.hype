@@ -133,9 +133,9 @@ impl Held {
                 if flow.is_elsewhere(place) || !among.contains(place.local) {
                     continue
                 }
-                for other in mir.locals.ids() {
+                for other in among.iter() {
                     let is_there = before.contains(other) || now.contains(other)
-                    if other != place.local && among.contains(other) && is_there {
+                    if other != place.local && is_there {
                         found[other.index()].insert(place.local)
                         found[place.local.index()].insert(other)
                     }
