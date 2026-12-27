@@ -1,6 +1,7 @@
 #include "image.h"
 #include "sema/value/float.h"
 #include <stdlib.h>
+#include <string.h>
 
 #define BYTES(out, code) append((out), (Text){(code), sizeof(code) - 1})
 
@@ -219,7 +220,7 @@ static void store_result(const Emitter *e, const Instruction *i) {
 
 static void divide(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const bool rem = i->op == V_REM;
+    const bool rem = i->data.op == V_REM;
     BYTES(out, "\x48\x85\xc9");
     trap_if(e, i, 0x84, ZERO_DIVISION);
     if (i->args[0].type.kind == SIGNED) {
@@ -244,6 +245,23 @@ static void divide(Emitter *e, const Instruction *i) {
     }
 }
 
+static void widen_halves(Buffer *out, size_t count) {
+    for (size_t reg = 0; reg < count; ++reg) {
+        BYTES(out, "\xc4\xe2\x79\x13");
+        little(out, 0xc0 + reg * 9, 1);
+    }
+}
+
+static void to_half(Buffer *out, unsigned from) {
+    if (from == 64) {
+        // Round to odd at 24 bits so that rounding again to 11 preserves which side of
+        // a midpoint the double was on. See docs/research/2026-12-25-f16.md.
+        BYTES(out, "\x66\x48\x0f\x7e\xc0\xa9\xff\xff\xff\x1f\x0f\x95\xc1\xc1\xe1\x1d");
+        BYTES(out, "\x48\x25\x00\x00\x00\xe0\x48\x09\xc8\x66\x48\x0f\x6e\xc0\xf2\x0f\x5a\xc0");
+    }
+    BYTES(out, "\xc4\xe3\x79\x1d\xc0\x00\x66\x0f\xc5\xc0\x00");
+}
+
 static void floating(Buffer *out, Tag op, unsigned width) {
     if (op == V_NEG) {
         BYTES(out, "\x48\x0f\xba\xf8");
@@ -255,7 +273,10 @@ static void floating(Buffer *out, Tag op, unsigned width) {
         BYTES(out, "\x48\x91");
     }
     BYTES(out, "\x66\x48\x0f\x6e\xc0\x66\x48\x0f\x6e\xc9");
-    little(out, width == 32 ? 0xf3U : 0xf2U, 1);
+    if (width == 16) {
+        widen_halves(out, 2);
+    }
+    little(out, width == 64 ? 0xf2U : 0xf3U, 1);
     BYTES(out, "\x0f");
     if (comparison) {
         static const unsigned predicates[] = {0, 4, 1, 2, 1, 2};
@@ -280,7 +301,12 @@ static void floating(Buffer *out, Tag op, unsigned width) {
     default:
         abort();
     }
-    BYTES(out, "\xc1\x66\x48\x0f\x7e\xc0");
+    BYTES(out, "\xc1");
+    if (width == 16) {
+        to_half(out, 32);
+    } else {
+        BYTES(out, "\x66\x48\x0f\x7e\xc0");
+    }
 }
 static void checked_width(Emitter *e, const Instruction *i, Type to) {
     if (to.bits == 64) {
@@ -297,24 +323,24 @@ static void calculate(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
     const Type type = i->args[0].type;
     const bool sign = type.kind == SIGNED;
-    if (i->op != V_NEG && i->op != V_NOT) {
+    if (i->data.op != V_NEG && i->data.op != V_NOT) {
         load(e, i->args[1]);
         BYTES(out, "\x48\x89\xc1");
     }
     load(e, i->args[0]);
     if (type.kind == FLOAT) {
-        floating(out, i->op, type.bits);
+        floating(out, i->data.op, type.bits);
         return;
     }
-    if (i->op >= V_EQ && i->op <= V_GE) {
+    if (i->data.op >= V_EQ && i->data.op <= V_GE) {
         static const unsigned signed_codes[] = {0x94, 0x95, 0x9c, 0x9e, 0x9f, 0x9d};
         static const unsigned unsigned_codes[] = {0x94, 0x95, 0x92, 0x96, 0x97, 0x93};
         BYTES(out, "\x48\x39\xc8\x0f");
-        little(out, (sign ? signed_codes : unsigned_codes)[i->op - V_EQ], 1);
+        little(out, (sign ? signed_codes : unsigned_codes)[i->data.op - V_EQ], 1);
         BYTES(out, "\xc0\x0f\xb6\xc0");
         return;
     }
-    switch (i->op) {
+    switch (i->data.op) {
     case V_NEG:
         BYTES(out, "\x48\xf7\xd8");
         break;
@@ -354,13 +380,13 @@ static void calculate(Emitter *e, const Instruction *i) {
         little(out, type.bits, 1);
         trap_if(e, i, 0x83, OVERFLOW);
         BYTES(out, "\x48\xd3");
-        little(out, i->op == V_SHL ? 0xe0U : sign ? 0xf8U : 0xe8U, 1);
+        little(out, i->data.op == V_SHL ? 0xe0U : sign ? 0xf8U : 0xe8U, 1);
         normalize(out, type);
         return;
     default:
         abort();
     }
-    if (i->op != V_DIV && i->op != V_REM) {
+    if (i->data.op != V_DIV && i->data.op != V_REM) {
         trap_if(e, i, sign ? 0x80U : 0x82U, OVERFLOW);
     }
     checked_width(e, i, type);
@@ -396,7 +422,7 @@ static void compare_double(Buffer *out, uint64_t limit) {
 }
 static void float_to_int(Emitter *e, const Instruction *i, Type to) {
     Buffer *out = e->code;
-    if (i->args[0].type.bits == 32) {
+    if (i->args[0].type.bits < 64) {
         BYTES(out, "\xf3\x0f\x5a\xc0");
     }
     // The lower comparison also rejects unordered inputs. A negative
@@ -439,28 +465,52 @@ static void convert(Emitter *e, const Instruction *i) {
         BYTES(out, "\x48\x8d\x88\x00\x28\xff\xff\x48\x81\xf9\x00\x08\x00\x00");
         trap_if(e, i, 0x82, NOT_CHAR);
     } else if (from.kind == FLOAT) {
+        if (to.kind == FLOAT && to.bits == from.bits) {
+            return;
+        }
         BYTES(out, "\x66\x48\x0f\x6e\xc0");
+        if (from.bits == 16) {
+            widen_halves(out, 1);
+        }
         if (to.kind != FLOAT) {
             float_to_int(e, i, to);
-        } else if (from.bits != to.bits) {
-            if (to.bits == 32) {
-                // Reject the unsigned interval [F32_OVERFLOW, infinity)
-                // after clearing the sign. NaNs and infinities pass through.
-                BYTES(out, "\x48\x0f\xba\xf0\x3f\x48\xb9");
-                little(out, F32_OVERFLOW, 8);
-                BYTES(out, "\x48\x29\xc8\x48\xb9");
-                little(out, F64_INFINITY - F32_OVERFLOW, 8);
-                BYTES(out, "\x48\x39\xc8");
-                trap_if(e, i, 0x82, OVERFLOW);
-            }
-            little(out, from.bits == 32 ? 0xf3U : 0xf2U, 1);
-            BYTES(out, "\x0f\x5a\xc0");
-            if (to.bits == 32) {
-                BYTES(out, "\x66\x0f\x7e\xc0");
-            } else {
-                BYTES(out, "\x66\x48\x0f\x7e\xc0");
-            }
+            return;
         }
+        if (from.bits > to.bits) {
+            // The interval ends before infinity, so infinities and NaNs pass through.
+            const FloatOverflow overflow = float_overflow(from.bits, to.bits);
+            BYTES(out, "\x48\x0f\xba\xf0");
+            little(out, from.bits - 1U, 1);
+            BYTES(out, "\x48\xb9");
+            little(out, overflow.first, 8);
+            BYTES(out, "\x48\x29\xc8\x48\xb9");
+            little(out, overflow.infinity - overflow.first, 8);
+            BYTES(out, "\x48\x39\xc8");
+            trap_if(e, i, 0x82, OVERFLOW);
+        }
+        if (to.bits == 16) {
+            to_half(out, from.bits);
+        } else if (to.bits == 64) {
+            BYTES(out, "\xf3\x0f\x5a\xc0\x66\x48\x0f\x7e\xc0");
+        } else {
+            if (from.bits == 64) {
+                BYTES(out, "\xf2\x0f\x5a\xc0");
+            }
+            BYTES(out, "\x66\x0f\x7e\xc0");
+        }
+    } else if (to.kind == FLOAT && to.bits == 16) {
+        if (from.kind == SIGNED) {
+            BYTES(out, "\x48\x8d\x88");
+            little(out, HALF_LIMIT - 1, 4);
+            BYTES(out, "\x48\x81\xf9");
+            little(out, UINT64_C(2) * (HALF_LIMIT - 1), 4);
+        } else {
+            BYTES(out, "\x48\x3d");
+            little(out, HALF_LIMIT - 1, 4);
+        }
+        trap_if(e, i, 0x87, OVERFLOW);
+        BYTES(out, "\xf3\x48\x0f\x2a\xc0");
+        to_half(out, 32);
     } else if (to.kind == FLOAT) {
         int_to_float(out, from, to.bits);
     } else {
@@ -525,20 +575,31 @@ static void intrinsic(Emitter *e, const Instruction *i) {
         break;
     }
     BYTES(out, "\x66\x48\x0f\x6e\xc0");
+    const unsigned width = type.bits == 16 ? (op == MUL_ADD ? 64U : 32U) : type.bits;
+    if (type.bits == 16) {
+        widen_halves(out, input_count(i));
+        if (op == MUL_ADD) {
+            BYTES(out, "\xf3\x0f\x5a\xc0\xf3\x0f\x5a\xc9\xf3\x0f\x5a\xd2");
+        }
+    }
     if (op == SQUARE_ROOT) {
-        little(out, type.bits == 32 ? 0xf3U : 0xf2U, 1);
+        little(out, width == 32 ? 0xf3U : 0xf2U, 1);
         BYTES(out, "\x0f\x51\xc0");
     } else if (op == MUL_ADD) {
         BYTES(out, "\xc4\xe2");
-        little(out, type.bits == 32 ? 0x71U : 0xf1U, 1);
+        little(out, width == 32 ? 0x71U : 0xf1U, 1);
         BYTES(out, "\xa9\xc2");
     } else {
         BYTES(out, "\x66\x0f\x3a");
-        little(out, type.bits == 32 ? 0x0aU : 0x0bU, 1);
+        little(out, width == 32 ? 0x0aU : 0x0bU, 1);
         BYTES(out, "\xc0");
         little(out, (unsigned)(op - FLOOR) + 1U, 1);
     }
-    BYTES(out, "\x66\x48\x0f\x7e\xc0");
+    if (type.bits == 16) {
+        to_half(out, width);
+    } else {
+        BYTES(out, "\x66\x48\x0f\x7e\xc0");
+    }
 }
 
 static void jump(Emitter *e, const BasicBlock *block) {
@@ -633,9 +694,9 @@ static void reserve_stack(const Emitter *e, size_t reserve) {
         return;
     }
     if (reserve >= 4096) {
-        BYTES(e->code, "\xb9");
+        BYTES(e->code, "\x41\xbb");
         little(e->code, reserve / 4096, 4);
-        BYTES(e->code, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\xff\xc9\x75\xf2");
+        BYTES(e->code, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\x41\xff\xcb\x75\xf1");
         reserve %= 4096;
     }
     if (reserve) {
@@ -645,42 +706,160 @@ static void reserve_stack(const Emitter *e, size_t reserve) {
     }
 }
 
+static Target x86_target(const Emitter *e) {
+    return (Target){.arch = ARCH_X86_64, .os = e->windows ? OS_WINDOWS : OS_LINUX};
+}
+static void transfer_registers(const Emitter *e, const unsigned *integers, const CRegister *regs,
+                               size_t count, Transfer direction) {
+    Buffer *out = e->code;
+    for (size_t j = 0; j < count; ++j) {
+        const CRegister r = regs[j];
+        unsigned reg = r.index;
+        if (r.kind == C_FLOAT) {
+            if (direction == TO_REGISTERS) {
+                BYTES(out, "\xf3\x0f\x7e");
+            } else {
+                BYTES(out, "\x66\x0f\xd6");
+            }
+        } else {
+            reg = integers[reg];
+            little(out, reg < 8 ? 0x48U : 0x4cU, 1);
+            little(out, direction == TO_REGISTERS ? 0x8bU : 0x89U, 1);
+        }
+        little(out, 0x84U + (reg % 8) * 8, 1);
+        little(out, 0x24, 1);
+        little(out, r.offset, 4);
+    }
+}
+static void c_inputs(const Emitter *e, const CCall *call, Transfer direction) {
+    static const unsigned windows[] = {1, 2, 8, 9};
+    static const unsigned system_v[] = {7, 6, 2, 1, 8, 9};
+    transfer_registers(e, e->windows ? windows : system_v, call->inputs, call->input_count,
+                       direction);
+}
+static void c_outputs(const Emitter *e, const CCall *call, Transfer direction) {
+    static const unsigned result[] = {0, 2};
+    transfer_registers(e, result, call->outputs, call->output_count, direction);
+}
+static void to_stack(Buffer *out, size_t offset) {
+    BYTES(out, "\x48\x89\x84\x24");
+    little(out, offset, 4);
+}
 static void external_call(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    // The first four slots are the Windows caller's home space, including on a call with no
-    // arguments.
-    const size_t count = i->data.call->arity < 4 ? 4 : i->data.call->arity;
-    const size_t bytes = align_up(count * 8, 16);
+    const Function *callee = i->data.call->callee;
+    const size_t first = calls_address(i) ? 1U : 0U;
+    const Operand *args = first ? i->args + first : i->args;
+    const CCall call = c_call(out->arena, x86_target(e), callee, args, i->data.call->arity - first);
+    const CArgument result = call.result;
+    size_t bytes = call.frame_size;
+    if (result.by_address && i->dest == SIZE_MAX) {
+        bytes += align_up(result.size, 16);
+    }
     reserve_stack(e, bytes);
-    for (size_t j = 0; j < i->data.call->arity; j++) {
-        load(e, i->args[j]);
-        BYTES(out, "\x48\x89\x84\x24");
-        little(out, j * 8, 4);
-    }
-    for (size_t j = 0; j < i->data.call->arity && j < 4; j++) {
-        // A variadic call carries floats in both register classes.
-        if (i->args[j].type.kind == FLOAT) {
-            BYTES(out, "\xf3\x0f\x7e");
-            little(out, 0x44 + j * 8, 1);
-            little(out, 0x24, 1);
-            little(out, j * 8, 1);
+    if (result.by_address) {
+        if (i->dest == SIZE_MAX) {
+            BYTES(out, "\x48\x8d\x84\x24");
+            little(out, call.frame_size, 4);
+        } else {
+            address(e, i->dest, i->field);
+            BYTES(out, "\x4c\x89\xd8");
         }
-        static const unsigned modrm[] = {0x4c, 0x54, 0x44, 0x4c};
-        little(out, j < 2 ? 0x48 : 0x4c, 1);
-        little(out, 0x8b, 1);
-        little(out, modrm[j], 1);
-        little(out, 0x24, 1);
-        little(out, j * 8, 1);
+        to_stack(out, result.offset);
     }
-    BYTES(out, "\xe8");
-    relative(e, &e->entries[i->data.call->callee->index]);
-    BYTES(out, "\x48\x81\xc4");
-    little(out, bytes, 4);
-    if (i->data.call->callee->result.kind == FLOAT) {
-        BYTES(out, "\x66\x48\x0f\x7e\xc0");
+    for (size_t j = 0; j < call.count; ++j) {
+        const CArgument arg = call.args[j];
+        if (!arg.size) {
+            continue;
+        }
+        if (!indirect(args[j].type)) {
+            load(e, args[j]);
+            to_stack(out, arg.offset);
+            continue;
+        }
+        operand_address(e, args[j]);
+        BYTES(out, "\x4c\x89\xde\x48\x8d\xbc\x24");
+        little(out, arg.by_address ? arg.copy : arg.offset, 4);
+        if (arg.by_address) {
+            BYTES(out, "\x48\x89\xf8");
+            to_stack(out, arg.offset);
+        }
+        copy_bytes(out, arg.size);
     }
-    store_result(e, i);
+    if (first) {
+        load(e, i->args[0]);
+        BYTES(out, "\x49\x89\xc3");
+    }
+    c_inputs(e, &call, TO_REGISTERS);
+    if (!e->windows && callee->node && variadic_function(callee)) {
+        BYTES(out, "\xb8");
+        little(out, call.floats, 4);
+    }
+    if (first) {
+        BYTES(out, "\x41\xff\xd3");
+    } else {
+        BYTES(out, "\xe8");
+        relative(e, &e->entries[callee->index]);
+    }
+    if (!result.by_address && i->dest != SIZE_MAX && result.size) {
+        c_outputs(e, &call, FROM_REGISTERS);
+        BYTES(out, "\x48\x8d\xb4\x24");
+        little(out, result.offset, 4);
+        address(e, i->dest, i->field);
+        BYTES(out, "\x4c\x89\xdf");
+        copy_bytes(out, result.size);
+    }
+    if (bytes) {
+        BYTES(out, "\x48\x81\xc4");
+        little(out, bytes, 4);
+    }
     jump(e, i->target);
+}
+
+static void callback_parameters(const Emitter *e) {
+    Buffer *out = e->code;
+    const CCall *call = e->callback;
+    if (e->windows) {
+        // The caller owns the home space. Hype's copies may change RDI and RSI.
+        BYTES(out, "\x48\x89\x7d\x10\x48\x89\x75\x18");
+    }
+    c_inputs(e, call, FROM_REGISTERS);
+    for (size_t j = 0; j < call->count; ++j) {
+        const CArgument arg = call->args[j];
+        if (!arg.size) {
+            continue;
+        }
+        if (arg.in_registers) {
+            BYTES(out, "\x48");
+            little(out, arg.by_address ? 0x8bU : 0x8dU, 1);
+            BYTES(out, "\xb4\x24");
+            little(out, arg.offset, 4);
+        } else {
+            BYTES(out, "\x48");
+            little(out, arg.by_address ? 0x8bU : 0x8dU, 1);
+            BYTES(out, "\xb5");
+            little(out, arg.offset + 16, 4);
+        }
+        address(e, j + 1, NULL);
+        BYTES(out, "\x4c\x89\xdf");
+        copy_bytes(out, arg.size);
+    }
+}
+static void callback_result(const Emitter *e) {
+    Buffer *out = e->code;
+    const CArgument result = e->callback->result;
+    if (result.size) {
+        address(e, 0, NULL);
+        BYTES(out, "\x4c\x89\xde\x48");
+        little(out, result.by_address ? 0x8bU : 0x8dU, 1);
+        BYTES(out, "\xbc\x24");
+        little(out, result.offset, 4);
+        copy_bytes(out, result.size);
+        c_outputs(e, e->callback, TO_REGISTERS);
+    }
+    if (e->windows) {
+        BYTES(out, "\x48\x8b\x7d\x10\x48\x8b\x75\x18");
+    }
 }
 static void prologue(Buffer *out) {
     BYTES(out, "\x55\x48\x89\xe5");
@@ -754,6 +933,16 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     }
+    case FUNCTION_REF:
+        if (external_function(i->at->value.callee)) {
+            BYTES(out, "\x48\x8b\x05");
+            relative(e, &e->external[i->at->value.callee->index]);
+        } else {
+            BYTES(out, "\x48\x8d\x05");
+            relative(e, &e->entries[i->at->value.callee->index]);
+        }
+        store_result(e, i);
+        break;
     case QUERY_LAYOUT:
         load(e, (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = layout_value(i)});
         store_result(e, i);
@@ -843,7 +1032,7 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x49\x8b\x33\x49\x8b\x4b\x08");
             operand_address(e, i->args[1]);
             BYTES(out, "\x49\x8b\x3b\x49\x3b\x4b\x08\x75\x02\xf3\xa6\x0f");
-            little(out, i->op == V_EQ ? 0x94U : 0x95U, 1);
+            little(out, i->data.op == V_EQ ? 0x94U : 0x95U, 1);
             BYTES(out, "\xc0\x0f\xb6\xc0");
         } else {
             calculate(e, i);
@@ -855,7 +1044,7 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     case INVOKE: {
-        if (!i->data.call->method_slot && external_function(i->data.call->callee)) {
+        if (foreign_call(i)) {
             external_call(e, i);
             break;
         }
@@ -935,7 +1124,9 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     }
     case RET:
-        if (indirect(e->function->result)) {
+        if (e->callback) {
+            callback_result(e);
+        } else if (indirect(e->function->result)) {
             address(e, 0, NULL);
             BYTES(out, "\x4c\x89\xde\x48\x8b\x7d\x10");
             copy_bytes(out, layout_of(e->function->result).size);
@@ -985,15 +1176,21 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
     const Function *runtime = runtime_function(checked, f->intrinsic);
     switch (f->intrinsic) {
     case NO_INTRINSIC:
-        if (!e->windows) {
-            abort();
+        if (f->node->kind == N_EXTERN_LET) {
+            BYTES(out, "\x48\x8b\x05");
+            relative(e, &e->external[f->index]);
+            BYTES(out, "\xc3");
+        } else {
+            BYTES(out, "\xff\x25");
+            relative(e, &e->external[f->index]);
         }
-        BYTES(out, "\xff\x25");
-        relative(e, &e->windows->external[f->index]);
         break;
     case THREAD_ENTRY: {
         if (!e->windows) {
-            abort();
+            BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3\x57\xe8");
+            relative(e, &e->entries[runtime->index]);
+            BYTES(out, "\x31\xc0\x48\x83\xc4\x08\xc3");
+            break;
         }
         // The Windows start routine receives its argument in RCX and preserves RDI and RSI.
         BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3");
@@ -1032,15 +1229,30 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
         BYTES(out, "\x48\x8b\x54\x24\x08\x48\x8b\x44\x24\x10\x48\x8b\x4c\x24\x18"
                    "\xf0\x48\x0f\xb1\x0a\xc3");
         break;
-    case RANDOM_WORD:
-        BYTES(out, "\x48\xb8");
-        little(out, RANDOM_BITS, 8);
-        BYTES(out, "\xc3");
-        break;
     case SIGNAL_RETURN:
-    case FAULT_ENTRY:
-        BYTES(out, "\x31\xc0\xc3");
+        BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3\xb8\x0f\0\0\0\x0f\x05\x0f\x0b");
         break;
+    case FAULT_ENTRY: {
+        BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3");
+        const size_t handler = out->length;
+        prologue(out);
+        if (e->windows) {
+            // Only EXCEPTION_STACK_OVERFLOW is ours. All other exceptions continue the search.
+            BYTES(out, "\x48\x8b\x01\x81\x38\xfd\0\0\xc0\x75\x07\x51\x51");
+        } else {
+            BYTES(out, "\x52\x56");
+        }
+        BYTES(out, "\xe8");
+        relative(e, &e->entries[runtime->index]);
+        if (e->windows) {
+            BYTES(out, "\x31\xc0");
+        }
+        epilogue(e);
+        if (e->windows) {
+            frame(e, handler, e->windows->frame_info);
+        }
+        break;
+    }
     case START_DATA:
         state_address(e);
         BYTES(out, "\xc3");
@@ -1049,6 +1261,7 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
     case HEAP_FREE:
         heap_call(e, f, runtime);
         break;
+    case RANDOM_WORD:
     case COPY_BYTES:
     case LOCK:
     case UNLOCK:
@@ -1065,6 +1278,52 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
     }
     return true;
 }
+// x86-64-v3, AES and PCLMULQDQ. Check OSXSAVE before XGETBV.
+static void check_processor(Buffer *out) {
+    BYTES(out, "\x31\xc0\x31\xc9\x0f\xa2\x83\xf8\x07\x72\x4a\xb8\x01\x00\x00\x00"
+               "\x31\xc9\x0f\xa2\x81\xe1\x03\x32\xd8\x3a\x81\xf9\x03\x32\xd8\x3a"
+               "\x75\x33\xb8\x07\x00\x00\x00\x31\xc9\x0f\xa2\x81\xe3\x28\x01\x00"
+               "\x00\x81\xfb\x28\x01\x00\x00\x75\x1c\xb8\x01\x00\x00\x80\x31\xc9"
+               "\x0f\xa2\x83\xe1\x21\x83\xf9\x21\x75\x0b\x31\xc9\x0f\x01\xd0\x83"
+               "\xe0\x06\x83\xf8\x06");
+}
+// R8 is the RELR header. R9 holds the loader finalizer across both system calls.
+static void move_data(Buffer *out) {
+    BYTES(out, "\x4d\x89\xc2\x4d\x2b\x10\x49\x8b\x78\x08\x4c\x01\xd7\x49\x8b\x70"
+               "\x10\xba\x03\x00\x00\x00\xb8\x0a\x00\x00\x00\x0f\x05\x48\x85\xc0"
+               "\x75\x4d\x49\x8b\x48\x18\x49\x83\xc0\x20\x49\x8b\x10\x49\x83\xc0"
+               "\x08\xf6\xc2\x01\x75\x0d\x49\x8d\x04\x12\x4c\x01\x10\x48\x83\xc0"
+               "\x08\xeb\x18\x48\xd1\xea\xbb\x3f\x00\x00\x00\x48\xd1\xea\x73\x03"
+               "\x4c\x01\x10\x48\x83\xc0\x08\xff\xcb\x75\xf0\x48\xff\xc9\x75\xca"
+               "\xba\x01\x00\x00\x00\xb8\x0a\x00\x00\x00\x0f\x05\x48\x85\xc0");
+}
+static void require_equal(Emitter *e, const char *message) {
+    BYTES(e->code, "\x0f\x84");
+    const size_t ok = displacement(e->code);
+    panic_exit(e, (Text){message, strlen(message)});
+    resolve(e->code, ok, e->code->length);
+}
+static void linux_entry(Emitter *e) {
+    Buffer *out = e->code;
+    if (e->start.moved) {
+        BYTES(out, "\x4c\x8d\x05");
+        resolve(out, displacement(out), e->start.moved - e->start.code_base);
+        move_data(out);
+        require_equal(e, NOT_MOVED);
+    }
+    state_address(e);
+    BYTES(out, "\x48\x8b\x0c\x24\x48\x89\x08\x48\x8d\x54\x24\x08\x48\x89\x50\x08"
+               "\x48\x8d\x54\xca\x08\x48\x89\x50\x10");
+    if (e->start.libc_start) {
+        BYTES(out, "\x48\x89\xce\x48\x8d\x54\x24\x08\x31\xc9\x45\x31\xc0\x48\x8d\x3d");
+        const size_t main_at = displacement(out);
+        BYTES(out, "\x50\x54\xff\x15");
+        resolve(out, displacement(out), e->start.libc_start - e->start.code_base);
+        BYTES(out, "\x0f\x0b");
+        resolve(out, main_at, out->length);
+        prologue(out);
+    }
+}
 bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     Buffer *image = e->code;
     const size_t start_code = image->length;
@@ -1074,9 +1333,13 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     if (e->windows) {
         BYTES(image, "\x48\x83\xec\x28");
     } else {
-        state_address(e);
-        BYTES(image, "\x48\x8b\x0c\x24\x48\x89\x08\x48\x8d\x54\x24\x08\x48\x89\x50\x08"
-                     "\x48\x8d\x54\xca\x08\x48\x89\x50\x10");
+        BYTES(image, "\x49\x89\xd1\x31\xed");
+    }
+    check_processor(image);
+    require_equal(e, "this program needs an x86-64-v3 processor with AES: Intel since Haswell, AMD "
+                     "since Excavator\n");
+    if (!e->windows) {
+        linux_entry(e);
     }
     const Function *startup = language_function(checked, LI_RUNTIME_START);
     if (startup) {
@@ -1089,6 +1352,8 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
         BYTES(image, "\x89\xc1\xff\x15");
         relative(e, &e->windows->exit_process);
         frame(e, start_code, e->windows->entry_info);
+    } else if (e->start.libc_start) {
+        epilogue(e);
     } else {
         BYTES(image, "\x89\xc7\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
@@ -1110,21 +1375,30 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
         e->entries[f->index] = image->length;
         e->blocks = NEW(image->arena, size_t, f->mir->block_count);
         prologue(image);
-        reserve_stack(e, f->mir->frame_size);
-        const size_t start = indirect(f->result) ? 24 : 16;
-        for (size_t j = 0; j < f->arity; j++) {
-            const Type type = f->params[j].type;
-            const size_t size = layout_of(type).size;
-            if (indirect(type) || (!j && f->enclosing && !reference(type))) {
-                BYTES(image, "\x48\x8b\xb5");
-                little(image, start + j * 8, 4);
-                address(e, j + 1, NULL);
-                BYTES(image, "\x4c\x89\xdf");
-                copy_bytes(image, size);
-            } else {
-                BYTES(image, "\x48\x8b\x85");
-                little(image, start + j * 8, 4);
-                store(e, j + 1, NULL, 0, size);
+        CCall callback;
+        e->callback = NULL;
+        if (c_function(f)) {
+            callback = c_call(image->arena, x86_target(e), f, NULL, f->arity);
+            e->callback = &callback;
+            reserve_stack(e, f->mir->frame_size + callback.frame_size);
+            callback_parameters(e);
+        } else {
+            reserve_stack(e, f->mir->frame_size);
+            const size_t start = indirect(f->result) ? 24 : 16;
+            for (size_t j = 0; j < f->arity; j++) {
+                const Type type = f->params[j].type;
+                const size_t size = layout_of(type).size;
+                if (indirect(type) || (!j && f->enclosing && !reference(type))) {
+                    BYTES(image, "\x48\x8b\xb5");
+                    little(image, start + j * 8, 4);
+                    address(e, j + 1, NULL);
+                    BYTES(image, "\x4c\x89\xdf");
+                    copy_bytes(image, size);
+                } else {
+                    BYTES(image, "\x48\x8b\x85");
+                    little(image, start + j * 8, 4);
+                    store(e, j + 1, NULL, 0, size);
+                }
             }
         }
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
@@ -1136,12 +1410,16 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
+        e->callback = NULL;
         if (e->windows) {
             frame(e, e->entries[f->index], e->windows->frame_info);
         }
     }
     if (!e->windows) {
         e->state = align_up(image->length, SEGMENT_ALIGN);
+    }
+    if (e->start.libc_start) {
+        linked_entries(checked, e->entries, reachable);
     }
     patch_tables(image, e->values, e->data, e->entries);
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {

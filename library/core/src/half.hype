@@ -1,5 +1,4 @@
-//! `f16`, IEEE 754's binary16. It stands by itself, as the bootstrap knows no such float and leaves out a
-//! file that names it.
+//! `f16`, IEEE 754's binary16.
 
 use cmp.max
 use float.{f32_bits, f32_of, f64_bits, f64_of}

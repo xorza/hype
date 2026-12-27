@@ -80,7 +80,7 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
     }
     if (cond->kind == BINARY) {
         emit(b, (Instruction){.kind = CALCULATE,
-                              .op = op,
+                              .data.op = op,
                               .at = cond,
                               .dest = holds,
                               .args = (Operand[2]){sides[0], sides[1]}});

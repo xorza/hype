@@ -24,6 +24,19 @@ static double unpack64(uint64_t bits) {
     memcpy(&value, &bits, sizeof value);
     return value;
 }
+static double unpack16(uint64_t bits) {
+    const uint64_t sign = (bits & 0x8000U) << 48U;
+    const uint64_t fraction = bits & 0x3ffU;
+    const uint64_t exponent = (bits >> 10U) & 31U;
+    if (!exponent) {
+        return unpack64(sign | pack64((double)fraction * 0x1p-24));
+    }
+    const uint64_t wide = exponent == 31 ? 2047 : exponent + (1023 - 15);
+    return unpack64(sign | (wide << 52U) | (fraction << 42U));
+}
+static uint64_t pack16(double value) {
+    return narrow_half(pack64(value));
+}
 // The bits of a NaN that is computed here, where processors give different ones.
 static uint64_t one_nan32(float value) {
     return value != value ? UINT32_C(0x7fc00000) : pack32(value);
@@ -62,6 +75,10 @@ uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right) {
     if (op == V_NEG) {
         return left ^ (UINT64_C(1) << (width - 1));
     }
+    if (width == 16) {
+        const double x = unpack16(left), y = unpack16(right);
+        FLOAT_OPERATIONS(x, y, pack16);
+    }
     if (width == 32) {
         const float x = unpack32(left), y = unpack32(right);
         FLOAT_OPERATIONS(x, y, one_nan32);
@@ -91,45 +108,62 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
             abort();
         }
     }
-    const double x = unpack64(a);
+    const double x = width == 16 ? unpack16(a) : unpack64(a);
+    double result = 0;
     switch (op) {
     case SQUARE_ROOT:
-        return one_nan64(sqrt(x));
+        result = sqrt(x);
+        break;
     case FLOOR:
-        return one_nan64(floor(x));
+        result = floor(x);
+        break;
     case CEIL:
-        return one_nan64(ceil(x));
+        result = ceil(x);
+        break;
     case TRUNC:
-        return one_nan64(x < 0 ? ceil(x) : floor(x));
+        result = x < 0 ? ceil(x) : floor(x);
+        break;
     case MUL_ADD:
+        result = width == 16 ? fma(x, unpack16(b), unpack16(c)) : fma(x, unpack64(b), unpack64(c));
         break;
     default:
         abort();
     }
-    return one_nan64(fma(x, unpack64(b), unpack64(c)));
+    return width == 16 ? pack16(result) : one_nan64(result);
 }
 
 bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {
     if (from.kind != FLOAT) {
         const bool minus = negative(from, value);
         const uint64_t magnitude = minus ? (0 - value) & mask_of(from) : value;
+        if (to.bits == 16 && magnitude >= HALF_LIMIT) {
+            return false;
+        }
         *bits = integer_float(to.bits, magnitude);
         if (minus) {
             *bits |= UINT64_C(1) << (to.bits - 1U);
         }
         return true;
     }
-    const double x = from.bits == 32 ? (double)unpack32(value) : unpack64(value);
+    const double x = from.bits == 16   ? unpack16(value)
+                     : from.bits == 32 ? (double)unpack32(value)
+                                       : unpack64(value);
     if (to.kind == FLOAT) {
+        if (from.bits > to.bits) {
+            const FloatOverflow overflow = float_overflow(from.bits, to.bits);
+            const uint64_t magnitude = value & (mask_of(from) >> 1U);
+            if (magnitude >= overflow.first && magnitude < overflow.infinity) {
+                return false;
+            }
+        }
         if (from.bits == to.bits) {
             *bits = value;
+        } else if (to.bits == 16) {
+            *bits = pack16(x);
         } else if (to.bits == 64) {
             *bits = one_nan64(x);
         } else {
-            const uint64_t magnitude = value & (UINT64_MAX >> 1U);
-            if (magnitude >= F32_OVERFLOW && magnitude < F64_INFINITY) {
-                return false;
-            }
+            const uint64_t magnitude = pack64(x) & (UINT64_MAX >> 1U);
             if (magnitude < F64_INFINITY && x > 0x1.fffffep127) {
                 *bits = UINT32_C(0x7f7fffff);
             } else if (magnitude < F64_INFINITY && x < -0x1.fffffep127) {

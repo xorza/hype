@@ -110,7 +110,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             const Type boolean = primitive("bool");
             key = (Operand){.slot = add_local(b->arena, b->mir, boolean, NULL), .type = boolean};
             emit(b, (Instruction){.kind = CALCULATE,
-                                  .op = V_EQ,
+                                  .data.op = V_EQ,
                                   .args = (Operand[2]){value, operand(b, p)},
                                   .dest = key.slot,
                                   .at = p});
@@ -227,9 +227,9 @@ static void end_taken(Builder *b, Operand value, const Shape *shape, bool root) 
 }
 static void choose(Builder *b, const Expr *arm, Subjects values, const Name *names, Phase phase,
                    BasicBlock *fail, BasicBlock *body) {
-    for (size_t i = 0; i < arm->value.arm.count; ++i) {
-        const bool last = i + 1 == arm->value.arm.count;
-        const Shape *row = arm->value.arm.rows[i];
+    for (size_t i = 0; i < arm->value.arm->count; ++i) {
+        const bool last = i + 1 == arm->value.arm->count;
+        const Shape *row = arm->value.arm->rows[i];
         BasicBlock *next = last ? fail : fresh(b);
         if (next) {
             for (size_t j = 0; j < values.count; j++) {
@@ -335,8 +335,8 @@ static const Expr *rest_of(Arena *arena, const Expr *test) {
         return NULL;
     }
     Expr *rest = new_expr(arena, test->node, ARM, unknown_type(), NULL);
-    rest->value.arm.rows = rows;
-    rest->value.arm.count = count;
+    rest->value.arm->rows = rows;
+    rest->value.arm->count = count;
     return rest;
 }
 void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
@@ -346,7 +346,7 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
         return;
     }
     Name *names = NULL;
-    allocate_names(b, &names, expr->value.arm.rows[0], 1);
+    allocate_names(b, &names, expr->value.arm->rows[0], 1);
     BasicBlock *fail = fresh(b), *body = fresh(b);
     choose(b, expr, (Subjects){&s, 1}, names, FINAL, fail, body);
     place(b, fail);
@@ -389,8 +389,8 @@ static bool lends_binding(const Shape *row, size_t count, const Binding *name) {
     return false;
 }
 static bool lent_in_arm(const Expr *arm, size_t count, const Binding *name) {
-    for (size_t i = 0; i < arm->value.arm.count; i++) {
-        if (lends_binding(arm->value.arm.rows[i], count, name)) {
+    for (size_t i = 0; i < arm->value.arm->count; i++) {
+        if (lends_binding(arm->value.arm->rows[i], count, name)) {
             return true;
         }
     }
@@ -398,7 +398,7 @@ static bool lent_in_arm(const Expr *arm, size_t count, const Binding *name) {
 }
 static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *names,
                     BasicBlock *next, BasicBlock *body) {
-    const Expr *guard = arm->value.arm.guard;
+    const Expr *guard = arm->value.arm->guard;
     BasicBlock *look = fresh(b), *fail = fresh(b);
     for (const Name *n = names; n; n = n->next) {
         if (lent_in_arm(arm, values.count, n->binding)) {
@@ -432,7 +432,7 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
     const Expr *values = expr->first;
     bool has_guard = false;
     while (values && values->kind == ARM) {
-        has_guard = has_guard || values->value.arm.guard;
+        has_guard = has_guard || values->value.arm->guard;
         values = values->next;
     }
     Subjects sources = {NEW(b->arena, Subject, count), count};
@@ -476,8 +476,8 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         }
         BasicBlock *next = arm->next == values ? NULL : fresh(b), *body = fresh(b);
         Name *names = NULL;
-        allocate_names(b, &names, arm->value.arm.rows[0], count);
-        if (arm->value.arm.guard) {
+        allocate_names(b, &names, arm->value.arm->rows[0], count);
+        if (arm->value.arm->guard) {
             assert(next);
             guarded(b, arm, sources, names, next, body);
             value = value->next;

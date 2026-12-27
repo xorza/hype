@@ -708,15 +708,15 @@ bool expand_patterns(Checker *c, Expr *arm, size_t arity) {
             return false;
         }
     }
-    arm->value.arm.count = (uint32_t)count;
+    arm->value.arm->count = (uint32_t)count;
     Shape **rows = (Shape **)NEW(c->arena, Shape *, count);
-    arm->value.arm.rows = rows;
-    arm->value.arm.choices = (const Choice **)NEW(c->arena, const Choice *, count);
+    arm->value.arm->rows = rows;
+    arm->value.arm->choices = (const Choice **)NEW(c->arena, const Choice *, count);
     for (size_t i = 0; i < count; i++) {
         Choice head = {0};
         Choice *last = &head;
         rows[i] = expand(c->arena, arm->first, arity, i, NULL, &last);
-        arm->value.arm.choices[i] = head.next;
+        arm->value.arm->choices[i] = head.next;
     }
     return true;
 }

@@ -1,6 +1,6 @@
 # The compiler in Hype
 
-The compiler a user runs, with every tool of the language. What a program may write is
+One of the two compilers of Hype. What a program may write is
 [`DESIGN.md`](../../docs/DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler: the forms a program goes
 through, who owns what, the order the work flows in, and the decisions behind that shape.
 
@@ -48,8 +48,7 @@ Decisions:
   and lower case of `core`, from the files of the Unicode Character Database it is handed. It runs by hand, when the table moves
   to a new Unicode version. Refused: the files read as the compiler is built, a download each build would wait on.
 - **It has a SHA-256 of its own**, `collections.sha256`, beside the one of `hype.crypto`, so it depends on no library but `core` and
-  `std`. Refused: `hype.crypto`, a hundred times the code in each step of the bootstrap, and a package that the bootstrap
-  does not build. Cost: two implementations, each held to the published examples.
+  `std`. Refused: `hype.crypto`, a hundred times the code in each step of the bootstrap. Cost: two implementations, each held to the published examples.
 - **A diagnostic is laid out for a `Page`**: its colors and its width, which the driver asks of the terminal, so a long line is cut before the terminal breaks it and moves the carets. Where the standard
   error is a file, as for whatever reads what is wrong, it has no color and lines of up to 140 cells, just as the bootstrap's.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages beside it.
@@ -66,14 +65,12 @@ Decisions:
   `hype syntax`, and a package's errors with its `Hir` or its `Mir`, by `check --dump hir` and
   `check --dump mir` of both, which no help names. On every case of the suites, the packages of the
   repository, this one among them, and changed copies of the cases. Refused: the expected files alone, which say
-  nothing of a program with no case. A change of a stage is made in both, but for a new feature of the language, which
-  is made here alone, as `DESIGN.md` has it: its cases hold it.
+  nothing of a program with no case. Change both implementations and their shared cases together, as [`DESIGN.md`](../../docs/DESIGN.md#implementation) requires.
 - **Of a changed copy that is refused, the two tell the same errors, each at the same place and in the same words.** Refused: the
   verdict alone, or the first error, by which a message that no case has is held by nothing, and one that only follows from another goes
   unseen. Cost: what each goes on to say past an error is made in both.
 - **An executable is held to what its case prints**, the `.out` the bootstrap's gives, and to a check of its
-  own registers, `build --verify`, which no help names. Refused: the same bytes, as this backend optimizes and the
-  bootstrap's does not.
+  own registers, `build --verify`, which no help names.
 - **Programs made at random do the same built by both**, of fixed seeds, each also with functions that wait, as
   [Csmith](https://github.com/csmith-project/csmith) finds wrong code by comparing compilers: a function that is well formed may still have
   lost a store, which `--verify` does not see. Refused: seeds that change with each run, by which a gate fails for what the
@@ -82,17 +79,14 @@ Decisions:
   no `cc`, it is `rustc`, which passes a `#[repr(C)]` struct by the same rules.
 - **The interpreter is comptime's alone here.** A call of an external function ends the run. The bootstrap
   answers those calls in `interpret` to test its backend.
-- **[Fetching](packages/AGENTS.md) is here alone.** The bootstrap builds packages in folders and reports a `git` entry
-  or `pins` as unsupported. So the packages of this repository name each other, and `std`, by `path`.
-- **[The formatter](fmt/AGENTS.md) and [the debug info](link/AGENTS.md) are here alone**, so no second one says
-  what they give: `cargo gate-self` holds them to the cases and to what reads them.
-- **`run`, `test` and `bench` are here alone.** Both compilers lower package tests, so `check --dump mir`
-  shows their entry point.
+- **The tools share the same contract as the compiler in C except for compiler caching and backend optimization.** This includes [fetching](packages/AGENTS.md),
+  [formatting](fmt/AGENTS.md), [debug information](link/AGENTS.md), [testing and benchmarking](testing/AGENTS.md)
+  and the [language server](lsp/AGENTS.md).
 - **`fmt --stdin` tells a manifest from a module by what parses.** A text of comments alone is both, and is written
   alike. Where neither parses, the errors are of the one that got further, a module's where they are even, and name
   `<stdin>`. Refused: an option for it, or a file's name, which an editor would have to pass.
 - **An argument that is not UTF-8 is an error**, as `Env.args` has it.
-- **Machine code is written by several threads, here alone**: a function's is made from the checked program, and
+- **Machine code is written by several threads**: a function's is made from the checked program, and
   names what it reaches by what that is, not by its number in the executable. The functions join the object in the
   order they were first named, so the bytes do not depend on how the threads ran. Files are parsed by several too, as a tree is
   made of its text alone, and join the program [in their order](../../docs/research/2026-12-22-compiler-in-hype-measured.md#files-parsed-by-several-threads).
@@ -101,7 +95,6 @@ Decisions:
 - **It builds itself, and the gate holds what it gives to be the same bytes again**, as
   [GCC](https://gcc.gnu.org/install/build.html) compares its stages. The one the bootstrap builds is run once, for that:
   its code is not optimized, and takes several times as long.
-- **The bootstrap builds the first one, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
-  feature the bootstrap has, and no other.
+- **The bootstrap builds the first one, always**, so no binary is kept in the repository, where Zig keeps one.
 - **What the language refuses is written another way here**, and what it lacks goes to the user: no rule is
   added for the compiler's own sake.

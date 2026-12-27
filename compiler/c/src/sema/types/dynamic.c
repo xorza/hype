@@ -351,6 +351,13 @@ static VTable *find_table(const Checked *checked, Type object, Type owner) {
     const VTable asked = {.object = object, .owner = owner};
     return interned(&checked->tables_of, table_hash(object, owner), table_has, &asked);
 }
+static bool at_offset(const void *table, const void *key) {
+    const VTable *t = table;
+    return t->offset == *(const uint64_t *)key;
+}
+const VTable *table_at(const Checked *checked, uint64_t offset) {
+    return interned(&checked->tables_at, hashed(0, offset), at_offset, &offset);
+}
 static VTable *table_for(Checked *checked, Type object, Type owner) {
     VTable *known = find_table(checked, object, owner);
     if (known) {
@@ -380,6 +387,7 @@ static VTable *table_for(Checked *checked, Type object, Type owner) {
     }
     checked->tables = t;
     intern(arena, &checked->tables_of, table_hash(object, owner), t);
+    intern(arena, &checked->tables_at, hashed(0, offset), t);
     if (object.kind == FUNCTION_TYPE) {
         assert(is_closure(owner));
         t->methods[TABLE_METHODS] =

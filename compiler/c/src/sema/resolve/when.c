@@ -89,7 +89,7 @@ static void annotated(Module *m, const Node *n) {
         needs = both(m, outer, condition(&of_module, required(when, R_CONDITION)).taken);
     }
     if (n->kind == N_TEST) {
-        needs = both(m, needs, test_condition(m));
+        needs = both(m, needs, test_condition(m, tag_of(n, R_KIND)));
     }
     if (needs != outer) {
         Span span = span_of(n);

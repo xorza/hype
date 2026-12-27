@@ -26,7 +26,7 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   [Windows](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#callercallee-saved-registers) that is `rdi`, `rsi` and `xmm6` to
   `xmm15` too, saved where it uses one or calls anything. The compiler's own calls of it go by C's rule, so it has one entry. Refused: a second
   function around a plain one, a jump and a move of each argument for each call. A thread's start and the handler of a fault are
-  no such functions and stay the backend's, by which the bootstrap learns none of this.
+  no such functions and stay the backend's.
 - **On x86-64 a function gives its frame back by a sum**, and not by an address from the frame pointer, after which the processor waits for the stack pointer: [25% of `fib`](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). So nothing else in a function moves the stack pointer.
 - **Each slot has memory of its own**, also where two are never alive at once: to share it would save [1.1% of the code at the most](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built). Refused too: the smallest slots first, which brought no more of them near; functions that are the same written
   once, 1.1 to 2.5% of the code and two names for one place in a debugger.
@@ -50,7 +50,7 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   makes a loop there slower by a third. On aarch64 functions alone, as no such processor was measured.
 - **A program asks the processor before all else**, `cpuid` for AES and each part of x86-64-v3, or Linux for AES, the atomics
   of ARMv8.1 and the arithmetic of 16-bit floats, and says what is lacking, by instructions every processor of the kind has.
-  macOS is asked nothing, as every Mac that runs the program has them. The bootstrap asks nothing, as it builds this compiler alone.
+  macOS is asked nothing, as every Mac that runs the program has them.
 - **A program for Linux that loads a library goes through
   [`__libc_start_main`](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html)**,
   which sets the libraries up, calls the program's `main` as C's and ends it by `exit`. On macOS a program ends by `exit` too. A panic

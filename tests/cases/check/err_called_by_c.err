@@ -94,3 +94,6 @@ comptime HELD: extern fn(i64) -> i64 = doubled
 src/main.hype:75:13: error: a comptime value reaches this `extern fn`: a function has an address only in the program
     let f = doubled
             ^^^^^^^
+src/main.hype:80:33: error: expected `extern fn(*_) -> i32`, found an integer
+fn wrong_result() -> i64 { same(1) }
+                                ^

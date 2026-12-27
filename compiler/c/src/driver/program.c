@@ -461,8 +461,9 @@ const char *destination(Program *program, const Package *package) {
     if (program->target.os == OS_WINDOWS) {
         name = combine(arena, name, ".exe", "");
     }
-    const char *target = combine(arena, target_arch_name(program->target.arch), "-",
-                                 target_os_name(program->target.os));
+    const char *target =
+        combine(arena, target_arch_name(program->target.arch), "-",
+                program->target.libc == MUSL ? "linux-musl" : target_os_name(program->target.os));
     return join(arena, join(arena, join(arena, folder, "build"), target), name);
 }
 void append_package(Program *program, Package *p) {
@@ -729,14 +730,14 @@ static void module_name(const Module *m) {
 }
 bool report_errors(Program *program) {
     Buffer *out = &program->diagnostics;
+    bool wrong = false;
     for (Workspace *ws = program->workspaces; ws; ws = ws->next) {
         manifest_errors(&ws->manifest, out);
+        wrong = wrong || !manifest_valid(&ws->manifest);
     }
-    bool wrong = out->length != 0;
     for (Package *p = program->packages; p; p = p->next) {
-        size_t before = out->length;
         manifest_errors(&p->manifest, out);
-        wrong = wrong || out->length != before;
+        wrong = wrong || !manifest_valid(&p->manifest);
         for (Module *m = p->modules; m; m = m->next) {
             module_name(m);
             wrong = wrong || m->syntax->error_count != 0;

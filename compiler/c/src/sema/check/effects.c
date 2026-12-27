@@ -160,9 +160,7 @@ void read_effects(Checker *c, Function *f) {
         check_error(c, uses, "an operation of an effect declares no effect");
         return;
     }
-    const UsesOf of = n->kind == N_FN_TYPE                                  ? OF_FN_TYPE
-                      : n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN ? OF_EXTERNAL
-                                                                            : OF_FUNCTION;
+    const UsesOf of = n->kind == N_FN_TYPE ? OF_FN_TYPE : c_function(f) ? OF_EXTERNAL : OF_FUNCTION;
     if (!read_uses(c, uses, of, &f->effects)) {
         f->unread_signature = true;
     }
@@ -219,27 +217,6 @@ static Type direct_type(Checker *c, Generics *g, const UsedEffect *use) {
     g->args[g->count++] = (Argument){.type = type};
     return type;
 }
-static void main_effect(Checker *c, const Function *f, const UsedEffect *use) {
-    const char *name = use->trait->item->name;
-    const Token *at = token_of(f->node, R_NAME);
-    const char *entry = f->node->kind == N_TEST ? "a test" : "`main`";
-    if (!use->trait->initial && use->passing == DIRECT_EFFECT) {
-        const char *start =
-            combine(c->arena, combine(c->arena, entry, " uses `", name), "`, and no impl of `", "");
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = combine(
-                               c->arena, start, name,
-                               "` is marked `@default`, which the program would start with")});
-    }
-    if (use->passing == TABLE_EFFECT) {
-        const char *start =
-            combine(c->arena, combine(c->arena, entry, " starts with one implementation of `", ""),
-                    name, "`, and uses it as `impl ");
-        diagnose(c->syntax,
-                 (Problem){.span = at->span, .text = combine(c->arena, start, name, "`")});
-    }
-}
 void effect_parameters(Checker *c, Function *f) {
     Effects effects = f->effects;
     if (!effects.passed) {
@@ -259,10 +236,6 @@ void effect_parameters(Checker *c, Function *f) {
     }
     for (size_t i = 0; i < effects.count; i++) {
         const UsedEffect *use = &effects.items[i];
-        if (!f->unread_signature &&
-            (f == c->module->scope->package->entry || f->node->kind == N_TEST)) {
-            main_effect(c, f, use);
-        }
         const Type owner =
             use->passing == DIRECT_EFFECT ? direct_type(c, g, use) : erased(c->arena, use->trait);
         Binding *b = &f->params[f->arity];
@@ -300,6 +273,10 @@ static Binding *keeper(const Checker *c, const Trait *effect) {
     return f->implementation && names_effect(&f->implementation->effects, effect) ? &f->params[0]
                                                                                   : NULL;
 }
+static bool declared_to_c(const Checker *c, const Trait *effect) {
+    const Function *f = c->function->enclosing ? c->function->enclosing : c->function;
+    return c_function(f) && names_effect(&f->effects, effect);
+}
 static const char *callee_text(Checker *c, const Function *callee) {
     return callee->node->kind == N_FN_TYPE ? "this `fn`"
                                            : combine(c->arena, "`", callee->name, "`");
@@ -314,6 +291,7 @@ static Expr *implementation(Checker *c, const Node *n, const Trait *effect, cons
     const char *name = effect->item->name;
     Binding *b = in_force(c, effect);
     if (b) {
+        note_effect_use(caller, effect->item, span_of(n));
         return binding(c, n, b);
     }
     if (caller->constant) {
@@ -321,13 +299,17 @@ static Expr *implementation(Checker *c, const Node *n, const Trait *effect, cons
         check_error(c, n,
                     combine(c->arena, prefix, name,
                             "`, and what is computed as the program is compiled has no effects"));
-    } else if (keeper(c, effect)) {
+    } else if (keeper(c, effect) || declared_to_c(c, effect)) {
+        note_effect_use(caller, effect->item, span_of(n));
         const char *prefix = combine(c->arena, callee, " takes the implementation of `", name);
-        check_error(c, n,
-                    combine(c->arena, prefix,
-                            "` that is in force, and an implementation is passed none: a `with` "
-                            "puts one in force, and a call through a reference to one takes none",
-                            ""));
+        const char *who = declared_to_c(c, effect)
+                              ? "` that is in force, and C hands this function none: "
+                              : "` that is in force, and an implementation is passed none: ";
+        check_error(
+            c, n,
+            combine(
+                c->arena, prefix, who,
+                "a `with` puts one in force, and a call through a reference to one takes none"));
     } else {
         undeclared(c, n, effect, callee);
     }
@@ -335,7 +317,22 @@ static Expr *implementation(Checker *c, const Node *n, const Trait *effect, cons
 }
 
 static bool hold_effect(Checker *c, const Node *n, const char *callee, Trait *effect) {
-    Binding *kept = in_force(c, effect) ? NULL : keeper(c, effect);
+    const bool installed = in_force(c, effect) != NULL;
+    if (!installed && declared_to_c(c, effect)) {
+        note_effect_use(c->function, effect->item, span_of(n));
+        if (c->function->enclosing) {
+            check_error(
+                c, n,
+                combine(c->arena, "no `", effect->item->name,
+                        "` is in force in a function that C calls, for this closure to hold"));
+            return false;
+        }
+        return true;
+    }
+    Binding *kept = installed ? NULL : keeper(c, effect);
+    if (kept) {
+        note_effect_use(c->function, effect->item, span_of(n));
+    }
     Expr *ref = kept ? binding(c, n, kept) : implementation(c, n, effect, callee);
     Function *f = c->function;
     if (ref && f->enclosing && ref->value.binding->function != f) {

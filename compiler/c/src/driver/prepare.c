@@ -27,6 +27,7 @@ bool prepare(Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
         finalize_mir(checked, f);
     }
+    check_effect_grants(program);
     return !report_errors(program) && told(checked);
 }
 void dump_checked(const Checked *checked, Dump form, Buffer *out) {

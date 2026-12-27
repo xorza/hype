@@ -5,6 +5,7 @@ use core.box.Box
 use core.deque.Deque
 use core.float.{f32_of, f64_of}
 use core.fmt.Show
+use core.half.f16_of
 use core.iter.Iterator
 use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
@@ -221,13 +222,7 @@ impl Made for f16 {
             } else {
                 f16.from(value / 65536.0)
             },
-            .Any => {
-                // The bootstrap reads the head of this file, and knows no `core.half`.
-                let bits = u16.wrapping_from(Random.bits())
-                let at: *u16 = &bits
-                let value: *f16 = at.cast()
-                unsafe { value.read() }
-            },
+            .Any => f16_of(u16.wrapping_from(Random.bits())),
             .End => ENDS[Random.below(ENDS.len())],
         }
     }

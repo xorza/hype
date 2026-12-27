@@ -1,7 +1,7 @@
 # `hype.args`
 
 A command line, read into a struct that the program declares, with its help and its errors. `hype` itself goes by it, in
-[`command.hype`](../../compiler/hype/driver/src/command.hype), so the bootstrap builds it and it uses only what the bootstrap knows.
+[`command.hype`](../../compiler/hype/driver/src/command.hype).
 
 `Args` and `Commands` are derived, and alone see a program's types. They give the rest a `Shape`, by which `line.hype` tells which argument is
 which and `help.hype` writes the help, once for every program. `flaw.hype` finds, as a program is compiled, what no line could fill.

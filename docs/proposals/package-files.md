@@ -31,8 +31,7 @@ A program that depends on it says nothing. `hype build --target x86_64-windows` 
   a package covers its manifest, so it holds its files too, and who changes what lies at the address changes nothing but gets an error. Refused: the files in the repository, as [NuGet's packages](https://learn.microsoft.com/en-us/nuget/create-packages/native-files-in-net-packages) have them, which grows with each update; a program of the package that runs as it is
   built, as [Dart's hooks](https://dart.dev/tools/hooks) and Rust's `build.rs`, which may do anything on the machine of whoever builds; a second repository for them, of which `git` would still keep every version.
 - **Only the file of the target is fetched, and only by what makes an executable**: `build`, `run`, `test` and `bench`. `check`, `fmt` and the language server ask no network for one, and a package that is only checked needs none.
-- **It is fetched by the machine's `curl`**, as packages are by its `git`: `https` alone, through each redirect too, an end to a connection that stands still, 256 MiB at most. Windows has it since 10, and macOS has it. Where there is none, the error says so. Refused: `hype.http`, which is `async`, and which the bootstrap therefore cannot check in a compiler that it has
-  to build; `git`, which fetches no single file.
+- **It is fetched by the machine's `curl`**, as packages are by its `git`: `https` alone, through each redirect too, an end to a connection that stands still, 256 MiB at most. Windows has it since 10, and macOS has it. Where there is none, the error says so. Refused: `git`, which fetches no single file.
 - **It is kept in the cache by its hash**, in `files/` beside `repositories/`, outside the limit of [what the compiler made](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made), as the address may be gone. It is written beside its place and moved there, and held to the hash again as it is read, as a package is. So a second build needs no network, and two packages with one file keep it once.
 - **A package with `files` has to say `has_unsafe: true`**, so the program that is built names it in `allow_unsafe`. A library's machine code can do all that `unsafe` code can. Refused: a list of its own for who may bring files, by which a person answers one question twice.
 - **One file for an entry, as it lies there**, and nothing is unpacked. Refused: archives, by which the compiler reads zip and tar, with their holes, before it has checked much; who needs three files writes three entries.
@@ -40,7 +39,7 @@ A program that depends on it says nothing. `hype build --target x86_64-windows` 
 - **A target without an entry is no error**, as a library may be needed on one system alone. The program finds it missing as it loads it.
 - **A file that is there already with the same bytes is left alone**, as Windows writes over none that a program has open.
 - **An address that is gone breaks a build where no cache has the file**, as a repository's does, and a pin of the package names another. Refused: several addresses for one file, and a mirror.
-- **The bootstrap knows the field and checks its form**, and fetches nothing, as it makes no executable.
+- **Both compilers fetch the same files** under the [compiler parity rule](../DESIGN.md#implementation).
 
 ## The plan
 

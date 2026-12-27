@@ -181,7 +181,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **What is the same for all threads is found in `sema`**, as it makes errors that `hype check` and an editor show.
 - **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 5.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made. Refused: a `metallib`, whose bytes Apple does not document.
-- **The [bootstrap](../../compiler/c/AGENTS.md) has `test_assert`, as `core` is to use it, and no `gpu fn`**, which the compiler has none of. `library/gpu` and what is built on it are not compared by both already.
+- **Both compilers implement `test_assert` and `gpu fn`**, with the same cases and the same library, as [the language requires](../DESIGN.md#implementation).
 
 ## The library
 

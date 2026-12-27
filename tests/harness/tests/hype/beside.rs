@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use harness::{cases_folder, hype_files, repository};
 
 use crate::SCRATCH;
-use crate::texts::{Text, facts, without_halves};
+use crate::texts::{Text, facts};
 
 pub(crate) fn packages() -> PathBuf {
     cases_folder().join("packages")
@@ -31,7 +31,7 @@ pub(crate) fn copy_library(to: &Path) {
 }
 
 /// Removes from the folder `package`, and what is in it, the files that the bootstrap leaves out of a
-/// package, each with the modules in its folder, and what it reads as blank: what is left is the same to
+/// package, each with the modules in its folder: what is left is the same to
 /// both compilers.
 pub(crate) fn leave_out(package: &Path) {
     let mut paths = Vec::new();
@@ -49,13 +49,6 @@ pub(crate) fn leave_out(package: &Path) {
     let read = |path: &PathBuf| fs::read_to_string(path).unwrap();
     let written: Vec<String> = paths.iter().map(read).collect();
     let texts: Vec<Text<'_>> = written.iter().map(|text| Text::module(text)).collect();
-    let known = without_halves(&texts);
-    for ((path, written), known) in paths.iter().zip(&written).zip(&known) {
-        if known != written {
-            fs::write(path, known).unwrap();
-        }
-    }
-    let texts: Vec<Text<'_>> = known.iter().map(|text| Text::module(text)).collect();
     for (path, facts) in paths.iter().zip(facts(&texts)) {
         // The folder of a file that is left out goes with it, and what was in it is gone.
         if facts.is_left_out && path.exists() {

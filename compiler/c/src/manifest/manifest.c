@@ -6,16 +6,28 @@ typedef enum {
     KEY_VERSION,
     KEY_EXECUTABLE,
     KEY_UNSAFE,
+    KEY_WINDOWED,
+    KEY_MACOS,
     KEY_OPTIONS,
     KEY_ALLOW,
+    KEY_EFFECTS,
     KEY_DEPENDENCIES,
     KEY_PINS,
     KEY_MEMBERS,
     KEY_COUNT
 } Key;
-static const char *const keys[] = {"name",         "version", "executable",
-                                   "unsafe",       "options", "allow_unsafe",
-                                   "dependencies", "pins",    "members"};
+static const char *const keys[] = {[KEY_NAME] = "name",
+                                   [KEY_VERSION] = "version",
+                                   [KEY_EXECUTABLE] = "executable",
+                                   [KEY_UNSAFE] = "unsafe",
+                                   [KEY_WINDOWED] = "windowed",
+                                   [KEY_MACOS] = "macos",
+                                   [KEY_OPTIONS] = "options",
+                                   [KEY_ALLOW] = "allow_unsafe",
+                                   [KEY_EFFECTS] = "allow_effects",
+                                   [KEY_DEPENDENCIES] = "dependencies",
+                                   [KEY_PINS] = "pins",
+                                   [KEY_MEMBERS] = "members"};
 
 static const char wrong_name[] =
     "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then "
@@ -28,6 +40,9 @@ static const char need_options[] =
     "expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`";
 static const char need_deps[] =
     "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`";
+static const char need_effects[] =
+    "expected a named tuple of effects, each with the packages that may use it, as "
+    "`(Fs: [\"mona.toml\"])`";
 
 static void issue(Syntax *s, Span at, const char *text) {
     diagnose(s, (Problem){.span = at, .text = text});
@@ -117,6 +132,20 @@ static bool version(const char *text) {
         text += nth < 2;
     }
     return true;
+}
+static uint16_t macos_version(Text text) {
+    uint32_t number = 0;
+    for (size_t i = 0; i < text.length; ++i) {
+        const char digit = text.data[i];
+        if (digit < '0' || digit > '9') {
+            return 0;
+        }
+        number = number * 10 + (uint32_t)(digit - '0');
+        if (number > UINT16_MAX) {
+            return 0;
+        }
+    }
+    return number > MACOS_MIN ? (uint16_t)number : 0;
 }
 static bool portable(const char *path) {
     if (!strcmp(path, ".")) {
@@ -229,6 +258,35 @@ static const Node *tuple(Syntax *s, const Node *value, const char *expected) {
         wrong(s, value, expected);
     }
     return NULL;
+}
+const EffectList *effect_list(const Manifest *manifest, const char *name) {
+    for (const EffectList *list = manifest->effects; list; list = list->next) {
+        if (!strcmp(list->name, name)) {
+            return list;
+        }
+    }
+    return NULL;
+}
+static void effect_lists(Manifest *m, const Node *value) {
+    Syntax *s = &m->syntax;
+    m->effects_span = span_of(value);
+    EffectList **tail = &m->effects;
+    for (const Node *it = tuple(s, value, need_effects); it; it = it->next) {
+        if (it->kind != N_LABELED) {
+            wrong(s, it, need_effects);
+            break;
+        }
+        const char *name = token_text(s, it->first);
+        if (effect_list(m, name)) {
+            issue(s, it->first->span, "this effect is listed twice");
+            break;
+        }
+        const Node *packages = required(it, R_VALUE);
+        *tail = NEW(s->arena, EffectList, 1);
+        **tail = (EffectList){
+            .name = name, .at = span_of(packages), .packages = array(s, packages, KEY_EFFECTS)};
+        tail = &(*tail)->next;
+    }
 }
 static Entry *options(Syntax *s, const Node *value) {
     Entry *entries = NULL;
@@ -353,7 +411,7 @@ static void dependencies(Manifest *m, const Node *value, Standing standing,
     }
 }
 bool manifest_valid(const Manifest *manifest) {
-    return !manifest->missing && !manifest->syntax.problem_count;
+    return !manifest->missing && !manifest->syntax.error_count;
 }
 
 bool unsafe_refused(const Manifest *manifest) {
@@ -421,21 +479,37 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
             }
             break;
         case KEY_UNSAFE:
-            m->unsafe_code = v->kind == N_TRUE;
-            if (!m->unsafe_code && v->kind != N_FALSE) {
+        case KEY_WINDOWED:
+            if (v->kind != N_TRUE && v->kind != N_FALSE) {
                 wrong(s, v, "expected `true` or `false`");
+            } else if (k == KEY_UNSAFE) {
+                m->unsafe_code = v->kind == N_TRUE;
+            } else {
+                m->windowed = v->kind == N_TRUE;
+            }
+            break;
+        case KEY_MACOS:
+            m->macos = macos_version(span_text(s, span_of(v)));
+            if (!m->macos) {
+                wrong(s, v,
+                      "expected a version of macOS from 13 on, as `26`: each program needs 12");
             }
             break;
         case KEY_OPTIONS:
             m->options = options(s, v);
             break;
         case KEY_ALLOW:
+        case KEY_EFFECTS:
             if (standing == MEMBER) {
                 issue(s, entries[k]->first->span, of_workspace);
                 break;
             }
-            m->allowed = array(s, v, k);
-            m->allow_span = span_of(v);
+            if (k == KEY_EFFECTS) {
+                effect_lists(m, v);
+            } else {
+                m->allowed = array(s, v, k);
+                m->allow_span = span_of(v);
+            }
             break;
         case KEY_DEPENDENCIES:
             dependencies(m, v, standing, workspace);

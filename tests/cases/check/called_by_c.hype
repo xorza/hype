@@ -7,6 +7,8 @@ struct Quiet { }
 impl Out for Quiet { fn print(self: &Self, n: i32) { } }
 struct Handed { out: &dyn Out }
 
+struct Callback { echo: extern fn(Hooks) -> Hooks }
+
 @layout(c)
 struct Hooks { notify: Option[extern fn(*mut u8, i32)], data: *mut u8 }
 

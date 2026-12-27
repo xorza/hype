@@ -57,7 +57,8 @@ Type signature_type(Arena *arena, Function *f) {
     }
     const bool stated = !(same && meant <= 1) && results &&
                         (f->given_count < results || f->given[results - 1] >= results);
-    write_string(&name, "fn(");
+    const bool foreign = c_function(f) || (f->node && f->node->kind == N_EXTERN_FN_TYPE);
+    write_string(&name, foreign ? "extern fn(" : "fn(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
         const Binding *p = &f->params[i];
         if (i) {
@@ -85,12 +86,13 @@ Type signature_type(Arena *arena, Function *f) {
     if (stated) {
         sources(&name, f, count);
     }
-    for (size_t i = 0; i < f->effects.count; i++) {
+    for (size_t i = 0; i < f->effects.passed; i++) {
         write_string(&name, i ? ", dyn " : " uses dyn ");
         write_string(&name, f->effects.items[i].trait->item->name);
     }
     repeat(&name, 0, 1);
-    return (Type){.kind = FUNCTION_TYPE,
+    return (Type){.kind = foreign ? EXTERN_FUNCTION : FUNCTION_TYPE,
+                  .bits = foreign ? 64 : 0,
                   .name = name.data,
                   .data.signature = f,
                   .nested = nested,
@@ -123,6 +125,9 @@ Type function_type(Checker *c, const Node *n) {
                     .result = child(n, R_RET) ? read_type(c, required(n, R_RET)) : unit_type()};
     f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_USES)));
     bool valid = f->result.kind != UNKNOWN;
+    if (n->kind == N_EXTERN_FN_TYPE && f->result.kind != UNIT && f->result.kind != NEVER) {
+        external_type(c, required(n, R_RET), f->result);
+    }
     for (size_t i = 0; params; i++, params = params->next) {
         const bool named = params->kind == N_PARAM;
         const Token *at = named ? token_of(params, R_NAME) : params->first;
@@ -136,11 +141,17 @@ Type function_type(Checker *c, const Node *n) {
             name = id.data;
         }
         Type type = read_type(c, named ? required(params, R_TY) : params);
+        if (n->kind == N_EXTERN_FN_TYPE) {
+            external_type(c, params, type);
+        }
         f->params[i] =
             (Binding){.at = at, .name = name, .type = type, .function = f, .slot = i + 1};
         if (type.kind == UNKNOWN) {
             valid = false;
         }
+    }
+    if (n->kind == N_EXTERN_FN_TYPE) {
+        return valid ? signature_type(c->arena, f) : unknown_type();
     }
     read_effects(c, f);
     effect_parameters(c, f);
@@ -179,6 +190,9 @@ Type substitute_function(Arena *arena, Generics args, Type pattern) {
         f->params[i] = old->params[i];
         f->params[i].function = f;
         f->params[i].type = substitute(arena, args, old->params[i].type);
+    }
+    if (holds_unknown(f)) {
+        return unknown_type();
     }
     signature_regions(arena, old, f);
     return thread_type(arena, signature_type(arena, f), pattern.threads);

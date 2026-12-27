@@ -1,4 +1,5 @@
 #include "sema/resolve/scope.h"
+#include "sema/resolve/traits.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,9 @@ Type primitive(const char *name) {
     }
     if (!strcmp(name, "char")) {
         return (Type){.kind = CHARACTER, .bits = 32, .name = "char"};
+    }
+    if (!strcmp(name, "f16")) {
+        return (Type){.kind = FLOAT, .bits = 16, .name = name};
     }
     if (!strcmp(name, "f32")) {
         return (Type){.kind = FLOAT, .bits = 32, .name = name};
@@ -27,7 +31,8 @@ Type primitive(const char *name) {
     }
     const TypeKind kind = name[0] == 'u' ? UNSIGNED : SIGNED;
     if (!strcmp(name + 1, "size")) {
-        return (Type){.kind = kind, .bits = 64, .address_sized = kind == UNSIGNED, .name = name};
+        return (Type){
+            .kind = (uint8_t)kind, .bits = 64, .address_sized = kind == UNSIGNED, .name = name};
     }
     if (name[1] < '1' || name[1] > '9') {
         return unknown_type();
@@ -42,7 +47,7 @@ Type primitive(const char *name) {
             return unknown_type();
         }
     }
-    return (Type){.kind = kind, .bits = (uint16_t)bits, .name = name};
+    return (Type){.kind = (uint8_t)kind, .bits = (uint8_t)bits, .name = name};
 }
 bool reference(Type type) {
     return type.kind == SHARED_REF || type.kind == MUT_REF;
@@ -98,7 +103,7 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
     if (target.kind == UNKNOWN) {
         return target;
     }
-    return (Type){.kind = kind,
+    return (Type){.kind = (uint8_t)kind,
                   .bits = 64,
                   .data.element = inner_type(arena, target),
                   .variable = target.variable,
@@ -220,7 +225,7 @@ bool same_type(Type a, Type b) {
     if (a.kind == INFER_TYPE || unbound_number(a)) {
         return a.variable == b.variable;
     }
-    if (a.kind == FUNCTION_TYPE) {
+    if (has_signature(a)) {
         return same_signature(signature_of(a), signature_of(b));
     }
     if (a.kind == DYN_TYPE) {
@@ -271,6 +276,7 @@ uint64_t type_hash(Type type) {
     case UNBOUND_INT:
     case UNBOUND_FLOAT:
         return pointer_hash(hash, type.variable);
+    case EXTERN_FUNCTION:
     case FUNCTION_TYPE: {
         const Function *const f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
@@ -379,10 +385,13 @@ bool depends_on_arguments(Type type) {
     if (type.variable || type.kind == UNKNOWN || parameter_if_any(type) || oversized(type.nested)) {
         return true;
     }
+    if (type.kind == DYN_TYPE) {
+        return abstract_arguments(trait_arguments(object_bound(type)));
+    }
     if (element_if_any(type)) {
         return depends_on_arguments(*element_of(type));
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
             if (depends_on_arguments(f->params[i].type)) {

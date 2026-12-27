@@ -6,12 +6,6 @@
 #include "sema/types/regions.h"
 #include <assert.h>
 
-static bool c_field(Type type) {
-    while (type.kind == ARRAY_TYPE) {
-        type = *element_of(type);
-    }
-    return c_scalar(type) || (type.kind == STRUCT_TYPE && record_of(type)->c_layout);
-}
 static bool names_format(Type type) {
     if (is_lang(type, LI_FMT)) {
         return true;
@@ -392,6 +386,43 @@ void refuse_circles(Checker *c, Record *record) {
         }
     }
 }
+// A field can name a callback whose C layout is declared later, including in another module.
+void begin_record(Checker *c, Item *item) {
+    Record *record = item->value.record;
+    const Node *n = item->node;
+    ++c->checked->declared_records;
+    record->generics = parameters(c, (Generics){0}, n);
+    record->name = instance_name(c->arena, item->name, record->generics);
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        switch (marker_kind(c->syntax, a)) {
+        case MARK_LAYOUT: {
+            const Node *arg = child(required(a, R_VALUE), R_ARGS);
+            if (n->kind != N_STRUCT) {
+                break;
+            }
+            if (!arg || arg->next || arg->kind != N_NAME ||
+                !equals(spelling(c->syntax, arg->first), "c")) {
+                record->invalid_fields = true;
+                check_error(c, a, "the one layout a marker names is C's: `@layout(c)`");
+            } else {
+                record->c_layout = true;
+            }
+            break;
+        }
+        case MARK_MUST_CLOSE:
+            record->must_close = true;
+            break;
+        case MARK_NON_EXHAUSTIVE:
+            record->non_exhaustive = n->kind == N_ENUM;
+            break;
+        case MARK_UNKNOWN:
+            record->invalid_fields = true;
+            break;
+        default:
+            break;
+        }
+    }
+}
 static Type declaration_type(Record *record) {
     return (Type){.kind = record->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                   .name = record->name,
@@ -416,38 +447,9 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
                        .module = item->module,
                        .syntax = item->module->syntax};
     const size_t before = inner->syntax->error_count;
-    bool unknown_marker = false;
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        switch (marker_kind(inner->syntax, a)) {
-        case MARK_LAYOUT: {
-            const Node *arg = child(required(a, R_VALUE), R_ARGS);
-            if (n->kind != N_STRUCT) {
-                break;
-            }
-            if (!arg || arg->next || arg->kind != N_NAME ||
-                !equals(spelling(inner->syntax, arg->first), "c")) {
-                check_error(inner, a, "the one layout a marker names is C's: `@layout(c)`");
-            } else {
-                record->c_layout = true;
-            }
-            break;
-        }
-        case MARK_MUST_CLOSE:
-            record->must_close = true;
-            break;
-        case MARK_NON_EXHAUSTIVE:
-            record->non_exhaustive = n->kind == N_ENUM;
-            break;
-        case MARK_UNKNOWN:
-            unknown_marker = true;
-            break;
-        default:
-            break;
-        }
-    }
     const Tag visibility = exposed_by(inner->module, n, V_EXPORTED);
     declaration->visibility = visibility;
-    record->invalid_fields = unknown_marker || before != inner->syntax->error_count;
+    record->invalid_fields = record->invalid_fields || before != inner->syntax->error_count;
     if (!record->invalid_fields && !inner->module->scope->package->embedded) {
         const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
         for (const Node *part = members; part; part = part->next) {
@@ -532,7 +534,6 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
 static void finish_declaration(Declaration *declaration) {
     Checker *c = &declaration->checker;
     Record *record = declaration->record;
-    const Item *item = record->item;
     check_layout_fields(c, record);
     if (!record->derived && record->generics.count) {
         for (size_t i = 0; i < record->generics.count; i++) {
@@ -547,14 +548,8 @@ static void finish_declaration(Declaration *declaration) {
     // held.
     if (record->generics.count) {
         record->unfilled = true;
-    } else if (layout_fields(record) == TOO_LARGE) {
-        if (!record->told_too_large) {
-            record->told_too_large = true;
-            diagnose(c->syntax, (Problem){.span = item->at->span,
-                                          .text = combine(
-                                              c->arena, "`", item->name,
-                                              "` is too large: a value has less than 2^63 bytes")});
-        }
+    } else if (layout_fields(record) == TOO_LARGE && record->size_report == NO_SIZE_REPORT) {
+        record->size_report = AT_DECLARATION;
     }
     record->state = COMPLETE;
 }

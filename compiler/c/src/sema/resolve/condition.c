@@ -14,7 +14,6 @@ const char *arch_variant(Arch arch) {
 }
 
 // One bit per combination of OS, architecture and test mode. An absent condition holds in all.
-typedef enum { SHIPPED, TESTED, BENCHED, MODE_COUNT } BuildMode;
 // How many constants that name one another are followed: past them, as where they are in a circle,
 // the constant itself is what is asked.
 // Of how many facts what a constant holds is written at most: a longer one is what is asked, as
@@ -252,8 +251,8 @@ static const BuildCondition *platform(Module *m, Selection selection, unsigned i
                        .value.platform = {.mask = mask, .selection = selection, .index = index}});
 }
 
-const BuildCondition *test_condition(Module *m) {
-    return platform(m, BUILT_FOR, TESTED);
+const BuildCondition *test_condition(Module *m, Tag kind) {
+    return platform(m, BUILT_FOR, kind == V_TEST ? TESTED : BENCHED);
 }
 static const Item *named_token(const Module *from, const Module *m, const Token *at) {
     return item_named(m, copy_text(from->syntax->arena, spelling(from->syntax, at)));
@@ -483,10 +482,10 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
     if (n->kind == N_NAME && test == BUILD_WORD) {
         const Text name = spelling(c->syntax, n->first);
         if (equals(name, "test")) {
-            return atom(m, test_condition(m));
+            return atom(m, test_condition(m, V_TEST));
         }
         if (equals(name, "bench")) {
-            return atom(m, platform(m, BUILT_FOR, BENCHED));
+            return atom(m, test_condition(m, V_BENCH));
         }
     }
     if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {

@@ -88,7 +88,7 @@ static PieceKind piece_kind(Type type) {
     case UNSIGNED:
         return P_UNSIGNED;
     case FLOAT:
-        return type.bits == 32 ? P_F32 : P_F64;
+        return type.bits == 16 ? P_F16 : type.bits == 32 ? P_F32 : P_F64;
     case BOOLEAN:
         return P_BOOL;
     case CHARACTER:
@@ -227,7 +227,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
             why = "a width is for a number, a `bool`, a `char` and a text, and this is `";
         } else if (fmt.zeros && !is_number(kind)) {
             why = "zeros before a width are for a number, and this is `";
-        } else if (fmt.fixed && kind != P_F32 && kind != P_F64) {
+        } else if (fmt.fixed && kind != P_F16 && kind != P_F32 && kind != P_F64) {
             why = "digits after the point are for a float, and this is `";
         } else if (fmt.hex && kind != P_SIGNED && kind != P_UNSIGNED) {
             why = "`x` is for an integer, and this is `";

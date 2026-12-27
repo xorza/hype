@@ -5,7 +5,6 @@ use std::process::Command;
 
 use crate::bootstrap::BOOTSTRAP;
 use crate::compiler::COMPILER;
-use crate::host::{mark, mark_of_hype};
 use crate::run::{Run, ended};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,14 +45,6 @@ impl Compiler {
         match self {
             Self::InC => String::from(name),
             Self::InHype => format!("self/{name}"),
-        }
-    }
-
-    /// What the file of an executable for `target` starts with.
-    pub(crate) fn mark(self, target: &str) -> Vec<u8> {
-        match self {
-            Self::InC => Vec::from(mark(target)),
-            Self::InHype => mark_of_hype(target),
         }
     }
 }

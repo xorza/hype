@@ -255,7 +255,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         check_error(c, n, "an `unsafe fn` is called in an `unsafe` block");
     }
     const size_t start = receiver ? 1 : 0;
-    const Arity mode = token_of(f->node, R_VARIADIC) ? VARARGS : FIXED_ARITY;
+    const Arity mode = variadic_function(f) ? VARARGS : FIXED_ARITY;
     const size_t written = f->arity - f->effects.passed;
     const Node *callee = required(n, R_CALLEE);
     const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
@@ -883,13 +883,23 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     if (!known_for(c, target, LI_NONE, callee)) {
         return failed_call(c, n);
     }
-    if (target.kind != FUNCTION_TYPE) {
+    if (!has_signature(target)) {
         if (type.kind != UNKNOWN) {
             check_error(c, required(n, R_CALLEE), "expected a function");
         }
         return failed_beside(c, n, fn);
     }
     Function *f = signature_of(target);
+    if (target.kind == EXTERN_FUNCTION) {
+        if (!c->in_unsafe) {
+            check_error(c, n,
+                        "an `extern fn` is called in an `unsafe` block, as C may have given it");
+        }
+        if (reference(type)) {
+            fn = deref(c, callee, fn);
+            type = fn->type;
+        }
+    }
     if (!arguments(c, n, f->arity - f->effects.passed)) {
         return failed_call(c, n);
     }
@@ -907,7 +917,9 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
         *tail = check_argument(c, a, f->params[index++].type, GIVEN);
         tail = &(*tail)->next;
     }
-    (void)pass_effects(c, n, f, (Generics){0}, tail);
+    if (target.kind == FUNCTION_TYPE) {
+        (void)pass_effects(c, n, f, (Generics){0}, tail);
+    }
     return e;
 }
 Expr *check_call(Checker *c, const Node *n, Type want) {

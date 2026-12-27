@@ -503,8 +503,7 @@ void finalize_mir(Checked *checked, Function *f) {
     if (!f->generics.count || f->origin) {
         for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
             Instruction *call = b->last;
-            if (call->kind == INVOKE && call->data.call->callee->trait &&
-                !call->data.call->method_slot) {
+            if (call->kind == INVOKE && call->data.call->callee->trait && !indirect_call(call)) {
                 (void)lower_operator(checked, f->mir, call);
             }
         }

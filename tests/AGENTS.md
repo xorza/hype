@@ -1,20 +1,18 @@
 # Tests
 
-The bootstrap in C and the compiler in Hype share the cases in `cases/`, which the [harness](harness/AGENTS.md) runs. A folder there is a suite and a `.hype` file in it
+The compilers in C and Hype share the cases in `cases/`, which the [harness](harness/AGENTS.md) runs. A folder there is a suite and a `.hype` file in it
 is a case. The file beside it holds the expected result, with its extension naming what is checked.
 
 - **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
   it does not parse, its errors as they print and the tree recovered, `.err`.
-- **`fmt/`** — source files and manifests, and what `hype fmt` makes of them, `.fmt`: the compiler in
-  Hype's alone.
+- **`fmt/`** — source files and manifests, and what `hype fmt` makes of them, `.fmt`.
 - **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`; a
   package with warnings alone has both, the warnings in `.err`.
 - **`mir/`** — the blocks each body of a package runs in, `.mir`.
-- **`ir/`** — a program, and each function it runs as the backend of the compiler in Hype takes it,
-  `.ir`: that compiler's alone. It is for `aarch64-linux`, and a case that the builder makes otherwise for another target
+- **`ir/`** — a program and its functions in the optimizing backend's intermediate form, `.ir`, for `hype` alone. It is for `aarch64-linux`, and a case that the builder makes otherwise for another target
   has that in a file besides, as `.x86_64-linux.ir`.
 - **`run/`** — a program that compiles, and what it gives however it runs, `.out`: what it prints,
-  what is said of how it ended, and the status.
+  what is said of how it ended, and the status. Where the interpreter cannot call a library, `.interpret` holds its exact diagnostic. Both compilers still run the executable against `.out`.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
 - **`interpret/`** — what the bootstrap meets in `interpret`, such as the stack limit, `.out`,
@@ -55,9 +53,8 @@ Decisions:
 - **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization)
   have those in its own. Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
   Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.
-- **A case with a file the bootstrap leaves out belongs to Hype alone**, as does a case with a manifest that has
-  `allow_effects`: told by the file and not by its name or a list, so it stands in the suite of its stage. Which file that is, its
-  [`AGENTS.md`](../compiler/c/AGENTS.md) says.
+- **One corpus for both compilers.** Shared commands, manifests and language features take the same expectations. Only `hype` has compiler cache and optimizer tests.
+  A case excluded during [the work on parity](../docs/roadmap.md#compiler-parity) records missing support and returns to the shared run when that lands.
 - **One folder at the root, a suite a stage**, as rustc keeps
   [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. `cases/` holds them alone, so what else
   a test needs, as the harness, is told from a suite by where it lies and not by a list. Refused: a

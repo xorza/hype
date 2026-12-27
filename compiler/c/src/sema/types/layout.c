@@ -47,7 +47,7 @@ static Spare spare(Type type) {
     if (record_if_any(type)) {
         return record_of(type)->spare;
     }
-    if (type.kind == FUNCTION_TYPE || reference(type) || pointer(type)) {
+    if (has_signature(type) || reference(type) || pointer(type)) {
         return (Spare){.width = 8, .count = 1};
     }
     if (type.kind == BOOLEAN) {
@@ -195,7 +195,7 @@ bool told_too_large(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *element_of(type);
     }
-    return record_if_any(type) && record_of(type)->told_too_large;
+    return record_if_any(type) && record_of(type)->size_report != NO_SIZE_REPORT;
 }
 LayoutState layout_fields(Record *record) {
     Layout layout = {.alignment = 1};
@@ -232,8 +232,11 @@ LayoutState layout_fields(Record *record) {
     }
     if (layout.state == TOO_LARGE) {
         layout.size = 0;
-        for (size_t i = 0; i < record->count && !record->told_too_large; ++i) {
-            record->told_too_large = told_too_large(record->members[i].type);
+        for (size_t i = 0; i < record->count; ++i) {
+            if (told_too_large(record->members[i].type)) {
+                record->size_report = IN_FIELD;
+                break;
+            }
         }
     }
     record->layout = layout;

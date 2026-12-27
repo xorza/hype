@@ -10,19 +10,6 @@ use crate::host::TARGETS;
 use crate::program::Program;
 use crate::texts::{OF_BOTH, Text, facts};
 
-/// Whether an `extern fn` of the text is named where it is not called: a value the compiler in Hype
-/// alone has.
-fn names_extern_value(text: &str) -> bool {
-    text.split("extern fn ").skip(1).any(|declared| {
-        let name = declared.split('(').next().unwrap();
-        text.match_indices(name).any(|(at, _)| {
-            let is_whole = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
-            let rest = &text[at + name.len()..];
-            is_whole && !rest.starts_with(|c: char| c == '(' || c.is_alphanumeric() || c == '_')
-        })
-    })
-}
-
 /// A case with one of its files changed.
 struct Mutant<'t> {
     case: &'t Fixture<'t>,
@@ -71,7 +58,7 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     let facts = facts(&texts.collect::<Vec<_>>());
     let mut mutants = Vec::new();
     for ((case, nth, file, text), facts) in written.into_iter().zip(facts) {
-        if facts.is_left_out || names_extern_value(&text) {
+        if facts.is_left_out {
             continue;
         }
         let mut others = case.files().iter().enumerate();

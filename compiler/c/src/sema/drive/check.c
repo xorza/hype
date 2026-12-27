@@ -29,10 +29,7 @@ static bool declares_record(const Item *item) {
 }
 static void begin_item(Checker *c, Item *item) {
     if (declares_record(item)) {
-        Record *r = item->value.record;
-        ++c->checked->declared_records;
-        r->generics = parameters(c, (Generics){0}, item->node);
-        r->name = instance_name(c->arena, item->name, r->generics);
+        begin_record(c, item);
     } else if (item->node->kind == N_TRAIT || item->node->kind == N_EFFECT) {
         define_trait(c, item);
     }
@@ -69,7 +66,14 @@ static void refuse_circle(Checker *c, Item *item) {
         refuse_circles(c, item->value.record);
     }
 }
-static void read_type_name(Checker *c, Item *item) {
+static void finish_declaration(Checker *c, Item *item) {
+    // Layout follows the library's signatures. A bad language item stops the check before it.
+    if (declares_record(item) && item->value.record->size_report == AT_DECLARATION) {
+        diagnose(c->syntax,
+                 (Problem){.span = item->at->span,
+                           .text = combine(c->arena, "`", item->name,
+                                           "` is too large: a value has less than 2^63 bytes")});
+    }
     if (!c->module->scope->package->embedded && item->node->kind == N_COMPTIME_LET &&
         type_name(item)) {
         (void)named_type(c, item, item->node);
@@ -129,7 +133,7 @@ bool check(Checked *checked) {
     if (!check_lang_shapes(checked)) {
         return false;
     }
-    each_item(checked, read_type_name);
+    each_item(checked, finish_declaration);
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->node->kind != N_COMPTIME_LET && (f->trait || f->implementation)) {
             signature(checked, f);
@@ -232,6 +236,10 @@ void check_body(Checked *checked, Function *f) {
     c->syntax = f->module->syntax;
     c->module = f->module;
     if (f->generics.count && !f->origin && reflects(c, body)) {
+        // A dependency's permissions must not depend on who instantiates the function.
+        for (size_t i = 0; i < f->effects.count; ++i) {
+            note_effect_use(f, f->effects.items[i].trait->item, token_of(f->node, R_NAME)->span);
+        }
         f->checking = false;
         f->reflecting = true;
         return;

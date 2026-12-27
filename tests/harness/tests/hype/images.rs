@@ -10,11 +10,13 @@ use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
 use crate::beside::library_beside;
 use crate::compiler::hype;
-use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable};
+use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable, mark};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed, transcript};
 
 of_both! {
+    a_program_is_at_an_address_no_one_knows,
+    an_executable_loads_the_libraries_its_functions_name,
     an_executable_lists_each_address_its_data_holds,
     an_executable_states_what_it_needs,
 }
@@ -30,7 +32,7 @@ fn an_executable_states_what_it_needs(asked: Compiler) {
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
         assert_eq!(asked.run(&program.above, &args), printed(""), "{target}");
-        let file = executable(&program.executable(target), &asked.mark(target));
+        let file = executable(&program.executable(target), mark(target));
         let expected = match target.split_once('-').unwrap().1 {
             "linux" => Stated::Elf {
                 is_stack_executable: false,
@@ -43,7 +45,48 @@ fn an_executable_states_what_it_needs(asked: Compiler) {
             },
         };
         assert_eq!(Executable::stated(&file), expected, "{target}");
+        if target == WINDOWS {
+            assert!(Executable::read(&file).section("rsrc").is_none());
+        }
     }
+    let program = Program::of_case(
+        &asked.place("required"),
+        "required",
+        "//- package\nname = \"corpus.required\"\nmacos = 13\nwindowed = false\n\
+         dependencies = (ui: (path: \"ui\"))\n//- main\nfn main() { }\n\
+         //- ui/package\nname = \"corpus.ui\"\nmacos = 26\nwindowed = true\n//- ui/open\n",
+    );
+    let build = |target| {
+        let args = ["build", "--target", target, &program.name];
+        assert_eq!(asked.run(&program.above, &args), printed(""), "{target}");
+        executable(&program.executable(target), mark(target))
+    };
+    assert_eq!(
+        Executable::stated(&build("aarch64-macos")),
+        Stated::MachO {
+            system_min: 26 << 16
+        }
+    );
+    let image = Executable::read(&build(WINDOWS));
+    let resource = &image.section("rsrc").unwrap().bytes;
+    // Type, name, language. Each table has a 16-byte header and one 8-byte entry.
+    for (nth, key) in [24_u32, 1, 0].into_iter().enumerate() {
+        let table = &resource[nth * 24..];
+        assert_eq!(table[14..16], 1_u16.to_le_bytes());
+        assert_eq!(table[16..20], key.to_le_bytes());
+        let next = [0x8000_0018_u32, 0x8000_0030, 72][nth];
+        assert_eq!(table[20..24], next.to_le_bytes());
+    }
+    let xml = &resource[3 * 24 + 16..];
+    assert_eq!(
+        resource[76..80],
+        u32::try_from(xml.len()).unwrap().to_le_bytes()
+    );
+    assert!(
+        str::from_utf8(xml)
+            .unwrap()
+            .contains(">detached</consoleAllocationPolicy>")
+    );
 }
 
 /// Each address the data of an executable holds is listed for the loader, and is of what the
@@ -68,7 +111,7 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
         assert_eq!(asked.run(&program.above, &args), printed(""), "{target}");
-        let file = executable(&program.executable(target), &asked.mark(target));
+        let file = executable(&program.executable(target), mark(target));
         if target.ends_with("macos") {
             let signature = Executable::macho_signature(&file);
             assert_eq!(signature.page_len, 4096);
@@ -80,14 +123,7 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
         }
         let read = Executable::read(&file);
         let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
-        let addresses = Executable::addresses(&file).unwrap_or_else(|| {
-            // One that is not moved has them in a section of their own, and no other word of
-            // it is past the first page.
-            let data = read.section("data.rel.ro").unwrap();
-            let words = (data.addr..).step_by(8).zip(data.bytes.as_chunks::<8>().0);
-            let words = words.map(|(at, bytes)| (at, u64::from_le_bytes(*bytes)));
-            words.filter(|&(_, held)| held > 0x1000).collect()
-        });
+        let addresses = Executable::addresses(&file);
         // `PAGES` is there five times, of 9 * 8 * 4 texts, a quarter of them the last, and one
         // more address is of the first.
         let mut texts = [0; 2];
@@ -118,9 +154,7 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 
 /// The system puts a program at another address each time, whether or not it loads a library, and what it says of
 /// its own addresses is right. No one writes to them once it has started.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_program_is_at_an_address_no_one_knows() {
+fn a_program_is_at_an_address_no_one_knows(asked: Compiler) {
     const PROGRAM: &str = "\
 use core.alloc.Heap
 use std.env.Env
@@ -142,7 +176,8 @@ fn main(heap: Heap) uses Env, Out {
     }
 }
 ";
-    library_beside("self/moved");
+    let group = &asked.place("moved");
+    library_beside(group);
     let mut programs = vec![("bare", *HOST, "", "")];
     for target in &*LINUX_HOSTS {
         let declared = "unsafe extern \"libc.so.6\" fn getpid() -> i32";
@@ -154,9 +189,8 @@ fn main(heap: Heap) uses Env, Out {
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
              dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
         );
-        let program = Program::of_case("self/moved", name, &text);
-        let args = ["build", "--verify", "--target", target, &program.name];
-        assert_eq!(hype(&program.above, &args), printed(""));
+        let program = Program::of_case(group, name, &text);
+        assert_eq!(program.build_for(asked, target), printed(""));
         let run = |args: &[&str]| ended(program.native_of(target).args(args), &program.above);
         let address = |run: &Run| {
             let line = run.stdout.lines().next().unwrap();
@@ -179,9 +213,7 @@ fn main(heap: Heap) uses Env, Out {
 
 /// An executable for Windows and one for macOS load each library that a function it calls is declared of, and
 /// no other. On Linux each is named.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn an_executable_loads_the_libraries_its_functions_name() {
+fn an_executable_loads_the_libraries_its_functions_name(asked: Compiler) {
     const PROGRAM: &str = "\
 //- package
 name = \"mona.sockets\"
@@ -206,12 +238,10 @@ fn main() -> u8 {
 
 fn never_called() { unsafe { unused() } }
 ";
-    library_beside("self/libraries");
-    let program = Program::of_case("self/libraries", "sockets", PROGRAM);
-    let built = |target: &str| {
-        let args = ["build", "--verify", "--target", target, &program.name];
-        transcript(hype(&program.above, &args))
-    };
+    let group = &asked.place("libraries");
+    library_beside(group);
+    let program = Program::of_case(group, "sockets", PROGRAM);
+    let built = |target: &str| transcript(program.build_for(asked, target));
     assert_eq!(built(WINDOWS), "--- status 0\n");
     let file = fs::read(program.executable(WINDOWS)).unwrap();
     let mut slots = Vec::new();

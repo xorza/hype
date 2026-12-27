@@ -16,7 +16,7 @@ static unsigned digit_value(char ch) {
     }
     return 16;
 }
-typedef struct {
+typedef struct Number {
     Type suffix;
     Text digits;
     unsigned radix;
@@ -87,6 +87,7 @@ bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits) {
     const Sign sign = negated ? NEGATIVE : POSITIVE;
     return integer_bits(parsed, sign, type, bits);
 }
+static void convert_number(Checker *c, Expr *e, Number parsed);
 Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign sign) {
     const Node *token = sign == NEGATIVE ? required(n, R_OPERAND) : n;
     const Number parsed = number(c, token);
@@ -100,8 +101,9 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     if (type.kind == UNKNOWN || unbound_number(type)) {
         const Type pending = type.kind == inferred.kind ? type : number_variable(c, n, inferred);
         Expr *e = make_expr(c, n, LITERAL, pending, NULL);
-        e->value.number.digits = parsed.digits;
-        e->value.number.radix = parsed.radix;
+        Number *saved = NEW(c->arena, Number, 1);
+        *saved = parsed;
+        e->value.number = saved;
         return e;
     }
     if (floating ? type.kind != FLOAT : !integer(type)) {
@@ -109,16 +111,16 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, LITERAL, type, NULL);
-    e->value.number.digits = parsed.digits;
-    e->value.number.radix = parsed.radix;
-    finish_number(c, e);
+    convert_number(c, e, parsed);
     return e;
 }
 void finish_number(Checker *c, Expr *e) {
+    convert_number(c, e, *e->value.number);
+}
+static void convert_number(Checker *c, Expr *e, Number parsed) {
     const Type type = e->type;
     const Node *n = e->node;
     const Sign sign = n->kind == N_UNARY ? NEGATIVE : POSITIVE;
-    const Number parsed = {.digits = e->value.number.digits, .radix = e->value.number.radix};
     const bool floating = type.kind == FLOAT;
     e->value.bits = 0;
     bool fits = false;

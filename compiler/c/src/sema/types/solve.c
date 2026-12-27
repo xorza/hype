@@ -194,6 +194,7 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     case UNSIGNED:
     case FLOAT:
     case STR_TYPE:
+    case EXTERN_FUNCTION:
         break;
     case SHARED_REF:
         return held_type(arena, checked, LI_SYNC, *element_of(type), depth);

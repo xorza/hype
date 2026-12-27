@@ -32,13 +32,6 @@ static void tree(Syntax *s, Grammar grammar, Buffer *out) {
     counted(out, (Text){text.data, text.length});
 }
 
-static void known(Syntax *s, Grammar grammar, Buffer *out) {
-    (void)grammar;
-    lex(s);
-    blank_halves(s);
-    counted(out, s->file.text);
-}
-
 // The texts in the strings, but for those of a `panic`.
 static void strings(Syntax *s, Grammar grammar, Buffer *out) {
     (void)grammar;
@@ -110,7 +103,7 @@ int main(int argc, char **argv) {
     static const struct {
         const char *name;
         Answer answer;
-    } answers[] = {{"facts", facts}, {"tree", tree}, {"known", known}, {"strings", strings}};
+    } answers[] = {{"facts", facts}, {"tree", tree}, {"strings", strings}};
     jmp_buf exhausted;
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {

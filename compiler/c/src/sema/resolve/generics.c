@@ -446,7 +446,7 @@ static bool gives_parameter(Type type) {
     if (element_if_any(type)) {
         return gives_parameter(*element_of(type));
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         return depends_on_arguments(type);
     }
     if (type.kind == TUPLE_TYPE) {

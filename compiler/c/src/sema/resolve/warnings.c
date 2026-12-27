@@ -198,8 +198,8 @@ static void mark_reads(const Expr *expr) {
     for (; part; part = part->next) {
         mark_reads(part);
     }
-    if (expr->kind == ARM && expr->value.arm.guard) {
-        mark_reads(expr->value.arm.guard);
+    if (expr->kind == ARM && expr->value.arm->guard) {
+        mark_reads(expr->value.arm->guard);
     }
 }
 void warn_unread_results(Checker *c) {

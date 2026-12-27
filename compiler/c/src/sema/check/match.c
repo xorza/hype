@@ -54,7 +54,7 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     check_parts(c, pat, value);
     pat->next = value;
     Expr *e = make_expr(c, n, IS, boolean, pat);
-    e->value.arm.looped = c->variant_patterns != variants;
+    e->value.arm->looped = c->variant_patterns != variants;
     if (pat->type.kind != UNKNOWN && value->type.kind != UNKNOWN) {
         record_match(c, e);
     }
@@ -150,7 +150,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             complete = false;
         }
         Expr *branch = make_expr(c, arm, ARM, unknown_type(), NULL);
-        branch->value.arm.looped = looped;
+        branch->value.arm->looped = looped;
         const size_t variants = c->variant_patterns;
         if (it.selected) {
             *tail = branch;
@@ -212,7 +212,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             for (Binding *b = names; b != outer; b = b->outer) {
                 b->guarded = false;
             }
-            branch->value.arm.guard = *parts;
+            branch->value.arm->guard = *parts;
             assert(*parts);
             if ((*parts)->type.kind == UNKNOWN) {
                 complete = false;

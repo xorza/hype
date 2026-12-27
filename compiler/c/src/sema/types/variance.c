@@ -37,7 +37,7 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
         return added;
     }
     size_t added = 0;
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         path.by_value = false;
         const Function *f = signature_of(type);
         added += held_parameters(owner, f->result, path);

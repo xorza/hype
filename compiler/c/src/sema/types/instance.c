@@ -108,7 +108,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
         return type.kind == SLICE_TYPE ? slice_of(arena, element).name
                                        : reference_to(arena, type.kind, element).name;
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         Function f = *signature_of(type);
         f.params = NEW(arena, Binding, f.arity);
         for (size_t i = 0; i < f.arity; ++i) {
@@ -236,7 +236,7 @@ static void infer_type(Generics g, Type pattern, Type actual) {
         }
         return;
     }
-    if (pattern.kind == FUNCTION_TYPE) {
+    if (has_signature(pattern)) {
         const Function *a = signature_of(pattern), *b = signature_of(actual);
         if (a->arity == b->arity) {
             for (size_t i = 0; i < a->arity; i++) {
@@ -298,10 +298,10 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     if (pattern.kind == INFER_TYPE || unbound_number(pattern)) {
         return resolve_type(arena, pattern);
     }
-    if (!g.count && !pattern.variable) {
+    if ((!g.count && !pattern.variable) || !depends_on_arguments(pattern)) {
         return pattern;
     }
-    if (pattern.kind == FUNCTION_TYPE) {
+    if (has_signature(pattern)) {
         return substitute_function(arena, g, pattern);
     }
     if (pattern.kind == DYN_TYPE && object_bound(pattern)->args.count > 1) {

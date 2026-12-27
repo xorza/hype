@@ -1,6 +1,6 @@
 # `hype.serial`
 
-Values to text and bytes, and back. The language server goes by its JSON, so the bootstrap builds it and it uses only what the bootstrap knows.
+Values to text and bytes, and back. The language server goes by its JSON.
 
 `Encode` and `Decode` are derived, and alone see a program's types. They speak to a `Sink` and from a `Source`, of which each format has one:
 `json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`, which `saved` goes by too, and `text/text_sink.hype` and `text/text_source.hype`. `page.hype` is how a text is laid out and `cursor.hype` how one is gone through, for JSON and for Hype's syntax, and `name.hype` what a

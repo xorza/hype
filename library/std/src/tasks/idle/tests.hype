@@ -1,5 +1,4 @@
-//! What holds of the workers that wait, whichever does what next. In a file of its own, as the bootstrap knows no
-//! `@cases`.
+//! What holds of the workers that wait, whichever does what next.
 
 @when(test) module
 

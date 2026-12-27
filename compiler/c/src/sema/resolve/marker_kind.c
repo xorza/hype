@@ -141,7 +141,14 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
         const MarkerKind kind = marker_kind(s, a);
         assert(kind < MARK_COUNT);
         const Span span = span_of(a);
-        if (kind == MARK_UNKNOWN) {
+        if (n->kind == N_TEST && tag_of(n, R_KIND) == V_BENCH) {
+            diagnose(s, (Problem){.span = span, .text = "a bench takes no marker"});
+        } else if (n->kind == N_TEST && kind != MARK_CASES) {
+            diagnose(
+                s, (Problem){
+                       .span = span,
+                       .text = "a test takes no marker but `@cases(100)`, how many times it runs"});
+        } else if (kind == MARK_UNKNOWN) {
             const char *start = combine(
                 s->arena, "the compiler has no marker `", copy_text(s->arena, span_text(s, span)),
                 "`, and one of the program's own is a struct, named with a capital");

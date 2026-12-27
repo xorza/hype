@@ -52,4 +52,3 @@ Later:
 warning when effect is not used
 deref?
 linter or build dryrun - authoritative
-declare how c compiler is different from hype

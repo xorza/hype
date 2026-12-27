@@ -26,7 +26,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     BasicBlock *test = fresh(b), *advance = fresh(b);
     place(b, test);
     emit(b, (Instruction){.kind = CALCULATE,
-                          .op = V_LT,
+                          .data.op = V_LT,
                           .dest = more.slot,
                           .args = (Operand[2]){index, limit},
                           .at = b->body});
@@ -36,7 +36,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
                               .data.branch = &(Branch){.other = next, .value = 1}});
     place(b, advance);
     emit(b, (Instruction){.kind = CALCULATE,
-                          .op = V_ADD,
+                          .data.op = V_ADD,
                           .dest = index.slot,
                           .args = (Operand[2]){index, count(1)},
                           .at = b->body});

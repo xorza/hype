@@ -37,10 +37,24 @@ static void check_module_names(const Program *program, Package *p) {
     }
 }
 
+typedef struct Taken Taken;
+struct Taken {
+    Manifest *rules;
+    const Package *package;
+    Taken *next;
+};
+typedef struct EffectUse EffectUse;
+struct EffectUse {
+    const char *name;
+    const Module *module;
+    Span at;
+    EffectUse *next;
+};
+
 static Manifest *listing(Package *p) {
     return p->workspace ? &p->workspace->manifest : &p->manifest;
 }
-static void check_grants(const Program *program) {
+static void check_grants(Program *program) {
     Arena *arena = program->arena;
     Package **queue = (Package **)NEW(arena, Package *, program->package_count);
     size_t *seen = NEW(arena, size_t, program->package_count);
@@ -80,8 +94,13 @@ static void check_grants(const Program *program) {
                 assert(count < program->package_count);
                 queue[count++] = p;
                 const char *name = p->manifest.name;
-                if (listing(p) == list || !p->manifest.unsafe_code ||
-                    entry_find(list->allowed, name)) {
+                if (listing(p) == list || !name) {
+                    continue;
+                }
+                Taken *taken = NEW(arena, Taken, 1);
+                *taken = (Taken){list, p, program->taken};
+                program->taken = taken;
+                if (!p->manifest.unsafe_code || entry_find(list->allowed, name)) {
                     continue;
                 }
                 const char *start = combine(arena, "`", name,
@@ -95,6 +114,107 @@ static void check_grants(const Program *program) {
                                                   .note = "it is taken here"});
             }
         }
+    }
+}
+static EffectUse *first_use(const Package *p, const char *name) {
+    for (EffectUse *use = p->effect_uses; use; use = use->next) {
+        if (!strcmp(use->name, name)) {
+            return use;
+        }
+    }
+    return NULL;
+}
+void note_effect_use(const Function *user, const Item *effect, Span at) {
+    const Function *owner = user->enclosing ? user->enclosing : user;
+    Package *p = owner->package;
+    if (owner->node->kind == N_TEST || effect->module->scope->package == p) {
+        return;
+    }
+    EffectUse *use = first_use(p, effect->name);
+    if (!use) {
+        use = NEW(p->manifest.syntax.arena, EffectUse, 1);
+        *use = (EffectUse){.name = effect->name, .next = p->effect_uses};
+        p->effect_uses = use;
+    } else if (use->module->index < owner->module->index ||
+               (use->module == owner->module && use->at.start <= at.start)) {
+        return;
+    }
+    use->module = owner->module;
+    use->at = at;
+}
+static void check_use(const Taken *taken, const EffectUse *use) {
+    Manifest *rules = taken->rules;
+    const char *name = taken->package->manifest.name;
+    const EffectList *list = effect_list(rules, use->name);
+    if (list && entry_find(list->packages, name)) {
+        return;
+    }
+    const Span at = list ? list->at : rules->effects_span;
+    Buffer text = {.arena = rules->syntax.arena};
+    write_string(&text, "`");
+    write_string(&text, name);
+    write_string(&text, "` uses `");
+    write_string(&text, use->name);
+    write_string(&text, "`, which this file allows only to the packages it lists, as `");
+    if (!at.end) {
+        write_string(&text, "allow_effects = (");
+    }
+    write_string(&text, use->name);
+    write_string(&text, ": [\"");
+    write_string(&text, name);
+    write_string(&text, at.end ? "\"]`" : "\"])`");
+    repeat(&text, 0, 1);
+    diagnose(&rules->syntax, (Problem){.span = at,
+                                       .place = at.end ? AT_SPAN : AT_FILE,
+                                       .text = text.data,
+                                       .note = "it is used here",
+                                       .note_span = use->at,
+                                       .note_file = &use->module->syntax->file});
+}
+static void unused_grants(const Taken *taken) {
+    Manifest *rules = taken->rules;
+    const char *name = taken->package->manifest.name;
+    for (const EffectList *list = rules->effects; list; list = list->next) {
+        const Entry *entry = entry_find(list->packages, name);
+        if (!entry || first_use(taken->package, list->name)) {
+            continue;
+        }
+        Arena *arena = rules->syntax.arena;
+        const char *start = combine(arena, "`", name, "` does not use `");
+        const char *text =
+            combine(arena, start, list->name,
+                    "`: while it is listed, nothing tells of a version that starts to");
+        diagnose(&rules->syntax,
+                 (Problem){.span = span_of(entry->value), .text = text, .warning = true});
+    }
+}
+void check_effect_grants(const Program *program) {
+    for (const Taken *t = program->taken; t; t = t->next) {
+        if (t->rules->missing || (!t->rules->members && !t->rules->name)) {
+            continue;
+        }
+        for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {
+            check_use(t, use);
+        }
+    }
+    // An incomplete check cannot establish that no body uses an effect.
+    for (const Workspace *w = program->workspaces; w; w = w->next) {
+        if (!manifest_valid(&w->manifest)) {
+            return;
+        }
+    }
+    for (const Package *p = program->packages; p; p = p->next) {
+        if (!manifest_valid(&p->manifest)) {
+            return;
+        }
+        for (const Module *m = p->modules; m; m = m->next) {
+            if (m->syntax->error_count) {
+                return;
+            }
+        }
+    }
+    for (const Taken *t = program->taken; t; t = t->next) {
+        unused_grants(t);
     }
 }
 static bool parsed(const Program *program) {

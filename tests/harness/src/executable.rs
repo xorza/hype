@@ -179,15 +179,15 @@ impl Executable {
     }
 
     /// The places of an image that how far it was moved is added to, by their addresses, each with the
-    /// address it holds. `None` for an ELF file of a bootstrap, which is not moved.
-    pub fn addresses(file: &[u8]) -> Option<Vec<(u64, u64)>> {
+    /// address it holds.
+    pub fn addresses(file: &[u8]) -> Vec<(u64, u64)> {
         match file {
             [0x7f, b'E', b'L', b'F', ..] => {
-                let is_moved = ByteReader::at(file, 16).u16() == 3;
-                is_moved.then(|| Self::elf_addresses(file))
+                assert_eq!(ByteReader::at(file, 16).u16(), 3);
+                Self::elf_addresses(file)
             }
-            [b'M', b'Z', ..] => Some(Self::pe_addresses(file)),
-            _ => Some(Self::macho_addresses(file)),
+            [b'M', b'Z', ..] => Self::pe_addresses(file),
+            _ => Self::macho_addresses(file),
         }
     }
 

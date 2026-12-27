@@ -66,9 +66,9 @@ if(name STREQUAL "images")
         else()
             header(0 7f454c46020101)
             if(target STREQUAL "aarch64-linux")
-                header(16 0200b700)
+                header(16 0300b700)
             else()
-                header(16 02003e00)
+                header(16 03003e00)
             endif()
         endif()
     endforeach()
@@ -150,6 +150,14 @@ fn here() -> usize {
     at.address()
 }
 
+fn map_below(start: usize, end: usize) {
+    if start < end {
+        // MAP_FIXED_NOREPLACE keeps the test from replacing an unrelated mapping.
+        let placed = unsafe { syscall(9, start, end - start, 3, 0x10_0022, !0_usize, 0) }
+        assert(placed == isize.wrapping_from(start))
+    }
+}
+
 fn down(guard: usize, n: u64) -> u64
         uses Out {
     if here() < guard {
@@ -168,9 +176,12 @@ fn main() uses Out, Threads {
         // The first thread, whose stack has no such page, waits for the other to end the program.
         while max(first, top) - min(first, top) < PAGE * 2 && here() != 0 { }
         let guard = top - STACK - PAGE
-        // `mmap`, to read and write, private, of no file, and nowhere that something lies.
-        let placed = unsafe { syscall(9, guard - BELOW, BELOW, 3, 0x10_0022, !0_usize, 0) }
-        assert(placed == isize.wrapping_from(guard - BELOW))
+        // The alternate signal stack may already occupy part of this range.
+        mut stack = [0_usize, 0, 0]
+        let at: *mut usize = &mut stack[0]
+        assert(unsafe { syscall(131, 0, at.address(), 0, 0, 0, 0) } == 0)
+        map_below(guard - BELOW, min(guard, stack[0]))
+        map_below(max(guard - BELOW, stack[0] + stack[2]), guard)
         down(guard, 0).drop()
         // `exit_group`.
         unsafe { syscall(231, 0, 0, 0, 0, 0, 0) }.drop()
@@ -179,7 +190,7 @@ fn main() uses Out, Threads {
 ]=] program @ONLY)
         file(WRITE "${work}/src/main.hype" "${program}")
         expect(0 "" "" "${compiler}" build)
-        expect("Segmentation fault" "" "" "${work}/build/${host}/answer")
+        expect(101 "" "panic: out of stack\n" "${work}/build/${host}/answer")
     endforeach()
 else()
     message(FATAL_ERROR "Unknown compiler test")

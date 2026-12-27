@@ -9,7 +9,7 @@ static Operand constant(Type type, uint64_t value) {
 static void binary(Builder *b, Operand dest, Tag op, Operand left, Operand right, const Expr *at) {
     emit(b, (Instruction){.kind = CALCULATE,
                           .at = at,
-                          .op = op,
+                          .data.op = op,
                           .dest = dest.slot,
                           .args = (Operand[2]){left, right}});
 }

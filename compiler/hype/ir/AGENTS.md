@@ -1,7 +1,6 @@
 # ir
 
-Decisions of the form an executable's code goes through, and of the steps that make it do less. The compiler in Hype alone
-has them. What an architecture makes of the form is [`codegen`](../codegen/AGENTS.md)'s. The numbers are
+Only the compiler in Hype has [an optimizing backend](../../../docs/DESIGN.md#implementation). What an architecture makes of the form is [`codegen`](../codegen/AGENTS.md)'s. The numbers are
 [measured](../../../docs/research/2026-12-23-optimizing-backend.md).
 
 ```text

@@ -55,7 +55,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
             return unknown_type();
         }
     }
-    if (n->kind == N_FN_TYPE) {
+    if (n->kind == N_FN_TYPE || n->kind == N_EXTERN_FN_TYPE) {
         return function_type(c, n);
     }
     if (n->kind == N_DYN) {

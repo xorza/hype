@@ -159,13 +159,13 @@ static void stack(Emitter *e) {
        "\x85\x04\x24");               // test [rsp], eax
     reserve_stack(e, 8192 + 1024);
     IS(e->code,
-       "\xb9\x02\x00\x00\x00"         // mov ecx, 2
-       "\x48\x81\xec\x00\x10\x00\x00" // sub rsp, 4096
-       "\x85\x04\x24"                 // test [rsp], eax
-       "\xff\xc9"                     // dec ecx
-       "\x75\xf2"                     // jne .-12
-       "\x48\x81\xec\x00\x04\x00\x00" // sub rsp, 1024
-       "\x85\x04\x24");               // test [rsp], eax
+       "\x41\xbb\x02\x00\x00\x00"     // mov r11d,2
+       "\x48\x81\xec\x00\x10\x00\x00" // sub rsp,4096
+       "\x85\x04\x24"                 // test dword ptr [rsp],eax
+       "\x41\xff\xcb"                 // dec r11d
+       "\x75\xf1"                     // jne .-13
+       "\x48\x81\xec\x00\x04\x00\x00" // sub rsp,1024
+       "\x85\x04\x24");               // test dword ptr [rsp],eax
     prologue(e->code);
     IS(e->code,
        "\x55"           // push rbp
@@ -401,6 +401,89 @@ static void operators(Emitter *e) {
        "\xf2\x0f\xc2\xc1\x02" // cmpsd xmm0, xmm1, 2
        "\x66\x0f\x7e\xc0"     // movd eax, xmm0
        "\x83\xe0\x01");       // and eax, 1
+    calculated(e, V_ADD, "f16");
+    IS(e->code,
+       "\x66\x48\x0f\x6e\xc0"     // movq xmm0,rax
+       "\x66\x48\x0f\x6e\xc9"     // movq xmm1,rcx
+       "\xc4\xe2\x79\x13\xc0"     // vcvtph2ps xmm0,xmm0
+       "\xc4\xe2\x79\x13\xc9"     // vcvtph2ps xmm1,xmm1
+       "\xf3\x0f\x58\xc1"         // addss xmm0,xmm1
+       "\xc4\xe3\x79\x1d\xc0\x00" // vcvtps2ph xmm0,xmm0,0
+       "\x66\x0f\xc5\xc0\x00");   // pextrw eax,xmm0,0
+    built_in(e, MUL_ADD, "f16");
+    IS(e->code,
+       "\x66\x48\x0f\x6e\xc0"     // movq xmm0,rax
+       "\xc4\xe2\x79\x13\xc0"     // vcvtph2ps xmm0,xmm0
+       "\xc4\xe2\x79\x13\xc9"     // vcvtph2ps xmm1,xmm1
+       "\xc4\xe2\x79\x13\xd2"     // vcvtph2ps xmm2,xmm2
+       "\xf3\x0f\x5a\xc0"         // cvtss2sd xmm0,xmm0
+       "\xf3\x0f\x5a\xc9"         // cvtss2sd xmm1,xmm1
+       "\xf3\x0f\x5a\xd2"         // cvtss2sd xmm2,xmm2
+       "\xc4\xe2\xf1\xa9\xc2"     // vfmadd213sd xmm0,xmm1,xmm2
+       "\x66\x48\x0f\x7e\xc0"     // movq rax,xmm0
+       "\xa9\xff\xff\xff\x1f"     // test eax,0x1fffffff
+       "\x0f\x95\xc1"             // setne cl
+       "\xc1\xe1\x1d"             // shl ecx,29
+       "\x48\x25\x00\x00\x00\xe0" // and rax,-536870912
+       "\x48\x09\xc8"             // or rax,rcx
+       "\x66\x48\x0f\x6e\xc0"     // movq xmm0,rax
+       "\xf2\x0f\x5a\xc0"         // cvtsd2ss xmm0,xmm0
+       "\xc4\xe3\x79\x1d\xc0\x00" // vcvtps2ph xmm0,xmm0,0
+       "\x66\x0f\xc5\xc0\x00");   // pextrw eax,xmm0,0
+    converted(e, FITS, "f16", "f32");
+    IS(e->code,
+       "\x66\x48\x0f\x6e\xc0" // movq xmm0,rax
+       "\xc4\xe2\x79\x13\xc0" // vcvtph2ps xmm0,xmm0
+       "\x66\x0f\x7e\xc0");   // movd eax,xmm0
+    converted(e, FITS, "f32", "f16");
+    IS(e->code,
+       "\x66\x48\x0f\x6e\xc0"                     // movq xmm0,rax
+       "\x48\x0f\xba\xf0\x1f"                     // btr rax,31
+       "\x48\xb9\x00\xf0\x7f\x47\x00\x00\x00\x00" // movabs rcx,1199566848
+       "\x48\x29\xc8"                             // sub rax,rcx
+       "\x48\xb9\x00\x10\x00\x38\x00\x00\x00\x00" // movabs rcx,939528192
+       "\x48\x39\xc8"                             // cmp rax,rcx
+       "\x0f\x93\xc2"                             // setae dl
+       "\x41\x20\xd0"                             // and r8b,dl
+       "\xc4\xe3\x79\x1d\xc0\x00"                 // vcvtps2ph xmm0,xmm0,0
+       "\x66\x0f\xc5\xc0\x00");                   // pextrw eax,xmm0,0
+    converted(e, FITS, "f64", "f16");
+    IS(e->code,
+       "\x66\x48\x0f\x6e\xc0"                     // movq xmm0,rax
+       "\x48\x0f\xba\xf0\x3f"                     // btr rax,63
+       "\x48\xb9\x00\x00\x00\x00\x00\xfe\xef\x40" // movabs rcx,4679237813814689792
+       "\x48\x29\xc8"                             // sub rax,rcx
+       "\x48\xb9\x00\x00\x00\x00\x00\x02\x00\x3f" // movabs rcx,4539630623412715520
+       "\x48\x39\xc8"                             // cmp rax,rcx
+       "\x0f\x93\xc2"                             // setae dl
+       "\x41\x20\xd0"                             // and r8b,dl
+       "\x66\x48\x0f\x7e\xc0"                     // movq rax,xmm0
+       "\xa9\xff\xff\xff\x1f"                     // test eax,0x1fffffff
+       "\x0f\x95\xc1"                             // setne cl
+       "\xc1\xe1\x1d"                             // shl ecx,29
+       "\x48\x25\x00\x00\x00\xe0"                 // and rax,-536870912
+       "\x48\x09\xc8"                             // or rax,rcx
+       "\x66\x48\x0f\x6e\xc0"                     // movq xmm0,rax
+       "\xf2\x0f\x5a\xc0"                         // cvtsd2ss xmm0,xmm0
+       "\xc4\xe3\x79\x1d\xc0\x00"                 // vcvtps2ph xmm0,xmm0,0
+       "\x66\x0f\xc5\xc0\x00");                   // pextrw eax,xmm0,0
+    converted(e, FITS, "i64", "f16");
+    IS(e->code,
+       "\x48\x8d\x88\xef\xff\x00\x00" // lea rcx,[rax+65519]
+       "\x48\x81\xf9\xde\xff\x01\x00" // cmp rcx,131038
+       "\x0f\x96\xc2"                 // setbe dl
+       "\x41\x20\xd0"                 // and r8b,dl
+       "\xf3\x48\x0f\x2a\xc0"         // cvtsi2ss xmm0,rax
+       "\xc4\xe3\x79\x1d\xc0\x00"     // vcvtps2ph xmm0,xmm0,0
+       "\x66\x0f\xc5\xc0\x00");       // pextrw eax,xmm0,0
+    converted(e, FITS, "u64", "f16");
+    IS(e->code,
+       "\x48\x3d\xef\xff\x00\x00" // cmp rax,65519
+       "\x0f\x96\xc2"             // setbe dl
+       "\x41\x20\xd0"             // and r8b,dl
+       "\xf3\x48\x0f\x2a\xc0"     // cvtsi2ss xmm0,rax
+       "\xc4\xe3\x79\x1d\xc0\x00" // vcvtps2ph xmm0,xmm0,0
+       "\x66\x0f\xc5\xc0\x00");   // pextrw eax,xmm0,0
     calculated(e, V_EQ, "f32");
     IS(e->code,
        "\x66\x48\x0f\x6e\xc0" // movq xmm0, rax
@@ -804,18 +887,27 @@ static void instructions(Emitter *e, const Samples *samples) {
     emit(e, &samples->external);
     IS(e->code,
        "\x48\x81\xec\x20\x00\x00\x00"             // sub rsp, 32
-       "\x85\x04\x24"                             // test [rsp], eax
-       "\x48\xb8\x00\x00\x00\x00\x00\x00\x00\x00" // movabs rax, 0
-       "\x48\x89\x84\x24\x00\x00\x00\x00"         // mov [rsp], rax
-       "\x48\xb8\x07\x00\x00\x00\x00\x00\x00\x00" // movabs rax, 7
-       "\x48\x89\x84\x24\x08\x00\x00\x00"         // mov [rsp + 8], rax
-       "\xf3\x0f\x7e\x44\x24\x00"                 // movq xmm0, [rsp]
-       "\x48\x8b\x4c\x24\x00"                     // mov rcx, [rsp]
-       "\x48\x8b\x54\x24\x08"                     // mov rdx, [rsp + 8]
+       "\x85\x04\x24"                             // test dword ptr [rsp],eax
+       "\x48\xb8\x00\x00\x00\x00\x00\x00\x00\x00" // movabs rax,0
+       "\x48\x89\x84\x24\x08\x00\x00\x00"         // mov [rsp+8],rax
+       "\x48\xb8\x07\x00\x00\x00\x00\x00\x00\x00" // movabs rax,7
+       "\x48\x89\x84\x24\x10\x00\x00\x00"         // mov [rsp+16],rax
+       "\xf3\x0f\x7e\x84\x24\x08\x00\x00\x00"     // movq xmm0,[rsp+8]
+       "\x48\x8b\xbc\x24\x10\x00\x00\x00"         // mov rdi,[rsp+16]
        "\xe8\x00\x00\x00\x00"                     // call callee
        "\x48\x81\xc4\x20\x00\x00\x00"             // add rsp, 32
-       "\x66\x48\x0f\x7e\xc0"                     // movq rax, xmm0
        "\xe9\x00\x00\x00\x00");                   // jmp target
+    const CRegister regs[] = {{.index = 1, .kind = C_FLOAT, .width = 4, .offset = 8},
+                              {.index = 3, .kind = C_INTEGER, .width = 8, .offset = 16}};
+    static const unsigned mapped[] = {7, 6, 2, 8};
+    transfer_registers(e, mapped, regs, 2, TO_REGISTERS);
+    IS(e->code,
+       "\xf3\x0f\x7e\x8c\x24\x08\x00\x00\x00" // movq xmm1,[rsp+8]
+       "\x4c\x8b\x84\x24\x10\x00\x00\x00");   // mov r8,[rsp+16]
+    transfer_registers(e, mapped, regs, 2, FROM_REGISTERS);
+    IS(e->code,
+       "\x66\x0f\xd6\x8c\x24\x08\x00\x00\x00" // movq [rsp+8],xmm1
+       "\x4c\x89\x84\x24\x10\x00\x00\x00");   // mov [rsp+16],r8
     emit(e, &samples->method);
     IS(e->code,
        "\x50"                         // push rax
@@ -830,6 +922,89 @@ static void instructions(Emitter *e, const Samples *samples) {
        "\xe9\x00\x00\x00\x00");       // jmp target
 }
 static void starts(Emitter *e) {
+    check_processor(e->code);
+    IS(e->code,
+       "\x31\xc0"                 // xor eax,eax
+       "\x31\xc9"                 // xor ecx,ecx
+       "\x0f\xa2"                 // cpuid
+       "\x83\xf8\x07"             // cmp eax,7
+       "\x72\x4a"                 // jb done
+       "\xb8\x01\x00\x00\x00"     // mov eax,1
+       "\x31\xc9"                 // xor ecx,ecx
+       "\x0f\xa2"                 // cpuid
+       "\x81\xe1\x03\x32\xd8\x3a" // and ecx,0x3ad83203
+       "\x81\xf9\x03\x32\xd8\x3a" // cmp ecx,0x3ad83203
+       "\x75\x33"                 // jne done
+       "\xb8\x07\x00\x00\x00"     // mov eax,7
+       "\x31\xc9"                 // xor ecx,ecx
+       "\x0f\xa2"                 // cpuid
+       "\x81\xe3\x28\x01\x00\x00" // and ebx,0x128
+       "\x81\xfb\x28\x01\x00\x00" // cmp ebx,0x128
+       "\x75\x1c"                 // jne done
+       "\xb8\x01\x00\x00\x80"     // mov eax,0x80000001
+       "\x31\xc9"                 // xor ecx,ecx
+       "\x0f\xa2"                 // cpuid
+       "\x83\xe1\x21"             // and ecx,0x21
+       "\x83\xf9\x21"             // cmp ecx,0x21
+       "\x75\x0b"                 // jne done
+       "\x31\xc9"                 // xor ecx,ecx
+       "\x0f\x01\xd0"             // xgetbv
+       "\x83\xe0\x06"             // and eax,6
+       "\x83\xf8\x06");           // cmp eax,6
+    move_data(e->code);
+    IS(e->code,
+       "\x4d\x89\xc2"         // mov r10,r8
+       "\x4d\x2b\x10"         // sub r10,[r8]
+       "\x49\x8b\x78\x08"     // mov rdi,[r8+8]
+       "\x4c\x01\xd7"         // add rdi,r10
+       "\x49\x8b\x70\x10"     // mov rsi,[r8+16]
+       "\xba\x03\x00\x00\x00" // mov edx,3
+       "\xb8\x0a\x00\x00\x00" // mov eax,10
+       "\x0f\x05"             // syscall
+       "\x48\x85\xc0"         // test rax,rax
+       "\x75\x4d"             // jnz failed
+       "\x49\x8b\x48\x18"     // mov rcx,[r8+24]
+       "\x49\x83\xc0\x20"     // add r8,32
+       "\x49\x8b\x10"         // mov rdx,[r8]
+       "\x49\x83\xc0\x08"     // add r8,8
+       "\xf6\xc2\x01"         // test dl,1
+       "\x75\x0d"             // jnz bitmap
+       "\x49\x8d\x04\x12"     // lea rax,[r10+rdx]
+       "\x4c\x01\x10"         // add [rax],r10
+       "\x48\x83\xc0\x08"     // add rax,8
+       "\xeb\x18"             // jmp next
+       "\x48\xd1\xea"         // shr rdx,1
+       "\xbb\x3f\x00\x00\x00" // mov ebx,63
+       "\x48\xd1\xea"         // shr rdx,1
+       "\x73\x03"             // jnc skip
+       "\x4c\x01\x10"         // add [rax],r10
+       "\x48\x83\xc0\x08"     // add rax,8
+       "\xff\xcb"             // dec ebx
+       "\x75\xf0"             // jnz bit
+       "\x48\xff\xc9"         // dec rcx
+       "\x75\xca"             // jnz relocation
+       "\xba\x01\x00\x00\x00" // mov edx,1
+       "\xb8\x0a\x00\x00\x00" // mov eax,10
+       "\x0f\x05"             // syscall
+       "\x48\x85\xc0");       // test rax,rax
+    body_of(e, SIGNAL_RETURN);
+    IS(e->code,
+       "\x48\x8d\x05\x01\x00\x00\x00" // lea rax,[rip+1]
+       "\xc3"                         // ret
+       "\xb8\x0f\x00\x00\x00"         // mov eax,15
+       "\x0f\x05"                     // syscall
+       "\x0f\x0b");                   // ud2
+    body_of(e, FAULT_ENTRY);
+    IS(e->code,
+       "\x48\x8d\x05\x01\x00\x00\x00" // lea rax,[rip+1]
+       "\xc3"                         // ret
+       "\x55"                         // push rbp
+       "\x48\x89\xe5"                 // mov rbp,rsp
+       "\x52"                         // push rdx
+       "\x56"                         // push rsi
+       "\xe8\x00\x00\x00\x00"         // call runtime
+       "\xc9"                         // leave
+       "\xc3");                       // ret
     body_of(e, ATOMIC_LOAD);
     IS(e->code,
        "\x48\x8b\x44\x24\x08" // mov rax, [rsp + 8]

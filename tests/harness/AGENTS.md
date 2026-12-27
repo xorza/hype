@@ -28,7 +28,7 @@ Decisions:
 - **What a command line gives is a test of `commands.rs`, and no suite of cases.** Refused: a form of case with steps, a language of its own
   for some forty tests.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
-- **The compilers that a run starts share one cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for the
+- **The `hype` processes that a run starts share one compiler cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for the
   many cases that name it. `kept.rs` holds what is built and told by it to what a cache of nothing gives.
 - **No unsafe code**: `unsafe_code = "forbid"`, which no `allow` lifts.
 
@@ -45,8 +45,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **A corpus test compares each case of a folder with the file beside it** and lists every one that differs.
   `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed.
   The bootstrap writes what both compilers are held to.
-- **A `tests/cases/run/` case runs twice, and the two must agree**: in the bootstrap's interpreter, and as the executable `build`
-  writes, started by the test itself. A machine does both for its own target, and in CI each of the four has one. Refused:
+- **Both compilers build and run each `run/` case**, and the C interpreter answers it too. Where a library call needs
+  a real machine, `.interpret` holds the expected refusal. A machine does both for its own target, and in CI each of the four has one. Refused:
   every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
 - **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
@@ -55,8 +55,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   most of the work of these tests, and a job of CI apart on each system but macOS, which has [one for all](../../AGENTS.md#verification). A filter after its name adds tests and takes none away, so one alone is `cargo test --test hype -- --ignored <name>`.
 - **`soundness.rs` runs what the bootstrap accepts of changed cases**, by `interpret`, which ends with 102 where a program does what no rule gives a meaning. That `hype` accepts the same is what the changed copies of
   `mutants.rs` hold. A case with `unsafe`, or that reaches the system by more than `Out`, is left out: a change could make it do anything to this machine.
-- **`gate-self` holds the compiler in Hype to the bootstrap**, and what that one alone has, its formatter, its debug info and
-  its tools, to the suites and to the readers of `src/`. It is a lane of its own, as it builds that compiler, twice: what it
+- **`gate-self` holds the compiler in Hype to the bootstrap** and checks its tools and debug output against the shared suites and readers. It is a lane of its own, as it builds that compiler, twice: what it
   runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:
   `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/cases/fmt/` and the repository's own code anew.
 - **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every run, which is

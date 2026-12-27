@@ -601,7 +601,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                           .args = (Operand[2]){a, other},
                           .dest = dest,
                           .field = field,
-                          .op = op});
+                          .data.op = op});
 }
 
 static void bind_storage(Builder *b, const Expr *shape, Cleanup *oldest_defer) {
@@ -761,8 +761,9 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     const bool indirect = expr->kind == CALL_FN;
+    const bool table = indirect && arg->type.kind != EXTERN_FUNCTION;
     size_t arity = callee->arity + (indirect ? 1U : 0U);
-    if (!indirect && token_of(callee->node, R_VARIADIC)) {
+    if (!indirect && variadic_function(callee)) {
         arity = 0;
         for (const Expr *item = arg; item; item = item->next) {
             ++arity;
@@ -782,7 +783,7 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
                           .target = next,
                           .at = expr,
                           .data.call = &(Invocation){.callee = expr->value.callee,
-                                                     .method_slot = indirect ? TABLE_METHODS : 0,
+                                                     .method_slot = table ? TABLE_METHODS : 0,
                                                      .arity = arity}});
     place(b, next);
     if (expr->type.kind == NEVER) {
@@ -810,7 +811,7 @@ static void lower_unary(Builder *b, const Expr *expr, size_t dest) {
     const Operand value = operand(b, arg);
     emit(b, (Instruction){.kind = CALCULATE,
                           .at = expr,
-                          .op = expr->value.op,
+                          .data.op = expr->value.op,
                           .args = (Operand[1]){value},
                           .dest = dest});
 }
@@ -924,6 +925,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     case BLOCK:
         lower_block(b, expr, dest);
+        break;
+    case FUNCTION_ADDRESS:
+        emit(b, (Instruction){.kind = FUNCTION_REF, .at = expr, .dest = dest});
         break;
     case CALL_FN:
     case CALL:

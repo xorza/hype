@@ -1,12 +1,18 @@
 #include "entry.h"
 #include "sema/mir/lower.h"
 #include "sema/resolve/condition.h"
-#include "sema/resolve/traits.h"
+#include "sema/resolve/marker_kind.h"
+#include "sema/resolve/stated_types.h"
 #include "sema/types/instance.h"
 #include <string.h>
 
-static void entry_error(Checker *c, Function *f, Span at, Type error) {
-    const char *entry = f->node->kind == N_TEST ? "a test" : "`main`";
+typedef struct Start Start;
+struct Start {
+    Type *implementations;
+    Test test;
+};
+
+static void entry_error(Checker *c, const char *entry, Span at, Type error) {
     const char *prefix = combine(c->arena, "the error ", entry, " returns is ");
     const char *why = combine(c->arena, prefix, "printed by", "");
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
@@ -26,32 +32,169 @@ static void entry_error(Checker *c, Function *f, Span at, Type error) {
     }
     diagnose(c->syntax, (Problem){.span = at, .text = combine(c->arena, prefix, message, "")});
 }
-void check_entry(Checker *c, Function *f, const Token *at) {
-    const bool test = f->node->kind == N_TEST;
-    if (!test && !require_unconditional(f->module, at)) {
+static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
+    for (const Node *a = child(test, R_ATTRIBUTES); a; a = a->next) {
+        if (marker_kind(c->syntax, a) != MARK_CASES) {
+            continue;
+        }
+        const Node *arg = child(required(a, R_VALUE), R_ARGS);
+        if (arg && !arg->next) {
+            Argument value = {0};
+            if (!read_generic_value(c, arg, primitive("u32"), &value)) {
+                return false;
+            }
+            if (value.bits) {
+                *count = (uint32_t)value.bits;
+                return true;
+            }
+        }
+        check_error(
+            c, a,
+            "`@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`");
+        return false;
+    }
+    return true;
+}
+
+static void value_is_made(Checker *c, const Node *param, Type type) {
+    const Function *make = c->checked->lang.items[LI_MADE_VALUE]->value.function;
+    if (make->unread_signature || make->generics.count != 1) {
         return;
     }
-    if (!test) {
+    Generics args = fresh_arguments(c->arena, make->generics);
+    args.args[0].type = type;
+    for (const Bound *bound = args.params[0]->bounds; bound; bound = bound->next) {
+        const Bound asked = asked_by(c->arena, bound, args);
+        if (select_bound(c->arena, &asked).kind == MISSING) {
+            const char *prefix =
+                combine(c->arena, "a test is given a value that is made and shown, and `",
+                        type.name, "` has no impl of `");
+            check_error(c, param, combine(c->arena, prefix, asked.trait->item->name, "`"));
+            return;
+        }
+    }
+}
+
+static bool defaults(Checker *c, const Function *f, const char *entry, Span at, const Item *cases) {
+    Start *start = f->start;
+    start->implementations = NEW(c->arena, Type, f->effects.count);
+    bool whole = true;
+    for (size_t i = 0; i < f->effects.count; ++i) {
+        const UsedEffect *use = &f->effects.items[i];
+        const char *name = use->trait->item->name;
+        if (use->passing == TABLE_EFFECT) {
+            const char *prefix = combine(
+                c->arena, combine(c->arena, entry, " starts with one implementation of `", ""),
+                name, "`, and uses it as `impl ");
+            diagnose(c->syntax,
+                     (Problem){.span = at, .text = combine(c->arena, prefix, name, "`")});
+            whole = false;
+            continue;
+        }
+        if (cases) {
+            const Type type = cases->value.function->result;
+            const Bound goal = goal_for(c->arena, use->trait, type);
+            if (select_impl(c->arena, &goal).kind != MISSING) {
+                start->implementations[i] = type;
+                start->test.draws = true;
+                continue;
+            }
+        }
+        start->test.has_effects = true;
+        if (use->trait->initial) {
+            start->implementations[i] = use->trait->initial->header.args.args[0].type;
+        } else {
+            const char *prefix = combine(c->arena, combine(c->arena, entry, " uses `", name),
+                                         "`, and no impl of `", "");
+            diagnose(c->syntax,
+                     (Problem){.span = at,
+                               .text = combine(
+                                   c->arena, prefix, name,
+                                   "` is marked `@default`, which the program would start with")});
+            whole = false;
+        }
+    }
+    return whole;
+}
+
+void check_entry(Checker *c, Function *f, const Token *at) {
+    const bool main = f->node->kind != N_TEST;
+    const bool bench = !main && tag_of(f->node, R_KIND) == V_BENCH;
+    if (main) {
+        if (!require_unconditional(f->module, at)) {
+            return;
+        }
         f->package->entry = f;
     }
     if (f->unread_signature) {
-        // One that is not read is reported as that.
         return;
     }
-    const bool heap = f->arity == 1 && is_lang(f->params[0].type, LI_HEAP);
+    const LangItems *lang = &c->checked->lang;
+    const Item *timer = bench ? lang->items[LI_BENCH_OF] : NULL;
+    if (bench && !timer) {
+        if (!c->checked->untimed) {
+            (void)require_lang(c->syntax, lang, LI_BENCH_OF, at->span,
+                               "what times a bench is made by");
+            c->checked->untimed = true;
+        }
+        return;
+    }
+    f->start = NEW(c->arena, Start, 1);
+    *f->start = (Start){0};
+    Test *run = &f->start->test;
+    if (!main && !bench && !stated_cases(c, f->node, &run->count)) {
+        return;
+    }
+    const char *entry = main ? "`main`" : bench ? "a bench" : "a test";
+    size_t timers = 0, heaps = 0;
+    for (size_t i = 0; i < f->arity; ++i) {
+        const Type ty = f->params[i].type;
+        if (timer && same_type(ty, timer->value.function->result)) {
+            ++timers;
+        } else if (is_lang(ty, LI_HEAP)) {
+            ++heaps;
+        }
+    }
+    const bool values = f->arity > timers + heaps;
+    const bool takes = heaps <= 1 && timers == (bench ? 1U : 0U) && (!values || run->count);
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
-    const bool status = !test && same_type(value, primitive("u8"));
-    if ((f->arity && !heap) || (!status && value.kind != UNIT)) {
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = test ? "a test takes the heap, `heap: Heap`, and values made by "
-                                          "chance where `@cases(100)` stands above it, and "
-                                          "returns nothing or a `Result` of nothing"
-                                        : "`main` takes the heap, `heap: Heap`, or nothing, and "
-                                          "returns nothing, a `u8` or a `Result` of either"});
-    } else if (result) {
-        entry_error(c, f, at->span, record_of(f->result)->members[1].type);
+    const bool status = main && same_type(value, primitive("u8"));
+    const bool ends = status || value.kind == UNIT;
+    if (!takes || !ends) {
+        const char *why =
+            main    ? "`main` takes the heap, `heap: Heap`, or nothing, and "
+                      "returns nothing, a `u8` or a `Result` of either"
+            : bench ? "a bench takes what times it, `bench: Bench`, and may take the heap, "
+                      "`heap: Heap`, and returns nothing or a `Result` of nothing"
+                    : "a test takes the heap, `heap: Heap`, and values made by "
+                      "chance where `@cases(100)` stands above it, and "
+                      "returns nothing or a `Result` of nothing";
+        diagnose(c->syntax, (Problem){.span = at->span, .text = why});
+    }
+    if (ends && result) {
+        entry_error(c, entry, at->span, record_of(f->result)->members[1].type);
+    }
+    const Item *cases = !main && !bench ? lang->items[LI_TEST_CASES] : NULL;
+    if (!defaults(c, f, entry, at->span, cases) || (!run->draws && !run->count)) {
+        return;
+    }
+    const Lang needed[] = {LI_TEST_CASES, LI_NEXT_CASE, LI_MADE_VALUE};
+    for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
+        if (!require_lang(c->syntax, lang, needed[i], at->span, "the cases of a test are run by")) {
+            return;
+        }
+    }
+    const Node *p = child(f->node, R_PARAMS);
+    for (size_t i = 0; i < f->arity; ++i, p = p->next) {
+        if (!is_lang(f->params[i].type, LI_HEAP)) {
+            value_is_made(c, p, f->params[i].type);
+        }
+    }
+    if (!run->draws && !values && takes) {
+        diagnose(c->syntax, (Problem){.span = at->span,
+                                      .text = "each run of the test is alike: it takes no value "
+                                              "beside the heap, and has no `uses Random`"});
     }
 }
 
@@ -146,6 +289,129 @@ static void fallible(Builder *b, Operand result, Function *failed) {
     status(b, 1);
     emit(b, (Instruction){.kind = RET});
 }
+static Function *instance(Checked *checked, Function *entry, Generics g) {
+    Function *called = function_instance(checked->program->arena, entry, g);
+    if (called->index == SIZE_MAX) {
+        enqueue(checked, called);
+        lower_body(checked, entry);
+        (void)instantiate_body(checked, called);
+        check_bodies(checked, called->next);
+    }
+    return called;
+}
+
+static Operand text_arg(Builder *b, const char *text, Type type) {
+    Expr *literal = source(b, LITERAL, type);
+    literal->value.text = (Text){text, strlen(text)};
+    return operand(b, literal);
+}
+
+static Operand *one_arg(Builder *b, Operand value) {
+    Operand *arg = NEW(b->arena, Operand, 1);
+    *arg = value;
+    return arg;
+}
+
+static Operand moved_storage(Builder *b, Type type) {
+    Operand value = storage(b, type);
+    value.moving = true;
+    return value;
+}
+
+static void branch(Builder *b, Operand arg, uint64_t value, BasicBlock *yes, BasicBlock *no) {
+    emit(b, (Instruction){.kind = SWITCH,
+                          .args = &arg,
+                          .target = yes,
+                          .data.branch = &(Branch){.value = value, .other = no}});
+}
+
+static Function *start_cases(Checked *checked, Function *entry, Function *once) {
+    const Test *run = &entry->start->test;
+    const char *name = combine(checked->program->arena, entry->name, ".cases", "");
+    Builder b;
+    Function *all = begin(&b, checked, entry, name);
+    Function *make = checked->lang.items[LI_TEST_CASES]->value.function;
+    Function *more = checked->lang.items[LI_NEXT_CASE]->value.function;
+    const Operand held = storage(&b, make->result);
+    Operand changed = moved_storage(&b, more->params[0].type);
+    const Operand lent = storage(&b, once->params[0].type);
+    const Operand again = storage(&b, more->result);
+    Operand *args = NEW(b.arena, Operand, 3);
+    args[0] = moved_storage(&b, make->params[0].type);
+    args[1] = text_arg(&b, run->name, make->params[1].type);
+    args[2] = (Operand){
+        .type = make->params[2].type, .slot = SIZE_MAX, .value = run->count ? run->count : 1};
+    BasicBlock *next = fresh(&b);
+    BasicBlock *check = fresh(&b);
+    BasicBlock *call = fresh(&b);
+    BasicBlock *after = fresh(&b);
+    BasicBlock *passed = fresh(&b);
+    BasicBlock *end = fresh(&b);
+    BasicBlock *done = fresh(&b);
+    invoke(&b, make, args, held.slot, next);
+    place(&b, next);
+    lend(&b, held, changed);
+    invoke(&b, more, one_arg(&b, changed), again.slot, check);
+    place(&b, check);
+    branch(&b, again, 1, call, passed);
+    place(&b, call);
+    lend(&b, held, lent);
+    invoke(&b, once, one_arg(&b, lent), 0, after);
+    place(&b, after);
+    branch(&b, (Operand){.type = all->result}, 0, next, end);
+    place(&b, passed);
+    status(&b, 0);
+    jump(&b, end);
+    place(&b, end);
+    emit(&b, (Instruction){.kind = DESTROY,
+                           .args = (Operand[1]){{.type = held.type}},
+                           .dest = held.slot,
+                           .target = done});
+    place(&b, done);
+    emit(&b, (Instruction){.kind = RET});
+    finish_body(checked, all);
+    return all;
+}
+
+static void start_call(Builder *b, Function *called, Operand cases, Operand value) {
+    const LangItems *lang = &b->checked->lang;
+    Operand *args = NEW(b->arena, Operand, called->arity);
+    for (size_t j = 0; j < called->arity; j++) {
+        const Binding *param = &called->params[j];
+        const Type type = param->type;
+        args[j] = moved_storage(b, type);
+        if (param->effect) {
+            if (cases.slot && same_type(type, cases.type)) {
+                args[j] = cases;
+            } else {
+                lend(b, storage(b, *element_of(type)), args[j]);
+            }
+        } else if (!is_lang(type, LI_HEAP)) {
+            Function *make = NULL;
+            Operand *given = NULL;
+            if (cases.slot) {
+                Function *maker = lang->items[LI_MADE_VALUE]->value.function;
+                Generics types = fresh_arguments(b->arena, maker->generics);
+                types.args[0].type = type;
+                make = instance(b->checked, maker, types);
+                given = NEW(b->arena, Operand, 3);
+                given[1] = text_arg(b, param->name, make->params[1].type);
+                given[2] = cases;
+            } else {
+                make = lang->items[LI_BENCH_OF]->value.function;
+                given = NEW(b->arena, Operand, 1);
+            }
+            given[0] = moved_storage(b, make->params[0].type);
+            BasicBlock *made = fresh(b);
+            invoke(b, make, given, args[j].slot, made);
+            place(b, made);
+        }
+    }
+    BasicBlock *returned = fresh(b);
+    invoke(b, called, args, value.slot, returned);
+    place(b, returned);
+}
+
 static Function *start_entry(Checked *checked, Function *entry) {
     const bool test = entry->node->kind == N_TEST;
     const bool result = is_lang(entry->result, LI_RESULT);
@@ -171,38 +437,36 @@ static Function *start_entry(Checked *checked, Function *entry) {
     Arena *arena = checked->program->arena;
     Generics g = fresh_arguments(arena, entry->generics);
     for (size_t j = 0; j < entry->effects.count; j++) {
-        const UsedEffect *use = &entry->effects.items[j];
-        if (!use->trait->initial || use->passing != DIRECT_EFFECT) {
+        if (!entry->start || entry->effects.items[j].passing != DIRECT_EFFECT) {
             return NULL;
         }
-        g.args[j].type = use->trait->initial->header.args.args[0].type;
+        g.args[j].type = entry->start->implementations[j];
     }
-    Function *called = function_instance(arena, entry, g);
-    if (called->index == SIZE_MAX) {
-        enqueue(checked, called);
-        lower_body(checked, entry);
-        (void)instantiate_body(checked, called);
-        check_bodies(checked, called->next);
-    }
-    if (test && (!entry->package->built || !test_present(entry))) {
+    Function *called = instance(checked, entry, g);
+    const Tag kind = checked->program->mode == BENCHED ? V_BENCH : V_TEST;
+    if (test &&
+        (!entry->package->built || !test_present(entry) || tag_of(entry->node, R_KIND) != kind)) {
         return NULL;
     }
     const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
     Builder b;
     Function *start = begin(&b, checked, entry, name);
-    Operand value = storage(&b, called->result);
-    Operand *args = NEW(arena, Operand, called->arity);
-    for (size_t j = 0; j < called->arity; j++) {
-        const Type type = called->params[j].type;
-        args[j] = storage(&b, type);
-        if (reference(type)) {
-            lend(&b, storage(&b, *element_of(type)), args[j]);
+    Operand cases = {0};
+    if (test) {
+        const Text text = spelling(entry->module->syntax, token_of(entry->node, R_NAME));
+        const char *module = module_path(arena, entry->module);
+        Test *run = &entry->start->test;
+        run->name = combine(arena, module, ": ", copy_text(arena, text));
+        if (run->count || run->draws) {
+            const Type type = checked->lang.items[LI_MADE_VALUE]->value.function->params[2].type;
+            cases = storage(&b, type);
+            start->arity = 1;
+            start->params = NEW(arena, Binding, 1);
+            *start->params = (Binding){.type = type, .function = start, .slot = cases.slot};
         }
-        args[j].moving = true;
     }
-    BasicBlock *returned = fresh(&b);
-    invoke(&b, called, args, value.slot, returned);
-    place(&b, returned);
+    Operand value = storage(&b, called->result);
+    start_call(&b, called, cases, value);
     if (result) {
         fallible(&b, value, failed);
     } else {
@@ -211,24 +475,14 @@ static Function *start_entry(Checked *checked, Function *entry) {
     if (result || test) {
         finish_body(checked, start);
     }
-    return start;
-}
-static Operand *test_name(Builder *b, const Function *test, Type type) {
-    const Text name = spelling(test->module->syntax, token_of(test->node, R_NAME));
-    const char *module = module_path(b->arena, test->module);
-    const char *text = combine(b->arena, module, ": ", copy_text(b->arena, name));
-    Expr *literal = source(b, LITERAL, type);
-    literal->value.text = (Text){text, strlen(text)};
-    Operand *arg = NEW(b->arena, Operand, 1);
-    *arg = operand(b, literal);
-    return arg;
+    return cases.slot ? start_cases(checked, entry, start) : start;
 }
 typedef struct {
     size_t first, count;
 } TestRuns;
 
-static void start_tests(Checked *checked, Function *const *runs, size_t count) {
-    Function *first = runs[0];
+static void start_tests(Checked *checked, const Test *runs, size_t count) {
+    Function *first = runs[0].start;
     const Span span = token_of(first->node, R_NAME)->span;
     const Lang needed[] = {LI_IS_TEST, LI_NO_TEST};
     for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
@@ -247,20 +501,18 @@ static void start_tests(Checked *checked, Function *const *runs, size_t count) {
     }
     Builder b;
     Function *start = begin(&b, checked, first, "tests.start");
+    first->package->test_entry = start;
     Operand yes = storage(&b, select->result);
     BasicBlock *done = fresh(&b);
     for (size_t i = 0; i < count; ++i) {
-        Function *test = runs[i];
+        Function *test = runs[i].start;
         BasicBlock *choose = fresh(&b);
         BasicBlock *run = fresh(&b);
         BasicBlock *next = fresh(&b);
-        Operand *arg = test_name(&b, test, select->params[0].type);
+        Operand *arg = one_arg(&b, text_arg(&b, runs[i].name, select->params[0].type));
         invoke(&b, select, arg, yes.slot, choose);
         place(&b, choose);
-        emit(&b, (Instruction){.kind = SWITCH,
-                               .args = (Operand[1]){yes},
-                               .target = run,
-                               .data.branch = &(Branch){.other = next, .value = 1}});
+        branch(&b, yes, 1, run, next);
         place(&b, run);
         invoke(&b, test, NULL, 0, done);
         place(&b, next);
@@ -319,13 +571,17 @@ void start_entries(Checked *checked) {
             tests[part->first + part->count++] = f;
         }
     }
+    Test *runs = NEW(arena, Test, total);
     for (size_t i = 0; i < count; ++i) {
         TestRuns *part = &packages[i];
         size_t kept = 0;
         for (size_t j = 0; j < part->count; ++j) {
-            Function *start = start_entry(checked, tests[part->first + j]);
+            Function *test = tests[part->first + j];
+            Function *start = start_entry(checked, test);
             if (start) {
-                tests[part->first + kept++] = start;
+                Test *run = &runs[part->first + kept++];
+                *run = test->start->test;
+                run->start = start;
             }
         }
         part->count = kept;
@@ -333,7 +589,11 @@ void start_entries(Checked *checked) {
     for (size_t i = 0; i < count; ++i) {
         const TestRuns part = packages[i];
         if (part.count) {
-            start_tests(checked, &tests[part.first], part.count);
+            Test *run = &runs[part.first];
+            Package *p = run->start->package;
+            p->tests = run;
+            p->test_count = part.count;
+            start_tests(checked, run, part.count);
         }
     }
 }

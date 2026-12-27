@@ -16,7 +16,7 @@ static Head name_head(const Item *item) {
     if (kind == N_COMPTIME_LET) {
         return (Head){.next = item->value.constant};
     }
-    return (Head){.is_type = kind != N_FILE && kind != N_FN};
+    return (Head){.is_type = kind != N_FILE && kind != N_FN && kind != N_EXTERN_LET};
 }
 
 static Head head(Module *module, const Node *n, const Checker *scope) {
@@ -25,6 +25,7 @@ static Head head(Module *module, const Node *n, const Checker *scope) {
         switch (n->kind) {
         case N_DYN:
         case N_FN_TYPE:
+        case N_EXTERN_FN_TYPE:
             return (Head){.is_type = true};
         case N_PAREN:
             n = required(n, R_INNER);

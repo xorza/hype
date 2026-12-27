@@ -114,7 +114,18 @@ void changeable(Checker *c, Expr *place, Change change) {
                 return;
             }
             if (pointer(base->first->type)) {
-                if (base->first->type.kind == RAW_PTR) {
+                if (base->first->type.kind == RAW_PTR && base->first->kind == CALL &&
+                    base->first->value.callee &&
+                    base->first->value.callee->node->kind == N_EXTERN_LET) {
+                    const Function *variable = base->first->value.callee;
+                    diagnose(c->syntax,
+                             (Problem){.span = span_of(base->node),
+                                       .text = "a variable of a library that is written is "
+                                               "declared `mut`, and not `let`",
+                                       .note = "declared here",
+                                       .note_file = &variable->module->syntax->file,
+                                       .note_span = token_of(variable->node, R_NAME)->span});
+                } else if (base->first->type.kind == RAW_PTR) {
                     check_error(
                         c, place->node,
                         "this is behind a `*T`, and only a `*mut T` changes what it points to");

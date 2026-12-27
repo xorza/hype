@@ -3,6 +3,7 @@
 #include "operands.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/scope.h"
+#include "sema/types/dynamic.h"
 #include "sema/value/float.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -11,7 +12,7 @@
 static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *result) {
     const Type type = i->args[0].type;
     if (type.kind == FLOAT) {
-        *result = float_op(i->op, type.bits, a, b);
+        *result = float_op(i->data.op, type.bits, a, b);
         return true;
     }
     const uint64_t mask = mask_of(type);
@@ -21,10 +22,10 @@ static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *re
     const uint64_t limit = type.kind == SIGNED ? (mask >> 1U) + (minus ? 1U : 0U) : mask;
     const bool less = minus ? neg_a : a < b;
     uint64_t r = 0;
-    switch (i->op) {
+    switch (i->data.op) {
     case V_ADD:
     case V_SUB: {
-        const bool add = i->op == V_ADD;
+        const bool add = i->data.op == V_ADD;
         r = (add ? a + b : a - b) & mask;
         if (type.kind == SIGNED) {
             if (add != minus && negative(type, r) != neg_a) {
@@ -73,7 +74,7 @@ static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *re
         if (b >= type.bits || neg_b) {
             return false;
         }
-        if (i->op == V_SHL) {
+        if (i->data.op == V_SHL) {
             r = (a << b) & mask;
         } else {
             r = neg_a ? mask ^ ((mask ^ a) >> b) : a >> b;
@@ -248,17 +249,18 @@ static Word argument_word(const Mir *mir, const Stack *stack, const Operand *arg
     return (Word){.bits = read_value(mir, stack, arg)};
 }
 static bool external_call(const Externals *externals, const Stack *stack, const Instruction *call,
-                          Cells dest, Execution *result) {
-    const Function *f = call->data.call->callee;
+                          const Function *f, Cells dest, Execution *result) {
+    const size_t start = calls_address(call) ? 1U : 0U;
+    const size_t count = call->data.call->arity - start;
     const Mir *mir = stack->frame->function->mir;
     Word args[16] = {0};
     Word returned = {0};
     result->status = NO_EXTERNAL;
-    if (!externals || call->data.call->arity > sizeof(args) / sizeof(*args)) {
+    if (!externals || count > sizeof(args) / sizeof(*args)) {
         return false;
     }
-    for (size_t j = 0; j < call->data.call->arity; j++) {
-        args[j] = argument_word(mir, stack, &call->args[j]);
+    for (size_t j = 0; j < count; j++) {
+        args[j] = argument_word(mir, stack, &call->args[start + j]);
         if (stack->storage->fault) {
             return false;
         }
@@ -266,7 +268,7 @@ static bool external_call(const Externals *externals, const Stack *stack, const 
     if (f->intrinsic == SYSCALL) {
         result->syscall = args[0].bits;
     }
-    const External external = {f, args, call->data.call->arity};
+    const External external = {f, args, count};
     if (!externals->answer(externals->context, external, &returned)) {
         return false;
     }
@@ -386,7 +388,7 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
         synchronization(stack, call, dest);
         break;
     default:
-        return external_call(externals, stack, call, dest, out);
+        return external_call(externals, stack, call, call->data.call->callee, dest, out);
     }
     return true;
 }
@@ -410,10 +412,7 @@ static const VTable *dynamic_table(const Checked *checked, const Stack *stack, c
                                    const Operand *obj) {
     const Cells at = place_cells(stack, mir, obj->slot, obj->field, laid_out(16, 8), OBSERVE);
     const uint64_t address = get_number(stack->storage, cells_at(at, 8), 8);
-    const VTable *table = checked->tables;
-    while (table && address != table->offset) {
-        table = table->next;
-    }
+    const VTable *table = table_at(checked, address);
     Type object = reference(obj->type) || pointer(obj->type) ? *element_of(obj->type) : obj->type;
     if (!table || stack->storage->fault) {
         storage_error(stack->storage, BAD_VALUE);
@@ -440,12 +439,13 @@ static void pass_arguments(const Stack *stack, const Instruction *i, const Frame
     const Function *function = callee->function;
     const Mir *mir = stack->frame->function->mir;
     Storage *s = stack->storage;
-    if (function->arity != i->data.call->arity) {
+    const size_t start = calls_address(i) ? 1U : 0U;
+    if (function->arity + start != i->data.call->arity) {
         storage_error(s, BAD_VALUE);
         return;
     }
     for (size_t a = 0; a < function->arity; a++) {
-        const Operand *arg = &i->args[a];
+        const Operand *arg = &i->args[start + a];
         const Cells dest = cells_at(callee->cells, function->mir->offsets[a + 1]);
         if (!a && i->data.call->method_slot) {
             const Word ptr = operand_word(mir, stack, arg);
@@ -631,6 +631,15 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 put_number(dest, 8, bytes);
             }
             break;
+        case FUNCTION_REF:
+            if (!machine->externals) {
+                out->status = NO_EXTERNAL;
+                return;
+            }
+            if (dest.bytes) {
+                put_number(dest, 8, i->at->value.callee->index + 1);
+            }
+            break;
         case QUERY_LAYOUT:
             if (dest.bytes) {
                 put_number(dest, 8, layout_value(i));
@@ -712,16 +721,31 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 const bool same =
                     x.length == y.length && (!x.length || !memcmp(x.data, y.data, x.length));
                 if (dest.bytes) {
-                    put_number(dest, width, same == (i->op == V_EQ));
+                    put_number(dest, width, same == (i->data.op == V_EQ));
+                }
+                break;
+            }
+            if (machine->externals && i->args[0].type.address_sized &&
+                (i->data.op == V_EQ || i->data.op == V_NE)) {
+                const Word left = operand_word(mir, stack, &i->args[0]);
+                const Word right = operand_word(mir, stack, &i->args[1]);
+                // A virtual address has an identity and cannot be zero. Its numeric value is
+                // unknown.
+                if (left.address != right.address && (left.address ? right.bits : left.bits)) {
+                    storage_error(s, POINTER_AS_NUMBER);
+                } else if (dest.bytes) {
+                    const bool same = left.address == right.address && left.bits == right.bits;
+                    put_number(dest, width, same == (i->data.op == V_EQ));
                 }
                 break;
             }
             const uint64_t a = read_value(mir, stack, &i->args[0]);
-            const uint64_t b =
-                i->op == V_NEG || i->op == V_NOT ? 0 : read_value(mir, stack, &i->args[1]);
+            const uint64_t b = i->data.op == V_NEG || i->data.op == V_NOT
+                                   ? 0
+                                   : read_value(mir, stack, &i->args[1]);
             uint64_t result = 0;
             if (!calculate(i, a, b, &result)) {
-                const bool zero = (i->op == V_DIV || i->op == V_REM) && b == 0;
+                const bool zero = (i->data.op == V_DIV || i->data.op == V_REM) && b == 0;
                 out->trap = zero ? ZERO_DIVISION : OVERFLOW;
                 out->status = PANICKED;
                 return;
@@ -744,14 +768,30 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             break;
         }
         case INVOKE: {
-            const Function *callee = i->data.call->method_slot
-                                         ? dynamic_callee(checked, stack, mir, i)
-                                         : i->data.call->callee;
+            const Function *callee = i->data.call->callee;
+            if (calls_address(i)) {
+                const uint64_t id = read_value(mir, stack, &i->args[0]);
+                const Function *target = checked->functions;
+                while (target && target->index + 1 != id) {
+                    target = target->next;
+                }
+                if (!target || !c_function(target) || !same_signature(target, callee)) {
+                    storage_error(s, BAD_VALUE);
+                    return;
+                }
+                callee = target;
+            } else if (i->data.call->method_slot) {
+                callee = dynamic_callee(checked, stack, mir, i);
+            }
             if (!callee) {
                 return;
             }
             if (!callee->mir) {
-                if (!primitive_call(machine->externals, stack, i, dest, out)) {
+                if (calls_address(i)) {
+                    if (!external_call(machine->externals, stack, i, callee, dest, out)) {
+                        return;
+                    }
+                } else if (!primitive_call(machine->externals, stack, i, dest, out)) {
                     return;
                 }
                 i = i->target->first;

@@ -104,9 +104,13 @@ typedef struct {
     int least;
     uint64_t infinity;
 } Binary;
+static const Binary binary16 = {10, -24, UINT16_C(0x7c00)};
 static const Binary single = {23, -149, UINT32_C(0x7f800000)};
 static const Binary wide = {52, -1074, F64_INFINITY};
 static const Binary *format(unsigned width) {
+    if (width == 16) {
+        return &binary16;
+    }
     assert(width == 32 || width == 64);
     return width == 32 ? &single : &wide;
 }
@@ -118,22 +122,57 @@ static uint64_t encode(const Binary *f, int power, uint64_t significand) {
     return ((uint64_t)(power - f->least) << f->fraction) + significand;
 }
 
-uint64_t integer_float(unsigned width, uint64_t value) {
-    if (!value) {
-        return 0;
-    }
-    const Binary *f = format(width);
-    const int shift = highest_bit(value) - (int)f->fraction;
+static uint64_t rounded(uint64_t value, int shift) {
     if (shift <= 0) {
-        return encode(f, shift, value << (unsigned)-shift);
+        return value << (unsigned)-shift;
     }
+    assert(shift < 64);
     const uint64_t half = UINT64_C(1) << (unsigned)(shift - 1);
     const uint64_t tail = value & (2 * half - 1);
     uint64_t kept = value >> (unsigned)shift;
     if (tail > half || (tail == half && (kept & 1U))) {
         kept++;
     }
-    return encode(f, shift, kept);
+    return kept;
+}
+uint64_t integer_float(unsigned width, uint64_t value) {
+    if (!value) {
+        return 0;
+    }
+    const Binary *f = format(width);
+    const int shift = highest_bit(value) - (int)f->fraction;
+    return encode(f, shift, rounded(value, shift));
+}
+
+FloatOverflow float_overflow(unsigned from, unsigned to) {
+    assert(from > to);
+    const Binary *src = format(from), *dest = format(to);
+    // Half a unit below the next power of two. The exponent of 1 is the format's bias.
+    const int bias = -dest->least - (int)dest->fraction + 1;
+    const uint64_t next = encode(src, bias + 1 - (int)src->fraction, UINT64_C(1) << src->fraction);
+    const uint64_t step = UINT64_C(1) << (src->fraction - dest->fraction - 1);
+    return (FloatOverflow){next - step, src->infinity};
+}
+
+uint64_t narrow_half(uint64_t wide_bits) {
+    const uint64_t sign = (wide_bits >> 48U) & 0x8000U;
+    const uint64_t magnitude = wide_bits & (UINT64_MAX >> 1U);
+    if (magnitude > F64_INFINITY) {
+        return 0x7e00;
+    }
+    const int exponent = (int)(magnitude >> wide.fraction) - 1023;
+    if (exponent > 15) {
+        return sign | binary16.infinity;
+    }
+    if (exponent < binary16.least - 1) {
+        return sign;
+    }
+    const uint64_t one = UINT64_C(1) << wide.fraction;
+    const uint64_t significand = one | (magnitude & (one - 1));
+    const int normal = exponent - (int)binary16.fraction;
+    const int power = normal < binary16.least ? binary16.least : normal;
+    const int shift = (int)wide.fraction + power - exponent;
+    return sign | encode(&binary16, power, rounded(significand, shift));
 }
 
 static uint64_t nearest(const Binary *f, Wide *n, Wide *d, bool sticky) {

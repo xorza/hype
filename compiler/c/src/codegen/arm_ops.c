@@ -22,7 +22,7 @@ static void text_equal(Arm *a, const Instruction *i) {
     inst(a, 0x54000061);
     inst(a, 0xf1000421);
     inst(a, 0x54ffff61);
-    result(a, i->op == V_EQ ? EQ : NE);
+    result(a, i->data.op == V_EQ ? EQ : NE);
 }
 static void checked_width(Arm *a, const Instruction *i, Type type) {
     if (type.bits < 64) {
@@ -32,18 +32,25 @@ static void checked_width(Arm *a, const Instruction *i, Type type) {
         arm_trap(a, i, NE, OVERFLOW);
     }
 }
+static uint32_t float_width(unsigned bits) {
+    return (bits == 16 ? 3U : bits == 64 ? 1U : 0U) << 22U;
+}
+void arm_float_in(Arm *a, unsigned bits, unsigned to, unsigned from) {
+    const uint32_t move = bits == 64 ? 0x9e270000U : 0x1e270000U;
+    inst(a, move | float_width(bits) | (from << 5U) | to);
+}
 static void float_args(Arm *a, unsigned bits, size_t count) {
     for (unsigned reg = 0; reg < count; reg++) {
-        inst(a, (bits == 32 ? 0x1e270000U : 0x9e670000U) | (reg << 5U) | reg);
+        arm_float_in(a, bits, reg, reg);
     }
 }
-static void float_result(Arm *a, unsigned bits) {
-    inst(a, bits == 32 ? 0x1e260000U : 0x9e660000U);
+void arm_float_out(Arm *a, unsigned bits) {
+    inst(a, (bits == 64 ? 0x9e260000U : 0x1e260000U) | float_width(bits));
 }
 static void floating(Arm *a, const Instruction *i) {
-    const Tag op = i->op;
+    const Tag op = i->data.op;
     const unsigned bits = i->args[0].type.bits;
-    const uint32_t width = bits == 32 ? 0 : 1U << 22U;
+    const uint32_t width = float_width(bits);
     float_args(a, bits, input_count(i));
     if (op >= V_EQ && op <= V_GE) {
         // Unordered comparisons set C and V and clear N and Z.
@@ -71,19 +78,19 @@ static void floating(Arm *a, const Instruction *i) {
     default:
         abort();
     }
-    float_result(a, bits);
+    arm_float_out(a, bits);
 }
 static void divide(Arm *a, const Instruction *i, Type type) {
     inst(a, 0xf100003f);
     arm_trap(a, i, EQ, ZERO_DIVISION);
-    if (type.kind == SIGNED && i->op == V_DIV) {
+    if (type.kind == SIGNED && i->data.op == V_DIV) {
         immediate(a, 2, UINT64_MAX << (type.bits - 1U));
         inst(a, 0xb100043f);
         inst(a, 0xfa420000);
         arm_trap(a, i, EQ, OVERFLOW);
     }
     inst(a, type.kind == SIGNED ? 0x9ac10c02U : 0x9ac10802U);
-    inst(a, i->op == V_DIV ? 0xaa0203e0U : 0x9b018040U);
+    inst(a, i->data.op == V_DIV ? 0xaa0203e0U : 0x9b018040U);
 }
 
 void arm_calculate(Arm *a, const Instruction *i) {
@@ -101,14 +108,14 @@ void arm_calculate(Arm *a, const Instruction *i) {
         return;
     }
     const bool sign = type.kind == SIGNED;
-    if (i->op >= V_EQ && i->op <= V_GE) {
+    if (i->data.op >= V_EQ && i->data.op <= V_GE) {
         static const Condition signed_ops[] = {EQ, NE, LT, LE, GT, GE};
         static const Condition unsigned_ops[] = {EQ, NE, LO, LS, HI, HS};
         inst(a, 0xeb01001f);
-        result(a, (sign ? signed_ops : unsigned_ops)[i->op - V_EQ]);
+        result(a, (sign ? signed_ops : unsigned_ops)[i->data.op - V_EQ]);
         return;
     }
-    switch (i->op) {
+    switch (i->data.op) {
     case V_ADD:
         inst(a, 0xab010000);
         arm_trap(a, i, sign ? VS : HS, OVERFLOW);
@@ -148,7 +155,7 @@ void arm_calculate(Arm *a, const Instruction *i) {
     case V_SHR:
         inst(a, 0xf100003fU | ((uint32_t)type.bits << 10U));
         arm_trap(a, i, HS, OVERFLOW);
-        inst(a, i->op == V_SHL ? 0x9ac12000U : sign ? 0x9ac12800U : 0x9ac12400U);
+        inst(a, i->data.op == V_SHL ? 0x9ac12000U : sign ? 0x9ac12800U : 0x9ac12400U);
         arm_narrow(a, 0, type);
         return;
     default:
@@ -181,21 +188,20 @@ static void convert(Arm *a, const Instruction *i) {
         }
         float_args(a, from.bits, 1);
         if (to.kind == FLOAT) {
-            if (from.bits == 32) {
-                inst(a, 0x1e22c000);
-            } else {
-                inst(a, 0x9240f801);
-                immediate(a, 2, F32_OVERFLOW);
+            if (from.bits > to.bits) {
+                const FloatOverflow overflow = float_overflow(from.bits, to.bits);
+                inst(a, from.bits == 64 ? 0x9240f801U : 0x12007801U);
+                immediate(a, 2, overflow.first);
                 inst(a, 0xeb02003f);
-                immediate(a, 2, F64_INFINITY);
+                immediate(a, 2, overflow.infinity);
                 inst(a, 0xfa422022);
                 arm_trap(a, i, LO, OVERFLOW);
-                inst(a, 0x1e624000);
             }
-            float_result(a, to.bits);
+            inst(a, 0x1e224000U | float_width(from.bits) | (float_width(to.bits) >> 7U));
+            arm_float_out(a, to.bits);
         } else {
-            if (from.bits == 32) {
-                inst(a, 0x1e22c000);
+            if (from.bits != 64) {
+                inst(a, 0x1e22c000U | float_width(from.bits));
             }
             const bool sign = to.kind == SIGNED;
             compare_double(a, sign ? UINT64_C(0xc3e0000000000000) : UINT64_C(0xbff0000000000000));
@@ -206,9 +212,20 @@ static void convert(Arm *a, const Instruction *i) {
             checked_width(a, i, to);
         }
     } else if (to.kind == FLOAT) {
-        const uint32_t width = to.bits == 32 ? 0 : 1U << 22U;
+        if (to.bits == 16) {
+            immediate(a, 1, HALF_LIMIT - 1);
+            if (from.kind == SIGNED) {
+                inst(a, 0x8b010001);
+                immediate(a, 2, UINT64_C(2) * (HALF_LIMIT - 1));
+                inst(a, 0xeb02003f);
+            } else {
+                inst(a, 0xeb01001f);
+            }
+            arm_trap(a, i, HI, OVERFLOW);
+        }
+        const uint32_t width = float_width(to.bits);
         inst(a, (from.kind == SIGNED ? 0x9e220000U : 0x9e230000U) | width);
-        float_result(a, to.bits);
+        arm_float_out(a, to.bits);
     } else {
         if ((from.kind == SIGNED) != (to.kind == SIGNED)) {
             inst(a, 0xf100001f);
@@ -261,7 +278,7 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
     default:
         break;
     }
-    const uint32_t width = type.bits == 32 ? 0 : 1U << 22U;
+    const uint32_t width = float_width(type.bits);
     float_args(a, type.bits, count);
     switch (op) {
     case SQUARE_ROOT:
@@ -282,5 +299,5 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
     default:
         abort();
     }
-    float_result(a, type.bits);
+    arm_float_out(a, type.bits);
 }

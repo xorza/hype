@@ -62,7 +62,8 @@ static inline bool invalid_place(Expect expect) {
 }
 
 typedef enum { ASSIGN_VALUE, BORROW_VALUE } Change;
-bool c_scalar(Type type);
+bool c_field(Type type);
+void external_type(Checker *c, const Node *at, Type type);
 typedef enum { WRITTEN_FIELD, IMPLICIT_FIELD } FieldAccess;
 bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access);
@@ -137,6 +138,7 @@ const char *declared_name(Type type);
 const Member *find_member(Checker *c, Type type, const Token *at);
 void duplicate_field(Checker *c, Span at, const char *name);
 void derived_fields(Record *record);
+void begin_record(Checker *c, Item *item);
 Type declared_type(Checker *c, const Item *item);
 // Reads the declarations that a value of the type holds.
 void read_held(Checker *c, Type type);

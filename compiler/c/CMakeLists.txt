@@ -77,9 +77,11 @@ add_library(compiler OBJECT
     core.inc
     src/base/bytes.c
     src/base/sha256.c
+    src/codegen/abi.c
     src/codegen/macho.c
     src/codegen/data.c
     src/codegen/elf.c
+    src/codegen/elf_dynamic.c
     src/codegen/image.c
     src/codegen/pe.c
     src/sema/borrowck/kept_pointers.c
@@ -202,6 +204,10 @@ if(BUILD_TESTING)
     target_link_libraries(texts PRIVATE compiler encoders host_io frontend checks)
     add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
     target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
+    add_executable(float_test tests/float_test.c)
+    target_link_libraries(float_test PRIVATE compiler encoders host_io frontend checks)
+    add_test(NAME float COMMAND float_test BUILD_DEPENDS float_test)
+    set_tests_properties(float PROPERTIES TIMEOUT 5)
     add_executable(intern_test tests/intern_test.c)
     target_link_libraries(intern_test PRIVATE compiler encoders host_io frontend checks)
     add_executable(path_test tests/path_test.c)
@@ -265,12 +271,12 @@ if(BUILD_TESTING)
         set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
     endfunction()
     # How many cases of a suite are Hype's alone, which each run skips.
-    set(skipped_check 25)
-    set(skipped_mir 2)
-    set(skipped_run 20)
+    set(skipped_check 14)
+    set(skipped_mir 1)
+    set(skipped_run 12)
     set(skipped_build 0)
     set(skipped_interpret 0)
-    set(skipped_target 1)
+    set(skipped_target 0)
     foreach(suite IN ITEMS check mir run build interpret target)
         add_test(NAME "skipped.${suite}" COMMAND fixture "${skipped_${suite}}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cases/${suite}" BUILD_DEPENDS fixture)

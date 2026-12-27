@@ -8,7 +8,7 @@ use harness::{Fixture, Outcome};
 use crate::SCRATCH;
 use crate::asked::Compiler;
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::{End, ended, printed, without_library_lines};
+use crate::run::{End, Run, ended, printed, without_library_lines};
 
 /// A package in a folder of its name. A run from the one above names an error's file
 /// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
@@ -104,6 +104,16 @@ impl Program {
     /// Builds it for this machine, with nothing said.
     pub(crate) fn build(&self, asked: Compiler) {
         assert_eq!(asked.run(&self.above, &["build", &self.name]), printed(""));
+    }
+
+    /// Builds for one target and checks register allocation where the backend has an allocator.
+    pub(crate) fn build_for(&self, asked: Compiler, target: &str) -> Run {
+        let mut command = asked.command();
+        command.arg("build");
+        if asked == Compiler::InHype {
+            command.arg("--verify");
+        }
+        ended(command.args(["--target", target, &self.name]), &self.above)
     }
 
     /// Has the compiler run it for `target`, which for `hype` is this machine.

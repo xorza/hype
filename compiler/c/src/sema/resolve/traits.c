@@ -107,7 +107,7 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
 }
 Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
     if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
-        type.threads = marks;
+        type.threads = (uint8_t)marks;
         type.name =
             combine(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
                     (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
@@ -163,11 +163,13 @@ static bool append_bound(Arena *arena, Parameter *p, Bound value) {
 // of the traits its function's parameters are bounded by, and of the traits these are bounded by in
 // turn.
 static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
+    // Compare instantiated bounds, so a cycle such as Part.Bits: Part ends when the type repeats.
     Parameter reached = {0};
     for (size_t i = 0; i < c->generics.count; ++i) {
         for (const Bound *b = c->generics.params[i]->bounds; b; b = b->next) {
             if (!is_effect(b->trait)) {
-                (void)append_bound(c->arena, &reached, *b);
+                const Bound bound = asked_by(c->arena, b, c->generics);
+                (void)append_bound(c->arena, &reached, bound);
             }
         }
     }
@@ -183,8 +185,8 @@ static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
             const Text name = spelling(item->module->syntax, token_of(n, R_NAME));
             const Type projected = project_type(goal, copy_text(c->arena, name), n);
             for (const Bound *b = type_parameter(projected)->bounds; b; b = b->next) {
-                (void)append_bound(c->arena, &reached, *b);
                 const Bound bound = asked_by(c->arena, b, c->generics);
+                (void)append_bound(c->arena, &reached, bound);
                 if (same_type(bound.args.args[0].type, type)) {
                     (void)append_bound(c->arena, found, bound);
                 }
@@ -466,8 +468,11 @@ static Function *new_method(Checker *c, const Node *n, const char *prefix, Gener
     return f;
 }
 void nested_test(Checker *c, const Node *n) {
-    diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span,
-                                  .text = "a test stands in a module, and in no other item"});
+    const char *who = tag_of(n, R_KIND) == V_BENCH ? "a bench" : "a test";
+    diagnose(
+        c->syntax,
+        (Problem){.span = token_of(n, R_NAME)->span,
+                  .text = combine(c->arena, who, " stands in a module, and in no other item", "")});
 }
 const Node *trait_item(const Trait *trait, const char *name) {
     const Item *item = trait->item;

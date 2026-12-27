@@ -76,7 +76,7 @@ static const Expr *pattern_at(const Expr *part, size_t position) {
         found = found->next;
     }
     // What follows the patterns is the guard, and the value last.
-    return found && found->next && found != part->value.arm.guard ? found : NULL;
+    return found && found->next && found != part->value.arm->guard ? found : NULL;
 }
 // Of one of these: a name of a pattern may change the value that it takes apart.
 static void collect_matched(Captures *captures, const Expr *e) {
@@ -804,17 +804,28 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     const Function *target = expected.kind == FUNCTION_TYPE ? signature_of(expected) : NULL;
     if (named) {
         signature(c->checked, named);
-        const bool external = !target && tag_of(named->node, R_LINKAGE) == V_EXTERN;
-        if (external && token_of(named->node, R_VARIADIC)) {
+        const bool external = !target && c_function(named);
+        if (external && variadic_function(named)) {
             check_error(c, n,
                         "a function that takes more arguments, past `...`, is no value: no "
                         "`extern fn` type says so");
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
-        if (external && takes_other(c, want)) {
-            Type found = signature_type(c->arena, named);
-            found.name = combine(c->arena, "extern ", found.name, "");
-            type_mismatch(c, n, want, found);
+        if (external) {
+            Expr *unused = NULL;
+            (void)pass_effects(c, n, named, (Generics){0}, &unused);
+            if (is_misread(named)) {
+                return make_expr(c, n, FUNCTION_ADDRESS, unknown_type(), NULL);
+            }
+            Expr *address =
+                make_expr(c, n, FUNCTION_ADDRESS, signature_type(c->arena, named), NULL);
+            address->value.callee = named;
+            return address;
+        }
+        if (want.kind == EXTERN_FUNCTION) {
+            check_error(c, n,
+                        "a function is given to C where it is declared `extern fn`, by which it is "
+                        "called as C's are");
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
         if (tag_of(named->node, R_SAFETY) == V_UNSAFE) {

@@ -123,23 +123,13 @@ pub(crate) fn facts(texts: &[Text<'_>]) -> Vec<Facts> {
     })
 }
 
+/// The errors of each text as they print, and its tree.
 #[expect(
     clippy::redundant_closure_for_method_calls,
     reason = "the method is of one lifetime, where the closure is of any"
 )]
-fn text_of_each(question: &str, texts: &[Text<'_>]) -> Vec<String> {
-    asked(question, texts, |answer| answer.text())
-}
-
-/// The errors of each text as they print, and its tree.
 pub(crate) fn trees(texts: &[Text<'_>]) -> Vec<String> {
-    text_of_each("tree", texts)
-}
-
-/// Each text with a space for each byte of its `impl` blocks for `f16`, which stand in the file of
-/// their trait: what is left stands where it did.
-pub(crate) fn without_halves(texts: &[Text<'_>]) -> Vec<String> {
-    text_of_each("known", texts)
+    asked("tree", texts, |answer| answer.text())
 }
 
 /// The runs of text in the strings of each module, but for those of a `panic`.
@@ -163,36 +153,27 @@ fn left_out(texts: &[&str]) -> Vec<bool> {
 }
 
 #[test]
-fn a_file_is_left_out_by_a_word_what_is_of_c_the_cases_of_a_test_a_bench_or_an_f16() {
+fn only_async_code_still_leaves_a_file_out() {
     let left_out = [
         ("async fn f() { }", true),
         ("fn f() { g(async || { }) }", true),
         ("fn f() { g().await() }", true),
-        ("unsafe extern \"a.dll\" fn f()", true),
+        ("unsafe extern \"a.dll\" fn f()", false),
         ("unsafe extern fn f()", false),
-        ("unsafe extern fn f(a: i32) -> i32 { a }", true),
-        ("extern fn f(\n    a: i32,\n)\n        uses Out {\n}", true),
+        ("unsafe extern fn f(a: i32) -> i32 { a }", false),
+        ("extern fn f(\n    a: i32,\n)\n        uses Out {\n}", false),
         ("unsafe extern fn f()\nfn g() { }", false),
-        ("struct S { f: extern fn(i32) -> i32 }", true),
-        ("@cases(3)\ntest \"a\" fn(a: u8) { }", true),
-        ("@cases", true),
-        ("@cases// A comment.\n", true),
-        ("bench \"a\" fn(b: Bench) { }", true),
-        ("fn f() { }\n// Of it.\nbench \"a\" { }", true),
+        ("struct S { f: extern fn(i32) -> i32 }", false),
+        ("@cases(3)\ntest \"a\" fn(a: u8) { }", false),
+        ("@cases", false),
+        ("@cases// A comment.\n", false),
+        ("bench \"a\" fn(b: Bench) { }", false),
+        ("fn f() { }\n// Of it.\nbench \"a\" { }", false),
         (
             "@when(bench)\nfn bench(bench: &Str) { bench(\"a\") }",
             false,
         ),
-        ("fn f(a: &[f16]) { }", true),
-        ("f16// A comment.", true),
-        ("1.5_f16// A comment.", true),
-        ("1//5_f16", false),
-        ("fn f() { g(1.5_f16) }", true),
-        ("fn f() { g(5_f16) }", true),
-        ("let a = 2.5e-3_f16 // It.\n", true),
-        ("fn f(a_f16: u8) { }", false),
-        // No digits of an `f16`: a number in hex.
-        ("fn f() { g(0x5_f16, 1.5_f32, F16, f160) }", false),
+        ("fn f(a: &[f16]) { g(5_f16, 1.5_f16) }", false),
         ("// f16\nfn f() { g(\"f16\", \"${1.5}\") }", false),
         ("@casesof(3)\nfn cases() { }", false),
         // No word of the code.
@@ -203,31 +184,6 @@ fn a_file_is_left_out_by_a_word_what_is_of_c_the_cases_of_a_test_a_bench_or_an_f
     let given = facts(&left_out.map(|(text, _)| Text::module(text)));
     for ((text, is_left_out), facts) in left_out.into_iter().zip(given) {
         assert_eq!(facts.is_left_out, is_left_out, "{text:?}");
-    }
-}
-
-#[test]
-fn an_impl_for_an_f16_is_blank_and_what_is_beside_it_stays_where_it_was() {
-    let texts = [
-        (
-            "impl A for u8 { }\nimpl A for f16 {\n    fn a() { if b { 'é' } }\n}\nfn c() { }",
-            Some(
-                "impl A for u8 { }\n                \n                            \n \nfn c() { }",
-            ),
-        ),
-        ("impl[T] A[T] for f16 { }", Some("                        ")),
-        // One the file is left out by.
-        ("impl f16 { }", None),
-        ("impl A for u8 { fn a() { for f16 in b { } } }", None),
-        ("fn a() { for f16 in b { } }", None),
-        ("impl A[f16] for u8 { }", None),
-        ("}", None),
-        ("impl A for f16 {", None),
-        ("", None),
-    ];
-    let given = without_halves(&texts.map(|(text, _)| Text::module(text)));
-    for ((text, left), given) in texts.into_iter().zip(given) {
-        assert_eq!(given, left.unwrap_or(text), "{text:?}");
     }
 }
 

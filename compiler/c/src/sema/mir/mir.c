@@ -104,10 +104,11 @@ size_t input_count(const Instruction *i) {
     case OFFSET:
     case MAKE_SLICE:
         return 2;
+    case FUNCTION_REF:
     case QUERY_LAYOUT:
         return 0;
     case CALCULATE:
-        return i->op == V_NEG || i->op == V_NOT ? 1 : 2;
+        return i->data.op == V_NEG || i->data.op == V_NOT ? 1 : 2;
     case COPY:
     case REPEAT_VALUE:
     case DISCRIMINANT:
@@ -173,7 +174,7 @@ Type written_type(const Instruction *i) {
         return i->args[0].type;
     }
     if (i->kind == CALCULATE) {
-        if (i->op >= V_EQ && i->op <= V_GE) {
+        if (i->data.op >= V_EQ && i->data.op <= V_GE) {
             return primitive("bool");
         }
         return i->args[0].type;
@@ -339,6 +340,10 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         slot(out, i->dest, i->field);
         write_string(out, ")");
         break;
+    case FUNCTION_REF:
+        write_string(out, "extern fn ");
+        write_string(out, symbol_name(out->arena, i->at->value.callee, checked));
+        break;
     case COPY:
         value(out, i->args[0]);
         break;
@@ -455,10 +460,10 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         break;
     }
     case CALCULATE:
-        write_string(out, op_name(i->op));
+        write_string(out, op_name(i->data.op));
         write_string(out, "(");
         value(out, i->args[0]);
-        if (i->op != V_NEG && i->op != V_NOT) {
+        if (i->data.op != V_NEG && i->data.op != V_NOT) {
             write_string(out, ", ");
             value(out, i->args[1]);
         }
@@ -485,8 +490,8 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
     }
     case INVOKE:
         write_string(out, "call ");
-        if (i->data.call->method_slot) {
-            if (!caller->generics.count || caller->origin) {
+        if (indirect_call(i)) {
+            if (i->data.call->method_slot && (!caller->generics.count || caller->origin)) {
                 write_string(out, "slot ");
                 decimal(out, i->data.call->method_slot - first_method(checked));
                 write_string(out, " of ");
@@ -496,7 +501,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
             write_string(out, symbol_name(out->arena, i->data.call->callee, checked));
         }
         write_string(out, "(");
-        const size_t first = i->data.call->method_slot ? 1 : 0;
+        const size_t first = indirect_call(i) ? 1 : 0;
         for (size_t a = first; a < i->data.call->arity; a++) {
             if (a != first) {
                 write_string(out, ", ");

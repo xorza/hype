@@ -1,5 +1,6 @@
 #include "platform.h"
 bool host_target(Target *out) {
+    out->libc = DEFAULT_LIBC;
 #if defined(__x86_64__) || defined(_M_X64)
     out->arch = ARCH_X86_64;
 #elif defined(__aarch64__) || defined(_M_ARM64)

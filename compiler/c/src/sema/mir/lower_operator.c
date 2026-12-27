@@ -28,7 +28,7 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
         BasicBlock *test = fresh(b);
         place(b, test);
         emit(b, (Instruction){.kind = CALCULATE,
-                              .op = i == 1 ? V_LT : V_EQ,
+                              .data.op = i == 1 ? V_LT : V_EQ,
                               .at = call->at,
                               .args = (Operand[2]){left, right},
                               .dest = slot});
@@ -85,7 +85,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     }
     Operand operands[2] = {call->args[0]};
     Instruction value = {
-        .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .args = operands};
+        .kind = CALCULATE, .at = call->at, .data.op = tag, .dest = call->dest, .args = operands};
     if (!unary) {
         operands[1] = call->args[1];
     }
@@ -96,7 +96,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         operands[0] = pointed_to(arena, operands[0]);
         value.dest = operands[0].slot;
         value.field = operands[0].field;
-        value.op = assignment_op(tag);
+        value.data.op = assignment_op(tag);
     }
     BasicBlock *first = cmp ? ordering(&builder, call, operands[0], operands[1])
                             : assign_operator(&builder, value, call->target);

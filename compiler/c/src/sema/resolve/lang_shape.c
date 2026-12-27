@@ -10,6 +10,12 @@ typedef enum {
     I64_FORM,
     U64_FORM,
     U8_FORM,
+    U32_FORM,
+    HEAP_FORM,
+    CASES_FORM,
+    CASES_REF,
+    CASES_MUT,
+    BENCH_FORM,
     PARTS_FORM,
     F32_FORM,
     F64_FORM,
@@ -172,6 +178,9 @@ static const LangShape shapes[LI_COUNT] = {
     [LI_RUNTIME_CHILD] = FUNCTION(VOID_FORM, {"argument", BYTES_MUT}),
     [LI_RUNTIME_PANIC_LOCK] = {.parts = {{.name = "", .result = VOID_FORM}}},
     [LI_RUNTIME_START] = {.parts = {{.name = "", .result = VOID_FORM}}},
+    [LI_RUNTIME_RANDOM] = {.parts = {{.name = "", .result = U64_FORM}}},
+    [LI_START_LINKED_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
+    [LI_WAIT_LINKED_THREAD] = FUNCTION(VOID_FORM, {"thread", WORD_MUT}),
     [LI_START_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
     [LI_WAIT_THREAD] = FUNCTION(VOID_FORM, {"thread", WORD_MUT}),
     [LI_BOX] = {{"T", "A"},
@@ -205,6 +214,12 @@ static const LangShape shapes[LI_COUNT] = {
                                      {"left", SHOWN}, {"right", SHOWN}),
     [LI_IS_TEST] = FUNCTION(BOOL_FORM, {"name", TEXT}),
     [LI_NO_TEST] = {.parts = {{.name = "", .result = U8_FORM}}},
+    [LI_TEST_CASES] =
+        FUNCTION(CASES_FORM, {"heap", HEAP_FORM}, {"name", TEXT}, {"count", U32_FORM}),
+    [LI_NEXT_CASE] = FUNCTION(BOOL_FORM, {"cases", CASES_MUT}),
+    [LI_MADE_VALUE] = {{"T"},
+                       {{"", FIRST, {{"heap", HEAP_FORM}, {"name", TEXT}, {"cases", CASES_REF}}}}},
+    [LI_BENCH_OF] = FUNCTION(BENCH_FORM, {"heap", HEAP_FORM}),
     [LI_PARSE] = {.parts = {{.name = "Error"}, {"parse", PARSED, {{"text", TEXT}}}}},
     [LI_PARSE_ERROR] = {.parts = {{.name = "Empty"},
                                   {.name = "NotANumber", .params = {{"at", SIZE_FORM}}},
@@ -241,6 +256,12 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [I64_FORM] = "i64",
                                          [U64_FORM] = "u64",
                                          [U8_FORM] = "u8",
+                                         [U32_FORM] = "u32",
+                                         [HEAP_FORM] = "Heap",
+                                         [CASES_FORM] = "Cases",
+                                         [CASES_REF] = "&Cases",
+                                         [CASES_MUT] = "&mut Cases",
+                                         [BENCH_FORM] = "Bench",
                                          [PARTS_FORM] = "Array[T, N]",
                                          [F32_FORM] = "f32",
                                          [F64_FORM] = "f64",
@@ -286,7 +307,9 @@ static const char *form_name(const LangShape *shape, Form form) {
 static void write_parameters(Buffer *out, Lang which) {
     const LangShape *shape = &shapes[which];
     const size_t count = parameters_of(shape);
-    if (count) {
+    if (which == LI_MADE_VALUE) {
+        write_string(out, "[T: Made + Show]");
+    } else if (count) {
         write_string(out, which == LI_BOX_GET || which == LI_BOX_GET_MUT ? "[@unsized " : "[");
         for (size_t i = 0; i < count; ++i) {
             if (i) {
@@ -427,6 +450,14 @@ static bool matches(Form form, Type type, size_t first) {
         return projection(type, "IntoIter");
     case ORDERING:
         return item_type(type, LI_ORDERING, 0);
+    case HEAP_FORM:
+        return item_type(type, LI_HEAP, 0);
+    case CASES_FORM:
+    case BENCH_FORM:
+        return true;
+    case CASES_REF:
+    case CASES_MUT:
+        return type.kind == (form == CASES_REF ? SHARED_REF : MUT_REF);
     case TEXT:
         return type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE;
     case STATE_PTR:
@@ -501,6 +532,7 @@ static bool matches(Form form, Type type, size_t first) {
     case PARTS_FORM:
         return type.kind == ARRAY_TYPE && parameter_if_any(type) &&
                type_parameter(type)->index == 1 && parameter(*element_of(type), 0);
+    case U32_FORM:
     case U8_FORM:
     case I64_FORM:
     case U64_FORM:
@@ -647,6 +679,18 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     }
     if (f->generics.count != parameters_of(shape) || !function_shape(f, shape->parts, 0)) {
         return SHAPE_WRONG;
+    }
+    if (which == LI_NEXT_CASE || which == LI_MADE_VALUE) {
+        const Item *cases = checked->lang.items[LI_TEST_CASES];
+        if (!cases) {
+            return SHAPE_WRONG;
+        }
+        Function *make = cases->value.function;
+        signature(checked, make);
+        return make->unread_signature ||
+                       same_type(*element_of(f->params[f->arity - 1].type), make->result)
+                   ? SHAPE_VALID
+                   : SHAPE_WRONG;
     }
     const Item *alloc = checked->lang.items[LI_RUNTIME_ALLOC];
     if (which == LI_RUNTIME_FREE && alloc) {

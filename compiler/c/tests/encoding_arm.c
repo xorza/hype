@@ -477,6 +477,119 @@ static void operators(Arm *a) {
        "\x21\x00\x67\x9e"   // fmov d1, x1
        "\x00\x20\x61\x1e"   // fcmp d0, d1
        "\xe0\xb7\x9f\x9a"); // cset x0, ge
+    calculated(a, V_ADD, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x21\x00\xe7\x1e"   // fmov h1,w1
+       "\x00\x28\xe1\x1e"   // fadd h0,h0,h1
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    calculated(a, V_SUB, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x21\x00\xe7\x1e"   // fmov h1,w1
+       "\x00\x38\xe1\x1e"   // fsub h0,h0,h1
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    calculated(a, V_MUL, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x21\x00\xe7\x1e"   // fmov h1,w1
+       "\x00\x08\xe1\x1e"   // fmul h0,h0,h1
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    calculated(a, V_DIV, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x21\x00\xe7\x1e"   // fmov h1,w1
+       "\x00\x18\xe1\x1e"   // fdiv h0,h0,h1
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    built_in(a, FLOOR, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\x40\xe5\x1e"   // frintm h0,h0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    built_in(a, CEIL, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\xc0\xe4\x1e"   // frintp h0,h0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    built_in(a, TRUNC, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\xc0\xe5\x1e"   // frintz h0,h0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    built_in(a, SQUARE_ROOT, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\xc0\xe1\x1e"   // fsqrt h0,h0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    calculated(a, V_NEG, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\x40\xe1\x1e"   // fneg h0,h0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    calculated(a, V_EQ, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x21\x00\xe7\x1e"   // fmov h1,w1
+       "\x00\x20\xe1\x1e"   // fcmp h0,h1
+       "\xe0\x17\x9f\x9a"); // cset x0,eq
+    built_in(a, MUL_ADD, "f16");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x21\x00\xe7\x1e"   // fmov h1,w1
+       "\x42\x00\xe7\x1e"   // fmov h2,w2
+       "\x00\x08\xc1\x1f"   // fmadd h0,h0,h1,h2
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    converted(a, EXACT, "f16", "f32");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\x40\xe2\x1e"   // fcvt s0,h0
+       "\x00\x00\x26\x1e"); // fmov w0,s0
+    converted(a, EXACT, "f16", "f64");
+    IS(a->code,
+       "\x00\x00\xe7\x1e"   // fmov h0,w0
+       "\x00\xc0\xe2\x1e"   // fcvt d0,h0
+       "\x00\x00\x66\x9e"); // fmov x0,d0
+    converted(a, EXACT, "f32", "f16");
+    IS(a->code,
+       "\x00\x00\x27\x1e"   // fmov s0,w0
+       "\x01\x78\x00\x12"   // and w1,w0,#0x7fffffff
+       "\x02\x00\x9e\xd2"   // movz x2,#0xf000
+       "\xe2\xef\xa8\xf2"   // movk x2,#0x477f,lsl #16
+       "\x3f\x00\x02\xeb"   // cmp x1,x2
+       "\x02\xf0\xaf\xd2"   // movz x2,#0x7f80,lsl #16
+       "\x22\x20\x42\xfa"   // ccmp x1,x2,#2,hs
+       "\x02\x00\x00\x54"   // b.hs #0
+       "\x00\xc0\x23\x1e"   // fcvt h0,s0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    converted(a, EXACT, "f64", "f16");
+    IS(a->code,
+       "\x00\x00\x67\x9e"   // fmov d0,x0
+       "\x01\xf8\x40\x92"   // and x1,x0,#0x7fffffffffffffff
+       "\x02\xc0\xdf\xd2"   // movz x2,#0xfe00,lsl #32
+       "\xe2\x1d\xe8\xf2"   // movk x2,#0x40ef,lsl #48
+       "\x3f\x00\x02\xeb"   // cmp x1,x2
+       "\x02\xfe\xef\xd2"   // movz x2,#0x7ff0,lsl #48
+       "\x22\x20\x42\xfa"   // ccmp x1,x2,#2,hs
+       "\x02\x00\x00\x54"   // b.hs #0
+       "\x00\xc0\x63\x1e"   // fcvt h0,d0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    converted(a, EXACT, "i64", "f16");
+    IS(a->code,
+       "\xe1\xfd\x9f\xd2"   // mov x1,#65519
+       "\x01\x00\x01\x8b"   // add x1,x0,x1
+       "\xc2\xfb\x9f\xd2"   // movz x2,#65502
+       "\x22\x00\xa0\xf2"   // movk x2,#1,lsl #16
+       "\x3f\x00\x02\xeb"   // cmp x1,x2
+       "\x09\x00\x00\x54"   // b.ls #0
+       "\x00\x00\xe2\x9e"   // scvtf h0,x0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
+    converted(a, EXACT, "u64", "f16");
+    IS(a->code,
+       "\xe1\xfd\x9f\xd2"   // mov x1,#65519
+       "\x1f\x00\x01\xeb"   // cmp x0,x1
+       "\x09\x00\x00\x54"   // b.ls #0
+       "\x00\x00\xe3\x9e"   // ucvtf h0,x0
+       "\x00\x00\xe6\x1e"); // fmov w0,h0
     calculated(a, V_EQ, "f32");
     IS(a->code,
        "\x00\x00\x27\x1e"   // fmov s0, w0
@@ -899,18 +1012,36 @@ static void instructions(Arm *a, const Samples *samples) {
        "\x00\x00\x00\x00"); // b target
     emit(a, &samples->external);
     IS(a->code,
-       "\xff\x43\x00\xd1"   // sub sp, sp, #16
-       "\xff\x03\x00\xf9"   // str xzr, [sp]
-       "\x0a\x00\x80\xd2"   // mov x10, #0
-       "\x40\x01\x67\x9e"   // fmov d0, x10
-       "\xea\x00\x80\xd2"   // mov x10, #7
-       "\x0c\x00\x80\xd2"   // mov x12, #0
-       "\xea\x6b\x2c\xf8"   // str x10, [sp, x12]
+       "\xff\x83\x00\xd1"   // sub sp, sp, #32
+       "\xff\x03\x00\xf9"   // str xzr,[sp]
+       "\x0a\x00\x80\xd2"   // mov x10,#0
+       "\x0c\x01\x80\xd2"   // mov x12,#8
+       "\xea\x6b\x2c\xf8"   // str x10,[sp,x12]
+       "\xea\x00\x80\xd2"   // mov x10,#7
+       "\x0c\x02\x80\xd2"   // mov x12,#16
+       "\xea\x6b\x2c\xf8"   // str x10,[sp,x12]
+       "\x0c\x01\x80\xd2"   // mov x12,#8
+       "\xe0\x6b\x6c\xfc"   // ldr d0,[sp,x12]
+       "\x0c\x02\x80\xd2"   // mov x12,#16
+       "\xe0\x6b\x6c\xf8"   // ldr x0,[sp,x12]
        "\x00\x00\x00\x00"   // bl callee
-       "\x0c\x02\x80\xd2"   // mov x12, #16
-       "\xff\x63\x2c\x8b"   // add sp, sp, x12
-       "\x00\x00\x66\x9e"   // fmov x0, d0
+       "\x0c\x04\x80\xd2"   // mov x12,#32
+       "\xff\x63\x2c\x8b"   // add sp,sp,x12
        "\x00\x00\x00\x00"); // b target
+    const CRegister regs[] = {{.index = 1, .kind = C_FLOAT, .width = 4, .offset = 8},
+                              {.index = 3, .kind = C_INTEGER, .width = 8, .offset = 16}};
+    transfer_registers(a, regs, 2, TO_REGISTERS);
+    IS(a->code,
+       "\x0c\x01\x80\xd2"   // mov x12,#8
+       "\xe1\x6b\x6c\xbc"   // ldr s1,[sp,x12]
+       "\x0c\x02\x80\xd2"   // mov x12,#16
+       "\xe3\x6b\x6c\xf8"); // ldr x3,[sp,x12]
+    transfer_registers(a, regs, 2, FROM_REGISTERS);
+    IS(a->code,
+       "\x0c\x01\x80\xd2"   // mov x12,#8
+       "\xe1\x6b\x2c\xbc"   // str s1,[sp,x12]
+       "\x0c\x02\x80\xd2"   // mov x12,#16
+       "\xe3\x6b\x2c\xf8"); // str x3,[sp,x12]
     emit(a, &samples->method);
     IS(a->code,
        "\xff\x43\x00\xd1"   // sub sp, sp, #16
@@ -929,8 +1060,90 @@ static void instructions(Arm *a, const Samples *samples) {
        "\x00\x00\x00\x00"); // b target
 }
 static void starts(Arm *a) {
+    check_processor(a);
+    IS(a->code,
+       "\xeb\x03\x40\xf9"   // ldr x11,[sp]
+       "\xec\x43\x00\x91"   // add x12,sp,#16
+       "\x8c\x0d\x0b\x8b"   // add x12,x12,x11,lsl #3
+       "\x8b\x85\x40\xf8"   // ldr x11,[x12],#8
+       "\xeb\xff\xff\xb5"   // cbnz x11,environment
+       "\x0d\x00\x80\xd2"   // mov x13,#0
+       "\x0e\x00\x80\xd2"   // mov x14,#0
+       "\x8b\x3d\xc1\xa8"   // ldp x11,x15,[x12],#16
+       "\xcb\x00\x00\xb4"   // cbz x11,checked
+       "\x7f\x19\x00\xf1"   // cmp x11,#6
+       "\xed\x01\x8d\x9a"   // csel x13,x15,x13,eq
+       "\x7f\x41\x00\xf1"   // cmp x11,#16
+       "\xee\x01\x8e\x9a"   // csel x14,x15,x14,eq
+       "\xfa\xff\xff\x17"   // b aux
+       "\x0b\xe3\x80\xd2"   // mov x11,#0x718
+       "\xce\x01\x0b\x8a"   // and x14,x14,x11
+       "\x7f\x01\x0e\xeb"); // cmp x11,x14
+    move_data(a);
+    IS(a->code,
+       "\x0d\x05\x00\xb4"   // cbz x13,missing
+       "\x2a\x01\x40\xf9"   // ldr x10,[x9]
+       "\x2a\x01\x0a\xcb"   // sub x10,x9,x10
+       "\x2e\x85\x40\xa9"   // ldp x14,x1,[x9,#8]
+       "\x4e\x01\x0e\x8b"   // add x14,x10,x14
+       "\x21\x00\x0e\x8b"   // add x1,x1,x14
+       "\xed\x03\x0d\xcb"   // neg x13,x13
+       "\xce\x01\x0d\x8a"   // and x14,x14,x13
+       "\x21\x00\x0e\xcb"   // sub x1,x1,x14
+       "\xe0\x03\x0e\xaa"   // mov x0,x14
+       "\x62\x00\x80\xd2"   // mov x2,#3
+       "\x48\x1c\x80\xd2"   // mov x8,#226
+       "\x01\x00\x00\xd4"   // svc #0
+       "\x20\x03\x00\xb5"   // cbnz x0,failed
+       "\x2d\x0d\x40\xf9"   // ldr x13,[x9,#24]
+       "\x29\x81\x00\x91"   // add x9,x9,#32
+       "\x2f\x85\x40\xf8"   // ldr x15,[x9],#8
+       "\xcf\x00\x00\x37"   // tbnz x15,#0,bitmap
+       "\x4b\x01\x0f\x8b"   // add x11,x10,x15
+       "\x6c\x01\x40\xf9"   // ldr x12,[x11]
+       "\x8c\x01\x0a\x8b"   // add x12,x12,x10
+       "\x6c\x85\x00\xf8"   // str x12,[x11],#8
+       "\x0a\x00\x00\x14"   // b next
+       "\xf0\x07\x80\xd2"   // mov x16,#63
+       "\xef\xfd\x41\xd3"   // lsr x15,x15,#1
+       "\x8f\x00\x00\x36"   // tbz x15,#0,skip
+       "\x6c\x01\x40\xf9"   // ldr x12,[x11]
+       "\x8c\x01\x0a\x8b"   // add x12,x12,x10
+       "\x6c\x01\x00\xf9"   // str x12,[x11]
+       "\x6b\x21\x00\x91"   // add x11,x11,#8
+       "\x10\x06\x00\xf1"   // subs x16,x16,#1
+       "\x21\xff\xff\x54"   // b.ne bit
+       "\xad\x05\x00\xf1"   // subs x13,x13,#1
+       "\xe1\xfd\xff\x54"   // b.ne relocation
+       "\xe0\x03\x0e\xaa"   // mov x0,x14
+       "\x22\x00\x80\xd2"   // mov x2,#1
+       "\x48\x1c\x80\xd2"   // mov x8,#226
+       "\x01\x00\x00\xd4"   // svc #0
+       "\x1f\x00\x00\xf1"   // cmp x0,#0
+       "\x02\x00\x00\x14"   // b done
+       "\xbf\x05\x00\xf1"); // cmp x13,#1
     Function runtime = {.arity = 1, .result = {.kind = UNIT}};
     const Checked *checked = checked_with(a->code->arena, &runtime);
+    runtime.intrinsic = SIGNAL_RETURN;
+    (void)primitive_body(a, checked, &runtime);
+    IS(a->code,
+       "\x40\x00\x00\x10"   // adr x0,#8
+       "\xc0\x03\x5f\xd6"   // ret
+       "\x68\x11\x80\xd2"   // mov x8,#139
+       "\x01\x00\x00\xd4"   // svc #0
+       "\x00\x00\x20\xd4"); // brk #0
+    runtime.intrinsic = FAULT_ENTRY;
+    (void)primitive_body(a, checked, &runtime);
+    IS(a->code,
+       "\x40\x00\x00\x10"   // adr x0,#8
+       "\xc0\x03\x5f\xd6"   // ret
+       "\xfd\x7b\xbf\xa9"   // stp x29,x30,[sp,#-16]!
+       "\xfd\x03\x00\x91"   // mov x29,sp
+       "\xe1\x0b\xbf\xa9"   // stp x1,x2,[sp,#-16]!
+       "\x00\x00\x00\x00"   // bl runtime
+       "\xbf\x03\x00\x91"   // mov sp,x29
+       "\xfd\x7b\xc1\xa8"   // ldp x29,x30,[sp],#16
+       "\xc0\x03\x5f\xd6"); // ret
     Arm mac = *a;
     mac.os = OS_MACOS;
     startup(a, checked);
@@ -994,7 +1207,8 @@ static void links(Arm *a) {
        "\xde\x23\x00\x91"); // add x30, x30, #8
 }
 void hold_arm(Buffer *code, const Function *function, const Samples *samples) {
-    Arm a = {.code = code, .function = function, .os = OS_LINUX};
+    size_t entry = 0;
+    Arm a = {.code = code, .function = function, .os = OS_LINUX, .entries = &entry};
     immediates(&a);
     places(&a);
     stack(&a);

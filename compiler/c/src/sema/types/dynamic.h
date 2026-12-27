@@ -15,4 +15,5 @@ void settle_objects(Arena *arena, const Trait *trait);
 bool check_erasure(Checker *c, const Node *n, Type target, Type owner);
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value);
 size_t method_slot(const Function *callee);
+const VTable *table_at(const Checked *checked, uint64_t offset);
 VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i);

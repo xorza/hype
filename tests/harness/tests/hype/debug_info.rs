@@ -13,7 +13,7 @@ use harness::{
 
 use crate::SCRATCH;
 use crate::compiler::{COMPILER, PACKAGE, hype};
-use crate::host::{TARGETS, WINDOWS, debug_file, executable, mark_of_hype};
+use crate::host::{TARGETS, WINDOWS, debug_file, executable, mark};
 use crate::run::printed;
 
 /// The line a PDB has for code that no source line wrote.
@@ -346,7 +346,7 @@ fn a_step_of_a_body_begins_a_row() {
         let args = ["build", "--target", target, "--output", "a.exe", "steps"];
         assert_eq!(hype(&above, &args), printed(""));
         let path = above.join("a.exe");
-        let file = executable(&path, &mark_of_hype(target));
+        let file = executable(&path, mark(target));
         let debug = debug_file(&path, target);
         if target == WINDOWS {
             let pdb = Pdb::read(&debug);
@@ -411,7 +411,7 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
         let output = path.to_str().unwrap();
         let args = ["build", "--target", target, "--output", output, package];
         assert_eq!(hype(root, &args), printed(""));
-        let file = executable(&path, &mark_of_hype(target));
+        let file = executable(&path, mark(target));
         let debug = debug_file(&path, target);
         let package = root.join(package);
         let mut sources = Sources::new(&package, root);
@@ -805,7 +805,7 @@ fn an_executable_and_its_debug_file_are_of_one_build() {
             let args = ["build", "pong", "--target", target, "--output", "out/a.exe"];
             assert_eq!(hype(&above, &args), printed(""));
             let path = above.join("out/a.exe");
-            let file = executable(&path, &mark_of_hype(target));
+            let file = executable(&path, mark(target));
             let debug = debug_file(&path, target);
             fs::remove_dir_all(above.join("out")).unwrap();
             (file, debug)
@@ -933,7 +933,7 @@ pub fn twice(of: i64) -> i64 {
         let args = ["build", "--target", target, "--output", "a.exe"];
         assert_eq!(hype(&package, &args), printed(""));
         let path = package.join("a.exe");
-        let file = executable(&path, &mark_of_hype(target));
+        let file = executable(&path, mark(target));
         let debug = debug_file(&path, target);
         let mut sources = Sources::new(&package, &package);
         let functions = ["_start", "main.main", "main.both", "panic"];

@@ -98,6 +98,7 @@ typedef enum {
     BUILTIN,
     CALL,
     CALL_FN,
+    FUNCTION_ADDRESS,
     TAKE,
     DROP,
     IF,
@@ -108,6 +109,13 @@ typedef enum {
     RETURN,
     DEFER
 } ExprKind;
+typedef struct {
+    Expr *guard;
+    Shape **rows;
+    const Choice **choices;
+    uint32_t count;
+    bool looped;
+} MatchArm;
 struct Expr {
     ExprKind kind;
     Type type;
@@ -119,10 +127,7 @@ struct Expr {
         uint64_t bits;
         bool statements_only;
         Text text;
-        struct {
-            Text digits;
-            unsigned radix;
-        } number;
+        const struct Number *number;
         const Parameter *parameter;
         Binding *binding;
         const Member *member;
@@ -134,13 +139,7 @@ struct Expr {
         } operation;
         Function *callee;
         bool reserved;
-        struct {
-            Expr *guard;
-            Shape **rows;
-            const Choice **choices;
-            uint32_t count;
-            bool looped;
-        } arm;
+        MatchArm *arm;
         size_t arity;
         size_t chosen;
     } value;
@@ -241,8 +240,16 @@ struct Function {
         missing_body, checking, reflecting;
     Constant *constant;
     Mir *mir;
+    struct Start *start;
     Function *next, *next_method, *next_body;
 };
+
+static inline bool c_function(const Function *f) {
+    return f->node && f->node->kind == N_FN && tag_of(f->node, R_LINKAGE) == V_EXTERN;
+}
+static inline bool variadic_function(const Function *f) {
+    return f->node->kind == N_FN && token_of(f->node, R_VARIADIC);
+}
 typedef struct {
     Syntax *syntax;
     const Node *field;
@@ -308,7 +315,7 @@ typedef struct {
     struct TypeUse *uses;
     struct ArgumentUse *arguments;
     struct StatedUse *stated_uses;
-    bool supers_ready, headers_ready, holdings_ready;
+    bool supers_ready, headers_ready, holdings_ready, untimed;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;
@@ -322,9 +329,8 @@ typedef struct {
     Machine *machine;
     Buffer constants;
     Relocation *relocations;
-    // The tables of objects, the last made first, and each by what it is of.
     VTable *tables;
-    Interner tables_of;
+    Interner tables_of, tables_at;
     size_t count;
 } Checked;
 Type converted_type(const Expr *expr);
@@ -339,6 +345,7 @@ bool is_place(const Expr *value);
 Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first);
 Tag assignment_op(Tag op);
 bool check_packages(Program *program);
+void check_effect_grants(const Program *program);
 bool check(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

@@ -284,7 +284,7 @@ static bool windows_bool(System *io, External call, Word *result) {
     return true;
 }
 bool windows_call(System *io, External call, Word *result) {
-    if (token_of(call.function->node, R_VARIADIC)) {
+    if (variadic_function(call.function)) {
         return false;
     }
     const Word *a = call.args;

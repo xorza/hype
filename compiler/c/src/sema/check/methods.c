@@ -328,9 +328,7 @@ static void impl_items(Checker *c, const Node *block) {
     }
 }
 static void collect_test(Checker *c, Package *p, const Node *n) {
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        check_error(c, a, "a test takes no marker but `@cases(100)`, how many times it runs");
-    }
+    place_markers(c->syntax, n, c->module->root);
     const Token *at = token_of(n, R_NAME);
     const char *name = token_text(c->syntax, at);
     for (const Node *old = child(c->module->root, R_ITEMS); old != n; old = old->next) {
@@ -369,7 +367,9 @@ void collect_functions(Checker *c) {
                 } else if (n->kind == N_IMPL) {
                     impl_items(c, n);
                     c->generics = (Generics){0};
-                } else if ((n->kind == N_FN || n->kind == N_COMPTIME_LET) && !p->embedded) {
+                } else if ((n->kind == N_FN || n->kind == N_EXTERN_LET ||
+                            n->kind == N_COMPTIME_LET) &&
+                           !p->embedded) {
                     const char *name = token_text(c->syntax, token_of(n, R_NAME));
                     const Item *it = item_named(m, name);
                     if (it && it->node == n) {

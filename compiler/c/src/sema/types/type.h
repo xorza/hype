@@ -19,6 +19,7 @@ typedef enum {
     STR_TYPE,
     DYN_TYPE,
     FUNCTION_TYPE,
+    EXTERN_FUNCTION,
     ARRAY_TYPE,
     SLICE_TYPE,
     SHARED_REF,
@@ -72,14 +73,13 @@ static inline Layout laid_out(size_t size, size_t alignment) {
 typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } ThreadMarks;
 typedef struct ArrayType ArrayType;
 struct Type {
-    TypeKind kind;
-    uint16_t bits;
+    // TypeKind, bit width and ThreadMarks share a word with the address flag.
+    uint8_t kind, bits, threads;
     // Of a `usize`, which may hold the address of something.
     bool address_sized;
+    Nested nested;
     const char *name;
     Variable *variable;
-    Nested nested;
-    ThreadMarks threads;
     union {
         Record *record;
         const Type *element;
@@ -190,8 +190,11 @@ static inline const Bound *object_bound(Type type) {
     }
     return bound;
 }
+static inline bool has_signature(Type type) {
+    return type.kind == FUNCTION_TYPE || type.kind == EXTERN_FUNCTION;
+}
 static inline Function *signature_of(Type type) {
-    if (type.kind != FUNCTION_TYPE || !type.data.signature) {
+    if (!has_signature(type) || !type.data.signature) {
         abort();
     }
     return type.data.signature;
@@ -281,8 +284,7 @@ struct Record {
     bool needs_drop, has_destructor, must_close, non_exhaustive, c_layout;
     DerivedFields *derived;
     bool recursive, incomplete, invalid_fields, invariant, hides;
-    // Of one that is TOO_LARGE: the declaration of a struct or an enum in it tells of it.
-    bool told_too_large;
+    enum { NO_SIZE_REPORT, AT_DECLARATION, IN_FIELD } size_report;
     Member *members;
     Variant *variants;
     size_t variant_count;

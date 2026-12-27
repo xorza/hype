@@ -42,6 +42,7 @@ struct Scope {
 
 void declare_options(Program *program);
 void set_options(Program *program);
+void note_effect_use(const Function *user, const Item *effect, Span at);
 void resolve(Checked *checked);
 size_t name_hash(const char *name);
 const Item *item_named(const Module *module, const char *name);

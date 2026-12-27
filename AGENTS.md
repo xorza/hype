@@ -9,11 +9,9 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 
 ## Layout
 
-- **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs, a package for each
-  stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
-- **`compiler/c/`** — the C bootstrap, `bootstrap-c`, which builds the first `hype` from source, with its own
-  [build and checks](compiler/c/AGENTS.md). Keep it and the compiler in Hype in agreement: change both
-  together when the bootstrap language or its diagnostics change, and cover the change in the shared tests.
+- **`compiler/hype/`** — the compiler in Hype, `hype`, a package for each stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
+- **`compiler/c/`** — the compiler in C, `bootstrap-c`, with its own [build and checks](compiler/c/AGENTS.md). It also builds the first `hype` from source.
+  Keep the two in agreement on the whole [language and toolchain](docs/DESIGN.md#implementation). Compiler caches and the optimizing backend belong to `hype` alone. Change shared behavior in both and cover it in the shared tests.
 - **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls`, `http`, `platform`, `window`, `gpu`
   `linear`, `args`, `serial`, `compress`, `archive` and `image`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).

@@ -8,7 +8,7 @@
 // addresses. The loader fills the import slots and pointers in __DATA_CONST.
 enum {
     PAGE_SIZE = 16384,
-    HEADER_SPACE = 4096,
+    LIBRARIES_MAX = 0xf0,
     HASH_PAGE = 4096,
     HASH_SIZE = 32,
     SEGMENT_COUNT = 5,
@@ -16,7 +16,6 @@ enum {
     DIRECTORY_SIZE = 88
 };
 static const uint64_t base = UINT64_C(1) << 32U;
-static const char *const builtins[] = {"exit", "write"};
 static const char identity[] = "a.out";
 
 typedef struct {
@@ -24,11 +23,12 @@ typedef struct {
 } Range;
 typedef struct {
     Buffer bytes;
-    size_t count;
+    size_t count, uuid;
 } Header;
 typedef struct {
-    size_t text_end, slots, data_end, linkedit, symbols, indirect;
+    size_t text_start, text_end, slots, data_end, linkedit, symbols, indirect;
     size_t local_count, state;
+    uint16_t macos;
     Imports api;
     Range names, signature;
 } Mach;
@@ -90,8 +90,8 @@ static void library(Header *header, const char *path) {
     named(&header->bytes, path);
     pad(&header->bytes, 8);
 }
-static void write_header(Buffer *out, Mach m) {
-    Header header = {.bytes = {.arena = out->arena}};
+static Header header_of(Arena *arena, Mach m) {
+    Header header = {.bytes = {.arena = arena}};
     Buffer *h = &header.bytes;
     little(h, 0xfeedfacf, 4);
     little(h, 0x0100000c, 4);
@@ -102,7 +102,7 @@ static void write_header(Buffer *out, Mach m) {
     little(h, 0, 4);
     segment(&header, "__PAGEZERO", (Range){0}, 0, 0, 0);
     segment(&header, "__TEXT", (Range){0, m.slots}, 5, 1, 0);
-    section(h, "__TEXT", "__text", (Range){HEADER_SPACE, m.text_end}, 2, 0x80000400);
+    section(h, "__TEXT", "__text", (Range){m.text_start, m.text_end}, 2, 0x80000400);
     const size_t data = m.slots + m.api.count * sizeof(uint64_t);
     segment(&header, "__DATA_CONST", (Range){m.slots, m.state}, 3, data == m.data_end ? 1 : 2,
             0x10);
@@ -135,27 +135,33 @@ static void write_header(Buffer *out, Mach m) {
     named(h, "/usr/lib/dyld");
     pad(h, 8);
     command(&header, 0x1b, 24);
-    const size_t uuid = h->length;
+    header.uuid = h->length;
     repeat(h, 0, 16);
     command(&header, 0x32, 24);
     little(h, 1, 4);
-    little(h, 12U << 16U, 4);
-    little(h, 12U << 16U, 4);
+    little(h, (uint32_t)m.macos << 16U, 4);
+    little(h, (uint32_t)m.macos << 16U, 4);
     little(h, 0, 4);
     command(&header, 0x80000028, 24);
-    little(h, HEADER_SPACE, 8);
+    little(h, m.text_start, 8);
     little(h, 0, 8);
-    library(&header, "/usr/lib/libSystem.B.dylib");
+    for (size_t i = 0; i < m.api.library_count; ++i) {
+        library(&header, m.api.libraries[i]);
+    }
     linkedit(&header, 0x1d, m.signature);
     patch(h, 16, header.count, 4);
     patch(h, 20, h->length - 32, 4);
-    assert(h->length <= HEADER_SPACE);
-    memcpy(out->data, h->data, h->length);
+    return header;
+}
+static void write_header(Buffer *out, Mach m) {
+    const Header header = header_of(out->arena, m);
+    assert(header.bytes.length <= m.text_start);
+    memcpy(out->data, header.bytes.data, header.bytes.length);
     unsigned char digest[HASH_SIZE];
     sha256((const unsigned char *)out->data, out->length, digest);
     digest[6] = (unsigned char)((digest[6] & 15U) | 0x40U);
     digest[8] = (unsigned char)((digest[8] & 63U) | 0x80U);
-    memcpy(out->data + uuid, digest, 16);
+    memcpy(out->data + header.uuid, digest, 16);
 }
 
 static void chained_fixups(Buffer *out, Mach m, const ImageData *values) {
@@ -199,7 +205,7 @@ static void chained_fixups(Buffer *out, Mach m, const ImageData *values) {
     patch(out, begin + 8, out->length - begin, 4);
     size_t offset = 1;
     for (size_t i = 0; i < m.api.count; i++) {
-        little(out, (offset << 9U) | 1U, 4);
+        little(out, (offset << 9U) | (m.api.library[i] + 1), 4);
         offset += strlen(m.api.names[i]) + 1;
     }
     patch(out, begin + 12, out->length - begin, 4);
@@ -226,7 +232,7 @@ static void symbols(Arm *a, Mach *m, const Checked *checked, const bool *reachab
     }
     for (size_t i = 0; i < m->api.count; ++i) {
         little(out, names.length, 4);
-        little(out, 0x01000001, 4);
+        little(out, ((m->api.library[i] + 1) << 24U) | 1U, 4);
         little(out, 0, 8);
         named(&names, m->api.names[i]);
     }
@@ -278,10 +284,14 @@ static void sign_image(Buffer *out, Mach m, size_t count) {
     assert(out->length == m.signature.end);
 }
 
-bool macho_executable(const Checked *checked, const bool *reachable, const ImageData *values,
-                      Buffer *image) {
-    const Imports api =
-        system_imports(checked, reachable, builtins, sizeof(builtins) / sizeof(*builtins));
+bool macho_executable(const Link *link, Buffer *image) {
+    const Checked *checked = link->checked;
+    const bool *reachable = link->reachable;
+    const ImageData *values = link->values;
+    const Imports api = link->imports;
+    if (api.library_count > LIBRARIES_MAX) {
+        return false;
+    }
     size_t bytes = 1;
     for (size_t i = 0; i < api.count; i++) {
         if (bytes >= 1U << 23U) {
@@ -291,11 +301,21 @@ bool macho_executable(const Checked *checked, const bool *reachable, const Image
         bytes += strlen(api.names[i]) + 1;
     }
     Arm arm = {.code = image, .values = values, .os = OS_MACOS, .external = api.by_index};
-    repeat(image, 0, HEADER_SPACE);
+    Mach m = {.api = api, .macos = MACOS_MIN};
+    // Reserve room for the optional constants section before any PC-relative code is written.
+    m.data_end = api.count * 8 + 1;
+    const Header header = header_of(image->arena, m);
+    m.text_start = align_up(header.bytes.length, 16);
+    repeat(image, 0, m.text_start);
     if (!arm_code(&arm, checked, reachable)) {
         return false;
     }
-    Mach m = {.text_end = image->length, .api = api};
+    m.text_end = image->length;
+    for (const Package *p = checked->program->packages; p; p = p->next) {
+        if (p->manifest.macos > m.macos) {
+            m.macos = p->manifest.macos;
+        }
+    }
     pad(image, PAGE_SIZE);
     m.slots = arm.imports = image->length;
     for (size_t i = 0; i < m.api.count; i++) {

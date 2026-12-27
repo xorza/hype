@@ -18,6 +18,7 @@ use crate::program::Program;
 use crate::run::{End, Run, ended, ended_into, fed, gave, printed, transcript};
 
 of_both! {
+    a_program_with_no_stack_left_says_so,
     a_program_reads_its_arguments_and_its_environment,
     a_variable_is_found_by_its_name,
     a_child_is_waited_for,
@@ -401,9 +402,7 @@ fn a_program_the_one_in_hype_builds_starts_others() {
 /// A program whose stack is full says so and ends as one that panicked, whichever thread's it is and however
 /// much of it a function takes at once. Any other fault ends it as the system has it. On Linux a program that
 /// loads a library has threads of another kind.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_program_with_no_stack_left_says_so() {
+fn a_program_with_no_stack_left_says_so(asked: Compiler) {
     const PROGRAM: &str = "\
 use core.cmp.{max, min}
 use core.ptr.dangling
@@ -447,7 +446,8 @@ fn main() uses Env, Out, Threads {
     }
 }
 ";
-    library_beside("self/stack");
+    let group = &asked.place("stack");
+    library_beside(group);
     let mut programs = vec![("alone", *HOST, "", "")];
     for target in &*LINUX_HOSTS {
         programs.push((
@@ -463,9 +463,8 @@ fn main() uses Env, Out, Threads {
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
              dependencies = (std: (path: \"../library/std\"))\n//- main\n{main}"
         );
-        let program = Program::of_case("self/stack", name, &text);
-        let args = ["build", "--verify", "--target", target, &program.name];
-        assert_eq!(hype(&program.above, &args), printed(""));
+        let program = Program::of_case(group, name, &text);
+        assert_eq!(program.build_for(asked, target), printed(""));
         for how in ["down", "wide", "thread"] {
             assert_eq!(
                 ended(program.native_of(target).arg(how), &program.above),

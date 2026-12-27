@@ -13,13 +13,20 @@ bool c_pointer(Type type) {
     if (is_lang(type, LI_OPTION) && named_record(type)->generics.count == 1) {
         type = named_record(type)->generics.args[0].type;
     }
-    return pointer(type) && !unsized(*element_of(type));
+    return type.kind == EXTERN_FUNCTION || (pointer(type) && !unsized(*element_of(type)));
 }
-bool c_scalar(Type type) {
-    return numeric(type) || type.kind == BOOLEAN || c_pointer(type);
+static bool c_type(Type type) {
+    return numeric(type) || type.kind == BOOLEAN || c_pointer(type) ||
+           (type.kind == STRUCT_TYPE && record_of(type)->c_layout);
 }
-static void external_type(Checker *c, const Node *at, Type type) {
-    if (type.kind != UNKNOWN && !c_scalar(type)) {
+bool c_field(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    return c_type(type);
+}
+void external_type(Checker *c, const Node *at, Type type) {
+    if (type.kind != UNKNOWN && !c_type(type)) {
         check_error(c, at,
                     "an `extern` function takes and returns only numbers, `bool`, raw pointers, an "
                     "`extern fn`, an `Option` of one and a `@layout(c)` struct");
@@ -99,18 +106,59 @@ static size_t declare(Checker *c, Function *f) {
     const Node *n = f->node;
     const Token *at = token_of(n, R_NAME);
     f->qualified = qualified_name(c->arena, c->checked, f->module, f->name);
-    const bool main_function = !strcmp(f->name, "main") && !strcmp(f->module->name, "main");
-    const bool test = n->kind == N_TEST;
-    const bool external = !test && tag_of(n, R_LINKAGE) == V_EXTERN;
-    const bool unsafe_fn = !test && tag_of(n, R_SAFETY) == V_UNSAFE;
-    if (external && !unsafe_fn) {
+    const bool variable = n->kind == N_EXTERN_LET;
+    const bool external = c_function(f);
+    const bool callback = external && child(n, R_BODY);
+    const bool unsafe_fn = n->kind != N_TEST && tag_of(n, R_SAFETY) == V_UNSAFE;
+    if ((variable || (external && !callback)) && !unsafe_fn) {
         const Token *keyword = n->first;
         while (keyword < at && keyword->kind != T_EXTERN) {
             ++keyword;
         }
-        diagnose(c->syntax, (Problem){.span = keyword->span,
-                                      .text = "an external function is written `unsafe extern fn`, "
-                                              "and one that C calls has a body"});
+        diagnose(c->syntax,
+                 (Problem){.span = keyword->span,
+                           .text = variable
+                                       ? "a variable of a library is written `unsafe extern let`"
+                                       : "an external function is written `unsafe extern fn`, "
+                                         "and one that C calls has a body"});
+    }
+    if (variable) {
+        check_unsafe(f->module, at->span);
+        c->exposure = exposed_by(c->module, n, exposure_of_member(f));
+        const Node *written = required(n, R_TY);
+        const Type ty = read_type(c, written);
+        if (ty.kind != UNKNOWN && !c_field(ty)) {
+            check_error(c, written,
+                        "a variable of a library is a number, `bool`, a raw pointer to a type "
+                        "with a size, an `extern fn`, an `Option` of one, an array of them or a "
+                        "`@layout(c)` struct");
+        }
+        const TypeKind kind = tag_of(n, R_MUTABILITY) == V_MUTABLE ? MUT_PTR : RAW_PTR;
+        f->result = reference_to(c->arena, kind, ty);
+        return 0;
+    }
+    const bool main_function = !strcmp(f->name, "main") && !strcmp(f->module->name, "main");
+    const bool test = n->kind == N_TEST;
+    if (callback) {
+        if (child(n, R_GENERICS)) {
+            diagnose(c->syntax, (Problem){.span = span_of(required(n, R_GENERICS)),
+                                          .text = "a function that C calls has no type parameters: "
+                                                  "its address is that of one"});
+        }
+        if (token_of(n, R_LIBRARY)) {
+            diagnose(c->syntax, (Problem){.span = span_of(required(n, R_BODY)),
+                                          .text = "a function of a library has no body, and one of "
+                                                  "the program that C calls names no library"});
+        }
+    }
+    if (external && tag_of(n, R_ASYNCNESS) == V_ASYNC) {
+        diagnose(
+            c->syntax,
+            (Problem){
+                .span = at->span,
+                .text =
+                    "an external function is no `async` one: "
+                    "it is called as C calls a function, and holds its thread until it returns"});
     }
     bool intrinsic = false, known = true;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
@@ -129,7 +177,7 @@ static size_t declare(Checker *c, Function *f) {
         name_error(c, at, "` takes no generic parameters");
         return 0;
     }
-    if (!test && token_of(n, R_VARIADIC) && !external) {
+    if (variadic_function(f) && (!external || callback)) {
         diagnose(
             c->syntax,
             (Problem){.span = token_of(n, R_VARIADIC)->span,

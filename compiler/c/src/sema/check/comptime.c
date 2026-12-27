@@ -150,7 +150,7 @@ static bool prepare_reachable(Checker *c, Pending *first) {
         }
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             Instruction *call = block->last;
-            if (call->kind != INVOKE || call->data.call->method_slot) {
+            if (call->kind != INVOKE || indirect_call(call)) {
                 continue;
             }
             call->data.call->method_slot = method_slot(call->data.call->callee);
@@ -232,6 +232,13 @@ static void failed(Checker *c, Execution result) {
         assert(false);
         return;
     case NO_EXTERNAL:
+        if (i->kind == FUNCTION_REF) {
+            diagnose(result.function->module->syntax,
+                     (Problem){.span = span_of(i->at->node),
+                               .text = "a comptime value reaches this `extern fn`: a function has "
+                                       "an address only in the program"});
+            return;
+        }
         if (i->data.call->callee->intrinsic == SYSCALL) {
             problem.text =
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
@@ -240,10 +247,12 @@ static void failed(Checker *c, Execution result) {
             problem.note_file = &function->module->syntax->file;
             problem.note_span = token_of(function->node, R_NAME)->span;
             problem.note = "declared here";
-            problem.text =
-                combine(c->arena, name, "calls `",
-                        combine(c->arena, function->name,
-                                "`, an `extern fn`, which runs only in the program", ""));
+            const bool variable = function->node->kind == N_EXTERN_LET;
+            const char *reason =
+                variable ? "`, a variable of a library, which is there only in the program"
+                         : "`, an `extern fn`, which runs only in the program";
+            problem.text = combine(c->arena, name, variable ? "reads `" : "calls `",
+                                   combine(c->arena, function->name, reason, ""));
         }
         break;
     case PANICKED:

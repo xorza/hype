@@ -16,6 +16,10 @@ bool target_parse(const char *name, Target *out) {
         if (strlen(architectures[i]) != length || memcmp(architectures[i], name, length) != 0) {
             continue;
         }
+        if (strcmp(dash + 1, "linux-musl") == 0) {
+            *out = (Target){.arch = (Arch)i, .os = OS_LINUX, .libc = MUSL};
+            return true;
+        }
         for (size_t j = 0; j < sizeof systems / sizeof *systems; ++j) {
             if (strcmp(systems[j], dash + 1) == 0) {
                 *out = (Target){.arch = (Arch)i, .os = (Os)j};

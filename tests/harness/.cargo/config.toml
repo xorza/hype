@@ -8,7 +8,7 @@ target-dir = "../../build/rust"
 gate-lint = "clippy --all-targets --all-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
 gate-doc = 'doc --no-deps --document-private-items --all-features --keep-going --config build.rustdocflags=["-D","warnings"]'
 gate-test = "test --tests --no-fail-fast --all-features"
-# The compiler in Hype, built and held to the bootstrap, and alone in what that has not: apart, as
+# The compiler in Hype is built and tested separately because
 # each case checks the library.
 gate-self = "test --test hype --all-features -- --ignored --skip debugger:: --skip changed::"
 # What either compiler makes of changed copies of the cases: most of the work of these tests, and so apart.

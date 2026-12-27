@@ -59,7 +59,7 @@ static bool mac_i32(System *io, External call, Word *result) {
 }
 bool mac_call(System *io, External call, Word *result) {
     const Word *a = call.args;
-    const bool variadic = token_of(call.function->node, R_VARIADIC) != NULL;
+    const bool variadic = variadic_function(call.function);
     if (variadic != named(call, "open", 3)) {
         return false;
     }

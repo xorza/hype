@@ -137,7 +137,7 @@ static Tag exposure_of_type(Type type, Tag outer) {
         return exposure_of_args(trait_arguments(object_bound(type)),
                                 with_item(object_bound(type)->trait->item, outer));
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         outer = exposure_of_type(f->result, outer);
         for (size_t i = 0; i < f->arity; i++) {
@@ -461,7 +461,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         }
         *next = item;
         next = &item->next;
-        if (n->kind == N_FN) {
+        if (n->kind == N_FN || n->kind == N_EXTERN_LET) {
             Function *fn = NEW(arena, Function, 1);
             *fn = (Function){.name = item->name, .package = package, .module = m, .node = n};
             item->value.function = fn;

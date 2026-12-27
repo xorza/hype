@@ -182,7 +182,7 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
     if (element_if_any(type)) {
         return contains(*element_of(type), needle, depth + 1, headers);
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
             if (contains(f->params[i].type, needle, depth + 1, headers)) {
@@ -231,7 +231,7 @@ bool holds_error(Type type, size_t depth) {
     if (element_if_any(type)) {
         return holds_error(*element_of(type), depth + 1);
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
             if (holds_error(f->params[i].type, depth + 1)) {
@@ -319,7 +319,7 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
                                                              .symbol = parameter_if_any(b)},
                                                   mode);
     }
-    if (a.kind == FUNCTION_TYPE) {
+    if (has_signature(a)) {
         const Function *x = signature_of(a), *y = signature_of(b);
         if (x->arity != y->arity || x->effects.passed != y->effects.passed) {
             return false;
@@ -467,7 +467,7 @@ static bool mentions(Type type, const Parameter *p) {
     if (element_if_any(type)) {
         return mentions(*element_of(type), p);
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; ++i) {
             if (mentions(f->params[i].type, p)) {
@@ -847,7 +847,7 @@ static void settle_expr(Checker *c, Expr *expr) {
         if (reference(base)) {
             base = *element_of(base);
         }
-        if (base.kind == FUNCTION_TYPE) {
+        if (has_signature(base)) {
             expr->value.callee = signature_of(base);
         }
     }
@@ -877,7 +877,7 @@ static void abandon(Type type, size_t depth) {
             abandon_value(parameter_if_any(type));
         }
         abandon(*element_of(type), depth + 1);
-    } else if (type.kind == FUNCTION_TYPE) {
+    } else if (has_signature(type)) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; ++i) {
             abandon(f->params[i].type, depth + 1);
@@ -947,7 +947,7 @@ static bool holds_closure(Type type, bool within) {
     if (element_if_any(type)) {
         return holds_closure(*element_of(type), within);
     }
-    if (type.kind == FUNCTION_TYPE) {
+    if (has_signature(type)) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; ++i) {
             if (holds_closure(f->params[i].type, true)) {

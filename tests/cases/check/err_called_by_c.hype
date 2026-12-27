@@ -79,3 +79,6 @@ fn through() -> i64 {
     let f = doubled
     unsafe { f(1) }
 }
+
+fn same[T](f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
+fn wrong_result() -> i64 { same(1) }

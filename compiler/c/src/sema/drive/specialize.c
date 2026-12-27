@@ -40,7 +40,7 @@ static Operand argument(const Instance *in, Operand arg) {
     return arg;
 }
 static Function *called(const Instance *in, Function *f) {
-    if (!f || !f->origin) {
+    if (!f || !f->origin || !abstract_arguments(f->generics)) {
         return f;
     }
     Generics args = substitute_arguments(in->arena, in->function->generics, f->generics);
@@ -67,12 +67,14 @@ static void put_constant(const Instance *in, Instruction *i, Expr *at) {
 }
 static Instruction *instruction(const Instance *in, const Instruction *source) {
     Instruction *i = copy_instruction(in->arena, source);
-    if (i->at) {
+    const bool constant =
+        i->kind == ADDRESS && i->at && i->at->kind == GLOBAL && !i->at->named->value;
+    if (i->at && (constant || depends_on_arguments(i->at->type))) {
         Expr *at = NEW(in->arena, Expr, 1);
         *at = *source->at;
         at->type = substitute(in->arena, in->function->generics, at->type);
         i->at = at;
-        if (i->kind == ADDRESS && at->kind == GLOBAL && !at->named->value) {
+        if (constant) {
             put_constant(in, i, at);
         }
     }
@@ -90,7 +92,7 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
     if (i->kind == DYNAMIC_LAYOUT) {
         measure_pointee(i);
     }
-    if (i->kind == INVOKE && i->data.call->method_slot) {
+    if (i->kind == INVOKE && indirect_call(i)) {
         assert(i->at);
         assert(i->at->kind == CALL_FN);
         assert(i->args);
@@ -344,7 +346,7 @@ static void reach_body(Work *work, Function *caller) {
         return;
     }
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
-        if (b->last->kind != INVOKE || b->last->data.call->method_slot) {
+        if (b->last->kind != INVOKE || indirect_call(b->last)) {
             continue;
         }
         Function *callee = b->last->data.call->callee;

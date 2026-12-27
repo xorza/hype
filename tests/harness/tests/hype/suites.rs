@@ -48,6 +48,7 @@ fn syntax() {
 fn check() {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = format!("{}_{form}", suite.name());
+        library_beside(&group);
         let corpus = suite.corpus().of(OF_BOTH);
         corpus.check(Mode::from_env(), |case, text| {
             Program::of_case(&group, case, text).checked(&BOOTSTRAP, form)
@@ -74,11 +75,22 @@ fn check_programs(suite: Suite, args: &[&str]) {
         });
 }
 
-/// The programs both the interpreter and an executable run, to one result: here in the
-/// interpreter, which answers the calls of this machine's system.
+/// The executable gives the program's result even when it needs a platform library.
 #[test]
 fn run() {
-    check_programs(Suite::Run, &["interpret", "--target", *HOST]);
+    library_beside("run");
+    Suite::Run
+        .corpus()
+        .of(OF_BOTH)
+        .check(Mode::from_env(), |name, text| {
+            let program = Program::of_case("run", name, text);
+            program.build(Compiler::InC);
+            executable(&program.executable(*HOST), mark(*HOST));
+            vec![Outcome {
+                extension: "out",
+                text: transcript(ended(&mut program.native(), &program.above)),
+            }]
+        });
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has, for one
@@ -144,19 +156,25 @@ fn build() {
     }
 }
 
-/// The programs of `tests/cases/run` as executables: each is built for this machine and run, to the `.out`
-/// the interpreter gives.
+/// The interpreter agrees unless a program calls a library it cannot simulate. In that case the
+/// exact refusal is checked too.
 #[test]
-fn run_native() {
-    library_beside("run_native");
+fn run_interpreted() {
+    library_beside("run_interpreted");
     let wrong = side_by_side(&Suite::Run.corpus().of(OF_BOTH).cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
-        let expected = fs::read_to_string(case.with_extension("out")).unwrap();
+        let alternate = case.with_extension("interpret");
+        let expected = if alternate.try_exists().unwrap() {
+            fs::read_to_string(alternate).unwrap()
+        } else {
+            fs::read_to_string(case.with_extension("out")).unwrap()
+        };
         let file_name = case.file_name().unwrap().to_str().unwrap();
-        let program = Program::of_case("run_native", file_name, &text);
-        program.build(Compiler::InC);
-        executable(&program.executable(*HOST), mark(*HOST));
-        let given = transcript(ended(&mut program.native(), &program.above));
+        let program = Program::of_case("run_interpreted", file_name, &text);
+        let given = transcript(ended(
+            &mut program.run_by(Compiler::InC, *HOST),
+            &program.above,
+        ));
         if given == expected {
             return String::new();
         }

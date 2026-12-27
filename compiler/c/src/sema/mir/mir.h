@@ -35,6 +35,7 @@ typedef enum {
     DEAD,
     DEINIT,
     COPY,
+    FUNCTION_REF,
     ADDRESS,
     TO_SLICE,
     MAKE_SLICE,
@@ -91,16 +92,16 @@ typedef struct {
 } Branch;
 struct Instruction {
     InstructionKind kind;
-    Tag op;
+    // An ADDRESS a match holds its subject by keeps the path to it unchanged.
+    bool matched;
     const Expr *at;
     size_t dest;
     const Projection *field;
     Operand *args;
     Instruction *next;
     BasicBlock *target;
-    // Of an ADDRESS that a `match` holds what it matches by: no reference that leads there changes.
-    bool matched;
     union {
+        Tag op;
         Invocation *call;
         Branch *branch;
         size_t constant;
@@ -108,6 +109,12 @@ struct Instruction {
         Trap trap;
     } data;
 };
+static inline bool calls_address(const Instruction *i) {
+    return i->at && i->at->kind == CALL_FN && i->args[0].type.kind == EXTERN_FUNCTION;
+}
+static inline bool indirect_call(const Instruction *i) {
+    return i->data.call->method_slot || calls_address(i);
+}
 static inline BasicBlock *other_target(const Instruction *i) {
     return i->kind == SWITCH ? i->data.branch->other : NULL;
 }

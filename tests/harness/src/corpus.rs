@@ -22,7 +22,7 @@ pub struct Corpus {
 }
 
 /// The cases of a folder that a corpus has. A file is told by its text: whether the bootstrap leaves it
-/// out, which the function says of many at once, or is a manifest with a key that it does not read.
+/// out, which the function says of many at once.
 #[derive(Debug, Clone, Copy)]
 pub enum Half {
     /// Every one.
@@ -49,22 +49,13 @@ impl Half {
         let files: Vec<&str> = files.map(|&(_, text)| text).collect();
         let left_out = left_out(&files);
         assert_eq!(left_out.len(), files.len());
-        let mut later = files
-            .iter()
-            .zip(left_out)
-            .map(|(file, it)| it || lists_effects(file));
+        let mut later = left_out.into_iter();
         let of_hype = cases.iter().map(|case| {
             let files = later.by_ref().take(case.files().len());
             files.fold(false, |any, it| any | it)
         });
         of_hype.map(|it| it == is_of_hype).collect()
     }
-}
-
-/// Whether a file is a manifest with `allow_effects`, which the compiler in Hype alone reads: nothing but a
-/// manifest has a name and `=` at the start of a line.
-fn lists_effects(text: &str) -> bool {
-    text.lines().any(|line| line.starts_with("allow_effects ="))
 }
 
 /// What stands last where the program of a case did not end by itself. No case is to do so: neither is written as an expectation.

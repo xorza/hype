@@ -1,4 +1,4 @@
-//! What holds of every time and date. In a file of its own, as the bootstrap knows no `@cases`.
+//! What holds of every time and date.
 
 @when(test) module
 

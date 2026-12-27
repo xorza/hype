@@ -23,6 +23,10 @@ Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *f
     assert(node);
     Expr *e = NEW(arena, Expr, 1);
     *e = (Expr){.kind = kind, .type = type, .node = node, .first = first};
+    if (kind == IS || kind == ARM || kind == UNPACK) {
+        e->value.arm = NEW(arena, MatchArm, 1);
+        *e->value.arm = (MatchArm){0};
+    }
     return e;
 }
 Tag assignment_op(Tag op) {
@@ -198,6 +202,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                                         [DEREF] = "Deref",
                                         [BLOCK] = "Block",
                                         [CALL] = "Call ",
+                                        [FUNCTION_ADDRESS] = "Function ",
                                         [CALL_FN] = "CallFn",
                                         [TAKE] = "Move",
                                         [DROP] = "Drop",
@@ -279,6 +284,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         binding_name(out, expr->value.binding);
         break;
     case CALL:
+    case FUNCTION_ADDRESS:
         write_string(out, expr->value.callee->name);
         break;
     default:
@@ -299,7 +305,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
             item->kind != DEFER) {
             prefix = "value: ";
         }
-        if (expr->kind == ARM && expr->value.arm.guard == item) {
+        if (expr->kind == ARM && expr->value.arm->guard == item) {
             prefix = "guard: ";
         }
         if (expr->kind == WHILE) {

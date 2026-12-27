@@ -6,12 +6,19 @@ use std::process::Command;
 
 use harness::Dynamic;
 
+use crate::asked::{Compiler, of_both};
 use crate::beside::library_beside;
-use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, WINDOWS};
 use crate::program::Program;
 use crate::random_calls::RandomCalls;
 use crate::run::{ended, gave, transcript};
+
+of_both! {
+    an_executable_for_linux_loads_the_libraries_its_functions_name,
+    a_library_of_c_runs_as_in_a_program_of_c,
+    a_library_of_c_calls_functions_of_the_program,
+    a_library_of_c_takes_structs_by_value,
+}
 
 const MANIFEST: &str = "\
 name = \"corpus.app\"
@@ -30,9 +37,7 @@ const LINUX: [(&str, &str); 4] = [
 
 /// An executable for Linux loads each library that a function it calls is declared of, C's last, and is
 /// static where it calls none.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn an_executable_for_linux_loads_the_libraries_its_functions_name() {
+fn an_executable_for_linux_loads_the_libraries_its_functions_name(asked: Compiler) {
     const CALLS: &str = "\
 use std.out.Out
 
@@ -76,16 +81,14 @@ fn main() {
     }
 }
 ";
-    library_beside("self/libraries_of_linux");
+    let group = &asked.place("libraries_of_linux");
+    library_beside(group);
     let program = |case: &str, code: &str| {
         let text = format!("//- package\n{MANIFEST}//- main\n{code}");
         let text = text.replace("corpus.app", &format!("corpus.{case}"));
-        Program::of_case("self/libraries_of_linux", case, &text)
+        Program::of_case(group, case, &text)
     };
-    let built = |program: &Program, target: &str| {
-        let args = ["build", "--verify", "--target", target, &program.name];
-        transcript(hype(&program.above, &args))
-    };
+    let built = |program: &Program, target: &str| transcript(program.build_for(asked, target));
     let calls = program("calls", CALLS);
     let alone = program("alone", "fn main() { }\n");
     for (target, loader) in LINUX {
@@ -147,9 +150,7 @@ unsafe extern \"$ORIGIN/a/libf.so\" fn f()
 /// A library of C beside the executable runs as in a program of C: it is set up before `main`, its arguments
 /// are where it looks, each thread has an `errno` and an allocator's cache of its own, and what it printed
 /// to a pipe is written at the end.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_library_of_c_runs_as_in_a_program_of_c() {
+fn a_library_of_c_runs_as_in_a_program_of_c(asked: Compiler) {
     const LIBRARY: &str = "\
 #include <errno.h>
 #include <stdarg.h>
@@ -307,14 +308,15 @@ fn main() -> u8 uses Out, Threads {
 ";
     // Windows' machine has no `cc`, and the functions of its libraries are called in every program there.
     if *HOST == WINDOWS {
-        let group = "self/library_of_c";
+        let group = &asked.place("library_of_c");
         library_beside(group);
         let program = Program::of_case(
             group,
             "app",
             &format!("//- package\n{MANIFEST}//- main\n{OF_WINDOWS}"),
         );
-        let ran = hype(&program.above, &["run", &program.name]);
+        program.build(asked);
+        let ran = ended(&mut program.native(), &program.above);
         assert_eq!(transcript(ran), "16384 32768\n--- status 0\n");
         return;
     }
@@ -322,14 +324,12 @@ fn main() -> u8 uses Out, Threads {
     // 5 * 0.5 + (1 + 2 + 3 + 4 + 5), then -1 + 20 - 300 + 4000 + 26 + 90000 - 700000 + 3000000.
     let expected =
         "42\n17.5\n2393745\n0\n60 true\n1010\n1234 0\n8 18\n40 0.5 2 3 99\nsaid 5\nended\n";
-    runs_with("self/library_of_c", LIBRARY, PROGRAM, 3, expected);
+    runs_with(asked, "library_of_c", LIBRARY, PROGRAM, 3, expected);
 }
 
 /// Functions of the program that C calls: each argument comes as C passes it, on a register or on the stack
 /// and with nothing said of the bits above a narrow one, and what C keeps in registers is there after.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_library_of_c_calls_functions_of_the_program() {
+fn a_library_of_c_calls_functions_of_the_program(asked: Compiler) {
     const LIBRARY: &str = "\
 #include <stdbool.h>
 #include <stddef.h>
@@ -545,25 +545,30 @@ fn main() -> u8 uses Out {
     } else {
         LIBRARY
     };
-    runs_with("self/called_by_c", library, PROGRAM, 0, expected);
+    runs_with(asked, "called_by_c", library, PROGRAM, 0, expected);
 }
 
 /// Structs made at random go to a library and back, and to the program from it.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_library_of_c_takes_structs_by_value() {
+fn a_library_of_c_takes_structs_by_value(asked: Compiler) {
     let calls = RandomCalls::of(1);
     let library = if *HOST == WINDOWS {
         &calls.in_rust
     } else {
         &calls.in_c
     };
-    runs_with("self/structs_of_c", library, &calls.program, 0, "ended\n");
+    runs_with(asked, "structs_of_c", library, &calls.program, 0, "ended\n");
 }
 
 /// Runs a program with a library built beside it, on each target that runs here: `PATH` in it is where the
 /// library is and `LIBC` the system's. `library` is in C, and in Rust on Windows.
-fn runs_with(group: &str, library: &str, program: &str, status: i32, expected: &str) {
+fn runs_with(
+    asked: Compiler,
+    group: &str,
+    library: &str,
+    program: &str,
+    status: i32,
+    expected: &str,
+) {
     let (path, libc) = if *HOST == WINDOWS {
         ("foo.dll", "msvcrt.dll")
     } else if HOST.ends_with("macos") {
@@ -574,6 +579,7 @@ fn runs_with(group: &str, library: &str, program: &str, status: i32, expected: &
     } else {
         ("$ORIGIN/libfoo.so", "libc.so.6")
     };
+    let group = &asked.place(group);
     library_beside(group);
     let program = program.replace("PATH", path).replace("LIBC", libc);
     let text = format!("//- package\n{MANIFEST}//- main\n{program}");
@@ -584,8 +590,7 @@ fn runs_with(group: &str, library: &str, program: &str, status: i32, expected: &
         &LINUX_HOSTS
     };
     for target in hosts {
-        let args = ["build", "--verify", "--target", target, &program.name];
-        let built = hype(&program.above, &args);
+        let built = program.build_for(asked, target);
         assert_eq!(transcript(built), "--- status 0\n");
 
         let executable = program.executable(target);

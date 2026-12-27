@@ -398,6 +398,7 @@ fn a_half_has_its_cases_alone() {
             ("c.hype", "late"),
             ("c.err", "of the other half"),
             ("d.hype", "//- package\nallow_effects = ()"),
+            ("d.out", "//- PACKAGE\nALLOW_EFFECTS = ()"),
             ("e.hype", "let allow_effects = 1"),
             ("e.out", "LET ALLOW_EFFECTS = 1"),
         ],
@@ -411,11 +412,11 @@ fn a_half_has_its_cases_alone() {
         names(Half::Whole),
         ["a.hype", "b.hype", "c.hype", "d.hype", "e.hype"]
     );
-    assert_eq!(names(Half::OfBoth(left_out)), ["a.hype", "e.hype"]);
     assert_eq!(
-        names(Half::OfHype(left_out)),
-        ["b.hype", "c.hype", "d.hype"]
+        names(Half::OfBoth(left_out)),
+        ["a.hype", "d.hype", "e.hype"]
     );
+    assert_eq!(names(Half::OfHype(left_out)), ["b.hype", "c.hype"]);
     let both = corpus(&folder).of(Half::OfBoth(left_out));
     assert_eq!(both.run(Mode::Compare, shout), []);
 }

@@ -1,13 +1,23 @@
 #pragma once
+#include "abi.h"
 #include "data.h"
 
 typedef struct {
-    const char **names;
-    size_t count;
-    size_t *by_index;
+    const char **names, **libraries;
+    size_t count, library_count;
+    size_t *by_index, *library;
 } Imports;
-Imports system_imports(const Checked *checked, const bool *reachable, const char *const *builtins,
-                       size_t count);
+typedef struct {
+    const Checked *checked;
+    const bool *reachable;
+    const ImageData *values;
+    Imports imports;
+} Link;
+typedef struct {
+    size_t moved, libc_start, code_base;
+} LinuxStart;
+const char *library_file(Target target, const char *library);
+void linked_entries(const Checked *checked, size_t *entries, const bool *reachable);
 static inline bool external_function(const Function *f) {
     return !f->mir && f->intrinsic == NO_INTRINSIC;
 }
@@ -19,7 +29,6 @@ typedef struct {
     WindowsFrame *frames;
     size_t frame_count;
     size_t exit_process, std_handle, write_file;
-    const size_t *external;
 } WindowsImage;
 typedef struct Fixup Fixup;
 struct Fixup {
@@ -33,10 +42,15 @@ typedef struct {
     const ImageData *values;
     size_t data, state;
     WindowsImage *windows;
+    LinuxStart start;
+    const size_t *external;
+    const CCall *callback;
     const Function *function, *panic_lock;
     size_t *entries, *blocks;
     Fixup *fixups;
 } Emitter;
+
+#define NOT_MOVED "the system does not let the program write its own addresses\n"
 
 enum { SEGMENT_ALIGN = 65536, HEAP_OFFSET = START_WORDS * 8, STATE_SIZE = HEAP_OFFSET + 8 };
 const Function *language_function(const Checked *checked, Lang item);
@@ -49,10 +63,7 @@ typedef struct {
     size_t count;
 } Offsets;
 Offsets relocation_offsets(Buffer *image, const Relocation *first, size_t data);
-bool elf_executable(const Checked *checked, const bool *reachable, const ImageData *values,
-                    Buffer *image);
-bool macho_executable(const Checked *checked, const bool *reachable, const ImageData *values,
-                      Buffer *image);
-bool pe_executable(const Checked *checked, const bool *reachable, const ImageData *values,
-                   Buffer *image);
+bool elf_executable(const Link *link, Buffer *image);
+bool macho_executable(const Link *link, Buffer *image);
+bool pe_executable(const Link *link, Buffer *image);
 bool executable(const Checked *checked, Buffer *image);

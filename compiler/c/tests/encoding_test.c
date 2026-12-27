@@ -45,7 +45,8 @@ static void with_constants(Tested *t, const char *type) {
     t->instruction.dest = SIZE_MAX;
 }
 void tested_operator(Tested *t, InstructionKind kind, Tag op, const char *type) {
-    *t = (Tested){.instruction = {.kind = kind, .op = op}, .expr = {.value.operation.op = FITS}};
+    *t = (Tested){.instruction = {.kind = kind, .data.op = op},
+                  .expr = {.value.operation.op = FITS}};
     with_constants(t, type);
 }
 void tested_builtin(Tested *t, Builtin op, const char *from, const char *to) {
@@ -106,7 +107,7 @@ static Samples samples_for(Arena *arena, BasicBlock *target) {
     };
     s.upcast.data.constant = 40;
     s.copy.dest = FAR;
-    s.same_text.op = V_EQ;
+    s.same_text.data.op = V_EQ;
     SwitchCase *five = NEW(arena, SwitchCase, 1);
     *five = (SwitchCase){.value = 5, .target = target};
     s.select.target = target;
@@ -125,6 +126,7 @@ const Checked *checked_with(Arena *arena, Function *runtime) {
     *item = (Item){.value.function = runtime};
     Checked *checked = NEW(arena, Checked, 1);
     *checked = (Checked){.program = program, .entry = runtime};
+    checked->lang.items[LI_RUNTIME_FAULT] = item;
     checked->lang.items[LI_RUNTIME_THREAD] = checked->lang.items[LI_RUNTIME_FREE] = item;
     return checked;
 }

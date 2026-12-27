@@ -4,12 +4,19 @@ What is not built, in the order it is recommended to be taken in. What is decide
 [`research/`](research/2026-12-21-compiler-architecture.md). An item gets a proposal when it is next, which takes over what stands here, and it leaves
 this file when it lands.
 
+## Compiler parity
+
+Both compilers are held to [one contract](DESIGN.md#implementation). The work in C covers the full checker and library,
+the runtime on every target, debug information, packages, the command line, formatter,
+tests, benches and language server. Retire each difference with its shared tests, including the exclusions in CTest
+and the harness. Compiler caches and the optimizing backend stay in Hype alone. Parity takes priority over new language features.
+
 ## In order
 
 The bugs of the [log](ISSUES.md) come before all of this list, and a new one before the next item is begun. Then comes what makes the compiler quicker, and its programs, as all later work is built and tested with it: the time of an edit, a build and a test is what the work waits for. Then comes what breaks the programs and manifests there are, so that as few as may be are written anew. The order is the user's choice.
 Refused: what breaks first, by which each of those steps is built at today's pace. Cost: their code is written in today's syntax and rewritten with the rest.
 
-1. **[The checked form of a package is kept](proposals/checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
+1. **[The compiler in Hype keeps the checked form of a package](proposals/checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
    is [found by the first that does](https://ziggit.dev/t/lazy-compilation-causing-no-compile-errors-within-unused-functions-is-a-headache/11821).
 2. **[A rotation is one instruction](proposals/rotations.md)**, small.
 3. **`index_mut` is called last**, small: after the place's own parts, and after the right side of an assignment or the other arguments of a method. So `items[a].x -= items[b].x`, `items[a].x = items[b].x` and

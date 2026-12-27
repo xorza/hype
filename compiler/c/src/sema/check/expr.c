@@ -128,7 +128,8 @@ static Expr *bracket_value(Checker *c, const Node *n, Type want) {
                       turn_named(c, base))) {
             return index_expr(c, n, want);
         }
-        if (item && item->node->kind == N_COMPTIME_LET && !type_name(item)) {
+        if (item && (item->node->kind == N_EXTERN_LET ||
+                     (item->node->kind == N_COMPTIME_LET && !type_name(item)))) {
             return index_expr(c, n, want);
         }
         if (!item && !strcmp(name, "Self")) {
@@ -151,6 +152,19 @@ static Expr *bracket_value(Checker *c, const Node *n, Type want) {
     }
     return index_expr(c, n, want);
 }
+static Expr *library_variable(Checker *c, const Node *n, Function *address) {
+    signature(c->checked, address);
+    if (!c->in_unsafe) {
+        check_error(c, n, "a variable of a library is read and written in an `unsafe` block");
+    }
+    if (!pointer(address->result)) {
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    }
+    Expr *call = make_expr(c, n, CALL, address->result, NULL);
+    call->value.callee = address;
+    return make_expr(c, n, DEREF, *element_of(address->result), call);
+}
+
 static Expr *field_value(Checker *c, const Node *n, Type want) {
     if (required(n, R_BASE)->kind == N_NAME && !local_binding(c, token_text(c->syntax, n->first))) {
         const Item *module = item_named(c->module, token_text(c->syntax, n->first));
@@ -159,6 +173,9 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
             if (member && member->node && member->node->kind == N_COMPTIME_LET &&
                 !type_name(member)) {
                 return computed(c, member->value.constant, n);
+            }
+            if (member && member->node && member->node->kind == N_EXTERN_LET) {
+                return library_variable(c, n, member->value.function);
             }
             if (member && member->node && member->node->kind == N_FN) {
                 return check_closure(c, n, want, member->value.function);
@@ -208,7 +225,10 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
     const char *name = token_text(c->syntax, n->first);
     if ((!strcmp(name, "test") || !strcmp(name, "bench")) && c->function->constant &&
         condition_operand(c->function->node, n)) {
-        return make_expr(c, n, LITERAL, primitive("bool"), NULL);
+        Expr *value = make_expr(c, n, LITERAL, primitive("bool"), NULL);
+        const BuildMode mode = !strcmp(name, "test") ? TESTED : BENCHED;
+        value->value.bits = c->checked->program->mode == mode;
+        return value;
     }
     Binding *b = local_binding(c, name);
     const Parameter *param = parameter_named(c->generics, name);
@@ -245,6 +265,9 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
                 return make_expr(c, n, LITERAL, unknown_type(), NULL);
             }
             check_available(c->module, n->first, resolved->module, resolved->node);
+            if (resolved->node->kind == N_EXTERN_LET) {
+                return library_variable(c, n, resolved->value.function);
+            }
             if (resolved->node->kind == N_FN) {
                 return check_closure(c, n, want, resolved->value.function);
             }

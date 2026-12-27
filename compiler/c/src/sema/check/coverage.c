@@ -374,12 +374,12 @@ static void check_cases(Checker *c, Expr *expr) {
     // A loop's variants are those an enum gains, too.
     bool growing = true;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
-        growing = growing && !arm->value.arm.looped;
+        growing = growing && !arm->value.arm->looped;
         if (!expand_patterns(c, arm, arity)) {
             diagnose(c->syntax, complex);
             return;
         }
-        count += arm->value.arm.count;
+        count += arm->value.arm->count;
     }
     Matrix m = {
         .rows = NEW(c->arena, Row, count), .width = arity, .columns = NEW(c->arena, Column, arity)};
@@ -399,8 +399,8 @@ static void check_cases(Checker *c, Expr *expr) {
     size_t index = 0;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
         const size_t before = m.height;
-        for (size_t i = 0; i < arm->value.arm.count; ++i) {
-            const Shape *patterns = arm->value.arm.rows[i];
+        for (size_t i = 0; i < arm->value.arm->count; ++i) {
+            const Shape *patterns = arm->value.arm->rows[i];
             const Shape **cells = (const Shape **)NEW(c->arena, const Shape *, arity);
             for (size_t j = 0; j < arity; ++j) {
                 m.columns[j].pattern = cells[j] = &patterns[j];
@@ -415,13 +415,13 @@ static void check_cases(Checker *c, Expr *expr) {
             *row = (Case){.index = index,
                           .arm = arm,
                           .patterns = patterns,
-                          .choices = arm->value.arm.choices[i],
+                          .choices = arm->value.arm->choices[i],
                           .covered = q.covered,
                           .useful = answer == REACHED};
             m.rows[m.height++] = (Row){row, cells};
             index++;
         }
-        if (arm->value.arm.guard) {
+        if (arm->value.arm->guard) {
             m.height = before;
         }
     }
@@ -438,14 +438,14 @@ static void check_cases(Checker *c, Expr *expr) {
     // A partial search cannot report the reachability of individual arms.
     size_t start = 0;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
-        const size_t end = start + arm->value.arm.count;
-        if (!arm->value.arm.looped) {
+        const size_t end = start + arm->value.arm->count;
+        if (!arm->value.arm->looped) {
             check_reached(c, cases, start, end);
         }
         start = end;
     }
     if (expr->kind == IS) {
-        if (missing == COVERED && !expr->value.arm.looped) {
+        if (missing == COVERED && !expr->value.arm->looped) {
             diagnose(c->syntax,
                      (Problem){.span = span,
                                .text = "every value matches this pattern, so `is` tests nothing"});

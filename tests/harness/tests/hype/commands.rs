@@ -17,7 +17,7 @@ use crate::compared::{Check, Expects, hold};
 #[cfg(unix)]
 use crate::compiler::scratch_left_in;
 use crate::compiler::{COMPILER, hype};
-use crate::host::{HOST, TARGETS, debug_file, executable, executable_name};
+use crate::host::{HOST, TARGETS, debug_file, executable, executable_name, mark};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
@@ -186,10 +186,9 @@ fn a_warning_prints_and_the_command_goes_on(asked: Compiler) {
     );
 }
 
-/// What stands in a file with a `bench` is no part of the program for the bootstrap, which names the file.
 #[test]
 fn a_file_that_is_left_out_is_named() {
-    let gone: &[u8] = b"pub struct Thing { }\nbench \"none\" { }\n";
+    let gone: &[u8] = b"pub struct Thing { }\nasync fn task() { }\n";
     let package = SCRATCH.folder(
         "left_out",
         &[
@@ -213,11 +212,7 @@ fn a_file_that_is_left_out_is_named() {
             )
         )
     );
-    fs::write(
-        package.join("src/main.hype"),
-        "fn main() { }\nbench \"none\" { }\n",
-    )
-    .unwrap();
+    fs::write(package.join("src/main.hype"), "async fn main() { }\n").unwrap();
     assert_eq!(
         bootstrap(&package, &["interpret"]),
         gave(
@@ -250,6 +245,7 @@ of_both! {
     a_library_among_the_members_is_no_program,
     a_command_in_a_workspace_takes_its_members,
     a_workspace_lists_what_may_have_unsafe_code_for_its_members,
+    a_package_or_workspace_can_list_effects,
     a_program_is_found_among_the_members,
     what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path,
     a_member_lies_in_its_workspace,
@@ -303,7 +299,7 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
     ];
     let silent = printed("");
     for (target, _) in TARGETS {
-        let mark = &asked.mark(target);
+        let mark = mark(target);
         let above = SCRATCH.folder(&asked.place("build_outputs"), &[]);
         let package = SCRATCH.folder(&asked.place("build_outputs/pong"), &files);
 
@@ -996,7 +992,7 @@ fn a_program_is_the_same_with_a_test_and_without(asked: Compiler) {
 
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
+fn a_file_and_its_impl_for_f16_are_both_checked() {
     let root = SCRATCH.folder(
         "self/subset",
         &[
@@ -1015,8 +1011,6 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
                 impl Run for f16 {\n    fn fire() { if true { 1.0_f16.drop() } }\n}\n\
                 pub fn value() -> i64 { 0x5_f16 }\n",
             ),
-            ("src/other.hype", b"async fn f() {}\n"),
-            ("src/other/child.hype", b"fn local() -> u8 { 5 }\n"),
         ],
     );
     for compiler in Compiler::BOTH {
@@ -1027,21 +1021,15 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
             .lines()
             .filter(|line| !line.starts_with(' ') && !line.ends_with(':'))
             .collect();
-        if compiler == Compiler::InHype {
-            assert_eq!(
-                names,
-                [
-                    "half.half",
-                    "main.main",
-                    "mixed.<f16 as Run>.fire",
-                    "mixed.value",
-                    "other.child.local",
-                    "other.f"
-                ]
-            );
-        } else {
-            assert_eq!(names, ["main.main", "mixed.value"]);
-        }
+        assert_eq!(
+            names,
+            [
+                "half.half",
+                "main.main",
+                "mixed.<f16 as Run>.fire",
+                "mixed.value"
+            ]
+        );
     }
 }
 
@@ -1151,6 +1139,16 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
         "unsafe = (a: true)",
         "a = 1\nunsafe = true\nunsafe = false\nb = 2",
         "unsafe = 1\nunsafe = true",
+        "windowed = false",
+        "windowed = true",
+        "windowed = 1",
+        "macos = 12",
+        "macos = 13",
+        "macos = 65535",
+        "macos = 65536",
+        "macos = \"26\"",
+        "macos = 26.1",
+        "macos = 2_6",
         "version = 1",
         "version = \"${a}\"",
         "version = \"1.0.0\"\nversion = \"1.0.0\"",
@@ -1181,6 +1179,10 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
         "allow_unsafe = true",
         "allow_unsafe = [1, \"std\", \"a.b\", \"a.b\"]",
         "allow_unsafe = [\"a.b\"]",
+        "allow_effects = ()",
+        "allow_effects = (Fs: [\"a.b\"], Fs: [])",
+        "allow_effects = (Fs: \"a.b\", Net: [\"a.b\", \"a.b\"])",
+        "allow_effects = (1, 2)",
     ];
     let named = lines.map(|lines| format!("{lines}\nname = \"mona.game\"\n"));
     let manifests: Vec<&str> = manifests
@@ -1216,16 +1218,14 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
     hold(&checks);
 }
 
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn only_the_compiler_that_checks_the_effect_lists_accepts_them() {
+fn a_package_or_workspace_can_list_effects(asked: Compiler) {
     let entry = "allow_effects = (Net: [\"mona.client\"])";
     let manifest = "name = \"mona.app\"\n";
     let package = format!("{manifest}{entry}\n");
     let group = format!("members = [\"app\"]\n{entry}\n");
     let main = b"fn main() { let allow_effects = 1_u8 }\n";
     let root = SCRATCH.folder(
-        "self/effect_lists",
+        &asked.place("effect_lists"),
         &[
             ("alone/package.hype", package.as_bytes()),
             ("alone/src/main.hype", main),
@@ -1234,22 +1234,12 @@ fn only_the_compiler_that_checks_the_effect_lists_accepts_them() {
             ("group/app/src/main.hype", main),
         ],
     );
-    for (folder, file, kind) in [
-        ("alone", "package", "manifest"),
-        ("group", "workspace", "workspace"),
-    ] {
-        let refused = format!(
-            "{file}.hype:2:1: error: a {kind} has no key of this name\n{entry}\n^^^^^^^^^^^^^\n"
+    for folder in ["alone", "group"] {
+        assert_eq!(
+            asked.run(&root.join(folder), &["check"]),
+            printed(""),
+            "{folder}"
         );
-        for compiler in Compiler::BOTH {
-            let expected = if compiler == Compiler::InHype {
-                printed("")
-            } else {
-                gave(1, "", &refused)
-            };
-            let run = ended(compiler.command().arg("check"), &root.join(folder));
-            assert_eq!(run, expected, "{compiler:?}, {folder}");
-        }
     }
 }
 
@@ -1271,6 +1261,7 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         "members = [\"a\"]\nmembers = []",
         "members = [\"a\"]\nname = \"mona.a\"",
         "members = [\"a\"]\nallow_unsafe = [1, \"a\", \"a.b\", \"a.b\"]",
+        "members = [\"a\"]\nallow_effects = [\"a.b\"]",
         "members = [\"a\"]\ndependencies = (b: workspace)",
         "members = [\"a\"]\ndependencies = 1",
         "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
@@ -1291,6 +1282,7 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         "dependencies = (c: (path: \"../b\"), b: workspace)",
         "dependencies = (c: (path: \"../b\", options: (loud: true)))",
         "pins = ()\nallow_unsafe = []",
+        "allow_effects = ()",
     ]
     .map(|member| (SHARED, member));
     let alone = [("members = []", "dependencies = (b: workspace)")];
