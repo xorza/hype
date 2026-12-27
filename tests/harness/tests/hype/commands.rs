@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+#[cfg(unix)]
 use std::process::Command;
 #[cfg(unix)]
 use std::thread;
@@ -14,9 +15,9 @@ use crate::asked::{Compiler, of_both};
 use crate::beside::{copy_tree, leave_out, library_beside, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, hold};
+use crate::compiler::hype;
 #[cfg(unix)]
-use crate::compiler::scratch_left_in;
-use crate::compiler::{COMPILER, hype};
+use crate::compiler::{COMPILER, scratch_left_in};
 use crate::host::{HOST, TARGETS, debug_file, executable, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
