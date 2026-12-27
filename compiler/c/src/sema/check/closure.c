@@ -395,7 +395,7 @@ static bool takes_other(Checker *c, Type want) {
            !is_closure(want);
 }
 static bool closure_params(Checker *inner, Function *f, Type want, const Function *target,
-                           Function *named, Expr ***before) {
+                           Function *named, bool unstated, Expr ***before) {
     const Node *p = named ? child(named->node, R_PARAMS) : child(f->node, R_PARAMS);
     const size_t count = node_count(p);
     if (target && count != target->arity - target->effects.passed) {
@@ -437,7 +437,7 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
         } else if (named && (type.kind == UNKNOWN ||
                              (!named->generics.count && unresolved_projection(type)))) {
             type = named->params[i].type;
-        } else if (type.kind == UNKNOWN && !target && takes_other(inner, want)) {
+        } else if (type.kind == UNKNOWN && !target && (unstated || takes_other(inner, want))) {
             // It is told that a closure stands there, and not also what it leaves unsaid.
             f->invalid = true;
         } else if (type.kind == UNKNOWN && !target) {
@@ -537,24 +537,15 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     if (f->result.kind != UNKNOWN && !equate(c->arena, f->result, call->result)) {
         matches = false;
     }
+    // What it gives for a type parameter is held to that by the closure's body, as of any closure.
+    bool is_given = false;
     if (target && matches && region_count(call->result)) {
         Function actual = *target;
         actual.result = call->result;
         signature_regions(c->arena, target, &actual);
-        if (actual.given_count && actual.given[0] < region_count(actual.result)) {
-            for (size_t i = 0; i < named->arity; ++i) {
-                if (named->params[i].source != NO_BORROW) {
-                    check_error(c, n,
-                                combine(c->arena, "the result of `", named->name,
-                                        "` refers to what it is given, and what a `fn` gives for a "
-                                        "type parameter holds none of its own arguments"));
-                    f->invalid = true;
-                    return body;
-                }
-            }
-        }
+        is_given = actual.given_count && actual.given[0] < region_count(actual.result);
     }
-    if (target && (!matches || !permitted_sources(named, target))) {
+    if (target && (!matches || (!is_given && !permitted_sources(named, target)))) {
         other_function(c, n, named, target);
         f->invalid = true;
         return body;
@@ -785,7 +776,8 @@ static Type stated_result(Checker *c, Type result, const Node *body) {
     return result;
 }
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
-    if (c->invalid_hint) {
+    const bool unstated = c->unstated_arg == n;
+    if (c->invalid_hint && !(unstated && !named)) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     const bool boxed = c->boxed_arg == n;
@@ -863,7 +855,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (named && !named->generics.count && unresolved_projection(f->result)) {
         f->result = named->result;
     }
-    if (!closure_params(&inner, f, want, target, named, &tail)) {
+    if (!closure_params(&inner, f, want, target, named, unstated, &tail)) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     const bool valid_params = before == c->syntax->error_count;
@@ -885,20 +877,6 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     }
     f->body = body;
     c->history = inner.history;
-    if (is_closure(f->result)) {
-        if (valid_params && !root->invalid_fn_type) {
-            check_error(
-                c, target ? n : body->node,
-                "a `fn` takes no closure and gives none, as each is of a type of its own: a "
-                "`Box[fn]` holds any");
-            root->invalid_fn_type = true;
-        }
-        if (takes_other(c, want)) {
-            type_mismatch(c, n, want, f->result);
-        }
-        f->invalid = true;
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
-    }
     if (f->invalid || before != c->syntax->error_count) {
         c->function->invalid = true;
         if (!valid_params) {

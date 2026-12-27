@@ -13,9 +13,6 @@ fn by_field(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { let held: Held[&i64]
 src/main.hype:25:21: error: the result refers to `t`, and a closure's result depends on what its `fn` type says alone
     in_tuple(|a, t| (a: t, t: b), a, b).drop()
                     ^^^^^^^^^^^^
-src/main.hype:29:52: error: the result of `second` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments
-fn given_by_function(a: &i64, b: &i64) { by_itself(second, a, b).drop() }
-                                                   ^^^^^^
 src/main.hype:38:21: error: expected `&fn(&i64, &i64) -> &i64`, found `&fn(&i64, &i64) -> i64`
     by_itself[&i64](itself, a, a).drop()
                     ^^^^^^

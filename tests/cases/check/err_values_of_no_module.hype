@@ -1,0 +1,26 @@
+//- package
+name = "corpus.err_values_of_no_module"
+//- main
+// A name before a dot that has no values of its own is no module, wherever the value is written.
+trait Holds { }
+struct Player { }
+fn named(n: i32) { }
+comptime WIDE = 2_usize
+struct Of[T] { it: T }
+impl Holds for Array[u8, named.NONE] { }
+impl[T] Holds for Of[Array[T, T.NONE]] { }
+impl Holds for Of[Array[u8, WIDE.NONE]] { }
+struct Bad[T] { it: Array[u8, T.NONE] }
+struct Worse { it: Array[u8, named.NONE] }
+struct Wide { it: Array[u8, WIDE.NONE] }
+struct Plays { it: Array[u8, Player.NONE] }
+fn one[T](it: Array[u8, T.NONE]) { }
+fn two(it: Array[u8, named.NONE]) {
+    let k: Array[u8, named.NONE] = it
+    let m: Array[u8, it.NONE] = it
+    let n: Array[u8, WIDE.NONE] = it
+}
+use core.vec
+fn three(vec: i32) -> usize { let of: Array[u8, vec.NONE] = [1]
+    vec }
+fn main() { }

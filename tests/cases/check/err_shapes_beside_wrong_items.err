@@ -1,0 +1,39 @@
+src/main.hype:10:31: error: `Missing` is not declared
+impl Keep for A { type Item = Missing
+                              ^^^^^^^
+src/main.hype:11:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+    fn pick(self: Self, item: i32) -> i32 { item } }
+       ^^^^
+src/main.hype:4:8: note: declared here
+    fn pick(self: &Self, item: Self.Item) -> Self.Item }
+       ^^^^
+src/main.hype:12:31: error: `Missing` is not declared
+impl Keep for B { type Item = Missing
+                              ^^^^^^^
+src/main.hype:14:31: error: `Missing` is not declared
+impl Keep for C { type Item = Missing
+                              ^^^^^^^
+src/main.hype:15:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+    fn pick(self: &Self) -> i32 { 1 } }
+       ^^^^
+src/main.hype:4:8: note: declared here
+    fn pick(self: &Self, item: Self.Item) -> Self.Item }
+       ^^^^
+src/main.hype:16:31: error: `Missing` is not declared
+impl Keep for D { type Item = Missing
+                              ^^^^^^^
+src/main.hype:17:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+    fn pick(self: &Self, item: i32, more: i32) -> i32 { item } }
+       ^^^^
+src/main.hype:4:8: note: declared here
+    fn pick(self: &Self, item: Self.Item) -> Self.Item }
+       ^^^^
+src/main.hype:18:31: error: `Missing` is not declared
+impl Keep for F { type Item = Missing
+                              ^^^^^^^
+src/main.hype:19:50: error: `i32` holds no reference for the result to borrow from
+    fn pick(self: &Self, item: i32) -> &Str from item { "" } }
+                                                 ^^^^
+src/main.hype:23:33: error: `I` is not declared
+struct Named { rows: Rows[Array[I, WIDE]] }
+                                ^

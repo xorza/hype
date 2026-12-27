@@ -76,6 +76,8 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
         return taken(checker, expr)
     }
     if !allowed(checker, ty, checker.names.at(node), Use.Given(reach)) {
+        // What it leaves open its place may have stated.
+        forget_ty(checker, ty)
         checker.body.hir.tys[expr] = checker.error
     }
     expr
@@ -99,6 +101,8 @@ pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
         return expr
     }
     if !allowed(checker, ty, checker.names.at(node), Use.Given(from)) {
+        // What it leaves open its place may have stated.
+        forget_ty(checker, ty)
         checker.body.hir.tys[expr] = checker.error
     }
     expr

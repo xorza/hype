@@ -1,0 +1,19 @@
+//- package
+name = "corpus.err_closure_at_wrong_place"
+//- main
+// What a closure leaves unsaid is not told of where the type of its place is wrong: that may have said it.
+use core.box.Box
+use core.alloc.Heap
+fn says(n: i32) { }
+fn a(heap: Heap) { let f: Box[Nope] = Box.new(heap, |n| says(n)) }
+fn b(heap: Heap) { let f: Box[Option(i32)] = Box.new(heap, |n| says(n)) }
+fn c(heap: Heap) -> Box[true(i32)] { Box.new(heap, |n| says(n)) }
+fn d(heap: Heap) { let f: Box[i32] = Box.new(heap, |n| says(n)) }
+fn e(heap: Heap) { let f: Nope = Box.new(heap, |n| says(n)) }
+// Its body is read all the same, but where the closure itself is what stands at that place.
+fn f(heap: Heap) { let f: Nope = Box.new(heap, |n| says(alloc)) }
+fn g(heap: Heap) { let f: Nope = Box.new(heap, |n: i32| says(alloc)) }
+fn h(heap: Heap) { let f: Box[Nope] = Box.new(heap, |n| says(alloc)) }
+fn i() { let f: i32 = |n| says(alloc) }
+fn j() { let f: Nope = |n| says(alloc) }
+fn main() { }

@@ -456,7 +456,8 @@ void check_discard(Checker *c, const Node *at, Type type) {
 static bool gives_inner(const Expr *e) {
     return (e->kind == CHOSEN && e->type.kind != UNIT) ||
            (e->kind == MATCH && (e->node->kind == N_MATCH || e->node->kind == N_WITH)) ||
-           e->kind == UNPACK || (e->kind == BLOCK && e->node->kind == N_BLOCK) ||
+           e->kind == UNPACK ||
+           (e->kind == BLOCK && e->node->kind == N_BLOCK && e->type.kind != UNIT) ||
            (e->kind == IF && e->first->next->next);
 }
 Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect) {

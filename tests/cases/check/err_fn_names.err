@@ -1,0 +1,54 @@
+src/main.hype:9:36: error: the result refers to `item`, and what a closure gives for a type parameter holds no reference that a call lends it
+fn g(it: &Item) -> &Str { lent(it, name_of) }
+                                   ^^^^^^^
+src/main.hype:10:40: error: the result refers to `i`, and what a closure gives for a type parameter holds no reference that a call lends it
+fn h(it: &Item) -> &Str { lent(it, |i| name_of(i)) }
+                                       ^^^^^^^^^^
+src/main.hype:16:41: error: the result refers to `b`, and a result with a `from` depends on what that names alone
+fn l(a: &Str, b: &Str) -> &Str from a { two(a, b, either) }
+                                        ^^^^^^^^^^^^^^^^^
+src/main.hype:17:41: error: the result refers to `b`, and a result with a `from` depends on what that names alone
+fn m(a: &Str, b: &Str) -> &Str from a { two(a, b, |a, b| either(a, b)) }
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:19:10: error: the result refers to `own`, which ends with the call
+    call(&own, name_of) }
+         ^^^^
+src/main.hype:19:25: note: it ends here
+    call(&own, name_of) }
+                        ^
+src/main.hype:21:10: error: the result refers to `own`, which ends with the call
+    call(&own, own_of) }
+         ^^^^
+src/main.hype:21:24: note: it ends here
+    call(&own, own_of) }
+                       ^
+src/main.hype:23:10: error: the result refers to `own`, which ends with the call
+    call(&own, |o| own_of(o)) }
+         ^^^^
+src/main.hype:23:31: note: it ends here
+    call(&own, |o| own_of(o)) }
+                              ^
+src/main.hype:25:34: error: the result refers to `b`, and what a closure gives for a type parameter holds no reference that a call lends it
+fn t(a: &Str) -> &Str { mixed(a, either) }
+                                 ^^^^^^
+src/main.hype:26:41: error: the result refers to `b`, and what a closure gives for a type parameter holds no reference that a call lends it
+fn u(a: &Str) -> &Str { mixed(a, |a, b| either(a, b)) }
+                                        ^^^^^^^^^^^^
+src/main.hype:29:5: error: `a` is lent as `&mut`, and the loan is still used: this assigns to it
+    a.n = 2
+    ^^^^^^^
+src/main.hype:28:33: note: lent here
+fn w(mut a: Own) { let x = call(&mut a, grown)
+                                ^^^^^^
+src/main.hype:32:5: error: `a` is lent as `&mut`, and the loan is still used: this assigns to it
+    a.n = 2
+    ^^^^^^^
+src/main.hype:31:33: note: lent here
+fn x(mut a: Own) { let x = call(&mut a, |a| grown(a))
+                                ^^^^^^
+src/main.hype:35:37: error: the result refers to `it`, and what a closure gives for a type parameter holds no reference that a call lends it
+fn y() { let b = hold_result(5_i32, same) }
+                                    ^^^^
+src/main.hype:36:41: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
+fn z() { let b = hold_result(5_i32, |x| same(x)) }
+                                        ^^^^^^^

@@ -485,6 +485,12 @@ impl Resolver {
         }
     }
 
+    /// Whether an item or a `use` of the module has the name `name`, one that is wrong too.
+    fn is_item_named(self: &Self, name: Symbol) -> bool {
+        let module = &self.program.sources.modules[self.scope.module]
+        module.items.contains(&name) || module.imports.contains(&name)
+    }
+
     /// Whether what is written at `node` names an effect.
     pub fn is_effect_named(self: &mut Self, node: NodeId) -> bool {
         let path = match self.node(node) {
@@ -814,13 +820,18 @@ impl Resolver {
                 fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
             },
         }
-        match self.name_of_item(self.first_token(node))? {
-            .Module(module) => Ok(module),
-            .Def(..) | .Variant(..) | .Builtin(..) => {
-                let at = self.at(node)
-                fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
-            },
+        let token = self.first_token(node)
+        let name = self.symbol(token)
+        // A local or a type parameter is declared, and is no module either.
+        let is_own = self.generic_named(name) is Some(_) ||
+            self.scope.local(name) is Some(_) && !self.is_item_named(name)
+        if !is_own {
+            if self.name_of_item(token)? is .Module(module) {
+                return module
+            }
         }
+        let at = self.at(node)
+        fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
     }
 
     /// Reports that `def`, named at `at`, is not seen there.

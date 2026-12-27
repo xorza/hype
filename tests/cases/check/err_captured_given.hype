@@ -1,0 +1,19 @@
+//- package
+name = "corpus.err_captured_given"
+//- main
+// Why a closure may not give away what it captures, with or without `.move()`.
+struct Kept { n: i32 }
+fn lend(f: &fn()) { f() }
+fn once(f: fn()) { f() }
+fn takes(k: Kept) { }
+fn a(kept: Kept) { lend(move || takes(kept.move())) }
+fn c(kept: Kept) { once(move || takes(kept)) }
+fn d(kept: Kept) { once(|| takes(kept)) }
+fn e(kept: Kept) { let f = move || takes(kept) }
+fn f(kept: Kept) { let f = || takes(kept) }
+fn g(kept: Kept) { let f = move || takes(kept.move())
+    f.move()() }
+fn h(kept: Kept) { let f = move || { let k = &kept
+    takes(kept) }
+    lend(&f) }
+fn main() { }

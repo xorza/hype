@@ -232,7 +232,7 @@ struct Function {
     // One that `calls_misread` calls a function whose signature holds an error: its body is
     // checked, and what it moves and lends is not.
     bool invalid, misfit, calls_misread, invalid_signature, invalid_value, unread_signature,
-        invalid_fn_type, missing_body, checking, reflecting;
+        missing_body, checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;

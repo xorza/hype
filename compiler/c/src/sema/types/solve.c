@@ -485,20 +485,30 @@ Selection select_bound(Arena *arena, const Bound *need) {
     return need->stated.count ? required_of(arena, need, 0) : select_impl(arena, need);
 }
 
-bool record_copy(Type type) {
+static Selection select_copy(Type type) {
     if (is_closure(type)) {
-        return false;
+        return (Selection){.kind = MISSING};
     }
     const Module *module = named_record(type)->item->module;
     const Item *copy = module->scope->lang->items[LI_COPY];
     if (!copy || !copy->value.trait || copy->value.trait->generics.count != 1) {
-        return false;
+        return (Selection){.kind = MISSING};
     }
     Trait *trait = copy->value.trait;
     Argument arg = {.type = type};
     Bound goal = {.trait = trait,
                   .args = {.params = trait->generics.params, .args = &arg, .count = 1}};
-    return select_impl(module->syntax->arena, &goal).kind != MISSING;
+    return select_impl(module->syntax->arena, &goal);
+}
+bool record_copy(Type type) {
+    return select_copy(type).kind != MISSING;
+}
+bool never_copied(Type type) {
+    if (!record_if_any(type) || type.kind == TUPLE_TYPE) {
+        return false;
+    }
+    const Selection found = select_copy(type);
+    return found.kind == MISSING && !found.cause;
 }
 bool builtin_overlap(const Implementation *impl) {
     const Bound *header = &impl->header;

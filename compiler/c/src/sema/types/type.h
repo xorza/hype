@@ -341,6 +341,8 @@ static inline bool is_closure(Type type) {
 }
 bool copyable(Type type);
 bool record_copy(Type type);
+// Whether no impl of `Copy` is for the struct or the enum `type`, whatever is still open in it.
+bool never_copied(Type type);
 bool needs_drop(Type type);
 bool must_close(Type type);
 bool has_destructor(Type type);

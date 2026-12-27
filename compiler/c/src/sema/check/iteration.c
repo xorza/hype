@@ -260,8 +260,8 @@ Expr *for_loop(Checker *c, const Node *n) {
                 c, source,
                 combine(c->arena,
                         "`for` takes a range of integers, a reference to an array or a slice, or a "
-                        "value whose type implements `Iterator` or `IntoIterator`, and this is `",
-                        type.name, "`"));
+                        "value whose type implements `Iterator` or `IntoIterator`, and this is ",
+                        type_phrase(c->arena, type), ""));
         }
     }
     c->loop = enclosing;
