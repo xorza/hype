@@ -3,6 +3,7 @@
 Answers in places and names of the language. It knows no protocol and does no I/O: [`lsp`](../lsp/AGENTS.md) speaks to the
 editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contributing/architecture.html) have it.
 
+- **What only `actions` uses lies in its folder, and is no package**, as rust-analyzer's [`ide-assists`](https://rust-analyzer.github.io/book/contributing/architecture.html) is: it shares `edit`, `names` and `standing` with the rest.
 - **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do;
   of a binding its type. A field written short, `Point(x:)`, is shown as both things it is. A value of several lines, or of more
   than 120 characters, is ` = …`, here and in completion, as a table was sent whole at each letter.

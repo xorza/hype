@@ -47,7 +47,9 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   what is written over the package and `peer/` the other one. A name says what is done: `compare` gives both the same made inputs, `connect` has them speak with each other. The packages there are members of the
   workspace, so the gate checks them, and jobs of CI run the scripts, as a developer's machine needs neither Go nor the network for the gate. Cost: a mistake that only
   the comparison finds is told by CI alone. What the scripts do alike is in [`tests/peers/`](../tests/AGENTS.md). Refused: a folder of each package in `tests/` at the root,
-  by which what holds a package lies far from it, among the cases of the compilers; the same in `src/`, which a program that names the package reads.
+  by which what holds a package lies far from it, among the cases of the compilers; the same in `src/`, which a program that names the package reads. The user's choice, as Go has its [shim for BoringSSL's tests](https://github.com/golang/go/blob/master/src/crypto/tls/bogo_shim_test.go) in `crypto/tls`. Cost: whoever
+  fetches the package fetches these too, as they did when the files lay elsewhere in the repository.
+- **A package may stand in the folder of another**, as those of `tests/` do: only `src` is read as a package's modules.
 - **What they compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
   of a commit, and Wycheproof's are 34 MB.
 - **A script that writes a file of a package is in the package's `scripts/`**, and in `library/scripts/` where it writes for several: `unicode.py`, and `upstream.py`, which writes none. The file says which script

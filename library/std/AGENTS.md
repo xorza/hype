@@ -1,6 +1,6 @@
 # hype.std
 
-What asks the system for something. What holds for each package of the library is [here](../AGENTS.md), and what asks for nothing in [`core`](../core/AGENTS.md).
+What asks the system for something. `terminal` and `watch` are part of it and no packages of their own, as each stands on `std.platform`, which exports nothing. What holds for each package of the library is [here](../AGENTS.md), and what asks for nothing in [`core`](../core/AGENTS.md).
 
 - **A pool cuts blocks up to 4 KiB from aligned 64 KiB runs**, as
   [mimalloc](https://www.microsoft.com/en-us/research/blog/mimalloc-a-high-performance-scalable-memory-allocator-for-the-modern-era/)
