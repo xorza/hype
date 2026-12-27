@@ -13,15 +13,15 @@ fn d() { let k = apply(|a, t| a, put, &1_i32) }
 src/main.hype:9:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
 fn e() { let k = apply(|a, t| a, &put, &1_i32) }
                        ^^^^^^^^
-src/main.hype:10:27: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:10:18: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
 fn f() { let k = |x: i32| put }
-                          ^^^
-src/main.hype:11:27: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+                 ^^^^^^^^^^^^
+src/main.hype:11:18: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
 fn g() { let k = |x: i32| &put }
-                          ^^^^
-src/main.hype:12:27: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+                 ^^^^^^^^^^^^^
+src/main.hype:12:18: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
 fn h() { let k = |x: i32| Some(put) }
-                          ^^^^^^^^^
+                 ^^^^^^^^^^^^^^^^^^
 src/main.hype:13:10: error: this value is not used: `.drop()` discards it
 fn i() { once(|| Some(put)) }
          ^^^^^^^^^^^^^^^^^^

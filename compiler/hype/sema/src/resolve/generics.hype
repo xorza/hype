@@ -12,7 +12,8 @@ use program.impl_block.ImplBlock
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, check_markers}
 use program.reported.Reported
-use program.ty.{Closing, Marks, NO_MARKS, Sizing}
+use program.trait_ref.{BoundsOf, UnreadBound}
+use program.ty.{Closing, Marks, NO_MARKS, Sizing, TyKind}
 use resolve.{ParamsOf, Resolver}
 use resolve.scope.Scope
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
@@ -33,7 +34,7 @@ pub fn generics(resolver: &mut Resolver) {
                 .Impl(generics:, ..) => generics,
                 _ => { panic("a written block's node is its `impl`") },
             }
-            generic_list(resolver, generics, start, ParamsOf.Other)
+            generic_list(resolver, generics, start, ParamsOf.Other, BoundsOf.Impl(block))
         }
         resolver.program.defs.impl_generics[block] = Run.new(
             start,
@@ -96,7 +97,7 @@ pub fn generics(resolver: &mut Resolver) {
             },
             _ => (list: NO_NODES, of: ParamsOf.Other),
         }
-        generic_list(resolver, list, start, of)
+        generic_list(resolver, list, start, of, BoundsOf.Def(def))
         match resolver.node(node) {
             .Fn(used_effects:, linkage: .Own, ..) | .Test(used_effects:, ..) => {
                 effect_params(resolver, used_effects)
@@ -131,7 +132,13 @@ pub fn generics(resolver: &mut Resolver) {
 /// Reads a list of generic parameters, the next of the run that starts at `start`, each
 /// pushed even where something is wrong with it, so each stays at the position its
 /// argument is written at.
-fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: ParamsOf) {
+fn generic_list(
+    resolver: &mut Resolver,
+    list: NodeList,
+    start: usize,
+    of: ParamsOf,
+    owner: BoundsOf,
+) {
     mut first_default = None
     for nth in 0..list.len() {
         let node = resolver.nth(list, nth)
@@ -187,6 +194,10 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: Param
                 let first = resolver.at_token(first)
                 resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             }
+        } else {
+            // Its uses name what the language has, so its bounds and what states it are in doubt.
+            let ty = resolver.intern(TyKind.Error)
+            resolver.program.traits.unread_bounds.push(UnreadBound(of: owner, ty:))
         }
         resolver.note_node(name, node)
         resolver.program.defs.generic_params.push(

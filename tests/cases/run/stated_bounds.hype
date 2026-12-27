@@ -60,6 +60,19 @@ impl[I: Iterator[Item = i32]] Numbers for I { }
 trait Deeper: Numbers { }
 impl[I: Numbers] Deeper for I { }
 
+// A parameter that a trait states of what it builds on is known from what the type gives, however far up
+// that is.
+trait Gives[T]: Iterator[Item = T] { }
+impl[T, I: Iterator[Item = T]] Gives[T] for I { }
+trait Passes[T]: Gives[T] { }
+impl[T, I: Gives[T]] Passes[T] for I { }
+fn given[T, I: Gives[T]](it: &mut I) -> Option[T] {
+    it.next()
+}
+fn passed[T, I: Passes[T]](it: &mut I) -> Option[T] {
+    it.next()
+}
+
 fn all[N: Numbers](it: &mut N) -> i32 {
     total(it)
 }
@@ -133,4 +146,5 @@ fn main(heap: Heap)
     late.it = Some(of())
     late.last = Some(5)
     Out.print("${(mapped.of)(4)} ${late.last else 0}")
+    Out.print("${given(&mut of()) else 0} ${*(passed(&mut bytes.iter()) else &0)}")
 }

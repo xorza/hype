@@ -505,8 +505,8 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                     fail checker.names.expected(Expected.Ty, base)
                 }
                 // A variant takes no arguments of its own.
-                if written is Some(_) {
-                    let at = checker.names.at(callee)
+                if written is Some(written) {
+                    let at = checker.names.at(written.node)
                     fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
                 }
                 return match owner? {
@@ -533,8 +533,8 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
             Ok(Constructor.Struct(def:, written:))
         },
         // A variant takes no arguments of its own.
-        .Variant(def:, variant:) => if written is Some(_) {
-            let at = checker.names.at(callee)
+        .Variant(def:, variant:) => if written is Some(written) {
+            let at = checker.names.at(written.node)
             fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
         } else {
             Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
@@ -872,9 +872,10 @@ fn payload_pattern(
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
         let name = checker.names.symbol(token)
-        if checker.names.is_constant_refused(token) || bound_beside(checker, token) is Err(_) {
+        if checker.names.is_constant_refused(token) {
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
+        bound_beside(checker, token)
     }
     let ty = pattern_ty(checker, of, part.ty, node)
     let fields = FieldsIn.Variant(of:, nth: variant)
@@ -930,8 +931,8 @@ fn bound_ty(
 }
 
 /// Keeps that the pattern being checked, or the parameters it is one of, bind the name at `token`,
-/// which none of what they bound before has.
-pub(parent) fn bound_beside(checker: &mut Checker, token: TokenId) -> Result[(), Reported] {
+/// which none of what they bound before has: one that has it is reported, and hidden by this.
+pub(parent) fn bound_beside(checker: &mut Checker, token: TokenId) {
     let name = checker.names.symbol(token)
     mut first = None
     for bound in &checker.walk.pat_names {
@@ -949,10 +950,10 @@ pub(parent) fn bound_beside(checker: &mut Checker, token: TokenId) -> Result[(),
         }
         let at = checker.names.at_token(at)
         let first = checker.names.at_token(first)
-        fail checker.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
+        checker.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
+        return
     }
     checker.walk.pat_names.push(PatName(name:, token:))
-    Ok(())
 }
 
 /// The pattern that binds `part` as `bound` says.
@@ -1111,9 +1112,7 @@ fn bind(
     let binding = if binding is Some(binding) {
         binding
     } else {
-        if bound_beside(checker, token) is Err(_) {
-            return push_pat(checker, Pat.Wild, checker.error, node)
-        }
+        bound_beside(checker, token)
         checker.declare(token, ty, mutability)
     }
     // The first side of each `|` it is in binds it for the sides after.

@@ -51,6 +51,7 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
         return false;
     }
     abandon_inference(type);
+    c->function->misread_result = true;
     diagnose(c->syntax,
              (Problem){
                  .span = site->span,

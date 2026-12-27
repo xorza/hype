@@ -500,8 +500,13 @@ static void check_matches(Checker *c, Function *f) {
 
 void check_coverage(Checker *c) {
     Function *root = c->function;
+    // What a closure is given and gives is known with the body it is written in.
+    const bool valid = !root->invalid;
     check_matches(c, root);
     for (Function *inner = root->first_closure; inner; inner = inner->next_closure) {
-        check_matches(c, inner);
+        if (valid) {
+            check_matches(c, inner);
+        }
+        inner->matched = NULL;
     }
 }

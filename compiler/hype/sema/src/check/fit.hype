@@ -524,10 +524,24 @@ pub(parent) fn fits(checker: &mut Checker, found: TyId, expected: TyId, at: Loca
 pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
     mut is_open = false
     let is_same = unify(checker, found, expected, Unify.Bind, &mut is_open)
-    if is_same && is_open {
+    let is_later = if is_same { is_open } else { is_told_later(checker, found, expected) }
+    if is_later {
         checker.body.pending.put_off.push(PutOff(found:, expected:, at:))
     }
-    is_same
+    is_same || is_later
+}
+
+/// Whether what tells the tuple `found` from the tuple `expected` is told once an associated type in
+/// either is known, so the error names it.
+fn is_told_later(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
+    let found = resolved(checker, found)
+    let expected = resolved(checker, expected)
+    let types = &checker.names.program.types
+    let is_open = |ty: TyId| types.facts(ty).holds_assoc && types.facts(ty).holds_infer
+    match checker.kind(found), checker.kind(expected) {
+        .Tuple(..), .Tuple(..) => is_open(found) || is_open(expected),
+        _, _ => false,
+    }
 }
 
 /// Makes `Never` of `ty`, the type of what a value of its own makes, where every such value is a

@@ -206,6 +206,8 @@ typedef struct {
 // type stands for, names that no header and no bound does.
 typedef struct {
     bool value, associated;
+    // Whether a value it names is wrong, which is told of where that is computed.
+    bool wrong_value;
 } KeptNames;
 struct Parameter {
     const char *name;

@@ -1,0 +1,29 @@
+//- package
+name = "corpus.err_comptime_beside_heap"
+//- main
+// What a comptime function leaves unsaid is told beside a wrong type of its heap, as a function's is.
+use core.alloc.Heap
+use core.box.Box
+fn g[T](x: T) -> Option[T] { None }
+comptime A = fn(heap: Nope) -> Box[i32] { Box.new(heap, 1) }
+comptime B = fn(heap: Heap) -> Nope { Box.new(heap, 1) }
+comptime C = fn(heap: Heap) -> Box[Nope] { Box.new(heap, 1) }
+comptime D = fn(heap: Nope) -> Option[i32] { g(1) }
+comptime E1 = fn(heap: Nope) -> Box[u8] { Box.new(heap, 300) }
+comptime F = fn(heap: Nope) -> Box[i32] { let b = Box.new(heap, 1)
+    b }
+fn a(heap: Nope) -> Box[i32] { Box.new(heap, 1) }
+fn b(heap: Nope) -> Box[u8] { Box.new(heap, 1) }
+fn c(heap: Nope) { let b = Box.new(heap, 1) }
+comptime H = fn(heap: 1) -> Nope { Box.new(heap, 1) }
+comptime I = fn(heap: Nope) -> Nope { g(1) }
+
+// Nor does a wrong place state what the call that is returned there, or kept, leaves open.
+struct Pair[T, A] { t: T, a: A }
+fn pair[A, T](a: A, t: T) -> Pair[T, A] { Pair(t: t.move(), a: a.move()) }
+fn first(h: Nope) -> Nope { pair(h, 1) }
+fn last(h: Nope) -> Nope { pair(1, h) }
+fn kept(h: Nope) { let x: Nope = pair(h, 1) }
+fn stated(h: Nope) -> i32 { pair(h, 1) }
+fn missed() -> Nope { pair(missing, 1) }
+fn main() { }

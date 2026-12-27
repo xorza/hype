@@ -58,6 +58,9 @@ src/main.hype:39:13: error: `Lacking` is not declared
 src/main.hype:48:21: error: expected 2 arguments, found 1
     let made: i32 = both(1_i32)
                     ^^^^^^^^^^^
+src/main.hype:48:21: error: expected `i32`, found `Pair[i32, i32]`
+    let made: i32 = both(1_i32)
+                    ^^^^^^^^^^^
 src/main.hype:49:5: error: expected 2 arguments, found 1
     both("a").a.drop()
     ^^^^^^^^^

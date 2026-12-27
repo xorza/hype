@@ -130,9 +130,9 @@ src/main.hype:127:16: error: `total` is lent as `&mut`, and the loan is still us
 src/main.hype:125:26: note: lent here
     mut count = |x: i32| total += x
                          ^^^^^
-src/main.hype:133:26: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:133:17: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
     let outer = |x: i32| |y: i32| x + y
-                         ^^^^^^^^^^^^^^
+                ^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:137:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
     let made = call(|| |y: i32| y)
                     ^^^^^^^^^^^^^

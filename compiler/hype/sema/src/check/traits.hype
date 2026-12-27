@@ -33,7 +33,7 @@ use syntax.token.TokenId
 use types.impls.{header_of, is_given}
 use types.normalize.iterator_bound
 use types.solve.{assoc_bounds, may_hold, solve, with_supertraits}
-use types.stated.{asked_by, stated_by_dyn, stated_pairs}
+use types.stated.{asked_by, push_built_on, stated_by_dyn, stated_pairs}
 use types.subst.subst
 use types.vtable.dyn_trait_ref
 use value.symbol.Symbol
@@ -617,8 +617,9 @@ fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option[A
 }
 
 /// Takes what the bounds of `def` state, called with the arguments `args`, for what is not known yet of
-/// either: `T` of `[T, I: Iterator[Item = T]]` is what `I`, which an argument has told, gives. What
-/// differs is told of once the call is whole. Gives whether it made a type known.
+/// either: `T` of `[T, I: Iterator[Item = T]]` is what `I`, which an argument has told, gives, and so
+/// it is where a trait that `I` is bounded by is built on such an `Iterator`. What differs is told of
+/// once the call is whole. Gives whether it made a type known.
 pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) -> bool {
     if !checker.names.program.traits.has_stated {
         return false
@@ -626,18 +627,30 @@ pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, nod
     mut is_told = false
     let env = checker.names.scope.env
     for nth in checker.names.program.defs.bounds[def] {
-        if checker.names.program.defs.predicates[nth].stated == NO_STATED {
+        let program = &*checker.names.program
+        let bound = program.defs.predicates[nth]
+        if bound.stated == NO_STATED && program.defs.bounds[bound.trait_ref.def].is_empty() {
             continue
         }
         let obligation = Obligation(bound: nth, callee: def, args:, node:)
-        let asked = goal_of(checker, obligation) else { return is_told }
-        for StatedPair(found:, stated:, ..) in stated_pairs(checker.names.program, asked, &env) {
-            let known = (found: resolved(checker, found), stated: resolved(checker, stated))
-            mut is_open = false
-            unify(checker, found, stated, Unify.Bind, &mut is_open).drop()
-            let is_same = resolved(checker, found) == known.found &&
-                resolved(checker, stated) == known.stated
-            is_told = is_told || !is_same
+        let asked = goal_of(checker, obligation) else { continue }
+        mut held = Vec.from(checker.heap, [asked])
+        mut at = 0_usize
+        while at < held.len() {
+            for StatedPair(found:, stated:, ..) in stated_pairs(
+                checker.names.program,
+                held[at],
+                &env,
+            ) {
+                let known = (found: resolved(checker, found), stated: resolved(checker, stated))
+                mut is_open = false
+                unify(checker, found, stated, Unify.Bind, &mut is_open).drop()
+                let is_same = resolved(checker, found) == known.found &&
+                    resolved(checker, stated) == known.stated
+                is_told = is_told || !is_same
+            }
+            push_built_on(checker.names.program, &mut held, at)
+            at += 1
         }
     }
     is_told

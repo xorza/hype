@@ -126,7 +126,12 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     item = name->item;
     assert(name->kind == TYPE_NAME);
     if (at->kind == N_BRACKET) {
-        if (named_type(c, name->item, required(at, R_BASE)).kind != UNKNOWN) {
+        // What it leaves out or names is nothing to what is wrong with how it is written.
+        KeptNames names = {0}, *outer = c->kept;
+        c->kept = &names;
+        const Type type = named_type(c, name->item, required(at, R_BASE));
+        c->kept = outer;
+        if (type.kind != UNKNOWN || (names.associated && c->reading_header)) {
             check_error(c, at, "this takes no generic arguments");
         }
         return unknown_type();

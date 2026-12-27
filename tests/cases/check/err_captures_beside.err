@@ -1,0 +1,42 @@
+src/main.hype:6:38: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+fn a(file: File) { let k = move || { file() } }
+                                     ^^^^
+src/main.hype:6:38: error: expected a function
+fn a(file: File) { let k = move || { file() } }
+                                     ^^^^
+src/main.hype:7:38: error: `missing` is not declared
+fn b(file: File) { let k = move || { missing(file) } }
+                                     ^^^^^^^
+src/main.hype:7:46: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+fn b(file: File) { let k = move || { missing(file) } }
+                                             ^^^^
+src/main.hype:8:38: error: `missing` is not declared
+fn c(file: File) { let k = move || { missing()
+                                     ^^^^^^^
+src/main.hype:9:5: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+    file.close() } }
+    ^^^^
+src/main.hype:10:38: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+fn d(file: File) { let k = move || { file.close() } }
+                                     ^^^^
+src/main.hype:11:20: error: `missing` is not declared
+fn e(file: File) { missing() }
+                   ^^^^^^^
+src/main.hype:14:13: error: `Nope` is not declared
+fn takes(x: Nope) { }
+            ^^^^
+src/main.hype:18:5: error: `nope` is not declared
+    nope(true) }) }
+    ^^^^
+src/main.hype:19:25: error: `*u8` does not implement `Sync`
+fn h(kept: Kept) { lend(|| { let k = &kept }) }
+                        ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:19:25: note: this closure captures `kept`
+fn h(kept: Kept) { lend(|| { let k = &kept }) }
+                        ^^
+src/main.hype:12:15: note: held by this field
+struct Kept { at: *u8 }
+              ^^
+src/main.hype:21:11: error: the closure captures `kept` by reference, and nothing is moved out of one: `move` captures it by value
+    takes(kept) }) }
+          ^^^^

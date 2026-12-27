@@ -11,6 +11,8 @@ struct Loop {
 typedef struct {
     Generics args;
     Type result, want;
+    // Whether the type stated where it stands is wrong, which leaves its arguments unstated.
+    bool wrong_place;
 } Called;
 typedef struct {
     Checked *checked;
@@ -119,6 +121,7 @@ typedef struct {
     enum { DECLARED_FIELDS, REFLECTED_FIELDS } fields;
 } Constructor;
 typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR, MARKER_CONSTRUCTOR } Construction;
+bool names_variant(Checker *c, const Node *id);
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
 const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
 bool arguments(Checker *c, const Node *n, size_t arity);

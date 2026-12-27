@@ -1,0 +1,45 @@
+src/main.hype:3:18: error: `a` is already declared
+fn a() { add(|a, a: i64| a) }
+                 ^
+src/main.hype:3:15: note: declared here
+fn a() { add(|a, a: i64| a) }
+              ^
+src/main.hype:3:21: error: expected `i32`, found `i64`
+fn a() { add(|a, a: i64| a) }
+                    ^^^
+src/main.hype:4:14: error: `a` is already declared
+fn b(a: i32, a: i64) -> i32 { a }
+             ^
+src/main.hype:4:6: note: declared here
+fn b(a: i32, a: i64) -> i32 { a }
+     ^
+src/main.hype:4:31: error: expected `i32`, found `i64`
+fn b(a: i32, a: i64) -> i32 { a }
+                              ^
+src/main.hype:5:14: error: `a` is already declared
+fn c(a: i32, a: i64) -> i64 { a }
+             ^
+src/main.hype:5:6: note: declared here
+fn c(a: i32, a: i64) -> i64 { a }
+     ^
+src/main.hype:6:50: error: `x` is already declared
+fn d(p: (a: i32, b: i64)) -> i32 { let (a: x, b: x) = p
+                                                 ^
+src/main.hype:6:44: note: declared here
+fn d(p: (a: i32, b: i64)) -> i32 { let (a: x, b: x) = p
+                                           ^
+src/main.hype:7:5: error: expected `i32`, found `i64`
+    x }
+    ^
+src/main.hype:11:6: error: this operator does not take `()`
+    *x = 3 }
+     ^
+src/main.hype:12:46: error: `A` is not copyable: `.move()` gives it away
+fn pass[A, B](a: A, f: &fn(A) -> B) -> B { f(a) }
+                                             ^
+src/main.hype:13:44: error: expected `fn(&mut i32) -> _`, found `fn(i32)`
+fn unit(mut a: i32) { let x = pass(&mut a, unit)
+                                           ^^^^
+src/main.hype:16:5: error: `()` does not implement `Add[{integer}]`
+    x + 3 }
+    ^^^^^

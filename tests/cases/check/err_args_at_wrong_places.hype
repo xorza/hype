@@ -1,0 +1,60 @@
+//- package
+name = "corpus.err_args_at_wrong_places"
+//- main
+// An argument is held to its parameter also where the call gives what its place, a wrong type, does not say.
+use core.alloc.Heap
+use core.panic.panic
+use core.vec.Vec
+fn gives[T](it: &T) -> T { panic("") }
+fn slice[T](it: &[T]) -> T { panic("") }
+fn opt[T](it: Option[T]) -> T { panic("") }
+fn a() { let k: Missing = gives(1) }
+fn b() { let k: Missing = gives(true) }
+fn c() { let k: Missing = gives("a") }
+fn d() { let k: Option[Missing] = gives(1) }
+fn e() { let k: Option[Missing] = gives(true) }
+fn f() { let k: Option[Missing] = gives(1.5) }
+fn g() { let k: Option[Missing] = slice(1) }
+fn h() { let k: Option[Missing] = slice(&1) }
+fn i() { let k: Option[Missing] = opt(1) }
+fn j() { let k: Option[Missing] = opt(true) }
+fn k(x: i32) { let k: Option[Missing] = gives(x) }
+fn l(x: i32) { let k: Missing = gives(x) }
+fn m() { let k: &Missing = 1 }
+fn n(x: i32) { let k: &Missing = x }
+fn o() { let k: Option[Missing] = 1 }
+fn p(x: i32) { let k: Option[Missing] = x }
+// What a pattern leaves open is told of at the first of a `match`, and not beside a wrong result.
+fn q18(heap: Heap) -> Self {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return 0 }
+    match a {
+        Some(x) => x,
+        None => 1,
+    }
+}
+fn z75(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return 0 }
+    match a {
+        Some(v) => x,
+        None => 1,
+    }
+}
+fn right(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return 0 }
+    match a {
+        Some(x) => 1,
+        None => 1,
+    }
+}
+fn first_none(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return 0 }
+    match a {
+        None => 1,
+        Some(x) => 1,
+    }
+}
+fn main() { }

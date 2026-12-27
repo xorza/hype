@@ -1,0 +1,25 @@
+//- package
+name = "corpus.err_captures_beside"
+//- main
+// What a closure captures is known also where the call that names it is wrong.
+use core.marker.Sync
+@must_close
+struct File { n: i32 }
+impl File { fn close(self: Self) { let File(n:) = self } }
+fn a(file: File) { let k = move || { file() } }
+fn b(file: File) { let k = move || { missing(file) } }
+fn c(file: File) { let k = move || { missing()
+    file.close() } }
+fn d(file: File) { let k = move || { file.close() } }
+fn e(file: File) { missing() }
+struct Kept { at: *u8 }
+fn lend(f: &(fn() + Sync)) { }
+fn takes(x: Nope) { }
+fn f(kept: Kept) { lend(|| { let k = &kept
+    takes(true) }) }
+fn g(kept: Kept) { lend(|| { let k = &kept
+    nope(true) }) }
+fn h(kept: Kept) { lend(|| { let k = &kept }) }
+fn i(kept: Kept) { lend(|| { let k = &kept
+    takes(kept) }) }
+fn main() { }

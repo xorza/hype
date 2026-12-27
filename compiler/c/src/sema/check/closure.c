@@ -355,6 +355,12 @@ static void remember(Checker *c, Binding *b) {
     c->history = b;
 }
 static void other_function(Checker *c, const Node *at, Function *named, const Function *target) {
+    Function expected = *target;
+    const Type taken = signature_type(c->arena, &expected);
+    if (holds_error(taken, 0)) {
+        // What is wrong there may be why it is another.
+        return;
+    }
     Type actual = signature_type(c->arena, named);
     if (named->generics.count) {
         Generics g = fresh_arguments(c->arena, named->generics);
@@ -363,8 +369,8 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
         }
         actual = substitute_function(c->arena, g, actual);
     }
-    Function expected = *target;
-    type_mismatch(c, at, signature_type(c->arena, &expected), actual);
+    type_mismatch(c, at, taken, actual);
+    abandon_inference(taken);
 }
 
 static bool permitted_sources(const Function *named, const Function *target) {
@@ -430,8 +436,7 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
         Type type = target ? target->params[i].type : unknown_type();
         if (annotation) {
             Type stated = read_type(inner, annotation);
-            require_type(inner, annotation, type, stated);
-            if (!unresolved_projection(type)) {
+            if (require_type(inner, annotation, type, stated) && !unresolved_projection(type)) {
                 type = stated;
             }
         } else if (named && (type.kind == UNKNOWN ||
@@ -528,14 +533,16 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     }
     abandon_misread(named, args);
     Function *call = function_instance(c->arena, named, args);
-    bool matches = true;
+    // All are compared before one is bound, as nothing of another function's is stated.
+    bool matches = f->result.kind == UNKNOWN || could_be(f->result, call->result);
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
-        if (!equate(c->arena, f->params[i + 1].type, call->params[i].type)) {
-            matches = false;
-        }
+        matches = matches && could_be(f->params[i + 1].type, call->params[i].type);
     }
-    if (f->result.kind != UNKNOWN && !equate(c->arena, f->result, call->result)) {
-        matches = false;
+    for (size_t i = 0; matches && i < named->arity - named->effects.passed; i++) {
+        matches = equate(c->arena, f->params[i + 1].type, call->params[i].type);
+    }
+    if (matches && f->result.kind != UNKNOWN) {
+        matches = equate(c->arena, f->result, call->result);
     }
     // What it gives for a type parameter is held to that by the closure's body, as of any closure.
     bool is_given = false;
@@ -548,6 +555,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     if (target && (!matches || (!is_given && !permitted_sources(named, target)))) {
         other_function(c, n, named, target);
         f->invalid = true;
+        f->misread_result = true;
         return body;
     }
     if (!open_argument(args)) {
@@ -775,6 +783,12 @@ static Type stated_result(Checker *c, Type result, const Node *body) {
     }
     return result;
 }
+// Whether `result`, of the `fn` that a closure is given as, is told of: it is wrong, or what would
+// state it is the wrong place of the call that takes the closure.
+static bool states_nothing(const Checker *c, Type result) {
+    const Type known = resolve_type(c->arena, result);
+    return known.kind == UNKNOWN || (known.variable && c->called && c->called->wrong_place);
+}
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     const bool unstated = c->unstated_arg == n;
     if (c->invalid_hint && !(unstated && !named)) {
@@ -811,9 +825,9 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
         if (named->invalid_signature) {
-            bool incomplete = named->result.kind == UNKNOWN;
+            bool incomplete = holds_error(named->result, 0);
             for (size_t i = 0; i < named->arity && !incomplete; ++i) {
-                incomplete = named->params[i].type.kind == UNKNOWN;
+                incomplete = holds_error(named->params[i].type, 0);
             }
             if (incomplete && target && !named->generics.count &&
                 named->arity != target->arity - target->effects.passed) {
@@ -835,7 +849,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                     .generics = c->generics,
                     .owner = c->function->owner,
                     .result = target ? target->result : unknown_type(),
-                    .misread_result = target && target->result.kind == UNKNOWN};
+                    .misread_result = target && states_nothing(c, target->result)};
     Checker inner = *c;
     inner.function = f;
     inner.deferred = false;

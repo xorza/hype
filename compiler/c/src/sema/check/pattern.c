@@ -108,7 +108,7 @@ static Expr *bound(Pattern p, const Node *n, Type type) {
             }
         }
     }
-    if (p.via != UNKNOWN && b->mutable) {
+    if (p.via != UNKNOWN && b->mutable && type.kind != UNKNOWN) {
         diagnose(
             c->syntax,
             (Problem){.span = b->at->span,
@@ -356,8 +356,8 @@ static Expr *named_pattern(Pattern p, const Node *n, Type type, Constructor ctor
             return patterns_alone(p, n);
         }
     }
-    const bool matches = type.kind == NEVER || equate(c->arena, named, type);
-    if (type.kind == UNKNOWN || type.kind == NEVER || !matches) {
+    const bool matches = type.kind == NEVER || equate(c->arena, type, named);
+    if (type.kind == NEVER || !matches || holds_error(type, 0)) {
         if (!matches && type.kind != UNKNOWN) {
             type_mismatch(c, n, type, named);
         }
@@ -534,6 +534,11 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                     type_phrase(c->arena, type), ", and no enum"));
             } else {
                 const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+                if (id != callee && names_variant(c, id)) {
+                    check_error(c, callee, "this takes no generic arguments");
+                    c->function->invalid = true;
+                    return patterns_alone(p, n);
+                }
                 const Item *item = pattern_item(p, id);
                 const bool renamed = type_name(item);
                 if (renamed || (item && item->node && item->node->kind == N_STRUCT)) {

@@ -1,0 +1,27 @@
+//- package
+name = "corpus.err_markers_by_path"
+//- main
+// What stands for no marker is told as what it is.
+comptime Row = Array[u8, 4]
+@Row() fn a() { }
+@Row fn b() { }
+comptime Num = i32
+@Num() fn c() { }
+comptime Val = 3_i32
+@Val() fn d() { }
+@Val fn e() { }
+struct M2 { }
+@M2.Lost fn f() { }
+@M2.Lost() fn g() { }
+@Ok.Lost fn h() { }
+@Some.Lost() fn i() { }
+@Option.Some fn j() { }
+@Option.Some(1) fn k() { }
+@fn2 fn l() { }
+fn fn2() { }
+@Val.Lost fn m() { }
+@fn2.Lost fn n() { }
+comptime Bad = Array[u8, Nope]
+@Bad() fn o() { }
+@M3.Lost fn p() { }
+fn main() { }

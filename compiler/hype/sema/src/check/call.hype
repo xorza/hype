@@ -46,14 +46,14 @@ use program.member_key.MemberKey
 use program.names.owner_ref
 use program.reported.Reported
 use program.signature.{Arity, Signature}
-use program.traits.is_bound_unread
+use program.traits.{is_bound_unread, is_param_refused}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
 use program.types.{NO_ARGS, NO_EFFECTS}
 use program.used_effect.{operation_of, outer_generic_count, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
-use resolve.{MarkedArg, Named, types}
+use resolve.{MarkedArg, Named, Resolver, types}
 use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
@@ -445,7 +445,10 @@ pub(parent) fn call(
                 Ok(named) => Ok((named:, stated: written)),
                 Err(reported) => Err(reported),
             },
-            None => if checker.names.node(callee) == Node.Name &&
+            None => if lang_variant_with_args(&checker.names, callee) {
+                let at = checker.names.at(callee)
+                Err(checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))
+            } else if checker.names.node(callee) == Node.Name &&
                     is_lang_variant(&checker.names, checker.names.first_token(callee)) {
                 match checker.names.name(checker.names.first_token(callee)) {
                     Ok(named) => Ok((named:, stated: StatedArgs.Unstated)),
@@ -489,6 +492,16 @@ pub(parent) fn call(
     }
     arguments_alone(checker, args)
     checker.error_expr(node)
+}
+
+/// Whether `callee` is `Some[T]`, a variant of the language's by its name alone with generic arguments
+/// after it, which its enum takes and it does not.
+fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
+    match names.node(callee) {
+        .Bracket(base:, ..) => names.node(base) == Node.Name &&
+            is_lang_variant(names, names.first_token(base)),
+        _ => false,
+    }
 }
 
 /// The callee, `x.f` of `x.f[T]` with the `[T]` apart where what stands before the dot is no module.
@@ -1190,10 +1203,11 @@ pub(parent) fn call_function(
     }
     // What is reported says why nothing states an argument.
     let is_broken = match signature {
-        Ok(signature) => signature.holds_error(&checker.names.program.types),
+        Ok(signature) => signature.holds_error(&checker.names.program.types) ||
+            is_param_refused(checker.names.program, def),
         Err(_) => true,
     }
-    if is_broken || !is_counted {
+    if is_broken {
         forget_args(checker, instance)
     }
     let boxed = match signature {
@@ -1257,8 +1271,8 @@ pub(parent) fn call_function(
         forget_args(checker, instance)
     }
     oblige(checker, def, instance, node)
-    if expect is .Ty(expected) && checker.kind(expected) == TyKind.Error {
-        // What is wrong with its place may be why nothing states one.
+    if !is_counted || expect.ty() is Some(expected) && checker.kind(expected) == TyKind.Error {
+        // An argument too few, or what is wrong with its place, may be why nothing states one.
         forget_args(checker, instance)
     }
     let call = Expr.Call(callee: def, generics: instance, args:)

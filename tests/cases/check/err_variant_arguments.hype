@@ -1,0 +1,16 @@
+//- package
+name = "corpus.err_variant_arguments"
+//- main
+// A variant takes no generic arguments of its own, in a value and in a pattern.
+fn a() { let k = None[Str](1) }
+fn b() { let k = Some[Str](1) }
+fn c() -> Result[i32, u8] { Ok[Nope](1) }
+fn d() { let k = None[i32] }
+fn e() { let k = Option.None[i32] }
+fn f() { let k = Option.Some[Str](1_i32) }
+fn g(o: Option[i32]) { match o { Some[Str](x) => { }, None => { } } }
+fn h(o: Option[i32]) { match o { Option.Some[Str](x) => { }, None => { } } }
+fn i(o: Option[i32]) { match o { Some(x) => { }, None[Str] => { } } }
+fn j() { None(1) }
+fn k() { missing[Str](1) }
+fn main() { }

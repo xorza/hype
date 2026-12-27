@@ -192,8 +192,7 @@ pub(parent) fn closure(
                 continue
             },
         }
-        // One of a name bound before it is reported, and hides it.
-        bound_beside(checker, name).drop()
+        bound_beside(checker, name)
         checker.declare(name, declared, mutability).drop()
     }
     let in_force = checker.walk.in_force.len()
@@ -277,11 +276,13 @@ fn closure_param(
     declared
 }
 
-/// Whether something in `exprs` is wrong, which is told.
+/// Whether something in `exprs`, or in what a function called there states, is wrong, which is told.
 fn has_error(checker: &Checker, exprs: Run) -> bool {
     for nth in exprs {
-        if checker.body.hir.exprs[ExprId.new(nth)] is .Error {
-            return true
+        match checker.body.hir.exprs[ExprId.new(nth)] {
+            .Error => { return true },
+            .Call(callee:, ..) if is_misread(checker.names.program, callee) => { return true },
+            _ => { },
         }
     }
     false
@@ -1433,20 +1434,21 @@ fn keep_captures(checker: &mut Checker, nth: usize) {
 /// Reports the first expression whose type holds a `fn` that takes or gives a closure's own
 /// type: which references such a `fn` holds is told before those the closure captures are known.
 pub(parent) fn refuse_fn_of_closure(checker: &mut Checker) {
-    let types = &checker.names.program.types
+    let program = &*checker.names.program
+    let types = &program.types
     mut written = checker.body.hir.exprs
         .ids()
         .find(|expr| types.facts(checker.body.hir.tys[*expr]).holds_fn_of_closure)
+        .map(|expr| checker.node(expr))
     if written is None {
         for closure in &checker.body.hir.closures {
             if types.facts(closure.ret).holds_closure {
-                written = Some(closure.root)
+                written = Some(program.defs[closure.def].node)
                 break
             }
         }
     }
-    let expr = written else { return }
-    let at = checker.names.at(checker.node(expr))
+    let at = checker.names.at(written else return)
     checker.names.error(SemaError.Check(CheckError.ClosureInFn(at))).drop()
 }
 

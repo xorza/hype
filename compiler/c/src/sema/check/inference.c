@@ -303,7 +303,8 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         return true;
     }
     if (a.kind != b.kind || a.threads != b.threads ||
-        (!mode.headers && mode.action != MATCH_WRITTEN && !a.variable && !b.variable)) {
+        (!mode.headers && mode.action != MATCH_WRITTEN && !a.variable && !b.variable &&
+         !holds_error(a, depth) && !holds_error(b, depth))) {
         return false;
     }
     if (element_if_any(a)) {
@@ -332,7 +333,14 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
                 return false;
             }
         }
-        return unify(x->result, y->result, depth + 1, mode) && same_sources &&
+        if (!unify(x->result, y->result, depth + 1, mode)) {
+            return false;
+        }
+        if (holds_unknown(x) || holds_unknown(y)) {
+            // What comes from where is as little known as what is wrong.
+            return true;
+        }
+        return same_sources &&
                (!mode.arena || same_given(signature_of(resolve_type(mode.arena, a)),
                                           signature_of(resolve_type(mode.arena, b))));
     }
@@ -966,14 +974,15 @@ static void refuse_fn_of_closure(Checker *c) {
     if (!root_fn->first_closure) {
         return;
     }
-    const Expr *found = fn_of_closure(root_fn->body);
+    const Expr *of_body = fn_of_closure(root_fn->body);
+    const Node *found = of_body ? of_body->node : NULL;
     for (const Function *f = root_fn->first_closure; f && !found; f = f->next_closure) {
-        if (holds_closure(resolve_type(c->arena, f->result), true)) {
-            found = f->body;
+        if (!f->misread_result && holds_closure(resolve_type(c->arena, f->result), true)) {
+            found = f->node;
         }
     }
     if (found) {
-        check_error(c, found->node,
+        check_error(c, found,
                     "a `fn` takes no closure and gives none, as each is of a type of its own: a "
                     "`Box[fn]` holds any");
         root_fn->invalid = true;

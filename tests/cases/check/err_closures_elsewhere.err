@@ -121,18 +121,18 @@ fn w() { let f = 1_i32 + |y| 1 }
 src/main.hype:29:30: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn w() { let f = 1_i32 + |y| 1 }
                              ^
+src/main.hype:30:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+fn x() { let f: &Str = |y| takes }
+                       ^^^^^^^^^
 src/main.hype:30:24: error: expected `&Str`, found a closure
 fn x() { let f: &Str = |y| takes }
                        ^^^^^^^^^
-src/main.hype:30:28: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
-fn x() { let f: &Str = |y| takes }
-                           ^^^^^
+src/main.hype:31:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+fn y() { let f: i32 = || takes }
+                      ^^^^^^^^
 src/main.hype:31:23: error: expected `i32`, found a closure
 fn y() { let f: i32 = || takes }
                       ^^^^^^^^
-src/main.hype:31:26: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
-fn y() { let f: i32 = || takes }
-                         ^^^^^
-src/main.hype:32:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:32:18: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
 fn z() { let f = || takes }
-                    ^^^^^
+                 ^^^^^^^^

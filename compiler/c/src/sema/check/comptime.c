@@ -367,12 +367,12 @@ static void check_value(Checker *c) {
         }
         return;
     }
-    const Expect expect =
-        before != c->syntax->error_count || (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)
-            ? INVALID_HINT
-        : standalone_constant(f) ? GIVEN
-        : f->result.kind == UNIT ? DISCARD
-                                 : RETURNED;
+    const Expect expect = (before != c->syntax->error_count && holds_error(f->result, 0)) ||
+                                  (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)
+                              ? INVALID_HINT
+                          : standalone_constant(f) ? GIVEN
+                          : f->result.kind == UNIT ? DISCARD
+                                                   : RETURNED;
     f->body = check_as(c, value, f->result, expect);
     settle_body(c);
     if (constant->setting) {
@@ -501,6 +501,9 @@ Expr *computed(Checker *c, Constant *constant, const Node *at) {
     compute_item(c, constant->item, at);
     const Expr *value = constant->value;
     if (!value) {
+        if (c->kept) {
+            c->kept->wrong_value = true;
+        }
         return make_expr(c, at, LITERAL, unknown_type(), NULL);
     }
     Expr *expr = make_expr(c, at, value->kind, value->type, NULL);

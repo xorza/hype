@@ -32,6 +32,17 @@ static Type owner_of(Checker *c, const Node *base) {
     return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item)
                                                             : unknown_type();
 }
+bool names_variant(Checker *c, const Node *id) {
+    if (id->kind == N_NAME) {
+        return implicit_variant(spelling(c->syntax, id->first)) != LI_NONE;
+    }
+    if (id->kind != N_FIELD) {
+        return false;
+    }
+    const Type owner = owner_of(c, required(id, R_BASE));
+    return owner.kind == ENUM_TYPE &&
+           variant_named(record_of(owner), token_text(c->syntax, token_of(id, R_NAME)));
+}
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
     if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD &&

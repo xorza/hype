@@ -75,6 +75,14 @@ static bool refuse_arguments(Checker *c, const Node *n) {
     check_error(c, required(n, R_CALLEE), "this takes no generic arguments");
     return true;
 }
+// The call `n` that gives nothing, beside whose arguments stands `taken`, which it names: a closure
+// captures that.
+static Expr *failed_beside(Checker *c, const Node *n, Expr *taken) {
+    Expr *failed = failed_call(c, n);
+    taken->next = failed->first;
+    failed->first = taken;
+    return failed;
+}
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
     const Member *field = member_of(type, token_text(c->syntax, at));
     if (field && required(n, R_CALLEE)->kind == N_BRACKET) {
@@ -190,8 +198,6 @@ static void hold_known(Checker *c, const Node *n, const Function *f, Generics g)
 // The instance that the call `e` is of, once its arguments are read.
 static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const Node *inference_site,
                           bool valid_arguments) {
-    // Beside a wrong type stated for what it gives, nothing that is still open is told of.
-    const bool abandoned = !inferred(g) && c->invalid_hint;
     if ((inferred(g) || valid_arguments) && infer_missing(c, inference_site, g)) {
         infer_stated(c, e->node, g, true);
         if (open_argument(g)) {
@@ -199,7 +205,7 @@ static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const No
         }
         if (!open_argument(g)) {
             (void)check_bounds(c, e->node, f, g);
-        } else if (!known_bounds_hold(c, e->node, g, ALL_BOUNDS) || abandoned) {
+        } else if (!known_bounds_hold(c, e->node, g, ALL_BOUNDS)) {
             abandon_arguments(g);
         }
         e->value.callee = function_instance(c->arena, f, g);
@@ -210,7 +216,7 @@ static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const No
     } else {
         hold_known(c, e->node, f, g);
     }
-    if (abandoned || !e->value.callee) {
+    if (!e->value.callee) {
         for (const Expr *arg = e->first; arg; arg = arg->next) {
             abandon_inference(arg->type);
         }
@@ -244,7 +250,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     Expr *receiver = site.receiver;
     const Type want = site.want;
-    if (tag_of(f->node, R_SAFETY) == V_UNSAFE && !c->in_unsafe) {
+    if (tag_of(f->node, R_SAFETY) == V_UNSAFE && !c->in_unsafe && !f->unread_signature) {
         check_error(c, n, "an `unsafe fn` is called in an `unsafe` block");
     }
     const size_t start = receiver ? 1 : 0;
@@ -293,13 +299,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     if (f->trait) {
         bound_arguments(f->trait, g);
     }
-    // Of a call with too few or too many arguments, what they give says nothing of its result.
     const bool misplaced = c->invalid_hint && want.kind == UNKNOWN;
-    if (misplaced) {
-        // What is wrong with its place may be why nothing states one.
-        abandon_inference(substitute(c->arena, g, f->result));
-    }
-    const Generics stated = arity_matches ? g : substitute_arguments(c->arena, (Generics){0}, g);
     const Type box = boxed_type(n == c->returned_call ? success_type(want) : want);
     const Type held = boxed_type(f->result);
     const bool bare_array =
@@ -310,7 +310,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         (void)infer_missing(c, required(id, R_BASE), owner);
     }
     const Node *inference_site = f->owner.name || f->trait ? n : callee;
-    if (arity_matches && !inferred(g) && !c->invalid_hint) {
+    const bool abandoned = !inferred(g) && c->invalid_hint;
+    if (!inferred(g)) {
         if (!receiver && f->impl_count && !f->trait && id->kind == N_FIELD) {
             Generics owner = g;
             owner.count = f->impl_count;
@@ -324,13 +325,17 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     Expr *e = make_expr(c, n, CALL, unknown_type(), receiver);
     Expr **tail = receiver ? &receiver->next : &e->first;
     size_t index = start;
-    const Called called = {.args = g, .result = f->result, .want = want};
+    const Called called = {.args = g, .result = f->result, .want = want, .wrong_place = abandoned};
     const Called *around = c->called;
     c->called = &called;
     for (const Node *a = child(n, R_ARGS); a; a = a->next) {
         if (index < written) {
             const Type pattern = f->params[index++].type;
-            const Type expected = substitute(c->arena, g, pattern);
+            Type expected = substitute(c->arena, g, pattern);
+            if (abandoned && pattern.kind == TYPE_PARAM &&
+                resolve_type(c->arena, expected).kind == INFER_TYPE) {
+                expected = unknown_type();
+            }
             if (pattern.kind == TYPE_PARAM && (misplaced || holds_error(want, 0)) &&
                 resolve_type(c->arena, expected).kind == UNKNOWN) {
                 c->unstated_arg = a;
@@ -353,7 +358,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             } else {
                 infer(g, pattern, (*tail)->type);
                 infer_stated(c, n, g, false);
-                if ((*tail)->type.variable && inferred(g)) {
+                if (((*tail)->type.variable || abandoned) && inferred(g)) {
                     (void)equate(c->arena, substitute(c->arena, g, pattern), (*tail)->type);
                 }
             }
@@ -366,19 +371,27 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         tail = &(*tail)->next;
     }
     c->called = around;
+    if (receiver && receiver->type.kind == UNKNOWN) {
+        abandon_inference(substitute(c->arena, g, f->params[0].type));
+    }
+    if (misplaced && !abandoned) {
+        // What is wrong with its place may be why nothing states one.
+        abandon_inference(substitute(c->arena, g, f->result));
+    }
     if (f->invalid_signature) {
         // What is wrong with it may be why nothing states one.
         (void)infer_missing(c, inference_site, g);
         abandon_arguments(g);
     }
     if (!arity_matches) {
-        (void)pass_effects(c, n, f, stated, tail);
-        hold_known(c, n, f, stated);
+        (void)pass_effects(c, n, f, g, tail);
+        hold_known(c, n, f, g);
+        abandon_arguments(g);
         // How many it takes may be why nothing states what they leave open.
         for (const Expr *arg = e->first; arg; arg = arg->next) {
             abandon_inference(arg->type);
         }
-        e->type = substitute(c->arena, stated, f->result);
+        e->type = substitute(c->arena, g, f->result);
         return e;
     }
     if (!pass_effects(c, n, f, g, tail)) {
@@ -392,6 +405,13 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         if (!depends_on_arguments(f->result)) {
             e->type = f->result;
         }
+        return e;
+    }
+    if (abandoned) {
+        // Beside a wrong type stated for what it gives, nothing that is still open is told of.
+        hold_known(c, n, f, g);
+        abandon_arguments(g);
+        e->type = substitute(c->arena, g, f->result);
         return e;
     }
     settle_callee(c, e, f, g, inference_site, valid_arguments);
@@ -675,8 +695,11 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         Expr *object = effect_receiver(c, n, operation_fn);
         if (!object) {
             c->function->invalid = true;
-            (void)failed_call(c, n);
-            return make_expr(c, n, CALL, operation_fn->result, NULL);
+            if (operation_fn->unread_signature || !has_receiver(operation_fn)) {
+                return failed_call(c, n);
+            }
+            // What it gives is known without the implementation.
+            object = make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         return invoke(c, n, operation_fn, (CallSite){.receiver = object, .want = want});
     }
@@ -810,7 +833,10 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     }
     value = auto_deref(c, value);
     if (!number_method(op, type)) {
-        return no_method(c, n, type, at);
+        Expr *failed = no_method(c, n, type, at);
+        value->next = failed->first;
+        failed->first = value;
+        return failed;
     }
     if (refuse_arguments(c, n)) {
         return failed_call(c, n);
@@ -860,7 +886,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
         if (type.kind != UNKNOWN) {
             check_error(c, required(n, R_CALLEE), "expected a function");
         }
-        return failed_call(c, n);
+        return failed_beside(c, n, fn);
     }
     Function *f = signature_of(target);
     if (!arguments(c, n, f->arity - f->effects.passed)) {
@@ -927,6 +953,10 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
         (primitive(token_text(c->syntax, callee->first)).kind != UNKNOWN ||
          equals(spelling(c->syntax, callee->first), "Array"))) {
         check_error(c, required(n, R_CALLEE), "expected a function");
+        return failed_call(c, n);
+    }
+    if (callee != required(n, R_CALLEE) && names_variant(c, callee)) {
+        check_error(c, required(n, R_CALLEE), "this takes no generic arguments");
         return failed_call(c, n);
     }
     const Item *item = lookup_item(c->module, callee);

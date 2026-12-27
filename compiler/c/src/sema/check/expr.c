@@ -37,6 +37,11 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     const bool reported = holds_error(want, 0) || holds_error(actual, 0);
     if (want.variable || actual.variable) {
         if (equate(c->arena, want, actual)) {
+            if (reported && want.kind != UNKNOWN) {
+                // What is wrong in one would have stated what is still open in the other.
+                abandon_inference(resolve_type(c->arena, want));
+                abandon_inference(resolve_type(c->arena, actual));
+            }
             return true;
         }
         want = resolve_type(c->arena, want);
@@ -63,8 +68,8 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     if (target.kind == FUNCTION_TYPE && signature_of(target)->result.kind == UNKNOWN) {
         return true;
     }
-    if (reported || unbound_number(want) || unbound_number(actual) || want.kind == UNKNOWN ||
-        actual.kind == UNKNOWN || same_type(want, actual)) {
+    if ((reported && could_be(want, actual)) || unbound_number(want) || unbound_number(actual) ||
+        want.kind == UNKNOWN || actual.kind == UNKNOWN || same_type(want, actual)) {
         return true;
     }
     type_mismatch(c, n, want, actual);

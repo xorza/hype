@@ -16,7 +16,7 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, TraitItem}
 use program.reported.Reported
 use program.trait_ref.{BoundedAssoc, BoundsOf, UnreadBound}
-use program.ty.{DynTy, TyId}
+use program.ty.{DynTy, TyId, TyKind}
 use program.used_effect.EffectsId
 
 /// All is found once the declarations are read, but for each `dyn` that a body writes and what is wrong
@@ -122,4 +122,12 @@ pub fn is_bound_unread(program: &Program, def: DefId) -> bool {
     }
     let (own:, around:) = bounds_over(program, BoundsOf.Def(def))
     program.traits.unread_bounds.iter().any(|unread| unread.of == own || Some(unread.of) == around)
+}
+
+/// Whether a type parameter of `def` itself has a name of the language's, which is refused: no use of
+/// the name is the parameter, so nothing says what the function takes and gives.
+pub fn is_param_refused(program: &Program, def: DefId) -> bool {
+    program.traits.unread_bounds
+        .iter()
+        .any(|unread| unread.of == BoundsOf.Def(def) && program.types[unread.ty] == TyKind.Error)
 }

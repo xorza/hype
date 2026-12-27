@@ -1,0 +1,48 @@
+src/main.hype:3:2: error: expected a type
+@Row() fn a() { }
+ ^^^
+src/main.hype:4:2: error: expected a type
+@Row fn b() { }
+ ^^^
+src/main.hype:6:2: error: expected a type
+@Num() fn c() { }
+ ^^^
+src/main.hype:8:2: error: expected a type
+@Val() fn d() { }
+ ^^^
+src/main.hype:9:2: error: expected a type
+@Val fn e() { }
+ ^^^
+src/main.hype:11:2: error: expected a type
+@M2.Lost fn f() { }
+ ^^
+src/main.hype:12:2: error: expected a type
+@M2.Lost() fn g() { }
+ ^^
+src/main.hype:13:2: error: expected a type
+@Ok.Lost fn h() { }
+ ^^
+src/main.hype:14:2: error: expected a type
+@Some.Lost() fn i() { }
+ ^^^^
+src/main.hype:15:2: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+@Option.Some fn j() { }
+ ^^^^^^^^^^^
+src/main.hype:16:2: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+@Option.Some(1) fn k() { }
+ ^^^^^^^^^^^^^^
+src/main.hype:17:1: error: the compiler has no marker `@fn2`, and one of the program's own is a struct, named with a capital
+@fn2 fn l() { }
+^^^^
+src/main.hype:19:2: error: expected a type
+@Val.Lost fn m() { }
+ ^^^
+src/main.hype:20:2: error: expected a type
+@fn2.Lost fn n() { }
+ ^^^
+src/main.hype:21:26: error: `Nope` is not declared
+comptime Bad = Array[u8, Nope]
+                         ^^^^
+src/main.hype:23:2: error: `M3` is not declared
+@M3.Lost fn p() { }
+ ^^

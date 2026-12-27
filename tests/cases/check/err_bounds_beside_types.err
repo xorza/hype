@@ -4,6 +4,12 @@ struct Bad[T, B: Has[Of = T]] { it: Option[B], at: Option[Missing] }
 src/main.hype:6:71: error: `Missing` is not declared
 struct Worse[T, B: Has[Of = T]] { it: Option[B], at: Option[T], more: Missing }
                                                                       ^^^^^^^
+src/main.hype:10:20: error: `Other` does not implement `Has`
+fn a(it: &Other) { gives(it, 1) }
+                   ^^^^^^^^^^^^
+src/main.hype:7:16: note: required by this bound
+fn gives[T, B: Has[Of = T]](it: &B) -> Option[T] { None }
+               ^^^^^^^^^^^
 src/main.hype:10:20: error: expected 1 argument, found 2
 fn a(it: &Other) { gives(it, 1) }
                    ^^^^^^^^^^^^
@@ -46,6 +52,12 @@ fn f(it: &Other) { with_(it, missing).drop() }
 src/main.hype:16:26: error: `missing` is not declared
 fn g(it: &Other) { with_(missing, 1_i32).drop() }
                          ^^^^^^^
+src/main.hype:17:20: error: `Other` does not implement `Has`
+fn h(it: &Other) { with_(it).drop() }
+                   ^^^^^^^^^
+src/main.hype:8:16: note: required by this bound
+fn with_[T, B: Has[Of = T]](it: &B, at: T) -> Option[T] { None }
+               ^^^^^^^^^^^
 src/main.hype:17:20: error: expected 2 arguments, found 1
 fn h(it: &Other) { with_(it).drop() }
                    ^^^^^^^^^
@@ -64,6 +76,12 @@ fn j() { let k: Missing = plain(Other()) }
 src/main.hype:19:27: error: `Other` does not implement `Plain`
 fn j() { let k: Missing = plain(Other()) }
                           ^^^^^^^^^^^^^^
+src/main.hype:9:16: note: required by this bound
+fn plain[T, B: Plain](it: B) -> Option[T] { None }
+               ^^^^^
+src/main.hype:20:10: error: `Other` does not implement `Plain`
+fn k() { plain(Other(), 1).drop() }
+         ^^^^^^^^^^^^^^^^^
 src/main.hype:9:16: note: required by this bound
 fn plain[T, B: Plain](it: B) -> Option[T] { None }
                ^^^^^

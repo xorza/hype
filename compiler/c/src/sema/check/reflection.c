@@ -196,7 +196,7 @@ Reflected read_reflected(Checker *c, const Node *n) {
     case INVALID_REFLECTION:
         return of;
     case REFLECT_TYPE:
-        if (type.kind == UNKNOWN && type_property(spelling(c->syntax, token_of(n, R_NAME)))) {
+        if (type.kind == UNKNOWN) {
             // The type is wrong, which is told of, and nothing is known of it.
             return (Reflected){.kind = INVALID_REFLECTION};
         }

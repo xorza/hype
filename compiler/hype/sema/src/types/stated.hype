@@ -116,22 +116,29 @@ pub fn stated_of(program: &mut Program, mut held: Vec[Asked], assoc: AssocTy) ->
     mut nth = 0_usize
     while nth < held.len() {
         let Asked(trait_ref:, stated: Stated(items:, tys:)) = held[nth]
-        nth += 1
         if program.types.items[items].position(&assoc.item) is Some(at) {
             let of = Vec.from(program.heap, [trait_ref])
             if with_supertraits(program, of.move()).contains(&goal) {
                 return Some(program.types.lists[tys][at])
             }
         }
-        for bound in program.defs.bounds[trait_ref.def] {
-            let bound = program.defs.predicates[bound]
-            if is_self(program, self_arg(program, bound.trait_ref)) {
-                let built_on = asked_by(program, bound, trait_ref.args, None)
-                if !held.contains(&built_on) {
-                    held.push(built_on)
-                }
+        push_built_on(program, &mut held, nth)
+        nth += 1
+    }
+    None
+}
+
+/// Pushes to `held` what the trait of its entry at `nth` is built on, with what it states, but for
+/// what is there already. Taken for each entry in turn, it gives all that the first ones hold.
+pub fn push_built_on(program: &mut Program, held: &mut Vec[Asked], nth: usize) {
+    let trait_ref = held[nth].trait_ref
+    for bound in program.defs.bounds[trait_ref.def] {
+        let bound = program.defs.predicates[bound]
+        if is_self(program, self_arg(program, bound.trait_ref)) {
+            let built_on = asked_by(program, bound, trait_ref.args, None)
+            if !held.contains(&built_on) {
+                held.push(built_on)
             }
         }
     }
-    None
 }

@@ -7,6 +7,10 @@
 #include <string.h>
 
 const Parameter *parameter_named(Generics g, const char *name) {
+    // One written with a name of the language's is refused, and the name stays what it is.
+    if (reserved_name(name)) {
+        return NULL;
+    }
     for (size_t i = 0; i < g.count; ++i) {
         if (!strcmp(g.params[i]->name, name)) {
             return g.params[i];
@@ -53,14 +57,20 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
     for (const Node *n = list; n; n = n->next) {
         const Token *at = token_of(n, R_NAME);
         const char *name = token_text(c->syntax, at);
-        if (check_name(c->syntax, at, name)) {
+        const bool declares = check_name(c->syntax, at, name);
+        if (declares) {
             const Parameter *old = parameter_named(g, name);
             if (old) {
                 redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
             }
         }
         Parameter *p = NEW(c->arena, Parameter, 1);
-        *p = (Parameter){.name = name, .node = n, .index = g.count};
+        // Every use of a name of the language's is that, so what one refused stands for is not
+        // known.
+        *p = (Parameter){.name = name,
+                         .node = n,
+                         .index = g.count,
+                         .unread_bound = !declares && owner->kind == N_FN};
         const Node *def = child(n, R_DEFAULT);
         if (def && owner->kind != N_STRUCT && owner->kind != N_ENUM) {
             check_error(c, def,
@@ -136,7 +146,7 @@ static bool value_taken(Checker *c, const Node *at) {
 // is wrong with it is told of where it is declared, and what an associated type leaves unknown is
 // not wrong.
 bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names) {
-    if (type.kind == UNKNOWN && !names.associated) {
+    if (type.kind == UNKNOWN && !names.associated && !names.wrong_value) {
         return false;
     }
     if (names.associated) {
@@ -255,7 +265,8 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (!e && n->kind == N_FIELD) {
         const Node *base = required(n, R_BASE);
         const char *name = base->kind == N_NAME ? token_text(c->syntax, base->first) : "";
-        if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array")) {
+        if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") ||
+            (base->kind == N_NAME && type_name(item_named(c->module, name)))) {
             const Type owner = read_type(c, base);
             if (owner.kind != UNKNOWN) {
                 no_member_constant(c, n, owner.name);
@@ -282,6 +293,9 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (read_integer(c, n, type, &bits)) {
         *out = (Argument){.type = type, .bits = bits};
         return true;
+    }
+    if (e && c->kept) {
+        c->kept->wrong_value = true;
     }
     check_error(
         c, n,

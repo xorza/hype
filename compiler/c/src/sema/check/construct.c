@@ -157,7 +157,7 @@ Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want) {
 }
 bool known_fields(Checker *c, const Node *at, Type type) {
     const Record *record = whole_record(type);
-    if (!record || !record->derived) {
+    if (!record || !record->derived || record->invalid_fields) {
         return true;
     }
     if (depends_on_arguments(type)) {

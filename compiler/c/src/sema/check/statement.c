@@ -292,6 +292,23 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         const Item *item = path_item(c->module, head);
+        if (!item && head->kind == N_FIELD) {
+            const char *name = token_text(c->syntax, root->first);
+            const Item *of = item_named(c->module, name);
+            if (of ? of->node && of->node->kind != N_FILE : reserved_name(name)) {
+                check_error(c, required(head, R_BASE), "expected a type");
+                return failed_call(c, n);
+            }
+        }
+        if (type_name(item)) {
+            const Type owner = named_type(c, item, written);
+            if (owner.kind != STRUCT_TYPE) {
+                if (owner.kind != UNKNOWN) {
+                    check_error(c, written, "expected a type");
+                }
+                return failed_call(c, n);
+            }
+        }
         if (item && item->node && item->node->kind == N_STRUCT) {
             const Type owner = declared_type(c, item);
             return construct(c, n, (Constructor){.type = owner, .base = written}, want);

@@ -77,6 +77,11 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
     if (is_member(parent, n) && refused_member_name(s, n)) {
         return;
     }
+    if ((parent->kind == N_TRAIT || parent->kind == N_EFFECT) && !is_member(parent, n) &&
+        n->kind != N_TYPE_PARAM && n->kind != N_VALUE_PARAM) {
+        // It is refused where it stands.
+        return;
+    }
     place_markers(s, n, parent);
     bool deprecated = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
