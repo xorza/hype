@@ -24,6 +24,19 @@ the whole.
 - **Of the 5,153 ms of the compiler, 2,006 are instances**, and at least 1,477 of these are the check of the 5,856 bodies of dependencies that it reaches and that could be told apart by name, of 7,780.
 - **Optimizing alone is 1.4 to 1.5 s of the 2.2 s** that the compiler's functions take, and for `echo` 97 of 124 to 129 ms.
 
+### With what was checked and built
+
+A high-end laptop processor, medians of five, 2026-12-27. *Records* is a build after each dependency was found right, and *unchanged* one after the same build.
+
+| ms | `tour` | `echo` | `triangle` | `server` | the compiler |
+|---|---|---|---|---|---|
+| `build`, before | 359 | 488 | 735 | 1,385 | 3,883 |
+| `build`, nothing kept yet | 361 | 491 | 732 | 1,374 | 3,903 |
+| `build`, records | 74 | 201 | 314 | 761 | 2,808 |
+| `build`, unchanged | 9 | 10 | 13 | 16 | 28 |
+| `check`, nothing kept yet | 341 | 400 | 598 | 1,053 | 2,730 |
+| `check`, unchanged | 9 | 11 | 14 | 19 | 28 |
+
 ## The order of the checks
 
 Two copies of the compiler check what a program reaches before anything else. One then proves the rest of every dependency, the other takes all of them as proven. The best of 4 builds, 2 of the compiler, on the same processor:

@@ -120,6 +120,8 @@ export struct Program {
     pub progress: Progress,
     /// The dependencies whose bodies are known to have nothing wrong: they are checked as they are reached.
     export proven: Set[PackageId],
+    /// Those among the rest whose own check found nothing wrong in what it did.
+    pub passed: Set[PackageId],
     /// What an editor asks, where the program is one's.
     export editor: Option[Editor],
 }
@@ -159,6 +161,7 @@ impl Program {
             builds: None,
             progress: Progress.Unread,
             proven: Set.new(heap),
+            passed: Set.new(heap),
             editor: None,
         )
     }
@@ -351,11 +354,16 @@ impl Program {
         module
     }
 
+    /// The package that declares `def`.
+    export fn package_of(self: &Self, def: DefId) -> PackageId {
+        self.sources.modules[self.defs[def].module].package
+    }
+
     /// Whether `def` is of a `core` that is not what is built, as the compiler brings it, or of a dependency that is
     /// [proven](Program.proven): its bodies are checked as they are reached, since an error in one would be of the
     /// compiler and not of the program, and no dump has them.
     pub fn is_brought(self: &Self, def: DefId) -> bool {
-        let package = self.sources.modules[self.defs[def].module].package
+        let package = self.package_of(def)
         self.sources.core == Some(package) && !self.sources.packages[package].is_built() ||
             self.proven.contains(&package)
     }

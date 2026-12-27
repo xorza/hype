@@ -1,0 +1,268 @@
+//! What a check finds of a package, for the checks after it: that it is right.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.set.Set
+use core.string.String
+use core.vec.Vec
+use drive.check
+use program.Program
+use program.effect_packages.EffectUse
+use program.package.{PackageId, Role}
+use program.tests.{add_package, dependent_program, rendered}
+use source.location.Location
+use source.source_file.{FileId, file_of}
+use value.symbol.Symbol
+
+/// A package that is right: each of its bodies, its defaults and the instances that these reach has no error, and so
+/// has all that it depends on.
+export struct PackageProof {
+    export package: PackageId,
+    /// What a file that lists packages may refuse it.
+    export effects: Vec[ProvenEffect],
+}
+
+/// An effect of another package that a package uses, and where it does first.
+export struct ProvenEffect { export name: Symbol, export at: Location }
+
+/// Takes `package` for one that is right, as a check of the same files found it: its bodies are checked as they are
+/// reached. For a program that is not checked yet.
+export fn prove(program: &mut Program, proof: &PackageProof) {
+    program.proven.insert(proof.package).drop()
+    for ProvenEffect(name:, at:) in &proof.effects {
+        program.told.effect_uses
+            .insert(EffectUse(package: proof.package, effect_name: *name), *at)
+            .drop()
+    }
+}
+
+/// The dependencies that this check, which is through, found right. What is wrong with the program itself does not
+/// matter to them.
+export fn proofs(program: &Program) -> Vec[PackageProof] {
+    mut wrong: Set[PackageId] = Set.new(program.heap)
+    // A program with a syntax error has no body checked, so none has passed.
+    for error in program.told.errors() {
+        // It is the program that lists none for it, whatever is in the package.
+        if error is .Package(.EffectNotAllowed(..)) {
+            continue
+        }
+        let file = match error.diagnostic(program).place {
+            .Nowhere => continue,
+            .File(file) => file,
+            .Span(at) => at.file,
+        }
+        if package_of_file(program, file) is Some(package) {
+            wrong.insert(package).drop()
+        }
+    }
+    mut right: Set[PackageId] = Set.new(program.heap)
+    for package in &program.passed {
+        if !wrong.contains(package) && !program.frames.left_out.contains(package) {
+            right.insert(*package).drop()
+        }
+    }
+    // One that depends on another that is not right goes too, until none does.
+    loop {
+        let next = right.iter().find(|package| {
+            program.sources.packages[**package].dependencies.iter().any(|entry| {
+                let needed = *entry.value
+                !right.contains(&needed) &&
+                    !program.proven.contains(&needed) &&
+                    program.sources.core != Some(needed)
+            })
+        })
+        let next = *(next else { break })
+        right.remove(&next).drop()
+    }
+    mut proofs: Vec[PackageProof] = Vec.new(program.heap)
+    for package in program.sources.packages.ids() {
+        if right.contains(&package) {
+            proofs.push(PackageProof(package:, effects: effects_of(program, package)))
+        }
+    }
+    proofs
+}
+
+fn effects_of(program: &Program, package: PackageId) -> Vec[ProvenEffect] {
+    mut effects: Vec[ProvenEffect] = Vec.new(program.heap)
+    for (key: used, value: at) in &program.told.effect_uses {
+        if used.package == package {
+            effects.push(ProvenEffect(name: used.effect_name, at: *at))
+        }
+    }
+    effects
+}
+
+fn package_of_file(program: &Program, file: FileId) -> Option[PackageId] {
+    match program.sources.module_of(file) {
+        Some(module) => Some(program.sources.modules[module].package),
+        None => program.sources.packages.ids().find(|package| {
+            program.sources.packages[*package].manifest_file == file
+        }),
+    }
+}
+
+/// A program of `main` that depends on a package of `near`, `lib`, which depends on one of `far`, `far`.
+@when(test)
+fn three_packages(
+    heap: Heap,
+    main: &Str,
+    near: &Str,
+    far: &Str,
+) -> (program: Program, near: PackageId, far: PackageId) {
+    (mut program:, package: let near) = dependent_program(heap, main, near)
+    let far_id = add_package(&mut program, "name = \"test.far\"", Role.Dependency)
+    let name = program.symbols.intern("far")
+    program.add_dependency(near, name, far_id)
+    program.add_module(far_id, &["far"], file_of(heap, "far/src/far.hype", far)).drop()
+    (program: program.move(), near:, far: far_id)
+}
+
+test "a dependency is found right by its own check, whatever the program is" fn(heap: Heap) {
+    let main = "use lib.lib.near\nfn main() { near(1) }"
+    let near = "use far.far.far\nexport fn near(n: i32) { far(n) }"
+    let far = "export fn far(n: i32) { n.drop() }"
+    let waits = "export async fn far() { }"
+    let cases = [
+        (why: "all is right", main:, near:, far:, near_is: true, far_is: true),
+        (
+            why: "the program has an error",
+            main: "use lib.lib.near\nfn main() { near(true) }",
+            near:,
+            far:,
+            near_is: true,
+            far_is: true,
+        ),
+        (
+            why: "the program has no body to check for its syntax",
+            main: "fn main() { let }",
+            near:,
+            far:,
+            near_is: false,
+            far_is: false,
+        ),
+        (
+            why: "an error in a body that nothing reaches",
+            main:,
+            near: "export fn near(n: i32) { n.drop() }\nfn wrong() -> u8 { true }",
+            far:,
+            near_is: false,
+            far_is: true,
+        ),
+        (
+            why: "one in what it depends on",
+            main:,
+            near:,
+            far: "export fn far(n: i32) { n.drop() }\nfn wrong() -> u8 { true }",
+            near_is: false,
+            far_is: false,
+        ),
+        (
+            why: "one of a body that the program reached first",
+            main:,
+            near: "export fn near(n: i32) { let wrong: u8 = n }",
+            far:,
+            near_is: false,
+            far_is: true,
+        ),
+        (
+            why: "an instance that has an error",
+            main:,
+            near:
+                "fn holds[T]() { comptime IS_SMALL: () = core.panic.assert(T.name == \"u8\")\n IS_SMALL }\nexport fn near(n: i32) { holds[i32]() }",
+            far:,
+            near_is: false,
+            far_is: true,
+        ),
+        (
+            why: "a frame that is laid out",
+            main: "use lib.lib.near\nasync fn go() { near().await() }\nfn main() { }",
+            near: "use far.far.far\nexport async fn near() { far().await() }",
+            far: waits,
+            near_is: true,
+            far_is: true,
+        ),
+        (
+            why: "frames that are left out for an error of the program",
+            main: "use lib.lib.near\nasync fn go() { near().await() }\nfn main() { near(1) }",
+            near: "use far.far.far\nexport async fn near() { far().await() }",
+            far: waits,
+            near_is: false,
+            far_is: false,
+        ),
+        (
+            why: "a frame that would hold itself",
+            main:,
+            near:
+                "export fn near(n: i32) { n.drop() }\nasync fn a() { b().await() }\nasync fn b() { a().await() }",
+            far:,
+            near_is: false,
+            far_is: true,
+        ),
+    ]
+    for (why:, main:, near:, far:, near_is:, far_is:) in &cases {
+        (mut program:, near: let near_id, far: let far_id) = three_packages(
+            heap,
+            *main,
+            *near,
+            *far,
+        )
+        check(&mut program)
+        let found = proofs(&program)
+        let is_found = |package: PackageId| found.iter().any(|proof| proof.package == package)
+        if is_found(near_id) != *near_is || is_found(far_id) != *far_is {
+            panic("${*why}:\n${rendered(&program)}")
+        }
+    }
+}
+
+test "a package that is taken for right uses the effects that it was found to" fn(heap: Heap) {
+    let main = "use lib.lib.near\nfn main() { near() }"
+    let near = "
+        use far.far.Net
+        export fn near() { }
+        export fn asks() uses Net { Net.ask() }
+        export fn asks_again() uses Net { Net.ask() }
+    "
+    let far = "export effect Net { export fn ask(self: &Self) }"
+    let used = |program: &Program| {
+        mut told = String.new(heap)
+        for (key: used, value: at) in &program.told.effect_uses {
+            let name = &program.symbols[used.effect_name]
+            let manifest = program.sources.packages[used.package].manifest() catch _ {
+                panic("it is right")
+            }
+            let text = program.sources.files()[at.file].text()
+            told.append(
+                "${manifest.name().text} ${name} ${&text[at.span.start()..at.span.end()]} ${at.span.start()}\n",
+            )
+        }
+        told.move()
+    }
+    (mut program:, near: let near_id, ..) = three_packages(heap, main, near, far)
+    check(&mut program)
+    let found = proofs(&program)
+    assert(found.len() == 2)
+    let first = used(&program)
+    assert(!first.is_empty())
+
+    // Of it no body that uses one is checked now.
+    (program: mut again, ..) = three_packages(heap, main, near, far)
+    for proof in &found {
+        // A name's number is each program's own.
+        mut effects: Vec[ProvenEffect] = Vec.new(heap)
+        for effect_use in &proof.effects {
+            let name = again.symbols.intern(&program.symbols[effect_use.name])
+            effects.push(ProvenEffect(name:, at: effect_use.at))
+        }
+        prove(&mut again, &PackageProof(package: proof.package, effects: effects.move()))
+    }
+    assert(again.proven.contains(&near_id))
+    check(&mut again)
+    // The program does not list it for one, and is told so at the same place.
+    assert(rendered(&again).as_str().contains("lib/src/lib.hype:3:"))
+    assert(rendered(&again) == rendered(&program))
+    assert(used(&again) == first)
+    assert(proofs(&again).is_empty())
+}

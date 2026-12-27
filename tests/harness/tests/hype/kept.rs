@@ -1,0 +1,243 @@
+//! What the compiler in Hype keeps of what it made changes nothing that it builds or tells.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use harness::{Fixture, Mutator, Suite, repository, side_by_side};
+
+use crate::SCRATCH;
+use crate::beside::{library_beside, workspace};
+use crate::compared::{cases, first_difference};
+use crate::compiler::COMPILER;
+use crate::host::HOST;
+use crate::program::Program;
+use crate::run::{End, Run, ended, gave, printed};
+
+/// A folder in which a compiler keeps what it makes.
+struct Cache(PathBuf);
+
+impl Cache {
+    fn empty(name: &str) -> Self {
+        Self(SCRATCH.folder(name, &[]))
+    }
+
+    /// One in which nothing is kept.
+    fn of_nothing(name: &str) -> Self {
+        let cache = Self::empty(name);
+        assert_eq!(cache.run(&cache.0, &["cache", "--limit", "0"]), printed(""));
+        cache
+    }
+
+    fn run(&self, folder: &Path, args: &[&str]) -> Run {
+        let mut command = Command::new(&*COMPILER);
+        ended(command.args(args).env("HYPE_CACHE", &self.0), folder)
+    }
+
+    /// The records of packages.
+    fn packages(&self) -> Vec<PathBuf> {
+        let entries = fs::read_dir(self.0.join("made/packages")).unwrap();
+        entries.map(|entry| entry.unwrap().path()).collect()
+    }
+}
+
+/// What a build tells, and what it writes to `output` and beside it, with what is kept in `cache`.
+fn built(
+    cache: &Cache,
+    folder: &Path,
+    package: &str,
+    output: &Path,
+) -> (Run, Option<Vec<u8>>, Option<Vec<u8>>) {
+    // Where a build fails, what one before it wrote is no answer of its own.
+    let is_old = output.exists();
+    let run = cache.run(
+        folder,
+        &["build", "--output", output.to_str().unwrap(), package],
+    );
+    if run.end != End::Status(0) {
+        assert_eq!(output.exists(), is_old, "{run:?}");
+        return (run, None, None);
+    }
+    let debug = if cfg!(windows) {
+        output.with_extension("pdb")
+    } else {
+        PathBuf::from(format!("{}.debug", output.display()))
+    };
+    (run, fs::read(output).ok(), fs::read(debug).ok())
+}
+
+/// Every record is there, none is, and each alone is missing: what a program is made of is taken in the same order.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_is_the_same_whatever_is_kept() {
+    let programs = ["tour", "echo", "server"];
+    let wrong = side_by_side(&programs, |_, &program| {
+        let place = format!("self/kept/{program}");
+        let output = SCRATCH.folder(&place, &[]).join("program.exe");
+        let package = format!("examples/{program}");
+        let nothing = Cache::of_nothing(&format!("{place}/nothing"));
+        let expected = built(&nothing, &repository(), &package, &output);
+        assert!(expected.1.is_some(), "{:?}", expected.0);
+        assert!(!nothing.0.join("made/packages").exists());
+
+        let cache = Cache::empty(&format!("{place}/all"));
+        let again = |what: &str| {
+            fs::remove_file(&output).unwrap();
+            let is_same = built(&cache, &repository(), &package, &output) == expected;
+            if is_same {
+                String::new()
+            } else {
+                format!("{program}: {what}\n")
+            }
+        };
+        let mut wrong = again("nothing is kept yet");
+        wrong += &again("all is kept");
+        let packages = cache.packages();
+        assert!(!packages.is_empty());
+        for package in packages {
+            fs::remove_file(&package).unwrap();
+            wrong += &again(&format!("{} is not kept", package.display()));
+            assert!(package.exists(), "it is made anew");
+        }
+        wrong
+    });
+    assert_eq!(wrong.concat(), "");
+}
+
+/// Changed copies of the cases with several packages, each built after another in one cache and to one place: what is
+/// kept of one is not taken for the next.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_changed_package_is_built_as_with_nothing_kept() {
+    const CHANGES: usize = 12;
+
+    library_beside("self/kept/changed");
+    let nothing = Cache::of_nothing("self/kept/nothing");
+    let mut written = Vec::new();
+    for suite in [Suite::Check, Suite::Run] {
+        for path in suite.corpus().cases() {
+            let name = String::from(path.file_stem().unwrap().to_str().unwrap());
+            let text = fs::read_to_string(&path).unwrap();
+            if Fixture::parse(&name, &text).packages().len() > 1 {
+                written.push((format!("{}_{name}", suite.name()), text));
+            }
+        }
+    }
+    assert!(written.len() > 20, "{}", written.len());
+    let results = side_by_side(&written, |_, (name, text)| {
+        let case = Fixture::parse(name, text);
+        let cache = Cache::empty(&format!("self/kept/caches/{name}"));
+        let outputs = SCRATCH.folder(&format!("self/kept/outputs/{name}"), &[]);
+        let mut mutator = Mutator::of(name);
+        let mut wrong = String::new();
+        let mut built_count = 0;
+        for nth in 0..=CHANGES {
+            let file = nth % case.files().len();
+            let mut text = String::from(case.files()[file].1);
+            match nth {
+                0 => {}
+                _ if nth % 3 == 0 => mutator.edit_line(&mut text),
+                _ => mutator.replace_word(&mut text),
+            }
+            let program =
+                Program::of_fixture("self/kept/changed", name, &case.with_text(file, &text));
+            let given = built(&cache, &program.above, name, &outputs.join("kept.exe"));
+            // The name of its file is in an executable of Windows.
+            let output = SCRATCH
+                .folder(&format!("self/kept/anew/{name}"), &[])
+                .join("kept.exe");
+            let expected = built(&nothing, &program.above, name, &output);
+            built_count += usize::from(expected.1.is_some());
+            if given != expected {
+                let said = first_difference(given.0, expected.0);
+                wrong.extend([name, ", change ", &nth.to_string(), ": ", &said, "\n"]);
+            }
+        }
+        (wrong, built_count)
+    });
+    let built_count: usize = results.iter().map(|(_, count)| count).sum();
+    assert!(built_count > 20, "{built_count} are built");
+    let wrong: String = results.into_iter().map(|(wrong, _)| wrong).collect();
+    assert_eq!(wrong, "");
+}
+
+/// The programs of `tests/run`, one after another with `std` found right once, are those of a build that keeps nothing.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_case_is_built_as_with_nothing_kept() {
+    let cases = cases("self/kept/run", &Suite::Run.corpus());
+    let nothing = Cache::of_nothing("self/kept/run_nothing");
+    let cache = Cache::empty("self/kept/run_cache");
+    let wrong = side_by_side(&cases, |_, case| {
+        let output = case.folder.join("program.exe");
+        let [given, expected] = [&cache, &nothing].map(|cache| {
+            let built = built(cache, &case.above(), &case.name(), &output);
+            fs::remove_file(&output).unwrap();
+            built
+        });
+        if given == expected {
+            String::new()
+        } else {
+            format!("{}\n", case.name())
+        }
+    });
+    assert_eq!(wrong.concat(), "");
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_written_again_only_where_it_is_another() {
+    let root = workspace("self/kept/again");
+    let cache = Cache::empty("self/kept/again/cache");
+    let build = |of: &str| cache.run(&root, &["build", of]);
+    let output = Program {
+        above: root.clone(),
+        name: String::from("app"),
+    };
+    let output = root
+        .join("build")
+        .join(*HOST)
+        .join(output.executable(*HOST).file_name().unwrap());
+    let written = || fs::metadata(&output).unwrap().modified().unwrap();
+    assert_eq!(build("app"), printed(""));
+    let bytes = fs::read(&output).unwrap();
+    let first = written();
+    assert_eq!(build("app"), printed(""));
+    assert_eq!(written(), first);
+    assert_eq!(cache.run(&root, &["run", "app"]), gave(1, "", ""));
+    assert_eq!(written(), first);
+
+    // Another file is there, or none.
+    fs::write(&output, b"changed").unwrap();
+    assert_eq!(build("app"), printed(""));
+    assert_eq!(fs::read(&output).unwrap(), bytes);
+    fs::remove_file(&output).unwrap();
+    assert_eq!(build("app"), printed(""));
+    assert_eq!(fs::read(&output).unwrap(), bytes);
+
+    // What it depends on is another.
+    let number = root.join("libs/lib/src/number.hype");
+    let text = fs::read_to_string(&number).unwrap();
+    fs::write(&number, text.replace("    1\n", "    7\n")).unwrap();
+    assert_eq!(cache.run(&root, &["run", "app"]), gave(7, "", ""));
+    fs::write(&number, &text).unwrap();
+    assert_eq!(cache.run(&root, &["run", "app"]), gave(1, "", ""));
+
+    // What is told is told each time.
+    let main = root.join("app/src/main.hype");
+    let app = fs::read_to_string(&main).unwrap();
+    fs::write(&main, format!("use lib.number\n{app}")).unwrap();
+    let told = cache.run(&root, &["check", "app"]);
+    assert!(told.stderr.contains(": warning: "), "{}", told.stderr);
+    for command in ["check", "build", "build"] {
+        assert_eq!(cache.run(&root, &[command, "app"]), told);
+    }
+    fs::write(&main, app.replace("one()", "two()")).unwrap();
+    let told = cache.run(&root, &["check", "app"]);
+    assert!(told.stderr.contains(": error: "), "{}", told.stderr);
+    for command in ["check", "build", "build"] {
+        assert_eq!(cache.run(&root, &[command, "app"]), told);
+    }
+    fs::write(&main, app).unwrap();
+    assert_eq!(cache.run(&root, &["check", "app"]), printed(""));
+}

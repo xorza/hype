@@ -84,7 +84,7 @@ impl RunError {
 }
 
 /// Compiles the program from `entry` and writes its executable to `output`, and before it what a
-/// debugger reads, beside it.
+/// debugger reads, beside it, whose path it gives.
 pub fn write(
     heap: Heap,
     program: &Program,
@@ -92,7 +92,7 @@ pub fn write(
     output: &Str,
     verify: Verify,
     forms: &mut Forms,
-) -> Result[(), BuildError]
+) -> Result[String, BuildError]
         uses Clock, Fs, Threads {
     let name = path.name(output) else {
         fail BuildError.Output(path: String.from(heap, output), cause: IoError.InvalidPath)
@@ -103,14 +103,14 @@ pub fn write(
     }
     let linked = linked(heap, program, entry, name, verify, forms)?
     let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
-    let debug = debug.as_str()
-    let folder = path.parent(debug) else ""
+    let folder = path.parent(debug.as_str()) else ""
     output_of(heap, folder, Fs.make_folders(folder))?
-    let written = whole_file.write(heap, debug, linked.debug.as_slice(), OpenMode.Write)
-    output_of(heap, debug, written)?
+    let written = whole_file.write(heap, debug.as_str(), linked.debug.as_slice(), OpenMode.Write)
+    output_of(heap, debug.as_str(), written)?
     // Another run may start the one that is there.
     let bytes = linked.executable.as_slice()
-    output_of(heap, output, whole_file.write(heap, output, bytes, OpenMode.WriteProgram))
+    output_of(heap, output, whole_file.write(heap, output, bytes, OpenMode.WriteProgram))?
+    debug
 }
 
 /// The bytes of the executable, whose file is `name`, and those that a debugger reads.

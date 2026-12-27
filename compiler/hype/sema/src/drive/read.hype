@@ -84,6 +84,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
             end: program.defs.len(),
             part: Part.Built,
             step: Step.Bodies(0),
+            error_count: 0,
             left: to_prove(program),
             reach: Reach.new(program, Vec.new(program.heap), RunBy.Executable),
         ),

@@ -83,7 +83,7 @@ fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
     let tests = session.program.tests(roots[0]) else { panic("it has some") }
     let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host())
     mut forms = Forms.unshared(heap)
-    executable.write(
+    let debug_path = executable.write(
         heap,
         &session.program,
         tests.entry,
@@ -94,6 +94,7 @@ fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
         error.render(heap, &session.program, Page(), &mut told)
         panic("${told}")
     }
+    debug_path.drop()
     output
 }
 

@@ -112,6 +112,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
         }
         let next = checking.left.pop() else { break }
         checking.part = Part.Dependency(next)
+        checking.error_count = program.told.errors().len()
         program.instances.count_anew()
         checking.step = Step.Bodies(0)
     }
@@ -146,16 +147,19 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
     if reached is Err(_) {
         program.assert_reported().drop()
     }
+    let is_laid = if reached is Err(_) || part is .Built && program.has_error() {
+        leave_out_frames(program)
+        false
+    } else {
+        lay_out_frames(program, part) is Ok(_)
+    }
     match part {
-        .Built => {
-            if reached is Ok(_) && !program.has_error() {
-                lay_out_frames(program, part)
-            } else {
-                leave_out_frames(program)
+        .Built => program.layouts.end_program(),
+        .Dependency(package) => {
+            if is_laid && program.told.errors().len() == checking.error_count {
+                program.passed.insert(package).drop()
             }
-            program.layouts.end_program()
         },
-        .Dependency(_) => lay_out_frames(program, part),
     }
     true
 }
@@ -290,8 +294,7 @@ test "a dependency is checked after what the program reaches, unless it is prove
         for MadeInstance(instance:, ..) in program.instances.made() {
             let instance = program.instances[*instance]
             let is_generic = !program.types.args[instance.args].is_empty()
-            if is_generic &&
-                    program.sources.modules[program.defs[instance.def].module].package == package {
+            if is_generic && program.package_of(instance.def) == package {
                 names.append("${instance_path(&program, instance)}\n")
             }
         }

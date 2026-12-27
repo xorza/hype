@@ -36,7 +36,7 @@ pub fn dependent_program(
     (program: program.move(), package:)
 }
 
-fn add_package(program: &mut Program, manifest: &Str, role: Role) -> PackageId {
+pub fn add_package(program: &mut Program, manifest: &Str, role: Role) -> PackageId {
     let place = PackagePlace(workspace: None, role:, chooser: Chooser.Root, release: None)
     program.add_package(file_of(program.heap, "package.hype", manifest), place)
 }

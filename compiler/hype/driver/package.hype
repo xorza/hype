@@ -16,4 +16,5 @@ dependencies = (
     codegen: workspace,
     ide: workspace,
     lsp: workspace,
+    serial: workspace,
 )

@@ -1,15 +1,18 @@
 //! What a run of a program gives, and how a test writes what it is to give.
 
+use std::ffi::OsStr;
 use std::fmt::{self, Write as _};
 use std::io::{self, Read, Write as _};
-use std::path::{MAIN_SEPARATOR_STR, Path};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use std::{env, mem, thread};
 
 use harness::{ENDED_BY_A_SIGNAL, NOT_ENDED};
+
+use crate::SCRATCH;
 
 /// How long a program may run. The longest there is, the tests of the repository's packages, takes a minute, and more on a slow
 /// machine of CI, whose steps end after 30.
@@ -17,6 +20,21 @@ pub(crate) const LIMIT: Duration = Duration::from_mins(10);
 
 /// How long a stream may stay open behind the program that had it, as one that it started has it too.
 const STREAM_LIMIT: Duration = Duration::from_secs(5);
+
+/// What the compilers under test keep, for all of the tests that name no other: it starts empty with each run of these, so none
+/// reads what a person's own compiler kept.
+pub(crate) static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("cache", &[]));
+
+/// Starts a command, whose compilers keep what they make in [`CACHE`], where it says nothing of that.
+pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
+    let is_said = command
+        .get_envs()
+        .any(|(name, _)| name == OsStr::new("HYPE_CACHE"));
+    if !is_said {
+        command.env("HYPE_CACHE", &*CACHE);
+    }
+    command.spawn()
+}
 
 /// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
@@ -89,7 +107,7 @@ pub(crate) fn fed(command: &mut Command, folder: &Path, input: &[u8]) -> Run {
 /// What a command run from `folder` gave that prints into `stdout`, so nothing of that is known.
 pub(crate) fn ended_into(command: &mut Command, folder: &Path, stdout: Stdio) -> Run {
     let child = command.current_dir(folder).stdin(Stdio::null());
-    let child = child.stdout(stdout).stderr(Stdio::piped()).spawn();
+    let child = spawn(child.stdout(stdout).stderr(Stdio::piped()));
     run_of(raw_of(started(child, command), b"", LIMIT))
 }
 
@@ -116,10 +134,7 @@ pub(crate) fn try_output_of(
         Stdio::piped()
     };
     let command = command.stdin(stdin);
-    let child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let child = spawn(command.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     Ok(raw_of(child, input, limit))
 }
 

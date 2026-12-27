@@ -191,13 +191,17 @@ Taken as the steps were built:
 - **The store has the limit and the files, and no build id**, as `hype cache` works with a compiler that has none. Whoever makes a key asks for the id.
 - **`made/` has the `CACHEDIR.TAG`, not the folder above it**, as what was fetched may not be there to fetch again, which a backup is for.
 - **A limit that cannot be read is an error of `hype cache`, and keeps nothing for the other commands**: a person may have set it to 0.
+- **All that is asked for has one key together**, and its record says that nothing is told of it. Refused, for now: a record for each member of a workspace, by which an edit of one leaves the others unchecked, as what a member is told depends on who asks for it.
+- **A package's key has that of `core`, and what `core` itself depends on has it made without it**, as `core` is seen there too and a key cannot be made of itself.
+- **An option is in the key by the text that sets it**, where a file does, as the manifest of the package has the other. So the same value from two files is one, and `2` and `0x2` are two.
+- **An executable that is as it was written is left alone, whoever may run it by now**: the mask of this command is not that of the one before, and `std` tells no mode of a file. To take it away builds it anew.
+- **What is wrong with a program does not keep its dependencies from being recorded, but where it keeps them from being checked**: with an error of syntax none is, and an error that leaves out the frames of `async` functions leaves out the packages of these.
 
 ## The plan
 
 Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
 [optimizer](proposal-optimizer.md), as both change the same files.
 
-4. **A package found right, and a program already built.** The keys, the proofs and their effects, the record of an executable. An unchanged `check` or `build` reads and hashes the files and is done. The harness's tests of the section above.
 5. **Tests that passed, by their package's key**, and `--rerun`.
 6. **Machine code by the function.** First, as *shape*, `SealedFunction`, with code generation reading nothing else; then the stencils, their files and how they join. It saves up to 0.7 s of the compiler's build.
 7. **The optimizing.** A function's key before it is made of its first form, of whether each callee is called once or is part of a ring, of its size, and of the finished keys of those callees that may go into it. These come first already, and still do where the [optimizer](proposal-optimizer.md) has no layer wait for another. That is up to 1.4 s more.

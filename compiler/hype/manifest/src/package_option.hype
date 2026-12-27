@@ -17,6 +17,8 @@ export struct PackageOption {
     export at: Span,
     /// The field, a `Labeled`, whose value is `true`, `false` or a number.
     export field: NodeId,
+    /// Where all of it is written.
+    export written: Span,
 }
 
 impl PackageOption {
@@ -40,7 +42,8 @@ impl PackageOption {
                 reader.expected(Form.OptionValue, value)
                 return false
             }
-            options.push(PackageOption(name:, at:, field:))
+            let written = reader.ast.span(reader.text, field)
+            options.push(PackageOption(name:, at:, field:, written:))
             true
         }
         reader.each_field(value, Form.Options, &mut read)

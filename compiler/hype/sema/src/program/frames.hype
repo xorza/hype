@@ -5,6 +5,7 @@ use core.map.Map
 use core.set.Set
 use program.frame.Frame
 use program.instance.InstanceId
+use program.package.PackageId
 use program.ty.TyId
 use value.layout.Layout
 
@@ -16,6 +17,8 @@ export struct Frames {
     rooms: Map[TyId, Layout],
     /// The instances that have none, for what is reported.
     pub failed: Set[InstanceId],
+    /// The packages of those that have none as what is wrong elsewhere kept them from being laid out.
+    pub left_out: Set[PackageId],
     /// The types whose layout is the last one.
     pub settled: Set[TyId],
     /// How many of the instances made have their frames, and of the types laid out are settled.
@@ -29,6 +32,7 @@ impl Frames {
             of: Map.new(heap),
             rooms: Map.new(heap),
             failed: Set.new(heap),
+            left_out: Set.new(heap),
             settled: Set.new(heap),
             made_count: 0,
             laid_count: 0,

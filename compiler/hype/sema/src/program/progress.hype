@@ -29,6 +29,8 @@ pub struct Checking {
     pub end: usize,
     pub part: Part,
     pub step: Step,
+    /// How many errors were told before `part`.
+    pub error_count: usize,
     /// The dependencies to be checked after `part`, the last of them first.
     pub left: Vec[PackageId],
     pub reach: Reach,

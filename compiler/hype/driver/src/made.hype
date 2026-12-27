@@ -1,0 +1,240 @@
+//! What a command takes from the ones before it, and leaves to those after: packages that are found right, and programs
+//! that are built. A command that can keep nothing does all of its work.
+
+use build_id.of_this_compiler
+use cache.Cache
+use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use link.identity.ID_LEN
+use made_key.{Key, KeyWriter}
+use made_store.{MadeKind, MadeStore}
+use package_graph.PackageGraph
+use package_key.{BuildOf, PackageKeys}
+use package_texts.PackageTexts
+use sema.program.Program
+use sema.program.package_proof.{PackageProof, ProvenEffect, proofs, prove}
+use serial.decode.Decode
+use serial.encode.Encode
+use serial.lists.Lists
+use serial.packed
+use source.location.Location
+use source.source_file.FileId
+use source.span.Span
+use std.clock.Clock
+use std.env.Env
+use std.fs.{FileInfo, Fs}
+use std.threads.Threads
+use syntax.node.TestKind
+use target.platform.Target
+
+pub struct Made {
+    heap: Heap,
+    /// `None` where nothing is kept.
+    open: Option[(store: MadeStore, compiler: Array[u8, ID_LEN])],
+}
+
+/// What is kept of a package that is right.
+@derive(Decode, Encode)
+struct KeptProof { effects: Vec[KeptEffect] }
+
+/// An effect that it uses, and where it does first: in which of its files, from its manifest on, and there from which byte
+/// to which.
+@derive(Decode, Encode)
+struct KeptEffect { name: String, file: u32, start: u32, end: u32 }
+
+/// What is kept of a program that is built.
+@derive(Decode, Encode)
+struct KeptProgram {
+    /// The key of what it was built of.
+    asked: Vec[u8],
+    executable: Written,
+    /// What a debugger reads, and where it is.
+    debug_path: String,
+    debug: Written,
+}
+
+/// By what a file that the compiler wrote is known to be as it was.
+@derive(Copy, Decode, Encode, Eq)
+struct Written { size: u64, modified_s: i64, modified_ns: u32 }
+
+impl Written {
+    /// `None` where there is no file.
+    fn at(path: &Str) -> Option[Written]
+            uses Fs {
+        let FileInfo(size:, modified:, ..) = Fs.info(path) catch _ { return None }
+        Some(Written(size:, modified_s: modified.unix_s(), modified_ns: modified.ns()))
+    }
+}
+
+impl Made {
+    /// Takes and keeps nothing.
+    pub fn nothing(heap: Heap) -> Made {
+        Made(heap:, open: None)
+    }
+
+    pub fn open(heap: Heap) -> Made
+            uses Env, Fs {
+        // Before anything else, as the file may be replaced meanwhile.
+        let compiler = of_this_compiler(heap) else { return Made.nothing(heap) }
+        let cache = Cache.open(heap) catch _ { return Made.nothing(heap) }
+        let store = cache.made() catch _ { return Made.nothing(heap) }
+        if store.limit.bytes == 0 {
+            return Made.nothing(heap)
+        }
+        Made(heap:, open: Some((store: store.move(), compiler:)))
+    }
+
+    /// The keys of the packages of `texts`, the files of `graph`. `None` where nothing is kept.
+    pub fn keys(
+        self: &Self,
+        graph: &PackageGraph,
+        texts: &PackageTexts,
+        target: Target,
+        tests: Option[TestKind],
+    ) -> Option[PackageKeys]
+            uses Fs, Threads {
+        let compiler = self.open.as_ref()?.compiler
+        Some(PackageKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests:)))
+    }
+
+    /// Whether a check of what is asked for found it right, and had nothing to tell.
+    pub fn is_right(self: &Self, keys: &Option[PackageKeys]) -> bool
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return false }
+        self.take(MadeKind.Package, keys.asked) is Some(_)
+    }
+
+    /// Keeps that a check of what is asked for has nothing to tell.
+    pub fn keep_right(self: &mut Self, keys: &Option[PackageKeys])
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return }
+        self.keep(MadeKind.Package, keys.asked, Vec.new(self.heap))
+    }
+
+    /// Tells `program`, which is not checked yet, which of its dependencies are right.
+    pub fn prove(self: &Self, keys: &Option[PackageKeys], program: &mut Program)
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return }
+        for (at: nth, item: key) in keys.packages.iter().enumerate() {
+            let package = Id.new(nth)
+            if program.sources.packages[package].is_built() {
+                continue
+            }
+            let bytes = self.take(MadeKind.Package, *key) else { continue }
+            let kept: KeptProof = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
+                continue
+            }
+            let first = program.sources.packages[package].manifest_file.index()
+            mut effects: Vec[ProvenEffect] = Vec.new(self.heap)
+            for KeptEffect(name:, file:, start:, end:) in &kept.effects {
+                let file: FileId = Id.new(first + usize.from(*file))
+                let span = Span.new(usize.from(*start), usize.from(*end))
+                effects.push(
+                    ProvenEffect(
+                        name: program.symbols.intern(name.as_str()),
+                        at: Location(file:, span:),
+                    ),
+                )
+            }
+            prove(program, &PackageProof(package:, effects: effects.move()))
+        }
+    }
+
+    /// Keeps which dependencies the check of `program`, which is through, found right.
+    pub fn keep_proofs(self: &mut Self, keys: &Option[PackageKeys], program: &Program)
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return }
+        for proof in &proofs(program) {
+            let first = program.sources.packages[proof.package].manifest_file.index()
+            mut effects: Vec[KeptEffect] = Vec.new(self.heap)
+            for ProvenEffect(name:, at:, ..) in &proof.effects {
+                effects.push(
+                    KeptEffect(
+                        name: String.from(self.heap, &program.symbols[*name]),
+                        file: u32.from(at.file.index() - first),
+                        start: u32.from(at.span.start()),
+                        end: u32.from(at.span.end()),
+                    ),
+                )
+            }
+            let bytes = packed.write(self.heap, &KeptProof(effects: effects.move()), Lists.ByRows)
+            self.keep(MadeKind.Package, keys.packages[proof.package.index()], bytes.move())
+        }
+    }
+
+    /// Whether the executable at `output` is the one that is built of what is asked for.
+    pub fn has_program(self: &Self, keys: &Option[PackageKeys], output: &Str) -> bool
+            uses Clock, Fs {
+        self.program_at(keys, output) is Some(_)
+    }
+
+    fn program_at(self: &Self, keys: &Option[PackageKeys], output: &Str) -> Option[()]
+            uses Clock, Fs {
+        let keys = keys.as_ref()?
+        let bytes = self.take(MadeKind.Program, self.key_of_path(output)?)?
+        let kept: KeptProgram = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
+            return None
+        }
+        let is_there = kept.asked.as_slice() == &keys.asked.digest &&
+            Written.at(output)? == kept.executable &&
+            Written.at(kept.debug_path.as_str())? == kept.debug
+        is_there.then(|| ())
+    }
+
+    /// Keeps that the executable at `output` is built of what is asked for, and that at `debug_path` is what a debugger
+    /// reads.
+    pub fn keep_program(
+        self: &mut Self,
+        keys: &Option[PackageKeys],
+        output: &Str,
+        debug_path: String,
+    )
+            uses Clock, Fs {
+        let keys = keys.as_ref() else { return }
+        let place = self.key_of_path(output) else { return }
+        let executable = Written.at(output) else { return }
+        let debug = Written.at(debug_path.as_str()) else { return }
+        let asked = Vec.from_slice(self.heap, &keys.asked.digest)
+        let kept = KeptProgram(
+            asked: asked.move(),
+            executable:,
+            debug_path: debug_path.move(),
+            debug:,
+        )
+        self.keep(MadeKind.Program, place, packed.write(self.heap, &kept, Lists.ByRows))
+    }
+
+    /// Ends the work of a command.
+    pub fn end(self: &mut Self)
+            uses Clock, Fs {
+        if self.open.as_mut() is Some(open) {
+            open.store.end()
+        }
+    }
+
+    /// The key of the file at `path`, which is there.
+    fn key_of_path(self: &Self, path: &Str) -> Option[Key]
+            uses Fs {
+        let real = Fs.real_path(self.heap, path) catch _ { return None }
+        mut writer = KeyWriter.new(self.heap)
+        writer.put_text(real.as_str())
+        Some(writer.key())
+    }
+
+    fn take(self: &Self, kind: MadeKind, key: Key) -> Option[Vec[u8]]
+            uses Clock, Fs {
+        self.open.as_ref()?.store.take(kind, key)
+    }
+
+    fn keep(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec[u8])
+            uses Clock, Fs {
+        if self.open.as_mut() is Some(open) {
+            open.store.keep(kind, key, bytes.move())
+        }
+    }
+}

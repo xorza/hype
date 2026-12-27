@@ -150,7 +150,7 @@ impl Code {
 
     /// Whether `def` is of the package that the body is of.
     pub fn is_of_package(self: &Self, def: DefId) -> bool {
-        let of = |def: DefId| self.program.sources.modules[self.program.defs[def].module].package
+        let of = |def: DefId| self.program.package_of(def)
         of(def) == of(self.def)
     }
 

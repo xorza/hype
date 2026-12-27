@@ -23,10 +23,13 @@ use ir.program.Functions
 use ir.verify.Verify
 use load_error.LoadError
 use lsp_run.serve
+use made.Made
 use package_files
 use package_files.of_path
 use package_graph.PackageGraph
+use package_key.PackageKeys
 use package_tests.{PackageTest, PackageTests, TestLabel}
+use package_texts.PackageTexts
 use reader.Reader
 use sema.drive
 use sema.mir.dump.dump_mir
@@ -70,22 +73,47 @@ fn work(heap: Heap, asked: &Command) -> u8
     match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()
-            check(heap, command.folder(&asked.package), target, asked.dump)
+            // What the forms are compared by is made anew.
+            let is_kept = asked.dump is None
+            with_made(
+                heap,
+                is_kept,
+                |made| check(heap, command.folder(&asked.package), target, asked.dump, made),
+            )
         },
         .Build(asked) => {
             let target = command.target(asked.target) else host()
             let verify = if asked.verify { Verify.Every } else { Verify.Skip }
-            build(heap, command.folder(&asked.package), target, text(&asked.output), verify)
+            let output = text(&asked.output)
+            with_made(
+                heap,
+                !asked.verify,
+                |made| build(heap, command.folder(&asked.package), target, output, verify, made),
+            )
         },
         .Run(asked) => {
             let args = command.texts(heap, asked.args.as_slice())
-            run(heap, command.folder(&asked.package), args.as_slice())
+            with_made(
+                heap,
+                true,
+                |made| run(heap, command.folder(&asked.package), args.as_slice(), made),
+            )
         },
         .Test(asked) => {
-            test(heap, command.folder(&asked.package), text(&asked.only), asked.options())
+            let only = text(&asked.only)
+            with_made(
+                heap,
+                true,
+                |made| test(heap, command.folder(&asked.package), only, asked.options(), made),
+            )
         },
         .Bench(asked) => {
-            bench(heap, command.folder(&asked.package), text(&asked.only), text(&asked.against))
+            let (only:, against:) = (only: text(&asked.only), against: text(&asked.against))
+            with_made(
+                heap,
+                true,
+                |made| bench(heap, command.folder(&asked.package), only, against, made),
+            )
         },
         .Format(asked) => {
             let is_well = match asked.formatted(heap) {
@@ -112,9 +140,18 @@ fn work(heap: Heap, asked: &Command) -> u8
     }
 }
 
+/// Gives `work` what the commands before this one made, where it `is_kept`, and ends with what this one did.
+fn with_made(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8
+        uses Clock, Env, Fs {
+    mut made = if is_kept { Made.open(heap) } else { Made.nothing(heap) }
+    let status = work(&mut made)
+    made.end()
+    status
+}
+
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
-fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
+fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump], made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
@@ -122,9 +159,12 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let (session:, roots:) = checked(heap, &mut graph, target, None, hir.move()) else {
-        return FAILURE
+    let packages = read(heap, &mut graph, target, None, made) else { return FAILURE }
+    if made.is_right(&packages.keys) {
+        return 0
     }
+    let packages = checked(heap, &graph, packages.move(), hir.move(), made) else { return FAILURE }
+    let CheckedPackages(session:, roots:, ..) = packages.move()
     if dump == Some(Dump.Mir) {
         dump_mir(&session.program, &mut form)
     }
@@ -170,41 +210,88 @@ fn not_read(heap: Heap, error: LoadError) -> u8
     FAILURE
 }
 
-/// Reads the packages that `graph` was asked for and checks them for `target` as one program, to build
-/// `tests` of it, and prints what there is to tell. Its bodies are appended to `hir`, where one is given. `None` with
-/// anything wrong.
-fn checked(
+/// The files of the packages of a build, and what these are known by to later commands.
+struct ReadPackages {
+    texts: PackageTexts,
+    target: Target,
+    tests: Option[TestKind],
+    keys: Option[PackageKeys],
+}
+
+/// The packages of a build that have nothing wrong.
+struct CheckedPackages {
+    session: Session,
+    /// Those that are asked for.
+    roots: Vec[PackageId],
+    keys: Option[PackageKeys],
+}
+
+/// Reads the packages that `graph` was asked for, to check them for `target` and to build `tests` of them. `None` where one
+/// cannot be read, which is printed.
+fn read(
     heap: Heap,
     graph: &mut PackageGraph,
     target: Target,
     tests: Option[TestKind],
-    hir: Option[&mut String],
-) -> Option[(session: Session, roots: Vec[PackageId])]
+    made: &Made,
+) -> Option[ReadPackages]
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    mut session = Session.new(heap, target, tests)
-    let roots = match session.load(graph) {
-        Ok(roots) => roots.move(),
+    match PackageTexts.read(heap, graph) {
+        Ok(texts) => {
+            let keys = made.keys(graph, &texts, target, tests)
+            Some(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
+        },
         Err(error) => {
             not_read(heap, error.move()).drop()
-            return None
+            None
         },
     }
+}
+
+/// Checks `packages`, which `graph` was asked for, as one program, and prints what there is to tell. Its bodies are appended to
+/// `hir`, where one is given. `None` with anything wrong.
+fn checked(
+    heap: Heap,
+    graph: &PackageGraph,
+    packages: ReadPackages,
+    hir: Option[&mut String],
+    made: &mut Made,
+) -> Option[CheckedPackages]
+        uses Clock, Fs, Out, Terminal, Threads {
+    let ReadPackages(texts:, target:, tests:, keys:) = packages.move()
+    mut session = Session.new(heap, target, tests)
+    let roots = session.take(graph, texts.move())
+    made.prove(&keys, &mut session.program)
     match hir.move() {
         Some(out) => drive.check_with_hir(&mut session.program, out),
         None => drive.check(&mut session.program),
     }
+    made.keep_proofs(&keys, &session.program)
     mut report = String.new(heap)
     let error_count = session.report(page(), &mut report)
+    if report.is_empty() {
+        made.keep_right(&keys)
+    }
     tell(report.as_str())
-    if error_count > 0 { None } else { Some((session: session.move(), roots: roots.move())) }
+    if error_count > 0 {
+        return None
+    }
+    Some(CheckedPackages(session: session.move(), roots: roots.move(), keys: keys.move()))
 }
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
-fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], verify: Verify) -> u8
+fn build(
+    heap: Heap,
+    folder: &Str,
+    target: Target,
+    output: Option[&Str],
+    verify: Verify,
+    made: &mut Made,
+) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     match PackageGraph.asked(heap, folder, Reader.Command) {
-        Ok(graph) => build_programs(heap, graph.move(), target, output, verify),
+        Ok(graph) => build_programs(heap, graph.move(), target, output, verify, made),
         Err(error) => not_read(heap, error.move()),
     }
 }
@@ -215,6 +302,7 @@ fn build_programs(
     target: Target,
     output: Option[&Str],
     verify: Verify,
+    made: &mut Made,
 ) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut graph = graph.move()
@@ -232,7 +320,7 @@ fn build_programs(
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for node in &programs {
-        if build_package(heap, &mut graph, *node, target, output, verify) is None {
+        if build_package(heap, &mut graph, *node, target, output, verify, made) is None {
             return FAILURE
         }
     }
@@ -248,45 +336,57 @@ fn build_package(
     target: Target,
     output: Option[&Str],
     verify: Verify,
+    made: &mut Made,
 ) -> Option[String]
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    let folder = &graph.nodes[node].folder
+    let folder = graph.nodes[node].folder.copy(heap)
     mut alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
-    let (session:, roots:) = checked(heap, &mut alone, target, None, None)?
-    let entry = session.program.entry(roots[0]) else {
-        let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
-        tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
-        return None
-    }
+    // What is wrong with it is told after what is wrong with the package.
     let output = match output {
-        Some(output) => String.from(heap, output),
-        None => match destination.of_program(heap, graph, node, target) {
-            Ok(output) => output.move(),
-            Err(error) => {
-                not_read(heap, error.move()).drop()
-                return None
-            },
+        Some(output) => Ok(String.from(heap, output)),
+        None => destination.of_program(heap, graph, node, target),
+    }
+    let packages = read(heap, &mut alone, target, None, made)?
+    let is_built = &output is Ok(output) && made.has_program(&packages.keys, output.as_str())
+    if !is_built || !made.is_right(&packages.keys) {
+        let packages = checked(heap, &alone, packages.move(), None, made)?
+        let entry = packages.session.program.entry(packages.roots[0]) else {
+            let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
+            tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
+            return None
+        }
+        if !is_built && &output is Ok(output) {
+            mut forms = Forms.unshared(heap)
+            write_executable(heap, &packages, entry, output.as_str(), verify, &mut forms, made)?
+        }
+    }
+    match output.move() {
+        Ok(output) => Some(output.move()),
+        Err(error) => {
+            not_read(heap, error.move()).drop()
+            None
         },
     }
-    write_executable(heap, &session, entry, output.move(), verify, &mut Forms.unshared(heap))
 }
 
-/// Compiles the program from `entry` to an executable at `output`, which is returned. `None` with
-/// anything in the way, which is printed.
+/// Compiles the program of `packages` from `entry` to an executable at `output`. `None` with anything in the way,
+/// which is printed.
 fn write_executable(
     heap: Heap,
-    session: &Session,
+    packages: &CheckedPackages,
     entry: InstanceId,
-    output: String,
+    output: &Str,
     verify: Verify,
     forms: &mut Forms,
-) -> Option[String]
+    made: &mut Made,
+) -> Option[()]
         uses Clock, Fs, Out, Terminal, Threads {
-    match executable.write(heap, &session.program, entry, output.as_str(), verify, forms) {
-        Ok(_) => Some(output.move()),
+    let program = &packages.session.program
+    match executable.write(heap, program, entry, output, verify, forms) {
+        Ok(debug_path) => Some(made.keep_program(&packages.keys, output, debug_path.move())),
         Err(error) => {
             mut told = String.new(heap)
-            error.render(heap, &session.program, page(), &mut told)
+            error.render(heap, program, page(), &mut told)
             tell(told.as_str())
             None
         },
@@ -295,7 +395,7 @@ fn write_executable(
 
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
-fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
+fn run(heap: Heap, folder: &Str, args: &[&Str], made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let graph = PackageGraph.asked(heap, folder, Reader.Command)
     mut graph = match graph.move() {
@@ -306,7 +406,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
         Ok(node) => node,
         Err(error) => return not_read(heap, error.move()),
     }
-    let output = build_package(heap, &mut graph, node, host(), None, Verify.Skip) else {
+    let output = build_package(heap, &mut graph, node, host(), None, Verify.Skip, made) else {
         return FAILURE
     }
     match executable.run(heap, output.as_str(), args) {
@@ -323,11 +423,11 @@ comptime CORE_ALONE: &Str =
 
 /// Runs the tests of the packages of `folder` whose name holds `only`. The
 /// status is a failure where one fails, or where none has such a name.
-fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u8
+fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    let found = found_tests(heap, folder, only, TestKind.Test) else { return FAILURE }
+    let found = found_tests(heap, folder, only, TestKind.Test, made) else { return FAILURE }
     let left_out = found.left_out
-    let packages = built_tests(heap, found.move()) else { return FAILURE }
+    let packages = built_tests(heap, found.move(), made) else { return FAILURE }
     match test_run.run(heap, packages.as_slice(), left_out, options) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
@@ -336,9 +436,9 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u
 
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
-fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str]) -> u8
+fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str], made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    let found = found_tests(heap, folder, only, TestKind.Bench) else { return FAILURE }
+    let found = found_tests(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
     // Nothing is written before the older build has told what it has.
     let older = match against {
         Some(executable) => match older_build(heap, &found, executable, only else "") {
@@ -347,7 +447,7 @@ fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str]) ->
         },
         None => None,
     }
-    let packages = built_tests(heap, found.move()) else { return FAILURE }
+    let packages = built_tests(heap, found.move(), made) else { return FAILURE }
     match bench_run.run(heap, packages.as_slice(), older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
@@ -377,7 +477,7 @@ fn older_build(
         }
     }
     let package = match found.packages.first() {
-        Some(package) => found.session.program.package_name(package.package),
+        Some(package) => found.of.session.program.package_name(package.package),
         None => None,
     }
     OlderBuild.read(heap, executable, package, only)
@@ -385,7 +485,7 @@ fn older_build(
 
 /// The tests or the benches of some packages that are to run.
 struct FoundTests {
-    session: Session,
+    of: CheckedPackages,
     packages: Vec[FoundPackage],
     /// How many the packages have beside them.
     left_out: usize,
@@ -396,7 +496,13 @@ struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 
 /// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
 /// anything wrong, or where none has such a name, which is printed.
-fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> Option[FoundTests]
+fn found_tests(
+    heap: Heap,
+    folder: &Str,
+    only: Option[&Str],
+    kind: TestKind,
+    made: &mut Made,
+) -> Option[FoundTests]
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
         Ok(graph) => graph.move(),
@@ -405,7 +511,9 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
             return None
         },
     }
-    let (session:, roots:) = checked(heap, &mut graph, host(), Some(kind), None)?
+    let read = read(heap, &mut graph, host(), Some(kind), made)?
+    let checked = checked(heap, &graph, read.move(), None, made)?
+    let CheckedPackages(session:, roots:, ..) = &checked
     mut packages: Vec[FoundPackage] = Vec.new(heap)
     mut left_out = 0_usize
     for nth in 0..roots.len() {
@@ -450,19 +558,21 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
         tell_report(heap, &Report.nowhere(heap, message.move()))
         return None
     }
-    Some(FoundTests(session: session.move(), packages: packages.move(), left_out:))
+    Some(FoundTests(of: checked.move(), packages: packages.move(), left_out:))
 }
 
 /// Writes the executable of each package. `None` with anything in the way, which is printed.
-fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
+fn built_tests(heap: Heap, found: FoundTests, made: &mut Made) -> Option[Vec[PackageTests]]
         uses Clock, Fs, Out, Terminal, Threads {
-    let FoundTests(session:, packages: found, ..) = found.move()
+    let FoundTests(of: checked, packages: found, ..) = found.move()
     mut packages: Vec[PackageTests] = Vec.new(heap)
     // Every package runs much of `core` and `std`.
     mut forms = Forms.shared(heap)
     for FoundPackage(of:, entry:, ..) in found.move() {
-        let output = String.from(heap, of.executable.as_str())
-        write_executable(heap, &session, entry, output.move(), Verify.Skip, &mut forms)?.drop()
+        let output = of.executable.as_str()
+        if !made.has_program(&checked.keys, output) {
+            write_executable(heap, &checked, entry, output, Verify.Skip, &mut forms, made)?
+        }
         packages.push(of.move())
     }
     Some(packages.move())

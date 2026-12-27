@@ -118,7 +118,7 @@ pub(parent) fn entries(program: &mut Program, part: Part) {
     mut started = Vec.new(program.heap)
     for def in &tests {
         let def = *def
-        let package = program.sources.modules[program.defs[def].module].package
+        let package = program.package_of(def)
         let kind = test_kind(program, def) else { panic("each was declared as one") }
         if kind == TestKind.Bench && bench_ty(program) is None {
             // Once, as it is of the program and of no one bench.
@@ -479,8 +479,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     let listed = [LangItem.IsTest, LangItem.NoTest]
     for item in &listed {
         if program.lang.get(*item) is None {
-            if program.sources.core !=
-                    Some(program.sources.modules[program.defs[at].module].package) {
+            if program.sources.core != Some(program.package_of(at)) {
                 let by = LangUse.Test
                 let at = program.def_location(at)
                 program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()

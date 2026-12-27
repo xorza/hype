@@ -18,7 +18,7 @@ use value.symbol.Symbol
 
 /// A package that uses an effect of another, by the effect's name, as a list has it.
 @derive(Copy, Eq, Hash)
-pub struct EffectUse { package: PackageId, effect_name: Symbol }
+pub struct EffectUse { pub package: PackageId, pub effect_name: Symbol }
 
 /// Keeps that `user`, a function, uses `effect_def` at `at`, where that is of another package. A test does not
 /// count, as nobody else runs one.

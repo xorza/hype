@@ -161,7 +161,7 @@ impl Checker {
         for index in next..end {
             let def = DefId.new(index)
             let program = &*self.names.program
-            if !part.has(program, program.sources.modules[program.defs[def].module].package) {
+            if !part.has(program, program.package_of(def)) {
                 continue
             }
             if pause() {

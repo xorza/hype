@@ -6,6 +6,7 @@ use core.vec.Vec
 use load_error.LoadError
 use package_graph.PackageGraph
 use package_loader
+use package_texts.PackageTexts
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity
@@ -38,6 +39,12 @@ impl Session {
     pub fn load(self: &mut Self, graph: &mut PackageGraph) -> Result[Vec[PackageId], LoadError]
             uses Clock, Env, Fs, Out, Processes, Threads {
         package_loader.load(self.heap, &mut self.program, graph)
+    }
+
+    /// Takes the packages of `graph`, whose files are `texts`.
+    pub fn take(self: &mut Self, graph: &PackageGraph, texts: PackageTexts) -> Vec[PackageId]
+            uses Fs, Threads {
+        package_loader.give(self.heap, &mut self.program, graph, texts.move())
     }
 
     pub fn into_program(self: Self) -> Program {

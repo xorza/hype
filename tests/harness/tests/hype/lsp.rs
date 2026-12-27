@@ -6,7 +6,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
@@ -17,7 +16,7 @@ use harness::{Mutator, Suite, repository, side_by_side};
 use crate::SCRATCH;
 use crate::compared::cases;
 use crate::compiler::COMPILER;
-use crate::run::{End, fed};
+use crate::run::{CACHE, End, fed};
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())
@@ -27,9 +26,7 @@ fn frame(message: &str) -> String {
 fn talk(folder: &Path, messages: &[&str]) -> (Vec<String>, End) {
     let input: String = messages.iter().map(|message| frame(message)).collect();
     let run = fed(
-        Command::new(&*COMPILER)
-            .arg("lsp")
-            .env("HYPE_CACHE", &*CACHE),
+        Command::new(&*COMPILER).arg("lsp"),
         folder,
         input.as_bytes(),
     );
@@ -143,9 +140,6 @@ fn told(uri: &str, version: Option<u32>, errors: &[Wrong<'_>]) -> String {
         errors.join(","),
     )
 }
-
-/// A cache with nothing in it, to which the servers write `core` alone.
-static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &[]));
 
 /// How long a server has for one message: many times what the slowest takes on a machine that runs
 /// every other test beside it.

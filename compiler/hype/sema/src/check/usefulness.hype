@@ -531,8 +531,7 @@ impl Check {
             },
             .Single, .Ref(..) => return self.write_arm(&fields[0], out, named),
             .Single, .Adt(def:, ..) => {
-                is_of_another = program.sources.modules[program.defs[def].module].package !=
-                    self.of.package
+                is_of_another = program.package_of(def) != self.of.package
                 out.append(&program.symbols[program.defs[def].name])
                 if !named.contains(&def) {
                     named.push(def)
@@ -1039,7 +1038,7 @@ impl Check {
         let program = self.of.program
         self.is_growing &&
             program.adts.non_exhaustive.contains(def) &&
-            program.sources.modules[program.defs[def].module].package != self.of.package
+            program.package_of(def) != self.of.package
     }
 
     /// A `_` for each field of a constructor of `ty`.

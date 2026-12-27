@@ -4,7 +4,6 @@ use core.alloc.Heap
 use core.cmp.min
 use core.iter.{IntoIterator, Iterator}
 use core.panic.{assert, panic}
-use core.path.join
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
@@ -44,8 +43,19 @@ pub fn load(
 ) -> Result[Vec[PackageId], LoadError]
         uses Clock, Env, Fs, Out, Processes, Threads {
     let texts = PackageTexts.read(heap, graph)?
+    Ok(give(heap, program, graph, texts.move()))
+}
+
+/// Gives a program the packages of `graph`, whose files are `texts`. Gives those that are asked for.
+pub fn give(
+    heap: Heap,
+    program: &mut Program,
+    graph: &PackageGraph,
+    texts: PackageTexts,
+) -> Vec[PackageId]
+        uses Fs, Threads {
     let trees = parse(heap, program, texts.modules.as_slice())
-    Ok(declare(heap, program, graph, texts.move(), trees.move()))
+    declare(heap, program, graph, texts.move(), trees.move())
 }
 
 /// The tree of each module: the one the program knows, or one that is made here, by several threads where
@@ -187,19 +197,9 @@ fn share(
         let workspace = &graph.workspaces[place]
         let stated = workspace.stated() else { continue }
         for dependency in stated.dependencies() {
-            // By the name it declares, as a pin may take the place of the one there.
-            let name = match &dependency.source {
-                // One that no package takes may lead nowhere.
-                .Folder(path) => graph.name_at(
-                    join(heap, workspace.folder.shown.as_str(), path.as_str()),
-                ),
-                .Repository(release) => Some(release.name.text.as_str()),
-            }
-            if name is None {
-                continue
-            }
+            let name = graph.shared_name(workspace, dependency) else { continue }
             for (at: node, item: id) in ids.iter().enumerate() {
-                if *id is Some(package) && graph.nodes[node].name() == name {
+                if *id is Some(package) && graph.nodes[node].name() == Some(name) {
                     let label = program.symbols.intern(graph.label(dependency))
                     program.add_shared(file, label, package)
                     break

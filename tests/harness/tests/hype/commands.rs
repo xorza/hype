@@ -379,12 +379,13 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
 fn modes_and_pipes(asked: Compiler, above: &Path, target: &str) {
     use std::os::unix::fs::{FileTypeExt, PermissionsExt};
     for (mask, expected) in [("077", 0o700), ("022", 0o755)] {
+        let output = format!("mode_{mask}");
         let script =
-            format!("umask {mask} && exec \"$0\" build pong --target {target} --output mode");
+            format!("umask {mask} && exec \"$0\" build pong --target {target} --output {output}");
         let mut command = Command::new("sh");
         command.args(["-c", &script]).arg(asked.path());
         assert_eq!(ended(&mut command, above), printed(""), "{mask}");
-        let mode = fs::metadata(above.join("mode"))
+        let mode = fs::metadata(above.join(&output))
             .unwrap()
             .permissions()
             .mode();

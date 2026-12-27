@@ -39,7 +39,8 @@ comptime SAVED_MAX: u64 = 64
 /// What an awaited call under `dyn` runs is known of a program and not of a dependency, whose implementations are any
 /// that the program has: so the rest of a dependency has no room for it, and what is wrong with a dependency does not
 /// depend on the program it is in.
-pub(parent) fn lay_out_frames(program: &mut Program, part: Part) {
+pub(parent) fn lay_out_frames(program: &mut Program, part: Part) -> Result[(), Reported] {
+    mut laid = Ok(())
     mut waiting: Vec[InstanceId] = Vec.new(program.heap)
     let made = program.instances.made()
     for nth in program.frames.made_count..made.len() {
@@ -51,20 +52,32 @@ pub(parent) fn lay_out_frames(program: &mut Program, part: Part) {
     program.frames.made_count = made.len()
     mut framer = Framer(part:, going: Vec.new(program.heap), program:)
     for instance in &waiting {
-        // What is wrong with one is reported.
-        let _ = framer.frame(*instance)
+        if framer.frame(*instance) is Err(reported) {
+            laid = Err(reported)
+        }
     }
     // A closure is made where no run of one is. One that is laid out anew comes after those there are.
     while framer.program.frames.laid_count < framer.program.layouts.laid_count() {
         let ty = framer.program.layouts.laid_ty(framer.program.frames.laid_count)
         framer.program.frames.laid_count += 1
-        let _ = framer.settle(ty)
+        if framer.settle(ty) is Err(reported) {
+            laid = Err(reported)
+        }
     }
+    laid
 }
 
-/// Leaves out the frames of what is there by now, as the program has an error and none is asked for.
+/// Leaves out the frames of what is there by now, as something in it has an error and none is asked for. The packages that
+/// these are of are not known to be right.
 pub(parent) fn leave_out_frames(program: &mut Program) {
-    program.frames.made_count = program.instances.made().len()
+    let made = program.instances.made()
+    for nth in program.frames.made_count..made.len() {
+        let def = program.instances[made[Id.new(nth)].instance].def
+        if program.is_async(def) {
+            program.frames.left_out.insert(program.package_of(def)).drop()
+        }
+    }
+    program.frames.made_count = made.len()
     program.frames.laid_count = program.layouts.laid_count()
 }
 

@@ -73,7 +73,7 @@ pub(parent) fn markers(checker: &mut Checker, part: Part) {
         mut found: Vec[(ty: TyId, def: DefId)] = Vec.new(checker.heap)
         for nth in run {
             let marker = program.markers.get(nth)
-            if !part.has(program, program.sources.modules[program.defs[marker].module].package) {
+            if !part.has(program, program.package_of(marker)) {
                 continue
             }
             let at = program.def_location(marker)

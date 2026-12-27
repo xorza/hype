@@ -163,7 +163,7 @@ impl Reading {
     fn read_package(self: &mut Self, graph: &mut PackageGraph, node: usize) -> Result[(), LoadError]
             uses Fs {
         let heap = self.heap
-        let manifest = graph.nodes[node].take_source(heap)?
+        let manifest = graph.nodes[node].take_source()?
         self.is_read[node] = true
         let place = node
         let node = &graph.nodes[node]

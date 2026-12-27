@@ -1,0 +1,465 @@
+//! What a package is named by in the cache: a hash of all that a check of it reads.
+
+use collections.sha256.{DIGEST_LEN, digest}
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.path.join
+use core.string.String
+use core.vec.Vec
+use link.identity.ID_LEN
+use listed_fs.ListedFs
+use made_key.{Key, KeyWriter}
+use manifest.dependency.Dependency
+use manifest.package.CORE_PACKAGE
+use package_graph.PackageGraph
+use package_texts.PackageTexts
+use reader.Reader
+use source.source_file.SourceFile
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+use std.threads.Threads
+use syntax.node.TestKind
+use target.platform.Target
+
+/// What each package of a build is compiled by.
+@derive(Copy)
+pub struct BuildOf {
+    /// The id of the compiler, which stands for the `core` that it holds too.
+    pub compiler: Array[u8, ID_LEN],
+    pub target: Target,
+    pub tests: Option[TestKind],
+}
+
+pub struct PackageKeys {
+    /// That of each package of the texts, as one that another depends on. A folder is none of what it is made of, so two
+    /// copies of a package have one.
+    pub packages: Vec[Key],
+    /// That of what is asked for, all together: what a check of it tells.
+    pub asked: Key,
+}
+
+/// How many bytes a thread hashes at least, as it takes time to start.
+comptime BYTES_PER_HASHER: usize = 256 << 10
+
+/// The most threads that hash.
+comptime HASHERS_MAX: usize = 16
+
+/// Where what is of a package starts, among all files that are hashed and among all modules.
+@derive(Copy)
+struct PackageStart { file: usize, module: usize }
+
+/// The files that one thread hashes.
+struct Hashed { files: &[&SourceFile], digests: Vec[Array[u8, DIGEST_LEN]] }
+
+impl PackageKeys {
+    /// Those of the packages of `texts`, the files of `graph`, which is resolved.
+    pub fn of(heap: Heap, graph: &PackageGraph, texts: &PackageTexts, build: BuildOf) -> PackageKeys
+            uses Fs, Threads {
+        mut files: Vec[&SourceFile] = Vec.new(heap)
+        mut starts: Vec[PackageStart] = Vec.new(heap)
+        mut module = 0_usize
+        mut core = None
+        for (at: nth, item: package) in texts.packages.iter().enumerate() {
+            starts.push(PackageStart(file: files.len(), module:))
+            let modules = &texts.modules[module..module + package.module_count]
+            module += package.module_count
+            let name = match package.node {
+                Some(node) => graph.nodes[node].name(),
+                None => Some(CORE_PACKAGE),
+            }
+            if name == Some(CORE_PACKAGE) {
+                core = Some(nth)
+            }
+            // The one that the compiler holds is known by the compiler.
+            if package.node is Some(_) {
+                files.push(&package.manifest)
+                for module in modules {
+                    files.push(&module.file)
+                }
+            }
+        }
+        mut keying = Keying(
+            heap:,
+            graph:,
+            texts:,
+            build:,
+            digests: digests(heap, files.as_slice()),
+            starts: starts.move(),
+            core: None,
+            options: set_options(heap, graph, texts),
+            keys: Vec.filled(heap, texts.packages.len(), None),
+        )
+        let core = core else { panic("each program has it") }
+        // What it depends on sees it too, so its own key is made of theirs without it.
+        let key = keying.key(core)
+        keying.core = Some(key)
+        keying.keys = Vec.filled(heap, texts.packages.len(), None)
+        keying.keys[core] = Some(key)
+        for nth in 0..texts.packages.len() {
+            keying.key(nth).drop()
+        }
+        let asked = keying.asked()
+        let Keying(keys:, ..) = keying.move()
+        let packages = keys.iter().map(|key| *key else { panic("each has one") }).collect(heap)
+        PackageKeys(packages: packages.move(), asked:)
+    }
+}
+
+/// The hash of each file, by several threads where there is much of them.
+fn digests(heap: Heap, files: &[&SourceFile]) -> Vec[Array[u8, DIGEST_LEN]]
+        uses Threads {
+    mut size = 0_usize
+    for file in files {
+        size += file.text().len()
+    }
+    let part = size / min(1 + size / BYTES_PER_HASHER, HASHERS_MAX) + 1
+    mut parts: Vec[Hashed] = Vec.new(heap)
+    mut start = 0_usize
+    while start < files.len() {
+        mut end = start
+        mut len = 0_usize
+        while end < files.len() && len < part {
+            len += files[end].text().len()
+            end += 1
+        }
+        parts.push(Hashed(files: &files[start..end], digests: Vec.new(heap)))
+        start = end
+    }
+    Threads.each(parts.as_mut_slice(), |part| {
+        for file in part.files {
+            part.digests.push(digest(file.text().as_bytes()))
+        }
+    })
+    mut all: Vec[Array[u8, DIGEST_LEN]] = Vec.new(heap)
+    for part in &parts {
+        all.push_all(part.digests.as_slice())
+    }
+    all
+}
+
+/// An option that a file sets of the package of a name, as it is written there.
+struct SetOption { package: String, written: String }
+
+/// What the files that may do so set of the options of the packages: the manifest of one that is asked for, and the file of
+/// the workspace that lists one.
+fn set_options(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Vec[SetOption]
+        uses Fs {
+    mut options: Vec[SetOption] = Vec.new(heap)
+    mut add = |dependency: &Dependency, package: Option[&Str], text: &Str| {
+        for option in &dependency.options {
+            let package = String.from(heap, package else "")
+            let written = &text[option.written.start()..option.written.end()]
+            options.push(SetOption(package: package.move(), written: String.from(heap, written)))
+        }
+    }
+    mut listed: Vec[usize] = Vec.new(heap)
+    for package in &texts.packages {
+        if !graph.roots.iter().any(|root| Some(*root) == package.node) {
+            continue
+        }
+        let node = &graph.nodes[package.node else { continue }]
+        let dependencies = node.dependencies() else { continue }
+        for (at: nth, item: dependency) in dependencies.iter().enumerate() {
+            add(dependency, graph.nodes[node.needs[nth]].name(), package.manifest.text())
+        }
+        if node.workspace is Some(place) && !listed.contains(&place) {
+            listed.push(place)
+        }
+    }
+    for place in &listed {
+        let workspace = &graph.workspaces[*place]
+        let stated = workspace.stated() else { continue }
+        for dependency in stated.dependencies() {
+            add(dependency, graph.shared_name(workspace, dependency), workspace.source.text())
+        }
+    }
+    options
+}
+
+/// The keys as they are made.
+struct Keying {
+    heap: Heap,
+    graph: &PackageGraph,
+    texts: &PackageTexts,
+    build: BuildOf,
+    /// Of each file, that of a package's manifest before those of its modules.
+    digests: Vec[Array[u8, DIGEST_LEN]],
+    starts: Vec[PackageStart],
+    /// The key of the package that every other sees, once it is known.
+    core: Option[Key],
+    options: Vec[SetOption],
+    keys: Vec[Option[Key]],
+}
+
+impl Keying {
+    /// The key of the `nth` package, after those of what it depends on: these are in no circle, so it is asked for no
+    /// deeper than there are packages.
+    fn key(self: &mut Self, nth: usize) -> Key {
+        if self.keys[nth] is Some(key) {
+            return key
+        }
+        let package = &self.texts.packages[nth]
+        mut writer = self.writer("package")
+        if package.node is Some(node) {
+            let start = self.starts[nth]
+            writer.put(&self.digests[start.file])
+            writer.put_count(package.module_count)
+            for module in 0..package.module_count {
+                let path = &self.texts.modules[start.module + module].path
+                writer.put_count(path.len())
+                for name in path {
+                    writer.put_text(name.as_str())
+                }
+                writer.put(&self.digests[start.file + 1 + module])
+            }
+            let graph = self.graph
+            let node = &graph.nodes[node]
+            self.put_options(node.name(), &mut writer)
+            writer.put_count(node.needs.len())
+            for need in &node.needs {
+                writer.put(&self.key(self.place(*need)).digest)
+            }
+            if self.core is Some(core) {
+                writer.put(&core.digest)
+            }
+        }
+        let key = writer.key()
+        self.keys[nth] = Some(key)
+        key
+    }
+
+    /// Adds what is set of the options of the package `name`.
+    fn put_options(self: &Self, name: Option[&Str], writer: &mut KeyWriter) {
+        let set = self.options
+            .iter()
+            .filter(|option| Some(option.package.as_str()) == name)
+            .collect(self.heap)
+        writer.put_count(set.len())
+        for option in &set {
+            writer.put_text(option.written.as_str())
+        }
+    }
+
+    /// The key of all that is asked for: beside the packages, what the files that list them say, and how each
+    /// package stands, which decides what these are told.
+    fn asked(self: &Self) -> Key {
+        mut writer = self.writer("asked")
+        writer.put_count(self.graph.workspaces.len())
+        for workspace in &self.graph.workspaces {
+            writer.put(&digest(workspace.source.text().as_bytes()))
+        }
+        writer.put_count(self.keys.len())
+        for (at: nth, item: package) in self.texts.packages.iter().enumerate() {
+            let key = self.keys[nth] else { panic("each has one") }
+            writer.put(&key.digest)
+            let node = &self.graph.nodes[package.node else { continue }]
+            let is_root = self.graph.roots.iter().any(|root| Some(*root) == package.node)
+            writer.put_text(if is_root { "root" } else { "" })
+            writer.put_count(match node.workspace {
+                Some(place) => place + 1,
+                None => 0,
+            })
+            writer.put_text(match node.chooser {
+                .Root => "root",
+                .Others => "others",
+            })
+            let release = node.origin.as_ref().map(|origin| origin.at.shown(self.heap))
+            writer.put_text(match &release {
+                Some(release) => release.as_str(),
+                None => "",
+            })
+        }
+        writer.key()
+    }
+
+    /// What each key begins with.
+    fn writer(self: &Self, of: &Str) -> KeyWriter {
+        mut writer = KeyWriter.new(self.heap)
+        writer.put_text(of)
+        writer.put(&self.build.compiler)
+        writer.put_text(String.from(self.heap, self.build.target).as_str())
+        writer.put_text(match self.build.tests {
+            Some(kind) => kind.word(),
+            None => "",
+        })
+        writer
+    }
+
+    /// Where among the texts the package of a node is.
+    fn place(self: &Self, node: usize) -> usize {
+        self.texts.packages.iter().position(|package| package.node == Some(node)) else {
+            panic("what is needed is read")
+        }
+    }
+}
+
+/// A workspace with a program, what it depends on, and what that depends on, and a program that no workspace lists.
+@when(test)
+comptime FILES: Array[(path: &Str, text: &Str), 9] = [
+    (
+        path: "workspace.hype",
+        text:
+            "members = [\"app\", \"world\", \"map\"]\ndependencies = (map: (path: \"map\"), world: (path: \"world\", options: (depth: 2)))\n",
+    ),
+    (path: "app/package.hype", text: "name = \"mona.app\"\ndependencies = (world: workspace)\n"),
+    (path: "app/src/main.hype", text: "fn main() { }\n"),
+    (
+        path: "world/package.hype",
+        text: "name = \"mona.world\"\ndependencies = (map: workspace)\noptions = (depth: 1)\n",
+    ),
+    (path: "world/src/tile.hype", text: "export struct Tile { }\n"),
+    (path: "map/package.hype", text: "name = \"mona.map\"\n"),
+    (path: "map/src/row.hype", text: "export struct Row { }\n"),
+    (
+        path: "tool/package.hype",
+        text:
+            "name = \"mona.tool\"\ndependencies = (world: (path: \"../world\", options: (depth: 2)))\n",
+    ),
+    (path: "tool/src/main.hype", text: "fn main() { }\n"),
+]
+
+/// The keys of the program `asked` where the files are in `folder`, the text of the one at `path` having `new` for `old`: by the names of
+/// the packages, and that of what is asked for under `asked`.
+@when(test)
+fn keyed(
+    heap: Heap,
+    folder: &Str,
+    asked: &Str,
+    path: &Str,
+    old: &Str,
+    new: &Str,
+    build: BuildOf,
+) -> Map[String, Key]
+        uses Clock, Env, Out, Processes, Threads {
+    let texts = FILES.iter()
+        .map(|file| {
+            let is_changed = file.path == path
+            assert(!is_changed || file.text.contains(old))
+            let text = if is_changed {
+                file.text.replace(heap, old, new)
+            } else {
+                String.from(heap, file.text)
+            }
+            (path: join(heap, folder, file.path), text: text.move())
+        })
+        .collect(heap)
+    mut listed: Vec[(path: &Str, text: &Str)] = Vec.new(heap)
+    for (path:, text:) in &texts {
+        listed.push((path: path.as_str(), text: text.as_str()))
+    }
+    let files = ListedFs.new(heap, listed.as_slice())
+    mut found: Map[String, Key] = Map.new(heap)
+    with Fs = &files {
+        mut graph = PackageGraph.asked(
+            heap,
+            join(heap, folder, asked).as_str(),
+            Reader.Command,
+        ) catch _ { panic("each is read") }
+        let texts = PackageTexts.read(heap, &mut graph) catch _ { panic("each is read") }
+        let keys = PackageKeys.of(heap, &graph, &texts, build)
+        for (at: nth, item: package) in texts.packages.iter().enumerate() {
+            let name = match package.node {
+                Some(node) => graph.nodes[node].name() else "",
+                None => CORE_PACKAGE,
+            }
+            found.insert(String.from(heap, name), keys.packages[nth]).drop()
+        }
+        found.insert(String.from(heap, "asked"), keys.asked).drop()
+    }
+    found
+}
+
+test "a key is another where anything that a check of its package reads is" fn(heap: Heap)
+        uses Clock, Env, Out, Processes, Threads {
+    let x86 = Target.from_name("x86_64-linux") else { panic("it is one") }
+    let arm = Target.from_name("aarch64-linux") else { panic("it is one") }
+    let build = BuildOf(compiler: Array.filled(1), target: x86, tests: None)
+    let first = keyed(heap, "a", "app", "", "", "", build)
+    let of_tool = keyed(heap, "a", "tool", "", "", "", build)
+    assert(first.len() == 5)
+    assert(of_tool.len() == 5)
+    // An option of the same value, though by another file.
+    assert(first.get("mona.world") == of_tool.get("mona.world"))
+    assert(first.get("asked") != of_tool.get("asked"))
+
+    for (asked:, path:, old:, new:, changed:) in &[
+        (asked: "app", path: "", old: "", new: "", changed: ""),
+        // A package, and those that depend on it.
+        (
+            asked: "app",
+            path: "map/src/row.hype",
+            old: "Row",
+            new: "Raw",
+            changed: "mona.map mona.world mona.app asked",
+        ),
+        (
+            asked: "app",
+            path: "world/src/tile.hype",
+            old: "Tile",
+            new: "Tale",
+            changed: "mona.world mona.app asked",
+        ),
+        (
+            asked: "app",
+            path: "map/package.hype",
+            old: "\n",
+            new: "\nunsafe = true\n",
+            changed: "mona.map mona.world mona.app asked",
+        ),
+        (
+            asked: "app",
+            path: "app/src/main.hype",
+            old: "{ }",
+            new: "{  }",
+            changed: "mona.app asked",
+        ),
+        // The value of an option is of the package that has it.
+        (
+            asked: "app",
+            path: "workspace.hype",
+            old: "depth: 2",
+            new: "depth: 3",
+            changed: "mona.world mona.app asked",
+        ),
+        (
+            asked: "tool",
+            path: "tool/package.hype",
+            old: "depth: 2",
+            new: "depth: 3",
+            changed: "mona.world mona.tool asked",
+        ),
+        (asked: "app", path: "workspace.hype", old: "[", new: "[ ", changed: "asked"),
+        (asked: "app", path: "tool/package.hype", old: "depth: 2", new: "depth: 3", changed: ""),
+    ] {
+        let before = if *asked == "app" { &first } else { &of_tool }
+        let other = keyed(heap, "a", *asked, *path, *old, *new, build)
+        for (key: name, value: key) in &other {
+            let is_changed = changed.split(" ").any(|one| one == name.as_str())
+            assert((before.get(name.as_str()) != Some(key)) == is_changed)
+        }
+    }
+
+    // Two copies of a project are one.
+    let copy = keyed(heap, "in/b", "app", "", "", "", build)
+    for (key: name, value: key) in &copy {
+        assert(first.get(name.as_str()) == Some(key))
+    }
+
+    for other in &[
+        BuildOf(compiler: Array.filled(2), target: x86, tests: None),
+        BuildOf(compiler: Array.filled(1), target: arm, tests: None),
+        BuildOf(compiler: Array.filled(1), target: x86, tests: Some(TestKind.Test)),
+        BuildOf(compiler: Array.filled(1), target: x86, tests: Some(TestKind.Bench)),
+    ] {
+        for (key: name, value: key) in &keyed(heap, "a", "app", "", "", "", *other) {
+            assert(first.get(name.as_str()) != Some(key))
+        }
+    }
+}

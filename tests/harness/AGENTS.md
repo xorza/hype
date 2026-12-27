@@ -7,7 +7,7 @@ a compiler: `cargo` is needed to test Hype and not to build it. Every `cargo` co
 - **`src/`** — a folder of cases with the expected output beside each, a case split into packages, the changes made to
   a case, and readers of the executables and the debug info that are written.
 - **`tests/hype/`** — the compilers under test, a module for what is asked of them: `suites.rs` the folders of cases, `mutants.rs`
-  changed copies of these, `images.rs` what is in an executable, `commands.rs` command lines, packages and workspaces, `processes.rs` what
+  changed copies of these, `images.rs` what is in an executable, `kept.rs` what the compiler keeps from one run to the next, `commands.rs` command lines, packages and workspaces, `processes.rs` what
   a program asks of the system, `limits.rs` what is long or deep, and a module for each tool of the compiler in Hype. `beside.rs` and
   `compared.rs` are what they share.
 
@@ -28,6 +28,8 @@ Decisions:
 - **What a command line gives is a test of `commands.rs`, and no suite of cases.** Refused: a form of case with steps, a language of its own
   for some forty tests.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
+- **The compilers that a run starts share one cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for the
+  many cases that name it. `kept.rs` holds what is built and told by it to what a cache of nothing gives.
 - **No unsafe code**: `unsafe_code = "forbid"`, which no `allow` lifts.
 
 ## Verification

@@ -76,18 +76,18 @@ pub struct PackageNode {
     pub needs: Vec[usize],
 }
 
-/// The manifest of a package, as far as it came.
+/// The manifest of a package, as far as it came. Its text is here until the program has it.
 enum ManifestFile {
     /// It cannot be read, which is told as the package is loaded.
     Unread(cause: LoadError),
     /// It has errors, which `report` has too.
     Wrong(source: SourceFile, report: Report),
     /// That of a package in a folder.
-    Read(source: SourceFile, manifest: Manifest),
+    Read(source: Option[SourceFile], manifest: Manifest),
     /// That of a release, whose manifest the choice goes by.
-    Released(source: SourceFile, name: String),
-    /// The program has it, of the package of this name.
-    Given(name: Option[String]),
+    Released(source: Option[SourceFile], name: String),
+    /// It cannot be read or has errors, which is told.
+    Told,
 }
 
 pub struct WorkspaceNode {
@@ -405,6 +405,22 @@ impl PackageGraph {
         self.nodes[*node].name()
     }
 
+    /// The name of the package that a dependency of a workspace's file is, as a pin may take the place of the one there.
+    /// `None` for one that no package takes, which may lead nowhere.
+    pub fn shared_name(
+        self: &Self,
+        workspace: &WorkspaceNode,
+        dependency: &Dependency,
+    ) -> Option[&Str] from (self, dependency)
+            uses Fs {
+        match &dependency.source {
+            .Folder(path) => {
+                self.name_at(join(self.heap, workspace.folder.shown.as_str(), path.as_str()))
+            },
+            .Repository(release) => Some(release.name.text.as_str()),
+        }
+    }
+
     /// The node of the package at `path`, which is one with an error where nothing is there.
     pub fn reach_path(self: &mut Self, path: String) -> usize
             uses Fs {
@@ -433,7 +449,10 @@ impl PackageGraph {
         workspace: Option[usize],
     ) -> ManifestFile {
         match self.manifest(&source, workspace) {
-            Ok(manifest) => ManifestFile.Read(source: source.move(), manifest: manifest.move()),
+            Ok(manifest) => ManifestFile.Read(
+                source: Some(source.move()),
+                manifest: manifest.move(),
+            ),
             Err(report) => ManifestFile.Wrong(source: source.move(), report: report.move()),
         }
     }
@@ -706,7 +725,7 @@ impl PackageGraph {
         if !(file is .Unread(_) | .Wrong(..)) {
             return Ok(())
         }
-        match replace(file, ManifestFile.Given(None)) {
+        match replace(file, ManifestFile.Told) {
             .Unread(cause) => fail cause.move(),
             .Wrong(report:, ..) => fail LoadError.Manifest(report.move()),
             _ => Ok(()),
@@ -768,7 +787,7 @@ impl PackageGraph {
                 let shown = folder.file(heap, MANIFEST_FILE).shown.move()
                 let text = String.from(heap, source.text())
                 source = package_files.source(heap, shown.move(), text.move())?
-                let file = ManifestFile.Released(source: source.move(), name: name.move())
+                let file = ManifestFile.Released(source: Some(source.move()), name: name.move())
                 (manifest: Some(manifest.move()), file: file.move())
             },
             Err(report) => {
@@ -886,27 +905,35 @@ impl PackageNode {
         match &self.file {
             .Read(manifest:, ..) => Some(manifest.name().text.as_str()),
             .Released(name:, ..) => Some(name.as_str()),
-            .Given(name) => Some(name.as_ref()?.as_str()),
-            .Unread(_) | .Wrong(..) => None,
+            .Unread(_) | .Wrong(..) | .Told => None,
         }
     }
 
-    /// The text of the manifest of a package in a folder, which has no error.
+    /// The dependencies that the manifest of a package in a folder names, in the order of its `needs`, once these are known. `None`
+    /// where it is not read, or has errors.
+    pub fn dependencies(self: &Self) -> Option[&[Dependency]] {
+        Some(self.manifest()?.dependencies())
+    }
+
+    /// The text of the manifest of a package in a folder, which has no error. It is asked for before the program has it.
     pub fn text(self: &Self) -> &Str {
         match &self.file {
-            .Read(source:, ..) => source.text(),
+            .Read(source: Some(source), ..) => source.text(),
             _ => { panic("it is required") },
         }
     }
 
     /// Its manifest's file, which is asked for once.
-    pub fn take_source(self: &mut Self, heap: Heap) -> Result[SourceFile, LoadError] {
-        let name = self.name().map(|name| String.from(heap, name))
-        match replace(&mut self.file, ManifestFile.Given(name.move())) {
-            .Unread(cause) => fail cause.move(),
-            .Wrong(source:, ..) | .Read(source:, ..) | .Released(source:, ..) => Ok(source.move()),
-            .Given(_) => { panic("it is taken once") },
+    pub fn take_source(self: &mut Self) -> Result[SourceFile, LoadError] {
+        let source = match &mut self.file {
+            .Read(source:, ..) | .Released(source:, ..) => replace(source, None),
+            .Unread(_) | .Wrong(..) | .Told => match replace(&mut self.file, ManifestFile.Told) {
+                .Unread(cause) => fail cause.move(),
+                .Wrong(source:, ..) => Some(source.move()),
+                _ => None,
+            },
         }
+        Ok(source.move() else { panic("it is taken once") })
     }
 }
 

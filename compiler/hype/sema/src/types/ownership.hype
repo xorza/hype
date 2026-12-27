@@ -187,8 +187,7 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId])
     match program.types[ty] {
         .Adt(def:, args:) => {
             let own = program.adts.destroys.get(&def) == Some(&Destroys.Own)
-            let is_of_core = program.sources.core ==
-                Some(program.sources.modules[program.defs[def].module].package)
+            let is_of_core = program.sources.core == Some(program.package_of(def))
             if own && !is_of_core {
                 return true
             }
