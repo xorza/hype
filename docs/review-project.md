@@ -500,7 +500,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | - |
 | sema-tables-23 | One key for no bounds | One key for no bounds | - |
 | sema-tables-26 | Small things in `resolve/` | Small things | - |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | - |

@@ -606,12 +606,6 @@ Files: `collections/interner.hype`, and the callers in `compiler/hype`
 Needs: nothing      Waits for the owner: nothing
 - [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
 
-#### driver-23. Both ends of the protocol of a test meet
-Files: `driver/test_process.hype`, its tests
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/case_search.hype:40`, `driver/failed_case.hype:113,165`, `driver/bench_report.hype:18,32` against `library/std/src/random/cases.hype:80,161` and `std.bench`: the words, their order and their layout are written on both sides, and nothing in Hype joins them. Target: a test of the driver builds a package with `Session` and `executable.write`, and runs it by `run_to_end` and `run_while`.
-      Test: `Numbers([1], [])` and `Numbers([], [])` of `input` make the lists `[0]` and `[]`; `of_seed(7, 3, 4)` prints the values that `Numbers.of_case(7, 3)` makes; `Turn.of_text` reads what a bench wrote. Today `run_and_test.rs:249-261` holds a part of it from the harness, and stays.
-
 #### driver-24. What nothing uses
 Files: `collections/*`, `manifest/*`, `driver/*`, `compiler/hype/{ide,lsp}/package.hype`, `compiler/hype/sema/src/{check,program}/*`, `compiler/hype/target/src/platform.hype`
 Needs: driver-1 to driver-23, driver-26: it is the last of this area      Waits for the owner: nothing

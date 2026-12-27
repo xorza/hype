@@ -1,0 +1,163 @@
+//! What an executable of tests or of benches is told and tells, by the `std` of this repository, against what this program says to
+//! it and reads of it: the two ends of one protocol, each written on its own side.
+
+@when(test) module
+
+use bench_report.{Turn, told}
+use case_search.Numbers
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use destination
+use executable
+use host.host
+use ir.forms.Forms
+use ir.verify.Verify
+use package_graph.PackageGraph
+use reader.Reader
+use sema.drive
+use session.Session
+use source.page.Page
+use std.clock.{Clock, Duration}
+use std.env.Env
+use std.fs.{Fs, OpenMode}
+use std.out.Out
+use std.process.Processes
+use std.threads.Threads
+use syntax.node.TestKind
+use test_process.{TestPlace, run_to_end, run_while}
+use whole_file
+
+comptime MANIFEST = "
+    name = "mona.app"
+    allow_unsafe = ["hype.std"]
+    dependencies = (std: (path: "../../../../../library/std"))
+
+"
+
+comptime PROGRAM = "
+    use core.alloc.Heap
+    use core.vec.Vec
+    use std.bench.Bench
+
+    @cases(5)
+    test "a list" fn(list: Vec[u64], after: u8) { }
+
+    bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
+
+    bench "nothing" fn(bench: Bench) { }
+
+"
+
+/// Builds the tests or the benches of `PROGRAM` in `folder`, and gives the path of the executable.
+fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    Fs.remove_all(heap, folder).drop()
+    let source = String.from(heap, "${folder}/src")
+    Fs.make_folders(source.as_str()) catch cause { panic("${folder}: ${cause}") }
+    for (name:, text:) in &[
+        (name: "package.hype", text: MANIFEST),
+        (name: "src/main.hype", text: PROGRAM),
+    ] {
+        let path = String.from(heap, "${folder}/${*name}")
+        let written = whole_file.write(heap, path.as_str(), text.as_bytes(), OpenMode.Write)
+        written catch cause { panic("${path}: ${cause}") }
+    }
+    let graph = PackageGraph.asked(heap, folder, Reader.Command)
+    mut session = Session.new(heap, host(), Some(kind))
+    let loaded = match graph.move() {
+        Ok(graph) => session.load(graph.move()),
+        Err(error) => Err(error.move()),
+    }
+    mut told = String.new(heap)
+    let roots = loaded.move() catch error {
+        error.report(heap).render(Page(), &mut told)
+        panic("${told}")
+    }
+    drive.check(&mut session.program)
+    if session.report(Page(), &mut told) > 0 {
+        panic("${told}")
+    }
+    let tests = session.program.tests(roots[0]) else { panic("it has some") }
+    let output = destination.of_tests(heap, &session.program, roots[0], kind)
+    mut forms = Forms.unshared(heap)
+    executable.write(
+        heap,
+        &session.program,
+        tests.entry,
+        output.as_str(),
+        Verify.Skip,
+        &mut forms,
+    ) catch error {
+        error.render(heap, &session.program, Page(), &mut told)
+        panic("${told}")
+    }
+    output
+}
+
+/// What the executable at the path writes that is given `args`, and passes.
+fn written(heap: Heap, executable: &Str, args: &[&Str]) -> String
+        uses Processes {
+    let place = TestPlace(executable:, folder: ".")
+    let outcome = run_to_end(heap, place, args, None) catch cause { panic("${cause}") }
+    assert(outcome.is_passed())
+    outcome.output.text(heap)
+}
+
+test "a case is made of the numbers that it is handed" fn(heap: Heap)
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    let executable = built(heap, "build/protocol-tests", TestKind.Test)
+    let place = TestPlace(executable: executable.as_str(), folder: ".")
+    let handed = |numbers: &Numbers| {
+        let args = ["main: a list", "numbers"]
+        let input = numbers.input(heap)
+        let ran = run_while(
+            heap,
+            place,
+            &args,
+            input.as_slice(),
+            || Some(Clock.now() + Duration.from_s(1)),
+        )
+        match ran.move() {
+            Ok(Some(outcome)) => {
+                assert(outcome.is_passed())
+                outcome.output.text(heap)
+            },
+            Ok(None) => panic("it is wanted"),
+            Err(cause) => panic("${cause}"),
+        }
+    }
+    // A 1 says that the list goes on, and each number that there is none for is 0.
+    mut numbers = Numbers(of_values: Vec.from(heap, [1_u64]), of_test: Vec.new(heap))
+    assert(handed(&numbers).as_str() == "list: [0]\nafter: 0\n")
+    numbers.of_values.clear()
+    assert(handed(&numbers).as_str() == "list: []\nafter: 0\n")
+    // Those of the test itself are none of its values.
+    numbers.of_test.push(1)
+    assert(handed(&numbers).as_str() == "list: []\nafter: 0\n")
+
+    // The case at 3 of a seed, by its place and by what it is made of.
+    let by_seed = written(heap, executable.as_str(), &["main: a list", "7", "3", "4"])
+    assert(by_seed.as_str().starts_with("list: ["))
+    assert(handed(&Numbers.of_case(heap, 7, 3)) == by_seed)
+    assert(handed(&Numbers.of_case(heap, 7, 2)) != by_seed)
+}
+
+test "a bench tells its name and what a turn of it found" fn(heap: Heap)
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    let executable = built(heap, "build/protocol-benches", TestKind.Bench)
+    let names = written(heap, executable.as_str(), &[])
+    let names = told(names.as_str()).collect(heap)
+    assert(names.as_slice() == &["main: a block", "main: nothing"])
+    let text = written(heap, executable.as_str(), &["main: a block"])
+    let turn = Turn.of_text(text.as_str()) else { panic("${text}") }
+    assert(turn.call_ns > 0.0)
+    assert(turn.calls > 0)
+    // Each call asks the heap for one block.
+    assert(turn.allocations == turn.calls)
+    let text = written(heap, executable.as_str(), &["main: nothing"])
+    assert(Turn.of_text(text.as_str()) is None)
+}
