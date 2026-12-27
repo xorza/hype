@@ -117,6 +117,15 @@ A build of the compiler, by copies that stop after each stage, in seconds, the b
 - **Machine code goes in rounds**, each of what the one before named first, and between two of them one thread joins what the others wrote: names, lines, variables and code.
 - **Go builds its own compiler, 986,000 lines, in 19.4 s with nothing kept**, and this compiler its own in 6.6, whose packages with `core` and `std` have 186,000 lines. That is 51,000 and 28,000 lines a second, tests and comments counted in the second.
 
+## The tests of many packages
+
+On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its first result: a check, and 29 executables. The medians of 2 and 3 runs.
+
+| | Four cores | CPU time | Peak | 32 logical processors | CPU time | Peak |
+| --- | --- | --- | --- | --- | --- | --- |
+| each builds what it reaches | 11.60 s | 25.7 s | 1,170 MiB | 10.71 s | 40.5 s | 1,268 MiB |
+| what was built is kept for the next | 11.11 s | 23.7 s | 1,345 MiB | 10.62 s | 37.2 s | 1,466 MiB |
+
 ## What others do
 
 - **[Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/licm.go) moves what a loop computes anew before it now**, for innermost loops, and only what has no effect, cannot fail and reads no memory. It has had

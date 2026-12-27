@@ -595,6 +595,66 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     assert_eq!(hype(&root, &["run"]), gave(1, "", none));
 }
 
+/// What several packages run is built once, also where one loads a library, for which the threads of `std` are others.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_tests_of_a_package_are_built_the_same_alone_and_beside_others() {
+    const APART: &str = r#"use core.alloc.Heap
+use core.panic.assert
+use core.sync.Atomic
+use std.threads.Threads
+
+test "adds" fn(heap: Heap) uses Threads {
+    let sum = Atomic.new(0_u64)
+    Threads.run(4, |nth| sum.add(u64.from(nth)).drop())
+    assert(sum.load() == 6)
+}
+"#;
+    let library = if cfg!(windows) {
+        "\"msvcrt.dll\" "
+    } else if cfg!(target_os = "linux") {
+        "\"libc.so.6\" "
+    } else {
+        ""
+    };
+    let loads = format!(
+        "{APART}\nunsafe extern {library}fn abs(number: i32) -> i32\n\n\
+         test \"asks a library\" {{ assert(unsafe {{ abs(-7) }} == 7) }}\n"
+    );
+    let members = ["loads", "apart", "loads_too"];
+    library_beside("run/shared");
+    let root = SCRATCH.folder("run/shared/workspace", &[]);
+    let allowed = members.map(|name| format!("\"mona.{name}\"")).join(", ");
+    let file = format!(
+        "members = [\"loads\", \"apart\", \"loads_too\"]\nallow_unsafe = [\"hype.std\", {allowed}]\n\
+         dependencies = (std: (path: \"../library/std\"))\n"
+    );
+    fs::write(root.join("workspace.hype"), file).unwrap();
+    for name in members {
+        let folder = root.join(name);
+        fs::create_dir_all(folder.join("src")).unwrap();
+        let package =
+            format!("name = \"mona.{name}\"\nunsafe = true\ndependencies = (std: workspace)\n");
+        fs::write(folder.join("package.hype"), package).unwrap();
+        let code = if name == "apart" { APART } else { &loads };
+        fs::write(folder.join("src/number.hype"), code).unwrap();
+    }
+    let built = |name: &str| {
+        let file = executable_name(&format!("mona.{name}.test"), *HOST);
+        fs::read(root.join("build").join(*HOST).join(file)).unwrap()
+    };
+    let run = hype(&root, &["test"]);
+    assert!(run.stdout.ends_with("\n5 tests passed\n"), "{run:?}");
+    let beside = members.map(built);
+    // The names in it are those of the whole workspace, so that is what is asked for one package.
+    for (name, beside) in members.into_iter().zip(beside) {
+        let only = format!("mona.{name}/");
+        let run = hype(&root, &["test", "--only", &only]);
+        assert_eq!(run.end, End::Status(0), "{name}");
+        assert!(built(name) == beside, "{name}");
+    }
+}
+
 /// It has this program's three streams, what follows `--`, and its status is the command's.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

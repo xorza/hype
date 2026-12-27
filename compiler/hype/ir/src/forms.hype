@@ -1,0 +1,32 @@
+use core.alloc.Heap
+use core.map.Map
+use function.Function
+use sema.program.instance.InstanceId
+
+/// The functions of one checked program as they are built, with no call replaced yet, for the next executable that is made
+/// of the program.
+export struct Forms { heap: Heap, kept: Option[Map[InstanceId, Function]] }
+
+impl Forms {
+    /// Has every function that is built.
+    export fn shared(heap: Heap) -> Self {
+        Forms(heap:, kept: Some(Map.new(heap)))
+    }
+
+    /// Has none, where a program is made one executable of.
+    export fn unshared(heap: Heap) -> Self {
+        Forms(heap:, kept: None)
+    }
+
+    pub fn get(self: &Self, instance: InstanceId) -> Option[&Function] {
+        self.kept.as_ref()?.get(&instance)
+    }
+
+    /// Takes a copy of a function that it has not.
+    pub fn keep(self: &mut Self, instance: InstanceId, function: &Function) {
+        let kept = self.kept.as_mut() else { return }
+        if !kept.contains(&instance) {
+            kept.insert(instance, function.fitted(self.heap)).drop()
+        }
+    }
+}

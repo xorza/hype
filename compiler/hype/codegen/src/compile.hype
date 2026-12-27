@@ -13,6 +13,7 @@ use core.panic.assert
 use core.sync.Atomic
 use core.vec.Vec
 use error.CodegenError
+use ir.forms.Forms
 use ir.function.Function
 use ir.program.Functions
 use ir.verify.Verify
@@ -40,6 +41,7 @@ export fn compile(
     program: &Program,
     entry: InstanceId,
     verify: Verify,
+    forms: &mut Forms,
 ) -> Result[Object, CodegenError]
         uses Threads {
     assert(program.is_sound())
@@ -50,7 +52,7 @@ export fn compile(
         .X86_64, .Windows => Os.Windows,
         _, _ => fail CodegenError.Unsupported(target),
     }
-    let functions = match Functions.build(heap, program, entry, verify) {
+    let functions = match Functions.build(heap, program, entry, verify, forms) {
         Ok(functions) => functions.move(),
         Err(cause) => fail CodegenError.Unbuilt(cause),
     }

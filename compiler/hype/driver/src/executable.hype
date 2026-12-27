@@ -9,6 +9,7 @@ use core.panic.{assert, panic}
 use core.path
 use core.string.String
 use host.host
+use ir.forms.Forms
 use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, link}
@@ -88,6 +89,7 @@ pub fn write(
     entry: InstanceId,
     output: &Str,
     verify: Verify,
+    forms: &mut Forms,
 ) -> Result[(), BuildError]
         uses Clock, Fs, Threads {
     let name = path.name(output) else {
@@ -97,7 +99,7 @@ pub fn write(
     if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
         fail BuildError.NoFile(String.from(heap, output))
     }
-    let linked = linked(heap, program, entry, name, verify)?
+    let linked = linked(heap, program, entry, name, verify, forms)?
     let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
     let debug = debug.as_str()
     let folder = path.parent(debug) else ""
@@ -116,9 +118,10 @@ fn linked(
     entry: InstanceId,
     name: &Str,
     verify: Verify,
+    forms: &mut Forms,
 ) -> Result[Linked, BuildError]
         uses Threads {
-    let object = compile(heap, program, entry, verify) catch cause {
+    let object = compile(heap, program, entry, verify, forms) catch cause {
         fail BuildError.Codegen(cause)
     }
     let output = Output(
@@ -203,9 +206,14 @@ test "an executable is the same whichever thread writes each function" fn(heap: 
     }
     drive.check(&mut program)
     let entry = program.entry(roots[0]) else { panic("it has a `main`") }
-    let by_many = linked(heap, &program, entry, "app", Verify.Every) catch _ { panic("it is one") }
+    mut forms = Forms.unshared(heap)
+    let by_many = linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
+        panic("it is one")
+    }
     let by_one = with Threads = OneThread() {
-        linked(heap, &program, entry, "app", Verify.Every) catch _ { panic("it is one") }
+        linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
+            panic("it is one")
+        }
     }
     assert(by_one.executable == by_many.executable)
     assert(by_one.debug == by_many.debug)

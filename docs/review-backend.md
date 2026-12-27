@@ -584,12 +584,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `codegen/src/aarch64/assembler.hype:1046`: `even_timing` within `even_timing` prints 42 whatever is written to the processor's state. Target: in the same table, `Asked` with the operand in the result's register: `lsl`, `mrs` of the features, `ubfx` 48 by 4, `cbz` to the end, `mrs`, `ubfx` 24 by 1, `msr`. `WithBarrier`: `lsl`, `mrs`, `ubfx`, `msr`, `dsb`, `isb`.
 - [ ] `codegen/src/aarch64/assembler.hype:1194`: the last 15 bytes of a copy take four loads and four stores. Target: `Inst.LoadFpUnscaled` and `StoreFpUnscaled`, `ldur` and `stur`, for one last chunk that holds some bytes of the one before, for copies of 16 bytes and more that are written out. Pairs of 32 bytes wait for a measurement on ARM. `codegen/AGENTS.md:56` says that 32 bytes at a time are x86-64's. Test: 31 bytes are 4 instructions, the second load at 15; today 10.
 
-#### backend-33. Build what the tests of all packages share once
-Files: `ir/src/program.hype`, `codegen/src/compile.hype`, `compiler/hype/driver/src/main.hype`, `compiler/hype/driver/src/executable.hype`
-Needs: backend-14      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/main.hype:398`: `built_tests` writes one executable for each package out of one checked program. Each builds and simplifies what `core`, `std` and the packages below give again, 19.5% of the time of the build of all tests here. Target: `Forms`, owned by `built_tests` and lent to `compile` and `Functions.build`. `build_reached` copies what is there and adds what is not. `link_threads` changes the copy. Test: the executables of `tests/packages/` with
-      two packages that share one are the same bytes as each built alone. Measure: `hype test --only a .` before and after, and its peak, as the shared forms stay for all packages.
-
 ### Cleanup
 
 #### backend-35. Small things of the linker

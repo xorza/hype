@@ -11,6 +11,7 @@ use core.sync.Atomic
 use core.vec.Vec
 use dump.dump
 use error.Unbuilt
+use forms.Forms
 use function.Function
 use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX}
 use inst.{Callee, Op}
@@ -102,12 +103,14 @@ struct Worker {
 }
 
 impl Functions {
-    /// Those of a program that starts at `entry`: what it reaches, by a call or by an address.
+    /// Those of a program that starts at `entry`: what it reaches, by a call or by an address. What `forms` has
+    /// is not built again, and it keeps what is.
     export fn build(
         heap: Heap,
         program: &Program,
         entry: InstanceId,
         verify: Verify,
+        forms: &mut Forms,
     ) -> Result[Self, Unbuilt]
             uses Threads {
         let steps = Steps(heap:, program:, verify:)
@@ -128,7 +131,7 @@ impl Functions {
             )
         }
         mut reached = Reached.new(heap, program, entry)
-        mut functions = build_all(steps, &mut reached, workers.as_mut_slice())?
+        mut functions = build_all(steps, &mut reached, workers.as_mut_slice(), forms)?
         let layers = Layers.find(heap, &calls_of(heap, &reached, functions.as_slice()))
         mut finished = Finished(
             facts: facts_of(heap, functions.as_slice()),
@@ -217,13 +220,14 @@ fn build_all(
     steps: Steps,
     reached: &mut Reached,
     workers: &mut [Worker],
+    forms: &mut Forms,
 ) -> Result[Vec[Function], Unbuilt]
         uses Threads {
     mut functions: Vec[Function] = Vec.new(steps.heap)
-    build_reached(steps, reached, workers, &mut functions)?
+    build_reached(steps, reached, workers, forms, &mut functions)?
     if steps.program.target.os == Os.Linux && loads_library(steps, functions.as_slice())? {
         link_threads(steps, functions.as_mut_slice(), reached, &mut workers[0].builder.leaves)?
-        build_reached(steps, reached, workers, &mut functions)?
+        build_reached(steps, reached, workers, forms, &mut functions)?
     }
     Ok(functions.move())
 }
@@ -312,6 +316,7 @@ fn build_reached(
     steps: Steps,
     reached: &mut Reached,
     workers: &mut [Worker],
+    forms: &mut Forms,
     functions: &mut Vec[Function],
 ) -> Result[(), Unbuilt]
         uses Threads {
@@ -320,7 +325,11 @@ fn build_reached(
     while functions.len() < reached.list.len() {
         let start = functions.len()
         let round = &reached.list[start..]
+        let ready = &*forms
         let made = by_all(heap, workers, round.len(), |worker, nth| {
+            if ready.get(round[nth]) is Some(form) {
+                return Some(form.fitted(heap))
+            }
             match worker.builder.build(program, round[nth], &mut worker.work) {
                 Ok(_) => {
                     steps.hold(
@@ -360,6 +369,7 @@ fn build_reached(
             functions.push(function.move() else { panic("each of the round is built") })
         }
         for nth in start..functions.len() {
+            forms.keep(reached.list[nth], &functions[nth])
             reached.function(&functions[nth])
         }
     }

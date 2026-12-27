@@ -17,6 +17,7 @@ use destination
 use executable
 use format_run.{format_input, format_packages}
 use host.host
+use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
 use load_error.LoadError
@@ -131,7 +132,13 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         // Those of each package with a program.
         for nth in 0..roots.len() {
             let entry = session.program.entry(roots[nth]) else { continue }
-            match Functions.build(heap, &session.program, entry, Verify.Every) {
+            match Functions.build(
+                heap,
+                &session.program,
+                entry,
+                Verify.Every,
+                &mut Forms.unshared(heap),
+            ) {
                 Ok(functions) => functions.dump(&session.program, &mut form),
                 Err(error) => {
                     mut told = String.new(heap)
@@ -261,7 +268,7 @@ fn build_package(
             },
         },
     }
-    write_executable(heap, &session, entry, output.move(), verify)
+    write_executable(heap, &session, entry, output.move(), verify, &mut Forms.unshared(heap))
 }
 
 /// Compiles the program from `entry` to an executable at `output`, which is returned. `None` with
@@ -272,9 +279,10 @@ fn write_executable(
     entry: InstanceId,
     output: String,
     verify: Verify,
+    forms: &mut Forms,
 ) -> Option[String]
         uses Clock, Fs, Out, Terminal, Threads {
-    match executable.write(heap, &session.program, entry, output.as_str(), verify) {
+    match executable.write(heap, &session.program, entry, output.as_str(), verify, forms) {
         Ok(_) => Some(output.move()),
         Err(error) => {
             mut told = String.new(heap)
@@ -456,9 +464,11 @@ fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
         uses Clock, Fs, Out, Terminal, Threads {
     let FoundTests(session:, packages: found, ..) = found.move()
     mut packages: Vec[PackageTests] = Vec.new(heap)
+    // Every package runs much of `core` and `std`.
+    mut forms = Forms.shared(heap)
     for FoundPackage(of:, entry:, ..) in found.move() {
         let output = String.from(heap, of.executable.as_str())
-        write_executable(heap, &session, entry, output.move(), Verify.Skip)?.drop()
+        write_executable(heap, &session, entry, output.move(), Verify.Skip, &mut forms)?.drop()
         packages.push(of.move())
     }
     Some(packages.move())
