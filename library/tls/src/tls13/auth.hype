@@ -5,11 +5,9 @@
 
 use common_state.HandshakeFlight
 use core.alloc.Heap
-use core.vec.Vec
 use enums.SignatureScheme
 use error.Error
 use hash_hs.HandshakeHash
-use msgs.base.PayloadU8
 use msgs.handshake.{
     CertificateDer, CertificatePayloadTls13, DigitallySignedStruct, HandshakePayload,
 }
@@ -24,8 +22,7 @@ pub fn emit_certificate(
     transcript: &mut HandshakeHash,
     certs: &[CertificateDer],
 ) {
-    // Nobody asks for one after the handshake, so there is no context to tell what for.
-    let payload = CertificatePayloadTls13.new(heap, PayloadU8.new(Vec.new(heap)), certs, &[])
+    let payload = CertificatePayloadTls13.new(heap, certs)
     flight.add(transcript, &HandshakePayload.CertificateTls13(payload.move()))
 }
 

@@ -6,7 +6,6 @@
 use common_state.Side
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.mem.wipe
 use core.ops.Destroy

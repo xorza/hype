@@ -3,7 +3,6 @@
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/verify_cert.rs
 
 use core.alloc.Heap
-use core.cmp.Ord
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}

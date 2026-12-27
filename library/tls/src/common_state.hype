@@ -2,11 +2,9 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
-use certificate_error.CertificateError
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.fmt.Show
-use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.assert
@@ -287,6 +285,11 @@ impl CommonState {
             _ => AlertDescription.HandshakeFailure,
         }
         self.send_fatal_alert(desc, err)
+    }
+
+    /// Sends the alert, and gives the error that the other end misbehaved.
+    pub fn misbehaved(self: &mut Self, alert: AlertDescription, error: PeerMisbehaved) -> Error {
+        self.send_fatal_alert(alert, Error.PeerMisbehaved(error))
     }
 
     /// Sends a fatal alert, and gives `err` back.

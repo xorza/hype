@@ -6,7 +6,6 @@ use certified_key.CertifiedKey
 use core.alloc.Heap
 use core.cmp.min
 use core.fmt.Show
-use core.iter.Iterator
 use core.panic.panic
 use core.string.String
 use core.vec.Vec

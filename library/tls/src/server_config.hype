@@ -7,7 +7,6 @@ use authorities.Authorities
 use certified_key.CertifiedKey
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.mem.wipe
 use core.vec.Vec
@@ -29,7 +28,6 @@ export struct ServerConfig {
     pub ticketer: TicketRotator,
     /// The highest version that it speaks, which a test alone holds to 1.2.
     pub highest: ProtocolVersion,
-    heap: Heap,
 }
 
 /// What a client has to show of itself.
@@ -53,7 +51,6 @@ impl ServerConfig {
             client_auth: None,
             ticketer: TicketRotator.new(),
             highest: ProtocolVersion.Tls13,
-            heap:,
         )
     }
 

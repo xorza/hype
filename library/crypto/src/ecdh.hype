@@ -20,7 +20,7 @@ use random_tries.{TRIES_MAX, no_random}
 use secret_bytes.SecretBytes
 use std.bench.Bench
 use std.random.Random
-use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
+use subtle.constant_time_less_or_eq_bytes
 use test_data.{hex, some, unhex}
 
 @non_exhaustive

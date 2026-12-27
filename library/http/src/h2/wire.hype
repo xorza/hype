@@ -7,7 +7,6 @@
 @when(test) module
 
 use core.alloc.Heap
-use core.marker.Copy
 use core.number.Parse
 use core.panic.panic
 use core.string.String

@@ -5,7 +5,6 @@
 
 use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
 use core.mem.replace
 use core.panic.assert
 use core.string.String

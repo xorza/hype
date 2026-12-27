@@ -741,7 +741,6 @@ fn quit_of(error: Error) -> Quit {
         .PeerIncompatible(_) => ":INCOMPATIBLE:",
         .PeerMisbehaved(error) => match error {
             .MissingPskModesExtension => ":MISSING_EXTENSION:",
-            .TooMuchEarlyDataReceived => ":TOO_MUCH_READ_EARLY_DATA:",
             .SignedHandshakeWithUnadvertisedSigScheme | .SignedKxWithWrongAlgorithm => {
                 ":WRONG_SIGNATURE_TYPE:"
             },

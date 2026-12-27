@@ -19,15 +19,14 @@ pub struct Cert {
     pub spki: &[u8],
 
     pub basic_constraints: Option[&[u8]],
-    // key usage (KU) extension (if any). When validating certificate revocation lists (CRLs) this field will be consulted to
-    // determine if the cert is allowed to sign CRLs. For cert validation this field is ignored (for more detail see in
-    // `verify_cert.hype` and `check_issuer_independent_properties`).
-    key_usage: Option[&[u8]],
     pub eku: Option[&[u8]],
     pub name_constraints: Option[&[u8]],
     pub subject_alt_name: Option[&[u8]],
-    crl_distribution_points: Option[&[u8]],
-    scts: Option[&[u8]],
+    // Of these it is asked only that they do not stand twice. For the validation of a certificate the key usage is ignored, as
+    // `check_issuer_independent_properties` of `verify_cert.hype` says.
+    has_key_usage: bool,
+    has_crl_distribution_points: bool,
+    has_scts: bool,
 }
 
 impl Cert {
@@ -72,12 +71,12 @@ impl Cert {
             subject:,
             spki:,
             basic_constraints: None,
-            key_usage: None,
             eku: None,
             name_constraints: None,
             subject_alt_name: None,
-            crl_distribution_points: None,
-            scts: None,
+            has_key_usage: false,
+            has_crl_distribution_points: false,
+            has_scts: false,
         )
 
         // When used to read X509v3 Certificate.tbsCertificate.extensions, we allow the extensions to be empty. This is in
@@ -152,29 +151,29 @@ fn remember_cert_extension(
     mut value = Reader.new(extension.value)
 
     if extension.id == &SCT_LIST_OID {
-        if cert.scts is Some(_) {
+        if cert.has_scts {
             fail Error.ExtensionValueInvalid
         }
-        let list = der.expect_tag(&mut value, der.OCTET_STRING)?
+        der.expect_tag(&mut value, der.OCTET_STRING)?.drop()
         value.end(Error.BadDer)?
-        cert.scts = Some(list)
+        cert.has_scts = true
         return cert
     }
 
     let id = extension.standard_id() else 0
-    let destination = match id {
+    let is_there = match id {
         // id-ce-keyUsage 2.5.29.15
-        15 => cert.key_usage,
+        15 => cert.has_key_usage,
         // id-ce-subjectAltName 2.5.29.17
-        17 => cert.subject_alt_name,
+        17 => cert.subject_alt_name is Some(_),
         // id-ce-basicConstraints 2.5.29.19
-        19 => cert.basic_constraints,
+        19 => cert.basic_constraints is Some(_),
         // id-ce-nameConstraints 2.5.29.30
-        30 => cert.name_constraints,
+        30 => cert.name_constraints is Some(_),
         // id-ce-cRLDistributionPoints 2.5.29.31
-        31 => cert.crl_distribution_points,
+        31 => cert.has_crl_distribution_points,
         // id-ce-extKeyUsage 2.5.29.37
-        37 => cert.eku,
+        37 => cert.eku is Some(_),
         // Unsupported extension
         _ => {
             extension.unsupported(ext_policy)?
@@ -183,12 +182,11 @@ fn remember_cert_extension(
     }
     // The extension value has already been set, indicating that we encountered it more than once in our serialized data.
     // That's invalid!
-    if destination is Some(_) {
+    if is_there {
         fail Error.ExtensionValueInvalid
     }
     let contents = if id == 15 {
-        // Unlike the other extensions we remember KU is a BitString and not a Sequence. We read the raw bytes here and
-        // parse at the time of use.
+        // Unlike the other extensions we remember KU is a BitString and not a Sequence.
         value.read_bytes_to_end()
     } else {
         // All other remembered certificate extensions are wrapped in a Sequence.
@@ -196,11 +194,11 @@ fn remember_cert_extension(
     }
     value.end(Error.BadDer)?
     match id {
-        15 => { cert.key_usage = Some(contents) },
+        15 => { cert.has_key_usage = true },
         17 => { cert.subject_alt_name = Some(contents) },
         19 => { cert.basic_constraints = Some(contents) },
         30 => { cert.name_constraints = Some(contents) },
-        31 => { cert.crl_distribution_points = Some(contents) },
+        31 => { cert.has_crl_distribution_points = true },
         _ => { cert.eku = Some(contents) },
     }
     cert

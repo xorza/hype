@@ -3,7 +3,6 @@
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/end_entity.rs
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.vec.Vec
 use server_name.ServerName
 use std.time.Time

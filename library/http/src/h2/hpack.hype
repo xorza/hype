@@ -2,12 +2,11 @@
 
 use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use h2.huffman
-use h2.table.{Field, Found, TABLE_MAX, Table}
+use h2.table.{TABLE_MAX, Table}
 use std.hex
 
 /// Why what was sent are no headers. What stands behind them can not be read either, as the two tables may differ.

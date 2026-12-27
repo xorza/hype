@@ -10,7 +10,6 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
-use core.marker.Copy
 use core.mem.wipe
 use core.ops.Destroy
 use core.panic.assert

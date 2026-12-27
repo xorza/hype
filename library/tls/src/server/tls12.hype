@@ -5,7 +5,6 @@
 use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
-use core.alloc.Heap
 use core.mem.replace
 use core.panic.unreachable
 use core.string.String
@@ -24,7 +23,7 @@ use msgs.handshake.{
 use msgs.message.Message
 use msgs.persist.ServerSessionValue
 use provider.kx.{ActiveKeyExchange, KxGroup}
-use server.hs.{Chosen, is_same_host, misbehaved, process_extensions}
+use server.hs.{Chosen, is_same_host, process_extensions}
 use server_config.{ClientAuth, ClientCertificate, ServerConfig}
 use state.{Handler, Traffic}
 use std.clock.Clock
@@ -111,8 +110,7 @@ pub fn handle_client_hello(
 
     // "If the extension is not empty, the server MUST abort the handshake" - RFC5746 3.6
     if exts.renegotiation_info.as_ref() is Some(info) && !info.bytes.is_empty() {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.HandshakeFailure,
             PeerMisbehaved.RenegotiationInfoInFirstHandshake,
         )
@@ -231,8 +229,7 @@ fn start_resumption(
 ) -> Result[Tls12State, Error] from config {
     let using_ems = client_hello.extensions.extended_master_secret_request is Some(_)
     if !using_ems {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.IllegalParameter,
             PeerMisbehaved.ResumptionAttemptedWithVariedEms,
         )
@@ -283,7 +280,7 @@ fn server_hello(
     is_resumed: bool,
     send_ticket: bool,
 ) -> Result[HandshakePayload, Error] {
-    mut extensions = process_extensions(config, common, client_hello, is_resumed)?
+    mut extensions = process_extensions(common, client_hello, is_resumed)?
     // Renegotiation. (We don't do reneg at all, but would support the secure version if we did.)
     let secure_reneg_offered = client_hello.extensions.renegotiation_info is Some(_) ||
         client_hello.cipher_suites.as_slice().contains(&CipherSuite.TlsEmptyRenegotiationInfoScsv)

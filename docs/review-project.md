@@ -524,8 +524,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23 |
 | front-25 | Cleanup | What nothing uses in the editor | - |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8 |
-| net-libs-22 | What nothing uses | What nothing uses in the libraries | - |
-| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, net-libs-22 |
+| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24 |
 
 ## 5. Decisions of the owner
 

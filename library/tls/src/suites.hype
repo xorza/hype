@@ -5,7 +5,6 @@
 use core.cmp.Eq
 use core.marker.Copy
 use enums.{CipherSuite, ProtocolVersion}
-use provider.hash.HashAlgorithm
 use tls12.Tls12CipherSuite
 use tls13.Tls13CipherSuite
 

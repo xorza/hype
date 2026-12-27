@@ -420,17 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-22. What nothing uses
-Files: `library/tls/src/{error,conn,common_state}.hype`, `msgs/handshake.hype`, `client/`, `server/`, `webpki/cert.hype`, `tls13/auth.hype`, `library/http/src/`, `library/crypto/src/ecdh.hype`, `tests/tls/bogo/main.hype`
-Needs: net-libs-16      Waits for the owner: nothing
-- [ ] `library/tls/src/error.hype:172`, `:174`, `:202`, `:214`, `:216`, `:223`: six variants that nothing makes, and `CertificatePayloadTls13.new` has a parameter that is always empty (`msgs/handshake.hype:1164`). Target: they go, with the arm at `tests/tls/bogo/main.hype:743`.
-- [ ] `library/tls/src/msgs/handshake.hype:672`: the count of the extensions of a hello is a 16 that nothing ties to the struct. Target: `Self.fields.len()`.
-- [ ] `library/tls/src/server/hs.hype:336`, `:389`, `client/hs.hype:632`, `server/config.hype:31`: a parameter `config` that is not read, a function that stands twice, a field that nobody reads. Target: `CommonState.misbehaved`, and the others go.
-- [ ] `library/tls/src/webpki/cert.hype:25`: three parts of a certificate are kept as bytes and asked only whether they are there. Target: three private `bool`s.
-- [ ] Names in `use` lines that their file does not use, found by a search for each name: `tls`: `check`, `client/hs`, `client/tls12`, `client/tls13` (six), `common_state` (two), `msgs/message` (two), `server/hs`, `server/tls12`, `server/tls13` (two), `suites`, `tls13/key_schedule`; `http`: `client` (two), `client_test` (two), `h1/head`, `h2/fields`, `h2/hpack` (two), `h2/session`,
-      `message`, `server` (two), `server_test` (two), `tls_test`; `crypto`: `ecdh`. Traits are left out, as a method needs its trait in reach.
-- [ ] `library/http/src/h2/table.hype:12`: the 32 bytes that each header counts more stand twice. Target: the one of `headers.hype`, unless batch 1 has done so. [Z3]
-
 ## Changed
 
 - **net-libs-2.** The names of a server's authorities are left out above 64,511 bytes and not above 65,535: by 1.3 they stand in an extension beside another, both within

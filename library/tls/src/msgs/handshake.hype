@@ -5,7 +5,6 @@
 
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.set.Set
@@ -669,10 +668,9 @@ impl ExtensionStruct for ClientExtensions {
     }
 }
 
-/// How many extensions a `ClientExtensions` has.
-comptime CLIENT_EXTENSIONS = 16_usize
-
 impl ClientExtensions {
+    comptime FIELD_COUNT: usize = Self.fields.len()
+
     pub fn empty() -> ClientExtensions {
         ClientExtensions(
             server_name: None,
@@ -699,7 +697,7 @@ impl ClientExtensions {
     ///
     /// We are free to randomize the order of the others, which prevents servers and middleboxes from relying on it.
     fn encode_in_order(self: &Self, bytes: &mut Vec[u8]) {
-        mut order = Array[(key: u32, ext: ExtensionType), CLIENT_EXTENSIONS].filled(
+        mut order = Array[(key: u32, ext: ExtensionType), Self.FIELD_COUNT].filled(
             (key: 0, ext: ExtensionType.PreSharedKey),
         )
         mut count = 0_usize
@@ -1162,28 +1160,18 @@ impl Codec for CertificatePayloadTls13 {
 }
 
 impl CertificatePayloadTls13 {
-    /// A message with these certificates, and the answer of OCSP, if there is one, with the first.
-    pub fn new(
-        heap: Heap,
-        context: PayloadU8,
-        certs: &[CertificateDer],
-        ocsp_response: &[u8],
-    ) -> CertificatePayloadTls13 {
+    /// A message with these certificates. Nobody asks for one after the handshake, so there is no context to tell what for.
+    pub fn new(heap: Heap, certs: &[CertificateDer]) -> CertificatePayloadTls13 {
         mut entries = Vec.new(heap)
         for cert in certs {
-            let status = if entries.is_empty() && !ocsp_response.is_empty() {
-                Some(CertificateStatus.new(heap, ocsp_response))
-            } else {
-                None
-            }
             entries.push(
                 CertificateEntry(
                     cert: cert.clone(heap),
-                    extensions: CertificateExtensions(status: status.move()),
+                    extensions: CertificateExtensions(status: None),
                 ),
             )
         }
-        CertificatePayloadTls13(context: context.move(), entries: entries.move())
+        CertificatePayloadTls13(context: PayloadU8.new(Vec.new(heap)), entries: entries.move())
     }
 
     /// The certificates, and the answer of OCSP that came with the first, empty where none did.

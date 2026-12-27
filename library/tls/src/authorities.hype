@@ -4,7 +4,6 @@ use certificate_error.CertificateError
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.string.String

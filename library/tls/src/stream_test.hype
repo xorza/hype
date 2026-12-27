@@ -7,7 +7,6 @@ use certificate_error.CertificateError
 use client_config.ClientConfig
 use common_state.HandshakeKind
 use core.alloc.Heap
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
@@ -30,7 +29,7 @@ use stream.{TlsError, TlsStream}
 use test_clock.At
 use test_ends.Cast
 use trust.Trust
-use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, some}
+use webpki.test_pki.{Params, Party, authority, certificate, some}
 
 /// 15 June 2025.
 comptime NOW = At(unix_s: 1_750_000_000)

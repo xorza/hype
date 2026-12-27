@@ -5,10 +5,9 @@
 use certificate_error.CertificateError
 use check.inappropriate_message
 use client.common.{AwaitedVerdict, ClientAuthDetails, ServerCertDetails}
-use client.hs.{ClientHelloInput, ClientSessionValue, misbehaved}
+use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
-use core.alloc.Heap
 use core.mem.replace
 use core.panic.unreachable
 use core.vec.Vec
@@ -134,8 +133,7 @@ pub fn handle_server_hello(
     // Look for TLS1.3 downgrade signal in server random
     // both the server random and TLS12_DOWNGRADE_SENTINEL are public values and don't require constant time comparison
     if &randoms.server.bytes[24..] == &DOWNGRADE_SENTINEL {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             illegal,
             PeerMisbehaved.AttemptedDowngradeToTls12WhenTls13IsSupported,
         )
@@ -147,14 +145,13 @@ pub fn handle_server_hello(
     // compatibility purposes. In this instance since we're now continuing a TLS 1.2 handshake the server should not have echoed it
     // back: it's a randomly generated session ID it couldn't have known.
     if resuming is None && !session_id.is_empty() && session_id == server_hello.session_id {
-        fail misbehaved(common, illegal, PeerMisbehaved.ServerEchoedCompatibilitySessionId)
+        fail common.misbehaved(illegal, PeerMisbehaved.ServerEchoedCompatibilitySessionId)
     }
 
     // "The client MUST then verify that the length of the "renegotiated_connection" field is zero, and if it is not, MUST abort the
     // handshake" - RFC5746 3.4
     if exts.renegotiation_info.as_ref() is Some(info) && !info.bytes.is_empty() {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.HandshakeFailure,
             PeerMisbehaved.RenegotiationInfoInFirstHandshake,
         )
@@ -380,8 +377,7 @@ impl ExpectServerDone {
 
         // 4. Complete the key exchange, and send ours.
         let group = KxGroup.of_tls12(server_kx.params.named_group) else {
-            fail misbehaved(
-                common,
+            fail common.misbehaved(
                 AlertDescription.IllegalParameter,
                 PeerMisbehaved.SelectedUnofferedKxGroup,
             )
@@ -433,8 +429,7 @@ fn verify_server_kx(
 ) -> Result[(), Error] {
     // Check the signature is compatible with the ciphersuite.
     if !hs.suite.sign().contains(&server_kx.dss.scheme) {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.IllegalParameter,
             PeerMisbehaved.SignedKxWithWrongAlgorithm,
         )

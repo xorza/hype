@@ -6,7 +6,6 @@ use certificate_error.CertificateError
 use certified_key.CertifiedKey
 use client_config.ClientConfig
 use core.alloc.Heap
-use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use enums.SignatureScheme

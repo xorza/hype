@@ -7,7 +7,6 @@
 
 use certificate_error.CertificateError
 use core.alloc.Heap
-use core.iter.Iterator
 use core.vec.Vec
 use enums.SignatureScheme
 use error.{Error, PeerMisbehaved}

@@ -7,11 +7,10 @@ use check.inappropriate_message
 use client.common.{
     AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails, Sessions,
 }
-use client.hs.{ClientHelloInput, ClientState, misbehaved, process_alpn_protocol}
+use client.hs.{ClientHelloInput, ClientState, process_alpn_protocol}
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
 use core.alloc.Heap
-use core.iter.Iterator
 use core.mem.replace
 use core.vec.Vec
 use enums.{AlertDescription, ProtocolVersion}
@@ -21,26 +20,22 @@ use msgs.base.{Payload, PayloadU16, PayloadU8}
 use msgs.enums.{ExtensionType, NamedGroup}
 use msgs.handshake.{
     CertificateRequestPayloadTls13, DigitallySignedStruct, ExtensionStruct, HandshakePayload,
-    KeyShareEntry, NewSessionTicketPayloadTls13, PresharedKeyIdentity, PresharedKeyOffer,
-    ServerExtensions, ServerHelloPayload, clone_chain,
+    KeyShareEntry, PresharedKeyIdentity, PresharedKeyOffer, ServerExtensions, ServerHelloPayload,
 }
-use msgs.message.{Message, MessagePayload, PlainMessage}
-use msgs.persist.{ClientSessionCommon, Tls13ClientSessionValue}
+use msgs.message.{Message, PlainMessage}
+use msgs.persist.Tls13ClientSessionValue
 use provider.kx.{ActiveKeyExchange, KxGroup}
 use provider.secret.SecretBlock
 use server_name.OwnedServerName
 use state
 use std.clock.Clock
 use std.random.Random
-use std.time.Time
 use tls13.{
     Tls13CipherSuite, VerifyMessage, construct_client_verify_message,
     construct_server_verify_message,
 }
 use tls13.auth.{emit_certificate, emit_certificate_verify}
-use tls13.key_schedule.{
-    KeyScheduleEarly, KeyScheduleHandshake, KeySchedulePreHandshake, KeyScheduleResumption,
-}
+use tls13.key_schedule.{KeyScheduleEarly, KeyScheduleHandshake, KeySchedulePreHandshake}
 use tls13.traffic.{Tickets, Traffic}
 use verification.webpki.verify_tls13_signature
 
@@ -82,27 +77,21 @@ pub fn handle_server_hello(
     // handshake with an "illegal_parameter" alert."
     // <https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3>
     if server_hello.session_id != input.session_id {
-        fail misbehaved(
-            common,
-            AlertDescription.IllegalParameter,
-            PeerMisbehaved.WrongSessionIdEcho,
-        )
+        fail common.misbehaved(AlertDescription.IllegalParameter, PeerMisbehaved.WrongSessionIdEcho)
     }
     if !server_hello.extensions.only_contains(&ALLOWED_PLAINTEXT_EXTS) {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.UnsupportedExtension,
             PeerMisbehaved.UnexpectedCleartextExtension,
         )
     }
 
     let their_key_share = server_hello.extensions.key_share.as_ref() else {
-        fail misbehaved(common, AlertDescription.MissingExtension, PeerMisbehaved.MissingKeyShare)
+        fail common.misbehaved(AlertDescription.MissingExtension, PeerMisbehaved.MissingKeyShare)
     }
 
     let group = our_key_shares.group_of(their_key_share.group) else {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.IllegalParameter,
             PeerMisbehaved.WrongGroupForKeyShare,
         )
@@ -119,16 +108,14 @@ pub fn handle_server_hello(
             fail Error.PeerMisbehaved(PeerMisbehaved.SelectedUnofferedPsk)
         }
         if session.suite.hash() != suite.hash() {
-            fail misbehaved(
-                common,
+            fail common.misbehaved(
                 AlertDescription.IllegalParameter,
                 PeerMisbehaved.ResumptionOfferedWithIncompatibleCipherSuite,
             )
         }
         // We only send one PSK identity, so only index 0 is acceptable.
         if selected_psk != 0 {
-            fail misbehaved(
-                common,
+            fail common.misbehaved(
                 AlertDescription.IllegalParameter,
                 PeerMisbehaved.SelectedInvalidPsk,
             )
@@ -271,15 +258,13 @@ fn validate_encrypted_extensions(
     exts: &ServerExtensions,
 ) -> Result[(), Error] {
     if hello.server_sent_unsolicited_extensions(common.heap, exts, &[]) {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.UnsupportedExtension,
             PeerMisbehaved.UnsolicitedEncryptedExtension,
         )
     }
     if exts.contains_any(&ALLOWED_PLAINTEXT_EXTS) || exts.contains_any(&DISALLOWED_TLS13_EXTS) {
-        fail misbehaved(
-            common,
+        fail common.misbehaved(
             AlertDescription.UnsupportedExtension,
             PeerMisbehaved.DisallowedEncryptedExtension,
         )

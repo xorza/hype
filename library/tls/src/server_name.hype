@@ -6,7 +6,6 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.hash.{Hash, Hasher}
-use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
 use core.panic.{assert, panic}

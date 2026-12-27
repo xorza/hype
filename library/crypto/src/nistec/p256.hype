@@ -5,7 +5,7 @@
 use bits.sub_64
 use byteorder.be_u64
 use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use key_bytes.KeyBytes

@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.{HttpError, Malformed, Part}
-use headers.{COUNTED_MORE, Headers, headers_of, is_value}
+use headers.{COUNTED_MORE, Headers, is_value}
 use limits.MessageLimits
 use message.{Asked, expects, has_bad_trailer, is_host, length_said}
 use method.Method

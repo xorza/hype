@@ -5,7 +5,6 @@
 use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
-use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion, SignatureScheme}
@@ -18,15 +17,13 @@ use msgs.handshake.{
     CertificateChain, CertificateRequestExtensions, CertificateRequestPayloadTls13,
     ClientHelloPayload, HandshakePayload, HelloRandom, HelloRetryRequest,
     HelloRetryRequestExtensions, KeyShareEntry, NewSessionTicketExtensions,
-    NewSessionTicketPayloadTls13, ProtocolName, ServerExtensions, ServerHelloPayload,
-    SingleProtocolName, clone_chain,
+    NewSessionTicketPayloadTls13, ServerExtensions, ServerHelloPayload, clone_chain,
 }
 use msgs.message.{Message, PlainMessage}
 use msgs.persist.ServerSessionValue
 use provider.secret.SecretBlock
 use server.hs.{
-    Chosen, ExpectClientHello, PreviousClientHello, ServerState, is_same_host, misbehaved,
-    process_extensions,
+    Chosen, ExpectClientHello, PreviousClientHello, ServerState, is_same_host, process_extensions,
 }
 use server_config.{ClientAuth, ClientCertificate, ServerConfig}
 use state
@@ -84,7 +81,7 @@ impl CompleteClientHelloHandling {
         let exts = &client_hello.extensions
         let illegal = AlertDescription.IllegalParameter
         if client_hello.compression_methods.len() != 1 {
-            fail misbehaved(common, illegal, PeerMisbehaved.OfferedIncorrectCompressions)
+            fail common.misbehaved(illegal, PeerMisbehaved.OfferedIncorrectCompressions)
         }
 
         let shares = exts.key_shares.as_ref() else {
@@ -94,14 +91,14 @@ impl CompleteClientHelloHandling {
             )
         }
         if client_hello.has_keyshare_extension_with_duplicates(heap) {
-            fail misbehaved(common, illegal, PeerMisbehaved.OfferedDuplicateKeyShares)
+            fail common.misbehaved(illegal, PeerMisbehaved.OfferedDuplicateKeyShares)
         }
 
         let early_data_requested = exts.early_data_request is Some(_)
 
         // EarlyData extension is illegal in second ClientHello
         if self.is_retry && early_data_requested {
-            fail misbehaved(common, illegal, PeerMisbehaved.EarlyDataAttemptedInSecondClientHello)
+            fail common.misbehaved(illegal, PeerMisbehaved.EarlyDataAttemptedInSecondClientHello)
         }
 
         // See if there is a KeyShare for the selected kx group.
@@ -114,7 +111,7 @@ impl CompleteClientHelloHandling {
         let share = chosen_share else {
             // We don't have a suitable key share. Send a HelloRetryRequest for the mutually_preferred_group.
             if self.is_retry {
-                fail misbehaved(common, illegal, PeerMisbehaved.RefusedToFollowHelloRetryRequest)
+                fail common.misbehaved(illegal, PeerMisbehaved.RefusedToFollowHelloRetryRequest)
             }
             return self.move().ask_again(common, client_hello, encoded, early_data_requested)
         }
@@ -278,22 +275,19 @@ impl CompleteClientHelloHandling {
         // "A client MUST provide a "psk_key_exchange_modes" extension if it offers a "pre_shared_key" extension. If clients offer
         // "pre_shared_key" without a "psk_key_exchange_modes" extension, servers MUST abort the handshake." - RFC8446 4.2.9
         if exts.preshared_key_modes is None {
-            fail misbehaved(
-                common,
+            fail common.misbehaved(
                 AlertDescription.MissingExtension,
                 PeerMisbehaved.MissingPskModesExtension,
             )
         }
         if psk_offer.binders.is_empty() {
-            fail misbehaved(
-                common,
+            fail common.misbehaved(
                 AlertDescription.DecodeError,
                 PeerMisbehaved.MissingBinderInPskExtension,
             )
         }
         if psk_offer.binders.len() != psk_offer.identities.len() {
-            fail misbehaved(
-                common,
+            fail common.misbehaved(
                 AlertDescription.IllegalParameter,
                 PeerMisbehaved.PskExtensionWithMismatchedIdsAndBinders,
             )
@@ -315,8 +309,7 @@ impl CompleteClientHelloHandling {
             let key_schedule = KeyScheduleEarly.new(suite, session.master_secret.as_slice())
             let binder = psk_offer.binders[i].bytes.as_slice()
             if !key_schedule.verify_resumption_psk_binder(&handshake_hash, binder) {
-                fail misbehaved(
-                    common,
+                fail common.misbehaved(
                     AlertDescription.DecryptError,
                     PeerMisbehaved.IncorrectBinder,
                 )
@@ -387,7 +380,7 @@ fn emit_encrypted_extensions(
     hello: &ClientHelloPayload,
     is_resumed: bool,
 ) -> Result[(), Error] {
-    let extensions = process_extensions(config, common, hello, is_resumed)?
+    let extensions = process_extensions(common, hello, is_resumed)?
     flight.add(transcript, &HandshakePayload.EncryptedExtensions(extensions.move()))
     return ()
 }

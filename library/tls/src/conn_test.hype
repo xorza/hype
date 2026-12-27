@@ -9,7 +9,6 @@ use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion}

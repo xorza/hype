@@ -6,7 +6,6 @@
 
 use certificate_error.CertificateError
 use core.alloc.Heap
-use core.iter.Iterator
 use core.ops.Destroy
 use core.panic.panic
 use core.target
