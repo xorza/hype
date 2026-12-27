@@ -1,0 +1,115 @@
+//! What a worker is to run.
+
+use core.panic.{assert, panic}
+use core.ptr.{dangling, from_address}
+use erased.Erased
+use tasks.queue.Queue
+use tasks.task.Task
+
+/// The tasks of a worker that are ready: those in line, and the one that its running task woke last, which comes before
+/// them, as the two mostly go on by turns. As
+/// [Tokio's slot](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-threaded-runtime-behavior-at-the-time-of-writing).
+pub struct Ready {
+    pub queue: Queue,
+    /// No other worker takes it.
+    next: Option[*mut Task],
+    /// How many turns in a row were of one that came before the line.
+    ahead_count: u32,
+}
+
+/// How many turns in a row one may come before the line, so that two that wake each other do not hold it up.
+comptime AHEAD_MAX = 3_u32
+
+/// What a worker is to run now.
+pub struct Popped {
+    pub task: *mut Task,
+    /// Whether one is in the line now that nobody was called for.
+    pub is_moved: bool,
+}
+
+impl Ready {
+    pub fn new() -> Ready {
+        Ready(queue: Queue.new(), next: None, ahead_count: 0)
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.next is None && self.queue.is_empty()
+    }
+
+    /// Has a task come before the line, in which it puts the one that did. Gives whether there was one.
+    pub unsafe fn put_ahead(self: &mut Self, task: *mut Task) -> bool {
+        let is_moved = unsafe { self.move_ahead() }
+        self.next = Some(task)
+        is_moved
+    }
+
+    /// Puts the one that comes before the line at its end, and gives whether there was one.
+    pub unsafe fn move_ahead(self: &mut Self) -> bool {
+        let task = self.next else { return false }
+        self.next = None
+        unsafe { self.queue.push(task) }
+        true
+    }
+
+    pub unsafe fn pop(self: &mut Self) -> Option[Popped] {
+        mut is_moved = false
+        if self.next is Some(task) {
+            if self.ahead_count < AHEAD_MAX {
+                self.next = None
+                self.ahead_count += 1
+                return Some(Popped(task:, is_moved:))
+            }
+            is_moved = !self.queue.is_empty()
+            unsafe { self.move_ahead() }.drop()
+        }
+        self.ahead_count = 0
+        Some(Popped(task: unsafe { self.queue.pop() }?, is_moved:))
+    }
+}
+
+test "two that wake each other let the line go on" {
+    unsafe {
+        // No turn is taken, so a scheduler's address does as a task's number.
+        let word = |nth: usize| from_address(nth) else { panic("from 1 on") }
+        let new = |nth: usize| Task.new(word(nth), dangling(), Erased.new(""), Some(dangling()), 0)
+        mut tasks = [new(1), new(2), new(3), new(4)]
+        let at: *mut Task = &mut tasks[0]
+        mut ready = Ready.new()
+        assert(ready.is_empty())
+        assert(ready.pop() is None)
+        // The first two wake each other in each turn, and the others are in line.
+        assert(!ready.put_ahead(at))
+        ready.queue.push(at.add(2))
+        ready.queue.push(at.add(3))
+        assert(!ready.is_empty())
+        for (expected:, is_moved:) in &[
+            (expected: 1_usize, is_moved: false),
+            (expected: 2, is_moved: false),
+            (expected: 1, is_moved: false),
+            (expected: 3, is_moved: true),
+            (expected: 4, is_moved: false),
+            (expected: 2, is_moved: false),
+            (expected: 1, is_moved: false),
+        ] {
+            let popped = ready.pop() else { panic("there are more") }
+            let nth = (*popped.task).scheduler.address()
+            assert(nth == *expected)
+            assert(popped.is_moved == *is_moved)
+            if nth <= 2 {
+                assert(!ready.put_ahead(at.add(2 - nth)))
+            }
+        }
+        // With nobody in line the two go on, and none is moved. One that comes later has the one before it go there.
+        for nth in &[2_usize, 1, 2, 1] {
+            let popped = ready.pop() else { panic("one is ready") }
+            assert((*popped.task).scheduler.address() == *nth)
+            assert(!popped.is_moved)
+            assert(!ready.put_ahead(at.add(2 - *nth)))
+        }
+        assert(ready.put_ahead(at.add(2)))
+        assert(ready.queue.count == 1)
+        assert(ready.move_ahead())
+        assert(!ready.move_ahead())
+        assert(ready.queue.count == 2)
+    }
+}

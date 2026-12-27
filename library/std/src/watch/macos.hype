@@ -14,7 +14,7 @@ use core.target.Os
 use platform.{c, posix, system}
 use tasks.Stopped
 use tasks.run.end_turn
-use tasks.task.{Task, this_task}
+use tasks.task.{Caller, Task, this_task}
 use watch.{WatchError, Where}
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
@@ -187,7 +187,7 @@ extern fn told(
             }
             if told.task is Some(task) {
                 told.task = None
-                Task.call(task)
+                Task.call(task, Caller.Other)
             }
         })
     }

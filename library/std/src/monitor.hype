@@ -10,7 +10,7 @@ use erased.Erased
 use given.Given
 use random.Random
 use tasks.{Tasks, WaitError}
-use tasks.task.{begin, this_task}
+use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 use tasks.world.{Weather, World}
 
@@ -36,7 +36,7 @@ impl[T] Monitor[T] {
     export fn lock[@must_close R](self: &Self, job: fn(&mut T) -> R) -> R {
         self.state.lock(move |state| {
             let result = job(&mut state.value)
-            unsafe { state.settle() }
+            unsafe { state.settle(Caller.Other) }
             result.move()
         })
     }
@@ -66,7 +66,7 @@ impl[T] Monitor[T] {
             let is_done = self.state.lock(|state| unsafe {
                 let is_done = take_it(&mut state.value)
                 if is_done {
-                    state.settle()
+                    state.settle(Task.as_caller(task))
                 } else {
                     state.waiters.push(at)
                 }
@@ -88,7 +88,7 @@ impl[T] Monitor[T] {
 
 impl[T] State[T] {
     /// Serves those whose state the value is in, until it is in no such state.
-    unsafe fn settle(self: &mut Self) {
+    unsafe fn settle(self: &mut Self, by: Caller) {
         mut is_settled = false
         while !is_settled {
             is_settled = true
@@ -100,7 +100,7 @@ impl[T] State[T] {
                     let take: &mut fn(&mut T) -> bool + Send = erased.get()
                     if take(&mut self.value) {
                         self.waiters.remove(waiter)
-                        Waiter.end(waiter)
+                        Waiter.end(waiter, by)
                         is_settled = false
                     }
                 }

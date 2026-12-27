@@ -48,6 +48,17 @@ impl AtomicValue for TaskState {
     }
 }
 
+/// Who has a task go on.
+@derive(Copy)
+pub enum Caller {
+    /// The running task of this worker, which runs the other next.
+    Turn(worker: *mut Worker),
+    /// A worker with nothing to do but to look what is ready: it runs the task itself, where that is not `main`'s.
+    Look(worker: *mut Worker),
+    /// What does not know of a worker, or is none.
+    Other,
+}
+
 /// It lies in the frame of who waits for its end, and what points to it is gone by then.
 pub struct Task {
     pub scheduler: *mut Scheduler,
@@ -102,6 +113,7 @@ pub async unsafe fn begin(task: *mut Task) -> Result[(), Stopped] {
 /// Counts one more thing done in this turn, and ends the turn once in `BUDGET`. `task` is the one that asks.
 pub async unsafe fn spend(task: *mut Task) {
     unsafe {
+        Worker.count_step((*task).worker)
         (*task).budget -= 1
         if (*task).budget == 0 {
             let_others(task).await()
@@ -160,8 +172,14 @@ impl Task {
         }
     }
 
-    pub unsafe fn outside(self: &Self) -> &Atomic[usize] {
-        unsafe { &(*self.scheduler).outside }
+    /// Where it counts that it waits for what no task does, and that it does so no more. The two may be of different workers.
+    pub unsafe fn outside(self: &Self) -> &Atomic[i64] {
+        unsafe { &(*self.worker).outside }
+    }
+
+    /// The task, in its turn, as one that calls another.
+    pub unsafe fn as_caller(task: *mut Task) -> Caller {
+        unsafe { Caller.Turn((*task).worker) }
     }
 
     /// Whether it is one of a `World`, which waits for nothing that the system does.
@@ -176,25 +194,10 @@ impl Task {
 
     /// Has a task that waits go on. Whoever calls it knows that it has not ended: the lock is held under
     /// which it takes itself off a list before it goes on.
-    pub unsafe fn call(task: *mut Task) {
+    pub unsafe fn call(task: *mut Task, by: Caller) {
         unsafe {
             if Task.is_ready(task) {
-                (*(*task).scheduler).put(task)
-            }
-        }
-    }
-
-    /// As `call`, by a worker with nothing to do but to look what is ready: it runs the task itself, where
-    /// that is not `main`'s.
-    pub unsafe fn call_by(task: *mut Task, worker: *mut Worker) {
-        unsafe {
-            if Task.is_ready(task) {
-                if !(*task).is_of_main {
-                    (*task).worker = worker
-                    (*worker).queue.lock(|queue| unsafe { queue.push(task) })
-                } else {
-                    (*(*task).scheduler).put(task)
-                }
+                (*(*task).scheduler).put(task, by)
             }
         }
     }

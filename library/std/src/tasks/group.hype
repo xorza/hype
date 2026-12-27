@@ -1,7 +1,7 @@
 //! Tasks that another waits for.
 
 use tasks.scope.Scope
-use tasks.task.{Task, is_at}
+use tasks.task.Task
 
 /// It lies in the frame of the task that waits. The lock of `Scheduler.waits` is held where it is open and
 /// any of this is read or changes.
@@ -63,6 +63,7 @@ impl Group {
     /// waits for this.
     pub unsafe fn end(group: *mut Group, task: *mut Task) {
         unsafe {
+            let by = Task.as_caller(task)
             if (*task).after is Some(after) {
                 (*after).before = (*task).before
             }
@@ -76,12 +77,12 @@ impl Group {
             if (*group).is_race {
                 mut other = (*group).first
                 while other is Some(at) {
-                    Scope.stop(&mut (*at).whole)
+                    Scope.stop(&mut (*at).whole, by)
                     other = (*at).after
                 }
             }
             if (*group).calls_at == Some((*group).count) {
-                Task.call((*group).parent)
+                Task.call((*group).parent, by)
             }
         }
     }

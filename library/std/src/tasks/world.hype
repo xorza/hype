@@ -3,6 +3,7 @@
 use channel.Channel
 use clock.{Clock, Duration, Instant}
 use core.alloc.Heap
+use core.cmp.min
 use core.marker.Copy
 use core.ordered_map.OrderedMap
 use core.panic.{assert, panic}
@@ -16,11 +17,11 @@ use net.world_net.WorldNet
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use signals.Signals
-use tasks.{Stopped, Tasks, TimedOut, result_of}
+use tasks.{Stopped, Tasks, TimedOut, WaitError, result_of}
 use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
-use tasks.task.{BUDGET, Task}
+use tasks.task.{BUDGET, Caller, Task}
 use tasks.timers.NEVER
 use tasks.worker.Worker
 use time.Time
@@ -148,18 +149,18 @@ impl World {
             (*scheduler).workers = worker
             mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
             (*scheduler).waits.lock(|waits| unsafe { Task.settle(&mut task, waits) })
-            (*scheduler).put(&mut task)
+            (*scheduler).put(&mut task, Caller.Other)
             self.network(|network| network.start_run(worker))
             loop {
                 self.network(|network| network.post(self.now_ns()))
-                (*scheduler).call_due(worker)
-                let count = (*worker).queue.lock(|queue| unsafe { queue.len() })
+                (*scheduler).call_due(worker, &mut None)
+                let count = Worker.with_ready(worker, |ready| ready.queue.count)
                 if count == 0 {
                     self.pass_time(&*scheduler)
                     continue
                 }
                 let nth = if count > 1 { Random.below(count) } else { 0 }
-                let next = (*worker).queue.lock(|queue| unsafe { queue.take(nth) })
+                let next = Worker.with_ready(worker, |ready| unsafe { ready.queue.take(nth) })
                 // One alone has nobody to leave a turn to.
                 let task_count = (*scheduler).waits.lock(|waits| waits.task_count)
                 let halved = if task_count > 1 { Random.below(HALVED_MAX + 1) } else { 0 }
@@ -412,4 +413,38 @@ fn never_waits(heap: Heap)
     })
     // No time passed, and none ran back.
     assert(world.now_ns() == 0)
+}
+
+@cases(1000)
+test "of a timeout in another the first whose time is up ends the job" fn(heap: Heap)
+        uses Random, Tasks {
+    // No two of them are up at one time.
+    let outer = Random.below(20_u32) * 3
+    let inner = Random.below(20_u32) * 3 + 1
+    let job = Random.below(20_u32) * 3 + 2
+    let ms = |count: u32| Duration.from_ms(i64.from(count))
+    let (left: ended_by, ..) = World.new(heap, Weather.USUAL)
+        .run(
+            async || Tasks.join(
+                async || {
+                    let whole: Result[u32, WaitError] = Tasks.timeout(ms(outer), async || {
+                        let part: Result[u32, WaitError] = Tasks.timeout(ms(inner), async || {
+                            Tasks.sleep(ms(job)).await() catch _ { fail WaitError.Stopped }
+                            Ok(job)
+                        }).await()
+                        match part {
+                            Err(.TimedOut) => Ok(inner),
+                            _ => part,
+                        }
+                    }).await()
+                    match whole {
+                        Ok(by) => by,
+                        Err(.TimedOut) => outer,
+                        Err(.Stopped) => panic("nothing else stops it"),
+                    }
+                },
+                async || Tasks.sleep(ms(1)).await().drop(),
+            ).await(),
+        )
+    assert(ended_by == min(outer, min(inner, job)))
 }

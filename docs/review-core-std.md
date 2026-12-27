@@ -462,26 +462,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-22. The scheduler with less in common
-Files: `std/tasks/{scheduler,worker,queue,timers,pool,source,requests,operation}.hype`, `std/tasks.hype`, `library/AGENTS.md`, `docs/DESIGN.md`
-Needs: core-std-20      Waits for the owner: nothing
-- [ ] `std/tasks.hype:264`: `both` calls a worker for its first half, though its own next line ends the turn. Target: that `put` calls nobody where the queue is empty.
-      Test: a bench of `Tasks.join` of two that do nothing, before and after; the threads' waits of a round go from some 0.3 to near 0.
-- [ ] `std/tasks/scheduler.hype:243`: each task that is woken wakes a thread. 190 ns a round on one processor, 700 to 1,050 on more. Target: `Worker.next_task`: `Task.call` from a running worker puts the task there and moves the one before it to the queue. It is run next, 3 times in a row at most. `spend` hands it to the queue and calls a worker at the
-      8th operation of that turn.
-      Test: two tasks over two channels, 1,000,000 rounds, under 300 ns; in a `World` a pair that wakes each other does not keep a third waiting for more than 4 turns.
-- [ ] `docs/DESIGN.md:216`, `library/AGENTS.md:395`: "a task goes on after a wait on whichever is free". Target: "One that another task wakes goes on on that one's thread, once it waits or has done 8 more operations." Test: none, a document.
-- [ ] `library/AGENTS.md`, "One idle worker waits in the `Poller`": the sentence that an event wakes one is wrong by one thread. Target: it names the second, which takes the poller, and its cost, 2.2 µs a message.
-- [ ] `std/tasks/scheduler.hype:471`: `call_due` holds `waits` round every timer, also those that end no scope. 6.5 M timeouts a second for one task and 3.7 M for sixteen. Target: it takes `waits` only at a `Deadline`, inside the timers of a worker; the order of the locks turns to timers, then `waits`, and the two comments say so.
-      Test: the bench of timeouts for 1, 4 and 16 tasks; `@cases(1000)` in a `World` with a `timeout` in a `timeout`.
-- [ ] `std/tasks/scheduler.hype:42`: two loops on one word of the program at each wait of a socket. Target: `Worker.outside` and a count in the pool's state, summed where every worker is settled.
-      Test: the panic "every task waits" comes where it did, and not while a request of the pool runs.
-- [ ] `std/tasks/scheduler.hype:282`: a worker that finds nothing locks every queue twice, and `first_ns` is stored where it did not change. Target: `Worker.free_count`, read before a lock; its own queue is still looked at for the task of `main`.
-- [ ] `std/tasks/queue.hype:77`: half of a queue is moved one by one under its owner's lock. Target: `append` in two writes with a kept count, and `half` takes 128 at most.
-      Test: `queue.hype`: of 1,000 it takes 128, of 5 it takes 3, the order stays, and the task of `main` is passed over.
-- [ ] `std/tasks/pool.hype:112`: a thread is started and signalled under the pool's lock. Target: counted under it, started after, and the count taken back where it fails. The wakes of channels and monitors are measured again after the second item.
-- [ ] `std/platform/linux.hype:389`: the clock is a call of 91 ns, asked twice a round. Target: a worker reads it once for `call_due` and `start_wait`. `DESIGN.md` names the cost beside its refusal.
-
 #### core-std-23. Texts, maps and integers
 Files: `core/{str,cmp,pattern,map,set,number,fmt,character}.hype`, `std/bench.hype`
 Needs: core-std-8 (its table comes first)      Waits for the owner: nothing
@@ -550,3 +530,4 @@ Needs: core-std-23      Waits for the owner: nothing
   the function a `Writer` writes to, as no value may hold a `&mut Writer`, and `remainder` is a module of `elementary`.
 - **core-std-18**: `clock` and `terminal` are parted as `fs` is, as `Time` and `Size` had `platform` in the ring with them; `is_same_variable` stays in `platform/system.hype`, the one place that tells the systems apart, and `name_of` with the one that calls it; what `find_program` asks of the system is in `platform/child.hype`.
 - **core-std-20**: where a worker waits is not in its `Standing`, as it follows from who has the poller (`Idle.keeper`), so there is no `At`; `Look` has no `Dead`, as whether something else is waited for is asked under the lock only where every worker is settled; a worker without a processor is told by `not_started`, as one the system refuses, so `Idle` asks nothing. The test found a defect of the old code too: what a worker knew was left was forgotten while another searched. The four loops are the function `wait_in_line`, as they need no line. A wake costs some 4 % more, which core-std-22 is to measure with the rest.
+- **core-std-22**: `join` still has a worker called for its second half, so its waits a round went from 0.36 to 0.30 and not to near 0: with none, two that compute run one after the other. What waits for the pool is counted in an `Atomic` beside the pool's lock and not under it alone, as it is read under the lock of `idle`, which comes after the pool's. What a plain function wakes, as `Monitor.lock`, has a worker called for it as before, as nothing there says which worker runs it.

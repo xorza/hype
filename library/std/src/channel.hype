@@ -9,7 +9,7 @@ use core.mem.replace
 use core.sync.Mutex
 use core.vec.Vec
 use tasks.{Stopped, TimedOut}
-use tasks.task.{begin, this_task}
+use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
@@ -112,7 +112,7 @@ impl[T, A: Alloc] Channel[T, A] {
     /// `defer` and a task that was stopped put back with it what they took out.
     export fn try_send(self: &Self, value: T) -> Result[(), T] {
         mut value = Some(value.move())
-        self.state.lock(|state| unsafe { state.try_send(&mut value) })
+        self.state.lock(|state| unsafe { state.try_send(&mut value, Caller.Other) })
         match value.move() {
             Some(value) => fail value.move(),
             None => Ok(()),
@@ -145,7 +145,7 @@ impl[T, A: Alloc] Channel[T, A] {
     /// The next value, if one is there now: of those in it, or of who waits to put one in. `None` where there is none, closed or
     /// not. It waits for nothing, as `try_send`.
     export fn try_receive(self: &Self) -> Option[T] {
-        self.state.lock(|state| unsafe { state.try_receive() })
+        self.state.lock(|state| unsafe { state.try_receive(Caller.Other) })
     }
 
     /// Has it take no more values: who waits to put one in is given `Closed`, and so is who waits to take
@@ -154,8 +154,8 @@ impl[T, A: Alloc] Channel[T, A] {
         self.state.lock(|state| {
             state.is_closed = true
             unsafe {
-                state.senders.end_all()
-                state.receivers.end_all()
+                state.senders.end_all(Caller.Other)
+                state.receivers.end_all(Caller.Other)
             }
         })
     }
@@ -164,7 +164,7 @@ impl[T, A: Alloc] Channel[T, A] {
 impl[T, A: Alloc] State[T, A] {
     unsafe fn send(self: &mut Self, at: *mut Waiter[T]) {
         unsafe {
-            self.try_send(&mut (*at).value)
+            self.try_send(&mut (*at).value, Task.as_caller((*at).task))
             if self.is_closed || (*at).value is None {
                 (*at).is_done = true
             } else {
@@ -174,14 +174,14 @@ impl[T, A: Alloc] State[T, A] {
     }
 
     /// Takes the value of `from`, unless it is closed or there is no room.
-    unsafe fn try_send(self: &mut Self, from: &mut Option[T]) {
+    unsafe fn try_send(self: &mut Self, from: &mut Option[T], by: Caller) {
         unsafe {
             if self.is_closed {
                 return
             }
             if self.receivers.pop() is Some(receiver) {
                 (*receiver).value = replace(from, None)
-                Waiter.end(receiver)
+                Waiter.end(receiver, by)
             } else if self.count < self.values.len() {
                 self.put(from)
             }
@@ -190,7 +190,7 @@ impl[T, A: Alloc] State[T, A] {
 
     unsafe fn receive(self: &mut Self, at: *mut Waiter[T]) {
         unsafe {
-            (*at).value = self.try_receive()
+            (*at).value = self.try_receive(Task.as_caller((*at).task))
             if self.is_closed || (*at).value is Some(_) {
                 (*at).is_done = true
             } else {
@@ -199,13 +199,13 @@ impl[T, A: Alloc] State[T, A] {
         }
     }
 
-    unsafe fn try_receive(self: &mut Self) -> Option[T] {
+    unsafe fn try_receive(self: &mut Self, by: Caller) -> Option[T] {
         unsafe {
             let sender = self.senders.pop()
             if self.count == 0 {
                 let sender = sender?
                 let value = replace(&mut (*sender).value, None)
-                Waiter.end(sender)
+                Waiter.end(sender, by)
                 return value
             }
             let value = replace(&mut self.values[self.first], None)
@@ -213,7 +213,7 @@ impl[T, A: Alloc] State[T, A] {
             self.count -= 1
             if sender is Some(sender) {
                 self.put(&mut (*sender).value)
-                Waiter.end(sender)
+                Waiter.end(sender, by)
             }
             value
         }

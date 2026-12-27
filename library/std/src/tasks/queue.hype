@@ -1,7 +1,10 @@
 //! The tasks that are ready to go on, first come first served.
 
+use core.alloc.Heap
+use core.cmp.min
 use core.panic.{assert, panic}
 use core.ptr.{dangling, from_address}
+use core.vec.Vec
 use erased.Erased
 use tasks.task.Task
 
@@ -9,17 +12,25 @@ use tasks.task.Task
 pub struct Queue {
     first: Option[*mut Task],
     last: Option[*mut Task],
-    /// How many of them another worker may take: all but that of `main`.
-    pub free_count: usize,
+    pub count: usize,
+    has_main: bool,
 }
+
+/// How many tasks go to another queue at once, at the most, as the lock of this one is held meanwhile.
+comptime MOVED_MAX = 128_usize
 
 impl Queue {
     pub fn new() -> Queue {
-        Queue(first: None, last: None, free_count: 0)
+        Queue(first: None, last: None, count: 0, has_main: false)
     }
 
     pub fn is_empty(self: &Self) -> bool {
         self.first is None
+    }
+
+    /// How many of them another worker may take: all but that of `main`.
+    pub fn free_count(self: &Self) -> usize {
+        if self.has_main { self.count - 1 } else { self.count }
     }
 
     pub unsafe fn push(self: &mut Self, task: *mut Task) {
@@ -30,8 +41,9 @@ impl Queue {
                 None => self.first = Some(task),
             }
             self.last = Some(task)
-            if !(*task).is_of_main {
-                self.free_count += 1
+            self.count += 1
+            if (*task).is_of_main {
+                self.has_main = true
             }
         }
     }
@@ -43,21 +55,12 @@ impl Queue {
             if self.first is None {
                 self.last = None
             }
-            if !(*task).is_of_main {
-                self.free_count -= 1
+            self.count -= 1
+            if (*task).is_of_main {
+                self.has_main = false
             }
         }
         Some(task)
-    }
-
-    pub unsafe fn len(self: &Self) -> usize {
-        mut count = 0_usize
-        mut next = self.first
-        while next is Some(task) {
-            count += 1
-            next = unsafe { (*task).next }
-        }
-        count
     }
 
     /// Takes the one that `nth` stand before, of more than so many.
@@ -74,12 +77,12 @@ impl Queue {
         }
     }
 
-    /// Takes half of those another worker may take, the first of them and one at least.
+    /// Takes half of those another worker may take, the first of them, one at least and `MOVED_MAX` at most.
     pub unsafe fn half(self: &mut Self) -> Queue {
         mut taken = Queue.new()
-        let count = (self.free_count + 1) / 2
+        let count = min((self.free_count() + 1) / 2, MOVED_MAX)
         unsafe {
-            while taken.free_count < count {
+            while taken.count < count {
                 let task = self.pop() else { break }
                 if (*task).is_of_main { self.push(task) } else { taken.push(task) }
             }
@@ -89,10 +92,15 @@ impl Queue {
 
     /// Puts another's after its own.
     pub unsafe fn append(self: &mut Self, other: &mut Queue) {
-        loop {
-            let task = unsafe { other.pop() } else { break }
-            unsafe { self.push(task) }
+        let first = other.first else { return }
+        match self.last {
+            Some(last) => unsafe { (*last).next = Some(first) },
+            None => self.first = Some(first),
         }
+        self.last = other.last
+        self.count += other.count
+        self.has_main = self.has_main || other.has_main
+        *other = Queue.new()
     }
 }
 
@@ -113,8 +121,8 @@ test "half of a queue leaves the task of `main`" {
             queue.push(&mut tasks[nth])
         }
         mut taken = queue.half()
-        assert(taken.free_count == 2)
-        assert(queue.free_count == 1)
+        assert(taken.count == 2)
+        assert(queue.free_count() == 1)
         for nth in 1..3_usize {
             let task = taken.pop() else { panic("two are taken") }
             assert((*task).scheduler.address() == nth + 1)
@@ -134,7 +142,7 @@ test "half of a queue leaves the task of `main`" {
         for nth in 1..4_usize {
             queue.push(&mut tasks[nth])
         }
-        assert(queue.len() == 4)
+        assert(queue.count == 4)
         // Of 0, 1, 2 and 3 the third, then of 0, 1 and 3 the third, then of 0 and 1 the first.
         for (nth:, expected:) in &[
             (nth: 2_usize, expected: 2_usize),
@@ -143,8 +151,61 @@ test "half of a queue leaves the task of `main`" {
         ] {
             assert((*queue.take(*nth)).scheduler.address() == *expected + 1)
         }
-        assert(queue.len() == 1)
+        assert(queue.count == 1)
         assert((*queue.take(0)).scheduler.address() == 2)
         assert(queue.is_empty())
+    }
+}
+
+test "what goes to another queue has a bound, and the order stays" fn(heap: Heap) {
+    // A half is the larger one, and at the most 128 are moved.
+    for (count:, taken: moved) in &[
+        (count: 1_usize, taken: 1_usize),
+        (count: 5, taken: 3),
+        (count: 255, taken: 128),
+        (count: 1_000, taken: 128),
+    ] {
+        unsafe {
+            mut tasks: Vec[Task] = Vec.new(heap)
+            mut queue = Queue.new()
+            for nth in 0..=*count {
+                let word = from_address(nth + 1) else { panic("from 1 on") }
+                // The second is that of `main`.
+                let group = if nth == 1 { None } else { Some(dangling()) }
+                tasks.push(Task.new(word, dangling(), Erased.new(""), group, 0))
+            }
+            for nth in 0..=*count {
+                queue.push(&mut tasks[nth])
+            }
+            mut taken = queue.half()
+            assert(taken.count == *moved)
+            assert(taken.free_count() == *moved)
+            assert(queue.count == *count + 1 - *moved)
+            assert(queue.free_count() == *count - *moved)
+            // Those taken come after what is there.
+            queue.append(&mut taken)
+            assert(taken.is_empty())
+            assert(queue.count == *count + 1)
+            // Where more than one was taken that of `main` was met, and went behind the last.
+            mut expected: Vec[usize] = Vec.new(heap)
+            if *moved == 1 {
+                expected.push(1)
+            }
+            for nth in *moved + 1..=*count {
+                expected.push(nth)
+            }
+            if *moved > 1 {
+                expected.push(1)
+            }
+            expected.push(0)
+            for nth in 2..=*moved {
+                expected.push(nth)
+            }
+            for nth in &expected {
+                let task = queue.pop() else { panic("as many as were put there") }
+                assert((*task).scheduler.address() == *nth + 1)
+            }
+            assert(queue.is_empty())
+        }
     }
 }

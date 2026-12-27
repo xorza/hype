@@ -6,7 +6,7 @@ use net.family.Family
 use tasks.Stopped
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
-use tasks.task.{Task, begin, this_task}
+use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 use tasks.worker.Worker
 
@@ -109,7 +109,7 @@ impl Source {
                 let line = state.line(side)
                 match line.waiters.pop() {
                     // It has the side from here on.
-                    Some(next) => Waiter.end(next),
+                    Some(next) => Waiter.end(next, Caller.Other),
                     None => line.is_taken = false,
                 }
             })
@@ -186,7 +186,7 @@ impl Line {
     unsafe fn tell(self: &mut Self, worker: *mut Worker) {
         self.is_ready = true
         if self.task is Some(task) {
-            unsafe { Task.call_by(task, worker) }
+            unsafe { Task.call(task, Caller.Look(worker)) }
         }
     }
 }

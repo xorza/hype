@@ -7,7 +7,7 @@ use core.target
 use tasks.Stopped
 use tasks.poller.Poller
 use tasks.requests.{linux, macos, windows}
-use tasks.task.{Task, begin, this_task}
+use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
 pub struct Requests {
@@ -116,20 +116,20 @@ impl Requests {
     }
 
     /// Has those that wait go on, where a request was made since the last call.
-    pub unsafe fn tell(self: &Self) {
+    pub unsafe fn tell(self: &Self, by: Caller) {
         // Asked at each look of a worker, so with no lock where there is none.
         if self.made.load() == self.told.load() {
             return
         }
-        self.state.lock(|state| unsafe { self.tell_all(state) })
+        self.state.lock(|state| unsafe { self.tell_all(state, by) })
     }
 
     /// Has those that wait go on, where they were not called for each that was made.
-    unsafe fn tell_all(self: &Self, state: &mut State) {
+    unsafe fn tell_all(self: &Self, state: &mut State, by: Caller) {
         let made = self.made.load()
         if made != self.told.load() {
             self.told.store(made)
-            unsafe { state.waiters.end_all() }
+            unsafe { state.waiters.end_all(by) }
         }
     }
 
@@ -148,7 +148,7 @@ impl Requests {
             let is_made = self.state.lock(|state| unsafe {
                 // Those before this look are told of here, as who comes after them waits for none of them. One that is made after it
                 // is told of once the lock is free.
-                self.tell_all(state)
+                self.tell_all(state, Task.as_caller(task))
                 let is_made = self.told.load() > last
                 if !is_made {
                     state.waiters.push(at)

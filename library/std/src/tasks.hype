@@ -272,8 +272,7 @@ impl Tasks for SystemTasks {
                 Task.settle(first, waits)
                 Task.settle(second, waits)
             })
-            scheduler.put(first)
-            scheduler.put(second)
+            scheduler.put_two(first, second, worker)
             end_group(at).await()
         }
     }
@@ -314,7 +313,7 @@ impl Tasks for SystemTasks {
                 }
                 let task: *mut Task = &mut *tasks[nth]
                 scheduler.waits.lock(|waits| unsafe { Task.settle(task, waits) })
-                scheduler.put(task)
+                scheduler.put(task, Task.as_caller(parent))
             }
             end_group(at).await()
         }

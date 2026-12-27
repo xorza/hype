@@ -13,7 +13,7 @@ use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
-use tasks.task.{Task, is_at}
+use tasks.task.{Caller, Task, is_at}
 use thread_start.{Call, Placed, PlacedWork, ThreadStart, ThreadWork}
 
 /// The most threads of a program's. What is asked for past them waits its turn.
@@ -25,7 +25,6 @@ pub struct Request {
     work: Erased,
     /// Who waits for it, unless that left.
     task: Option[*mut Task],
-    scheduler: *mut Scheduler,
     /// The block it lies in, which whoever is the last to use it frees.
     block: Option[Block],
     /// Whether the job has returned.
@@ -51,14 +50,7 @@ impl Request {
         block: Option[Block],
     ) -> Request {
         unsafe {
-            Request(
-                work: Erased.new(work),
-                task: Some(task),
-                scheduler: (*task).scheduler,
-                block:,
-                is_done: false,
-                next: None,
-            )
+            Request(work: Erased.new(work), task: Some(task), block:, is_done: false, next: None)
         }
     }
 }
@@ -68,6 +60,8 @@ pub struct Pool {
     /// Starts a thread whose first request is the one given, and gives whether it could.
     start: extern fn(*Pool, *mut Request) -> bool,
     state: Mutex[State],
+    /// How many requests a task waits for.
+    pub waited_count: Atomic[usize],
 }
 
 struct State {
@@ -76,8 +70,12 @@ struct State {
     last: Option[*mut Request],
     /// The threads that wait for one.
     idle: Option[*mut PoolThread],
+    /// Those that run, and those that are about to be started.
     thread_count: usize,
 }
+
+/// Who runs a request.
+enum Runner { New, Waiting(thread: *mut PoolThread), Later }
 
 /// It lasts until the program ends.
 struct PoolThread {
@@ -102,38 +100,50 @@ impl Pool {
             threads_max:,
             start:,
             state: Mutex.new(State(first: None, last: None, idle: None, thread_count: 0)),
+            waited_count: Atomic.new(0),
         )
     }
 
-    /// Has a thread run a request, and call its task after. Where the system has no thread for the first,
-    /// it is run here.
+    /// Has a thread run a request, and call its task after. Where the system has none and no other runs, what waits for
+    /// one is run here.
     pub unsafe fn run(self: &Self, request: *mut Request) {
         unsafe {
-            (*(*request).scheduler).outside.add(1).drop()
-            let is_kept = self.state.lock(|state| unsafe {
+            self.waited_count.add(1).drop()
+            let runner = self.state.lock(|state| unsafe {
                 if state.idle is Some(thread) {
                     state.idle = (*thread).next
                     (*thread).request = Some(request)
-                    system.signal(&mut (*thread).signal)
-                    return true
+                    return Runner.Waiting(thread)
                 }
-                if state.thread_count < self.threads_max && (self.start)(self, request) {
+                if state.thread_count < self.threads_max {
                     state.thread_count += 1
-                    return true
+                    return Runner.New
                 }
-                if state.thread_count == 0 {
-                    return false
-                }
-                match state.last {
-                    Some(last) => (*last).next = Some(request),
-                    None => state.first = Some(request),
-                }
-                state.last = Some(request)
-                true
+                state.push(request)
+                Runner.Later
             })
-            if !is_kept {
-                run_job(request)
-                self.next(request, None).drop()
+            match runner {
+                .Waiting(thread) => system.signal(&mut (*thread).signal),
+                // With no lock held, as the system takes its time.
+                .New => if !(self.start)(self, request) { self.not_started(request) },
+                .Later => { },
+            }
+        }
+    }
+
+    /// Leaves a request, whose thread the system refused, to another, or runs all there are where there is none.
+    unsafe fn not_started(self: &Self, request: *mut Request) {
+        unsafe {
+            self.state.lock(|state| unsafe {
+                state.thread_count -= 1
+                state.push(request)
+            })
+            loop {
+                let next = self.state.lock(|state| unsafe {
+                    if state.thread_count == 0 { state.pop() } else { None }
+                }) else { return }
+                run_job(next)
+                self.next(next, None).drop()
             }
         }
     }
@@ -171,7 +181,7 @@ impl Pool {
                 return false
             }
             (*request).task = None
-            (*(*request).scheduler).outside.sub(1).drop()
+            self.waited_count.sub(1).drop()
             true
         })
     }
@@ -185,32 +195,50 @@ impl Pool {
         self.state.lock(|state| unsafe {
             match (*request).task {
                 Some(task) => {
-                    let scheduler = (*request).scheduler
                     (*request).is_done = true
-                    Task.call(task)
-                    (*scheduler).outside.sub(1).drop()
+                    Task.call(task, Caller.Other)
+                    self.waited_count.sub(1).drop()
                 },
                 None => if (*request).block is Some(block) { block.free() },
             }
             let thread = thread?
-            while state.first is Some(next) {
-                state.first = (*next).next
-                if state.first is None {
-                    state.last = None
-                }
-                if (*next).task is Some(_) {
-                    return Some(next)
-                }
-                // It was left before a thread had it.
-                if (*next).block is Some(block) {
-                    block.free()
-                }
+            if state.pop() is Some(next) {
+                return Some(next)
             }
             (*thread).request = None
             (*thread).next = state.idle
             state.idle = Some(thread)
             None
         })
+    }
+}
+
+impl State {
+    unsafe fn push(self: &mut Self, request: *mut Request) {
+        match self.last {
+            Some(last) => unsafe { (*last).next = Some(request) },
+            None => self.first = Some(request),
+        }
+        self.last = Some(request)
+    }
+
+    /// The first that a task still waits for. The blocks of those before it are given back.
+    unsafe fn pop(self: &mut Self) -> Option[*mut Request] {
+        loop {
+            let next = self.first?
+            unsafe {
+                self.first = (*next).next
+                if self.first is None {
+                    self.last = None
+                }
+                if (*next).task is Some(_) {
+                    return Some(next)
+                }
+                if (*next).block is Some(block) {
+                    block.free()
+                }
+            }
+        }
     }
 }
 
@@ -322,7 +350,7 @@ test "a request that no thread is to have waits for one that has another" {
             pool.run(first.add(2))
             pool.run(first.add(3))
             assert(!pool.is_done(first.add(2)))
-            assert(scheduler.outside.load() == if *is_refused { 3 } else { 4 })
+            assert(pool.waited_count.load() == if *is_refused { 3 } else { 4 })
 
             mut thread = PoolThread.new(&pool, dangling(), first.add(1))
             let thread: *mut PoolThread = &mut thread
@@ -331,8 +359,35 @@ test "a request that no thread is to have waits for one that has another" {
                 assert(pool.is_done(first.add(nth)))
             }
             assert(pool.next(first.add(3), Some(thread)) is None)
-            assert(scheduler.outside.load() == if *is_refused { 0 } else { 1 })
-            scheduler.outside.store(0)
+            assert(pool.waited_count.load() == if *is_refused { 0 } else { 1 })
         }
+    }
+}
+
+test "a request whose thread is refused is left to another, and run here with all that wait where there is none" {
+    unsafe {
+        mut standing = Standing.NotStarted
+        let idle = Idle.new(&mut standing, 1)
+        mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), None)
+        mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
+        let ran: Atomic[u32] = Atomic.new(0)
+        mut job = || ran.add(1).drop()
+        let call = Call.new(&mut job)
+        let pool = Pool.new(512, refuses)
+        mut first = Request.new(&call, &mut task, None)
+        mut second = Request.new(&call, &mut task, None)
+        // Another is about to be started.
+        pool.state.lock(|state| state.thread_count = 1)
+        pool.run(&mut first)
+        assert(ran.load() == 0)
+        assert(pool.waited_count.load() == 1)
+        // That one is refused too.
+        pool.state.lock(|state| state.thread_count = 0)
+        pool.run(&mut second)
+        assert(ran.load() == 2)
+        assert(pool.is_done(&mut first))
+        assert(pool.is_done(&mut second))
+        assert(pool.waited_count.load() == 0)
+        assert(pool.state.lock(|state| state.thread_count) == 0)
     }
 }

@@ -10,7 +10,7 @@ use platform.kernel32
 use tasks.Stopped
 use tasks.run.end_turn
 use tasks.source.Source
-use tasks.task.{Task, this_task}
+use tasks.task.{Caller, Task, this_task}
 use tasks.timers.{Calls, NEVER, Timer}
 use tasks.worker.Worker
 
@@ -93,7 +93,7 @@ impl Operation {
             let left = Source.locked(source, || unsafe {
                 (*at).is_done = true
                 if (*at).task is Some(task) {
-                    Task.call_by(task, worker)
+                    Task.call(task, Caller.Look(worker))
                 }
                 (*at).left
             })

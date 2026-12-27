@@ -479,7 +479,14 @@ and all that waits goes on by `Task.call`.
   which gives the network one core. Cost: what tasks share holds a `Mutex`.
 - **The task of `main` alone stays on one thread, the first**, which runs others while that one waits, as `main` may use an
   effect that is not made for sharing. Cost: `main` may wait for a task that computes there.
-- **Each worker has a queue, and one with nothing to do takes half of another's**, as Go's and Tokio's. Refused: one queue for
+- **A task that another wakes is run next by the same worker**, once that one waits, 3 times in a row at most, and is any worker's to run once
+  the other has done 8 more operations. As [Tokio's slot](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-threaded-runtime-behavior-at-the-time-of-writing).
+  Refused: a worker called for each task that is woken, [four times as long](../docs/research/2026-12-23-async.md#two-tasks-by-turns) for two that
+  hand a number to and fro. Cost: one that computes with no operation holds the one it woke up while other workers are idle. What is no
+  `async` function does not know its worker, as `Monitor.lock`, `try_send` and `close`, so for what these wake one is called.
+- **`join` calls a worker for its second half alone**, as the task that asks ends its turn at once and so runs the first. Refused: none, by which two that compute
+  would run one after the other.
+- **Each worker has a queue, and one with nothing to do takes half of another's**, 128 at the most, as the lock is held meanwhile. As Go's and Tokio's. Refused: one queue for
   all, which Go [rejects](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go) as it "would inhibit scalability". A
   queue is a list through the tasks themselves, so nothing is allocated for a wait or a wake.
 - **A worker is started when a task is ready and none is idle**, up to the number of processors, in one count with `Threads`. One
@@ -487,7 +494,8 @@ and all that waits goes on by `Task.call`.
   is, as in Go and Tokio: the last to find some calls the next, also for what another that found some before it left. A program that never waits starts none.
 - **The threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
 - **One idle worker waits in the `Poller`, for the sockets and the first timer, and the others until they are called**, so an event
-  or a time that is up wakes one. It runs what it wakes itself, and calls another only where that is more than one. Where every
+  or a time that is up wakes one. It runs what it wakes itself, calls another only where that is more than one, and has the next of those that wait
+  take the poller meanwhile: a second thread, and 2.2 µs for a message where nothing else runs. Where every
   worker is busy, each looks at both every 64 turns, as
   [Tokio's `event_interval`](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.event_interval) has it. One has the
   poller at a time, as what ends a wait there ends that of one, and with two it could be the wrong one.

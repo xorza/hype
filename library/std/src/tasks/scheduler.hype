@@ -1,8 +1,8 @@
 //! What runs the tasks of a program. It has the first thread, and starts others as more tasks are ready
 //! than threads run. Each way for a task that waits to go on ends at `Task.call`.
 //!
-//! A lock is taken inside another in this order alone: `waits` or the `Pool`'s, a worker's timers, a queue's,
-//! `idle`.
+//! A lock is taken inside another in this order alone: the `Pool`'s or a worker's timers, `waits`, what a worker has
+//! ready, `idle`.
 
 use core.cmp.min
 use core.marker.Sync
@@ -25,7 +25,7 @@ use tasks.queue.Queue
 use tasks.requests.Requests
 use tasks.scope.Scope
 use tasks.source.Source
-use tasks.task.{Task, is_at}
+use tasks.task.{Caller, Task, is_at}
 use tasks.timers.{NEVER, Timer, Timers}
 use tasks.worker.Worker
 use thread_start.{PlacedWork, ThreadStart}
@@ -42,9 +42,6 @@ pub struct Scheduler {
     pub requests: Requests,
     /// The records of sockets that are of none.
     sources: Mutex[Option[*mut Source]],
-    /// How much the pool has to do and how many tasks wait for a socket: what a task may wait for, beside a
-    /// timer, that no task does.
-    pub outside: Atomic[usize],
     /// The time until which the keeper waits in the poller, `NEVER` where it waits for no timer, and 0 while
     /// nobody waits there. As the `pollUntil` of
     /// [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go).
@@ -88,7 +85,7 @@ fn runtime_run(job: &mut async fn()) {
         let worker = (*scheduler).workers
         mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
         (*scheduler).waits.lock(|waits| unsafe { Task.settle(&mut task, waits) })
-        (*scheduler).put(&mut task)
+        (*scheduler).put(&mut task, Caller.Other)
         Worker.run(worker)
     }
 }
@@ -111,7 +108,6 @@ impl Scheduler {
             poller: poller.move(),
             requests: Requests.new(),
             sources: Mutex.new(None),
-            outside: Atomic.new(0),
             kept_until_ns: Atomic.new(0),
             world_ns:,
         )
@@ -166,7 +162,7 @@ impl Scheduler {
     pub unsafe fn tell(self: &Self, count: usize, worker: *mut Worker) {
         unsafe {
             self.poller.tell(count, worker)
-            self.requests.tell()
+            self.requests.tell(Caller.Look(worker))
         }
     }
 
@@ -212,18 +208,41 @@ impl Scheduler {
         })
     }
 
-    /// Puts a task that is ready in the queue of the worker that ran it last, and calls one that waits.
-    /// From there on another thread may run the task to its end.
-    pub unsafe fn put(self: &Self, task: *mut Task) {
+    /// Has a task that is ready run, where `by` says. From there on another thread may run it to its end.
+    pub unsafe fn put(self: &Self, task: *mut Task, by: Caller) {
         unsafe {
-            let worker = (*task).worker
             let is_of_main = (*task).is_of_main
-            (*worker).queue.lock(|queue| unsafe { queue.push(task) })
-            self.wake(
-                self.idle.lock(|idle| unsafe {
-                    if is_of_main { idle.call((*worker).nth) } else { idle.call_any() }
-                }),
-            )
+            match by {
+                // The order in a world is chance's to say.
+                .Turn(worker) if self.world_ns is None && (!is_of_main || (*worker).nth == 0) => {
+                    Worker.run_next(worker, task)
+                },
+                .Look(worker) if !is_of_main => {
+                    (*task).worker = worker
+                    Worker.with_ready(worker, |ready| unsafe { ready.queue.push(task) })
+                },
+                _ => {
+                    let worker = (*task).worker
+                    Worker.with_ready(worker, |ready| unsafe { ready.queue.push(task) })
+                    self.wake(
+                        self.idle.lock(|idle| unsafe {
+                            if is_of_main { idle.call((*worker).nth) } else { idle.call_any() }
+                        }),
+                    )
+                },
+            }
+        }
+    }
+
+    /// Puts two tasks in the line of `worker`, whose running task ends its turn after this: so it runs the first itself, and
+    /// another is called for the second alone.
+    pub unsafe fn put_two(self: &Self, first: *mut Task, second: *mut Task, worker: *mut Worker) {
+        unsafe {
+            Worker.with_ready(worker, |ready| unsafe {
+                ready.queue.push(first)
+                ready.queue.push(second)
+            })
+            self.share()
         }
     }
 
@@ -272,10 +291,13 @@ impl Scheduler {
         let started = self.idle.lock(|idle| idle.started)
         for by in 1..started {
             let other = unsafe { self.workers.add(((*worker).nth + by) % started) }
+            if unsafe { (*other).free_count.load() } == 0 {
+                continue
+            }
             let stolen = unsafe {
-                (*other).queue.lock(|queue| unsafe {
-                    let taken = queue.half()
-                    (taken: taken.move(), is_more: queue.free_count > 0)
+                Worker.with_ready(other, |ready| unsafe {
+                    let taken = ready.queue.half()
+                    (taken: taken.move(), is_more: ready.queue.free_count() > 0)
                 })
             }
             if !stolen.taken.is_empty() {
@@ -290,12 +312,11 @@ impl Scheduler {
         let started = self.idle.lock(|idle| idle.started)
         for nth in 0..started {
             let other = unsafe { self.workers.add(nth) }
-            let has_one = unsafe {
-                (*other).queue.lock(|queue| if is_at(Some(other), worker) {
-                    !queue.is_empty()
-                } else {
-                    queue.free_count > 0
-                })
+            // Its own may have the task of `main`, which counts for no other.
+            let has_one = if is_at(Some(other), worker) {
+                unsafe { Worker.with_ready(other, |ready| !ready.is_empty()) }
+            } else {
+                unsafe { (*other).free_count.load() > 0 }
             }
             if has_one {
                 return true
@@ -323,17 +344,22 @@ impl Scheduler {
     pub unsafe fn look(self: &Self, worker: *mut Worker) -> Look {
         let (look:, is_dead:) = self.idle.lock(|idle| unsafe {
             let look = idle.look((*worker).nth)
-            (
-                look:,
-                is_dead: idle.is_all_settled() &&
-                    self.outside.load() == 0 &&
-                    self.first_ns() == NEVER,
-            )
+            (look:, is_dead: idle.is_all_settled() && !self.may_be_called())
         })
         if is_dead {
             panic("every task waits, and nothing can wake one")
         }
         look
+    }
+
+    /// Whether a task waits for something that no task does: a timer, a request to the pool or an event. No worker runs a
+    /// task meanwhile.
+    fn may_be_called(self: &Self) -> bool {
+        mut outside = 0_i64
+        for nth in 0..self.worker_count {
+            outside += unsafe { (*self.workers.add(nth)).outside.load() }
+        }
+        outside != 0 || self.pool.waited_count.load() != 0 || self.first_ns() != NEVER
     }
 
     /// Has a worker that is not idle have the poller, and gives whether it does: no other has it.
@@ -365,13 +391,20 @@ impl Scheduler {
         first
     }
 
-    /// Notes that the keeper is to wait until the first timer, and gives the nanoseconds until then.
-    pub fn start_wait(self: &Self) -> Option[i64] {
+    /// Notes that the keeper is to wait until the first timer, and gives the nanoseconds until then. `now` is the time, asked
+    /// for where it is not known.
+    pub fn start_wait(self: &Self, now: &mut Option[i64]) -> Option[i64] {
         let until = self.first_ns()
         self.kept_until_ns.store(until)
         // Of a timer set meanwhile either this sees the time, or who set it sees that the keeper waits longer.
         let first = min(until, self.first_ns())
-        if first == NEVER { None } else { Some(first - unsafe { self.now_ns() }) }
+        if first == NEVER { None } else { Some(first - self.known_ns(now)) }
+    }
+
+    fn known_ns(self: &Self, now: &mut Option[i64]) -> i64 {
+        let ns = *now else unsafe { self.now_ns() }
+        *now = Some(ns)
+        ns
     }
 
     pub fn end_wait(self: &Self) {
@@ -391,8 +424,7 @@ impl Scheduler {
         }
     }
 
-    /// Takes away a timer, unless its time was up: then it has called what it calls, but for the stop of a
-    /// scope, which goes on until the lock `waits` is free.
+    /// Takes away a timer, unless its time was up: then it has called what it calls.
     pub unsafe fn unset(self: &Self, timer: *mut Timer) {
         unsafe {
             Worker.with_timers((*timer).worker, |timers| unsafe {
@@ -413,24 +445,47 @@ impl Scheduler {
         unsafe { self.wake(self.idle.lock(|idle| idle.call_any())) }
     }
 
-    /// Calls what waits for each timer whose time is up, for `worker` to run.
-    pub unsafe fn call_due(self: &Self, worker: *mut Worker) {
+    /// Calls what waits for each timer whose time is up, for `worker` to run. `now` is the time, asked for where it is not
+    /// known and there is a timer.
+    pub unsafe fn call_due(self: &Self, worker: *mut Worker, now: &mut Option[i64]) {
         let first = self.first_ns()
         if first == NEVER {
             return
         }
-        let now = unsafe { self.now_ns() }
+        let now = self.known_ns(now)
         if first > now {
             return
         }
-        self.waits.lock(|_| unsafe {
-            for nth in 0..self.worker_count {
+        for nth in 0..self.worker_count {
+            unsafe {
                 let other = self.workers.add(nth)
                 if (*other).first_ns.load() <= now {
-                    Worker.with_timers(other, |timers| unsafe { call_all(timers, now, worker) })
+                    Worker.with_timers(other, |timers| unsafe {
+                        self.call_all(timers, now, worker)
+                    })
                 }
             }
-        })
+        }
+    }
+
+    /// Calls what waits for each of `timers` whose time is up at `now`.
+    unsafe fn call_all(self: &Self, timers: &mut Timers, now: i64, worker: *mut Worker) {
+        unsafe {
+            while timers.first() is Some(timer) && (*timer).at_ns <= now {
+                timers.remove(timer)
+                match (*timer).calls {
+                    .Task(task) => Task.call(task, Caller.Look(worker)),
+                    .Source(source) => Source.tell(source, true, true, worker),
+                    // Who set it waits for the lock of the timers before the scope ends.
+                    .Deadline(deadline) => self.waits.lock(|_| unsafe {
+                        if !(*deadline).scope.is_stopped.load() {
+                            (*deadline).is_late = true
+                            Scope.stop(&mut (*deadline).scope, Caller.Look(worker))
+                        }
+                    }),
+                }
+            }
+        }
     }
 
     /// Ends a task that is not `main`'s.
@@ -440,22 +495,5 @@ impl Scheduler {
             let group = (*task).group else { panic("the task of `main` ends the program") }
             Group.end(group, task)
         })
-    }
-}
-
-/// Calls what waits for each of `timers` whose time is up at `now`. The lock `waits` is held.
-unsafe fn call_all(timers: &mut Timers, now: i64, worker: *mut Worker) {
-    unsafe {
-        while timers.first() is Some(timer) && (*timer).at_ns <= now {
-            timers.remove(timer)
-            match (*timer).calls {
-                .Task(task) => Task.call_by(task, worker),
-                .Source(source) => Source.tell(source, true, true, worker),
-                .Deadline(deadline) => if !(*deadline).scope.is_stopped.load() {
-                    (*deadline).is_late = true
-                    Scope.stop(&mut (*deadline).scope)
-                },
-            }
-        }
     }
 }

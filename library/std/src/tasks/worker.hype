@@ -1,17 +1,25 @@
-//! A thread that runs tasks: those of its own queue, then half of another's, then it waits.
+//! A thread that runs tasks: those that are ready of its own, then half of another's, then it waits.
 
+use core.panic.assert
+use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
+use erased.Erased
 use platform.system
 use runtime
-use tasks.queue.Queue
+use tasks.idle.{Idle, Standing}
+use tasks.poller.Poller
+use tasks.ready.{Popped, Ready}
 use tasks.run.resume
 use tasks.scheduler.Scheduler
-use tasks.task.{BUDGET, Task, TaskState}
+use tasks.task.{BUDGET, Task, TaskState, is_at}
 use tasks.timers.{NEVER, Timers}
 use thread_start.{Placed, PlacedWork, ThreadStart}
 
 /// After how many turns in a row a worker looks whether a timer's time is up.
 comptime TURNS_PER_LOOK = 64_u32
+
+/// How many operations a task may do after it woke another, until any worker may run that one.
+comptime STEPS_AHEAD = 8_u32
 
 pub struct Worker {
     pub scheduler: *mut Scheduler,
@@ -24,7 +32,14 @@ pub struct Worker {
     pub thread: Array[u64, 3],
     /// What it waits by, where it does not wait in the poller.
     pub signal: u64,
-    pub queue: Mutex[Queue],
+    ready: Mutex[Ready],
+    /// How many of those another worker may take, for others to look at without the lock.
+    pub free_count: Atomic[usize],
+    /// How many operations the running task may still do until the one it woke is any worker's to run, and 0 where none
+    /// is held for it.
+    steps_ahead: u32,
+    /// How many more waits for what is outside the program began here than ended here.
+    pub outside: Atomic[i64],
     /// The timers of the tasks that ran here as they set them.
     timers: Mutex[Timers],
     /// The time of the first of them, or `NEVER`, for others to look at without the lock.
@@ -61,7 +76,10 @@ impl Worker {
             work: unsafe { Placed.new(worker) },
             thread: [0, 0, 0],
             signal: 0,
-            queue: Mutex.new(Queue.new()),
+            ready: Mutex.new(Ready.new()),
+            free_count: Atomic.new(0),
+            steps_ahead: 0,
+            outside: Atomic.new(0),
             timers: Mutex.new(Timers.new()),
             first_ns: Atomic.new(NEVER),
             has_place: true,
@@ -74,9 +92,51 @@ impl Worker {
         unsafe {
             (*worker).timers.lock(move |timers| unsafe {
                 let result = f(timers)
-                (*worker).first_ns.store(timers.first_ns())
+                let first_ns = timers.first_ns()
+                if (*worker).first_ns.load() != first_ns {
+                    (*worker).first_ns.store(first_ns)
+                }
                 result.move()
             })
+        }
+    }
+
+    /// What `f` gives of its tasks that are ready, which no other thread reaches until `f` returns.
+    pub unsafe fn with_ready[R](worker: *mut Worker, f: fn(&mut Ready) -> R) -> R {
+        unsafe {
+            (*worker).ready.lock(move |ready| unsafe {
+                let result = f(ready)
+                let free_count = ready.queue.free_count()
+                if (*worker).free_count.load() != free_count {
+                    (*worker).free_count.store(free_count)
+                }
+                result.move()
+            })
+        }
+    }
+
+    /// Has it run `task` next, which the running task woke.
+    pub unsafe fn run_next(worker: *mut Worker, task: *mut Task) {
+        unsafe {
+            (*task).worker = worker
+            (*worker).steps_ahead = STEPS_AHEAD
+            if Worker.with_ready(worker, |ready| unsafe { ready.put_ahead(task) }) {
+                (*(*worker).scheduler).share()
+            }
+        }
+    }
+
+    /// Counts an operation of the running task, which has any worker run what it woke long before.
+    pub unsafe fn count_step(worker: *mut Worker) {
+        unsafe {
+            if (*worker).steps_ahead == 0 {
+                return
+            }
+            (*worker).steps_ahead -= 1
+            if (*worker).steps_ahead == 0 &&
+                    Worker.with_ready(worker, |ready| unsafe { ready.move_ahead() }) {
+                (*(*worker).scheduler).share()
+            }
         }
     }
 
@@ -100,7 +160,14 @@ impl Worker {
             // Once it waits, whoever calls it may have it end before this line does.
             if (*task).state.compare_swap(TaskState.Running, TaskState.Waiting) is Err(_) {
                 (*task).state.store(TaskState.Queued)
-                (*worker).queue.lock(|queue| unsafe { queue.push(task) })
+                let is_behind = Worker.with_ready(worker, |ready| unsafe {
+                    let is_behind = !ready.is_empty()
+                    ready.queue.push(task)
+                    is_behind
+                })
+                if is_behind {
+                    (*(*worker).scheduler).share()
+                }
             }
         }
         false
@@ -112,11 +179,13 @@ impl Worker {
         unsafe {
             let scheduler = &*(*worker).scheduler
             (*worker).turns += 1
+            // The time, once it was asked for: it is asked again after a wait.
+            mut now: Option[i64] = None
             // Whether tasks may be its own that nobody was called for.
             mut has_looked = false
             if (*worker).turns == TURNS_PER_LOOK {
                 (*worker).turns = 0
-                scheduler.call_due(worker)
+                scheduler.call_due(worker, &mut now)
                 if scheduler.poller.is_used() && scheduler.take_poller(worker) {
                     let count = scheduler.poller.wait(Some(0))
                     scheduler.tell(count, worker)
@@ -127,14 +196,14 @@ impl Worker {
             loop {
                 mut own = Worker.own(worker)
                 if own is None {
-                    scheduler.call_due(worker)
+                    scheduler.call_due(worker, &mut now)
                     has_looked = true
                     own = Worker.own(worker)
                 }
-                if own is Some((task:, is_more:)) {
+                if own is Some((task:, is_more:, is_moved:)) {
                     if is_searching {
                         scheduler.found(worker, is_more)
-                    } else if has_looked && is_more {
+                    } else if is_more && (has_looked || is_moved) {
                         scheduler.share()
                     }
                     return task
@@ -142,33 +211,37 @@ impl Worker {
                 (mut taken:, let is_more:) = scheduler.steal(worker)
                 if taken.pop() is Some(task) {
                     let is_more = is_more || !taken.is_empty()
-                    (*worker).queue.lock(|queue| unsafe { queue.append(&mut taken) })
+                    Worker.with_ready(worker, |ready| unsafe { ready.queue.append(&mut taken) })
                     if is_searching {
                         scheduler.found(worker, is_more)
                     }
                     return task
                 }
-                Worker.wait(worker)
+                Worker.wait(worker, now)
+                now = None
                 is_searching = true
             }
         }
     }
 
-    /// The first of its own tasks, and whether it leaves more that another may take.
-    unsafe fn own(worker: *mut Worker) -> Option[(task: *mut Task, is_more: bool)] {
+    /// The first of its own tasks, whether it leaves more that another may take, and whether nobody was called for one
+    /// of them.
+    unsafe fn own(worker: *mut Worker) -> Option[(task: *mut Task, is_more: bool, is_moved: bool)] {
         unsafe {
-            (*worker).queue.lock(|queue| unsafe {
-                let task = queue.pop()?
-                Some((task:, is_more: queue.free_count > 0))
+            (*worker).steps_ahead = 0
+            Worker.with_ready(worker, |ready| unsafe {
+                let Popped(task:, is_moved:) = ready.pop()?
+                Some((task:, is_more: ready.queue.free_count() > 0, is_moved:))
             })
         }
     }
 
     /// Waits until it is called, or where it is the keeper until a socket has something or a timer's time is
-    /// up.
-    unsafe fn wait(worker: *mut Worker) {
+    /// up. `now` is the time, where it was asked for since the worker ran a task.
+    unsafe fn wait(worker: *mut Worker, now: Option[i64]) {
         unsafe {
             let scheduler = &*(*worker).scheduler
+            mut now = now
             scheduler.enter_idle(worker)
             if (*worker).has_place {
                 runtime.give_place()
@@ -182,17 +255,19 @@ impl Worker {
                         .Called => break,
                         .BySignal => {
                             system.wait_signal(&mut (*worker).signal)
+                            now = None
                             continue
                         },
                         .InPoller => { },
                     }
-                    let ns = scheduler.start_wait()
+                    let ns = scheduler.start_wait(&mut now)
                     if ns is Some(ns) && ns <= 0 {
                         scheduler.end_wait()
                         scheduler.leave_idle(worker)
                         break
                     }
                     let count = scheduler.poller.wait(ns)
+                    now = None
                     scheduler.end_wait()
                     if count > 0 {
                         // Before it tells, so that no other is called for what it runs itself.
@@ -205,5 +280,45 @@ impl Worker {
             // Where `Threads` has every place it runs all the same, as what called it waits.
             (*worker).has_place = runtime.take_place()
         }
+    }
+}
+
+test "a task that was woken is any worker's to run once the one that woke it did 8 operations" {
+    unsafe {
+        mut standing = Standing.NotStarted
+        let idle = Idle.new(&mut standing, 1)
+        mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), None)
+        mut worker = Worker.new(&mut scheduler, 0, dangling())
+        let at: *mut Worker = &mut worker
+        scheduler.workers = at
+        mut new = || Task.new(&mut scheduler, at, Erased.new(""), Some(dangling()), 0)
+        mut first = new()
+        mut second = new()
+        for step in 0..3_u32 {
+            // The last one woken counts.
+            Worker.run_next(at, &mut first)
+            for _ in 0..step {
+                Worker.count_step(at)
+            }
+            assert(worker.free_count.load() == 0)
+            Worker.run_next(at, &mut second)
+            assert(worker.free_count.load() == 1)
+            for _ in 1..STEPS_AHEAD {
+                Worker.count_step(at)
+            }
+            assert(worker.free_count.load() == 1)
+            Worker.count_step(at)
+            assert(worker.free_count.load() == 2)
+            // Nothing more is held.
+            Worker.count_step(at)
+            assert(is_at(Worker.own(at).map(|own| own.task), &mut first))
+            assert(is_at(Worker.own(at).map(|own| own.task), &mut second))
+            assert(Worker.own(at) is None)
+            assert(worker.free_count.load() == 0)
+        }
+        // One that is run before that is held no more.
+        Worker.run_next(at, &mut first)
+        assert(is_at(Worker.own(at).map(|own| own.task), &mut first))
+        assert(worker.steps_ahead == 0)
     }
 }
