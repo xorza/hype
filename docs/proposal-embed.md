@@ -31,7 +31,7 @@ can be missing.
 - **The path is of the package in whose source the call stands**, so a library embeds its own files and no others'. A generic function that hands on a `PATH` of its caller's looks in its own.
 - **A file is written into the program once**, however many calls name it, and not at all where no code that is reached does. One holds 256 MiB at most.
 - **It may be read by comptime code**, `comptime TABLE = parsed(embed_text<"table.csv">())`, under the limits of any. No effect is asked for, as the files are the package's as its source is: compiling still touches nothing else on the machine.
-- **The [compiler's cache](proposal-compiler-cache.md) counts `assets/` among a package's files**, so a changed picture is a changed package. Cost: they are read and hashed at each build, as its source is.
+- **The [compiler's cache](../compiler/hype/driver/AGENTS.md#what-the-compiler-made) counts `assets/` among a package's files**, so a changed picture is a changed package. Cost: they are read and hashed at each build, as its source is.
 - **Bytes stand at any address.** Data that is read as larger numbers, as SPIR-V is, is put together by the program. Refused, until something needs it: a function for each number.
 
 ## The plan

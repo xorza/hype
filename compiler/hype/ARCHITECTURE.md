@@ -91,7 +91,8 @@ interpreted first. That is why `sema` is one package.
 - **Work is driven by demand, one definition at a time, with no query framework**: each result is
   pending, running or done, and asking for a running one is the cycle error. Refused: a fixed order of
   passes, which cannot exist where a type names a comptime value; memoizing queries as rustc's and
-  salsa's, built for incremental rebuilds this compiler does not do.
+  salsa's, whose wrong hits [turned incremental builds off](https://blog.rust-lang.org/2021/05/10/Rust-1.52.1/) once. What is kept from one run to the next is
+  [of whole packages, programs and tests](driver/AGENTS.md#what-the-compiler-made).
 - **A stage hands `Reported` to the next and no error**: a token that the error is told already, so
   none is told twice or dropped, as rustc's
   [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html). Only what tells of an error

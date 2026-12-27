@@ -179,7 +179,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
   cannot go wrong is written as one operation and no branch.
 - **`compiler/hype/shader`, a package after `sema` and beside `ir`**, has a writer for each form. `codegen` puts the bytes into the executable, of the target's own form alone, as data that has to do with no `comptime` value.
 - **What is the same for all threads is found in `sema`**, as it makes errors that `hype check` and an editor show.
-- **The [compiler's cache](proposal-compiler-cache.md) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 5.
+- **The [compiler's cache](../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 5.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made. Refused: a `metallib`, whose bytes Apple does not document.
 - **The [bootstrap](../compiler/c/AGENTS.md) has `test_assert`, as `core` is to use it, and no `gpu fn`**, which the compiler has none of. `library/gpu` and what is built on it are not compared by both already.
 

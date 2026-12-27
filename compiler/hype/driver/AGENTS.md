@@ -52,6 +52,53 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.
 - **Bounds**: 1,024 packages in a build, 64 MiB of `.hype` files in a repository.
 
+## What the compiler made
+
+It keeps what it found right, built and saw pass, and takes it again where nothing that was made of has changed, in `made/` beside `repositories/`. `Made` says what a command takes and leaves, `MadeStore` has the files, and
+`package_key.hype` the keys. The numbers and what others do are in [the research](../../../docs/research/2026-12-26-compiler-cache.md).
+
+What is kept:
+
+- **A dependency that is known to be right has its bodies checked as they are reached**, as those of `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.
+- **A package is recorded only where its check is whole and tells nothing**: every body, every default and every instance its own bodies reach, with no error and no warning. So nothing is kept of what was told, and what is wrong is told each time.
+- **One that is asked for and one that is a dependency have two records**, as the warnings of a dependency are told to nobody. All that is asked for has one key together, as what a member of a workspace is told depends on who asks for it. Cost: an edit of one checks them all.
+- **The record of a dependency has the effects it uses**, as `allow_effects` is held to every body, reached or not.
+- **A dependency is recorded though the program has an error**, where its own check and those of what it depends on have none. Refused: to record at the end of a check with no error, by which `std` is checked anew at each run while a person mends a mistake.
+- **The list of the tests is kept with what is asked for**, so a run that is asked for again takes it, runs what uses an effect by the executable that is there, and checks nothing.
+- **An executable is known by its size and time**, unlike a source: the compiler wrote it and then the record, so only a program that writes that path within the same tick, and as many bytes, is missed. There is one record a path, so building another version and then the first again finds no old one. One that is as it was written is left alone, whoever may run it by now.
+- **No other entry has a path, or a name of a machine or a user**, so two checkouts share all.
+- **There is no framework of queries**, as [`ARCHITECTURE.md`](../ARCHITECTURE.md) has it: an entry is of a package, a program or a list of tests, which the language keeps apart.
+
+What a key is made of:
+
+- **The content of the files, always read and hashed**, of the bytes that the check gets. Refused: a file's size and time, as Zig asks for, where an edit within one tick of the disk's clock gives a wrong program.
+- **The compiler by the build id that the linker gives every executable**, which it reads of itself, first of all. Refused: its version, which two builds of one commit's changes share; a hash of its file at each start. Cost: on macOS and Windows one that is replaced between its start and that moment is taken for the new
+  one. One with no such id, as the bootstrap builds the first `hype` for Linux, takes and keeps nothing.
+- **The target, whether a program, tests or benches are built, the value of each option by the text that sets it, and the keys of the package's dependencies**, `core`'s among them, which itself is made without its own.
+- **The whole key stands in the entry too, and a hash of it with the bytes ends it.** An entry that is cut short, damaged or of another key is a miss, told to nobody and written again. Refused: an error, as for a fetched package, which nobody can make again without a network.
+
+Tests:
+
+- **A test that passed is not run again where nothing it is made of has changed and it uses no effect but `Random`**, whose numbers come from its name and the seed. Go has to watch which files a test asks for; here its head says that it touches none. Cost: a test over `unsafe` code that asks the system and does not say so is taken to pass until
+  its code changes.
+- **Only what passed is kept**, by the package's key, `--seed` and `--times`. One that failed runs again, with its search for a smaller case, and one that fails under `--rerun` leaves the list. Benches are never taken, only their build.
+- **The line says `(cached)`, and the summary how many**, as who doubts a test has to see that it did not run. `--rerun` runs them all the same, Gradle's [word](https://docs.gradle.org/current/userguide/command_line_interface.html). Refused: Go's [`-count=1`](https://pkg.go.dev/cmd/go#hdr-Testing_flags), a trick with another option;
+  `hype cache --clear` for it, which takes from every project.
+
+The folder:
+
+- **5 GB, as ccache has, and `hype cache --limit` for another**, kept in a file of the folder, so it holds for every project and shell. 0 keeps nothing, which is how the cache is turned off, and a limit that cannot be read keeps nothing too. Refused: a variable beside it, a second way to say one thing; a share of the disk.
+- **What was fetched does not count, and is never taken away by it**, nor by `--clear`, as the place it came from may be gone. So `made/` has the [`CACHEDIR.TAG`](https://bford.info/cachedir/), and the folder above it none.
+- **There is no index**: an entry's name is its key, and its size and the time of its last use are what the file system has of it. Refused: a database, as [Cargo's](https://github.com/rust-lang/cargo/blob/rust-1.80.0/src/cargo/core/global_cache_tracker.rs), which needs a lock and is wrong once somebody takes a file away.
+- **The time of use is the time a file was changed, set by the compiler on a hit** where it is more than an hour old, as Go and ccache do, so a disk mounted with `noatime` changes nothing.
+- **What was used longest ago leaves first, until four fifths of the limit are left.** Refused: an age, as Go's 5 days, by which a cache within its limit still loses what somebody comes back to.
+- **One small file says when to look at the folder**: a command that wrote entries appends to it how many bytes, and where the lines pass the limit the folder is listed and the file written anew. Refused: a number that is read, added to and written back, which two commands at once lose; every folder listed after each build, 27 ms for 20,000 files.
+- **It is done last, once the program of `hype run` has ended.** Refused: a process left behind, which outlives the command that a person sees end.
+- **Nothing is compressed**, as reading and a hash are most of what a hit costs, and **a cache that cannot be written is no error**: the command does its work without it.
+
+What takes nothing from it: the editor, which wants what each name stands for in every body; the bootstrap; `check --dump` and `build --verify`, which hold the two compilers together. The bytes of what is built are those of a build with nothing kept, which
+[the harness](../../../tests/harness/AGENTS.md) holds for the programs of the repository and for changed copies of the cases.
+
 ## `hype test`
 
 The tests of the packages it is given are compiled into one executable a package, for the machine it runs on, and it prints a

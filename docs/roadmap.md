@@ -7,13 +7,10 @@ this file when it lands.
 ## In order
 
 What makes the compiler and its programs quicker comes first, as all later work is built and tested with it. Then comes what breaks the programs and manifests there are, before the release, so that nobody has to write them anew after it. Both are the user's choice.
-Refused: what breaks first, by which each of those steps is built at today's pace. Cost: the code of the cache and the optimizer is written in today's syntax and rewritten with the rest.
+Refused: what breaks first, by which each of those steps is built at today's pace. Cost: their code is written in today's syntax and rewritten with the rest.
 
-1. **The compiler keeps what it made of a package, and takes it again where nothing it was made of has changed.** Every body of every dependency is
-   checked, as now, and each once. It is [proposed](proposal-compiler-cache.md). Refused: the bodies of a dependency checked only as they are reached, as those of `core` are,
-   by which an error in a function that no program calls yet
+1. **[The checked form of a package is kept](proposal-checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
    is [found by the first that does](https://ziggit.dev/t/lazy-compilation-causing-no-compile-errors-within-unused-functions-is-a-headache/11821).
-   Until then each check reads and checks everything.
 2. **[A rotation is one instruction](proposal-rotations.md)**, small.
 3. **Two that are small and wait for nothing**: no package but `core` adds a method to a built-in type, the bug of the [log](ISSUES.md), and
    `index_mut` is called last: after the place's own parts, and after the right side of an assignment or the other arguments of a method. So `items[a].x -= items[b].x`, `items[a].x = items[b].x` and

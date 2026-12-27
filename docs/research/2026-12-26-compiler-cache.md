@@ -1,6 +1,6 @@
 # What a compiler keeps between runs
 
-2026-12-26. For the [proposal on the compiler's cache](../proposal-compiler-cache.md).
+2026-12-26. For what [the driver](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps, and the [proposal on checked packages](../proposal-checked-packages.md).
 
 ## Where a build's time goes
 
@@ -38,6 +38,27 @@ A high-end laptop processor, medians of five, 2026-12-27. *Records* is a build a
 | `check`, unchanged | 9 | 11 | 14 | 19 | 28 |
 
 `hype test` of the repository, 1,367 tests of 29 packages, takes 15.0 s with nothing kept and 3.6 s again, with 1,153 of them taken: the rest use effects, and 91 of `std` alone take 3.2 s of it, as some wait on purpose.
+
+### What is left of a build after an edit
+
+On the same processor, 2026-12-27, medians of five, by copies that stop after each stage. Every dependency was found right before, and the program is built anew. In ms, with all 16 threads and with 4 of the fast cores:
+
+| | the compiler | on 4 cores | `server` | on 4 cores | `echo` | on 4 cores |
+|---|---|---|---|---|---|---|
+| Files read, parsed and hashed, and the check | 1,624 | 1,692 | 425 | 431 | 110 | 103 |
+| The first form of each function | 129 | 200 | 44 | 41 | 9 | 8 |
+| Optimizing | 365 | 663 | 123 | 133 | 34 | 30 |
+| Machine code | 162 | 364 | 31 | 69 | 9 | 10 |
+| Its functions joined to one object | 163 | 174 | 34 | 29 | 5 | 5 |
+| Linking and writing | 220 | 253 | 57 | 54 | 15 | 9 |
+| **The whole build** | **2,663** | **3,346** | **714** | **757** | **182** | **165** |
+
+- **Bodies of dependencies that the program reaches, checked again, are 930 ms of the compiler's, 305 of `server`'s and 65 of `echo`'s**, by the samples of a profile: a third of each build and more. Instances made of them are 23, 12 and 10% of the samples, and the program's own bodies less than 6.
+- **Those bodies are 1.5 million rows of blocks, statements, locals, places, operands and cases** for the compiler, 0.32 for `server` and 0.07 for `echo`, in 15,822, 4,067 and 1,386 bodies.
+- **100,000 statements like theirs, 11 bytes each, are read by `packed` in 18.5 ms**, 185 ns each, and the rows of the other lists are smaller. So the rows of the compiler take some 170 ms with one thread and those of `server` 40, and as much again, my guess, the hash of the bytes and the names in them.
+- **The machine code of every function kept would save less than the 162 ms it takes**, 6% of the compiler's build, or 11% on 4 cores, and with the optimizing 20 and 31%, less the hash of every function's first form and the reading. The plan had taken 0.7 s for the first, and 1.4 for the second: the
+  [optimizer](2026-12-26-optimizer-measured.md) has become faster since.
+- **`hype test` with `--rerun` runs the tests of `ir` in 0.15 s, of `sema` in 0.11, of `serial` in 0.22 and of `crypto` in 0.45**, and a build and a run of each from nothing take 1.9, 1.5, 1.1 and 0.8. For the whole repository it is 9.5 s, and 3.5 where what passed is taken.
 
 ## The order of the checks
 
