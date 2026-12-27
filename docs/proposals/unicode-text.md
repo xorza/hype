@@ -112,6 +112,6 @@ Each module has its iterator with it, and `tables.hype` finds a character in the
 2. **The forms.** Tests: the 20,171 lines of the standard's file by a script; Hangul, which is computed; what is composed twice; a million marks in the worst order.
 3. **Lines.** Tests: each rule; the end of an empty text; `\r\n`; a number with signs; a break that would part a grapheme, as a space and a mark over it may, which layout passes over.
 4. **Direction.** Tests: levels 125 deep and one more; brackets; a line that ends in spaces; digits in Arabic; a paragraph read after a longer one, which leaves nothing behind.
-5. **`library/unicode/tests/cases.py`, a job of CI, fetches the standard's files and compares every case**, by the [rule](../../library/AGENTS.md#its-tests-and-scripts) for what is not kept here, 21 MB. It runs from batch 1 on, with what there is.
+5. **`library/unicode/tests/cases.py`, a line of CI's action `library`, fetches the standard's files and compares every case**, by the [rule](../../library/AGENTS.md#its-tests-and-scripts) for what is not kept here, 21 MB. It runs from batch 1 on, with what there is.
 6. **Benches** of each over English, Arabic, Hindi, Chinese and emoji, beside the crates that Rust programs take.
 7. **The rules go to `library/unicode/AGENTS.md`**, and this file is deleted.

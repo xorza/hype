@@ -1,7 +1,9 @@
-"""What the scripts of `crypto/`, `tls/`, `http/` and `elementary/` do alike: they fetch, build, make certificates, and run programs that speak with each other."""
+"""What the scripts in the `tests/` of the library's packages do alike: they are asked, fetch, build, make certificates, and run programs that speak with each other."""
 
+import argparse
 import dataclasses
 import os
+import pathlib
 import queue
 import shutil
 import signal
@@ -16,6 +18,9 @@ PORT_SECONDS = 30
 TIMEOUT_SECONDS = 90
 SHOWN_MAX = 10
 
+# What some machines lack. A script holds everything that it can, but for these where `--without` names them.
+PARTS = ["gpu", "layers", "nginx", "pads", "rays", "screen"]
+
 KEYS = {
     "p256": ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
     "p384": ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-384"],
@@ -24,6 +29,32 @@ KEYS = {
     "short-rsa": ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:1024"],
     "ed25519": ["-algorithm", "ED25519"],
 }
+
+
+def parts(text):
+    """The list that `--without` is given. An empty one is of a machine that lacks nothing."""
+    lacked = text.split(",") if text else []
+    for part in lacked:
+        if part not in PARTS:
+            raise argparse.ArgumentTypeError(f"{part!r} is none of {', '.join(PARTS)}")
+    return lacked
+
+
+class Arguments(argparse.ArgumentParser):
+    """Those of every script: `<hype> <folder> [--without <part>,<part>]`. A script passes over a part that it has no use for, so one line names all that a machine lacks."""
+
+    def __init__(self, about):
+        super().__init__(description=about, formatter_class=argparse.RawDescriptionHelpFormatter)
+        self.add_argument("hype", type=pathlib.Path, help="the compiler")
+        self.add_argument("folder", type=pathlib.Path, help="where what is built and fetched is kept")
+        self.add_argument("--without", type=parts, default=[], help=f"what this machine lacks, of {', '.join(PARTS)}")
+
+    def given(self, words=None):
+        """What the script is given. The paths are whole, and the folder is there."""
+        given = self.parse_args(words)
+        given.hype, given.folder = given.hype.resolve(), given.folder.resolve()
+        given.folder.mkdir(parents=True, exist_ok=True)
+        return given
 
 
 def fetch(url, path, pause_seconds=1):
@@ -77,7 +108,11 @@ def tried(command, what, pause_seconds, is_final=lambda ran: False):
 
 
 def build(hype, package, output):
-    subprocess.run([hype.resolve(), "build", package, "--output", output], check=True)
+    """Gives the path of the executable, which Windows runs by its ending alone."""
+    if os.name == "nt":
+        output = output.with_name(f"{output.name}.exe")
+    subprocess.run([hype, "build", package, "--output", output], check=True)
+    return output
 
 
 def answers_of(program, requests):

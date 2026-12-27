@@ -7,7 +7,6 @@
 h2spec/go.sum names.
 """
 
-import argparse
 import pathlib
 import subprocess
 import sys
@@ -26,12 +25,8 @@ RIGHT = "146 tests, 146 passed, 0 skipped, 0 failed"
 
 
 def main():
-    arguments = argparse.ArgumentParser()
-    arguments.add_argument("hype", type=pathlib.Path)
-    arguments.add_argument("folder", type=pathlib.Path)
-    given = arguments.parse_args()
-    folder = given.folder.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    given = peers.Arguments(__doc__).given()
+    folder = given.folder
 
     connect.build(given.hype, ["server"], folder)
     tool = "github.com/summerwind/h2spec/cmd/h2spec"

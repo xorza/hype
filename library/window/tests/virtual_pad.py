@@ -10,10 +10,6 @@ SETUP, AXIS_SETUP, CREATE, DESTROY = 0x405C5503, 0x401C5504, 0x5501, 0x5502
 SYN, KEY, ABS = 0, 1, 3
 
 
-def can_make():
-    return os.access(PATH, os.W_OK)
-
-
 class Pad:
     """`keys` are the codes of its buttons, and `axes` how far each axis goes, by its code."""
 

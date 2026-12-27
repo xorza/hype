@@ -1,6 +1,6 @@
 //! The compilers as they are run: the executable, a package on disk, what it prints and the status it ends with.
-//! `cargo gate-test` runs what asks the bootstrap, and `cargo gate-self`, a lane of its own, what asks the compiler in
-//! Hype, which it builds: the ignored tests.
+//! `cargo gate-test` runs what asks the bootstrap. The ignored tests are of other lanes: `cargo gate-self` runs what asks the
+//! compiler in Hype, which it builds, and `cargo gate-changed` what asks either of changed copies of the cases.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -10,6 +10,7 @@ use harness::Scratch;
 mod asked;
 mod beside;
 mod bootstrap;
+mod changed;
 mod commands;
 mod compared;
 mod compiler;
@@ -25,19 +26,16 @@ mod libraries;
 mod limits;
 mod lsp;
 mod messages;
-mod mutants;
 mod processes;
 mod processor;
 mod program;
 mod random;
 mod random_calls;
 mod random_program;
-mod refactorings;
 mod releases;
 mod run;
 mod run_and_test;
 mod secrets;
-mod soundness;
 mod suites;
 mod texts;
 

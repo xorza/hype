@@ -152,6 +152,7 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
 }
 
 #[test]
+#[ignore = "`cargo gate-changed` runs it"]
 fn no_accepted_program_does_what_is_undefined() {
     let mut run_count = 0;
     let mut ended_count = 0;

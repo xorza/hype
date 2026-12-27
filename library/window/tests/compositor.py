@@ -1,9 +1,6 @@
-#!/usr/bin/env python3
 """A compositor with no screen that holds `examples/triangle` and the package `events` to what they are to do.
 
-    library/window/tests/compositor.py [--validated] <triangle> <events>
-
-`--validated` runs `triangle` with Vulkan's validation layer, which has to be installed, and fails on each thing that it says.
+`window.py` runs it, on Linux. `triangle` has Vulkan's validation layer, and it fails on each thing that this says.
 
 It speaks Wayland's protocol itself, so it sees each request and sends each event when it wants to. It resizes the window
 and changes its scale while the program draws, and checks for each picture:
@@ -1699,7 +1696,8 @@ def run(program_path, script, lacks, is_validated, arguments=(), pads=(), bus=No
         with open(compose, "w") as file:
             file.write(COMPOSE)
         environment = {**os.environ, "WAYLAND_DISPLAY": path, "XCOMPOSEFILE": compose, "LC_ALL": "C.UTF-8"}
-        # Never the one of the person at this machine.
+        # Never those of the person at this machine.
+        environment["XDG_RUNTIME_DIR"] = folder
         environment["DBUS_SESSION_BUS_ADDRESS"] = bus.address if bus else f"unix:path={folder}/none"
         if is_validated:
             environment["VK_INSTANCE_LAYERS"] = "VK_LAYER_KHRONOS_validation"
@@ -1723,18 +1721,15 @@ def run(program_path, script, lacks, is_validated, arguments=(), pads=(), bus=No
             program.wait()
 
 
-def main():
-    arguments = sys.argv[1:]
-    is_validated = arguments[:1] == ["--validated"]
-    if len(arguments) != 2 + is_validated:
-        sys.exit(__doc__)
-    triangle, events = arguments[-2:]
+def play(events, triangle, folder, without):
+    """`triangle` is `None` where nothing can draw it."""
+    is_validated = "layers" not in without
     try:
         for name, lacks in (
             ("a compositor with every extension", set()),
             ("a plain compositor", PLAIN),
             ("a compositor with no title bars", OWN_BAR),
-        ):
+        ) if triangle else ():
             pictures = run(triangle, play_triangle, lacks, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
         run(events, play_events, set(), False)
@@ -1755,7 +1750,7 @@ def main():
         run(events, play_bar, OWN_BAR, False)
         run(events, play_bar, OWN_WHOLE_BAR, False)
         print("each event is told")
-        if virtual_pad.can_make():
+        if "pads" not in without:
             pads = [virtual_pad.Pad("a pad of old", 0x45E, PAD_KEYS, OLD_AXES)]
             try:
                 run(events, play_pads, set(), False, ["--pads"], pads)
@@ -1763,11 +1758,5 @@ def main():
                 for pad in pads:
                     pad.end()
             print("a gamepad is told")
-        else:
-            print(f"no gamepad is played, as {virtual_pad.PATH} is not there for this person")
     except (Failure, TimeoutError) as failure:
         sys.exit(f"failed: {failure}")
-
-
-if __name__ == "__main__":
-    main()

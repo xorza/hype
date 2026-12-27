@@ -6,7 +6,6 @@
 `<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs Go, curl and the network.
 """
 
-import argparse
 import pathlib
 import subprocess
 import sys
@@ -45,14 +44,11 @@ def asked_by_wycheproof(folder):
 
 
 def main():
-    arguments = argparse.ArgumentParser()
-    arguments.add_argument("hype", type=pathlib.Path)
-    arguments.add_argument("folder", type=pathlib.Path)
+    arguments = peers.Arguments(__doc__)
     arguments.add_argument("--seed", default="1")
     arguments.add_argument("--rounds", default="500")
-    given = arguments.parse_args()
-    folder = given.folder.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    given = arguments.given()
+    folder = given.folder
 
     program = folder / "ours"
     peers.build(given.hype, HERE / "compare/ours", program)

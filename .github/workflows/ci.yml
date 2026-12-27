@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [master]
+    # What no job reads starts none, and so cancels none. A test reads the examples of the last.
+    paths: ["**", "!docs/**", "!**/*.md", "docs/DESIGN.md"]
   pull_request:
   workflow_dispatch:
 
@@ -15,104 +17,58 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# `xorza/rust-ci` holds the steps each repository and OS shares. Its actions read bash, and a `run`
-# gets `pipefail` only from a named shell.
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+# A `run` gets `pipefail` only from a named shell.
 defaults:
   run:
     shell: bash
 
 jobs:
-  gate:
-    name: gate (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+  # For every system, as each job that runs it would else build it, by a first one that is not optimized and slow.
+  compiler:
+    name: compiler
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
     env:
-      # What the tests start from, built below.
-      HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
-    # The package of the tests, whose aliases cargo finds from its folder. An action's own steps run
-    # at the root whatever this says.
-    defaults:
-      run:
-        shell: bash
-        working-directory: tests/harness
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each is a target `build` has code for, macOS's runner an arm64 one, so on each the
-        # tests run the executables they build for it.
-        include:
-          - { os: ubuntu-26.04, preset: gcc }
-          - { os: ubuntu-26.04-arm, preset: native }
-          - { os: macos-26, preset: native }
-          - { os: windows-2025, preset: native }
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
-        with:
-          folder: tests/harness
-          # What loads a library runs by musl's loader too, and the debuggers read what is built with debug information.
-          apt-packages: musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
-      - uses: xorza/rust-ci/crash-capture@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
-      # The gate of tests/harness, one step per command. Each runs past an earlier
-      # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
-      # arguments end with clippy's.
-      - run: cargo fmt --all --check
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-lint
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-doc
-      # `gate-test` holds this same build to the shared cases, and the job `bootstrap-c` those of other compilers.
-      - name: Build and test the C bootstrap
-        if: ${{ !cancelled() }}
-        working-directory: compiler/c
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: 3
-          C_PRESET: ${{ matrix.preset }}
-        run: |
-          cmake --preset "$C_PRESET"
-          cmake --build --preset "$C_PRESET"
-          ctest --preset "$C_PRESET" --exclude-regex '^(syntax|manifest|check|mir|run|build|interpret|target)\.'
-      # The build apart from the run, so each shows its own time.
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-test --no-run
-      - uses: xorza/rust-ci/test@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
-        if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        with:
-          command: cd tests/harness && cargo --locked gate-test
-      - if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        run: cargo --locked gate-self
-      - if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: cargo --locked gate-debug
-      - uses: xorza/rust-ci/failure-report@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
-        if: failure()
-      # `gate-self` built the compiler for every target, which `same` holds to those of the other machines.
-      - name: the bytes of the compilers
-        run: cd ../../build/rust/tmp/self/compilers && find . -type f | LC_ALL=C sort | xargs sha256sum -b | tee "$RUNNER_TEMP/bytes.txt"
+      - run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      # Each under the name that the harness gives its own, as an executable for Windows names its PDB.
+      - run: |
+          for file in aarch64-linux/hype aarch64-macos/hype x86_64-linux/hype x86_64-windows/hype.exe; do
+            "$RUNNER_TEMP/hype" build compiler/hype/driver --target "${file%/*}" --output "$RUNNER_TEMP/compilers/$file"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bytes-${{ matrix.os }}
-          path: ${{ runner.temp }}/bytes.txt
+          name: compilers
+          path: ${{ runner.temp }}/compilers
+          if-no-files-found: error
+          retention-days: 7
 
-  # Each machine's compiler was led to by another C compiler, and is itself built for another system.
-  same:
-    name: one compiler from every machine
-    needs: gate
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
+  gate:
+    name: gate (${{ matrix.os }})
+    needs: compiler
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          pattern: bytes-*
-      - run: |
-          files=(bytes-*/bytes.txt)
-          test "${#files[@]}" = 4
-          test "$(wc -l < "${files[0]}")" -ge 8
-          for file in "${files[@]}"; do diff "${files[0]}" "$file"; done
+          persist-credentials: false
+      - uses: ./.github/actions/compiler
+      - uses: ./.github/actions/gate
 
   bootstrap-c:
     name: bootstrap-c (${{ matrix.os }})
@@ -181,17 +137,37 @@ jobs:
         run: cmake --workflow asan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
-      - name: one compiler by what TinyCC and Clang make of the bootstrap
+      # The last of them tells too of what it meets in all of the compiler.
+      - name: one compiler by what TinyCC, Clang and the sanitizers make of the bootstrap
         if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: |
-          for preset in tcc release; do
+          for preset in tcc release asan; do
             ../../build/c/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
+            cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/$preset/hype"
           done
-          cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/release/hype"
 
   # The cases are few and mostly right, and these are some thousands of changed ones.
   changed:
-    name: changed programs under the sanitizers
+    name: changed (${{ matrix.os }})
+    needs: compiler
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/compiler
+      - working-directory: tests/harness
+        run: cargo --locked gate-changed
+
+  # Those of them that ask the bootstrap.
+  sanitizers:
+    name: sanitizers
+    needs: compiler
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -204,238 +180,93 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/compiler
       - working-directory: compiler/c
         run: cmake --preset asan && cmake --build --preset asan
       - working-directory: tests/harness
-        run: cargo --locked gate-test no_accepted_program
-      - if: ${{ !cancelled() }}
-        working-directory: tests/harness
-        run: cargo --locked gate-self a_file_is_parsed a_changed_package
-
-  crypto:
-    name: crypto (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # Memcheck runs on Linux alone, and both processors have code of their own.
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
-        with:
-          folder: tests/harness
-          # Memcheck reads the debug information of the C library.
-          apt-packages: nginx valgrind libc6-dbg
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: library/crypto/tests/compare/peer/go.mod
-          cache-dependency-path: library/**/go.sum
-      - name: the compiler
-        id: compiler
         run: |
-          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
-          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
-      # GitHub turns some downloads away for a while. What is fetched changes only with the files that name it.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/crypto/fetched
-            ${{ runner.temp }}/tls/fetched
-            ${{ runner.temp }}/elementary/fetched
-          key: fetched-${{ hashFiles('library/crypto/tests/vectors.py', 'library/tls/tests/compare.py', 'library/tls/tests/bogo.py', 'library/core/tests/elementary.py') }}
-      - run: tests/peers/peers_test.py
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/crypto/tests/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/tls/tests/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/tls/tests/bogo.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/tls/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/http/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/http/tests/h2spec.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/crypto/tests/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/tls/tests/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: library/core/tests/elementary.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/elementary" --rounds 50000
-      # What the steps above say is in a file, as it is more than a log shows.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: ${{ github.job }}-${{ matrix.os }}
-          if-no-files-found: ignore
-          path: |
-            ${{ runner.temp }}/crypto/wrong.txt
-            ${{ runner.temp }}/tls/wrong.txt
-            ${{ runner.temp }}/elementary/wrong.txt
-            ${{ runner.temp }}/tls/bogo.txt
-            ${{ runner.temp }}/tls/config.json
+          cargo --locked test --test hype --all-features -- --ignored changed::soundness:: changed::parsed:: changed::mutants::
 
-  graphics:
-    name: graphics (${{ matrix.os }})
+  # The scripts of the packages, on each system those that it can run.
+  library:
+    name: library (${{ matrix.os }})
+    needs: compiler
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-26.04, but: "" }
+          - { os: ubuntu-26.04 }
           # What Mesa 26.2.4 builds a scene of rays by crashes on ARM, with no shader of ours.
-          - { os: ubuntu-26.04-arm, but: "--no-rays" }
+          - { os: ubuntu-26.04-arm, without: rays }
+          - { os: windows-2025, without: layers }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/compiler
+      - uses: ./.github/actions/library
         with:
-          persist-credentials: false
-          repository: KhronosGroup/Vulkan-Headers
-          ref: v1.4.370
-          path: build/vulkan-headers
-      # Mesa's software driver, as no machine here has a GPU.
-      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon0 mesa-vulkan-drivers vulkan-validationlayers
-      - name: the compiler
-        run: |
-          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
-          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
-      - run: library/platform/tests/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
-      # So a test makes gamepads, and has them as the person at a machine has.
-      - run: |
-          printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
-          sudo udevadm control --reload
-          sudo modprobe uinput
-          sudo udevadm trigger --name-match=uinput --settle
-          test -w /dev/uinput
-      - name: a window and a triangle
-        run: |
-          "$RUNNER_TEMP/hype" build examples/triangle --output "$RUNNER_TEMP/triangle"
-          "$RUNNER_TEMP/hype" build library/window/tests/events --output "$RUNNER_TEMP/events"
-          XDG_RUNTIME_DIR="$RUNNER_TEMP" library/window/tests/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
-      - name: a terminal
-        run: |
-          "$RUNNER_TEMP/hype" build library/std/tests/terminal --output "$RUNNER_TEMP/keys"
-          library/std/tests/terminal.py "$RUNNER_TEMP/keys"
-      # The layer prints what it finds among what the program does.
-      - name: what a GPU gives back
-        env:
-          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
-          VK_VALIDATION_VALIDATE_SYNC: 1
-          BUT: ${{ matrix.but }}
-        run: |
-          "$RUNNER_TEMP/hype" build library/gpu/tests/numbers --output "$RUNNER_TEMP/gpu"
-          "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"} 2>&1 | tee "$RUNNER_TEMP/gpu.log"
-          if [ "$BUT" = --no-rays ]; then sed -i "/^rays: /d" library/gpu/tests/numbers/expected.txt; fi
-          diff "$RUNNER_TEMP/gpu.log" library/gpu/tests/numbers/expected.txt
-      - name: where it crashed
-        if: failure()
-        env:
-          DEBUGINFOD_URLS: https://debuginfod.ubuntu.com
-          BUT: ${{ matrix.but }}
-        run: |
-          sudo apt-get install --yes gdb
-          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"}
+          without: ${{ matrix.without }}
 
-  desktop:
-    name: desktop (windows-2025)
-    runs-on: windows-2025
-    timeout-minutes: 30
+  # What the jobs above do, on macOS, in the one job of `macos.yml`. This one waits for it and ends as it did.
+  macos:
+    name: macos
+    needs: compiler
+    if: ${{ !github.event.pull_request.head.repo.fork }} # The token of a fork may start nothing.
+    runs-on: ubuntu-26.04
+    # What GitHub takes to give up on a machine, some 17, and the limit of `macos.yml`.
+    timeout-minutes: 75
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: KhronosGroup/Vulkan-Headers
-          ref: v1.4.370
-          path: build/vulkan-headers
-      - name: the compiler
-        run: |
-          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          build/c/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
-          "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
-      - run: python library/platform/tests/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
-      # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
-      - name: what Windows lacks
+      - id: start
+        run: .github/macos.py start "$BRANCH"
+      - run: .github/macos.py wait "$RUN"
         env:
-          MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
-          LOADER: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
-          GAMEINPUT: https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg
-        run: |
-          mkdir "$RUNNER_TEMP/lacks" && cd "$RUNNER_TEMP/lacks"
-          curl --fail --silent --show-error --location --retry 5 --parallel \
-            --output mesa.7z "$MESA" --output loader.zip "$LOADER" --output gameinput.zip "$GAMEINPUT"
-          sha256sum --check <<'SUMS'
-          13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c *mesa.7z
-          c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f *loader.zip
-          356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip
-          SUMS
-          7z e mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
-          7z e loader.zip '*/x64/vulkan-1.dll'
-          7z e gameinput.zip native/bin/x64/GameInputRedist.dll
-          # The system's folder is the one it is taken from, and the registry is where a driver is found by a program with an administrator's
-          # rights, to which the loader's variables say nothing.
-          cp vulkan-1.dll "$(cygpath "$SYSTEMROOT")/System32/"
-          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath --windows "$PWD/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
-          cp GameInputRedist.dll "$RUNNER_TEMP/"
-      - name: a window and a triangle
-        run: |
-          "$RUNNER_TEMP/hype.exe" build examples/triangle --output "$RUNNER_TEMP/triangle.exe"
-          "$RUNNER_TEMP/hype.exe" build library/window/tests/events --output "$RUNNER_TEMP/events.exe"
-          python library/window/tests/desktop.py --pads "$RUNNER_TEMP/triangle.exe" "$RUNNER_TEMP/events.exe"
-      - name: what a GPU gives back
-        if: ${{ !cancelled() }}
-        run: |
-          "$RUNNER_TEMP/hype.exe" build library/gpu/tests/numbers --output "$RUNNER_TEMP/gpu.exe"
-          "$RUNNER_TEMP/gpu.exe" --whole 2>&1 | tee "$RUNNER_TEMP/gpu.log"
-          diff "$RUNNER_TEMP/gpu.log" library/gpu/tests/numbers/expected.txt
-      - name: a terminal
-        if: ${{ !cancelled() }}
-        run: |
-          "$RUNNER_TEMP/hype.exe" build library/std/tests/terminal --output "$RUNNER_TEMP/keys.exe"
-          python library/std/tests/terminal.py "$RUNNER_TEMP/keys.exe"
+          RUN: ${{ steps.start.outputs.run }}
+      # Else the Mac works on for a run that nobody reads.
+      - if: ${{ cancelled() && steps.start.outputs.run }}
+        run: gh run cancel "$RUN"
+        env:
+          RUN: ${{ steps.start.outputs.run }}
 
-  # The GPU of these machines is a pretended one without Metal 4, so nothing is drawn here.
-  desktop-macos:
-    name: desktop (macos-26)
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: library/platform/tests/methods.py "$RUNNER_TEMP/platform"
-      - name: the compiler
-        run: |
-          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
-          build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
-          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
-      - name: a window
-        run: |
-          "$RUNNER_TEMP/hype" build library/window/tests/events --output "$RUNNER_TEMP/events"
-          library/window/tests/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
-      - name: a terminal
-        if: ${{ !cancelled() }}
-        run: |
-          "$RUNNER_TEMP/hype" build library/std/tests/terminal --output "$RUNNER_TEMP/keys"
-          library/std/tests/terminal.py "$RUNNER_TEMP/keys"
-
+  # What the other jobs rest on: the workflows themselves, and what the scripts share.
   workflows:
-    name: workflow checks
+    name: workflows
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      ACTIONLINT: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+      ZIZMOR: https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/workflow-check@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
+      - name: actionlint and zizmor
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 5 --output actionlint.tar.gz "$ACTIONLINT"
+          curl --fail --silent --show-error --location --retry 5 --output zizmor.tar.gz "$ZIZMOR"
+          sha256sum --check <<'SUMS'
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 *actionlint.tar.gz
+          3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 *zizmor.tar.gz
+          SUMS
+          tar -xzf actionlint.tar.gz actionlint
+          tar -xzf zizmor.tar.gz zizmor
+      - run: '"$RUNNER_TEMP/actionlint"'
+      # `--offline`, so a run does not depend on what the network says of a pin.
+      - if: ${{ !cancelled() }}
+        run: '"$RUNNER_TEMP/zizmor" --offline .'
+      - if: ${{ !cancelled() }}
+        run: tests/peers/peers_test.py
+      - if: ${{ !cancelled() }}
+        run: .github/macos_test.py

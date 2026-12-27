@@ -108,6 +108,7 @@ holds the bootstrap to the cases, to the programs it builds and to the compiler 
 `encoding_test` holds each instruction of both processors to bytes that an assembler gave, on any host. A new form
 takes a row there, its bytes by `llvm-mc -show-encoding` and not by what the compiler writes.
 
-Run `cmake --workflow asan` for Clang's address and undefined behavior checks. No lane looks for data races, as the
+Run `cmake --workflow asan` for Clang's address and undefined behavior checks. CI also has that build compile the compiler in Hype, and holds what it writes to what
+TinyCC's and Clang's builds write. No lane looks for data races, as the
 compiler starts no thread.
 Use `release-dev` for quick optimized builds and `release` for measurements. Both use LLD.

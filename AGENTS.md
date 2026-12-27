@@ -48,9 +48,21 @@ of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
   `HYPE_BLESS=1 cargo gate-self` has write it: all but the suites `build`, `check`, `fmt`, `interpret`, `ir`, `manifest`,
   `mir`, `syntax` and `target` of `tests/cases/`, where how a case is laid out is what it tests.
-- **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
-  holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
-  for CI and every machine.
+- **CI uses no action but GitHub's own and those of `.github/actions/`.** What it needs is particular, as the compilers of every system in one artifact, or Mesa and GameInput on Windows. [Odin](https://github.com/odin-lang/Odin/blob/master/.github/workflows/ci.yml) and
+  [Crystal](https://github.com/crystal-lang/crystal/blob/master/.github/workflows/linux.yml) do so too. Refused: actions shared with other repositories, by which each need of this one is weighed for all. Cost: what several need, as a new version of Mesa, is changed in each.
+- **`tests/harness/rust-toolchain.toml` pins the Rust compiler for CI and every machine**, and cargo installs it by itself. What else is built in Rust, the peer of `tls`, is built from that folder. Refused: a step that installs it; a second pin.
+- **CI captures no crash.** A test says which program ended, and by which signal or status. The user's choice. Refused: the system's debuggers over each crash, as of 21 runs that [reported one](docs/research/2026-12-27-ci.md) 20 had only those that tests make on purpose; the dumps uploaded.
+  Cost: a crash that only a machine of CI has gives no stack, and is looked for by a step added on a branch.
+- **`actionlint` and `zizmor` are fetched at a version and held to a hash.** Cost: a new version is taken by hand, as Dependabot reads neither.
+- **One job builds the compiler for every system, and each job that needs it takes it**, by `.github/actions/compiler`, as the first one, which is not optimized, is most of what a build costs. The harness of each machine [holds it](tests/harness/AGENTS.md) to what its own bootstrap leads to.
+  Refused: a build in each job, eleven [a run](docs/research/2026-12-27-ci.md); a cache of the last compiler, which a change of the language may make useless. The job `bootstrap-c` takes none, and so judges the bootstrap where that compiler does not build. Cost: the jobs after it then say nothing.
+- **A newer push cancels the run before it, on `master` too**, so the newest has its answer soonest. The user's choice. Refused: the newer one waits. Cost: some commits have no result.
+- **A push of documents alone starts no run**, by the `paths` of a push in `ci.yml`, as it would cancel the run of the code before it. `docs/DESIGN.md` does start one, as a test reads its examples.
+- **macOS has a workflow of its own, `macos.yml`, which the job `macos` of `ci.yml` starts by the token of its run**, waits for, and ends as. GitHub often has no Mac for a job, and [fails the run](docs/research/2026-12-27-ci.md) for it whatever `continue-on-error` says. That is then a run of `github-actions[bot]`, and
+  a notice goes to [whoever started one](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs). `macos.py` tells a Mac that never came, a warning, from a failure, which fails `ci.yml`. Refused: a workflow on a push, whose notice comes as before; a Mac of one's own.
+  Cost: a machine that waits; a green run of `ci.yml` may have no macOS in it, which its warning says; none for a pull request from a fork, whose token may start nothing.
+- **macOS is one job and not three**, as each asks for a machine that may not come. Its lanes run one after the other. So `gate` and `library` are composite actions, which both workflows have. Refused: reusable workflows, which are made of jobs. Cost: GitHub shows an action as one step, so the time of a lane is read in its log.
+- **The run that started a Mac ends it** when it is cancelled. Refused: a `concurrency` of `macos.yml`, by which that Mac works on until the next run starts its own.
 
 ## Conventions
 

@@ -1,16 +1,13 @@
-#!/usr/bin/env python3
 """Holds each struct that `hype.platform` declares to the headers of its library: its size, and where each field is.
 
-    library/platform/tests/layouts.py <hype> <folder> [--cc <compiler>] [--include <folder>]...
-
-`<hype>` is the compiler and `<folder>` where what is built is kept. It needs a C compiler, `cc` or on Windows `clang`, or the one of `--cc`, and the headers of
-Vulkan 1.4 and of libwayland or Windows, in the system's own folders or in those of `--include`.
+`declared.py` runs it, on Linux and Windows.
 """
 
-import argparse
 import os
 import pathlib
 import subprocess
+
+import peers
 
 IS_WINDOWS = os.name == "nt"
 HERE = pathlib.Path(__file__).resolve().parent
@@ -70,32 +67,20 @@ def asked(line):
     return f'    printf("{place} %zu\\n", {value});\n'
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("hype", type=pathlib.Path)
-    parser.add_argument("folder", type=pathlib.Path)
-    parser.add_argument("--cc", default="clang" if IS_WINDOWS else "cc")
-    parser.add_argument("--include", action="append", default=[])
-    options = parser.parse_args()
-    options.folder.mkdir(parents=True, exist_ok=True)
-
-    program = options.folder / "layouts.exe"
-    subprocess.run([options.hype.resolve(), "build", HERE / "layouts", "--output", program], check=True)
-    declared = subprocess.run([program.resolve()], check=True, capture_output=True, text=True).stdout.splitlines()
+def hold(hype, folder, vulkan):
+    """`vulkan` is the folder of its headers."""
+    program = peers.build(hype, HERE / "layouts", folder / "layouts")
+    declared = subprocess.run([program], check=True, capture_output=True, text=True).stdout.splitlines()
     declared = [it for it in declared if it.rsplit(" ", 1)[0].partition(".")[2] not in OWN_FIELDS]
     # A list that lost its end, or was never there, would agree with anything.
     assert len(declared) > 500, len(declared)
 
-    source = options.folder / "layouts.c"
+    source = folder / "layouts.c"
     source.write_text(f"{COMMON}{WINDOWS if IS_WINDOWS else LINUX}\nint main(void) {{\n{''.join(map(asked, declared))}    return 0;\n}}\n")
-    includes = [f"-I{it}" for it in options.include]
-    program = options.folder / "layouts-c.exe"
-    subprocess.run([options.cc, *includes, source, "-o", program], check=True)
-    of_c = subprocess.run([program.resolve()], check=True, capture_output=True, text=True).stdout.splitlines()
+    program = folder / "layouts-c.exe"
+    subprocess.run(["clang" if IS_WINDOWS else "cc", f"-I{vulkan}", source, "-o", program], check=True)
+    of_c = subprocess.run([program], check=True, capture_output=True, text=True).stdout.splitlines()
 
     wrong = [f"{ours}, and {theirs} by C" for ours, theirs in zip(declared, of_c, strict=True) if ours != theirs]
     assert not wrong, "\n".join(wrong)
     print(f"{len(declared)} sizes and places are C's")
-
-
-main()
