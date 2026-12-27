@@ -562,17 +562,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Cleanup
 
-#### backend-36. Small things of the assemblers
-Files: `codegen/src/aarch64/{assembler,inst,vector,runtime}.hype`, `codegen/src/aarch64/runtime/linux.hype`, `codegen/src/x86_64/{assembler,vector,encoding,inst}.hype`, `codegen/src/machine.hype`
-Needs: backend-30, backend-31      Waits for the owner: nothing
-- [ ] `codegen/src/aarch64/assembler.hype:659`: a register and a number are added by `offset`, which refuses two of its four operators and numbers from 2^24, and by `address`, which takes all. Target: `address` for all 17 callers, and `offset` private to it. Test: the bytes are the same.
-- [ ] `codegen/src/aarch64/assembler.hype:481`, `:492`, `:794`, `:824`: the far load and store of a float are written out four times. Target: `load_fp` and `store_fp`, the only ones that make such an address, always in `TEMP2`.
-- [ ] `codegen/src/aarch64/assembler.hype:775`, `:808`: an address with an index and an offset is written without the offset. None is made today. Target: `assert(from.offset == 0)` and an assertion that the index counts in 1 or in the bytes of the access.
-- [ ] `codegen/src/x86_64/encoding.hype:89`: `imm32` cuts a number to four bytes, and its comment says that it fits. Target: `imm32` asserts that the number is from -2^31 to 2^32 - 1, and `indirect` that an offset is from -2^31 to 2^31 - 1.
-- [ ] `codegen/src/x86_64/assembler.hype:1226`, `codegen/src/x86_64/vector.hype:182`: which form of a fused product goes with which shared register is chosen twice. Target: one function that gives the form and its registers from the last bit of the opcode, for a number and for a vector.
-- [ ] `codegen/src/aarch64/inst.hype:54`, `:62`, `:267`, `codegen/src/machine.hype:67`, `codegen/src/aarch64/runtime.hype:61`: a comment says of all of `Logical` what holds of `Ands`; `CmpExtended` has a case that no caller asks for; `is_scaled` means two things; `mov_any` says that it takes no vector, and takes one; the start does other work before it asks the processor. Target: the comments; `CmpSigned(width:, reg:)`; `reaches(offset, bytes)`; the check of the processor
-      right after the program moved its addresses, as `codegen/AGENTS.md` has it.
-
 #### backend-37. Remove imports that nothing reads
 Files: the files listed below
 Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: nothing
@@ -589,3 +578,4 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 - **backend-28**: three functions over a `Machine`, not a `Runtime[M]` of three fields: each uses two of them, and the end of a panic that is told asks the system, which is each architecture's own.
 - **backend-14**: `Function.copy_from` beside `fitted`, as the last search writes a function anew in the thread's memory too. The peak of a build of the compiler is 213 MiB less, 1,270 MiB where it was 1,483, and the bytes built are the same. That each list is of its own size is held to by the test of `Vec`, as a `Heap` cannot be counted.
 - **backend-24**: the join does not assert that it took every function of the list, as one that no code names is only left out; the test has a `Threads` of one thread, as `Threads.each` gives out its items by itself, whatever the order of the calls. The struct `Compiler` is gone: what it kept between two rounds is a value of one function now. A build of the compiler takes 3 % less time, 3.83 s where it was 3.94, with 7 % more time of the processors and 20 MiB more.
+- **backend-36.** The processor is asked by a `started` of its own, as the ask loses the registers that the system gives; no private `offset` is left, as `address` has it whole.

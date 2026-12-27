@@ -2,7 +2,7 @@
 
 use aarch64.inst.{
     BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, ImmOp, Inst, LogicalOp, Mask,
-    MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    MulAddOp, SystemReg, cmp, cmp_imm, extend, mov, reaches, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
 use core.panic.{assert, panic}
@@ -212,12 +212,12 @@ test "a value is loaded and stored at each end of its reach" {
     encodes(store(Width.X, ZR, SP, 32760), 0xf900_0000 | (0xfff << 10) | (31 << 5) | 31)
 
     // Past the last, or between two of them, a load takes an address in a register.
-    assert(is_scaled(32760, 8))
-    assert(!is_scaled(32768, 8))
-    assert(!is_scaled(32764, 8))
-    assert(is_scaled(4095, 1))
-    assert(!is_scaled(4096, 1))
-    assert(!is_scaled(2, 4))
+    assert(reaches(32760, 8))
+    assert(!reaches(32768, 8))
+    assert(!reaches(32764, 8))
+    assert(reaches(4095, 1))
+    assert(!reaches(4096, 1))
+    assert(!reaches(2, 4))
 }
 
 test "a pair is pushed and popped" {
@@ -369,23 +369,13 @@ test "a number with more ones is moved turned" {
     encodes(Inst.MovN(rd: X1, imm: 0xfffe, word: 3), 0x92ff_ffc1)
 }
 
-test "a register is compared with the low bytes of another" {
-    // The words `llvm-mc` gives.
-    // `cmp x1, w2, uxtb`.
-    encodes(
-        Inst.CmpExtended(width: Width.B, extension: Extension.Zero, rn: X1, rm: X2),
-        0xeb22_003f,
-    )
-    // `cmp sp, w30, sxth`.
-    encodes(
-        Inst.CmpExtended(width: Width.H, extension: Extension.Sign, rn: SP, rm: LR),
-        0xeb3e_a3ff,
-    )
-    // `cmp x9, w9, sxtw`.
-    encodes(
-        Inst.CmpExtended(width: Width.W, extension: Extension.Sign, rn: X9, rm: X9),
-        0xeb29_c13f,
-    )
+test "a register is compared with its low bytes" {
+    // `cmp x1, w1, sxtb`: 0xeb20_001f, `rm` from bit 16, 4 from bit 13 and `rn` from bit 5.
+    encodes(Inst.CmpSigned(width: Width.B, reg: X1), 0xeb21_803f)
+    // `cmp x30, w30, sxth`.
+    encodes(Inst.CmpSigned(width: Width.H, reg: LR), 0xeb3e_a3df)
+    // `cmp x9, w9, sxtw`, the word `llvm-mc` gives.
+    encodes(Inst.CmpSigned(width: Width.W, reg: X9), 0xeb29_c13f)
 }
 
 test "a run of ones in any element is held" {

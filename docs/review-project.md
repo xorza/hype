@@ -491,7 +491,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-36 | Small things of the assemblers | Small things | - |
 | c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | - |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | - |

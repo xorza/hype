@@ -100,10 +100,6 @@ pub(parent) enum Inst {
     Sqrt(size: FloatSize, rd: FpReg, rn: FpReg),
     /// `vroundss` and `vroundsd`: to a whole number, with no exception for one that is none.
     Round(mode: RoundMode, size: FloatSize, rd: FpReg, rn: FpReg),
-    /// `vfmadd213ss` and `vfmadd213sd`: `rd = rd * rn + rm`, rounded once.
-    MulAdd(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
-    /// `vfmadd231ss` and `vfmadd231sd`: `rd = rn * rm + rd`, rounded once.
-    AddMul(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
     /// `vucomiss` and `vucomisd`: the flags of an unsigned comparison of two floats, all three
     /// of zero, parity and carry set where one is a NaN.
     Ucomi(size: FloatSize, rn: FpReg, rm: FpReg),
@@ -590,14 +586,6 @@ impl Inst {
                 let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
                 out.vex(of, Size.Least, rd.number, rn.number, rn.number)
                 out.byte(mode.number())
-            },
-            .MulAdd(size:, rd:, rn:, rm:) => {
-                let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0xa9)
-                out.vex(of, size_bit(size), rd.number, rn.number, rm.number)
-            },
-            .AddMul(size:, rd:, rn:, rm:) => {
-                let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0xb9)
-                out.vex(of, size_bit(size), rd.number, rn.number, rm.number)
             },
             .Ucomi(size:, rn:, rm:) => {
                 let prefix = if is_wide(size) { Prefix.X66 } else { Prefix.Nothing }

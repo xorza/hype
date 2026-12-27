@@ -42,7 +42,7 @@ use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
 }
 use x86_64.runtime.{Runtime, linux}
-use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32}
+use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32, second}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
@@ -94,6 +94,10 @@ enum Holds {
     /// When either does.
     WhenEither(first: Cond, second: Cond),
 }
+
+/// What a fused product is of: a number each, or each lane of its registers.
+@derive(Copy)
+pub(parent) enum Fused { One, Lanes }
 
 fn general(heap: Heap, regs: &[Reg]) -> Vec[AnyReg] {
     let list = regs.iter().map(|reg| AnyReg.general(*reg)).collect(heap)
@@ -415,13 +419,12 @@ impl Machine for X64Assembler {
                 })
             },
             .MulAdd(..) => {
-                self.mul_add(
-                    FloatSize.of_class(class),
-                    given_fp(result),
-                    fp(places[0]),
-                    fp(places[1]),
-                    fp(places[2]),
-                )
+                let size = match FloatSize.of_class(class) {
+                    .S => Size.Least,
+                    .D => Size.Wide,
+                    .H => panic("a product of `f16`s is fused as one of `f32`s"),
+                }
+                self.mul_add(Fused.One, size, given_fp(result), places)
             },
             .Count(op:, ..) => {
                 let op = match op {
@@ -1233,16 +1236,23 @@ impl X64Assembler {
         self.push(Inst.Xchg(rn: rd, at: address.Address.past(at, 0)))
     }
 
-    /// `rd = a * b + c`, by the form that changes the register the result is in.
-    fn mul_add(self: &mut Self, size: FloatSize, rd: FpReg, a: FpReg, b: FpReg, c: FpReg) {
-        if rd == c {
-            self.push(Inst.AddMul(size:, rd:, rn: a, rm: b))
+    /// `rd` is the product of the first two of `places` and the third, rounded once, by the form that changes the
+    /// register the result is in: `vfmadd231`, `rd = rn * rm + rd`, or `vfmadd213`, `rd = rd * rn + rm`.
+    pub(parent) fn mul_add(self: &mut Self, of: Fused, size: Size, rd: FpReg, places: Places) {
+        let (a:, b:, c:) = (a: fp(places[0]), b: fp(places[1]), c: fp(places[2]))
+        let (form:, rn:, rm:) = if rd == c {
+            (form: 0xb8_u8, rn: a, rm: b)
         } else if rd == b {
-            self.push(Inst.MulAdd(size:, rd:, rn: a, rm: c))
+            (form: 0xa8, rn: a, rm: c)
         } else {
-            self.mov_fp(rd, a)
-            self.push(Inst.MulAdd(size:, rd:, rn: b, rm: c))
+            self.mov_vector(if size.is_long() { Block.B32 } else { Block.B16 }, rd, a)
+            (form: 0xa8, rn: b, rm: c)
         }
+        let last: u8 = match of {
+            .Lanes => 0,
+            .One => 1,
+        }
+        self.push(Inst.Packed(of: second(form | last), size:, rd:, rn:, rm:))
     }
 
     /// The instruction takes a signed number. An unsigned one past those is halved, its last bit kept

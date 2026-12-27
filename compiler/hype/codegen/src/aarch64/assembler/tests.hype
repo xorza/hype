@@ -68,8 +68,8 @@ test "a number takes an instruction for each word that is not zero" fn(heap: Hea
 
 test "an offset takes an instruction for each half" fn(heap: Heap) {
     mut asm = A64Assembler.new(heap)
-    for offset in &[0_u64, 4095, 4096, 4097, 0xff_ffff] {
-        asm.offset(ImmOp.Add, X16, SP, *offset)
+    for offset in &[0_i64, 4095, 4096, 4097, 0xff_ffff] {
+        asm.address(X16, Mem(base: SP, offset: *offset))
     }
     let expected = [
         Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 0),
@@ -280,7 +280,7 @@ test "a sum holds a number of 12 bits, or one of 12 bits above 12 zeros" fn(heap
 test "a sum and a difference are held to their type" fn(heap: Heap) {
     let sum = binary(BinaryOp.Adds, X0, X1, X2)
     let difference = binary(BinaryOp.Subs, X0, X1, X2)
-    let is_i8 = Inst.CmpExtended(width: Width.B, extension: Extension.Sign, rn: X0, rm: X0)
+    let is_i8 = Inst.CmpSigned(width: Width.B, reg: X0)
     let is_i33 = extend(Extension.Sign, TEMP, X0, 33)
     let above = held(0xffff_ffff_ffff_ff00)
     let is_u8 = Inst.Logical(op: LogicalOp.Ands, rd: ZR, rn: X0, mask: above)
@@ -304,7 +304,7 @@ test "a sum and a difference are held to their type" fn(heap: Heap) {
 
 test "a product is held to its type, by its high half where 64 bits do not hold it" fn(heap: Heap) {
     let product = Inst.MulAdd(op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
-    let is_i32 = Inst.CmpExtended(width: Width.W, extension: Extension.Sign, rn: X0, rm: X0)
+    let is_i32 = Inst.CmpSigned(width: Width.W, reg: X0)
     assert(is_operated(heap, operator(BinOp.Mul, "i32"), &[product, is_i32, past(Cond.Ne)]))
     let signed = [
         binary(BinaryOp.Smulh, TEMP, X1, X2),
@@ -334,7 +334,7 @@ test "a division asks for what the instruction does not tell" fn(heap: Heap) {
         signed,
     ]
     assert(is_operated(heap, operator(BinOp.Div, "i64"), &insts))
-    let is_i32 = Inst.CmpExtended(width: Width.W, extension: Extension.Sign, rn: X0, rm: X0)
+    let is_i32 = Inst.CmpSigned(width: Width.W, reg: X0)
     let insts = [is_zero(4), signed, is_i32, past(Cond.Ne)]
     assert(is_operated(heap, operator(BinOp.Div, "i32"), &insts))
     let unsigned = |rd: Reg| binary(BinaryOp.Udiv, rd, X1, X2)

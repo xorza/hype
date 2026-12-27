@@ -52,14 +52,15 @@ pub(parent) enum Inst {
     /// the zero register.
     AddToBase(rd: Reg, rn: Reg, rm: Reg),
     /// `and`, `orr` or `eor` of a register and a number, one of those [`Mask`] is of. `rd` may be the
-    /// zero register, and with `Ands` it sets the flags, as `tst`.
+    /// stack pointer; with `Ands`, which sets the flags, the zero register, as `tst`.
     Logical(op: LogicalOp, rd: Reg, rn: Reg, mask: Mask),
     /// `madd` and `msub`: `rd = ra + rn * rm` and `rd = ra - rn * rm`.
     MulAdd(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg),
     /// `sbfm` and `ubfm`, which `sbfx`, `ubfx` and `asr` by a number are written as.
     Bitfield(extension: Extension, rd: Reg, rn: Reg, immr: u64, imms: u64),
-    /// `cmp rn, rm` with `rm` extended from its low bytes, which are not all 8.
-    CmpExtended(width: Width, extension: Extension, rn: Reg, rm: Reg),
+    /// `cmp reg, reg, sxtb` and its wider forms: whether a register is its low bytes, which are not all 8, with their
+    /// sign.
+    CmpSigned(width: Width, reg: Reg),
     /// `cset`: 1 where the condition holds and 0 where not.
     Cset(rd: Reg, cond: Cond),
     /// `ccmp rn, #imm, #nzcv, cond`: the flags of `rn - imm` where the condition holds, and
@@ -267,14 +268,14 @@ pub(parent) fn sign_of(rd: Reg, rn: Reg) -> Inst {
 }
 
 /// Whether a load or a store of `bytes` reaches `offset` from its base by itself.
-pub(parent) fn is_scaled(offset: i64, bytes: u64) -> bool {
+pub(parent) fn reaches(offset: i64, bytes: u64) -> bool {
     let bytes = i64.from(bytes)
     offset >= 0 && offset % bytes == 0 && offset / bytes < 1 << 12
 }
 
 /// An offset as a load and a store hold it: counted in the bytes they move, in 12 bits.
 fn scaled(offset: u64, bytes: u64) -> u64 {
-    assert(is_scaled(i64.from(offset), bytes))
+    assert(reaches(i64.from(offset), bytes))
     offset / bytes << 10
 }
 
@@ -553,18 +554,14 @@ impl Inst {
                 }
                 word | immr << 16 | imms << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
-            .CmpExtended(width:, extension:, rn:, rm:) => {
-                let low: u64 = match width {
-                    .B => 0,
-                    .H => 1,
-                    .W => 2,
+            .CmpSigned(width:, reg:) => {
+                let option: u64 = match width {
+                    .B => 4,
+                    .H => 5,
+                    .W => 6,
                     .X => panic("the whole register is compared as it is"),
                 }
-                let option = match extension {
-                    .Zero => low,
-                    .Sign => low | 4,
-                }
-                0xeb20_001f | or_zr(rm) << 16 | option << 13 | or_sp(rn) << 5
+                0xeb20_001f | or_zr(reg) << 16 | option << 13 | or_sp(reg) << 5
             },
             // `csinc rd, xzr, xzr, cond` is 1 where its condition does not hold.
             .Cset(rd:, cond:) => 0x9a9f_07e0 | (cond.number() ^ 1) << 12 | or_zr(rd),

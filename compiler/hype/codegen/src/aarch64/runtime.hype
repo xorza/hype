@@ -29,6 +29,8 @@ impl Runtime {
     pub(parent) fn start(self: &mut Self, start: Start) {
         let Start(words:, then:) = start
         let not_moved = self.asm.code.label()
+        let lacking = self.asm.code.label()
+        // Every Mac has what a program needs.
         if self.system == Os.Linux {
             // What the loader left, which it asks the C library to run at the program's end.
             self.asm.push(mov(X5, X0))
@@ -36,6 +38,7 @@ impl Runtime {
             self.asm.mov_imm(FP, 0)
             self.asm.mov_imm(LR, 0)
             linux.move_addresses(self.asm, self.names.moved(), not_moved)
+            linux.check_floor(self.asm, lacking)
             linux.started(self.asm)
         }
         self.asm.address_of(X9, words)
@@ -44,11 +47,6 @@ impl Runtime {
         self.asm.store(Width.W, X0, Mem(base: X9, offset: 0))
         self.asm.store(Width.X, X1, Mem(base: X9, offset: 8))
         self.asm.store(Width.X, X2, Mem(base: X9, offset: 16))
-        // Every Mac has what a program needs.
-        let lacking = self.asm.code.label()
-        if self.system == Os.Linux {
-            linux.check_floor(self.asm, lacking)
-        }
         match then {
             .Run(main) => {
                 run(self.asm, main, AnyReg.general(X0))

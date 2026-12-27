@@ -53,7 +53,7 @@ impl Size {
         self is .Wide | .LongWide
     }
 
-    fn is_long(self: Self) -> bool {
+    pub(parent) fn is_long(self: Self) -> bool {
         self is .Long | .LongWide
     }
 }
@@ -88,6 +88,8 @@ impl Encoding {
 
     /// A number in four bytes, where it fits them with a sign or without.
     pub(parent) fn imm32(self: &mut Self, value: i64) {
+        assert(value >= -0x8000_0000)
+        assert(value <= 0xffff_ffff)
         self.number(u64.wrapping_from(value), 4)
     }
 
@@ -192,6 +194,7 @@ impl Encoding {
 
     /// The bytes that name a register and a place in memory, its offset in as few as hold it.
     pub(parent) fn indirect(self: &mut Self, reg: u8, at: Address) {
+        assert(is_imm32(at.offset))
         let low = at.base.number & 7
         // With no offset, `rbp`'s number and `r13`'s would name no base at all.
         let mode: u8 = if at.offset == 0 && low != NO_BASE {

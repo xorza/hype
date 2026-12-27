@@ -66,7 +66,7 @@ pub trait Machine {
 
     fn branch(self: &mut Self, to: Label)
 
-    /// A value of a class from one register to another, of either kind, but a vector's.
+    /// A value of a class from one register to another, of either kind; a vector's are both of floats.
     fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class)
 
     /// The 8 bytes this many above the stack pointer, or the 16 or 32 of a vector, to a register of either

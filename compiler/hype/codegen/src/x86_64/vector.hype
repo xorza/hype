@@ -13,7 +13,7 @@ use machine.{Place, Places, Step, fp, given, given_fp}
 use reg.{FpReg, Reg}
 use sema.value.bin_op.BinOp
 use width.Width
-use x86_64.assembler.{FP_TEMP, TEMP, X64Assembler, word}
+use x86_64.assembler.{FP_TEMP, Fused, TEMP, X64Assembler, word}
 use x86_64.encoding.{Prefix, Size, Table, Vex}
 use x86_64.inst.{Block, Inst, ShiftOp}
 use x86_64.reg.{XMM0, XMM14}
@@ -177,18 +177,7 @@ pub(parent) fn write(asm: &mut X64Assembler, step: Step) {
                 .B32, false => Size.Long,
                 .B32, true => Size.LongWide,
             }
-            let rd = given_fp(result)
-            let (a:, b:, c:) = (a: fp(places[0]), b: fp(places[1]), c: fp(places[2]))
-            // By the form that changes the register the result is in.
-            let mul_add = second(0xa8)
-            if rd == c {
-                asm.push(Inst.Packed(of: second(0xb8), size:, rd:, rn: a, rm: b))
-            } else if rd == b {
-                asm.push(Inst.Packed(of: mul_add, size:, rd:, rn: a, rm: c))
-            } else {
-                asm.mov_vector(block, rd, a)
-                asm.push(Inst.Packed(of: mul_add, size:, rd:, rn: b, rm: c))
-            }
+            asm.mul_add(Fused.Lanes, size, given_fp(result), places)
         },
         .Splat(lanes:, ..) => {
             mut writer = Writer(asm:, lanes:, block:)
