@@ -56,7 +56,7 @@ impl Connection {
 }
 
 export trait Row { … }          // `@derive`: each column to the field of its name
-export trait Value { … }        // i8…i64, u8…u32, bool, f64, String, &Str, Vec<u8>, &[u8], Option, Time, Uuid, an enum by `@derive`
+export trait Value { … }        // i8…i64, u8…u32, bool, f64, String, &Str, Vec<u8>, &[u8], Option, Time, Date, DateTime, Uuid, an enum by `@derive`
 export enum SqliteError { NoLibrary, WrongLibrary(version), Busy, Constraint(kind, text), BadSql(text, at), BadColumn(name, why),
     BadValue(name, why), Full, NotADatabase, Corrupt, Io(text), Stopped, Other(code, text) }
 export effect Sqlite { … }
@@ -80,7 +80,7 @@ export effect Sqlite { … }
 - **A row is a struct by `@derive(Row)`, by the names of its columns.** A column with no field, a field with no column and no default, and a name that stands twice are errors, found before the first row. One column alone is read as a `Value`.
 - **A column gives the type it holds, or an error.** `NULL` goes into an `Option` alone, a number too large for the field is `BadColumn`, and a text is never read as a number. SQLite's own functions turn each into 0 unseen.
 - **There is no `Value` for `u64`, and a NaN is an error**, as SQLite has no place for the one and stores `NULL` for the other.
-- **A `Time` is a text with nine digits after the second**, `2026-12-26T09:30:00.000000000Z`, so times sort as they are and SQLite's own functions read them. A `Uuid` is its 16 bytes, an enum its variant's name.
+- **A `Time` is a text with nine digits after the second**, `2026-12-26T09:30:00.000000000Z`, so times sort as they are and SQLite's own functions read them. A `DateTime` is the same with no `Z`, and a [`Date`](time-zones.md) its day, `2026-12-26`. A `Uuid` is its 16 bytes, an enum its variant's name.
 - **A statement is one**: what stands after its `;` is an error. A step of `migrate` may hold several.
 - **Prepared statements are kept by their text**, 64 for a connection, and the one that was not used longest goes. Refused: a `Statement` that the program closes, a second way for the same speed.
 
