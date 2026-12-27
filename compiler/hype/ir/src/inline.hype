@@ -7,6 +7,7 @@ use core.cmp.{Eq, min}
 use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.sync.Once
 use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Callee, Class, Inst, Op, ValueId}
@@ -102,13 +103,34 @@ impl Going {
     }
 }
 
-/// The functions of a program as those are that are finished.
+/// The functions of a program, each in its first form and, once a thread made it, with others in it. By their places.
 pub struct Finished {
-    pub functions: Vec[Function],
     /// The place of each instance's.
     pub places: Map[InstanceId, usize],
-    pub facts: Vec[Facts],
+    pub first: Vec[Function],
     pub going: Vec[Going],
+    pub made: Vec[Once[Made]],
+}
+
+/// A function that nothing more goes into.
+pub struct Made {
+    /// `None` where it is what it was.
+    pub function: Option[Function],
+    pub facts: Facts,
+}
+
+impl Finished {
+    /// The function at `place`, which is made.
+    fn made(self: &Self, place: usize) -> &Made {
+        self.made[place].get() else { panic("what is called is made before its caller") }
+    }
+
+    fn function(self: &Self, place: usize) -> &Function {
+        match &self.made(place).function {
+            Some(function) => function,
+            None => &self.first[place],
+        }
+    }
 }
 
 /// What a thread puts functions into others with, one after another.
@@ -169,7 +191,7 @@ impl Inliner {
                 let value = ValueId.new(nth)
                 nth += 1
                 if next < self.picked.len() && self.picked[next].call == value {
-                    let callee = &finished.functions[self.picked[next].callee]
+                    let callee = finished.function(self.picked[next].callee)
                     next += 1
                     let given = nth
                     while nth < block.insts.end() &&
@@ -228,17 +250,18 @@ impl Inliner {
                     .Extern(..) | .Pointer(..) | .Slot(..) => continue,
                 }
                 let place = finished.places.get(&instance) else { panic("what is called is built") }
-                let facts = finished.facts[*place]
-                let is_small = match finished.going[*place] {
-                    .Apart => false,
-                    .UpTo(size) => facts.size <= size,
-                    .Always => true,
+                let size_max = match finished.going[*place] {
+                    // One of its own ring may be made just now.
+                    .Apart => continue,
+                    .UpTo(size) => size,
+                    .Always => CALLER_SIZE_MAX,
                 }
+                let facts = finished.made(*place).facts
                 let memory_max = match *room {
                     Some(left) => left,
                     None => MEMORY_MAX,
                 }
-                if is_small &&
+                if facts.size <= size_max &&
                         facts.is_returning &&
                         !facts.is_timing &&
                         facts.memory <= memory_max &&
@@ -250,7 +273,7 @@ impl Inliner {
                     self.picked.push((call: value, callee: *place))
                     // The first of its blocks goes on from this one, and one after them all takes what it
                     // returns.
-                    next += finished.functions[*place].blocks.len()
+                    next += finished.function(*place).blocks.len()
                 }
             }
         }

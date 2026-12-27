@@ -1,6 +1,5 @@
-use collections.groups.Groups
 use core.alloc.Heap
-use core.cmp.{max, min}
+use core.cmp.{Ord, max, min}
 use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
@@ -8,8 +7,8 @@ use core.vec.Vec
 /// The order functions are finished in, so that each has those it calls ready: layer by layer, where
 /// one calls only what is in the layers before its own, and itself or others of its ring.
 pub struct Layers {
-    /// The functions of each, by their places in the program and in their order.
-    of: Groups[usize],
+    /// That of each function, by its place in the program.
+    of: Vec[usize],
     /// Whether each calls itself, by itself or through others.
     are_rings: Vec[bool],
 }
@@ -64,7 +63,6 @@ impl Layers {
         // The functions the walk is in, and how many calls of each it took.
         mut walk: Vec[(caller: usize, taken: usize)] = Vec.new(heap)
         mut met_count = 0_usize
-        mut layer_count = 0_usize
         for first in 0..count {
             if met[first].at != 0 {
                 continue
@@ -125,25 +123,27 @@ impl Layers {
                     met[*member].is_on_stack = false
                 }
                 stack.truncate(start)
-                layer_count = max(layer_count, layer + 1)
             }
         }
-        mut of: Groups[usize] = Groups.new(heap)
-        of.fill(layer_count, 0, |give| {
-            for function in 0..layer_of.len() {
-                give(layer_of[function], function)
+        Layers(of: layer_of.move(), are_rings: are_rings.move())
+    }
+
+    /// The layer of a function.
+    pub fn of(self: &Self, function: usize) -> usize {
+        self.of[function]
+    }
+
+    /// Every function, those of the first layer first, and of each the largest first, so that the threads that take them in this order do
+    /// not end by waiting for one.
+    pub fn order(self: &Self, heap: Heap, size: &fn(usize) -> usize) -> Vec[usize] {
+        mut order = (0..self.of.len()).collect(heap)
+        order.as_mut_slice().sort_by(|a, b| {
+            match self.of[*a].cmp(&self.of[*b]) {
+                .Equal => size(*b).cmp(&size(*a)),
+                ordering => ordering,
             }
         })
-        Layers(of: of.move(), are_rings: are_rings.move())
-    }
-
-    pub fn count(self: &Self) -> usize {
-        self.of.count()
-    }
-
-    /// The functions of a layer.
-    pub fn of(self: &Self, layer: usize) -> &[usize] {
-        self.of.of(layer)
+        order
     }
 
     /// Whether a function calls itself, by itself or through others.
@@ -164,18 +164,18 @@ test "a function is after all it calls but those of its ring" fn(heap: Heap) {
         }
     }
     let layers = Layers.find(heap, &calls)
-    let expected: Array[&[usize], 4] = [&[4, 5, 6], &[1, 2, 3], &[0], &[7]]
-    assert(layers.count() == expected.len())
-    for layer in 0..expected.len() {
-        let found = layers.of(layer)
-        assert(found.len() == expected[layer].len())
-        for nth in 0..found.len() {
-            assert(found[nth] == expected[layer][nth])
-        }
+    // Four alone, five and six, then the ring, then what calls into it, and what calls that.
+    let expected: Array[usize, 8] = [2, 1, 1, 1, 0, 0, 0, 3]
+    for function in 0..callees.len() {
+        assert(layers.of(function) == expected[function])
     }
     for function in 0..callees.len() {
         assert(layers.is_ring(function) == (function >= 1 && function <= 4))
     }
-    // A program of none.
-    assert(Layers.find(heap, &Calls.new(heap)).count() == 0)
+}
+
+test "the largest of a layer comes first" fn(heap: Heap) {
+    let layers = Layers(of: Vec.from(heap, [1, 0, 0, 0]), are_rings: Vec.filled(heap, 4, false))
+    let sizes = [9_usize, 1, 3, 1]
+    assert(layers.order(heap, &|place: usize| sizes[place]).as_slice() == &[2_usize, 1, 3, 0])
 }

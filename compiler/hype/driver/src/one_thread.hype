@@ -6,12 +6,15 @@ use core.marker.{Send, Sync}
 use std.threads.Threads
 
 /// Threads whose calls run one after another.
-pub struct OneThread { }
+pub enum OneThread { FirstToLast, LastToFirst }
 
 impl Threads for OneThread {
     fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
         for nth in 0..count {
-            job(nth)
+            match self {
+                .FirstToLast => job(nth),
+                .LastToFirst => job(count - 1 - nth),
+            }
         }
     }
 

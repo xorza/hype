@@ -5,14 +5,14 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Each operation of an `Atomic`, on each type it holds at its ends, and a `Mutex`: one inside
-// another, one that holds what ends, and one taken by a closure that is `Sync`.
+// another, one that holds what ends, and one taken by a closure that is `Sync`. And a `Once`.
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.{Copy, Send, Sync}
 use core.ops.Destroy
 use core.string.String
-use core.sync.{Atomic, AtomicValue, Mutex}
+use core.sync.{Atomic, AtomicValue, Mutex, Once}
 use core.vec.Vec
 use std.out.Out
 
@@ -100,6 +100,20 @@ fn main(heap: Heap)
         Out.print(ended.load())
     }
     Out.print(ended.load())
+
+    // A `Once` makes its value for the first who asks, and ends it as itself.
+    {
+        let once: Once[Loud] = Once.new()
+        let is_made = once.get() is Some(_)
+        let first = once.get_or_make(|| Loud(id: 100, ended: &ended)).id
+        let second = once.get_or_make(|| Loud(id: 1000, ended: &ended)).id
+        Out.print("${is_made} ${first} ${second} ${once.get() is Some(_)} ${ended.load()}")
+    }
+    Out.print(ended.load())
+    let never: Once[Loud] = Once.new()
+    let made: Once[i64] = Once.new()
+    made.get_or_make(|| 7).drop()
+    Out.print("${never.into_value() is None} ${made.into_value() else 0}")
 
     // A sum that does not fit leaves the number as it was, and panics.
     n.store(2147483647)

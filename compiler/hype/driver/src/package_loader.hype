@@ -319,7 +319,7 @@ test "a program is the same whichever thread parses each file" fn(heap: Heap)
         }
         told
     }
-    let by_one = with Threads = OneThread() { told() }
+    let by_one = with Threads = OneThread.FirstToLast { told() }
     assert(by_one == told())
     let errors = by_one.as_str().split('\n').filter(|line| line.contains(": error: ")).collect(heap)
     let expected = [

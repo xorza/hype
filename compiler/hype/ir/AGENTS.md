@@ -164,8 +164,9 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   as rustc does before LLVM, whose sizes say little: a method of one line is mostly storage and copies.
 - **A step of its own, which copies and no more**, and the walk simplifies after it. Refused: that walk itself, which would
   keep two functions' state at once.
-- **The call graph is taken a layer at a time, each layer by all threads**, its largest function first. A function depends on
-  its callees alone, so the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls.
+- **No layer of the call graph waits for another.** The functions stand in one list, layer after layer, the largest of each first. A thread takes the next one, has each function made that goes into it, and makes its own, each in a `Once`. A function depends on
+  its callees alone, so the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls, and do not ask for each other. A build of the compiler takes [6% less](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed) than with a layer at a time. Refused: a queue of those that are
+  ready, which needs a lock and a way to wait that no library type gives.
 - **By size: 30 instructions, 120 with `@inline`, any size where it is the only call**, and none into a function past 10,000.
   At 20 the compiler is slower, and at 50 its executable is twice the size for nothing.
 - **One of a frame over 1 KiB stays a call**, as its callers would keep that memory while they call others, and one that

@@ -10,6 +10,9 @@ Low High High refused taken High
 246 2 two
 1
 11
+false 100 100 true 11
+111
+true 7
 --- stderr
 hype.core/src/sync.hype:LL:COL: panic: integer overflow
 --- status 101

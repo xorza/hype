@@ -7,7 +7,7 @@ use core.iter.Iterator
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
-use core.sync.{Atomic, Mutex}
+use core.sync.{Atomic, Mutex, Once}
 use core.vec.Vec
 use given.Given
 use intrinsics.{heap_alloc, heap_free, start_thread}
@@ -212,6 +212,33 @@ test "no change is lost between threads" fn()
     assert(calls.load() == 4000)
     // 1 to 8 are 36.
     assert(total.into_value() == 18000)
+}
+
+test "a value is made once, and is one for all" fn(heap: Heap)
+        uses Threads {
+    for round in 0..500_u64 {
+        let made = Atomic.new(0_u64)
+        let value: Once[Vec[u64]] = Once.new()
+        assert(value.get() is None)
+        mut seen = [0_usize, 0, 0, 0, 0, 0, 0, 0]
+        Threads.each(&mut seen, |seen| {
+            let list = value.get_or_make(|| {
+                made.add(1).drop()
+                Vec.from(heap, [round, 7])
+            })
+            assert(list.as_slice() == &[round, 7])
+            let at: *Vec[u64] = list
+            *seen = at.address()
+        })
+        assert(made.load() == 1)
+        for at in &seen {
+            assert(*at == seen[0])
+        }
+        assert(value.get() is Some(_))
+        assert(value.into_value() is Some(_))
+    }
+    let never: Once[Vec[u64]] = Once.new()
+    assert(never.into_value() is None)
 }
 
 /// Over 4 KiB a level.

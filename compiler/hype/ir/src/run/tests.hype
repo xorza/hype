@@ -7,9 +7,10 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.map.Map
 use core.panic.{assert, panic}
+use core.sync.Once
 use core.vec.Vec
 use function.{BlockId, End, Function, OWN, Origin, Slot}
-use inline.{Facts, Finished, Going, Inliner}
+use inline.{Facts, Finished, Going, Inliner, Made}
 use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use rewrite.Rewriter
 use run.{Called, Ended, Trace, trace}
@@ -363,9 +364,11 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
         }
         mut places = Map.new(heap)
         places.insert(FORM, 0_usize).drop()
+        let made: Once[Made] = Once.new()
+        made.get_or_make(|| Made(facts: Facts.of(&form), function: None)).drop()
         let finished = Finished(
-            facts: Vec.from(heap, [Facts.of(&form)]),
-            functions: Vec.from(heap, [form.move()]),
+            made: Vec.from(heap, [made.move()]),
+            first: Vec.from(heap, [form.move()]),
             places: places.move(),
             going: Vec.from(heap, [Going.Always]),
         )

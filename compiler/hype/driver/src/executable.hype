@@ -185,14 +185,23 @@ fn loaded(heap: Heap, files: &[(path: &Str, text: &Str)]) -> (program: Program, 
 
 test "an executable is the same whichever thread writes each function" fn(heap: Heap)
         uses Clock, Env, Fs, Out, Processes, Threads {
-    // Enough functions for five threads, each called by itself and by the one before it.
+    // Enough functions for many threads. Each step is called by itself and by the one before it, and goes into none. Each half of a pair
+    // calls the other, and what goes into the steps calls one of them.
     mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")
     for nth in 0..40_i64 {
         text.append("fn step${nth}(n: i64) -> i64 {\n")
         text.append(
-            "    if n < ${nth} { n } else { step${nth}(n - 2) + step${nth + 1}(n / 3) }\n}\n",
+            "    if n < ${nth} { into${nth}(n) } else { step${nth}(n - 2) + step${nth + 1}(n / 3) }\n}\n",
+        )
+        text.append("fn into${nth}(n: i64) -> i64 { small(n) + even${nth}(n) + ${nth} }\n")
+        text.append(
+            "fn even${nth}(n: i64) -> i64 { if n < 1 { small(n) } else { odd${nth}(n - 1) } }\n",
+        )
+        text.append(
+            "fn odd${nth}(n: i64) -> i64 { if n < 1 { ${nth} } else { even${nth}(n - 1) } }\n",
         )
     }
+    text.append("fn small(n: i64) -> i64 { n * 3 - 1 }\n")
     (mut program:, let root:) = loaded(
         heap,
         &[
@@ -206,16 +215,18 @@ test "an executable is the same whichever thread writes each function" fn(heap: 
     let by_many = linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
         panic("it is one")
     }
-    let by_one = with Threads = OneThread() {
-        linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
-            panic("it is one")
+    for order in &[OneThread.FirstToLast, OneThread.LastToFirst] {
+        let by_one = with Threads = order {
+            linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
+                panic("it is one")
+            }
         }
+        // Not in the asserts, which would print the files.
+        let is_same = by_one.executable == by_many.executable
+        let is_same_debug = by_one.debug == by_many.debug
+        assert(is_same)
+        assert(is_same_debug)
     }
-    // Not in the asserts, which would print the files.
-    let is_same = by_one.executable == by_many.executable
-    let is_same_debug = by_one.debug == by_many.debug
-    assert(is_same)
-    assert(is_same_debug)
 }
 
 test "an executable is the same whether its dependencies are proven or checked with it" fn(

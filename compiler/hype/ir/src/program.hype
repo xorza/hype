@@ -1,19 +1,19 @@
 use build.Builder
 use core.alloc.Heap
-use core.cmp.{Ord, min}
+use core.cmp.min
 use core.iter.Iterator
 use core.map.Map
 use core.marker.{Copy, Sync}
 use core.mem.replace
 use core.panic.panic
 use core.string.String
-use core.sync.Atomic
+use core.sync.{Atomic, Once}
 use core.vec.Vec
 use dump.dump
 use error.Unbuilt
 use forms.Forms
 use function.Function
-use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX}
+use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX, Made}
 use inst.{Callee, Op}
 use layers.{Calls, Layers}
 use leaves.Leaves
@@ -132,29 +132,35 @@ impl Functions {
         }
         mut reached = Reached.new(heap, program, entry)
         mut functions = build_all(steps, &mut reached, workers.as_mut_slice(), forms)?
-        let layers = Layers.find(heap, &calls_of(heap, &reached, functions.as_slice()))
-        mut finished = Finished(
-            facts: facts_of(heap, functions.as_slice()),
-            going: going_of(heap, &reached, functions.as_slice(), &layers),
-            functions: functions.move(),
-            places: reached.places.move(),
+        let calls = calls_of(heap, &reached, functions.as_slice())
+        let layers = Layers.find(heap, &calls)
+        let inlining = Inlining(
+            steps:,
+            calls: calls.move(),
+            finished: Finished(
+                going: going_of(heap, &reached, functions.as_slice(), &layers),
+                made: functions.iter().map(|_| Once.new()).collect(heap),
+                first: functions.move(),
+                places: reached.places.move(),
+            ),
+            layers: layers.move(),
+            instances: reached.list.move(),
         )
-        let instances = reached.list.move()
-        for layer in 0..layers.count() {
-            inline_layer(
-                steps,
-                instances.as_slice(),
-                &layers,
-                layer,
-                &mut finished,
-                workers.as_mut_slice(),
-            )
-        }
+        inlining.run(workers.as_mut_slice())
 
         // What every call was put in the place of is reached no more.
+        let Finished(places:, first:, made:, ..) = inlining.finished.move()
         mut functions: Vec[Option[Function]] = Vec.new(heap)
-        for function in finished.functions.move() {
+        for function in first.move() {
             functions.push(Some(function.move()))
+        }
+        mut nth = 0_usize
+        for made in made.move() {
+            let Made(function:, ..) = made.into_value() else { panic("each is made") }
+            if function.move() is Some(function) {
+                functions[nth] = Some(function.move())
+            }
+            nth += 1
         }
         let running = workers_for(functions.len())
         mut reached = Reached.new(heap, program, entry)
@@ -163,7 +169,7 @@ impl Functions {
         while next < reached.list.len() {
             let instance = reached.list[next]
             next += 1
-            let place = finished.places.get(&instance) else { panic("it was reached before") }
+            let place = places.get(&instance) else { panic("it was reached before") }
             let function = replace(&mut functions[*place], None) else { panic("it is met once") }
             reached.function(&function)
             workers[next % running].made.push((nth: next - 1, function: function.move()))
@@ -437,54 +443,83 @@ fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId) {
     steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
 }
 
-/// Puts into the functions of a layer what they call, which is of the layers before. Those of a ring
-/// call each other, and none of them goes into another.
-fn inline_layer(
+/// What puts into each function what it calls.
+struct Inlining {
     steps: Steps,
-    instances: &[InstanceId],
-    layers: &Layers,
-    layer: usize,
-    finished: &mut Finished,
-    workers: &mut [Worker],
-)
-        uses Threads {
-    let Steps(heap:, program:, ..) = steps
-    let ready = &*finished
-    // The largest first, so that the threads do not end by waiting for one.
-    mut layer = Vec.from_slice(heap, layers.of(layer))
-    layer.as_mut_slice().sort_by(|a, b| {
-        ready.functions[*b].insts.len().cmp(&ready.functions[*a].insts.len())
-    })
-    let made = by_all(heap, workers, layer.len(), |worker, nth| {
-        mut is_made = false
-        mut room = layers.is_ring(layer[nth]).then(|| MEMORY_MAX)
+    /// By the places of the functions, as all here is.
+    instances: Vec[InstanceId],
+    calls: Calls,
+    layers: Layers,
+    finished: Finished,
+}
+
+impl Inlining {
+    /// Makes every function, by several threads. What one becomes depends on those it calls alone, so it is the same however the threads
+    /// ran.
+    fn run(self: &Self, workers: &mut [Worker])
+            uses Threads {
+        let order = self.layers.order(
+            self.steps.heap,
+            &|place: usize| self.finished.first[place].insts.len(),
+        )
+        let next = Atomic.new(0_usize)
+        let running = workers_for(order.len())
+        Threads.each(&mut workers[..running], |worker| {
+            loop {
+                let nth = next.add(1)
+                if nth >= order.len() {
+                    break
+                }
+                self.make(worker, order[nth])
+            }
+        })
+    }
+
+    /// Has the function at `place` be made, and first those that go into it. Another thread took each of these before, as they stand before it
+    /// in the order, so this is as deep as there are threads that have not begun with theirs. Those of its ring go into none.
+    fn make(self: &Self, worker: &mut Worker, place: usize) {
+        let made = &self.finished.made[place]
+        if made.get() is Some(_) {
+            return
+        }
+        for callee in self.calls.of(place) {
+            if self.finished.going[*callee] != Going.Apart {
+                self.make(worker, *callee)
+            }
+        }
+        made.get_or_make(|| self.made(worker, place)).drop()
+    }
+
+    /// The function at `place` with what it calls in it.
+    fn made(self: &Self, worker: &mut Worker, place: usize) -> Made {
+        let Steps(heap:, program:, ..) = self.steps
+        let first = &self.finished.first[place]
+        let instance = self.instances[place]
+        mut is_changed = false
+        mut room = self.layers.is_ring(place).then(|| MEMORY_MAX)
         for _ in 0..ROUNDS_MAX {
-            let from = if is_made { &worker.work } else { &ready.functions[layer[nth]] }
-            if !worker.inliner.expand(program, ready, from, &mut room, &mut worker.next) {
+            let from = if is_changed { &worker.work } else { first }
+            if !worker.inliner.expand(program, &self.finished, from, &mut room, &mut worker.next) {
                 break
             }
             let made = replace(&mut worker.next, Function.new(heap))
             worker.next = replace(&mut worker.work, made.move())
-            is_made = true
-            let instance = instances[layer[nth]]
-            steps.hold("expand", instance, &mut worker.builder.leaves, &worker.work, Stage.Between)
-            simplify(steps, worker, instance)
+            is_changed = true
+            self.steps.hold(
+                "expand",
+                instance,
+                &mut worker.builder.leaves,
+                &worker.work,
+                Stage.Between,
+            )
+            simplify(self.steps, worker, instance)
         }
-        is_made.then(|| worker.work.fitted(heap))
-    })
-    mut nth = 0_usize
-    for function in made.move() {
-        if function.move() is Some(function) {
-            finished.facts[layer[nth]] = Facts.of(&function)
-            finished.functions[layer[nth]] = function.move()
+        if is_changed {
+            Made(facts: Facts.of(&worker.work), function: Some(worker.work.fitted(heap)))
+        } else {
+            Made(facts: Facts.of(first), function: None)
         }
-        nth += 1
     }
-}
-
-fn facts_of(heap: Heap, functions: &[Function]) -> Vec[Facts] {
-    let facts = functions.iter().map(|function| Facts.of(function)).collect(heap)
-    facts
 }
 
 /// What each function calls. One that names a table counts as calling what is in it, so that is ready

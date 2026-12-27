@@ -48,14 +48,6 @@ Loops:
 - **What is taken out has the origin of the jump into the loop, unless it may panic**, or a debugger would step into the loop's body before the loop, for which LLVM [drops the place](https://llvm.org/docs/HowToUpdateDebugInfo.html#when-to-drop-an-instruction-location). One that may panic keeps its own, as its line is printed.
 - **`Loops` moves from `codegen` to `ir`**, as both ask for it.
 
-Less waiting:
-
-- **No layer waits for another.** All functions stand in one list, layer after layer and the largest of each first, as today. A thread takes the next one, has each function made that it calls of a layer before its own, and makes its own. Those of a ring are of one layer and do not ask for each other: none goes into another, and `Inliner` asks `Going.Apart` before it reads anything else of
-  a callee. What a function becomes depends on its callees alone, so the bytes are the same however the threads ran. Refused: a queue of those that are ready, which needs a lock and a way to wait that no library type gives, for what is left of 0.7 s with one thread.
-- **It takes `Once<T>` in `core.sync`**: `new()`, `get() -> Option<&T>`, `get_or_make(make: fn() -> T) -> &T` and `into_value() -> Option<T>`. Who asks first makes the value, and others that ask meanwhile wait, by the lock that `Mutex` has. As Rust's [`OnceLock::get_or_init`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html#method.get_or_init), Go's
-  [`sync.OnceValue`](https://pkg.go.dev/sync#OnceValue) and C++'s [`call_once`](https://en.cppreference.com/w/cpp/thread/call_once). A `make` that asks the same `Once` never returns, as with a `Mutex`. Refused: a value that one thread sets and others wait for, as the locks of macOS and Windows are given back by the thread that took them, so it needs a thing of each system more.
-- **`Finished` holds each function's first form, which nothing changes, and a `Once<Made>` for it**: `Made { function: Option<Function>, facts: Facts }`, `None` where no call was replaced. Nothing is asked for while a `Once` is being made, so no thread waits for itself. Cost: 52 MiB more at the most, 4%, less than the 213 MiB that lists of their own size have given back.
-
 What is not in it, each by a measurement:
 
 - **No loop is made into vectors and none is unrolled.** Two of the ten kernels would gain, a sum of bytes and a product of matrices. It is the largest step others have, code grows by it, and a sum of floats could not be done so, as its order is kept. Who needs it has `Simd`.
@@ -72,8 +64,6 @@ What is not in it, each by a measurement:
 - **`build --verify` holds each new step's result**, as it does the others', and `tests/ir/` keeps what small loops become. `Hoister` joins the steps that `ir/src/run/random.hype` runs the form before and after.
 - **The panic that comes first stays first.** `tests/run/` gets a case for each: a loop entered no time whose check would fail; a check that fails in the first turn after another that fails; one after a write, and one after a call, in the same turn; a product that overflows in a loop that is left before it.
 - **What is under an `EvenTiming` stays there**, by a case of `tests/ir/`.
-- **`Once` makes its value one time** with several threads that ask at once, all of which get the same address.
-- **Two builds are the same bytes with a `Threads` that runs its calls backwards and with one that runs them in order**, for a program with functions that call each other in a ring and are called from outside it.
 
 ## Decisions
 
@@ -87,11 +77,10 @@ Taken as the steps were built:
 
 Each step leaves the gate green and is measured by the rule above when it lands, and one that does not hold is taken out. The research file gets the numbers.
 
-4. **Less waiting.** `Once`, then the list in place of the layers. Before the loops, which add to the backend's work.
 5. **`Holds`.**
 6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
 7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
 
-The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 come after step 4 here, as both change the same files.
+The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 change the same files, and may come now.
 
-When it lands, the decisions go to the notes of [`ir`](../compiler/hype/ir/AGENTS.md) and [`codegen`](../compiler/hype/codegen/AGENTS.md), in place of what they refuse today: values taken before a loop, a loop's test after its body, and the layers. `Once` goes to [the library's](../library/AGENTS.md).
+When it lands, the decisions go to the notes of [`ir`](../compiler/hype/ir/AGENTS.md) and [`codegen`](../compiler/hype/codegen/AGENTS.md), in place of what they refuse today: values taken before a loop, and a loop's test after its body.
