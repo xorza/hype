@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use harness::{Mutator, Suite, side_by_side};
 
-use crate::compared::{Case, cases};
+use crate::compared::cases;
 use crate::compiler::hype;
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, actions, changed, opened, real, uri};
@@ -185,14 +185,6 @@ fn a_program_in_another_form_does_what_it_did() {
     const STEP: u64 = 3;
     const ROUNDS_PER_CASE: usize = 7;
     const PARTS_PER_ROUND: usize = 60;
-    // Of its name, so a case that is new or gone changes nothing of what is picked in another.
-    let seed_of = |case: &Case| {
-        case.name()
-            .bytes()
-            .fold(0xcbf2_9ce4_8422_2325, |seed: u64, byte| {
-                (seed ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
-            })
-    };
 
     let mut cases = cases("refactorings", &Suite::Run.corpus());
     // What an assertion says is of how it is written, and so is the size of a closure, which `field_order` prints.
@@ -200,7 +192,7 @@ fn a_program_in_another_form_does_what_it_did() {
         let name = case.name();
         !name.starts_with("panic_assert")
             && name != "field_order"
-            && seed_of(case).is_multiple_of(STEP)
+            && Mutator::seed_of(&name).is_multiple_of(STEP)
     });
     // How often each was made, and refused once it was picked.
     let counts: Mutex<BTreeMap<String, [usize; 2]>> = Mutex::default();
@@ -214,7 +206,7 @@ fn a_program_in_another_form_does_what_it_did() {
         let name = folder.file_name().unwrap().to_str().unwrap();
         let output = folder.join(executable_name("it", *HOST));
         let before = given(above, name, &output);
-        let mut sequence = Mutator::new(seed_of(case));
+        let mut sequence = Mutator::of(&case.name());
         let mut server = Server::start();
         server.send(&opened(&folder, "src/main.hype", &text));
         let mut done = Vec::new();

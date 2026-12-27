@@ -568,7 +568,6 @@ fn no_text_of_a_file_ends_the_server() {
         "foldingRange",
         "formatting",
     ];
-    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
     // The packages of these are not found, so none of their modules is read.
     const UNREAD: [&str; 3] = [
         "err_dependencies",
@@ -585,11 +584,11 @@ fn no_text_of_a_file_ends_the_server() {
         .collect();
     assert!(!folders.is_empty());
     let picked_count = AtomicUsize::new(0);
-    side_by_side(&folders, |nth, folder| {
+    side_by_side(&folders, |_, folder| {
         let main = folder.join("src/main.hype");
         let text = fs::read_to_string(&main).unwrap();
         let beside = folder.join("src/beside_it.hype");
-        let mut mutator = Mutator::new(SEED ^ u64::try_from(nth).unwrap());
+        let mut mutator = Mutator::of(folder.file_name().unwrap().to_str().unwrap());
         let mut server = Server::start();
         for version in 1..=MUTANTS_PER_CASE {
             let mut mutant = text.clone();

@@ -22,6 +22,18 @@ impl Mutator {
         Self { state: seed }
     }
 
+    /// The sequence of the test case `name`, the same whatever other cases there are.
+    pub fn of(name: &str) -> Self {
+        Self::new(Self::seed_of(name))
+    }
+
+    /// FNV-1a.
+    pub fn seed_of(name: &str) -> u64 {
+        name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
     /// xorshift64*.
     const fn next(&mut self) -> u64 {
         self.state ^= self.state >> 12;

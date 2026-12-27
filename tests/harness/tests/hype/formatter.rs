@@ -285,9 +285,8 @@ fn a_comment_stays_where_it_is_put() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_changed_file_that_parses_keeps_what_it_says() {
     const CHANGES: usize = 24;
-    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
-    let changed = side_by_side(&every_file(), |nth, (path, text)| {
-        let mut mutator = Mutator::new(SEED.wrapping_mul(u64::try_from(nth).unwrap() * 2 + 1));
+    let changed = side_by_side(&every_file(), |_, (path, text)| {
+        let mut mutator = Mutator::of(path);
         let mut changed = Vec::new();
         for source in sources_of(path, text) {
             // Each from the file itself, as a second change rarely leaves a text that parses.

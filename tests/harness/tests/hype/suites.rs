@@ -360,19 +360,18 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     /// command line has a length.
     const FILES_PER_RUN: usize = 32;
     const MUTANTS_PER_CASE: usize = 16;
-    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
         .partition(|path| is_manifest_path(path));
 
-    let mut mutator = Mutator::new(SEED);
     // Changes of the cases of a suite, one piled on the other, and the folder they lie in.
-    let mut mutants_of = |suite: &str, paths: &[String]| {
+    let mutants_of = |suite: &str, paths: &[String]| {
         let mut mutants = Vec::new();
         for path in paths.iter().filter(|path| path.starts_with(suite)) {
             let mut text = fs::read_to_string(root.join(path)).unwrap();
+            let mut mutator = Mutator::of(path);
             for _ in 0..MUTANTS_PER_CASE {
                 mutator.mutate(&mut text);
                 mutants.push((format!("{}.hype", mutants.len()), text.clone()));

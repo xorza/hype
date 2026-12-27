@@ -36,11 +36,12 @@ struct Mutant<'t> {
 }
 
 /// Changed copies of the cases, but for those that the bootstrap leaves out a file of.
-fn changed<'t>(cases: &'t [Fixture<'t>], mutator: &mut Mutator) -> Vec<Mutant<'t>> {
+fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     const MUTANTS_PER_CASE: usize = 24;
 
     let mut written = Vec::new();
     for case in cases {
+        let mut mutator = Mutator::of(case.case());
         for nth in 0..MUTANTS_PER_CASE {
             let file = nth % case.files().len();
             let mut text = String::from(case.files()[file].1);
@@ -159,9 +160,6 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
-    const SEED: u64 = 0x5bd1_e995_9d2c_5681;
-
-    let mut mutator = Mutator::new(SEED);
     let mut checks = Vec::new();
     let mut batches = Vec::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
@@ -177,7 +175,7 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
             .iter()
             .map(|(name, text)| Fixture::parse(name, text));
         let cases: Vec<Fixture<'_>> = cases.collect();
-        let (alone, together) = placed(suite, dump, &changed(&cases, &mut mutator));
+        let (alone, together) = placed(suite, dump, &changed(&cases));
         checks.extend(alone);
         batches.extend(together);
     }

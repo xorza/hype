@@ -104,12 +104,9 @@ fn a_value_ends_behind_the_last_line_that_names_it() {
     );
 }
 
-/// `text` with one word or line changed, `count` times. They are the same whatever other texts there are.
+/// `text` with one word or line changed, `count` times.
 fn changed_at_random(name: &str, text: &str, count: usize) -> Vec<String> {
-    let seed = name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
-    let mut mutator = Mutator::new(seed);
+    let mut mutator = Mutator::of(name);
     let changed = (0..count).map(|nth| {
         let mut text = String::from(text);
         if nth % 2 == 0 {
