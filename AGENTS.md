@@ -51,6 +51,9 @@ of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.
+- **A push of documents alone starts no run**, by the `paths` of `ci.yml`, as it would cancel the run of the code before it. `docs/DESIGN.md` does start one, as a test reads its examples.
+- **A job that GitHub has no Mac for is a warning, and no failure**, as nothing of the commit is wrong. The macOS jobs have `continue-on-error`, and the job `result` fails for each that ran and did not end well,
+  by [`rust-ci`](https://github.com/xorza/rust-ci). Every job is in its `needs`. Cost: a green run may have no macOS in it, which its summary says.
 
 ## Conventions
 

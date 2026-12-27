@@ -148,12 +148,15 @@ What runs where, the same as now but for macOS's two scripts, which ran at night
 - **Its pin is a tag's commit with the tag beside it**, as its README has it, and not `# master`. Dependabot reads `.github/actions/*` too.
 - **One action of this repository, `.github/actions/compiler`**, as `gate`, `changed`, `sanitizers` and `library` take the compiler by it: it fetches the artifact, makes this system's executable and sets `HYPE` and `HYPE_COMPILERS`. What one job alone does stays in `ci.yml`.
 
+## Changed
+
+- **The tag `v2` of `rust-ci` waits for its branch `ci-result` to be merged**, which is the user's to do. Until then the pins name a commit of that branch, and say so.
+- **`result` asks for the newest of each job and not for those of one attempt**, as a second attempt starts some of them alone.
+
 ## Batches
 
 Each leaves CI green, is tried on a branch by `workflow_dispatch`, and brings the guides it makes wrong up to date.
 
-1. **`rust-ci`**: `result` with its test in that repository's own CI, by lists of jobs as GitHub gives them: all well, one that failed, one with no machine, one that ran and was cancelled. Then `cache`, the versions, and the tag.
-2. **Less noise**: `paths`, `result`, `continue-on-error` of the macOS jobs, `cache: false`, the pin.
 3. **The lane `gate-changed`**. First the six tests move as they are: `soundness.rs`, `mutants.rs` and `refactorings.rs` into `changed/`, and one test each of `suites.rs`, `lsp.rs` and `formatter.rs` to `changed/parsed.rs`, `changed/served.rs` and `changed/formatted.rs`. Then the alias, the chain in `tests/harness/AGENTS.md`, and the jobs.
 4. **One compiler**: the job, the action, `HYPE_COMPILERS` in the harness, the sanitizers' build in `bootstrap-c`; `same` goes. Then the time is measured.
 5. **The scripts**: `--without`, `window.py`, `declared.py`, `numbers.py`, `terminal.py`, `timing.py`. The jobs stay as they are and call them.
