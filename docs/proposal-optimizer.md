@@ -65,8 +65,7 @@ Less waiting:
   a callee. What a function becomes depends on its callees alone, so the bytes are the same however the threads ran. Refused: a queue of those that are ready, which needs a lock and a way to wait that no library type gives, for what is left of 0.7 s with one thread.
 - **It takes `Once<T>` in `core.sync`**: `new()`, `get() -> Option<&T>`, `get_or_make(make: fn() -> T) -> &T` and `into_value() -> Option<T>`. Who asks first makes the value, and others that ask meanwhile wait, by the lock that `Mutex` has. As Rust's [`OnceLock::get_or_init`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html#method.get_or_init), Go's
   [`sync.OnceValue`](https://pkg.go.dev/sync#OnceValue) and C++'s [`call_once`](https://en.cppreference.com/w/cpp/thread/call_once). A `make` that asks the same `Once` never returns, as with a `Mutex`. Refused: a value that one thread sets and others wait for, as the locks of macOS and Windows are given back by the thread that took them, so it needs a thing of each system more.
-- **`Finished` holds each function's first form, which nothing changes, and a `Once<Made>` for it**: `Made { function: Option<Function>, facts: Facts }`, `None` where no call was replaced. Nothing is asked for while a `Once` is being made, so no thread waits for itself. Cost: 52 MiB more at the most, 4%, which [the review of the backend](review-backend.md)
-  more than takes back in `backend-14`.
+- **`Finished` holds each function's first form, which nothing changes, and a `Once<Made>` for it**: `Made { function: Option<Function>, facts: Facts }`, `None` where no call was replaced. Nothing is asked for while a `Once` is being made, so no thread waits for itself. Cost: 52 MiB more at the most, 4%, less than the 213 MiB that lists of their own size have given back.
 
 What is not in it, each by a measurement:
 
@@ -81,7 +80,7 @@ What is not in it, each by a measurement:
 
 ## How it is held to be right
 
-- **`build --verify` holds each new step's result**, as it does the others', and `tests/ir/` keeps what small loops become. `Hoister` joins the steps that `backend-9` of the [review](review-backend.md) runs the form before and after.
+- **`build --verify` holds each new step's result**, as it does the others', and `tests/ir/` keeps what small loops become. `Hoister` joins the steps that `ir/src/run/random.hype` runs the form before and after.
 - **The panic that comes first stays first.** `tests/run/` gets a case for each: a loop entered no time whose check would fail; a check that fails in the first turn after another that fails; one after a write, and one after a call, in the same turn; a product that overflows in a loop that is left before it.
 - **What is under an `EvenTiming` stays there**, by a case of `tests/ir/`.
 - **Short jumps are held at their ends**: a branch whose target is 127, 128, -128 and -129 bytes away, one to what follows it, a chain where one that grows has the next one grow, and a loop whose filling grows as a branch before it shrinks. The rows, spots and links after a branch that shrank are where their instructions are.
@@ -100,6 +99,6 @@ Each step leaves the gate green and is measured by the rule above when it lands,
 6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
 7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
 
-Of the [review of the backend](review-backend.md), `backend-14` lands before step 4 and `backend-9`, which runs the form, before step 6. The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 come after steps 3 and 4 here, as both change the same files.
+The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 come after steps 3 and 4 here, as both change the same files.
 
 When it lands, the decisions go to the notes of [`ir`](../compiler/hype/ir/AGENTS.md) and [`codegen`](../compiler/hype/codegen/AGENTS.md), in place of what they refuse today: values taken before a loop, short jumps, a loop's test after its body, and the layers. `Once` goes to [the library's](../library/AGENTS.md).

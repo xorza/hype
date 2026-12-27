@@ -45,6 +45,8 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   list, as [pre-commit](https://github.com/pre-commit/pre-commit/blob/main/pre_commit/git.py) does, which loses what a person set up.
 - **A commit that a server does not give by its name is looked for in all there is, and after no other failure**: a refusal is an error of `git` that names the
   commit. Refused: the words of each server, which differ, and which `git` prints in the person's language.
+- **A name of a file is printed with its hidden characters as escapes, to a file or a pipe too**, as a control character
+  moves the cursor of a terminal. Refused: escaped for a terminal alone, by which one command prints two things.
 - **A command changes a manifest as text**, at the places its tree gives, and `fmt` lays it out, so what a person wrote
   beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an
   `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.

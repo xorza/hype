@@ -69,6 +69,14 @@ interpreted first. That is why `sema` is one package.
 - **Every form is flat tables addressed by 32-bit ids**: a node is a row, a child an id, a list of
   children a run in a side array, as in Zig's compiler. Refused: a tree of boxes, and an arena, whose
   references each need a lifetime.
+- **`Program` is one owner with parts, and a pass borrows all of it.** `&mut Program` says that a call may add types,
+  `&Program` that a thread may read. As rustc's [`tcx`](https://rustc-dev-guide.rust-lang.org/ty.html) and Zig's
+  [`Zcu`](https://github.com/ziglang/zig/blob/master/src/Zcu.zig). A fact stands with what writes it, however many read it.
+  Refused: a result owned by each pass and handed on, as none is whole before the next pass starts; rustc's tables that
+  are written behind a shared reference, by which no signature says what a call may add.
+- **The files of a program are read, then parsed by several threads, then declared in one order by one.** So the number of
+  a name, and with it the order of what prints, does not depend on which thread was faster. Refused: names interned by
+  the threads.
 - **Both engines read one `Mir`**, so the order of drops and of `defer` is decided once. Refused: an
   interpreter over `Hir`, a second implementation of those rules beside the lowering.
 - **The interpreter is no way to run a program**: comptime needs it, and it checks `unsafe` code there as
