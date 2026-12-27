@@ -863,15 +863,22 @@ impl Resolver {
             let target = match mark, self.program.types[ty] {
                 _, .Error => Err(self.assert_reported()),
                 .Own, _ => self.own_target(ty, &scope, module, written),
+                .Lang, .Adt(..) => {
+                    Err(self.error(SemaError.Lang(LangError.LangImplOfType(at))))
+                },
+                .Lang, .Tuple(..) => {
+                    Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
+                },
+                _, _ if self.program.sources.core !=
+                        Some(self.program.sources.modules[module].package) => {
+                    Err(self.error(SemaError.Lang(LangError.LangImplElsewhere(at))))
+                },
                 .Integer, .Param(..) => self.whole_target(Owner.Integer, &[Arg.Ty(ty)], at),
                 // A block's parameters would be the type's, and these have none.
                 .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
                     Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 } else {
                     Ok(OwnerRef(owner: Owner.Builtin(ty), args: NO_ARGS))
-                },
-                .Lang, .Adt(..) => {
-                    Err(self.error(SemaError.Lang(LangError.LangImplOfType(at))))
                 },
                 .Lang, .StrTy => if scope.is_empty() {
                     Ok(OwnerRef(owner: Owner.StrTy, args: NO_ARGS))
@@ -884,9 +891,6 @@ impl Resolver {
                 },
                 .Lang, .Ptr(mutability:, pointee:) => {
                     self.whole_target(Owner.Ptr(mutability), &[Arg.Ty(pointee)], at)
-                },
-                .Lang, .Tuple(..) => {
-                    Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
                 },
                 .Integer, _ => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
                 .Lang,

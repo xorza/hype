@@ -34,6 +34,9 @@ pub enum LangError {
     /// An `@lang` block for a struct or an enum, whose functions its own block holds. `at` is
     /// the type.
     LangImplOfType(at: Location),
+    /// An `@lang` block for a type of the language outside of `core`, which gives a program each function of
+    /// such a type. `at` is the type.
+    LangImplElsewhere(at: Location),
     /// An `@lang` block for a type of the language with other parameters than its own, in their
     /// order, or for one that has no functions. `at` is the type.
     LangImplForm(at: Location),
@@ -135,6 +138,13 @@ impl LangError {
                 message: String.from(
                     program.heap,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker",
+                ),
+                location: at,
+            ),
+            .LangImplElsewhere(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait",
                 ),
                 location: at,
             ),

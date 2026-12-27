@@ -1,0 +1,12 @@
+src/main.hype:4:12: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
+@lang impl bool { fn twice(self: Self) -> i32 { 1 } }
+           ^^^^
+src/main.hype:5:15: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
+@lang impl[T] [T] { fn count(self: &Self) -> usize { 1 } }
+              ^^^
+src/main.hype:6:24: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
+@lang(integer) impl[T] T { fn twice(self: Self) -> i32 { 1 } }
+                       ^
+json/src/twice.hype:1:12: error: `@lang` marks a block of a built-in type in `hype.core` alone: another package gives the type a method through a trait
+@lang impl bool { export fn twice(self: Self) -> i32 { 1 } }
+           ^^^^

@@ -152,6 +152,13 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                     "or an effect are in a block with no marker");
         return false;
     }
+    if (builtin && c->module->scope->package != c->checked->program->core) {
+        check_error(
+            c, ty,
+            "`@lang` marks a block of a built-in type in `hype.core` alone: another package "
+            "gives the type a method through a trait");
+        return false;
+    }
     if (builtin && !builtin_header(owner, c->generics, mark)) {
         check_error(
             c, ty,
