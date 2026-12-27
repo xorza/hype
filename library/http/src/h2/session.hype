@@ -9,7 +9,7 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use date.date_of
+use date.HttpDate
 use error.{HttpError, Malformed}
 use h2.fields.Fields
 use h2.frame.{
@@ -21,7 +21,7 @@ use h2.stream.{Inbound, Rest, Start, Stream, WINDOW}
 use headers.{Header, Headers}
 use length.Length
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
-use message.{Asked, ReplyHead, RequestHead}
+use message.{Asked, PACKINGS, ReplyHead, RequestHead}
 use method.Method
 use status.Status
 
@@ -920,10 +920,15 @@ impl Session {
             Header(name: ":authority", value: head.host),
             Header(name: ":path", value: head.target),
         ]
-        let last = [Header(name: "content-length", value: length.as_str())]
-        let last = &last[..if head.says_length() && !length.is_empty() { 1 } else { 0 }]
+        mut last: Vec[Header] = Vec.new(self.heap)
+        if head.takes_packed {
+            last.push(Header(name: "accept-encoding", value: PACKINGS))
+        }
+        if head.says_length() && !length.is_empty() {
+            last.push(Header(name: "content-length", value: length.as_str()))
+        }
         let is_over = head.length == Length.Known(0)
-        self.put_headers(id, &first, head.headers, last, is_over)
+        self.put_headers(id, &first, head.headers, last.as_slice(), is_over)
         mut stream = Stream.new(self.heap, id, head.method, Start.NotYet(0), self.stream_outbound)
         stream.rest = rest_of(head.length, false, is_over)
         self.places[nth] = Place.Taken(stream.move())
@@ -1008,7 +1013,7 @@ impl Session {
         }
         let code = String.from(self.heap, head.status)
         let date = if head.headers.get("date") is None {
-            date_of(self.heap, head.now)
+            String.from(self.heap, HttpDate(time: head.now))
         } else {
             String.new(self.heap)
         }
@@ -1139,6 +1144,11 @@ impl Session {
             self.give_back_unread(count)
         }
         Some(taken)
+    }
+
+    /// How many bytes of the body are to be read yet, where that is known.
+    pub fn left(self: &Self, nth: usize) -> Option[u64] {
+        self.at(nth).left_to_read()
     }
 
     /// The headers behind a body, which was read to its end.

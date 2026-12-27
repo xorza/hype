@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-20 | Speed | Ciphers, headers and buffers | - |
 
 ### Wave 6. Cleanup, and tests that stand alone
 

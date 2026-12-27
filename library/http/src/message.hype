@@ -19,8 +19,13 @@ pub struct RequestHead {
     /// Whom it is for, as `host` says it.
     pub host: &Str,
     pub headers: &Headers,
+    /// Whether the answer may come packed, for which `accept-encoding` stands behind the headers.
+    pub takes_packed: bool,
     pub length: Length,
 }
+
+/// How an answer may be packed that this package unpacks.
+pub comptime PACKINGS = "zstd, gzip"
 
 impl RequestHead {
     /// One for `url`, whose machine is `host` as text.
@@ -29,6 +34,7 @@ impl RequestHead {
         url: &Url,
         host: &Str,
         headers: &Headers,
+        takes_packed: bool,
         length: Length,
     ) -> RequestHead from (url, host, headers) {
         RequestHead(
@@ -37,6 +43,7 @@ impl RequestHead {
             target: url.target(),
             host:,
             headers:,
+            takes_packed:,
             length:,
         )
     }

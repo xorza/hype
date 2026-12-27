@@ -4,7 +4,6 @@ use answer_head.AnswerHead
 use body.{Body, Source}
 use core.alloc.Heap
 use core.iter.Iterator
-use core.panic.unreachable
 use core.string.String
 use error.HttpError
 use headers.Headers
@@ -80,16 +79,17 @@ impl Client {
     ) -> Result[Answer, HttpError]
             uses Clock, Net, Random, Tasks {
         mut method = method
-        mut url = url.copied(self.heap)
-        mut headers = headers.copied(self.heap)
         mut body = body
-        let unpacks = self.limits.packing == Packing.Any && may_ask_for_packed(method, &headers)
-        if unpacks {
-            headers.add("accept-encoding", "zstd, gzip") catch _ { unreachable() }
-        }
+        // What a redirect left of the two.
+        mut moved: Option[(url: Url, headers: Headers)] = None
+        let unpacks = self.limits.packing == Packing.Any && may_ask_for_packed(method, headers)
         for _ in 0..=self.limits.redirect_count_max {
-            let answer = self.send_once(method, &url, &headers, body).await()?
-            let next = match next_url(self.heap, &url, &answer) {
+            let (url:, headers:) = match &moved {
+                Some((url:, headers:)) => (url:, headers:),
+                None => (url:, headers:),
+            }
+            let answer = self.send_once(method, url, headers, unpacks, body).await()?
+            let next = match next_url(self.heap, url, &answer) {
                 Ok(None) => return Ok(
                     if unpacks { answer.unpacked(self.heap) } else { answer.move() },
                 ),
@@ -99,6 +99,7 @@ impl Client {
                     fail error
                 },
             }
+            mut headers = headers.copied(self.heap)
             if is_asked_by_get(answer.status, method) {
                 method = Method.Get
                 body = "".as_bytes()
@@ -116,7 +117,7 @@ impl Client {
                     headers.remove(*name)
                 }
             }
-            url = next.move()
+            moved = Some((url: next.move(), headers: headers.move()))
             answer.leave().await()
         }
         fail HttpError.TooManyRedirects
@@ -133,7 +134,7 @@ impl Client {
     ) -> Result[Exchange, HttpError]
             uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
-        let head = RequestHead.new(method, url, host.as_str(), headers, length)
+        let head = RequestHead.new(method, url, host.as_str(), headers, false, length)
         let held = self.pool.connection(&url.origin, Choice.Any).await()?
         let stream = Body.new(Source.Held(held.move()))
         let asked = stream.way().ask(&head, "".as_bytes()).await()
@@ -156,12 +157,13 @@ impl Client {
         method: Method,
         url: &Url,
         headers: &Headers,
+        takes_packed: bool,
         body: &[u8],
     ) -> Result[Answer, HttpError]
             uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
         let length = Length.Known(u64.from(body.len()))
-        let head = RequestHead.new(method, url, host.as_str(), headers, length)
+        let head = RequestHead.new(method, url, host.as_str(), headers, takes_packed, length)
         mut choice = Choice.Any
         mut again_count = 0_usize
         loop {

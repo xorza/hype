@@ -2,11 +2,10 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
-use core.fmt.Writer
+use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
-use core.string.String
 use core.vec.Vec
 use error.Malformed
 use headers.{Headers, headers_of, is_value}
@@ -210,16 +209,26 @@ pub fn chunk_size(line: &[u8]) -> Result[u64, Malformed] {
 
 /// Writes the lines of the headers.
 pub fn put_headers(out: &mut Vec[u8], headers: &Headers) {
-    for header in headers.iter() {
-        put_header(out, header.name, header.value)
+    for nth in 0..headers.len() {
+        let header = headers.raw(nth)
+        put_line(out, header.name, header.value)
     }
 }
 
 pub fn put_header(out: &mut Vec[u8], name: &Str, value: &Str) {
-    out.push_all(name.as_bytes())
+    put_line(out, name.as_bytes(), value.as_bytes())
+}
+
+fn put_line(out: &mut Vec[u8], name: &[u8], value: &[u8]) {
+    out.push_all(name)
     out.push_all(": ".as_bytes())
-    out.push_all(value.as_bytes())
+    out.push_all(value)
     out.push_all("\r\n".as_bytes())
+}
+
+/// Writes a text as it is made.
+pub fn put_shown(out: &mut Vec[u8], text: Fmt) {
+    text.show(&mut Writer.new(|piece| out.push_all(piece.as_bytes())))
 }
 
 test "the first line of an answer has a version and three digits" {

@@ -306,6 +306,11 @@ impl Connection {
         Tasks.timeout(self.limits.piece_time, job).await()
     }
 
+    /// How many bytes of the body are to be read yet, where that is known.
+    pub async fn left(self: &Self) -> Result[Option[u64], HttpError] {
+        self.in_turn(async |reader| reader.left()).await()
+    }
+
     /// The trailers of the body, which was read to its end.
     pub async fn trailers(self: &Self, heap: Heap) -> Result[Headers, HttpError] {
         self.in_turn(async |reader| {

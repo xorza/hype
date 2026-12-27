@@ -262,6 +262,11 @@ impl Mux {
         self.wait(|session| session.read(place, into)).await()
     }
 
+    /// How many bytes of the body are to be read yet, where that is known.
+    pub fn left(self: &Self, place: usize) -> Option[u64] {
+        self.session.lock(|session| session.left(place))
+    }
+
     /// The trailers of the body, which was read to its end.
     pub fn trailers(self: &Self, place: usize) -> Headers {
         self.session.lock(|session| session.trailers(place))

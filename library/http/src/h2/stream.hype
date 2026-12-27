@@ -166,6 +166,12 @@ impl Stream {
         Ok(())
     }
 
+    /// How many bytes of the body are to be read yet, come or not, where that is known.
+    pub fn left_to_read(self: &Self) -> Option[u64] {
+        let to_come = if self.is_heard { 0 } else { self.left? }
+        Some(to_come + u64.from(self.unread()))
+    }
+
     pub fn unread(self: &Self) -> usize {
         self.body.len() - self.read
     }

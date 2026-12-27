@@ -2,18 +2,16 @@
 
 use core.alloc.Heap
 use core.cmp.min
-use core.fmt.Show
 use core.marker.Copy
 use core.panic.panic
-use core.string.String
 use core.vec.Vec
-use date.date_of
+use date.HttpDate
 use error.HttpError
-use h1.head.{Version, put_header, put_headers}
+use h1.head.{Version, put_header, put_headers, put_shown}
 use headers.Headers
 use length.Length
 use limits.MessageLimits
-use message.{PIECE_MAX, ReplyHead, RequestHead}
+use message.{PACKINGS, PIECE_MAX, ReplyHead, RequestHead}
 use method.Method
 use std.net.Net
 use std.tasks.Tasks
@@ -21,7 +19,6 @@ use transport.Transport
 
 /// Who writes has it, one task at a time.
 pub struct Writer {
-    heap: Heap,
     limits: MessageLimits,
     out: Vec[u8],
     rest: Rest,
@@ -45,7 +42,7 @@ enum Rest {
 
 impl Writer {
     pub fn new(heap: Heap, limits: MessageLimits) -> Writer {
-        Writer(heap:, limits:, out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
+        Writer(limits:, out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
     }
 
     /// Writes the start of a request with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
@@ -63,6 +60,9 @@ impl Writer {
         put_text(&mut self.out, " HTTP/1.1\r\n")
         put_header(&mut self.out, "host", head.host)
         put_headers(&mut self.out, head.headers)
+        if head.takes_packed {
+            put_header(&mut self.out, "accept-encoding", PACKINGS)
+        }
         if head.headers.get("te") is Some(_) {
             put_header(&mut self.out, "connection", "te")
         }
@@ -112,11 +112,10 @@ impl Writer {
             _ => panic("a request is answered once"),
         }
         self.out.clear()
-        let start = String.from(self.heap, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")
-        put_text(&mut self.out, start.as_str())
+        put_shown(&mut self.out, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")
         put_headers(&mut self.out, head.headers)
         if head.headers.get("date") is None {
-            put_header(&mut self.out, "date", date_of(self.heap, head.now).as_str())
+            put_shown(&mut self.out, "date: ${HttpDate(time: head.now)}\r\n")
         }
         // Such an answer has no body, and one whose length nobody knows is written to its end all the same.
         let is_bare = head.status.is_bare()
@@ -197,10 +196,7 @@ impl Writer {
 
     fn put_length(self: &mut Self, length: Length) {
         match length {
-            .Known(count) => {
-                let count = String.from(self.heap, count)
-                put_header(&mut self.out, "content-length", count.as_str())
-            },
+            .Known(count) => put_shown(&mut self.out, "content-length: ${count}\r\n"),
             .Unknown => put_header(&mut self.out, "transfer-encoding", "chunked"),
         }
     }
@@ -211,8 +207,7 @@ impl Writer {
             return Ok(())
         }
         if self.rest is .Chunks && !self.is_silent {
-            let size = String.from(self.heap, "${bytes.len():x}\r\n")
-            put_text(&mut self.out, size.as_str())
+            put_shown(&mut self.out, "${bytes.len():x}\r\n")
             self.out.push_all(bytes)
             put_text(&mut self.out, "\r\n")
             return Ok(())

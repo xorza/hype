@@ -31,23 +31,26 @@ impl Show for Two {
 }
 
 /// A moment as `date` has it, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-5.6.7): `Sun, 06 Nov 1994 08:49:37 GMT`.
-pub fn date_of(heap: Heap, time: Time) -> String {
-    let date = time.date()
-    let day = match date.weekday() {
-        .Monday => "Mon",
-        .Tuesday => "Tue",
-        .Wednesday => "Wed",
-        .Thursday => "Thu",
-        .Friday => "Fri",
-        .Saturday => "Sat",
-        .Sunday => "Sun",
+pub struct HttpDate { pub time: Time }
+
+impl Show for HttpDate {
+    fn show(self: &Self, out: &mut Writer) {
+        let date = self.time.date()
+        let day = match date.weekday() {
+            .Monday => "Mon",
+            .Tuesday => "Tue",
+            .Wednesday => "Wed",
+            .Thursday => "Thu",
+            .Friday => "Fri",
+            .Saturday => "Sat",
+            .Sunday => "Sun",
+        }
+        // No clock says a year of other than four digits.
+        let month = MONTHS[usize.from(date.month()) - 1]
+        out.write(
+            "${day}, ${Two(n: date.day())} ${month} ${date.year()} ${Two(n: date.hour())}:${Two(n: date.minute())}:${Two(n: date.second())} GMT",
+        )
     }
-    // No clock says a year of other than four digits.
-    let month = MONTHS[usize.from(date.month()) - 1]
-    String.from(
-        heap,
-        "${day}, ${Two(n: date.day())} ${month} ${date.year()} ${Two(n: date.hour())}:${Two(n: date.minute())}:${Two(n: date.second())} GMT",
-    )
 }
 
 test "a moment is written as a header has it" fn(heap: Heap) {
@@ -58,6 +61,6 @@ test "a moment is written as a header has it" fn(heap: Heap) {
         (unix_s: 951_868_799, text: "Tue, 29 Feb 2000 23:59:59 GMT"),
         (unix_s: 4_102_444_799, text: "Thu, 31 Dec 2099 23:59:59 GMT"),
     ] {
-        assert(date_of(heap, Time.from_unix(*unix_s, 0)).as_str() == *text)
+        assert(String.from(heap, HttpDate(time: Time.from_unix(*unix_s, 0))).as_str() == *text)
     }
 }

@@ -112,6 +112,14 @@ impl Way {
         }
     }
 
+    /// How many bytes of the body are to be read yet, where that is known.
+    pub async fn left(self: Self) -> Result[Option[u64], HttpError] {
+        match self {
+            .One(http) => http.left().await(),
+            .Two(http:, place:) => http.left(place),
+        }
+    }
+
     /// The trailers of the body, which was read to its end.
     pub async fn trailers(self: Self, heap: Heap) -> Result[Headers, HttpError] {
         match self {

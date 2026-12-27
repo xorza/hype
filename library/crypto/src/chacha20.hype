@@ -5,7 +5,11 @@
 
 use bits.rotate_left_32
 use byteorder.{le_put_u32, le_u32}
+use core.alloc.Heap
+use core.cmp.min
 use core.panic.assert
+use core.vec.Vec
+use test_data.{array, hex, unhex}
 
 pub comptime KEY_SIZE = 32_usize
 
@@ -37,6 +41,7 @@ comptime J3 = 0x6b206574_u32 // te k
 
 /// The core of ChaCha20. It shuffles the bits of 4 state words. It's executed 4 times for each of the 20 ChaCha20
 /// rounds, operating on all 16 words each round, in columnar or diagonal groups of 4 at a time.
+@inline
 fn quarter_round(x: &mut Array[u32, 16], a: usize, b: usize, c: usize, d: usize) {
     x[a] = x[a].wrapping_add(x[b])
     x[d] = rotate_left_32(x[d] ^ x[a], 16)
@@ -185,4 +190,27 @@ impl Cipher {
 /// Reads a little endian u32 from `bytes`, XORs it with (a + b) and places the result there.
 fn add_xor(bytes: &mut [u8], a: u32, b: u32) {
     le_put_u32(bytes, le_u32(bytes) ^ a.wrapping_add(b))
+}
+
+test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(heap: Heap) {
+    let clear =
+        "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
+    let sealed =
+        "6e2e359a2568f98041ba0728dd0d6981e97e7aec1d4360c20a27afccfd9fae0bf91b65c5524733ab8f593dabcd62b3571639d624e65152ab8f530c359f0861d807ca0dbf500d6a6156a38e088a22b65e52bc514d16ccf806818ce91ab77937365af90bbf74a35be6b40b8eedf2785e42874d"
+    let key = array(
+        unhex(heap, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").as_slice(),
+    )
+    let nonce = array(unhex(heap, "000000000000004a00000000").as_slice())
+    for piece in &[1_usize, 63, 64, 65, 114] {
+        mut cipher = Cipher.new(&key, &nonce)
+        cipher.set_counter(1)
+        mut text = Vec.from_slice(heap, clear.as_bytes())
+        mut at = 0_usize
+        while at < text.len() {
+            let end = min(at + *piece, text.len())
+            cipher.xor_key_stream(&mut text[at..end])
+            at = end
+        }
+        assert(hex(heap, text.as_slice()).as_str() == sealed)
+    }
 }

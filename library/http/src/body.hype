@@ -54,19 +54,30 @@ impl Body {
         }
     }
 
-    /// All that comes, `TooLong` where that is more than `length_max` bytes.
+    /// All that comes, `TooLong` where that is more than `length_max` bytes: at once where so much was announced.
     export async fn read_all(
         self: &Self,
         heap: Heap,
         length_max: usize,
     ) -> Result[Vec[u8], HttpError]
             uses Clock, Net, Random, Tasks {
+        // What it is unpacked to nobody says.
+        let left = if self.unpacking is None { self.way().left().await()? } else { None }
+        let most = match left {
+            Some(left) if left > u64.from(length_max) => fail HttpError.TooLong(Part.Body),
+            Some(left) => usize.from(left),
+            None => length_max,
+        }
         mut bytes = Vec.new(heap)
         mut length = 0_usize
         loop {
             // One byte more than there may be, so that its end is seen.
-            let room = min(max(length * 2, FIRST_ROOM) - 1, length_max) + 1
+            let room = min(max(length * 2, FIRST_ROOM) - 1, most) + 1
             if room > bytes.len() {
+                // So what came moves seldom. Who announces more than there is memory for has to send some of it first.
+                if left is Some(_) && length >= TRUSTED_FROM {
+                    bytes.reserve(min(length * TRUSTED_TIMES - 1, most) + 1 - bytes.len())
+                }
                 bytes.resize(room, 0_u8)
             }
             let count = self.read(&mut bytes[length..]).await()?
@@ -98,3 +109,8 @@ impl Body {
 }
 
 comptime FIRST_ROOM = 4096_usize
+
+/// How much of a body is to have come before there is room for more of what was announced than for as much again, and for how many
+/// times as much there is then.
+comptime TRUSTED_FROM = 1_048_576_usize
+comptime TRUSTED_TIMES = 16_usize

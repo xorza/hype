@@ -420,22 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-20. Speed
-Files: `library/crypto/src/{chacha20,sha3,sha3/keccakf}.hype`, `library/http/src/{headers,body,client}.hype`, `h1/writer.hype`, `library/tls/src/msgs/deframer/buffers.hype`
-Needs: net-libs-16      Waits for the owner: nothing
-- [ ] `library/crypto/src/chacha20.hype:40`: each quarter round is a call. Target: `@inline`, by which 16 KiB took 76 µs in place of 105 on a high-end laptop CPU.
-      Test: the stream of RFC 8439, 2.4.2 in pieces of 1, 63, 64 and 65 bytes, which nothing holds today.
-- [ ] `library/crypto/src/sha3.hype:123`: input goes in byte by byte and the state is turned into words and back for each block, about half of a block's time. Target: `a: Array[u64, 25]`, and `write` takes whole words where it can.
-      Test: for each length from 0 to 300 the sum in one piece is that in two, cut at 1, 7, 8, 9, `rate - 1`, `rate` and `rate + 1`.
-- [ ] `library/http/src/h1/writer.hype:120`: the status line, the date, the length and the size of each chunk are made as a `String` and copied. Target: they are written straight into `out`; `HttpDate` is a type with a `Show`. `Client.send` copies the address and the headers at the first redirect only.
-      Test: those of the writer, unchanged.
-- [ ] `library/http/src/body.hype:48`: a stated length over `length_max` is found out only after that many bytes were read. Target: `read_all` refuses it at once, and once the first MiB has come it makes room for the whole.
-      Test: an answer that says 100 bytes and has sent none gives `TooLong(Body)` with a limit of 99, at 0 s.
-- [ ] `library/http/src/headers.hype:197`: each look at a header proves again that its text is UTF-8. Target: the text is held as proved at the door and read by the unchecked conversion of `core`, with the reason beside it; only if a bench of 20 headers shows a gain of a tenth.
-      Test: "bytes that are no UTF-8 are a character each".
-- [ ] `library/tls/src/msgs/deframer/buffers.hype:78`: a connection keeps up to 64 KiB of room from its handshake for good. Target: in `unfilled`, with nothing held and a room above `MAX_WIRE_SIZE`, a new `Vec` of the first size.
-      Test: at the end of "the room for what is received doubles where all of it was used, and has an end": after a room of 65,535 bytes was emptied, the next is 4096.
-
 #### net-libs-22. What nothing uses
 Files: `library/tls/src/{error,conn,common_state}.hype`, `msgs/handshake.hype`, `client/`, `server/`, `webpki/cert.hype`, `tls13/auth.hype`, `library/http/src/`, `library/crypto/src/ecdh.hype`, `tests/tls/bogo/main.hype`
 Needs: net-libs-16      Waits for the owner: nothing
@@ -465,3 +449,4 @@ Needs: net-libs-16      Waits for the owner: nothing
 - **net-libs-11.** As many handlers run at once as there are places, 200, or a request beside 100 answered ones would wait for one of those to end though it is taken.
 - **net-libs-12.** `World.silence` came with it, out of core-std-10, as its test needs an address that never answers. That a request finds room is told where one before it ends, not where the server takes more at once than it
   said before, as today.
+- **net-libs-20.** The text of the headers is not read unproved: a name is compared as bytes, and only the value that is handed on is proved to be UTF-8, so a name that none of 20 headers has takes 28 ns for 334, with no `unsafe`. What is left of a body is asked of the connection and not of the header, as the answer to a `Head` states a length and has no body; behind the first MiB there is room for 16 times what came, not at once for all that was announced, as who announces is not believed further.

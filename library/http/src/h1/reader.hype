@@ -2,7 +2,7 @@
 
 use answer_head.AnswerHead
 use core.alloc.Heap
-use core.cmp.{Eq, min}
+use core.cmp.min
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
@@ -79,6 +79,15 @@ impl Reader {
     /// Whether the body was read to its end.
     pub fn is_body_read(self: &Self) -> bool {
         self.next is .Nothing
+    }
+
+    /// How many bytes of the body are to be read yet, where that is known.
+    pub fn left(self: &Self) -> Option[u64] {
+        match self.next {
+            .Nothing => Some(0),
+            .Length(left) => Some(left),
+            _ => None,
+        }
     }
 
     /// Says that a request of the method goes out, so its answer comes next.

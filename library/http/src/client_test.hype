@@ -987,6 +987,65 @@ test "a body longer than was asked for is an error" fn(heap: Heap)
     }
 }
 
+test "a body that is said to be longer than was asked for is refused before it comes" fn(heap: Heap)
+        uses Random, Tasks {
+    let hundred = "HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n"
+    let steps = [Step.Hear(ASKED), Step.Say(hundred), Step.Wait]
+    met(heap, ClientLimits(), &steps, async |client| {
+        let answer = client.get(&url(heap, "http://a/")).await() catch error { panic("${error}") }
+        let start = Clock.now()
+        assert(answer.body.read_all(heap, 99).await() is Err(.TooLong(.Body)))
+        assert(Clock.now() == start)
+        // With room for it the rest is waited for.
+        assert(answer.body.read_all(heap, 100).await() is Err(.Net(.TimedOut)))
+        assert(Clock.now() - start == ClientLimits().message.piece_time)
+        answer.close()
+    })
+    // The length that a `Head` is told is that of no body.
+    let steps = [Step.Hear(ASKED_HEAD), Step.Say(hundred), Step.Wait]
+    met(heap, ClientLimits(), &steps, async |client| {
+        let headers = Headers.new(heap)
+        let asked = client.send(Method.Head, &url(heap, "http://a/"), &headers, &[]).await()
+        let answer = asked.move() catch error { panic("${error}") }
+        assert(answer.length == Some(100))
+        assert(answer.body.read_all(heap, 99).await() is Ok(body) && body.is_empty())
+        answer.close()
+    })
+}
+
+test "a long body is whole, whatever was announced of it" fn(heap: Heap)
+        uses Random, Tasks {
+    mut long = Vec.filled(heap, 3_000_000, 0x61_u8)
+    long[2_999_999] = 0x62
+    for (head:, length_max:) in &[
+        (head: "HTTP/1.1 200 OK\r\ncontent-length: 3000000\r\n\r\n", length_max: 3_000_000_usize),
+        (
+            head: "HTTP/1.1 200 OK\r\ncontent-length: 3000000\r\n\r\n",
+            length_max: 0xffff_ffff_ffff_ffff,
+        ),
+        (head: "HTTP/1.0 200 OK\r\n\r\n", length_max: 3_000_000),
+    ] {
+        let steps = [Step.Hear(ASKED), Step.Say(*head), Step.Send(long.as_slice())]
+        met(heap, ClientLimits(), &steps, async |client| {
+            let answer = client.get(&url(heap, "http://a/")).await() catch error {
+                panic("${error}")
+            }
+            let body = answer.body.read_all(heap, *length_max).await()
+            assert(&body is .Ok(body) && *body == long)
+            answer.close()
+        })
+    }
+    // Of one that announces more than there is memory for no more is asked for than for what came.
+    let much = "HTTP/1.1 200 OK\r\ncontent-length: 1152921504606846976\r\n\r\n"
+    let steps = [Step.Hear(ASKED), Step.Say(much), Step.Send(long.as_slice()), Step.Wait]
+    met(heap, ClientLimits(), &steps, async |client| {
+        let answer = client.get(&url(heap, "http://a/")).await() catch error { panic("${error}") }
+        let body = answer.body.read_all(heap, 0xffff_ffff_ffff_ffff).await()
+        assert(body is Err(.Net(.TimedOut)))
+        answer.close()
+    })
+}
+
 /// Some answers, each of a kind of its own.
 comptime ANSWERS: Array[&Str, 4] = [
     "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nhello",

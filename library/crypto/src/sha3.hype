@@ -3,6 +3,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/sha3.go
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/hashes.go
 
+use byteorder.{le_put_u64, le_u64}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
@@ -10,9 +11,8 @@ use core.panic.assert
 use core.vec.Vec
 use hash.Hash
 use sha3.keccakf.keccak_f1600
-use slices.copy
 use std.bench.Bench
-use test_data.{Sums, hold}
+use test_data.{Sums, hold, pattern}
 
 @derive(Copy, Eq)
 enum SpongeDirection {
@@ -35,10 +35,10 @@ comptime RATE_K1024 = 72_usize
 
 /// A SHA-3 that is being computed.
 export struct Digest {
-    /// The main state of the hash.
-    a: Array[u8, 200],
+    /// The main state of the hash: 200 bytes, of which each word has 8, the first the lowest.
+    a: Array[u64, 25],
 
-    /// `a[n..rate]` is the buffer. If absorbing, it's the remaining space to XOR into before running the
+    /// The bytes `n..rate` of `a` are the buffer. If absorbing, it's the remaining space to XOR into before running the
     /// permutation. If squeezing, it's the remaining output to produce before running the permutation.
     n: usize,
     rate: usize,
@@ -88,10 +88,10 @@ impl Digest {
         // Pad with this instance's domain-separator bits. We know that there's at least one byte of space in the
         // sponge because, if it were full, permute would have been called to empty it. dsbyte also contains the
         // first one bit for the padding.
-        self.a[self.n] ^= self.dsbyte
+        self.absorb(u64.from(self.dsbyte))
         // This adds the final one bit for the padding. Because of the way that bits are numbered from the LSB
         // upwards, the final bit is the MSB of the last byte.
-        self.a[self.rate - 1] ^= 0x80
+        self.a[self.rate / 8 - 1] ^= 1 << 63
         self.permute()
         self.state = SpongeDirection.Squeezing
     }
@@ -110,19 +110,41 @@ impl Digest {
                 self.permute()
             }
 
-            let x = copy(&mut out[done..], &self.a[self.n..self.rate])
+            // A whole word where one is left on both sides, and else a byte.
+            let word = self.a[self.n / 8] >> u64.from(self.n % 8 * 8)
+            let x = if self.n % 8 == 0 && out.len() - done >= 8 {
+                le_put_u64(&mut out[done..], word)
+                8_usize
+            } else {
+                out[done] = u8.wrapping_from(word)
+                1
+            }
             self.n += x
             done += x
         }
+    }
+
+    /// Puts the bytes of `word`, one or, at the start of a word of the state, eight, to those from `n` on.
+    fn absorb(self: &mut Self, word: u64) {
+        self.a[self.n / 8] ^= word << u64.from(self.n % 8 * 8)
     }
 }
 
 impl Hash for Digest {
     fn write(self: &mut Self, p: &[u8]) {
         assert(self.state == SpongeDirection.Absorbing)
-        for byte in p {
-            self.a[self.n] ^= *byte
-            self.n += 1
+        mut done = 0_usize
+        while done < p.len() {
+            // As in `read`. The rate is of whole words.
+            let x = if self.n % 8 == 0 && p.len() - done >= 8 {
+                self.absorb(le_u64(&p[done..]))
+                8_usize
+            } else {
+                self.absorb(u64.from(p[done]))
+                1
+            }
+            self.n += x
+            done += x
 
             // If the sponge is full, apply the permutation.
             if self.n == self.rate {
@@ -248,6 +270,23 @@ test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) {
                 "85836b45c0dc43f50deee8131710f07512ae30e0d69b32dabc009c6f377d30abb6edf6c09eb4e778ea7ee31ef8d7e524e1f89fd9be36ea58b33ddd0f8274b2ce",
         ),
     )
+}
+
+test "a text cut in two has the sum of the whole" fn(heap: Heap) {
+    let text = pattern(heap, 300)
+    for len in 0..=300_usize {
+        let whole = sum256(&text[..len])
+        for cut in &[1, 7, 8, 9, RATE_K512 - 1, RATE_K512, RATE_K512 + 1] {
+            if *cut <= len {
+                mut d = Digest.new256()
+                d.write(&text[..*cut])
+                d.write(&text[*cut..len])
+                mut sum = Array[u8, 32].filled(0)
+                d.sum(&mut sum)
+                assert(sum == whole)
+            }
+        }
+    }
 }
 
 bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) {

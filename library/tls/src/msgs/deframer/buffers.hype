@@ -46,6 +46,7 @@ comptime FIRST_ROOM = 4096_usize
 
 /// The bytes that were received, in a room.
 pub struct DeframerVecBuffer {
+    heap: Heap,
     /// The room, of which the bytes from `start` to `end` were received and are not discarded.
     buf: Vec[u8],
     start: usize,
@@ -54,7 +55,7 @@ pub struct DeframerVecBuffer {
 
 impl DeframerVecBuffer {
     pub fn new(heap: Heap) -> DeframerVecBuffer {
-        DeframerVecBuffer(buf: Vec.new(heap), start: 0, end: 0)
+        DeframerVecBuffer(heap:, buf: Vec.new(heap), start: 0, end: 0)
     }
 
     /// Discards `taken` bytes from the front.
@@ -78,7 +79,8 @@ impl DeframerVecBuffer {
     /// The room for what comes next, or `None` where there are as many bytes as are taken: those of one record, or while
     /// `in_handshake` those of a message of several. `received` says how many were written to it.
     ///
-    /// The room doubles each time that all of it was used, so a connection that receives little holds little.
+    /// The room doubles each time that all of it was used, so a connection that receives little holds little. One larger than a
+    /// record takes was of a handshake, and is given back once it is empty.
     pub fn unfilled(self: &mut Self, in_handshake: bool) -> Option[&mut [u8]] {
         let allow_max = if in_handshake { MAX_HANDSHAKE_SIZE } else { MAX_WIRE_SIZE }
         if self.start > 0 {
@@ -88,6 +90,9 @@ impl DeframerVecBuffer {
         }
         if self.end >= allow_max {
             return None
+        }
+        if self.end == 0 && self.buf.len() > MAX_WIRE_SIZE {
+            self.buf = Vec.new(self.heap)
         }
         let room = self.buf.len()
         if self.end == room {
@@ -129,6 +134,14 @@ test "the room for what is received doubles where all of it was used, and has an
     buffer.discard(37)
     assert(buffer.filled().len() == 18400)
     assert(room(&mut buffer, true) == 18437 + 37)
+    buffer.received(18437 + 37)
+    // 2 * 18437 doubled is more than the 65535 there may be.
+    assert(room(&mut buffer, true) == 65535 - 36874)
+    buffer.received(65535 - 36874)
+    assert(room(&mut buffer, true) == 0)
+    // Of a handshake that is over nothing is kept, and neither is its room.
+    buffer.discard(65535)
+    assert(room(&mut buffer, false) == 4096)
 }
 
 test "what is left after a part was discarded moves to the front" fn(heap: Heap) {

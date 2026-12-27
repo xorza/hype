@@ -3,7 +3,6 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/keccakf.go
 
 use bits.rotate_left_64
-use byteorder.{le_put_u64, le_u64}
 
 /// The round constants for the iota step.
 comptime RC: Array[u64, 24] = [
@@ -15,12 +14,7 @@ comptime RC: Array[u64, 24] = [
     0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008,
 ]
 
-pub(parent) fn keccak_f1600(da: &mut Array[u8, 200]) {
-    mut a = Array[u64, 25].filled(0)
-    for i in 0..25_usize {
-        a[i] = le_u64(&da[i * 8..])
-    }
-
+pub(parent) fn keccak_f1600(a: &mut Array[u64, 25]) {
     // Combines the 5 steps in each round into 2 steps.
     // Unrolls 4 rounds per loop and spreads some steps across rounds.
     mut i = 0_usize
@@ -393,9 +387,5 @@ pub(parent) fn keccak_f1600(da: &mut Array[u8, 200]) {
         a[24] = bc4 ^ (bc1 & !bc0)
 
         i += 4
-    }
-
-    for i in 0..25_usize {
-        le_put_u64(&mut da[i * 8..], a[i])
     }
 }

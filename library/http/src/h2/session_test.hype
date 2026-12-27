@@ -90,6 +90,7 @@ impl Talk {
             target: "/a",
             host: "b",
             headers: &headers,
+            takes_packed: false,
             length:,
         )
         assert(self.session.ask(nth, &head) == Ok(()))
@@ -243,6 +244,31 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         server.session.close(nth)
         server.says(*out)
     }
+}
+
+test "how much of a body is left is what was said of it, or all that came of one that has ended" fn(
+    heap: Heap,
+) {
+    mut server = Talk.with_client(heap)
+    server.say(String.from(heap, "${POST};content-length=5").as_str()).drop()
+    let (nth:, ..) = server.take_request()
+    assert(server.session.left(nth) == Some(5))
+    server.hears("DATA 1 ab", "")
+    // Three are to come, and two are here.
+    assert(server.session.left(nth) == Some(5))
+    server.reads(nth, "ab")
+    assert(server.session.left(nth) == Some(3))
+    server.hears("DATA+end 1 cde", "")
+    server.reads(nth, "cde")
+    assert(server.session.left(nth) == Some(0))
+
+    mut server = Talk.with_client(heap)
+    server.say(POST).drop()
+    let (nth:, ..) = server.take_request()
+    server.hears("DATA 1 ab", "")
+    assert(server.session.left(nth) == None)
+    server.hears("DATA+end 1 c", "")
+    assert(server.session.left(nth) == Some(3))
 }
 
 test "a body that is longer or shorter than was said is an error" fn(heap: Heap) {
@@ -412,6 +438,7 @@ test "a place that nothing was asked by is no stream" fn(heap: Heap) {
         target: "/a",
         host: "b",
         headers: &headers,
+        takes_packed: false,
         length: Length.Known(4),
     )
     // Who has it gives it up, or the connection fails: the first reason stays, and the server is told nothing.
@@ -459,6 +486,7 @@ test "a server that goes away has not looked at the requests behind the last it 
         target: "/",
         host: "b",
         headers: &headers,
+        takes_packed: false,
         length: Length.Known(0),
     )
     assert(client.session.ask(2, &head) == Err(HttpError.NotLookedAt))

@@ -8,6 +8,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
+use std.bench.{Bench, hidden}
 use syntax.{is_of_value, is_token, to_lower, trimmed}
 
 /// The headers of a message, each a name and a value, in their order. A name stands in lower case, by whatever case it was made
@@ -29,6 +30,37 @@ struct Field { start: usize, name_length: usize, value_length: usize }
 /// One of the headers.
 @derive(Copy)
 export struct Header { export name: &Str, export value: &Str }
+
+/// One of the headers as the bytes it is held as. That they are UTF-8 is shown of what is handed on alone, as that takes longer
+/// than to compare a name.
+@derive(Copy)
+pub struct RawHeader { pub name: &[u8], pub value: &[u8] }
+
+impl RawHeader {
+    /// Whether it is of the name, in whatever case.
+    fn is_of(self: Self, name: &Str) -> bool {
+        let name = name.as_bytes()
+        if self.name.len() != name.len() {
+            return false
+        }
+        for at in 0..name.len() {
+            if to_lower(name[at]) != to_lower(self.name[at]) {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Whether `add` refuses it as this package writes it.
+    fn is_reserved(self: Self) -> bool {
+        for reserved in &RESERVED {
+            if self.is_of(*reserved) {
+                return true
+            }
+        }
+        self.is_of("te") && self.value != "trailers".as_bytes()
+    }
+}
 
 /// Why a program may not send a header.
 @non_exhaustive
@@ -72,9 +104,10 @@ impl Headers {
 
     /// The value of the first of the name, in whatever case.
     export fn get(self: &Self, name: &Str) -> Option[&Str] {
-        for header in self.iter() {
-            if header.name.eq_ignoring_ascii_case(name) {
-                return Some(header.value)
+        for nth in 0..self.len() {
+            let header = self.raw(nth)
+            if header.is_of(name) {
+                return Some(text_in(header.value))
             }
         }
         None
@@ -82,7 +115,7 @@ impl Headers {
 
     /// The value of each of the name.
     export fn all(self: &Self, name: &Str) -> Values from (self, name) {
-        Values(headers: self.iter(), name:)
+        Values(headers: self, nth: 0, name:)
     }
 
     export fn iter(self: &Self) -> Iter {
@@ -94,33 +127,34 @@ impl Headers {
         if !is_token(name.as_bytes()) {
             fail HeaderError.BadName
         }
-        if is_reserved(name, value) {
+        let header = RawHeader(name: name.as_bytes(), value: value.as_bytes())
+        if header.is_reserved() {
             fail HeaderError.Reserved
         }
-        let value = value.as_bytes()
+        let value = header.value
         if trimmed(value).len() < value.len() || !is_value(value) {
             fail HeaderError.BadValue
         }
-        self.push(name.as_bytes(), value)
+        self.push(header.name, value)
         Ok(())
     }
 
     /// Takes out each of the name, in whatever case.
     export fn remove(self: &mut Self, name: &Str) {
-        self.retain(|header| !header.name.eq_ignoring_ascii_case(name))
+        self.retain(|header| !header.is_of(name))
     }
 
     /// Takes out each that `add` refuses as this package writes it, so a program that sends the headers on states none of them twice.
     pub fn strip_framing(self: &mut Self) {
-        self.retain(|header| !is_reserved(header.name, header.value))
+        self.retain(|header| !header.is_reserved())
     }
 
-    fn retain(self: &mut Self, is_kept: &mut fn(Header) -> bool) {
+    fn retain(self: &mut Self, is_kept: &mut fn(RawHeader) -> bool) {
         mut text_end = 0_usize
         mut count = 0_usize
         for nth in 0..self.fields.len() {
             let field = self.fields[nth]
-            if is_kept(self.header(nth)) {
+            if is_kept(self.raw(nth)) {
                 let end = field.end()
                 self.text.as_mut_slice().copy_within(field.start..end, text_end)
                 self.fields[count] = Field(
@@ -194,18 +228,20 @@ impl Headers {
     /// The same, in memory of its own.
     pub fn copied(self: &Self, heap: Heap) -> Headers {
         mut copied = Headers.new(heap)
-        for header in self.iter() {
-            copied.push(header.name.as_bytes(), header.value.as_bytes())
+        for nth in 0..self.len() {
+            let header = self.raw(nth)
+            copied.push(header.name, header.value)
         }
         copied
     }
 
-    fn header(self: &Self, nth: usize) -> Header {
+    pub fn raw(self: &Self, nth: usize) -> RawHeader {
         let field = &self.fields[nth]
         let value_start = field.start + field.name_length
-        let name = Str.from_bytes(&self.text[field.start..value_start]) else { unreachable() }
-        let value = Str.from_bytes(&self.text[value_start..field.end()]) else { unreachable() }
-        Header(name:, value:)
+        RawHeader(
+            name: &self.text[field.start..value_start],
+            value: &self.text[value_start..field.end()],
+        )
     }
 }
 
@@ -215,13 +251,9 @@ impl Field {
     }
 }
 
-fn is_reserved(name: &Str, value: &Str) -> bool {
-    for reserved in &RESERVED {
-        if name.eq_ignoring_ascii_case(*reserved) {
-            return true
-        }
-    }
-    name.eq_ignoring_ascii_case("te") && value != "trailers"
+/// The text of bytes that a header is held as.
+fn text_in(bytes: &[u8]) -> &Str {
+    Str.from_bytes(bytes) else { unreachable() }
 }
 
 /// Whether bytes may be a value, whatever spaces stand around them.
@@ -244,24 +276,27 @@ impl Iterator for Iter {
         if self.nth == self.headers.len() {
             return None
         }
+        let header = self.headers.raw(self.nth)
         self.nth += 1
-        Some(self.headers.header(self.nth - 1))
+        Some(Header(name: text_in(header.name), value: text_in(header.value)))
     }
 }
 
 /// The values of the headers of one name.
-export struct Values { headers: Iter, name: &Str }
+export struct Values { headers: &Headers, nth: usize, name: &Str }
 
 impl Iterator for Values {
     type Item = &Str
 
     fn next(self: &mut Self) -> Option[&Str] {
-        loop {
-            let header = self.headers.next()?
-            if header.name.eq_ignoring_ascii_case(self.name) {
-                return Some(header.value)
+        while self.nth < self.headers.len() {
+            let header = self.headers.raw(self.nth)
+            self.nth += 1
+            if header.is_of(self.name) {
+                return Some(text_in(header.value))
             }
         }
+        None
     }
 }
 
@@ -400,4 +435,19 @@ test "a list has a word whatever stands around it" fn(heap: Heap) {
     for word in &["upgrade", "keep", ""] {
         assert(!headers.lists("connection", *word))
     }
+}
+
+bench "a name that none of 20 headers has" fn(heap: Heap, bench: Bench) {
+    mut headers = Headers.new(heap)
+    for _ in 0..5_u32 {
+        for (name:, value:) in &[
+            (name: "content-type", value: "text/html; charset=utf-8"),
+            (name: "cache-control", value: "no-cache, no-store, must-revalidate"),
+            (name: "x-request-id", value: "6a1f9c3e-6d1b-4a57-8a34-0c1b2d3e4f50"),
+            (name: "strict-transport-security", value: "max-age=31536000"),
+        ] {
+            headers.push(name.as_bytes(), value.as_bytes())
+        }
+    }
+    bench.run(|| headers.get(hidden("ETag")) is Some(_))
 }
