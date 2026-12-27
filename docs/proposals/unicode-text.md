@@ -97,7 +97,7 @@ Each module has its iterator with it, and `tables.hype` finds a character in the
 **The package**
 
 - **Graphemes stand here with the rest, and not in `core`**, as Rust and Go have them outside of their libraries. Refused: `text.graphemes()` in `core`, as in Swift, which has no `assets/`, as the compilers hold its text, so some 60 KB of numbers in source would be read for every program. Cost: a program that edits text names a package, and who does not know of it cuts by `chars`.
-- **Functions, and no methods of a `Str`**, as [no package but `core` adds one](special-cases.md) to a built-in type.
+- **Functions, and no methods of a `Str`**, as [no package but `core` adds one](../DESIGN.md) to a built-in type.
 - **A table for each module**, in two steps, 12 to 21 KB, so a program pays for what it calls. Refused: one for all, 34 KB in place of 65 where all are used, which a program that counts graphemes would have whole.
 - **They lie as bytes in `library/unicode/assets/`, by [`embed_bytes`](embed.md)**, written by `library/scripts/unicode.py` with those of `core` and `std`, so all are of one version, to which a test holds them. So the package comes after embedded files. Refused: numbers in Hype source, as `core` has its own, some 330 KB for the four that cut a text and
   tell its direction, which is parsed in each build of each program that names the package. Cost: a changed table is not read in a diff, which the standard's cases are for.

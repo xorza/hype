@@ -30,23 +30,20 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
    [brackets](brackets-and-effects.md). That they read a type stays the language's.
 7. **`drop` is refused by a check of its own** as the name of a method, where `move` and `await` are keywords, so a field and a function may be called
    `drop`. *Pick:* a keyword as the other two.
-8. **Any package may add a method to `bool`, `Str`, `[T]` or a number** by a block marked `@lang`, seen in every package with no `use`. Two that
-   add one name do not build together. `DESIGN.md` refuses it, so it is a bug, in the [log](../ISSUES.md). *Pick:* such a block is of `core` alone,
-   the package that declares the types, which is the rule for every type.
-9. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
-10. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](../roadmap.md), item 3.
+8. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
+9. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](../roadmap.md), item 3.
 
 ## Decided by the user
 
-11. **`Box` alone is reached through with nothing written**, `b.name`, and goes where one of its `dyn`, `fn` or slice is expected, until a second such type
+10. **`Box` alone is reached through with nothing written**, `b.name`, and goes where one of its `dyn`, `fn` or slice is expected, until a second such type
     is wanted. It is the clearest breach of the rule. Refused: a trait, as Rust's
     [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows. For that day: a marker on a struct that says which
     field it is reached through, by which no code runs; it has to cover raw pointers, and who may change what is behind them.
-12. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's
+11. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's
     [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue. Refused: the name `Shared`, which reads as a value of several
     owners, where this has one; it stays in `core` until a package needs
     it, as `DESIGN.md` has it until this is built. Cost: `core` exports a name that few packages need.
-13. **`assert` and [`test_assert`](gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why. Refused: a parameter that takes an
+12. **`assert` and [`test_assert`](gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why. Refused: a parameter that takes an
     expression apart, for any function, a small macro system for one use. Swift's
     [`#expect`](https://developer.apple.com/documentation/testing/expectations) is a macro.
 
@@ -73,4 +70,4 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 
 ## Order
 
-By the [roadmap](../roadmap.md): items 8 and 10, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest comes later and breaks nothing: items 1, 9 and 12 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.
+By the [roadmap](../roadmap.md): item 9, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest comes later and breaks nothing: items 1, 8 and 11 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.

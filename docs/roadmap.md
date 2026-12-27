@@ -6,14 +6,13 @@ this file when it lands.
 
 ## In order
 
-What makes the compiler and its programs quicker comes first, as all later work is built and tested with it. Then comes what breaks the programs and manifests there are, so that as few as may be are written anew. Both are the user's choice.
+The bugs of the [log](ISSUES.md) come before all of this list, and a new one before the next item is begun. Then comes what makes the compiler quicker, and its programs, as all later work is built and tested with it: the time of an edit, a build and a test is what the work waits for. Then comes what breaks the programs and manifests there are, so that as few as may be are written anew. The order is the user's choice.
 Refused: what breaks first, by which each of those steps is built at today's pace. Cost: their code is written in today's syntax and rewritten with the rest.
 
 1. **[The checked form of a package is kept](proposals/checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
    is [found by the first that does](https://ziggit.dev/t/lazy-compilation-causing-no-compile-errors-within-unused-functions-is-a-headache/11821).
 2. **[A rotation is one instruction](proposals/rotations.md)**, small.
-3. **Two that are small and wait for nothing**: no package but `core` adds a method to a built-in type, the bug of the [log](ISSUES.md), and
-   `index_mut` is called last: after the place's own parts, and after the right side of an assignment or the other arguments of a method. So `items[a].x -= items[b].x`, `items[a].x = items[b].x` and
+3. **`index_mut` is called last**, small: after the place's own parts, and after the right side of an assignment or the other arguments of a method. So `items[a].x -= items[b].x`, `items[a].x = items[b].x` and
    `items[a].hit(items[b].x)` compile where `items` is a `Vec`, a `SlotMap` or a type of a package, as they do of a slice, and the same of what a `Box` holds. What is written first still runs first: `a += b` reads `a` before `b` runs, so where `b` uses the
    variable that `a` is reached through, `index` is called before it and `index_mut` after. `f(&mut v[0], v[1].x)`, where the program itself lends, stays an error. Refused: the right side first, as in
    [Rust](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions), a second order for one operator. Cost: a second search in that one case, and an index that is not there panics after the right side has run.
