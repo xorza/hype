@@ -5,6 +5,7 @@ dependencies = (
     collections: workspace,
     source: workspace,
     syntax: workspace,
+    manifest: workspace,
     sema: workspace,
     target: workspace,
     ide: workspace,

@@ -9,9 +9,9 @@ use core.string.String
 use core.vec.Vec
 use load_error.LoadError
 use manifest.package.MANIFEST_FILE
+use manifest.source_folder.{EXTENSION, FOLDER}
 use manifest.workspace.{ROOT, WORKSPACE_FILE}
 use reader.Reader
-use sema.program.module.{EXTENSION, FOLDER}
 use source.hidden_char.BYTE_ORDER_MARK
 use source.page.Page
 use source.source_file.SourceFile

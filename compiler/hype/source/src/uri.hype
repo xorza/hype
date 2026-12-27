@@ -15,7 +15,7 @@ export fn of_path(heap: Heap, path: &Str) -> String {
 }
 
 /// The path of the file that `uri` names, or `None` for what is on no disk.
-pub fn path_of(heap: Heap, uri: &Str) -> Option[String] {
+export fn path_of(heap: Heap, uri: &Str) -> Option[String] {
     path_on(&target.os, heap, uri)
 }
 

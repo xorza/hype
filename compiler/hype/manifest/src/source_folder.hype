@@ -1,0 +1,7 @@
+//! Where the modules of a package lie.
+
+/// The folder of a package that holds its modules' files.
+export comptime FOLDER: &Str = "src"
+
+/// The extension of a module's file.
+export comptime EXTENSION: &Str = "hype"

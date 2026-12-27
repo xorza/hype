@@ -9,10 +9,11 @@ use core.panic.{assert, panic}
 use core.string.String
 use hints.hints
 use hover.hover
+use manifest.choice.Chooser
 use names.{definitions, type_definitions, uses_in_file}
 use sema.drive.check
 use sema.program.Program
-use sema.program.package.{Chooser, PackagePlace, Role}
+use sema.program.package.{PackagePlace, Role}
 use source.location.Location
 use source.page.Page
 use source.source_file.{FileId, file_of}

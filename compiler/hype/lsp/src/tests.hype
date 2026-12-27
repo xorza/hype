@@ -16,8 +16,8 @@ use serial.json
 use serial.json.value.Json
 use server.{Next, Reason}
 use source.report.Report
+use source.uri
 use talk.{DRIVE, MANIFEST, Talk, real_path, told}
-use uri
 
 test "a request out of its time is an error" fn(heap: Heap) {
     let opening = start(heap, "")

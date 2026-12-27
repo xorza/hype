@@ -4,8 +4,9 @@
 
 use core.iter.Iterator
 use core.string.String
+use manifest.choice.Chooser
 use sema.program.Program
-use sema.program.package.{Chooser, PackagePlace, Role}
+use sema.program.package.{PackagePlace, Role}
 use source.source_file.file_of
 
 /// Each file's path in the package before its text, the manifest first.

@@ -13,7 +13,7 @@ use folder.Folder
 use kept.Kept
 use listed_fs.ListedFs
 use load_error.{LoadError, broken}
-use manifest.choice.{Choice, Fetched, Unchosen}
+use manifest.choice.{Choice, Chooser, Fetched, Unchosen}
 use manifest.choice.candidates.Candidates
 use manifest.choice.conflict.Conflict
 use manifest.choice.roots.{Naming, Roots}
@@ -32,7 +32,6 @@ use package_files.{exists, has_program, nearest_workspace, read, read_as}
 use reader.Reader
 use release_error.ReleaseError
 use releases.{Releases, unusable}
-use sema.program.package.Chooser
 use source.page.Page
 use source.report.Report
 use source.source_file.SourceFile

@@ -2,7 +2,7 @@ use core.alloc.Heap
 use core.string.String
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
-use uri
+use source.uri
 
 /// A file that is open in the editor, as it is there.
 pub struct Document {

@@ -7,11 +7,12 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
+use manifest.choice.Chooser
 use references.references
 use rename.rename
 use sema.drive.check
 use sema.program.Program
-use sema.program.package.{Chooser, PackagePlace, Role}
+use sema.program.package.{PackagePlace, Role}
 use source.source_file.{FileId, file_of}
 use target.platform.Target
 use writing_tests.unmarked

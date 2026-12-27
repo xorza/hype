@@ -12,11 +12,11 @@ use core.vec.Vec
 use intrinsics.core_files
 use load_error.LoadError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
+use manifest.source_folder.{EXTENSION, FOLDER}
 use package_files
 use package_files.ModuleFile
 use package_graph.PackageGraph
 use reader.Reader
-use sema.program.module.{EXTENSION, FOLDER}
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env

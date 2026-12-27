@@ -3,6 +3,7 @@ use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
+use manifest.choice.Chooser
 use manifest.package.Manifest
 use manifest.root_rules.RootRules
 use program.Program
@@ -42,16 +43,6 @@ export struct PackagePlace {
     export chooser: Chooser,
     /// Which release it is, `v1.4.0`, where it is one.
     export release: Option[Symbol],
-}
-
-/// Who says where a package is from.
-@derive(Copy, Eq)
-export enum Chooser {
-    /// What is built: it lies in a folder, or in a repository that a member, the workspace or a pin
-    /// names.
-    Root,
-    /// Other packages alone, which name a repository that the root does not.
-    Others,
 }
 
 /// Why a package is in the program.

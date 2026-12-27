@@ -2,8 +2,8 @@ use core.alloc.Heap
 use core.map.Map
 use core.marker.Copy
 use core.string.String
-use lsp.uri
 use manifest.content_hash.ContentHash
+use source.uri
 
 /// Whom packages are read for.
 @derive(Copy)

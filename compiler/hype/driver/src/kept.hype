@@ -6,10 +6,10 @@ use core.string.String
 use core.vec.Vec
 use load_error.LoadError
 use manifest.content_list.{ContentFile, ContentList}
+use manifest.source_folder.FOLDER
 use package_files
 use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_bytes, source}
 use reader.Reader
-use sema.program.module.FOLDER
 use source.source_file.SourceFile
 use std.fs.{File, Fs, OpenMode}
 

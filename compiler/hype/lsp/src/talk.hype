@@ -14,17 +14,18 @@ use core.target.Os
 use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
+use manifest.choice.Chooser
 use messages.start
 use position.Range
 use sema.program.Program
-use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use sema.program.package.{PackageId, PackagePlace, Role}
 use serial.decode.Decode
 use serial.json
 use serial.name.{JsonNames, Spelling}
 use server.{Next, Server, Work}
 use source.source_file.SourceFile
+use source.uri
 use target.platform.Target
-use uri
 
 /// What the paths and the names of the files that a test has are written without: on Windows no path is absolute that
 /// has no drive.

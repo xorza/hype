@@ -6,7 +6,9 @@ use choice.candidates.Candidates
 use choice.conflict.Conflict
 use choice.roots.{Fixed, Roots}
 use core.alloc.Heap
+use core.cmp.Eq
 use core.map.Map
+use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use folder_path.within
@@ -26,6 +28,16 @@ export struct Choice {
     pub places: Map[Origin, usize],
     /// What `nodes` has of each name that is not fixed, all of one folder of one repository.
     pub names: Map[String, Vec[usize]],
+}
+
+/// Who says where a package is from.
+@derive(Copy, Eq)
+export enum Chooser {
+    /// What is built: it lies in a folder, or in a repository that a member, the workspace or a pin
+    /// names.
+    Root,
+    /// Other packages alone, which name a repository that the root does not.
+    Others,
 }
 
 /// A package of a repository at one commit.

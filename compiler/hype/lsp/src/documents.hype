@@ -8,8 +8,8 @@ use core.vec.Vec
 use document.{Document, Home, Place}
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
+use source.uri
 use told.text_of
-use uri
 
 /// The open files, by the names the editor has for them.
 pub struct Documents {

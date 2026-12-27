@@ -4,6 +4,7 @@ dependencies = (
     std: workspace,
     source: workspace,
     syntax: workspace,
+    manifest: workspace,
     target: workspace,
     sema: workspace,
     fmt: workspace,

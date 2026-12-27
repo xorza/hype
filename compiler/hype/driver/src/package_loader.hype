@@ -11,12 +11,13 @@ use host.host
 use intrinsics.core_files
 use listed_fs.ListedFs
 use load_error.LoadError
+use manifest.choice.Chooser
 use one_thread.OneThread
 use package_graph.PackageGraph
 use package_texts.{ModuleText, PackageText, PackageTexts}
 use reader.Reader
 use sema.program.Program
-use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use sema.program.package.{PackageId, PackagePlace, Role}
 use source.page.Page
 use source.source_file.FileId
 use std.clock.Clock

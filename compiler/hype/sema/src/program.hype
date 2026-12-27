@@ -13,6 +13,7 @@ use core.vec.Vec
 use manifest.dependency.CORE
 use manifest.error.ManifestError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, UnsafeCode}
+use manifest.source_folder.{EXTENSION, FOLDER}
 use manifest.standing.Standing
 use manifest.workspace.Workspace
 use mir.Mir
@@ -47,7 +48,7 @@ use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
 use program.markers.Markers
 use program.member_key.NodeKey
 use program.members.Members
-use program.module.{EXTENSION, FOLDER, Module, ModuleId}
+use program.module.{Module, ModuleId}
 use program.named_values.NamedValues
 use program.names.{PathKind, args_text, args_ty, item_name}
 use program.options.{OPTIONS, Options, Shared}
