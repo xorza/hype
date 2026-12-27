@@ -1,6 +1,6 @@
 # SQLite
 
-`hype.sqlite`: a database in a file, by the C library. The facts are [here](research/2026-12-26-sqlite-watch-folders-archives.md#sqlite), and binding by names and reading into structs were tried.
+`hype.sqlite`: a database in a file, by the C library. The facts are [here](../research/2026-12-26-sqlite-watch-folders-archives.md#sqlite), and binding by names and reading into structs were tried.
 
 ## Why
 
@@ -68,10 +68,10 @@ export effect Sqlite { … }
 
 - **It is a build of our own that lies beside the program**, one version on every machine, as .NET and Dart's [`sqlite3`](https://github.com/simolus3/sqlite3.dart/blob/main/sqlite3/doc/hook.md) have it by default. Refused: the system's, which on macOS has a bug that can corrupt a file and on Windows a number that does not say what it holds; the system's
   where none lies there, by which one program behaves in two ways. Cost: a program is two files, 1.6 to 1.9 MB more, and on Linux it is started by a C library's loader.
-- **The package names it by address and hash**, by [`files`](proposal-package-files.md), so `hype build` puts it there and the repository does not grow.
+- **The package names it by address and hash**, by [`files`](package-files.md), so `hype build` puts it there and the repository does not grow.
 - **CI builds it from SQLite's own source, whose hash the build states**, for the six targets, and puts it on a release of this repository, `sqlite-3.55.0`. SQLite itself gives a built library for Windows alone, and in a zip. Refused: the builds of Dart's package, which has none for musl, and by which somebody else's machine is trusted for every program here.
 - **It is loaded as the program runs, from beside the executable and from nowhere else**, so one that is missing is `NoLibrary`, where an `extern` would keep the program from starting. Each function is declared once for the three systems, as Vulkan's are. One of another version, as is left behind by an update, is `WrongLibrary`.
-- **An effect of its own, `Sqlite`**, as the library opens files past `Fs`, and a signature shall say so. Each method of a `Database` and of a `Connection` uses it, those of one `in_memory` too, as they ask the library that was loaded, and [a handle hides nothing from a signature](DESIGN.md#side-effects). What waits for a thread uses `Tasks`
+- **An effect of its own, `Sqlite`**, as the library opens files past `Fs`, and a signature shall say so. Each method of a `Database` and of a `Connection` uses it, those of one `in_memory` too, as they ask the library that was loaded, and [a handle hides nothing from a signature](../DESIGN.md#side-effects). What waits for a thread uses `Tasks`
   beside it. A test opens `in_memory`. Refused: `change{Sqlite}` alone, with nothing at the calls in its closure, by which a function that is given a `&Connection` writes a file and its signature does not say so. Cost: a mark at each `c.run`.
 
 **What is asked and given**
@@ -100,7 +100,7 @@ export effect Sqlite { … }
 
 ## The plan
 
-1. **The library**: a script that builds it for a target from the pinned source, a job of CI that runs it for the six and makes the release, and the entries in the manifest. It comes after [`files`](proposal-package-files.md). Each build is opened on its own system and asked for its version and its options.
+1. **The library**: a script that builds it for a target from the pinned source, a job of CI that runs it for the six and makes the release, and the entries in the manifest. It comes after [`files`](package-files.md). Each build is opened on its own system and asked for its version and its options.
 2. **The loader, `Connection`, `run`, `rows`, `row` and `each`.** Tests in memory: each type at both ends of its range and past them, `NULL`, NaN, a text with a zero byte, text that is not UTF-8, each error by its case, the 65th statement.
 3. **`change`, `read` and `migrate`.** Tests on a file: an error undoes all; two programs that write; a step that fails; a file from a newer program, which is an error.
 4. **`Database`.** Tests: a reader sees one state while another writes; 100 tasks add to one number; a stop while waiting in line; the order of closing.

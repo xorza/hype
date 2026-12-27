@@ -1,6 +1,6 @@
 # What a compiler keeps between runs
 
-2026-12-26. For what [the driver](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps, and the [proposal on checked packages](../proposal-checked-packages.md).
+2026-12-26. For what [the driver](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps, and the [proposal on checked packages](../proposals/checked-packages.md).
 
 ## Where a build's time goes
 

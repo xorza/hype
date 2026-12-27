@@ -2,8 +2,8 @@
 
 Shaders are written in `.hype` files as functions of a kind of their own, which hold to the rules of a GPU and not to those of the processor. Speed comes first. That is the user's choice, and
 takes the place of an earlier plan to compile ordinary Hype for the GPU. With it comes `test_assert`, a check that only the tests make, for the processor's code too. The facts are measured
-[here](research/2026-12-26-gpu-rules-measured.md) and [here](research/2026-12-26-shaders-in-hype.md). Nothing is built yet. All but `test_assert` comes after the
-[brackets](proposal-brackets-and-effects.md), by which `blur<33>` is a value.
+[here](../research/2026-12-26-gpu-rules-measured.md) and [here](../research/2026-12-26-shaders-in-hype.md). Nothing is built yet. All but `test_assert` comes after the
+[brackets](brackets-and-effects.md), by which `blur<33>` is a value.
 
 ## Why
 
@@ -73,7 +73,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 ### `test_assert`
 
 - **`test_assert(condition)` is `assert` where the tests are built, and nothing anywhere else**: the condition is not evaluated in `hype build`, `hype run` or `hype bench`. It is a function of `core.panic` beside `assert`, prints as it does, and follows
-  [`test`](DESIGN.md#code-under-a-condition), true in the whole of what `hype test` builds, `core` and every dependency among it. As Rust's [`debug_assert!`](https://doc.rust-lang.org/std/macro.debug_assert.html), which goes by the kind of build. Refused: a
+  [`test`](../DESIGN.md#code-under-a-condition), true in the whole of what `hype test` builds, `core` and every dependency among it. As Rust's [`debug_assert!`](https://doc.rust-lang.org/std/macro.debug_assert.html), which goes by the kind of build. Refused: a
   second kind of build with checks, which every package would be tried in twice; `comptime if test { assert(x) }`, which works today, at three lines for each. Cost: what no test runs is never checked.
 - **Its condition is checked in every build and may change nothing**: one that moves a value, takes a `&mut`, assigns or uses an effect is an error. So a program does the same with it and without. Refused: Rust's rule, by which
   `debug_assert!(set.insert(x))` inserts in one build alone.
@@ -88,7 +88,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **A `gpu fn` calls a `gpu fn`, and no other function calls one.** Structs, enums, traits, constants and `comptime` functions are for both. So no line of code has two meanings. Cost: a helper that both sides need is written twice.
 - **One that a pipeline starts has a marker with its stage**: `@compute(group: [8, 8, 1])`, `@vertex`, `@fragment`, `@mesh(group:, corners:, triangles:)`, `@task(group:)`, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) and Metal have. The numbers are
   `comptime` and may name its `comptime` parameters. No `gpu fn` calls one of these. Cost: `DESIGN.md` says that a marker changes nothing of what it stands on, and has to name these five beside it.
-- **Its name is a value of its shader's type**, `ComputeShader<BlurRoot>`, and so is `blur<33>`, the name with its arguments, as [of any function](proposal-brackets-and-effects.md). So a dispatch with another root does not compile, nor does a pipeline whose fragment shader takes what its vertex shader does not give. Such a value holds data that the backend
+- **Its name is a value of its shader's type**, `ComputeShader<BlurRoot>`, and so is `blur<33>`, the name with its arguments, as [of any function](brackets-and-effects.md). So a dispatch with another root does not compile, nor does a pipeline whose fragment shader takes what its vertex shader does not give. Such a value holds data that the backend
   makes, so it is none that `comptime` code can look into.
 - **Its first parameter is the root, by value, and each after it is told by its type**: `Thread`, `Subgroup`, `Group<T, N>`, `Fixed<C>`, `Vertex`, `Pixel`. One that is not used is left out. A field of the root is read where the code names it, straight from
   the push constants. Refused: all of it copied first, as the earlier plan had it; what a stage has as names that are there everywhere, as GLSL's `gl_` ones, by which no signature says what a helper needs.
@@ -113,7 +113,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 ### Vectors
 
 - **A vector is one type of the GPU, `Lanes<T, N>` with `N` of 2, 3 or 4, by short names**: `f32x3`, `f16x4`, `u32x2`, `boolx3`. It has the operators part by part and with one number, the functions of numbers, `dot`, `cross`, `length`, `normalized`,
-  `select`, and is made of what fills it, `f32x4(point, 1.0)`. `Matrix<T, COLUMNS, ROWS>` is the same for matrices. Refused: `core`'s [`Simd`](DESIGN.md#several-numbers-at-once), which has no 3, panics where a sum does not fit, and promises the
+  `select`, and is made of what fills it, `f32x4(point, 1.0)`. `Matrix<T, COLUMNS, ROWS>` is the same for matrices. Refused: `core`'s [`Simd`](../DESIGN.md#several-numbers-at-once), which has no 3, panics where a sum does not fit, and promises the
   same numbers on every machine.
 - **`v.xyz`, `v.zyx` and `v.xx` take parts in any order, by `x y z w` or `r g b a`**, and `v.xy = …` sets them where none is twice. They are of `Lanes` alone and need no field.
 - **`Vec3`, `Mat4` and their like of `hype.linear` are read and written as these**, so a struct for both sides keeps them. The library says so by `impl GpuForm for Vec3<T> { type Form = Lanes<T, 3> }`, and a field, an item or a root of such a type is its
@@ -168,24 +168,24 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
   the driver ends the device. The library looks into the record then too, though Vulkan does not promise what it holds.
 - **The shaders of a vertex and a fragment write the record too**, for which a device has to have `vertexPipelineStoresAndAtomics` as tests run, and only then.
 - **A game that only shows its bug as it is played has the driver's tools**, which `library/gpu/AGENTS.md` is to name: the layer's `gpuav_buffer_address_oob` and Metal's Shader Validation. They need no other build, and miss
-  [what stays within a block of 64 MiB](research/2026-12-26-gpu-rules-measured.md#finding-a-wrong-index-from-outside). Refused for now: an option of `hype run` that puts the checks in, a second kind of build. A test that draws a frame with no window, as
+  [what stays within a block of 64 MiB](../research/2026-12-26-gpu-rules-measured.md#finding-a-wrong-index-from-outside). Refused for now: an option of `hype run` that puts the checks in, a second kind of build. A test that draws a frame with no window, as
   `tests/gpu` does, finds the same.
 
 ### The compiler
 
 - **SPIR-V and Metal's text are written from the typed tree of a body, its `Hir`**, where loops, branches, vectors and names stand as they were written, and which is kept for each `gpu fn` until then. Its `Mir` is made for the borrow check alone. Refused: from
-  [`ir`](../compiler/hype/ir/AGENTS.md), where vectors are taken apart, loops are jumps and every number is of 64 bits, so all of it would have to be found again. rust-gpu's branches show what is lost so.
+  [`ir`](../../compiler/hype/ir/AGENTS.md), where vectors are taken apart, loops are jumps and every number is of 64 bits, so all of it would have to be found again. rust-gpu's branches show what is lost so.
 - **Calls stay calls, and nothing is optimized**: each driver has its own compiler, which puts calls in place. What only Hype knows is said to it: what is not written, what differs in a subgroup, what is known early. An `&&` of what costs little and
   cannot go wrong is written as one operation and no branch.
 - **`compiler/hype/shader`, a package after `sema` and beside `ir`**, has a writer for each form. `codegen` puts the bytes into the executable, of the target's own form alone, as data that has to do with no `comptime` value.
 - **What is the same for all threads is found in `sema`**, as it makes errors that `hype check` and an editor show.
-- **The [compiler's cache](../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 5.
+- **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 5.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made. Refused: a `metallib`, whose bytes Apple does not document.
-- **The [bootstrap](../compiler/c/AGENTS.md) has `test_assert`, as `core` is to use it, and no `gpu fn`**, which the compiler has none of. `library/gpu` and what is built on it are not compared by both already.
+- **The [bootstrap](../../compiler/c/AGENTS.md) has `test_assert`, as `core` is to use it, and no `gpu fn`**, which the compiler has none of. `library/gpu` and what is built on it are not compared by both already.
 
 ## The library
 
-What `hype.gpu` declares beside what it has. By [`DESIGN.md`](DESIGN.md#implementation), "The compiler treats no name in its own way", what can be written in Hype is: `length`, `normalized`, `cross`, `select` and the other functions of `Lanes`, `Matrix` and `Subgroup` are a `gpu fn` with a body there, or one marked
+What `hype.gpu` declares beside what it has. By [`DESIGN.md`](../DESIGN.md#implementation), "The compiler treats no name in its own way", what can be written in Hype is: `length`, `normalized`, `cross`, `select` and the other functions of `Lanes`, `Matrix` and `Subgroup` are a `gpu fn` with a body there, or one marked
 `@intrinsic`, with a signature and no body, where the GPU has an instruction. The types whose values only a GPU has, or whose memory is its own, are `@lang` items, as no Hype says what they are; and so another package can stand in for `hype.gpu`. The parts of a vector, `v.xyz`, are the one form that no other type can have:
 every language for shaders has it, and 340 methods in its place would be read by nobody.
 
@@ -238,7 +238,7 @@ Each batch ends with its cases in `tests/`, and with those of `tests/gpu` held t
 0. **`test_assert`**, alone and first, as it is of use without the rest: `core`, both compilers, `DESIGN.md`, the completion and the hover. Cases: it panics in `hype test`, it is not evaluated in `hype run`, and each condition that changes something is an error.
 1. **`gpu fn` as far as the check**: the grammar, the formatter, the editors' grammars and the language server; the rules of the function, numbers, vectors, memory and of what is the same for all threads, each error with a case in `tests/check`; the shader types
    as values; `DESIGN.md`.
-2. **Compute to SPIR-V**: the package `shader`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is
+2. **Compute to SPIR-V**: the package `shader`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is
    more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.

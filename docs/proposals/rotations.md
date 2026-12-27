@@ -1,6 +1,6 @@
 # A rotation is one instruction
 
-`x << 5 | x >> 59` is four instructions, and every processor has one for it. A hash of words is 22% faster with that one, [by hand](research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built), and `crypto` rotates in 133 places, `compress` and the compiler's own SHA-256 in some.
+`x << 5 | x >> 59` is four instructions, and every processor has one for it. A hash of words is 22% faster with that one, [by hand](../research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built), and `crypto` rotates in 133 places, `compress` and the compiler's own SHA-256 in some.
 
 ## Decided
 
@@ -15,4 +15,4 @@
 
 ## The plan
 
-1. **`RotateLeft`** in the form, its folding, the interpreter of the tests and both assemblers: `rorx` on x86-64, which leaves the source as it is, and `ror` on aarch64. It stays by the rule of [`ir`](../compiler/hype/ir/AGENTS.md#doing-less), measured by the hash of `tests/kernels` and the benches of `crypto`.
+1. **`RotateLeft`** in the form, its folding, the interpreter of the tests and both assemblers: `rorx` on x86-64, which leaves the source as it is, and `ror` on aarch64. It stays by the rule of [`ir`](../../compiler/hype/ir/AGENTS.md#doing-less), measured by the hash of `tests/kernels` and the benches of `crypto`.

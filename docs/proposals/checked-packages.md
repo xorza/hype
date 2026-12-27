@@ -1,7 +1,7 @@
 # The checked form of a package is kept
 
-The compiler [keeps](../compiler/hype/driver/AGENTS.md#what-the-compiler-made) that a dependency is right, and not what it found: every body of it that a program reaches is checked again in each build. That is a third of a build after an edit, and the largest part that a cache can still take. The
-measurements are [here](research/2026-12-26-compiler-cache.md#what-is-left-of-a-build-after-an-edit).
+The compiler [keeps](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) that a dependency is right, and not what it found: every body of it that a program reaches is checked again in each build. That is a third of a build after an edit, and the largest part that a cache can still take. The
+measurements are [here](../research/2026-12-26-compiler-cache.md#what-is-left-of-a-build-after-an-edit).
 
 | ms, after an edit | `echo` | `server` | the compiler |
 |---|---|---|---|
@@ -30,7 +30,7 @@ package key -> the package's bodies, by their paths -> read as the program reach
 - **Only a package whose check is whole and tells nothing is kept**, by the rule its record has, so no body in it has an error to tell.
 - **The code of a dependency's functions is named by the package's key, the function's path and its arguments, and comes after the bodies.** Where the arguments are of packages that are kept too, that says all its code is made of, with no form of it built or hashed, and the instance's `Mir` is not made either. What goes
   into a function of it is of those packages as well. Refused, as this cache's first plan had it: every function by a hash of its form, for which each is built first and hashed in each build, to save 20% of the compiler's build at the most, and 31% on four cores; machine code alone kept so, 6 and 11%.
-- **How often a function is called must not change its code then**, for a function of a kept package: today one that is called once goes into its caller [whatever its size](../compiler/hype/ir/AGENTS.md#inlining), which only the whole program says.
+- **How often a function is called must not change its code then**, for a function of a kept package: today one that is called once goes into its caller [whatever its size](../../compiler/hype/ir/AGENTS.md#inlining), which only the whole program says.
 - **It is held as the cache is now**: a build with everything kept gives the bytes of one with nothing kept, for each program of the repository, for each case of `tests/run/` and after each change of the harness's.
 
 ## Open

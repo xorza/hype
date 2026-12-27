@@ -9,22 +9,22 @@ this file when it lands.
 What makes the compiler and its programs quicker comes first, as all later work is built and tested with it. Then comes what breaks the programs and manifests there are, before the release, so that nobody has to write them anew after it. Both are the user's choice.
 Refused: what breaks first, by which each of those steps is built at today's pace. Cost: their code is written in today's syntax and rewritten with the rest.
 
-1. **[The checked form of a package is kept](proposal-checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
+1. **[The checked form of a package is kept](proposals/checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
    is [found by the first that does](https://ziggit.dev/t/lazy-compilation-causing-no-compile-errors-within-unused-functions-is-a-headache/11821).
-2. **[A rotation is one instruction](proposal-rotations.md)**, small.
+2. **[A rotation is one instruction](proposals/rotations.md)**, small.
 3. **Two that are small and wait for nothing**: no package but `core` adds a method to a built-in type, the bug of the [log](ISSUES.md), and
    `index_mut` is called last: after the place's own parts, and after the right side of an assignment or the other arguments of a method. So `items[a].x -= items[b].x`, `items[a].x = items[b].x` and
    `items[a].hit(items[b].x)` compile where `items` is a `Vec`, a `SlotMap` or a type of a package, as they do of a slice, and the same of what a `Box` holds. What is written first still runs first: `a += b` reads `a` before `b` runs, so where `b` uses the
    variable that `a` is reached through, `index` is called before it and `index_mut` after. `f(&mut v[0], v[1].x)`, where the program itself lends, stays an error. Refused: the right side first, as in
    [Rust](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions), a second order for one operator. Cost: a second search in that one case, and an index that is not there panics after the right side has run.
-4. **[Types in `< >`, effects at the call, and `local`](proposal-brackets-and-effects.md)**, with `drop` as a [keyword](proposal-special-cases.md) beside them.
-5. **[Manifests as `.hon`](proposal-hon.md)**.
-6. **[Files embedded in a program](proposal-embed.md)**, which change the hash of a package as `.hon` does.
+4. **[Types in `< >`, effects at the call, and `local`](proposals/brackets-and-effects.md)**, with `drop` as a [keyword](proposals/special-cases.md) beside them.
+5. **[Manifests as `.hon`](proposals/hon.md)**.
+6. **[Files embedded in a program](proposals/embed.md)**, which change the hash of a package as `.hon` does.
 
 Here comes the [first release](release-roadmap.md).
 
 7. **A handle of the system is a type that must be closed, not a number.** The `unsafe` code of `library/` that asks the system holds files, sockets, pipes and Windows' handles as an `i32`, an `isize` or a `usize`, so
    nothing tells of one that a failure leaves open. A small `@must_close` type around the number makes that an error, as it is for a `File`. No leak is known, but not every function was read for one.
-8. **[What the compiler knows by name](proposal-special-cases.md)**: what is left there to mend.
-9. **[`gpu fn`](proposal-gpu-fn.md)**. Its batch 0, `test_assert`, needs none of the rest and may come at any time.
-10. **[Files that a package names by address](proposal-package-files.md)**, and then **[SQLite](proposal-sqlite.md)**, the first to need them.
+8. **[What the compiler knows by name](proposals/special-cases.md)**: what is left there to mend.
+9. **[`gpu fn`](proposals/gpu-fn.md)**. Its batch 0, `test_assert`, needs none of the rest and may come at any time.
+10. **[Files that a package names by address](proposals/package-files.md)**, and then **[SQLite](proposals/sqlite.md)**, the first to need them.

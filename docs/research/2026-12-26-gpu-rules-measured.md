@@ -1,6 +1,6 @@
 # What the rules of a shader language cost
 
-2026-12-26. For [the proposal](../proposal-gpu-fn.md) of `gpu fn`. What Hype's checks cost is measured [apart](2026-12-26-shaders-in-hype.md#what-hypes-checks-cost).
+2026-12-26. For [the proposal](../proposals/gpu-fn.md) of `gpu fn`. What Hype's checks cost is measured [apart](2026-12-26-shaders-in-hype.md#what-hypes-checks-cost).
 
 ## Measured
 

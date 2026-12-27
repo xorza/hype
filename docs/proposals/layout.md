@@ -119,7 +119,7 @@ write names the script, and changes with it.
 - **Where a review goes is said in the root's `AGENTS.md`**, which a tool that writes one follows. Refused: a change of the tool for one repository.
 - **The bootstrap stays one project.** By the symbols of its object files, 83 of the 87 files of `sema` are one cycle, as checking a type may run a function, which is checked first. The layers above and below are apart, and `tests/layers.cmake` holds them.
 - **Its folders in `sema` have the names of the modules in Hype**, so a change made in both is found in both by one name. Refused: an order held between them, which one cycle has none of.
-- **What finds and fetches packages is a package below the check**, as rust-analyzer learns of a project's structure in a crate of its own, [`project-model`](https://rust-analyzer.github.io/book/contributing/architecture.html). Once a package's [checked form is kept](proposal-checked-packages.md), an edit of a test's report leaves it as it is. Refused: folders in `driver`, whose
+- **What finds and fetches packages is a package below the check**, as rust-analyzer learns of a project's structure in a crate of its own, [`project-model`](https://rust-analyzer.github.io/book/contributing/architecture.html). Once a package's [checked form is kept](checked-packages.md), an edit of a test's report leaves it as it is. Refused: folders in `driver`, whose
   edges only a test would hold; `packages` above `sema`, where the constants it needs lie today.
 - **`sema` stays one package**: 222 of its 256 modules, 66,000 of 71,000 lines, are one cycle. `sema.code`, which `ide` alone uses, stays too, as it reads the `Hir`, which no other package sees.
 - **No package for common code, and `sema.value` stays where it is.** `collections` is the common one, and equal runs of lines across packages are 20 at most, the heads of two shader files that a script writes. Refused: `sema.value` with `syntax.number_type` as a package below both: `ir` and `codegen` would need `sema` and `syntax` all
@@ -134,9 +134,6 @@ write names the script, and changes with it.
 
 Moves are commits of their own, with no edit but of names and paths. Moves of this size conflict with any branch open beside them, so each batch starts from `master` and is merged before the next. Every path of `AGENTS.md`, `README.md` and `docs/` that a batch breaks is mended in it.
 
-1. **`docs/`** (7).
-   - [ ] `proposal-<name>.md` to `proposals/<name>.md`: 36 links in 13 files, and the links that go out of the moved files.
-   - [ ] The root's `AGENTS.md` says that a proposal is `docs/proposals/<name>.md` and a review `docs/reviews/<scope>.md`.
 2. **One `build/`** (3).
    - [ ] `binaryDir` is `${sourceDir}/../../build/c/${presetName}`; `.clangd`, the C `AGENTS.md`, `README.md`, `bootstrap.rs`, and `HYPE_BOOTSTRAP`, `run-clang-tidy -p` and the built paths in `ci.yml` and `network.yml` follow.
    - [ ] `target-dir = "../../build/rust"` for the harness, and the step of `ci.yml` that reads `target/tmp/self/compilers`.

@@ -1,7 +1,7 @@
 # Files that become part of a program
 
 `embed_bytes` and `embed_text` of `core.embed` give what a file of the package holds, read as the program is compiled. The files lie in the package's folder `assets/`. Nothing is built yet. It comes after the
-[brackets](proposal-brackets-and-effects.md), by which a function takes a text in `< >`.
+[brackets](brackets-and-effects.md), by which a function takes a text in `< >`.
 
 ```
 use core.embed.{embed_bytes, embed_text}
@@ -13,7 +13,7 @@ fn icon() -> &[u8] { embed_bytes<"icons/logo.png">() }    // the program's data:
 
 ## Why
 
-Data that a program needs is written as Hype source by a script: the compiled shaders of `tests/gpu` are 74 KB of numbers, held a second time beside what they are made of, until [`gpu fn`](proposal-gpu-fn.md) writes them. Pictures, fonts, help texts and the data of tests are no better off. A file read as the program runs has to be found and
+Data that a program needs is written as Hype source by a script: the compiled shaders of `tests/gpu` are 74 KB of numbers, held a second time beside what they are made of, until [`gpu fn`](gpu-fn.md) writes them. Pictures, fonts, help texts and the data of tests are no better off. A file read as the program runs has to be found and
 can be missing.
 
 ## Decided
@@ -24,14 +24,14 @@ can be missing.
 - **The files are those of `assets/`, beside `src/`, and a path starts there**, with a `/` between names on every system. Refused: a path from the source file on, as Rust and Zig have it, which breaks as the source moves, and by which only a read of all the code tells which files are the package's; a list in the manifest, a second
   place for each name.
 - **The hash of a repository covers each `assets/` that lies beside a manifest**, by the rules for `.hype` files: no link, no name that starts with a `.` or that some system does not hold. So does what the cache keeps of it. The hash's form gets a new name, `h2:`, and `h1:` goes. The same name covers the `.hon` files of
-  [manifests as data](proposal-hon.md): both come before the first release, so nobody holds a hash of the one without the other. So a picture for the readme still changes no package. Cost: a file in `assets/` that nothing embeds does, and so does that of a neighbour in the repository, as its source does now.
-- **A file that git ignores is there like any other**, as [a module is](DESIGN.md), and one that is to stand aside gets a `.` before its name.
-- **Both are `@intrinsic` functions with an ordinary signature**, by [`DESIGN.md`](DESIGN.md#implementation), "The compiler treats no name in its own way", as no Hype can read a file of the package. A package may declare them itself.
+  [manifests as data](hon.md): both come before the first release, so nobody holds a hash of the one without the other. So a picture for the readme still changes no package. Cost: a file in `assets/` that nothing embeds does, and so does that of a neighbour in the repository, as its source does now.
+- **A file that git ignores is there like any other**, as [a module is](../DESIGN.md), and one that is to stand aside gets a `.` before its name.
+- **Both are `@intrinsic` functions with an ordinary signature**, by [`DESIGN.md`](../DESIGN.md#implementation), "The compiler treats no name in its own way", as no Hype can read a file of the package. A package may declare them itself.
 - **`embed_text` holds the file to UTF-8**, and an error shows the place of the first byte that is none. A file that is not there is an error at the path, in a branch for another system too. The bytes are the file's, with no line end changed.
 - **The path is of the package in whose source the call stands**, so a library embeds its own files and no others'. A generic function that hands on a `PATH` of its caller's looks in its own.
 - **A file is written into the program once**, however many calls name it, and not at all where no code that is reached does. One holds 256 MiB at most.
 - **It may be read by comptime code**, `comptime TABLE = parsed(embed_text<"table.csv">())`, under the limits of any. No effect is asked for, as the files are the package's as its source is: compiling still touches nothing else on the machine.
-- **The [compiler's cache](../compiler/hype/driver/AGENTS.md#what-the-compiler-made) counts `assets/` among a package's files**, so a changed picture is a changed package. Cost: they are read and hashed at each build, as its source is.
+- **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) counts `assets/` among a package's files**, so a changed picture is a changed package. Cost: they are read and hashed at each build, as its source is.
 - **Bytes stand at any address.** Data that is read as larger numbers, as SPIR-V is, is put together by the program. Refused, until something needs it: a function for each number.
 
 ## The plan

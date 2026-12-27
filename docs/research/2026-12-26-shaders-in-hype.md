@@ -1,6 +1,6 @@
 # What a GPU takes, and what Hype's checks cost there
 
-2026-12-26. For a proposal to compile ordinary Hype for the GPU, whose place [`gpu fn`](../proposal-gpu-fn.md) took.
+2026-12-26. For a proposal to compile ordinary Hype for the GPU, whose place [`gpu fn`](../proposals/gpu-fn.md) took.
 
 ## What Hype's checks cost
 

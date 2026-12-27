@@ -57,7 +57,7 @@ of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
 - **The rest of `docs/` is no lasting decision**: `docs/ISSUES.md` is the issue log, `research/` the
   dated facts and measurements a decision cites, `roadmap.md` what is not built, in the order it is taken in, with what is
   decided of it, `release-roadmap.md` the same for what the first release takes, `todo.md` ideas
-  nobody has decided, and a `proposal-*.md` one piece of work: its plan and the reasons for what it
-  decides. As the work lands, a language rule goes to
+  nobody has decided, and `proposals/<name>.md` one piece of work: its plan and the reasons for what it
+  decides. A review of code goes to `reviews/<scope>.md`, and is deleted with its last item as well. As the work lands, a language rule goes to
   `DESIGN.md` and a rule of a compiler to its `AGENTS.md` or a doc comment; the proposal is deleted with
   its last item.

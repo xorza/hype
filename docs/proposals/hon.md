@@ -1,7 +1,7 @@
 # `.hon`: one format for data
 
 Data that people write and read has one format, a value as it stands in Hype: the manifests, `package.hon` and `workspace.hon`, and the settings, assets and dumps that `hype.serial` writes. A `.hype` file is code and nothing else. That a file is one value, and its ending, are the user's choice. Nothing is built yet. It comes after the
-[brackets](proposal-brackets-and-effects.md), as the grammars of both change, and before the first release.
+[brackets](brackets-and-effects.md), as the grammars of both change, and before the first release.
 
 ```
 // package.hon
@@ -96,9 +96,9 @@ Workspace(
 ```
 
 - **`unsafe` is called `has_unsafe`**, as no field of a struct has the name of a word of the language. The other names stay.
-- **Other proposals add fields to these structs, and no syntax**: `files`, a list of `File(...)`, of [files by address](proposal-package-files.md).
+- **Other proposals add fields to these structs, and no syntax**: `files`, a list of `File(...)`, of [files by address](package-files.md).
 - **`package.hype` and `workspace.hype` are no files of the language any more.** While one is there and no `.hon`, the error says what it is called now. Nothing converts a file, as there has been no release.
-- **The hash of a repository covers its `.hon` files too**, in the new form `h2:` that [embedded files](proposal-embed.md) ask for as well. Whichever is built first brings the name, and the other adds what it covers: both come before the first release.
+- **The hash of a repository covers its `.hon` files too**, in the new form `h2:` that [embedded files](embed.md) ask for as well. Whichever is built first brings the name, and the other adds what it covers: both come before the first release.
 - **`hype fmt` lays out the two manifests as it does code, but for the outermost value, which has a line for each field**, however short. It leaves any other `.hon` file alone, as a program writes those in a layout of its choice.
 - **The module `options` of a package is still its manifest**: a name of it leads to `package.hon`.
 

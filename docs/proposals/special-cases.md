@@ -1,7 +1,7 @@
 # What the compiler knows by name
 
 Each function, type and rule that the compiler of 2026-12-27 treats in its own way, held to
-[`DESIGN.md`](DESIGN.md#implementation), "The compiler treats no name in its own way where a rule for all would do". Read off
+[`DESIGN.md`](../DESIGN.md#implementation), "The compiler treats no name in its own way where a rule for all would do". Read off
 `compiler/hype/sema`, and tried with `hype check` on packages outside the library where it says so. The bootstrap was not read, and has to
 follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pick.
 
@@ -25,16 +25,16 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
    A warning for each unread name of any type is refused in `DESIGN.md` already.
 5. **`panic` and `assert` alone say the line of their caller**, and `test_assert` is to. A package's own `expect_ok` that panics names its own line. *Pick:* a marker for any
    function, as Rust's [`#[track_caller]`](https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute), already in
-   [`todo.md`](todo.md).
+   [`todo.md`](../todo.md).
 6. **`p.field("hp")`, `x.get(f)`, `f.has(X)`, `f.attr(X)`** take what is known at compile time in `( )`. Settled: `< >`, by the
-   [brackets](proposal-brackets-and-effects.md). That they read a type stays the language's.
+   [brackets](brackets-and-effects.md). That they read a type stays the language's.
 7. **`drop` is refused by a check of its own** as the name of a method, where `move` and `await` are keywords, so a field and a function may be called
    `drop`. *Pick:* a keyword as the other two.
 8. **Any package may add a method to `bool`, `Str`, `[T]` or a number** by a block marked `@lang`, seen in every package with no `use`. Two that
-   add one name do not build together. `DESIGN.md` refuses it, so it is a bug, in the [log](ISSUES.md). *Pick:* such a block is of `core` alone,
+   add one name do not build together. `DESIGN.md` refuses it, so it is a bug, in the [log](../ISSUES.md). *Pick:* such a block is of `core` alone,
    the package that declares the types, which is the rule for every type.
 9. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
-10. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](roadmap.md), item 3.
+10. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](../roadmap.md), item 3.
 
 ## Decided by the user
 
@@ -46,7 +46,7 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
     [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue. Refused: the name `Shared`, which reads as a value of several
     owners, where this has one; it stays in `core` until a package needs
     it, as `DESIGN.md` has it until this is built. Cost: `core` exports a name that few packages need.
-13. **`assert` and [`test_assert`](proposal-gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why. Refused: a parameter that takes an
+13. **`assert` and [`test_assert`](gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why. Refused: a parameter that takes an
     expression apart, for any function, a small macro system for one use. Swift's
     [`#expect`](https://developer.apple.com/documentation/testing/expectations) is a macro.
 
@@ -67,10 +67,10 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 - **What runs a program**, the `@lang` functions of `std` that start it, give memory and start threads. Another package can declare them in place of `std`.
 - **`@intrinsic` functions with no body**: any package may declare one, and it was tried. Those with a body, the vector ones and `mul_wide`, are of `core`
   alone, as nothing elsewhere holds the body to what the instruction does. Their use is open through `Simd` and `x.mul_wide(y)`.
-- **What open proposals add.** `test_assert`, whose condition is not evaluated in a program that ships: a function that takes a closure could do that, and could not show both sides. `embed_text` and `embed_bytes`, two `@intrinsic` functions of [embedded files](proposal-embed.md). The types, the five markers of a stage and the vector's parts of
-  [`gpu fn`](proposal-gpu-fn.md), each a thing that a GPU alone has.
+- **What open proposals add.** `test_assert`, whose condition is not evaluated in a program that ships: a function that takes a closure could do that, and could not show both sides. `embed_text` and `embed_bytes`, two `@intrinsic` functions of [embedded files](embed.md). The types, the five markers of a stage and the vector's parts of
+  [`gpu fn`](gpu-fn.md), each a thing that a GPU alone has.
 - **`target_os` and `target_arch`** are known by name in a condition, `@when`, which is answered before any function is run.
 
 ## Order
 
-By the [roadmap](roadmap.md): items 8 and 10, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest is after the release and breaks nothing: items 1, 9 and 12 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.
+By the [roadmap](../roadmap.md): items 8 and 10, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest is after the release and breaks nothing: items 1, 9 and 12 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.
