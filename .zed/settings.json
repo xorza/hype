@@ -1,0 +1,11 @@
+{
+  // Zed takes a header for C++ by default, and every one here is C.
+  "file_types": {
+    "C": ["h"],
+  },
+  "languages": {
+    "C": {
+      "enable_language_server": true,
+    },
+  },
+}
