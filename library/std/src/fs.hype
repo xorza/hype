@@ -1,9 +1,9 @@
 //! Files.
 
 use core.alloc.{Alloc, Heap}
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.convert.From
-use core.fmt.Show
+use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.marker.Copy
 use core.path
@@ -52,6 +52,25 @@ export struct FileInfo {
     /// When what it holds was last changed, as exactly as the disk keeps it: to 100 nanoseconds on Windows, to 2
     /// seconds on a memory card.
     export modified: Time,
+}
+
+/// The name of a file or a folder that is no text. No path leads to it, as each is one.
+@derive(Eq, Ord)
+export struct NotUtf8Name {
+    /// The name with U+FFFD for what is no text of it.
+    export shown: String,
+}
+
+impl Show for NotUtf8Name {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("the name `${self.shown}` is not UTF-8")
+    }
+}
+
+impl From[NotUtf8Name] for IoError {
+    fn from(_why: NotUtf8Name) -> IoError {
+        IoError.NotUtf8
+    }
 }
 
 /// What is at a path. Two that have one `disk` and one `file`, the numbers the system has it by, are one.
@@ -114,8 +133,12 @@ export effect Fs {
     /// Whether what is at a path is a file that this program may run. On Windows every file is, as none is marked.
     export fn is_program(self: &Self, path: &Str) -> Result[bool, IoError]
 
-    /// The names of what a folder holds, in order. One that is no text is an error.
-    export fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError]
+    /// The names of what a folder holds, in order, and after them an error for each that is no text.
+    export fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError]
 
     /// Makes a folder in one that is there.
     export fn make_folder(self: &Self, path: &Str) -> Result[(), IoError]

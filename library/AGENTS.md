@@ -135,7 +135,12 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **A slice is sorted where it lies, and equal values stay as they came**, by merges that take no memory, as Go's
   [`sort.Stable`](https://pkg.go.dev/sort#Stable). Refused: a merge sort with room for half, which takes an allocator at
   each call; a sort that is not stable beside it, a second to choose from. Cost: more steps for a long slice.
-- **`Fs.list` gives names in order**, which each system has its own way of, and a name that is no UTF-8 is an error.
+- **`Fs.list` gives a `Result` for each name**, the texts in order, which each system has its own way of, and then an error with U+FFFD in it for
+  each that is no UTF-8. So one such name hides no other, and none goes by untold, as with
+  [camino's](https://docs.rs/camino/latest/camino/struct.Utf8Path.html#method.read_dir_utf8) `read_dir_utf8`. Refused: the whole listing as the error, by which one
+  file loses a folder of certificates; the names that are texts beside the others, or alone, by which a file is passed over unseen, as [Deno](https://github.com/denoland/deno/pull/4004)
+  did for a time; a type for any name, as Rust's [`OsString`](https://doc.rust-lang.org/std/ffi/struct.OsString.html), which every path would be. Cost: no
+  program opens such a file, and each caller says what it does about one.
 - **A path is a `&Str`, and its parts are functions of `core.path`.** Refused: a type, which each call that takes a path
   would convert to. A `/` parts names on every system, and on Windows a `\\` too.
 - **On Windows a path is absolute with a drive and a separator, `C:/a`, or as a share, `//server/share`**, and `/a` is not, as it

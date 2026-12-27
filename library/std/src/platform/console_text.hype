@@ -9,6 +9,7 @@ use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use lossy.{Shown, shown_at}
 use platform.utf16.Units
 
 /// What Ctrl-Z types.
@@ -89,9 +90,8 @@ pub(parent) fn give_units(
     mut len = 0_usize
     mut at = 0_usize
     while at < bytes.len() {
-        let end = character_end(bytes, at)
-        let character = Str.from_bytes(&bytes[at..end]) else "\u{fffd}"
-        for unit in Units.new(character.as_bytes()) {
+        let Shown(text:, end:) = shown_at(bytes, at)
+        for unit in Units.new(text.as_bytes()) {
             units[len] = unit
             len += 1
         }
@@ -102,26 +102,6 @@ pub(parent) fn give_units(
         }
     }
     Ok(())
-}
-
-/// Where the character that the byte at `at` starts ends: after as many bytes that go on one as it is to
-/// have, or fewer where there are no more.
-fn character_end(bytes: &[u8], at: usize) -> usize {
-    let first = bytes[at]
-    let len = if first < 0xc0 {
-        1_usize
-    } else if first < 0xe0 {
-        2
-    } else if first < 0xf0 {
-        3
-    } else {
-        4
-    }
-    mut end = at + 1
-    while end < bytes.len() && end < at + len && bytes[end] & 0xc0 == 0x80 {
-        end += 1
-    }
-    end
 }
 
 fn is_first(unit: u16) -> bool {

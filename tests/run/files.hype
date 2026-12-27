@@ -11,7 +11,7 @@ use core.io_error.IoError
 use core.marker.Sync
 use core.string.String
 use core.vec.Vec
-use std.fs.{File, FileInfo, Fs, OpenMode}
+use std.fs.{File, FileInfo, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.time.Time
 
@@ -115,7 +115,11 @@ impl Fs for Memory {
         fail IoError.NotFound
     }
 
-    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
         fail IoError.NotFound
     }
 

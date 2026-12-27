@@ -326,17 +326,17 @@ static bool modules(Program *program, Package *package) {
         for (size_t i = 0; i < dir.count; i++) {
             const char *name = dir.names[i].text;
             const char *path = join(arena, folder->path, name);
+            const size_t length = strlen(name);
+            if (!utf8_valid((Text){name, length})) {
+                return fail(program, path, "the name is not UTF-8");
+            }
             const PathKind kind = path_kind(program->arena, path);
             if (kind == PATH_ERROR || kind == PATH_MISSING) {
                 return fail(program, path, NULL);
             }
-            const size_t length = strlen(name);
             if (kind != PATH_DIRECTORY &&
                 (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
                 continue;
-            }
-            if (!utf8_valid((Text){name, length})) {
-                return fail(program, path, "the name is not UTF-8");
             }
             if (kind == PATH_DIRECTORY) {
                 if (folder->depth == 32) {

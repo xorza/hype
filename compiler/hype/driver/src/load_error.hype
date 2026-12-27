@@ -22,6 +22,8 @@ use syntax.ast.Ast
 pub enum LoadError {
     Io(path: String, cause: IoError),
     Source(path: String, cause: SourceError),
+    /// A file or a folder under `src` whose name is no text, as it is shown.
+    Name(path: String),
     /// Folders under `src` nested past the bound.
     TooDeep(path: String),
     /// A module, or a folder of them, that is a link.
@@ -75,6 +77,11 @@ impl LoadError {
             .Source(path:, ..) => {
                 Report.of_path(heap, path.move(), String.from(heap, "the file is 4 GiB or larger"))
             },
+            .Name(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "the name is not UTF-8"),
+            ),
             .TooDeep(path) => Report.of_path(
                 heap,
                 path.move(),

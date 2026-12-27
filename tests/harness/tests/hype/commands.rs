@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+#[cfg(unix)]
 use std::process::Command;
 #[cfg(unix)]
 use std::thread;
@@ -14,9 +15,9 @@ use crate::asked::{Compiler, of_both};
 use crate::beside::{copy_tree, leave_out, library_beside, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, hold};
+use crate::compiler::hype;
 #[cfg(unix)]
-use crate::compiler::scratch_left_in;
-use crate::compiler::{COMPILER, hype};
+use crate::compiler::{COMPILER, scratch_left_in};
 use crate::host::{HOST, TARGETS, debug_file, executable, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
@@ -238,6 +239,8 @@ of_both! {
     a_program_runs_from_inside_its_package,
         a_package_that_cannot_be_read_says_which_file,
     a_name_that_starts_with_a_dot_is_no_module,
+    #[cfg(target_os = "linux")]
+    a_module_whose_name_is_no_text_is_told,
     #[cfg(unix)]
     a_link_is_no_module,
     folders_nest_to_a_bound,
@@ -500,6 +503,44 @@ fn a_package_that_cannot_be_read_says_which_file(asked: Compiler) {
         &[("package.hype", b"\xff")],
     );
     assert_not_loaded(asked, &not_text, "package.hype: error: not UTF-8\n");
+}
+
+/// A file or a folder under `src` whose name is no UTF-8 is told of by the name as it can be shown, whatever the
+/// system gives before it, but one that starts with a `.` is passed over as any such name is.
+#[cfg(target_os = "linux")]
+fn a_module_whose_name_is_no_text_is_told(asked: Compiler) {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    for (nth, (name, is_folder, told)) in [
+        (&b"a\xff.hype"[..], false, Some("src/a\u{fffd}.hype")),
+        (b"\xffnotes.txt", false, Some("src/\u{fffd}notes.txt")),
+        (b"b\xff", true, Some("src/b\u{fffd}")),
+        (b".a\xff.hype", false, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let folder = SCRATCH.folder(
+            &asked.place(&format!("name_no_text_{nth}")),
+            &[
+                ("package.hype", b"name = \"mona.game\"\n"),
+                ("src/main.hype", b"fn main() { }\n"),
+            ],
+        );
+        let path = folder.join("src").join(OsStr::from_bytes(name));
+        if is_folder {
+            fs::create_dir(path).unwrap();
+        } else {
+            fs::write(path, b"").unwrap();
+        }
+        let run = asked.run(&folder, &["check"]);
+        let expected = told.map_or_else(
+            || gave(0, "", ""),
+            |told| gave(1, "", &format!("{told}: error: the name is not UTF-8\n")),
+        );
+        assert_eq!(run, expected, "{name:?}");
+    }
 }
 
 /// What programs leave beside a file under names that start with a `.` is no module.

@@ -167,7 +167,8 @@ fn in_pieces(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result[(), E
 fn names(heap: Heap, folder: &Str) -> Result[String, IoError]
         uses Fs {
     mut all = String.new(heap)
-    for name in &Fs.list(heap, folder)? {
+    for name in Fs.list(heap, folder)? {
+        let name = name.move()?
         if !all.is_empty() {
             all.append(" ")
         }

@@ -12,7 +12,7 @@ use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
 use std.clock.Instant
-use std.fs.{File, FileInfo, FileKind, Fs, OpenMode}
+use std.fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.threads.Threads
@@ -87,7 +87,11 @@ impl Fs for Disk {
         fail IoError.NotFound
     }
 
-    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
         Ok(Vec.new(heap))
     }
 

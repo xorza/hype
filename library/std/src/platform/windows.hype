@@ -13,8 +13,8 @@ use core.path.{is_absolute, parent}
 use core.{slice, target}
 use core.string.String
 use core.target.Os
-use fs.{File, FileInfo, FileKind, Fs, OpenMode}
-use fs.tests.make_empty
+use fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
@@ -1079,7 +1079,7 @@ test "a folder is listed and taken away by each path it has" fn(heap: Heap) -> R
         String.from(heap, "\\\\?\\${real}\\"),
     ]
     for path in &paths {
-        let names = Fs.list(heap, path.as_str())?
+        let names = names_in(heap, path.as_str())?
         assert(names.len() == 1)
         assert(names[0].as_str() == "a")
     }
@@ -1230,4 +1230,21 @@ test "a program that the loader alone opens may be run" fn(heap: Heap) -> Result
     assert(Fs.info("build/fs-alias/a") is Err(_))
     assert(Fs.is_program("build/fs-alias/a") == Ok(true))
     Fs.remove_all(heap, "build/fs-alias")
+}
+
+test "a name with half of a pair in it is listed as no text and taken away with its folder" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-half")?
+    mut wide = WidePath.as_written("build/fs-half/a_b")
+    wide.units[wide.len - 2] = 0xd800
+    wide.lengthen()?
+    let file = unsafe { kernel32.CreateFileW(wide.start(), GENERIC_READ, 0, 0, CREATE_NEW, 0, 0) }
+    assert(file != -1)
+    unsafe { kernel32.CloseHandle(file) }.drop()
+    let names = [Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}b")))]
+    assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
+    Fs.remove_all(heap, "build/fs-half")?
+    assert(Fs.info("build/fs-half") == Err(IoError.NotFound))
 }

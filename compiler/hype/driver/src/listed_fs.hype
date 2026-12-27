@@ -5,13 +5,12 @@
 use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.Iterator
-use core.panic.panic
 use core.path.{join, name, parent}
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use folder.folded
-use std.fs.{FileInfo, FileKind, Fs, OpenMode}
+use std.fs.{FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// Files that are only read, by their paths, whose current folder is the root `/`. It keeps the path of each that was
@@ -145,7 +144,11 @@ impl Fs for &ListedFs {
         Ok(false)
     }
 
-    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
         if !self.has_folder(path) {
             fail IoError.NotFound
         }
@@ -164,7 +167,11 @@ impl Fs for &ListedFs {
             }
         }
         names.as_mut_slice().sort()
-        Ok(names.move())
+        mut listed: Vec[Result[String, NotUtf8Name]] = Vec.new(heap)
+        for name in names.move() {
+            listed.push(Ok(name.move()))
+        }
+        Ok(listed.move())
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {

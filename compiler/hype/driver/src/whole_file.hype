@@ -106,8 +106,8 @@ test "a file is replaced where it holds what was read" fn(heap: Heap) -> Result[
     assert(taken == Err(IoError.AlreadyExists))
     let names = Fs.list(heap, folder)?
     assert(names.len() == 2)
-    assert(names[0].as_str() == "a")
-    assert(names[1].as_str() == "c")
+    assert(names[0] == Ok(String.from(heap, "a")))
+    assert(names[1] == Ok(String.from(heap, "c")))
     Fs.remove_all(heap, folder)
 }
 
@@ -159,7 +159,8 @@ test "a folder that many write to at once has each file whole and nothing else" 
     })
     let names = Fs.list(heap, folder)?
     assert(names.len() == 400)
-    for name in &names {
+    for name in names.move() {
+        let name = name.move()?
         let path = join(heap, folder, name.as_str())
         assert(text_of(heap, path.as_str())?.as_str() == name.as_str())
     }

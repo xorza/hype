@@ -7,7 +7,6 @@
 use core.alloc.Heap
 use core.cmp.Ord
 use core.io_error.IoError
-use core.iter.Iterator
 use core.panic.assert
 use core.path.join
 use core.vec.Vec
@@ -63,7 +62,11 @@ fn load_pem_certs_from_dir(heap: Heap, dir: &Str, out: &mut CertificateResult)
         out.failed(error)
         return
     }
-    for name in names.iter() {
+    for name in names.move() {
+        let name = name.move() catch _ {
+            out.failed(IoError.NotUtf8)
+            continue
+        }
         let path = join(heap, dir, name.as_str())
         // `openssl rehash` used to create this directory uses symlinks, and what is at the path is what they lead to.
         let info = Fs.info(path.as_str()) catch error {

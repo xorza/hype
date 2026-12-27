@@ -12,6 +12,7 @@ use core.panic.{assert, panic}
 use core.{path, target}
 use core.string.String
 use core.target.Os
+use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode}
 use platform.system
 use threads.Threads
@@ -199,7 +200,7 @@ test "a folder changes the case of its name" fn(heap: Heap) -> Result[(), IoErro
     make_empty(heap, "build/fs-case")?
     Fs.make_folders("build/fs-case/Foo/a")?
     Fs.rename("build/fs-case/Foo", "build/fs-case/foo")?
-    let names = Fs.list(heap, "build/fs-case")?
+    let names = names_in(heap, "build/fs-case")?
     assert(names.len() == 1)
     assert(names[0].as_str() == "foo")
     assert(Fs.info("build/fs-case/foo/a")?.kind == FileKind.Folder)
@@ -438,7 +439,7 @@ test "a long path is as any other" fn(heap: Heap) -> Result[(), IoError]
         assert(read_whole(heap, other.as_str())?.as_str() == "1")
         let ends = [String.new(heap), String.from(heap, "/"), String.from(heap, "/${FIFTY}/..")]
         for end in &ends {
-            let names = Fs.list(heap, String.from(heap, "${folder}${end}").as_str())?
+            let names = names_in(heap, String.from(heap, "${folder}${end}").as_str())?
             assert(names.len() == 2)
             assert(names[0].as_str() == FIFTY)
             assert(names[1].as_str() == "b")
@@ -498,6 +499,17 @@ pub fn write_text(path: &Str, text: &Str) -> Result[(), IoError]
     let file = File.open(path, OpenMode.Write)?
     defer file.close()
     file.write(text.as_bytes())
+}
+
+/// The names of what a folder holds, each of which is a text.
+@when(test)
+pub fn names_in(heap: Heap, path: &Str) -> Result[Vec[String], IoError]
+        uses Fs {
+    mut names: Vec[String] = Vec.new(heap)
+    for name in Fs.list(heap, path)? {
+        names.push(name.move()?)
+    }
+    Ok(names.move())
 }
 
 @when(test)

@@ -9,6 +9,7 @@ use core.alloc.Heap
 use core.io_error.IoError
 use core.path
 use core.string.String
+use core.vec.Vec
 use std.clock.{Clock, Duration}
 use std.fs.{File, Fs, OpenMode}
 use std.out.Out
@@ -39,8 +40,11 @@ fn say_list(heap: Heap, path: &Str)
         uses Fs, Out {
     mut line = String.new(heap)
     match Fs.list(heap, path) {
-        Ok(names) => for name in &names {
-            line.append(name)
+        Ok(names) => for name in names.move() {
+            match name.move() {
+                Ok(name) => line.append(name.as_str()),
+                Err(why) => line.append("${why}"),
+            }
             line.append(" ")
         },
         Err(e) => line.append(e),
@@ -75,7 +79,10 @@ fn main(heap: Heap) -> Result[(), IoError]
         let name = String.from(heap, "folders/b/a name to fill a buffer with, the ${n}th")
         touch(name.as_str(), OpenMode.Write)?
     }
-    let many = Fs.list(heap, "folders/b")?
+    mut many: Vec[String] = Vec.new(heap)
+    for name in Fs.list(heap, "folders/b")? {
+        many.push(name.move()?)
+    }
     Out.print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
 
     say_info("folders/a")

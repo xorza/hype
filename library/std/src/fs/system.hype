@@ -5,7 +5,8 @@ use core.io_error.IoError
 use core.path
 use core.string.String
 use core.vec.Vec
-use fs.{FileInfo, Fs, OpenMode}
+use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
+use lossy.shown
 use platform.remove_tree.remove_tree
 use platform.system
 use time.Time
@@ -63,24 +64,24 @@ impl Fs for SystemFs {
         unsafe { system.is_program(path) }
     }
 
-    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
-        mut names: Vec[String] = Vec.new(heap)
-        mut is_text = true
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
+        mut names: Vec[Result[String, NotUtf8Name]] = Vec.new(heap)
         unsafe {
             system.list(path, |name| {
                 match text_of(heap, name) {
                     Some(name) => {
                         // The folder itself, and the one above it.
                         if name.as_str() != "." && name.as_str() != ".." {
-                            names.push(name.move())
+                            names.push(Ok(name.move()))
                         }
                     },
-                    None => is_text = false,
+                    None => names.push(Err(NotUtf8Name(shown: shown(heap, name)))),
                 }
             })?
-        }
-        if !is_text {
-            fail IoError.NotUtf8
         }
         // Each system has an order of its own.
         names.as_mut_slice().sort()

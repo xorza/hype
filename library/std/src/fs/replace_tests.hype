@@ -14,7 +14,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode}
-use fs.tests.{make_empty, read_whole, write_text}
+use fs.tests.{make_empty, names_in, read_whole, write_text}
 use platform.system
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
@@ -82,7 +82,7 @@ test "a file is replaced whole or not at all" fn(heap: Heap) -> Result[(), IoErr
         Fs.make_folder("build/fs-replace/b")?
         assert(put(heap, "build/fs-replace/b", "new") == Err(IoError.AlreadyExists))
         // Nothing is left beside what was there.
-        let names = Fs.list(heap, folder)?
+        let names = names_in(heap, folder)?
         assert(names.len() == 2)
         assert(names[0].as_str() == "a")
         assert(names[1].as_str() == "b")
@@ -97,7 +97,7 @@ test "a name that another file has is passed over" fn(heap: Heap) -> Result[(), 
     write_text("build/fs-replace-names/.new-aaaaaaaaaaaaaaaa", "kept")?
     with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
         let replaced: Result[(), IoError] = Fs.replace(heap, "build/fs-replace-names/a", |file| {
-            let names = Fs.list(heap, folder)?
+            let names = names_in(heap, folder)?
             assert(names.len() == 2)
             assert(names[1].as_str() == ".new-abaaaaaaaaaaaaaa")
             file.write("new".as_bytes())
@@ -265,7 +265,7 @@ test "a folder that many replace files in has each whole and nothing else" fn(
             }
         })
         assert(failed.load() == 0)
-        let names = Fs.list(heap, folder)?
+        let names = names_in(heap, folder)?
         assert(names.len() == 200)
         for name in &names {
             let path = join(heap, folder, name.as_str())

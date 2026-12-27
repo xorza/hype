@@ -1,0 +1,63 @@
+//! Bytes that are to be a text and may be none, as a person is shown them: U+FFFD stands for what is no UTF-8.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+
+/// What bytes hold from one place on: a character, or U+FFFD for bytes that are none, and where it ends.
+pub struct Shown { pub text: &Str, pub end: usize }
+
+/// What starts at `at`. A byte that is no character goes together with those after it that only go on one.
+pub fn shown_at(bytes: &[u8], at: usize) -> Shown {
+    let end = character_end(bytes, at)
+    Shown(text: Str.from_bytes(&bytes[at..end]) else "\u{fffd}", end:)
+}
+
+pub fn shown(heap: Heap, bytes: &[u8]) -> String {
+    mut all = String.new(heap)
+    mut at = 0_usize
+    while at < bytes.len() {
+        let Shown(text:, end:) = shown_at(bytes, at)
+        all.append(text)
+        at = end
+    }
+    all.move()
+}
+
+/// Where the character that the byte at `at` starts ends: after as many bytes that go on one as it is to
+/// have, or fewer where there are no more.
+fn character_end(bytes: &[u8], at: usize) -> usize {
+    let first = bytes[at]
+    let len = if first < 0xc0 {
+        1_usize
+    } else if first < 0xe0 {
+        2
+    } else if first < 0xf0 {
+        3
+    } else {
+        4
+    }
+    mut end = at + 1
+    while end < bytes.len() && end < at + len && bytes[end] & 0xc0 == 0x80 {
+        end += 1
+    }
+    end
+}
+
+test "U+FFFD stands for what is no character" fn(heap: Heap) {
+    let cases = [
+        (bytes: "".as_bytes(), text: ""),
+        (bytes: "aé\u{10ffff}".as_bytes(), text: "aé\u{10ffff}"),
+        (bytes: &[0x61, 0xff, 0x62], text: "a\u{fffd}b"),
+        // A character cut short, by the end and by another.
+        (bytes: &[0x61, 0xe2, 0x82], text: "a\u{fffd}"),
+        (bytes: &[0xe2, 0x82, 0x62], text: "\u{fffd}b"),
+        // Half of a pair, as a name on Windows may have it.
+        (bytes: &[0xed, 0xa0, 0x80], text: "\u{fffd}"),
+        // Each byte that only goes on a character, after none.
+        (bytes: &[0x80, 0x80], text: "\u{fffd}\u{fffd}"),
+    ]
+    for case in &cases {
+        assert(shown(heap, case.bytes).as_str() == case.text)
+    }
+}

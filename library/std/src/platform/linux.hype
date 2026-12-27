@@ -8,9 +8,10 @@ use core.io_error.IoError
 use core.iter.DoubleEndedIterator
 use core.panic.{assert, panic}
 use core.ptr.from_address
+use core.string.String
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, Fs, Itself, OpenMode, Seen}
+use fs.{FileInfo, Fs, Itself, NotUtf8Name, OpenMode, Seen}
 use fs.tests.make_empty
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
@@ -870,18 +871,30 @@ pub(parent) fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
-test "a file whose name is no text is taken away with its folder" fn(
+test "a file whose name is no text is listed beside the others and taken away with its folder" fn(
     heap: Heap,
 ) -> Result[(), IoError]
         uses Fs {
     make_empty(heap, "build/fs-bytes")?
     let folder = open_folder(AT_FDCWD, "build/fs-bytes".as_bytes())?
-    let file = unsafe { below(folder, OPENAT, &[0xff], O_WRONLY | O_CREAT, MODE, 0)? }
-    unsafe {
-        close(i32.from(file))
-        close(folder)
+    let written: Array[&[u8], 4] = [
+        &[0x7a, 0xff],
+        &[0x61, 0xe2, 0x82, 0x62],
+        "é".as_bytes(),
+        "b".as_bytes(),
+    ]
+    for name in &written {
+        let file = unsafe { below(folder, OPENAT, *name, O_WRONLY | O_CREAT, MODE, 0)? }
+        unsafe { close(i32.from(file)) }
     }
-    assert(Fs.list(heap, "build/fs-bytes") == Err(IoError.NotUtf8))
+    unsafe { close(folder) }
+    let names = [
+        Ok(String.from(heap, "b")),
+        Ok(String.from(heap, "é")),
+        Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}b"))),
+        Err(NotUtf8Name(shown: String.from(heap, "z\u{fffd}"))),
+    ]
+    assert(Fs.list(heap, "build/fs-bytes")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-bytes")?
     assert(Fs.info("build/fs-bytes") == Err(IoError.NotFound))
 }

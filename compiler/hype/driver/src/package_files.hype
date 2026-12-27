@@ -173,7 +173,15 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
         let folder = folders.pop() else { break }
         let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
         mut inner: Vec[Folder] = Vec.new(heap)
-        for entry in &entries {
+        for entry in entries.move() {
+            // Of a name that is no text nothing tells whether it is a folder's, which may hold modules.
+            let entry = entry.move() catch why {
+                let shown = why.shown.as_str()
+                if is_passed_over(shown) {
+                    continue
+                }
+                fail LoadError.Name(join(heap, folder.path.as_str(), shown))
+            }
             if is_passed_over(entry.as_str()) {
                 continue
             }
