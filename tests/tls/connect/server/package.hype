@@ -1,3 +1,0 @@
-// Speaks TLS by `hype.tls` as a server, for `tests/tls/connect.py`.
-name = "tests.tls_server"
-dependencies = (std: workspace, args: workspace, tls: workspace, support: workspace)

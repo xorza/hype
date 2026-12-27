@@ -34,7 +34,7 @@ all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` 
 - **All bytes belong to it**: after the end of a zlib stream another byte is an error of `unpack`, and what follows a gzip file is another one, as RFC 1952 has it, of which the text goes on. `Unpacker` stops at each end and says so.
 - **Where it is malformed is told by how many bytes were read by then**.
 - **What is packed is held to what `Unpacker` reads**, which is itself held to zlib, and its size to zlib's levels 1, 6 and 9: within one in a hundred. By hand, Python's `zlib` read back 828 of them, of four files cut at 23 places, by each format and effort.
-- **`test_data/deflate.py` makes what the tests read**, by Python's `zlib` and by hand where no program packs so, and holds that `zlib` to say which of its own broken streams are right.
+- **`scripts/deflate.py` makes what the tests read**, by Python's `zlib` and by hand where no program packs so, and holds that `zlib` to say which of its own broken streams are right.
 
 ## zstd
 
@@ -47,7 +47,7 @@ From [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878). `zstd.hype` is what a p
 - **The program says how large a window may be**, and the documentation names 8 MiB, which the RFC has every reader take. Refused: a default, by which a server and a tool that installs releases would have the same.
 - **Where the RFC and `libzstd` differ, it is as the RFC has it**: a copy from before the window is an error, though all may still be in memory, so `unpack` and `Unpacker` take the same files; and so is [a stream of literals that is not used up](../../docs/research/2026-12-26-compression-measured.md#where-it-is-stricter-than-libzstd).
 - **Frames that stand one after another are all read, and those to be skipped are.** One that needs a dictionary is `Unsupported`, until a program has one.
-- **`test_data/zstd.py` makes what the tests read**, by Python's `compression.zstd` and by hand, and holds `libzstd` to say which are right, but where the RFC says other.
+- **`scripts/zstd.py` makes what the tests read**, by Python's `compression.zstd` and by hand, and holds `libzstd` to say which are right, but where the RFC says other.
 - **Three efforts**, near the levels 1, 3 and 9 [in size](../../docs/research/2026-12-26-compression-measured.md#packing), and at half of their speed. Refused: 22 numbers. The search of level 19, a third smaller at a hundredth of the speed, waits for a program.
 - **`Fast` and `Default` are one finder with one table or two, and `Best` goes over a list of places** and looks from the next two bytes on too, as [`libzstd`](https://github.com/facebook/zstd/blob/dev/lib/compress/zstd_double_fast.c) has them.
 - **Which way each part of a block is written is told by what each would take**, to the bit: codes of its own, those of the block before, the usual ones, or none. Refused: the rules by which `libzstd` guesses, which save it the time.
@@ -66,4 +66,4 @@ Files of `.xz`, by [their format](https://tukaani.org/xz/xz-file-format.txt) and
 - **CRC-32 and CRC-64 are checked, and SHA-256 is `Unsupported`**, as is a sum that the format has no name for yet. The format has a reader know CRC-32 and leaves the rest open; CRC-64 is what `xz` writes. Refused: to unpack and not check, which it allows with a warning that nobody would read; `hype.crypto` as a dependency of each program that reads a PNG.
 - **Streams that stand one after another are read, with the zeros between them**, and Python stops at those. The index is held to the blocks by how many there are and a sum over their sizes, as `liblzma` does, so that it takes no more memory the more there are.
 - **A bit of a literal, a length or a distance is read with no branch**, as `liblzma` does since 5.6, since what is packed well is not foreseen. The three numbers of a reader are given to a function and back by value: by reference they stay in memory, at a quarter of the speed. It unpacks at [more than half of `liblzma`'s speed](../../docs/research/2026-12-26-compression-measured.md#unpacking-xz).
-- **It is held to the samples of XZ Utils, and to what Python packs**, cut and changed, and to files put together by hand, by `test_data/xz.py`.
+- **It is held to the samples of XZ Utils, and to what Python packs**, cut and changed, and to files put together by hand, by `scripts/xz.py`.

@@ -55,8 +55,11 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
 - **A Linux with no list of authorities is an error as it is read**, with what to install, and one certificate in it that cannot be read is passed over.
   Refused: a list of nobody, by which each connection fails later with a word on the server's certificate.
 - **`hype.tls` is held to rustls by the chains of [x509-limbo](https://github.com/C2SP/x509-limbo)**, some 9,800 with BetterTLS's, and by the same with bytes
-  changed, and each has to give the same error. The peer is a cargo project of `tests/tls` at the versions translated. Refused: x509-limbo's own verdicts,
+  changed, and each has to give the same error. `tests/compare.py` does it, and the peer is a cargo project at the versions translated. Refused: x509-limbo's own verdicts,
   from which [rustls differs](https://x509-limbo.com/) in some, on purpose.
+- **`tests/bogo.py` runs BoringSSL's tests of the protocol**, whose other end is made to do wrong what can be done wrong. Which of them are
+  left out, and what each error is called, is rustls' list with what differs here. How many pass is stated exactly, as [h2spec's](../http/AGENTS.md) are: a floor lets a test of a security protocol go unseen.
+- **`tests/connect.py` has a client and a server speak with OpenSSL and with Go**, and `tests/timing.py` runs what makes something of a secret under Valgrind, by the script of [`hype.crypto`](../crypto/AGENTS.md).
 - **What macOS or Windows finds and has no name here is an error with their number.** Refused: their text for it, in the system's language and one more
   call.
 - **One `Connection` and one `TlsStream` are for both sides**, whose state is an enum, as OpenSSL's `SSL` and Go's
@@ -67,7 +70,7 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
 - **A turn to read or to write is a `Channel` of one, which holds that side's buffer.** It is given back by `try_send`, which `std` has for it, as a
   stopped task has to give it back and may not wait. Refused: a lock that is held while a task waits, which `std`
   has not, and which one stopped would have to free too.
-- **`bogo` drives a program that is built of a copy of the package's source**, as it takes any certificate, sends new keys when told, and looks at which group was
+- **`bogo` and `timing` are programs that `tests/inside.py` builds with a copy of the package's source**, as they use what no program sees: `bogo` takes any certificate, sends new keys when told, and looks at which group was
   chosen. Refused: exports for a test, which every program would have.
 - **A server's sessions are tickets, sealed by ChaCha20-Poly1305 under a random key of its settings, which another replaces every six hours**, so one counts for
   6 to 12, and it keeps nothing of a client. Two go out with each handshake, as from [OpenSSL](https://docs.openssl.org/master/man3/SSL_CTX_set_num_tickets/), and one

@@ -24,8 +24,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: tests/http/peer/go.mod
-          cache-dependency-path: tests/**/go.sum
+          go-version-file: library/http/tests/connect/peer/go.mod
+          cache-dependency-path: library/**/go.sum
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
@@ -33,6 +33,6 @@ jobs:
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
           # The system's own `openssl` is LibreSSL.
           echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
-      - run: tests/tls/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      - run: library/tls/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() }}
-        run: tests/http/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http" --without-nginx
+        run: library/http/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http" --without-nginx

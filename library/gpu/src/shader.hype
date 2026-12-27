@@ -7,7 +7,7 @@ comptime SPIRV_MAGIC = 0x0723_0203_u32
 /// The words before the first instruction.
 comptime HEADER_LEN = 5_usize
 
-/// One program in the form that each driver takes, as `library/gpu/compile_shaders.py` writes them.
+/// One program in the form that each driver takes, as `library/gpu/scripts/compile_shaders.py` writes them.
 @derive(Copy)
 export struct ShaderForms {
     /// For Vulkan, whose function `main` starts it.

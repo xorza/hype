@@ -40,8 +40,9 @@ touches no network, and the `Mux` reads and writes for it.
   three has one: the bytes of answers to frames that nobody reads, and the frames in a row that carry nothing. Resets are counted whoever sent them, as MadeYouReset
   made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack that is known by a name is a test**, in [a
-  world with its own clock and network](../AGENTS.md#tasks), so a slow client takes no time. `h2spec` holds the server alone. What needs one of those programs
-  runs in the [job of CI apart](../../tests/AGENTS.md) that `hype.tls` has. Parsers are held by [rules over made bytes](../../docs/DESIGN.md#attributes), and
+  world with its own clock and network](../AGENTS.md#tasks), so a slow client takes no time. `tests/connect.py` runs each case without TLS, and with it by HTTP/1.1 and by HTTP/2. nginx passes what it is
+  asked on to the server, so one case holds both ends to it, and both servers have a body that is packed by gzip. `tests/h2spec.py` holds the server alone, and its `go.mod` pins a commit behind
+  the last release of h2spec, whose tests take a closed connection for the refusal it is. Parsers are held by [rules over made bytes](../../docs/DESIGN.md#attributes), and
   may fail but not panic.
 - **A header is a text, and what was sent that is no UTF-8 is read by ISO 8859-1**, which each byte of it [once
   was](https://www.rfc-editor.org/rfc/rfc9110#section-5.5-4). As [Python's client](https://docs.python.org/3/library/http.client.html) reads all of them.

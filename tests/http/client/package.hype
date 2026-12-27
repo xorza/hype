@@ -1,9 +1,0 @@
-// Asks by `hype.http`, for `tests/http/connect.py`.
-name = "tests.http_client"
-dependencies = (
-    std: workspace,
-    args: workspace,
-    tls: workspace,
-    support: workspace,
-    http: workspace,
-)

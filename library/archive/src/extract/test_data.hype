@@ -1,4 +1,4 @@
-//! Written by `test_data/extract.py`.
+//! Written by `scripts/extract.py`.
 @when(test) module
 
 pub comptime TAR_XZ =

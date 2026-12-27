@@ -1,4 +1,4 @@
-//! Made by `test_data/xz.py`: what other programs packed.
+//! Made by `scripts/xz.py`: what other programs packed.
 @when(test || bench) module
 
 use packed.Packed

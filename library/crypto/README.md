@@ -8,7 +8,7 @@ Hashes, keys and ciphers, on every system Hype builds for, with no `unsafe` code
   is of and their commit.
 - **Go's was [audited in 2025](https://go.dev/blog/tob-crypto-audit)** by Trail of Bits, with one finding of low severity. The audit does not name
   ChaCha20 or Poly1305.
-- **It is held to Go**: by its own tests, and by [`tests/crypto`](../../tests/crypto), where both are given the same made inputs, and
+- **It is held to Go**: by its own tests, and by [`tests/`](tests), where both are given the same made inputs, and
   [Wycheproof](https://github.com/C2SP/wycheproof)'s vectors. There Valgrind watches that no branch and no address is made of a secret.
 
 ```

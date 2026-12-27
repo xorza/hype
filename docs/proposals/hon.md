@@ -78,7 +78,7 @@ enum At { Tag(version: String), Commit(id: String) }
 - **The options that a build gives to others stand in a field of their own, `set_options`**, and not in the entry, `(path: "../json", options: (comments: true))`. A pin that sets some cannot be written any more, and `Path` has one field and so no label. Refused: options in the entry, by which every entry has a label for the sake of a few.
 - **A workspace gives each member a name, and the others take it by that name**, as they do what stands in `dependencies`, which is left to what comes from elsewhere. It is the user's choice. A member still writes `std: Workspace`, and a name in both lists is an error, as is a folder that is named twice, in one list or in both. Of
   the 46 members here 25 stand in both lists today, with one folder. The name is a label, as a dependency's is, and nothing of the package's own. A package fetched from a repository reaches its neighbours by these names too, and `set_options` takes a name of either list. Refused: the last part of the package's name as the label, by which to find `std` the
-  manifest of each member is read, in a fetched repository too, and two members may share one; `members` as a list, with each folder written again. Cost: a member that nobody takes has a name as well, and 9 of ours have a folder that is called as another's, `tests/http/server` and two more, and are named by more of their path.
+  manifest of each member is read, in a fetched repository too, and two members may share one; `members` as a list, with each folder written again. Cost: a member that nobody takes has a name as well, and 9 of ours have a folder that is called as another's, `library/http/tests/connect/server` and two more, and are named by more of their path.
 
 ```
 // workspace.hon
@@ -86,7 +86,7 @@ Workspace(
     members: (
         std: "library/std",
         http: "library/http",
-        http_client: "tests/http/client",
+        http_client: "library/http/tests/connect/client",
     ),
     allow_unsafe: ["hype.std"],
     dependencies: (

@@ -1,3 +1,0 @@
-// Tells what a terminal tells, for `tests/terminal/terminal.py`.
-name = "tests.terminal"
-dependencies = (std: workspace, args: workspace)

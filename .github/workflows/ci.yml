@@ -232,8 +232,8 @@ jobs:
           apt-packages: nginx valgrind libc6-dbg
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: tests/crypto/peer/go.mod
-          cache-dependency-path: tests/**/go.sum
+          go-version-file: library/crypto/tests/compare/peer/go.mod
+          cache-dependency-path: library/**/go.sum
       - name: the compiler
         id: compiler
         run: |
@@ -247,26 +247,26 @@ jobs:
             ${{ runner.temp }}/crypto/fetched
             ${{ runner.temp }}/tls/fetched
             ${{ runner.temp }}/elementary/fetched
-          key: fetched-${{ hashFiles('tests/crypto/vectors.py', 'tests/tls/compare.py', 'tests/tls/bogo.py', 'tests/elementary/compare.py') }}
-      - run: tests/peers_test.py
+          key: fetched-${{ hashFiles('library/crypto/tests/vectors.py', 'library/tls/tests/compare.py', 'library/tls/tests/bogo.py', 'library/core/tests/elementary.py') }}
+      - run: tests/peers/peers_test.py
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
+        run: library/crypto/tests/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
+        run: library/tls/tests/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/tls/bogo.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+        run: library/tls/tests/bogo.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/tls/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+        run: library/tls/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/http/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
+        run: library/http/tests/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/http/h2spec.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
+        run: library/http/tests/h2spec.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
+        run: library/crypto/tests/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+        run: library/tls/tests/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: tests/elementary/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/elementary" --rounds 50000
+        run: library/core/tests/elementary.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/elementary" --rounds 50000
       # What the steps above say is in a file, as it is more than a log shows.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -308,7 +308,7 @@ jobs:
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           build/c/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
-      - run: tests/platform/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      - run: library/platform/tests/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
       # So a test makes gamepads, and has them as the person at a machine has.
       - run: |
           printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
@@ -319,12 +319,12 @@ jobs:
       - name: a window and a triangle
         run: |
           "$RUNNER_TEMP/hype" build examples/triangle --output "$RUNNER_TEMP/triangle"
-          "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
-          XDG_RUNTIME_DIR="$RUNNER_TEMP" tests/window/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
+          "$RUNNER_TEMP/hype" build library/window/tests/events --output "$RUNNER_TEMP/events"
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" library/window/tests/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
       - name: a terminal
         run: |
-          "$RUNNER_TEMP/hype" build tests/terminal --output "$RUNNER_TEMP/keys"
-          tests/terminal/terminal.py "$RUNNER_TEMP/keys"
+          "$RUNNER_TEMP/hype" build library/std/tests/terminal --output "$RUNNER_TEMP/keys"
+          library/std/tests/terminal.py "$RUNNER_TEMP/keys"
       # The layer prints what it finds among what the program does.
       - name: what a GPU gives back
         env:
@@ -332,10 +332,10 @@ jobs:
           VK_VALIDATION_VALIDATE_SYNC: 1
           BUT: ${{ matrix.but }}
         run: |
-          "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu"
+          "$RUNNER_TEMP/hype" build library/gpu/tests/numbers --output "$RUNNER_TEMP/gpu"
           "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"} 2>&1 | tee "$RUNNER_TEMP/gpu.log"
-          if [ "$BUT" = --no-rays ]; then sed -i "/^rays: /d" tests/gpu/expected.txt; fi
-          diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
+          if [ "$BUT" = --no-rays ]; then sed -i "/^rays: /d" library/gpu/tests/numbers/expected.txt; fi
+          diff "$RUNNER_TEMP/gpu.log" library/gpu/tests/numbers/expected.txt
       - name: where it crashed
         if: failure()
         env:
@@ -364,7 +364,7 @@ jobs:
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           build/c/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
           "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
-      - run: python tests/platform/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      - run: python library/platform/tests/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
       # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
       - name: what Windows lacks
         env:
@@ -391,19 +391,19 @@ jobs:
       - name: a window and a triangle
         run: |
           "$RUNNER_TEMP/hype.exe" build examples/triangle --output "$RUNNER_TEMP/triangle.exe"
-          "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
-          python tests/window/desktop.py --pads "$RUNNER_TEMP/triangle.exe" "$RUNNER_TEMP/events.exe"
+          "$RUNNER_TEMP/hype.exe" build library/window/tests/events --output "$RUNNER_TEMP/events.exe"
+          python library/window/tests/desktop.py --pads "$RUNNER_TEMP/triangle.exe" "$RUNNER_TEMP/events.exe"
       - name: what a GPU gives back
         if: ${{ !cancelled() }}
         run: |
-          "$RUNNER_TEMP/hype.exe" build tests/gpu --output "$RUNNER_TEMP/gpu.exe"
+          "$RUNNER_TEMP/hype.exe" build library/gpu/tests/numbers --output "$RUNNER_TEMP/gpu.exe"
           "$RUNNER_TEMP/gpu.exe" --whole 2>&1 | tee "$RUNNER_TEMP/gpu.log"
-          diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
+          diff "$RUNNER_TEMP/gpu.log" library/gpu/tests/numbers/expected.txt
       - name: a terminal
         if: ${{ !cancelled() }}
         run: |
-          "$RUNNER_TEMP/hype.exe" build tests/terminal --output "$RUNNER_TEMP/keys.exe"
-          python tests/terminal/terminal.py "$RUNNER_TEMP/keys.exe"
+          "$RUNNER_TEMP/hype.exe" build library/std/tests/terminal --output "$RUNNER_TEMP/keys.exe"
+          python library/std/tests/terminal.py "$RUNNER_TEMP/keys.exe"
 
   # The GPU of these machines is a pretended one without Metal 4, so nothing is drawn here.
   desktop-macos:
@@ -414,7 +414,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: tests/platform/methods.py "$RUNNER_TEMP/platform"
+      - run: library/platform/tests/methods.py "$RUNNER_TEMP/platform"
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
@@ -422,13 +422,13 @@ jobs:
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - name: a window
         run: |
-          "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
-          tests/window/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
+          "$RUNNER_TEMP/hype" build library/window/tests/events --output "$RUNNER_TEMP/events"
+          library/window/tests/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
       - name: a terminal
         if: ${{ !cancelled() }}
         run: |
-          "$RUNNER_TEMP/hype" build tests/terminal --output "$RUNNER_TEMP/keys"
-          tests/terminal/terminal.py "$RUNNER_TEMP/keys"
+          "$RUNNER_TEMP/hype" build library/std/tests/terminal --output "$RUNNER_TEMP/keys"
+          library/std/tests/terminal.py "$RUNNER_TEMP/keys"
 
   workflows:
     name: workflow checks

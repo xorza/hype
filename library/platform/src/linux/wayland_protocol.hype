@@ -4,7 +4,7 @@
 //! A method is given an object that is there, of a version that has the request, and an object ends with its `destroy` or
 //! `release`. An argument that is a text ends with a zero.
 //!
-//! Written by `wayland.py`, which says what is taken: not to be changed by hand.
+//! Written by `scripts/wayland.py`, which says what is taken: not to be changed by hand.
 
 @when(target.os == Os.Linux) module
 

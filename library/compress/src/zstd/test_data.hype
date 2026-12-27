@@ -1,4 +1,4 @@
-//! Made by `test_data/zstd.py`: what other programs packed.
+//! Made by `scripts/zstd.py`: what other programs packed.
 @when(test) module
 
 use packed.Packed

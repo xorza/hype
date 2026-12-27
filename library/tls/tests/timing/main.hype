@@ -1,0 +1,177 @@
+//! Runs what is made of a secret, with the secret marked. It is built with a copy of the package beside it, by
+//! `library/tls/tests/timing.py`.
+
+use common_state.{CommonState, Side}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use crypto.mlkem
+use crypto.subtle.constant_time_compare
+use enums.{ContentType, ProtocolVersion}
+use marks.{SecretRandom, has_leaked, is_under_valgrind, public, secret, secret_part, told}
+use msgs.handshake.HelloRandom
+use pki_types.pem.{Section, SectionKind, SliceIter}
+use provider.hash.Output
+use provider.kx.{KX_GROUPS, KxGroup}
+use provider.secret.SecretBlock
+use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
+use std.clock.Clock
+use std.env.Env
+use std.out.Out
+use std.random.Random
+use ticketer.TicketRotator
+use tls12.{ConnectionRandoms, ConnectionSecrets, TLS12_CIPHER_SUITES, Tls12CipherSuite}
+use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
+use tls13.key_schedule.{KeyScheduleEarly, KeySchedulePreHandshake}
+
+fn main(heap: Heap)
+        uses Clock, Env, Out {
+    assert(is_under_valgrind())
+    if has_leaked() {
+        return
+    }
+    by_pem(heap)
+    with Random = SecretRandom.new() {
+        for group in &KX_GROUPS {
+            by_exchange(heap, *group)
+        }
+        by_ticket(heap)
+    }
+    for suite in &TLS13_CIPHER_SUITES {
+        by_suite(heap, *suite)
+        by_suite_of_server(heap, *suite)
+    }
+    for suite in &TLS12_CIPHER_SUITES {
+        by_suite_of_tls12(heap, *suite)
+    }
+    Out.print("every function ran")
+}
+
+/// Reads a file with a key, whose lines between the first and the last are secret.
+fn by_pem(heap: Heap) {
+    let start = "-----BEGIN PRIVATE KEY-----\n"
+    let lines =
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4v\nMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5f\n"
+    mut text = Vec.from_slice(heap, start.as_bytes())
+    text.push_all(lines.as_bytes())
+    text.push_all("-----END PRIVATE KEY-----\n".as_bytes())
+    secret_part(&mut text[start.len()..start.len() + lines.len()])
+
+    let section = SliceIter.new(heap, text.as_slice()).next() else { panic("the text has a key") }
+    let section = section.move() catch _ { panic("the key is of base 64") }
+    assert(section.kind == SectionKind.PrivateKey)
+    let Section(der:, ..) = section.move()
+    mut der = der.move()
+    public(der.as_mut_slice())
+    assert(der.len() == 96)
+    for nth in 0..der.len() {
+        assert(usize.from(der[nth]) == nth)
+    }
+}
+
+fn by_exchange(heap: Heap, group: KxGroup)
+        uses Random {
+    let ours = group.start(heap)
+    mut peer = Vec.new(heap)
+    mut of_classical = group
+    if group == KxGroup.X25519MlKem768 {
+        // Any bytes are a ciphertext, by which each side has a secret of its own.
+        peer.resize(mlkem.CIPHERTEXT_SIZE, 1_u8)
+        of_classical = KxGroup.X25519
+    }
+    peer.push_all(of_classical.start(heap).pub_key(heap).as_slice())
+    public(peer.as_mut_slice())
+    assert(ours.complete(peer.as_slice()) is Ok(_))
+}
+
+fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
+    mut common = CommonState.new(heap, Side.Client, &[])
+    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let hash = Output.zeros(suite.hash().output_len())
+    let schedule = KeySchedulePreHandshake.new(suite)
+        .into_handshake(&shared)
+        .derive_client_handshake_secrets(&hash, &mut common)
+    assert(!told(schedule.verify_server_finish(&hash, hash.as_slice())))
+    let (key_schedule:, ..) = schedule.move().into_pre_finished_client_traffic(&hash, &hash)
+    let (key_schedule:, resumption:) = key_schedule.move().into_traffic(&mut common, &hash)
+    let psk = resumption.derive_ticket_psk(&[0])
+    let early = KeyScheduleEarly.new(suite, psk.as_slice())
+    early.resumption_psk_binder_key_and_sign_verify_data(&hash).drop()
+    assert(!told(early.verify_resumption_psk_binder(&hash, hash.as_slice())))
+    mut schedule = key_schedule.move()
+    common.start_traffic()
+    schedule.update_encrypter_and_notify(&mut common)
+    schedule.update_decrypter(&mut common)
+    mut exported = Array[u8, 100].filled(0)
+    schedule.export_keying_material(&mut exported, &[1], &[2])
+
+    assert(common.buffer_plaintext(&secret(Array[u8, 100].filled(3))) is Ok(100))
+    // One that opens would tell of its padding, whose end is looked for byte by byte, as in rustls.
+    let typ = ContentType.ApplicationData
+    let opened = common.record_layer.decrypt_incoming(
+        typ,
+        ProtocolVersion.Tls12,
+        &mut Array[u8, 100].filled(3),
+    )
+    assert(opened is Err(.DecryptError))
+}
+
+fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
+    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let hash = Output.zeros(suite.hash().output_len())
+    let start = || KeySchedulePreHandshake.new(suite).into_handshake(&shared)
+
+    mut client = CommonState.new(heap, Side.Client, &[])
+    let schedule = start().derive_client_handshake_secrets(&hash, &mut client)
+    let (verify_data:, ..) = schedule.move().into_pre_finished_client_traffic(&hash, &hash)
+    // It is sent.
+    mut finished = Vec.from_slice(heap, verify_data.as_slice())
+    public(finished.as_mut_slice())
+
+    mut common = CommonState.new(heap, Side.Server, &[])
+    let schedule = start().derive_server_handshake_secrets(&hash, &mut common)
+    schedule.sign_server_finish(&hash).drop()
+    schedule.set_handshake_decrypter(None, &mut common)
+    let pending = schedule.move().into_traffic_with_client_finished_pending(&hash, &mut common)
+    let verified = pending.move().verify_client_finish(&hash, finished.as_slice(), &mut common)
+    assert(verified is Some(_))
+}
+
+fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
+    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let hash = Output.zeros(suite.hash().output_len())
+    let random = HelloRandom(bytes: Array.filled(0))
+    let secrets = ConnectionSecrets.from_key_exchange(
+        &shared,
+        Some(hash),
+        ConnectionRandoms(client: random, server: random),
+        suite,
+    )
+    let verify_data = secrets.verify_data(&hash, Side.Server)
+    assert(!told(constant_time_compare(&verify_data, &Array[u8, 12].filled(0))))
+    mut exported = Array[u8, 100].filled(0)
+    secrets.export_keying_material(&mut exported, &[1], None)
+
+    mut records = RecordLayer.new()
+    records.set_message_encrypter(MessageEncrypter.Tls12(secrets.encrypter(Side.Client)), 10)
+    records.set_message_decrypter(MessageDecrypter.Tls12(secrets.decrypter(Side.Client)))
+    let typ = ContentType.ApplicationData
+    let version = ProtocolVersion.Tls12
+    mut out = Vec.new(heap)
+    records.encrypt_outgoing(typ, version, &secret(Array[u8, 100].filled(3)), &mut out)
+    let opened = records.decrypt_incoming(typ, version, &mut out[5..])
+    assert(opened is Err(.DecryptError))
+}
+
+/// Seals what a server knows of a session, and opens it.
+fn by_ticket(heap: Heap)
+        uses Clock, Random {
+    let tickets = TicketRotator.new()
+    let ticket = tickets.encrypt(heap, &secret(Array[u8, 100].filled(4))) else {
+        panic("it is not too long")
+    }
+    mut ticket = ticket.move()
+    public(ticket.as_mut_slice())
+    assert(tickets.decrypt(heap, ticket.as_slice()) is Some(_))
+}

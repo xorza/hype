@@ -169,7 +169,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **The shaders of a vertex and a fragment write the record too**, for which a device has to have `vertexPipelineStoresAndAtomics` as tests run, and only then.
 - **A game that only shows its bug as it is played has the driver's tools**, which `library/gpu/AGENTS.md` is to name: the layer's `gpuav_buffer_address_oob` and Metal's Shader Validation. They need no other build, and miss
   [what stays within a block of 64 MiB](../research/2026-12-26-gpu-rules-measured.md#finding-a-wrong-index-from-outside). Refused for now: an option of `hype run` that puts the checks in, a second kind of build. A test that draws a frame with no window, as
-  `tests/gpu` does, finds the same.
+  `library/gpu/tests/numbers` does, finds the same.
 
 ### The compiler
 
@@ -233,7 +233,7 @@ export gpu fn uniform<T>(value: T) -> T
 
 ## The plan
 
-Each batch ends with its cases in `tests/`, and with those of `tests/gpu` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
+Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
 0. **`test_assert`**, alone and first, as it is of use without the rest: `core`, both compilers, `DESIGN.md`, the completion and the hover. Cases: it panics in `hype test`, it is not evaluated in `hype run`, and each condition that changes something is an error.
 1. **`gpu fn` as far as the check**: the grammar, the formatter, the editors' grammars and the language server; the rules of the function, numbers, vectors, memory and of what is the same for all threads, each error with a case in `tests/cases/check`; the shader types

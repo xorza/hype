@@ -70,7 +70,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **Shaders are to be written in Hype**, as [`gpu fn`](../../docs/proposals/gpu-fn.md), so a struct is declared once for both sides. Until then a tool from
   outside makes them. Refused: WGSL, a second language to keep for good; compiled shaders alone, by which nothing holds the two sides to one layout.
 - **A `Shader` is one program in the form of each driver**, `ShaderForms`: SPIR-V, and text in Metal's language. A program names it once and never asks which
-  system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `compile_shaders.py` writes both, from the GLSL
+  system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `scripts/compile_shaders.py` writes both, from the GLSL
   and the Metal file beside it, until `hype` compiles shaders itself. Refused: one form for a system, which each program picks by `target.os`; a library that
   Apple's `metal` made, a tool that no other system has and Xcode has to fetch. Cost: a Mac compiles the text as the pipeline is made.
 - **Its groups are stated beside Metal's text**, as Metal's compiler says no more than how many threads a group has. The script takes them from the SPIR-V.
@@ -79,6 +79,11 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **A `GpuData` is written field by field in GLSL's `scalar` layout**, wherever the compiler keeps the fields. One that would end in bytes of no
   field is refused as it is compiled, as C and GLSL put what follows such a struct in different places.
 - **y goes up in what a vertex shader gives**, as in Metal and WebGPU, by a viewport from the bottom up.
+
+- **`tests/numbers` holds it to what the GPU gives back**, with the validation layer: a program with no window
+  that computes, copies and draws, and compares numbers and pixels. With `--whole` a GPU has to have what only some have, as that of CI does. On Windows CI runs it without the layer.
+  On ARM CI adds `--no-rays`: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64.
+  No machine of CI has Metal 4, so on a Mac it is run by hand, with `MTL_DEBUG_LAYER=1`.
 
 ## Metal
 

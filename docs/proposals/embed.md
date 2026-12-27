@@ -13,7 +13,7 @@ fn icon() -> &[u8] { embed_bytes<"icons/logo.png">() }    // the program's data:
 
 ## Why
 
-Data that a program needs is written as Hype source by a script: the compiled shaders of `tests/gpu` are 74 KB of numbers, held a second time beside what they are made of, until [`gpu fn`](gpu-fn.md) writes them. Pictures, fonts, help texts and the data of tests are no better off. A file read as the program runs has to be found and
+Data that a program needs is written as Hype source by a script: the compiled shaders of `library/gpu/tests/numbers` are 74 KB of numbers, held a second time beside what they are made of, until [`gpu fn`](gpu-fn.md) writes them. Pictures, fonts, help texts and the data of tests are no better off. A file read as the program runs has to be found and
 can be missing.
 
 ## Decided

@@ -1,4 +1,4 @@
-//! Made by `test_data/zip.py`: zips, and what is in each.
+//! Made by `scripts/zip.py`: zips, and what is in each.
 @when(test) module
 
 use suite.Case

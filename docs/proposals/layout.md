@@ -132,11 +132,6 @@ write names the script, and changes with it.
 
 Moves are commits of their own, with no edit but of names and paths. Moves of this size conflict with any branch open beside them, so each batch starts from `master` and is merged before the next. Every path of `AGENTS.md`, `README.md` and `docs/` that a batch breaks is mended in it.
 
-5. **`library/<package>/tests/` and `scripts/`** (1, 2, 4).
-   - [ ] The harness copies manifests and `src` alone: `library_beside`, and the repository that `releases.rs` makes. Before the move, in a commit of its own.
-   - [ ] The moves of both tables, `tests/peers/`, `library/scripts/`, `workspace.hype`, `ci.yml`, `network.yml` and `upstream.yml` with their cache keys, and the lines in written files that name their script.
-   - [ ] `timing.py` of `tls` names `crypto/tests/`, and `inside.py` finds the library from its new place.
-   - [ ] What `tests/AGENTS.md` says of each goes to its package.
 6. **`library/std/AGENTS.md` and `library/core/AGENTS.md`** (5).
    - [ ] They take what `library/AGENTS.md` says of the two, whole sections as they are. It keeps what holds for every package.
 7. **The folders of the bootstrap** (6).

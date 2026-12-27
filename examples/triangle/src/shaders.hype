@@ -1,4 +1,4 @@
-//! The shaders in what each system takes, written by `library/gpu/compile_shaders.py`: not to be changed by hand.
+//! The shaders in what each system takes, written by `library/gpu/scripts/compile_shaders.py`: not to be changed by hand.
 
 use gpu.shader.ShaderForms
 

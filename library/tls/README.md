@@ -20,7 +20,7 @@ says nothing of a translation.
 
 - **rustls and webpki were [audited in 2020](https://github.com/rustls/rustls/blob/main/audit/TLS-01-report.pdf)** by Cure53, in versions of then:
   four findings, two of them notes and two of low severity. The others were not.
-- **It is held to rustls**: by [`tests/tls`](../../tests/tls), where both are given the chains of [x509-limbo](https://github.com/C2SP/x509-limbo),
+- **It is held to rustls**: by [`tests/`](tests), where both are given the chains of [x509-limbo](https://github.com/C2SP/x509-limbo),
   BetterTLS among them, and the same with bytes changed, and name the same error for each. It passes the tests of BoringSSL,
   [`bogo`](https://github.com/google/boringssl/tree/master/ssl/test), that rustls passes, but for those of what is left out here, and speaks with OpenSSL
   and Go there.

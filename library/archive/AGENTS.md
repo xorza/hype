@@ -18,7 +18,7 @@ Files in one file, in safe code.
 - **What is an error though many take it**: the same thing said twice of one file by two heads, a folder or a link that has a size, a name by GNU with a zero in it or none behind it, one block of zeros and then a file, something other than zeros behind the end, and no end.
 - **GNU's head has no second part of a name**, where it has times. Python takes them for one, `tar` and `bsdtar` do not.
 - **What is written is `pax`, to the byte what Python writes**, with lines before a head only where it has no room: a name past 100 bytes or with other letters than ASCII, a size or a time past 33 bits, and a part of a second. Refused: a long name in the two parts that `ustar` has, a second way that says no more; no lines of who made it.
-- **It is held to files of GNU tar, `bsdtar` and Python**, in each of their ways, and to files put together by hand, by `test_data/tar.py`.
+- **It is held to files of GNU tar, `bsdtar` and Python**, in each of their ways, and to files put together by hand, by `scripts/tar.py`.
 
 ## zip
 
@@ -31,7 +31,7 @@ By the [format of PKWARE](https://pkware.cachefly.net/webdocs/casestudies/APPNOT
 - **A name without the mark that it is UTF-8 is taken for it where it can be.** Else the one that Info-ZIP has beside it counts. Where that one differs from a first name that can be read, the file has two names, which is an error. Refused: the code page that the format has for such a name, which few that write one mean.
 - **A time is that of Unix, then that of Windows, and then that of a clock**, which is taken for UTC, as the format does not say where the clock was.
 - **What is written has the time of Unix beside that of a clock**, so it comes back to the second, and stands in eight bytes only where four have no room. A file that packing makes no shorter is stored.
-- **It is held to zips of Python, `bsdtar` and `git`**, and to ones put together by hand, by `test_data/zip.py`.
+- **It is held to zips of Python, `bsdtar` and `git`**, and to ones put together by hand, by `scripts/zip.py`.
 
 ## extract
 

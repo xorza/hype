@@ -1,4 +1,4 @@
-//! Bytes to pack, which the scripts of `test_data` make too.
+//! Bytes to pack, which the scripts of the package make too.
 @when(test || bench) module
 
 use core.alloc.Heap

@@ -97,6 +97,8 @@ window, and a file stands beside them for each thing that a person has at hand.
   is told by D-Bus alone; [`sctk-adwaita`](https://github.com/PolyMeilex/sctk-adwaita), whose measures these are close to, brings libraries for
   both. The title is where the desktop lists its windows.
 
+- **`tests/compositor.py` is a compositor of Wayland with no screen**, which runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody which picture was for which size.
+
 ## Windows
 
 - **The program is told from within Windows' own loops too.** While the person moves or resizes a window, or has its menu open, Windows waits for
@@ -129,8 +131,21 @@ window, and a file stands beside them for each thing that a person has at hand.
   thread call `OleInitialize`. Refused: `WM_DROPFILES`, which says nothing before the drop. It is counted, as Windows may let go of it after the window is closed.
 - **Dialogs are [`IFileDialog`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifiledialog)**, which holds the thread until the person is done, so the loop shows it once the program is done with the event it asked in, and tells the program from within
   as it does while a window is resized. Refused: a thread for each, as SDL has, which has to be ended with its window from another one. Cost: of two windows' dialogs, the first that is closed is told once the second is too.
-- **`tests/window/desktop.py` does as a person does**, by `SendInput`, on a real desktop, as Windows tells nobody else what is on the screen. Two
+- **`tests/desktop.py` does as a person does**, by `SendInput`, on a real desktop, as Windows tells nobody else what is on the screen: it types, points, touches, resizes
+  and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. Two
   things can't be done from outside and are tests of the package: another scale, and where the caret of a method of input is.
+
+- **With `--pads` `tests/events` makes a gamepad by
+  [`IGameInputAutomation`](https://www.nuget.org/packages/Microsoft.GameInput) and moves it**, as GameInput takes a gamepad of tests in the process that listens alone.
+- **Text is composed by a method of input within `events` too**, `text_hand.hype`, which writes by the
+  [Text Services Framework](https://learn.microsoft.com/en-us/windows/win32/tsf/text-services-framework) under a class of its own, so Windows tells the window of it as of any. Refused: one of
+  Microsoft's, which is turned on for the whole account, and whose words change with its dictionary.
+- **What Windows lacks for this the job `desktop (windows-2025)` fetches, each held to a hash.** Mesa's `lavapipe` is of [`mesa-dist-win`](https://github.com/pal1000/mesa-dist-win), with Khronos' loader from [LunarG](https://vulkan.lunarg.com/doc/sdk/latest/windows/runtime_installer.html).
+  The user's choice. Its builds are one person's and not Mesa's, and [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml) draws by them too. Refused:
+  [`build-mesa`](https://github.com/mmozeiko/build-mesa), which is smaller and which no large project was found to use; `events` alone, by which nothing holds Vulkan's half of Windows.
+- **The driver is named in the registry**, as the loader
+  [reads no variable](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderInterfaceArchitecture.md#elevated-privilege-caveats) of a program with an administrator's rights, which those of CI have.
+- **`GameInputRedist.dll` is from Microsoft's package**, 6 MB a run and on Microsoft's terms. The user's choice. Refused: a real gamepad by hand, which holds one change and not the next.
 
 ## macOS
 
@@ -173,5 +188,6 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **A dialog is a sheet before its window**, by [`beginSheetModalForWindow:`](https://developer.apple.com/documentation/appkit/nssavepanel/beginsheetmodal(for:completionhandler:)), so the loop goes on as ever. It has no title, so what is asked for stands in it as a message, and no place to pick a
   filter, so it takes the files of all of them.
 - **There is no touch**, as no Mac has a screen that is touched.
-- **`tests/window/mac_desktop.py` gives the program its events from inside**, by a library that is loaded into it, as macOS lets nobody post them from outside without the
-  person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented.
+- **`tests/mac_desktop.py` gives the program its events from inside**, by `mac_hand.m`, a library that is loaded into it, as macOS lets nobody post them from outside without the
+  person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented. It needs no screen by `--ticks`, and on a lit one, as those of CI have,
+  it counts the ticks of the pace too. In CI it has no triangle either.

@@ -1,0 +1,10 @@
+// Answers by `hype.http`, for `library/http/tests/connect.py`.
+name = "tests.http_server"
+dependencies = (
+    std: workspace,
+    args: workspace,
+    compress: workspace,
+    support: workspace,
+    tls: workspace,
+    http: workspace,
+)

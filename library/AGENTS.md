@@ -27,7 +27,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **A release is a tag `v<version>` of this repository**, on a commit where the manifest of each package but `core` states that version, which
   a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
   an item the compiler finds is two commits that have to meet.
-- **A file that is translated names its sources and their commit**, `//! Go <commit>: <path>`, a line for each. `upstream.py` lists those that the
+- **A file that is translated names its sources and their commit**, `//! Go <commit>: <path>`, a line for each. `scripts/upstream.py` lists those that the
   newest release upstream has changed, once a day in CI, and no version is released while it lists one: the change is carried over, or read and found
   not to matter, and the line has the newer commit then. Refused: the main branch upstream, where most changes are no release yet.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
@@ -349,9 +349,10 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:
   CORE-MATH's, a second and a third step of its own for each function, some 690 KB of C where these are 45 KB, with inputs listed one by one.
   Cost: [13 to 65 ns](../docs/research/2026-12-27-core-measured.md#elementary-functions), and one call in some 20,000 takes 6 to 17 µs.
-- **One of these that changes is run against [MPFR](https://www.mpfr.org/)** by `tests/elementary/compare.py`: one of an `f32` for each of the 2^32 there are, by `--each`,
+- **One of these that changes is run against [MPFR](https://www.mpfr.org/)** by `library/core/tests/elementary.py`: one of an `f32` for each of the 2^32 there are, by `--each`,
   and the others for some million random numbers of each kind and CORE-MATH's lists of the hardest, of which CI takes some thousands. The case `tests/cases/run/float_functions` has sums of the results of
-  each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.
+  each and the hardest ones, by MPFR. The lists are of a
+  [copy](https://github.com/mockingbirdnest/core-math) of CORE-MATH's repository, as the server of that turns most who ask away. Refused: a proof of each step, kept beside it.
 - **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](#the-network), and for random
   numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. Each is loaded by a program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that
@@ -389,6 +390,18 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   page that guards each thread, as [Rust](https://doc.rust-lang.org/nightly/src/std/sys/pal/unix/stack_overflow/handler_signal.rs.html) has them, asked of each system by calls of
   its own and kept for each thread. What a fault is told on is 64 KiB of pages for each thread, of which none is touched before. Cost: two system calls more as
   a thread starts, and two as it ends.
+
+## Its tests and scripts
+
+- **What holds a package to another program stands in the package's `tests/`**: `<name>.py`, and beside it a folder `<name>/` with the programs it runs, `ours/` being
+  what is written over the package and `peer/` the other one. A name says what is done: `compare` gives both the same made inputs, `connect` has them speak with each other. The packages there are members of the
+  workspace, so the gate checks them, and jobs of CI run the scripts, as a developer's machine needs neither Go nor the network for the gate. Cost: a mistake that only
+  the comparison finds is told by CI alone. What the scripts do alike is in [`tests/peers/`](../tests/AGENTS.md). Refused: a folder of each package in `tests/` at the root,
+  by which what holds a package lies far from it, among the cases of the compilers; the same in `src/`, which a program that names the package reads.
+- **What they compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
+  of a commit, and Wycheproof's are 34 MB.
+- **A script that writes a file of a package is in the package's `scripts/`**, and in `library/scripts/` where it writes for several: `unicode.py`, and `upstream.py`, which writes none. The file says which script
+  wrote it.
 
 ## What is translated
 
@@ -839,6 +852,10 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **A terminal whose `TERM` is `dumb` or not set gives an error**, as sequences would stand there as text. Windows, where nothing sets it, is asked whether it takes them.
 - **Left out until a program needs one**: the mouse, lines with a history, a secret typed unseen, a key held or let go, and all that draws. Widgets are a package's, over this. A program that is stopped by `SIGSTOP`
   finds the terminal as the shell left it.
+
+- **It is held to a terminal** by `library/std/tests/terminal.py`, which types at a pseudo one, as a person does, and compares what the program there tells of
+  in a file, as the terminal has the rest. It looks at what the terminal was sent, and whether it is as it was after the end, after a panic and after a signal. On Windows it goes by a
+  pseudo-console, which has the keys of any terminal and takes the rest for itself.
 
 ## The small encodings
 

@@ -213,7 +213,10 @@ pub(crate) fn leave_out_members(root: &Path) {
     for head in HEADS {
         assert!(text.lines().any(|line| is_of(line, head)), "{head}");
     }
-    let of_both = |line: &&str| !HEADS.iter().any(|head| is_of(line, head));
+    // A package of the library's `tests` speaks to a program beside it.
+    let is_check =
+        |line: &str| package_folder(line).is_some_and(|folder| folder.contains("/tests/"));
+    let of_both = |line: &&str| !HEADS.iter().any(|head| is_of(line, head)) && !is_check(line);
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
     fs::write(path, kept.join("\n")).unwrap();
 }

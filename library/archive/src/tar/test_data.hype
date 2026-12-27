@@ -1,4 +1,4 @@
-//! Made by `test_data/tar.py`: archives, and what is in each.
+//! Made by `scripts/tar.py`: archives, and what is in each.
 @when(test) module
 
 use suite.Case

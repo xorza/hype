@@ -1,7 +1,7 @@
 //! What is used of Vulkan 1.4.370, by the names its specification has. A field that C may leave zero
 //! has that as its default, and one that has none has to be given.
 //!
-//! Written by `vulkan.py`, which says what is taken: not to be changed by hand.
+//! Written by `scripts/vulkan.py`, which says what is taken: not to be changed by hand.
 
 use core.marker.Copy
 use vulkan_loader.CommandTable
