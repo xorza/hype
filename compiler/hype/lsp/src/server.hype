@@ -12,6 +12,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
+use core.panic.{assert, panic}
 use core.string.String
 use document.{Document, Homed, Place}
 use document_answers.{answer_folds, answer_formatted, answer_outline}
@@ -32,12 +33,13 @@ use sema.drive.check_cursor
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
+use sema.program.package_proof.package_of_file
 use serial.decode.Decode
 use serial.json.value.Json
 use source.report.Report
 use source.uri
 use told.{Told, text_of}
-use workspaces.{Listener, Workspaces, file_at}
+use workspaces.{Listener, WholeProgram, Workspaces, file_at}
 
 export struct Server {
     heap: Heap,
@@ -222,7 +224,8 @@ impl Server {
     ) -> Option[Work] {
         let heap = self.heap
         let document = self.documents.of_question(changes.name.as_str())
-        let checked = match self.workspaces.checked(document, changes.picked.reach()) {
+        let reach = changes.picked.reach(&document.source, self.client.encoding)
+        let checked = match self.workspaces.checked(document, reach) {
             .Waits => {
                 self.queue.put_back(Question(id: id.move(), asked: Asked.Changes(changes.move())))
                 return None
@@ -248,6 +251,9 @@ impl Server {
         for one in program.sources.files().ids() {
             let source = &program.sources.files()[one]
             if changed(heap, texts_changed.as_slice(), one, source.text()) is Some(text) {
+                // The program with the changes takes for right what this one does.
+                let package = package_of_file(program, one) else { panic("a module changes") }
+                assert(!program.proven.contains(&package))
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
         }
@@ -418,19 +424,24 @@ impl Server {
     }
 
     /// Goes on with the check until there is something to tell, which is to be sent before the next step,
-    /// or `pause` says to stop, asked before each piece.
-    export fn check(self: &mut Self, pause: &mut fn() -> bool, out: &mut String) {
+    /// or `pause` says to stop, asked before each piece. Gives a program that is checked to its end now, and was not before.
+    export fn check(
+        self: &mut Self,
+        pause: &mut fn() -> bool,
+        out: &mut String,
+    ) -> Option[WholeProgram] {
         mut listener = Listener(
             documents: &self.documents,
             client: self.client,
             told: &mut self.told,
             out:,
         )
-        let is_all = self.workspaces.check(&mut listener, pause)
+        let whole = self.workspaces.check(&mut listener, pause)
         self.answer_questions(out)
-        if is_all {
-            self.ask_to_draw(out)
-        }
+        let whole = whole?
+        self.ask_to_draw(out)
+        // A question may have it go on.
+        self.workspaces.whole(whole)
     }
 
     /// Has the editor ask for the colors and the hints again: what it has may be from before a change of another
@@ -629,7 +640,9 @@ impl Server {
         if !self.documents.is_settled() {
             return false
         }
-        match self.workspaces.checked(self.documents.of_question(name), what.reach()) {
+        let document = self.documents.of_question(name)
+        let reach = what.reach(&document.source, self.client.encoding)
+        match self.workspaces.checked(document, reach) {
             .Waits => { return false },
             .Alone => answer_null(self.heap, id, out),
             .Checked(checked) => {

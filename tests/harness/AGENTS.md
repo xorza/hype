@@ -73,7 +73,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   reading `core` and checking `std` are most of what one alone costs
   ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the
   compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its
-  name and `unsafe`, or that has several packages, stays alone.
+  name and `unsafe`, or that has several packages, stays alone. So does one past a limit of a whole program, which the members share: which of them is
+  past it hangs on all the others.
 - **Both compilers run the tests of the repository's packages as one workspace.** Refused: a member at a time, side
   by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).

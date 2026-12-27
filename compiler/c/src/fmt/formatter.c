@@ -192,8 +192,6 @@ FormatResult format_source(const Syntax *syntax, const Node *root, Buffer *out) 
     assert(!syntax->error_count);
     assert(!out->length);
     Formatter f = {.source = syntax, .layout = {.arena = syntax->arena}};
-    f.capacity = root->height;
-    f.links = (const Node **)NEW(syntax->arena, Node *, f.capacity);
     fmt_reach(&f, syntax->tokens);
     if (root->kind == N_FILE) {
         fmt_file_items(&f, root);

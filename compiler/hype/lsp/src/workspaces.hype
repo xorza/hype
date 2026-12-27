@@ -15,7 +15,8 @@ use core.vec.Vec
 use document.Document
 use documents.{Documents, uri_of}
 use error_list.{ErrorList, Related}
-use sema.drive.{check_file, check_more}
+use ide.references.may_be_unseen
+use sema.drive.{check_file, check_more, check_proven}
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
@@ -58,6 +59,10 @@ pub enum Standing {
     Alone,
     Checked(checked: Checked),
 }
+
+/// A program that is checked to its end, and the folder it is of.
+@derive(Copy)
+export struct WholeProgram { export folder: &Str, export program: &Program }
 
 /// What telling takes beside a program.
 pub struct Listener {
@@ -238,15 +243,19 @@ impl Workspaces {
             return match &mut workspace.state {
                 .Changed(..) => Standing.Waits,
                 .Unread => Standing.Alone,
-                .Read(stage:, ..) if reach == Reach.Program && *stage != Stage.All =>
-                    Standing.Waits,
-                .Read(program:, ..) => {
+                .Read(stage:, ..) if reach != Reach.File && *stage != Stage.All => Standing.Waits,
+                .Read(program:, stage:) => {
                     let file = file_at(program, uri) else { return Standing.Alone }
                     // Another document stands for the file, and a place in this one is none in that.
                     if program.sources.files()[file].text() != document.source.text() {
                         return Standing.Alone
                     }
                     check_file(program, file, || false).drop()
+                    if reach is .Uses(offset) && may_be_unseen(program, file, offset) {
+                        check_proven(program)
+                        *stage = Stage.Open
+                        return Standing.Waits
+                    }
                     Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
                 },
             }
@@ -288,8 +297,12 @@ impl Workspaces {
     }
 
     /// Goes on with the check of what is read, the file that is typed in first and then the open ones, until there is
-    /// something to tell or `pause` says to stop. Whether a program is checked to its end now, and was not before.
-    pub fn check(self: &mut Self, listener: &mut Listener, pause: &mut fn() -> bool) -> bool {
+    /// something to tell or `pause` says to stop. Gives which program is checked to its end now, and was not before.
+    pub fn check(
+        self: &mut Self,
+        listener: &mut Listener,
+        pause: &mut fn() -> bool,
+    ) -> Option[usize] {
         let heap = self.heap
         for workspace in &mut self.all {
             if &mut workspace.state is .Read(program:, stage:) {
@@ -303,11 +316,11 @@ impl Workspaces {
                     }
                     if last is Some(file) {
                         if !check_file(program, file, pause) {
-                            return false
+                            return None
                         }
                         *stage = Stage.Typed
                         tell(heap, workspace.folder.as_str(), program, Extent.File(file), listener)
-                        return false
+                        return None
                     }
                     *stage = Stage.Typed
                 }
@@ -315,29 +328,40 @@ impl Workspaces {
                     let uri = uri_of(heap, &program.sources.files()[file]) else { continue }
                     if listener.documents.standing_for(uri.as_str()) is Some(_) {
                         if !check_file(program, file, pause) {
-                            return false
+                            return None
                         }
                     }
                 }
                 *stage = Stage.Open
                 tell(heap, workspace.folder.as_str(), program, Extent.Open, listener)
-                return false
+                return None
             }
         }
-        for workspace in &mut self.all {
+        for (at: nth, item: workspace) in self.all.iter_mut().enumerate() {
             if &mut workspace.state is .Read(program:, stage:) {
                 if *stage == Stage.All {
                     continue
                 }
                 if !check_more(program, pause) {
-                    return false
+                    return None
                 }
                 *stage = Stage.All
                 tell(heap, workspace.folder.as_str(), program, Extent.All, listener)
-                return true
+                return Some(nth)
             }
         }
-        false
+        None
+    }
+
+    /// The `nth` program, where it is checked to its end still.
+    pub fn whole(self: &Self, nth: usize) -> Option[WholeProgram] {
+        let workspace = &self.all[nth]
+        match &workspace.state {
+            .Read(program:, stage: .All) => {
+                Some(WholeProgram(folder: workspace.folder.as_str(), program:))
+            },
+            _ => None,
+        }
     }
 }
 

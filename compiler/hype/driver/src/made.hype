@@ -7,10 +7,11 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use link.identity.ID_LEN
-use package_key.{BuildOf, PackageKeys}
+use package_key.{BuildOf, DependencyKeys, PackageKeys}
 use package_texts.PackageTexts
 use packages.cache.Cache
 use packages.made_key.{Key, KeyWriter}
@@ -109,6 +110,19 @@ impl Made {
         Made(heap:, open: Some((store: store.move(), compiler:)))
     }
 
+    /// The keys of what the packages that `graph` was asked for depend on, whose files are among `texts`. `None` where
+    /// nothing is kept.
+    pub fn dependency_keys(
+        self: &Self,
+        graph: &PackageGraph,
+        texts: &PackageTexts,
+        target: Target,
+    ) -> Option[DependencyKeys]
+            uses Fs, Threads {
+        let compiler = self.open.as_ref()?.compiler
+        Some(DependencyKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests: None)))
+    }
+
     /// The keys of the packages of `texts`, the files of `graph`. `None` where nothing is kept.
     pub fn keys(
         self: &Self,
@@ -137,15 +151,11 @@ impl Made {
     }
 
     /// Tells `program`, which is not checked yet, which of its dependencies are right.
-    pub fn prove(self: &Self, keys: &Option[PackageKeys], program: &mut Program)
+    pub fn prove(self: &Self, keys: &DependencyKeys, program: &mut Program)
             uses Clock, Fs {
-        let keys = keys.as_ref() else { return }
         for (at: nth, item: key) in keys.packages.iter().enumerate() {
             let package = Id.new(nth)
-            if program.sources.packages[package].is_built() {
-                continue
-            }
-            let bytes = self.take(MadeKind.Package, *key) else { continue }
+            let bytes = self.take(MadeKind.Package, *key else { continue }) else { continue }
             let kept: KeptProof = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
                 continue
             }
@@ -154,28 +164,23 @@ impl Made {
             for KeptEffect(name:, file:, start:, end:) in &kept.effects {
                 let file: FileId = Id.new(first + usize.from(*file))
                 let span = Span.new(usize.from(*start), usize.from(*end))
-                effects.push(
-                    ProvenEffect(
-                        name: program.symbols.intern(name.as_str()),
-                        at: Location(file:, span:),
-                    ),
-                )
+                let name = String.from(self.heap, name.as_str())
+                effects.push(ProvenEffect(name: name.move(), at: Location(file:, span:)))
             }
             prove(program, &PackageProof(package:, effects: effects.move()))
         }
     }
 
     /// Keeps which dependencies the check of `program`, which is through, found right.
-    pub fn keep_proofs(self: &mut Self, keys: &Option[PackageKeys], program: &Program)
+    pub fn keep_proofs(self: &mut Self, keys: &DependencyKeys, program: &Program)
             uses Clock, Fs {
-        let keys = keys.as_ref() else { return }
         for proof in &proofs(program) {
             let first = program.sources.packages[proof.package].manifest_file.index()
             mut effects: Vec[KeptEffect] = Vec.new(self.heap)
             for ProvenEffect(name:, at:, ..) in &proof.effects {
                 effects.push(
                     KeptEffect(
-                        name: String.from(self.heap, &program.symbols[*name]),
+                        name: String.from(self.heap, name.as_str()),
                         file: u32.from(at.file.index() - first),
                         start: u32.from(at.span.start()),
                         end: u32.from(at.span.end()),
@@ -183,7 +188,8 @@ impl Made {
                 )
             }
             let bytes = packed.write(self.heap, &KeptProof(effects: effects.move()), Lists.ByRows)
-            self.keep(MadeKind.Package, keys.packages[proof.package.index()], bytes.move())
+            let key = keys.packages[proof.package.index()] else { panic("it is a dependency") }
+            self.keep(MadeKind.Package, key, bytes.move())
         }
     }
 
@@ -313,7 +319,7 @@ impl Made {
     /// By the package, wherever it is tested, and what gives its tests their numbers.
     fn key_of_passed(self: &Self, keys: &PackageKeys, nth: usize, options: TestOptions) -> Key {
         mut writer = KeyWriter.new(self.heap)
-        writer.put(&keys.packages[keys.roots[nth]].digest)
+        writer.put(&keys.roots[nth].digest)
         let seed = match options.seed {
             Some(seed) => String.from(self.heap, seed),
             None => String.new(self.heap),

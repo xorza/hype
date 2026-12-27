@@ -72,8 +72,20 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     mutants
 }
 
+/// Whether a case is past a limit of a whole program, which the members of a workspace share: which of
+/// them is past it hangs on all the others, and each takes seconds.
+fn is_past_shared_limit(suite: Suite, case: &str) -> bool {
+    let told = suite.corpus().folder.join(case).with_extension("err");
+    fs::read_to_string(told).is_ok_and(|told| told.contains(" a program may have\n"))
+}
+
 /// Writes the copies as packages: each that a workspace can have is in one with others.
 fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Check>, Vec<Batch>) {
+    let past_limit: HashSet<&str> = mutants
+        .iter()
+        .map(|mutant| mutant.case.case())
+        .filter(|case| is_past_shared_limit(suite, case))
+        .collect();
     let suite = format!("self/mutants/{}", suite.name());
     let mut checks = Vec::new();
     let mut batches: BTreeMap<String, Batch> = BTreeMap::new();
@@ -115,11 +127,16 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
             Some((nth, text)) => case.with_text(*nth, text),
             None => case,
         };
-        // One that does not parse keeps every other package from being checked.
-        let count = &mut counts[usize::from(mutant.parses)];
-        let kind = if mutant.parses { "parsed" } else { "unparsed" };
-        let group = format!("{suite}/{kind}_{}", *count / Batch::MEMBERS_MAX);
-        *count += 1;
+        let group = if past_limit.contains(mutant.case.case()) {
+            // The first in the order of the groups, so that none is left to run at the end.
+            format!("{suite}/alone_{mutant_name}")
+        } else {
+            // One that does not parse keeps every other package from being checked.
+            let count = &mut counts[usize::from(mutant.parses)];
+            let kind = if mutant.parses { "parsed" } else { "unparsed" };
+            *count += 1;
+            format!("{suite}/{kind}_{}", (*count - 1) / Batch::MEMBERS_MAX)
+        };
         let Program { above, name } = Program::of_fixture(&group, &mutant_name, &case);
         let is_new = folders.insert(above.join(&name));
         assert!(is_new, "one mutation overwrites another");

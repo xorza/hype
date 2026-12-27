@@ -81,22 +81,6 @@ static void roots(ImageData *data, const Mir *mir) {
         }
     }
 }
-static int by_offset(const void *left, const void *right) {
-    const Relocation *a = left, *b = right;
-    return (a->offset > b->offset) - (a->offset < b->offset);
-}
-static size_t first_link(const Relocation *links, size_t count, size_t start) {
-    size_t low = 0, high = count;
-    while (low < high) {
-        const size_t middle = low + (high - low) / 2;
-        if (links[middle].offset < start) {
-            low = middle + 1;
-        } else {
-            high = middle;
-        }
-    }
-    return low;
-}
 static size_t super_address(const ImageData *data, const Piece *piece, size_t field) {
     const unsigned char *bytes = (const unsigned char *)data->checked->constants.data;
     return piece->source + (size_t)read_bits(bytes + piece->source + field, 8);
@@ -144,23 +128,12 @@ size_t plain_offset(const ImageData *data) {
 }
 const ImageData *link_data(const Checked *checked, const bool *reachable, size_t delta) {
     Arena *arena = checked->program->arena;
-    size_t count = 0;
-    for (const Relocation *r = checked->relocations; r; r = r->next) {
-        count++;
-    }
-    Relocation *links = NEW(arena, Relocation, count);
-    size_t index = 0;
-    for (const Relocation *r = checked->relocations; r; r = r->next) {
-        links[index++] = *r;
-    }
-    if (count) {
-        qsort(links, count, sizeof(*links), by_offset);
-    }
+    const Links links = sort_links(checked);
     ImageData *data = NEW(arena, ImageData, 1);
     *data = (ImageData){.checked = checked,
                         .reachable = reachable,
                         .delta = delta,
-                        .capacity = 1 + checked->count + count};
+                        .capacity = 1 + checked->count + links.count};
     data->buckets = (Piece **)NEW(arena, Piece *, data->capacity);
     memset((void *)data->buckets, 0, data->capacity * sizeof(*data->buckets));
     for (const VTable *t = checked->tables; t; t = t->next) {
@@ -177,14 +150,14 @@ const ImageData *link_data(const Checked *checked, const bool *reachable, size_t
             include_supers(data, p);
             continue;
         }
-        p->begin = first_link(links, count, p->source);
+        p->begin = first_link(links, p->source);
         p->end = p->begin;
-        while (p->end < count && links[p->end].offset < p->source + p->layout.size) {
-            const Relocation *r = &links[p->end++];
+        while (p->end < links.count && links.items[p->end].offset < p->source + p->layout.size) {
+            const Relocation *r = &links.items[p->end++];
             include(data, r->target - r->addend, r->layout);
         }
     }
-    locate(data, links);
+    locate(data, links.items);
     return data;
 }
 const Relocation *data_relocations(const ImageData *data) {

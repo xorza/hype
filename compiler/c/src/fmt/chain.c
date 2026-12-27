@@ -1,9 +1,18 @@
 #include "formatter.h"
-#include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 
+// The links of a chain stay while its arguments are written, which have chains of their own.
 static void link_node(Formatter *f, const Node *node) {
-    assert(f->count < f->capacity);
+    if (f->count == f->capacity) {
+        const size_t capacity = f->capacity ? f->capacity * 2 : 16;
+        const Node **links = (const Node **)NEW(f->layout.arena, Node *, capacity);
+        if (f->count) {
+            memcpy((void *)links, (const void *)f->links, f->count * sizeof(*links));
+        }
+        f->links = links;
+        f->capacity = capacity;
+    }
     f->links[f->count++] = node;
 }
 

@@ -27,6 +27,7 @@ use sema.program.Program
 use serial.encode.Encode
 use serial.json.value.Json
 use source.location.Location
+use source.source_file.SourceFile
 use told.text_of
 
 /// A request that waits where a program is not read yet.
@@ -90,10 +91,10 @@ pub enum PickedChanges {
 }
 
 impl PickedChanges {
-    /// What is checked before they are known.
-    pub fn reach(self: &Self) -> Reach {
+    /// What is checked before they are known, of the document `source`.
+    pub fn reach(self: &Self, source: &SourceFile, encoding: Encoding) -> Reach {
         match self {
-            .Rename(..) => Reach.Program,
+            .Rename(at:, ..) => Reach.Uses(offset(source, *at, encoding)),
             .Action(reach:, ..) => *reach,
         }
     }
@@ -192,10 +193,10 @@ struct DocumentHighlight { range: Range }
 struct Placeholder { range: Range, placeholder: &Str }
 
 impl HereQuestion {
-    /// What is checked before it is answered.
-    pub fn reach(self: &Self) -> Reach {
+    /// What is checked before it is answered, of the document `source`.
+    pub fn reach(self: &Self, source: &SourceFile, encoding: Encoding) -> Reach {
         match self {
-            .OfPlace(what: .References(_), ..) => Reach.Program,
+            .OfPlace(at:, what: .References(_)) => Reach.Uses(offset(source, *at, encoding)),
             .Colors | .Hints(..) | .OfPlace(..) | .Actions(..) => Reach.File,
         }
     }

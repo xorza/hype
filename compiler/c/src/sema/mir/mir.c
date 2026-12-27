@@ -268,7 +268,7 @@ const char *trap_message(Trap trap) {
                                            [STACK_FULL] = "the interpreter's stack is full: 8 MiB"};
     return messages[trap];
 }
-static void show_constant(Buffer *out, const Checked *checked, DataSource source, size_t start,
+static void show_constant(Buffer *out, const Dumped *dumped, DataSource source, size_t start,
                           Layout layout) {
     const Expr *e = source.expr;
     if (source.kind == TEXT_BYTES) {
@@ -293,7 +293,7 @@ static void show_constant(Buffer *out, const Checked *checked, DataSource source
     const char *digits = "0123456789abcdef";
     const size_t bytes = layout.size;
     for (size_t j = 0; j < bytes; ++j) {
-        const unsigned byte = (unsigned char)checked->constants.data[start + j];
+        const unsigned byte = (unsigned char)dumped->checked->constants.data[start + j];
         repeat(out, digits[byte >> 4U], 1);
         repeat(out, digits[byte & 15U], 1);
     }
@@ -301,34 +301,28 @@ static void show_constant(Buffer *out, const Checked *checked, DataSource source
     if (source.kind == GLOBAL_BYTES && !holds_reference(e->type)) {
         return;
     }
-    size_t from = start;
-    for (;;) {
-        const Relocation *found = NULL;
-        for (const Relocation *r = checked->relocations; r; r = r->next) {
-            if (r->offset >= from && r->offset - start < bytes &&
-                (!found || r->offset < found->offset)) {
-                found = r;
-            }
-        }
-        if (!found) {
-            break;
-        }
-        write_string(out, from == start ? " (" : ", ");
-        decimal(out, found->offset - start);
+    const Links links = dumped->links;
+    const char *before = " (";
+    for (size_t j = first_link(links, start);
+         j < links.count && links.items[j].offset - start < bytes; ++j) {
+        const Relocation *link = &links.items[j];
+        write_string(out, before);
+        before = ", ";
+        decimal(out, link->offset - start);
         write_string(out, ": ");
-        show_constant(out, checked, found->source, found->target - found->addend, found->layout);
-        if (found->addend) {
+        show_constant(out, dumped, link->source, link->target - link->addend, link->layout);
+        if (link->addend) {
             write_string(out, " + ");
-            decimal(out, found->addend);
+            decimal(out, link->addend);
         }
-        from = found->offset + 8;
     }
-    if (from != start) {
+    if (*before == ',') {
         repeat(out, ')', 1);
     }
 }
-static void instruction(Buffer *out, const Instruction *i, const Checked *checked,
+static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
                         const Function *caller) {
+    const Checked *checked = dumped->checked;
     if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
         slot(out, i->dest, i->field);
         write_string(out, " = ");
@@ -355,7 +349,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
                      i->args[0].slot != SIZE_MAX && i->at->type.kind == MUT_REF ? "&mut " : "&");
         if (i->args[0].slot == SIZE_MAX) {
             const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
-            show_constant(out, checked, (DataSource){GLOBAL_BYTES, value}, i->data.constant,
+            show_constant(out, dumped, (DataSource){GLOBAL_BYTES, value}, i->data.constant,
                           layout_of(i->args[0].type));
         } else {
             slot(out, i->args[0].slot, i->args[0].field);
@@ -561,11 +555,11 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
     }
     write_string(out, "\n");
 }
-static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
+static void dump_body(const Dumped *dumped, Buffer *out, const Function *f) {
     if (!f->mir) {
         return;
     }
-    write_string(out, f->origin ? symbol_name(out->arena, f, checked) : f->qualified);
+    write_string(out, f->origin ? symbol_name(out->arena, f, dumped->checked) : f->qualified);
     write_string(out, "\n");
     for (const Local *l = f->mir->locals; l; l = l->next) {
         write_string(out, "    ");
@@ -583,11 +577,12 @@ static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
         write_string(out, ":\n");
         for (const Instruction *i = block->first; i; i = i->next) {
             write_string(out, "    ");
-            instruction(out, i, checked, f);
+            instruction(out, i, dumped, f);
         }
     }
 }
-void dump_bodies(const Checked *checked, Buffer *out, DumpBody *dump) {
+void dump_bodies(const Dumped *dumped, Buffer *out, DumpBody *dump) {
+    const Checked *checked = dumped->checked;
     size_t count = 0;
     for (const Function *f = checked->bodies; f; f = f->next_body) {
         ++count;
@@ -597,13 +592,14 @@ void dump_bodies(const Checked *checked, Buffer *out, DumpBody *dump) {
     for (const Function *f = checked->bodies; f; f = f->next_body) {
         if (f->package->built || f->package != checked->program->core) {
             bodies[count] = (Buffer){.arena = out->arena};
-            dump(checked, &bodies[count++], f);
+            dump(dumped, &bodies[count++], f);
         }
     }
     append_sorted(out, bodies, count);
 }
 void dump_mir(const Checked *checked, Buffer *out) {
-    dump_bodies(checked, out, dump_body);
+    const Dumped dumped = {.checked = checked, .links = sort_links(checked)};
+    dump_bodies(&dumped, out, dump_body);
 }
 
 void write_location(Buffer *out, const Function *f, const Expr *at) {

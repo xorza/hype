@@ -9,8 +9,10 @@ use std::thread;
 use harness::repository;
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::host::{HOST, executable_name};
 use crate::run::{End, Run, ended};
+use crate::suites::packages_pass_their_tests;
 
 /// The one `HYPE_BOOTSTRAP` names, or the one built here of the source as it stands.
 pub(crate) static BOOTSTRAP: LazyLock<PathBuf> = LazyLock::new(|| {
@@ -44,4 +46,12 @@ fn built_here() -> PathBuf {
 
 pub(crate) fn bootstrap(folder: &Path, args: &[&str]) -> Run {
     ended(Command::new(&*BOOTSTRAP).args(args), folder)
+}
+
+/// What it builds is not optimized, so a few of these tests run for most of two minutes, on a core each. It stands here to be
+/// among the first that `gate-self` starts, whose other tests have the rest of the machine meanwhile.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_packages_of_the_repository_pass_their_tests() {
+    packages_pass_their_tests(Compiler::InC);
 }

@@ -19,6 +19,7 @@ use messages.start
 use position.Range
 use sema.program.Program
 use sema.program.package.{PackageId, PackagePlace, Role}
+use sema.program.package_proof.{PackageProof, prove, taken}
 use serial.decode.Decode
 use serial.json
 use serial.name.{JsonNames, Spelling}
@@ -49,6 +50,8 @@ pub struct Talk {
     pub files: Vec[(path: &Str, text: &Str)],
     /// What the server said that nobody heard yet.
     pub out: String,
+    /// Whether a check before found every dependency right.
+    pub is_proven: bool,
 }
 
 impl Talk {
@@ -59,6 +62,7 @@ impl Talk {
             server: Server.new(heap),
             files: Vec.from_slice(heap, files),
             out: String.new(heap),
+            is_proven: false,
         )
     }
 
@@ -116,14 +120,24 @@ impl Talk {
                 )
                 self.server.housed(name.as_str(), homed.move(), out)
             },
-            .Read(folder:, texts:, reason:, ..) => {
+            .Read(folder:, before:, texts:, reason:) => {
                 let home = folder.as_str().strip_prefix(DRIVE) else {
                     panic("a folder of the disk")
                 }
-                let program = program(heap, self.files.as_slice(), home, &texts)
+                mut program = program(heap, self.files.as_slice(), home, &texts)
+                match &reason, &before {
+                    .Trial(..), Some(before) => for proof in &taken(before) {
+                        prove(&mut program, proof)
+                    },
+                    _, _ => for package in program.sources.packages.ids() {
+                        if self.is_proven && !program.sources.packages[package].is_built() {
+                            prove(&mut program, &PackageProof(package:, effects: Vec.new(heap)))
+                        }
+                    },
+                }
                 self.server.read(folder.as_str(), reason.move(), Ok(program.move()), out)
             },
-            .Check => self.server.check(|| false, out),
+            .Check => self.server.check(|| false, out).drop(),
         }
     }
 

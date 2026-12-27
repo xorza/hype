@@ -40,5 +40,8 @@ Tests:
 - **The line says `(cached)`, and the summary how many**, as who doubts a test has to see that it did not run. `--rerun` runs them all the same, Gradle's [word](https://docs.gradle.org/current/userguide/command_line_interface.html). Refused: Go's [`-count=1`](https://pkg.go.dev/cmd/go#hdr-Testing_flags), a trick with another option;
   `hype cache --clear` for it, which takes from every project.
 
-What takes nothing from it: the editor, which wants what each name stands for in every body; the bootstrap; `check --dump` and `build --verify`, which hold the two compilers together. The bytes of what is built are those of a build with nothing kept, which
+- **The editor takes and leaves which dependencies are right**, by the same keys, made of the dependencies' files alone, as it reads a program at each change. It keeps no other record, as it tells of what is asked for each time.
+  A program that it tries a change in takes for right [what the one before did](../lsp/AGENTS.md), and nothing from the cache, or the two would not know the same names.
+
+What takes nothing from it: the bootstrap; `check --dump` and `build --verify`, which hold the two compilers together. The bytes of what is built are those of a build with nothing kept, which
 [the harness](../../../tests/harness/AGENTS.md) holds for the programs of the repository and for changed copies of the cases.

@@ -2,7 +2,7 @@
 
 use core.marker.Copy
 use core.vec.Vec
-use drive.instances.Reach
+use drive.instances.{Reach, RunBy}
 use program.Program
 use program.package.PackageId
 
@@ -17,8 +17,11 @@ pub enum Progress {
     Stopped,
     /// The bodies are checked.
     Checking(checking: Checking),
-    /// Everything is checked.
-    Done,
+    /// A part of them is being checked, by what holds how far the check is.
+    Working,
+    /// Everything is checked but what is [proven](Program.proven), which an editor may have
+    /// [checked too](drive.check_proven).
+    Done(checking: Checking),
 }
 
 /// How far the check of the bodies is. What the program reaches comes first, and then what is left of each
@@ -34,6 +37,33 @@ pub struct Checking {
     /// The dependencies to be checked after `part`, the last of them first.
     pub left: Vec[PackageId],
     pub reach: Reach,
+    /// Whether the program is held to its lists of effects, which is done once: what is proven says itself what it uses.
+    pub is_held: bool,
+}
+
+impl Checking {
+    /// Before anything of the `end` definitions of `program` is checked.
+    pub fn new(program: &Program, end: usize, left: Vec[PackageId]) -> Checking {
+        Checking(
+            end:,
+            part: Part.Built,
+            step: Step.Bodies(0),
+            error_count: 0,
+            left: left.move(),
+            reach: Reach.new(program, Vec.new(program.heap), RunBy.Executable),
+            is_held: false,
+        )
+    }
+
+    /// Goes on to the next dependency that is left, once a part is through, where there is one.
+    pub fn go_on(self: &mut Self, program: &mut Program) -> bool {
+        let next = self.left.pop() else { return false }
+        self.part = Part.Dependency(next)
+        self.error_count = program.told.errors().len()
+        program.instances.count_anew()
+        self.step = Step.Bodies(0)
+        true
+    }
 }
 
 /// What of a program is checked together.

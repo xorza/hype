@@ -19,6 +19,9 @@ the streams, the files and the clock. The times are
   be stopped from outside. Cost: a comptime value that runs long holds the answers up, to the limit `hype check` has.
 - **The errors are those of `hype check`**, all of them, once typing stops for the length of a check. Refused: fewer checks
   in an editor, by which it says a program is right and the compiler does not.
+- **A dependency that is [known to be right](../driver/AGENTS.md#what-the-compiler-made) has its bodies checked once a question needs them**: references and a new name, of what such a
+  package declares or may name. Nothing else asks for them, as a file that is open is of the packages that are asked for. The check then goes on from where it was. So a change in a package of 2 lines
+  that takes `std` costs [a ninth](../../../docs/research/2026-12-28-gate.md) of what it did. The user's choice. Refused: all bodies at each change, 0.3 s of a processor for `std` alone. Cost: the first such question after a change waits for that check.
 - **One program a workspace**, or a package that stands alone, made when a file of it opens and dropped with its last. A file
   in no package gets syntax errors and formatting.
 - **Every file is named by its one path from the root**, so one opened through a link is the program's own. Files are read from

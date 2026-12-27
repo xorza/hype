@@ -40,7 +40,7 @@ Decisions:
 
 Run the [harness's gate](tests/harness/AGENTS.md#verification) for every change, and the
 [C gate](compiler/c/AGENTS.md#verification) for one of the bootstrap. CI runs the first on every supported host, and
-of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
+of the second TinyCC on Linux and Windows, and on Linux on x86-64 the builds and checks that no machine runs before a push.
 
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which

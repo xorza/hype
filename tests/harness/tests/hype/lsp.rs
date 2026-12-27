@@ -157,7 +157,7 @@ impl Server {
     }
 
     /// One of an editor that is able to do `workspace`, an object of its capabilities.
-    fn with(cache: &Path, workspace: &str) -> Self {
+    pub(crate) fn with(cache: &Path, workspace: &str) -> Self {
         let mut child = Command::new(&*COMPILER)
             .arg("lsp")
             .env("HYPE_CACHE", cache)
@@ -212,7 +212,7 @@ impl Server {
     }
 
     /// Ends its input, with nothing more said.
-    fn end(mut self) {
+    pub(crate) fn end(mut self) {
         drop(self.input.take());
         assert_eq!(self.next_or_end(), None);
         assert_eq!(self.child.wait().unwrap().code(), Some(1));

@@ -79,12 +79,16 @@ impl ReadPackages {
         let ReadPackages(texts:, target:, tests:, keys:) = self.move()
         mut session = Session.new(heap, target, tests)
         let roots = session.take(graph, texts.move())
-        made.prove(&keys, &mut session.program)
+        if &keys is Some(keys) {
+            made.prove(&keys.dependencies, &mut session.program)
+        }
         match hir.move() {
             Some(out) => drive.check_with_hir(&mut session.program, out),
             None => drive.check(&mut session.program),
         }
-        made.keep_proofs(&keys, &session.program)
+        if &keys is Some(keys) {
+            made.keep_proofs(&keys.dependencies, &session.program)
+        }
         mut report = String.new(heap)
         let error_count = session.report(page(), &mut report)
         tell(report.as_str())

@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use harness::{Mode, Outcome, Suite, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
-use crate::asked::{Compiler, of_both};
+use crate::asked::Compiler;
 use crate::beside::{self, copy_tree, library_beside, repository_beside};
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::compared::{Build, Case, Check, Expects, cases, hold};
@@ -292,12 +292,14 @@ fn ir() {
     });
 }
 
-of_both! {
-    the_packages_of_the_repository_pass_their_tests,
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_packages_of_the_repository_pass_their_tests() {
+    packages_pass_their_tests(Compiler::InHype);
 }
 
 /// Those of the library, of the compiler in Hype and of the examples.
-fn the_packages_of_the_repository_pass_their_tests(asked: Compiler) {
+pub(crate) fn packages_pass_their_tests(asked: Compiler) {
     let above = repository_beside(&asked.place("self-tests"));
     let run = asked.run(&above, &["test"]);
     assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);

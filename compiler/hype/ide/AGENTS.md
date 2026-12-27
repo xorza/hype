@@ -18,6 +18,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
   active one by its name.
 - **An item of a trait and that of each impl of it are one name**, for references and for renaming.
+- **`may_be_unseen` says whether a name may stand in a body that is not checked**, so whoever asks for all its places has the check go on first.
 - **A new name is tried**: the program is read again with it, and the rename is refused unless it has as many errors as before
   and every name stands for what it did. So a name that is hidden, taken, or has a meaning to the compiler is found by the
   rules of the language. gopls

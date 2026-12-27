@@ -115,7 +115,7 @@ impl From[Reported] for Refused {
 }
 
 impl Reach {
-    pub(parent) fn new(
+    pub fn new(
         program: &Program,
         roots: Vec[(instance: InstanceId, depth: usize)],
         run_by: RunBy,

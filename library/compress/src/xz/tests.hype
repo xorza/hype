@@ -38,19 +38,25 @@ test "what other programs packed is what it was, whole and in parts" fn(heap: He
     }
 }
 
-test "what is cut anywhere is cut short, and no bit that is another one gives another text" fn(
-    heap: Heap,
-) {
+test "what is cut anywhere is cut short" fn(heap: Heap) {
     for packed in WHOLE {
-        mut bytes = packed.bytes(heap)
+        let bytes = packed.bytes(heap)
         if bytes.len() > 500 {
             continue
         }
         for len in 0..bytes.len() {
             assert(unpack(heap, &bytes.as_slice()[..len], packed.len) is Err(.CutShort))
         }
+    }
+}
+
+/// Holds that of the packed files whose text is long, or of the others, no bit that is another one gives another text.
+fn no_bit_gives_another(heap: Heap, is_long: bool) {
+    for packed in WHOLE {
+        mut bytes = packed.bytes(heap)
         // All but the bytes themselves have a sum in any file.
-        if packed.name == "words, with no sum" {
+        let is_left_out = bytes.len() > 500 || packed.name == "words, with no sum"
+        if is_left_out || (packed.len > 2_000) != is_long {
             continue
         }
         for bit in 0..bytes.len() * 8 {
@@ -72,6 +78,15 @@ test "what is cut anywhere is cut short, and no bit that is another one gives an
             bytes[bit / 8] ^= turned
         }
     }
+}
+
+test "no bit that is another one gives another text" fn(heap: Heap) {
+    no_bit_gives_another(heap, false)
+}
+
+// Apart, as each of its bits is a text of a million bytes, so that the two run side by side.
+test "no bit that is another one gives another long text" fn(heap: Heap) {
+    no_bit_gives_another(heap, true)
 }
 
 test "each part of the format gives what it is to give" fn(heap: Heap) {

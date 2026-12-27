@@ -42,59 +42,68 @@ fn unread(heap: Heap, main: &Str, shapes: &Str) -> Program {
     program
 }
 
-/// The program that an editor has as it asks: the bodies of its file are checked, and then those of the other.
-fn asked(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    mut program = unread(heap, main, shapes)
-    read_program(&mut program, RUN)
-    check_file(&mut program, MAIN, || false).drop()
-    check_file(&mut program, SHAPES, || false).drop()
-    program
-}
+/// The program that an editor has as it asks, and where in its text: the bodies of its file are checked, and then those of the other.
+pub struct Asked { program: Program, text: String, at: Span }
 
-/// The titles of what is offered at the marks, a line each, one that is the only answer with a `*`.
-pub fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
-    let (text:, at:) = selected(heap, marked)
-    let program = asked(heap, text.as_str(), shapes)
-    mut titles = String.new(heap)
-    for action in &actions(&program, MAIN, at) {
-        titles.append(action.title.as_str())
-        titles.append(if action.is_preferred { " *\n" } else { "\n" })
+impl Asked {
+    /// Of `marked` less its marks, beside `shapes`.
+    pub fn new(heap: Heap, marked: &Str, shapes: &Str) -> Asked {
+        let (text:, at:) = selected(heap, marked)
+        mut program = unread(heap, text.as_str(), shapes)
+        read_program(&mut program, RUN)
+        check_file(&mut program, MAIN, || false).drop()
+        check_file(&mut program, SHAPES, || false).drop()
+        Asked(program: program.move(), text: text.move(), at:)
     }
-    titles
-}
 
-/// What is wrong with the text less its marks, a line each.
-pub fn errors(heap: Heap, marked: &Str, shapes: &Str) -> String {
-    let (text:, ..) = selected(heap, marked)
-    let program = asked(heap, text.as_str(), shapes)
-    mut errors = String.new(heap)
-    for one in program.diagnostics() {
-        if one.severity == Severity.Error {
-            errors.append(one.message.as_str())
-            errors.append("\n")
+    /// The titles of what is offered, a line each, one that is the only answer with a `*`.
+    pub fn offered(self: &Self, heap: Heap) -> String {
+        mut titles = String.new(heap)
+        for action in &actions(&self.program, MAIN, self.at) {
+            titles.append(action.title.as_str())
+            titles.append(if action.is_preferred { " *\n" } else { "\n" })
+        }
+        titles
+    }
+
+    /// What is wrong with the text, a line each.
+    pub fn errors(self: &Self, heap: Heap) -> String {
+        mut errors = String.new(heap)
+        for one in self.program.diagnostics() {
+            if one.severity == Severity.Error {
+                errors.append(one.message.as_str())
+                errors.append("\n")
+            }
+        }
+        errors
+    }
+
+    /// The text once the action `title` is made, or why it is not.
+    pub fn written(self: &Self, heap: Heap, shapes: &Str, title: &Str) -> String {
+        let actions = actions(&self.program, MAIN, self.at)
+        let action = actions.iter().find(|one| one.title.as_str() == title) else {
+            panic("it is offered")
+        }
+        match action.tried(&self.program) {
+            Ok(tried) => {
+                let changes = tried.changes.as_slice()
+                let text = changed(heap, changes, MAIN, self.text.as_str()) else {
+                    panic("it changes the text")
+                }
+                mut after = unread(heap, text.as_str(), shapes)
+                tried.trial.refusal(&mut after) else text.move()
+            },
+            Err(why) => why.move(),
         }
     }
-    errors
 }
 
-/// The text once the action `title` is made at the marks, or why it is not.
-pub fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> String {
-    let (text:, at:) = selected(heap, marked)
-    let program = asked(heap, text.as_str(), shapes)
-    let actions = actions(&program, MAIN, at)
-    let action = actions.iter().find(|one| one.title.as_str() == title) else {
-        panic("it is offered")
-    }
-    match action.tried(&program) {
-        Ok(tried) => {
-            let text = changed(heap, tried.changes.as_slice(), MAIN, text.as_str()) else {
-                panic("it changes the text")
-            }
-            mut after = unread(heap, text.as_str(), shapes)
-            tried.trial.refusal(&mut after) else text.move()
-        },
-        Err(why) => why.move(),
-    }
+fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
+    Asked.new(heap, marked, shapes).offered(heap)
+}
+
+fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> String {
+    Asked.new(heap, marked, shapes).written(heap, shapes, title)
 }
 
 test "a name that is not declared is brought in" fn(heap: Heap) {
@@ -444,7 +453,7 @@ test "what else is missing is written" fn(heap: Heap) {
     )
     let marked = String.from(heap, "‹${made}")
     assert(
-        errors(heap, marked.as_str(), shapes).as_str() ==
+        Asked.new(heap, marked.as_str(), shapes).errors(heap).as_str() ==
             "`s` was moved, and holds no value here\n",
     )
 }

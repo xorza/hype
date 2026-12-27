@@ -2,15 +2,18 @@
 
 use check.Checker
 use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.Iterator
+use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.entry.entries
 use drive.frame.{lay_out_frames, leave_out_frames}
 use drive.instances.check_defaults
-use drive.read.read_program
+use drive.read.{in_order, read_program}
 use mir.dump.append_bodies
 use program.Program
 use program.def.DefId
@@ -18,7 +21,7 @@ use program.effect_packages.hold_to_effect_lists
 use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
 use program.names.instance_path
-use program.progress.{Checking, Part, Progress, Step}
+use program.progress.{Checking, Progress, Step}
 use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
@@ -96,29 +99,55 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
 /// whether it is through.
 export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     // It is set again where the check is left, so nothing is worked on twice.
-    mut checking = match replace(&mut program.progress, Progress.Done) {
+    mut checking = match replace(&mut program.progress, Progress.Working) {
         .Unread | .Reading(..) => { panic("the declarations are read first") },
-        .Stopped => {
-            program.progress = Progress.Stopped
+        .Working => { panic("one check goes on at a time") },
+        .Checking(checking) => checking.move(),
+        through => {
+            program.progress = through.move()
             return true
         },
-        .Checking(checking) => checking.move(),
-        .Done => return true,
     }
     loop {
         if !check_part(program, &mut checking, pause) {
             program.progress = Progress.Checking(checking.move())
             return false
         }
-        let next = checking.left.pop() else { break }
-        checking.part = Part.Dependency(next)
-        checking.error_count = program.told.errors().len()
-        program.instances.count_anew()
-        checking.step = Step.Bodies(0)
+        if !checking.go_on(program) {
+            break
+        }
     }
-    hold_to_effect_lists(program)
+    if !checking.is_held {
+        hold_to_effect_lists(program)
+        checking.is_held = true
+    }
     program.told.assert_paid()
+    program.progress = Progress.Done(checking.move())
     true
+}
+
+/// Has the dependencies that are [proven](Program.proven) checked as the others are, by [`check_more`]: an editor may
+/// ask for each place that names a thing, and some may be in a body that nothing reaches.
+export fn check_proven(program: &mut Program) {
+    let proven = replace(&mut program.proven, Set.new(program.heap))
+    if proven.is_empty() {
+        return
+    }
+    program.progress = match replace(&mut program.progress, Progress.Working) {
+        .Checking(mut checking) => {
+            checking.left = in_order(program, |package| {
+                proven.contains(&package) || checking.left.contains(&package)
+            })
+            Progress.Checking(checking.move())
+        },
+        .Done(mut checking) => {
+            checking.left = in_order(program, |package| proven.contains(&package))
+            assert(checking.go_on(program))
+            Progress.Checking(checking.move())
+        },
+        // Nothing says yet what is left, or nothing is checked.
+        before => before.move(),
+    }
 }
 
 /// Goes on with the check of one part. Gives whether it is through.
@@ -262,6 +291,11 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
     assert(check_more(&mut stepped, || true))
 }
 
+/// When what is proven is asked to be checked too.
+@when(test)
+@derive(Copy, Eq)
+enum Asked { Not, Before, Amid, After }
+
 test "a dependency is checked after what the program reaches, unless it is proven" fn(heap: Heap) {
     let main = "
         use lib.lib.reached
@@ -279,16 +313,41 @@ test "a dependency is checked after what the program reaches, unless it is prove
                            ^^^^
 
     "
+    let all = "test.lib/lib.reached[i32]\ntest.lib/lib.alone[u8]\n"
     let cases = [
-        (is_proven: false, error:, made: "test.lib/lib.reached[i32]\ntest.lib/lib.alone[u8]\n"),
-        (is_proven: true, error: "", made: "test.lib/lib.reached[i32]\n"),
+        (is_proven: false, asked: Asked.Not, error:, made: all),
+        (is_proven: true, asked: Asked.Not, error: "", made: "test.lib/lib.reached[i32]\n"),
+        // It is checked like any other once that is asked for, whenever it is.
+        (is_proven: true, asked: Asked.Before, error:, made: all),
+        (is_proven: true, asked: Asked.Amid, error:, made: all),
+        (is_proven: true, asked: Asked.After, error:, made: all),
     ]
-    for (is_proven:, error:, made:) in &cases {
+    for (is_proven:, asked:, error:, made:) in &cases {
         (mut program:, let package:) = dependent_program(heap, main, lib)
         if *is_proven {
             program.proven.insert(package).drop()
         }
-        check(&mut program)
+        if *asked == Asked.Before {
+            check_proven(&mut program)
+        }
+        read_program(&mut program, RUN)
+        if *asked == Asked.Amid {
+            mut count = 0_usize
+            assert(
+                !check_more(&mut program, || {
+                    count += 1
+                    count == 2
+                }),
+            )
+            check_proven(&mut program)
+        }
+        assert(check_more(&mut program, || false))
+        if *asked == Asked.After {
+            assert(program.is_sound())
+            check_proven(&mut program)
+            assert(!program.is_sound())
+            assert(check_more(&mut program, || false))
+        }
         assert(rendered(&program).as_str() == *error)
         mut names = String.new(heap)
         for MadeInstance(instance:, ..) in program.instances.made() {

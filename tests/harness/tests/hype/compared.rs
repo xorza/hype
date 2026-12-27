@@ -99,9 +99,6 @@ pub(crate) struct Batch {
     pub(crate) dump: &'static str,
 }
 
-/// What tells of the one limit that is of a whole program, and so of every member of a workspace.
-const PAST_SHARED_LIMIT: &str = "makes an instance of a generic function past the ";
-
 impl Batch {
     pub(crate) const MEMBERS_MAX: usize = 64;
 
@@ -117,7 +114,7 @@ impl Batch {
         }
         let refused = self.refused(&runs.expected);
         if runs.given != runs.expected {
-            return self.apart(&self.members, &all, runs);
+            return self.apart(&self.members, all.difference_of(runs));
         }
         let mut right = self.members.clone();
         right.retain(|member| !refused.contains(&member.as_str()));
@@ -128,7 +125,7 @@ impl Batch {
         if runs.given == runs.expected && !runs.expected.stderr.contains("error: ") {
             return String::new();
         }
-        self.apart(&right, &again, runs)
+        self.apart(&right, again.difference_of(runs))
     }
 
     /// The members in which a run of them all tells of an error.
@@ -151,20 +148,14 @@ impl Batch {
         (check, runs)
     }
 
-    /// What is different in each of `members` alone, or where nothing is, in the `runs` of them all.
-    fn apart(&self, members: &[String], together: &Check, runs: Runs) -> String {
+    /// What is different in each of `members` alone, or where nothing is, `together`.
+    fn apart(&self, members: &[String], together: String) -> String {
         fs::remove_file(self.folder.join("workspace.hype")).unwrap();
         let alone = members
             .iter()
             .map(|member| self.check(self.folder.join(member)).difference());
         let alone: String = alone.collect();
-        // They share the limit, so which of them is past it hangs on how many instances each
-        // compiler makes of all the others.
-        let is_past_limit = |run: &Run| run.stderr.contains(PAST_SHARED_LIMIT);
-        if !alone.is_empty() || is_past_limit(&runs.given) && is_past_limit(&runs.expected) {
-            return alone;
-        }
-        together.difference_of(runs)
+        if alone.is_empty() { together } else { alone }
     }
 
     fn check(&self, folder: PathBuf) -> Check {

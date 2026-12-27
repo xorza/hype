@@ -373,8 +373,8 @@ static void show_body(Buffer *out, const Function *f) {
     }
     show(out, f->body, 2, "");
 }
-static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
-    (void)checked;
+static void dump_body(const Dumped *dumped, Buffer *out, const Function *f) {
+    (void)dumped;
     if (f->enclosing) {
         return;
     }
@@ -384,5 +384,6 @@ static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
     }
 }
 void dump_hir(const Checked *checked, Buffer *out) {
-    dump_bodies(checked, out, dump_body);
+    const Dumped dumped = {.checked = checked};
+    dump_bodies(&dumped, out, dump_body);
 }

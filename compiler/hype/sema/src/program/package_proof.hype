@@ -6,14 +6,14 @@ use core.panic.{assert, panic}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
-use drive.check
+use drive.{check, check_more, check_proven}
 use program.Program
 use program.effect_packages.EffectUse
 use program.package.{PackageId, Role}
 use program.tests.{add_package, dependent_program, rendered}
 use source.location.Location
 use source.source_file.{FileId, file_of}
-use value.symbol.Symbol
+use target.platform.Target
 
 /// A package that is right: each of its bodies, its defaults and the instances that these reach has no error, and so
 /// has all that it depends on.
@@ -24,24 +24,39 @@ export struct PackageProof {
 }
 
 /// An effect of another package that a package uses, and where it does first.
-export struct ProvenEffect { export name: Symbol, export at: Location }
+export struct ProvenEffect { export name: String, export at: Location }
 
 /// Takes `package` for one that is right, as a check of the same files found it: its bodies are checked as they are
 /// reached. For a program that is not checked yet.
 export fn prove(program: &mut Program, proof: &PackageProof) {
     program.proven.insert(proof.package).drop()
     for ProvenEffect(name:, at:) in &proof.effects {
-        program.told.effect_uses
-            .insert(EffectUse(package: proof.package, effect_name: *name), *at)
-            .drop()
+        let effect_name = program.symbols.intern(name.as_str())
+        program.told.effect_uses.insert(EffectUse(package: proof.package, effect_name:), *at).drop()
     }
+}
+
+/// The dependencies that `program` takes for right, for another that has the same files of them.
+export fn taken(program: &Program) -> Vec[PackageProof] {
+    mut proofs: Vec[PackageProof] = Vec.new(program.heap)
+    for package in &program.proven {
+        proofs.push(PackageProof(package: *package, effects: effects_of(program, *package)))
+    }
+    proofs
 }
 
 /// The dependencies that this check, which is through, found right. What is wrong with the program itself does not
 /// matter to them.
 export fn proofs(program: &Program) -> Vec[PackageProof] {
     mut wrong: Set[PackageId] = Set.new(program.heap)
-    // A program with a syntax error has no body checked, so none has passed.
+    // A program with a syntax error has no body checked, so none has passed, but for an editor.
+    for file in program.sources.files().ids() {
+        if !program.sources.ast(file).errors().is_empty() {
+            if package_of_file(program, file) is Some(package) {
+                wrong.insert(package).drop()
+            }
+        }
+    }
     for error in program.told.errors() {
         // It is the program that lists none for it, whatever is in the package.
         if error is .Package(.EffectNotAllowed(..)) {
@@ -88,13 +103,14 @@ fn effects_of(program: &Program, package: PackageId) -> Vec[ProvenEffect] {
     mut effects: Vec[ProvenEffect] = Vec.new(program.heap)
     for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
-            effects.push(ProvenEffect(name: used.effect_name, at: *at))
+            let name = String.from(program.heap, &program.symbols[used.effect_name])
+            effects.push(ProvenEffect(name: name.move(), at: *at))
         }
     }
     effects
 }
 
-fn package_of_file(program: &Program, file: FileId) -> Option[PackageId] {
+export fn package_of_file(program: &Program, file: FileId) -> Option[PackageId] {
     match program.sources.module_of(file) {
         Some(module) => Some(program.sources.modules[module].package),
         None => program.sources.packages.ids().find(|package| {
@@ -250,13 +266,7 @@ test "a package that is taken for right uses the effects that it was found to" f
     // Of it no body that uses one is checked now.
     (program: mut again, ..) = three_packages(heap, main, near, far)
     for proof in &found {
-        // A name's number is each program's own.
-        mut effects: Vec[ProvenEffect] = Vec.new(heap)
-        for effect_use in &proof.effects {
-            let name = again.symbols.intern(&program.symbols[effect_use.name])
-            effects.push(ProvenEffect(name:, at: effect_use.at))
-        }
-        prove(&mut again, &PackageProof(package: proof.package, effects: effects.move()))
+        prove(&mut again, proof)
     }
     assert(again.proven.contains(&near_id))
     check(&mut again)
@@ -265,4 +275,41 @@ test "a package that is taken for right uses the effects that it was found to" f
     assert(rendered(&again) == rendered(&program))
     assert(used(&again) == first)
     assert(proofs(&again).is_empty())
+
+    // Another program with the same files takes them from it.
+    (program: mut third, ..) = three_packages(heap, main, near, far)
+    for proof in &taken(&again) {
+        prove(&mut third, proof)
+    }
+    assert(third.proven.len() == 2)
+    assert(used(&third) == first)
+
+    // Once they are checked too they are found right again, and what is told is told once.
+    check_proven(&mut again)
+    assert(again.proven.is_empty())
+    assert(check_more(&mut again, || false))
+    assert(rendered(&again) == rendered(&program))
+    assert(used(&again) == first)
+    assert(proofs(&again).len() == 2)
+}
+
+test "a dependency with a syntax error is not found right, though an editor has the rest of it checked" fn(
+    heap: Heap,
+) {
+    for (lib:, count:) in &[
+        (lib: "export fn near() { }", count: 1_usize),
+        (lib: "export fn near() { }\nfn far( {", count: 0),
+    ] {
+        let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+        mut program = Program.for_editor(heap, target, None)
+        let root = add_package(&mut program, "name = \"test.program\"", Role.Built)
+        let near = add_package(&mut program, "name = \"test.lib\"", Role.Dependency)
+        let name = program.symbols.intern("lib")
+        program.add_dependency(root, name, near)
+        let main = file_of(heap, "src/main.hype", "use lib.lib.near\nfn main() { near() }")
+        program.add_module(root, &["main"], main.move()).drop()
+        program.add_module(near, &["lib"], file_of(heap, "lib/src/lib.hype", *lib)).drop()
+        check(&mut program)
+        assert(proofs(&program).len() == *count)
+    }
 }

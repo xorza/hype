@@ -3,6 +3,7 @@
 #include "sema/check/comptime.h"
 #include "sema/machine/interpret.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 static size_t store_constant(Buffer *pool, Type type) {
@@ -21,6 +22,37 @@ static Relocation *relocate(Checked *checked, size_t offset, size_t target, Data
                       .next = checked->relocations};
     checked->relocations = r;
     return r;
+}
+static int by_offset(const void *left, const void *right) {
+    const Relocation *a = left, *b = right;
+    return (a->offset > b->offset) - (a->offset < b->offset);
+}
+Links sort_links(const Checked *checked) {
+    size_t count = 0;
+    for (const Relocation *r = checked->relocations; r; r = r->next) {
+        count++;
+    }
+    const Links links = {.items = NEW(checked->program->arena, Relocation, count), .count = count};
+    size_t index = 0;
+    for (const Relocation *r = checked->relocations; r; r = r->next) {
+        links.items[index++] = *r;
+    }
+    if (count) {
+        qsort(links.items, count, sizeof(*links.items), by_offset);
+    }
+    return links;
+}
+size_t first_link(Links links, size_t offset) {
+    size_t low = 0, high = links.count;
+    while (low < high) {
+        const size_t middle = low + (high - low) / 2;
+        if (links.items[middle].offset < offset) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
 }
 bool promotable(const Expr *e) {
     if (layout_of(e->type).state == TOO_LARGE) {

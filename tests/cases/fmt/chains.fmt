@@ -1,0 +1,6 @@
+// The arguments of each chain have a chain, and nothing else in the file is as deep.
+fn f(a: &A) -> bool {
+    a.b.iter().any(|one| {
+        c(one).iter().any(|two| { two.f.iter().any(|three| g(three.h, two.i.j)) })
+    })
+}

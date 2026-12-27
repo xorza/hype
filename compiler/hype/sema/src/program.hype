@@ -406,7 +406,7 @@ impl Program {
         match &self.progress {
             .Unread | .Stopped => false,
             .Reading(last) => last.rank() >= read.rank(),
-            .Checking(..) | .Done => true,
+            .Checking(_) | .Working | .Done(_) => true,
         }
     }
 
@@ -647,20 +647,20 @@ impl Program {
     /// Whether the program is checked and nothing is wrong with it, so every function has
     /// its body, and the program runs.
     export fn is_sound(self: &Self) -> bool {
-        self.progress is .Done && !self.has_error()
+        self.progress is .Done(_) && !self.has_error()
     }
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
     /// package has one. For a program that is checked.
     export fn entry(self: &Self, package: PackageId) -> Option[InstanceId] {
-        assert(self.progress is .Done)
+        assert(self.progress is .Done(_))
         self.sources.packages[package].entry
     }
 
     /// The tests of a package, where it is the one being built and has one. For a program that
     /// is checked.
     export fn tests(self: &Self, package: PackageId) -> Option[&Tests] {
-        assert(self.progress is .Done)
+        assert(self.progress is .Done(_))
         self.sources.packages[package].tests.as_ref()
     }
 

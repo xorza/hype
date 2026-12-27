@@ -11,6 +11,7 @@ use crate::beside::{library_beside, workspace};
 use crate::compared::{cases, first_difference};
 use crate::compiler::COMPILER;
 use crate::host::{HOST, executable_name};
+use crate::lsp::{Server, asked, opened, real, uri};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
@@ -349,4 +350,62 @@ fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
         "{}",
         run.stdout
     );
+}
+
+/// An editor leaves of a dependency what `hype check` does, and takes it, and what it is told is the same. It goes on past a
+/// syntax error, and a package with one is not right.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
+    let right = "export fn one() { }\nfn two() { one() }\n";
+    for (name, library, is_right) in [
+        ("right", right, true),
+        ("unread", &*format!("{right}fn three( {{\n"), false),
+    ] {
+        let main = "use lib.lib.one\nfn main() { one() }\n";
+        let files: [(&str, &[u8]); 4] = [
+            ("lib/package.hype", b"name = \"t.lib\"\n"),
+            ("lib/src/lib.hype", library.as_bytes()),
+            (
+                "app/package.hype",
+                b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
+            ),
+            ("app/src/main.hype", main.as_bytes()),
+        ];
+        let root = real(&SCRATCH.folder(&format!("self/kept/editor/{name}"), &files));
+        let cache = Cache::empty(&format!("self/kept/editor_{name}"));
+        let ask = || {
+            let mut server = Server::with(&cache.0, "{}");
+            server.send(&opened(&root, "app/src/main.hype", main));
+            let main = uri(&root.join("app/src/main.hype"));
+            server.send(&asked("references", &main, 1, 12));
+            let answer = std::iter::from_fn(|| server.next_or_end())
+                .find(|said| said.contains(r#""id":1"#))
+                .unwrap();
+            server.end();
+            answer
+        };
+        let first = ask();
+        // Those of `main`, and in the library the declaration and the call that nothing reaches.
+        assert_eq!(first.matches("lib.hype").count(), 2, "{first}");
+        let kept = cache.0.join("made/packages");
+        let kept = if kept.exists() {
+            cache.packages()
+        } else {
+            Vec::new()
+        };
+        assert_eq!(kept.len(), usize::from(is_right), "{name}");
+        assert_eq!(ask(), first);
+
+        let other = Cache::empty(&format!("self/kept/checked_{name}"));
+        let checked = other.run(&root, &["check", "app"]);
+        assert_eq!(checked.end == End::Status(0), is_right, "{checked:?}");
+        for of_editor in kept {
+            let of_check = other
+                .0
+                .join("made/packages")
+                .join(of_editor.file_name().unwrap());
+            assert_eq!(fs::read(of_editor).unwrap(), fs::read(of_check).unwrap());
+        }
+    }
 }

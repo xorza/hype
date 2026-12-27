@@ -75,14 +75,15 @@ with `cmake --preset tcc -G Ninja` before the first `cmake --workflow tcc`.
 
 ```sh
 find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + &&
-cmake --workflow tcc &&
-cmake --workflow gcc &&
-cmake --workflow debug &&
-run-clang-tidy -p ../../build/c/debug &&
-cmake --workflow release
+cmake --workflow tcc
 ```
 
-Each workflow runs the [shared corpus](../../tests/AGENTS.md). A new feature takes a case for both compilers.
+The workflow runs the [shared corpus](../../tests/AGENTS.md). A new feature takes a case for both compilers.
+
+- **TinyCC's build is the one that a machine judges before a push**, as this compiler is there to shorten the chain of trust, and TinyCC is the
+  link before it. CI judges Clang's `debug`, `asan` and `release` and runs clang-tidy, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s
+  [of the gate](../../docs/research/2026-12-28-gate.md). Cost: what only another compiler or clang-tidy finds is told after the push. For a change that may hang on it, run `cmake --workflow debug` and
+  `run-clang-tidy -p ../../build/c/debug` first.
 
 Then run the [harness](../../tests/harness/AGENTS.md#verification), which builds the `native` preset and
 holds the bootstrap to the cases, to the programs it builds and to the compiler in Hype.

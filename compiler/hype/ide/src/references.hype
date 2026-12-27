@@ -1,10 +1,13 @@
 //! What has one name over a whole program.
 
+use core.iter.Iterator
 use core.vec.Vec
 use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}
 use sema.program.member_key.NodeKey
+use sema.program.package.PackageId
+use sema.program.package_proof.package_of_file
 use sema.program.record.Meaning
 use source.location.Location
 use source.source_file.FileId
@@ -71,8 +74,35 @@ pub fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
     }
 }
 
+/// Whether what `to` declares may be met in `from`: what is met of a package need not be one that is named, and each
+/// meets `core`.
+pub fn depends_on(program: &Program, from: PackageId, to: PackageId) -> bool {
+    if from == to || program.sources.core == Some(to) {
+        return true
+    }
+    for (value: next, ..) in program.sources.packages[from].dependencies.iter() {
+        if depends_on(program, *next, to) {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether what is named at `offset` may stand in a body that is not checked, as its package is
+/// [proven](Program.proven): one of a package that is, or that such a one depends on.
+export fn may_be_unseen(program: &Program, file: FileId, offset: usize) -> bool {
+    let named = named(program, file, offset) else { return false }
+    named.meanings.iter().any(|meaning| {
+        with_its_kin(program, *meaning).iter().any(|one| {
+            let place = declared_at(program, *one) else { return false }
+            let package = package_of_file(program, place.file) else { return false }
+            program.proven.iter().any(|proven| depends_on(program, *proven, package))
+        })
+    })
+}
+
 /// The places in all files that mean one of what is meant at `offset`, in the order they are in. The program
-/// is checked to its end.
+/// is checked to its end, and what is there in no body that [is not](may_be_unseen).
 export fn references(
     program: &Program,
     file: FileId,

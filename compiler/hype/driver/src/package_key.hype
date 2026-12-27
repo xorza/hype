@@ -37,12 +37,17 @@ pub struct BuildOf {
     pub tests: Option[TestKind],
 }
 
-pub struct PackageKeys {
-    /// That of each package of the texts, as one that another depends on. A folder is none of what it is made of, so two
+/// The keys of the packages that those that are asked for depend on.
+pub struct DependencyKeys {
+    /// That of each package of the texts, `None` of one that is asked for. A folder is none of what it is made of, so two
     /// copies of a package have one.
-    pub packages: Vec[Key],
-    /// Where among them those are that are asked for, in the order of these.
-    pub roots: Vec[usize],
+    pub packages: Vec[Option[Key]],
+}
+
+pub struct PackageKeys {
+    pub dependencies: DependencyKeys,
+    /// That of each package that is asked for, as one that another depends on.
+    pub roots: Vec[Key],
     /// That of what is asked for, all together: what a check of it tells.
     pub asked: Key,
 }
@@ -60,27 +65,103 @@ struct PackageStart { file: usize, module: usize }
 /// The files that one thread hashes.
 struct Hashed { files: &[&SourceFile], digests: Vec[Array[u8, DIGEST_LEN]] }
 
+impl DependencyKeys {
+    /// Those of the packages of `texts`, the files of `graph`, which is resolved. No file is hashed that none of them is
+    /// made of.
+    pub fn of(
+        heap: Heap,
+        graph: &PackageGraph,
+        texts: &PackageTexts,
+        build: BuildOf,
+    ) -> DependencyKeys
+            uses Fs, Threads {
+        let is_root = |nth: usize| graph.roots.iter().any(|root| {
+            texts.packages[nth].node == Some(*root)
+        })
+        mut is_wanted = Vec.filled(heap, texts.packages.len(), false)
+        mut wanted: Vec[usize] = Vec.new(heap)
+        for nth in 0..texts.packages.len() {
+            if !is_root(nth) {
+                is_wanted[nth] = true
+                wanted.push(nth)
+            }
+        }
+        if wanted.is_empty() {
+            return DependencyKeys(packages: Vec.filled(heap, texts.packages.len(), None))
+        }
+        // Each key is made of that of `core` too, which may be asked for itself.
+        let core = place_of_core(graph, texts)
+        if !is_wanted[core] {
+            is_wanted[core] = true
+            wanted.push(core)
+        }
+        while wanted.pop() is Some(nth) {
+            let node = texts.packages[nth].node else { continue }
+            for need in &graph.nodes[node].needs {
+                let place = place_of(texts, *need)
+                if !is_wanted[place] {
+                    is_wanted[place] = true
+                    wanted.push(place)
+                }
+            }
+        }
+        mut keying = Keying.new(heap, graph, texts, build, is_wanted.as_slice())
+        DependencyKeys(packages: keying.dependencies())
+    }
+}
+
 impl PackageKeys {
     /// Those of the packages of `texts`, the files of `graph`, which is resolved.
     pub fn of(heap: Heap, graph: &PackageGraph, texts: &PackageTexts, build: BuildOf) -> PackageKeys
             uses Fs, Threads {
+        let is_wanted = Vec.filled(heap, texts.packages.len(), true)
+        mut keying = Keying.new(heap, graph, texts, build, is_wanted.as_slice())
+        let packages = keying.dependencies()
+        let roots = graph.roots.iter().map(|root| keying.key(place_of(texts, *root))).collect(heap)
+        let asked = keying.asked()
+        PackageKeys(
+            dependencies: DependencyKeys(packages: packages.move()),
+            roots: roots.move(),
+            asked:,
+        )
+    }
+}
+
+/// Where among `texts` the package is that every other sees.
+fn place_of_core(graph: &PackageGraph, texts: &PackageTexts) -> usize {
+    texts.packages.iter().position(|package| match package.node {
+        Some(node) => graph.nodes[node].name() == Some(CORE_PACKAGE),
+        None => true,
+    }) else { panic("each program has it") }
+}
+
+/// Where among `texts` the package of a node is.
+fn place_of(texts: &PackageTexts, node: usize) -> usize {
+    texts.packages.iter().position(|package| package.node == Some(node)) else {
+        panic("what is needed is read")
+    }
+}
+
+impl Keying {
+    /// Before any key is made but that of `core`: the files of the packages that `is_wanted` says are hashed, and of these alone
+    /// a key can be made.
+    fn new(
+        heap: Heap,
+        graph: &PackageGraph,
+        texts: &PackageTexts,
+        build: BuildOf,
+        is_wanted: &[bool],
+    ) -> Keying from (graph, texts)
+            uses Fs, Threads {
         mut files: Vec[&SourceFile] = Vec.new(heap)
         mut starts: Vec[PackageStart] = Vec.new(heap)
         mut module = 0_usize
-        mut core = None
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             starts.push(PackageStart(file: files.len(), module:))
             let modules = &texts.modules[module..module + package.module_count]
             module += package.module_count
-            let name = match package.node {
-                Some(node) => graph.nodes[node].name(),
-                None => Some(CORE_PACKAGE),
-            }
-            if name == Some(CORE_PACKAGE) {
-                core = Some(nth)
-            }
             // The one that the compiler holds is known by the compiler.
-            if package.node is Some(_) {
+            if is_wanted[nth] && package.node is Some(_) {
                 files.push(&package.manifest)
                 for module in modules {
                     files.push(&module.file)
@@ -98,20 +179,13 @@ impl PackageKeys {
             options: set_options(heap, graph, texts),
             keys: Vec.filled(heap, texts.packages.len(), None),
         )
-        let core = core else { panic("each program has it") }
+        let core = place_of_core(graph, texts)
         // What it depends on sees it too, so its own key is made of theirs without it.
         let key = keying.key(core)
         keying.core = Some(key)
         keying.keys = Vec.filled(heap, texts.packages.len(), None)
         keying.keys[core] = Some(key)
-        for nth in 0..texts.packages.len() {
-            keying.key(nth).drop()
-        }
-        let asked = keying.asked()
-        let roots = graph.roots.iter().map(|root| keying.place(*root)).collect(heap)
-        let Keying(keys:, ..) = keying.move()
-        let packages = keys.iter().map(|key| *key else { panic("each has one") }).collect(heap)
-        PackageKeys(packages: packages.move(), roots: roots.move(), asked:)
+        keying
     }
 }
 
@@ -202,6 +276,17 @@ struct Keying {
 }
 
 impl Keying {
+    /// The key of each package that is not asked for.
+    fn dependencies(self: &mut Self) -> Vec[Option[Key]] {
+        mut keys: Vec[Option[Key]] = Vec.new(self.heap)
+        for nth in 0..self.texts.packages.len() {
+            let node = self.texts.packages[nth].node
+            let is_root = self.graph.roots.iter().any(|root| Some(*root) == node)
+            keys.push(if is_root { None } else { Some(self.key(nth)) })
+        }
+        keys
+    }
+
     /// The key of the `nth` package, after those of what it depends on: these are in no circle, so it is asked for no
     /// deeper than there are packages.
     fn key(self: &mut Self, nth: usize) -> Key {
@@ -227,7 +312,7 @@ impl Keying {
             self.put_options(node.name(), &mut writer)
             writer.put_count(node.needs.len())
             for need in &node.needs {
-                writer.put(&self.key(self.place(*need)).digest)
+                writer.put(&self.key(place_of(self.texts, *need)).digest)
             }
             if self.core is Some(core) {
                 writer.put(&core.digest)
@@ -252,15 +337,16 @@ impl Keying {
 
     /// The key of all that is asked for: beside the packages, what the files that list them say, and how each
     /// package stands, which decides what these are told.
-    fn asked(self: &Self) -> Key {
+    fn asked(self: &mut Self) -> Key {
         mut writer = self.writer("asked")
         writer.put_count(self.graph.workspaces.len())
         for workspace in &self.graph.workspaces {
             writer.put(&digest(workspace.source.text().as_bytes()))
         }
         writer.put_count(self.keys.len())
-        for (at: nth, item: package) in self.texts.packages.iter().enumerate() {
-            let key = self.keys[nth] else { panic("each has one") }
+        let texts = self.texts
+        for (at: nth, item: package) in texts.packages.iter().enumerate() {
+            let key = self.key(nth)
             writer.put(&key.digest)
             let node = &self.graph.nodes[package.node else { continue }]
             let is_root = self.graph.roots.iter().any(|root| Some(*root) == package.node)
@@ -294,13 +380,6 @@ impl Keying {
         })
         writer
     }
-
-    /// Where among the texts the package of a node is.
-    fn place(self: &Self, node: usize) -> usize {
-        self.texts.packages.iter().position(|package| package.node == Some(node)) else {
-            panic("what is needed is read")
-        }
-    }
 }
 
 /// A workspace with a program, what it depends on, and what that depends on, and a program that no workspace lists.
@@ -333,6 +412,7 @@ comptime FILES: Array[(path: &Str, text: &Str), 9] = [
 @when(test)
 fn keyed(
     heap: Heap,
+    files: &[(path: &Str, text: &Str)],
     folder: &Str,
     asked: &Str,
     path: &Str,
@@ -341,7 +421,8 @@ fn keyed(
     build: BuildOf,
 ) -> Map[String, Key]
         uses Clock, Env, Out, Processes, Threads {
-    let texts = FILES.iter()
+    let texts = files
+        .iter()
         .map(|file| {
             let is_changed = file.path == path
             assert(!is_changed || file.text.contains(old))
@@ -367,12 +448,21 @@ fn keyed(
         ) catch _ { panic("each is read") }
         let texts = PackageTexts.read(heap, &mut graph) catch _ { panic("each is read") }
         let keys = PackageKeys.of(heap, &graph, &texts, build)
+        let alone = DependencyKeys.of(heap, &graph, &texts, build)
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             let name = match package.node {
                 Some(node) => graph.nodes[node].name() else "",
                 None => CORE_PACKAGE,
             }
-            found.insert(String.from(heap, name), keys.packages[nth]).drop()
+            let key = keys.dependencies.packages[nth]
+            assert(alone.packages[nth] == key)
+            let root = graph.roots.iter().position(|root| Some(*root) == package.node)
+            let key = match key, root {
+                Some(key), None => key,
+                None, Some(root) => keys.roots[root],
+                _, _ => panic("a package is asked for or needed"),
+            }
+            found.insert(String.from(heap, name), key).drop()
         }
         found.insert(String.from(heap, "asked"), keys.asked).drop()
     }
@@ -384,8 +474,8 @@ test "a key is another where anything that a check of its package reads is" fn(h
     let x86 = Target.from_name("x86_64-linux") else { panic("it is one") }
     let arm = Target.from_name("aarch64-linux") else { panic("it is one") }
     let build = BuildOf(compiler: Array.filled(1), target: x86, tests: None)
-    let first = keyed(heap, "a", "app", "", "", "", build)
-    let of_tool = keyed(heap, "a", "tool", "", "", "", build)
+    let first = keyed(heap, &FILES, "a", "app", "", "", "", build)
+    let of_tool = keyed(heap, &FILES, "a", "tool", "", "", "", build)
     assert(first.len() == 5)
     assert(of_tool.len() == 5)
     // An option of the same value, though by another file.
@@ -442,7 +532,7 @@ test "a key is another where anything that a check of its package reads is" fn(h
         (asked: "app", path: "tool/package.hype", old: "depth: 2", new: "depth: 3", changed: ""),
     ] {
         let before = if *asked == "app" { &first } else { &of_tool }
-        let other = keyed(heap, "a", *asked, *path, *old, *new, build)
+        let other = keyed(heap, &FILES, "a", *asked, *path, *old, *new, build)
         for (key: name, value: key) in &other {
             let is_changed = changed.split(" ").any(|one| one == name.as_str())
             assert((before.get(name.as_str()) != Some(key)) == is_changed)
@@ -450,7 +540,7 @@ test "a key is another where anything that a check of its package reads is" fn(h
     }
 
     // Two copies of a project are one.
-    let copy = keyed(heap, "in/b", "app", "", "", "", build)
+    let copy = keyed(heap, &FILES, "in/b", "app", "", "", "", build)
     for (key: name, value: key) in &copy {
         assert(first.get(name.as_str()) == Some(key))
     }
@@ -461,8 +551,30 @@ test "a key is another where anything that a check of its package reads is" fn(h
         BuildOf(compiler: Array.filled(1), target: x86, tests: Some(TestKind.Test)),
         BuildOf(compiler: Array.filled(1), target: x86, tests: Some(TestKind.Bench)),
     ] {
-        for (key: name, value: key) in &keyed(heap, "a", "app", "", "", "", *other) {
+        for (key: name, value: key) in &keyed(heap, &FILES, "a", "app", "", "", "", *other) {
             assert(first.get(name.as_str()) != Some(key))
         }
+    }
+}
+
+test "a key is made of the `core` that is asked for itself" fn(heap: Heap)
+        uses Clock, Env, Out, Processes, Threads {
+    let files = [
+        (path: "workspace.hype", text: "members = [\"core\"]\n"),
+        (
+            path: "core/package.hype",
+            text: "name = \"hype.core\"\ndependencies = (low: (path: \"../low\"))\n",
+        ),
+        (path: "core/src/one.hype", text: "export struct One { }\n"),
+        (path: "low/package.hype", text: "name = \"mona.low\"\n"),
+        (path: "low/src/two.hype", text: "export struct Two { }\n"),
+    ]
+    let target = Target.from_name("x86_64-linux") else { panic("it is one") }
+    let build = BuildOf(compiler: Array.filled(1), target:, tests: None)
+    let first = keyed(heap, &files, "a", "core", "", "", "", build)
+    let other = keyed(heap, &files, "a", "core", "core/src/one.hype", "One", "Won", build)
+    assert(first.len() == 3)
+    for (key: name, value: key) in &other {
+        assert(first.get(name.as_str()) != Some(key))
     }
 }

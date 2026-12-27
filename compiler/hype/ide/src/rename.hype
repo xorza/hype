@@ -11,11 +11,10 @@ use core.string.String
 use core.vec.Vec
 use errors.{errors_of, place_text}
 use names.{colon_of_short, declared_at, def_of, is_field, named, names_of, places_of}
-use references.with_its_kin
+use references.{depends_on, with_its_kin}
 use renamed.{Moves, Rename, entry_count, links}
 use sema.program.Program
 use sema.program.member_key.NodeKey
-use sema.program.package.PackageId
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Span
@@ -201,19 +200,6 @@ fn is_private(program: &Program, node: NodeKey) -> bool {
         .Trait(_) | .Struct(..) | .Body(..) => false,
     }
     is_apart && def.visibility == Visibility.Private
-}
-
-/// Whether what `to` declares may be met in `from`: what is met of a package need not be one that is named.
-fn depends_on(program: &Program, from: PackageId, to: PackageId) -> bool {
-    if from == to {
-        return true
-    }
-    for (value: next, ..) in program.sources.packages[from].dependencies.iter() {
-        if depends_on(program, *next, to) {
-            return true
-        }
-    }
-    false
 }
 
 /// Where a file has a name written `name` that the check says nothing of: in code for another machine, in a

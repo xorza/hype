@@ -201,15 +201,19 @@ test "a check stops where a message waits" fn(heap: Heap) {
         }
         talk.does(work.move())
     }
-    talk.server.check(|| true, &mut talk.out)
+    assert(talk.server.check(|| true, &mut talk.out) is None)
     assert(talk.is_silent())
     assert(talk.work() is Some(.Check))
     // Once for the file that was opened last, once for all that are open and once for all.
-    talk.server.check(|| false, &mut talk.out)
+    assert(talk.server.check(|| false, &mut talk.out) is None)
     assert(!talk.heard().is_empty())
-    for _ in 0..2_usize {
+    for is_last in &[false, true] {
         assert(talk.work() is Some(.Check))
-        talk.server.check(|| false, &mut talk.out)
+        let whole = talk.server.check(|| false, &mut talk.out)
+        assert(
+            whole.map(|whole| whole.folder == real_path(heap, "/w").as_str()) ==
+                is_last.then(|| true),
+        )
         assert(talk.is_silent())
     }
     assert(talk.work() is None)
@@ -963,6 +967,50 @@ test "what is asked of all waits for all" fn(heap: Heap) {
             .as_str()
             .starts_with("{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32801"),
     )
+}
+
+test "a dependency that is right is checked where what is asked for may be in it" fn(heap: Heap) {
+    // What is wrong shows whether the body is checked, as it is not right.
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/lib/package.hype", text: "name = \"a.lib\"\n"),
+        (
+            path: "/w/lib/src/lib.hype",
+            text: "export fn one() { }\nfn unreached() { one() }\nfn wrong() -> u8 { true }\n",
+        ),
+    ]
+    let a = "use lib.lib.one\nfn a() { one() }\nfn b() { a() }\n"
+    let wrong = "expected `u8`, found `bool`"
+    let more = ",\"newName\":\"c\",\"context\":{\"includeDeclaration\":true}"
+    for (method:, line:, is_in_it:) in &[
+        (method: "references", line: 1_usize, is_in_it: true),
+        (method: "rename", line: 1, is_in_it: true),
+        // Of what the package itself declares.
+        (method: "references", line: 2, is_in_it: false),
+        (method: "rename", line: 2, is_in_it: false),
+        (method: "definition", line: 1, is_in_it: false),
+    ] {
+        let answered = |is_proven: bool| {
+            mut talk = Talk.started(heap, "", &files)
+            talk.is_proven = is_proven
+            let first = talk.say(open(heap, "/w/src/a.hype", 1, a).as_str())
+            assert(first.as_str().contains(wrong) == !is_proven)
+            let asked = ask_at(heap, *method, "/w/src/a.hype", *line, 9, more)
+            let said = talk.say(asked.as_str())
+            assert(said.as_str().contains(wrong) == (is_proven && *is_in_it))
+            for line in said.as_str().lines() {
+                if line.contains("\"id\":7") {
+                    return String.from(heap, line)
+                }
+            }
+            panic("it is answered")
+        }
+        let whole = answered(false)
+        assert(whole.as_str().contains("\"result\":"))
+        assert(whole.as_str().contains("lib.hype") == (*is_in_it || *method == "definition"))
+        assert(answered(true) == whole)
+    }
 }
 
 /// One to a request, or a message that is none.
