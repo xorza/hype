@@ -188,7 +188,7 @@ void elaborate_drops(const Flow *flow) {
             i = following;
         }
         if (i->kind == DESTROY) {
-            // Only this drop leads to the next block, so an empty drop joins them.
+            // Only this drop and its own end lead to the next block, so an empty drop joins them.
             assert(i->target == next);
             if (run->last) {
                 end_drop(flow, out, &extra, i, run->last, flow->drops[index].path);
@@ -197,6 +197,10 @@ void elaborate_drops(const Flow *flow) {
         } else {
             if (flags) {
                 moved_flags(flow, out, i);
+            }
+            // One that never ends goes to itself, and may have joined the block before it.
+            if (i->target == source) {
+                i->target = out;
             }
             append_instruction(out, i);
             out = NULL;

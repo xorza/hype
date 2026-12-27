@@ -645,6 +645,19 @@ bb7:
     drop _2.spare -> bb6
 bb8:
     switch _5 [0: bb6, else: bb7]
+main.assigned_and_never_left
+    _0: ()
+    _1: Never never
+    _2: Player player
+    _3: Pack
+bb0:
+    StorageLive(_3)
+    _3 = move _2.spare
+    drop _2.pack -> bb1
+bb1:
+    _2.pack = move _3
+    StorageDead(_3)
+    goto bb1
 main.assigned_through
     _0: ()
     _1: &mut Player player
