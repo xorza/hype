@@ -560,16 +560,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Speed
 
-#### backend-30. Shorter code for numbers on x86-64
-Files: `codegen/src/x86_64/assembler.hype`, `codegen/src/x86_64/inst.hype`, `codegen/src/x86_64/assembler/tests.hype`, `codegen/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `codegen/src/x86_64/assembler.hype:854`, `:1119`: no unit test holds the code of `grow`, `enter` and `leave`, or `divide`. Test, before the changes below, as lists of instructions: `grow(4080, 0)` is one `sub`, as 4080 + 16 is 4096; `grow(4096, 0)` is a loop of one step and no rest; `grow(4112, 0)` the loop, then `sub 16` and a write; `enter` and `leave` with `rbx` and `xmm6`; `divide` of `i64` by an unknown number with its test for 0, the path of -1, `cqo` and `idiv`.
-- [ ] `codegen/src/x86_64/assembler.hype:1239`: `vcvtsi2sd` keeps the upper half of the register it writes, so it waits for whoever wrote that last. A loop that converts and divides takes 3.7 ns a pass, and 0.87 ns with the register cleared first, on a high-end laptop CPU. Target: one `Inst.XorFp(rd:, rn: rd, rm: rd)` at the head of `int_to_float`. `codegen/AGENTS.md:62` says that a conversion is the exception. Test: the list for `i32` to `f64` is the clearing and the conversion; for `u64` the clearing stands once, before the
-      test of the sign.
-- [ ] `codegen/src/x86_64/assembler.hype:1133`, `:1155`: numbers of 32 bits and fewer are divided by the form of 64 bits, which older processors take several times as long for. Target: `Inst.Unary` takes a `Width`; `mov edx, 0` and `div` of 32 bits, or `cdq` and `idiv` with `movsxd` of the result. The path of -1 stays. By reading; the gain needs a processor before Ice Lake or Zen 2. Test: the lists for `u32` and `i32`; `tests/run/integer_edges.hype` has the least `i32` by -1, 1 and itself.
-- [ ] `codegen/src/x86_64/assembler.hype:1087`: a product of two numbers of 32 bits or fewer with a sign fits 64 bits, and still gets a branch for overflow of 64. Target: `if is_signed(ty) && ty.bits() > 32`, as aarch64 has it. Test: the list for `i32` has one branch, for `i64` one, for `i33` two.
-- [ ] `codegen/src/x86_64/assembler.hype:249`: a constant float is made in a register before it is stored. Target: the condition is `!class.is_vector()`, and the store takes the bits. Test: a store of `1.0_f32` is one `mov dword [m], 0x3f800000`.
-
 #### backend-31. Hold the sequences of the aarch64 assembler, and end a copy in one chunk
 Files: `codegen/src/aarch64/assembler/tests.hype`, `codegen/src/aarch64/assembler.hype`, `codegen/src/aarch64/inst.hype`, `codegen/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing

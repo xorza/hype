@@ -252,7 +252,7 @@ impl Machine for X64Assembler {
             .Load(from:, ..) => needs.operands[0] = base_need(function, from.base),
             .Store(access:, to:, value:) => {
                 needs.operands[0] = base_need(function, to.base)
-                let is_held = kind_of(function.insts[value].class) == RegKind.General &&
+                let is_held = !function.insts[value].class.is_vector() &&
                     constant(function, value) is Some(_) &&
                     (access.bytes() < 8 || held(function, value) is Some(_))
                 if is_held {
@@ -539,7 +539,9 @@ impl Machine for X64Assembler {
             .LaneBits(..) => vector.write(self, step),
             .Copy(size:, ..) => self.copy(base_of(places[0]), base_of(places[1]), size),
             .Hidden(..) => self.mov(given(result), word(places[0])),
-            .MulWide(..) => self.push(Inst.Unary(op: UnaryOp.Mul, rd: word(places[1]))),
+            .MulWide(..) => self.push(
+                Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(places[1])),
+            ),
             .MulHigh(..) => panic("one instruction gives both halves"),
             .EvenTiming(..) => panic("no processor of the kind has it"),
             // A plain load: the store is the one that waits, as compilers
@@ -1036,7 +1038,7 @@ impl X64Assembler {
                 if lhs is .Const(..) {
                     self.mov(rd, word(rhs))
                     // The carry flag is that of zero less the operand.
-                    self.push(Inst.Unary(op: UnaryOp.Neg, rd:))
+                    self.push(Inst.Unary(op: UnaryOp.Neg, width: Width.X, rd:))
                 } else {
                     self.binary(BinaryOp.Sub, false, rd, word(lhs), rhs)
                 }
@@ -1086,10 +1088,9 @@ impl X64Assembler {
     fn multiply(self: &mut Self, ty: IntType, rd: Reg, places: Places, site: &mut Site) {
         let (lhs:, rhs:) = (lhs: places[0], rhs: places[1])
         if !is_wide(ty) {
-            // Two unsigned numbers of 32 bits have a product of 64, whatever its sign as one with a
-            // sign.
+            // Two numbers of 32 bits have a product of 64. One of two with no sign may look negative there.
             self.product(rd, word(lhs), rhs)
-            if is_signed(ty) {
+            if is_signed(ty) && ty.bits() > 32 {
                 self.check(Cond.O, PanicKind.Overflow, site)
             }
             if ty.bits() < 64 {
@@ -1107,7 +1108,7 @@ impl X64Assembler {
             },
             _ => {
                 assert(rd == RAX)
-                self.push(Inst.Unary(op: UnaryOp.Mul, rd: word(rhs)))
+                self.push(Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(rhs)))
                 // Where the high half is not zero.
                 self.check(Cond.B, PanicKind.Overflow, site)
                 if ty.bits() < 64 {
@@ -1118,7 +1119,7 @@ impl X64Assembler {
     }
 
     /// `rax` divided by `rhs`: the quotient in it, and what remains in `rdx`. The instruction traps
-    /// where the quotient is past 64 bits, as the least value's by -1 is, so by -1 nothing is divided:
+    /// where the quotient is past its width, as the least value's by -1 is, so by -1 nothing is divided:
     /// the quotient is the negated value, and nothing remains.
     fn divide(
         self: &mut Self,
@@ -1132,9 +1133,11 @@ impl X64Assembler {
             self.push(Inst.Test(rd: rhs, rn: rhs))
             self.check(Cond.E, PanicKind.DivisionByZero, site)
         }
+        // Processors before Ice Lake and Zen 2 take several times as long for 64 bits.
+        let width = if ty.bits() <= 32 { Width.W } else { Width.X }
         if !is_signed(ty) {
             self.mov_imm(RDX, 0)
-            self.push(Inst.Unary(op: UnaryOp.Div, rd: rhs))
+            self.push(Inst.Unary(op: UnaryOp.Div, width:, rd: rhs))
             return
         }
         let done = self.code.label()
@@ -1149,14 +1152,18 @@ impl X64Assembler {
             if op == BinOp.Rem {
                 self.mov_imm(RDX, 0)
             } else {
-                self.push(Inst.Unary(op: UnaryOp.Neg, rd: RAX))
+                self.push(Inst.Unary(op: UnaryOp.Neg, width: Width.X, rd: RAX))
                 self.check_sum(RAX, ty, site)
             }
             self.branch(done)
             self.code.bind(by_other)
         }
-        self.push(Inst.Cqo)
-        self.push(Inst.Unary(op: UnaryOp.Idiv, rd: rhs))
+        self.push(Inst.SpreadSign(width))
+        self.push(Inst.Unary(op: UnaryOp.Idiv, width:, rd: rhs))
+        if width == Width.W {
+            let rd = if op == BinOp.Div { RAX } else { RDX }
+            self.push(Inst.Extend(width:, extension: Extension.Sign, rd:, rn: rd))
+        }
         self.code.bind(done)
     }
 
@@ -1241,6 +1248,8 @@ impl X64Assembler {
     /// The instruction takes a signed number. An unsigned one past those is halved, its last bit kept
     /// where the half is rounded by it, and its float doubled.
     fn int_to_float(self: &mut Self, from: IntType, size: FloatSize, rd: FpReg, rn: Reg) {
+        // The instruction keeps the upper half of its result, and so waits for what was there.
+        self.push(Inst.XorFp(rd:, rn: rd, rm: rd))
         if from.bits() < 64 || is_signed(from) {
             return self.push(Inst.IntToFloat(size:, rd:, rn:))
         }

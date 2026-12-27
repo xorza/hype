@@ -60,9 +60,11 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **The instructions of a vector's operation are held to its body in `core`** by `tests/run/simd_instructions.hype`, for each type and several
   numbers of parts, which every compiler and the interpreter run.
 - **Every float instruction on x86-64 has the form with three registers**, so none waits for the upper half of a register
-  that a copy wrote, and only what goes to C, by a call or a return, clears those halves first. Refused: clearing them before every
+  that a copy wrote. One, from an integer, keeps the upper half of its result, which is cleared before it. Only what goes to C, by a call or a return, clears those halves first. Refused: clearing them before every
   call and return, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86VZeroUpper.cpp) does for
   callers that may have the older form, which no function here has.
+- **A number of 32 bits or fewer is divided by the instruction of 32 bits on x86-64**, and what a sign needs spread over the register after:
+  [40% less time](../../../docs/research/2026-12-23-optimizing-backend.md#numbers-on-x86-64) in a loop of divisions.
 - **The blocks are written in the form's order.** Refused, as
   [measured](../../../docs/research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): those that panic after
   all others, for no gain, and a loop's test after its body, for 0.5%.

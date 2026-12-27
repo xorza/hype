@@ -48,9 +48,10 @@ pub(parent) enum Inst {
     Imul(rd: Reg, rn: Reg),
     /// `imul rd, rn, imm`, as `Imul`, the number extended with its sign from 32 bits.
     ImulImm(rd: Reg, rn: Reg, imm: i64),
-    Unary(op: UnaryOp, rd: Reg),
-    /// `cqo`: `rdx` is the sign of `rax` in every bit.
-    Cqo,
+    /// Of 32 or 64 bits, of which 32 leave the rest of what they give zero.
+    Unary(op: UnaryOp, width: Width, rd: Reg),
+    /// `cdq` and `cqo`: `rdx` is the sign of `rax` in each of 32 or 64 bits.
+    SpreadSign(width: Width),
     /// `shlx`, `shrx` and `sarx`: `rn` shifted by the low six bits of `by`, with no flag changed.
     Shift(op: ShiftOp, rd: Reg, rn: Reg, by: Reg),
     /// A shift by a number below 64.
@@ -140,6 +141,12 @@ pub(parent) enum Inst {
     XorFp(rd: FpReg, rn: FpReg, rm: FpReg),
 }
 
+/// Whether an instruction of 32 or 64 bits is of the larger.
+fn is_long(width: Width) -> bool {
+    assert(width is .W | .X)
+    width == Width.X
+}
+
 /// An instruction on the whole of a floating-point register.
 fn packed(opcode: u8) -> Vex {
     Vex(table: Table.X0f, prefix: Prefix.Nothing, opcode:)
@@ -225,9 +232,9 @@ pub(parent) enum UnaryOp {
     Neg,
     /// `rdx:rax = rax * rd`, and the carry flag where the high half is not zero.
     Mul,
-    /// `rax = rdx:rax / rd` and `rdx` the remainder, without a sign.
+    /// `rax = rdx:rax / rd` and `rdx` the remainder, of the low halves of all three for 32 bits, without a sign.
     Div,
-    /// As `Div`, with a sign. A quotient past 64 bits is a trap.
+    /// As `Div`, with a sign. A quotient past the width is a trap.
     Idiv,
 }
 
@@ -490,9 +497,11 @@ impl Inst {
                     out.imm32(imm)
                 }
             },
-            .Unary(op:, rd:) => out.reg(true, 0xf7, op.number(), rd.number),
-            .Cqo => {
-                out.byte(0x48)
+            .Unary(op:, width:, rd:) => out.reg(is_long(width), 0xf7, op.number(), rd.number),
+            .SpreadSign(width) => {
+                if is_long(width) {
+                    out.byte(0x48)
+                }
                 out.byte(0x99)
             },
             .Shift(op:, rd:, rn:, by:) => {

@@ -1,6 +1,8 @@
 fn fib(n: u8) -> u8 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
+fn quotient(a: i32, b: i32) -> i32 { a / b }
+fn left(a: i32, b: i32) -> i32 { a % b }
 fn main() -> u8 {
     if false && 1_u8 / 0 == 0 {
         return 1
@@ -22,6 +24,16 @@ fn main() -> u8 {
     }
     if (!0_u7) != 127 {
         return 7
+    }
+    let least = -2147483648_i32
+    if quotient(least, 1) != least || quotient(least, least) != 1 || quotient(-7, 2) != -3 {
+        return 8
+    }
+    if left(least, -1) != 0 || left(least, least) != 0 || left(-7, 2) != -1 {
+        return 9
+    }
+    if quotient(least + 1, -1) != 2147483647 || i64.from(quotient(7, -2)) != -3 {
+        return 10
     }
     fib(10)
 }

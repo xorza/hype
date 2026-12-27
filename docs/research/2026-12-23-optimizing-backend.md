@@ -157,3 +157,14 @@ for the check, the best of five.
   functions, for which the other threads wait.
 - **Three loops against `gcc -O1`**, a sieve, a product of matrices and a heap sort: 1.5 times the cycles, with every index and
   sum checked.
+
+## Numbers on x86-64
+
+On 2026-12-27, on one core of a high-end laptop CPU of 2023, the time of a pass of a loop, the better of two runs:
+
+| What a pass computes | Before | After |
+| --- | --- | --- |
+| `1.0 / f64.from(i32)`, summed | 0.81 ns | 0.75 ns, the result cleared before the conversion |
+| `u32 / u32`, the divisor unknown | 1.87 ns | 1.12 ns, `div` of 32 bits |
+| `i32 % i32`, the divisor unknown | 1.86 ns | 1.12 ns, `idiv` of 32 bits |
+| `i32 * i32` | 0.56 ns | 0.47 ns, one branch for the overflow instead of two |

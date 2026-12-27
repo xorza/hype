@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | - |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | - |
@@ -516,7 +515,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | - |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
 | backend-35 | Small things of the linker | Small things | - |
-| backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |
+| backend-36 | Small things of the assemblers | Small things | backend-31 |
 | c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | - |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
