@@ -52,8 +52,9 @@ pub trait Machine {
     /// where a step over them would write to another mapping.
     fn enter(self: &mut Self, saved: &[AnyReg], size: u64)
 
-    /// Gives the caller its registers and its frame back and returns to it.
-    fn leave(self: &mut Self, saved: &[AnyReg])
+    /// Gives the caller its registers and its frame back and returns to it, from a frame of `size`, which
+    /// `enter` made.
+    fn leave(self: &mut Self, saved: &[AnyReg], size: u64)
 
     /// Writes an instruction whose result goes to `result`, and which reads each value of its own
     /// where `places` says. An address may be any distance from its base: one that the instruction

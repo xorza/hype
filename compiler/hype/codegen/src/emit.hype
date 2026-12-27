@@ -365,7 +365,7 @@ impl[M: Machine] Emitter[M] {
                     let reg = self.plan.saved_floats[nth]
                     self.asm.load_low(reg, self.frame.saved_float(nth), WHOLE_FLOAT)
                 }
-                self.asm.leave(self.plan.saved.as_slice())
+                self.asm.leave(self.plan.saved.as_slice(), self.frame.size)
             },
             // The call before does not return.
             .Stop => { },

@@ -291,7 +291,7 @@ impl Machine for A64Assembler {
         self.grow(size, 8 * u64.from(saved.len()))
     }
 
-    fn leave(self: &mut Self, saved: &[AnyReg]) {
+    fn leave(self: &mut Self, saved: &[AnyReg], _size: u64) {
         let pairs = (saved.len() + 1) / 2
         self.address(SP, Mem(base: FP, offset: -16 * i64.from(pairs)))
         if saved.len() % 2 == 1 {

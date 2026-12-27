@@ -163,13 +163,14 @@ test "a function saves the registers it changes and gives them back" fn(heap: He
     ]
     assert(is_written(heap, &enters, &[], |asm, _| asm.enter(&saved, 32)))
     let leaves = [
-        Inst.Lea(rd: RSP, of: address.Address.past(RBP, -16)),
+        Inst.Imm(op: BinaryOp.Add, rd: RSP, imm: 32),
         Inst.Pop(R12),
         Inst.Pop(RBX),
         Inst.Pop(RBP),
         Inst.Ret,
     ]
-    assert(is_written(heap, &leaves, &[], |asm, _| asm.leave(&saved)))
+    assert(is_written(heap, &leaves, &[], |asm, _| asm.leave(&saved, 32)))
+    assert(is_written(heap, &leaves[1..], &[], |asm, _| asm.leave(&saved, 0)))
 }
 
 test "a frame writes to each page it takes" fn(heap: Heap) {

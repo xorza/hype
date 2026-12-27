@@ -106,7 +106,7 @@ impl Runtime {
         self.asm.enter(&[], 0)
         self.asm.call(run)
         self.asm.mov_imm(X0, 0)
-        self.asm.leave(&[])
+        self.asm.leave(&[], 0)
     }
 
     /// What the system calls at a fault, on a stack that has room, with the number of the signal, what is said
@@ -116,7 +116,7 @@ impl Runtime {
         self.asm.push(mov(X0, X1))
         self.asm.push(mov(X1, X2))
         self.asm.call(run)
-        self.asm.leave(&[])
+        self.asm.leave(&[], 0)
     }
 
     /// Writes the `LEN` bytes at `BYTES` to the standard error, in as many writes as the system

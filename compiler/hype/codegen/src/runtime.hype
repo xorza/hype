@@ -35,5 +35,5 @@ pub fn run[M: Machine](asm: &mut M, main: Main, result: AnyReg) {
 pub fn write_main[M: Machine](asm: &mut M, main: Main, result: AnyReg) {
     asm.enter(&[], 0)
     run(asm, main, result)
-    asm.leave(&[])
+    asm.leave(&[], 0)
 }

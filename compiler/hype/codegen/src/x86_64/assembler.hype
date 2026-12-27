@@ -329,11 +329,14 @@ impl Machine for X64Assembler {
         self.grow(size, 8 * u64.from(saved.len()))
     }
 
-    /// The stack pointer by `lea`, as a function ends that
-    /// [Windows unwinds](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog).
-    fn leave(self: &mut Self, saved: &[AnyReg]) {
-        let above = -8 * i64.from(saved.len())
-        self.push(Inst.Lea(rd: RSP, of: address.Address.past(RBP, above)))
+    /// The stack pointer by a sum, one of the two ways a function ends that
+    /// [Windows unwinds](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog). The other, a `lea` from
+    /// the frame pointer, made a small function that calls itself a third slower: the processor follows
+    /// the stack pointer through sums, and has to wait for a register it is made from.
+    fn leave(self: &mut Self, saved: &[AnyReg], size: u64) {
+        if size > 0 {
+            self.arith_imm(BinaryOp.Add, RSP, i64.from(size))
+        }
         for nth in 1..saved.len() + 1 {
             self.push(Inst.Pop(saved[saved.len() - nth].reg()))
         }
