@@ -140,6 +140,21 @@ bool taken_in_header(Checker *c, const Node *at, KeptNames names) {
     }
     return !names.value || value_taken(c, at);
 }
+// Whether `base`, a declared name before a dot, may name a module, a type or an effect, whose value
+// stands after it.
+static bool may_own(const Checker *c, const Node *base) {
+    const char *name = token_text(c->syntax, base->first);
+    if (parameter_named(c->generics, name)) {
+        return false;
+    }
+    const Item *item = item_named(c->module, name);
+    if (!item || !item->node) {
+        const Binding *local = local_binding(c, name);
+        return !local || local->constant;
+    }
+    return type_name(item) || (item->node->kind != N_FN && item->node->kind != N_TRAIT &&
+                               item->node->kind != N_COMPTIME_LET);
+}
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (n->kind == N_STATED_TYPE) {
         stated_elsewhere(c, n);
@@ -205,6 +220,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         }
         if (base->kind == N_NAME && !is_declared(c, token_text(c->syntax, base->first))) {
             (void)lookup_item(c->module, base);
+            return false;
+        }
+        if (n->kind == N_FIELD && base->kind == N_NAME && !may_own(c, base)) {
+            no_module(c->syntax, base);
             return false;
         }
         if (!value_taken(c, n)) {

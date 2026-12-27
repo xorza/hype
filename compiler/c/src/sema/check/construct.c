@@ -117,7 +117,7 @@ Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want) {
         *m = (Member){.name = name, .at = field->first, .index = length};
         const Node *element = required(field, R_VALUE);
         if (value) {
-            const Member *hint = member_of(want, name);
+            const Member *hint = want.kind == TUPLE_TYPE ? member_of(want, name) : NULL;
             Expr *item = check_expr(c, element, hint ? hint->type : unknown_type());
             expressions[length] = item;
             // A `Never` fits the type that is stated.
@@ -251,7 +251,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     for (size_t i = 0; i < record->count && !broken; ++i) {
         broken = record->members[i].type.kind == UNKNOWN;
     }
-    if (!broken && !inferred(g) && c->function) {
+    if (!inferred(g) && c->function) {
         (void)infer_missing(c, n, g);
     }
     size_t *seen = NEW(c->arena, size_t, length);

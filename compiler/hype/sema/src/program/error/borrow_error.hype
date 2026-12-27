@@ -54,9 +54,6 @@ pub enum BorrowError {
     /// A reference from the parameter `from` given for a type that an `impl` gives with one to
     /// the program's constant data. `at` is what gives it.
     NotConstant(at: Location, from: Symbol),
-    /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
-    /// is a type parameter's: it holds none of the call's arguments.
-    FnGivesArgument(function: DefId, at: Location),
 }
 
 impl BorrowError {
@@ -281,13 +278,6 @@ impl BorrowError {
                 message: String.from(
                     program.heap,
                     "a reference from `${program.symbols[from]}` is given for a type that an `impl` gives as one to constant data",
-                ),
-                location: at,
-            ),
-            .FnGivesArgument(function:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "the result of `${&program.symbols[program.defs[function].name]}` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments",
                 ),
                 location: at,
             ),

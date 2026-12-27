@@ -1,0 +1,45 @@
+src/main.hype:5:10: error: expected 2 arguments, found 1
+fn a() { both(1) }
+         ^^^^^^^
+src/main.hype:6:10: error: expected 1 argument, found 2
+fn b() { one(1, 2) }
+         ^^^^^^^^^
+src/main.hype:7:10: error: expected 2 arguments, found 3
+fn c() { both(1, 2, 3) }
+         ^^^^^^^^^^^^^
+src/main.hype:8:55: error: expected an integer, found `()`
+fn h(n: i32) { let g = if n == 0 { 2 } else if n == 1 { } else { 3 } }
+                                                      ^^^
+src/main.hype:9:57: error: expected an integer, found `bool`
+fn i(n: i32) { let g = if n == 0 { 2 } else if n == 1 { true } else { 3 } }
+                                                        ^^^^
+src/main.hype:10:36: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn j(n: i32) { let g = if n == 0 { 2 } else if n == 1 { 3 } else { } }
+                                   ^
+src/main.hype:10:66: error: expected an integer, found `()`
+fn j(n: i32) { let g = if n == 0 { 2 } else if n == 1 { 3 } else { } }
+                                                                 ^^^
+src/main.hype:11:59: error: expected an integer, found `bool`
+fn k(n: i32) { let g = if n == 0 { 2 } else { if n == 1 { true } else { 3 } } }
+                                                          ^^^^
+src/main.hype:12:47: error: expected an integer, found `()`
+fn l(n: i32) { let g = if n == 0 { 2 } else { { } } }
+                                              ^^^
+src/main.hype:13:47: error: `missing` is not declared
+fn m(n: i32) { let g = if n == 0 { 2 } else { missing } }
+                                              ^^^^^^^
+src/main.hype:14:36: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn n(n: i32) { let g = if n == 0 { 2 } else { let k = 1_u8 } }
+                                   ^
+src/main.hype:14:45: error: expected an integer, found `()`
+fn n(n: i32) { let g = if n == 0 { 2 } else { let k = 1_u8 } }
+                                            ^^^^^^^^^^^^^^^^
+src/main.hype:20:37: error: `Crate[_]` is not copyable: `.move()` gives it away
+    let it: &dyn Tagged[Tag = u8] = held
+                                    ^^^^
+src/main.hype:24:20: error: `Crate[_]` is not copyable: `.move()` gives it away
+    let it: &i32 = held
+                   ^^^^
+src/main.hype:28:19: error: `Crate[_]` is not copyable: `.move()` gives it away
+    let it: i32 = held
+                  ^^^^

@@ -1,0 +1,33 @@
+//- package
+name = "corpus.err_open_beside_errors"
+//- main
+// What is wrong beside a value may be why nothing states its type, and is told of alone: but for a number
+// that another value is held to, which may need a type for the two to be one.
+fn both[A, B](a: A, b: B) { }
+fn one[A](a: A) { }
+fn a() { both(1) }
+fn b() { one(1, 2) }
+fn c() { both(1, 2, 3) }
+fn h(n: i32) { let g = if n == 0 { 2 } else if n == 1 { } else { 3 } }
+fn i(n: i32) { let g = if n == 0 { 2 } else if n == 1 { true } else { 3 } }
+fn j(n: i32) { let g = if n == 0 { 2 } else if n == 1 { 3 } else { } }
+fn k(n: i32) { let g = if n == 0 { 2 } else { if n == 1 { true } else { 3 } } }
+fn l(n: i32) { let g = if n == 0 { 2 } else { { } } }
+fn m(n: i32) { let g = if n == 0 { 2 } else { missing } }
+fn n(n: i32) { let g = if n == 0 { 2 } else { let k = 1_u8 } }
+trait Tagged { type Tag }
+struct Crate[T] { it: Option[T] }
+impl[T] Tagged for Crate[T] { type Tag = T }
+fn o() {
+    let held = Crate(it: None)
+    let it: &dyn Tagged[Tag = u8] = held
+}
+fn p() {
+    let held = Crate(it: None)
+    let it: &i32 = held
+}
+fn q() {
+    let held = Crate(it: None)
+    let it: i32 = held
+}
+fn main() { }

@@ -294,6 +294,18 @@ pub(parent) fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option[T
     Some(call.declared(checker, declared, args))
 }
 
+/// Whether `args`, written at `node` for a variant of one field, are one. Reports what is not.
+pub(parent) fn is_one(checker: &mut Checker, args: NodeList, node: NodeId) -> bool {
+    if args.len() == 1 {
+        return true
+    }
+    let at = checker.names.at(node)
+    checker.names
+        .error(SemaError.Check(CheckError.ArgumentCount(expected: 1, found: args.len(), at:)))
+        .drop()
+    false
+}
+
 /// The one value written of a variant whose value has no name, of `args` at `node`, as
 /// `x` of `Some(x)`; `None` where it is not one value with no name, which is reported.
 pub(parent) fn positional_arg(
@@ -301,11 +313,7 @@ pub(parent) fn positional_arg(
     args: NodeList,
     node: NodeId,
 ) -> Option[NodeId] {
-    if args.len() != 1 {
-        let at = checker.names.at(node)
-        checker.names
-            .error(SemaError.Check(CheckError.ArgumentCount(expected: 1, found: args.len(), at:)))
-            .drop()
+    if !is_one(checker, args, node) {
         return None
     }
     let arg = checker.names.nth(args, 0)

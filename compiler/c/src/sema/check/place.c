@@ -239,6 +239,12 @@ Expr *through_boxes(Checker *c, Expr *value) {
     }
     return value;
 }
+// Whether `value`, a place of the body, is of what the closure being checked captures and may not
+// give away, which is told.
+static bool cannot_give_captured(Checker *c, const Expr *value) {
+    const Binding *held = base_binding(value);
+    return held && held->function != c->function && cannot_give(c, value->node, held);
+}
 Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     const Type type = value->type;
     if (type.kind == MUT_REF && (is_place(value) || want.kind == SHARED_REF)) {
@@ -248,7 +254,7 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (!is_place(value)) {
         return value;
     }
-    if (type.variable) {
+    if (type.variable && !never_copied(type)) {
         delay_use(c, expect == RETURNED ? GIVE_RESULT : GIVE_VALUE, value, want);
         return value;
     }
@@ -272,14 +278,11 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
             behind_pointer(value)
                 ? "this is behind a pointer, and what is not copyable is not moved out of one"
                 : "this is behind a reference, and what is not copyable is not moved out of one");
-    } else if (cannot_take(c, value)) {
+    } else if (cannot_take(c, value) || cannot_give_captured(c, value)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;
     } else if (expect == RETURNED) {
-        const Binding *held = base_binding(value);
-        if (!held || held->function == c->function || !cannot_give(c, value->node, held)) {
-            return make_expr(c, value->node, TAKE, type, value);
-        }
+        return make_expr(c, value->node, TAKE, type, value);
     } else if (is_closure(type)) {
         check_error(c, value->node,
                     "a closure is not copyable: `&` lends it, and `.move()` gives it away");
@@ -288,6 +291,8 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
             c, value->node,
             combine(c->arena, "`", type.name, "` is not copyable: `.move()` gives it away"));
     }
+    // What it leaves open its place may have stated.
+    abandon_inference(type);
     value->type = (Type){.kind = UNKNOWN, .name = "?"};
     return value;
 }

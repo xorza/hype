@@ -27,6 +27,8 @@ typedef struct {
     const Node *field, *picking;
     const Record *layout;
     bool invalid_hint;
+    // The argument whose type a wrong place of the call's result may have stated.
+    const Node *unstated_arg;
     const Node *boxed_arg;
     Type boxed_fn;
     // The call whose value the function returns, where it is what the result may hold.

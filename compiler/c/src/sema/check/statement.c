@@ -13,14 +13,12 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     Binding *outer = c->bindings;
     Expr *block = make_expr(c, n, BLOCK, unit_type(), NULL);
     Expr **tail = &block->first;
-    bool has_value = false;
     const Node *statements = child(n, R_STATEMENTS);
     BlockNames names = {0};
     start_names(c, &names, statements);
     for (const Node *stmt = statements; stmt; stmt = stmt->next) {
         const bool value = !stmt->next && stmt->kind != N_LET && stmt->kind != N_COMPTIME_LET &&
                            stmt->kind != N_DEFER;
-        has_value = value;
         const Expect usage = !value                                 ? DISCARD
                              : expect == RETURNED && told_result(c) ? INVALID_RETURNED
                                                                     : expect;
@@ -43,14 +41,6 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     end_names(c, &names);
     c->bindings = outer;
     c->turn = saved_turn;
-    if (block->type.kind == UNIT && want.kind != UNIT && !has_value) {
-        if (expect == RETURNED && same_type(want, result_type(c)) &&
-            success_type(want).kind == UNIT) {
-            return returned(c, n, block, want);
-        } else {
-            require_type(c, n, want, unit_type());
-        }
-    }
     return block;
 }
 static Binding *new_binding(Checker *c, const Token *at, Type type) {

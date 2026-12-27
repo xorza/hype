@@ -240,6 +240,15 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
     check_visibility(from, at, module, item->node, item->at);
     return before == s->error_count ? item : NULL;
 }
+void no_module(Syntax *s, const Node *base) {
+    const Span span = span_of(base);
+    const char *prefix = copy_text(s->arena, span_text(s, span));
+    diagnose(s,
+             (Problem){.span = span,
+                       .text = combine(s->arena, "`", prefix,
+                                       "` is no module: a type, a trait or a value is named after "
+                                       "one here, and an associated type after a type parameter")});
+}
 const Item *lookup_item(Module *here, const Node *path) {
     Syntax *s = here->syntax;
     const char *name = token_text(s, path->first);
@@ -265,14 +274,7 @@ const Item *lookup_item(Module *here, const Node *path) {
         }
         return member;
     }
-    const Node *root = path->kind == N_FIELD ? required(path, R_BASE) : path;
-    const Span span = span_of(root);
-    const char *prefix = copy_text(s->arena, span_text(s, span));
-    diagnose(s,
-             (Problem){.span = span,
-                       .text = combine(s->arena, "`", prefix,
-                                       "` is no module: a type, a trait or a value is named after "
-                                       "one here, and an associated type after a type parameter")});
+    no_module(s, path->kind == N_FIELD ? required(path, R_BASE) : path);
     return NULL;
 }
 const Omitted *module_omitted(const Package *package, const char *name) {

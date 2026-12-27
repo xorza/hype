@@ -906,9 +906,82 @@ void cannot_infer(Checker *c, const Node *site, const char *name) {
                                   .text = combine(c->arena, "nothing here states the argument of `",
                                                   name, "`: a call states it in `[]`")});
 }
+// Whether `type` holds a closure, `within` a `fn` type or in one that it holds itself.
+static bool holds_closure(Type type, bool within) {
+    if (is_closure(type)) {
+        return within;
+    }
+    if (element_if_any(type)) {
+        return holds_closure(*element_of(type), within);
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = signature_of(type);
+        for (size_t i = 0; i < f->arity; ++i) {
+            if (holds_closure(f->params[i].type, true)) {
+                return true;
+            }
+        }
+        return holds_closure(f->result, true);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (holds_closure(record_of(type)->members[i].type, within)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (!record_if_any(type) && !bound_if_any(type)) {
+        return false;
+    }
+    const Generics g = variable_arguments(type);
+    // The first of a `dyn` stands for the type that is hidden.
+    for (size_t i = type.kind == DYN_TYPE; i < g.count; ++i) {
+        if (holds_closure(g.args[i].type, within)) {
+            return true;
+        }
+    }
+    return false;
+}
+// The first of `expr` and what it is made of, as they are evaluated, whose type holds a `fn` that
+// takes or gives a closure.
+static const Expr *fn_of_closure(const Expr *expr) {
+    if (expr->kind == CLOSURE && is_closure(expr->type)) {
+        const Expr *found = fn_of_closure(named_record(expr->type)->closure->body);
+        if (found) {
+            return found;
+        }
+    }
+    for (const Expr *item = expr->first; item; item = item->next) {
+        const Expr *found = fn_of_closure(item);
+        if (found) {
+            return found;
+        }
+    }
+    return holds_closure(expr->type, false) ? expr : NULL;
+}
+static void refuse_fn_of_closure(Checker *c) {
+    Function *root_fn = c->function;
+    if (!root_fn->first_closure) {
+        return;
+    }
+    const Expr *found = fn_of_closure(root_fn->body);
+    for (const Function *f = root_fn->first_closure; f && !found; f = f->next_closure) {
+        if (holds_closure(resolve_type(c->arena, f->result), true)) {
+            found = f->body;
+        }
+    }
+    if (found) {
+        check_error(c, found->node,
+                    "a `fn` takes no closure and gives none, as each is of a type of its own: a "
+                    "`Box[fn]` holds any");
+        root_fn->invalid = true;
+    }
+}
 void settle_body(Checker *c) {
     Function *root_fn = c->function;
     if (!root_fn->variables) {
+        refuse_fn_of_closure(c);
         check_coverage(c);
         return;
     }
@@ -960,5 +1033,6 @@ void settle_body(Checker *c) {
         }
     }
     settle_environments(c);
+    refuse_fn_of_closure(c);
     check_coverage(c);
 }

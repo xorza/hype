@@ -286,7 +286,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         bound_arguments(f->trait, g);
     }
     // Of a call with too few or too many arguments, what they give says nothing of its result.
-    if (c->invalid_hint && want.kind == UNKNOWN) {
+    const bool misplaced = c->invalid_hint && want.kind == UNKNOWN;
+    if (misplaced) {
         // What is wrong with its place may be why nothing states one.
         abandon_inference(substitute(c->arena, g, f->result));
     }
@@ -322,6 +323,10 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         if (index < written) {
             const Type pattern = f->params[index++].type;
             const Type expected = substitute(c->arena, g, pattern);
+            if (pattern.kind == TYPE_PARAM && (misplaced || holds_error(want, 0)) &&
+                resolve_type(c->arena, expected).kind == UNKNOWN) {
+                c->unstated_arg = a;
+            }
             if (pattern.kind == UNKNOWN ||
                 (unknown && depends_on_arguments(pattern) && expected.variable) ||
                 (expected.kind == INFER_TYPE && resolve_type(c->arena, expected).kind == UNKNOWN)) {
@@ -359,7 +364,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     if (!arity_matches) {
         hold_known(c, n, f, stated);
-        for (const Expr *arg = unknown ? e->first : NULL; arg; arg = arg->next) {
+        // How many it takes may be why nothing states what they leave open.
+        for (const Expr *arg = e->first; arg; arg = arg->next) {
             abandon_inference(arg->type);
         }
         e->type = substitute(c->arena, stated, f->result);

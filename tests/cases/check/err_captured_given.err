@@ -1,0 +1,18 @@
+src/main.hype:6:39: error: the closure moves `kept` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+fn a(kept: Kept) { lend(move || takes(kept.move())) }
+                                      ^^^^
+src/main.hype:7:39: error: `Kept` is not copyable: `.move()` gives it away
+fn c(kept: Kept) { once(move || takes(kept)) }
+                                      ^^^^
+src/main.hype:8:34: error: the closure captures `kept` by reference, and nothing is moved out of one: `move` captures it by value
+fn d(kept: Kept) { once(|| takes(kept)) }
+                                 ^^^^
+src/main.hype:9:42: error: `Kept` is not copyable: `.move()` gives it away
+fn e(kept: Kept) { let f = move || takes(kept) }
+                                         ^^^^
+src/main.hype:10:37: error: the closure captures `kept` by reference, and nothing is moved out of one: `move` captures it by value
+fn f(kept: Kept) { let f = || takes(kept) }
+                                    ^^^^
+src/main.hype:14:11: error: `Kept` is not copyable: `.move()` gives it away
+    takes(kept) }
+          ^^^^

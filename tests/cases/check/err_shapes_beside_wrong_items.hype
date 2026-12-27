@@ -1,0 +1,27 @@
+//- package
+name = "corpus.err_shapes_beside_wrong_items"
+//- main
+// A function of an `impl` is held to its trait by each type that is known, and a type that is wrong is told of
+// alone.
+trait Keep { type Item
+    fn pick(self: &Self, item: Self.Item) -> Self.Item }
+struct A { }
+struct B { }
+struct C { }
+struct D { }
+struct F { }
+impl Keep for A { type Item = Missing
+    fn pick(self: Self, item: i32) -> i32 { item } }
+impl Keep for B { type Item = Missing
+    fn pick(self: &Self, item: i32) -> i32 { item } }
+impl Keep for C { type Item = Missing
+    fn pick(self: &Self) -> i32 { 1 } }
+impl Keep for D { type Item = Missing
+    fn pick(self: &Self, item: i32, more: i32) -> i32 { item } }
+impl Keep for F { type Item = Missing
+    fn pick(self: &Self, item: i32) -> &Str from item { "" } }
+trait Three { }
+comptime WIDE = 2_usize
+struct Rows[T: Three] { rows: T }
+struct Named { rows: Rows[Array[I, WIDE]] }
+fn main() { }

@@ -22,7 +22,7 @@ use program.named_values.UnsureFn
 use program.reported.Reported
 use program.signature.FnTypes
 use program.trait_ref.{Asked, Bound, TraitRef}
-use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait, TyId}
+use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait}
 use program.types.NO_EFFECTS
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.Resolver
@@ -230,7 +230,9 @@ pub fn unmet(
     at: Location,
     bound_at: Option[Location],
 ) -> Reported {
-    if has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
+    // What is wrong with a type is reported, and says nothing of its traits.
+    let is_wrong = resolver.program.types.args_facts(unmet.goal.args).holds_error
+    if is_wrong || has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
         return resolver.assert_reported()
     }
     let start = resolver.program.told.unmet_chains.len()
@@ -379,11 +381,15 @@ fn is_fn_of_trait(
         expected.has_receiver == signature.has_receiver
     let count = resolver.program.defs.generics[def].len()
     mut stated = Vec.new(resolver.program.heap)
+    // An argument of the impl that is wrong is reported, and says nothing of the types it is part of.
+    mut is_known = true
     for nth in 0..params.len() {
         let param = &params[nth]
         let param = subst_in(resolver.program, *param, args, Some(&env))
         let written = resolver.program.types.lists[signature.params].get(nth)
-        if !(match written {
+        if resolver.program.types.facts(param).holds_error {
+            is_known = false
+        } else if !(match written {
             Some(ty) => is_written_alike(resolver.program, *ty, param, count),
             None => false,
         }) {
@@ -392,17 +398,15 @@ fn is_fn_of_trait(
         stated.push(param)
     }
     let ret = subst_in(resolver.program, expected.ret, args, Some(&env))
-    if !(is_written_alike(resolver.program, signature.ret, ret, count)) {
+    if resolver.program.types.facts(ret).holds_error {
+        is_known = false
+    } else if !(is_written_alike(resolver.program, signature.ret, ret, count)) {
         is_same = false
-    }
-    let holds_error = |ty: TyId| resolver.program.types.facts(ty).holds_error
-    if holds_error(ret) || stated.iter().any(|ty| holds_error(*ty)) {
-        return false
     }
     // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
     // is what a caller knows: the impl can only write the argument there.
     let params = resolver.program.types.lists.intern(stated.as_slice())
-    if is_same {
+    if is_same && is_known {
         let written = signature.types()
         let stated = FnTypes(params:, ret:)
         if is_unsure(resolver.program, written) || is_unsure(resolver.program, stated) {
@@ -424,7 +428,7 @@ fn is_fn_of_trait(
             let expected = expected_bounds[nth]
             let Bound(trait_ref:, stated:, ..) = own_bounds[nth]
             let expected = asked_by(resolver.program, expected, args, Some(&env))
-            if Asked(trait_ref:, stated:) != expected {
+            if is_known && Asked(trait_ref:, stated:) != expected {
                 is_same = false
             }
         }
@@ -451,7 +455,7 @@ fn is_fn_of_trait(
     if !is_same {
         resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
     }
-    is_same
+    is_same && is_known
 }
 
 /// The trait an item is declared in.

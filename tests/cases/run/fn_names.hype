@@ -1,0 +1,50 @@
+//- package
+name = "corpus.fn_names"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A function given by its name, whose result refers to what it is given for a type parameter.
+use std.out.Out
+
+struct Item { name: &Str }
+
+struct Held { name: &Str, count: i64 }
+
+fn name_of(item: &Item) -> &Str {
+    item.name
+}
+
+fn held(item: &Item) -> Held {
+    Held(name: item.name, count: 2)
+}
+
+fn first(a: &Str, b: &Str) -> &Str from a {
+    a
+}
+
+fn count_of(held: &mut Held) -> &mut i64 {
+    &mut held.count
+}
+
+fn call[A, B](a: A, f: fn(A) -> B) -> B {
+    f(a.move())
+}
+
+fn two[A, B, C](a: A, b: B, f: fn(A, B) -> C) -> C {
+    f(a.move(), b.move())
+}
+
+fn longest(item: &Item, other: &Str) -> &Str from item {
+    two(call(item, name_of), other, first)
+}
+
+fn main()
+        uses Out {
+    let item = Item(name: "lamp")
+    Out.print(call(&item, name_of))
+    Out.print(Some(&item).map(name_of) else "none")
+    mut all = call(&item, held)
+    *call(&mut all, count_of) += 40
+    Out.print("${all.name} ${all.count}")
+    Out.print(longest(&item, "shorter"))
+}

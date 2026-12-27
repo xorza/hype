@@ -3,7 +3,7 @@
 use check.Checker
 use check.call.{forget_args, forget_ty, item_args, owner_named}
 use check.construct.{
-    field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
+    field_position, field_symbol, field_visible_ty, fields_len, has_fields, is_one, positional_arg,
     positional_field, struct_fields,
 }
 use check.expect.{Expect, FieldName, FieldsOf, Reach, StatedArgs, Use, WrittenArgs}
@@ -24,7 +24,7 @@ use core.panic.{assert, panic}
 use core.path.name
 use core.vec.Vec
 use hir.{BindingId, Expr, ExprId, Pat, PatId}
-use program.adt.{variant_fields, variants_of}
+use program.adt.{variant_fields, variants, variants_of}
 use program.cursor.Slot
 use program.def
 use program.def.{DefId, DefKind}
@@ -250,6 +250,20 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
                     fields_pattern(checker, of, args, Part(ty:, lent:), node)
                 },
                 Ok(.Variant(def:, variant:, written:)) => {
+                    if !has_fields(checker, def, variant) {
+                        let at = checker.names.at(node)
+                        let of = FieldsOwner.Variant(def:, variant:)
+                        checker.names
+                            .error(SemaError.Pattern(PatternError.VariantForm(of:, at:)))
+                            .drop()
+                        patterns_alone(checker, args)
+                        return push_pat(checker, Pat.Wild, checker.error, node)
+                    }
+                    let field_count = variants(checker.names.program, def)[variant].fields.len()
+                    if field_count == 1 && !is_one(checker, args, node) {
+                        patterns_alone(checker, args)
+                        return push_pat(checker, Pat.Wild, checker.error, node)
+                    }
                     let (ty: named, written: ty) = pattern_adt(
                         checker,
                         def,
@@ -257,15 +271,6 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
                         ty,
                         node,
                     ) catch _ {
-                        patterns_alone(checker, args)
-                        return push_pat(checker, Pat.Wild, checker.error, node)
-                    }
-                    if !has_fields(checker, def, variant) {
-                        let at = checker.names.at(node)
-                        let of = FieldsOwner.Variant(def:, variant:)
-                        checker.names
-                            .error(SemaError.Pattern(PatternError.VariantForm(of:, at:)))
-                            .drop()
                         patterns_alone(checker, args)
                         return push_pat(checker, Pat.Wild, checker.error, node)
                     }
@@ -321,13 +326,13 @@ fn unit_variant_pattern(
     ty: TyId,
     node: NodeId,
 ) -> PatId {
-    let (written: ty, ..) = pattern_adt(checker, def, written, ty, node) catch _ {
-        return push_pat(checker, Pat.Wild, checker.error, node)
-    }
     if has_fields(checker, def, variant) {
         let at = checker.names.at(node)
         let of = FieldsOwner.Variant(def:, variant:)
         checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
+        return push_pat(checker, Pat.Wild, checker.error, node)
+    }
+    let (written: ty, ..) = pattern_adt(checker, def, written, ty, node) catch _ {
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     let pat = variant_or_parts(checker, variant, no_ids(), ty)

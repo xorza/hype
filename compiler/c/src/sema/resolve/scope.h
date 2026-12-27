@@ -45,6 +45,8 @@ void set_options(Program *program);
 void resolve(Checked *checked);
 size_t name_hash(const char *name);
 const Item *item_named(const Module *module, const char *name);
+// Reports that `base`, which stands before a dot, names no module.
+void no_module(Syntax *s, const Node *base);
 const Item *lookup_item(Module *here, const Node *path);
 void check_unsafe(Module *module, Span at);
 bool reserved_name(const char *name);
