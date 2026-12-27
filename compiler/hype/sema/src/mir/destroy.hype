@@ -12,6 +12,7 @@ use program.Program
 use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
 use program.def.{DefId, DefKind}
 use program.lang.LangItem
+use program.layouts.NO_BOUNDS
 use program.ty.{Arg, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.number_type.IntType
@@ -142,7 +143,7 @@ impl Destroyer {
         // The impl may be for some arguments alone.
         let generics = self.program.types.args.intern(&[Arg.Ty(ty)])
         let goal = self.program.trait_ref(self.trait_def, generics)
-        if solve(self.program, goal, Run.new(0, 0)) is Err(_) {
+        if solve(self.program, goal, NO_BOUNDS) is Err(_) {
             return next
         }
         let reference = self.program.types.intern(

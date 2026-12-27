@@ -812,12 +812,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-23. One key for no bounds
-Files: `program/defs.hype`, `types/solve.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program.hype:853`: a goal is kept with the run of the bounds in scope, and no bounds are another run for each definition. So 17,904 answers are kept for 7,087 goals. Target: `keep_bounds(&[])` gives `NO_RUN`, and `solve` takes `NO_RUN` where nothing in the goal's arguments is a parameter or an associated type.
-      Test: in `types/solve.hype`, `u32: Copy` asked in two functions, one with bounds, gives one row of `solutions`; `T: Copy` in the two gives two.
-
 #### sema-tables-26. Small things in `resolve/`
 Files: `resolve.hype`, `resolve/{types,signatures,imports,type_names,conditions}.hype`
 Needs: nothing      Waits for the owner: nothing

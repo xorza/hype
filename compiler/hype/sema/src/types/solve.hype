@@ -8,6 +8,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.set.Set
 use core.vec.Vec
+use drive.check
 use program.Program
 use program.adt.captures
 use program.def.DefId
@@ -15,11 +16,14 @@ use program.goal.{Goal, SOLVE_DEPTH_MAX, Source, Step, Unmet, UnmetWhy, self_arg
 use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
+use program.layouts.NO_BOUNDS
 use program.progress.Read
 use program.reported.Reported
+use program.tests.empty_program
 use program.trait_ref.{Asked, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, ThreadTrait, TyId, TyKind}
 use program.used_effect.is_shared_effect
+use source.source_file.file_of
 use syntax.number_type.IntType
 use types.closure.fill_closure
 use types.impls.{has_impl_for, impl_of, impls_for, match_impl, self_bindings}
@@ -78,6 +82,13 @@ pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
 /// What gives the trait `goal` its type, where the bounds `env` of `predicates` hold:
 /// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
 pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, Unmet] {
+    let facts = program.types.args_facts(goal.args)
+    // No bound is of a type that holds no parameter.
+    let env = if facts.holds_param || facts.holds_assoc || facts.holds_infer {
+        env
+    } else {
+        NO_BOUNDS
+    }
     let key = Goal(trait_ref: goal, env:)
     if program.solver.solution(&key) is Some(found) {
         return kept(program.heap, found)
@@ -85,7 +96,7 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, 
     mut search = Search(env:, chain: Vec.new(program.heap), held: Set.new(program.heap))
     let found = solve_at(program, goal, 0, &mut search)
     // What a variable stands for changes as its body is checked.
-    if !program.types.args_facts(goal.args).holds_infer {
+    if !facts.holds_infer {
         let kept = kept(program.heap, &found)
         program.solver.keep(key, kept.move())
     }
@@ -614,7 +625,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
     let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.types.args.get(args)[..count])
     let trait_args = program.types.args.intern(trait_args.as_slice())
     let goal = TraitRef(def: trait_def, args: trait_args)
-    let found = solve(program, goal, Run.new(0, 0))
+    let found = solve(program, goal, NO_BOUNDS)
     match found {
         Ok(.Dyn(dyn_ty)) => {
             // One that no table is of is reported where it is written.
@@ -650,4 +661,51 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
             None => Instance(def:, args:),
         }),
     )
+}
+
+test "what holds of a type with no parameter is found once for every bound" fn(heap: Heap) {
+    let text = "
+        trait Shown { }
+        impl Shown for u32 { }
+        fn plain(a: u32) { }
+        fn one[T: Shown](a: T) { }
+        fn two[T: Shown](a: T) { }
+        fn main() { }
+    "
+    (mut program:, let package:) = empty_program(heap)
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", text)).drop()
+    check(&mut program)
+    let def = |name: &Str| {
+        program.defs.ids().find(|def| program.name(*def) == name) else { panic("it is there") }
+    }
+    let (shown:, plain:, one:, two:) = (
+        shown: def("Shown"),
+        plain: def("plain"),
+        one: def("one"),
+        two: def("two"),
+    )
+    assert(program.defs.bounds[plain] == NO_BOUNDS)
+    assert(program.defs.bounds[one] != program.defs.bounds[two])
+    for (asked_of:, env_of:, expected:, kept_at:) in &[
+        (asked_of: plain, env_of: plain, expected: "impl", kept_at: NO_BOUNDS),
+        (asked_of: plain, env_of: one, expected: "impl", kept_at: NO_BOUNDS),
+        (asked_of: one, env_of: one, expected: "bound", kept_at: program.defs.bounds[one]),
+        (asked_of: two, env_of: two, expected: "bound", kept_at: program.defs.bounds[two]),
+        (asked_of: one, env_of: plain, expected: "none", kept_at: NO_BOUNDS),
+    ] {
+        let ty = program.types.lists.get(program.signature(*asked_of).params)[0]
+        let args = program.types.args.intern(&[Arg.Ty(ty)])
+        let goal = TraitRef(def: shown, args:)
+        let env = program.defs.bounds[*env_of]
+        let found = match solve(&mut program, goal, env) {
+            Ok(.Impl(..)) => "impl",
+            Ok(.Bound) => "bound",
+            _ => "none",
+        }
+        assert(found == *expected)
+        assert(program.solver.solution(&Goal(trait_ref: goal, env: *kept_at)) is Some(_))
+        if env != *kept_at {
+            assert(program.solver.solution(&Goal(trait_ref: goal, env:)) is None)
+        }
+    }
 }

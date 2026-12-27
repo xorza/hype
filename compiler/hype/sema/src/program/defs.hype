@@ -176,6 +176,10 @@ impl Defs {
 
     /// Keeps the bounds that one item or `impl` block states, one run.
     pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
+        if bounds.is_empty() {
+            // What is found where none hold is found once, whichever item asks.
+            return NO_RUN
+        }
         let start = self.predicates.len()
         self.predicates.push_all(bounds)
         Run.new(start, self.predicates.len())

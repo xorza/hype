@@ -1,7 +1,6 @@
 //! Where a package's program starts: its `main` or one of its tests, and what the result ends the
 //! program with.
 
-use collections.id.Run
 use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
@@ -29,6 +28,7 @@ use program.error.resolve_error.ResolveError
 use program.goal.self_arg
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
+use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.names.{args_ty, item_name, test_kind, test_name}
 use program.package.{PackageId, PathId}
@@ -289,7 +289,7 @@ fn default_implementations(
         if cases is Some(cases) {
             let given = program.types.args.intern(&[Arg.Ty(cases)])
             let goal = program.trait_ref(effect_def, given)
-            if solve(program, goal, Run.new(0, 0)) is Ok(_) {
+            if solve(program, goal, NO_BOUNDS) is Ok(_) {
                 is_drawn = true
                 args.push(Arg.Ty(cases))
                 continue
@@ -344,7 +344,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     let def = program.lang.get(LangItem.Show) else unreachable()
     let args = program.types.args.intern(&[Arg.Ty(ty)])
     let goal = program.trait_ref(def, args)
-    if solve(program, goal, Run.new(0, 0)) is Err(_) {
+    if solve(program, goal, NO_BOUNDS) is Err(_) {
         program.report(SemaError.Instance(InstanceError.EntryErrorHidden(entry:, ty:, at:))).drop()
     }
 }
