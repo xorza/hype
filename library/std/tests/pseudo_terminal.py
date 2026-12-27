@@ -4,6 +4,7 @@ import fcntl
 import os
 import pty
 import select
+import signal
 import struct
 import termios
 import threading
@@ -26,6 +27,9 @@ class Terminal:
                 os.dup2(other, stream)
             if input is not None:
                 os.dup2(os.open(input, os.O_RDONLY), 0)
+            # A shell starts what it leaves in the background with one ignored, and a program keeps that.
+            for stop in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+                signal.signal(stop, signal.SIG_DFL)
             os.closerange(3, 64)
             os.execve(command[0], command, environment)
         os.close(other)
