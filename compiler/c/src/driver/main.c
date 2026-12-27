@@ -1,9 +1,9 @@
 #include "codegen/image.h"
+#include "driver/calls/runtime.h"
+#include "driver/calls/system.h"
 #include "host.h"
 #include "prepare.h"
 #include "program.h"
-#include "runtime.h"
-#include "system.h"
 #include <errno.h>
 
 #include <stdio.h>

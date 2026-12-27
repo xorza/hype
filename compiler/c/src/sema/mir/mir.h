@@ -1,0 +1,179 @@
+#pragma once
+#include "sema/hir/hir.h"
+
+typedef struct Projection Projection;
+struct Projection {
+    enum { FIELD_PATH, DEREF_PATH, INDEX_PATH, RANGE_PATH } kind;
+    const Member *member;
+    size_t offset;
+    const Projection *parent;
+    size_t start, end;
+    Type container;
+};
+
+typedef struct {
+    Type type;
+    size_t slot;
+    uint64_t value;
+    const Expr *literal;
+    const Parameter *parameter;
+    const Expr *use;
+    bool moving;
+    const Projection *field;
+} Operand;
+
+typedef struct Local Local;
+struct Local {
+    Type type;
+    const char *name;
+    size_t slot;
+    Local *next;
+};
+
+typedef enum {
+    LIVE,
+    DEAD,
+    DEINIT,
+    COPY,
+    ADDRESS,
+    TO_SLICE,
+    MAKE_SLICE,
+    ERASE_TYPE,
+    UPCAST_TYPE,
+    CAST,
+    LENGTH,
+    REPEAT_VALUE,
+    QUERY_LAYOUT,
+    DYNAMIC_LAYOUT,
+    OFFSET,
+    ASSEMBLE,
+    CALCULATE,
+    DISCRIMINANT,
+    INTRINSIC,
+    INVOKE,
+    DESTROY,
+    GOTO,
+    SWITCH,
+    ASSERT_VALUE,
+    RET
+} InstructionKind;
+typedef enum {
+    OVERFLOW,
+    ZERO_DIVISION,
+    NOT_CHAR,
+    STACK_FULL,
+    INDEX_BOUNDS,
+    SLICE_BOUNDS,
+    ALLOC_FAILED,
+    UNIMPLEMENTED,
+    REACHED_UNREACHABLE,
+    ASSERT_FAILED,
+    FINISH_PANIC,
+    CHAR_EDGE
+} Trap;
+typedef struct Instruction Instruction;
+typedef struct BasicBlock BasicBlock;
+typedef struct SwitchCase SwitchCase;
+struct SwitchCase {
+    uint64_t value;
+    BasicBlock *target;
+    SwitchCase *next;
+};
+typedef struct {
+    Function *callee;
+    const Function *contract;
+    size_t arity, method_slot;
+} Invocation;
+typedef struct {
+    uint64_t value;
+    SwitchCase *more;
+    BasicBlock *other;
+} Branch;
+struct Instruction {
+    InstructionKind kind;
+    Tag op;
+    const Expr *at;
+    size_t dest;
+    const Projection *field;
+    Operand *args;
+    Instruction *next;
+    BasicBlock *target;
+    // Of an ADDRESS that a `match` holds what it matches by: no reference that leads there changes.
+    bool matched;
+    union {
+        Invocation *call;
+        Branch *branch;
+        size_t constant;
+        const VTable *table;
+        Trap trap;
+    } data;
+};
+static inline BasicBlock *other_target(const Instruction *i) {
+    return i->kind == SWITCH ? i->data.branch->other : NULL;
+}
+static inline const SwitchCase *more_cases(const Instruction *i) {
+    return i->kind == SWITCH ? i->data.branch->more : NULL;
+}
+SwitchCase first_case(const Instruction *i);
+struct BasicBlock {
+    size_t id;
+    Instruction *first, *last;
+    BasicBlock *next;
+};
+struct Mir {
+    size_t count, block_count;
+    bool has_moves, constant_ready, queued;
+    Mir *all_branches;
+    Function *next_reached;
+    const Function *preparing;
+    size_t *offsets, frame_size;
+    Layout *layouts;
+    Local *locals, *last;
+    BasicBlock *blocks, *end;
+};
+Operand pointed_to(Arena *arena, Operand base);
+Operand project(Arena *arena, Operand base, const Member *field);
+size_t add_local(Arena *arena, Mir *m, Type type, const char *name);
+void append_block(Mir *mir, BasicBlock *block);
+void append_instruction(BasicBlock *block, Instruction *i);
+size_t stride_of(const Projection *field);
+size_t field_count(const Expr *e);
+size_t field_start(const Expr *e);
+size_t field_offset(Type type, size_t index);
+size_t input_count(const Instruction *i);
+size_t operand_count(const Instruction *i);
+Instruction *copy_instruction(Arena *arena, const Instruction *source);
+Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value);
+size_t layout_value(const Instruction *i);
+typedef struct {
+    enum { FIXED_LAYOUT, SLICE_SIZE, TABLE_LAYOUT } kind;
+    size_t bytes;
+} LayoutQuery;
+void measure_pointee(Instruction *i);
+LayoutQuery value_layout(const Instruction *i);
+Type written_type(const Instruction *i);
+size_t offset_of(const Mir *mir, size_t slot, const Projection *field);
+void lower_body(Checked *checked, Function *f);
+void lower(Checked *checked, Function *first);
+bool lower_show(Checked *checked, Mir *mir, Instruction *call);
+void operator_method_body(Checked *checked, Function *f);
+bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
+void note_instance(const Function *f, size_t first);
+// Whether it is made: an instance that holds a type past the limit is not.
+bool instantiate_body(Checked *checked, Function *f);
+void finalize_mir(Checked *checked, Function *f);
+size_t first_method(const Checked *checked);
+Layout table_layout(Type object);
+void drop_method(Checked *checked, Function *drop);
+void expand_destructors(Checked *checked, Function *f);
+const char *trap_message(Trap trap);
+void specialize(Checked *checked);
+// Appends the text of a body, or nothing for one the dump leaves out.
+typedef void DumpBody(const Checked *checked, Buffer *out, const Function *f);
+// Appends the bodies of a program, but for those of a `core` that is brought, in the order of their
+// texts: a function before the closures in it, and the same whatever the order they were checked
+// in.
+void dump_bodies(const Checked *checked, Buffer *out, DumpBody *dump);
+void dump_mir(const Checked *checked, Buffer *out);
+void write_location(Buffer *out, const Function *f, const Expr *at);
+void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);

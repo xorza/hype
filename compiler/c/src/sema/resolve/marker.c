@@ -1,0 +1,172 @@
+#include "marker_kind.h"
+#include "sema/check/comptime.h"
+#include "sema/check/reflection.h"
+#include "traits.h"
+#include <string.h>
+
+typedef struct Marker Marker;
+struct Marker {
+    const Token *owner;
+    bool of_function;
+    Constant *value;
+    Marker *next;
+};
+
+void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
+    const Token *id = marker_name(attribute);
+    const Token *owner = declaration->kind == N_FIELD_DECL ? required(declaration, R_NAME)->first
+                                                           : token_of(declaration, R_NAME);
+    Checker c = {.module = m, .syntax = m->syntax, .arena = m->syntax->arena};
+    Marker *entry = NEW(c.arena, Marker, 1);
+    *entry = (Marker){.owner = owner,
+                      .of_function = declaration->kind == N_FN,
+                      .value = constant_definition(&c, attribute, id,
+                                                   copy_text(c.arena, spelling(c.syntax, id)))};
+    // A type is laid out before one that holds it, and its markers are attached then.
+    Marker **place = &m->scope->markers;
+    while (*place && (*place)->value->item->at->span.start < id->span.start) {
+        place = &(*place)->next;
+    }
+    entry->next = *place;
+    *place = entry;
+}
+
+static void collect_type_markers(Checked *checked) {
+    for (const Package *p = checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Marker *a = m->scope->markers; a; a = a->next) {
+                if (!a->of_function) {
+                    collect_constant(checked, a->value->item);
+                }
+            }
+        }
+    }
+}
+typedef enum { OF_TRAIT, OF_TRAIT_IMPL, OF_NO_TRAIT } Holder;
+static Holder holder_of(const Function *f) {
+    return f->implementation ? OF_TRAIT_IMPL : f->trait ? OF_TRAIT : OF_NO_TRAIT;
+}
+// A marker is named beside the function it is of: that of `Own.of` is `Own.Arg`.
+static void collect_function_markers(Checked *checked, Holder holder) {
+    Arena *arena = checked->program->arena;
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (f->node->kind != N_FN || !child(f->node, R_ATTRIBUTES) || holder_of(f) != holder) {
+            continue;
+        }
+        const Token *owner = token_of(f->node, R_NAME);
+        const char *dot = strrchr(f->name, '.');
+        const Text block = {f->name, dot ? (size_t)(dot - f->name) + 1 : 0};
+        for (const Marker *a = f->module->scope->markers; a; a = a->next) {
+            if (a->owner != owner) {
+                continue;
+            }
+            const Item *item = a->value->item;
+            collect_constant(checked, item);
+            a->value->function->qualified = qualified_name(
+                arena, checked, f->module, combine(arena, copy_text(arena, block), item->name, ""));
+        }
+    }
+}
+
+// In the order the compiler in Hype declares them: with the types, and then with the signatures,
+// those of traits first and those of their impls next.
+void collect_markers(Checked *checked) {
+    collect_type_markers(checked);
+    collect_function_markers(checked, OF_TRAIT);
+    collect_function_markers(checked, OF_TRAIT_IMPL);
+    collect_function_markers(checked, OF_NO_TRAIT);
+}
+
+void validate_markers(Checker *c) {
+    for (const Package *p = c->checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            c->module = m;
+            c->syntax = m->syntax;
+            for (const Marker *a = m->scope->markers; a; a = a->next) {
+                const Item *item = a->value->item;
+                const Node *value = required(item->node, R_VALUE);
+                const Type type = a->value->type;
+                if (type.kind == UNKNOWN) {
+                    continue;
+                }
+                if (type.kind != STRUCT_TYPE) {
+                    check_error(c, value,
+                                "a marker is a value of a struct: `@Range(min: 0, max: 100)`");
+                    continue;
+                }
+                const Token *first = NULL;
+                for (const Marker *b = m->scope->markers; b != a; b = b->next) {
+                    if (b->owner == a->owner && same_type(type, b->value->type)) {
+                        first = b->value->item->at;
+                        break;
+                    }
+                }
+                if (first) {
+                    diagnose(c->syntax,
+                             (Problem){.span = item->at->span,
+                                       .text = combine(c->arena, "two markers of the type `",
+                                                       type.name, "`"),
+                                       .note_file = &m->syntax->file,
+                                       .note_span = first->span,
+                                       .note = "the first is here"});
+                }
+            }
+        }
+    }
+}
+
+// The marker of the type `wanted`, or NULL. One of its place that is wrong may be of it, and says
+// so in `unread`.
+static Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at, bool *unread) {
+    if (!record_if_any(target.owner) || !named_record(target.owner)->item) {
+        return NULL;
+    }
+    const Item *item = named_record(target.owner)->item;
+    const Token *name = target.kind == REFLECT_FIELD     ? target.part.field->at
+                        : target.kind == REFLECT_VARIANT ? target.part.variant->at
+                                                         : item->at;
+    for (const Marker *m = item->module->scope->markers; m; m = m->next) {
+        if (m->owner == name) {
+            compute_item(c, m->value->item, at);
+            if (!m->value->value) {
+                *unread = true;
+                return NULL;
+            }
+            if (same_type(m->value->type, wanted)) {
+                return m->value;
+            }
+        }
+    }
+    return NULL;
+}
+
+Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg) {
+    const Node *base = required(callee, R_BASE);
+    const Reflected target = read_reflected(c, base);
+    const Token *id = token_of(callee, R_NAME);
+    if ((target.kind != REFLECT_TYPE && target.kind != REFLECT_FIELD &&
+         target.kind != REFLECT_VARIANT) ||
+        target.owner.kind == UNKNOWN ||
+        (target.kind == REFLECT_TYPE && bound_method(c, target.owner, id))) {
+        return NULL;
+    }
+    Type type = type_expression(c, arg);
+    if (type.kind != UNKNOWN) {
+        bool unread = false;
+        Constant *value = attached(c, target, type, n, &unread);
+        if (equals(spelling(c->syntax, id), "has")) {
+            Expr *result = make_expr(c, n, LITERAL, primitive("bool"), NULL);
+            result->value.bits = value != NULL;
+            return result;
+        }
+        if (value) {
+            return computed(c, value, n);
+        }
+        if (!unread) {
+            check_error(c, n,
+                        combine(c->arena, "there is no marker of the type `", type.name,
+                                "` here: `has` asks whether there is"));
+        }
+    }
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+}

@@ -1,6 +1,6 @@
 #include "image.h"
 #include "base/bytes.h"
-#include "sema/scope.h"
+#include "sema/resolve/scope.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

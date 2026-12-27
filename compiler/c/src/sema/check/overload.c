@@ -1,0 +1,327 @@
+#include "inference.h"
+#include "sema/resolve/traits.h"
+#include "sema/types/instance.h"
+#include <assert.h>
+#include <string.h>
+
+bool builtin_operand(Type type) {
+    switch (type.kind) {
+    case UNKNOWN:
+    case NEVER:
+    case BOOLEAN:
+    case CHARACTER:
+    case SIGNED:
+    case UNSIGNED:
+    case FLOAT:
+    case UNBOUND_INT:
+    case UNBOUND_FLOAT:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static Function *operator_decl(Checker *c, const Node *n, Operator op) {
+    const Item *item =
+        require_lang(c->syntax, &c->checked->lang, op.lang, span_of(n), "this operator calls");
+    return item ? method_of(item->value.trait, op.name) : NULL;
+}
+
+static Function *operator_method(Checker *c, const Node *n, Function *f, Type self, Type other) {
+    if (!f || self.kind == UNKNOWN) {
+        return NULL;
+    }
+    signature(c->checked, f);
+    const size_t count = other.kind == UNKNOWN ? 1 : 2;
+    if (f->generics.count != count || f->invalid_signature || !f->result.name) {
+        return NULL;
+    }
+    Generics args = fresh_arguments(c->arena, f->generics);
+    args.args[0].type = self;
+    if (count == 2) {
+        args.args[1].type = other;
+    }
+    // By now the operand after it has stated what it can. What is still open is held to its bounds
+    // at the end of the body, where a later line has.
+    args = substitute_arguments(c->arena, (Generics){0}, args);
+    if (!argument_variable(args.args[0]) && !check_bounds(c, n, f, args)) {
+        abandon_inference(other);
+        if (f->result.kind != TYPE_PARAM || !type_parameter(f->result)->projection) {
+            return NULL;
+        }
+        return function_instance(c->arena, f, args);
+    }
+    Function *call = function_instance(c->arena, f, args);
+    (void)resolve_method(c->arena, call);
+    return call;
+}
+
+void text_equality(Checker *c, const Node *n) {
+    if (!c->checked->text_eq) {
+        const Item *item =
+            require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by");
+        if (item) {
+            Function *eq = method_of(item->value.trait, operator_of(V_EQ).name);
+            c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown_type());
+        }
+    }
+    if (!c->checked->text_eq) {
+        c->function->invalid = true;
+    }
+}
+
+static Expr *call_expr(Checker *c, const Node *n, Function *method, Expr *values) {
+    Expr *call = make_expr(c, n, CALL, method ? method->result : unknown_type(), values);
+    call->value.callee = method;
+    if (!method) {
+        c->function->invalid = true;
+    }
+    return call;
+}
+
+static bool range(Type type) {
+    return is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE) ||
+           is_lang(type, LI_RANGE_FROM);
+}
+
+typedef struct {
+    Type type;
+    bool candidate;
+} OperandHint;
+
+// What an impl states of the operand after `Self`, where it is one for `owner`: `open` where the
+// owner leaves an argument of the impl to that operand.
+typedef struct {
+    Type type;
+    bool fits, open;
+} StatedOperand;
+
+static StatedOperand stated_operand(Checker *c, const Implementation *impl, Type owner) {
+    const Generics header = impl->header.args;
+    Generics args = fresh_arguments(c->arena, impl->generics);
+    infer(args, header.args[0].type, owner);
+    if (!same_type(substitute(c->arena, args, header.args[0].type), owner)) {
+        return (StatedOperand){0};
+    }
+    if (!inferred(args)) {
+        return (StatedOperand){.type = unknown_type(), .fits = true, .open = true};
+    }
+    return (StatedOperand){.type = substitute(c->arena, args, header.args[1].type), .fits = true};
+}
+
+static const Trait *operand_trait(const Checker *c, Lang lang) {
+    const Item *item = c->checked->lang.items[lang];
+    return item && item->value.trait->generics.count == 2 ? item->value.trait : NULL;
+}
+
+static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
+    const Trait *trait = operand_trait(c, lang);
+    OperandHint hint = {.type = unknown_type()};
+    if (!trait) {
+        return hint;
+    }
+    if (owner.kind == TYPE_PARAM) {
+        for (const Bound *b = type_parameter(owner)->bounds; b; b = b->next) {
+            if (b->trait == trait) {
+                hint.candidate = true;
+            }
+        }
+        return hint;
+    }
+    size_t found = 0;
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const StatedOperand stated = stated_operand(c, impl, owner);
+        if (!stated.fits) {
+            continue;
+        }
+        hint.candidate = true;
+        if (lang == LI_INDEX && (at->kind == N_RANGE ? !is_lang(stated.type, range_kind(at))
+                                                     : at->kind == N_INT && range(stated.type))) {
+            continue;
+        }
+        hint.type = found++ ? unknown_type() : stated.type;
+    }
+    return hint;
+}
+
+// Where several impls take an operand and `value` could be of one alone, it is of that.
+static void settle_operand(Checker *c, Lang lang, Type owner, Expr *value) {
+    const Trait *trait = operand_trait(c, lang);
+    if (!trait || owner.kind == TYPE_PARAM || value->type.kind == UNKNOWN) {
+        return;
+    }
+    Type only = unknown_type();
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const StatedOperand stated = stated_operand(c, impl, owner);
+        if (!stated.fits || (!stated.open && !could_be(stated.type, value->type))) {
+            continue;
+        }
+        if (stated.open || only.kind != UNKNOWN) {
+            return;
+        }
+        only = stated.type;
+    }
+    if (only.kind != UNKNOWN) {
+        (void)equate(c->arena, only, value->type);
+    }
+}
+
+// Whether `type` is a number's with no type yet, or a range's of one.
+static bool awaits_number(Type type) {
+    return unbound_number(type) ||
+           (range(type) && unbound_number(named_record(type)->generics.args[0].type));
+}
+// Only an impossible receiver rules out the operator before a number has a type.
+static Type operand_type(Arena *arena, const Expr *value, OperandHint hint) {
+    const Type type = resolve_type(arena, value->type);
+    return hint.candidate && awaits_number(type) ? unknown_type() : type;
+}
+
+Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
+    const Type owner = base->type;
+    if (!known_for(c, owner, LI_INDEX, base->node)) {
+        return make_expr(c, n, INDEX, unknown_type(), base);
+    }
+    Function *decl = operator_decl(c, n, (Operator){LI_INDEX, "index"});
+    if (!decl) {
+        // An open range only has a meaning once the index operation is known.
+        if (index->kind != N_RANGE) {
+            (void)check_as(c, index, unknown_type(), PLACE);
+        }
+        return call_expr(c, n, NULL, NULL);
+    }
+    Expr *place = borrow(c, base->node, base, SHARED_REF);
+    const OperandHint hint = rhs_hint(c, LI_INDEX, owner, index);
+    const bool outer = c->invalid_hint;
+    c->invalid_hint = false;
+    Expr *value = check_as(c, index, hint.type, PLACE);
+    c->invalid_hint = outer;
+    settle_operand(c, LI_INDEX, owner, value);
+    const Type other = operand_type(c->arena, value, hint);
+    place->next = given(c, value, other, GIVEN);
+    Function *method = operator_method(c, n, decl, owner, other);
+    Expr *call = call_expr(c, n, method, place);
+    return deref(c, n, call);
+}
+
+Expr *mutable_index(Checker *c, Expr *call) {
+    if (call->kind != CALL || call->node->kind != N_BRACKET) {
+        return NULL;
+    }
+    Expr *lent = call->first;
+    const Function *shared = call->value.callee;
+    // What it calls is not known before the number has a type, and what it lends is.
+    const Node *index = child(call->node, R_ARGS);
+    const bool awaits = !shared && lent && lent->kind == BORROW && lent->next &&
+                        awaits_number(resolve_type(c->arena, lent->next->type)) &&
+                        rhs_hint(c, LI_INDEX, lent->first->type, index).candidate;
+    if (!awaits && (!shared || !shared->trait || shared->trait->lang != LI_INDEX)) {
+        return NULL;
+    }
+    assert(lent->kind == BORROW);
+    Expr *base = lent->first;
+    Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
+    const OperandHint hint =
+        awaits ? rhs_hint(c, LI_INDEX_MUT, base->type, index) : (OperandHint){0};
+    const Type other = awaits ? operand_type(c->arena, lent->next, hint) : lent->next->type;
+    Function *method = operator_method(c, call->node, decl, base->type, other);
+    if (!method) {
+        c->function->invalid = true;
+    }
+    lent->type = reference_to(c->arena, MUT_REF, base->type);
+    lent->value.reserved = true;
+    call->value.callee = method;
+    call->type = method ? method->result : unknown_type();
+    return base;
+}
+
+Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
+    const Type type = arg->type;
+    const Operator op = operator_of(tag_of(n, R_OP));
+    if (!known_for(c, type, op.lang, arg->node)) {
+        return make_expr(c, n, CALL, unknown_type(), arg);
+    }
+    Expr *value = given(c, arg, type, GIVEN);
+    Function *method = operator_method(c, n, operator_decl(c, n, op), type, unknown_type());
+    return call_expr(c, n, method, value);
+}
+
+// `right` is an operand of the type `other`, or one of `left`'s type where it is compared.
+static Expr *operator_call(Checker *c, const Node *n, Expr *left, Expr *right, Type other) {
+    const Tag tag = tag_of(n, R_OP);
+    const Operator op = operator_of(tag);
+    const Type type = left->type;
+    const Node *rhs = required(n, R_RHS);
+    Function *decl = operator_decl(c, n, op);
+    // Of an operand that is wrong nothing states what the other, not known yet, is.
+    if (!decl || (left->type.variable && right->type.kind == UNKNOWN)) {
+        left->next = right;
+        return call_expr(c, n, NULL, left);
+    }
+    if (op.lang == LI_EQ || op.lang == LI_ORD) {
+        left = borrow(c, left->node, left, SHARED_REF);
+        right = borrow(c, right->node, right, SHARED_REF);
+        // A `Never` stands for any value, and a reference to one for no other reference.
+        if (right->type.kind == SHARED_REF && element_of(right->type)->kind == NEVER) {
+            (void)require_type(c, rhs, left->type, right->type);
+        }
+    } else {
+        if (tag > V_ASSIGN) {
+            left = borrow(c, left->node, left, MUT_REF);
+            left->value.reserved = true;
+        } else {
+            left = given(c, left, type, GIVEN);
+        }
+        right = given(c, right, other, GIVEN);
+    }
+    left->next = right;
+    Function *method = operator_method(c, n, decl, type, other);
+    Expr *call = call_expr(c, n, method, left);
+    if (op.lang == LI_EQ || op.lang == LI_ORD) {
+        // A comparison gives one also where the type has none.
+        call->type = primitive("bool");
+    }
+    return call;
+}
+Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
+    const Operator op = operator_of(tag_of(n, R_OP));
+    const Type type = left->type;
+    const Node *rhs = required(n, R_RHS);
+    if (!known_for(c, type, op.lang, left->node)) {
+        return make_expr(c, n, CALL, unknown_type(), left);
+    }
+    if (!op.name) {
+        check_error(c, left->node,
+                    combine(c->arena, "this operator does not take `", type.name, "`"));
+        (void)check_as(c, rhs, unknown_type(), PLACE);
+        return make_expr(c, n, CALL, unknown_type(), NULL);
+    }
+    const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
+    const OperandHint hint =
+        compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
+    Expr *right = check_as(c, rhs, hint.type, PLACE);
+    if (!compare) {
+        settle_operand(c, op.lang, type, right);
+    }
+    const Type other = compare ? unknown_type() : operand_type(c->arena, right, hint);
+    return operator_call(c, n, left, right, other);
+}
+Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {
+    return operator_call(c, n, left, right, right->type);
+}
+bool mixed_operator(Checker *c, Tag tag, Type left, Type right) {
+    if ((left.kind != SIGNED && left.kind != UNSIGNED && left.kind != FLOAT) ||
+        builtin_operand(right)) {
+        return false;
+    }
+    const Operator op = operator_of(tag);
+    const Item *item = c->checked->lang.items[op.lang];
+    if (!item || item->value.trait->generics.count != 2) {
+        return false;
+    }
+    Trait *trait = item->value.trait;
+    Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, trait->generics)};
+    goal.args.args[0].type = left;
+    goal.args.args[1].type = right;
+    return select_impl(c->arena, &goal).kind == IMPLEMENTED;
+}

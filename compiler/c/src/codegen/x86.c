@@ -1,5 +1,5 @@
 #include "image.h"
-#include "sema/float.h"
+#include "sema/value/float.h"
 #include <stdlib.h>
 
 #define BYTES(out, code) append((out), (Text){(code), sizeof(code) - 1})

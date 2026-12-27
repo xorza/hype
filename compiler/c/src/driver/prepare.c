@@ -1,6 +1,6 @@
 #include "prepare.h"
 #include "program.h"
-#include "sema/mir.h"
+#include "sema/mir/mir.h"
 
 // A function that no code is made of has an error that was told, or the compiler has one.
 static bool told(const Checked *checked) {

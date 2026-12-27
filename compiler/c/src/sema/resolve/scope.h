@@ -1,0 +1,65 @@
+#pragma once
+#include "sema/hir/hir.h"
+
+struct Item {
+    const char *name;
+    const Token *at;
+    Module *module;
+    const Node *node;
+    union {
+        Function *function;
+        Constant *constant;
+        Trait *trait;
+        Record *record;
+    } value;
+    Item *next;
+};
+
+typedef struct Deprecation Deprecation;
+void check_markers(Module *m, const Node *parent, const Node *n);
+void attach_marker(Module *m, const Node *declaration, const Node *attribute);
+void deprecated_blocks(Module *m);
+void note_use(Module *from, const Token *at, const Module *owner, const Token *name);
+void warn_unimplemented(Module *m, const Node *call);
+void warn_unread_imports(Module *m);
+
+typedef struct Guard Guard;
+struct Scope {
+    Checked *checked;
+    Guard *guards;
+    struct Absent *absent;
+    Deprecation *deprecated;
+    struct Marker *markers;
+    Package *package;
+    const LangItems *lang;
+    Item *first;
+    Item *slots;
+    size_t capacity;
+    // Those that a name stands for here, in the order of the sources.
+    Trait **traits;
+    size_t trait_count;
+};
+
+void declare_options(Program *program);
+void set_options(Program *program);
+void resolve(Checked *checked);
+size_t name_hash(const char *name);
+const Item *item_named(const Module *module, const char *name);
+const Item *lookup_item(Module *here, const Node *path);
+void check_unsafe(Module *module, Span at);
+bool reserved_name(const char *name);
+bool check_name(Syntax *s, const Token *at, const char *name);
+bool reserved_member_name(const char *name);
+bool check_member_name(Syntax *s, const Node *n, const char *name);
+void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
+                   const Token *previous);
+void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous);
+Tag exposure_of_args(Generics args, Tag outer);
+Tag exposure_of_member(const Function *function);
+Tag exposed_by(Module *module, const Node *item, Tag outer);
+void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item);
+// What is said of what is `visible` that far, after its name: "` is private to its package".
+const char *privacy(Arena *arena, const Module *owner, Tag visible);
+bool visible_from(const Module *from, const Module *owner, const Node *item);
+bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+                      const Token *declared);

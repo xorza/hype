@@ -53,6 +53,8 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
 - **Name of another folder of `src` only what stands before one's own**, which `tests/layers.cmake` holds: `base`,
   `source`, `target`, `syntax`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
   handed to it, as the answers to system calls are to `interpret`.
+- **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name. Refused: an order held between them, as nearly all
+  of `sema` is one cycle: to check a type may run a function, which is checked first.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.**
   [CMake 4.5](https://cmake.org/cmake/help/v4.5/release/4.5.html) also diagnoses directory-wide
   directives. A plain build can use another compiler version without a new warning breaking it,

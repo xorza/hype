@@ -1,5 +1,5 @@
 #include "encoding.h"
-#include "sema/scope.h" // NOLINT(misc-include-cleaner): it finds an `Item` where that is only named
+#include "sema/resolve/scope.h" // NOLINT(misc-include-cleaner): it finds an `Item` where that is only named
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

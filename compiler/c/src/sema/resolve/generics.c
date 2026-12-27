@@ -1,0 +1,461 @@
+#include "marker_kind.h"
+#include "sema/check/comptime.h"
+#include "sema/check/inference.h"
+#include "sema/types/instance.h"
+#include "stated_types.h"
+#include "traits.h"
+#include <string.h>
+
+const Parameter *parameter_named(Generics g, const char *name) {
+    for (size_t i = 0; i < g.count; ++i) {
+        if (!strcmp(g.params[i]->name, name)) {
+            return g.params[i];
+        }
+    }
+    return NULL;
+}
+bool check_impl_parameters(Checker *c, Generics used) {
+    bool whole = true;
+    for (size_t i = 0; i < used.count; ++i) {
+        if (used.args[i].type.kind != UNKNOWN) {
+            continue;
+        }
+        const Node *param = used.params[i]->node;
+        const char *declaration = copy_text(c->arena, span_text(c->syntax, span_of(param)));
+        check_error(c, param,
+                    combine(c->arena, "`", declaration,
+                            "` is a parameter of the impl that its header does not name"));
+        whole = false;
+    }
+    return whole;
+}
+static size_t count(const Node *list) {
+    size_t total = 0;
+    for (const Node *p = list; p; p = p->next) {
+        ++total;
+    }
+    return total;
+}
+Generics parameters(Checker *c, Generics outer, const Node *owner) {
+    const Node *list = child(owner, R_GENERICS);
+    if (!list) {
+        return outer;
+    }
+    const size_t total = outer.count + count(list);
+    Generics g = {.params = (Parameter **)NEW(c->arena, Parameter *, total),
+                  .args = NEW(c->arena, Argument, total),
+                  .count = outer.count};
+    for (size_t i = 0; i < outer.count; i++) {
+        g.params[i] = outer.params[i];
+        g.args[i] = outer.args[i];
+    }
+    const Node *first_default = NULL;
+    for (const Node *n = list; n; n = n->next) {
+        const Token *at = token_of(n, R_NAME);
+        const char *name = token_text(c->syntax, at);
+        if (check_name(c->syntax, at, name)) {
+            const Parameter *old = parameter_named(g, name);
+            if (old) {
+                redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
+            }
+        }
+        Parameter *p = NEW(c->arena, Parameter, 1);
+        *p = (Parameter){.name = name, .node = n, .index = g.count};
+        const Node *def = child(n, R_DEFAULT);
+        if (def && owner->kind != N_STRUCT && owner->kind != N_ENUM) {
+            check_error(c, def,
+                        "only a struct's or an enum's type parameter takes a default: a function's "
+                        "argument left out is inferred");
+        } else if (def && !first_default) {
+            first_default = n;
+        } else if (!def && first_default) {
+            diagnose(c->syntax,
+                     (Problem){.span = span_of(n),
+                               .text = "a parameter after one with a default has one too",
+                               .note_file = &c->syntax->file,
+                               .note_span = span_of(first_default),
+                               .note = "a default is given here"});
+        }
+        Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .data.parameter = p}};
+        if (n->kind == N_VALUE_PARAM) {
+            const Node *ty = required(n, R_TY);
+            Type type =
+                ty->kind == N_NAME ? primitive(token_text(c->syntax, ty->first)) : unknown_type();
+            if (type.kind != SIGNED && type.kind != UNSIGNED) {
+                check_error(c, ty, "a value parameter is of an integer type");
+                p->invalid_bound = true;
+                type = primitive("usize");
+            }
+            p->value_type = type;
+            arg = (Argument){.symbol = p, .type = type};
+        } else {
+            for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
+                const MarkerKind kind = marker_kind(c->syntax, attr);
+                if (kind == MARK_UNSIZED) {
+                    p->unsized = true;
+                } else if (kind == MARK_MUST_CLOSE) {
+                    p->must_close = true;
+                } else if (kind == MARK_EXACT && !p->exact && takes_marker(kind, n, owner)) {
+                    p->exact = attr;
+                }
+            }
+        }
+        g.params[g.count] = p;
+        g.args[g.count++] = arg;
+    }
+    return g;
+}
+static bool is_declared(const Checker *c, const char *name) {
+    return local_binding(c, name) || parameter_named(c->generics, name) || reserved_name(name) ||
+           item_named(c->module, name);
+}
+static bool value_taken(Checker *c, const Node *at) {
+    if (c->kept) {
+        c->kept->value = true;
+        return true;
+    }
+    if (c->reading_header) {
+        check_error(c, at,
+                    "the header of an `impl` and a bound name no comptime value, as they are read "
+                    "before one is computed: write the number");
+        return false;
+    }
+    return true;
+}
+// Whether a type that is kept and names `names` is one that may be written at `at`. In another that
+// is kept it is that one that names them, and in a header or a bound it is no such type.
+bool taken_in_header(Checker *c, const Node *at, KeptNames names) {
+    if (names.associated) {
+        if (c->kept) {
+            c->kept->associated = true;
+        } else if (c->reading_header) {
+            check_error(c, at,
+                        "this type leaves out an argument that is an associated type by its "
+                        "default, and the header of an `impl` and a bound name none: write the "
+                        "argument");
+        }
+        if (c->reading_header) {
+            return false;
+        }
+    }
+    return !names.value || value_taken(c, at);
+}
+bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
+    if (n->kind == N_STATED_TYPE) {
+        stated_elsewhere(c, n);
+        return false;
+    }
+    Constant *constant = NULL;
+    const Item *value = NULL;
+    if (n->kind == N_NAME) {
+        const char *name = token_text(c->syntax, n->first);
+        const Binding *binding = local_binding(c, name);
+        const Parameter *param = parameter_named(c->generics, name);
+        if (binding) {
+            if (!binding->constant) {
+                check_error(
+                    c, n,
+                    combine(c->arena, "`", name,
+                            "` is no comptime value: it is known only as the program runs"));
+                return false;
+            }
+            constant = binding->constant;
+        } else if (param) {
+            if (same_type(param->value_type, type)) {
+                *out = c->generics.args[param->index];
+                return true;
+            }
+        } else if (!strcmp(name, "Self")) {
+            if (type_expression(c, n).kind == UNKNOWN) {
+                return false;
+            }
+        } else if (!reserved_name(name)) {
+            value = lookup_item(c->module, n);
+            if (!value || !value->node) {
+                return false;
+            }
+        }
+    } else if (n->kind == N_FIELD && required(n, R_BASE)->kind == N_NAME) {
+        const char *name = token_text(c->syntax, n->first);
+        const Item *base = item_named(c->module, name);
+        if (base) {
+            if (!base->node) {
+                return false;
+            }
+            if (base->node->kind == N_FILE) {
+                value = lookup_item(c->module, n);
+                if (!value || !value->node) {
+                    return false;
+                }
+            }
+        }
+    }
+    if (type_name(value)) {
+        if (named_type(c, value, n).kind == UNKNOWN) {
+            return false;
+        }
+    } else if (value && value->node->kind == N_COMPTIME_LET) {
+        constant = value->value.constant;
+    }
+    if (constant || n->kind == N_FIELD) {
+        const Node *base = n->kind == N_FIELD ? required(n, R_BASE) : n;
+        if (base->kind == N_NAME && !is_declared(c, token_text(c->syntax, base->first))) {
+            (void)lookup_item(c->module, base);
+            return false;
+        }
+        if (!value_taken(c, n)) {
+            return false;
+        }
+    }
+    Expr *e = constant             ? computed(c, constant, n)
+              : n->kind == N_FIELD ? associated_value(c, n)
+                                   : NULL;
+    if (!e && n->kind == N_FIELD && !lookup_item(c->module, n)) {
+        return false;
+    }
+    if (e) {
+        if (c->function && (e->kind != LITERAL || !same_type(e->type, type))) {
+            c->function->invalid_value = true;
+        }
+        if (e->type.kind == UNKNOWN) {
+            return false;
+        }
+        if (e->kind == LITERAL && same_type(e->type, type)) {
+            *out = (Argument){.type = type, .bits = e->value.bits};
+            return true;
+        }
+    }
+    uint64_t bits = 0;
+    if (read_integer(c, n, type, &bits)) {
+        *out = (Argument){.type = type, .bits = bits};
+        return true;
+    }
+    check_error(
+        c, n,
+        combine(c->arena, "expected a `", type.name,
+                "`: an integer literal, a value parameter of the type, or a comptime value of it"));
+    return false;
+}
+void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
+                         size_t written) {
+    Buffer message = {.arena = c->arena};
+    write_string(&message, "`");
+    write_string(&message, name);
+    write_string(&message, "` takes ");
+    if (min < max) {
+        decimal(&message, min);
+        write_string(&message, " to ");
+    }
+    decimal(&message, max);
+    write_string(&message, max == 1 ? " generic argument, and " : " generic arguments, and ");
+    decimal(&message, written);
+    write_string(&message, written == 1 ? " is written" : " are written");
+    repeat(&message, 0, 1);
+    check_error(c, at, message.data);
+}
+typedef struct ArgumentUse ArgumentUse;
+struct ArgumentUse {
+    const Node *at;
+    Module *module;
+    const char *name;
+    const Parameter *param;
+    Type type;
+    ArgumentUse *next;
+};
+bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type) {
+    const bool too_large = unsized(type) && !p->unsized;
+    if (!too_large && !p->must_close && !c->checked->holdings_ready) {
+        // A type can be an argument before the fields of what it holds have been read.
+        ArgumentUse *use = NEW(c->arena, ArgumentUse, 1);
+        *use = (ArgumentUse){at, c->module, name, p, type, c->checked->arguments};
+        c->checked->arguments = use;
+        return true;
+    }
+    if (!too_large && (p->must_close || !must_close(type))) {
+        return true;
+    }
+    const char *prefix =
+        combine(c->arena, "`", type.name,
+                too_large ? "` has no size of its own, and `" : "` is must-close, and `");
+    const char *subject = combine(c->arena, prefix, p->name, "` of `");
+    check_error(c, at,
+                combine(c->arena, subject, name,
+                        too_large
+                            ? "` takes no such type: a parameter marked `@unsized` does"
+                            : "` takes no must-close type: a parameter marked `@must_close` does"));
+    return false;
+}
+bool accepts_arguments(Checker *c, const Node *at, Type type) {
+    const Generics g = named_record(type)->generics;
+    bool valid = require_bounds(c, at, g);
+    for (size_t i = 0; i < g.count; i++) {
+        valid =
+            accepts_argument(c, at, named_record(type)->item->name, g.params[i], g.args[i].type) &&
+            valid;
+    }
+    return valid;
+}
+void check_argument_uses(Checker *c) {
+    c->checked->holdings_ready = true;
+    Checker use = {.arena = c->arena, .checked = c->checked};
+    for (const ArgumentUse *a = c->checked->arguments; a; a = a->next) {
+        use.module = a->module;
+        use.syntax = a->module->syntax;
+        (void)accepts_argument(&use, a->at, a->name, a->param, a->type);
+    }
+    c->checked->arguments = NULL;
+}
+bool read_argument(Checker *c, const Node *n, const char *name, const Parameter *p, Argument *out) {
+    if (p->node->kind == N_VALUE_PARAM) {
+        return read_generic_value(c, n, p->value_type, out);
+    }
+    const bool outer = c->indirect;
+    c->indirect = outer || p->unsized || p->indirect;
+    const Type ty = type_expression(c, n);
+    c->indirect = outer;
+    *out = (Argument){.type = ty};
+    if (ty.kind == UNKNOWN) {
+        return false;
+    }
+    (void)accepts_argument(c, n, name, p, ty);
+    return true;
+}
+bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
+                    size_t total) {
+    const Node *callee = at->kind == N_CALL ? required(at, R_CALLEE) : at;
+    const Node *owner = callee->kind == N_FIELD ? required(callee, R_BASE) : callee;
+    const Node *list = owner->kind == N_BRACKET ? child(owner, R_ARGS) : NULL;
+    const size_t written = count(list);
+    if (written > total) {
+        wrong_generic_count(c, owner, name, total, total, written);
+        return false;
+    }
+    size_t i = first;
+    bool valid = true;
+    for (const Node *n = list; n; n = n->next, ++i) {
+        valid = read_argument(c, n, name, args.params[i], &args.args[i]) && valid;
+    }
+    return valid;
+}
+static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
+    if (p->default_state == DEFAULT_READ) {
+        return p->fallback;
+    }
+    Checker inner = {.checked = c->checked,
+                     .arena = c->arena,
+                     .module = item->module,
+                     .syntax = item->module->syntax,
+                     .generics = item->value.record->generics,
+                     .indirect = true,
+                     .kept = &p->default_names,
+                     .reading_header = c->reading_header,
+                     .type_depth = c->type_depth};
+    const Node *def = required(p->node, R_DEFAULT);
+    if (p->default_state == DEFAULT_RUNNING) {
+        check_error(&inner, def, "this default needs itself");
+        return unknown_type();
+    }
+    p->default_state = DEFAULT_RUNNING;
+    const Type type = read_type(&inner, def);
+    // With no bound read yet, what an associated type is waits for who asks later.
+    if (c->reading_header && p->default_names.associated) {
+        p->default_state = DEFAULT_PENDING;
+    } else {
+        p->default_state = DEFAULT_READ;
+        p->fallback = type;
+    }
+    return type;
+}
+Type default_type(Checker *c, const Item *item, Parameter *p) {
+    const Type type = fallback_of(c, item, p);
+    if (!c->indirect && !p->indirect) {
+        read_held(c, type);
+    }
+    return type;
+}
+static bool gives_parameter(Type type) {
+    if (element_if_any(type)) {
+        return gives_parameter(*element_of(type));
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        return depends_on_arguments(type);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (gives_parameter(record_of(type)->members[i].type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Generics g = bound_if_any(type)    ? trait_arguments(object_bound(type))
+                       : record_if_any(type) ? named_record(type)->generics
+                                             : (Generics){0};
+    for (size_t i = 0; i < g.count; ++i) {
+        if (gives_parameter(g.args[i].type)) {
+            return true;
+        }
+    }
+    return false;
+}
+Type infer_instance(Checker *c, const Node *base, Record *master) {
+    Generics g = fresh_arguments(c->arena, master->generics);
+    if (!read_arguments(c, base, master->item->name, g, 0, g.count) || !infer_missing(c, base, g)) {
+        return unknown_type();
+    }
+    return record_instance(c->arena, master, g);
+}
+
+Type read_instance(Checker *c, const Item *item, const Node *site) {
+    const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
+    Record *master = item->value.record;
+    const Generics g = master->generics;
+    const size_t written = n->kind == N_BRACKET ? count(child(n, R_ARGS)) : 0;
+    size_t min = g.count;
+    while (min && child(g.params[min - 1]->node, R_DEFAULT)) {
+        --min;
+    }
+    if (written < min || written > g.count) {
+        // Each that is written is read, and one that is wrong says nothing of those that are
+        // missing.
+        Generics given = fresh_arguments(c->arena, g);
+        if (written > g.count || read_arguments(c, n, item->name, given, 0, g.count)) {
+            wrong_generic_count(c, site, item->name, min, g.count, written);
+        }
+        return unknown_type();
+    }
+    if (declared_type(c, item).kind == UNKNOWN) {
+        return unknown_type();
+    }
+    Generics args = fresh_arguments(c->arena, g);
+    if (!read_arguments(c, n, item->name, args, 0, g.count)) {
+        return unknown_type();
+    }
+    for (size_t i = written; i < g.count; i++) {
+        const Type ty = default_type(c, item, g.params[i]);
+        if (!taken_in_header(c, n, g.params[i]->default_names) || ty.kind == UNKNOWN) {
+            return unknown_type();
+        }
+        if (c->field && gives_parameter(ty)) {
+            const char *name = copy_text(c->arena, span_text(c->syntax, span_of(n)));
+            check_error(c, n,
+                        combine(c->arena, "a default of `", name,
+                                "` is a `fn` that gives or takes a parameter of the type, and a "
+                                "field's type writes such an argument out"));
+            return unknown_type();
+        }
+        args.args[i].type = substitute(c->arena, args, ty);
+    }
+    (void)require_bounds(c, site, args);
+    return record_instance(c->arena, master, args);
+}
+bool complete_arguments(Checker *c, const Node *n, Generics args) {
+    bool complete = true;
+    for (size_t i = 0; i < args.count; i++) {
+        if (args.args[i].type.kind == UNKNOWN) {
+            cannot_infer(c, n, args.params[i]->name);
+            complete = false;
+        }
+    }
+    return complete;
+}

@@ -1,6 +1,6 @@
-#include "sema/hir.h"
-#include "sema/intern.h"
-#include "sema/type.h"
+#include "base/intern.h"
+#include "sema/hir/hir.h"
+#include "sema/types/type.h"
 #include <stdio.h>
 #include <stdlib.h>
 

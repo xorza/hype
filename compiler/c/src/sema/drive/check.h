@@ -1,0 +1,225 @@
+#pragma once
+#include "sema/resolve/scope.h"
+
+typedef struct BlockNames BlockNames;
+typedef struct Loop Loop;
+struct Loop {
+    bool breaks;
+};
+// A call whose arguments are being checked: what its function gives, with the arguments that its
+// parameters stand for, and what the place that it is written in takes.
+typedef struct {
+    Generics args;
+    Type result, want;
+} Called;
+typedef struct {
+    Checked *checked;
+    Arena *arena;
+    Function *function;
+    Generics generics;
+    Syntax *syntax;
+    Binding *bindings, *history;
+    const BlockNames *names;
+    Loop *loop;
+    Module *module;
+    const Turn *turn;
+    size_t type_depth, variant_patterns;
+    const Node *field, *picking;
+    const Record *layout;
+    bool invalid_hint;
+    const Node *boxed_arg;
+    Type boxed_fn;
+    // The call whose value the function returns, where it is what the result may hold.
+    const Node *returned_call;
+    const Called *called;
+    Tag exposure;
+    bool indirect;
+    // A header of an `impl` or a bound.
+    bool reading_header;
+    // Of the type being read, where it is one that is kept.
+    KeptNames *kept;
+    bool in_unsafe;
+    bool deferred;
+} Checker;
+
+typedef enum { GIVEN, PLACE, RETURNED, DISCARD, INVALID_HINT } Expect;
+
+typedef enum { ASSIGN_VALUE, BORROW_VALUE } Change;
+bool c_scalar(Type type);
+typedef enum { WRITTEN_FIELD, IMPLICIT_FIELD } FieldAccess;
+bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
+                            FieldAccess access);
+void check_error(Checker *c, const Node *n, const char *message);
+Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first);
+// The block of statements that gives no value.
+Expr *statements(Checker *c, const Node *n, Expr *first);
+size_t node_count(const Node *nodes);
+Binding *bind_name(Checker *c, const Token *at, Type type);
+void warn_unread_results(Checker *c);
+Binding *bind_local(Checker *c, const Node *pat, Type type);
+bool destructures(Checker *c, const Node *pattern);
+Expr *pattern_subject(Checker *c, Expr *value);
+Binding *pattern_binding(Checker *c, const Node *n, Type type);
+Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Binding *outer);
+Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type);
+Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *value);
+Expr *check_string(Checker *c, const Node *n, Type want);
+Lang range_kind(const Node *n);
+Expr *range_value(Checker *c, const Node *n, Type want);
+Expr *for_loop(Checker *c, const Node *n);
+Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value);
+Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect);
+Type result_type(const Checker *c);
+bool told_result(const Checker *c);
+Type success_type(Type result);
+Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held);
+// `e` as a value of `want`, as what is taken in the place of one is made it, or as it is.
+Expr *coerce(Checker *c, const Node *n, Expr *e, Type want);
+// `e` where a function returns `want`: what its `Option` or `Result` holds is coerced and wrapped.
+Expr *returned(Checker *c, const Node *n, Expr *e, Type want);
+Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value);
+Expr *split_fallible(Checker *c, const Node *n);
+Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value);
+Expr *fail_expr(Checker *c, const Node *n);
+Expr *check_condition(Checker *c, const Node *n, bool guarded);
+Span list_span(const Node *items);
+void record_match(Checker *c, Expr *expr);
+void check_coverage(Checker *c);
+bool expand_patterns(Checker *c, Expr *arm, size_t arity);
+void finish_number(Checker *c, Expr *expr);
+void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
+bool require_type(Checker *c, const Node *n, Type want, Type actual);
+void check_discard(Checker *c, const Node *at, Type type);
+// What a block or an arm gives: a value, also where the whole may be a place.
+Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect);
+Expr *check_as(Checker *c, const Node *n, Type want, Expect expect);
+bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits);
+typedef struct {
+    Type type;
+    const Variant *variant;
+    const Node *base;
+    enum { DECLARED_FIELDS, REFLECTED_FIELDS } fields;
+} Constructor;
+typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR } Construction;
+Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
+const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
+bool arguments(Checker *c, const Node *n, size_t arity);
+void rest_outside_pattern(Checker *c, const Node *n);
+const char *field_name(Checker *c, const Node *n);
+const char *declared_name(Type type);
+const Member *find_member(Checker *c, Type type, const Token *at);
+void duplicate_field(Checker *c, Span at, const char *name);
+void derived_fields(Record *record);
+Type declared_type(Checker *c, const Item *item);
+// Reads the declarations that a value of the type holds.
+void read_held(Checker *c, Type type);
+// Tells of each field by which `record`, or what it holds by value, holds itself.
+void refuse_circles(Checker *c, Record *record);
+const Parameter *parameter_named(Generics g, const char *name);
+Generics parameters(Checker *c, Generics outer, const Node *owner);
+bool check_impl_parameters(Checker *c, Generics used);
+bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
+void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
+                         size_t written);
+const char *module_path(Arena *arena, const Module *module);
+const char *qualified_module(Arena *arena, const Checked *checked, const Module *module);
+const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
+                           const char *identifier);
+void signature(Checked *checked, Function *f);
+void missing_body(Syntax *syntax, const Node *n);
+void check_body(Checked *checked, Function *f);
+void finish_body(Checked *checked, Function *f);
+void check_bodies(Checked *checked, Function *first);
+bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type);
+// Whether the arguments of a value of `type` are ones its item takes, each of them asked.
+bool read_argument(Checker *c, const Node *n, const char *name, const Parameter *p, Argument *out);
+bool accepts_arguments(Checker *c, const Node *at, Type type);
+void check_argument_uses(Checker *c);
+bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
+                    size_t count);
+bool taken_in_header(Checker *c, const Node *at, KeptNames names);
+Type default_type(Checker *c, const Item *item, Parameter *p);
+Type infer_instance(Checker *c, const Node *base, Record *master);
+Type read_instance(Checker *c, const Item *item, const Node *site);
+bool complete_arguments(Checker *c, const Node *n, Generics args);
+Type read_array(Checker *c, const Node *n);
+Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect);
+Expr *index_expr(Checker *c, const Node *n, Type want);
+bool builtin_operand(Type type);
+void wrong_operand(Checker *c, const Node *n, Type type);
+void text_equality(Checker *c, const Node *n);
+Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index);
+Expr *mutable_index(Checker *c, Expr *call);
+Expr *unary_trait(Checker *c, const Node *n, Expr *arg);
+Expr *binary_trait(Checker *c, const Node *n, Expr *left);
+Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right);
+bool mixed_operator(Checker *c, Tag tag, Type left, Type right);
+bool can_unsize(Arena *arena, Type want, Type found);
+bool array_place(const Expr *value);
+Type type_expression(Checker *c, const Node *n);
+Type read_type(Checker *c, const Node *n);
+void collect_functions(Checker *c);
+void enqueue(Checked *checked, Function *f);
+Binding *local_binding(const Checker *c, const char *name);
+Function *associated_item(const Checked *checked, Type type, const char *name);
+bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g);
+Function *method_named(const Checked *checked, Type type, const char *name);
+bool has_receiver(const Function *f);
+bool result_sources(Checker *c, Function *f);
+bool several_sources(Checker *c, const Function *f);
+void check_receiver(Checker *c, Function *f, const Node *param, size_t index);
+bool behind_reference(const Expr *value);
+bool behind_pointer(const Expr *value);
+void moved_part(Checker *c, const Node *site, Type owner);
+bool cannot_take(Checker *c, const Expr *place);
+// The binding that `place` is, or is a part of.
+const Binding *base_binding(const Expr *place);
+void changeable(Checker *c, Expr *place, Change change);
+Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
+Expr *deref(Checker *c, const Node *n, Expr *value);
+Expr *box_get(Checker *c, const Node *n, Expr *box);
+Expr *through_boxes(Checker *c, Expr *value);
+Expr *auto_deref(Checker *c, Expr *value);
+Expr *given(Checker *c, Expr *value, Type want, Expect expect);
+
+void name_error(Checker *c, const Token *at, const char *reason);
+Expr *check_expr(Checker *c, const Node *n, Type want);
+void mismatch(Checker *c, const Node *n, Type want, const char *found);
+Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect);
+// Holds what is inferred of an expression to what its place takes, or tells of it.
+Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect);
+
+typedef enum { POSITIVE, NEGATIVE } Sign;
+Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign sign);
+Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op);
+Builtin builtin_method(Text name);
+// Whether `op` is a method that every number of the kind of `type` has.
+bool number_method(Builtin op, Type type);
+
+Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect);
+Expr *failed_call(Checker *c, const Node *n);
+Expr *check_call(Checker *c, const Node *n, Type want);
+
+Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want);
+bool known_fields(Checker *c, const Node *at, Type type);
+Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);
+// The value of a type or of a variant that is written so, or null where it is none.
+Expr *constructed_value(Checker *c, const Node *n, Type want);
+
+Expr *binary_expr(Checker *c, const Node *n, Type want);
+Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect);
+
+Expr *check_block(Checker *c, const Node *n, Type want, Expect expect);
+Expr *no_value(Checker *c, const Node *n);
+Expr *let_statement(Checker *c, const Node *n);
+Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *while_loop(Checker *c, const Node *n);
+Expr *leave_loop(Checker *c, const Node *n);
+Expr *return_expr(Checker *c, const Node *n);
+Expr *defer_call(Checker *c, const Node *n);
+// What a type given to an attribute makes, or null where none is.
+Expr *attribute_value(Checker *c, const Node *n, Type want);
+
+bool c_pointer(Type type);
+Checker signature_context(Checked *checked, Function *f);
+void function_bounds(Checker *c, Function *f);

@@ -1,0 +1,264 @@
+#include "entry.h"
+#include "sema/check/comptime.h"
+#include "sema/check/inference.h"
+#include "sema/check/reflection.h"
+#include "sema/resolve/condition.h"
+#include "sema/resolve/traits.h"
+#include "sema/types/instance.h"
+#include "sema/types/layout_order.h"
+#include "sema/types/regions.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Does `visit` to each item of the program, with the `Checker` in its module.
+static void each_item(Checked *checked, void (*visit)(Checker *c, Item *item)) {
+    Checker c = {.checked = checked, .arena = checked->program->arena};
+    for (const Package *p = checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            c.syntax = m->syntax;
+            c.module = m;
+            for (Item *item = m->scope->first; item; item = item->next) {
+                visit(&c, item);
+            }
+        }
+    }
+}
+static bool declares_record(const Item *item) {
+    return item->node->kind == N_STRUCT || item->node->kind == N_ENUM;
+}
+static void begin_item(Checker *c, Item *item) {
+    if (declares_record(item)) {
+        Record *r = item->value.record;
+        ++c->checked->declared_records;
+        r->generics = parameters(c, (Generics){0}, item->node);
+        r->name = instance_name(c->arena, item->name, r->generics);
+    } else if (item->node->kind == N_TRAIT || item->node->kind == N_EFFECT) {
+        define_trait(c, item);
+    }
+}
+static void read_supertraits(Checker *c, Item *item) {
+    if (item->node->kind == N_TRAIT) {
+        supertraits(c, item->value.trait);
+    }
+}
+static void read_parameter_bounds(Checker *c, Item *item) {
+    if (declares_record(item)) {
+        c->exposure = tag_of(item->node, R_VISIBILITY);
+        read_bounds(c, item->value.record->generics, 0);
+        c->exposure = V_PRIVATE;
+    }
+}
+static void read_type_item(Checker *c, Item *item) {
+    if (!declares_record(item)) {
+        return;
+    }
+    const Generics g = item->value.record->generics;
+    if (g.count) {
+        (void)declared_type(c, item);
+    }
+    collect_defaults(c->checked, item->value.record);
+    for (size_t i = 0; i < g.count; i++) {
+        if (child(g.params[i]->node, R_DEFAULT)) {
+            (void)default_type(c, item, g.params[i]);
+        }
+    }
+}
+static void refuse_circle(Checker *c, Item *item) {
+    if (declares_record(item)) {
+        refuse_circles(c, item->value.record);
+    }
+}
+static void read_type_name(Checker *c, Item *item) {
+    if (!c->module->scope->package->embedded && item->node->kind == N_COMPTIME_LET &&
+        type_name(item)) {
+        (void)named_type(c, item, item->node);
+    }
+}
+bool check(Checked *checked) {
+    Program *program = checked->program;
+    if (!check_packages(program)) {
+        return false;
+    }
+    Checker state = {.checked = checked, .arena = program->arena};
+    Checker *c = &state;
+    for (Package *p = program->packages; p; p = p->next) {
+        if (p->built) {
+            ++checked->built;
+        }
+    }
+    checked->tail = &checked->functions;
+    checked->block_tail = &checked->blocks;
+    checked->default_tail = &checked->defaults;
+    checked->body_tail = &checked->bodies;
+    checked->constants.arena = c->arena;
+    resolve(checked);
+    read_conditions(checked);
+    each_item(checked, begin_item);
+    each_item(checked, read_supertraits);
+    settle_supertraits(c);
+    each_item(checked, read_parameter_bounds);
+    // A field can use a constant of its own type or a type supplied by an impl.
+    collect_functions(c);
+    resolve_impls(c);
+    Function *drop = method_named(checked, (Type){.kind = MUT_PTR}, "drop_in_place");
+    if (drop) {
+        signature(checked, drop);
+        if (drop->intrinsic == PTR_DROP) {
+            checked->drop_in_place = drop;
+        }
+    }
+    concrete_layouts(c);
+    each_item(checked, read_type_item);
+    each_item(checked, refuse_circle);
+    analyze_regions(program);
+    check_argument_uses(c);
+    for (Function *f = checked->functions; f; f = f->next) {
+        if ((f->node->kind == N_FN || f->node->kind == N_TEST) &&
+            (child(f->node, R_GENERICS) || child(f->node, R_USES)) && !f->package->embedded &&
+            !f->qualified) {
+            Checker header = signature_context(checked, f);
+            function_bounds(&header, f);
+        }
+    }
+    for (Implementation *impl = checked->blocks; impl; impl = impl->next_block) {
+        for (Association *a = impl->associated; a; a = a->next) {
+            (void)impl_type(impl, a);
+        }
+    }
+    if (!check_lang_shapes(checked)) {
+        return false;
+    }
+    each_item(checked, read_type_name);
+    for (Function *f = checked->functions; f; f = f->next) {
+        if (f->node->kind != N_COMPTIME_LET && (f->trait || f->implementation)) {
+            signature(checked, f);
+        }
+    }
+    verify_traits(c);
+    check_type_uses(c);
+    const Lang builtins[] = {LI_RUNTIME_COPY, LI_PANIC_AT, LI_ASSERT_FAILED_AT, LI_SHOW_PIECE};
+    for (size_t i = 0; i < sizeof(builtins) / sizeof(*builtins); i++) {
+        const Item *item = checked->lang.items[builtins[i]];
+        if (item && item->module->scope->package->embedded) {
+            signature(checked, item->value.function);
+        }
+    }
+    collect_markers(checked);
+    compute_conditions(c);
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            warn_unread_imports(m);
+        }
+    }
+    check_bodies(checked, checked->functions);
+    validate_markers(c);
+    for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {
+        Function *method = taken->method;
+        const Implementation *impl = taken->impl;
+        // One of what the compiler brings is checked as it is reached.
+        if (!method->reflecting || method->invalid ||
+            method->generics.count != impl->header.args.count ||
+            impl->module->scope->package->embedded) {
+            continue;
+        }
+        Generics args = method->generics;
+        args.args = impl->header.args.args;
+        if (incomplete_layout(args.args[0].type)) {
+            // What is wrong with the type is told of where it is declared.
+            continue;
+        }
+        Function *f = function_instance(c->arena, method, args);
+        if (f->index == SIZE_MAX) {
+            f->default_of = impl;
+            f->called_at = impl->header.at;
+            enqueue(checked, f);
+            (void)instantiate_body(checked, f);
+            check_bodies(checked, f->next);
+        }
+    }
+    start_entries(checked);
+    return true;
+}
+void check_bodies(Checked *checked, Function *first) {
+    for (Function *f = first; f; f = f->next) {
+        if (!f->origin) {
+            check_body(checked, f);
+        }
+    }
+}
+void finish_body(Checked *checked, Function *f) {
+    *checked->body_tail = f;
+    checked->body_tail = &f->next_body;
+    for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+        if (f->invalid) {
+            inner->invalid = true;
+        }
+        *checked->body_tail = inner;
+        checked->body_tail = &inner->next_body;
+    }
+}
+void check_body(Checked *checked, Function *f) {
+    if (f->body || f->mir || f->checking) {
+        return;
+    }
+    Checker context = {.checked = checked,
+                       .arena = checked->program->arena,
+                       .module = f->module,
+                       .syntax = f->module->syntax};
+    Checker *c = &context;
+    if (f->constant) {
+        compute_item(c, f->constant->item, f->node);
+        return;
+    }
+    signature(checked, f);
+    const Node *body = child(f->node, R_BODY);
+    if (f->missing_body) {
+        missing_body(c->syntax, f->node);
+        f->invalid = true;
+        return;
+    }
+    if (!f->result.name || !body || f->unread_signature) {
+        return;
+    }
+    // What is wrong with the fields of an instance is told of where a body takes or gives one.
+    (void)whole_record(f->result);
+    for (size_t i = 0; i < f->arity; ++i) {
+        (void)whole_record(f->params[i].type);
+    }
+    f->checking = true;
+    c->function = f;
+    c->generics = f->generics;
+    c->syntax = f->module->syntax;
+    c->module = f->module;
+    if (f->generics.count && !f->origin && reflects(c, body)) {
+        f->checking = false;
+        f->reflecting = true;
+        return;
+    }
+    if (f->origin) {
+        f->reflecting = f->origin->reflecting;
+    }
+    c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
+    const size_t before = c->syntax->error_count;
+    const Expect usage = f->result.kind == UNIT      ? DISCARD
+                         : f->result.kind == UNKNOWN ? INVALID_HINT
+                                                     : RETURNED;
+    f->body = check_as(c, body, f->result, usage);
+    settle_body(c);
+    for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+        // What one with an error in it captures is not all known.
+        if (inner->callable.threads != LOCAL_ONLY && !inner->invalid &&
+            inner->params[0].type.kind != UNKNOWN) {
+            const Type env = inner->params[0].type;
+            (void)check_threads(c, inner->node, without_reference(env), inner->callable.threads);
+        }
+    }
+    if (before != c->syntax->error_count || f->calls_misread) {
+        f->invalid = true;
+    } else if (!f->reflecting && !f->invalid && f->package->built) {
+        warn_unread_results(c);
+    }
+    f->checking = false;
+    finish_body(checked, f);
+}

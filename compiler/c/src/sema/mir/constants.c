@@ -1,0 +1,388 @@
+#include "base/bytes.h"
+#include "lower.h"
+#include "sema/check/comptime.h"
+#include "sema/machine/interpret.h"
+#include <assert.h>
+#include <string.h>
+
+static size_t store_constant(Buffer *pool, Type type) {
+    const Layout layout = layout_of(type);
+    const size_t start = align_up(pool->length, layout.alignment);
+    repeat(pool, 0, start - pool->length + layout.size);
+    return start;
+}
+static Relocation *relocate(Checked *checked, size_t offset, size_t target, DataSource source,
+                            Layout layout) {
+    Relocation *r = NEW(checked->constants.arena, Relocation, 1);
+    *r = (Relocation){.offset = offset,
+                      .target = target,
+                      .source = source,
+                      .layout = layout,
+                      .next = checked->relocations};
+    checked->relocations = r;
+    return r;
+}
+bool promotable(const Expr *e) {
+    if (layout_of(e->type).state == TOO_LARGE) {
+        return false;
+    }
+    if (e->kind == CLOSURE) {
+        if (e->first || !is_closure(e->type)) {
+            return false;
+        }
+        const Function *root = named_record(e->type)->closure->enclosing;
+        return root->origin || root->generics.count == root->effects.direct;
+    }
+    if (e->kind == GLOBAL) {
+        return e->named->value != NULL;
+    }
+    if (e->kind == LITERAL) {
+        return true;
+    }
+    if (e->kind == BORROW) {
+        return e->type.kind == SHARED_REF && copyable(e->first->type) && promotable(e->first);
+    }
+    if (e->kind == UNSIZE) {
+        return e->first->kind == BORROW && promotable(e->first);
+    }
+    if (e->kind != ARRAY && e->kind != TUPLE && e->kind != STRUCT && e->kind != VARIANT) {
+        return false;
+    }
+    for (const Expr *child = e->first; child; child = child->next) {
+        if (!promotable(child)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void store(Checked *checked, const Expr *e, size_t offset) {
+    Buffer *pool = &checked->constants;
+    if (e->kind == GLOBAL) {
+        const size_t start = e->named->offset;
+        const size_t size = layout_of(e->type).size;
+        if (size) {
+            memcpy(pool->data + offset, pool->data + start, size);
+        }
+        for (const Relocation *r = checked->relocations; r; r = r->next) {
+            if (r->offset >= start && r->offset - start < size) {
+                Relocation *copy = relocate(checked, offset + (r->offset - start), r->target,
+                                            r->source, r->layout);
+                copy->addend = r->addend;
+            }
+        }
+    } else if (e->kind == BORROW || e->kind == UNSIZE) {
+        const Expr *value = e->kind == UNSIZE ? e->first->first : e->first;
+        const size_t target = promote(checked, value);
+        relocate(checked, offset, target, (DataSource){GLOBAL_BYTES, value},
+                 layout_of(value->type));
+        if (e->kind == UNSIZE) {
+            write_bits((unsigned char *)pool->data + offset + 8, 8, array_length(value->type));
+        }
+    } else if (e->kind != LITERAL) {
+        if (e->kind == VARIANT) {
+            const Record *r = record_of(e->type);
+            uint64_t tag = 0;
+            if (tag_bits(r, e->value.variant->index, &tag)) {
+                write_bits((unsigned char *)pool->data + offset + r->tag.offset, r->tag.width, tag);
+            }
+        }
+        size_t index = field_start(e);
+        for (const Expr *child = e->first; child; child = child->next) {
+            const size_t field = child->label ? child->label->index : index++;
+            store(checked, child, offset + field_offset(e->type, field));
+        }
+    } else if (reference(e->type)) {
+        const Text text = e->value.text;
+        relocate(checked, offset, pool->length, (DataSource){TEXT_BYTES, e},
+                 laid_out(text.length, 1));
+        write_bits((unsigned char *)pool->data + offset + 8, 8, text.length);
+        append(pool, text);
+    } else {
+        const size_t bytes = layout_of(e->type).size;
+        if (bytes) {
+            write_bits((unsigned char *)pool->data + offset, bytes,
+                       stored_bits(e->type, e->value.bits));
+        }
+    }
+}
+size_t promote(Checked *checked, const Expr *e) {
+    if (e->kind == GLOBAL) {
+        return e->named->offset;
+    }
+    const size_t start = store_constant(&checked->constants, e->type);
+    store(checked, e, start);
+    return start;
+}
+
+typedef struct KeptLink KeptLink;
+struct KeptLink {
+    size_t field, target, addend;
+    DataSource source;
+    Layout layout;
+    KeptBlock *block;
+    KeptLink *next;
+};
+struct KeptBlock {
+    Cells cells;
+    Layout layout;
+    size_t start, incoming;
+    KeptLink *links;
+    KeptBlock *next, *ready;
+};
+typedef struct Reached Reached;
+struct Reached {
+    KeptBlock *block;
+    Type element;
+    size_t offset, count;
+    Reached *next;
+};
+typedef struct {
+    Storage *storage;
+    KeptBlock *blocks;
+    Reached *open;
+    const char *reason;
+} Retention;
+
+static bool refused(const Retention *keep) {
+    return keep->reason || keep->storage->fault;
+}
+static bool is_number(Type type) {
+    return !reference(type) && !pointer(type) && type.bits;
+}
+static void reach(Retention *keep, KeptBlock *block, size_t offset, Type element, size_t count) {
+    if (count) {
+        Reached *item = NEW(keep->storage->arena, Reached, 1);
+        *item = (Reached){block, element, offset, count, keep->open};
+        keep->open = item;
+    }
+}
+static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, Type type) {
+    Storage *s = keep->storage;
+    const Type of = *element_of(type);
+    if (of.kind == DYN_TYPE || of.kind == FUNCTION_TYPE) {
+        keep->reason =
+            "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+        return;
+    }
+    const Cells at = cells_at(block->cells, offset);
+    const Word word = get_word(s, at);
+    if (!word.address) {
+        return;
+    }
+    const StoredBlock to = stored_block(s, word);
+    if (s->fault) {
+        return;
+    }
+    KeptLink *link = NEW(s->arena, KeptLink, 1);
+    *link = (KeptLink){.field = offset,
+                       .target = to.data_start,
+                       .source = to.source,
+                       .addend = to.offset,
+                       .layout = to.layout,
+                       .next = block->links};
+    block->links = link;
+    if (to.data_start != SIZE_MAX) {
+        return;
+    }
+    if (type.kind != SHARED_REF) {
+        keep->reason = "` holds memory of the heap, which ends with its computing: `Box.leak` "
+                       "gives what lives on";
+        return;
+    }
+    const Type elem = of.kind == STR_TYPE     ? primitive("u8")
+                      : of.kind == SLICE_TYPE ? *element_of(of)
+                                              : of;
+    if (!copyable(elem)) {
+        keep->reason = combine(
+            s->arena, "` refers to `", elem.name,
+            "` that comptime code made, which is no data of the program, as it is not `Copy`");
+        return;
+    }
+    const size_t stride = layout_of(elem).size;
+    const size_t count = unsized(of) ? (size_t)get_number(s, cells_at(at, 8), 8) : 1;
+    if (to.offset > to.layout.size || (stride && count > (to.layout.size - to.offset) / stride)) {
+        storage_error(s, PAST_END);
+        return;
+    }
+    KeptBlock *saved = *to.saved;
+    if (!saved) {
+        if (to.layout.alignment > 8) {
+            keep->reason =
+                "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+            return;
+        }
+        saved = NEW(s->arena, KeptBlock, 1);
+        *saved = (KeptBlock){
+            .cells = to.cells, .layout = laid_out(0, to.layout.alignment), .next = keep->blocks};
+        *to.saved = saved;
+        keep->blocks = saved;
+    }
+    link->block = saved;
+    saved->incoming++;
+    const size_t end = to.offset + count * stride;
+    if (saved->layout.size < end) {
+        saved->layout.size = end;
+    }
+    reach(keep, saved, to.offset, elem, count);
+}
+static void retain_numbers(Retention *keep, Cells at, size_t size) {
+    Storage *s = keep->storage;
+    if (!check_bytes(s, at, size) && s->fault == POINTER_AS_NUMBER) {
+        s->fault = NO_FAULT;
+        keep->reason = "` holds the address of a pointer, which is known as the program runs";
+    }
+}
+static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type type) {
+    if (reference(type) || pointer(type)) {
+        for (const KeptLink *link = block->links; link; link = link->next) {
+            if (link->field == offset) {
+                return;
+            }
+        }
+        retain_reference(keep, block, offset, type);
+    } else if (type.kind == FUNCTION_TYPE || is_closure(type)) {
+        keep->reason =
+            "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+    } else if (type.kind == ARRAY_TYPE) {
+        reach(keep, block, offset, *element_of(type), array_length(type));
+    } else if (record_if_any(type)) {
+        const Record *r = record_of(type);
+        size_t first = 0, count = r->count;
+        if (type.kind == ENUM_TYPE) {
+            const size_t tag = variant_index(r, block->cells.bytes + offset);
+            if (tag >= r->variant_count) {
+                storage_error(keep->storage, BAD_VALUE);
+                return;
+            }
+            first = r->variants[tag].start;
+            count = r->variants[tag].count;
+        }
+        for (size_t j = 0; j < count; j++) {
+            const Member *m = &r->members[first + j];
+            reach(keep, block, offset + m->offset, m->type, 1);
+        }
+    }
+}
+static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
+    while (keep->open) {
+        const Reached *item = keep->open;
+        keep->open = item->next;
+        const size_t stride = layout_of(item->element).size;
+        // A zero-sized closure still has a type a constant may not retain.
+        const size_t count = stride ? item->count : 1;
+        if (is_number(item->element)) {
+            retain_numbers(keep, cells_at(item->block->cells, item->offset), count * stride);
+        }
+        for (size_t i = 0; i < count && !is_number(item->element) && !refused(keep); i++) {
+            retain_item(keep, item->block, item->offset + i * stride, item->element);
+        }
+        if (refused(keep)) {
+            return false;
+        }
+    }
+    // References can lead through arbitrarily many allocations. The blocks reachable in
+    // dependency order are exactly the ones that can be kept without a reference cycle.
+    KeptBlock *ready = root;
+    size_t seen = 0;
+    while (ready) {
+        KeptBlock *b = ready;
+        ready = b->ready;
+        ++seen;
+        for (const KeptLink *link = b->links; link; link = link->next) {
+            if (link->block && !--link->block->incoming) {
+                link->block->ready = ready;
+                ready = link->block;
+            }
+        }
+    }
+    Buffer *pool = &checked->constants;
+    for (KeptBlock *b = keep->blocks; b; b = b->next) {
+        if (!seen) {
+            keep->reason =
+                "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+            return false;
+        }
+        --seen;
+        b->start = align_up(pool->length, b->layout.alignment);
+        repeat(pool, 0, b->start - pool->length);
+        const size_t length = b->layout.size;
+        append(pool, (Text){(const char *)b->cells.bytes, length});
+        b->layout.size = align_up(length, b->layout.alignment);
+        repeat(pool, 0, b->layout.size - length);
+    }
+    for (const KeptBlock *b = keep->blocks; b; b = b->next) {
+        for (const KeptLink *link = b->links; link; link = link->next) {
+            const size_t start = link->block ? link->block->start : link->target;
+            const Layout layout = link->block ? link->block->layout : link->layout;
+            const size_t offset = b->start + link->field;
+            write_bits((unsigned char *)pool->data + offset, 8, 0);
+            relocate(checked, offset, start + link->addend, link->source, layout)->addend =
+                link->addend;
+        }
+    }
+    return true;
+}
+static Expr *refuse_value(Checker *c, const Retention *keep) {
+    if (!keep->storage->fault) {
+        const Item *item = c->function->constant->item;
+        diagnose(c->syntax, (Problem){.span = item->at->span,
+                                      .text = combine(c->arena, "`", item->name, keep->reason)});
+    }
+    return NULL;
+}
+static Expr *keep_value(Checker *c, Storage *s) {
+    const Type type = c->function->result;
+    Constant *constant = c->function->constant;
+    Expr *value = make_expr(c, c->function->node, LITERAL, type, NULL);
+    const Layout layout = layout_of(type);
+    KeptBlock root = {.cells = s->root, .layout = layout};
+    Retention keep = {.storage = s, .blocks = &root};
+    if (is_number(type) || type.kind == UNIT) {
+        retain_numbers(&keep, s->root, layout.size);
+        if (refused(&keep)) {
+            return refuse_value(c, &keep);
+        }
+        value->value.bits = read_bits(s->root.bytes, layout.size) & mask_of(type);
+        return value;
+    }
+    if (type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE) {
+        const size_t length = (size_t)get_number(s, cells_at(s->root, 8), 8);
+        const Word ptr = get_word(s, s->root);
+        const StoredBlock text = stored_block(s, ptr);
+        if (s->fault) {
+            return NULL;
+        }
+        if (text.source.kind == TEXT_BYTES && !text.offset && length == text.layout.size) {
+            value->value.text = text.source.expr->value.text;
+            return value;
+        }
+    }
+    reach(&keep, &root, 0, type, 1);
+    if (!retain_blocks(c->checked, &root, &keep)) {
+        return refuse_value(c, &keep);
+    }
+    constant->offset = root.start;
+    value->kind = GLOBAL;
+    value->named = constant;
+    return value;
+}
+Expr *keep_result(Checker *c) {
+    Constant *constant = c->function->constant;
+    Storage *s = constant_storage(c->checked->machine);
+    Expr *value = keep_value(c, s);
+    if (s->fault) {
+        const char *name = constant->item->name;
+        const Span span = constant->item->at->span;
+        diagnose(
+            c->syntax,
+            (Problem){.span = span,
+                      .text = combine(c->arena, "computing `", name,
+                                      combine(c->arena, "`: ", undefined_message(s->fault), "")),
+                      .note = "here",
+                      .note_file = &constant->item->module->syntax->file,
+                      .note_span = span});
+        return NULL;
+    }
+    return value;
+}
