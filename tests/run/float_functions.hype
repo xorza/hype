@@ -117,6 +117,10 @@ fn show64()
     assert((0.4712691714796095_f64).asin() == 0.490729212889655)
     assert((0.6279457092279451_f64).acos() == 0.8918855393439208)
     assert((2.7702853127535985_f64).atan() == 1.2243790718060141)
+    // And below the smallest with a first bit, where the first step's own sum is rounded: 6.5 and 2.5 of the
+    // smallest, and some 2^-55 of one more.
+    assert(f64_bits((1.7315942061596148e-152_f64).pow(2.125)) == 7)
+    assert(f64_bits((2.3342979524106852e-225_f64).pow(1.4375)) == 3)
     let angle = 0.9248985165209419_f64
     assert(angle.sin() == AT_COMPILE_TIME64)
 

@@ -186,8 +186,10 @@ impl Scaled {
         // Past `base` the floats are as far apart as the results are, scaled.
         let base = power_of_two(52 - 1074 - exponent)
         let shifted = Pair.sum(base, mantissa.high)
+        // The sum of the low parts is rounded, and may be so to the middle between two floats.
+        let lost = shifted.low.abs() * 2.220446049250313e-16
         let rounded = Pair(high: shifted.high, low: shifted.low + mantissa.low).round(
-            error * 2.0,
+            error * 2.0 + lost,
             &|middle: Pair| exact(exponent)
                 .sub(Fixed.of(middle.high - base).add(Fixed.of(middle.low)))
                 .sign(),
