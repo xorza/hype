@@ -195,7 +195,32 @@ jobs:
 
   # The cases are few and mostly right, and these are some thousands of changed ones.
   changed:
-    name: changed programs under the sanitizers
+    name: changed (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }} # `result` judges it.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: xorza/rust-ci/setup@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+        with:
+          folder: tests/harness
+          cache: false # The harness has no dependency.
+      - uses: xorza/rust-ci/crash-capture@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/test@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+        with:
+          command: cd tests/harness && cargo --locked gate-changed
+      - uses: xorza/rust-ci/failure-report@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+        if: failure()
+
+  # Those of them that ask the bootstrap.
+  sanitizers:
+    name: sanitizers
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -211,10 +236,8 @@ jobs:
       - working-directory: compiler/c
         run: cmake --preset asan && cmake --build --preset asan
       - working-directory: tests/harness
-        run: cargo --locked gate-test no_accepted_program
-      - if: ${{ !cancelled() }}
-        working-directory: tests/harness
-        run: cargo --locked gate-self a_file_is_parsed a_changed_package
+        run: |
+          cargo --locked test --test hype --all-features -- --ignored changed::soundness:: changed::parsed:: changed::mutants::
 
   crypto:
     name: crypto (${{ matrix.os }})
@@ -449,7 +472,7 @@ jobs:
   # GitHub often has no Mac for a job, which is no failure of the commit. One that ran is judged as every other.
   result:
     name: result
-    needs: [gate, same, bootstrap-c, changed, crypto, graphics, desktop, desktop-macos, workflows]
+    needs: [gate, same, bootstrap-c, changed, sanitizers, crypto, graphics, desktop, desktop-macos, workflows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5

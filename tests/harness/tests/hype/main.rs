@@ -1,6 +1,6 @@
 //! The compilers as they are run: the executable, a package on disk, what it prints and the status it ends with.
-//! `cargo gate-test` runs what asks the bootstrap, and `cargo gate-self`, a lane of its own, what asks the compiler in
-//! Hype, which it builds: the ignored tests.
+//! `cargo gate-test` runs what asks the bootstrap. The ignored tests are of other lanes: `cargo gate-self` runs what asks the
+//! compiler in Hype, which it builds, and `cargo gate-changed` what asks either of changed copies of the cases.
 
 use std::path::Path;
 use std::sync::LazyLock;

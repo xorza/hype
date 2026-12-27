@@ -13,7 +13,7 @@ use crate::lsp::{Server, actions, asked, changed, opened, real, uri, written};
 /// copy of a case is checked to its end, which the error of a file beside it is told at. It is one of the
 /// syntax, which is told whatever stops the check.
 #[test]
-#[ignore = "`cargo gate-self` runs it"]
+#[ignore = "`cargo gate-changed` runs it"]
 fn no_text_of_a_file_ends_the_server() {
     const MUTANTS_PER_CASE: usize = 2;
     const QUESTIONS_PER_MUTANT: usize = 40;

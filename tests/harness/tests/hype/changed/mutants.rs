@@ -152,7 +152,7 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
 /// Changed copies of the cases that name no library, as a program is wrong in more ways than the
 /// cases are.
 #[test]
-#[ignore = "`cargo gate-self` runs it"]
+#[ignore = "`cargo gate-changed` runs it"]
 fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
     let mut checks = Vec::new();
     let mut batches = Vec::new();

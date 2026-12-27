@@ -10,6 +10,8 @@ gate-doc = 'doc --no-deps --document-private-items --all-features --keep-going -
 gate-test = "test --tests --no-fail-fast --all-features"
 # The compiler in Hype, built and held to the bootstrap, and alone in what that has not: apart, as
 # each case checks the library.
-gate-self = "test --test hype --all-features -- --ignored --skip debugger::"
+gate-self = "test --test hype --all-features -- --ignored --skip debugger:: --skip changed::"
+# What either compiler makes of changed copies of the cases: most of the work of these tests, and so apart.
+gate-changed = "test --test hype --all-features -- --ignored changed::"
 # What the gate leaves out, and CI runs: the tests that start the system's debugger.
 gate-debug = "test --test hype --all-features -- --ignored debugger::"

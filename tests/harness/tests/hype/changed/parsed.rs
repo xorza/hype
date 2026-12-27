@@ -17,7 +17,7 @@ use crate::texts::{Text, trees};
 /// prints: of those, of every other Hype file of the repository, and of
 /// changes of the cases of both suites, most of which do not parse.
 #[test]
-#[ignore = "`cargo gate-self` runs it"]
+#[ignore = "`cargo gate-changed` runs it"]
 fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     /// How many files one run is given: a process each would cost more than the parsing, and a
     /// command line has a length.

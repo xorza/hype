@@ -5,7 +5,7 @@ use harness::{Mutator, side_by_side};
 use crate::formatter::{every_file, formatted, sources_of};
 
 #[test]
-#[ignore = "`cargo gate-self` runs it"]
+#[ignore = "`cargo gate-changed` runs it"]
 fn a_changed_file_that_parses_keeps_what_it_says() {
     const CHANGES: usize = 24;
     let changed = side_by_side(&every_file(), |_, (path, text)| {

@@ -67,4 +67,4 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   difference is a bug here and panics, before a file is written. Refused: comparing tokens, where a line end
   that became a statement's would pass.
 - **`formatter.rs` of the [harness](../../../tests/harness/AGENTS.md) holds it to `tests/cases/fmt/`** and to every text of the repository, in
-  `cargo gate-self`: one text whatever the layout, and what it says kept, in changed copies too.
+  `cargo gate-self`: one text whatever the layout, and what it says kept, by `cargo gate-changed` in changed copies too.
