@@ -52,6 +52,7 @@ void check_unsafe(Module *module, Span at);
 bool reserved_name(const char *name);
 bool check_name(Syntax *s, const Token *at, const char *name);
 bool reserved_member_name(const char *name);
+bool refused_member_name(Syntax *s, const Node *n);
 bool check_member_name(Syntax *s, const Node *n, const char *name);
 void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
                    const Token *previous);

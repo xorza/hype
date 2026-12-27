@@ -274,6 +274,8 @@ struct Record {
     EnumTag tag;
     // Of a declaration: an instance holds what it and its arguments do.
     bool holds_destructor, holds_ref, holds_open;
+    // Whether what a field of it holds is not known, which is told of.
+    bool in_doubt;
     bool needs_drop, has_destructor, must_close, non_exhaustive, c_layout;
     DerivedFields *derived;
     bool recursive, incomplete, invalid_fields, invariant, hides;

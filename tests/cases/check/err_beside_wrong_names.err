@@ -1,0 +1,69 @@
+src/main.hype:5:22: error: `u8` is the language's name, and a program cannot declare it
+    @inline comptime u8: Missing = 1
+                     ^^
+src/main.hype:6:20: error: `i64` is the language's name, and a program cannot declare it
+    @deprecated fn i64(a: Missing) { missing }
+                   ^^^
+src/main.hype:7:15: error: `drop` is the language's name, and a program cannot declare it
+    @exact fn drop() { }
+              ^^^^
+src/main.hype:10:14: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
+enum Parts { @unknown A(@deprecated n: u8), i32(@deprecated n: u8), B(@deprecated n: u8) }
+             ^^^^^^^^
+src/main.hype:10:45: error: `i32` is the language's name, and a program cannot declare it
+enum Parts { @unknown A(@deprecated n: u8), i32(@deprecated n: u8), B(@deprecated n: u8) }
+                                            ^^^
+src/main.hype:10:71: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+enum Parts { @unknown A(@deprecated n: u8), i32(@deprecated n: u8), B(@deprecated n: u8) }
+                                                                      ^^^^^^^^^^^
+src/main.hype:12:10: error: `i64` is the language's name, and a program cannot declare it
+fn named(i64: &i64, of: &i64) -> &i64 from i64 { of }
+         ^^^
+src/main.hype:13:46: error: the result refers to `of`, and a result with a `from` depends on what that names alone
+fn sound(a: &i64, of: &i64) -> &i64 from a { of }
+                                             ^^
+src/main.hype:16:1: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
+@unknown struct None_ { }
+^^^^^^^^
+src/main.hype:17:1: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
+@unknown struct Some_ { a: i32 }
+^^^^^^^^
+src/main.hype:18:18: error: `Missing` is not declared
+struct Lost { a: Missing }
+                 ^^^^^^^
+src/main.hype:23:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
+@default impl D for Some_ { fn n(self: &Self) { } }
+^^^^^^^^
+src/main.hype:24:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
+@default impl E for Lost { fn n(self: &Self) { } }
+^^^^^^^^
+src/main.hype:28:23: error: a value parameter is of an integer type
+    fn of[comptime N: nope](self: &Self)
+                      ^^^^
+src/main.hype:33:23: error: a value parameter is of an integer type
+    fn at[comptime N: nope](self: &Self) { }
+                      ^^^^
+src/main.hype:36:8: error: `of` is not of the shape its trait declares, with the impl's arguments put in
+    fn of[T](self: &Self) { }
+       ^^
+src/main.hype:28:8: note: declared here
+    fn of[comptime N: nope](self: &Self)
+       ^^
+src/main.hype:37:8: error: `at` is not of the shape its trait declares, with the impl's arguments put in
+    fn at[comptime N: u16](self: &Self) { }
+       ^^
+src/main.hype:29:8: note: declared here
+    fn at[comptime N: u8](self: &Self)
+       ^^
+src/main.hype:39:25: error: a value parameter is of an integer type
+trait Count[comptime N: Nope] { }
+                        ^^^^
+src/main.hype:42:14: error: `Nope` is not declared
+trait Two[T: Nope] { }
+             ^^^^
+src/main.hype:44:6: error: this impl of `Two[u8]` overlaps another: some type fits both
+impl Two[u8] for Option[u8] { }
+     ^^^^^^^
+src/main.hype:43:9: note: the other impl
+impl[T] Two[u8] for Option[T] { }
+        ^^^^^^^

@@ -1,0 +1,24 @@
+//- package
+name = "corpus.err_sources_in_doubt"
+//- main
+// A struct with a field that is wrong may hold a reference or none, so nothing is said of a result that
+// borrows from one but where what is known says it.
+struct Lost { a: Missing }
+struct Twice { a: &Str, a: &Str }
+struct Holds { it: Twice }
+
+fn inner_lost(r: &Lost) -> &Str from inner(r) { r.a }
+fn of_lost(r: Lost) -> &Str from r { r.a }
+fn inner_twice(r: &Twice) -> &Str from inner(r) { r.a }
+fn of_twice(r: Twice) -> &Str from r { r.a }
+fn inner_holds(q: &Holds) -> &Str from inner(q) { q.it.a }
+fn unsaid(r: Twice) -> &Str { r.a }
+fn beside(q: Holds, s: &Str) -> &Str { s }
+fn two_beside(q: Holds, s: &Str, t: &Str) -> &Str { s }
+fn gives_lost(s: &Str) -> Lost from s { missing }
+fn typed(k: &fn(Twice) -> &Str) { }
+
+// A parameter of a `fn` type that is wrong hides nothing of the others.
+fn known_beside(f: &fn(&Str, Missing, &i32) -> &Str) { }
+
+fn main() { }

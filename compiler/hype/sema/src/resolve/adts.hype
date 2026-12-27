@@ -43,6 +43,7 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
     resolver.program.adts.derived = BitSet.new(resolver.program.heap, resolver.program.defs.len())
     let count = resolver.program.defs.len()
     resolver.program.adts.non_exhaustive = BitSet.new(resolver.program.heap, count)
+    resolver.program.adts.in_doubt = BitSet.new(resolver.program.heap, count)
     for def in resolver.program.defs.ids() {
         match resolver.program.defs[def].kind {
             .Struct => {

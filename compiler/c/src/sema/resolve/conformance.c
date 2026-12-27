@@ -111,6 +111,9 @@ static bool allowed(Checker *c, const Implementation *impl) {
 static void check_overlap(Checker *c, const Implementation *impl) {
     const Bound *header = &impl->header;
     const Trait *trait = header->trait;
+    if (wrong_value_type(trait->generics)) {
+        return;
+    }
     const Type owner = header->args.args[0].type;
     for (const Implementation *other = trait->impls; other; other = other->next) {
         const Type peer = other->header.args.args[0].type;
@@ -255,6 +258,11 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
     for (size_t i = 0; i < own.count; ++i) {
         for (const Bound *bound = own.params[i]->bounds; bound; bound = bound->next) {
             const Bound need = asked_by(c->arena, bound, own);
+            const Type of = need.args.args[0].type;
+            if (of.kind == TYPE_PARAM && type_parameter(of)->unread_bound) {
+                // What the type states may be what is wrong with a bound of its own.
+                continue;
+            }
             if (select_bound(c->arena, &need).kind == MISSING) {
                 const char *text = combine(c->arena, every, "which does not state that `",
                                            bound->args.args[0].type.name);
@@ -388,7 +396,9 @@ static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
         return false;
     }
     if (left->node->kind == N_VALUE_PARAM) {
-        return same_type(left->value_type, right->value_type);
+        // What is wrong with the type of one is told of there.
+        return left->invalid_bound || right->invalid_bound ||
+               same_type(left->value_type, right->value_type);
     }
     return (!left->unsized || right->unsized) && (!left->must_close || right->must_close);
 }

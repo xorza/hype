@@ -152,8 +152,7 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         // With no bound read yet, what an associated type is waits for who asks later.
         name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
     }
-    const bool wrong = name->type.kind == UNKNOWN && !name->names.associated;
-    if (wrong || !taken_in_header(c, at, name->names)) {
+    if (!taken_in_header(c, at, name->type, name->names)) {
         return unknown_type();
     }
     if (!c->indirect) {

@@ -881,19 +881,21 @@ fn fn_ty(
         Err(reported) => Err(reported),
     }
     let threads = thread_marks(resolver, marks, audience)
+    let listed = resolver.program.types.lists.intern(tys.as_slice())
+    if threads is Ok(_) && result_from is Ok(sources) {
+        reports_several(resolver, params, listed, returned, sources).drop()
+    }
     let (threads:, result_from:) = match threads,
             result_from,
             is_known && resolver.program.types[ret] != TyKind.Error {
         Ok(threads), Ok(result_from), true => (threads:, result_from:),
         _, _, _ => { return resolver.intern(TyKind.Error) },
     }
-    reports_several(resolver, params, returned, result_from).drop()
-    let params = resolver.program.types.lists.intern(tys.as_slice())
     resolver.intern(
         TyKind.Fn(
             FnTy(
                 head: FnHead(asyncness:, result_from:, threads:),
-                params:,
+                params: listed,
                 ret:,
                 given: NO_POSITIONS,
                 given_params: NO_POSITIONS,

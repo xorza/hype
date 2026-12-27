@@ -356,7 +356,9 @@ void check_intrinsic(Function *f, const Package *core) {
     }
     if (i != NO_INTRINSIC) {
         const Signature *spec = &signatures[i];
-        if (!accepts(f, spec)) {
+        if (wrong_value_type(f->generics)) {
+            f->unread_signature = true;
+        } else if (!accepts(f, spec)) {
             f->unread_signature = true;
             const char *prefix = combine(s->arena, "the compiler supplies `", name, "` as `");
             diagnose(s,

@@ -41,10 +41,14 @@ bool check_name(Syntax *s, const Token *at, const char *name) {
 bool reserved_member_name(const char *name) {
     return reserved_name(name) || !strcmp(name, "drop");
 }
+bool refused_member_name(Syntax *s, const Node *n) {
+    const Token *token = token_of(n, R_NAME);
+    return reserved_member_name(token_text(s, token)) ||
+           (n->kind == N_COMPTIME_LET && type_property(spelling(s, token)));
+}
 bool check_member_name(Syntax *s, const Node *n, const char *name) {
     const Token *token = token_of(n, R_NAME);
-    if (reserved_member_name(name) ||
-        (n->kind == N_COMPTIME_LET && type_property(spelling(s, token)))) {
+    if (refused_member_name(s, n)) {
         named(s, token, name, "` is the language's name, and a program cannot declare it");
         return false;
     }

@@ -144,9 +144,10 @@ bool must_close(Type type) {
 static size_t inspect_record(Record *r) {
     const Member *fields = r->derived ? r->derived->members : r->members;
     const size_t count = r->derived ? r->derived->count : r->count;
-    size_t added = 0;
+    size_t added = add_fact(&r->in_doubt, r->invalid_fields);
     for (size_t i = 0; i < count; ++i) {
         const Type type = fields[i].type;
+        added += add_fact(&r->in_doubt, in_doubt(type));
         if (r->generics.count) {
             added += held_parameters(r->generics, type, (Held){.used = true, .by_value = true});
         }

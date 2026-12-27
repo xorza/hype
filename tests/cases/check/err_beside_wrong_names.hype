@@ -1,0 +1,49 @@
+//- package
+name = "corpus.err_beside_wrong_names"
+//- main
+// Of what has a wrong name or a wrong marker nothing more is told, and what is wrong elsewhere is.
+struct X { }
+
+impl X {
+    @inline comptime u8: Missing = 1
+    @deprecated fn i64(a: Missing) { missing }
+    @exact fn drop() { }
+}
+
+enum Parts { @unknown A(@deprecated n: u8), i32(@deprecated n: u8), B(@deprecated n: u8) }
+
+fn named(i64: &i64, of: &i64) -> &i64 from i64 { of }
+fn sound(a: &i64, of: &i64) -> &i64 from a { of }
+
+// What an unknown marker does to the fields is not known, but that there are none is.
+@unknown struct None_ { }
+@unknown struct Some_ { a: i32 }
+struct Lost { a: Missing }
+effect C { fn n(self: &Self) }
+effect D { fn n(self: &Self) }
+effect E { fn n(self: &Self) }
+@default impl C for None_ { fn n(self: &Self) { } }
+@default impl D for Some_ { fn n(self: &Self) { } }
+@default impl E for Lost { fn n(self: &Self) { } }
+
+// A value parameter of a wrong type is of any type to what is held to it.
+trait Sized {
+    fn of[comptime N: nope](self: &Self)
+    fn at[comptime N: u8](self: &Self)
+}
+impl Sized for i32 {
+    fn of[comptime N: u8](self: &Self) { }
+    fn at[comptime N: nope](self: &Self) { }
+}
+impl Sized for u32 {
+    fn of[T](self: &Self) { }
+    fn at[comptime N: u16](self: &Self) { }
+}
+trait Count[comptime N: Nope] { }
+impl[T] Count[7] for Option[T] { }
+impl Count[7] for Option[u8] { }
+trait Two[T: Nope] { }
+impl[T] Two[u8] for Option[T] { }
+impl Two[u8] for Option[u8] { }
+
+fn main() { }

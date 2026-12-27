@@ -261,7 +261,11 @@ static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left
     // Of an operand that is wrong nothing states what the other, not known yet, is.
     if (left->type.variable && right->type.kind == UNKNOWN) {
         left->next = right;
-        return call_expr(c, n, NULL, left);
+        Expr *failed = call_expr(c, n, NULL, left);
+        if (op.lang == LI_EQ || op.lang == LI_ORD) {
+            failed->type = primitive("bool");
+        }
+        return failed;
     }
     if (op.lang == LI_EQ || op.lang == LI_ORD) {
         left = borrow(c, left->node, left, SHARED_REF);

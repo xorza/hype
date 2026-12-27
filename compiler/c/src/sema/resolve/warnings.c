@@ -47,6 +47,22 @@ static Text message(Syntax *s, const Node *attr) {
     return (Text){0};
 }
 
+// Whether `n` is declared in the block or the trait `parent`.
+static bool is_member(const Node *parent, const Node *n) {
+    return (parent->kind == N_IMPL || parent->kind == N_TRAIT || parent->kind == N_EFFECT) &&
+           (n->kind == N_FN || n->kind == N_COMPTIME_LET || n->kind == N_ASSOC_TYPE);
+}
+// Whether the fields of the variant `n` are read: not under an unknown marker or the language's
+// name.
+static bool reads_fields(Syntax *s, const Node *n) {
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (marker_kind(s, a) == MARK_UNKNOWN) {
+            return false;
+        }
+    }
+    return !reserved_name(token_text(s, token_of(n, R_NAME)));
+}
+
 void check_markers(Module *m, const Node *parent, const Node *n) {
     if (n->kind == N_TEST) {
         return;
@@ -56,6 +72,9 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
                           (parent->kind == N_IMPL && child(parent, R_IMPLEMENTED));
     if (of_trait && (n->kind == N_FN || n->kind == N_ASSOC_TYPE) && earlier_member(s, parent, n)) {
         // It is refused where it is declared.
+        return;
+    }
+    if (is_member(parent, n) && refused_member_name(s, n)) {
         return;
     }
     place_markers(s, n, parent);
@@ -91,6 +110,9 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
         if (mark == INVALID_IMPL) {
             return;
         }
+    }
+    if (n->kind == N_VARIANT && !reads_fields(s, n)) {
+        return;
     }
     // A marker can make the fields or variants unreadable until their type is resolved.
     if (n->kind == N_STRUCT || n->kind == N_ENUM) {

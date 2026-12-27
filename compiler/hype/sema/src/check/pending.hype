@@ -419,11 +419,23 @@ pub(parent) fn settle_obligations(checker: &mut Checker) {
         let goal = goal_of(checker, *obligation) else { continue }
         match solve_asked(checker.names.program, goal, env) {
             Ok(_) => { },
-            Err(unmet) => { bound_unmet(checker, *obligation, unmet.move()) },
+            Err(unmet) => {
+                bound_unmet(checker, *obligation, unmet.move())
+                forget_text(checker, obligation.node)
+            },
         }
     }
     checker.body.pending.obligations = obligations.move()
     checker.body.pending.obligations.clear()
+}
+
+/// Takes the text pattern at `node`, where one stands there, for an error: nothing matches a value with it.
+fn forget_text(checker: &mut Checker, node: NodeId) {
+    for pat in checker.body.hir.pats.ids() {
+        if checker.body.hir.pat_nodes[pat] == node && checker.body.hir.pats[pat] is .Text(..) {
+            checker.body.hir.pat_tys[pat] = checker.error
+        }
+    }
 }
 
 /// Holds each value hidden behind a `dyn` to implement its trait.

@@ -1,0 +1,33 @@
+src/main.hype:3:18: error: `Missing` is not declared
+struct Lost { a: Missing }
+                 ^^^^^^^
+src/main.hype:4:25: error: `a` is already declared
+struct Twice { a: &Str, a: &Str }
+                        ^
+src/main.hype:4:16: note: declared here
+struct Twice { a: &Str, a: &Str }
+               ^
+src/main.hype:14:46: error: the result may borrow from `s` or `t`: `from` after its type says which
+fn two_beside(q: Holds, s: &Str, t: &Str) -> &Str { s }
+                                             ^^^^
+src/main.hype:14:25: note: one that it may borrow from
+fn two_beside(q: Holds, s: &Str, t: &Str) -> &Str { s }
+                        ^
+src/main.hype:14:34: note: one that it may borrow from
+fn two_beside(q: Holds, s: &Str, t: &Str) -> &Str { s }
+                                 ^
+src/main.hype:15:41: error: `missing` is not declared
+fn gives_lost(s: &Str) -> Lost from s { missing }
+                                        ^^^^^^^
+src/main.hype:19:30: error: `Missing` is not declared
+fn known_beside(f: &fn(&Str, Missing, &i32) -> &Str) { }
+                             ^^^^^^^
+src/main.hype:19:48: error: the result may borrow from `&Str` or `&i32`: `from` after its type says which
+fn known_beside(f: &fn(&Str, Missing, &i32) -> &Str) { }
+                                               ^^^^
+src/main.hype:19:24: note: one that it may borrow from
+fn known_beside(f: &fn(&Str, Missing, &i32) -> &Str) { }
+                       ^^^^
+src/main.hype:19:39: note: one that it may borrow from
+fn known_beside(f: &fn(&Str, Missing, &i32) -> &Str) { }
+                                      ^^^^

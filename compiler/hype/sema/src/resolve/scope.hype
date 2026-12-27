@@ -46,8 +46,11 @@ impl TooEarly {
 @derive(Copy, Eq)
 pub enum Kept {
     Whole,
-    /// It names what is not read yet, and is read again when it is asked for.
-    PutOff(what: TooEarly),
+    /// It names what is not read yet, and is read again when it is asked for. `is_wrong` where something
+    /// else of it is wrong, which is told of where it is written.
+    PutOff(what: TooEarly, is_wrong: bool),
+    /// Something of it is wrong, and it names nothing that is not read yet.
+    Wrong,
 }
 
 /// Where something is read: which names stand there, and what holds.

@@ -10,19 +10,19 @@ use program.builtin.Builtin
 use program.condition.condition_of
 use program.def.DefId
 use program.error.SemaError
-use program.error.resolve_error.{Expected, ResolveError}
+use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.impl_block.{ImplBlock, ImplId, ImplOf}
 use program.lazy.Lazy
 use program.reported.Reported
 use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, TyKind}
-use resolve.{Behind, Named, Resolver, Wanted}
+use resolve.{Behind, MarkedArg, Named, Resolver, Wanted}
 use resolve.scope.Scope
 use resolve.stated_types.stated_elsewhere
 use resolve.traits.assoc.is_wanted
 use resolve.traits.coherence.behind_references
-use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
+use resolve.types.{held_to, marked_arg, self_ty, ty_behind, value_arg}
 use syntax.node.NodeId
 use types.named_values.{location_named, place_named}
 
@@ -149,7 +149,15 @@ pub(parent) fn trait_written(
         let arg = resolver.nth(written, nth)
         let param = resolver.program.defs.generic_params[params.start() + 1 + nth]
         match param.kind {
-            .Ty(..) => args.push(Arg.Ty(ty(resolver, arg, audience))),
+            .Ty(marks:, ..) => {
+                let ty = ty_behind(resolver, arg, audience, Behind.Mark)
+                if resolver.program.types[ty] != TyKind.Error {
+                    let at = resolver.at(arg)
+                    let of = ArgOf.Param(def:, name: param.name)
+                    marked_arg(resolver, MarkedArg(ty:, of:, marks:, at:))
+                }
+                args.push(Arg.Ty(ty))
+            },
             .Value(Ok(ty)) => match value_arg(resolver, arg, ty) {
                 Ok(value) => args.push(Arg.Value(value)),
                 Err(reported) => result = Err(reported),

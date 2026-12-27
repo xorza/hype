@@ -30,6 +30,9 @@ pub struct Adts {
     /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
     /// they may gain.
     pub non_exhaustive: BitSet[Def],
+    /// The structs and the enums of which a field is not known, which is reported, or is of one that is
+    /// in doubt so.
+    pub in_doubt: BitSet[Def],
     /// The structs and enums whose value may run a destructor where it ends, for some
     /// arguments at the least.
     pub destroys: Map[DefId, Destroys],
@@ -53,6 +56,7 @@ impl Adts {
             variant_indices: Map.new(heap),
             must_close: Map.new(heap),
             non_exhaustive: BitSet.new(heap, 0),
+            in_doubt: BitSet.new(heap, 0),
             destroys: Map.new(heap),
             regions: Map.new(heap),
             derived: BitSet.new(heap, 0),

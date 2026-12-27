@@ -8,7 +8,9 @@ use core.panic.panic
 use core.vec.Vec
 use program.{Program, adt}
 use program.adt.{adt_fields, captures, declared_field_ty}
-use program.adt_region.{AdtRegion, DeclaredRegion, Variance, region_count, regions_of_type}
+use program.adt_region.{
+    AdtRegion, DeclaredRegion, Variance, is_in_doubt, region_count, regions_of_type,
+}
 use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
@@ -24,15 +26,29 @@ use types.vtable.trait_arg_count
 /// Finds the own region of each struct and enum whose declaration writes a reference, once
 /// every one's fields are read and none holds itself by value. What one holds of its
 /// fields' only grows, from nothing to a region that holds a `&mut`, hides a type and is
-/// invariant, so each round but the last makes one of the four steps for some struct or
-/// enum.
+/// invariant, and one that is in doubt stays so, so each round but the last makes one of the five
+/// steps for some struct or enum.
 pub fn find_adt_regions(program: &mut Program) {
     let defs = program.defs.len()
-    for _ in 0..=4 * defs {
+    for _ in 0..=5 * defs {
         mut is_changed = false
         for def in program.defs.ids() {
+            let kind = program.defs[def].kind
+            if !(kind is .Struct | .Enum) {
+                continue
+            }
+            let was_in_doubt = program.adts.in_doubt.contains(def)
             // One whose fields are an error holds what is reported.
-            let fields = adt_fields(program, def) else { continue }
+            let fields = adt_fields(program, def) else {
+                program.adts.in_doubt.insert(def)
+                is_changed = is_changed || !was_in_doubt
+                continue
+            }
+            if !was_in_doubt &&
+                    adt.fields(program, fields).iter().any(|field| is_in_doubt(program, field.ty)) {
+                program.adts.in_doubt.insert(def)
+                is_changed = true
+            }
             mut found: Option[AdtRegion] = None
             for field in adt.fields(program, fields) {
                 let region = field_region(program, field.ty) else { continue }

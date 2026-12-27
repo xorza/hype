@@ -212,6 +212,16 @@ static Expr *unlooped(Checker *c, const Node *n) {
     c->bindings = outer;
     return make_expr(c, n, LOOP, unknown_type(), NULL);
 }
+// Tells that what `into_iter` gives, of the type `type`, is no `Iterator`.
+static void refuse_iterator(Checker *c, const Node *n, Type type) {
+    const Item *item = c->checked->lang.items[LI_ITERATOR];
+    if (item && item->value.trait->generics.count == 1) {
+        Trait *trait = item->value.trait;
+        Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, trait->generics)};
+        goal.args.args[0].type = type;
+        (void)check_requirement(c, n, &goal);
+    }
+}
 Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
     Expr *value = check_as(c, source, unknown_type(), GIVEN);
@@ -250,6 +260,10 @@ Expr *for_loop(Checker *c, const Node *n) {
                 value->value.callee = convert;
                 var->type = type;
                 next = iterator_call(c, type, LI_ITERATOR, "next");
+                if (!next) {
+                    refuse_iterator(c, n, type);
+                    type = unknown_type();
+                }
             }
         }
         if (next) {
