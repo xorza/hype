@@ -31,17 +31,9 @@ What is held to what:
 
 Smaller code:
 
-- **The memory of a `Vec` and of a `Deque` is given back by a product with no check**, as it was asked for by the same product, which did not overflow.
-- **The address of a value of no byte is its alignment, a constant**, made where the builder makes a reference, as [any that is aligned and not null](https://doc.rust-lang.org/std/ptr/index.html#safety) may be one in Rust. So a call that is given a `Heap` no longer holds its `Vec` in memory, and with this and the one before the compiler is 5.9% smaller. Refused: a
-  step that finds which parameters a callee does not read, which finds this case and few others.
-- **What a check that fails does is two instructions, the text's address and a call**, 12 bytes for 17 on x86-64 and for 16 on aarch64: the text's length stands in the 4 bytes before it, and `Panic` reads it there. 3% of the compiler. Refused: a call alone, by whose place in the code the text is found, as
-  [Go's](https://github.com/golang/go/blob/master/src/runtime/panic.go) in a table, or by a number in the instruction after it. It saves 1.3% more, and each architecture would have its own way to it.
-- **Each check keeps a panic of its own**, though 34,000 of the compiler's are the same as another in their function. `link` tells of each call that was put in place, so that [a panic's stack shows it](../compiler/hype/link/AGENTS.md#the-debug-info), and what a variable was at the check. Refused: one for those alike in a function, 5% smaller, whose place in
-  a debugger would be that of any of them; one for those of the same call that was put in place, as Go has for some of its panics, which is 0.4%.
 - **A branch on x86-64 takes 2 bytes where that reaches, and one to what follows it none.** `X64Assembler.finish` does it, over the function as it is written now, all of them long. All are taken for short, those that do not reach grow, and again until none does, and the bytes are moved once. A branch that grew stays long, so it ends; after 16 rounds all that are left
   are long. What fills up before a loop is measured anew in each round, so `align_loop` keeps where it stands. `Code` maps the places it holds, the labels, links, rows, saved registers and returns, and tells `Writer` where a byte is now, which maps `Spots` by it. This takes back what `codegen` refused, 5% then and 6% now, as size is a goal.
   Refused: short from the start and written again where one does not reach, which selects and encodes a function several times. aarch64 has one length.
-- **A zero is made by `xor`**, 2 or 3 bytes for 5 or 6. It changes the flags, and nothing makes a constant between a comparison and what reads it: each does both itself, and `masked`, which reads those of an `and` before it, asks that nothing stands between.
 - **The frame is left as it is until it is known what would help.** A quarter of the code reads and writes frames, and offsets of 8 bits would save 7.6% at most, but to put the smallest slots first gave nothing. Slots whose locals are never alive at once could share memory; what this gives is
   counted on a copy before it is proposed.
 
@@ -92,12 +84,13 @@ What is not in it, each by a measurement:
 Taken as the steps were built:
 
 - **The file of sizes is `tests/kernels/code_sizes.txt`, and its test one of `gate-self`**, as the compiler in Hype writes that code. A bench of a kernel takes a millisecond a call at the most, by a size smaller than those of the table above, as `hype bench` calls it many times.
+- **A pointer to all of what another leads to, `&*p`, keeps its address where that has no byte**, by a rule in `DESIGN.md`: C declares types of which it says nothing, and a handle to one is a pointer to a struct with no field. [Rust's](https://doc.rust-lang.org/std/ptr/index.html#safety) reference to such a type keeps its address too.
+- **The address of a panic's line is that of its length**, 4 bytes before the text, and not of the text: one address is as good as the other to pass, and what prints it computes no place below the one it was given.
 
 ## The plan
 
 Each step leaves the gate green and is measured by the rule above when it lands, and one that does not hold is taken out. The research file gets the numbers.
 
-2. **Small and sure.** The product where memory is given back, the address of no byte, the text's length before the text, a zero by `xor`.
 3. **Short jumps**, with `Code`'s map of places.
 4. **Less waiting.** `Once`, then the list in place of the layers. Before the loops, which add to the backend's work.
 5. **`Holds`.**

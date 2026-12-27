@@ -69,6 +69,10 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **The blocks are written in the form's order.** Refused, as
   [measured](../../../docs/research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): those that panic after
   all others, for no gain, and a loop's test after its body, for 0.5%.
+- **A check that fails does two instructions, the address of its line and a call**: how long the line is stands in the 4 bytes before it, and what prints it reads them there. It is 3% of the compiler's code. Refused: a call alone, by whose place in the code the line is found, as
+  [Go's](https://github.com/golang/go/blob/master/src/runtime/panic.go) in a table, or by a number after the call. It saves 1.3% more, and each architecture would have its own way to it; one place that panics for the checks alike in a function, which is
+  [5% smaller](../../../docs/research/2026-12-26-optimizer-measured.md#what-small-changes-gave), and of which a debugger would show any of them, as `link` tells of [each call that was put in place](../link/AGENTS.md#the-debug-info).
+- **On x86-64 a zero is an `xor`**, which changes the flags. So nothing makes a constant between a comparison and what reads its flags.
 - **On x86-64 every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the bytes, the
   links and the rows of a function, for 5% of the code's size, until a program measures a need.
 - **`build --verify` runs a function's steps on the names of its values**, as [Cranelift's

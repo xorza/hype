@@ -5,7 +5,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use ir.name.{Name, TABLE_ROOM, slot_offset}
-use link.file.File
+use link.file.{File, put_u32_at}
 use link.object.Object
 use link.parts.{DatumId, DatumKind, FUNCTION_ALIGN, FunctionId, ImportId}
 use link.relocation.{DataRelocation, DataTarget, Relocation, SymbolRef}
@@ -13,6 +13,7 @@ use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 use link.variable.{Base, VariableKind}
 use locate.NamedSpan
 use names.{Item, LineKey, Named, Names}
+use runtime.LINE_LEN_SIZE
 use scopes.is_param
 use sema.program.Program
 use sema.program.comptime_value.GlobalId
@@ -68,6 +69,8 @@ pub struct Symbols {
     names: Map[Symbol, Run],
     /// A buffer for a name.
     text: String,
+    /// A buffer for a line that is told.
+    line: Vec[u8],
 }
 
 impl Symbols {
@@ -93,6 +96,7 @@ impl Symbols {
             resolved: Vec.new(heap),
             names: Map.new(heap),
             text: String.new(heap),
+            line: Vec.new(heap),
         )
     }
 
@@ -138,9 +142,7 @@ impl Symbols {
                 return SymbolRef.Import(self.import(names.text_of(name), library))
             },
             .Line(key:, line:) => self.line(key, names.text_of(line)),
-            .Text(text) => {
-                self.object.add_datum(names.text_of(text).as_bytes(), 1, DatumKind.ReadOnly)
-            },
+            .Text(text) => self.told(names.text_of(text)),
             .Data(name) => match name {
                 .Import(..) => panic("what is of a library is no data of the program"),
                 .Text(id) => self.text(program, id),
@@ -314,9 +316,19 @@ impl Symbols {
         if self.lines.get(&key) is Some(datum) {
             return *datum
         }
-        let datum = self.object.add_datum(line.as_bytes(), 1, DatumKind.ReadOnly)
+        let datum = self.told(line)
         self.lines.insert(key, datum).drop()
         datum
+    }
+
+    /// A line that the runtime prints: how many bytes it has, in [`LINE_LEN_SIZE`] of them, and then these. So the code of a check passes
+    /// one address, and holds no length.
+    fn told(self: &mut Self, line: &Str) -> DatumId {
+        self.line.clear()
+        self.line.resize(LINE_LEN_SIZE, 0)
+        put_u32_at(self.line.as_mut_slice(), 0, u32.from(line.len()))
+        self.line.push_all(line.as_bytes())
+        self.object.add_datum(self.line.as_slice(), 1, DatumKind.ReadOnly)
     }
 
     /// The text of a string literal: one datum, however many places name it.

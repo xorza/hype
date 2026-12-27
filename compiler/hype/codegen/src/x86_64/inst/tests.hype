@@ -71,7 +71,9 @@ fn cmpxchg(rn: Reg, base: Reg, offset: i64) -> Inst {
 }
 
 test "a number is moved in the shortest form" fn(heap: Heap) {
-    encodes(heap, mov_imm(RAX, 0), "mov eax, 0", "b8 00 00 00 00")
+    encodes(heap, mov_imm(RAX, 0), "xor eax, eax", "31 c0")
+    encodes(heap, mov_imm(R15, 0), "xor r15d, r15d", "45 31 ff")
+    encodes(heap, mov_imm(RAX, 1), "mov eax, 1", "b8 01 00 00 00")
     encodes(heap, mov_imm(R15, 0xffff_ffff), "mov r15d, 0xffffffff", "41 bf ff ff ff ff")
     encodes(heap, mov_imm(RDI, 0x8000_0000), "mov edi, 0x80000000", "bf 00 00 00 80")
     encodes(heap, mov_imm(RAX, 0xffff_ffff_ffff_ffff), "mov rax, -1", "48 c7 c0 ff ff ff ff")

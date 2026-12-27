@@ -27,11 +27,16 @@ struct Lack {
     bits: u32,
 }
 
-/// `mov eax, leaf`, `mov ecx, 0` and `cpuid`, whose answer goes by the instruction `given`.
+/// `mov eax, leaf`, or `xor eax, eax` for 0, `xor ecx, ecx` and `cpuid`, whose answer goes by the instruction `given`.
 fn cpuid(leaf: u32, given: &'static [u8]) -> Question {
-    let mut asked = vec![0xb8];
-    asked.extend(leaf.to_le_bytes());
-    asked.extend([0xb9, 0, 0, 0, 0, 0x0f, 0xa2]);
+    let mut asked = if leaf == 0 {
+        vec![0x31, 0xc0]
+    } else {
+        let mut asked = vec![0xb8];
+        asked.extend(leaf.to_le_bytes());
+        asked
+    };
+    asked.extend([0x31, 0xc9, 0x0f, 0xa2]);
     Question { asked, given }
 }
 
@@ -83,8 +88,8 @@ fn a_program_says_what_processor_it_needs() {
     const ECX: &[u8] = &[0xb9];
     let (line, questions, lacks) = match (ARCH, OS) {
         ("x86_64", _) => {
-            // `mov ecx, 0` and `xgetbv`
-            let xgetbv = vec![0xb9, 0, 0, 0, 0, 0x0f, 0x01, 0xd0];
+            // `xor ecx, ecx` and `xgetbv`
+            let xgetbv = vec![0x31, 0xc9, 0x0f, 0x01, 0xd0];
             let questions = vec![
                 cpuid(1, ECX),
                 cpuid(7, EBX),

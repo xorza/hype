@@ -1,6 +1,6 @@
 //! A run of values that grows and shrinks at both ends.
 
-use alloc.{Alloc, Heap}
+use alloc.{Alloc, Heap, free_room}
 use cmp.{Eq, Ord, Ordering}
 use copy.copy_values
 use fmt.{Show, Writer}
@@ -123,25 +123,18 @@ impl[T, A: Alloc] Deque[T, A] {
             let count = self.room - self.first
             copy_values(self.start.add(self.first), start, count)
             copy_values(self.start, start.add(count), self.first)
-            self.free()
+            free_room(&self.alloc, self.start, self.room)
         }
         self.start = start
         self.first = 0
         self.room = room
-    }
-
-    /// Gives the room back: no value is in it, and the next thing done here is to have another or to be gone.
-    unsafe fn free(self: &mut Self) {
-        if self.room > 0 {
-            unsafe { self.alloc.free(self.start.cast(), self.room * size_of[T](), align_of[T]()) }
-        }
     }
 }
 
 impl[T, A: Alloc] Destroy for Deque[T, A] {
     fn destroy(self: &mut Self) {
         self.clear()
-        unsafe { self.free() }
+        unsafe { free_room(&self.alloc, self.start, self.room) }
     }
 }
 

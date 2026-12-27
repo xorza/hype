@@ -1,6 +1,6 @@
 //! A growing list whose values never move, for the containers of `core` that grow with no pause.
 
-use alloc.{Alloc, Heap}
+use alloc.{Alloc, Heap, free_room}
 use iter.Iterator
 use marker.{Send, Sync}
 use mem.{align_of, size_of}
@@ -136,8 +136,7 @@ impl[T, A: Alloc] Destroy for Runs[T, A] {
         self.clear()
         for nth in 0..RUNS_MAX {
             if self.starts[nth] is Some(start) {
-                let size = room_of(nth) * size_of[T]()
-                unsafe { self.alloc.free(start.cast(), size, align_of[T]()) }
+                unsafe { free_room(&self.alloc, start, room_of(nth)) }
             }
         }
     }

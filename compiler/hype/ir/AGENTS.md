@@ -68,6 +68,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A result of C in memory is written to memory of the call's own, then copied**, as
   [System V asks](https://gitlab.com/x86-psABIs/x86-64-ABI) that no other name reach it, and `*p = f(p)` has one.
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.
+- **The address of a value of no byte is its alignment, a constant**, where a reference is made to a field or a local, [as `DESIGN.md` has it](../../../docs/DESIGN.md). So a call that is given the `Heap` of a `Vec` does not hold the `Vec` in memory. Refused: a step that finds which parameters a
+  callee does not read, which finds this case and few others.
 - **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
   C's conventions ask.
 - **What a program for Linux reaches says whether it loads a library, and then glibc's threads take the place of `std`'s**, whose

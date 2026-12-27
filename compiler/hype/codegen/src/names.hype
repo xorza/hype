@@ -51,9 +51,9 @@ pub enum Named {
     Import(name: Span, library: Option[Span]),
     /// The table that a program for Linux moves its own addresses by.
     Moved,
-    /// The line a panic prints, this part of the text.
+    /// The line a panic prints, this part of the text, its length before it.
     Line(key: LineKey, line: Span),
-    /// What the runtime prints, this part of the text.
+    /// What the runtime prints, this part of the text, its length before it.
     Text(text: Span),
     /// The program's data.
     Data(name: Name),
@@ -65,14 +65,6 @@ pub struct Names {
     pub list: Vec[Named],
     /// What the lines and the imports of the list are parts of.
     text: String,
-}
-
-/// A line to print, which is named.
-@derive(Copy)
-pub struct NamedLine {
-    pub name: Id[Named],
-    /// Its bytes.
-    pub len: u64,
 }
 
 impl Names {
@@ -131,21 +123,19 @@ impl Names {
     }
 
     /// A line that no panic prints.
-    pub fn text(self: &mut Self, line: &Str) -> NamedLine {
+    pub fn text(self: &mut Self, line: &Str) -> Id[Named] {
         let start = self.text.len()
         self.text.append(line)
-        let name = self.name(Named.Text(Span.new(start, self.text.len())))
-        NamedLine(name:, len: u64.from(line.len()))
+        self.name(Named.Text(Span.new(start, self.text.len())))
     }
 
     /// The line a panic of a kind at a place prints.
-    pub fn line(self: &mut Self, program: &Program, kind: PanicKind, at: Location) -> NamedLine {
+    pub fn line(self: &mut Self, program: &Program, kind: PanicKind, at: Location) -> Id[Named] {
         let start = self.text.len()
         self.text.append(panic_line(program, kind, at))
         self.text.append("\n")
         let line = Span.new(start, self.text.len())
         let key = LineKey(kind:, file: at.file, at: at.span.start())
-        let name = self.name(Named.Line(key:, line:))
-        NamedLine(name:, len: u64.from(line.end() - line.start()))
+        self.name(Named.Line(key:, line:))
     }
 }

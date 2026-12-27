@@ -5,14 +5,15 @@
 use any_reg.AnyReg
 use collections.id.Id
 use core.panic.panic
+use extension.Extension
 use machine.{Machine, Mem, Start}
 use names.{Named, Names}
 use reg.Reg
-use runtime.{EXIT_PANIC, NOT_MOVED, STDERR, pass_line, run}
+use runtime.{EXIT_PANIC, LINE_LEN_SIZE, NOT_MOVED, STDERR, run}
 use target.platform.Os
 use width.Width
 use x86_64.assembler.X64Assembler
-use x86_64.inst.{BinaryOp, Cond, Inst}
+use x86_64.inst.{BinaryOp, Cond}
 use x86_64.reg.{R12, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI}
 use x86_64.runtime.{floor, linux, windows}
 
@@ -78,27 +79,31 @@ impl Runtime {
     /// Prints a line to the standard error and ends the program.
     fn end_told(self: &mut Self, line: &Str) {
         let line = self.names.text(line)
-        pass_line(self.asm, line, &[AnyReg.general(RDI), AnyReg.general(RSI)])
+        self.asm.address_of(RDI, line)
+        self.read_line()
         self.end_panicked()
     }
 
-    /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program, once `lock`
+    /// Prints the line at `rdi`, its length before it, to the standard error and ends the program, once `lock`
     /// returns.
     pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         let frame_size = self.frame_size()
         // What a debugger shows of the caller is right with the two that this writes to.
         self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], frame_size)
+        self.read_line()
         if lock is Some(lock) {
-            self.asm.push(Inst.Push(RDI))
-            self.asm.push(Inst.Push(RSI))
             self.asm.call(lock)
-            self.asm.push(Inst.Pop(RSI))
-            self.asm.push(Inst.Pop(RDI))
         }
         self.end_panicked()
     }
 
-    /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program.
+    /// Leaves the line at `rdi` in the two registers that it is printed from, which a call keeps.
+    fn read_line(self: &mut Self) {
+        self.asm.load(Width.W, Extension.Zero, LEN, Mem(base: RDI, offset: 0))
+        self.asm.address(BYTES, Mem(base: RDI, offset: i64.from(LINE_LEN_SIZE)))
+    }
+
+    /// Prints the `LEN` bytes at `BYTES` to the standard error and ends the program.
     fn end_panicked(self: &mut Self) {
         self.write_panic()
         self.asm.mov_imm(RAX, EXIT_PANIC)
@@ -153,12 +158,10 @@ impl Runtime {
         }
     }
 
-    /// Writes the `rsi` bytes at `rdi` to the standard error, in as many writes as the system
+    /// Writes the `LEN` bytes at `BYTES` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked.
     fn write_panic(self: &mut Self) {
-        self.asm.mov(BYTES, RDI)
-        self.asm.mov(LEN, RSI)
         let more = self.asm.code.label()
         let done = self.asm.code.label()
         self.asm.code.bind(more)

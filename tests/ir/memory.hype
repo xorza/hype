@@ -53,6 +53,21 @@ struct Odd { a: Array[u8, 12] }
     }
 }
 
+struct Tagged { tag: (), n: u64 }
+
+@cold fn read_tag(tag: &()) { }
+
+// What has no byte is lent from nowhere, so the number stays in a register.
+@cold fn lends(n: u64) -> u64 {
+    mut tagged = Tagged(tag: (), n:)
+    tagged.n += 1
+    read_tag(&tagged.tag)
+    tagged.n
+}
+
+// All of what a pointer leads to is where the pointer says.
+@cold unsafe fn same(at: *()) -> *() { unsafe { &*at } }
+
 fn main() {
     let byte = 7_u8
     mut rows = [Row(cells: [1, 2, 3, 4], next: &byte)]
@@ -67,5 +82,7 @@ fn main() {
         bytes_between(&byte, &byte).drop()
         mut other = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         copied(&odd.a[0], &mut other[0])
+        lends(1).drop()
+        same(&()).drop()
     }
 }

@@ -16,7 +16,7 @@ use x86_64.encoding.{Encoding, Prefix, Size, Table, Vex, is_imm32, is_short}
 /// volume 2.
 @derive(Copy, Eq)
 pub(parent) enum Inst {
-    /// `mov rd, imm`, in the shortest of its three forms.
+    /// `mov rd, imm`, in the shortest of its three forms, and `xor` where that is 0. The flags say nothing after it.
     MovImm(rd: Reg, imm: u64),
     /// `mov rd, rn`.
     Mov(rd: Reg, rn: Reg),
@@ -404,7 +404,9 @@ impl Inst {
         mut out = Encoding.of(bytes)
         match self {
             .MovImm(rd:, imm:) => {
-                if imm >> 32 == 0 {
+                if imm == 0 {
+                    out.reg(false, 0x31, rd.number, rd.number)
+                } else if imm >> 32 == 0 {
                     // The upper half of the register is zeros.
                     out.rex(false, 0, rd.number, false)
                     out.byte(0xb8 + (rd.number & 7))

@@ -55,6 +55,9 @@ fn moved(words: &mut Array[i64, 3], n: i64) -> i64 {
     }
 }
 
+// As C has a type that it says nothing of but its name.
+struct Handle { }
+
 fn main()
         uses Out {
     say(moved(&mut [0, 0, 0], 23))
@@ -85,4 +88,11 @@ fn main()
     say(measure[u8]())
     say(measure[*u8]())
     say(measure[&u8]())
+    // A reference to what a handle leads to is that handle, though nothing is read by it.
+    let handle: *Handle = at.cast()
+    unsafe {
+        let same: *Handle = &*handle
+        let back: *u16 = same.cast()
+        say(i64.from(*back))
+    }
 }

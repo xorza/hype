@@ -3,16 +3,17 @@
 //! its own way: a file here a system, with the same functions.
 
 use aarch64.assembler.A64Assembler
-use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
-use aarch64.reg.{FP, LR, SP, X0, X1, X19, X2, X20, X5, X9}
+use aarch64.inst.{BinaryOp, Cond, cmp_imm, mov}
+use aarch64.reg.{FP, LR, X0, X1, X19, X2, X20, X5, X9}
 use aarch64.runtime.{linux, macos}
 use any_reg.AnyReg
 use collections.id.Id
 use core.panic.panic
+use extension.Extension
 use machine.{Machine, Mem, Start}
 use names.{Named, Names}
 use reg.Reg
-use runtime.{EXIT_PANIC, NOT_MOVED, STDERR, pass_line, run}
+use runtime.{EXIT_PANIC, LINE_LEN_SIZE, NOT_MOVED, STDERR, run}
 use target.platform.Os
 use width.Width
 
@@ -65,24 +66,30 @@ impl Runtime {
     /// Prints a line to the standard error and ends the program.
     fn end_told(self: &mut Self, line: &Str) {
         let line = self.names.text(line)
-        pass_line(self.asm, line, &[AnyReg.general(X0), AnyReg.general(X1)])
+        self.asm.address_of(X0, line)
+        self.read_line()
         self.end_panicked()
     }
 
-    /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
+    /// Prints the line at `x0`, its length before it, to the standard error and ends the program, once `lock`
     /// returns.
     pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         // What a debugger shows of the caller is right with the two that this writes to.
         self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], 0)
+        self.read_line()
         if lock is Some(lock) {
-            self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
             self.asm.call(lock)
-            self.asm.push(Inst.LdpPost(rt: X0, rt2: X1, base: SP, offset: 16))
         }
         self.end_panicked()
     }
 
-    /// Prints the `x1` bytes at `x0` to the standard error and ends the program.
+    /// Leaves the line at `x0` in the two registers that it is printed from, which a call keeps.
+    fn read_line(self: &mut Self) {
+        self.asm.load(Width.W, Extension.Zero, LEN, Mem(base: X0, offset: 0))
+        self.asm.address(BYTES, Mem(base: X0, offset: i64.from(LINE_LEN_SIZE)))
+    }
+
+    /// Prints the `LEN` bytes at `BYTES` to the standard error and ends the program.
     fn end_panicked(self: &mut Self) {
         self.write_panic()
         self.asm.mov_imm(X0, EXIT_PANIC)
@@ -112,12 +119,10 @@ impl Runtime {
         self.asm.leave(&[])
     }
 
-    /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system
+    /// Writes the `LEN` bytes at `BYTES` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked. Every register a call does not keep is lost.
     fn write_panic(self: &mut Self) {
-        self.asm.push(mov(BYTES, X0))
-        self.asm.push(mov(LEN, X1))
         let done = self.asm.code.label()
         let more = self.asm.code.label()
         self.asm.code.bind(more)

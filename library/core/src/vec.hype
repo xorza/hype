@@ -1,6 +1,6 @@
 //! A growing run of values of one type.
 
-use alloc.{Alloc, Heap}
+use alloc.{Alloc, Heap, free_room}
 use box.Box
 use cmp.{Eq, Ord, Ordering, min}
 use copy.{copy_values, copy_values_down, copy_values_up}
@@ -158,12 +158,10 @@ impl[T, A: Alloc] Vec[T, A] {
 
     /// Moves the values to memory of `room` values, no fewer than there are.
     fn set_room(self: &mut Self, room: usize) {
-        let size = size_of[T]()
-        let align = align_of[T]()
-        let start: *mut T = self.alloc.alloc(room * size, align).cast()
-        unsafe { copy_values(self.start, start, self.len) }
-        if self.room > 0 {
-            unsafe { self.alloc.free(self.start.cast(), self.room * size, align) }
+        let start: *mut T = self.alloc.alloc(room * size_of[T](), align_of[T]()).cast()
+        unsafe {
+            copy_values(self.start, start, self.len)
+            free_room(&self.alloc, self.start, self.room)
         }
         self.start = start
         self.room = room
@@ -265,9 +263,7 @@ impl[T: Copy, A: Alloc] Vec[T, A] {
 impl[T, A: Alloc] Destroy for Vec[T, A] {
     fn destroy(self: &mut Self) {
         self.clear()
-        if self.room > 0 {
-            unsafe { self.alloc.free(self.start.cast(), self.room * size_of[T](), align_of[T]()) }
-        }
+        unsafe { free_room(&self.alloc, self.start, self.room) }
     }
 }
 

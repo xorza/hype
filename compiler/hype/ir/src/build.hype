@@ -561,6 +561,13 @@ impl Building {
         self.past(at.base, at.offset)
     }
 
+    /// The address of a place that is lent. One of no byte is wherever it is aligned, so nothing of what is around it is lent with
+    /// it, and that stays in registers. All of what a pointer leads to is not asked for here: a handle of C may be a type of no byte.
+    fn lent(self: &mut Self, at: At) -> ValueId {
+        let layout = known_layout(self.program, at.ty)
+        if layout.size == 0 { self.word(layout.align) } else { self.pointer(at) }
+    }
+
     /// An operand that is a scalar.
     pub fn scalar(self: &mut Self, operand: Operand) -> Read {
         let program = self.program
@@ -876,13 +883,15 @@ impl Building {
             },
             .Ref(place: lent, ..) => {
                 let at = self.place(lent)
-                let pointer = self.pointer(at)
                 if is_pair(program, mir.place_ty(program, place)) {
+                    let pointer = self.pointer(at)
                     let second = at.len else {
                         panic("a place of a slice has its number of values")
                     }
                     self.write_pair(place, pointer, second)
                 } else {
+                    let is_whole = mir.projection(lent).last() is Some(.Deref)
+                    let pointer = if is_whole { self.pointer(at) } else { self.lent(at) }
                     self.write_scalar(place, Scalar.Pointer, pointer)
                 }
             },
@@ -912,7 +921,7 @@ impl Building {
             // Where the closure is, and its table.
             .Own(place: closure, ty:) => {
                 let at = self.place(closure)
-                let first = self.pointer(at)
+                let first = self.lent(at)
                 let table = self.table(at.ty, ty)
                 self.write_pair(place, first, table)
             },

@@ -2,6 +2,7 @@
 
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use marker.Copy
+use mem.{align_of, size_of}
 
 /// What gives memory and takes it back. An allocator is passed as an argument, and a type
 /// that holds memory holds the allocator it came from, or a reference to it: `&A` is one
@@ -48,5 +49,14 @@ unsafe impl[A: Alloc] Alloc for &A {
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
         unsafe { (**self).free(pointer, size, align) }
+    }
+}
+
+/// Gives back the memory at `start` that `alloc` gave for `room` values: where that is 0, none was asked for.
+pub unsafe fn free_room[T, A: Alloc](alloc: &A, start: *mut T, room: usize) {
+    if room > 0 {
+        // The same product was asked for, so it is no greater than a `usize`.
+        let size = room.wrapping_mul(size_of[T]())
+        unsafe { alloc.free(start.cast(), size, align_of[T]()) }
     }
 }
