@@ -1,7 +1,7 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
 use check.Checker
-use check.call.{arguments_alone, declared, forget_args, item_args}
+use check.call.{arguments_alone, declared, forget_args, item_args, unnamed_arg}
 use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
 use check.expect.{Change, Expect, Reach, StatedArgs, Use}
 use check.fit.{
@@ -1335,18 +1335,9 @@ fn fn_arguments(checker: &mut Checker, params: TysId, args: NodeList, node: Node
         return false
     }
     for nth in 0..args.len() {
-        mut arg = checker.names.nth(args, nth)
-        mut param = Some(checker.names.program.types.lists.get(params)[nth])
-        match checker.names.node(arg) {
-            .Labeled(value:, ..) => {
-                let at = checker.names.at(arg)
-                checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
-                arg = value
-                param = None
-            },
-            _ => { },
-        }
-        let arg = checker.argument(arg, Expect.Ty(param else checker.error))
+        let (arg:, is_named:) = unnamed_arg(checker, args, nth)
+        let param = checker.names.program.types.lists.get(params)[nth]
+        let arg = checker.argument(arg, Expect.Ty(if is_named { checker.error } else { param }))
         checker.walk.stack.push(arg)
     }
     true

@@ -54,7 +54,7 @@ pub(parent) fn impl_of(
 }
 
 /// The impl of the trait `trait_def` whose header is `target`, as
-/// [`impl_of`](Self::impl_of).
+/// [`impl_of`].
 pub fn match_impl(
     program: &Program,
     trait_def: DefId,
@@ -86,7 +86,7 @@ pub fn match_impl(
 
 /// Whether a type whose arguments are `args`, any of them not known yet, has `def`, a function of one of
 /// its blocks: the block's header may be the type.
-pub fn has_function(program: &Program, def: DefId, args: ArgsId) -> bool {
+pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> bool {
     let of = program.types.args.get(args)
     if of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
         return true

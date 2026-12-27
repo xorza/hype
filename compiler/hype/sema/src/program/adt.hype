@@ -160,7 +160,7 @@ export fn variants(program: &Program, def: DefId) -> &[Variant] {
 }
 
 /// The fields of a variant of an enum, `ty`, whose variants are read, as declared: their
-/// types are [`variant_field_ty`](Self::variant_field_ty)'s.
+/// types are [`variant_field_ty`]'s.
 export fn variant_fields(program: &Program, ty: TyId, variant: usize) -> &[Field] {
     let fields = variants_of(program, ty)[variant].fields
     items_of(program.adts.fields.as_slice(), fields)

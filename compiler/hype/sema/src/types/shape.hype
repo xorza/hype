@@ -79,9 +79,8 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
     }
 }
 
-/// The fields of `ty`, a struct or an enum, and the arguments to put in their types: a
-/// derived struct's have them put in. `None` where they are an error, or which they are is
-/// not known.
+/// The run of the fields of `ty` itself, a struct or an enum: a derived struct's by its arguments. `None` where they are an
+/// error, or which they are is not known.
 pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,

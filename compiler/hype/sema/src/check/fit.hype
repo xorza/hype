@@ -8,7 +8,7 @@ use check.fallible.{is_err_returned, operand_hint, wrapped}
 use check.infer.InferTable
 use check.pattern.not_bound
 use check.pending.{Hiding, PutOff, Question, ask, crosses, discarded}
-use check.place.{boxed, changeable, reach, taken_in_guard}
+use check.place.{Boxed, boxed, changeable, reach, taken_in_guard}
 use check.resolved.resolved
 use check.traits.{hides_other, is_bounded_by}
 use collections.all_below.all_below
@@ -288,6 +288,11 @@ pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> O
     None
 }
 
+/// What two types hold that are both a `Box`.
+fn boxes(checker: &Checker, found: TyId, expected: TyId) -> Option[(from: Boxed, to: Boxed)] {
+    Some((from: boxed(checker, found)?, to: boxed(checker, expected)?))
+}
+
 /// Whether a reference to an array, `found`, is taken as one to a slice of its values,
 /// `expected`, as `DESIGN.md` takes `&buf` where a `&[u8]` is stated: both of one
 /// mutability, of one type of values. Or a reference to a value of a type that implements
@@ -299,26 +304,14 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
     let (array:, slice:) = match checker.kind(found), checker.kind(expected) {
         .Ref(mutability: found, pointee: array), .Ref(mutability: expected, pointee: slice) =>
             if found == expected { (array:, slice:) } else { return false },
-        .Adt(args: found_args, ..), .Adt(args:, ..) => {
-            let (array:, slice:) = match boxed(checker, found), boxed(checker, expected) {
-                Some(array), Some(slice) => (array:, slice:),
-                _, _ => { return false },
-            }
-            let program = &*checker.names.program
-            let allocs = (
-                array: program.types.args.get(found_args)[1],
-                slice: program.types.args.get(args)[1],
-            )
-            let (found:, expected:) = match allocs {
-                (array: .Ty(found), slice: .Ty(expected)) => (found:, expected:),
-                _ => { panic("a `Box`'s allocator is a type") },
-            }
+        .Adt(..), .Adt(..) => {
+            let (from:, to:) = boxes(checker, found, expected) else { return false }
             // One already so is no coercion, and what differs is told of the types whole.
-            if !is_unsized(checker.names.program, slice) ||
-                    !is_same(checker, found, expected, checker.names.at(at)) {
+            if !is_unsized(checker.names.program, to.value) ||
+                    !is_same(checker, from.alloc, to.alloc, checker.names.at(at)) {
                 return false
             }
-            (array:, slice:)
+            (array: from.value, slice: to.value)
         },
         _, _ => return false,
     }
@@ -373,24 +366,12 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
         .Ref(mutability: from, pointee: found), .Ref(mutability: to, pointee: expected) =>
             if from == to { (from: found, to: expected) } else { return false },
         .Fn(..), .Fn(..) => (from: found, to: expected),
-        .Adt(args: found_args, ..), .Adt(args:, ..) => {
-            let (from:, to:) = match boxed(checker, found), boxed(checker, expected) {
-                Some(from), Some(to) => (from:, to:),
-                _, _ => { return false },
-            }
-            let program = &*checker.names.program
-            let allocs = (
-                from: program.types.args.get(found_args)[1],
-                to: program.types.args.get(args)[1],
-            )
-            let (found:, expected:) = match allocs {
-                (from: .Ty(found), to: .Ty(expected)) => (found:, expected:),
-                _ => { panic("a `Box`'s allocator is a type") },
-            }
-            if !is_same(checker, found, expected, at) {
+        .Adt(..), .Adt(..) => {
+            let (from:, to:) = boxes(checker, found, expected) else { return false }
+            if !is_same(checker, from.alloc, to.alloc, at) {
                 return false
             }
-            (from:, to:)
+            (from: from.value, to: to.value)
         },
         _, _ => return false,
     }

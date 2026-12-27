@@ -29,7 +29,7 @@ impl Queue {
         Ok(())
     }
 
-    /// Takes out all that wait. Each that waits on is [put back](Self::put_back), in the same order.
+    /// Takes out all that wait. Each that waits on is [put back](Queue.put_back), in the same order.
     pub fn take(self: &mut Self) -> Vec[Question] {
         replace(&mut self.waiting, Vec.new(self.heap))
     }

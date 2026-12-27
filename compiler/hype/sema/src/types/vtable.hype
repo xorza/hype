@@ -71,7 +71,7 @@ pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec[TraitRef] {
 }
 
 /// The functions a table of `dyn_ty` holds, in its order, each with the arguments of its
-/// trait, the `dyn` its `Self`: every function of [`dyn_traits`](Self::dyn_traits) that
+/// trait, the `dyn` its `Self`: every function of [`dyn_traits`] that
 /// takes `self` by reference, in the order each trait declares them. One that takes
 /// `self` by value is not called through a `dyn`.
 pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args: ArgsId)] {

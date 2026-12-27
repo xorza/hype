@@ -170,7 +170,7 @@ impl Workspaces {
         None
     }
 
-    /// Takes what [`to_read`](Self::to_read) asked for: a program that is not checked.
+    /// Takes what [`to_read`](Workspaces.to_read) asked for: a program that is not checked.
     pub fn read(
         self: &mut Self,
         folder: &Str,
@@ -209,7 +209,7 @@ impl Workspaces {
         None
     }
 
-    /// Takes back what [`lend`](Self::lend) gave, of another text now.
+    /// Takes back what [`lend`](Workspaces.lend) gave, of another text now.
     pub fn take_back(self: &mut Self, folder: &Str, program: Program) {
         for workspace in &mut self.all {
             if workspace.folder.as_str() == folder {
@@ -282,7 +282,7 @@ impl Workspaces {
         Some(programs.move())
     }
 
-    /// Whether [`check`](Self::check) has something to do.
+    /// Whether [`check`](Workspaces.check) has something to do.
     pub fn is_to_check(self: &Self) -> bool {
         self.all.iter().any(|one| one.state is .Read(stage: .Declared | .Typed | .Open, ..))
     }

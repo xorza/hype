@@ -729,7 +729,7 @@ impl Checker {
         self.lent_as(node, expect, Borrow.Mutable)
     }
 
-    /// Checks an argument of a call, as [`expr`](Self::expr): a `&mut` it lends on is lent
+    /// Checks an argument of a call, as [`expr`](Checker.expr): a `&mut` it lends on is lent
     /// in two phases, so the call's other arguments still read what it refers to, as rustc
     /// lends one ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
     pub fn argument(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {

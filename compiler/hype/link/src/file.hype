@@ -136,7 +136,7 @@ impl File {
         self.put_u8(u8.wrapping_from(value))
     }
 
-    /// As [`put_uleb`](Self::put_uleb), the highest bit of the last group the number's sign.
+    /// As [`put_uleb`](File.put_uleb), the highest bit of the last group the number's sign.
     pub fn put_sleb(self: &mut Self, mut value: i64) {
         while value < -0x40 || value >= 0x40 {
             self.put_u8(u8.wrapping_from(value) | 0x80)

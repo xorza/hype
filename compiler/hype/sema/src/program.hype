@@ -357,7 +357,7 @@ impl Program {
             !self.sources.packages[core].is_built()
     }
 
-    /// Whether a file is of a `core` that the compiler [brings](Self::is_brought).
+    /// Whether a file is of a `core` that the compiler [brings](Program.is_brought).
     export fn is_brought_file(self: &Self, file: FileId) -> bool {
         let core = self.sources.core else { return false }
         let is_of_core = match self.sources.module_of(file) {
@@ -507,8 +507,8 @@ impl Program {
     }
 
     /// Does `work`, which `def`, named at `at`, waits on. One under more than
-    /// [`COMPTIME_DEPTH_MAX`](Self::COMPTIME_DEPTH_MAX) others, or that nests deeper with them than
-    /// [`COMPTIME_LEVELS_MAX`](Self::COMPTIME_LEVELS_MAX), is reported there.
+    /// [`COMPTIME_DEPTH_MAX`] others, or that nests deeper with them than
+    /// [`COMPTIME_LEVELS_MAX`], is reported there.
     pub fn nested[T](
         self: &mut Self,
         def: DefId,

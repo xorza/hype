@@ -210,7 +210,7 @@ impl Resolver {
         }
     }
 
-    /// Generic arguments, as [`in_instance`](Self::in_instance) gives a type.
+    /// Generic arguments, as [`in_instance`](Resolver.in_instance) gives a type.
     pub fn args_in_instance(self: &mut Self, inner: ArgsId) -> ArgsId {
         match self.scope.instance_args {
             Some(args) => subst_args(self.program, inner, args),
@@ -218,7 +218,7 @@ impl Resolver {
         }
     }
 
-    /// A value of a type's argument, as [`in_instance`](Self::in_instance) gives a type.
+    /// A value of a type's argument, as [`in_instance`](Resolver.in_instance) gives a type.
     pub fn value_in_instance(self: &Self, value: ValueId) -> ValueId {
         match self.scope.instance_args {
             Some(args) => subst_value(self.program, value, args),
@@ -566,17 +566,17 @@ impl Resolver {
         }
     }
 
-    /// [`note`](Self::note) of a name that is declared nowhere.
+    /// [`note`](Resolver.note) of a name that is declared nowhere.
     pub fn note_undeclared(self: &mut Self, token: TokenId) {
         self.note(token, Meaning.Undeclared)
     }
 
-    /// [`note`](Self::note) of a name for what `node` of this file declares.
+    /// [`note`](Resolver.note) of a name for what `node` of this file declares.
     pub fn note_node(self: &mut Self, token: TokenId, node: NodeId) {
         self.note(token, Meaning.Declared(NodeKey(file: self.scope.file, node:)))
     }
 
-    /// [`note`](Self::note) of the name that the field `node` of the type `ty` is declared by.
+    /// [`note`](Resolver.note) of the name that the field `node` of the type `ty` is declared by.
     pub fn note_field(self: &mut Self, token: TokenId, node: NodeId, ty: TyId) {
         self.note_node(token, node)
         if &mut self.program.editor is Some(editor) {
@@ -584,12 +584,12 @@ impl Resolver {
         }
     }
 
-    /// [`note`](Self::note) of a name for the binding that `declared` is the first name of.
+    /// [`note`](Resolver.note) of a name for the binding that `declared` is the first name of.
     pub fn note_binding(self: &mut Self, token: TokenId, declared: TokenId) {
         self.note(token, Meaning.Binding(TokenKey(file: self.scope.file, token: declared)))
     }
 
-    /// [`note`](Self::note) of the name, declared at `token`, of all that a variant holds.
+    /// [`note`](Resolver.note) of the name, declared at `token`, of all that a variant holds.
     pub fn note_payload(self: &mut Self, token: TokenId) {
         self.note_binding(token, token)
         if &mut self.program.editor is Some(editor) {
@@ -597,13 +597,13 @@ impl Resolver {
         }
     }
 
-    /// [`note`](Self::note) of a name for the item `def`.
+    /// [`note`](Resolver.note) of a name for the item `def`.
     pub fn note_def(self: &mut Self, token: TokenId, def: DefId) {
         let node = NodeKey(file: self.program.def_file(def), node: self.program.defs[def].node)
         self.note(token, Meaning.Declared(node))
     }
 
-    /// [`note`](Self::note) of a `Self` for the type `ty`.
+    /// [`note`](Resolver.note) of a `Self` for the type `ty`.
     pub fn note_self(self: &mut Self, token: TokenId, ty: TyId) {
         match self.program.types[ty] {
             .Adt(def:, ..) => self.note_def(token, def),
@@ -636,7 +636,7 @@ impl Resolver {
         Ok(named)
     }
 
-    /// [`name`](Self::name) where no variant stands, as for a type, a trait or a module:
+    /// [`name`](Resolver.name) where no variant stands, as for a type, a trait or a module:
     /// `Some` stays the language's name, with its enum not read, as a field of that enum may be
     /// what names it.
     pub fn name_of_item(self: &mut Self, token: TokenId) -> Result[Named, Reported] {

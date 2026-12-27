@@ -134,7 +134,6 @@ impl Memory {
     /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
     /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
     ///
-    /// [`HEAP_ALIGN_MAX`]: Self::HEAP_ALIGN_MAX
     pub(parent) fn heap_alloc(self: &mut Self, layout: Layout) -> Result[Pointer, Full] {
         let is_power = layout.align != 0 && layout.align & (layout.align - 1) == 0
         if !is_power || layout.align > HEAP_ALIGN_MAX {
@@ -165,7 +164,7 @@ impl Memory {
     /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
     /// `layout`: a pointer to it reaches nothing from here.
     ///
-    /// [`heap_alloc`]: Self::heap_alloc
+    /// [`heap_alloc`]: Memory.heap_alloc
     pub(parent) fn heap_free(
         self: &mut Self,
         at: Pointer,
@@ -280,7 +279,7 @@ impl Memory {
         }
     }
 
-    /// The `size` bytes from `at` on, as a run of those that [`bytes_of`](Self::bytes_of) gives, where
+    /// The `size` bytes from `at` on, as a run of those that [`bytes_of`](Memory.bytes_of) gives, where
     /// `at`'s life has not ended.
     fn range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
         let start = match at.base {
@@ -305,7 +304,7 @@ impl Memory {
         Ok(Run.new(start, start + usize.from(size)))
     }
 
-    /// [`range`](Self::range) of the bytes that are to be written: none of the program's data.
+    /// [`range`](Memory.range) of the bytes that are to be written: none of the program's data.
     fn written(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
         let range = self.range(at, size)?
         if size > 0 && at.base is .Text(_) | .Global(_) {
@@ -415,7 +414,7 @@ impl Memory {
         self.put(at, size, bits, &[])
     }
 
-    /// [`write`](Self::write), with `pointers` the ones that stand there from now on.
+    /// [`write`](Memory.write), with `pointers` the ones that stand there from now on.
     fn put(
         self: &mut Self,
         at: Pointer,

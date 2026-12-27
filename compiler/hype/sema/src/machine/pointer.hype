@@ -11,7 +11,7 @@ use value.undefined.Undefined
 /// A place in memory: in a slot, during one of its lives, or in the program's data.
 ///
 /// The offset may be past the slot's end, which a read or a write then finds. It changes by
-/// [`moved`](Self::moved) and [`along`](Self::along) alone.
+/// [`moved`](Pointer.moved) and [`along`](Pointer.along) alone.
 @derive(Copy, Eq, Hash)
 pub(parent) struct Pointer {
     pub(parent) base: Base,

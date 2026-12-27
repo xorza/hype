@@ -632,6 +632,23 @@ fn call_on_type(
     checker.error_expr(node)
 }
 
+/// The argument at `nth` of a call that takes none by a name, and whether it is written with one, which is reported.
+pub(parent) fn unnamed_arg(
+    checker: &mut Checker,
+    args: NodeList,
+    nth: usize,
+) -> (arg: NodeId, is_named: bool) {
+    let arg = checker.names.nth(args, nth)
+    match checker.names.node(arg) {
+        .Labeled(value:, ..) => {
+            let at = checker.names.at(arg)
+            checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
+            (arg: value, is_named: true)
+        },
+        _ => (arg:, is_named: false),
+    }
+}
+
 /// Checks the arguments of a call that nothing states the parameters of, each by itself.
 pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
     for nth in 0..args.len() {
@@ -1199,29 +1216,13 @@ pub(parent) fn call_function(
         checker.walk.stack.push(receiver)
     }
     for nth in 0..args.len() {
-        mut arg = checker.names.nth(args, nth)
-        mut param = match match signature {
-            Ok(value) => Some(value),
-            Err(_) => None,
-        } {
-            Some(signature) => {
+        let (arg:, is_named:) = unnamed_arg(checker, args, nth)
+        let param = match signature {
+            Ok(signature) if !is_named && nth < param_count => {
                 let params = checker.names.program.types.lists.get(signature.params)
-                let param = params.get(nth + first).map(|found| *found)
-                match param {
-                    Some(found) => (nth < param_count).then(|| found),
-                    None => None,
-                }
+                params.get(nth + first).map(|found| *found)
             },
-            None => None,
-        }
-        match checker.names.node(arg) {
-            .Labeled(value:, ..) => {
-                let at = checker.names.at(arg)
-                checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
-                arg = value
-                param = None
-            },
-            _ => { },
+            _ => None,
         }
         let expect = match param, arity {
             Some(param), _ => {
@@ -1267,13 +1268,13 @@ fn boxed_fn(
     // The result is a `Box`, or this says nothing.
     let expected = operand_hint(checker, expect).ty()?
     let expected = resolved(checker, expected)
-    let fn_ty = match checker.kind(boxed(checker, expected)?) {
+    let fn_ty = match checker.kind(boxed(checker, expected)?.value) {
         .Fn(fn_ty) => fn_ty,
         _ => { return None },
     }
     let ret = declared(checker, ret, instance)
     let ret = resolved(checker, ret)
-    let of = boxed(checker, ret)?
+    let of = boxed(checker, ret)?.value
     let of = resolved(checker, of)
     if checker.kind(of) is .Infer(..) { Some((ty: of, fn_ty:)) } else { None }
 }

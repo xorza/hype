@@ -114,7 +114,7 @@ impl Encoding {
         self.imm32(0)
     }
 
-    /// As [`rex`](Self::rex), of a register and a place in memory.
+    /// As [`rex`](Encoding.rex), of a register and a place in memory.
     pub(parent) fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_byte: bool) {
         let index = match at.index {
             Some(index) => index.reg.number,
@@ -137,7 +137,7 @@ impl Encoding {
         self.direct(reg, rm)
     }
 
-    /// As [`reg`](Self::reg), with the opcode after the byte 0x0f.
+    /// As [`reg`](Encoding.reg), with the opcode after the byte 0x0f.
     pub(parent) fn reg2(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
         self.rex(is_wide, reg, rm, false)
         self.opcode2(opcode)
@@ -151,7 +151,7 @@ impl Encoding {
         self.direct(reg, rm)
     }
 
-    /// As [`vex`](Self::vex), of a register and a place in memory.
+    /// As [`vex`](Encoding.vex), of a register and a place in memory.
     pub(parent) fn vex_at(self: &mut Self, of: Vex, size: Size, reg: u8, at: Address) {
         let index = match at.index {
             Some(index) => index.reg.number,

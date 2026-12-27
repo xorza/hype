@@ -127,14 +127,14 @@ pub fn has_destructor(program: &Program, def: DefId) -> bool {
 }
 
 /// Whether ending a value of the type may run a destructor: a struct's or an enum's that
-/// [`destroys`](Self::destroys) holds, or that holds such an argument by value, as a
+/// [`destroys`](Destroys) holds, or that holds such an argument by value, as a
 /// tuple, an array and a closure may; a type parameter may be any type, and a `fn` by value,
 /// which owns its closure, may hold one.
 pub fn may_destroy(program: &Program, ty: TyId) -> bool {
     destroys_with(program, ty, Params.AsMarked)
 }
 
-/// [`may_destroy`](Self::may_destroy), with each type parameter taken as `params` says.
+/// [`may_destroy`], with each type parameter taken as `params` says.
 fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
@@ -231,7 +231,7 @@ pub fn is_must_close(program: &Program, ty: TyId) -> bool {
     closes(program, ty, Params.AsMarked)
 }
 
-/// [`is_must_close`](Self::is_must_close), with each type parameter taken as `params`
+/// [`is_must_close`], with each type parameter taken as `params`
 /// says.
 fn closes(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {

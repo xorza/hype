@@ -52,7 +52,7 @@ pub enum RunBy {
 /// root was made, and each one's body: a function's checked where it is not yet, and a
 /// generic one's with its arguments put in, breadth first, so each is reached as shallow
 /// as it can be. Each call is changed to the instance it calls. An instance made
-/// [`INSTANCE_DEPTH_MAX`](Self::INSTANCE_DEPTH_MAX) deep inside others, or past the
+/// [`INSTANCE_DEPTH_MAX`] deep inside others, or past the
 /// limit of them, is reported, and is not made. A function whose body is being checked
 /// is in a circle with the comptime value that runs it, which is reported. Where an
 /// instance reached has no body, as its function has an error, or holds a value of a type

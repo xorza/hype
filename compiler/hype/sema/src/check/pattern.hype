@@ -359,7 +359,7 @@ fn pattern_ty(checker: &mut Checker, named: TyId, ty: TyId, node: NodeId) -> TyI
 }
 
 /// The type a pattern that names the struct or enum `def`, with the generic arguments
-/// `written`, matches where a value of `ty` is matched, as [`pattern_ty`](Self::pattern_ty)
+/// `written`, matches where a value of `ty` is matched, as [`pattern_ty`]
 /// says, after the type it names, whose arguments are known by the end of the body:
 /// those not written are `ty`'s where that is of `def`.
 fn pattern_adt(

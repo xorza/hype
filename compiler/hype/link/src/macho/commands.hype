@@ -147,7 +147,7 @@ impl Commands {
         Commands(file: File.new(heap), count: 0, uuid_at: 0)
     }
 
-    /// Begins a command by its number, to be ended by [`end`](Self::end) with what this gives.
+    /// Begins a command by its number, to be ended by [`end`](Commands.end) with what this gives.
     fn begin(self: &mut Self, command: usize) -> usize {
         let start = self.file.len()
         self.file.put_u32(command)

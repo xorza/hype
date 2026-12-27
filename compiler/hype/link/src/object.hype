@@ -156,7 +156,7 @@ impl Object {
     }
 
     /// Adds a row after the others: of the function added next, by where
-    /// [`code_len`](Self::code_len) is now.
+    /// [`code_len`](Object.code_len) is now.
     export fn add_row(self: &mut Self, row: Row) {
         if self.rows.last() is Some(last) {
             assert(last.offset < row.offset)
@@ -224,7 +224,7 @@ impl Object {
         }
     }
 
-    /// Adds a type of which nothing but its name and its size is known, up to [`describe`](Self::describe).
+    /// Adds a type of which nothing but its name and its size is known, up to [`describe`](Object.describe).
     export fn add_type(self: &mut Self, name: &Str, size: usize) -> Id[Type] {
         let name = self.add_name(name)
         self.types.push(Type(name:, size:, kind: TypeKind.Unknown))
@@ -263,7 +263,7 @@ impl Object {
     }
 
     /// Adds a datum, which starts at a multiple of `align`, a power of two no larger than
-    /// [`ALIGN_MAX`](Self::ALIGN_MAX).
+    /// [`ALIGN_MAX`].
     export fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> DatumId {
         assert(align != 0 && align & align - 1 == 0)
         assert(align <= ALIGN_MAX)
@@ -272,7 +272,7 @@ impl Object {
     }
 
     /// Adds a place the linker fills in. Its offset is in the object's code, so of an
-    /// instruction of a function at [`code_len`](Self::code_len) when the function is added.
+    /// instruction of a function at [`code_len`](Object.code_len) when the function is added.
     export fn add_relocation(self: &mut Self, relocation: Relocation) {
         self.relocations.push(relocation)
     }

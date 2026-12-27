@@ -558,7 +558,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
     let goal = goal_of(checker, obligation)?.trait_ref
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
-    if is_effect(program, goal.def) || may_hold(program, goal, &env) {
+    if may_hold(program, goal, &env) {
         return None
     }
     match solve(program, goal, env) {

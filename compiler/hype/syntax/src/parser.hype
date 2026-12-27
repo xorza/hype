@@ -506,7 +506,7 @@ impl Parser {
         self.list_finish_whole(mark)
     }
 
-    /// As [`list_finish`](Self::list_finish), with what cannot be read in its place.
+    /// As [`list_finish`](Parser.list_finish), with what cannot be read in its place.
     pub fn list_finish_whole(self: &mut Self, mark: usize) -> NodeList {
         let list = self.ast.push_list(&self.scratch[mark..])
         self.scratch.truncate(mark)

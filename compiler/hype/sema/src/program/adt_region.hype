@@ -162,7 +162,7 @@ pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec[TypeRegion] {
     found
 }
 
-/// How many regions a type has, as [`regions_of_type`](Self::regions_of_type) orders
+/// How many regions a type has, as [`regions_of_type`] orders
 /// them.
 export fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize

@@ -22,7 +22,7 @@ use syntax.node.NodeId
 /// its node, and each read of a place the point of the statement that reads it.
 pub(parent) struct BodyBuilder {
     /// Every block begun, those nothing reaches among them: a `return` ends one and what is
-    /// written after it starts another, which [`finish`](Self::finish) leaves out.
+    /// written after it starts another, which [`finish`](BodyBuilder.finish) leaves out.
     blocks: Vec[Draft],
     /// The blocks in the order entered, which is the order their statements are in and the
     /// order the body's blocks get.
@@ -30,7 +30,7 @@ pub(parent) struct BodyBuilder {
     statements: Vec[Statement],
     nodes: Vec[NodeId],
     /// Each read of a place the body names, in the order made. Its point's statement counts
-    /// from the body's first until [`finish`](Self::finish) counts it from its block's, and
+    /// from the body's first until [`finish`](BodyBuilder.finish) counts it from its block's, and
     /// its block is the one whose run of the reads it is in.
     reads: Vec[Read],
     /// The reads of the assignment or the end of a block that comes next, until it is
@@ -232,7 +232,7 @@ impl BodyBuilder {
     }
 
     /// What is noted so far waits, while other statements are written before the one that reads it,
-    /// until [`resume_reads`](Self::resume_reads) is given what this gives.
+    /// until [`resume_reads`](BodyBuilder.resume_reads) is given what this gives.
     pub(parent) fn wait_reads(self: &mut Self) -> usize {
         let outer = self.waiting
         self.waiting = self.pending.len()

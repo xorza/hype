@@ -170,7 +170,7 @@ pub(parent) fn assign_call(
 }
 
 /// `s[i]` where `base`, `s`, is of a type of the program: what `Index.index(&s, i)`
-/// refers to, which [`changeable`](Self::changeable) turns into `IndexMut.index_mut`'s
+/// refers to, which [`changeable`] turns into `IndexMut.index_mut`'s
 /// where the place is changed.
 pub(parent) fn index_trait(
     checker: &mut Checker,

@@ -88,7 +88,7 @@ pub(parent) fn item_at(resolver: &mut Resolver, path: NodeId) -> Result[Option[N
     }
 }
 
-/// The trait written at `node`, as [`trait_ref`](Self::trait_ref) reads it, with the
+/// The trait written at `node`, as [`trait_ref`] reads it, with the
 /// arguments of its parameters after `Self` pushed to `args`. What it states is left to who allows it.
 pub(parent) fn trait_written(
     resolver: &mut Resolver,

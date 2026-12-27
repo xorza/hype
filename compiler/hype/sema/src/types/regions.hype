@@ -15,7 +15,7 @@ use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
 use program.shape.OfRegion
 use program.trait_ref.Bound
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ParamTy, TyId, TysId}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TysId}
 use syntax.node.Mutability
 use types.assoc_regions
 use types.assoc_regions.ArgRegions
@@ -481,42 +481,55 @@ fn declared_given(
     fn_ty: FnTy,
 ) -> Vec[(region: DeclaredRegion, nth: usize)] {
     mut found: Vec[(region: DeclaredRegion, nth: usize)] = Vec.new(program.heap)
-    let of_result = program.types.positions.get(declared.given)
-    push_given(program, declared.ret, fn_ty.ret, of_result, 0, &mut found).drop()
-    let of_params = program.types.positions.get(declared.given_params)
+    mut push = |region: DeclaredRegion, at: Run| found.push((region:, nth: at.len()))
+    GivenRegions.new(program, declared.given).each(program, declared.ret, fn_ty.ret, &mut push)
+    mut given = GivenRegions.new(program, declared.given_params)
     let params = program.types.lists.get(fn_ty.params)
-    mut next = 0_usize
     for nth in 0..params.len() {
         let declared = program.types.lists.get(declared.params)[nth]
-        next = push_given(program, declared, params[nth], of_params, next, &mut found)
+        given.each(program, declared, params[nth], &mut push)
     }
     found
 }
 
-/// Adds the given regions of `ty`, which is `declared`, whose own are given where `before`, which
-/// counts the first as `next`, has them. Returns the position after its last.
-fn push_given(
-    program: &Program,
-    declared: TyId,
-    ty: TyId,
+/// The given regions of types that are read one after another, each as declared and as it is.
+pub(parent) struct GivenRegions {
+    /// Those of the types as declared.
     before: &[usize],
-    mut next: usize,
-    found: &mut Vec[(region: DeclaredRegion, nth: usize)],
-) -> usize {
-    declared_regions(program, declared, ty, |region, count| {
-        match region {
-            .Written(..) => {
-                for position in next..next + count {
-                    if before.contains(&position) {
-                        found.push((region:, nth: 1))
+    /// How many regions the types read have, as declared and as they are.
+    declared_count: usize,
+    count: usize,
+}
+
+impl GivenRegions {
+    pub fn new(program: &Program, before: PositionsId) -> Self {
+        GivenRegions(before: program.types.positions.get(before), declared_count: 0, count: 0)
+    }
+
+    /// Calls `each` with every given region of `ty`, which is `declared`, and where it stands among those of the types
+    /// read: what is put in for a parameter has all of its own, one run.
+    pub fn each(
+        self: &mut Self,
+        program: &Program,
+        declared: TyId,
+        ty: TyId,
+        each: &mut fn(DeclaredRegion, Run),
+    ) {
+        declared_regions(program, declared, ty, |region, count| {
+            match region {
+                .Written(..) => {
+                    for nth in 0..count {
+                        if self.before.contains(&(self.declared_count + nth)) {
+                            each(region, Run.new(self.count + nth, self.count + nth + 1))
+                        }
                     }
-                }
-                next += count
-            },
-            _ => { found.push((region:, nth: count)) },
-        }
-    })
-    next
+                    self.declared_count += count
+                },
+                _ => each(region, Run.new(self.count, self.count + count)),
+            }
+            self.count += count
+        })
+    }
 }
 
 /// What each region of the field of the type `part` at a position of a tuple, or of the run of a

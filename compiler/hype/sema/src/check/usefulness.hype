@@ -186,7 +186,6 @@ enum Split {
 
 /// Every case of the arms of one `match` or `let`.
 struct Cases {
-    arms: &[Arm],
     alternatives: Vec[Alternative],
     /// Each arm's run of `alternatives`.
     runs: Vec[Run],
@@ -375,7 +374,7 @@ impl Check {
             }
             runs.push(Run.new(start, alternatives.len()))
         }
-        let cases = Cases(arms:, alternatives: alternatives.move(), runs: runs.move())
+        let cases = Cases(alternatives: alternatives.move(), runs: runs.move())
         let first = self.nodes.push(Node.new(self.heap))
         // Whether each case is useful after those before it that keep values from it.
         mut is_useful: Vec[bool] = Vec.new(self.heap)

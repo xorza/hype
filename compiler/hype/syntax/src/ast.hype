@@ -64,7 +64,7 @@ impl Ast {
         Ast.parse_as(heap, text, Unreadable.Kept)
     }
 
-    /// As [`parse`](Self::parse), with a list as `unreadable` says.
+    /// As [`parse`](Ast.parse), with a list as `unreadable` says.
     export fn parse_as(heap: Heap, text: &Str, unreadable: Unreadable) -> Ast {
         mut ast = Ast.lexed(heap, text)
         Parser.new(heap, &mut ast, text, unreadable).file(heap)

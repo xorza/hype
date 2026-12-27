@@ -187,7 +187,7 @@ impl Scope {
         }
     }
 
-    /// Where the names declared from here on start: what [`leave`](Self::leave) takes.
+    /// Where the names declared from here on start: what [`leave`](Scope.leave) takes.
     pub fn locals_mark(self: &Self) -> usize {
         self.hidden.len()
     }

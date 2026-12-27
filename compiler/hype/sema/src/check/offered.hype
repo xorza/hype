@@ -28,7 +28,7 @@ use resolve.adts
 use resolve.signatures.signature
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
-use types.impls.has_function
+use types.impls.may_have_function
 
 /// What a function is offered on.
 @derive(Copy, Eq)
@@ -162,7 +162,7 @@ fn own_functions(
         if key.owner != owner || !may_call(checker, *def) {
             continue
         }
-        if args is Some(args) && !has_function(checker.names.program, *def, args) {
+        if args is Some(args) && !may_have_function(checker.names.program, *def, args) {
             continue
         }
         found.push(*def)

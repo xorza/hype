@@ -812,22 +812,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-27. Small things in `program/` and `check/`
-Files: `program/{regions,closure,ownership}.hype`, `check/{fit,number,call,closure,effects,traits,overload,usefulness}.hype`, `value/int.hype`, the 31 files with `Self::`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/regions.hype:556`, `program/closure.hype:118`: which regions of a type are given, walked twice. Target: `regions.each_given(program, declared, ty, before, next, each)`.
-      Test: the suites as they are.
-- [ ] `program/ownership.hype:24`: `is_copy` walks the parts that `builtin_copy` walks. Target: it answers `.Copied` and `.Moved` and leaves the rest to `solve`.
-      Test: the suites as they are.
-- [ ] `check/fit.hype:383`, `check/fit.hype:456`: two boxes are taken apart twice. Target: `boxes_of_one_alloc`. `check/number.hype:283`, `check/call.hype:1140`, `check/closure.hype:1202`: a labeled argument is refused three times. Target: `unlabeled_arg`.
-      Test: the suites as they are.
-- [ ] `check/effects.hype:238`: an arm that nothing reaches. `check/traits.hype:532`: a question that is never true. `check/traits.hype:646`: a second `has_function`; the one of `program/solve.hype:539` becomes `may_have_function`. Target: each as it says.
-      Test: the suites as they are.
-- [ ] `check/usefulness.hype:154`: `Cases.arms` is written and never read. `value/int.hype:202`, `program.hype:1286`: `named` and `Program.bodies` serve tests alone. Target: delete the first, `@when(test)` on the others.
-      Test: `hype check` of the packages.
-- [ ] `program/shape.hype:117`, `program/closure.hype:74`: the doc of `held_fields` tells of arguments that it does not give, and 104 links in 31 files name `Self::` on a function that has none. Target: "The run of the fields of `ty` itself: a derived struct's by its arguments", and one sweep that links by name.
-      Test: a search for `Self::` in `compiler/hype` and `library` finds none.
-
 #### sema-tables-28. Imports that nothing reads
 Files: 48 files of `sema/src`; for the warning `program/error/warning.hype`, `drive/`, `compiler/c/src/sema/`, `docs/DESIGN.md`, new `tests/check/unread_imports.hype`
 Needs: sema-tables-11; for the warning also backend-37, core-std-18, driver-24 and front-25, which take out what it would tell of      Waits for the owner: nothing
@@ -871,3 +855,4 @@ Needs: nothing      Waits for the owner: nothing
   such rows are found by both, beside the dense ones. A type that has no layout says why, `Nowhere` or `TooLarge`, in place of a second map. A type that only the rooms of the runs in it make too large is reported, on which the build panicked.
 - **sema-tables-21.** `LANG_ITEMS` is gone in place of having the count for its length: each row of `LangShapes` holds its item, and the rows are as many as `LangItem.COUNT`. The functions of a lang trait are rows of the same `FnShape`, held to it by the same `is_declared`, so one that takes no `self` where the language calls it on a value is told of, by the bootstrap too. A function with a body that a backend has instructions for has no row: its body says what it is.
 - **sema-tables-24**: operands and cases are in plain lists, `Slices`, with no table by their hash, as nothing asks whether two are one; places have one while a body is lowered and lent, where a place is found by its id. So an instance is a copy of the generic body with the arguments put in where they stand, and no list is interned, where the target interned each once. What is kept is a copy in lists of its size. A check of the compiler takes 417 MiB where it took 500.
+- **sema-tables-27.** `is_copy` keeps its own walk of the parts of a tuple and an array: a type may nest 512 deep, and a search ends at 128, so a tuple of numbers that is deeper would be told as moved.

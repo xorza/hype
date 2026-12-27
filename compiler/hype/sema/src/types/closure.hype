@@ -7,7 +7,7 @@ use core.vec.Vec
 use program.Program
 use program.adt.captures
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
-use types.regions.declared_regions
+use types.regions.GivenRegions
 use types.subst.{subst, subst_in}
 
 /// Finds the captures of a closure type, with its arguments put in, where they are not
@@ -61,16 +61,20 @@ pub fn given_through(
     program.types.positions.intern(found.as_slice())
 }
 
-/// What [`Self::given_through`] finds, before it is kept.
+/// What [`given_through`] finds, before it is kept.
 pub(parent) fn given_in(
     program: &Program,
     declared: TyId,
     given: PositionsId,
     ret: TyId,
 ) -> Vec[usize] {
-    mut found = GivenRegions.new(program, given)
-    found.read(program, declared, ret)
-    found.given.move()
+    mut found = Vec.new(program.heap)
+    GivenRegions.new(program, given).each(program, declared, ret, |_, at| {
+        for nth in at {
+            found.push(nth)
+        }
+    })
+    found
 }
 
 /// The given regions of a `fn`'s parameters, `params`, which are `declared`, whose given ones
@@ -88,7 +92,7 @@ pub fn given_params_through(
     program.types.positions.intern(found.as_slice())
 }
 
-/// What [`Self::given_params_through`] finds, before it is kept.
+/// What [`given_params_through`] finds, before it is kept.
 pub(parent) fn given_params_in(
     program: &Program,
     declared: TysId,
@@ -97,51 +101,14 @@ pub(parent) fn given_params_in(
 ) -> Vec[usize] {
     let declared = program.types.lists.get(declared)
     let params = program.types.lists.get(params)
-    mut found = GivenRegions.new(program, given)
+    mut found = Vec.new(program.heap)
+    mut given = GivenRegions.new(program, given)
     for nth in 0..params.len() {
-        found.read(program, declared[nth], params[nth])
-    }
-    found.given.move()
-}
-
-/// The given regions of types read one after another, each as declared and as it is.
-struct GivenRegions {
-    /// Those of the types as declared.
-    before: &[usize],
-    given: Vec[usize],
-    /// How many regions the types read have, as declared and as they are.
-    declared_count: usize,
-    count: usize,
-}
-
-impl GivenRegions {
-    fn new(program: &Program, before: PositionsId) -> Self {
-        GivenRegions(
-            before: program.types.positions.get(before),
-            given: Vec.new(program.heap),
-            declared_count: 0,
-            count: 0,
-        )
-    }
-
-    fn read(self: &mut Self, program: &Program, declared: TyId, ty: TyId) {
-        declared_regions(program, declared, ty, |region, count| {
-            match region {
-                .Written(..) => {
-                    for nth in 0..count {
-                        if self.before.contains(&(self.declared_count + nth)) {
-                            self.given.push(self.count + nth)
-                        }
-                    }
-                    self.declared_count += count
-                },
-                _ => {
-                    for item in self.count..self.count + count {
-                        self.given.push(item)
-                    }
-                },
+        given.each(program, declared[nth], params[nth], |_, at| {
+            for nth in at {
+                found.push(nth)
             }
-            self.count += count
         })
     }
+    found
 }
