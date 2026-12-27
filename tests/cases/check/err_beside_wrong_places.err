@@ -1,0 +1,144 @@
+src/main.hype:3:19: error: `Missing` is not declared
+struct Wrong { a: Missing }
+                  ^^^^^^^
+src/main.hype:4:19: error: `Missing` is not declared
+fn a(it: &Big) -> Missing { *it }
+                  ^^^^^^^
+src/main.hype:4:29: error: this is behind a reference, and what is not copyable is not moved out of one
+fn a(it: &Big) -> Missing { *it }
+                            ^^^
+src/main.hype:5:19: error: `Missing` is not declared
+fn b(it: &Str) -> Missing { *it }
+                  ^^^^^^^
+src/main.hype:5:29: error: a `Str` is reached through a reference alone, as `&text[i..j]`
+fn b(it: &Str) -> Missing { *it }
+                            ^^^
+src/main.hype:6:22: error: `Missing` is not declared
+fn c(it: &[i32]) -> &Missing { *it }
+                     ^^^^^^^
+src/main.hype:6:32: error: a slice is reached through a reference alone, as `&a[i..j]`
+fn c(it: &[i32]) -> &Missing { *it }
+                               ^^^
+src/main.hype:7:18: error: `Missing` is not declared
+fn d(it: Big) -> Missing { it }
+                 ^^^^^^^
+src/main.hype:8:22: error: `Missing` is not declared
+fn e(it: Big, to: fn(Missing)) { to(it) }
+                     ^^^^^^^
+src/main.hype:9:24: error: `Missing` is not declared
+fn e2(it: &Big, to: fn(Missing)) { to(*it) }
+                       ^^^^^^^
+src/main.hype:10:25: error: `Missing` is not declared
+fn f(it: &Big) { let a: Missing = *it }
+                        ^^^^^^^
+src/main.hype:10:35: error: this is behind a reference, and what is not copyable is not moved out of one
+fn f(it: &Big) { let a: Missing = *it }
+                                  ^^^
+src/main.hype:11:35: error: this is behind a reference, and what is not copyable is not moved out of one
+fn g(it: &Big) { let a = Wrong(a: *it) }
+                                  ^^^
+src/main.hype:12:18: error: `missing` is not declared
+fn h(it: &Big) { missing(*it) }
+                 ^^^^^^^
+src/main.hype:13:24: error: `Missing` is not declared
+fn i(it: Big) { let a: Missing = it }
+                       ^^^^^^^
+src/main.hype:13:34: error: `Big` is not copyable: `.move()` gives it away
+fn i(it: Big) { let a: Missing = it }
+                                 ^^
+src/main.hype:14:25: error: `Missing` is not declared
+fn j(it: &Str) { let a: Missing = *it }
+                        ^^^^^^^
+src/main.hype:14:35: error: a `Str` is reached through a reference alone, as `&text[i..j]`
+fn j(it: &Str) { let a: Missing = *it }
+                                  ^^^
+src/main.hype:16:19: error: `Missing` is not declared
+fn k(it: &Big) -> Missing { if true { *it } else { return *it } }
+                  ^^^^^^^
+src/main.hype:16:39: error: this is behind a reference, and what is not copyable is not moved out of one
+fn k(it: &Big) -> Missing { if true { *it } else { return *it } }
+                                      ^^^
+src/main.hype:16:59: error: this is behind a reference, and what is not copyable is not moved out of one
+fn k(it: &Big) -> Missing { if true { *it } else { return *it } }
+                                                          ^^^
+src/main.hype:17:18: error: `Missing` is not declared
+fn l(it: Big) -> Missing { if true { it } else { return it } }
+                 ^^^^^^^
+src/main.hype:18:24: error: `Missing` is not declared
+fn m(it: Big) { let a: Missing = if true { it } else { it } }
+                       ^^^^^^^
+src/main.hype:18:44: error: `Big` is not copyable: `.move()` gives it away
+fn m(it: Big) { let a: Missing = if true { it } else { it } }
+                                           ^^
+src/main.hype:18:56: error: `Big` is not copyable: `.move()` gives it away
+fn m(it: Big) { let a: Missing = if true { it } else { it } }
+                                                       ^^
+src/main.hype:19:30: error: `Missing` is not declared
+fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+                             ^^^^^^^
+src/main.hype:19:45: error: `Big` is not copyable: `.move()` gives it away
+fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+                                            ^^
+src/main.hype:19:49: error: `Big` is not copyable: `.move()` gives it away
+fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+                                                ^^
+src/main.hype:20:26: error: `Missing` is not declared
+fn o(it: Big) { let a: &[Missing] = &[it, it] }
+                         ^^^^^^^
+src/main.hype:20:39: error: `Big` is not copyable: `.move()` gives it away
+fn o(it: Big) { let a: &[Missing] = &[it, it] }
+                                      ^^
+src/main.hype:20:43: error: `Big` is not copyable: `.move()` gives it away
+fn o(it: Big) { let a: &[Missing] = &[it, it] }
+                                          ^^
+src/main.hype:21:23: error: `Missing` is not declared
+fn p(it: &mut Big) -> Missing { it }
+                      ^^^^^^^
+src/main.hype:22:29: error: `Missing` is not declared
+fn q(it: &mut Big) { let a: Missing = it }
+                            ^^^^^^^
+src/main.hype:23:24: error: `Missing` is not declared
+fn r(it: Big) { let a: Missing = match 1_i32 { 1 => it, _ => it } }
+                       ^^^^^^^
+src/main.hype:23:53: error: `Big` is not copyable: `.move()` gives it away
+fn r(it: Big) { let a: Missing = match 1_i32 { 1 => it, _ => it } }
+                                                    ^^
+src/main.hype:23:62: error: `Big` is not copyable: `.move()` gives it away
+fn r(it: Big) { let a: Missing = match 1_i32 { 1 => it, _ => it } }
+                                                             ^^
+src/main.hype:24:24: error: `Missing` is not declared
+fn s(it: Big) { let a: Missing = (it) }
+                       ^^^^^^^
+src/main.hype:24:35: error: `Big` is not copyable: `.move()` gives it away
+fn s(it: Big) { let a: Missing = (it) }
+                                  ^^
+src/main.hype:25:24: error: `Missing` is not declared
+fn t(it: Big) { let a: Missing = { it } }
+                       ^^^^^^^
+src/main.hype:25:36: error: `Big` is not copyable: `.move()` gives it away
+fn t(it: Big) { let a: Missing = { it } }
+                                   ^^
+src/main.hype:26:28: error: `Missing` is not declared
+fn u(it: Big) { let a: (a: Missing, b: Big) = (a: it, b: it) }
+                           ^^^^^^^
+src/main.hype:26:51: error: `Big` is not copyable: `.move()` gives it away
+fn u(it: Big) { let a: (a: Missing, b: Big) = (a: it, b: it) }
+                                                  ^^
+src/main.hype:26:58: error: `Big` is not copyable: `.move()` gives it away
+fn u(it: Big) { let a: (a: Missing, b: Big) = (a: it, b: it) }
+                                                         ^^
+src/main.hype:27:31: error: `Missing` is not declared
+fn v(it: Big) { let a: Option[Missing] = Some(it) }
+                              ^^^^^^^
+src/main.hype:27:47: error: `Big` is not copyable: `.move()` gives it away
+fn v(it: Big) { let a: Option[Missing] = Some(it) }
+                                              ^^
+src/main.hype:28:13: error: `Missing` is not declared
+comptime W: Missing = Big(a: 1)
+            ^^^^^^^
+src/main.hype:29:24: error: `Missing` is not declared
+fn y(it: Big) { mut a: Missing = 1
+                       ^^^^^^^
+src/main.hype:30:9: error: `Big` is not copyable: `.move()` gives it away
+    a = it }
+        ^^

@@ -14,6 +14,8 @@ void declare_defaults(Checker *c, Record *record);
 void collect_defaults(Checked *checked, Record *record);
 const Item *qualified_constant(Checker *c, const Node *n);
 Expr *associated_value(Checker *c, const Node *n);
+// Tells that the type `owner` has no constant of the name that `n` gives after its dot.
+void no_member_constant(Checker *c, const Node *n, const char *owner);
 void collect_constant(Checked *checked, const Item *item);
 void compute_item(Checker *c, const Item *item, const Node *at);
 Expr *computed(Checker *c, Constant *constant, const Node *at);

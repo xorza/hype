@@ -35,6 +35,12 @@ src/main.hype:37:26: note: a value in no place ends with its statement
 comptime PLAIN: &Plain = &Plain(x: 1)
                          ^^^^^^^^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:38:25: error: the result refers to `&&Plain(x: 1)`, which ends with the call
+fn plain() -> &&Plain { &&Plain(x: 1) }
+                        ^^^^^^^^^^^^^
+src/main.hype:38:25: note: a value in no place ends with its statement
+fn plain() -> &&Plain { &&Plain(x: 1) }
+                        ^^^^^^^^^^^^^
 src/main.hype:38:25: error: the result refers to `Plain(x: 1)`, which ends with the call
 fn plain() -> &&Plain { &&Plain(x: 1) }
                         ^^^^^^^^^^^^^
@@ -42,12 +48,6 @@ src/main.hype:38:25: note: a value in no place ends with its statement
 fn plain() -> &&Plain { &&Plain(x: 1) }
                         ^^^^^^^^^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
-src/main.hype:38:25: error: the result refers to `&&Plain(x: 1)`, which ends with the call
-fn plain() -> &&Plain { &&Plain(x: 1) }
-                        ^^^^^^^^^^^^^
-src/main.hype:38:25: note: a value in no place ends with its statement
-fn plain() -> &&Plain { &&Plain(x: 1) }
-                        ^^^^^^^^^^^^^
 src/main.hype:40:27: error: the result refers to `&5_i32`, which ends with the call
     let of: &&dyn Named = &(&5_i32)
                           ^^^^^^^^^

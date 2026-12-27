@@ -12,7 +12,8 @@ use program.Program
 use program.comptime_value.GlobalId
 use program.def.DefId
 use program.result_source.ResultSource
-use program.ty.{ArgsId, PositionsId, TyId, TyKind}
+use program.traits.is_bound_unread
+use program.ty.{ArgsId, PositionsId, TyId, TyKind, TysId}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
 use syntax.token.TokenId
 use types.subst.is_broken
@@ -102,6 +103,9 @@ pub struct ClosureBody {
     pub result_from: Id[[ResultSource]],
     /// The regions of `ret` that its `fn` type says are given.
     pub given: PositionsId,
+    /// The parameters its `fn` type writes, and which of their regions a type argument brought.
+    pub taken: TysId,
+    pub given_params: PositionsId,
 }
 
 /// How a closure's function is given its captures, as the closure is taken: `&fn`,
@@ -342,9 +346,10 @@ fn is_known(program: &Program, ty: TyId, env: &Run) -> bool {
     program.types[ty] != TyKind.Error && !is_broken(program, ty, env)
 }
 
-/// Whether a type in what the function `def` states is an error, so what a call gives it is held to none.
-fn is_misread(program: &Program, def: DefId) -> bool {
-    match program.defs.signatures[def] {
+/// Whether a type or a bound in what the function `def` states is an error, so what a call gives it is
+/// held to none.
+pub fn is_misread(program: &Program, def: DefId) -> bool {
+    is_bound_unread(program, def) || match program.defs.signatures[def] {
         .Done(Ok(signature)) => signature.holds_error(&program.types),
         _ => false,
     }

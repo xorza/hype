@@ -31,6 +31,8 @@ export struct Signature {
     /// The regions of the result of a closure that are of no parameter of its own, but of what
     /// it captures by reference, as its `fn` type says: none of any other function's.
     pub given: PositionsId,
+    /// Those of its own parameters, counted among them alone, that a type argument of its `fn` type brought.
+    pub given_params: PositionsId,
 }
 
 impl Signature {
@@ -56,6 +58,7 @@ impl Signature {
             effects: self.effects,
             result_from: self.result_from,
             given: self.given,
+            given_params: self.given_params,
         )
     }
 }
@@ -85,5 +88,6 @@ pub fn signature_of_constant(program: &mut Program, ty: TyId) -> Signature {
         effects: NO_EFFECTS,
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
     )
 }

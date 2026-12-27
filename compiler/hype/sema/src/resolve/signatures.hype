@@ -1,6 +1,6 @@
 //! What the declaration of a function states.
 
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.panic
 use core.vec.Vec
 use program.audience.audience_of_member
@@ -28,7 +28,7 @@ use resolve.scope.Scope
 use resolve.types.ty
 use syntax.function.Function
 use syntax.node.{Asyncness, Linkage, Safety}
-use syntax.token.TokenKind
+use syntax.token.{TokenId, TokenKind}
 use types.named_values.signature_with_values
 
 /// What the declaration of a function states, read once.
@@ -94,6 +94,7 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, 
             effects: NO_EFFECTS,
             result_from: NO_SOURCES,
             given: NO_POSITIONS,
+            given_params: NO_POSITIONS,
         ),
     )
 }
@@ -184,6 +185,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     let has_receiver = receiver?
     let of = result_of(resolver.program, def, has_receiver)
     let effects = effects?
+    param_names(resolver, names.as_slice())
     effect_params_of(resolver, def, effects, &mut tys)
     let passed = passed_effects(resolver.program, effects)
     let params_named = FromParams(
@@ -218,6 +220,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         effects:,
         result_from:,
         given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
     )
     if operation_of is Some(_) && function.parent is .Trait(..) {
         operation_form(resolver, def, signature)
@@ -226,6 +229,27 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         intrinsic(resolver, def, self_of, self_ty, signature, body is Some(_))?
     }
     Ok(signature)
+}
+
+/// Tells of each parameter, named at one of `names`, that has the language's name or that of one before it:
+/// here, as one of a function with no body or of a library that is not checked is wrong as well.
+fn param_names(resolver: &mut Resolver, names: &[Option[TokenId]]) {
+    for nth in 0..names.len() {
+        let token = names[nth] else { continue }
+        if resolver.declarable(token) is Err(_) {
+            continue
+        }
+        let name = resolver.symbol(token)
+        for back in (0..nth).rev() {
+            let first = names[back] else { continue }
+            if resolver.symbol(first) == name {
+                let at = resolver.at_token(token)
+                let first = resolver.at_token(first)
+                resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
+                break
+            }
+        }
+    }
 }
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

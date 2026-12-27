@@ -61,9 +61,9 @@ src/main.hype:53:22: error: `Missing` is not declared
 src/main.hype:53:49: error: `Name` is not copyable: `.move()` gives it away
     let names: Array[Missing, 2] = Array.filled(name)
                                                 ^^^^
-src/main.hype:57:29: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:57:29: error: nothing here states the argument of `N`: a call states it in `[]`
 fn neither() { let values = empty() }
                             ^^^^^
-src/main.hype:57:29: error: nothing here states the argument of `N`: a call states it in `[]`
+src/main.hype:57:29: error: nothing here states the argument of `T`: a call states it in `[]`
 fn neither() { let values = empty() }
                             ^^^^^

@@ -1,7 +1,7 @@
 //! Values built from their parts: arrays, tuples, structs and variants.
 
 use check.{Checker, call}
-use check.call.{arguments_alone, declared, forget_args, item_args}
+use check.call.{arguments_alone, declared, forget_args, forget_ty, item_args}
 use check.comptime_value.named_constant
 use check.expect.{Expect, FieldName, FieldsOf, StatedArgs}
 use check.fit.{could_be, is_same, never_where_unstated}
@@ -636,6 +636,11 @@ fn named_inits(
                 missing.push(field)
             }
         }
+        if !missing.is_empty() {
+            // What is left out may be what states an argument of its type.
+            let ty = ty_of(checker, of)
+            forget_ty(checker, ty)
+        }
         if !missing.is_empty() && checker.names.program.editor is Some(_) {
             let at = checker.names.at(node)
             let fields = missing_fields(checker, of, missing.as_slice(), at)
@@ -650,12 +655,16 @@ fn named_inits(
     (inits: checker.take_inits(mark), is_known:)
 }
 
-/// Whether an argument of the type of `of` is not known yet.
-fn is_open(checker: &mut Checker, of: FieldsOf) -> bool {
-    let ty = match of {
+fn ty_of(checker: &mut Checker, of: FieldsOf) -> TyId {
+    match of {
         .Struct(def:, args:) => checker.names.intern(TyKind.Adt(def:, args:)),
         .Variant(ty:, ..) | .Tuple(ty) => ty,
     }
+}
+
+/// Whether an argument of the type of `of` is not known yet.
+fn is_open(checker: &mut Checker, of: FieldsOf) -> bool {
+    let ty = ty_of(checker, of)
     let ty = resolved(checker, ty)
     checker.names.program.types.facts(ty).holds_infer
 }

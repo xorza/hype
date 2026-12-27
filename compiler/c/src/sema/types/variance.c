@@ -200,7 +200,7 @@ static size_t visit_records(Program *program, Round round) {
                         added += add_fact(&param->invariant, !param->used);
                         added += bounded_parameters(r->generics, param);
                     } else if (param->exact) {
-                        if (param->invariant) {
+                        if (param->invariant && !r->invalid_fields) {
                             diagnose(
                                 m->syntax,
                                 (Problem){.span = span_of(param->exact),

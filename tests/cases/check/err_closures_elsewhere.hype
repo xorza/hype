@@ -1,0 +1,35 @@
+//- package
+name = "corpus.err_closures_elsewhere"
+//- main
+// A closure given for what is no `fn`, or with a parameter that is wrong.
+struct Point { x: i32 }
+fn takes(f: &fn(i32) -> i32) { }
+fn a() { let f: i32 = |y| y + 1 }
+fn b() { let f: i32 = |y: i32| y + 1 }
+fn c() { let f: i32 = |y: Missing| y + 1 }
+fn d() { let f: Missing = |y| y + 1 }
+fn e() { let f = |y| y + 1 }
+fn f() { let f: Point = |Point(z:)| 1 }
+fn g() { let f: &fn(i32) = |Point(x:)| x }
+fn h() { let f: fn(i32) = |Point(z:)| 1 }
+fn i() { takes(|y, z| 1) }
+fn j() { let f: &Str = |y| missing }
+fn main() { }
+trait Show { fn show(self: &Self) }
+fn k() -> i32 { |y| 1 }
+fn l() -> Option[i32] { |y| 1 }
+fn m() { let f: &dyn Show = &|y| 1 }
+fn n() { let f: Option[i32] = Some(|y| 1) }
+fn o[T](x: T) { let f: T = |y| 1 }
+fn p() { mut f = 1_i32
+    f = |y| 1 }
+fn q() { takes(|y: Missing| 1) }
+fn r() -> &i32 { |y| 1 }
+fn s() { let f: *u8 = |y| 1 }
+fn t() { let f: Never = |y| 1 }
+fn u(b: bool) { let f = if b { |x: i32| x } else { |y| y } }
+fn v() { let f: Array[i32, 1] = [|y| 1] }
+fn w() { let f = 1_i32 + |y| 1 }
+fn x() { let f: &Str = |y| takes }
+fn y() { let f: i32 = || takes }
+fn z() { let f = || takes }

@@ -104,6 +104,15 @@ bool holds_unknown(const Function *f) {
     }
     return f->result.kind == UNKNOWN;
 }
+bool is_misread(const Function *f) {
+    // One of a trait that its bound names is told of there, and says nothing of its own signature.
+    for (size_t i = 0; f->invalid_signature && i < f->generics.count; i++) {
+        if (f->generics.params[i]->invalid_bound) {
+            return true;
+        }
+    }
+    return holds_unknown(f);
+}
 Type function_type(Checker *c, const Node *n) {
     const Node *params = child(n, R_PARAMS);
     Function *f = NEW(c->arena, Function, 1);

@@ -179,7 +179,8 @@ static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
     value->value.binding = field->value.binding;
     return given(c, value, field->type, RETURNED);
 }
-static Expr *wrong_type(Checker *c, const Node *n, Type type) {
+static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
+    const Type type = source->type;
     if (type.kind != UNKNOWN) {
         const char *message = n->kind == N_TRY ? "`?` takes an `Option` or a `Result`, and this is "
                               : n->kind == N_ELSE ? "`else` takes an `Option`, and this is "
@@ -194,7 +195,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Type type) {
     if (handler) {
         (void)check_as(c, handler, unknown_type(), INVALID_HINT);
     }
-    return make_expr(c, n, MATCH, unknown_type(), NULL);
+    return make_expr(c, n, BLOCK, unknown_type(), source);
 }
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
     if (unresolved_projection(held->type)) {
@@ -244,18 +245,18 @@ Expr *split_fallible(Checker *c, const Node *n) {
     Expr *source = pattern_subject(c, check_as(c, operand, unknown_type(), PLACE));
     const Type type = source->type;
     if (!known_for(c, type, LI_NONE, operand)) {
-        return make_expr(c, n, MATCH, unknown_type(), NULL);
+        return make_expr(c, n, BLOCK, unknown_type(), source);
     }
     const bool option = holds(type, LI_OPTION);
     const bool result = holds(type, LI_RESULT);
     if ((!option && !result) || (n->kind == N_ELSE && !option) || (n->kind == N_CATCH && !result)) {
-        return wrong_type(c, n, type);
+        return wrong_type(c, n, source);
     }
     const Token *op = n->last;
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
         if (returns_wrong_type(c) || missing_result(c, expected, op)) {
-            return make_expr(c, n, MATCH, unknown_type(), NULL);
+            return make_expr(c, n, BLOCK, unknown_type(), source);
         }
         if (standalone_constant(c->function) || !holds(result_type(c), expected)) {
             diagnose(c->syntax,
@@ -264,7 +265,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
                                                 "it leaves returns no `Option`"
                                               : "`?` on a `Result` returns its error, and what it "
                                                 "leaves returns no `Result`"});
-            return make_expr(c, n, MATCH, unknown_type(), NULL);
+            return make_expr(c, n, BLOCK, unknown_type(), source);
         }
         if (c->deferred) {
             diagnose(c->syntax,

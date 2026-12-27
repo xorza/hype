@@ -249,6 +249,9 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                         .next_method = *head};
         if (n->kind == N_COMPTIME_LET) {
             if (names_type(c, n)) {
+                if (!old) {
+                    *head = f;
+                }
                 continue;
             }
             f->result = unknown_type();

@@ -1,0 +1,54 @@
+src/main.hype:6:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Kind.Plain a: i32,
+     ^^^^^^^^^^
+src/main.hype:7:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Kind.Own(3) b: i32,
+     ^^^^^^^^^^^
+src/main.hype:8:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Kind.Two(a: 1, c: 2) c: i32,
+     ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:9:11: error: `Kind` has no variant `Lost`
+    @Kind.Lost d: i32,
+          ^^^^
+src/main.hype:10:6: error: expected a type
+    @ONE e: i32,
+     ^^^
+src/main.hype:11:6: error: expected a type
+    @Kind f: i32,
+     ^^^^
+src/main.hype:12:6: error: the field `nth` is missing
+    @Mark g: i32,
+     ^^^^
+src/main.hype:13:6: error: the field `nth` is missing
+    @Mark(at: 1) h: i32,
+     ^^^^^^^^^^^
+src/main.hype:13:11: error: `Mark` has no field `at`
+    @Mark(at: 1) h: i32,
+          ^^
+src/main.hype:14:6: error: `Lost` is not declared
+    @Lost i: i32,
+     ^^^^
+src/main.hype:15:6: error: expected a type
+    @Array j: i32,
+     ^^^^^
+src/main.hype:16:5: error: the compiler has no marker `@bool`, and one of the program's own is a struct, named with a capital
+    @bool k: i32,
+    ^^^^^
+src/main.hype:17:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Ok(1) l: i32,
+     ^^^^^
+src/main.hype:20:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Some(6) a: i32,
+     ^^^^^^^
+src/main.hype:21:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Some(nth: 6) b: i32,
+     ^^^^^^^^^^^^
+src/main.hype:22:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Some c: i32,
+     ^^^^
+src/main.hype:23:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @None d: i32,
+     ^^^^
+src/main.hype:24:6: error: a marker is a value of a struct: `@Range(min: 0, max: 100)`
+    @Ok(at: 1) e: i32,
+     ^^^^^^^^^

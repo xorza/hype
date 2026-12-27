@@ -2,7 +2,7 @@
 
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Ord, Ordering}
+use core.cmp.Ordering
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
@@ -81,10 +81,10 @@ impl Report {
         self.files.push(source.move())
     }
 
-    /// Adds an error in one of its files, after those that stand before it or where it does.
+    /// Adds an error in one of its files, in the [order](Diagnostic.order) they are told in.
     export fn add(self: &mut Self, error: Diagnostic) {
         mut at = self.errors.len()
-        while at > 0 && self.errors[at - 1].place.cmp(&error.place) == Ordering.Greater {
+        while at > 0 && self.errors[at - 1].order(&error) == Ordering.Greater {
             at -= 1
         }
         self.errors.insert(at, error.move())
@@ -94,7 +94,7 @@ impl Report {
         &self.files
     }
 
-    /// Its errors, in the order of their places.
+    /// Its errors, in the [order](Diagnostic.order) they are told in.
     export fn errors(self: &Self) -> &[Diagnostic] {
         self.errors.as_slice()
     }
@@ -113,12 +113,11 @@ test "errors are in the order of their places" fn(heap: Heap) {
     let at = |file: FileId, start: usize| Place.Span(
         Location(file:, span: Span.new(start, start + 1)),
     )
-    // Of two at one place the first that is added stays the first.
     for (message:, place:) in &[
         (message: "5", place: at(second, 0)),
-        (message: "3", place: at(first, 2)),
-        (message: "1", place: at(first, 1)),
         (message: "4", place: at(first, 2)),
+        (message: "1", place: at(first, 1)),
+        (message: "3", place: at(first, 2)),
         (message: "0", place: Place.File(first)),
         (message: "-", place: Place.Nowhere),
         (message: "2", place: at(first, 1)),

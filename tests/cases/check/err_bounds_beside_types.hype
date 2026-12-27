@@ -1,0 +1,28 @@
+//- package
+name = "corpus.err_bounds_beside_types"
+//- main
+// The bounds of a call or a struct are asked beside a wrong type that is stated of it.
+trait Has { type Of }
+trait Plain { }
+struct Other { }
+struct Bad[T, B: Has[Of = T]] { it: Option[B], at: Option[Missing] }
+struct Worse[T, B: Has[Of = T]] { it: Option[B], at: Option[T], more: Missing }
+fn gives[T, B: Has[Of = T]](it: &B) -> Option[T] { None }
+fn with_[T, B: Has[Of = T]](it: &B, at: T) -> Option[T] { None }
+fn plain[T, B: Plain](it: B) -> Option[T] { None }
+fn a(it: &Other) { gives(it, 1) }
+fn b(it: &Other) { gives() }
+fn c(it: &Other) { gives(missing) }
+fn d(it: &Other) { let k: Option[Missing] = gives(it) }
+fn e(it: &Other) { let k: Missing = gives(it) }
+fn f(it: &Other) { with_(it, missing).drop() }
+fn g(it: &Other) { with_(missing, 1_i32).drop() }
+fn h(it: &Other) { with_(it).drop() }
+fn i() { let k: Option[Missing] = plain(Other()) }
+fn j() { let k: Missing = plain(Other()) }
+fn k() { plain(Other(), 1).drop() }
+fn l(it: Other) { let k = Bad(it: Some(it.move()), at: None) }
+fn m(it: Other) { let k = Bad(it: Some(it.move()), at: Some(1_i32)) }
+fn n(it: Other) { let k = Worse(it: Some(it.move()), at: None, more: 1) }
+fn o(it: Other) { let k: Missing = Worse(it: Some(it.move()), at: None, more: 1) }
+fn main() { }

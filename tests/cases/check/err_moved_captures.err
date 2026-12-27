@@ -1,0 +1,24 @@
+src/main.hype:5:32: error: expected `Key`, found `f32`
+fn c(key: f32) { let b = takes(key.move()) + true }
+                               ^^^
+src/main.hype:5:46: error: expected `i32`, found `bool`
+fn c(key: f32) { let b = takes(key.move()) + true }
+                                             ^^^^
+src/main.hype:6:32: error: expected `Key`, found `f32`
+fn d(key: f32) { let b = takes(key) }
+                               ^^^
+src/main.hype:7:39: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
+fn e(key: f32) { let b = run(|| takes(key.move()) + true) }
+                                      ^^^
+src/main.hype:7:53: error: expected `i32`, found `bool`
+fn e(key: f32) { let b = run(|| takes(key.move()) + true) }
+                                                    ^^^^
+src/main.hype:8:39: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
+fn f(key: f32) { let b = run(|| takes(key.move())) }
+                                      ^^^
+src/main.hype:9:39: error: expected `Key`, found `f32`
+fn g(key: f32) { let b = run(|| takes(key) + 1) }
+                                      ^^^
+src/main.hype:10:31: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
+fn h(key: f32) { run(|| takes(key.move())).drop() }
+                              ^^^

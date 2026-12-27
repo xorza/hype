@@ -28,10 +28,10 @@ src/main.hype:12:20: error: expected `i64`, found `i32`
 src/main.hype:13:6: error: this operator does not take `i32`
     *a
      ^
-src/main.hype:14:6: error: this operator does not take an integer
+src/main.hype:14:6: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     *5
      ^
-src/main.hype:14:6: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:14:6: error: this operator does not take an integer
     *5
      ^
 src/main.hype:15:5: error: this value is not used: `.drop()` discards it

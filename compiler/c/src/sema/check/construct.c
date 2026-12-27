@@ -175,6 +175,12 @@ bool known_fields(Checker *c, const Node *at, Type type) {
     }
     return true;
 }
+void self_is_no_struct(Checker *c, const Node *at, Type self) {
+    check_error(c, at,
+                combine(c->arena, "`Self` is `", self.name,
+                        "` here, and names a struct or an enum alone where a value is: the type is "
+                        "written itself"));
+}
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     Type type = ctor.type;
     const Variant *variant = ctor.variant;
@@ -183,10 +189,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const Record *record = whole_record(type);
     if (!record) {
         if (type.kind != UNKNOWN) {
-            check_error(c, ctor.base,
-                        combine(c->arena, "`Self` is `", type.name,
-                                "` here, and names a struct or an enum alone where a value is: the "
-                                "type is written itself"));
+            self_is_no_struct(c, ctor.base, type);
             value->type = unknown_type();
         }
         return n->kind == N_CALL ? failed_call(c, n) : value;
@@ -256,6 +259,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         memset(seen, 0, length * sizeof(*seen));
     }
     Expr **tail = &value->first;
+    bool unmet = false;
     bool named = before_fields == c->syntax->error_count;
     Loop *outer = c->loop;
     for (Expansion it = fields; it.node; advance(&it)) {
@@ -289,24 +293,31 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         }
         seen[field->index - start] = it.prefix + 1;
         const Type expected = substitute(c->arena, g, field->type);
-        *tail = check_as(c, item, expected, expected.kind == UNKNOWN ? INVALID_HINT : GIVEN);
+        *tail = check_as(c, item, expected, expected.kind == UNKNOWN ? INVALID_GIVEN : GIVEN);
         infer(g, field->type, (*tail)->type);
         infer_stated(c, n, g, false);
+        if (!unmet && (open_argument(g) || !inferred(g)) &&
+            !known_bounds_hold(c, n, g, STATING_BOUNDS)) {
+            unmet = true;
+            abandon_arguments(g);
+        }
         (*tail)->label = field;
         tail = &(*tail)->next;
     }
     c->turn = saved;
     c->loop = outer;
+    bool lacks = false;
     if (named) {
         for (size_t i = 0; i < length; i++) {
             const Member *field = &record->members[start + i];
             if (!seen[i] && !field->fallback) {
+                lacks = true;
                 check_error(c, n, combine(c->arena, "the field `", field->name, "` is missing"));
             }
         }
     }
-    if (broken) {
-        // What is wrong with them may be why nothing states one.
+    if (broken || lacks) {
+        // What is wrong with them, or is left out, may be why nothing states one.
         abandon_arguments(g);
     }
     if (g.count && (inferred(g) || (!broken && !c->invalid_hint && infer_missing(c, n, g)))) {

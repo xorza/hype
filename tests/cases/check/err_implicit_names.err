@@ -1,0 +1,15 @@
+src/main.hype:2:7: error: `T` names no lang item
+@lang(T) enum Option[T] { Full(it: T), Empty }
+      ^
+src/main.hype:3:25: error: expected `Option[i32]`, found `Option[_]`
+fn a() -> Option[i32] { None }
+                        ^^^^
+src/main.hype:4:25: error: expected `Option[i32]`, found `Option[{integer}]`
+fn b() -> Option[i32] { Some(1) }
+                        ^^^^^^^
+src/main.hype:6:24: error: this value is not used: `.drop()` discards it
+fn d(x: Option[i32]) { x is Some(_) }
+                       ^^^^^^^^^^^^
+src/main.hype:6:29: error: expected `Option[i32]`, found `Option[_]`
+fn d(x: Option[i32]) { x is Some(_) }
+                            ^^^^^^^

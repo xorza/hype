@@ -73,11 +73,8 @@ const Item *item_named(const Module *module, const char *name) {
         return NULL;
     }
     const Item *item = slot(module->scope, name);
-    const Item *global = module->scope->lang->items[implicit_type(name)];
-    if (global) {
-        return global;
-    }
-    return item->name ? item : NULL;
+    // One that a module declares itself is a lang item, and may be another than the program's.
+    return item->name ? item : module->scope->lang->items[implicit_type(name)];
 }
 static Item *insert(Module *m, const Token *at, const char *name) {
     Syntax *s = m->syntax;
@@ -251,7 +248,8 @@ const Item *lookup_item(Module *here, const Node *path) {
         return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
                             "this names");
     }
-    if (!item && (path->kind != N_FIELD || !reserved_name(name))) {
+    if (!item &&
+        (path->kind != N_FIELD || (path->first->kind == T_IDENT && !reserved_name(name)))) {
         named(s, path->first, name, "` is not declared");
         return NULL;
     }

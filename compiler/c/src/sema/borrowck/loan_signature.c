@@ -103,8 +103,8 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
                                           "from the values given of that type alone";
     }
     if (source == BY_CAPTURE) {
-        return "`, and what a closure gives for a type parameter depends on what it captures by "
-               "reference alone";
+        return "`, and what a closure gives for a type parameter holds no reference that a call "
+               "lends it";
     }
     if (f->enclosing) {
         return "`, and a closure's result depends on what its `fn` type says alone";
@@ -302,6 +302,36 @@ static bool caller_holds(Signature s, const Lifetime *shorter, const Parameter *
     return false;
 }
 
+// What a region of the signature is to the body the closure is written in, which knows those of
+// what it captured, and of what each call gives it, and it gives, for a type parameter of its `fn`.
+static bool of_closure(Signature s, const Lifetime *region, ClosureRegion *of) {
+    const Function *f = s.loans->function;
+    if (!f->enclosing) {
+        return false;
+    }
+    if (region->slot == 1) {
+        const size_t first = reference(f->params[0].type) ? 1U : 0U;
+        if (region->position < first) {
+            return false;
+        }
+        *of = (ClosureRegion){CAPTURED_REGION, region->position - first};
+        return true;
+    }
+    if (f->callable.kind != FUNCTION_TYPE) {
+        return false;
+    }
+    // A `fn` has the regions of its result first, then those of its parameters.
+    size_t position = region->position;
+    if (region->slot) {
+        position += region_count(f->result);
+        for (size_t i = 1; i + 1 < region->slot; ++i) {
+            position += region_count(f->params[i].type);
+        }
+    }
+    *of = (ClosureRegion){GIVEN_REGION, position};
+    return given_region(signature_of(f->callable), position);
+}
+
 static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
     if (!p.region->first) {
         return;
@@ -316,7 +346,9 @@ static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
         const LocalInfo *local = &loans->locals[i];
         for (size_t j = 0; j < local->count; ++j) {
             const Lifetime *region = &local->regions[j];
-            if (region->visited == found && !caller_holds(s, region, p.parameter)) {
+            ClosureRegion of;
+            if (region->visited == found && !of_closure(s, region, &of) &&
+                !caller_holds(s, region, p.parameter)) {
                 violation(s, prior, p.region, region, p.parameter);
                 return;
             }
@@ -324,58 +356,43 @@ static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
     }
 }
 
-// Whether a region of the signature is of what the closure captured, or of what it gives at each
-// call alike.
-static bool of_closure(Signature s, const Lifetime *region) {
-    const Function *f = s.loans->function;
-    if (region->slot == 0) {
-        return result_origin(s, region->position) == BY_CAPTURE;
-    }
-    return region->slot == 1 && f->enclosing && (region->position || !reference(f->params[0].type));
-}
-
 typedef struct {
-    Loans *loans;
+    Signature signature;
     Arena *scratch;
     ClosureTie *ties;
 } ClosureTies;
 static void tie_region(ClosureTies *t, Lifetime *longer, ClosureRegion of) {
-    Loans *loans = t->loans;
-    const Signature s = {.loans = loans, .contract = body_contract(loans->function)};
+    Loans *loans = t->signature.loans;
     if (!longer->first) {
         return;
     }
-    const size_t first = reference(loans->function->params[0].type) ? 1U : 0U;
     const size_t found = reach(loans, longer, NULL);
-    for (size_t i = 0; i < 2; ++i) {
+    for (size_t i = 0; i <= loans->function->arity; ++i) {
         for (size_t j = 0; j < loans->locals[i].count; ++j) {
             const Lifetime *shorter = &loans->locals[i].regions[j];
-            if ((i && of.kind == CAPTURED_REGION) || shorter == longer ||
-                shorter->visited != found || !of_closure(s, shorter)) {
+            ClosureRegion to;
+            if (shorter == longer || shorter->visited != found ||
+                !of_closure(t->signature, shorter, &to)) {
                 continue;
             }
             const ClosureTie *next = t->ties;
             t->ties = NEW(t->scratch, ClosureTie, 1);
-            *t->ties =
-                (ClosureTie){.longer = of,
-                             .shorter = {i ? CAPTURED_REGION : GIVEN_REGION, i ? j - first : j},
-                             .next = next};
+            *t->ties = (ClosureTie){.longer = of, .shorter = to, .next = next};
         }
     }
 }
 
-// How the closure relates what it captured and what it gives at each call, and what it hides there,
-// for the body it is written in: that one says what each is of, and its signature has to show it.
+// How the closure relates its regions, and what it hides there, for the body it is written in: that
+// one says what each is of, and its signature has to show it.
 const ClosureTie *given_ties(Loans *loans, Arena *scratch) {
-    const Signature s = {.loans = loans, .contract = body_contract(loans->function)};
-    const size_t first = reference(loans->function->params[0].type) ? 1U : 0U;
-    ClosureTies t = {.loans = loans, .scratch = scratch};
-    for (size_t i = 0; i < 2; ++i) {
+    ClosureTies t = {.signature = {.loans = loans, .contract = body_contract(loans->function)},
+                     .scratch = scratch};
+    for (size_t i = 0; i <= loans->function->arity; ++i) {
         for (size_t j = 0; j < loans->locals[i].count; ++j) {
             Lifetime *region = &loans->locals[i].regions[j];
-            if (of_closure(s, region)) {
-                tie_region(&t, region,
-                           (ClosureRegion){i ? CAPTURED_REGION : GIVEN_REGION, i ? j - first : j});
+            ClosureRegion of;
+            if (of_closure(t.signature, region, &of)) {
+                tie_region(&t, region, of);
             }
         }
     }
@@ -455,8 +472,8 @@ static void check_result(Signature s, const Violation *told) {
             for (size_t pos = 0; pos < local->count; ++pos) {
                 const Lifetime *shorter = &local->regions[pos];
                 const bool stated = shorter->visited != found || shorter->known == known;
-                // What is of the closure is told of where it is made.
-                if (!stated && !(origin == BY_CAPTURE && of_closure(s, shorter))) {
+                ClosureRegion of;
+                if (!stated && !(origin == BY_CAPTURE && of_closure(s, shorter, &of))) {
                     result_reaches(s, told, &prior, longer, shorter);
                 }
             }
@@ -481,6 +498,9 @@ void check_signature(Loans *loans) {
                 continue;
             }
             const size_t found = reach(loans, longer, NULL);
+            // How these are related is held to where the closure is made.
+            ClosureRegion of;
+            const bool known_outside = of_closure(s, longer, &of);
             if (loans->constant.visited == found) {
                 violation(s, &prior, longer, &loans->constant, NULL);
             }
@@ -488,7 +508,8 @@ void check_signature(Loans *loans) {
                 const LocalInfo *local = &loans->locals[k];
                 for (size_t pos = 0; pos < local->count; ++pos) {
                     const Lifetime *shorter = &local->regions[pos];
-                    if (shorter->visited == found && shorter->known != known) {
+                    if (shorter->visited == found && shorter->known != known &&
+                        !(known_outside && of_closure(s, shorter, &of))) {
                         violation(s, &prior, longer, shorter, NULL);
                     }
                 }

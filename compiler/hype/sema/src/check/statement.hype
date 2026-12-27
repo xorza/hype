@@ -10,7 +10,8 @@ use check.flow.LoopFrame
 use check.literal.{constant, marks, settle}
 use check.matched.Matched
 use check.pattern.{
-    Bound, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of, scrutinee,
+    Bound, BoundIn, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of,
+    scrutinee,
 }
 use check.place.place
 use check.resolved.resolved
@@ -503,7 +504,7 @@ fn is_(
     let is_of_loop = checker.body.loop_variants > variants
     mut bound: Vec[Bound] = Vec.new(checker.heap)
     if names == Names.Unread {
-        bound_by(checker, pat, &mut bound)
+        bound_by(checker, pat, BoundIn.Any, &mut bound)
     }
     if !bound.is_empty() {
         let binding = bound[0].binding

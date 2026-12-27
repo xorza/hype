@@ -46,9 +46,6 @@ Type read_array(Checker *c, const Node *n) {
         return unknown_type();
     }
     const Type item = read_type(c, element);
-    if (item.kind == UNKNOWN && c->reading_header) {
-        return unknown_type();
-    }
     Argument length = {0};
     if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
         return unknown_type();
@@ -59,19 +56,21 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *values = child(n, R_ITEMS);
     Type item =
         want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *element_of(want) : unknown_type();
-    if (!values && item.kind == UNKNOWN && expect != INVALID_HINT) {
+    if (!values && item.kind == UNKNOWN && !invalid_place(expect)) {
         check_error(c, n,
                     "nothing states the type of this array's values: state it, as `let a: "
                     "Array[u8, 0] = []`");
     }
     Expr *result = make_expr(c, n, ARRAY, unknown_type(), NULL);
-    // Until a value that is no `Never`, which fits any type, states it.
-    bool open = item.kind == UNKNOWN;
+    // Until a value that is no `Never`, which fits any type, states it. What is reported states
+    // nothing of the values.
+    const bool reported = item.kind == UNKNOWN && invalid_place(expect);
+    bool open = item.kind == UNKNOWN && !reported;
     Expr **tail = &result->first;
     size_t length = 0;
     for (const Node *p = values; p; p = p->next) {
         const bool invalid = !open && resolve_type(c->arena, item).kind == UNKNOWN;
-        const Expect usage = expect == INVALID_HINT || invalid ? INVALID_HINT : GIVEN;
+        const Expect usage = invalid_place(expect) || invalid ? INVALID_GIVEN : GIVEN;
         Expr *value = check_as(c, p, item, usage);
         if (open && value->type.kind != NEVER) {
             item = value->type;
@@ -84,7 +83,7 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     if (open && values) {
         item = result->first->type;
     }
-    if (allowed(c, n, resolve_type(c->arena, item))) {
+    if (!reported && allowed(c, n, resolve_type(c->arena, item))) {
         result->type =
             array_of(c->arena, item, (Argument){.type = primitive("usize"), .bits = length});
     }

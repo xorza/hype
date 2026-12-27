@@ -568,16 +568,52 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 }
 
 /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
-/// where one is an error, which is reported, and where it asks for an effect, which what is in
-/// force for it implements, as its `with` is held to.
+/// where one is an error, which is reported, but for one [that a bound states](args_beside_stated),
+/// and where it asks for an effect, which what is in force for it implements, as its `with` is held to.
 pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
-    let args = resolved_args(checker, obligation.args) catch _ { return None }
+    let args = match resolved_args(checker, obligation.args) {
+        Ok(args) => args,
+        Err(_) => args_beside_stated(checker, obligation)?,
+    }
     let program = &mut *checker.names.program
     let bound = program.defs.predicates[obligation.bound]
     if is_effect(program, bound.trait_ref.def) && obligation.callee != bound.trait_ref.def {
         return None
     }
-    Some(asked_by(program, bound, args, None))
+    let asked = asked_by(program, bound, args, None)
+    (!program.types.args_facts(asked.trait_ref.args).holds_error).then(|| asked)
+}
+
+/// The arguments of the call of `obligation`, where each that is an error is one that a bound of the
+/// function states: `T` of `[T, I: Iterator[Item = T]]` is an error where `I` is no `Iterator`, which nothing
+/// tells but the bound.
+fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option[ArgsId] {
+    mut is_stated: Vec[bool] = Vec.new(checker.heap)
+    mut args = Vec.new(checker.heap)
+    for nth in 0..checker.names.program.types.args[obligation.args].len() {
+        is_stated.push(false)
+        args.push(match checker.names.program.types.args[obligation.args][nth] {
+            .Ty(ty) => Arg.Ty(resolved(checker, ty)),
+            .Value(value) => {
+                let values = &checker.names.program.types.values
+                Arg.Value(checker.body.infer.resolve_value(values, value) catch _ { return None })
+            },
+        })
+    }
+    let types = &checker.names.program.types
+    for nth in checker.names.program.defs.bounds[obligation.callee] {
+        for ty in &types.lists[checker.names.program.defs.predicates[nth].stated.tys] {
+            if types[*ty] is .Param(param) {
+                is_stated[param.index] = true
+            }
+        }
+    }
+    for nth in 0..args.len() {
+        if args[nth] == Arg.Ty(checker.error) && !is_stated[nth] {
+            return None
+        }
+    }
+    Some(checker.names.program.types.args.intern(args.as_slice()))
 }
 
 /// Takes what the bounds of `def` state, called with the arguments `args`, for what is not known yet of

@@ -246,7 +246,7 @@ impl BorrowError {
                         "an operation's result depends on its one other parameter that holds a reference"
                     },
                     .Given => {
-                        "what a closure gives for a type parameter depends on what it captures by reference alone"
+                        "what a closure gives for a type parameter holds no reference that a call lends it"
                     },
                     .Constant => {
                         "a result with no parameter that holds a reference refers to the program's constant data alone"

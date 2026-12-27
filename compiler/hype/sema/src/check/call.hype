@@ -46,6 +46,7 @@ use program.member_key.MemberKey
 use program.names.owner_ref
 use program.reported.Reported
 use program.signature.{Arity, Signature}
+use program.traits.is_bound_unread
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
@@ -1250,6 +1251,10 @@ pub(parent) fn call_function(
     let ty = match signature {
         Ok(signature) => declared(checker, signature.ret, instance),
         Err(_) => checker.error,
+    }
+    if is_bound_unread(checker.names.program, def) {
+        // It may be what states one that the arguments do not.
+        forget_args(checker, instance)
     }
     oblige(checker, def, instance, node)
     if expect is .Ty(expected) && checker.kind(expected) == TyKind.Error {

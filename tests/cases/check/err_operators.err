@@ -70,16 +70,16 @@ src/main.hype:30:14: error: `Point` is not copyable: `.move()` gives it away
 src/main.hype:31:15: error: this operator does not take `u8`
     let q = -(1 + 1) + u
               ^^^^^
-src/main.hype:32:13: error: this operator does not take a float
-    let r = 1.5 >> 2.5
-            ^^^
 src/main.hype:32:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let r = 1.5 >> 2.5
             ^^^
-src/main.hype:33:14: error: this operator does not take a float
+src/main.hype:32:13: error: this operator does not take a float
+    let r = 1.5 >> 2.5
+            ^^^
+src/main.hype:33:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let s = !1.5
              ^^^
-src/main.hype:33:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:33:14: error: this operator does not take a float
     let s = !1.5
              ^^^
 src/main.hype:34:13: error: expected `bool`, found `i32`

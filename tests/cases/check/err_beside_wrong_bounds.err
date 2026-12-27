@@ -1,0 +1,21 @@
+src/main.hype:7:13: error: `put` is not declared
+fn wrong[T: put](shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+            ^^^
+src/main.hype:8:20: error: `put` is not declared
+fn half[T: Shape + put](shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+                   ^^^
+src/main.hype:13:30: error: `short` ends while a reference to it is still used
+    good(shelf, Side(length: &short))
+                             ^^^^^^
+src/main.hype:14:1: note: it ends here
+}
+^
+src/main.hype:23:32: error: `Missing` is not declared
+fn d(shelf: &mut Shelf, other: Missing) {
+                               ^^^^^^^
+src/main.hype:28:9: error: `P` is not declared
+impl[T: P] Put[T] for Shelf {
+        ^
+src/main.hype:32:13: error: `put` is not declared
+fn later[T: put](shelf: &mut Shelf, x: T) { run(move || shelf.kept = Box.new(shelf.heap, x.move())) }
+            ^^^

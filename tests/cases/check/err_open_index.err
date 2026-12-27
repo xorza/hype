@@ -10,15 +10,15 @@ fn changes(row: Row) { let _ = &mut row[0..1] }
 src/main.hype:25:12: note: declared here
 fn changes(row: Row) { let _ = &mut row[0..1] }
            ^^^
+src/main.hype:27:41: error: `Row` does not implement `IndexMut[usize]`
+fn changes_one(row: Row) { let _ = &mut row[0] }
+                                        ^^^^^^
 src/main.hype:27:41: error: `row` is not declared `mut`
 fn changes_one(row: Row) { let _ = &mut row[0] }
                                         ^^^^^^
 src/main.hype:27:16: note: declared here
 fn changes_one(row: Row) { let _ = &mut row[0] }
                ^^^
-src/main.hype:27:41: error: `Row` does not implement `IndexMut[usize]`
-fn changes_one(row: Row) { let _ = &mut row[0] }
-                                        ^^^^^^
 src/main.hype:29:52: error: `column` is not declared `mut`
 fn changes_a_column(column: Column) { let _ = &mut column[0..1] }
                                                    ^^^^^^^^^^^^

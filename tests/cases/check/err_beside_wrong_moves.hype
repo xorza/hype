@@ -1,0 +1,36 @@
+//- package
+name = "corpus.err_beside_wrong_moves"
+//- main
+// What is moved is told of where the move stands, also where what it is lent to ends with it.
+use core.string.String
+use core.vec.Vec
+fn held(vec: &mut Vec[&Str], text: String) { vec.push(text.move().as_str()) }
+fn held2(vec: &mut Vec[&Str], text: String) { vec.push(text.as_str()) }
+fn gives(text: String) -> &Str { text.move().as_str() }
+fn lets(text: String) -> usize {
+    let a = text.move().as_str()
+    a.len()
+}
+fn lets2(text: String) -> usize {
+    let a = &text.move()
+    a.len()
+}
+fn twice(text: String) -> usize {
+    let a = text.move()
+    text.move().len() + text.move().len()
+}
+fn part(pair: (a: String, b: String)) -> &Str {
+    pair.a.move().as_str()
+}
+fn main() { }
+use core.ops.Index
+struct Row { at: i32 }
+impl Index[usize] for Row { type Output = i32
+ fn index(self: &Self, i: usize) -> &i32 { &self.at } }
+impl Eq for Row { fn eq(self: &Self, other: &Self) -> bool { true } }
+fn indexed(row: Row) -> i32 {
+    let a = &row.move()[0]
+    *a
+}
+fn compared(row: Row, other: Row) -> bool { row.move() == other.move() }
+fn field(row: Row) -> &i32 { &row.move().at }

@@ -18,6 +18,7 @@ bool could_be(Type expected, Type found);
 bool equate(Arena *arena, Type left, Type right);
 void abandon_arguments(Generics args);
 void abandon_inference(Type type);
+bool holds_error(Type type, size_t depth);
 bool error_among(Generics args, size_t depth);
 // The type of branches one of which gives the value: the first that one has, `Never` before any,
 // and the unknown one where one has an error and none a type. `want` is what the next is checked

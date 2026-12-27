@@ -84,6 +84,11 @@ pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec
     mut assumed = assumed_of(borrowck, heap)
     mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
     mut reported: Vec[Told] = Vec.new(heap)
+    // How these are related is held to where the closure is made.
+    mut of_closure: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+    for (region:, ..) in &closure_regions(borrowck, heap) {
+        of_closure.insert(*region)
+    }
     for nth in 1..=mir.param_count {
         let local = LocalId.new(nth)
         for long in borrowck.solved.regions.listed(borrowck.solved.regions.of_local(local)) {
@@ -91,6 +96,9 @@ pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec
             for each in 0..universal_count {
                 let short = RegionId.new(each)
                 if known.contains(short) || !borrowck.solved.reaches_end(*long, short) {
+                    continue
+                }
+                if of_closure.contains(*long) && of_closure.contains(short) {
                     continue
                 }
                 if short == CONSTANT {
@@ -134,8 +142,8 @@ pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec
         }
     }
 
-    check_params(borrowck, heap, errors)
-    check_result(borrowck, heap, &mut assumed, reported.as_slice(), errors)
+    check_params(borrowck, heap, &of_closure, errors)
+    check_result(borrowck, heap, &mut assumed, &of_closure, reported.as_slice(), errors)
 }
 
 /// Holds each region of the result that the signature writes to what it states: through one that
@@ -144,6 +152,7 @@ fn check_result(
     borrowck: &Borrowck,
     heap: Heap,
     assumed: &mut Assumed,
+    of_closure: &BitSet[Region],
     told: &[Told],
     errors: &mut Vec[SemaError],
 ) {
@@ -161,8 +170,7 @@ fn check_result(
             if known.contains(short) || !borrowck.solved.reaches_end(long, short) {
                 continue
             }
-            // Told of where the closure is made.
-            if is_given(borrowck, position) && is_of_closure(borrowck, short) {
+            if of_closure.contains(long) && of_closure.contains(short) {
                 continue
             }
             let reached = if short == CONSTANT {
@@ -191,7 +199,12 @@ fn check_result(
 /// Holds what a value of a type parameter refers to, where the body hides the value or takes a
 /// reference out of it, to what a caller knows of it. A place is told of once: a reference to the
 /// value kept there too is reported already.
-fn check_params(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+fn check_params(
+    borrowck: &Borrowck,
+    heap: Heap,
+    of_closure: &BitSet[Region],
+    errors: &mut Vec[SemaError],
+) {
     if borrowck.solved.params.is_empty() {
         return
     }
@@ -199,7 +212,7 @@ fn check_params(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
     for (param:, region: long) in &borrowck.solved.params {
         for each in 0..borrowck.solved.regions.universal_count() {
             let short = RegionId.new(each)
-            if !borrowck.solved.reaches_end(*long, short) {
+            if of_closure.contains(short) || !borrowck.solved.reaches_end(*long, short) {
                 continue
             }
             let from = param_name(borrowck, *param)
@@ -392,19 +405,6 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
     Assumed.new(heap, stated.as_slice(), count)
 }
 
-/// Whether a region of the signature is of what the closure that the body is of captured, or of what
-/// it gives at each call alike.
-fn is_of_closure(borrowck: &Borrowck, region: RegionId) -> bool {
-    if region == CONSTANT {
-        return false
-    }
-    if borrowck.solved.regions.local_of(region) == RESULT {
-        let results = borrowck.solved.regions.listed(borrowck.solved.regions.of_local(RESULT))
-        return results.position(&region) is Some(position) && is_given(borrowck, position)
-    }
-    borrowck.solved.regions.listed(captured_regions(borrowck)).contains(&region)
-}
-
 /// The regions of what the closure that the body is of captured.
 fn captured_regions(borrowck: &Borrowck) -> PlaceRegions {
     let regions = borrowck.solved.regions.of_local(Mir.param(0))
@@ -414,38 +414,59 @@ fn captured_regions(borrowck: &Borrowck) -> PlaceRegions {
     }
 }
 
-/// How the closure that the body is of relates what it captured and what it gives at each call, for
-/// the body it is written in: that one says what each is of, as rustc's
-/// [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html)
-/// have it.
-pub(parent) fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec[ClosureTie] {
+/// The regions of a closure's body that the body it is written in knows: of what it captured, and of what each call
+/// gives it, and it gives, for a type parameter of its `fn`. None of any other body.
+fn closure_regions(borrowck: &Borrowck, heap: Heap) -> Vec[(region: RegionId, of: ClosureRegion)] {
     mut regions: Vec[(region: RegionId, of: ClosureRegion)] = Vec.new(heap)
+    if borrowck.of.body.root is .Function(..) {
+        return regions
+    }
     let captured = captured_regions(borrowck)
     for position in 0..captured.len() {
         let region = borrowck.solved.regions.nth(captured, position)
         regions.push((region:, of: ClosureRegion.Captured(position)))
     }
+    let signature = borrowck.of.body.signature
     let results = borrowck.solved.regions.of_local(RESULT)
-    for position in &borrowck.of.program.types.positions[borrowck.of.body.signature.given] {
+    for position in &borrowck.of.program.types.positions[signature.given] {
         let region = borrowck.solved.regions.nth(results, *position)
         regions.push((region:, of: ClosureRegion.Given(*position)))
     }
-    // What the closure hides in what it captured, or gives, the signature it is written under has
-    // to show.
-    for (param:, region:) in &borrowck.solved.params {
-        regions.push((region: *region, of: ClosureRegion.Param(*param)))
-    }
-    mut ties = Vec.new(heap)
-    for (region: long, of: from) in &regions {
-        for (region: short, of: to) in &regions {
-            let is_asked = from is .Param(_) || from is .Given(_) || to is .Given(_)
-            if to is .Param(_) {
-                continue
-            }
-            if is_asked && long != short && borrowck.solved.reaches_end(*long, *short) {
-                ties.push(ClosureTie(long: *from, short: *to))
+    let taken = &borrowck.of.program.types.positions[signature.given_params]
+    mut start = 0_usize
+    for param in 1..borrowck.of.mir.param_count {
+        let own = borrowck.solved.regions.of_local(Mir.param(param))
+        for at in 0..own.len() {
+            if taken.position(&(start + at)) is Some(nth) {
+                let region = borrowck.solved.regions.nth(own, at)
+                regions.push((region:, of: ClosureRegion.Taken(nth)))
             }
         }
+        start += own.len()
+    }
+    regions
+}
+
+/// How the closure that the body is of relates its regions, for the body it is written in: that one
+/// says what each is of, as rustc's
+/// [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html)
+/// have it.
+pub(parent) fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec[ClosureTie] {
+    let regions = closure_regions(borrowck, heap)
+    mut ties = Vec.new(heap)
+    mut tie = |long: RegionId, from: ClosureRegion| {
+        for (region: short, of: to) in &regions {
+            if long != *short && borrowck.solved.reaches_end(long, *short) {
+                ties.push(ClosureTie(long: from, short: *to))
+            }
+        }
+    }
+    for (region:, of:) in &regions {
+        tie(*region, *of)
+    }
+    // What the closure hides there, the signature it is written under has to show.
+    for (param:, region:) in &borrowck.solved.params {
+        tie(*region, ClosureRegion.Param(*param))
     }
     ties
 }

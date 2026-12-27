@@ -1,0 +1,50 @@
+//- package
+name = "corpus.err_beside_wrong_fields"
+//- main
+// A value with a field that is missing, or that its type has none of, says nothing of the type's arguments.
+use core.ops.Index
+
+struct Crate[T] { it: T }
+struct Two[A, B] { a: A, b: B }
+enum Pick[T] { One(it: T), None_ }
+
+fn names(x: i32) {
+    let a = Crate(T: x)
+    let b = Crate()
+    let c = Two(a: x)
+    let d = Two(a: x, c: x)
+    let e = Pick.One(at: x)
+    let f = Pick.None_
+}
+
+struct Held[@exact T] { put: Missing[T] }
+struct Held2[@exact T] { put: i32 }
+struct Held3[@exact T] { id.move(): i32 }
+
+struct View { text: &Missing }
+impl View {
+    fn other(self: Self, other: &Str) -> &Str { other }
+    fn short(self: &Self) -> &i32 { let x = 1_i32
+ &x }
+}
+fn short_view(view: &View) -> &i32 { let x = 1_i32
+ &x }
+
+struct Army { units: Array[Missing, 2] }
+struct Whole { units: Array[i32, 2] }
+impl Index[usize] for Army {
+    type Output = i32
+    fn index(self: &Self, index: usize) -> &i32 { panic("") }
+}
+impl Index[usize] for Whole {
+    type Output = i32
+    fn index(self: &Self, index: usize) -> &i32 { &self.units[index] }
+}
+fn sets(mut army: Army, mut whole: Whole, unit: Missing) {
+    army[0] = 1
+    army[1] += 1
+    whole[0] = unit.move()
+    whole[1] = 1
+    army[0] = unit.move()
+}
+fn main() { }

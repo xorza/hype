@@ -1,0 +1,3 @@
+//- workspace
+allow_unsafe = ["
+members = '["a", 1, "b.", "é"]

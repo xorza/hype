@@ -82,9 +82,9 @@ fn swap(a: &mut &i64, b: &i64) { *a = b }
 src/main.hype:110:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
     shelf.last = last
     ^^^^^^^^^^^^^^^^^
-src/main.hype:116:9: error: a reference from `shape` is stored in what `shelf` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:116:9: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
         shelf.last = last
-        ^^^^^^^^^^^^^^^^^
+        ^^^^^
 src/main.hype:120:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
 fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
                                                              ^^^^^
@@ -121,24 +121,24 @@ src/main.hype:140:9: error: `xs` is lent as `&mut`, and the loan is still used: 
 src/main.hype:139:14: note: lent here
     for x in xs {
              ^^
-src/main.hype:155:9: error: a reference from `near` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:155:16: error: `near` ends while a reference to it is still used
         a.set(&near)
-        ^
-src/main.hype:156:9: error: a reference from `far` is stored in what `b` reaches, which no `fn` type can show: the closure returns a new value instead
+               ^^^^
+src/main.hype:162:1: note: it ends here
+}
+^
+src/main.hype:156:9: error: a reference from `a` is stored in what `b` reaches, which no signature can show: the function returns a new value instead
         b.set(far)
         ^
-src/main.hype:158:9: error: a reference from `a` is stored in what `b` reaches, which no `fn` type can show: the closure returns a new value instead
-        b.x = a.x
-        ^^^^^^^^^
-src/main.hype:158:9: error: a reference from `near` is stored in what `b` reaches, which no `fn` type can show: the closure returns a new value instead
-        b.x = a.x
-        ^^^^^^^^^
+src/main.hype:156:9: error: a reference from `far` is stored in what `b` reaches, which no signature can show: the function returns a new value instead
+        b.set(far)
+        ^
 src/main.hype:160:18: error: a reference from `n` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
     run_with(|n| a.x = n)
                  ^^^^^^^
-src/main.hype:161:19: error: a reference from `far` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:161:19: error: a reference from `far` is stored in what `a` reaches, which no signature can show: the function returns a new value instead
     run(|| run(|| a.x = far))
-                  ^^^^^^^^^
+                  ^
 src/main.hype:167:17: error: a reference from `near` is stored in what `last` reaches, which no `fn` type can show: the closure returns a new value instead
     run(move || last = &near)
                 ^^^^^^^^^^^^

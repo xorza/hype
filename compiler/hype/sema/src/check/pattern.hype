@@ -1066,6 +1066,9 @@ fn bind(
             .iter()
             .position(|held| held.name == name)
         let nth = found else {
+            if ty == checker.error {
+                return push_pat(checker, Pat.Wild, ty, node)
+            }
             checker.names
                 .error(
                     SemaError.Pattern(PatternError.OrBinding(name:, differs: OrDiffers.Extra, at:)),
@@ -1209,15 +1212,27 @@ fn is_total(checker: &Checker, pat: PatId) -> bool {
     }
 }
 
-/// The names a pattern binds, after those in `bound`. The sides of an `|` may bind a name each
-/// in its own way.
-pub(parent) fn bound_by(checker: &Checker, pat: PatId, bound: &mut Vec[Bound]) {
+/// Which patterns the names are of that [`bound_by`] finds.
+@derive(Copy, Eq)
+pub(parent) enum BoundIn {
+    /// Every pattern.
+    Any,
+    /// Those that match a value of a known type.
+    Known,
+}
+
+/// The names a pattern binds in those `of`, after those in `bound`. The sides of an `|` may bind a
+/// name each in its own way.
+pub(parent) fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut Vec[Bound]) {
+    if of == BoundIn.Known && checker.body.hir.pat_tys[pat] == checker.error {
+        return
+    }
     let found = match checker.body.hir.pats[pat] {
         .Wild | .Literal(..) | .Text(..) => return,
-        .Deref(pat) => return bound_by(checker, pat, bound),
+        .Deref(pat) => return bound_by(checker, pat, of, bound),
         .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
             for part in checker.body.hir.pat_lists.get(parts) {
-                bound_by(checker, *part, bound)
+                bound_by(checker, *part, of, bound)
             }
             return
         },
@@ -1241,7 +1256,7 @@ pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId
         // What one of another type binds is no part of the value.
         let matched = checker.body.hir.pat_tys[*pat]
         if resolved(checker, matched) == ty {
-            bound_by(checker, *pat, &mut names)
+            bound_by(checker, *pat, BoundIn.Known, &mut names)
         }
     }
     mut lent_mut = None

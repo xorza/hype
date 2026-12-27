@@ -33,13 +33,16 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     if (actual.kind == NEVER) {
         return true;
     }
+    // Before anything is given up on here.
+    const bool reported = holds_error(want, 0) || holds_error(actual, 0);
     if (want.variable || actual.variable) {
         if (equate(c->arena, want, actual)) {
             return true;
         }
         want = resolve_type(c->arena, want);
         actual = resolve_type(c->arena, actual);
-        if (c->function && (unresolved_projection(want) || unresolved_projection(actual))) {
+        if (c->function && (unresolved_projection(want) || unresolved_projection(actual)) &&
+            (want.kind == actual.kind || want.kind == TYPE_PARAM || actual.kind == TYPE_PARAM)) {
             delay_type(c, n, want, actual);
             return true;
         }
@@ -60,7 +63,7 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     if (target.kind == FUNCTION_TYPE && signature_of(target)->result.kind == UNKNOWN) {
         return true;
     }
-    if (unbound_number(want) || unbound_number(actual) || want.kind == UNKNOWN ||
+    if (reported || unbound_number(want) || unbound_number(actual) || want.kind == UNKNOWN ||
         actual.kind == UNKNOWN || same_type(want, actual)) {
         return true;
     }
@@ -218,8 +221,10 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
     if (!b) {
         if (!strcmp(name, "Self")) {
             const Type owner = type_expression(c, n);
-            if (owner.kind != UNKNOWN) {
+            if (record_if_any(owner) || owner.kind == TYPE_PARAM) {
                 check_error(c, n, "expected a value");
+            } else if (owner.kind != UNKNOWN) {
+                self_is_no_struct(c, n, owner);
             }
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
@@ -420,7 +425,7 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
         inner = unknown_type();
     }
     const bool previous = c->invalid_hint;
-    if (expect == INVALID_HINT) {
+    if (invalid_place(expect)) {
         c->invalid_hint = true;
     } else if (want.kind != UNKNOWN || expect == PLACE || expect == DISCARD) {
         c->invalid_hint = false;
@@ -428,7 +433,7 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
     Expr *e = check_inner(c, n, inner, expect);
     e->type = resolve_type(c->arena, e->type);
     c->invalid_hint = previous;
-    if (expect == INVALID_HINT) {
+    if (invalid_place(expect)) {
         // There is no parameter or field layout to lower this value into.
         c->function->invalid = true;
         abandon_inference(e->type);
@@ -464,7 +469,7 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     want = expect == DISCARD ? unknown_type() : resolve_type(c->arena, want);
     if (want.kind == UNKNOWN && stated.kind != UNKNOWN && expect == GIVEN) {
         // What was to say its type is reported.
-        expect = INVALID_HINT;
+        expect = INVALID_GIVEN;
     }
     return hold_to(c, n, infer_expression(c, n, want, expect), want, expect);
 }
@@ -500,7 +505,9 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         }
         return e;
     }
-    if (expect != PLACE && expect != INVALID_HINT) {
+    if (expect == INVALID_GIVEN || expect == INVALID_RETURNED) {
+        e = given(c, e, unknown_type(), expect == INVALID_GIVEN ? GIVEN : RETURNED);
+    } else if (expect != PLACE && expect != INVALID_HINT) {
         // A reference is no `Option`, so what the function returns of one is what that holds.
         const bool wraps = expect == RETURNED && same_type(want, result_type(c));
         e = given(c, e, wraps ? success_type(want) : want, expect);

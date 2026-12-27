@@ -186,7 +186,7 @@ void note_instance(const Function *f, size_t first) {
     }
     for (size_t i = first; i < s->problem_count; ++i) {
         Problem *issue = &s->problems[i];
-        if (issue->warning.length) {
+        if (issue->warning) {
             continue;
         }
         if (issue->note_count) {

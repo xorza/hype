@@ -1,7 +1,7 @@
-src/main.hype:13:4: error: `main` uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
+src/main.hype:13:4: error: `main` starts with one implementation of `Out`, and uses it as `impl Out`
 fn main() uses Clock, dyn Out {}
    ^^^^
-src/main.hype:13:4: error: `main` starts with one implementation of `Out`, and uses it as `impl Out`
+src/main.hype:13:4: error: `main` uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
 fn main() uses Clock, dyn Out {}
    ^^^^
 src/main.hype:15:1: error: `@default` stands on the `impl` of an effect

@@ -174,17 +174,29 @@ static void check_variadic(Checker *c, const Expr *arg) {
                             extra.name, "`"));
     }
 }
+// Holds a call of `f` with something wrong beside to the bounds of what is known of its arguments.
+static void hold_known(Checker *c, const Node *n, const Function *f, Generics g) {
+    g = substitute_arguments(c->arena, (Generics){0}, g);
+    if (open_argument(g) || !inferred(g)) {
+        (void)known_bounds_hold(c, n, g, ALL_BOUNDS);
+    } else {
+        (void)check_bounds(c, n, f, g);
+    }
+}
 // The instance that the call `e` is of, once its arguments are read.
 static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const Node *inference_site,
                           bool valid_arguments) {
-    if ((inferred(g) || (valid_arguments && !c->invalid_hint)) &&
-        infer_missing(c, inference_site, g)) {
+    // Beside a wrong type stated for what it gives, nothing that is still open is told of.
+    const bool abandoned = !inferred(g) && c->invalid_hint;
+    if ((inferred(g) || valid_arguments) && infer_missing(c, inference_site, g)) {
         infer_stated(c, e->node, g, true);
         if (open_argument(g)) {
             g = substitute_arguments(c->arena, (Generics){0}, g);
         }
         if (!open_argument(g)) {
             (void)check_bounds(c, e->node, f, g);
+        } else if (!known_bounds_hold(c, e->node, g, ALL_BOUNDS) || abandoned) {
+            abandon_arguments(g);
         }
         e->value.callee = function_instance(c->arena, f, g);
         e->type = e->value.callee->result;
@@ -192,6 +204,9 @@ static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const No
             (void)resolve_method(c->arena, e->value.callee);
         }
     } else {
+        hold_known(c, e->node, f, g);
+    }
+    if (abandoned || !e->value.callee) {
         for (const Expr *arg = e->first; arg; arg = arg->next) {
             abandon_inference(arg->type);
         }
@@ -235,7 +250,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     if (!f->result.name || f->unread_signature) {
         return failed_call(c, n);
     }
-    if (holds_unknown(f)) {
+    const bool unknown = holds_unknown(f);
+    if (is_misread(f)) {
         (c->function->enclosing ? c->function->enclosing : c->function)->calls_misread = true;
     }
     if (site.owner.kind != UNKNOWN &&
@@ -307,7 +323,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             const Type pattern = f->params[index++].type;
             const Type expected = substitute(c->arena, g, pattern);
             if (pattern.kind == UNKNOWN ||
-                (f->invalid_signature && depends_on_arguments(pattern) && expected.variable) ||
+                (unknown && depends_on_arguments(pattern) && expected.variable) ||
                 (expected.kind == INFER_TYPE && resolve_type(c->arena, expected).kind == UNKNOWN)) {
                 *tail = check_argument(c, a, unknown_type(), INVALID_HINT);
             } else if (box.kind == FUNCTION_TYPE &&
@@ -341,8 +357,19 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         // What is wrong with it may be why nothing states one.
         abandon_arguments(g);
     }
-    if (!arity_matches || !pass_effects(c, n, f, g, tail)) {
+    if (!arity_matches) {
+        hold_known(c, n, f, stated);
+        for (const Expr *arg = unknown ? e->first : NULL; arg; arg = arg->next) {
+            abandon_inference(arg->type);
+        }
         e->type = substitute(c->arena, stated, f->result);
+        return e;
+    }
+    if (!pass_effects(c, n, f, g, tail)) {
+        // An effect that is not in force may be why nothing states one.
+        abandon_arguments(g);
+        hold_known(c, n, f, g);
+        e->type = substitute(c->arena, g, f->result);
         return e;
     }
     if (bare_array && !valid_arguments) {
@@ -353,6 +380,22 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     settle_callee(c, e, f, g, inference_site, valid_arguments);
     return e;
+}
+// What is written of the value a method is called on. One that is moved out is named by its place
+// alone, and what is lent is the value, `x.move()`.
+static const Node *receiver_node(const Node *call, const Expr *receiver) {
+    if (receiver->kind != TAKE || call->kind != N_CALL) {
+        return receiver->node;
+    }
+    const Node *callee = required(call, R_CALLEE);
+    if (callee->kind == N_BRACKET) {
+        callee = required(callee, R_BASE);
+    }
+    const Node *of = callee->kind == N_FIELD ? required(callee, R_BASE) : receiver->node;
+    while (of->kind == N_PAREN) {
+        of = required(of, R_INNER);
+    }
+    return of;
 }
 // A specialized impl infers its parameters from its header. Its receiver
 // is lent again until those variables have settled.
@@ -413,17 +456,14 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         Type owner = without_reference(base->type);
         site.owner = owner;
         if (owner.kind == DYN_TYPE && !reference(self)) {
-            check_error(c, base->node,
-                        combine(c->arena, "`", owner.name,
-                                "` is reached through a reference alone, and a function that takes "
-                                "`self` by value is not called through one"));
-            return failed_call(c, n);
-        }
-        if (self.kind != SHARED_REF || base->type.kind != SHARED_REF ||
-            reference(*element_of(base->type)) || inferred_receiver(f)) {
+            dyn_value(c, base->node, owner);
+            base->type = owner;
+            c->function->invalid = true;
+        } else if (self.kind != SHARED_REF || base->type.kind != SHARED_REF ||
+                   reference(*element_of(base->type)) || inferred_receiver(f)) {
             base = auto_deref(c, base);
             if (reference(self)) {
-                base = borrow(c, base->node, base, self.kind);
+                base = borrow(c, receiver_node(n, base), base, self.kind);
                 base->value.reserved = self.kind == MUT_REF;
             } else {
                 base = given(c, base, self, RETURNED);
@@ -530,8 +570,9 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         (void)arguments(c, n, 0);
         if (value->type.kind == UNKNOWN) {
             return drop ? make_expr(c, n, DROP, unit_type(), value)
-                        : make_expr(c, n, TAKE, unknown_type(), value);
+                        : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
+        const Binding *held = base_binding(value);
         if (drop && must_close(value->type)) {
             check_error(
                 c, n,
@@ -549,7 +590,8 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                     ? "`.move()` and `.drop()` end a place, and this one is behind a pointer"
                     : "`.move()` and `.drop()` end a place, and this one is behind a reference");
             value->type = unknown_type();
-        } else if (cannot_take(c, value)) {
+        } else if (cannot_take(c, value) ||
+                   (held && held->function != c->function && cannot_give(c, value->node, held))) {
             value->type = unknown_type();
         } else if (is_place(value)) {
             value = make_expr(c, value->node, TAKE, value->type, value);
@@ -609,6 +651,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         Expr *object = effect_receiver(c, n, operation_fn);
         if (!object) {
             c->function->invalid = true;
+            (void)failed_call(c, n);
             return make_expr(c, n, CALL, operation_fn->result, NULL);
         }
         return invoke(c, n, operation_fn, (CallSite){.receiver = object, .want = want});
@@ -664,10 +707,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             }
             if (!record_if_any(c->function->owner) && !c->function->trait &&
                 !c->function->implementation) {
-                check_error(c, base,
-                            combine(c->arena, "`Self` is `", c->function->owner.name,
-                                    "` here, and names a struct or an enum alone where a value is: "
-                                    "the type is written itself"));
+                self_is_no_struct(c, base, c->function->owner);
                 return failed_call(c, n);
             }
             return type_method(c, n, c->function->owner, at, want);

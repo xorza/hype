@@ -373,12 +373,6 @@ src/main.hype:71:9: error: the impl lacks `same`, which the trait declares with 
 src/main.hype:35:34: note: declared here
     @inline @unsized @default fn same(self: &Self) -> i32
                                  ^^^^
-src/main.hype:71:23: error: this impl of `Same` overlaps another: some type fits both
-@derive(Same) @derive(Same) @Skip @Skip
-                      ^^^^
-src/main.hype:71:9: note: the other impl
-@derive(Same) @derive(Same) @Skip @Skip
-        ^^^^
 src/main.hype:71:23: error: the impl lacks `Out`, which the trait declares with no default
 @derive(Same) @derive(Same) @Skip @Skip
                       ^^^^
@@ -391,6 +385,12 @@ src/main.hype:71:23: error: the impl lacks `same`, which the trait declares with
 src/main.hype:35:34: note: declared here
     @inline @unsized @default fn same(self: &Self) -> i32
                                  ^^^^
+src/main.hype:71:23: error: this impl of `Same` overlaps another: some type fits both
+@derive(Same) @derive(Same) @Skip @Skip
+                      ^^^^
+src/main.hype:71:9: note: the other impl
+@derive(Same) @derive(Same) @Skip @Skip
+        ^^^^
 src/main.hype:71:36: error: two markers of the type `Skip`
 @derive(Same) @derive(Same) @Skip @Skip
                                    ^^^^

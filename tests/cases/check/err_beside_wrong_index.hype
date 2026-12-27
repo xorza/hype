@@ -1,0 +1,46 @@
+//- package
+name = "corpus.err_beside_wrong_index"
+//- main
+// What indexes a type, or what it gives, is wrong, and what is done with it is held to nothing.
+use core.ops.Index
+struct Soldier { hp: i32 }
+struct Army { units: Array[Missing, 2] }
+struct Whole { units: Array[Soldier, 2] }
+impl Index[usize] for Army {
+    type Output = Soldier
+    fn index(self: &Self, index: usize) -> &Soldier { loop { } }
+}
+impl Index[usize] for Whole {
+    type Output = Soldier
+    fn index(self: &Self, index: usize) -> &Soldier { &self.units[index] }
+}
+struct Third { at: i32 }
+impl Index[usize] for Third {
+    type Output = Missing
+    fn index(self: &Self, index: usize) -> &Soldier { loop { } }
+}
+struct Fourth { at: i32 }
+impl Index[usize] for Fourth {
+    type Output = Missing
+    fn index(self: &Self, index: usize) -> &Missing { loop { } }
+}
+struct Fifth { at: i32 }
+impl Index[usize] for Fifth {
+    type Output = Soldier
+    fn index(self: &Self, index: usize) -> &Missing { loop { } }
+}
+fn a(mut army: Army) { army[0] = Soldier(hp: 1) }
+fn b(mut army: Army) { army[0].hp -= 1 }
+fn b1(mut army: Army) { army[0].hp = 1 }
+fn b2(mut army: Army) { let x = &mut army[0] }
+fn c(mut whole: Whole) { whole[0] = Soldier(hp: 1) }
+fn d(mut whole: Whole) { whole[0].hp -= 1 }
+fn d1(mut whole: Whole, x: Missing) { whole[0] = x }
+fn e(mut third: Third) { third[0] = Soldier(hp: 1) }
+fn f(mut third: Third) { third[0].hp -= 1 }
+fn g(mut third: Fourth) { third[0] = Soldier(hp: 1) }
+fn h(mut third: Fourth) { third[0].hp -= 1 }
+fn h1(mut third: Fourth) { let x = &mut third[0] }
+fn i(mut third: Fifth) { third[0] = Soldier(hp: 1) }
+fn j(mut third: Fifth) { third[0].hp -= 1 }
+fn main() { }

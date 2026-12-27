@@ -22,15 +22,15 @@ fn copies(mut grid: Grid) { grid[0] = grid[1] }
 src/main.hype:138:29: note: lent here
 fn copies(mut grid: Grid) { grid[0] = grid[1] }
                             ^^^^
-src/main.hype:142:19: error: `Point` does not implement `Ord`
-    let missing = p < p
-                  ^^^^^
 src/main.hype:142:19: error: `Point` does not implement `Eq`
     let missing = p < p
                   ^^^^^
 src/main.hype:64:12: note: required by this bound
 trait Ord: Eq {
            ^^
+src/main.hype:142:19: error: `Point` does not implement `Ord`
+    let missing = p < p
+                  ^^^^^
 src/main.hype:143:24: error: expected `Point`, found `f64`
     let mixed: Point = 3.0_f64 * p
                        ^^^^^^^

@@ -1,0 +1,52 @@
+//- package
+name = "corpus.err_known_bounds"
+//- main
+// A bound of an argument that is known is asked before one that nothing states is told of.
+trait Has { type Of }
+trait Plain { }
+struct Other { }
+struct Crate[T] { it: Option[T] }
+struct Held[T: Plain, U] { it: T, at: Option[U] }
+impl Plain for u8 { }
+fn plain[T, B: Plain](it: B) { }
+fn both[T, B: Plain](a: B, b: T) { }
+fn two[T, B: Plain, C: Plain](a: B, b: C) { }
+fn unread[T: put]() { }
+fn unread2[T, B: Has[a = T]]() { }
+fn unread3[T, B: put]() { }
+fn unread4[T, B: Has[a = T]](it: &B) { }
+fn unread5[T](it: Missing) { }
+fn a() { plain(Other()) }
+fn b() { plain(1) }
+fn c() { both(Other(), None) }
+fn d() { both(1, None) }
+fn e() { both(None, 1_i32) }
+fn f() { two(Other(), Other()) }
+fn g() { unread() }
+fn h() { unread2() }
+fn i() { unread3() }
+fn j() { unread4(&Other()) }
+fn k() { unread5(1) }
+fn l() { let k = Held(it: Other(), at: None) }
+fn m() { let k = Held(it: 1, at: None) }
+fn n() { let k: fn(Other) = plain }
+fn o() { let x = None
+    plain(x) }
+fn p() { let x = None
+    plain(x)
+    let y: Option[i32] = x }
+fn q() { let k = Held(it: Other(), at: Some(Crate(it: None))) }
+fn main() { }
+fn r() { let k: fn(i32) = unread6 }
+fn s() { let k = unread6 }
+fn t() { let k: fn(&Other) = unread4 }
+fn unread6[T: put](it: i32) { }
+struct Lost[T: put] { it: Option[T] }
+fn u() { let k = Lost(it: None) }
+fn v() { let k = Held(it: Other(), at: Some(1_i32)) }
+effect Log { fn note(self: &Self) }
+fn logs[T, B: Plain](it: B) uses Log { }
+fn logs2[B: Plain](it: B) uses Log { }
+fn uncounted() { plain[u8, Other](Other(), 1) }
+fn undeclared() { logs(Other()) }
+fn undeclared2() { logs2(Other()) }

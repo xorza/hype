@@ -55,15 +55,15 @@ src/main.hype:94:17: error: a slice is reached through a reference alone, as `&a
 src/main.hype:95:21: error: expected `usize`, found `i32`
     let wide = &row[0_i32..1]
                     ^^^^^
+src/main.hype:96:24: error: `Row` does not implement `IndexMut[Range[usize]]`
+    let changed = &mut row[0..1]
+                       ^^^^^^^^^
 src/main.hype:96:24: error: `row` is not declared `mut`
     let changed = &mut row[0..1]
                        ^^^^^^^^^
 src/main.hype:91:11: note: declared here
 fn ranges(row: Row) {
           ^^^
-src/main.hype:96:24: error: `Row` does not implement `IndexMut[Range[usize]]`
-    let changed = &mut row[0..1]
-                       ^^^^^^^^^
 src/main.hype:100:18: error: `Text` does not implement `Index[Range[{integer}]]`
     let slice = &text[0..2]
                  ^^^^^^^^^^

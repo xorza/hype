@@ -43,13 +43,13 @@ src/main.hype:19:52: error: the pattern binds this name as a `&&Str` to a part o
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
-src/main.hype:19:52: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
+src/main.hype:19:52: error: the pattern binds this name as a `&Own` to a part of what it matches, and takes no `mut` there
     match e { comptime for v in E.variants { v(mut a) => { } } }
                                                    ^
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
-src/main.hype:19:52: error: the pattern binds this name as a `&Own` to a part of what it matches, and takes no `mut` there
+src/main.hype:19:52: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
     match e { comptime for v in E.variants { v(mut a) => { } } }
                                                    ^
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
@@ -67,6 +67,12 @@ src/main.hype:24:25: error: `a` is no value: it stands for all that a variant ho
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
+src/main.hype:25:33: error: `Mark.Bare` has no field `none`
+                let d = a.field("none")
+                                ^^^^^^
+src/main.hype:65:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
 src/main.hype:25:33: error: `Mark.Named` has no field `none`
                 let d = a.field("none")
                                 ^^^^^^
@@ -74,12 +80,6 @@ src/main.hype:65:5: note: found in the instance `bind[Mark]`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:25:33: error: `Mark.Owned` has no field `none`
-                let d = a.field("none")
-                                ^^^^^^
-src/main.hype:65:5: note: found in the instance `bind[Mark]`
-    bind(&Mark.Bare)
-    ^^^^^^^^^^^^^^^^
-src/main.hype:25:33: error: `Mark.Bare` has no field `none`
                 let d = a.field("none")
                                 ^^^^^^
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
@@ -97,18 +97,6 @@ src/main.hype:27:25: error: `a` is no value: it stands for all that a variant ho
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
-src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Named`: `field` reads one by its name
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
-src/main.hype:65:5: note: found in the instance `bind[Mark]`
-    bind(&Mark.Bare)
-    ^^^^^^^^^^^^^^^^
-src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is of `Mark.Owned`: `field` reads one by its name
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
-src/main.hype:65:5: note: found in the instance `bind[Mark]`
-    bind(&Mark.Bare)
-    ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this is behind a reference, and what is not copyable is not moved out of one
                 comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
                                                                                     ^^^^^^^^
@@ -121,7 +109,19 @@ src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is of `Mark.Owned`: `field` reads one by its name
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:65:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Bare`: `field` reads one by its name
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:65:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Named`: `field` reads one by its name
                 comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
                                                                                     ^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind[Mark]`
@@ -196,12 +196,6 @@ src/main.hype:51:46: error: expected `i32`, found `Lone`
 src/main.hype:68:5: note: found in the instance `other[Lone]`
     other[Lone](1)
     ^^^^^^^^^^^^^^
-src/main.hype:55:20: error: the field `text` is missing
-        let a: E = v()
-                   ^^^
-src/main.hype:69:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:55:20: error: the field `n` is missing
         let a: E = v()
                    ^^^
@@ -214,15 +208,15 @@ src/main.hype:55:20: error: the field `of` is missing
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:56:22: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
-        let b: E = v(1)
-                     ^
+src/main.hype:55:20: error: the field `text` is missing
+        let a: E = v()
+                   ^^^
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:57:20: error: the field `text` is missing
-        let c: E = v(n: 1, n: 2)
-                   ^^^^^^^^^^^^^
+src/main.hype:56:22: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+        let b: E = v(1)
+                     ^
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -232,9 +226,9 @@ src/main.hype:57:20: error: the field `of` is missing
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:57:22: error: `Mark.Owned` has no field `n`
+src/main.hype:57:20: error: the field `text` is missing
         let c: E = v(n: 1, n: 2)
-                     ^
+                   ^^^^^^^^^^^^^
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -244,7 +238,13 @@ src/main.hype:57:22: error: `Mark.Bare` has no field `n`
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:57:28: error: the field `n` is written twice
+src/main.hype:57:22: error: `Mark.Owned` has no field `n`
+        let c: E = v(n: 1, n: 2)
+                     ^
+src/main.hype:69:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:28: error: `Mark.Bare` has no field `n`
         let c: E = v(n: 1, n: 2)
                            ^
 src/main.hype:69:5: note: found in the instance `made[Mark]`
@@ -256,7 +256,7 @@ src/main.hype:57:28: error: `Mark.Owned` has no field `n`
 src/main.hype:69:5: note: found in the instance `made[Mark]`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:57:28: error: `Mark.Bare` has no field `n`
+src/main.hype:57:28: error: the field `n` is written twice
         let c: E = v(n: 1, n: 2)
                            ^
 src/main.hype:69:5: note: found in the instance `made[Mark]`

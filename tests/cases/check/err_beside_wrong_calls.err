@@ -82,13 +82,7 @@ fn copied[T: Copy](value: T) { }
 src/main.hype:61:13: error: nothing here states the argument of `I`: a call states it in `[]`
     let b = put
             ^^^
-src/main.hype:62:13: error: nothing here states the argument of `M`: a call states it in `[]`
-    let d = held
-            ^^^^
 src/main.hype:63:17: error: expected `u8`, found a closure
-    let e: u8 = held
-                ^^^^
-src/main.hype:63:17: error: nothing here states the argument of `M`: a call states it in `[]`
     let e: u8 = held
                 ^^^^
 src/main.hype:69:12: error: `Missing` is not declared

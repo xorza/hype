@@ -1,0 +1,79 @@
+//- package
+name = "corpus.err_closure_stores"
+//- main
+// A closure stores no reference where it would outlive what it refers to.
+use core.alloc.Heap
+use core.slot_map.SlotMap
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+
+struct Item { name: &Str }
+
+fn run(f: fn()) { f() }
+fn keepit[T](x: T, f: fn(T)) { f(x.move()) }
+fn lend(f: fn(&Str)) { f("a") }
+fn both[T](a: &mut T, f: fn(&mut T, &T)) { }
+fn apart(f: fn(&mut &Str, &Str)) { }
+
+// Each stores what ends before the place that it is stored in.
+fn captured(heap: Heap) {
+    mut keep: Vec[&Str] = Vec.new(heap)
+    {
+        let text = String.from(heap, "x")
+        run(|| keep.push(text.as_str()))
+    }
+    keep.len().drop()
+}
+fn updated(heap: Heap) {
+    mut items: SlotMap[Item] = SlotMap.new(heap)
+    let one = items.add(Item(name: "a"))
+    {
+        let text = String.from(heap, "x")
+        items.update(one, |_, others| { others.add(Item(name: text.as_str())).drop() }).drop()
+    }
+    items.len().drop()
+}
+fn locked(heap: Heap) {
+    let names: Mutex[Vec[&Str]] = Mutex.new(Vec.new(heap))
+    {
+        let text = String.from(heap, "x")
+        names.lock(|names| names.push(text.as_str()))
+    }
+    names.lock(|names| names.len()).drop()
+}
+fn taken(heap: Heap) {
+    mut keep: Vec[&Str] = Vec.new(heap)
+    {
+        let text = String.from(heap, "x")
+        keepit(text.as_str(), |x| keep.push(x))
+    }
+    keep.len().drop()
+}
+// What a `fn` writes with a `&` ends with the call.
+fn lent(heap: Heap) {
+    mut keep: Vec[&Str] = Vec.new(heap)
+    lend(|x| keep.push(x))
+}
+fn shorter(heap: Heap) {
+    mut keep: Vec[&Item] = Vec.new(heap)
+    mut one = Item(name: "a")
+    both(&mut one, |x, y| keep.push(y))
+}
+fn two() { apart(|a, b| *a = b) }
+fn of_param(names: &Mutex[&Str], text: &Str) { names.lock(|name| *name = text) }
+fn mapped(heap: Heap) -> Option[&Str] {
+    let text = String.from(heap, "x")
+    Some(text.as_str()).map(|x| x)
+}
+// What a closure in a closure does is told of the outermost one that cannot show it.
+fn nested(heap: Heap) {
+    mut keep: Vec[&Str] = Vec.new(heap)
+    {
+        let text = String.from(heap, "x")
+        run(|| run(|| keep.push(text.as_str())))
+    }
+    keep.len().drop()
+}
+
+fn main() { }

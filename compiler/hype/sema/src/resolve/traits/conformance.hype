@@ -23,6 +23,7 @@ use program.reported.Reported
 use program.signature.FnTypes
 use program.trait_ref.{Asked, Bound, TraitRef}
 use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait, TyId}
+use program.types.NO_EFFECTS
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.Resolver
 use resolve.borrowed_from.{Returned, reports_several}
@@ -321,8 +322,9 @@ fn is_fn_of_trait(
     if signature.holds_error(types) || expected.holds_error(types) {
         return false
     }
-    // An operation that uses an effect is reported as one.
-    if is_effect(resolver.program, header.def) && signature.effects != expected.effects {
+    // An operation that uses an effect is reported as one, on either side.
+    let is_effect_used = signature.effects != NO_EFFECTS || expected.effects != NO_EFFECTS
+    if is_effect_used && is_effect(resolver.program, header.def) {
         return false
     }
     let block_row = resolver.program.defs.impl_generics[block].len()

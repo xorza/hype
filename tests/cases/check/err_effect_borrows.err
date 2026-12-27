@@ -74,9 +74,6 @@ src/main.hype:130:15: error: what `f` holds may be a closure that uses an effect
 src/main.hype:131:15: error: a value of a type parameter may be a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
     with Fs = Held(x: x.move()) { let n = Fs.read() }
               ^^^^^^^^^^^^^^^^^
-src/main.hype:139:13: error: a reference from `Fs` is stored in what `rule` reaches, which no `fn` type can show: the closure returns a new value instead
-    hold(|| rule.check = || Fs.read())
-            ^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:139:26: error: `|| Fs.read()` ends while a reference to it is still used
     hold(|| rule.check = || Fs.read())
                          ^^^^^^^^^^^^

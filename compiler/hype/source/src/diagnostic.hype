@@ -38,8 +38,8 @@ export struct Diagnostic {
     export notes: Vec[Note],
 }
 
-/// Whether what a diagnostic tells stops the program from being compiled.
-@derive(Copy, Eq)
+/// Whether what a diagnostic tells stops the program from being compiled, the graver first.
+@derive(Copy, Eq, Ord)
 export enum Severity { Error, Warning }
 
 impl Severity {
@@ -111,6 +111,14 @@ impl Eq for Diagnostic {
 }
 
 impl Diagnostic {
+    /// Which of two is told first. What is about a file itself comes before what is in it, and an error
+    /// before a warning. By what they tell last, so no order hangs on which of two at one place was
+    /// found first.
+    export fn order(self: &Self, other: &Diagnostic) -> Ordering {
+        let by_kind = first_of(self.place.cmp(&other.place), self.severity.cmp(&other.severity))
+        first_of(by_kind, self.message.as_str().cmp(other.message.as_str()))
+    }
+
     /// An error with no note.
     export fn error(heap: Heap, place: Place, message: String) -> Diagnostic {
         Diagnostic(severity: Severity.Error, message: message.move(), place:, notes: Vec.new(heap))

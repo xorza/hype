@@ -25,12 +25,6 @@ src/main.hype:24:25: error: `Shape` has no variant `Absent`
 src/main.hype:24:34: error: `Missing` is not declared
     match shape { Shape.Absent | Missing(w:, h:) => {}, _ => {} }
                                  ^^^^^^^
-src/main.hype:24:42: error: this side of `|` binds `w`, and the first does not
-    match shape { Shape.Absent | Missing(w:, h:) => {}, _ => {} }
-                                         ^
-src/main.hype:24:46: error: this side of `|` binds `h`, and the first does not
-    match shape { Shape.Absent | Missing(w:, h:) => {}, _ => {} }
-                                             ^
 src/main.hype:25:19: error: expected a type
     match shape { Shape.Absent.x, Shape.Empty => {}, _ => {} }
                   ^^^^^^^^^^^^
@@ -289,15 +283,15 @@ src/main.hype:199:37: error: this side of `|` binds `i32`, and the first does no
 src/main.hype:200:15: error: `Missing` is not declared
     match p { Missing.Circle(n) | Shape.Circle(n) => {}, _ => {} }
               ^^^^^^^
-src/main.hype:204:53: error: the first side of `|` binds `all`, and this one does not
-    if p.move() is Message.Carry(Pack(weight: all | 2)) { all.drop() }
-                                                    ^
 src/main.hype:204:53: error: no value reaches this pattern
     if p.move() is Message.Carry(Pack(weight: all | 2)) { all.drop() }
                                                     ^
 src/main.hype:204:47: note: every value it matches is matched here
     if p.move() is Message.Carry(Pack(weight: all | 2)) { all.drop() }
                                               ^^^
+src/main.hype:204:53: error: the first side of `|` binds `all`, and this one does not
+    if p.move() is Message.Carry(Pack(weight: all | 2)) { all.drop() }
+                                                    ^
 src/main.hype:208:5: error: the field `a` is missing
     (mut extra:, let b:) = value
     ^^^^^^^^^^^^^^^^^^^^
@@ -319,9 +313,6 @@ src/main.hype:209:18: error: the field `a` is written twice
 src/main.hype:213:34: error: `Missing` is not declared
 enum Unknown { Given(value: &mut Missing), Other }
                                  ^^^^^^^
-src/main.hype:215:39: error: `Keep` is not copyable, and is taken out only of a value given with `.move()`
-    match x { Unknown.Given(Owned.One(keep)) => keep.drop(), _ => {} }
-                                      ^^^^
 src/main.hype:217:15: error: `Missing` is not declared
 fn invalid(x: Missing) {
               ^^^^^^^

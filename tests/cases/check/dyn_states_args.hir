@@ -1,0 +1,16 @@
+main.<Crate[T] as Tagged>.tag(self: &Crate[T]) -> T
+  Block: Never
+    value: Loop: Never
+      Block: ()
+main.lent() -> ()
+  Block: ()
+    Let held: Crate[u8]
+      Struct: Crate[u8]
+        it: Variant None: Option[u8]
+    Let it: &dyn Tagged[Tag = u8]
+      Unsize: &dyn Tagged[Tag = u8]
+        Ref: &Crate[u8]
+          Binding held: Crate[u8]
+main.main() -> ()
+  Block: ()
+    value: Call lent: ()

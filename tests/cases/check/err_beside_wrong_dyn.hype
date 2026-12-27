@@ -29,3 +29,36 @@ fn shares(kept: Kept) {
 }
 
 fn main() { }
+
+// What is reached through a reference alone is told of once where a value of it is taken.
+trait Show {
+    fn show(self: &Self) -> i32
+    fn own(self: Self) -> i32
+}
+struct Big { a: i32 }
+fn a(it: &dyn Show) -> dyn Show { *it }
+fn b(it: &Str) -> Str { *it }
+fn c(it: &[i32]) -> [i32] { *it }
+fn d(it: &Str) -> Str { 4 }
+fn e(it: dyn Show) { it.own() }
+fn f(it: &Big) -> Big { *it }
+fn g(it: &Big) -> [Big] { it }
+fn h(it: Str) { let a = it }
+fn i(it: Str) -> Str { it }
+fn j(it: &dyn Show) { let a = it.own() + 1 }
+fn k(it: &dyn Show) -> bool { it.own() }
+fn takes(x: i32) { }
+fn deref(it: &dyn Show) -> i32 { *it }
+fn deref1(it: &dyn Show) { *it }
+fn deref2(it: &dyn Show) { let a = *it }
+fn deref3(it: &dyn Show) { (*it).drop() }
+fn deref4(it: &dyn Show) { it.own() }
+fn deref5(it: &dyn Show) -> i32 { (*it).own() }
+fn deref6(it: &dyn Show) { takes(*it) }
+fn deref7(it: &dyn Show) -> Big { *it }
+fn deref8(it: &Str) -> i32 { *it }
+fn deref9(it: &[i32]) -> i32 { *it }
+fn deref10(it: &fn() -> i32) -> i32 { *it }
+fn deref11(it: &Big) -> i32 { *it }
+fn deref12(it: &Big) -> Big { *it }
+fn deref13[T](it: &T) -> i32 { *it }

@@ -52,16 +52,16 @@ src/main.hype:19:22: error: `missing_6` is not declared
 src/main.hype:20:5: error: this value is not used: `.drop()` discards it
     Cell(v: 1, missing_7)
     ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:20:16: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
-    Cell(v: 1, missing_7)
-               ^^^^^^^^^
 src/main.hype:20:16: error: `missing_7` is not declared
     Cell(v: 1, missing_7)
                ^^^^^^^^^
-src/main.hype:21:41: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+src/main.hype:20:16: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    Cell(v: 1, missing_7)
+               ^^^^^^^^^
+src/main.hype:21:41: error: `missing_8` is not declared
     let pair: (a: i32, b: i32) = (a: 1, missing_8)
                                         ^^^^^^^^^
-src/main.hype:21:41: error: `missing_8` is not declared
+src/main.hype:21:41: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let pair: (a: i32, b: i32) = (a: 1, missing_8)
                                         ^^^^^^^^^
 src/main.hype:22:21: error: `Missing` is not declared

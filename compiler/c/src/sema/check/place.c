@@ -169,6 +169,12 @@ void changeable(Checker *c, Expr *place, Change change) {
                            .note = "declared here"});
     }
 }
+void dyn_value(Checker *c, const Node *at, Type object) {
+    check_error(c, at,
+                combine(c->arena, "`", object.name,
+                        "` is reached through a reference alone, and a function that takes `self` "
+                        "by value is not called through one"));
+}
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind) {
     if (kind == MUT_REF) {
         changeable(c, place, BORROW_VALUE);
@@ -258,6 +264,8 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     } else if (type.kind == STR_TYPE) {
         check_error(c, value->node,
                     "a `Str` is reached through a reference alone, as `&text[i..j]`");
+    } else if (type.kind == DYN_TYPE) {
+        dyn_value(c, value->node, type);
     } else if (behind_reference(value)) {
         check_error(
             c, value->node,

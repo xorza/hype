@@ -1,0 +1,29 @@
+//- package
+name = "corpus.err_beside_wrong_constants"
+//- main
+// A constant of a block that has a type for its value is told of there alone.
+use core.nowhere.Heap
+struct Player { hp: i32 }
+
+struct Secret { a: i32 }
+
+trait Shown { fn show() }
+
+impl Player {
+    pub comptime HIDDEN = Secret
+    comptime WIDE = 4_usize
+}
+
+impl Shown for Array[4, Player.WIDE] { fn show() { } }
+impl Shown for Array[u8, Player.HIDDEN] { fn show() { } }
+
+struct Of { a: Array[u8, Player.HIDDEN] }
+
+fn uses_them() {
+    let a = Player.HIDDEN
+    let b: Array[u8, Player.HIDDEN] = [1]
+}
+
+fn main() { }
+comptime MADE = fn(heap: Heap) -> i64 { 1 }
+trait Same { fn same(self: &Self, other: &Self) -> bool { self.same(Self) } }

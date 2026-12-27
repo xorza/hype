@@ -1,0 +1,22 @@
+//- package
+name = "corpus.err_beside_wrong_numbers"
+//- main
+// A number that is no value of the type a place has is told of once, and not asked for its own type.
+fn a() -> &[i32] { &4 }
+fn b() -> &[i32] { &(4) }
+fn c() -> &[i32] { &-4 }
+fn d() -> &[i32] { &4.5 }
+fn e() -> &[i32] { &4_u8 }
+fn f() -> &[i32] { &true }
+fn g() -> &[i32] { &(4 + 4) }
+fn h() -> &[i32] { &if true { 4 } else { 5 } }
+fn i() -> &[i32] { &[4_u8] }
+fn j() -> &Str { &4 }
+fn k() -> &mut [i32] { &mut 4 }
+fn l() -> &[f64] { &4 }
+fn m() -> &Array[i32, 2] { &4 }
+fn n() -> &bool { &4 }
+fn o() -> &[i32] { &!4 }
+fn p() -> &[i32] { &{ 4 } }
+fn q() -> &[i32] { &(-4) }
+fn main() { }

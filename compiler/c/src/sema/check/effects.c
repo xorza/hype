@@ -66,11 +66,12 @@ static void check_operation(Checker *c, const Function *f) {
     const Node *n = f->node;
     const Token *name = token_of(n, R_NAME);
     const char *why = NULL;
+    if (f->unread_signature) {
+        return;
+    }
     if (!has_receiver(f)) {
         why = "an operation of an effect takes `self`";
-    } else if (f->params[0].type.kind == UNKNOWN) {
-        return;
-    } else if (!reference(f->params[0].type)) {
+    } else if (f->params[0].type.kind != UNKNOWN && !reference(f->params[0].type)) {
         why = "an operation of an effect takes `self` by reference, as the implementation is there "
               "for the next one";
     } else if (child(n, R_GENERICS)) {
@@ -369,8 +370,17 @@ Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
 }
 
 Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
+    signature(c->checked, f);
+    // Of one with a wrong signature nothing says what a call of it uses.
+    if (f->unread_signature) {
+        return NULL;
+    }
+    if (!f->arity || f->params[0].type.kind == UNKNOWN) {
+        (void)hold_operation(c, n, f);
+        return NULL;
+    }
     Expr *ref = implementation(c, n, f->trait, callee_text(c, f));
-    if (!ref || !f->arity || f->params[0].type.kind == UNKNOWN) {
+    if (!ref) {
         return NULL;
     }
     if (f->params[0].type.kind == MUT_REF) {

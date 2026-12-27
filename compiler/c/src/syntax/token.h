@@ -203,10 +203,9 @@ typedef struct {
     const char *note;
     const Note *more_notes;
     size_t note_count, order;
-    Text warning;
+    bool warning;
     // It tells of a use of an item where its condition is not known to hold.
     bool unavailable;
-    bool after_inference;
     enum { AT_SPAN, AT_FILE } place;
 } Problem;
 typedef struct {

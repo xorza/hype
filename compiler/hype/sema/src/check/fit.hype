@@ -23,7 +23,7 @@ use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
 use program.ty.{
-    ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
+    ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, TysId, VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
@@ -233,13 +233,12 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
             }
             let expected = resolved(checker, expected)
             let found = resolved(checker, found)
-            // What the other type would have stated is not told of again. A number alone is: it may
-            // need a type for the two to be one.
-            for ty in &[expected, found] {
-                if !(checker.kind(*ty) is .Infer(..)) {
-                    forget_ty(checker, *ty)
-                }
+            // What the other type would have stated is not told of again. A number that is expected is,
+            // as the first operand: it may need a type for the two to be one.
+            if !(checker.kind(expected) is .Infer(..)) {
+                forget_ty(checker, expected)
             }
+            forget_ty(checker, found)
             SemaError.Check(CheckError.Mismatch(expected:, found:, at: checker.names.at(at)))
         },
         .Discard => match checker.kind(found) {
@@ -570,8 +569,8 @@ pub(parent) fn unify(
                 (mode == Unify.Ask ||
                     settled_given(checker, found.ret, found.given) ==
                         settled_given(checker, expected.ret, expected.given) &&
-                        settled_given_params(checker, found) ==
-                            settled_given_params(checker, expected))
+                        settled_given_params(checker, found.params, found.given_params) ==
+                            settled_given_params(checker, expected.params, expected.given_params))
         },
         .ExternFn(params: found, ret: found_ret), .ExternFn(params: expected, ret: expected_ret) =>
             {
@@ -628,15 +627,19 @@ pub(parent) fn settled_given(checker: &mut Checker, ret: TyId, given: PositionsI
 }
 
 /// The regions of a `fn`'s parameters that are given, as far as their types are known now.
-fn settled_given_params(checker: &mut Checker, fn_ty: FnTy) -> PositionsId {
+pub(parent) fn settled_given_params(
+    checker: &mut Checker,
+    params_of: TysId,
+    given: PositionsId,
+) -> PositionsId {
     mut known = Vec.new(checker.heap)
-    for nth in 0..checker.names.program.types.lists[fn_ty.params].len() {
-        let param = checker.names.program.types.lists[fn_ty.params][nth]
+    for nth in 0..checker.names.program.types.lists[params_of].len() {
+        let param = checker.names.program.types.lists[params_of][nth]
         known.push(resolved(checker, param))
     }
     let program = &mut *checker.names.program
     let params = program.types.lists.intern(known.as_slice())
-    given_params_through(program, fn_ty.params, fn_ty.given_params, params)
+    given_params_through(program, params_of, given, params)
 }
 
 /// Whether the arguments of one definition's parameters are one, each binding what it

@@ -11,8 +11,7 @@ pub struct ClosureFacts {
     pub(parent) ties: Vec[ClosureTie],
 }
 
-/// That the region `long` outlives `short` in the body, where neither the captured value alone nor its
-/// type tells it.
+/// That the region `long` outlives `short` in the body.
 @derive(Copy)
 pub(parent) struct ClosureTie { pub long: ClosureRegion, pub short: ClosureRegion }
 
@@ -25,6 +24,8 @@ pub(parent) enum ClosureRegion {
     Param(param: usize),
     /// Of its result, which each call gives alike: the position there.
     Given(position: usize),
+    /// Of what each call gives it for a type parameter: the position among those that its `fn` type has.
+    Taken(nth: usize),
 }
 
 impl ClosureFacts {

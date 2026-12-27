@@ -10,7 +10,8 @@ use error.SyntaxError
 use source.page.Page
 use source.source_file.{FileId, SourceFile}
 
-/// Appends the errors of a file, whose tree is `ast`, as they print, in the order of the text.
+/// Appends the errors of a file, whose tree is `ast`, as they print, in the
+/// [order](source.diagnostic.Diagnostic.order) they are told in.
 export fn render_errors(
     heap: Heap,
     ast: &Ast,
@@ -19,8 +20,13 @@ export fn render_errors(
     page: Page,
     out: &mut String,
 ) {
-    for error in &in_order(heap, ast.errors()) {
-        error.diagnostic(heap, file).render(files, page, out)
+    mut told = Vec.new(heap)
+    for error in ast.errors() {
+        told.push(error.diagnostic(heap, file))
+    }
+    told.as_mut_slice().sort_by(|a, b| a.order(b))
+    for diagnostic in &told {
+        diagnostic.render(files, page, out)
     }
 }
 

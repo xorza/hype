@@ -490,6 +490,7 @@ fn region_of(
             // The `fn`'s own stands before them.
             gatherer.to.regions.nth(dest, 1 + nth)
         },
+        .Taken(nth) => gatherer.to.regions.nth(dest, 1 + given.len() + nth),
     }
 }
 

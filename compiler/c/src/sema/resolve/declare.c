@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void declare(Checker *c, Function *f);
+static size_t declare(Checker *c, Function *f);
 bool c_pointer(Type type) {
     if (is_lang(type, LI_OPTION) && named_record(type)->generics.count == 1) {
         type = named_record(type)->generics.args[0].type;
@@ -65,10 +65,14 @@ void signature(Checked *checked, Function *f) {
         const Item *item = named_record(f->owner)->item;
         (void)declared_type(&c, item);
     }
-    declare(&c, f);
+    const size_t named = declare(&c, f);
     f->invalid_signature =
         f->invalid_signature || before != c.syntax->error_count || f->result.kind == UNKNOWN;
     f->invalid = f->invalid_signature;
+    // A name says nothing of what the function takes and gives.
+    for (size_t i = 0; i < named; ++i) {
+        check_binding_name(c.syntax, &f->params[i]);
+    }
 }
 const char *module_path(Arena *arena, const Module *module) {
     char *path = copy_text(arena, (Text){module->name, strlen(module->name)});
@@ -90,7 +94,8 @@ const char *qualified_name(Arena *arena, const Checked *checked, const Module *m
                            const char *identifier) {
     return combine(arena, qualified_module(arena, checked, module), ".", identifier);
 }
-static void declare(Checker *c, Function *f) {
+// Gives how many parameters it names, none where what is wrong leaves them unread.
+static size_t declare(Checker *c, Function *f) {
     const Node *n = f->node;
     const Token *at = token_of(n, R_NAME);
     f->qualified = qualified_name(c->arena, c->checked, f->module, f->name);
@@ -119,7 +124,7 @@ static void declare(Checker *c, Function *f) {
     }
     if (main_function && child(n, R_GENERICS)) {
         name_error(c, at, "` takes no generic parameters");
-        return;
+        return 0;
     }
     if (!test && token_of(n, R_VARIADIC) && !external) {
         diagnose(
@@ -130,7 +135,7 @@ static void declare(Checker *c, Function *f) {
     f->missing_body = !external && !intrinsic && !f->trait && !child(n, R_BODY);
     if (!known) {
         f->unread_signature = true;
-        return;
+        return 0;
     }
     function_bounds(c, f);
     f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit_type();
@@ -152,7 +157,8 @@ static void declare(Checker *c, Function *f) {
         if (external) {
             external_type(c, required(params, R_TY), b->type);
         }
-        if (f->unread_signature) {
+        // The language's name is told of as one, and declares nothing.
+        if (f->unread_signature || reserved_name(b->name)) {
             continue;
         }
         for (Binding *other = b->outer; other; other = other->outer) {
@@ -166,9 +172,8 @@ static void declare(Checker *c, Function *f) {
         read_effects(c, f);
     }
     c->exposure = V_PRIVATE;
-    if (intrinsic && f->unread_signature) {
-        f->missing_body = !external && !f->trait && !child(n, R_BODY);
-    } else if (intrinsic) {
+    const size_t written = f->unread_signature ? 0 : f->arity;
+    if (intrinsic && !f->unread_signature) {
         check_intrinsic(f, c->checked->program->core);
         if (f->intrinsic == TARGET_OS || f->intrinsic == TARGET_ARCH) {
             const Target target = c->checked->program->target;
@@ -184,7 +189,7 @@ static void declare(Checker *c, Function *f) {
             }
         }
     }
-    if (unsafe_fn) {
+    if (unsafe_fn || external) {
         check_unsafe(f->module, at->span);
     }
     if (external) {
@@ -195,15 +200,10 @@ static void declare(Checker *c, Function *f) {
     if (test || (main_function && !external)) {
         check_entry(c, f, at);
     }
-    const size_t written = f->arity;
     effect_parameters(c, f);
     if (!external && !f->unread_signature && !result_sources(c, f)) {
         f->unread_signature = true;
         f->result = unknown_type();
     }
-    if (!f->unread_signature) {
-        for (size_t i = 0; i < written; ++i) {
-            check_binding_name(c->syntax, &f->params[i]);
-        }
-    }
+    return written;
 }

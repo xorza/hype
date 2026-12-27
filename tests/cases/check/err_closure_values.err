@@ -148,15 +148,15 @@ src/main.hype:158:12: error: `Button` has no method `id`
 src/main.hype:159:12: error: `on_click` is a field, which is called as `(value.on_click)()`
     button.on_click(1) + (button.on_click)(2) + held()
            ^^^^^^^^
-src/main.hype:163:8: error: a closure does not implement `Ord`
-    if compared < 1 { }
-       ^^^^^^^^^^^^
 src/main.hype:163:8: error: a closure does not implement `Eq`
     if compared < 1 { }
        ^^^^^^^^^^^^
 hype.core/src/cmp.hype:LL:COL: note: required by this bound
 export trait Ord: Eq {
                   ^^
+src/main.hype:163:8: error: a closure does not implement `Ord`
+    if compared < 1 { }
+       ^^^^^^^^^^^^
 src/main.hype:163:19: error: expected a closure, found an integer
     if compared < 1 { }
                   ^
@@ -172,10 +172,10 @@ src/main.hype:169:33: error: `absent` is not declared
 src/main.hype:172:9: error: this value is not used: `.drop()` discards it
         x
         ^
-src/main.hype:175:10: error: expected `fn(i32) -> i32 + Send`, found `fn(i32)`
+src/main.hype:175:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
     sent(&say)
          ^^^^
-src/main.hype:175:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:175:10: error: expected `fn(i32) -> i32 + Send`, found `fn(i32)`
     sent(&say)
          ^^^^
 src/main.hype:176:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it

@@ -138,13 +138,12 @@ static void warn(Module *m, Span at, Text text) {
     Syntax *s = m->syntax;
     for (size_t i = 0; i < s->problem_count; ++i) {
         const Problem *prior = &s->problems[i];
-        if (prior->warning.length && prior->span.start == at.start && prior->span.end == at.end &&
-            prior->warning.length == text.length &&
-            !memcmp(prior->warning.data, text.data, text.length)) {
+        if (prior->warning && prior->span.start == at.start && prior->span.end == at.end &&
+            equals(text, prior->text)) {
             return;
         }
     }
-    diagnose(s, (Problem){.span = at, .warning = text});
+    diagnose(s, (Problem){.span = at, .text = copy_text(s->arena, text), .warning = true});
 }
 void note_use(Module *from, const Token *at, const Module *owner, const Token *name) {
     const Deprecation *d = lookup(owner, name);

@@ -2,13 +2,16 @@
 
 use collections.id.Run
 use core.alloc.Heap
+use core.iter.Iterator
 use core.map.Map
 use core.set.Set
 use core.vec.Vec
+use program.Program
 use program.def.DefId
 use program.error.trait_error.NoDyn
 use program.held_later.{DynWritten, StatedWritten}
 use program.impl_block.ImplId
+use program.instance.{Instance, specialized}
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, TraitItem}
 use program.reported.Reported
@@ -80,4 +83,43 @@ impl Traits {
             dyn_refusals: Map.new(heap),
         )
     }
+}
+
+/// Whose bounds hold in what `reading` is: its own, and those of its block, its trait or its struct.
+pub fn bounds_over(
+    program: &Program,
+    reading: BoundsOf,
+) -> (own: BoundsOf, around: Option[BoundsOf]) {
+    match reading {
+        .Def(item) => {
+            let item = match specialized(program, item) {
+                Some(Instance(def:, ..)) => def,
+                None => item,
+            }
+            let around = match program.defs[item].parent {
+                .Impl(block) => Some(BoundsOf.Impl(block)),
+                .Trait(owner) | .Struct(owner) => Some(BoundsOf.Def(owner)),
+                .Module | .Body(..) => None,
+            }
+            (own: BoundsOf.Def(item), around:)
+        },
+        // A derived one has the bounds of its type.
+        .Impl(block) => {
+            let around = match program.defs.impls[block].of {
+                .Trait(derived: Some(def), ..) => Some(BoundsOf.Def(def)),
+                .Trait(derived: None, ..) | .Ty(..) => None,
+            }
+            (own: reading, around:)
+        },
+    }
+}
+
+/// Whether a bound that holds in the body of `def` is unread, so that what the body does may be wrong
+/// by that alone.
+pub fn is_bound_unread(program: &Program, def: DefId) -> bool {
+    if program.traits.unread_bounds.is_empty() {
+        return false
+    }
+    let (own:, around:) = bounds_over(program, BoundsOf.Def(def))
+    program.traits.unread_bounds.iter().any(|unread| unread.of == own || Some(unread.of) == around)
 }

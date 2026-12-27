@@ -1,0 +1,54 @@
+src/main.hype:2:20: error: expected `&[i32]`, found `&{integer}`
+fn a() -> &[i32] { &4 }
+                   ^^
+src/main.hype:3:20: error: expected `&[i32]`, found `&{integer}`
+fn b() -> &[i32] { &(4) }
+                   ^^^^
+src/main.hype:4:20: error: expected `&[i32]`, found `&{integer}`
+fn c() -> &[i32] { &-4 }
+                   ^^^
+src/main.hype:5:20: error: expected `&[i32]`, found `&{float}`
+fn d() -> &[i32] { &4.5 }
+                   ^^^^
+src/main.hype:6:20: error: expected `&[i32]`, found `&u8`
+fn e() -> &[i32] { &4_u8 }
+                   ^^^^^
+src/main.hype:7:20: error: expected `&[i32]`, found `&bool`
+fn f() -> &[i32] { &true }
+                   ^^^^^
+src/main.hype:8:22: error: expected `[i32]`, found an integer
+fn g() -> &[i32] { &(4 + 4) }
+                     ^
+src/main.hype:9:31: error: expected `[i32]`, found an integer
+fn h() -> &[i32] { &if true { 4 } else { 5 } }
+                              ^
+src/main.hype:9:42: error: expected `[i32]`, found an integer
+fn h() -> &[i32] { &if true { 4 } else { 5 } }
+                                         ^
+src/main.hype:10:22: error: expected `i32`, found `u8`
+fn i() -> &[i32] { &[4_u8] }
+                     ^^^^
+src/main.hype:11:19: error: expected `Str`, found an integer
+fn j() -> &Str { &4 }
+                  ^
+src/main.hype:12:24: error: expected `&mut [i32]`, found `&mut {integer}`
+fn k() -> &mut [i32] { &mut 4 }
+                       ^^^^^^
+src/main.hype:13:20: error: expected `&[f64]`, found `&{integer}`
+fn l() -> &[f64] { &4 }
+                   ^^
+src/main.hype:14:29: error: expected `Array[i32, 2]`, found an integer
+fn m() -> &Array[i32, 2] { &4 }
+                            ^
+src/main.hype:15:20: error: expected `bool`, found an integer
+fn n() -> &bool { &4 }
+                   ^
+src/main.hype:16:22: error: expected `[i32]`, found an integer
+fn o() -> &[i32] { &!4 }
+                     ^
+src/main.hype:17:23: error: expected `[i32]`, found an integer
+fn p() -> &[i32] { &{ 4 } }
+                      ^
+src/main.hype:18:20: error: expected `&[i32]`, found `&{integer}`
+fn q() -> &[i32] { &(-4) }
+                   ^^^^^

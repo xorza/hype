@@ -42,7 +42,20 @@ typedef struct {
     bool deferred;
 } Checker;
 
-typedef enum { GIVEN, PLACE, RETURNED, DISCARD, INVALID_HINT } Expect;
+// The last three are of a place whose type is told of as wrong, or that is not known: nothing holds
+// the value to one. As the value is still given there, or returned, one not copyable is told of.
+typedef enum {
+    GIVEN,
+    PLACE,
+    RETURNED,
+    DISCARD,
+    INVALID_HINT,
+    INVALID_GIVEN,
+    INVALID_RETURNED
+} Expect;
+static inline bool invalid_place(Expect expect) {
+    return expect >= INVALID_HINT;
+}
 
 typedef enum { ASSIGN_VALUE, BORROW_VALUE } Change;
 bool c_scalar(Type type);
@@ -59,8 +72,11 @@ void warn_unread_results(Checker *c);
 Binding *bind_local(Checker *c, const Node *pat, Type type);
 bool destructures(Checker *c, const Node *pattern);
 Expr *pattern_subject(Checker *c, Expr *value);
+// `NULL` for the name of a constant, which is told and binds nothing.
 Binding *pattern_binding(Checker *c, const Node *n, Type type);
 Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Binding *outer);
+// Tells of each part of `value` that `pattern` binds and that is not copied out of a place.
+void check_parts(Checker *c, const Expr *pattern, const Expr *value);
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type);
 Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *value);
 Expr *check_string(Checker *c, const Node *n, Type want);
@@ -100,7 +116,7 @@ typedef struct {
     const Node *base;
     enum { DECLARED_FIELDS, REFLECTED_FIELDS } fields;
 } Constructor;
-typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR } Construction;
+typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR, MARKER_CONSTRUCTOR } Construction;
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
 const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
 bool arguments(Checker *c, const Node *n, size_t arity);
@@ -176,6 +192,8 @@ bool cannot_take(Checker *c, const Expr *place);
 const Binding *base_binding(const Expr *place);
 void changeable(Checker *c, Expr *place, Change change);
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
+// Tells that the `dyn` that `object` is has no value of its own to give away at `at`.
+void dyn_value(Checker *c, const Node *at, Type object);
 Expr *deref(Checker *c, const Node *n, Expr *value);
 Expr *box_get(Checker *c, const Node *n, Expr *box);
 Expr *through_boxes(Checker *c, Expr *value);
@@ -203,6 +221,7 @@ Expr *check_call(Checker *c, const Node *n, Type want);
 Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want);
 bool known_fields(Checker *c, const Node *at, Type type);
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);
+void self_is_no_struct(Checker *c, const Node *at, Type self);
 // The value of a type or of a variant that is written so, or null where it is none.
 Expr *constructed_value(Checker *c, const Node *n, Type want);
 

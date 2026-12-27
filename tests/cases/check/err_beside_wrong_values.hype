@@ -1,0 +1,39 @@
+//- package
+name = "corpus.err_beside_wrong_values"
+//- main
+// A type's name where a value stands, and a constant that a type of the language's has none of.
+trait Flip { fn flip(self: Self) -> bool
+ fn two(self: Self) -> bool }
+impl Flip for bool {
+    fn flip(self: Self) -> bool { !Self }
+    fn two(self: Self) -> bool {
+        let a = Self
+        let b = &Self
+        let c = Self == Self
+        Self
+    }
+}
+struct S { a: i32 }
+impl S {
+    fn go(self: Self) -> bool {
+        let a = !Self
+        let b = Self
+        Self
+    }
+}
+struct Of { a: Array[u8, Never.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE], f: Array[u8, u8.NONE] }
+fn uses_() {
+    let a = Never.NONE
+    let b = bool.NONE
+    let c = Str.NONE
+    let e = f64.NONE
+    let f = u8.NONE
+    let x = 3_i32
+    match x {
+        Never.NONE => { },
+        bool.NONE => { },
+        u8.NONE => { },
+        _ => { },
+    }
+}
+fn main() { }

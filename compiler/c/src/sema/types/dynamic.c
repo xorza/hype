@@ -97,7 +97,8 @@ static const char *unavailable(const Module *module, const Node *method) {
     }
     for (const Node *use = child(method, R_USES); use; use = use->next) {
         // One that is no effect is told of where it is written.
-        if (tag_of(use, R_FORM) != V_DYN && path_item(module, required(use, R_EFFECT))) {
+        const Item *effect = path_item(module, required(use, R_EFFECT));
+        if (tag_of(use, R_FORM) != V_DYN && effect && effect->node->kind == N_EFFECT) {
             return "` uses an effect with no `dyn`, compiled for each";
         }
     }
@@ -277,10 +278,12 @@ bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     Type object = *element_of(want);
     assert(!is_effect(object_bound(object)->trait));
-    if (want.variable) {
+    if (want.variable || value->type.variable) {
+        // What the `dyn` states and what the value gives say each of the other.
         const Bound need = asked_behind(c->arena, object, *element_of(value->type));
         (void)stated_other(c->arena, &need);
         want = resolve_type(c->arena, want);
+        value->type = resolve_type(c->arena, value->type);
         object = *element_of(want);
     }
     if (!want.variable && !value->type.variable &&

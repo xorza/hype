@@ -1,0 +1,75 @@
+src/main.hype:9:13: error: the field `it` is missing
+    let a = Crate(T: x)
+            ^^^^^^^^^^^
+src/main.hype:9:19: error: `Crate` has no field `T`
+    let a = Crate(T: x)
+                  ^
+src/main.hype:10:13: error: the field `it` is missing
+    let b = Crate()
+            ^^^^^^^
+src/main.hype:11:13: error: the field `b` is missing
+    let c = Two(a: x)
+            ^^^^^^^^^
+src/main.hype:12:13: error: the field `b` is missing
+    let d = Two(a: x, c: x)
+            ^^^^^^^^^^^^^^^
+src/main.hype:12:23: error: `Two` has no field `c`
+    let d = Two(a: x, c: x)
+                      ^
+src/main.hype:13:22: error: a variant of one field is written without its name, as `Some(x)`
+    let e = Pick.One(at: x)
+                     ^^
+src/main.hype:14:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let f = Pick.None_
+            ^^^^^^^^^^
+src/main.hype:17:13: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
+struct Held[@exact T] { put: Missing[T] }
+            ^^^^^^
+src/main.hype:17:30: error: `Missing` is not declared
+struct Held[@exact T] { put: Missing[T] }
+                             ^^^^^^^
+src/main.hype:18:14: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
+struct Held2[@exact T] { put: i32 }
+             ^^^^^^
+src/main.hype:19:26: error: expected a name
+struct Held3[@exact T] { id.move(): i32 }
+                         ^^^^^^^^^
+src/main.hype:21:22: error: `Missing` is not declared
+struct View { text: &Missing }
+                     ^^^^^^^
+src/main.hype:25:2: error: the result refers to `x`, which ends with the call
+ &x }
+ ^^
+src/main.hype:25:5: note: it ends here
+ &x }
+    ^
+src/main.hype:28:2: error: the result refers to `x`, which ends with the call
+ &x }
+ ^^
+src/main.hype:28:5: note: it ends here
+ &x }
+    ^
+src/main.hype:30:28: error: `Missing` is not declared
+struct Army { units: Array[Missing, 2] }
+                           ^^^^^^^
+src/main.hype:34:51: error: `panic` is not declared
+    fn index(self: &Self, index: usize) -> &i32 { panic("") }
+                                                  ^^^^^
+src/main.hype:40:49: error: `Missing` is not declared
+fn sets(mut army: Army, mut whole: Whole, unit: Missing) {
+                                                ^^^^^^^
+src/main.hype:41:5: error: `Army` does not implement `IndexMut[usize]`
+    army[0] = 1
+    ^^^^^^^
+src/main.hype:42:5: error: `Army` does not implement `IndexMut[usize]`
+    army[1] += 1
+    ^^^^^^^
+src/main.hype:43:5: error: `Whole` does not implement `IndexMut[usize]`
+    whole[0] = unit.move()
+    ^^^^^^^^
+src/main.hype:44:5: error: `Whole` does not implement `IndexMut[usize]`
+    whole[1] = 1
+    ^^^^^^^^
+src/main.hype:45:5: error: `Army` does not implement `IndexMut[usize]`
+    army[0] = unit.move()
+    ^^^^^^^

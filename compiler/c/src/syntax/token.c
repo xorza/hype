@@ -132,7 +132,7 @@ void diagnose(Syntax *s, Problem problem) {
         }
         s->problems = next;
     }
-    if (!problem.warning.length) {
+    if (!problem.warning) {
         s->error_count++;
     }
     problem.order = s->problem_count;
@@ -326,36 +326,34 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
     }
 }
 
+// By where they are, then the errors before the warnings, then by what they tell: no error hangs on
+// which of two at one place was found first.
 static int by_place(const void *a, const void *b) {
-    const Span x = ((const Problem *)a)->span, y = ((const Problem *)b)->span;
-    if (x.start != y.start) {
-        return x.start < y.start ? -1 : 1;
+    const Problem *x = a, *y = b;
+    if (x->place != y->place) {
+        return x->place == AT_FILE ? -1 : 1;
     }
-    if (x.end == y.end) {
-        const bool late = ((const Problem *)a)->after_inference;
-        if (late != ((const Problem *)b)->after_inference) {
-            return late ? 1 : -1;
-        }
-        const size_t i = ((const Problem *)a)->order, j = ((const Problem *)b)->order;
-        return (i > j) - (i < j);
+    if (x->span.start != y->span.start) {
+        return x->span.start < y->span.start ? -1 : 1;
     }
-    return (x.end > y.end) - (x.end < y.end);
+    if (x->span.end != y->span.end) {
+        return x->span.end < y->span.end ? -1 : 1;
+    }
+    if (x->warning != y->warning) {
+        return x->warning ? 1 : -1;
+    }
+    const int told = strcmp(x->text, y->text);
+    return told ? told : (x->order > y->order) - (x->order < y->order);
 }
 
 static bool repeated(const Problem *first, const Problem *issue) {
     for (const Problem *other = issue; other != first;) {
         --other;
-        if (other->span.start != issue->span.start || other->span.end != issue->span.end) {
+        if (other->place != issue->place || other->span.start != issue->span.start ||
+            other->span.end != issue->span.end) {
             break;
         }
-        if (other->place != issue->place) {
-            continue;
-        }
-        if (issue->text && other->text && !strcmp(issue->text, other->text)) {
-            return true;
-        }
-        if (issue->warning.length && issue->warning.length == other->warning.length &&
-            !memcmp(issue->warning.data, other->warning.data, issue->warning.length)) {
+        if (!strcmp(issue->text, other->text)) {
             return true;
         }
     }
@@ -366,29 +364,28 @@ void report(Syntax *s, Buffer *out) {
     if (!s->problem_count) {
         return;
     }
+    for (size_t i = 0; i < s->problem_count; i++) {
+        if (!s->problems[i].text) {
+            Buffer text = {.arena = s->arena};
+            message(s, s->problems[i], &text);
+            repeat(&text, 0, 1);
+            s->problems[i].text = text.data;
+        }
+    }
     qsort(s->problems, s->problem_count, sizeof(Problem), by_place);
-    Buffer text = {.arena = s->arena};
     for (size_t i = 0; i < s->problem_count; i++) {
         const Problem *issue = &s->problems[i];
         if (repeated(s->problems, issue)) {
             continue;
         }
-        text.length = 0;
-        if (s->problems[i].warning.length) {
-            append(&text, s->problems[i].warning);
-        } else if (s->problems[i].text) {
-            write_string(&text, s->problems[i].text);
-        } else {
-            message(s, s->problems[i], &text);
-        }
+        const Text text = {issue->text, strlen(issue->text)};
         if (issue->place == AT_FILE) {
             write_path(out, s->file.path);
-            write_string(out, issue->warning.length ? ": warning: " : ": error: ");
-            append_visible(out, (Text){text.data, text.length}, TAB);
+            write_string(out, issue->warning ? ": warning: " : ": error: ");
+            append_visible(out, text, TAB);
             repeat(out, '\n', 1);
         } else {
-            render(&s->file, issue->span, issue->warning.length ? "warning" : "error",
-                   (Text){text.data, text.length}, out);
+            render(&s->file, issue->span, issue->warning ? "warning" : "error", text, out);
         }
         if (issue->note) {
             const Text note = {issue->note, strlen(issue->note)};

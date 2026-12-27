@@ -642,6 +642,9 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     }
     Function *f = item->value.function;
     signature(checked, f);
+    if (f->unread_signature) {
+        return SHAPE_UNREAD;
+    }
     if (f->generics.count != parameters_of(shape) || !function_shape(f, shape->parts, 0)) {
         return SHAPE_WRONG;
     }
@@ -675,11 +678,9 @@ bool check_lang_shapes(Checked *checked) {
             continue;
         }
         Syntax *s = item->module->syntax;
-        const size_t before = s->error_count;
         const ShapeCheck shape = check_shape(checked, item, which);
-        if (shape == SHAPE_UNREAD) {
-            valid = false;
-        } else if (shape == SHAPE_WRONG) {
+        valid = valid && shape == SHAPE_VALID;
+        if (shape == SHAPE_WRONG) {
             Buffer text = {.arena = s->arena};
             write_string(&text, "`@lang(");
             write_string(&text, lang_label(which));
@@ -689,19 +690,20 @@ bool check_lang_shapes(Checked *checked) {
             diagnose(s, (Problem){.span = item->at->span, .text = text.data});
         }
         if (which == LI_SHOW) {
-            (void)require_lang(s, &checked->lang, LI_SHOW_PIECE, item->at->span,
-                               "a number is shown by");
+            valid = require_lang(s, &checked->lang, LI_SHOW_PIECE, item->at->span,
+                                 "a number is shown by") &&
+                    valid;
         } else if (which == LI_PARSE) {
-            (void)require_lang(s, &checked->lang, LI_PARSE_ERROR, item->at->span,
-                               "a number is read by");
-            (void)require_lang(s, &checked->lang, LI_PARSE_NUMBER, item->at->span,
-                               "a number is read by");
+            valid = require_lang(s, &checked->lang, LI_PARSE_ERROR, item->at->span,
+                                 "a number is read by") &&
+                    valid;
+            valid = require_lang(s, &checked->lang, LI_PARSE_NUMBER, item->at->span,
+                                 "a number is read by") &&
+                    valid;
         } else if (which == LI_HASH) {
-            (void)require_lang(s, &checked->lang, LI_HASH_NUMBER, item->at->span,
-                               "a number is hashed by");
-        }
-        if (before != s->error_count) {
-            valid = false;
+            valid = require_lang(s, &checked->lang, LI_HASH_NUMBER, item->at->span,
+                                 "a number is hashed by") &&
+                    valid;
         }
     }
     return valid;

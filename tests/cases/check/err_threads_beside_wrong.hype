@@ -1,0 +1,19 @@
+//- package
+name = "corpus.err_threads_beside_wrong"
+//- main
+// Whether threads may share a closure is not asked where its body holds an error.
+use core.marker.Sync
+struct Kept { at: *mut u8 }
+fn lend(f: &(fn() + Sync)) { f() }
+fn takes(x: i32) { }
+fn a(kept: Kept) { lend(|| { let k = &kept
+    takes(true) }) }
+fn b(kept: Kept) { lend(|| { let k = &kept
+    takes(missing) }) }
+fn c(kept: Kept) { lend(|| { let k = &kept
+    missing(1) }) }
+fn d(kept: Kept) { lend(|| { let k = &kept
+    takes() }) }
+fn e(kept: Kept) { lend(|| { let k = &kept
+    takes(1) }) }
+fn main() { }

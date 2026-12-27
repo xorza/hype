@@ -1102,6 +1102,13 @@ void lower_body(Checked *checked, Function *f) {
     if (!f->body || f->invalid || f->mir) {
         return;
     }
+    // A type with something wrong in it says too little to hold the body to.
+    for (size_t i = 0; i < f->arity; ++i) {
+        if (incomplete_layout(f->params[i].type)) {
+            f->invalid = true;
+            return;
+        }
+    }
     Arena *arena = checked->program->arena;
     const size_t start = checked->constants.length;
     Relocation *references = checked->relocations;

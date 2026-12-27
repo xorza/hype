@@ -1,14 +1,12 @@
 //- package
 name = "corpus.err_slot_map_loans"
 //- main
-// What reads a map keeps it from being changed, and a closure that is lent one puts no reference of its own in it.
+// What reads a map keeps it from being changed.
 use core.alloc.Heap
 use core.side_table.SideTable
 use core.slot_map.SlotMap
 
 struct Item { health: i32 }
-
-struct Named { name: &Str }
 
 fn changed(heap: Heap) {
     mut items: SlotMap[Item] = SlotMap.new(heap)
@@ -24,10 +22,4 @@ fn changed(heap: Heap) {
     for (id:, ..) in &table {
         table.remove(id).drop()
     }
-}
-
-fn stored(heap: Heap, name: &Str) {
-    mut items: SlotMap[Named] = SlotMap.new(heap)
-    let one = items.add(Named(name:))
-    items.update(one, |_, others| { others.add(Named(name:)).drop() }).drop()
 }

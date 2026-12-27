@@ -40,18 +40,18 @@ fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
 src/main.hype:19:27: note: required by this bound
 trait Counted { type Tag: Named }
                           ^^^^^
-src/main.hype:67:62: error: `Str` has no size of its own, and `Tag` is no such type: one that may be is declared `@unsized type`
-fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
-                                                             ^^^
-src/main.hype:19:22: note: declared here
-trait Counted { type Tag: Named }
-                     ^^^
 src/main.hype:67:62: error: `Str` does not implement `Named`
 fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
                                                              ^^^
 src/main.hype:19:27: note: required by this bound
 trait Counted { type Tag: Named }
                           ^^^^^
+src/main.hype:67:62: error: `Str` has no size of its own, and `Tag` is no such type: one that may be is declared `@unsized type`
+fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
+                                                             ^^^
+src/main.hype:19:22: note: declared here
+trait Counted { type Tag: Named }
+                     ^^^
 src/main.hype:68:31: error: `Tag` is `File`, which is must-close, and a body generic over the trait may drop it
 fn closed(tagged: &dyn Tagged[Tag = File]) { }
                               ^^^
@@ -61,15 +61,15 @@ fn unbounded_param[T](x: &dyn Shown[Of = T]) { }
 src/main.hype:66:24: note: required by this bound
 trait Shown { type Of: Show }
                        ^^^^
-src/main.hype:71:67: error: `Of` is `File`, which is must-close, and a body generic over the trait may drop it
-struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
-                                                                  ^^
 src/main.hype:71:67: error: `File` does not implement `Show`
 struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
                                                                   ^^
 src/main.hype:66:24: note: required by this bound
 trait Shown { type Of: Show }
                        ^^^^
+src/main.hype:71:67: error: `Of` is `File`, which is must-close, and a body generic over the trait may drop it
+struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
+                                                                  ^^
 src/main.hype:74:25: error: an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator[Item = i32]`
 fn elsewhere(list: &Vec[T = u8], array: Array[u8, N = 4]) { }
                         ^^^^^^

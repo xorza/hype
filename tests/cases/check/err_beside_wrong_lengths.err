@@ -1,0 +1,63 @@
+src/main.hype:6:18: error: `Missing` is not declared
+impl T for Array[Missing, N] { fn a() { } }
+                 ^^^^^^^
+src/main.hype:6:27: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl T for Array[Missing, N] { fn a() { } }
+                          ^
+src/main.hype:7:18: error: `Missing` is not declared
+impl T for Array[Missing, P.M] { fn a() { } }
+                 ^^^^^^^
+src/main.hype:7:27: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl T for Array[Missing, P.M] { fn a() { } }
+                          ^^^
+src/main.hype:8:18: error: expected a type
+impl T for Array[4, P.M] { fn a() { } }
+                 ^
+src/main.hype:8:21: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl T for Array[4, P.M] { fn a() { } }
+                    ^^^
+src/main.hype:9:18: error: expected a type
+impl T for Array[4, N] { fn a() { } }
+                 ^
+src/main.hype:9:21: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl T for Array[4, N] { fn a() { } }
+                    ^
+src/main.hype:10:18: error: expected a type
+impl T for Array[4, Absent] { fn a() { } }
+                 ^
+src/main.hype:10:21: error: `Absent` is not declared
+impl T for Array[4, Absent] { fn a() { } }
+                    ^^^^^^
+src/main.hype:11:21: error: `Missing` is not declared
+struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
+                    ^^^^^^^
+src/main.hype:11:30: error: `Absent` is not declared
+struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
+                             ^^^^^^
+src/main.hype:11:48: error: expected a type
+struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
+                                               ^
+src/main.hype:11:51: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
+                                                  ^^^^
+src/main.hype:11:67: error: `self` is not declared
+struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
+                                                                  ^^^^
+src/main.hype:11:75: error: `P` has no `comptime` value `X`
+struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
+                                                                          ^
+src/main.hype:14:21: error: `Missing` is not declared
+struct B { a: Array[Missing, CYCLE] }
+                    ^^^^^^^
+src/main.hype:14:30: error: `CYCLE` needs its own value
+struct B { a: Array[Missing, CYCLE] }
+                             ^^^^^
+src/main.hype:12:10: note: declared here
+comptime CYCLE = size_of[B]()
+         ^^^^^
+src/main.hype:15:25: error: `CYCLE2` needs its own value
+struct C { a: Array[u8, CYCLE2] }
+                        ^^^^^^
+src/main.hype:16:10: note: declared here
+comptime CYCLE2 = size_of[C]()
+         ^^^^^^

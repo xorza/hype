@@ -12,10 +12,10 @@ use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.goal.self_arg
 use program.impl_block.ImplId
-use program.instance.{Instance, specialized}
 use program.lazy.Lazy
 use program.progress.Read
 use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
+use program.traits.bounds_over
 use program.ty.{ArgsId, AssocTy, TyId, TyKind}
 use resolve.{Behind, Resolver, Wanted}
 use resolve.scope.Scope
@@ -249,28 +249,7 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
         return false
     }
     if resolver.scope.reading is Some(reading) {
-        let (own:, around:) = match reading {
-            .Def(item) => {
-                let item = match specialized(resolver.program, item) {
-                    Some(Instance(def:, ..)) => def,
-                    None => item,
-                }
-                let around = match resolver.program.defs[item].parent {
-                    .Impl(block) => Some(BoundsOf.Impl(block)),
-                    .Trait(owner) | .Struct(owner) => Some(BoundsOf.Def(owner)),
-                    .Module | .Body(..) => None,
-                }
-                (own: BoundsOf.Def(item), around:)
-            },
-            // A derived one has the bounds of its type.
-            .Impl(block) => {
-                let around = match resolver.program.defs.impls[block].of {
-                    .Trait(derived: Some(def), ..) => Some(BoundsOf.Def(def)),
-                    .Trait(derived: None, ..) | .Ty(..) => None,
-                }
-                (own: reading, around:)
-            },
-        }
+        let (own:, around:) = bounds_over(resolver.program, reading)
         for nth in 0..resolver.program.traits.unread_bounds.len() {
             let UnreadBound(of:, ty: bounded) = resolver.program.traits.unread_bounds[nth]
             let is_around = of == own || Some(of) == around

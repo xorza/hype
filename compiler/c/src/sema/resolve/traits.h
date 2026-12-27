@@ -92,6 +92,9 @@ bool implement(Checker *c, const Node *block);
 void derive(Checker *c, const Item *item);
 void resolve_impls(Checker *c);
 void verify_traits(Checker *c);
+typedef enum { ALL_BOUNDS, STATING_BOUNDS } AskedBounds;
+bool known_bounds_hold(Checker *c, const Node *n, Generics args, AskedBounds asked);
+bool wrong_argument(Generics args);
 // Whether the arguments hold their bounds, or are asked once each impl is read.
 bool require_bounds(Checker *c, const Node *at, Generics args);
 void check_type_uses(Checker *c);

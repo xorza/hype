@@ -717,9 +717,7 @@ impl Program {
                 diagnostics.push(warning.move())
             }
         }
-        // Stable, so what is equal stays in the order above.
-        // What is about a file itself comes before what is in it.
-        diagnostics.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
+        diagnostics.as_mut_slice().sort_by(|a, b| a.order(b))
         // One body checked for several instances, or a loop's for several turns, is wrong in the
         // same way in each: it is told once.
         mut shown: Vec[Diagnostic] = Vec.new(self.heap)

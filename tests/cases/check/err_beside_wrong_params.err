@@ -1,0 +1,48 @@
+src/main.hype:4:25: error: `Self` is the language's name, and a program cannot declare it
+    fn one(self: &Self, Self: i32) -> bool { !self.two(other) }
+                        ^^^^
+src/main.hype:4:56: error: `other` is not declared
+    fn one(self: &Self, Self: i32) -> bool { !self.two(other) }
+                                                       ^^^^^
+src/main.hype:6:27: error: `f32` is the language's name, and a program cannot declare it
+    fn three(self: &Self, f32: i32, f32: i32) -> bool
+                          ^^^
+src/main.hype:6:37: error: `f32` is the language's name, and a program cannot declare it
+    fn three(self: &Self, f32: i32, f32: i32) -> bool
+                                    ^^^
+src/main.hype:7:34: error: `x` is already declared
+    fn four(self: &Self, x: i32, x: i32) -> bool
+                                 ^
+src/main.hype:7:26: note: declared here
+    fn four(self: &Self, x: i32, x: i32) -> bool
+                         ^
+src/main.hype:8:44: error: `missing` is not declared
+    fn five(self: &Self, y: i32) -> bool { missing }
+                                           ^^^^^^^
+src/main.hype:9:25: error: `f32` is the language's name, and a program cannot declare it
+    fn six(self: &Self, f32: i32) -> bool { missing }
+                        ^^^
+src/main.hype:9:45: error: `missing` is not declared
+    fn six(self: &Self, f32: i32) -> bool { missing }
+                                            ^^^^^^^
+src/main.hype:11:10: error: `f32` is the language's name, and a program cannot declare it
+fn seven(f32: i32) -> bool { missing }
+         ^^^
+src/main.hype:11:30: error: `missing` is not declared
+fn seven(f32: i32) -> bool { missing }
+                             ^^^^^^^
+src/main.hype:13:16: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn a(self: &Never, x: Self)
+               ^^^^^^
+src/main.hype:14:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
+    fn b[T](self: &Missing) -> Self { panic("") }
+       ^
+src/main.hype:14:20: error: `Missing` is not declared
+    fn b[T](self: &Missing) -> Self { panic("") }
+                   ^^^^^^^
+src/main.hype:14:39: error: `panic` is not declared
+    fn b[T](self: &Missing) -> Self { panic("") }
+                                      ^^^^^
+src/main.hype:15:23: error: `i32` is the language's name, and a program cannot declare it
+    fn c(self: &Self, i32: i32)
+                      ^^^

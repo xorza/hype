@@ -13,15 +13,15 @@ impl Clock for Stopped { fn now(self: &Self) { } }
 src/main.hype:18:6: note: the other impl
 impl Clock for Stopped { fn now(self: &Self) { } }
      ^^^^^
-src/main.hype:22:4: error: the item `@lang(main_failed)` marks is named `main_failed`
-fn Cell() { }
-   ^^^^
 src/main.hype:22:4: error: `Cell` is already declared
 fn Cell() { }
    ^^^^
 src/main.hype:10:8: note: declared here
 struct Cell { value: i32 }
        ^^^^
+src/main.hype:22:4: error: the item `@lang(main_failed)` marks is named `main_failed`
+fn Cell() { }
+   ^^^^
 src/main.hype:29:7: error: `@lang(iterator)` marks an item of another shape: `Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option[Self.Item]`
 trait Iterator {
       ^^^^^^^^

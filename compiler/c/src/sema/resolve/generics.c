@@ -199,6 +199,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     }
     if (constant || n->kind == N_FIELD) {
         const Node *base = n->kind == N_FIELD ? required(n, R_BASE) : n;
+        if (base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Self") &&
+            type_expression(c, base).kind == UNKNOWN) {
+            return false;
+        }
         if (base->kind == N_NAME && !is_declared(c, token_text(c->syntax, base->first))) {
             (void)lookup_item(c->module, base);
             return false;
@@ -210,8 +214,19 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     Expr *e = constant             ? computed(c, constant, n)
               : n->kind == N_FIELD ? associated_value(c, n)
                                    : NULL;
-    if (!e && n->kind == N_FIELD && !lookup_item(c->module, n)) {
-        return false;
+    if (!e && n->kind == N_FIELD) {
+        const Node *base = required(n, R_BASE);
+        const char *name = base->kind == N_NAME ? token_text(c->syntax, base->first) : "";
+        if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array")) {
+            const Type owner = read_type(c, base);
+            if (owner.kind != UNKNOWN) {
+                no_member_constant(c, n, owner.name);
+            }
+            return false;
+        }
+        if (!lookup_item(c->module, n)) {
+            return false;
+        }
     }
     if (e) {
         if (c->function && (e->kind != LITERAL || !same_type(e->type, type))) {

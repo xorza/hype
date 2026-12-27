@@ -1,0 +1,30 @@
+//- package
+name = "corpus.err_beside_wrong_markers"
+//- main
+// What stands after an `@` is the value of a type a program declares.
+enum Kind { Plain, Own(of: i32), Two(a: i32, b: i32) }
+struct Mark { nth: i32 }
+comptime ONE = Mark(nth: 1)
+struct M1 {
+    @Kind.Plain a: i32,
+    @Kind.Own(3) b: i32,
+    @Kind.Two(a: 1, c: 2) c: i32,
+    @Kind.Lost d: i32,
+    @ONE e: i32,
+    @Kind f: i32,
+    @Mark g: i32,
+    @Mark(at: 1) h: i32,
+    @Lost i: i32,
+    @Array j: i32,
+    @bool k: i32,
+    @Ok(1) l: i32,
+}
+struct M2 {
+    @Some(6) a: i32,
+    @Some(nth: 6) b: i32,
+    @Some c: i32,
+    @None d: i32,
+    @Ok(at: 1) e: i32,
+}
+
+fn main() { }

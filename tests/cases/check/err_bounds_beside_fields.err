@@ -1,0 +1,84 @@
+src/main.hype:14:27: error: `Other` does not implement `Has`
+fn a(it: Other) { let k = Pair(it: Some(it.move()), at: free(1_i32)) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:19: note: required by this bound
+struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
+                  ^^^^^^^^^^^
+src/main.hype:15:27: error: `Other` does not implement `Has`
+fn b(it: Other) { let k = Pair(it: Some(it.move()), at: missing) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:19: note: required by this bound
+struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
+                  ^^^^^^^^^^^
+src/main.hype:15:57: error: `missing` is not declared
+fn b(it: Other) { let k = Pair(it: Some(it.move()), at: missing) }
+                                                        ^^^^^^^
+src/main.hype:16:27: error: `Other` does not implement `Has`
+fn c(it: Other) { let k = Pair(it: Some(it.move()), ab: Some(1_i32)) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:19: note: required by this bound
+struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
+                  ^^^^^^^^^^^
+src/main.hype:16:27: error: the field `at` is missing
+fn c(it: Other) { let k = Pair(it: Some(it.move()), ab: Some(1_i32)) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:16:53: error: `Pair` has no field `ab`
+fn c(it: Other) { let k = Pair(it: Some(it.move()), ab: Some(1_i32)) }
+                                                    ^^
+src/main.hype:17:27: error: `Other` does not implement `Has`
+fn d(it: Other) { let k = Pair(it: Some(it.move())) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:19: note: required by this bound
+struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
+                  ^^^^^^^^^^^
+src/main.hype:17:27: error: the field `at` is missing
+fn d(it: Other) { let k = Pair(it: Some(it.move())) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:50: error: expected `Option[_]`, found `()`
+fn e(it: Other) { let k = Two(it: it.move(), at: free(1_i32)) }
+                                                 ^^^^^^^^^^^
+src/main.hype:19:50: error: `missing` is not declared
+fn f(it: Other) { let k = Two(it: it.move(), at: missing) }
+                                                 ^^^^^^^
+src/main.hype:20:27: error: the field `at` is missing
+fn g(it: Other) { let k = Two(it: it.move(), ab: None) }
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:20:46: error: `Two` has no field `ab`
+fn g(it: Other) { let k = Two(it: it.move(), ab: None) }
+                                             ^^
+src/main.hype:21:27: error: the field `at` is missing
+fn h(it: Other) { let k = Two(it: it.move()) }
+                          ^^^^^^^^^^^^^^^^^^
+src/main.hype:22:23: error: `missing` is not declared
+fn i() { two(Other(), missing) }
+                      ^^^^^^^
+src/main.hype:23:23: error: `missing` is not declared
+fn j() { one(Other(), missing) }
+                      ^^^^^^^
+src/main.hype:24:23: error: the field `at` is missing
+fn k() { two(Other(), Pair()) }
+                      ^^^^^^
+src/main.hype:24:23: error: the field `it` is missing
+fn k() { two(Other(), Pair()) }
+                      ^^^^^^
+src/main.hype:25:23: error: the field `at` is missing
+fn l() { one(Other(), Pair()) }
+                      ^^^^^^
+src/main.hype:25:23: error: the field `it` is missing
+fn l() { one(Other(), Pair()) }
+                      ^^^^^^
+src/main.hype:26:10: error: a closure does not implement `Plain`
+fn m() { plain(a) }
+         ^^^^^^^^
+src/main.hype:13:16: note: required by this bound
+fn plain[T, B: Plain](it: B) { }
+               ^^^^^
+src/main.hype:27:10: error: a closure does not implement `Plain`
+fn n() { plain(|| 1_i32) }
+         ^^^^^^^^^^^^^^^
+src/main.hype:13:16: note: required by this bound
+fn plain[T, B: Plain](it: B) { }
+               ^^^^^
+src/main.hype:28:57: error: expected `Option[u8]`, found `()`
+fn o(it: Crate) { let k = Pair(it: Some(it.move()), at: free(1_i32)) }
+                                                        ^^^^^^^^^^^

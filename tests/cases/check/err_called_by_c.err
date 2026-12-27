@@ -64,9 +64,6 @@ src/main.hype:55:36: error: a function is given to C where it is declared `exter
 src/main.hype:56:36: error: expected `extern fn(i64) -> i64`, found a closure
     let f: extern fn(i64) -> i64 = |y| y + x
                                    ^^^^^^^^^
-src/main.hype:56:37: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
-    let f: extern fn(i64) -> i64 = |y| y + x
-                                    ^
 src/main.hype:57:36: error: expected `extern fn(i32) -> i32`, found `extern fn(i64) -> i64`
     let f: extern fn(i32) -> i32 = doubled
                                    ^^^^^^^

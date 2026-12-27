@@ -210,7 +210,6 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
     }
     return false;
 }
-static bool holds_error(Type type, size_t depth);
 bool error_among(Generics args, size_t depth) {
     for (size_t i = 0; i < args.count; i++) {
         const Variable *v = argument_variable(args.args[i]);
@@ -221,7 +220,7 @@ bool error_among(Generics args, size_t depth) {
     }
     return false;
 }
-static bool holds_error(Type type, size_t depth) {
+bool holds_error(Type type, size_t depth) {
     type = root(type);
     if (type.kind == UNKNOWN || too_deep(depth)) {
         return true;
@@ -562,6 +561,13 @@ static void infer_from(Checker *c, const Node *n, Generics g, const Bound *b, co
         const Type found = associated_of(c->arena, need, s, item);
         infer(g, b->stated.args[nth].type, found);
         const Type stated = substitute(c->arena, g, b->stated.args[nth].type);
+        if (stated.kind == INFER_TYPE && found.kind == UNKNOWN) {
+            const Generics of = substitute_arguments(c->arena, (Generics){0}, need->args);
+            if (!open_argument(of) && !error_among(of, 0)) {
+                // Nothing meets the bound, or what the impl gives is wrong, which is told there.
+                abandon_inference(stated);
+            }
+        }
         if (stated.kind == UNKNOWN || found.kind == UNKNOWN) {
             continue;
         }
@@ -585,6 +591,28 @@ void infer_stated(Checker *c, const Node *n, Generics g, bool is_whole) {
             }
             for (size_t j = 0; j < b->stated.count; ++j) {
                 infer_from(c, n, g, b, &need, j, is_whole);
+            }
+        }
+    }
+}
+
+// Leaves untold what a bound of `g` alone would state, by an associated type of an argument that is
+// open itself or gives none: that one is told of.
+static void abandon_stated(Checker *c, Generics g) {
+    for (size_t i = 0; i < g.count; ++i) {
+        for (const Bound *b = g.params[i]->bounds; b; b = b->next) {
+            Bound need = *b;
+            need.args = substitute_arguments(c->arena, g, b->args);
+            for (size_t j = 0; j < b->stated.count; ++j) {
+                const Parameter *item = b->stated.params[j];
+                const Bound *s = next_giving(b->trait->generics.params[0]->bounds, item);
+                for (; s; s = next_giving(s->next, item)) {
+                    const Type found = associated_of(c->arena, &need, s, item);
+                    const Type stated = substitute(c->arena, g, b->stated.args[j].type);
+                    if (found.kind == UNKNOWN && stated.kind == INFER_TYPE) {
+                        abandon_inference(stated);
+                    }
+                }
             }
         }
     }
@@ -715,6 +743,7 @@ static void settle_expr(Checker *c, Expr *expr) {
     const bool number = expr->kind == LITERAL && unbound_number(expr->type);
     const bool inferred_fields =
         expr->type.variable && (expr->kind == STRUCT || expr->kind == VARIANT);
+    const Type inferred = root(expr->type);
     Type type = resolve_type(c->arena, expr->type);
     expr->type = type;
     if (number && type.kind != UNKNOWN) {
@@ -722,6 +751,12 @@ static void settle_expr(Checker *c, Expr *expr) {
     }
     if (inferred_fields && record_if_any(type) && named_record(type)->item) {
         (void)accepts_arguments(c, expr->node, type);
+    } else if (inferred_fields && type.kind == UNKNOWN && record_if_any(inferred)) {
+        const Generics args =
+            substitute_arguments(c->arena, (Generics){0}, named_record(inferred)->generics);
+        if (!wrong_argument(args)) {
+            (void)require_bounds(c, expr->node, args);
+        }
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
@@ -859,7 +894,6 @@ void settle_numbers(Checker *c, const Variable *mark) {
         if (!v->name && !v->assigned.name) {
             diagnose(c->syntax,
                      (Problem){.span = span_of(v->site),
-                               .after_inference = true,
                                .text = "a number needs a type here: a suffix, as `5_i32`, "
                                        "or a place that states one"});
             v->assigned = unknown_type();
@@ -869,7 +903,6 @@ void settle_numbers(Checker *c, const Variable *mark) {
 }
 void cannot_infer(Checker *c, const Node *site, const char *name) {
     diagnose(c->syntax, (Problem){.span = span_of(site),
-                                  .after_inference = true,
                                   .text = combine(c->arena, "nothing here states the argument of `",
                                                   name, "`: a call states it in `[]`")});
 }
@@ -883,16 +916,18 @@ void settle_body(Checker *c) {
     settle_numbers(c, NULL);
     // One beside an error is not told of: what is wrong there may have stated it. All are asked
     // before any is told of, so the order they stand in says nothing.
-    Inferred *wrong = NULL;
+    Inferred *wrong = NULL, *open = NULL;
     for (Inferred *it = root_fn->inferred, *next = NULL; it; it = next) {
         next = it->next;
-        if (error_among(it->args, 0)) {
-            it->next = wrong;
-            wrong = it;
-        }
+        Inferred **list = error_among(it->args, 0) ? &wrong : &open;
+        it->next = *list;
+        *list = it;
     }
     for (const Inferred *it = wrong; it; it = it->next) {
         abandon_arguments(it->args);
+    }
+    for (const Inferred *it = open; it; it = it->next) {
+        abandon_stated(c, it->args);
     }
     for (Variable *v = root_fn->variables; v; v = v->next) {
         if (open_variable(v)) {

@@ -122,9 +122,9 @@ struct ClosureUse {
     const ClosureUse *next;
 };
 
-// A region of what a closure captured, by its position in the closure's type, of its result, which
-// each call gives alike, or of a type parameter of the function it is written in, by its place
-// among `Loans.params`.
+// A region of what a closure captured, by its position in the closure's type, of what its `fn`
+// gives or takes for a type parameter, by its position there, or of a type parameter of the
+// function it is written in, by its place among `Loans.params`.
 typedef struct {
     enum { CAPTURED_REGION, GIVEN_REGION, PARAM_REGION } kind;
     size_t position;

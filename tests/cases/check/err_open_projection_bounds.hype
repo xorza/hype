@@ -1,0 +1,23 @@
+//- package
+name = "corpus.err_open_projection_bounds"
+//- main
+// As in `err_open_projections`, where a bound of the block is not met.
+struct Kept[T] { value: T }
+trait Plain { }
+trait There { type Out }
+trait Here { type Out
+    fn here(self: &Self) -> Self.Out }
+impl[T: Plain + There] Here for T { type Out = (a: T, b: i32)
+    fn here(self: &Self) -> (a: T, b: i32) { loop { } } }
+trait Second { type Out
+    fn here(self: &Self) -> Self.Out }
+impl[T: There] Second for Kept[T] { type Out = T
+    fn here(self: &Self) -> T { loop { } } }
+fn here_of[T: Here](from: &T) -> T.Out { from.here() }
+fn second_of[T: Second](from: &T) -> T.Out { from.here() }
+fn a() { let b: i32 = here_of(&Kept(value: 1)) }
+fn b() { let b: i32 = here_of(&Kept(value: 1_i32)) }
+fn c() { let b: i32 = second_of(&Kept(value: 1)) }
+fn d() { let b: bool = second_of(&Kept(value: 1)) }
+fn e() { let b: bool = second_of(&Kept(value: 1_i32)) }
+fn main() { }

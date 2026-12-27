@@ -55,10 +55,10 @@ src/main.hype:38:9: error: a pattern of a `let`, a `for` or a parameter matches 
 shapes/src/main.hype:4:13: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`
 export enum Unit { One }
             ^^^^
-src/main.hype:42:37: error: expected `Unit`, found `Size`
+src/main.hype:42:37: error: `Size` is of another package, which may give it a field: its pattern ends in `..`
 fn wrong(unit: Unit) { match unit { Size(w:, h:) => { }, _ => { } } }
                                     ^^^^^^^^^^^^
-src/main.hype:42:37: error: `Size` is of another package, which may give it a field: its pattern ends in `..`
+src/main.hype:42:37: error: expected `Unit`, found `Size`
 fn wrong(unit: Unit) { match unit { Size(w:, h:) => { }, _ => { } } }
                                     ^^^^^^^^^^^^
 src/main.hype:44:9: error: `Size` is of another package, which may give it a field: its pattern ends in `..`

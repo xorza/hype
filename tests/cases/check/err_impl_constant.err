@@ -129,16 +129,16 @@ impl Shown for Array[u8, Player.WIDE] { fn show() { } }
 src/main.hype:94:34: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 struct Bounded[T: Held[Array[u8, Player.WIDE]]] { t: T }
                                  ^^^^^^^^^^^
-src/main.hype:98:25: error: nothing here states the argument of `T`: a call states it in `[]`
-fn unknown() -> usize { Grid.BYTES }
-                        ^^^^
 src/main.hype:98:25: error: nothing here states the argument of `N`: a call states it in `[]`
 fn unknown() -> usize { Grid.BYTES }
                         ^^^^
-src/main.hype:99:31: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:98:25: error: nothing here states the argument of `T`: a call states it in `[]`
+fn unknown() -> usize { Grid.BYTES }
+                        ^^^^
+src/main.hype:99:31: error: nothing here states the argument of `N`: a call states it in `[]`
 fn unknown_wrong() -> Never { Grid.BYTES }
                               ^^^^
-src/main.hype:99:31: error: nothing here states the argument of `N`: a call states it in `[]`
+src/main.hype:99:31: error: nothing here states the argument of `T`: a call states it in `[]`
 fn unknown_wrong() -> Never { Grid.BYTES }
                               ^^^^
 src/main.hype:99:31: error: expected `Never`, found `usize`

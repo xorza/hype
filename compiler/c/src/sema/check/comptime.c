@@ -687,7 +687,7 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
 }
 typedef struct {
     Type owner;
-    Constant *constant;
+    Function *member;
     enum { NO_OWNER, TYPE_OWNER, EFFECT_OWNER } kind;
 } MemberConstant;
 static MemberConstant member_constant(Checker *c, const Node *n) {
@@ -718,8 +718,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
         if (item->node->kind == N_EFFECT) {
             const Token *id = token_of(n, R_NAME);
             Function *value = named_method(item->value.trait->functions, token_text(c->syntax, id));
-            return (MemberConstant){.kind = EFFECT_OWNER,
-                                    .constant = value ? value->constant : NULL};
+            return (MemberConstant){.kind = EFFECT_OWNER, .member = value};
         }
         if (type_name(item)) {
             owner = named_type(c, item, base);
@@ -736,8 +735,8 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
     }
     const Token *id = token_of(n, R_NAME);
     const char *member = token_text(c->syntax, id);
-    const Function *f = associated_item(c->checked, owner, member);
-    return (MemberConstant){.kind = TYPE_OWNER, .owner = owner, .constant = f ? f->constant : NULL};
+    return (MemberConstant){
+        .kind = TYPE_OWNER, .owner = owner, .member = associated_item(c->checked, owner, member)};
 }
 const Item *qualified_constant(Checker *c, const Node *n) {
     const Item *item = constant_item(c, n);
@@ -745,13 +744,27 @@ const Item *qualified_constant(Checker *c, const Node *n) {
         return item;
     }
     const MemberConstant found = member_constant(c, n);
-    return found.constant ? found.constant->item : NULL;
+    return found.member && found.member->constant ? found.member->constant->item : NULL;
+}
+void no_member_constant(Checker *c, const Node *n, const char *owner) {
+    const Token *id = token_of(n, R_NAME);
+    const char *start = combine(c->arena, "`", owner, "` has no `comptime` value `");
+    diagnose(c->syntax,
+             (Problem){.span = id->span,
+                       .text = combine(c->arena, start, token_text(c->syntax, id), "`")});
 }
 Expr *associated_value(Checker *c, const Node *n) {
     const MemberConstant found = member_constant(c, n);
     const Type owner = found.owner;
-    if (found.constant) {
-        return member_value(c, n, found.constant->function, owner);
+    if (found.member && found.member->constant) {
+        return member_value(c, n, found.member, owner);
+    }
+    if (found.member && found.member->node->kind == N_COMPTIME_LET) {
+        // A name for a type, which is told of where it is declared.
+        const Node *declared = found.member->node;
+        check_visibility(c->module, token_of(n, R_NAME), found.member->module, declared,
+                         token_of(declared, R_NAME));
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (found.kind == NO_OWNER || (found.kind == TYPE_OWNER && owner.kind != STRUCT_TYPE)) {
         return NULL;
@@ -760,10 +773,6 @@ Expr *associated_value(Checker *c, const Node *n) {
         check_error(c, required(n, R_BASE), "expected a value");
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    const Token *id = token_of(n, R_NAME);
-    const char *member = token_text(c->syntax, id);
-    const char *start =
-        combine(c->arena, "`", named_record(owner)->item->name, "` has no `comptime` value `");
-    diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
+    no_member_constant(c, n, named_record(owner)->item->name);
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }

@@ -242,7 +242,7 @@ void check_body(Checked *checked, Function *f) {
     c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
     const size_t before = c->syntax->error_count;
     const Expect usage = f->result.kind == UNIT      ? DISCARD
-                         : f->result.kind == UNKNOWN ? INVALID_HINT
+                         : f->result.kind == UNKNOWN ? INVALID_RETURNED
                                                      : RETURNED;
     f->body = check_as(c, body, f->result, usage);
     settle_body(c);

@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "inference.h"
 #include "names.h"
+#include "sema/check/reflection.h"
 #include "sema/resolve/condition.h"
 #include "sema/resolve/stated_types.h"
 #include <assert.h>
@@ -21,7 +22,7 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
                            stmt->kind != N_DEFER;
         has_value = value;
         const Expect usage = !value                                 ? DISCARD
-                             : expect == RETURNED && told_result(c) ? INVALID_HINT
+                             : expect == RETURNED && told_result(c) ? INVALID_RETURNED
                                                                     : expect;
         if (value && usage == RETURNED && want.kind == UNKNOWN && c->function->enclosing) {
             want = result_type(c);
@@ -110,9 +111,15 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
         if (shape->type.kind != UNKNOWN && before == c->syntax->error_count) {
             record_match(c, stmt);
         }
+        check_parts(c, shape, &stated);
         return stmt;
     }
     Binding *b = n->kind == N_FOR ? pattern_binding(c, pat, type) : bind_local(c, pat, type);
+    if (!b) {
+        Expr *shape = make_expr(c, pat, WILD, unknown_type(), NULL);
+        shape->next = value;
+        return make_expr(c, n, UNPACK, type, shape);
+    }
     check_binding_name(c->syntax, b);
     Expr *e = make_expr(c, n, LET, unit_type(), value);
     e->value.binding = b;
@@ -130,7 +137,7 @@ Expr *let_statement(Checker *c, const Node *n) {
     const Node *pat = required(n, R_PATTERN);
     const Node *annotation = child(n, R_TY);
     const Type ty = type_expression(c, annotation);
-    const Expect usage = annotation && ty.kind == UNKNOWN ? INVALID_HINT
+    const Expect usage = annotation && ty.kind == UNKNOWN ? INVALID_GIVEN
                          : unpack(c, pat)                 ? PLACE
                                                           : GIVEN;
     const Node *init = required(n, R_VALUE);
@@ -229,7 +236,7 @@ Expr *return_expr(Checker *c, const Node *n) {
     Expr *value = NULL;
     if (v) {
         const Expect usage = result.kind == UNKNOWN && (!c->function->enclosing || told_result(c))
-                                 ? INVALID_HINT
+                                 ? INVALID_RETURNED
                                  : RETURNED;
         value = check_as(c, v, result, usage);
     } else if (result.kind != UNIT && success_type(result).kind == UNIT) {
@@ -271,11 +278,24 @@ Expr *defer_call(Checker *c, const Node *n) {
 Expr *attribute_value(Checker *c, const Node *n, Type want) {
     const Node *written = n->kind == N_CALL ? required(n, R_CALLEE) : n;
     const Node *head = written->kind == N_BRACKET ? required(written, R_BASE) : written;
-    if (head->kind == N_NAME && primitive(token_text(c->syntax, head->first)).kind != UNKNOWN) {
-        check_error(c, head, "expected a type");
+    const Node *root = head;
+    while (root->kind == N_FIELD) {
+        root = required(root, R_BASE);
+    }
+    if (root->kind == N_NAME ? primitive(token_text(c->syntax, root->first)).kind != UNKNOWN ||
+                                   equals(spelling(c->syntax, root->first), "Array")
+                             : root != head) {
+        check_error(c, root, "expected a type");
         return failed_call(c, n);
     }
     if (head->kind == N_NAME || head->kind == N_FIELD) {
+        const Constructor ctor = constructor(c, n, unknown_type(), MARKER_CONSTRUCTOR);
+        if (ctor.variant) {
+            marker_form(c, n);
+        }
+        if (ctor.base) {
+            return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        }
         const Item *item = path_item(c->module, head);
         if (item && item->node && item->node->kind == N_STRUCT) {
             const Type owner = declared_type(c, item);

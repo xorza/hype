@@ -40,9 +40,9 @@ impl Log for Forms uses dyn Fs, Fs, Shape {
 src/main.hype:89:37: error: expected an effect
 impl Log for Forms uses dyn Fs, Fs, Shape {
                                     ^^^^^
-src/main.hype:99:33: error: a reference from `self` is stored in what `held` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:99:9: error: a reference from `self` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
         self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
-                                ^^^^
+        ^^^^^^^^^
 src/main.hype:123:28: error: a closure that uses `Out` does not implement `Sync`: an operation of the effect changes what implements it
     with Log = Calls(then: || Out.print(1)) { let n = Log.line(1) }
                            ^^^^^^^^^^^^^^^

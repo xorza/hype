@@ -1,0 +1,20 @@
+//- package
+name = "corpus.err_beside_wrong_params"
+//- main
+// A parameter that has the language's name, or one of another, is told of once, and what a body with it
+// says is told of beside. A function whose signature is not read is told of there alone.
+trait A {
+    fn one(self: &Self, Self: i32) -> bool { !self.two(other) }
+    fn two(self: &Self, x: i32) -> bool
+    fn three(self: &Self, f32: i32, f32: i32) -> bool
+    fn four(self: &Self, x: i32, x: i32) -> bool
+    fn five(self: &Self, y: i32) -> bool { missing }
+    fn six(self: &Self, f32: i32) -> bool { missing }
+}
+fn seven(f32: i32) -> bool { missing }
+effect E {
+    fn a(self: &Never, x: Self)
+    fn b[T](self: &Missing) -> Self { panic("") }
+    fn c(self: &Self, i32: i32)
+}
+fn main() { }

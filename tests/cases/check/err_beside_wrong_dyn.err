@@ -16,3 +16,96 @@ src/main.hype:23:10: note: this closure captures `kept`
 src/main.hype:14:15: note: held by this field
 struct Kept { at: *mut u8 }
               ^^
+src/main.hype:36:24: error: `dyn Show` has no size of its own, so it is held behind a reference or a pointer
+fn a(it: &dyn Show) -> dyn Show { *it }
+                       ^^^^^^^^
+src/main.hype:36:35: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn a(it: &dyn Show) -> dyn Show { *it }
+                                  ^^^
+src/main.hype:37:19: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn b(it: &Str) -> Str { *it }
+                  ^^^
+src/main.hype:37:25: error: a `Str` is reached through a reference alone, as `&text[i..j]`
+fn b(it: &Str) -> Str { *it }
+                        ^^^
+src/main.hype:38:21: error: `[i32]` has no size of its own, so it is held behind a reference or a pointer
+fn c(it: &[i32]) -> [i32] { *it }
+                    ^^^^^
+src/main.hype:38:29: error: a slice is reached through a reference alone, as `&a[i..j]`
+fn c(it: &[i32]) -> [i32] { *it }
+                            ^^^
+src/main.hype:39:19: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn d(it: &Str) -> Str { 4 }
+                  ^^^
+src/main.hype:40:10: error: `dyn Show` has no size of its own, so it is held behind a reference or a pointer
+fn e(it: dyn Show) { it.own() }
+         ^^^^^^^^
+src/main.hype:41:25: error: this is behind a reference, and what is not copyable is not moved out of one
+fn f(it: &Big) -> Big { *it }
+                        ^^^
+src/main.hype:42:19: error: `[Big]` has no size of its own, so it is held behind a reference or a pointer
+fn g(it: &Big) -> [Big] { it }
+                  ^^^^^
+src/main.hype:43:10: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn h(it: Str) { let a = it }
+         ^^^
+src/main.hype:44:10: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn i(it: Str) -> Str { it }
+         ^^^
+src/main.hype:44:18: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn i(it: Str) -> Str { it }
+                 ^^^
+src/main.hype:45:31: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn j(it: &dyn Show) { let a = it.own() + 1 }
+                              ^^
+src/main.hype:46:31: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn k(it: &dyn Show) -> bool { it.own() }
+                              ^^
+src/main.hype:46:31: error: expected `bool`, found `i32`
+fn k(it: &dyn Show) -> bool { it.own() }
+                              ^^^^^^^^
+src/main.hype:48:34: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn deref(it: &dyn Show) -> i32 { *it }
+                                 ^^^
+src/main.hype:49:28: error: this value is not used: `.drop()` discards it
+fn deref1(it: &dyn Show) { *it }
+                           ^^^
+src/main.hype:50:36: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn deref2(it: &dyn Show) { let a = *it }
+                                   ^^^
+src/main.hype:51:29: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+fn deref3(it: &dyn Show) { (*it).drop() }
+                            ^^^
+src/main.hype:52:28: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn deref4(it: &dyn Show) { it.own() }
+                           ^^
+src/main.hype:52:28: error: this value is not used: `.drop()` discards it
+fn deref4(it: &dyn Show) { it.own() }
+                           ^^^^^^^^
+src/main.hype:53:36: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn deref5(it: &dyn Show) -> i32 { (*it).own() }
+                                   ^^^
+src/main.hype:54:34: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn deref6(it: &dyn Show) { takes(*it) }
+                                 ^^^
+src/main.hype:55:35: error: `dyn Show` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn deref7(it: &dyn Show) -> Big { *it }
+                                  ^^^
+src/main.hype:56:30: error: a `Str` is reached through a reference alone, as `&text[i..j]`
+fn deref8(it: &Str) -> i32 { *it }
+                             ^^^
+src/main.hype:57:32: error: a slice is reached through a reference alone, as `&a[i..j]`
+fn deref9(it: &[i32]) -> i32 { *it }
+                               ^^^
+src/main.hype:58:39: error: this is behind a reference, and what is not copyable is not moved out of one
+fn deref10(it: &fn() -> i32) -> i32 { *it }
+                                      ^^^
+src/main.hype:59:31: error: this is behind a reference, and what is not copyable is not moved out of one
+fn deref11(it: &Big) -> i32 { *it }
+                              ^^^
+src/main.hype:60:31: error: this is behind a reference, and what is not copyable is not moved out of one
+fn deref12(it: &Big) -> Big { *it }
+                              ^^^
+src/main.hype:61:32: error: this is behind a reference, and what is not copyable is not moved out of one
+fn deref13[T](it: &T) -> i32 { *it }
+                               ^^^

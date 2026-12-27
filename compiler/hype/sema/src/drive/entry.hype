@@ -549,6 +549,7 @@ fn settle_own(
         arity: Arity.Fixed,
         result_from: program.types.result_sources.intern(&[]),
         given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
     )
     program.defs.signatures[def] = Lazy.Done(Ok(signature))
     program.defs.bodies[def] = Lazy.Done(Ok(BodyState.Kept))

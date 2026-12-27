@@ -1,0 +1,32 @@
+//- package
+name = "corpus.err_bounds_beside_fields"
+//- main
+// A bound that states an argument is asked beside a wrong field, and another is not.
+trait Has { type Of }
+trait Plain { }
+struct Other { }
+struct Crate { }
+impl Has for Crate { type Of = u8 }
+impl Plain for u8 { }
+struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
+struct Two[A: Plain, B] { it: A, at: Option[B] }
+fn free(it: i32) { }
+fn two[T, B: Plain, C: Plain](a: B, b: C) { }
+fn one[B: Plain, C: Plain](a: B, b: C) { }
+fn plain[T, B: Plain](it: B) { }
+fn a(it: Other) { let k = Pair(it: Some(it.move()), at: free(1_i32)) }
+fn b(it: Other) { let k = Pair(it: Some(it.move()), at: missing) }
+fn c(it: Other) { let k = Pair(it: Some(it.move()), ab: Some(1_i32)) }
+fn d(it: Other) { let k = Pair(it: Some(it.move())) }
+fn e(it: Other) { let k = Two(it: it.move(), at: free(1_i32)) }
+fn f(it: Other) { let k = Two(it: it.move(), at: missing) }
+fn g(it: Other) { let k = Two(it: it.move(), ab: None) }
+fn h(it: Other) { let k = Two(it: it.move()) }
+fn i() { two(Other(), missing) }
+fn j() { one(Other(), missing) }
+fn k() { two(Other(), Pair()) }
+fn l() { one(Other(), Pair()) }
+fn m() { plain(a) }
+fn n() { plain(|| 1_i32) }
+fn o(it: Crate) { let k = Pair(it: Some(it.move()), at: free(1_i32)) }
+fn main() { }

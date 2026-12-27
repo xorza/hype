@@ -1,0 +1,9 @@
+src/main.hype:2:1: error: an external function is written `unsafe extern fn`, and one that C calls has a body
+extern fn puts(text: *u8) -> i32
+^^^^^^
+src/main.hype:2:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+extern fn puts(text: *u8) -> i32
+          ^^^^
+src/main.hype:3:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn getpid() -> i32
+                 ^^^^^^

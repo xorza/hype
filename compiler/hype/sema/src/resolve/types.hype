@@ -398,11 +398,10 @@ pub fn array_ty(
     let len_node = resolver.nth(written, 1)
     let elem = ty(resolver, elem_node, audience)
     let len = value_arg(resolver, len_node, IntType.Usize)
-    if resolver.program.types[elem] == TyKind.Error {
-        return elem
+    if resolver.program.types[elem] != TyKind.Error {
+        let at = resolver.at(elem_node)
+        marked_arg(resolver, MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     }
-    let at = resolver.at(elem_node)
-    marked_arg(resolver, MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     match len {
         Ok(len) => resolver.intern(TyKind.ArrayTy(elem:, len:)),
         Err(_) => resolver.intern(TyKind.Error),

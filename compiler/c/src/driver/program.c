@@ -694,11 +694,12 @@ bool load_packages(Program *program, const Request *requests) {
     return order_packages(program);
 }
 
-static void module_name(const Module *m, Buffer *out) {
+static void module_name(const Module *m) {
     if (!strcmp(m->name, "core") || !strncmp(m->name, "core/", 5)) {
-        prefix(out, m->syntax->file.path);
-        write_string(out, "`core` starts a path in the package that every other one sees, so no "
-                          "module of a package's own is named so\n");
+        diagnose(m->syntax,
+                 (Problem){.place = AT_FILE,
+                           .text = "`core` starts a path in the package that every other one sees, "
+                                   "so no module of a package's own is named so"});
         return;
     }
     for (const char *name = m->name; *name;) {
@@ -713,11 +714,12 @@ static void module_name(const Module *m, Buffer *out) {
             }
         }
         if (!valid) {
-            prefix(out, m->syntax->file.path);
-            write_string(out, "`");
-            append(out, part);
-            write_string(out, "` names no module: a file or a folder under `src` is named as a "
-                              "name is written, and no keyword\n");
+            Arena *arena = m->syntax->arena;
+            diagnose(m->syntax,
+                     (Problem){.place = AT_FILE,
+                               .text = combine(arena, "`", copy_text(arena, part),
+                                               "` names no module: a file or a folder under `src` "
+                                               "is named as a name is written, and no keyword")});
         }
         name += n;
         if (*name) {
@@ -736,9 +738,8 @@ bool report_errors(Program *program) {
         manifest_errors(&p->manifest, out);
         wrong = wrong || out->length != before;
         for (Module *m = p->modules; m; m = m->next) {
-            before = out->length;
-            module_name(m, out);
-            wrong = wrong || out->length != before || m->syntax->error_count != 0;
+            module_name(m);
+            wrong = wrong || m->syntax->error_count != 0;
             if (m->syntax != &p->manifest.syntax) {
                 report(m->syntax, out);
             }

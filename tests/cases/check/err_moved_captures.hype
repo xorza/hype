@@ -1,0 +1,14 @@
+//- package
+name = "corpus.err_moved_captures"
+//- main
+// What is moved out of a captured name is told of alone, not that its type is another.
+struct Key { id: u32 }
+fn takes(key: Key) -> i32 { 1 }
+fn run[T](f: fn() -> T) -> T { f() }
+fn c(key: f32) { let b = takes(key.move()) + true }
+fn d(key: f32) { let b = takes(key) }
+fn e(key: f32) { let b = run(|| takes(key.move()) + true) }
+fn f(key: f32) { let b = run(|| takes(key.move())) }
+fn g(key: f32) { let b = run(|| takes(key) + 1) }
+fn h(key: f32) { run(|| takes(key.move())).drop() }
+fn main() { }

@@ -218,6 +218,10 @@ Expr *mutable_index(Checker *c, Expr *call) {
     if (!awaits && (!shared || !shared->trait || shared->trait->lang != LI_INDEX)) {
         return NULL;
     }
+    // What a wrong type is lent of is told of there alone.
+    if (!awaits && call->type.kind == UNKNOWN) {
+        return NULL;
+    }
     assert(lent->kind == BORROW);
     Expr *base = lent->first;
     Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
@@ -246,15 +250,16 @@ Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     return call_expr(c, n, method, value);
 }
 
-// `right` is an operand of the type `other`, or one of `left`'s type where it is compared.
-static Expr *operator_call(Checker *c, const Node *n, Expr *left, Expr *right, Type other) {
+// The call of `decl`, the operator's function: `right` is an operand of the type `other`, or one of
+// `left`'s type where it is compared.
+static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left, Expr *right,
+                           Type other) {
     const Tag tag = tag_of(n, R_OP);
     const Operator op = operator_of(tag);
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
-    Function *decl = operator_decl(c, n, op);
     // Of an operand that is wrong nothing states what the other, not known yet, is.
-    if (!decl || (left->type.variable && right->type.kind == UNKNOWN)) {
+    if (left->type.variable && right->type.kind == UNKNOWN) {
         left->next = right;
         return call_expr(c, n, NULL, left);
     }
@@ -296,6 +301,11 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         (void)check_as(c, rhs, unknown_type(), PLACE);
         return make_expr(c, n, CALL, unknown_type(), NULL);
     }
+    Function *decl = operator_decl(c, n, op);
+    if (!decl) {
+        left->next = check_as(c, rhs, unknown_type(), PLACE);
+        return call_expr(c, n, NULL, left);
+    }
     const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
     const OperandHint hint =
         compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
@@ -304,10 +314,13 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         settle_operand(c, op.lang, type, right);
     }
     const Type other = compare ? unknown_type() : operand_type(c->arena, right, hint);
-    return operator_call(c, n, left, right, other);
+    return operator_call(c, n, decl, left, right, other);
 }
 Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {
-    return operator_call(c, n, left, right, right->type);
+    Function *decl = operator_decl(c, n, operator_of(tag_of(n, R_OP)));
+    // It is mixed by an impl of the operator's trait.
+    assert(decl);
+    return operator_call(c, n, decl, left, right, right->type);
 }
 bool mixed_operator(Checker *c, Tag tag, Type left, Type right) {
     if ((left.kind != SIGNED && left.kind != UNSIGNED && left.kind != FLOAT) ||

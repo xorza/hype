@@ -279,7 +279,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         // An effect lends the implementation itself. Borrowing that reference
         // again would tie the closure to the storage of the hidden argument.
         const bool moves = move_all || b->effect;
-        Expr *value = owned ? owned : binding(c, at, b);
+        Expr *value = owned ? owned : binding(c, it->use->node, b);
         if (owned) {
             assert(captures.count == 1);
         } else if (moves) {
@@ -291,7 +291,8 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         } else {
             const TypeKind access = it->access == CHANGE_CAPTURE ? MUT_REF : SHARED_REF;
             // The body checked the place it changes, which may be behind an immutable binding.
-            value = make_expr(c, at, BORROW, reference_to(arena, access, b->type), value);
+            value =
+                make_expr(c, it->use->node, BORROW, reference_to(arena, access, b->type), value);
         }
         if (it->access == MOVE_CAPTURE) {
             if (!moves) {
@@ -387,8 +388,14 @@ static bool permitted_sources(const Function *named, const Function *target) {
     return true;
 }
 
-static bool closure_params(Checker *inner, Function *f, const Function *target, Function *named,
-                           Expr ***before) {
+// Whether `want` is known, and is nothing that a closure is taken as.
+static bool takes_other(Checker *c, Type want) {
+    want = without_reference(resolve_type(c->arena, want));
+    return want.kind != UNKNOWN && want.kind != INFER_TYPE && want.kind != FUNCTION_TYPE &&
+           !is_closure(want);
+}
+static bool closure_params(Checker *inner, Function *f, Type want, const Function *target,
+                           Function *named, Expr ***before) {
     const Node *p = named ? child(named->node, R_PARAMS) : child(f->node, R_PARAMS);
     const size_t count = node_count(p);
     if (target && count != target->arity - target->effects.passed) {
@@ -430,6 +437,9 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         } else if (named && (type.kind == UNKNOWN ||
                              (!named->generics.count && unresolved_projection(type)))) {
             type = named->params[i].type;
+        } else if (type.kind == UNKNOWN && !target && takes_other(inner, want)) {
+            // It is told that a closure stands there, and not also what it leaves unsaid.
+            f->invalid = true;
         } else if (type.kind == UNKNOWN && !target) {
             check_error(
                 inner, pattern,
@@ -490,10 +500,18 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
     return true;
 }
 
-static Expr *named_body(Checker *c, Function *named, const Function *target) {
+// Leaves untold what nothing states of the arguments of `named` where its signature is wrong, which
+// may be why.
+static void abandon_misread(const Function *named, Generics args) {
+    if (is_misread(named)) {
+        abandon_arguments(args);
+    }
+}
+// The call of `named` that a closure made of it is, with `args`, of which what the closure takes
+// and gives states the rest.
+static Expr *named_body(Checker *c, Function *named, Generics args, const Function *target) {
     Function *f = c->function;
     const Node *n = f->node;
-    Generics args = fresh_arguments(c->arena, named->generics);
     Expr *body = make_expr(c, n, CALL, unknown_type(), NULL);
     Expr **tail = &body->first;
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
@@ -503,10 +521,12 @@ static Expr *named_body(Checker *c, Function *named, const Function *target) {
         tail = &(*tail)->next;
     }
     infer(args, named->result, f->result);
-    if (!pass_effects(c, n, named, args, tail) || !complete_arguments(c, n, args)) {
+    infer_stated(c, n, args, true);
+    if (!pass_effects(c, n, named, args, tail) || !infer_missing(c, n, args)) {
         f->invalid = true;
         return body;
     }
+    abandon_misread(named, args);
     Function *call = function_instance(c->arena, named, args);
     bool matches = true;
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
@@ -541,6 +561,8 @@ static Expr *named_body(Checker *c, Function *named, const Function *target) {
     }
     if (!open_argument(args)) {
         (void)check_bounds(c, n, named, args);
+    } else if (!known_bounds_hold(c, n, args, ALL_BOUNDS)) {
+        abandon_arguments(args);
     }
     body->value.callee = call;
     body->type = call->result;
@@ -817,12 +839,17 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     // Constrain the written parameters of a named function independently of
     // the effects it captures at the conversion site.
     Function inferred = {0};
+    const Generics opened = named ? fresh_arguments(c->arena, named->generics) : (Generics){0};
+    if (named && is_misread(named)) {
+        root->calls_misread = true;
+    }
     if (named && !target && named->generics.count > named->effects.direct) {
-        Generics args = fresh_arguments(c->arena, named->generics);
+        Generics args = opened;
         args.count -= named->effects.direct;
         if (!infer_missing(c, n, args)) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
+        abandon_misread(named, args);
         infer_stated(c, n, args, true);
         inferred.arity = named->arity - named->effects.passed;
         inferred.params = NEW(c->arena, Binding, inferred.arity);
@@ -836,7 +863,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (named && !named->generics.count && unresolved_projection(f->result)) {
         f->result = named->result;
     }
-    if (!closure_params(&inner, f, target, named, &tail)) {
+    if (!closure_params(&inner, f, want, target, named, &tail)) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     const bool valid_params = before == c->syntax->error_count;
@@ -844,7 +871,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (!named) {
         f->result = stated_result(c, f->result, required(n, R_BODY));
     }
-    Expr *body = named ? named_body(&inner, named, target)
+    Expr *body = named ? named_body(&inner, named, opened, target)
                        : check_as(&inner, required(n, R_BODY), f->result,
                                   f->result.kind == UNIT ? DISCARD : RETURNED);
     if (f->result.kind == UNKNOWN) {
@@ -859,12 +886,15 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     f->body = body;
     c->history = inner.history;
     if (is_closure(f->result)) {
-        if (!root->invalid_fn_type) {
+        if (valid_params && !root->invalid_fn_type) {
             check_error(
                 c, target ? n : body->node,
                 "a `fn` takes no closure and gives none, as each is of a type of its own: a "
                 "`Box[fn]` holds any");
             root->invalid_fn_type = true;
+        }
+        if (takes_other(c, want)) {
+            type_mismatch(c, n, want, f->result);
         }
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
@@ -886,13 +916,16 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         }
     }
     Function *sig = NEW(c->arena, Function, 1);
+    // Its own parameters, whose types stay as they are known now: by what is inferred later, their
+    // regions are told from those that the `fn` writes.
     *sig = (Function){.node = n,
                       .name = "this `fn`",
                       .module = f->module,
                       .result = f->result,
-                      .params = f->params + 1,
+                      .params = NEW(c->arena, Binding, f->arity - 1),
                       .arity = f->arity - 1,
                       .effects = f->effects};
+    memcpy(sig->params, f->params + 1, sig->arity * sizeof(*sig->params));
     if (target) {
         signature_regions(c->arena, target, sig);
     } else if (captures_result) {

@@ -1,0 +1,85 @@
+//- package
+name = "corpus.closure_stores"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A closure stores a reference wherever the function it is written in could: what it captured, and what a `fn`
+// is given for a type parameter, in each other.
+use core.alloc.Heap
+use core.slot_map.{Id, SlotMap}
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use std.out.Out
+
+struct Item { name: &Str, seen: Option[Id[Item]] }
+
+fn run(f: fn()) {
+    f()
+}
+
+fn both[T](a: &mut T, b: T, f: fn(&mut T, T)) {
+    f(a, b.move())
+}
+
+fn captured(heap: Heap)
+        uses Out {
+    let text = String.from(heap, "text")
+    mut kept: Vec[&Str] = Vec.new(heap)
+    run(|| kept.push(text.as_str()))
+    run(|| run(|| kept.push(text.as_str())))
+    mut add = |count: usize| {
+        for _ in 0..count {
+            kept.push(text.as_str())
+        }
+    }
+    add(2)
+    Out.print(kept.len())
+}
+
+fn given(heap: Heap)
+        uses Out {
+    let text = String.from(heap, "text")
+    mut kept: Vec[&Str] = Vec.new(heap)
+    let names: Mutex[Vec[&Str]] = Mutex.new(Vec.new(heap))
+    names.lock(|names| names.push(text.as_str()))
+    names.lock(|names| kept.push(names[0]))
+    mut last = "none"
+    both(&mut last, kept[0], |into, name| *into = name)
+    Out.print(last)
+}
+
+fn gives(items: &[Item]) -> Option[&Str] {
+    items.first().map(|item| item.name)
+}
+
+fn updated(heap: Heap)
+        uses Out {
+    let text = String.from(heap, "imp")
+    mut items: SlotMap[Item] = SlotMap.new(heap)
+    let orc = items.add(Item(name: "orc", seen: None))
+    let elf = items.add(Item(name: "elf", seen: None))
+    let imp = items.update(orc, |item, others| {
+        item.seen = Some(elf)
+        if others.get_mut(elf) is Some(other) {
+            other.name = item.name
+        }
+        others.add(Item(name: text.as_str(), seen: Some(orc)))
+    })
+    if items[orc].seen is Some(seen) {
+        Out.print(items[seen].name)
+    }
+    if imp is Some(imp) {
+        Out.print(items[imp].name)
+    }
+}
+
+fn main(heap: Heap)
+        uses Out {
+    captured(heap)
+    given(heap)
+    if gives(&[Item(name: "first", seen: None)]) is Some(name) {
+        Out.print(name)
+    }
+    updated(heap)
+}

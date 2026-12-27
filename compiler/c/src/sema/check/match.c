@@ -51,6 +51,7 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     }
     const size_t variants = c->variant_patterns;
     Expr *pat = check_pattern(c, required(n, R_PATTERN), value, outer);
+    check_parts(c, pat, value);
     pat->next = value;
     Expr *e = make_expr(c, n, IS, boolean, pat);
     e->value.arm.looped = c->variant_patterns != variants;
@@ -183,6 +184,13 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
                     complete = false;
                     break;
                 }
+            }
+        }
+        if (aligned) {
+            const Expr *subject = values;
+            for (const Expr *p = branch->first; p; p = p->next, subject = subject->next) {
+                assert(subject);
+                check_parts(c, p, subject);
             }
         }
         if (picking) {

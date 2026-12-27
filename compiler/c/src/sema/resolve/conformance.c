@@ -476,6 +476,11 @@ static void check_method(Checker *c, Function *f, HeaderState header) {
         !f->result.name || holds_unknown(f)) {
         return;
     }
+    // An operation that uses an effect is told of as one.
+    if (is_effect(trait) && (child(f->node, R_USES) || child(decl->node, R_USES))) {
+        f->misfit = true;
+        return;
+    }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
     const char *message = NULL;
     if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {

@@ -541,7 +541,6 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
                                    ? token_of(n, R_NAME)->span
                                    : span_of(n),
-                       .after_inference = !open_argument(bound->args),
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
     if (result.reason == STATES_OTHER) {
         problem.text = stated_other_text(c->arena, result.other);
@@ -616,6 +615,48 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
     }
     return valid;
 }
+// Whether something may meet `bound`, whose arguments are known: an impl is for its type, whatever
+// that impl asks in turn, or the language gives the trait itself.
+static bool may_hold(Arena *arena, const Bound *bound) {
+    const Lang lang = bound->trait->lang;
+    if (bound->args.args[0].type.kind == DYN_TYPE || lang == LI_COPY || lang == LI_INTO_ITERATOR ||
+        thread_trait(lang)) {
+        return true;
+    }
+    const Selection found = select_impl(arena, bound);
+    return found.kind == MISSING ? found.cause != NULL
+                                 : select_bound(arena, bound).reason != STATES_OTHER;
+}
+// Whether `bound` states an associated type as one of the parameters beside it.
+static bool states_parameter(const Bound *bound) {
+    for (size_t i = 0; i < bound->stated.count; ++i) {
+        if (parameter_if_any(bound->stated.args[i].type)) {
+            return true;
+        }
+    }
+    return false;
+}
+// Whether each bound that is of arguments known already may hold, where others are open. One that
+// nothing meets, whatever those are, is told of in their place.
+bool known_bounds_hold(Checker *c, const Node *n, Generics args, AskedBounds asked) {
+    args = substitute_arguments(c->arena, (Generics){0}, args);
+    if (wrong_argument(args)) {
+        return true;
+    }
+    for (size_t i = 0; i < args.count; ++i) {
+        for (const Bound *b = args.params[i]->bounds; b; b = b->next) {
+            if (b->inherited || (asked == STATING_BOUNDS && !states_parameter(b))) {
+                continue;
+            }
+            const Bound needed = asked_by(c->arena, b, args);
+            if (!open_argument(needed.args) && !error_among(needed.args, 0) &&
+                !may_hold(c->arena, &needed) && !check_requirement(c, n, &needed)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
 bool require_bounds(Checker *c, const Node *at, Generics args) {
     if (c->layout && c->layout->derived) {
         return true;
@@ -646,13 +687,38 @@ void check_type_uses(Checker *c) {
     c->checked->uses = NULL;
     check_stated_uses(c);
 }
+// Whether a bound of one of `g` states `p` as an associated type.
+static bool stated_by_bound(Generics g, const Parameter *p) {
+    for (size_t i = 0; i < g.count; ++i) {
+        for (const Bound *b = g.params[i]->bounds; b; b = b->next) {
+            for (size_t j = 0; j < b->stated.count; ++j) {
+                if (parameter_if_any(b->stated.args[j].type) == p) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+// Whether one of `args` is wrong that no bound of the others states: `T` of `[T, I: Iterator[Item =
+// T]]` is where `I` is no `Iterator`, which nothing tells but the bound.
+bool wrong_argument(Generics args) {
+    for (size_t i = 0; i < args.count; ++i) {
+        const Generics one = {.params = args.params + i, .args = args.args + i, .count = 1};
+        if (error_among(one, 0) &&
+            !(args.args[i].type.kind == UNKNOWN && stated_by_bound(args, args.params[i]))) {
+            return true;
+        }
+    }
+    return false;
+}
 bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
     // An effect's only argument is checked where `with` gives it, once for all its operations.
     if (is_effect(function->trait)) {
         return true;
     }
     // Of one that is wrong, or that nothing states, the rest is not asked.
-    if (error_among(args, 0)) {
+    if (wrong_argument(args)) {
         return true;
     }
     bool valid = true;

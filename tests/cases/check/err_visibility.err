@@ -58,10 +58,10 @@ src/main.hype:17:9: error: `hush` is private to its package
 lib/src/api.hype:10:12: note: declared here
     pub fn hush(self: &Self)
            ^^^^
-src/main.hype:18:16: error: the field `own` is missing
+src/main.hype:18:16: error: the field `near` is missing
     let grid = Grid(size: 1, kept: 2)
                ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:18:16: error: the field `near` is missing
+src/main.hype:18:16: error: the field `own` is missing
     let grid = Grid(size: 1, kept: 2)
                ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:18:30: error: `kept` is private to `world` and the modules under it

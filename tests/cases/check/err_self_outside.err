@@ -1,0 +1,36 @@
+src/main.hype:3:26: error: `Self` is the type of an `impl` block, and this is in none
+struct At { a: Array[u8, Self.NONE] }
+                         ^^^^
+src/main.hype:4:18: error: `Self` is the type of an `impl` block, and this is in none
+fn a() { let x = Self.NONE }
+                 ^^^^
+src/main.hype:5:18: error: `Self` is the type of an `impl` block, and this is in none
+fn b() { let x = Self.made() }
+                 ^^^^
+src/main.hype:6:18: error: `Self` is the type of an `impl` block, and this is in none
+fn c() { let x = Self(x: 1) }
+                 ^^^^
+src/main.hype:7:37: error: `Self` is the type of an `impl` block, and this is in none
+fn d(it: Point) -> i32 { match it { Self(x:) => x } }
+                                    ^^^^
+src/main.hype:8:30: error: `Self` is the type of an `impl` block, and this is in none
+fn e(it: Point) -> i32 { let Self(x:) = it
+                             ^^^^
+src/main.hype:10:20: error: `Self` is the type of an `impl` block, and this is in none
+fn f(it: Array[u8, Self.NONE]) { }
+                   ^^^^
+src/main.hype:11:17: error: `Self` is the type of an `impl` block, and this is in none
+fn g() { let x: Self.Of = 1 }
+                ^^^^
+src/main.hype:12:14: error: `Self` is the type of an `impl` block, and this is in none
+comptime K = Self.NONE
+             ^^^^
+src/main.hype:13:18: error: `Self` is the type of an `impl` block, and this is in none
+fn h() { let x = Self }
+                 ^^^^
+src/main.hype:15:17: error: `Missing` is not declared
+fn i() { let x: Missing = free(1) }
+                ^^^^^^^
+src/main.hype:16:24: error: `Missing` is not declared
+fn j() { let x: Option[Missing] = free(1) }
+                       ^^^^^^^

@@ -34,7 +34,7 @@ static Type owner_of(Checker *c, const Node *base) {
 }
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
+    if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD &&
         equals(spelling(c->syntax, token_of(id, R_NAME)), "move")) {
         return (Constructor){0};
     }
@@ -64,8 +64,9 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
     const Record *record = record_of(type);
     const Variant *variant = record->invalid_fields ? NULL : variant_named(record, name);
     if (!variant) {
-        if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
-            (n->kind == N_CALL || associated_item(c->checked, type, name))) {
+        if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD &&
+            ((n->kind == N_CALL && use != MARKER_CONSTRUCTOR) ||
+             associated_item(c->checked, type, name))) {
             return (Constructor){0};
         }
         if (record->invalid_fields) {
@@ -77,7 +78,7 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         return (Constructor){.type = unknown_type(), .base = base};
     }
     note_use(c->module, token, record->item->module, variant->at);
-    if ((variant->count != 0) != (n->kind == N_CALL)) {
+    if (use != MARKER_CONSTRUCTOR && (variant->count != 0) != (n->kind == N_CALL)) {
         const char *full = combine(c->arena, record->item->name, ".", variant->name);
         check_error(c, n,
                     combine(c->arena, "`", full,

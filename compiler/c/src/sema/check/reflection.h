@@ -54,6 +54,8 @@ Turns turns(Checker *c, const Node *loop);
 Expr *turns_block(Checker *c, const Node *n, const Node *loop);
 void collect_markers(Checked *checked);
 void validate_markers(Checker *c);
+// Tells that the marker written `value` is no value of a struct.
+void marker_form(Checker *c, const Node *value);
 Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg);
 Expr *reflected_value(Checker *c, const Node *n);
 Expr *field_by_name(Checker *c, const Node *n, Expr *value);

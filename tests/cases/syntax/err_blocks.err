@@ -49,10 +49,10 @@ err_blocks.hype:28:11: error: a text of several lines starts after a `"` that en
 err_blocks.hype:28:16: error: no escape has this name
         ${"""} \q
                ^^
-err_blocks.hype:31:18: error: the text is not closed: the `"` that closes it starts a line as far in as this one
+err_blocks.hype:31:18: error: expected the end of the line, found a block of text
     let quote = b"
                  ^
-err_blocks.hype:31:18: error: expected the end of the line, found a block of text
+err_blocks.hype:31:18: error: the text is not closed: the `"` that closes it starts a line as far in as this one
     let quote = b"
                  ^
 err_blocks.hype:34:12: error: the text is not closed: the `"` that closes it starts a line as far in as this one

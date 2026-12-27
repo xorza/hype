@@ -31,6 +31,9 @@ src/main.hype:64:28: error: `near` ends while a reference to it is still used
 src/main.hype:65:5: note: it ends here
     }
     ^
-src/main.hype:74:36: error: a reference from `near` is stored in what `held` reaches, which no `fn` type can show: the closure returns a new value instead
+src/main.hype:74:45: error: `near` ends while a reference to it is still used
         once(|| &cell).lock(|held| *held = &near)
-                                   ^^^^^^^^^^^^^
+                                            ^^^^
+src/main.hype:75:5: note: it ends here
+    }
+    ^

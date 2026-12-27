@@ -75,4 +75,27 @@ fn taken_beside(held: Held) -> Point {
     held.point.move()
 }
 
+// Each side of `|` binds the same names, and one that a side binds wrongly is bound.
+fn sides(pair: Pair, count: i32, sign: Sign) -> i32 {
+    let a = match pair {
+        Pair(x:, y: 0) | Pair(Message:, y: 1) => x,
+        Pair(x:, y: 2) | Pair(q:, y: 3) => x,
+        Pair(x: 1, y: LIMIT) | Pair(x: 2, y:) => y,
+        Pair(x: self, ..) => 1,
+        Pair(value: 1, ..) => 1,
+        Pair(..) => 0,
+    }
+    let 1 = |(a:, b:), _| a
+    match sign {
+        .Below => { },
+        .Below if count > 0 => { },
+        n => { },
+    }
+    a
+}
+
+struct Pair { x: i32, y: i32 }
+
+enum Sign { Below, Zero, Above }
+
 fn main() { }

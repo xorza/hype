@@ -134,7 +134,7 @@ fn implementations[T](x: T, f: &fn() -> i64) uses Fs {
 
 fn hold(f: &mut fn()) { f() }
 
-// What a closure holds of an effect is named as the effect.
+// A closure made in another ends with it.
 fn stored_by_a_closure(rule: &mut Rule) uses Fs {
     hold(|| rule.check = || Fs.read())
 }

@@ -13,15 +13,15 @@ src/main.hype:23:5: error: this value is not used: `.drop()` discards it
 src/main.hype:24:9: error: `i32` has no method `max`
     i32.max(n, n)
         ^^^
-src/main.hype:25:5: error: this value is not used: `.drop()` discards it
-    n.tall()
-    ^^^^^^^^
 src/main.hype:25:5: error: `i32` does not implement `Tall`
     n.tall()
     ^^^^^^^^
 src/main.hype:16:9: note: required by this bound
 impl[T: Tall] T {
         ^^^^
+src/main.hype:25:5: error: this value is not used: `.drop()` discards it
+    n.tall()
+    ^^^^^^^^
 src/main.hype:26:5: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     5.abs()
     ^

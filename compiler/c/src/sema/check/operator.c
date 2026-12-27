@@ -77,6 +77,15 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
     expr->value.op = op;
     return expr;
 }
+static bool is_number(const Node *n) {
+    while (n->kind == N_PAREN) {
+        n = required(n, R_INNER);
+    }
+    if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG) {
+        n = required(n, R_OPERAND);
+    }
+    return n->kind == N_INT || n->kind == N_FLOAT;
+}
 Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
     const Tag op = tag_of(n, R_OP);
     const Node *operand = required(n, R_OPERAND);
@@ -89,10 +98,11 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         if (hint_type.kind == FUNCTION_TYPE || hint_type.kind == DYN_TYPE) {
             hint_type = unknown_type();
         }
-        const Expect usage = expect == INVALID_HINT ? INVALID_HINT : PLACE;
-        Expr *place = infer_expression(c, operand, hint_type, usage);
+        const Expect usage = invalid_place(expect) ? INVALID_HINT : PLACE;
         // A slice is lent of an array, and what is neither, or of other values, is told of with the
         // `&`.
+        const bool number = hint_type.kind == SLICE_TYPE && is_number(operand);
+        Expr *place = infer_expression(c, operand, number ? unknown_type() : hint_type, usage);
         const bool run = place->type.kind == ARRAY_TYPE || place->type.kind == SLICE_TYPE;
         const bool sliced =
             hint_type.kind != SLICE_TYPE ||

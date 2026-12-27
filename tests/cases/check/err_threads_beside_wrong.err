@@ -1,0 +1,21 @@
+src/main.hype:7:11: error: expected `i32`, found `bool`
+    takes(true) }) }
+          ^^^^
+src/main.hype:9:11: error: `missing` is not declared
+    takes(missing) }) }
+          ^^^^^^^
+src/main.hype:11:5: error: `missing` is not declared
+    missing(1) }) }
+    ^^^^^^^
+src/main.hype:13:5: error: expected 1 argument, found 0
+    takes() }) }
+    ^^^^^^^
+src/main.hype:14:25: error: `*mut u8` does not implement `Sync`
+fn e(kept: Kept) { lend(|| { let k = &kept
+                        ^^^^^^^^^^^^^^^^^^
+src/main.hype:14:25: note: this closure captures `kept`
+fn e(kept: Kept) { lend(|| { let k = &kept
+                        ^^
+src/main.hype:3:15: note: held by this field
+struct Kept { at: *mut u8 }
+              ^^

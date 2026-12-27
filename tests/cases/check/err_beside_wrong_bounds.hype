@@ -1,0 +1,40 @@
+//- package
+name = "corpus.err_beside_wrong_bounds"
+//- main
+// A function with a bound that is wrong holds what calls it to nothing.
+use core.alloc.Heap
+use core.box.Box
+trait Shape { fn area(self: &Self) -> i64 }
+struct Shelf { heap: Heap, kept: Box[dyn Shape] }
+fn good[T: Shape](shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+fn wrong[T: put](shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+fn half[T: Shape + put](shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }
+struct Side { length: &i64 }
+impl Shape for Side { fn area(self: &Self) -> i64 { *self.length } }
+fn a(shelf: &mut Shelf) {
+    let short = 2_i64
+    good(shelf, Side(length: &short))
+}
+fn b(shelf: &mut Shelf) {
+    let short = 2_i64
+    wrong(shelf, Side(length: &short))
+}
+fn c(shelf: &mut Shelf) {
+    let short = 2_i64
+    half(shelf, Side(length: &short))
+}
+fn d(shelf: &mut Shelf, other: Missing) {
+    let short = 2_i64
+    shelf.kept = Box.new(shelf.heap, Side(length: &short))
+}
+trait Put[T] { fn put(self: &mut Self, x: T) }
+impl[T: P] Put[T] for Shelf {
+    fn put(self: &mut Self, x: T) { self.kept = Box.new(self.heap, x.move()) }
+}
+fn run(f: fn()) { f() }
+fn later[T: put](shelf: &mut Shelf, x: T) { run(move || shelf.kept = Box.new(shelf.heap, x.move())) }
+fn e(shelf: &mut Shelf) {
+    let short = 2_i64
+    later(shelf, Side(length: &short))
+}
+fn main() { }

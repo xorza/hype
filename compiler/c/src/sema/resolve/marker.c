@@ -77,6 +77,9 @@ void collect_markers(Checked *checked) {
     collect_function_markers(checked, OF_NO_TRAIT);
 }
 
+void marker_form(Checker *c, const Node *value) {
+    check_error(c, value, "a marker is a value of a struct: `@Range(min: 0, max: 100)`");
+}
 void validate_markers(Checker *c) {
     for (const Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
@@ -90,8 +93,7 @@ void validate_markers(Checker *c) {
                     continue;
                 }
                 if (type.kind != STRUCT_TYPE) {
-                    check_error(c, value,
-                                "a marker is a value of a struct: `@Range(min: 0, max: 100)`");
+                    marker_form(c, value);
                     continue;
                 }
                 const Token *first = NULL;

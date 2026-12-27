@@ -86,16 +86,16 @@ src/main.hype:129:22: error: expected `&fn() -> &i32`, found one that reads the 
 src/main.hype:132:52: error: `Later` has no method `name`
 fn of_written(l: &Later[&fn() -> &i32]) -> i32 { l.name() }
                                                    ^^^^
-src/main.hype:135:30: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:135:30: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
     let a = apply(5_i32, |x| x)
                              ^
-src/main.hype:136:29: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:136:29: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
     let b = hold(5_i32, |x| Held(value: x))
                             ^^^^^^^^^^^^^^
-src/main.hype:138:26: error: the result refers to `n`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:138:26: error: the result refers to `n`, and what a closure gives for a type parameter holds no reference that a call lends it
     let c = call(move || &n)
                          ^^
-src/main.hype:140:25: error: the result refers to `m`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:140:25: error: the result refers to `m`, and what a closure gives for a type parameter holds no reference that a call lends it
     let d = call_mut(|| &mut m)
                         ^^^^^^
 src/main.hype:146:18: error: `x` ends while a reference to it is still used
@@ -198,13 +198,13 @@ src/main.hype:237:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
 src/main.hype:238:14: error: expected `fn(p0: &i32, &i32) -> &i32 from p0`, found `fn(&_, p1: &_) -> &_ from p1`
     first_of(borrow_second)
              ^^^^^^^^^^^^^
-src/main.hype:243:26: error: the result refers to `value`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:243:26: error: the result refers to `value`, and what a closure gives for a type parameter holds no reference that a call lends it
     let a = apply(5_i32, generic)
                          ^^^^^^^
 src/main.hype:244:14: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
     first_of(second_of)
              ^^^^^^^^^
-src/main.hype:245:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:245:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter holds no reference that a call lends it
     let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
                                                                  ^^^
 src/main.hype:250:12: error: an `unsafe fn` is called in an `unsafe` block
