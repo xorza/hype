@@ -52,3 +52,5 @@ Later:
 warning when effect is not used
 deref?
 linter or build dryrun - authoritative
+ NodeKind kind;
+    uint16_t height; - default fields values
