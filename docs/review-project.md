@@ -2,18 +2,15 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 96 batches with 293 items in nine areas. No question for the owner is open.
+Each batch that is left has a row in section 4. A plan whose last batch is in is deleted, so `core-std-20` or `c-7` names one that only the history has.
 
-| Area | What it is about | Batches | Items |
-|---|---|---|---|
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 13 | 32 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
-| `c` | the bootstrap, `compiler/c` | 7 | 18 |
-| `backend` | `ir`, `codegen` and `link` | 25 | 75 |
-| `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 5 | 12 |
-| `core-std` | `library/core` and `library/std` | 7 | 36 |
-| `harness` | tests, CI, editors and documents | 14 | 44 |
+| Area | What it is about |
+|---|---|
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` |
+| `backend` | `ir`, `codegen` and `link` |
+| `front` | text, syntax, formatter, errors and the editor |
+| `driver` | the driver, manifests, collections and targets |
+| `harness` | tests, CI, editors and documents |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -23,29 +20,28 @@ Each stands in several areas, and most batches repair one of them. The most impo
 
 1. **One rule is worked out in several places, and the places drift.** A signature is read once for the caller and once for the body. Whether two types could be one is asked by two walks. C guesses the type of an operand and then infers it.
    What to save for a C caller is gathered by three routes. The members of a workspace, the end of `"""` and the kind of a marker each have two or more readers. One copy forgets a case, and a wrong program is taken or a right one refused.
-   Areas: `sema-bodies`, `sema-tables`, `c`, `backend`, `front`, `driver`.
+   Areas: `sema-tables`, `backend`, `front`, `driver`.
 2. **What was checked is looked up again before it is used.** The lowering checks an index and keeps the path to it, and a guard changes what the path leads to. `std` asks what stands at a path and then acts on its text.
    The cache keeps an answer under a name that can move. The editor writes a rename over places of an older text. Memory is read past its end, and files outside a tree are deleted.
-   Areas: `core-std`, `driver`, `front`.
+   Areas: `driver`, `front`.
 3. **What comes from outside is trusted as if the code had made it.** `http`, `tls` and `crypto` panic on what a peer sent, and a panic ends the process. Received headers and headers to send are one type. `git` inherits the variables and hooks of whoever starts `hype`.
    The rules of each system (an empty message in a pipe, a stream that does not wait) reach the program.
-   Areas: `core-std`, `driver`, `front`.
+   Areas: `driver`, `front`.
 4. **"Not known" is answered as "no", "none" or a number.** A header that is not read yet has no bounds, a passed depth lacks the trait, a size that does not exist is the largest number, a type that was given up is `()`, and an address in a comptime value is 0. Each is a wrong answer with no error, or an error that depends on the order of the source.
-   Areas: `sema-tables`, `sema-bodies`, `c`.
+   Areas: `sema-tables`.
 5. **A walk or a wait has no bound of its own, or a bound on one measure alone.** Types grow in breadth, supertraits go in a circle, a comptime step costs 1 whatever it moves, a try of a test never ends, HTTP bounds a body and not the lines between its chunks, and the harness starts programs with no limit.
    A few lines hang both compilers, and a slow peer holds a server.
-   Areas: `sema-tables`, `sema-bodies`, `c`, `front`, `driver`, `core-std`, `harness`.
+   Areas: `sema-tables`, `front`, `driver`, `harness`.
 6. **One fact is kept in several words that are written one after another.** The free places of the client's pool are a counter, a channel and a count of who waits. A connection of HTTP/1 has five atomics, and an idle worker five flags.
    In C a struct is copied, and the copy goes on living. A reader between two writes sees a state that never was, and one path forgets a word.
-   Areas: `core-std`, `c`, `sema-tables`, `front`.
+   Areas: `sema-tables`, `front`.
 7. **A check that cannot fail looks like one that passes.** Two tests look for files that nothing writes, h2spec is green when it prints nothing, and four filters hide where the two compilers differ. The tests of `ir` hold text and not what a function does. This is why the faults above got through.
-   Areas: `harness`, `backend`, `c`, `front`, `driver`.
+   Areas: `harness`, `backend`, `front`, `driver`.
 8. **An error loses its kind or its place on the way.** The driver turns an error of the backend or of a manifest into text, a hash that differs is told as a wrong encoding, C marks a function invalid and tells nobody, and a wait has no error for a time that is up.
-   Areas: `front`, `driver`, `c`, `core-std`, `harness`.
+   Areas: `front`, `driver`, `harness`.
 9. **What is exported is not built to grow.** An effect cannot gain an operation, enums that a system or a protocol extends are closed, and names differ between siblings.
-   Areas: `core-std`.
 10. **The order of the parts is written nowhere, so files and types grew by addition.** `Program` has 114 public fields, `Lowerer` 32 and the reader of declarations 26. A type and what acts on it share a file, which is what closes every large ring of modules: 149 files of `sema`, 39 of `std`, 25 of `link`.
-    Areas: `sema-tables`, `sema-bodies`, `backend`, `core-std`, `front`, `c`.
+    Areas: `sema-tables`, `backend`, `front`.
 
 What is slow has no common cause beyond two: what is finished stays in the buffer it grew in, and a question that is asked often is answered by a scan. Both are in wave 5.
 
@@ -465,7 +461,7 @@ Kept twice on purpose:
 - **Act first, or act on an open handle, and ask only after a refusal.** Refused: a look at a path and then an act on the same text, as the thing at the path can change between the two.
 - **"Not known" is an answer of its own.** A depth that is passed, a header that is not read yet and a size that does not exist are told or asked again. Refused: "no", "none" or a largest number in their place.
 - **Every walk over what a person or a peer wrote has a bound, and reaching it is an error with a place.** Refused: a bound on one measure alone, as depth without breadth.
-- **A change of the shared language is one batch over both compilers**, with a shared case. Where two batches of two areas touch one rule, the table of twins in `review-c.md` says which goes first. Refused: one compiler ahead of the other, as the shared suites would be red between.
+- **A change of the shared language is one batch over both compilers**, with a shared case. Refused: one compiler ahead of the other, as the shared suites would be red between.
 - **`std` exports nothing for the test runner.** Refused: public names that serve one program, for good.
 - **A move is a batch without a change of behaviour, and goes before the changes to the same files.** Where a repair of a wrong program is in the way of a move, the repair goes first.
 - **An unread `use` is a warning, in both compilers.** rustc has [`unused_imports`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#unused-imports), and Go [refuses the program](https://go.dev/doc/faq#unused_variables_and_imports). Refused: silence, as today, by which the leftovers of an edit stay; an error, as of Go, which stops a program that is being written. sema-tables-28 builds it once the packages have none.
