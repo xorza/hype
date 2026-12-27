@@ -92,7 +92,7 @@ jobs:
         if: failure()
       # `gate-self` built the compiler for every target, which `same` holds to those of the other machines.
       - name: the bytes of the compilers
-        run: cd target/tmp/self/compilers && find . -type f | LC_ALL=C sort | xargs shasum -a 256 -b | tee "$RUNNER_TEMP/bytes.txt"
+        run: cd target/tmp/self/compilers && find . -type f | LC_ALL=C sort | xargs sha256sum -b | tee "$RUNNER_TEMP/bytes.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bytes-${{ matrix.os }}
