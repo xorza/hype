@@ -4,9 +4,8 @@ on:
   push:
     branches: [master]
     # What no job reads starts none, and so cancels none. A test reads the examples of the last.
-    paths: &read ["**", "!docs/**", "!**/*.md", "docs/DESIGN.md"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/DESIGN.md"]
   pull_request:
-    paths: *read
   workflow_dispatch:
 
 permissions:
