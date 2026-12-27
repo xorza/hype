@@ -193,22 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-6. The same inputs by a seed, and inputs that were missing
-Files: `tests/crypto/peer/main.go`, `tests/tls/compare.py`, `tests/tls/harness/src/main.hype`, `tests/tls/peer/src/main.rs`, `tests/http/connect.py`, `tests/http/client/src/main.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/tls/compare.py:149`: one `random.Random` is drawn on by all rounds, by lengths that differ with the fresh keys of `signed_questions`, so a seed does not give a failure again. Target: `random.Random(f"{seed}:{number}")` for each round, and the rounds draw on the cases of
-      x509-limbo before the signed ones are added, or name a signed one by its place.
-      Test: two runs of one seed write the same lines outside `signed_questions`.
-- [ ] `tests/crypto/peer/main.go:257`: the salt of PSS is random in each run. Target: `rand.NewChaCha8` of the seed. Test: two runs of one seed write the same requests. Needs Go.
-- [ ] `tests/crypto/peer/main.go:297`: no key of RSA with more than 4,096 bits was ever read or used, and the package takes 8,192. Target: one such key as a constant, given to `rsa_sign` beside the others, once a run.
-      Test: the signature is Go's.
-- [ ] `tests/tls/compare.py:51-53`: the time is cut to a whole second, which hides `rfc5280::validity::notafter-fractional`. Target: a line has seconds and nanoseconds; `Time.from_unix(s, ns)` in the harness, `Duration::new(s, ns)` in the peer.
-      Test: that case gives `Ok` in both.
-- [ ] `tests/tls/compare.py:86-120`: no certificate has a compressed key. Target: a P-256 key written by `openssl pkey -ec_conv_form compressed`, once as the authority's and once as the server's.
-      Test: both sides refuse both.
-- [ ] `tests/http/connect.py:134-150`: no case has an answer that is read slowly beside another request. Target: a client that starts to read a long answer late and in pieces of 32 KiB, while a second request on the same connection is answered.
-      Test: the second is answered before the first ends, and the first is whole, by HTTP/2 against `hype` and against Go.
-
 #### harness-7. The times of secrets are held for what TLS signs with
 Files: `tests/crypto/timing/`, `tests/crypto/timing.sh`, `tests/tls/timing/`
 Needs: nothing      Waits for the owner: nothing
@@ -300,3 +284,4 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-14**: the packages of `graphics` stay a step of their own, as that job has no `setup` and one such step. clang-format and clang-tidy are of LLVM's own packages, held to the fingerprint of their key, as Ubuntu 26.04 has 22 at most.
 - **harness-17**: a test of both is one fn that takes a `Compiler`, and the macro `of_both!` of `asked.rs` has it be two tests, as a `#[test]` written by hand for each is what is forgotten.
 - **harness-20**: no `hex`, as `std.hex` came since. `tests.support` has one module, `files`, and a file that is not there is told by its path. Which of `tests/` are packages is read from `workspace.hype`, and the formatter's test names the suites that are left out in place of what is held.
+- **harness-6.** A key with a compressed point is refused by both sides where it is the authority's. As the server's, both take the chain, since nothing here is signed by it. The answer read beside another is held to a long one, as a short one came through a client that held the connection up.

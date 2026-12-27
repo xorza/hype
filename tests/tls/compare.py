@@ -48,11 +48,13 @@ class Question:
         self.name = name["value"] if name else "example.com"
         time = case["validation_time"]
         time = datetime.datetime.fromisoformat(time) if time else datetime.datetime(2025, 6, 15, tzinfo=datetime.UTC)
-        self.time = int(time.timestamp())
+        since = time - datetime.datetime(1970, 1, 1, tzinfo=datetime.UTC)
+        self.time = since // datetime.timedelta(seconds=1)
+        self.nanoseconds = since.microseconds * 1000
 
     def line(self):
         some = lambda certificates: ",".join(each.hex() for each in certificates) or "-"
-        return f"{some(self.authorities)} {self.end_entity.hex()} {some(self.intermediates)} {self.name} {self.time}"
+        return f"{some(self.authorities)} {self.end_entity.hex()} {some(self.intermediates)} {self.name} {self.time} {self.nanoseconds}"
 
     def changed(self, made):
         """The line with one thing in it another."""
@@ -87,12 +89,16 @@ def signed_questions(folder):
     ways = [(key, [f"-{digest}"]) for key in ["rsa", "p256", "p384", "p521"] for digest in ["sha1", "sha256", "sha384", "sha512"]]
     ways += [("rsa", pss("sha256", 32)), ("rsa", pss("sha384", 48)), ("rsa", pss("sha512", 64)), ("rsa", pss("sha256", 20))]
     ways += [("short-rsa", ["-sha256"]), ("ed25519", [])]
-    for number, (key, way) in enumerate(ways):
+    chains = [(key, "p256", way) for key, way in ways]
+    # A key whose point is written by one coordinate and a sign. Nothing is right by its signature, and that of a server signs none here.
+    peers.openssl("pkey", "-in", folder / "p256", "-ec_conv_form", "compressed", "-out", folder / "compressed")
+    chains += [("compressed", "p256", ["-sha256"]), ("p256", "compressed", ["-sha256"])]
+    for number, (key, end, way) in enumerate(chains):
         authority, server = (folder / f"{kind}-{number}" for kind in ("authority", "server"))
         peers.make_authority(authority, folder / key)
-        peers.make_certificate(server, folder / "p256", authority, folder / key, "DNS:example.com", *way)
+        peers.make_certificate(server, folder / end, authority, folder / key, "DNS:example.com", *way)
         yield Question({
-            "id": f"{key} {' '.join(way)}",
+            "id": f"{end} by {key} {' '.join(way)}",
             "trusted_certs": [authority.read_text()],
             "peer_certificate": server.read_text(),
             "untrusted_intermediates": [],
@@ -122,19 +128,23 @@ def mutated(certificate, made):
 def lines_of(folder, seed, rounds):
     questions = [Question(case) for case in limbo_cases(folder) if case["validation_kind"] == "SERVER"]
     assert questions
-    questions += signed_questions(folder / "signed")
     # Those of BetterTLS are nearly all, and are much alike.
     alike = [question for question in questions if question.id.startswith("bettertls::")]
     others = [question for question in questions if not question.id.startswith("bettertls::")]
     # The largest take the most time, and a change tells no more of them.
     small = [question for question in others if len(question.line()) < 50_000]
-    made = random.Random(seed)
     places = [question.id for question in questions]
     lines = [question.line() for question in questions]
     for number in range(rounds):
+        # Of each round alone, so one is found again by the seed whatever the others drew.
+        made = random.Random(f"{seed}:{number}")
         question = made.choice(small if number % 2 else alike)
         places.append(f"{question.id}, changed")
         lines.append(question.changed(made))
+    # Their keys are new each time, so they come last and no round is of them.
+    for question in signed_questions(folder / "signed"):
+        places.append(question.id)
+        lines.append(question.line())
     return places, lines
 
 

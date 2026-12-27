@@ -125,8 +125,12 @@ class Case:
     options: tuple[str, ...] = ()
     # Whether the client asks for what is packed and unpacks it, as Go's does unasked.
     unpacks: bool = False
+    # Where `LONG` is got between the head of the answer and its body, and said before it.
+    beside: str = ""
     # The clients that can ask it, if not all.
     clients: tuple[str, ...] = ("hype", "go", "curl")
+    # The versions it is asked by, if not all.
+    versions: tuple[int, ...] = (1, 2)
 
 
 def cases():
@@ -147,18 +151,25 @@ def cases():
         yield Case(f"a body, {way}", path, HELLO, method="POST", way=way, text=HELLO, count=3, clients=clients)
         yield Case(f"an empty body, {way}", path, "", method="POST", way=way)
         yield Case(f"a long body, {way}", path, LONG, method="POST", way=way, text=LONG)
+    # More than any end takes of one answer before it is read, and the one beside it is long enough to wait for ever where that holds up the connection.
+    late = LONG * 2
+    yield Case("an answer read late", "/back", late, method="POST", way="known", text=late, beside="/long", clients=("hype", "go"), versions=(2,))
     yield Case("long bodies at once", "/back", LONG, method="POST", text=LONG, count=8, at_once=4, clients=("hype", "go"))
 
 
-def client_command(talk, case, url, folder):
+def client_command(talk, case, base, folder):
+    url = base + case.path
+    beside = base + case.beside if case.beside else ""
     if talk.client != "curl":
         end = [folder / "authority.der", folder / "end", folder / "end-key"]
         if talk.client == "go":
-            return [folder / "peer", "client", *end, case.way, str(case.count), str(case.at_once), case.method, url]
+            return [folder / "peer", "client", *end, case.way, str(case.count), str(case.at_once), case.method, url, beside]
         files = zip(["--trusted", "--certificate", "--key"], end)
         options = ["--body", case.way, "--count", str(case.count), "--at-once", str(case.at_once)]
         if case.unpacks:
             options.append("--unpack")
+        if beside:
+            options += ["--beside", beside]
         return [folder / "client", *itertools.chain(*files), *options, case.method, url]
     command = ["curl", "-sS", "--http2" if talk.version == 2 else "--http1.1", "--cacert", folder / "authority", "--cert", folder / "end", "--key", folder / "end-key"]
     command += {"GET": [], "HEAD": ["-I", "-o", "/dev/null"], "POST": ["-X", "POST"]}[case.method]
@@ -170,9 +181,9 @@ def client_command(talk, case, url, folder):
     return [*command, *case.options, "-w", "%{stderr}%{http_code} %{http_version}\\n", *[url] * case.count]
 
 
-def wrong_of(talk, case, url, folder):
+def wrong_of(talk, case, base, folder):
     """What went wrong, and nothing where it is as it is to be."""
-    ran = peers.run(client_command(talk, case, url, folder), case.text, talk.env())
+    ran = peers.run(client_command(talk, case, base, folder), case.text, talk.env())
     if talk.client == "curl":
         # It says the status and the version of the answer beside what came. One to a request of 1.0 is of 1.1.
         version = "1.1" if talk.version == 1 or "-0" in case.options else "2"
@@ -181,14 +192,15 @@ def wrong_of(talk, case, url, folder):
         # nginx passes no trailers on to a client that did not ask for them.
         has_sum = case.path == "/echo" and talk.server != "nginx"
         sum = len(case.body) if has_sum else "-"
-        expected = (f"{case.status} {sum}\n{case.body}\n" * case.count, "")
+        beside = f"200 -\n{LONG}\n" if case.beside else ""
+        expected = ((beside + f"{case.status} {sum}\n{case.body}\n") * case.count, "")
     return None if ran == peers.Ended(0, *expected) else str(ran)
 
 
-def wrong_of_who(talk, url, folder, has_certificate):
+def wrong_of_who(talk, base, folder, has_certificate):
     """The server is to see one connection, and who the client is where it asks for that. Some show who vouches for them too."""
     case = Case("", "/who", "", count=3)
-    ran = peers.run(client_command(talk, case, url, folder), env=talk.env())
+    ran = peers.run(client_command(talk, case, base, folder), env=talk.env())
     told = {line for line in ran.output.splitlines() if line and line != "200 -"}
     if ran.status == 0 and len(told) == 1 and (told.pop().split()[1] != "0") == has_certificate:
         return None
@@ -268,18 +280,19 @@ def held(talk, folder):
                     yield "the end of nginx", wrong_of_end(nginx)
         else:
             yield from held_to_cases(talk, server.port, folder)
-            yield "who it is", wrong_of_who(talk, f"{talk.scheme}://127.0.0.1:{server.port}/who", folder, asks)
+            yield "who it is", wrong_of_who(talk, f"{talk.scheme}://127.0.0.1:{server.port}", folder, asks)
         yield "the end of the server", wrong_of_end(server)
 
 
 def held_to_cases(talk, port, folder):
-    url = f"{talk.scheme}://127.0.0.1:{port}"
+    base = f"{talk.scheme}://127.0.0.1:{port}"
     for case in cases():
-        if talk.client in case.clients:
+        if talk.client in case.clients and talk.version in case.versions:
             # nginx sends no more of a body that it had to wait with once the answer has begun
             # (`ngx_http_upstream_send_request_handler`), so a long one is read whole before it is given back.
-            path = "/back" if talk.server == "nginx" and case.text == LONG else case.path
-            yield case.title, wrong_of(talk, case, url + path, folder)
+            if talk.server == "nginx" and case.text == LONG:
+                case = dataclasses.replace(case, path="/back")
+            yield case.title, wrong_of(talk, case, base, folder)
 
 
 def main():

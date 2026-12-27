@@ -15,13 +15,13 @@ import (
 	_ "crypto/md5"
 	"crypto/mlkem"
 	"crypto/mlkem/mlkemtest"
-	cryptorand "crypto/rand"
 	"crypto/rsa"
 	_ "crypto/sha1"
 	_ "crypto/sha256"
 	"crypto/sha3"
 	_ "crypto/sha512"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -43,6 +43,7 @@ var hashes = []struct {
 
 type peer struct {
 	*rand.Rand
+	salts             *rand.ChaCha8
 	requests, answers *bufio.Writer
 	rsaKeys           []*rsa.PrivateKey
 }
@@ -211,29 +212,39 @@ func truth(isSo bool) []byte {
 	return []byte{0}
 }
 
-func (p *peer) signatures() {
-	// Each hash that a signature may be of.
+// signed is a text, one of the hashes that a signature may be of, and what that makes of the text.
+type signed struct {
+	name         string
+	id           crypto.Hash
+	text, digest []byte
+}
+
+func (p *peer) signed() signed {
 	hash := hashes[2+p.IntN(len(hashes)-2)]
 	text := p.bytes(1024)
 	h := hash.id.New()
 	h.Write(text)
-	digest := h.Sum(nil)
+	return signed{hash.name, hash.id, text, h.Sum(nil)}
+}
 
+func (p *peer) signatures() {
+	of := p.signed()
+	text := of.text
 	for i, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {
 		name := []string{"p256", "p384"}[i]
 		scalar := p.exactly(curve.Params().BitSize / 8)
 		key, err := ecdsa.ParseRawPrivateKey(curve, scalar)
 		if err != nil {
-			p.ask(nil, "ecdsa_sign", hash.name, name, scalar, text)
+			p.ask(nil, "ecdsa_sign", of.name, name, scalar, text)
 			continue
 		}
 		public := must(key.PublicKey.Bytes())
-		signature := must(key.Sign(nil, digest, hash.id))
-		p.ask(append(append([]byte{}, public...), signature...), "ecdsa_sign", hash.name, name, scalar, text)
-		p.ask(truth(true), "ecdsa_verify", hash.name, name, public, text, signature)
+		signature := must(key.Sign(nil, of.digest, of.id))
+		p.ask(append(append([]byte{}, public...), signature...), "ecdsa_sign", of.name, name, scalar, text)
+		p.ask(truth(true), "ecdsa_verify", of.name, name, public, text, signature)
 		signature = p.changed(signature)
-		is := ecdsa.VerifyASN1(&key.PublicKey, digest, signature)
-		p.ask(truth(is), "ecdsa_verify", hash.name, name, public, text, signature)
+		is := ecdsa.VerifyASN1(&key.PublicKey, of.digest, signature)
+		p.ask(truth(is), "ecdsa_verify", of.name, name, public, text, signature)
 	}
 
 	seed := p.exactly(32)
@@ -245,20 +256,24 @@ func (p *peer) signatures() {
 	signature = p.changed(signature)
 	p.ask(truth(ed25519.Verify(public, text, signature)), "ed25519_verify", []byte(public), text, signature)
 
-	pair := p.rsaKeys[p.IntN(len(p.rsaKeys))]
+	p.rsaSignatures(p.rsaKeys[p.IntN(len(p.rsaKeys))], of)
+}
+
+func (p *peer) rsaSignatures(pair *rsa.PrivateKey, of signed) {
+	text := of.text
 	der := x509.MarshalPKCS1PublicKey(&pair.PublicKey)
-	signature = must(rsa.SignPKCS1v15(nil, pair, hash.id, digest))
-	p.ask(signature, "rsa_sign", hash.name, x509.MarshalPKCS1PrivateKey(pair), text)
-	p.ask(truth(true), "rsa_verify", hash.name, der, text, signature)
+	signature := must(rsa.SignPKCS1v15(nil, pair, of.id, of.digest))
+	p.ask(signature, "rsa_sign", of.name, x509.MarshalPKCS1PrivateKey(pair), text)
+	p.ask(truth(true), "rsa_verify", of.name, der, text, signature)
 	signature = p.changed(signature)
-	is := rsa.VerifyPKCS1v15(&pair.PublicKey, hash.id, digest, signature) == nil
-	p.ask(truth(is), "rsa_verify", hash.name, der, text, signature)
+	is := rsa.VerifyPKCS1v15(&pair.PublicKey, of.id, of.digest, signature) == nil
+	p.ask(truth(is), "rsa_verify", of.name, der, text, signature)
 	options := &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash}
-	signature = must(rsa.SignPSS(cryptorand.Reader, pair, hash.id, digest, options))
-	p.ask(truth(true), "rsa_pss_verify", hash.name, der, text, signature)
+	signature = must(rsa.SignPSS(p.salts, pair, of.id, of.digest, options))
+	p.ask(truth(true), "rsa_pss_verify", of.name, der, text, signature)
 	signature = p.changed(signature)
-	is = rsa.VerifyPSS(&pair.PublicKey, hash.id, digest, signature, options) == nil
-	p.ask(truth(is), "rsa_pss_verify", hash.name, der, text, signature)
+	is = rsa.VerifyPSS(&pair.PublicKey, of.id, of.digest, signature, options) == nil
+	p.ask(truth(is), "rsa_pss_verify", of.name, der, text, signature)
 }
 
 func (p *peer) prime(bits int) *big.Int {
@@ -277,26 +292,45 @@ func (p *peer) prime(bits int) *big.Int {
 
 // rsaKey is made here, as `rsa.GenerateKey` takes no numbers of a seed.
 func (p *peer) rsaKey(bits int) *rsa.PrivateKey {
-	one := big.NewInt(1)
 	for {
-		a, b := p.prime(bits/2), p.prime(bits/2)
-		key := &rsa.PrivateKey{PublicKey: rsa.PublicKey{N: new(big.Int).Mul(a, b), E: 65537}, Primes: []*big.Int{a, b}}
-		order := new(big.Int).Mul(new(big.Int).Sub(a, one), new(big.Int).Sub(b, one))
-		if key.D = new(big.Int).ModInverse(big.NewInt(int64(key.E)), order); key.D != nil {
-			key.Precompute()
+		if key := rsaKeyOf(p.prime(bits/2), p.prime(bits/2)); key != nil {
 			return key
 		}
 	}
+}
+
+// rsaKeyOf is nil where no key of these primes has the exponent that all use.
+func rsaKeyOf(a, b *big.Int) *rsa.PrivateKey {
+	one := big.NewInt(1)
+	key := &rsa.PrivateKey{PublicKey: rsa.PublicKey{N: new(big.Int).Mul(a, b), E: 65537}, Primes: []*big.Int{a, b}}
+	order := new(big.Int).Mul(new(big.Int).Sub(a, one), new(big.Int).Sub(b, one))
+	if key.D = new(big.Int).ModInverse(big.NewInt(int64(key.E)), order); key.D == nil {
+		return nil
+	}
+	key.Precompute()
+	return key
+}
+
+func number(digits string) *big.Int {
+	n, isOne := new(big.Int).SetString(digits, 16)
+	if !isOne {
+		panic(digits)
+	}
+	return n
 }
 
 func main() {
 	seed := must(strconv.ParseUint(os.Args[1], 10, 64))
 	rounds := must(strconv.Atoi(os.Args[2]))
 	requests, answers := must(os.Create(os.Args[3])), must(os.Create(os.Args[4]))
-	p := &peer{rand.New(rand.NewPCG(seed, 0)), bufio.NewWriter(requests), bufio.NewWriter(answers), nil}
+	var saltSeed [32]byte
+	binary.LittleEndian.PutUint64(saltSeed[:], seed)
+	salts := rand.NewChaCha8(saltSeed)
+	p := &peer{rand.New(rand.NewPCG(seed, 0)), salts, bufio.NewWriter(requests), bufio.NewWriter(answers), nil}
 	for _, bits := range []int{2048, 2048, 3072, 4096} {
 		p.rsaKeys = append(p.rsaKeys, p.rsaKey(bits))
 	}
+	p.rsaSignatures(rsaKeyOf(number(longPrime1), number(longPrime2)), p.signed())
 	for range rounds {
 		p.hashes()
 		p.ciphers()

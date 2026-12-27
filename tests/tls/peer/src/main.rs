@@ -23,7 +23,7 @@ fn main() -> io::Result<()> {
 
 fn answer(line: &str) -> String {
     let words: Vec<_> = line.split(' ').collect();
-    let [authorities, end_entity, intermediates, name, now] = words[..] else {
+    let [authorities, end_entity, intermediates, name, seconds, nanoseconds] = words[..] else {
         panic!("a line has {} words", words.len());
     };
     let Ok(name) = ServerName::try_from(name) else {
@@ -31,7 +31,7 @@ fn answer(line: &str) -> String {
     };
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(certificates(authorities));
-    let now = UnixTime::since_unix_epoch(Duration::from_secs(now.parse().unwrap()));
+    let now = UnixTime::since_unix_epoch(Duration::new(seconds.parse().unwrap(), nanoseconds.parse().unwrap()));
     match verify(
         &roots,
         &certificates(end_entity)[0],

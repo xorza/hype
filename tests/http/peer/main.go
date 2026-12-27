@@ -37,7 +37,8 @@ func ask(args []string) {
 	if args[1] != "" {
 		config.Certificates = []tls.Certificate{pair(args[1], args[2])}
 	}
-	way, method, url := args[3], args[6], args[7]
+	// The last is got between the head of an answer and its body.
+	way, method, url, beside := args[3], args[6], args[7], args[8]
 	count, err := strconv.Atoi(args[4])
 	check(err)
 	atOnce, err := strconv.Atoi(args[5])
@@ -54,6 +55,27 @@ func ask(args []string) {
 	places := make(chan struct{}, atOnce)
 	var all sync.WaitGroup
 	var turn sync.Mutex
+	tell := func(response *http.Response) {
+		var body []byte
+		piece := make([]byte, 32<<10)
+		for {
+			count, err := response.Body.Read(piece)
+			body = append(body, piece[:count]...)
+			if err == io.EOF {
+				break
+			}
+			check(err)
+		}
+		check(response.Body.Close())
+		sum := response.Trailer.Get("sum")
+		if sum == "" {
+			sum = "-"
+		}
+		turn.Lock()
+		defer turn.Unlock()
+		_, err := fmt.Printf("%d %s\n%s\n", response.StatusCode, sum, body)
+		check(err)
+	}
 	for range count {
 		places <- struct{}{}
 		all.Go(func() {
@@ -66,17 +88,12 @@ func ask(args []string) {
 			response, err := client.Do(request)
 			check(err)
 			checkVersion(response.TLS, response.ProtoMajor)
-			body, err := io.ReadAll(response.Body)
-			check(err)
-			check(response.Body.Close())
-			sum := response.Trailer.Get("sum")
-			if sum == "" {
-				sum = "-"
+			if beside != "" {
+				other, err := client.Get(beside)
+				check(err)
+				tell(other)
 			}
-			turn.Lock()
-			defer turn.Unlock()
-			_, err = fmt.Printf("%d %s\n%s\n", response.StatusCode, sum, body)
-			check(err)
+			tell(response)
 		})
 	}
 	all.Wait()
@@ -113,12 +130,10 @@ func answer(args []string) {
 		}
 		w.Header().Set("content-encoding", "gzip")
 		packed := gzip.NewWriter(w)
-		for number := range 400_000 {
-			_, err := fmt.Fprintf(packed, "%07d\n", number)
-			check(err)
-		}
+		writeNumbers(packed)
 		check(packed.Close())
 	})
+	mux.HandleFunc("/long", func(w http.ResponseWriter, _ *http.Request) { writeNumbers(w) })
 	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
 		check(http.NewResponseController(w).EnableFullDuplex())
 		w.Header().Set("trailer", "sum")
@@ -156,6 +171,13 @@ func answer(args []string) {
 	}
 	if err != http.ErrServerClosed {
 		log.Fatal(err)
+	}
+}
+
+func writeNumbers(to io.Writer) {
+	for number := range 400_000 {
+		_, err := fmt.Fprintf(to, "%07d\n", number)
+		check(err)
 	}
 }
 
