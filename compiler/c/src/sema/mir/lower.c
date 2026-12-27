@@ -60,11 +60,11 @@ void destroy(Builder *b, Operand target, const Expr *end) {
         b->mir->has_moves = true;
         BasicBlock *next = fresh(b);
         emit(b, (Instruction){.kind = DESTROY,
-                              .args = (Operand[1]){{.type = target.type, .use = end}},
+                              .args = (Operand[1]){{.type = target.type, .source.use = end}},
                               .dest = target.slot,
                               .field = target.field,
                               .target = next,
-                              .at = target.use});
+                              .at = target.source.use});
         place(b, next);
     }
 }
@@ -117,7 +117,7 @@ static const Binding *place_binding(const Expr *e) {
     return e->kind == BINDING ? e->value.binding : NULL;
 }
 static Operand named_data(Builder *b, const Expr *e) {
-    const Type ref = reference_to(b->arena, SHARED_REF, e->type);
+    const Type ref = reference_to(b->checked->program->arena, SHARED_REF, e->type);
     size_t slot = local(b, ref, NULL);
     Expr *address = NEW(b->arena, Expr, 1);
     *address = *e;
@@ -132,8 +132,11 @@ static Operand named_data(Builder *b, const Expr *e) {
 }
 static Operand constant_operand(Builder *b, const Expr *e) {
     if (reference(e->type)) {
-        return (Operand){
-            .type = e->type, .slot = SIZE_MAX, .value = promote(b->checked, e), .literal = e};
+        return (Operand){.type = e->type,
+                         .slot = SIZE_MAX,
+                         .value = promote(b->checked, e),
+                         .kind = TEXT_OPERAND,
+                         .source.literal = e};
     }
     return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
 }
@@ -145,8 +148,8 @@ static Operand taken_operand(Builder *b, const Expr *e) {
     }
     Operand taken = operand(b, e->first);
     taken.moving = base->kind != GLOBAL || !copyable(base->type);
-    if (taken.use) {
-        taken.use = e;
+    if (taken.slot != SIZE_MAX && taken.source.use) {
+        taken.source.use = e;
     }
     return taken;
 }
@@ -154,22 +157,22 @@ static Operand pointee_operand(Builder *b, const Expr *e) {
     const bool apart = e->first->kind == TAKE || e->first->kind == LITERAL;
     Operand base = apart ? in_temp(b, e->first) : operand(b, e->first);
     base = pointed_to(b->arena, base);
-    if (base.use) {
-        base.use = e;
+    if (base.source.use) {
+        base.source.use = e;
     }
     return base;
 }
 static Operand member_operand(Builder *b, const Expr *e) {
     const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : operand(b, e->first);
     Operand member = project(b->arena, base, e->value.member);
-    if (member.use) {
-        member.use = e;
+    if (member.source.use) {
+        member.source.use = e;
     }
     return member;
 }
 static Operand captured_operand(Builder *b, const Expr *e) {
     const Type env = b->function->params[0].type;
-    Operand base = {.slot = 1, .use = e, .type = env};
+    Operand base = {.slot = 1, .source.use = e, .type = env};
     if (reference(env)) {
         base = pointed_to(b->arena, base);
     }
@@ -191,11 +194,12 @@ static Operand binding_operand(Builder *b, const Expr *e) {
         return captured_operand(b, e);
     }
     if (binding->guard_slot) {
-        const Type lent = reference_to(b->arena, SHARED_REF, e->type);
-        return pointed_to(b->arena, (Operand){.type = lent, .slot = binding->guard_slot, .use = e});
+        const Type lent = reference_to(b->checked->program->arena, SHARED_REF, e->type);
+        return pointed_to(b->arena,
+                          (Operand){.type = lent, .slot = binding->guard_slot, .source.use = e});
     }
     return (Operand){
-        .type = e->type, .slot = binding->slot, .moving = !copyable(e->type), .use = e};
+        .type = e->type, .slot = binding->slot, .moving = !copyable(e->type), .source.use = e};
 }
 // Each form has a function of its own: expressions nest through this one, and a compiler that does
 // not optimize gives every form of a function room in its frame.
@@ -204,7 +208,10 @@ static Operand named_operand(Builder *b, const Expr *e) {
     case GLOBAL:
         return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
     case PARAM_VALUE:
-        return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
+        return (Operand){.type = e->type,
+                         .slot = SIZE_MAX,
+                         .kind = PARAMETER_OPERAND,
+                         .source.parameter = e->value.parameter};
     case LITERAL:
         return constant_operand(b, e);
     case TAKE:
@@ -860,10 +867,11 @@ static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
     }
     Operand source = {0};
     if (expr->kind == OWN && arg->kind == CLOSURE && promotable(arg)) {
-        const Type ref = reference_to(b->arena, MUT_REF, arg->type);
+        const Type ref = reference_to(b->checked->program->arena, MUT_REF, arg->type);
         const size_t ptr = local(b, ref, NULL);
-        const Expr *at = new_expr(b->arena, arg->node, BORROW,
-                                  reference_to(b->arena, SHARED_REF, arg->type), expr->first);
+        const Expr *at =
+            new_expr(b->arena, arg->node, BORROW,
+                     reference_to(b->checked->program->arena, SHARED_REF, arg->type), expr->first);
         emit(b, (Instruction){.kind = ADDRESS,
                               .at = at,
                               .dest = ptr,
@@ -1042,8 +1050,8 @@ void into(Builder *b, const Expr *expr, size_t dest) {
 
 void lower(Checked *checked, Function *first) {
     for (Function *f = first; f; f = f->next) {
-        if (!f->origin) {
-            lower_body(checked, f);
+        if (!f->origin && (!checked->discard_mir || f->generics.count || f->waits)) {
+            lower_body(checked, f, checked->program->arena);
         }
     }
 }
@@ -1081,8 +1089,8 @@ static void keep_reached(Builder *b) {
     }
     assert(mir->block_count == count);
 }
-static bool build_body(Checked *checked, Function *f, Builder b) {
-    Arena *arena = checked->program->arena;
+static bool build_body(Function *f, Builder b) {
+    Arena *arena = b.arena;
     f->mir = NEW(arena, Mir, 1);
     *f->mir = (Mir){0};
     b.mir = f->mir;
@@ -1102,7 +1110,7 @@ static bool build_body(Checked *checked, Function *f, Builder b) {
     }
     return b.saw_choice;
 }
-void lower_body(Checked *checked, Function *f) {
+void lower_body(Checked *checked, Function *f, Arena *storage) {
     if (!f->body || f->invalid || f->mir) {
         return;
     }
@@ -1113,16 +1121,15 @@ void lower_body(Checked *checked, Function *f) {
             return;
         }
     }
-    Arena *arena = checked->program->arena;
     const size_t start = checked->constants.length;
     Relocation *references = checked->relocations;
-    Builder b = {.arena = arena, .function = f, .parameter_count = f->arity, .checked = checked};
-    if (build_body(checked, f, b)) {
+    Builder b = {.arena = storage, .function = f, .parameter_count = f->arity, .checked = checked};
+    if (build_body(f, b)) {
         Mir *all = f->mir;
         checked->constants.length = start;
         checked->relocations = references;
         b.branches = ONE_BRANCH;
-        (void)build_body(checked, f, b);
+        (void)build_body(f, b);
         f->mir->all_branches = all;
     }
 }

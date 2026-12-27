@@ -45,6 +45,7 @@ typedef enum {
     VALUE_MUT,
     WRITER_MUT,
     SINK,
+    JOB,
     PIECES,
     PIECE_REF,
     FILL,
@@ -178,6 +179,7 @@ static const LangShape shapes[LI_COUNT] = {
     [LI_RUNTIME_CHILD] = FUNCTION(VOID_FORM, {"argument", BYTES_MUT}),
     [LI_RUNTIME_PANIC_LOCK] = {.parts = {{.name = "", .result = VOID_FORM}}},
     [LI_RUNTIME_START] = {.parts = {{.name = "", .result = VOID_FORM}}},
+    [LI_RUNTIME_RUN] = FUNCTION(VOID_FORM, {"job", JOB}),
     [LI_RUNTIME_RANDOM] = {.parts = {{.name = "", .result = U64_FORM}}},
     [LI_START_LINKED_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
     [LI_WAIT_LINKED_THREAD] = FUNCTION(VOID_FORM, {"thread", WORD_MUT}),
@@ -289,6 +291,7 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [VALUE_MUT] = "&mut T",
                                          [WRITER_MUT] = "&mut Writer",
                                          [SINK] = "&mut fn(&Str)",
+                                         [JOB] = "&mut async fn()",
                                          [PIECES] = "&[Piece]",
                                          [PIECE_REF] = "&Piece",
                                          [FILL] = "Fill",
@@ -487,8 +490,11 @@ static bool matches(Form form, Type type, size_t first) {
                parameter(*element_of(type), 0) && unsized(*element_of(type));
     case WRITER_MUT:
         return type.kind == MUT_REF && item_type(*element_of(type), LI_WRITER, 0);
+    case JOB:
+        return run_job(type);
     case SINK:
         return type.kind == MUT_REF && element_of(type)->kind == FUNCTION_TYPE &&
+               !signature_of(*element_of(type))->waits &&
                signature_of(*element_of(type))->arity == 1 &&
                signature_of(*element_of(type))->result.kind == UNIT &&
                matches(TEXT, signature_of(*element_of(type))->params[0].type, first);
@@ -594,7 +600,7 @@ static bool aggregate_shape(const Record *record, const LangShape *shape) {
 /* Where the compiler calls a function, `unsafe` could stand at no call. */
 static bool function_shape(const Function *f, const Part *part, size_t first) {
     const bool receiver = slots(part) && !strcmp(part->params[0].name, "self");
-    if (tag_of(f->node, R_SAFETY) == V_UNSAFE || f->arity != slots(part) ||
+    if (f->waits || tag_of(f->node, R_SAFETY) == V_UNSAFE || f->arity != slots(part) ||
         has_receiver(f) != receiver || !matches(part->result, f->result, first)) {
         return false;
     }

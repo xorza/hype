@@ -1,0 +1,3 @@
+--- stderr
+error: the interpreter answers no system call 293
+--- status 1

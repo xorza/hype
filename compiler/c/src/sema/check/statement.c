@@ -256,7 +256,7 @@ Expr *defer_call(Checker *c, const Node *n) {
         (void)check_expr(c, required(call_node, R_VALUE), unknown_type());
         return make_expr(c, n, DEFER, unit_type(), NULL);
     }
-    const bool call = call_node->kind == N_CALL;
+    const bool call = call_node->kind == N_CALL || call_node->kind == N_AWAIT;
     if (!call) {
         check_error(c, call_node, "`defer` takes a call");
     }

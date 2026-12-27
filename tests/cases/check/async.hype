@@ -66,8 +66,14 @@ struct Button { on_click: Box[async fn(i32) -> i32] }
 
 async fn click(button: Button) -> i32 { (button.on_click)(3).await() }
 
+fn now(f: fn() -> i32) -> i32 { f() }
+
+fn deferred(f: async fn() -> i32) { }
+
+fn later() { deferred(async || double(3).await()) }
+
 async fn all(heap: Heap) {
-    mut total = 0_i32
+    mut total = now(|| 0_i32)
     total += twice(async |n| {
         total += n
         double(n).await()

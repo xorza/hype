@@ -130,6 +130,12 @@ void check_entry(Checker *c, Function *f, const Token *at) {
         return;
     }
     const LangItems *lang = &c->checked->lang;
+    if (f->waits && !require_lang(c->syntax, lang, LI_RUNTIME_RUN, at->span,
+                                  main    ? "a `main` that may wait is run by"
+                                  : bench ? "a bench that may wait is run by"
+                                          : "a test that may wait is run by")) {
+        return;
+    }
     const Item *timer = bench ? lang->items[LI_BENCH_OF] : NULL;
     if (bench && !timer) {
         if (!c->checked->untimed) {
@@ -201,7 +207,8 @@ void check_entry(Checker *c, Function *f, const Token *at) {
 static Operand storage(Builder *b, Type type) {
     return (Operand){.type = type, .slot = add_local(b->arena, b->mir, type, NULL)};
 }
-static Function *begin(Builder *b, Checked *checked, const Function *entry, const char *name) {
+static Function *begin(Builder *b, Checked *checked, const Function *entry, const char *name,
+                       Type result) {
     Arena *arena = checked->program->arena;
     Function *start = NEW(arena, Function, 1);
     *start = (Function){.module = entry->module,
@@ -209,7 +216,7 @@ static Function *begin(Builder *b, Checked *checked, const Function *entry, cons
                         .node = entry->node,
                         .name = name,
                         .qualified = qualified_name(arena, checked, entry->module, name),
-                        .result = primitive("u8"),
+                        .result = result,
                         .mir = NEW(arena, Mir, 1)};
     *start->mir = (Mir){0};
     enqueue(checked, start);
@@ -231,18 +238,22 @@ static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlo
                           .target = next,
                           .data.call = &(Invocation){.callee = f, .arity = f->arity}});
 }
-static void status(Builder *b, uint64_t value) {
+static void status(Builder *b, Operand dest, uint64_t value) {
     emit(b, (Instruction){.kind = COPY,
-                          .dest = 0,
-                          .args = (Operand[1]){
-                              {.type = b->function->result, .slot = SIZE_MAX, .value = value}}});
+                          .dest = dest.slot,
+                          .field = dest.field,
+                          .args =
+                              (Operand[1]){{.type = dest.type, .slot = SIZE_MAX, .value = value}}});
 }
-static void success(Builder *b, Operand value) {
+static void success(Builder *b, Operand dest, Operand value) {
     if (value.type.kind == UNIT) {
-        status(b, 0);
+        status(b, dest, 0);
     } else {
         value.moving = true;
-        emit(b, (Instruction){.kind = COPY, .dest = 0, .args = (Operand[1]){value}});
+        emit(b, (Instruction){.kind = COPY,
+                              .dest = dest.slot,
+                              .field = dest.field,
+                              .args = (Operand[1]){value}});
     }
     emit(b, (Instruction){.kind = RET});
 }
@@ -252,7 +263,7 @@ static void lend(Builder *b, Operand value, Operand dest) {
                           .args = (Operand[1]){value},
                           .at = source(b, BORROW, dest.type)});
 }
-static void fallible(Builder *b, Operand result, Function *failed) {
+static void fallible(Builder *b, Operand dest, Operand result, Function *failed) {
     const Record *r = record_of(result.type);
     Operand tag = storage(b, tag_type(r));
     emit(b, (Instruction){.kind = DISCRIMINANT, .args = (Operand[1]){result}, .dest = tag.slot});
@@ -263,7 +274,7 @@ static void fallible(Builder *b, Operand result, Function *failed) {
                           .target = ok,
                           .data.branch = &(Branch){.other = err}});
     place(b, ok);
-    success(b, project(b->arena, result, &r->members[0]));
+    success(b, dest, project(b->arena, result, &r->members[0]));
     place(b, err);
     Operand error = project(b->arena, result, &r->members[1]);
     error.moving = false;
@@ -286,14 +297,14 @@ static void fallible(Builder *b, Operand result, Function *failed) {
                           .field = error.field,
                           .target = done});
     place(b, done);
-    status(b, 1);
+    status(b, dest, 1);
     emit(b, (Instruction){.kind = RET});
 }
 static Function *instance(Checked *checked, Function *entry, Generics g) {
     Function *called = function_instance(checked->program->arena, entry, g);
     if (called->index == SIZE_MAX) {
         enqueue(checked, called);
-        lower_body(checked, entry);
+        lower_body(checked, entry, checked->program->arena);
         (void)instantiate_body(checked, called);
         check_bodies(checked, called->next);
     }
@@ -329,7 +340,7 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     const Test *run = &entry->start->test;
     const char *name = combine(checked->program->arena, entry->name, ".cases", "");
     Builder b;
-    Function *all = begin(&b, checked, entry, name);
+    Function *all = begin(&b, checked, entry, name, primitive("u8"));
     Function *make = checked->lang.items[LI_TEST_CASES]->value.function;
     Function *more = checked->lang.items[LI_NEXT_CASE]->value.function;
     const Operand held = storage(&b, make->result);
@@ -360,7 +371,7 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     place(&b, after);
     branch(&b, (Operand){.type = all->result}, 0, next, end);
     place(&b, passed);
-    status(&b, 0);
+    status(&b, (Operand){.type = all->result}, 0);
     jump(&b, end);
     place(&b, end);
     emit(&b, (Instruction){.kind = DESTROY,
@@ -412,10 +423,80 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
     place(b, returned);
 }
 
+static Operand start_job(Builder *b, Function *entry, Operand *cases) {
+    Arena *arena = b->arena;
+    Checked *checked = b->checked;
+    Function *runtime = checked->lang.items[LI_RUNTIME_RUN]->value.function;
+    const Type status_type = primitive("u8");
+    const Type lent_status = reference_to(arena, MUT_REF, status_type);
+    Builder body;
+    Function *closure =
+        begin(&body, checked, entry, combine(arena, entry->name, ".{start}", ""), unit_type());
+    closure->enclosing = entry;
+    closure->waits = true;
+    closure->callable = *element_of(runtime->params[0].type);
+    const size_t count = cases->slot ? 2U : 1U;
+    Item *item = NEW(arena, Item, 1);
+    Record *env = NEW(arena, Record, 1);
+    *item = (Item){.name = closure->qualified,
+                   .node = entry->node,
+                   .module = entry->module,
+                   .value.record = env,
+                   .at = entry->node->first};
+    *env = (Record){.name = closure->qualified,
+                    .item = item,
+                    .closure = closure,
+                    .members = NEW(arena, Member, count),
+                    .count = count,
+                    .state = COMPLETE};
+    env->members[0] = (Member){.name = "status", .type = lent_status};
+    if (cases->slot) {
+        env->members[1] = (Member){.name = "test", .type = cases->type, .index = 1};
+    }
+    (void)layout_fields(env);
+    const Type ty = {.kind = STRUCT_TYPE, .name = env->name, .data.record = env};
+    const Type reference = reference_to(arena, MUT_REF, ty);
+    closure->arity = 1;
+    closure->params = NEW(arena, Binding, 1);
+    *closure->params = (Binding){.type = reference, .function = closure, .slot = 1};
+    const Operand input = storage(&body, reference);
+    const Operand captures = pointed_to(arena, input);
+    const Operand result = project(arena, captures, &env->members[0]);
+
+    Operand *fields = NEW(arena, Operand, count);
+    fields[0] = moved_storage(b, lent_status);
+    if (cases->slot) {
+        fields[1] = *cases;
+        *cases = project(arena, captures, &env->members[1]);
+        cases->moving = false;
+    }
+    const Operand made = storage(b, ty);
+    const Operand borrowed = moved_storage(b, reference);
+    Operand *job = one_arg(b, moved_storage(b, runtime->params[0].type));
+    const Operand unit = storage(b, runtime->result);
+    const Operand status_value = {.slot = 0, .type = status_type};
+    status(b, status_value, 0);
+    lend(b, status_value, fields[0]);
+    emit(b, (Instruction){
+                .kind = ASSEMBLE, .dest = made.slot, .args = fields, .at = source(b, CLOSURE, ty)});
+    lend(b, made, borrowed);
+    emit(b, (Instruction){.kind = ERASE_TYPE,
+                          .dest = job->slot,
+                          .args = (Operand[1]){borrowed},
+                          .at = source(b, ERASE, job->type)});
+    BasicBlock *done = fresh(b);
+    invoke(b, runtime, job, unit.slot, done);
+    place(b, done);
+    emit(b, (Instruction){.kind = RET});
+    finish_body(checked, closure);
+    *b = body;
+    return pointed_to(arena, result);
+}
+
 static Function *start_entry(Checked *checked, Function *entry) {
     const bool test = entry->node->kind == N_TEST;
     const bool result = is_lang(entry->result, LI_RESULT);
-    if (!test && !entry->arity && !result) {
+    if (!test && !entry->waits && !entry->arity && !result) {
         return entry;
     }
     if (entry->invalid || entry->module->syntax->error_count || !entry->body ||
@@ -450,7 +531,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     }
     const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
     Builder b;
-    Function *start = begin(&b, checked, entry, name);
+    Function *start = begin(&b, checked, entry, name, primitive("u8"));
     Operand cases = {0};
     if (test) {
         const Text text = spelling(entry->module->syntax, token_of(entry->node, R_NAME));
@@ -465,14 +546,18 @@ static Function *start_entry(Checked *checked, Function *entry) {
             *start->params = (Binding){.type = type, .function = start, .slot = cases.slot};
         }
     }
+    Operand dest = {.slot = 0, .type = start->result};
+    if (entry->waits) {
+        dest = start_job(&b, entry, &cases);
+    }
     Operand value = storage(&b, called->result);
     start_call(&b, called, cases, value);
     if (result) {
-        fallible(&b, value, failed);
+        fallible(&b, dest, value, failed);
     } else {
-        success(&b, value);
+        success(&b, dest, value);
     }
-    if (result || test) {
+    if (result || test || entry->waits) {
         finish_body(checked, start);
     }
     return cases.slot ? start_cases(checked, entry, start) : start;
@@ -500,7 +585,7 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
         return;
     }
     Builder b;
-    Function *start = begin(&b, checked, first, "tests.start");
+    Function *start = begin(&b, checked, first, "tests.start", primitive("u8"));
     first->package->test_entry = start;
     Operand yes = storage(&b, select->result);
     BasicBlock *done = fresh(&b);
@@ -534,15 +619,8 @@ void start_entries(Checked *checked) {
             }
         }
     }
-    for (const Package *p = checked->program->packages; p; p = p->next) {
-        if (p->manifest.syntax.error_count) {
-            return;
-        }
-        for (const Module *m = p->modules; m; m = m->next) {
-            if (m->syntax->error_count) {
-                return;
-            }
-        }
+    if (program_has_error(checked->program)) {
+        return;
     }
     Arena *arena = checked->program->arena;
     const size_t count = checked->program->package_count;

@@ -285,15 +285,6 @@ const Item *lookup_item(Module *here, const Node *path) {
     no_module(s, path->kind == N_FIELD ? required(path, R_BASE) : path);
     return NULL;
 }
-const Omitted *module_omitted(const Package *package, const char *name) {
-    for (const Omitted *file = package->omitted; file; file = file->next) {
-        if (!strcmp(file->name, name)) {
-            return file;
-        }
-    }
-    return NULL;
-}
-
 static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
     Syntax *s = m->syntax;
     Package *p = m->scope->package;
@@ -324,15 +315,7 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
         if (owner) {
             target = item_of(m, owner, at);
         } else {
-            const Omitted *skipped = module_omitted(p, name);
-            if (!skipped) {
-                skipped = module_omitted(p, parent);
-            }
-            const char *text = "no module or item is at this path";
-            if (skipped) {
-                text = combine(s->arena, "`", skipped->path, "` " LEFT_OUT);
-            }
-            diagnose(s, (Problem){.span = span, .text = text});
+            diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
         }
     }
     const char *imported = token_text(s, at);
@@ -436,6 +419,13 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             check_unsafe(m, token_of(n, R_NAME)->span);
         }
         const Token *at = token_of(n, R_NAME);
+        if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN &&
+            tag_of(n, R_ASYNCNESS) == V_ASYNC) {
+            diagnose(s, (Problem){.span = at->span,
+                                  .text = "an external function is no `async` one: "
+                                          "it is called as C calls a function, and holds its "
+                                          "thread until it returns"});
+        }
         const char *name = token_text(s, at);
         const size_t before = s->error_count;
         const Lang kind = read_lang(s, n);
@@ -530,10 +520,8 @@ void resolve(Checked *checked) {
              tag_of(entry->node, R_LINKAGE) == V_EXTERN)) {
             diagnose(&p->manifest.syntax,
                      (Problem){.span = p->manifest.executable_span,
-                               .text = module_omitted(p, "main")
-                                           ? "`src/main.hype` " LEFT_OUT
-                                           : "this names the executable of a program, and the "
-                                             "package has no `fn main`"});
+                               .text = "this names the executable of a program, and the "
+                                       "package has no `fn main`"});
         }
     }
 }

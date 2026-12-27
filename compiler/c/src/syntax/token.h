@@ -106,10 +106,16 @@ typedef enum {
     T_CARET
 } Kind;
 typedef struct {
-    Kind kind;
-    uint32_t character;
+    uint8_t kind;
+    // Even a malformed Unicode escape can have at most six hex digits.
+    uint8_t character[3];
     Span span;
 } Token;
+
+static inline uint32_t token_character(const Token *token) {
+    return token->character[0] | (uint32_t)token->character[1] << 8U |
+           (uint32_t)token->character[2] << 16U;
+}
 
 typedef enum {
     ERR_BYTE_ORDER_MARK,

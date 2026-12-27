@@ -3,6 +3,7 @@
 
 typedef enum {
     FREE_FUNCTION,
+    ASYNC_FUNCTION,
     POINTER_METHOD,
     MUTABLE_METHOD,
     SHARED_METHOD,
@@ -18,6 +19,7 @@ typedef enum {
     SIGNED_WORD,
     U64_ARG,
     BOOL_ARG,
+    JOB,
     START_PTR,
     BYTE_PTR,
     BYTE_MUT_PTR,
@@ -118,6 +120,11 @@ static const Signature signatures[INTRINSIC_COUNT] = {
                              {{"at", U64_PTR}, {"expected", U64_ARG}, {"new", U64_ARG}}},
     [LOCK] = {"lock", FREE_FUNCTION, 0, V_UNSAFE, VOID_RESULT, {{"word", U64_PTR}}},
     [UNLOCK] = {"unlock", FREE_FUNCTION, 0, V_UNSAFE, VOID_RESULT, {{"word", U64_PTR}}},
+    [START_RUN] = {"start_run", FREE_FUNCTION, 0, V_UNSAFE, VOID_RESULT, {{"job", JOB}}},
+    [RESUME] =
+        {"resume", FREE_FUNCTION, 0, V_UNSAFE, BOOL_ARG, {{"job", JOB}, {"task", BYTE_MUT_PTR}}},
+    [CURRENT_TASK] = {"current_task", ASYNC_FUNCTION, 0, V_SAFE, BYTE_MUT_PTR, {{0}}},
+    [END_TURN] = {"end_turn", ASYNC_FUNCTION, 0, V_UNSAFE, VOID_RESULT, {{0}}},
     [START_THREAD] = {"start_thread",
                       FREE_FUNCTION,
                       0,
@@ -163,6 +170,7 @@ static const char *const spellings[] = {[VOID_RESULT] = "()",
                                         [SIGNED_WORD] = "isize",
                                         [U64_ARG] = "u64",
                                         [BOOL_ARG] = "bool",
+                                        [JOB] = "&mut async fn()",
                                         [BYTE_PTR] = "*u8",
                                         [BYTE_MUT_PTR] = "*mut u8",
                                         [U64_PTR] = "*mut u64",
@@ -189,6 +197,7 @@ static const char *const spellings[] = {[VOID_RESULT] = "()",
 static bool owner_matches(Owner owner, Type type) {
     switch (owner) {
     case FREE_FUNCTION:
+    case ASYNC_FUNCTION:
         return !type.name;
     case POINTER_METHOD:
         return pointer(type);
@@ -209,6 +218,8 @@ static bool owner_matches(Owner owner, Type type) {
 }
 static bool matches(const Function *f, Form form, Type actual) {
     switch (form) {
+    case JOB:
+        return run_job(actual);
     case SELF_ARG:
     case OFFSET_RESULT:
     case ARRAY_ARG:
@@ -281,8 +292,9 @@ static size_t arity(const Signature *spec) {
 }
 static bool accepts(const Function *f, const Signature *spec) {
     const bool receiver = spec->parameters[0].name && !strcmp(spec->parameters[0].name, "self");
-    if (tag_of(f->node, R_SAFETY) != spec->safety || f->arity != arity(spec) ||
-        has_receiver(f) != receiver || f->generics.count != f->impl_count + spec->generics ||
+    if (f->waits != (spec->owner == ASYNC_FUNCTION) || tag_of(f->node, R_SAFETY) != spec->safety ||
+        f->arity != arity(spec) || has_receiver(f) != receiver ||
+        f->generics.count != f->impl_count + spec->generics ||
         !matches(f, spec->result, f->result)) {
         return false;
     }
@@ -301,6 +313,9 @@ static bool accepts(const Function *f, const Signature *spec) {
 }
 static const char *expected(Arena *arena, const Signature *spec) {
     Buffer b = {.arena = arena};
+    if (spec->owner == ASYNC_FUNCTION) {
+        write_string(&b, "async ");
+    }
     write_string(&b, spec->safety == V_UNSAFE ? "unsafe fn " : "fn ");
     write_string(&b, spec->name);
     if (spec->generics) {

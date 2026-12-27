@@ -31,8 +31,10 @@ Type primitive(const char *name) {
     }
     const TypeKind kind = name[0] == 'u' ? UNSIGNED : SIGNED;
     if (!strcmp(name + 1, "size")) {
-        return (Type){
-            .kind = (uint8_t)kind, .bits = 64, .address_sized = kind == UNSIGNED, .name = name};
+        return (Type){.kind = (uint8_t)kind,
+                      .bits = 64,
+                      .data.address_sized = kind == UNSIGNED,
+                      .name = name};
     }
     if (name[1] < '1' || name[1] > '9') {
         return unknown_type();
@@ -66,7 +68,7 @@ Type slice_of(Arena *arena, Type element) {
     }
     return (Type){.kind = SLICE_TYPE,
                   .data.element = inner_type(arena, element),
-                  .variable = element.variable,
+                  .open = element.open,
                   .nested = count_nested(0, element),
                   .name = combine(arena, "[", nested_type_name(element), "]")};
 }
@@ -90,8 +92,7 @@ Type array_of(Arena *arena, Type element, Argument length) {
         (ArrayType){.element = element, .count = (size_t)length.bits, .parameter = length.symbol};
     return (Type){.kind = ARRAY_TYPE,
                   .data.array = array,
-                  .variable = (length.symbol && length.symbol->inferred) ? length.symbol->inferred
-                                                                         : element.variable,
+                  .open = (length.symbol && length.symbol->inferred) || element.open,
                   .nested = count_nested(0, element),
                   .name = name.data};
 }
@@ -106,7 +107,7 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
     return (Type){.kind = (uint8_t)kind,
                   .bits = 64,
                   .data.element = inner_type(arena, target),
-                  .variable = target.variable,
+                  .open = target.open,
                   .nested = count_nested(0, target),
                   .name = combine(arena, reference_prefix(kind), nested_type_name(target), "")};
 }
@@ -194,8 +195,8 @@ bool same_signature(const Function *a, const Function *b) {
     if (a == b) {
         return true;
     }
-    if (a->arity != b->arity || a->effects.passed != b->effects.passed || !same_given(a, b) ||
-        !same_type(a->result, b->result)) {
+    if (a->waits != b->waits || a->arity != b->arity || a->effects.passed != b->effects.passed ||
+        !same_given(a, b) || !same_type(a->result, b->result)) {
         return false;
     }
     for (size_t i = 0; i < a->arity; i++) {
@@ -222,7 +223,7 @@ bool same_type(Type a, Type b) {
         return true;
     }
     if (a.kind == INFER_TYPE || unbound_number(a)) {
-        return a.variable == b.variable;
+        return a.data.variable == b.data.variable;
     }
     if (has_signature(a)) {
         return same_signature(signature_of(a), signature_of(b));
@@ -274,10 +275,11 @@ uint64_t type_hash(Type type) {
     case INFER_TYPE:
     case UNBOUND_INT:
     case UNBOUND_FLOAT:
-        return pointer_hash(hash, type.variable);
+        return pointer_hash(hash, type.data.variable);
     case EXTERN_FUNCTION:
     case FUNCTION_TYPE: {
         const Function *const f = signature_of(type);
+        hash = hashed(hash, f->waits);
         for (size_t i = 0; i < f->arity; i++) {
             hash = hashed(hash, type_hash(f->params[i].type));
         }
@@ -348,11 +350,9 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
     *record = (Record){.count = count, .members = members, .state = COMPLETE, .unfilled = true};
     Nested nested = 0;
-    Variable *variable = NULL;
+    bool open = false;
     for (size_t i = 0; i < count && !oversized(nested); i++) {
-        if (members[i].type.variable) {
-            variable = members[i].type.variable;
-        }
+        open = open || members[i].type.open;
         nested = count_nested(nested, members[i].type);
     }
     if (oversized(nested)) {
@@ -377,11 +377,11 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     return (Type){.kind = TUPLE_TYPE,
                   .name = name.data,
                   .data.record = record,
-                  .variable = variable,
+                  .open = open,
                   .nested = nested};
 }
 bool depends_on_arguments(Type type) {
-    if (type.variable || type.kind == UNKNOWN || parameter_if_any(type) || oversized(type.nested)) {
+    if (type.open || type.kind == UNKNOWN || parameter_if_any(type) || oversized(type.nested)) {
         return true;
     }
     if (type.kind == DYN_TYPE) {

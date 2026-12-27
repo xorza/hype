@@ -8,7 +8,7 @@ use harness::{Fixture, Mutator, Suite, side_by_side};
 use crate::compared::{Batch, Check, Expects, hold};
 use crate::host::TARGETS;
 use crate::program::Program;
-use crate::texts::{OF_BOTH, Text, facts};
+use crate::texts::{Text, facts};
 
 /// A case with one of its files changed.
 struct Mutant<'t> {
@@ -22,7 +22,7 @@ struct Mutant<'t> {
     parses: bool,
 }
 
-/// Changed copies of the cases, but for those that the bootstrap leaves out a file of.
+/// Changed copies of every case.
 fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     const MUTANTS_PER_CASE: usize = 24;
 
@@ -58,9 +58,6 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     let facts = facts(&texts.collect::<Vec<_>>());
     let mut mutants = Vec::new();
     for ((case, nth, file, text), facts) in written.into_iter().zip(facts) {
-        if facts.is_left_out {
-            continue;
-        }
         let mut others = case.files().iter().enumerate();
         let parses = facts.parses
             && others.all(|(other, (_, text))| other == file || !unparsed.contains(text));
@@ -144,7 +141,7 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
     let mut checks = Vec::new();
     let mut batches = Vec::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
-        let paths = suite.corpus().of(OF_BOTH).cases();
+        let paths = suite.corpus().cases();
         let written: Vec<(&str, String)> = paths
             .iter()
             .map(|path| {

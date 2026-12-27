@@ -12,7 +12,7 @@ is a case. The file beside it holds the expected result, with its extension nami
 - **`ir/`** — a program and its functions in the optimizing backend's intermediate form, `.ir`, for `hype` alone. It is for `aarch64-linux`, and a case that the builder makes otherwise for another target
   has that in a file besides, as `.x86_64-linux.ir`.
 - **`run/`** — a program that compiles, and what it gives however it runs, `.out`: what it prints,
-  what is said of how it ended, and the status. Where the interpreter cannot call a library, `.interpret` holds its exact diagnostic. Both compilers still run the executable against `.out`.
+  what is said of how it ended, and the status. Where a library or system call is unavailable to the interpreter on x86-64 Linux, `.interpret` holds its exact diagnostic. Both compilers still run the executable against `.out`.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
 - **`interpret/`** — what the bootstrap meets in `interpret`, such as the stack limit, `.out`,
@@ -54,7 +54,7 @@ Decisions:
   have those in its own. Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
   Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.
 - **One corpus for both compilers.** Shared commands, manifests and language features take the same expectations. Only `hype` has compiler cache and optimizer tests.
-  A case excluded during [the work on parity](../docs/roadmap.md#compiler-parity) records missing support and returns to the shared run when that lands.
+  Both compilers take every file of each package, including the complete workspace and the library.
 - **One folder at the root, a suite a stage**, as rustc keeps
   [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. `cases/` holds them alone, so what else
   a test needs, as the harness, is told from a suite by where it lies and not by a list. Refused: a

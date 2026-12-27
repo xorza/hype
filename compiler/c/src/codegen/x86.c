@@ -73,17 +73,15 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
 static void frame_offset(const Emitter *e, size_t offset) {
     little(e->code, offset - e->function->mir->frame_size, 4);
 }
-static const Projection *indirection(const Projection *field) {
-    while (field && field->kind == FIELD_PATH) {
-        field = field->parent;
-    }
-    return field;
-}
 // R11 is scratch across both a load and a store. The value travels in RAX.
 static void address(const Emitter *e, size_t slot, const Projection *field) {
     Buffer *out = e->code;
-    const Projection *deref = indirection(field);
-    const size_t offset = field ? field->offset : 0;
+    const Projection *deref = field;
+    size_t offset = 0;
+    while (deref && (deref->kind == FIELD_PATH || deref->kind == BYTE_PATH)) {
+        offset += member_offset(deref);
+        deref = deref->parent;
+    }
     if (!deref) {
         BYTES(out, "\x4c\x8d\x9d");
         frame_offset(e, e->function->mir->offsets[slot] + offset);
@@ -648,7 +646,7 @@ static void data_address(const Emitter *e, size_t offset) {
             e->data + data_offset(e->values, offset) - code_delta(e->values));
 }
 static void operand_address(const Emitter *e, Operand arg) {
-    if (arg.literal) {
+    if (arg.kind == TEXT_OPERAND) {
         data_address(e, arg.value);
     } else {
         address(e, arg.slot, arg.field);
@@ -878,7 +876,6 @@ static void frame(Emitter *e, size_t start, size_t info) {
 }
 static void emit(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const size_t dest = offset_of(e->function->mir, i->dest, i->field);
     switch (i->kind) {
     case LIVE:
     case DEAD:
@@ -895,13 +892,13 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case CAST:
     case COPY:
-        if (dest != SIZE_MAX) {
+        if (i->dest != SIZE_MAX) {
             copy_value(e, i, 0, i->args[0]);
         }
         break;
     case REPEAT_VALUE: {
         const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->at->type).size;
-        if (dest != SIZE_MAX && total) {
+        if (i->dest != SIZE_MAX && total) {
             copy_value(e, i, 0, i->args[0]);
             if (total > size) {
                 address(e, i->dest, i->field);
@@ -1068,9 +1065,8 @@ static void emit(Emitter *e, const Instruction *i) {
             ++pushed;
         }
         if (by_address) {
-            BYTES(out, "\x48\x8d\x85");
-            frame_offset(e, dest);
-            BYTES(out, "\x50");
+            address(e, i->dest, i->field);
+            BYTES(out, "\x41\x53");
             ++pushed;
         }
         if (i->data.call->method_slot) {

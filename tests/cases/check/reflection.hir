@@ -8,6 +8,24 @@ main.IS_NUMBER() -> bool
   Literal false: bool
 main.IS_NUMBER() -> bool
   Literal true: bool
+main.Parts.part[Single](self: &Single) -> i32
+  Block: Never
+    Block: ()
+      Block: Never
+        Let value: i32
+          Field value: i32
+            Deref: Single
+              Binding self: &Single
+        value: Return: Never
+          Binding value: i32
+    value: Call panic: Never
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Text: Piece
+                value: Literal "no fields": &Str
+                width: Literal 0: usize
 main.Point.own(self: &Point) -> ()
   Block: ()
     value: Block: ()
@@ -86,6 +104,11 @@ main.first[Point, f32](x: &Point) -> f32
         value: Call Zero.zero[f32]: f32
 main.main() -> ()
   Block: ()
+    Drop: ()
+      Call Parts.part[Single]: i32
+        Ref: &Single
+          Struct: Single
+            value: Literal 2: i32
     Let p: Point
       Struct: Point
         x: Literal 1: i32

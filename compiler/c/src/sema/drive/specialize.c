@@ -4,12 +4,13 @@
 #include "sema/mir/mir.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/dynamic.h"
+#include "sema/types/frame.h"
 #include "sema/types/instance.h"
 #include <assert.h>
 #include <string.h>
 
 typedef struct {
-    Arena *arena;
+    Arena *arena, *storage;
     Function *function;
     BasicBlock *blocks;
 } Instance;
@@ -18,23 +19,27 @@ static const Projection *projected(const Instance *in, const Projection *field) 
     if (!field) {
         return NULL;
     }
-    Projection *path = NEW(in->arena, Projection, 1);
+    Projection *path = NEW(in->storage, Projection, 1);
     *path = *field;
     path->parent = projected(in, field->parent);
     path->container = substitute(in->arena, in->function->generics, field->container);
     if (field->kind == FIELD_PATH) {
         path->member = &record_of(path->container)->members[field->member->index];
-        path->offset = path->member->offset + (path->parent ? path->parent->offset : 0);
     }
     return path;
 }
 static Operand argument(const Instance *in, Operand arg) {
     arg.type = substitute(in->arena, in->function->generics, arg.type);
     arg.field = projected(in, arg.field);
-    if (arg.parameter) {
-        const Argument *value = argument_for(in->function->generics, arg.parameter);
+    if (arg.kind == PARAMETER_OPERAND) {
+        const Argument *value = argument_for(in->function->generics, arg.source.parameter);
         assert(value);
-        arg.parameter = value->symbol;
+        if (value->symbol) {
+            arg.source.parameter = value->symbol;
+        } else {
+            arg.kind = PLAIN_OPERAND;
+            arg.source.use = NULL;
+        }
         arg.value = value->bits;
     }
     return arg;
@@ -66,11 +71,11 @@ static void put_constant(const Instance *in, Instruction *i, Expr *at) {
     i->data.constant = promote(c.checked, value);
 }
 static Instruction *instruction(const Instance *in, const Instruction *source) {
-    Instruction *i = copy_instruction(in->arena, source);
+    Instruction *i = copy_instruction(in->storage, source);
     const bool constant =
         i->kind == ADDRESS && i->at && i->at->kind == GLOBAL && !i->at->named->value;
     if (i->at && (constant || depends_on_arguments(i->at->type))) {
-        Expr *at = NEW(in->arena, Expr, 1);
+        Expr *at = NEW(in->storage, Expr, 1);
         *at = *source->at;
         at->type = substitute(in->arena, in->function->generics, at->type);
         i->at = at;
@@ -84,7 +89,7 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
     }
     if (source->args) {
         const size_t count = operand_count(source);
-        i->args = NEW(in->arena, Operand, count);
+        i->args = NEW(in->storage, Operand, count);
         for (size_t j = 0; j < count; ++j) {
             i->args[j] = argument(in, source->args[j]);
         }
@@ -110,14 +115,16 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
     return i;
 }
 
-static Mir *body(Arena *arena, Function *f) {
+static Mir *body(Arena *arena, Function *f, Arena *storage) {
     const Mir *template = f->origin->mir;
-    Instance in = {
-        .arena = arena, .function = f, .blocks = NEW(arena, BasicBlock, template->block_count)};
-    Mir *mir = NEW(arena, Mir, 1);
+    Instance in = {.arena = arena,
+                   .storage = storage,
+                   .function = f,
+                   .blocks = NEW(storage, BasicBlock, template->block_count)};
+    Mir *mir = NEW(storage, Mir, 1);
     *mir = (Mir){.has_moves = template->has_moves};
     for (const Local *l = template->locals; l; l = l->next) {
-        add_local(arena, mir, substitute(arena, f->generics, l->type), l->name);
+        add_local(storage, mir, substitute(arena, f->generics, l->type), l->name);
     }
     for (const BasicBlock *source = template->blocks; source; source = source->next) {
         BasicBlock *block = &in.blocks[source->id];
@@ -160,13 +167,9 @@ static Note *call_chain(Arena *arena, const Function *f, size_t first, size_t *c
     }
     return chain;
 }
-static void refuse_instance(Arena *arena, const Function *caller, const Function *callee,
-                            const Function *last, const Instruction *call, const char *reason) {
-    const Function *stated = call->at->kind == CALL ? call->at->value.callee : NULL;
-    // The impl of a trait's function is named once the instance is one of the program.
-    const char *name =
-        !callee->caller && stated && stated->origin ? stated->origin->name : callee->origin->name;
-    Problem problem = {.span = span_of(call->at->node),
+static void refuse_instance(Arena *arena, const Function *caller, const char *name,
+                            const Function *last, const Node *call, const char *reason) {
+    Problem problem = {.span = span_of(call),
                        .text = combine(arena, "this call makes an instance of `", name, reason)};
     problem.more_notes = call_chain(arena, last, 0, &problem.note_count);
     diagnose(caller->module->syntax, problem);
@@ -235,20 +238,23 @@ bool instantiate_body(Checked *checked, Function *f) {
     if (!f->mir && f->origin->reflecting && !f->origin->invalid) {
         const size_t first = f->module->syntax->problem_count;
         check_body(checked, f);
-        lower_body(checked, f);
+        lower_body(checked, f, checked->program->arena);
         if (!f->caller || !f->caller->constant || !f->caller->origin ||
             f->module != f->caller->module) {
             note_instance(f, first);
         }
     } else if (!f->mir && f->origin->mir) {
+        const bool first = !f->body;
         f->body = f->origin->body;
-        f->mir = body(checked->program->arena, f);
+        f->mir = body(checked->program->arena, f, checked->program->arena);
         if (holds_too_large(f->mir)) {
             f->mir = NULL;
             f->invalid = true;
             return false;
         }
-        finish_body(checked, f);
+        if (first) {
+            finish_body(checked, f);
+        }
     }
     return true;
 }
@@ -267,18 +273,19 @@ static bool instantiate(Checked *checked, Function *f) {
 typedef struct {
     Checked *checked;
     Function *first, **tail;
+    Arena scratch;
     size_t count;
     // The program has as many instances as one may, which is told.
     bool full;
 } Work;
 
 static void schedule(Work *work, Function *f) {
-    if (!f->mir || f->mir->queued || (f->generics.count && !f->origin)) {
+    if ((!f->mir && (!f->body || f->invalid)) || f->queued || (f->generics.count && !f->origin)) {
         return;
     }
-    f->mir->queued = true;
+    f->queued = true;
     *work->tail = f;
-    work->tail = &f->mir->next_reached;
+    work->tail = &f->next_reached;
 }
 
 static void request(Work *work, Function *caller, Function *callee, const Instruction *at) {
@@ -305,7 +312,10 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     Arena *arena = checked->program->arena;
     if (oversized_list(argument_types(callee->generics))) {
         caller->invalid = true;
-        refuse_instance(arena, caller, callee, caller, at, "` whose arguments are " OVERSIZED);
+        const Function *stated = at->at->kind == CALL ? at->at->value.callee : NULL;
+        const char *name = stated && stated->origin ? stated->origin->name : callee->origin->name;
+        refuse_instance(arena, caller, name, caller, at->at->node,
+                        "` whose arguments are " OVERSIZED);
         return;
     }
     callee->depth = caller->depth + 1;
@@ -313,7 +323,7 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     callee->called_at = at->at->node;
     if (callee->depth > 128) {
         caller->invalid = true;
-        refuse_instance(arena, caller, callee, callee, at,
+        refuse_instance(arena, caller, callee->origin->name, callee, at->at->node,
                         "` deeper than the 128 instances a program may make inside one another");
         return;
     }
@@ -328,18 +338,24 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     }
     ++work->count;
     enqueue(checked, callee);
-    if (!instantiate(checked, callee)) {
+    if (checked->discard_mir && !callee->waits && !callee->trait && !callee->constant &&
+        !callee->mir && !callee->origin->reflecting && callee->origin->mir &&
+        callee->origin->body) {
+        callee->body = callee->origin->body;
+        finish_body(checked, callee);
+    } else if (!instantiate(checked, callee)) {
         caller->invalid = true;
-        refuse_instance(arena, caller, callee, caller, at, "` that holds a type " OVERSIZED);
+        refuse_instance(arena, caller, callee->origin->name, caller, at->at->node,
+                        "` that holds a type " OVERSIZED);
         return;
     }
     schedule(work, callee);
 }
-static void reach_body(Work *work, Function *caller) {
+static void reach_body(Work *work, Function *caller, Arena *storage) {
     Checked *checked = work->checked;
     Arena *arena = checked->program->arena;
     Function **created = checked->tail;
-    finalize_mir(checked, caller);
+    finalize_mir(checked, caller, storage);
     pending_bodies(checked, *created);
     if (caller->invalid) {
         // It is not run, so it reaches nothing.
@@ -387,7 +403,7 @@ void specialize(Checked *checked) {
             instantiate(checked, f);
         }
     }
-    Work work = {.checked = checked};
+    Work work = {.checked = checked, .scratch = {.exhausted = checked->program->arena->exhausted}};
     work.tail = &work.first;
     Function **next = &work.first;
     for (int embedded = 0; embedded < 2; ++embedded) {
@@ -400,8 +416,38 @@ void specialize(Checked *checked) {
             }
             schedule(&work, f);
         }
-        for (; *next && !work.full; next = &(*next)->mir->next_reached) {
-            reach_body(&work, *next);
+        for (; *next && !work.full; next = &(*next)->next_reached) {
+            Function *f = *next;
+            if (f->mir) {
+                reach_body(&work, f, checked->program->arena);
+                continue;
+            }
+            // A check needs a concrete body through its last call and table. Keep the
+            // bodies that a comptime call or the layout of a closure still needs.
+            const ArenaMark mark = arena_mark(&work.scratch);
+            if (f->origin && !f->origin->reflecting) {
+                f->mir = body(checked->program->arena, f, &work.scratch);
+                if (holds_too_large(f->mir)) {
+                    f->mir = NULL;
+                    f->invalid = true;
+                    f->caller->invalid = true;
+                    refuse_instance(checked->program->arena, f->caller, f->origin->name, f->caller,
+                                    f->called_at, "` that holds a type " OVERSIZED);
+                    arena_rewind(&work.scratch, mark);
+                    continue;
+                }
+            } else {
+                lower_body(checked, f, &work.scratch);
+            }
+            if (f->mir) {
+                reach_body(&work, f, &work.scratch);
+                if (!f->mir->constant_ready && !holds_room(f->mir)) {
+                    f->mir = NULL;
+                    arena_rewind(&work.scratch, mark);
+                }
+            }
         }
     }
+    arena_adopt(checked->program->arena, &work.scratch);
+    checked->reached = work.first;
 }

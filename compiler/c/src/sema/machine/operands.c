@@ -51,9 +51,9 @@ static Location locate(const Stack *stack, const Mir *mir, size_t slot, const Pr
         const Word ptr = get_word(s, at);
         return (Location){.address = ptr, .indirect = true};
     }
-    const size_t stride = field->kind == FIELD_PATH ? 1 : stride_of(field);
-    const size_t index =
-        field->kind == FIELD_PATH ? field->member->offset : read_index(stack, mir, field->start);
+    const bool fixed = field->kind == FIELD_PATH || field->kind == BYTE_PATH;
+    const size_t stride = fixed ? 1 : stride_of(field);
+    const size_t index = fixed ? member_offset(field) : read_index(stack, mir, field->start);
     if (stride && index > (SIZE_MAX - parent.offset) / stride) {
         storage_error(s, PAST_END);
         return (Location){0};
@@ -97,7 +97,7 @@ size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of) {
     return (size_t)get_number(stack->storage, cells_at(descriptor, 8), 8);
 }
 static Cells source_of(const Mir *mir, const Stack *stack, const Operand *op, Layout layout) {
-    if (op->literal) {
+    if (op->kind == TEXT_OPERAND) {
         Storage *s = stack->storage;
         if (op->value > s->constant_length || layout.size > s->constant_length - op->value) {
             storage_error(s, PAST_END);
@@ -108,7 +108,7 @@ static Cells source_of(const Mir *mir, const Stack *stack, const Operand *op, La
     return place_cells(stack, mir, op->slot, op->field, layout, OBSERVE);
 }
 Word operand_word(const Mir *mir, const Stack *stack, const Operand *op) {
-    if (op->slot == SIZE_MAX && !op->literal) {
+    if (op->slot == SIZE_MAX && op->kind != TEXT_OPERAND) {
         return (Word){.bits = op->value};
     }
     const Cells at = source_of(mir, stack, op, laid_out(8, 8));
@@ -123,7 +123,7 @@ static uint64_t typed_bits(Storage *s, Cells at, Type type, size_t size) {
     return bits & mask_of(type);
 }
 uint64_t read_value(const Mir *mir, const Stack *stack, const Operand *op) {
-    if (op->slot == SIZE_MAX && !op->literal) {
+    if (op->slot == SIZE_MAX && op->kind != TEXT_OPERAND) {
         return op->value;
     }
     const Layout layout = layout_of(op->type);
@@ -146,7 +146,7 @@ void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *v
     if (!layout.size) {
         return;
     }
-    if (value->slot == SIZE_MAX && !value->literal) {
+    if (value->slot == SIZE_MAX && value->kind != TEXT_OPERAND) {
         put_number(dest, layout.size, stored_bits(value->type, value->value));
         return;
     }
@@ -155,7 +155,7 @@ void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *v
         return;
     }
     if (layout.size == 8 &&
-        (pointer(value->type) || reference(value->type) || value->type.address_sized)) {
+        (pointer(value->type) || reference(value->type) || address_sized(value->type))) {
         const Word word = get_word(stack->storage, from);
         put_word(dest, word);
     } else if (value->type.bits && layout.size <= 8) {

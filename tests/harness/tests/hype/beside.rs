@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use harness::{cases_folder, hype_files, repository};
 
 use crate::SCRATCH;
-use crate::texts::{Text, facts};
 
 pub(crate) fn packages() -> PathBuf {
     cases_folder().join("packages")
@@ -26,37 +25,6 @@ pub(crate) fn copy_library(to: &Path) {
         if from.join("package.hype").exists() {
             copy_tree(&from.join("src"), &to.join("src"), 0);
             fs::copy(from.join("package.hype"), to.join("package.hype")).unwrap();
-        }
-    }
-}
-
-/// Removes from the folder `package`, and what is in it, the files that the bootstrap leaves out of a
-/// package, each with the modules in its folder: what is left is the same to
-/// both compilers.
-pub(crate) fn leave_out(package: &Path) {
-    let mut paths = Vec::new();
-    let mut folders = vec![package.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|it| it == "hype") {
-                paths.push(path);
-            }
-        }
-    }
-    let read = |path: &PathBuf| fs::read_to_string(path).unwrap();
-    let written: Vec<String> = paths.iter().map(read).collect();
-    let texts: Vec<Text<'_>> = written.iter().map(|text| Text::module(text)).collect();
-    for (path, facts) in paths.iter().zip(facts(&texts)) {
-        // The folder of a file that is left out goes with it, and what was in it is gone.
-        if facts.is_left_out && path.exists() {
-            let below = path.with_extension("");
-            if below.exists() {
-                fs::remove_dir_all(below).unwrap();
-            }
-            fs::remove_file(path).unwrap();
         }
     }
 }
@@ -179,37 +147,4 @@ pub(crate) fn std_and_a_program(group: &str) -> PathBuf {
     );
     library_beside(group);
     root
-}
-
-/// Takes out of the workspace the packages that the bootstrap is not held to, as the compiler does not use them.
-pub(crate) fn leave_out_members(root: &Path) {
-    const HEADS: [&str; 13] = [
-        "examples/cube",
-        "examples/pick",
-        "examples/rerun",
-        "examples/server",
-        "examples/triangle",
-        "library/crypto",
-        "library/gpu",
-        "library/http",
-        "library/linear",
-        "library/platform",
-        "library/tls",
-        "library/window",
-        "tests/",
-    ];
-    let path = root.join("workspace.hype");
-    let text = fs::read_to_string(&path).unwrap();
-    let is_of = |line: &str, head: &str| {
-        package_folder(line).is_some_and(|folder| folder.starts_with(head))
-    };
-    for head in HEADS {
-        assert!(text.lines().any(|line| is_of(line, head)), "{head}");
-    }
-    // A package of the library's `tests` speaks to a program beside it.
-    let is_check =
-        |line: &str| package_folder(line).is_some_and(|folder| folder.contains("/tests/"));
-    let of_both = |line: &&str| !HEADS.iter().any(|head| is_of(line, head)) && !is_check(line);
-    let kept: Vec<&str> = text.lines().filter(of_both).collect();
-    fs::write(path, kept.join("\n")).unwrap();
 }

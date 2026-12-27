@@ -11,7 +11,7 @@ use crate::beside::library_beside;
 use crate::host::HOST;
 use crate::program::Program;
 use crate::run::{End, run_of, try_output_of};
-use crate::texts::{OF_BOTH, Text, facts};
+use crate::texts::{Text, facts};
 
 /// What `interpret` ends with where a program does what has no meaning.
 const UNDEFINED_STATUS: i32 = 102;
@@ -144,10 +144,7 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
     }
     let texts: Vec<Text<'_>> = changed.iter().map(|it| Text::module(&it.text)).collect();
     let mut facts = facts(&texts).into_iter();
-    changed.retain(|_| {
-        let facts = facts.next().unwrap();
-        facts.parses && !facts.is_left_out
-    });
+    changed.retain(|_| facts.next().unwrap().parses);
     changed
 }
 
@@ -160,7 +157,7 @@ fn no_accepted_program_does_what_is_undefined() {
     for (suite, count) in [(Suite::Check, 24), (Suite::Mir, 24), (Suite::Run, 2)] {
         let group = format!("soundness/{}", suite.name());
         library_beside(&group);
-        let paths = suite.corpus().of(OF_BOTH).cases();
+        let paths = suite.corpus().cases();
         let written: Vec<(&str, String)> = paths
             .iter()
             .map(|path| {

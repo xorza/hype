@@ -24,17 +24,16 @@ struct Inferred {
     Inferred *next;
 };
 
-Variable *argument_variable(Argument arg) {
-    return arg.symbol && arg.symbol->inferred ? arg.symbol->inferred : arg.type.variable;
+bool open_argument(Argument arg) {
+    return (arg.symbol && arg.symbol->inferred) || arg.type.open;
 }
-Variable *open_argument(Generics args) {
+bool open_arguments(Generics args) {
     for (size_t i = 0; i < args.count; i++) {
-        Variable *v = argument_variable(args.args[i]);
-        if (v) {
-            return v;
+        if (open_argument(args.args[i])) {
+            return true;
         }
     }
-    return NULL;
+    return false;
 }
 static Variable *new_variable(Checker *c, const Node *n, const char *name) {
     Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
@@ -44,7 +43,8 @@ static Variable *new_variable(Checker *c, const Node *n, const char *name) {
     return v;
 }
 Type number_variable(Checker *c, const Node *n, Type type) {
-    type.variable = new_variable(c, n, NULL);
+    type.open = true;
+    type.data.variable = new_variable(c, n, NULL);
     return type;
 }
 static Argument open_parameter(Arena *arena, const Parameter *p, Variable *v) {
@@ -54,7 +54,7 @@ static Argument open_parameter(Arena *arena, const Parameter *p, Variable *v) {
             (Parameter){.name = "_", .node = p->node, .value_type = p->value_type, .inferred = v};
         return (Argument){.type = p->value_type, .symbol = placeholder};
     }
-    return (Argument){.type = {.kind = INFER_TYPE, .name = "_", .variable = v}};
+    return (Argument){.type = {.kind = INFER_TYPE, .name = "_", .open = true, .data.variable = v}};
 }
 bool infer_missing(Checker *c, const Node *n, Generics args) {
     if (!c->function) {
@@ -72,7 +72,7 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
         Variable *v = new_variable(c, n, p->name);
         args.args[i] = open_parameter(c->arena, p, v);
     }
-    if (open_argument(args)) {
+    if (open_arguments(args)) {
         Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
         Inferred *together = NEW(c->arena, Inferred, 1);
         *together = (Inferred){.args = args, .next = owner->inferred};
@@ -132,17 +132,17 @@ static bool same_value(Argument a, Argument b, Unification mode) {
 }
 static Type root(Type type) {
     while (type.kind == INFER_TYPE || unbound_number(type)) {
-        assert(type.variable);
-        if (!type.variable->assigned.name) {
+        assert(type.data.variable);
+        if (!type.data.variable->assigned.name) {
             break;
         }
-        type = type.variable->assigned;
+        type = type.data.variable->assigned;
     }
     return type;
 }
 Type resolve_type(Arena *arena, Type type) {
     type = root(type);
-    if (!type.variable || type.kind == INFER_TYPE || unbound_number(type)) {
+    if (!type.open || type.kind == INFER_TYPE || unbound_number(type)) {
         return type;
     }
     return substitute(arena, (Generics){0}, type);
@@ -170,14 +170,14 @@ static bool too_deep(size_t depth) {
 }
 static bool contains(Type type, const Variable *needle, size_t depth, const Headers *headers) {
     type = type_of(type, headers);
-    if (!type.variable && !headers) {
+    if (!type.open && !headers) {
         return false;
     }
     if (too_deep(depth)) {
         return true;
     }
     if (type.kind == INFER_TYPE || unbound_number(type)) {
-        return type.variable == needle;
+        return type.data.variable == needle;
     }
     if (element_if_any(type)) {
         return contains(*element_of(type), needle, depth + 1, headers);
@@ -199,7 +199,7 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
         }
         return false;
     }
-    if (!type.variable && !record_if_any(type) && !bound_if_any(type)) {
+    if (!type.open && !record_if_any(type) && !bound_if_any(type)) {
         return false;
     }
     const Generics g = variable_arguments(type);
@@ -210,11 +210,13 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
     }
     return false;
 }
+static bool failed_value(const Parameter *parameter) {
+    const Variable *v = parameter ? parameter->inferred : NULL;
+    return v && v->assigned.name && v->assigned.kind == UNKNOWN;
+}
 bool error_among(Generics args, size_t depth) {
     for (size_t i = 0; i < args.count; i++) {
-        const Variable *v = argument_variable(args.args[i]);
-        if ((v && v->assigned.name && v->assigned.kind == UNKNOWN) ||
-            holds_error(args.args[i].type, depth)) {
+        if (failed_value(args.args[i].symbol) || holds_error(args.args[i].type, depth)) {
             return true;
         }
     }
@@ -229,7 +231,8 @@ bool holds_error(Type type, size_t depth) {
         return false;
     }
     if (element_if_any(type)) {
-        return holds_error(*element_of(type), depth + 1);
+        return (type.kind == ARRAY_TYPE && failed_value(parameter_if_any(type))) ||
+               holds_error(*element_of(type), depth + 1);
     }
     if (has_signature(type)) {
         const Function *f = signature_of(type);
@@ -248,7 +251,7 @@ bool holds_error(Type type, size_t depth) {
         }
         return false;
     }
-    if (!type.variable && !record_if_any(type) && !bound_if_any(type)) {
+    if (!type.open && !record_if_any(type) && !bound_if_any(type)) {
         return false;
     }
     Generics args = variable_arguments(type);
@@ -272,9 +275,10 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
         // Of two, what is found stands for what is expected: an error is told where the first is.
-        const bool second = b.kind == INFER_TYPE &&
-                            (a.kind != INFER_TYPE || a.variable->sized || !b.variable->sized);
-        Variable *v = second ? b.variable : a.variable;
+        const bool second =
+            b.kind == INFER_TYPE &&
+            (a.kind != INFER_TYPE || a.data.variable->sized || !b.data.variable->sized);
+        Variable *v = second ? b.data.variable : a.data.variable;
         const Type value = second ? a : b;
         if (mode.action != ASSIGN_TYPES) {
             return true;
@@ -298,12 +302,12 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
             return false;
         }
         if (mode.action == ASSIGN_TYPES) {
-            number.variable->assigned = other;
+            number.data.variable->assigned = other;
         }
         return true;
     }
     if (a.kind != b.kind || a.threads != b.threads ||
-        (!mode.headers && mode.action != MATCH_WRITTEN && !a.variable && !b.variable &&
+        (!mode.headers && mode.action != MATCH_WRITTEN && !a.open && !b.open &&
          !holds_error(a, depth) && !holds_error(b, depth))) {
         return false;
     }
@@ -321,7 +325,8 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
     }
     if (has_signature(a)) {
         const Function *x = signature_of(a), *y = signature_of(b);
-        if (x->arity != y->arity || x->effects.passed != y->effects.passed) {
+        if (x->waits != y->waits || x->arity != y->arity ||
+            x->effects.passed != y->effects.passed) {
             return false;
         }
         // Which parameters the result comes from is asked last, of what the rest binds.
@@ -440,7 +445,7 @@ void type_needed(Checker *c, Type type, const Node *at) {
 
 bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
     type = resolve_type(c->arena, type);
-    if (type.kind != INFER_TYPE && (type.kind != TYPE_PARAM || !type.variable)) {
+    if (type.kind != INFER_TYPE && (type.kind != TYPE_PARAM || !type.open)) {
         return true;
     }
     if (trait != LI_NONE && type.kind == TYPE_PARAM) {
@@ -506,7 +511,7 @@ bool mentions_parameter(Type type, const Parameter *p) {
 }
 
 bool unresolved_projection(Type type) {
-    return type.variable && contains_projection(type);
+    return type.open && contains_projection(type);
 }
 
 // An associated type does not determine the arguments of its owner. Its
@@ -571,7 +576,7 @@ static void infer_from(Checker *c, const Node *n, Generics g, const Bound *b, co
         const Type stated = substitute(c->arena, g, b->stated.args[nth].type);
         if (stated.kind == INFER_TYPE && found.kind == UNKNOWN) {
             const Generics of = substitute_arguments(c->arena, (Generics){0}, need->args);
-            if (!open_argument(of) && !error_among(of, 0)) {
+            if (!open_arguments(of) && !error_among(of, 0)) {
                 // Nothing meets the bound, or what the impl gives is wrong, which is told there.
                 abandon_inference(stated);
             }
@@ -653,7 +658,7 @@ static void abandon_stated(Checker *c, Generics g) {
 static void apply_use(Checker *c, const Obligation *pending, Type want) {
     Expr *slot = pending->input.value;
     slot->type = resolve_type(c->arena, slot->type);
-    if (slot->type.variable || slot->type.kind == UNKNOWN) {
+    if (slot->type.open || slot->type.kind == UNKNOWN) {
         return;
     }
     if (pending->use == NEGATE_VALUE) {
@@ -756,12 +761,12 @@ static void obligations(Checker *c, Function *f) {
             continue;
         }
         const Type want = resolve_type(c->arena, p->want);
-        if (want.variable) {
+        if (want.open) {
             continue;
         }
         if (p->kind == TYPE_EQUALITY) {
             const Type actual = resolve_type(c->arena, p->input.found);
-            if (!actual.variable) {
+            if (!actual.open) {
                 require_type(&body, p->node, want, actual);
             }
         } else if (p->kind == VALUE_USE) {
@@ -771,10 +776,9 @@ static void obligations(Checker *c, Function *f) {
 }
 
 static void settle_expr(Checker *c, Expr *expr) {
-    const bool pending = expr->kind == ERASE && (expr->type.variable || expr->first->type.variable);
+    const bool pending = expr->kind == ERASE && (expr->type.open || expr->first->type.open);
     const bool number = expr->kind == LITERAL && unbound_number(expr->type);
-    const bool inferred_fields =
-        expr->type.variable && (expr->kind == STRUCT || expr->kind == VARIANT);
+    const bool inferred_fields = expr->type.open && (expr->kind == STRUCT || expr->kind == VARIANT);
     const Type inferred = root(expr->type);
     Type type = resolve_type(c->arena, expr->type);
     expr->type = type;
@@ -792,7 +796,7 @@ static void settle_expr(Checker *c, Expr *expr) {
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
-        if (callee->origin && open_argument(callee->generics)) {
+        if (callee->origin && open_arguments(callee->generics)) {
             Generics args = substitute_arguments(c->arena, (Generics){0}, callee->generics);
             (void)check_bounds(c, expr->node, callee->origin, args);
             callee = function_instance(c->arena, callee->origin, args);
@@ -803,7 +807,7 @@ static void settle_expr(Checker *c, Expr *expr) {
             }
         }
     } else if (expr->kind == GLOBAL && expr->named && expr->named->function->origin &&
-               open_argument(expr->named->function->generics)) {
+               open_arguments(expr->named->function->generics)) {
         Function *f = expr->named->function;
         Generics args = substitute_arguments(c->arena, (Generics){0}, f->generics);
         Expr *value = constant_instance(c, expr->node, f->origin, args);
@@ -862,11 +866,11 @@ static void abandon_value(const Parameter *p) {
 }
 static void abandon(Type type, size_t depth) {
     type = root(type);
-    if (!type.variable) {
+    if (!type.open) {
         return;
     }
     if (unbound_number(type) || type.kind == INFER_TYPE) {
-        type.variable->assigned = unknown_type();
+        type.data.variable->assigned = unknown_type();
         return;
     }
     if (too_deep(depth)) {

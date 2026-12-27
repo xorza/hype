@@ -64,6 +64,7 @@ static const Spec specs[LI_COUNT] = {
     [LI_RUNTIME_CHILD] = {"runtime_child", NULL, N_FN},
     [LI_RUNTIME_PANIC_LOCK] = {"runtime_panic_lock", NULL, N_FN},
     [LI_RUNTIME_START] = {"runtime_start", NULL, N_FN},
+    [LI_RUNTIME_RUN] = {"runtime_run", NULL, N_FN},
     [LI_RUNTIME_RANDOM] = {"runtime_random", NULL, N_FN},
     [LI_START_LINKED_THREAD] = {"start_linked_thread", NULL, N_FN},
     [LI_WAIT_LINKED_THREAD] = {"wait_linked_thread", NULL, N_FN},

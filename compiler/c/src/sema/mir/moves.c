@@ -120,7 +120,7 @@ static void observe(Scan *scan, Effect *state, Read read) {
     }
 }
 static void use_operand(Scan *scan, Operand arg) {
-    if (!arg.use && !arg.moving) {
+    if (arg.slot == SIZE_MAX || (!arg.source.use && !arg.moving)) {
         return;
     }
     Flow *flow = scan->flow;
@@ -129,14 +129,14 @@ static void use_operand(Scan *scan, Operand arg) {
     const size_t end = found.exact ? p->end : p->index + 1;
     for (size_t j = p->index; j < end; j++) {
         Effect *state = effect(scan, flow->paths[j]);
-        if (arg.use) {
-            observe(scan, state, (Read){.use = arg.use});
+        if (arg.source.use) {
+            observe(scan, state, (Read){.use = arg.source.use});
         }
         if (arg.moving) {
             assert(found.exact);
             state->block = scan->block;
             state->final = EMPTY;
-            state->moved = arg.use;
+            state->moved = arg.source.use;
         }
     }
 }
@@ -321,10 +321,10 @@ static void check_closing(Scan *scan) {
     for (const BasicBlock *block = flow->function->mir->blocks; block; block = block->next) {
         const Drop *drop = &flow->drops[block->id];
         const Instruction *i = block->last;
-        if (!drop->path || !i->args[0].use || !is_open(drop, drop->path, i->args[0].type)) {
+        if (!drop->path || !i->args[0].source.use || !is_open(drop, drop->path, i->args[0].type)) {
             continue;
         }
-        const Expr *end = i->args[0].use;
+        const Expr *end = i->args[0].source.use;
         const char *name = flow->locals[i->dest].local->name;
         const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
         const char *what = name ? combine(flow->arena, "`", name, "`") : "this value";
@@ -398,11 +398,13 @@ static void require_layouts(Function *f) {
         }
     }
 }
-static void prepare_frame(Function *f, Arena *arena) {
+void prepare_frame(Function *f, Arena *arena) {
     Mir *mir = f->mir;
     mir->frame_size = 0;
-    mir->offsets = NEW(arena, size_t, mir->count + 1);
-    mir->layouts = NEW(arena, Layout, mir->count);
+    if (!mir->offsets) {
+        mir->offsets = NEW(arena, size_t, mir->count + 1);
+        mir->layouts = NEW(arena, Layout, mir->count);
+    }
     for (const Local *l = mir->locals; l; l = l->next) {
         const Layout layout = layout_of(l->type);
         if (mir->frame_size <= INT64_MAX) {
@@ -472,7 +474,7 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     }
     arena_clear(&scratch);
 }
-void finalize_mir(Checked *checked, Function *f) {
+void finalize_mir(Checked *checked, Function *f, Arena *storage) {
     if (!f->mir || f->invalid || f->mir->offsets) {
         return;
     }
@@ -481,7 +483,7 @@ void finalize_mir(Checked *checked, Function *f) {
     // say which effects they ask of the enclosing function before it is checked.
     if (f->generics.count && !f->origin) {
         for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-            finalize_mir(checked, inner);
+            finalize_mir(checked, inner, arena);
         }
     }
     // Discarded alternatives are checked with all the closures they contain.
@@ -510,5 +512,5 @@ void finalize_mir(Checked *checked, Function *f) {
         expand_destructors(checked, f);
     }
     require_layouts(f);
-    prepare_frame(f, arena);
+    prepare_frame(f, storage);
 }

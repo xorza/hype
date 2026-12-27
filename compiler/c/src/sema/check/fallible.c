@@ -45,7 +45,7 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
     }
     const Type type = result_type(c);
     const bool open_error =
-        lang == LI_RESULT && holds(type, LI_RESULT) && record_of(type)->members[1].type.variable;
+        lang == LI_RESULT && holds(type, LI_RESULT) && record_of(type)->members[1].type.open;
     if (!c->function->enclosing ||
         (type.kind != UNKNOWN && type.kind != INFER_TYPE && !open_error)) {
         return false;
@@ -100,7 +100,7 @@ Expr *returned(Checker *c, const Node *n, Expr *e, Type want) {
         return e;
     }
     // A closure whose result is not known yet has none that `fail` returns an error of.
-    if (e->kind == VARIANT && holds(want, LI_RESULT) && !want.variable && could_be(want, e->type) &&
+    if (e->kind == VARIANT && holds(want, LI_RESULT) && !want.open && could_be(want, e->type) &&
         e->value.variant->index == 1 && !variant_call(c, e->node)) {
         check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
@@ -204,7 +204,7 @@ Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
         return held;
     }
     if (same_type(expected, held->type) ||
-        ((expected.variable || held->type.variable) && equate(c->arena, expected, held->type))) {
+        ((expected.open || held->type.open) && equate(c->arena, expected, held->type))) {
         return held;
     }
     const Item *item =

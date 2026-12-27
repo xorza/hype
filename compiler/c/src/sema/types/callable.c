@@ -40,9 +40,9 @@ static void sources(Buffer *out, const Function *f, size_t count) {
         repeat(out, ')', 1);
     }
 }
-Type signature_type(Arena *arena, Function *f) {
+Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
     Buffer name = {.arena = arena};
-    Variable *variable = f->result.variable;
+    bool open = f->result.open;
     Nested nested = count_nested(0, f->result);
     size_t count = 0;
     bool same = true;
@@ -58,7 +58,7 @@ Type signature_type(Arena *arena, Function *f) {
     const bool stated = !(same && meant <= 1) && results &&
                         (f->given_count < results || f->given[results - 1] >= results);
     const bool foreign = c_function(f) || (f->node && f->node->kind == N_EXTERN_FN_TYPE);
-    write_string(&name, foreign ? "extern fn(" : "fn(");
+    write_string(&name, foreign ? "extern fn(" : f->waits ? "async fn(" : "fn(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
         const Binding *p = &f->params[i];
         if (i) {
@@ -69,9 +69,7 @@ Type signature_type(Arena *arena, Function *f) {
             write_string(&name, ": ");
         }
         write_string(&name, p->type.kind == UNKNOWN ? "{error}" : nested_type_name(p->type));
-        if (p->type.variable) {
-            variable = p->type.variable;
-        }
+        open = open || p->type.open;
         nested = count_nested(nested, p->type);
     }
     repeat(&name, ')', 1);
@@ -88,7 +86,9 @@ Type signature_type(Arena *arena, Function *f) {
     }
     for (size_t i = 0; i < f->effects.passed; i++) {
         write_string(&name, i ? ", dyn " : " uses dyn ");
-        write_string(&name, f->effects.items[i].trait->item->name);
+        const Item *item = f->effects.items[i].trait->item;
+        write_string(&name, qualify ? qualified_name(arena, qualify, item->module, item->name)
+                                    : item->name);
     }
     repeat(&name, 0, 1);
     return (Type){.kind = foreign ? EXTERN_FUNCTION : FUNCTION_TYPE,
@@ -96,7 +96,7 @@ Type signature_type(Arena *arena, Function *f) {
                   .name = name.data,
                   .data.signature = f,
                   .nested = nested,
-                  .variable = variable};
+                  .open = open};
 }
 bool holds_unknown(const Function *f) {
     for (size_t i = 0; i < f->arity; i++) {
@@ -121,6 +121,7 @@ Type function_type(Checker *c, const Node *n) {
     *f = (Function){.name = "this `fn`",
                     .module = c->module,
                     .node = n,
+                    .waits = n->kind == N_FN_TYPE && tag_of(n, R_ASYNCNESS) == V_ASYNC,
                     .arity = node_count(params),
                     .result = child(n, R_RET) ? read_type(c, required(n, R_RET)) : unit_type()};
     f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_USES)));
@@ -151,7 +152,7 @@ Type function_type(Checker *c, const Node *n) {
         }
     }
     if (n->kind == N_EXTERN_FN_TYPE) {
-        return valid ? signature_type(c->arena, f) : unknown_type();
+        return valid ? signature_type(c->arena, f, NULL) : unknown_type();
     }
     read_effects(c, f);
     effect_parameters(c, f);
@@ -159,7 +160,7 @@ Type function_type(Checker *c, const Node *n) {
     if (!thread_marks(c, n, &marks) || !result_sources(c, f) || !valid || f->unread_signature) {
         return unknown_type();
     }
-    return thread_type(c->arena, signature_type(c->arena, f), marks);
+    return thread_type(c->arena, signature_type(c->arena, f, NULL), marks);
 }
 // A function taking a fresh reference on every call can also accept a fixed one.
 // Every reference it gives, and every one it may keep, must still be permitted.
@@ -195,5 +196,5 @@ Type substitute_function(Arena *arena, Generics args, Type pattern) {
         return unknown_type();
     }
     signature_regions(arena, old, f);
-    return thread_type(arena, signature_type(arena, f), pattern.threads);
+    return thread_type(arena, signature_type(arena, f, NULL), pattern.threads);
 }

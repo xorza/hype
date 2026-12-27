@@ -56,4 +56,26 @@ fn boxed[T](heap: Heap, value: T) -> Box[T] {
     Box.new(heap, kept.move())
 }
 
+async fn pass(a: Half) { }
+
+async fn wide() {
+    let held = unsafe { half() }
+    wait().await()
+    held.drop()
+}
+
+// The first value is dead at the first wait. Only its replacement is lent to a call.
+// Enough temporaries to make the analysis visit more than one word of locals.
+async fn reused() {
+    mut value = unsafe { half() }
+    wide().await()
+    value = unsafe { half() }
+    pass(value.move()).await()
+    let padding = 0_u8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
+        1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
+        1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
+        1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
+        1
+}
+
 fn main() { }

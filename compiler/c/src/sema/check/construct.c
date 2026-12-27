@@ -300,7 +300,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         *tail = check_as(c, item, expected, usage);
         infer(g, field->type, (*tail)->type);
         infer_stated(c, n, g, false);
-        if (!unmet && (open_argument(g) || !inferred(g)) &&
+        if (!unmet && (open_arguments(g) || !inferred(g)) &&
             !known_bounds_hold(c, n, g, STATING_BOUNDS)) {
             unmet = true;
             abandon_arguments(g);
@@ -332,8 +332,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         if (record_if_any(known)) {
             value->type = known;
         }
-        if (!named ||
-            (record_if_any(known) && !known.variable && !accepts_arguments(c, n, known))) {
+        if (!named || (record_if_any(known) && !known.open && !accepts_arguments(c, n, known))) {
             for (const Expr *arg = value->first; arg; arg = arg->next) {
                 abandon_inference(arg->type);
             }

@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use harness::{
-    Corpus, ENDED_BY_A_SIGNAL, Fixture, FixtureModule, FixturePackage, Half, Mismatch,
-    MismatchKind, Mode, NOT_ENDED, Outcome, Scratch, Suite, cases_folder,
+    Corpus, ENDED_BY_A_SIGNAL, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind,
+    Mode, NOT_ENDED, Outcome, Scratch, Suite, cases_folder,
 };
 
 /// A test function is handed nothing, so what they share is a static.
@@ -29,7 +29,6 @@ fn corpus(folder: &Path) -> Corpus {
         folder: folder.to_path_buf(),
         case_extension: "hype",
         expectation_extensions: &["out", "err"],
-        half: Half::Whole,
     }
 }
 
@@ -380,45 +379,6 @@ fn every_folder_of_the_cases_is_a_suite() {
     named.push("packages");
     named.sort_unstable();
     assert_eq!(folders, named);
-}
-
-/// A case is of the half its files put it in, one that is left out by any of them, and what stands
-/// beside a case of the other half is not judged.
-#[test]
-fn a_half_has_its_cases_alone() {
-    fn left_out(files: &[&str]) -> Vec<bool> {
-        files.iter().map(|file| file.contains("late")).collect()
-    }
-    let folder = folder(
-        "halves",
-        &[
-            ("a.hype", "both"),
-            ("a.out", "BOTH"),
-            ("b.hype", "both\n//- other\nlate"),
-            ("c.hype", "late"),
-            ("c.err", "of the other half"),
-            ("d.hype", "//- package\nallow_effects = ()"),
-            ("d.out", "//- PACKAGE\nALLOW_EFFECTS = ()"),
-            ("e.hype", "let allow_effects = 1"),
-            ("e.out", "LET ALLOW_EFFECTS = 1"),
-        ],
-    );
-    let names = |half: Half| -> Vec<String> {
-        let cases = corpus(&folder).of(half).cases().into_iter();
-        let names = cases.map(|case| case.file_name().unwrap().to_str().unwrap().to_owned());
-        names.collect()
-    };
-    assert_eq!(
-        names(Half::Whole),
-        ["a.hype", "b.hype", "c.hype", "d.hype", "e.hype"]
-    );
-    assert_eq!(
-        names(Half::OfBoth(left_out)),
-        ["a.hype", "d.hype", "e.hype"]
-    );
-    assert_eq!(names(Half::OfHype(left_out)), ["b.hype", "c.hype"]);
-    let both = corpus(&folder).of(Half::OfBoth(left_out));
-    assert_eq!(both.run(Mode::Compare, shout), []);
 }
 
 #[test]

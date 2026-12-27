@@ -7,7 +7,6 @@ typedef struct Scope Scope;
 struct Module {
     // The one of the file that is read, with the errors in it: `options` has the manifest's.
     Syntax *syntax;
-    Text source;
     const char *name;
     const Node *root;
     Scope *scope;
@@ -30,18 +29,11 @@ struct Workspace {
     Import *shared;
     Workspace *next;
 };
-typedef struct Omitted Omitted;
-struct Omitted {
-    const char *name, *path;
-    Text source;
-    Omitted *next;
-};
 struct Package {
     const char *folder, *real;
     Manifest manifest;
     Workspace *workspace;
     Module *modules;
-    Omitted *omitted;
     struct Function *entry, *test_entry;
     struct Test *tests;
     size_t test_count;
@@ -62,6 +54,5 @@ typedef struct {
     size_t package_count;
     Buffer diagnostics;
 } Program;
-// What is said of a file that the bootstrap skips, as `omitted` finds.
-#define LEFT_OUT "holds what the bootstrap leaves out"
-const Omitted *module_omitted(const Package *package, const char *name);
+
+bool program_has_error(const Program *program);

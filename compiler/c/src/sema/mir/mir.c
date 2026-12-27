@@ -21,11 +21,8 @@ Operand pointed_to(Arena *arena, Operand base) {
 
 Operand project(Arena *arena, Operand base, const Member *field) {
     Projection *path = NEW(arena, Projection, 1);
-    *path = (Projection){.kind = FIELD_PATH,
-                         .member = field,
-                         .container = base.type,
-                         .offset = field->offset + (base.field ? base.field->offset : 0),
-                         .parent = base.field};
+    *path = (Projection){
+        .kind = FIELD_PATH, .member = field, .container = base.type, .parent = base.field};
     base.type = field->type;
     base.field = path;
     base.moving = !copyable(field->type);
@@ -60,6 +57,16 @@ void append_instruction(BasicBlock *block, Instruction *i) {
         block->first = i;
     }
     block->last = i;
+}
+// Whether a write to the place reads what a local holds: a part of the local itself is written with
+// nothing of it read.
+bool through_reference(const Projection *field) {
+    for (; field; field = field->parent) {
+        if (field->kind == DEREF_PATH) {
+            return true;
+        }
+    }
+    return false;
 }
 size_t stride_of(const Projection *field) {
     const Type sequence = field->container;
@@ -181,10 +188,6 @@ Type written_type(const Instruction *i) {
     }
     return i->at->type;
 }
-size_t offset_of(const Mir *mir, size_t slot_index, const Projection *field) {
-    return slot_index == SIZE_MAX ? SIZE_MAX
-                                  : mir->offsets[slot_index] + (field ? field->offset : 0);
-}
 static void slot(Buffer *out, size_t index, const Projection *field) {
     if (field) {
         const bool parens = field->parent && field->parent->kind == DEREF_PATH;
@@ -236,12 +239,12 @@ static void value(Buffer *out, Operand op) {
         slot(out, op.slot, op.field);
         return;
     }
-    if (op.parameter) {
-        write_string(out, op.parameter->name);
+    if (op.kind == PARAMETER_OPERAND) {
+        write_string(out, op.source.parameter->name);
         return;
     }
-    if (op.literal) {
-        show_text(out, op.literal->value.text);
+    if (op.kind == TEXT_OPERAND) {
+        show_text(out, op.source.literal->value.text);
         return;
     }
     show_literal(out, op.type, op.value);
@@ -488,10 +491,12 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         repeat(out, ')', 1);
         break;
     }
-    case INVOKE:
-        write_string(out, "call ");
+    case INVOKE: {
+        const bool table = i->data.call->method_slot && (!caller->generics.count || caller->origin);
+        const bool waits = i->data.call->callee->waits && (table || !indirect_call(i));
+        write_string(out, waits ? "await " : "call ");
         if (indirect_call(i)) {
-            if (i->data.call->method_slot && (!caller->generics.count || caller->origin)) {
+            if (table) {
                 write_string(out, "slot ");
                 decimal(out, i->data.call->method_slot - first_method(checked));
                 write_string(out, " of ");
@@ -511,6 +516,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         write_string(out, ") -> ");
         label(out, i->target);
         break;
+    }
     case DESTROY:
         write_string(out, "drop ");
         slot(out, i->dest, i->field);

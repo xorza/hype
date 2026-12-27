@@ -206,7 +206,7 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     case ENUM_TYPE:
     case TUPLE_TYPE: {
         const Record *r = record_if_any(type);
-        if (r->derived && depends_on_arguments(type) && !type.variable) {
+        if (r->derived && depends_on_arguments(type) && !type.open) {
             return (Selection){.reason = OPEN_FIELDS};
         }
         // The search has a limit of its own, so it goes through the fields as they are declared.
@@ -616,7 +616,7 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
             }
             const Bound needed = asked_by(c->arena, b, args);
             if (!check_requirement(c, n, &needed)) {
-                if (open_argument(args)) {
+                if (open_arguments(args)) {
                     // The rest are asked of what is given up on here.
                     return false;
                 }
@@ -658,11 +658,11 @@ static bool may_hold(Arena *arena, const Bound *bound) {
     const Lang lang = bound->trait->lang;
     Generics self = bound->args;
     self.count = 1;
-    if (open_argument(self) || self.args[0].type.kind == DYN_TYPE || lang == LI_COPY ||
+    if (open_arguments(self) || self.args[0].type.kind == DYN_TYPE || lang == LI_COPY ||
         lang == LI_INTO_ITERATOR || thread_trait(lang)) {
         return true;
     }
-    if (open_argument(bound->args)) {
+    if (open_arguments(bound->args)) {
         return given_to_type(arena, bound);
     }
     const Selection found = select_impl(arena, bound);

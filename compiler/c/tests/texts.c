@@ -1,5 +1,4 @@
 #include "driver/host.h"
-#include "driver/known.h"
 #include "dump.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +21,6 @@ static void facts(Syntax *s, Grammar grammar, Buffer *out) {
         block = block || s->tokens[i].kind == T_BLOCK_START;
     }
     write_string(out, s->problem_count ? "0" : "1");
-    write_string(out, omitted(s) ? "1" : "0");
     write_string(out, block ? "1\n" : "0\n");
 }
 

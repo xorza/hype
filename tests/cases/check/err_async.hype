@@ -93,3 +93,20 @@ fn unstated() {
 
 // In a place that is wrong it is not known whether one is taken, and its body is checked all the same.
 fn misplaced() { nowhere(async || missing()) }
+
+fn broken[T](value: T) -> Unknown[T] { loop { } }
+
+fn misplaced_result(heap: Heap) {
+    let first: Missing = Box.new(heap, async || { })
+    let second: Missing = broken(async || missing())
+}
+
+async fn given[T](x: T) -> T { x }
+
+async fn called_beside_wrong_values() -> Missing {
+    one().await()
+    two(1).await()
+    one()
+    let invalid: Unstated = given(3_i32).await()
+    given(2_i32).await() + one(1).await()
+}

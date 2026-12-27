@@ -1,4 +1,8 @@
 // A function of a type parameter, called with its argument inferred, and written.
+use core.marker.Copy
+use core.ops.Mul
+use core.simd.{FloatPart, Simd}
+
 fn id[T](x: T) -> T { x }
 
 struct Pair[A, B] { first: A, second: B }
@@ -39,7 +43,34 @@ impl[T, A] Boxed[T, A] {
 fn boxed(b: Boxed[i32]) -> Boxed[i32, Heap] { b }
 fn in_arena(b: Boxed[i32, Arena]) -> Boxed[i32, Arena] { b }
 
+@derive(Copy)
+struct Row[T: Copy] { value: Option[T] }
+
+impl[T: Copy] Row[T] { comptime EMPTY: Self = Self(value: None) }
+
+impl[T: Copy] Mul[T] for Row[T] {
+    type Output = Self
+    fn mul(self: Self, a: T) -> Self { self }
+}
+
+impl[T: Copy] Mul[Row[T]] for Row[T] {
+    type Output = Self
+    fn mul(self: Self, a: Self) -> Self { self }
+}
+
+fn pair[T: Copy](a: Row[T], b: Row[T]) { }
+
+fn scaled[T: FloatPart](v: Simd[T, 4], x: T) {
+    let by = Simd.filled(x)
+    let a = v * by
+    let b = v * by
+}
+
 fn main() {
+    let row = Row.EMPTY
+    let bytes: Row[u8] = row
+    pair(Row.EMPTY * 2.0, Row.EMPTY * 1.0_f64)
+    pair(Row[f32].EMPTY, Row.EMPTY * 2.0)
     let a = id(1_i32)
     let b = id[bool](true)
     let pair = Pair.new(a, b)

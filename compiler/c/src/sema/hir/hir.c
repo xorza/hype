@@ -221,6 +221,8 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     }
     if (expr->kind == STRUCT && expr->type.kind == UNIT) {
         write_string(out, "Unit");
+    } else if ((expr->kind == CALL || expr->kind == CALL_FN) && expr->value.callee->waits) {
+        write_string(out, expr->kind == CALL ? "Await " : "AwaitFn");
     } else if (expr->kind == BORROW) {
         write_string(out, expr->type.kind == MUT_REF ? "Ref mut" : "Ref");
     } else if (expr->kind == BUILTIN) {
@@ -332,10 +334,12 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         show(out, expr->first, indent + 2, "");
     }
 }
-static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
-    (void)checked;
+static void show_body(Buffer *out, const Function *f) {
     if (!f->body || (f->origin && !f->reflecting)) {
         return;
+    }
+    if (f->waits) {
+        write_string(out, "async ");
     }
     write_string(out, f->qualified);
     write_string(out, "(");
@@ -368,6 +372,16 @@ static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
         }
     }
     show(out, f->body, 2, "");
+}
+static void dump_body(const Checked *checked, Buffer *out, const Function *f) {
+    (void)checked;
+    if (f->enclosing) {
+        return;
+    }
+    show_body(out, f);
+    for (const Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+        show_body(out, inner);
+    }
 }
 void dump_hir(const Checked *checked, Buffer *out) {
     dump_bodies(checked, out, dump_body);

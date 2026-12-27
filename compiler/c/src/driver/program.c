@@ -1,7 +1,6 @@
 #include "program.h"
 #include "host.h"
 #include "input.h"
-#include "known.h"
 #include <errno.h>
 #include <string.h>
 
@@ -259,10 +258,11 @@ bool packages_for(Program *program, const Command *command, Request **out) {
     return true;
 }
 
-Module **module_add(Module **tail, Syntax syntax, const char *name, Text source) {
+static Module **module_add(Module **tail, Syntax syntax, const char *name) {
     Module *module = NEW(syntax.arena, Module, 1);
-    *module = (Module){.syntax = NEW(syntax.arena, Syntax, 1), .name = name, .source = source};
+    *module = (Module){.syntax = NEW(syntax.arena, Syntax, 1), .name = name};
     *module->syntax = syntax;
+    lex(module->syntax);
     module->root = parse(module->syntax, MODULE);
     *tail = module;
     return &module->next;
@@ -308,7 +308,7 @@ static bool modules(Program *program, Package *package) {
     if (!root.real) {
         return false;
     }
-    ModuleList list = module_list(package);
+    Module **tail = &package->modules;
     for (const Folder *folder = &root; folder;) {
         Directory dir = {0};
         if (!directory_read(arena, folder->path, &dir)) {
@@ -355,7 +355,7 @@ static bool modules(Program *program, Package *package) {
             if (!read_file(program, path, &syntax)) {
                 return false;
             }
-            known_module(&list, syntax, join(arena, folder->name, stem));
+            tail = module_add(tail, syntax, join(arena, folder->name, stem));
         }
         *end = folder->next;
         folder = children;
@@ -606,7 +606,7 @@ void embed_core(Program *program) {
     Arena *arena = program->arena;
     Package *p = NEW(arena, Package, 1);
     *p = (Package){.folder = "hype.core", .real = "hype.core", .embedded = true};
-    ModuleList list = module_list(p);
+    Module **tail = &p->modules;
     for (size_t i = 0; i < sizeof files / sizeof *files; i++) {
         const char *path = files[i].path;
         Syntax syntax = {.arena = arena,
@@ -616,7 +616,7 @@ void embed_core(Program *program) {
             read_manifest(&p->manifest, PACKAGE, NULL);
         } else {
             const char *name = copy_text(arena, (Text){path + 4, strlen(path) - 9});
-            known_module(&list, syntax, name);
+            tail = module_add(tail, syntax, name);
         }
     }
     append_package(program, p);
@@ -730,21 +730,17 @@ static void module_name(const Module *m) {
 }
 bool report_errors(Program *program) {
     Buffer *out = &program->diagnostics;
-    bool wrong = false;
     for (Workspace *ws = program->workspaces; ws; ws = ws->next) {
         manifest_errors(&ws->manifest, out);
-        wrong = wrong || !manifest_valid(&ws->manifest);
     }
     for (Package *p = program->packages; p; p = p->next) {
         manifest_errors(&p->manifest, out);
-        wrong = wrong || !manifest_valid(&p->manifest);
         for (Module *m = p->modules; m; m = m->next) {
             module_name(m);
-            wrong = wrong || m->syntax->error_count != 0;
             if (m->syntax != &p->manifest.syntax) {
                 report(m->syntax, out);
             }
         }
     }
-    return wrong;
+    return program_has_error(program);
 }

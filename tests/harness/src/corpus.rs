@@ -4,7 +4,6 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::fixture::Fixture;
 use crate::mismatch::{Mismatch, MismatchKind};
 use crate::side_by_side::side_by_side;
 
@@ -17,45 +16,6 @@ pub struct Corpus {
     pub case_extension: &'static str,
     /// Every extension an expectation may have, so one that no case gives is found.
     pub expectation_extensions: &'static [&'static str],
-    /// Which of the folder's cases are of it.
-    pub half: Half,
-}
-
-/// The cases of a folder that a corpus has. A file is told by its text: whether the bootstrap leaves it
-/// out, which the function says of many at once.
-#[derive(Debug, Clone, Copy)]
-pub enum Half {
-    /// Every one.
-    Whole,
-    /// Those with no such file, which each compiler is held to.
-    OfBoth(fn(&[&str]) -> Vec<bool>),
-    /// Those with one, which the compiler in Hype alone is held to.
-    OfHype(fn(&[&str]) -> Vec<bool>),
-}
-
-impl Half {
-    /// Whether each case is in it, by the texts of them.
-    fn has(self, cases: &[String]) -> Vec<bool> {
-        let (left_out, is_of_hype) = match self {
-            Self::Whole => return vec![true; cases.len()],
-            Self::OfBoth(left_out) => (left_out, false),
-            Self::OfHype(left_out) => (left_out, true),
-        };
-        let cases: Vec<_> = cases
-            .iter()
-            .map(|text| Fixture::parse("case", text))
-            .collect();
-        let files = cases.iter().flat_map(Fixture::files);
-        let files: Vec<&str> = files.map(|&(_, text)| text).collect();
-        let left_out = left_out(&files);
-        assert_eq!(left_out.len(), files.len());
-        let mut later = left_out.into_iter();
-        let of_hype = cases.iter().map(|case| {
-            let files = later.by_ref().take(case.files().len());
-            files.fold(false, |any, it| any | it)
-        });
-        of_hype.map(|it| it == is_of_hype).collect()
-    }
 }
 
 /// What stands last where the program of a case did not end by itself. No case is to do so: neither is written as an expectation.
@@ -94,12 +54,6 @@ impl Mode {
 }
 
 impl Corpus {
-    /// The cases of `half` alone.
-    #[must_use]
-    pub fn of(self, half: Half) -> Self {
-        Self { half, ..self }
-    }
-
     /// Runs every case and panics with the list of every mismatch: what a test calls, with
     /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
     pub fn check(&self, mode: Mode, run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync) {
@@ -139,11 +93,6 @@ impl Corpus {
             expectations.collect::<Vec<_>>()
         });
         let mut stale = self.files(|extension| self.expectation_extensions.contains(&extension));
-        // What stands beside a case of the other half is not this one's to judge.
-        stale.retain(|path| {
-            let case = path.with_extension(self.case_extension);
-            !case.exists() || cases.binary_search(&case).is_ok()
-        });
 
         let mut mismatches = Vec::new();
         for (path, text) in outcomes.into_iter().flatten() {
@@ -176,23 +125,16 @@ impl Corpus {
         mismatches
     }
 
-    /// The path of every case, in the order of the file names. A corpus with no case is a wrong path, or
-    /// a half that holds nothing to anything, and panics.
+    /// All case paths in file name order. An empty folder usually means a wrong path.
     pub fn cases(&self) -> Vec<PathBuf> {
         let paths = self.files(|extension| extension == self.case_extension);
-        let texts: Vec<String> = paths.iter().map(|path| read(path)).collect();
-        let cases = paths.into_iter().zip(self.half.has(&texts));
-        let cases: Vec<PathBuf> = cases
-            .filter_map(|(path, is_in)| is_in.then_some(path))
-            .collect();
         assert!(
-            !cases.is_empty(),
-            "{}: no .{} case of {:?}",
+            !paths.is_empty(),
+            "{}: no .{} case",
             self.folder.display(),
-            self.case_extension,
-            self.half
+            self.case_extension
         );
-        cases
+        paths.into_iter().collect()
     }
 
     /// The folder's files whose extension `is_wanted` takes, sorted: the order of a folder's

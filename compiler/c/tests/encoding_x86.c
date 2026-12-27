@@ -51,8 +51,10 @@ static void places(Emitter *e) {
     Buffer *out = e->code;
     const Type numbers = tested_numbers(out->arena), slice = {.kind = SLICE_TYPE};
     assert(numbers.kind == ARRAY_TYPE);
-    const Projection field = {.kind = FIELD_PATH, .offset = 24};
-    const Projection target = {.kind = DEREF_PATH, .offset = 1024};
+    const Member member = {.offset = 24};
+    const Projection field = {.kind = FIELD_PATH, .member = &member};
+    const Projection pointer = {.kind = DEREF_PATH};
+    const Projection target = {.kind = BYTE_PATH, .parent = &pointer, .offset = 1024};
     const Projection item = {.kind = INDEX_PATH, .start = FAR, .container = numbers};
     const Projection range = {.kind = RANGE_PATH, .start = FAR, .end = NEAR};
     address(e, NEAR, NULL);
@@ -145,7 +147,7 @@ static void places(Emitter *e) {
     IS(e->code,
        "\x48\x8b\x85\x01\xf0\xff\xff"   // mov rax, [rbp - 4095]
        "\x48\x2b\x85\x00\xf0\xff\xff"); // sub rax, [rbp - 4096]
-    sequence_length(e, (Operand){.type = slice, .slot = NEAR, .field = &target});
+    sequence_length(e, (Operand){.type = slice, .slot = NEAR, .field = &pointer});
     IS(e->code,
        "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
        "\x49\x8b\x43\x08");           // mov rax, [r11 + 8]

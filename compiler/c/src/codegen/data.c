@@ -74,7 +74,7 @@ static void roots(ImageData *data, const Mir *mir) {
             const size_t count = input_count(i);
             for (size_t j = 0; j < count; j++) {
                 const Operand arg = i->args[j];
-                if (arg.literal) {
+                if (arg.kind == TEXT_OPERAND) {
                     include(data, (size_t)arg.value, layout_of(arg.type));
                 }
             }

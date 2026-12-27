@@ -124,9 +124,6 @@ elseif(name STREQUAL "paths")
 elseif(name STREQUAL "stack_guard")
     # What lies below the page that guards a thread's stack is mapped, so a frame that steps over the
     # page writes there and nothing tells.
-    if(NOT host STREQUAL "x86_64-linux")
-        cmake_language(EXIT 77)
-    endif()
     file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nexecutable = \"answer\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"${CMAKE_CURRENT_LIST_DIR}/../../../library/std\"))\n")
     foreach(words IN ITEMS 8192 12288 16384)
         string(CONFIGURE [=[

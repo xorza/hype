@@ -73,14 +73,14 @@ static inline Layout laid_out(size_t size, size_t alignment) {
 typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } ThreadMarks;
 typedef struct ArrayType ArrayType;
 struct Type {
-    // TypeKind, bit width and ThreadMarks share a word with the address flag.
     uint8_t kind, bits, threads;
-    // Of a `usize`, which may hold the address of something.
-    bool address_sized;
+    // Whether inference may still change this type or one inside it.
+    bool open;
     Nested nested;
     const char *name;
-    Variable *variable;
     union {
+        bool address_sized;
+        Variable *variable;
         Record *record;
         // Of an `UNKNOWN` too, where it is an array whose length is wrong.
         const Type *element;
@@ -90,6 +90,10 @@ struct Type {
         Function *signature;
     } data;
 };
+
+static inline bool address_sized(Type type) {
+    return type.kind == UNSIGNED && type.data.address_sized;
+}
 
 static inline uint32_t nested_count(Nested nested) {
     return nested / NESTED_COUNT;
@@ -293,6 +297,9 @@ struct Record {
     const Item *item;
     Item *defaults;
     Function *methods, *closure;
+    struct RunFrame *run;
+    size_t run_offset;
+    bool settled;
     const char *name;
     Generics generics;
     // Those of a declaration with other arguments than its own parameters.

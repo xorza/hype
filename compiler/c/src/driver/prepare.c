@@ -1,6 +1,6 @@
 #include "prepare.h"
 #include "program.h"
-#include "sema/mir/mir.h"
+#include "sema/types/frame.h"
 
 // A function that no code is made of has an error that was told, or the compiler has one.
 static bool told(const Checked *checked) {
@@ -25,8 +25,9 @@ bool prepare(Checked *checked) {
     lower(checked, checked->functions);
     specialize(checked);
     for (Function *f = checked->functions; f; f = f->next) {
-        finalize_mir(checked, f);
+        finalize_mir(checked, f, program->arena);
     }
+    lay_out_frames(checked);
     check_effect_grants(program);
     return !report_errors(program) && told(checked);
 }

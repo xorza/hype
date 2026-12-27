@@ -1,3 +1,9 @@
+main.<Row[T] as Mul[Row[T]]>.mul(self: Row[T], a: Row[T]) -> Row[T]
+  Block: Row[T]
+    value: Binding self: Row[T]
+main.<Row[T] as Mul[T]>.mul(self: Row[T], a: T) -> Row[T]
+  Block: Row[T]
+    value: Binding self: Row[T]
 main.Boxed.new(value: T, alloc: A) -> Boxed[T, A]
   Block: Boxed[T, A]
     value: Struct: Boxed[T, A]
@@ -31,6 +37,9 @@ main.Pair.swap(self: Pair[A, B]) -> Pair[B, A]
         Binding second: B
       second: Move: A
         Binding first: A
+main.Row.EMPTY() -> Row[T]
+  Struct: Row[T]
+    value: Variant None: Option[T]
 main.boxed(b: Boxed[i32, Heap]) -> Boxed[i32, Heap]
   Block: Boxed[i32, Heap]
     value: Move: Boxed[i32, Heap]
@@ -52,6 +61,22 @@ main.in_arena(b: Boxed[i32, Arena]) -> Boxed[i32, Arena]
       Binding b: Boxed[i32, Arena]
 main.main() -> ()
   Block: ()
+    Let row: Row[u8]
+      Comptime main.Row.EMPTY: Row[u8]
+    Let bytes: Row[u8]
+      Binding row: Row[u8]
+    Call pair[f64]: ()
+      Call Mul.mul[Row[f64], f64]: Row[f64]
+        Comptime main.Row.EMPTY: Row[f64]
+        Literal 2.0: f64
+      Call Mul.mul[Row[f64], f64]: Row[f64]
+        Comptime main.Row.EMPTY: Row[f64]
+        Literal 1.0: f64
+    Call pair[f32]: ()
+      Comptime main.Row.EMPTY: Row[f32]
+      Call Mul.mul[Row[f32], f32]: Row[f32]
+        Comptime main.Row.EMPTY: Row[f32]
+        Literal 2.0: f32
     Let a: i32
       Call id[i32]: i32
         Literal 1: i32
@@ -111,3 +136,18 @@ main.or(maybe: Maybe[T], other: T) -> T
           Binding other: T
       Move: Maybe[T]
         Binding maybe: Maybe[T]
+main.pair(a: Row[T], b: Row[T]) -> ()
+  Block: ()
+main.scaled(v: Simd[T, 4], x: T) -> ()
+  Block: ()
+    Let by: Simd[T, 4]
+      Call Simd.filled[T, 4]: Simd[T, 4]
+        Binding x: T
+    Let a: Simd[T, 4]
+      Call Mul.mul[Simd[T, 4], Simd[T, 4]]: Simd[T, 4]
+        Binding v: Simd[T, 4]
+        Binding by: Simd[T, 4]
+    Let b: Simd[T, 4]
+      Call Mul.mul[Simd[T, 4], Simd[T, 4]]: Simd[T, 4]
+        Binding v: Simd[T, 4]
+        Binding by: Simd[T, 4]

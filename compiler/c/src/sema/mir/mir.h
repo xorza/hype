@@ -3,7 +3,7 @@
 
 typedef struct Projection Projection;
 struct Projection {
-    enum { FIELD_PATH, DEREF_PATH, INDEX_PATH, RANGE_PATH } kind;
+    enum { FIELD_PATH, BYTE_PATH, DEREF_PATH, INDEX_PATH, RANGE_PATH } kind;
     const Member *member;
     size_t offset;
     const Projection *parent;
@@ -15,10 +15,13 @@ typedef struct {
     Type type;
     size_t slot;
     uint64_t value;
-    const Expr *literal;
-    const Parameter *parameter;
-    const Expr *use;
+    enum { PLAIN_OPERAND, TEXT_OPERAND, PARAMETER_OPERAND } kind;
     bool moving;
+    union {
+        const Expr *use;
+        const Expr *literal;
+        const Parameter *parameter;
+    } source;
     const Projection *field;
 } Operand;
 
@@ -129,10 +132,10 @@ struct BasicBlock {
 };
 struct Mir {
     size_t count, block_count;
-    bool has_moves, constant_ready, queued;
+    bool has_moves, constant_ready;
     Mir *all_branches;
-    Function *next_reached;
     const Function *preparing;
+    struct RunFrame *run;
     size_t *offsets, frame_size;
     Layout *layouts;
     Local *locals, *last;
@@ -143,6 +146,7 @@ Operand project(Arena *arena, Operand base, const Member *field);
 size_t add_local(Arena *arena, Mir *m, Type type, const char *name);
 void append_block(Mir *mir, BasicBlock *block);
 void append_instruction(BasicBlock *block, Instruction *i);
+bool through_reference(const Projection *field);
 size_t stride_of(const Projection *field);
 size_t field_count(const Expr *e);
 size_t field_start(const Expr *e);
@@ -159,8 +163,11 @@ typedef struct {
 void measure_pointee(Instruction *i);
 LayoutQuery value_layout(const Instruction *i);
 Type written_type(const Instruction *i);
-size_t offset_of(const Mir *mir, size_t slot, const Projection *field);
-void lower_body(Checked *checked, Function *f);
+static inline size_t member_offset(const Projection *p) {
+    return p->kind == FIELD_PATH ? p->member->offset : p->offset;
+}
+void lower_runs(Checked *checked);
+void lower_body(Checked *checked, Function *f, Arena *storage);
 void lower(Checked *checked, Function *first);
 bool lower_show(Checked *checked, Mir *mir, Instruction *call);
 void operator_method_body(Checked *checked, Function *f);
@@ -168,7 +175,8 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
 void note_instance(const Function *f, size_t first);
 // Whether it is made: an instance that holds a type past the limit is not.
 bool instantiate_body(Checked *checked, Function *f);
-void finalize_mir(Checked *checked, Function *f);
+void prepare_frame(Function *f, Arena *arena);
+void finalize_mir(Checked *checked, Function *f, Arena *storage);
 size_t first_method(const Checked *checked);
 Layout table_layout(Type object);
 void drop_method(Checked *checked, Function *drop);

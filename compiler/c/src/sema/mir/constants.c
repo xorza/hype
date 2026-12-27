@@ -27,7 +27,7 @@ bool promotable(const Expr *e) {
         return false;
     }
     if (e->kind == CLOSURE) {
-        if (e->first || !is_closure(e->type)) {
+        if (e->first || !is_closure(e->type) || named_record(e->type)->closure->waits) {
             return false;
         }
         const Function *root = named_record(e->type)->closure->enclosing;

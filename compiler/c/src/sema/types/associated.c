@@ -3,6 +3,7 @@
 #include "sema/check/inference.h"
 #include "sema/resolve/stated_types.h"
 #include "sema/resolve/traits.h"
+#include <assert.h>
 #include <string.h>
 
 struct Associated {
@@ -65,7 +66,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
             return (Type){.name = a->value.name,
                           .kind = TYPE_PARAM,
                           .data.parameter = &a->value,
-                          .variable = open_argument(a->goal.args)};
+                          .open = open_arguments(a->goal.args)};
         }
     }
     const Type type = goal->args.args[0].type;
@@ -80,7 +81,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
     const Type projected = {.name = a->value.name,
                             .kind = TYPE_PARAM,
                             .data.parameter = &a->value,
-                            .variable = open_argument(a->goal.args)};
+                            .open = open_arguments(a->goal.args)};
     if (own) {
         bounds_as_of_self(arena, &a->value, projected, goal, &own->value);
         return projected;
@@ -194,8 +195,21 @@ Type associated_type(Checker *c, Type base, const Node *path) {
     const char *name = token_text(c->syntax, at);
     const bool self =
         required(path, R_BASE)->kind == N_NAME && equals(spelling(c->syntax, path->first), "Self");
-    if (self && c->function && c->function->implementation) {
-        const Implementation *impl = c->function->implementation;
+    const Function *f = c->function;
+    if (f && f->enclosing) {
+        f = f->enclosing;
+    }
+    if (self && f && f->origin) {
+        // A reflected body still names its trait's associated types through Self.
+        assert(!f->origin->origin);
+        Checker original = *c;
+        original.function = f->origin;
+        original.generics = f->origin->generics;
+        const Type pattern = associated_type(&original, f->origin->owner, path);
+        return substitute(c->arena, f->generics, pattern);
+    }
+    if (self && f && f->implementation) {
+        const Implementation *impl = f->implementation;
         Association *a = binding(impl, name);
         if (a) {
             return impl_type(impl, a);
@@ -307,7 +321,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     }
     Association *b = match.impl ? binding(match.impl, a->name) : NULL;
     if (!b) {
-        if (open_argument(goal.args)) {
+        if (open_arguments(goal.args)) {
             return project_type(&goal, a->name, param->node);
         }
         return unknown_type();

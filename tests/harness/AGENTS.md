@@ -46,7 +46,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed.
   The bootstrap writes what both compilers are held to.
 - **Both compilers build and run each `run/` case**, and the C interpreter answers it too. Where a library call needs
-  a real machine, `.interpret` holds the expected refusal. A machine does both for its own target, and in CI each of the four has one. Refused:
+  a real machine, `.interpret` holds the expected refusal on x86-64 Linux so the system call number is fixed. Every executable runs on its own target in CI. Refused:
   every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
 - **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the

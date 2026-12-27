@@ -468,7 +468,7 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     Bound *goal = NEW(c->arena, Bound, 1);
     *goal = goal_for(c->arena, effect, owner);
     // What a later line states of its type may be what implements the effect.
-    const bool open = open_argument(goal->args) != NULL;
+    const bool open = open_arguments(goal->args);
     if (open) {
         delay_requirement(c, source, goal);
     }

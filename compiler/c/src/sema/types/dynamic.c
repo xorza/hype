@@ -72,7 +72,7 @@ Type object_type(Arena *arena, Bound bound) {
                      .name = combine(arena, "dyn ", bound_name(arena, &bound), ""),
                      .data.dynamic = &p->bound,
                      .nested = argument_types(bound.args),
-                     .variable = open_argument(bound.args)};
+                     .open = open_arguments(bound.args)};
     trait->objects = p;
     add_supertraits(arena, p);
     return p->type;
@@ -91,6 +91,9 @@ static const char *unavailable(const Module *module, const Node *method) {
     // One that takes `self` by value has no slot, so nothing else of it is asked.
     if (has_self && !lends_self(first)) {
         return NULL;
+    }
+    if (tag_of(method, R_ASYNCNESS) == V_ASYNC) {
+        return "` is `async`, and each implementation needs room of its own size to run";
     }
     if (child(method, R_GENERICS)) {
         return "` has parameters of its own";
@@ -278,7 +281,7 @@ bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     Type object = *element_of(want);
     assert(!is_effect(object_bound(object)->trait));
-    if (want.variable || value->type.variable) {
+    if (want.open || value->type.open) {
         // What the `dyn` states and what the value gives say each of the other.
         const Bound need = asked_behind(c->arena, object, *element_of(value->type));
         (void)stated_other(c->arena, &need);
@@ -286,8 +289,7 @@ Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
         value->type = resolve_type(c->arena, value->type);
         object = *element_of(want);
     }
-    if (!want.variable && !value->type.variable &&
-        !check_erasure(c, n, object, *element_of(value->type))) {
+    if (!want.open && !value->type.open && !check_erasure(c, n, object, *element_of(value->type))) {
         c->function->invalid = true;
         return make_expr(c, n, ERASE, unknown_type(), value);
     }
@@ -358,6 +360,15 @@ static bool at_offset(const void *table, const void *key) {
 const VTable *table_at(const Checked *checked, uint64_t offset) {
     return interned(&checked->tables_at, hashed(0, offset), at_offset, &offset);
 }
+void set_table_layout(Checked *checked, const VTable *table) {
+    const Layout layout = layout_of(table->owner);
+    unsigned char *data = (unsigned char *)checked->constants.data + table->offset;
+    write_bits(data + (size_t)TABLE_SIZE * 8, 8, layout.size);
+    write_bits(data + (size_t)TABLE_ALIGNMENT * 8, 8, layout.alignment);
+    if (is_closure(table->owner)) {
+        write_bits(data + (size_t)TABLE_ROOM * 8, 8, record_of(table->owner)->run_offset);
+    }
+}
 static VTable *table_for(Checked *checked, Type object, Type owner) {
     VTable *known = find_table(checked, object, owner);
     if (known) {
@@ -375,10 +386,7 @@ static VTable *table_for(Checked *checked, Type object, Type owner) {
                   .offset = offset,
                   .next = checked->tables,
                   .methods = (Function **)NEW(arena, Function *, count)};
-    const Layout layout = layout_of(owner);
-    unsigned char *data = (unsigned char *)checked->constants.data + offset;
-    write_bits(data + (size_t)TABLE_SIZE * 8, 8, layout.size);
-    write_bits(data + (size_t)TABLE_ALIGNMENT * 8, 8, layout.alignment);
+    set_table_layout(checked, t);
     t->methods[TABLE_DROP] = NULL;
     if (checked->drop_in_place) {
         Generics g = fresh_arguments(arena, checked->drop_in_place->generics);
@@ -524,13 +532,13 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
         if (target.kind == DYN_TYPE && bound_if_any(given) != bound_if_any(target) &&
             object_bound(given)->trait != object_bound(target)->trait &&
             has_supertrait(given, object_bound(target)->trait)) {
-            if (target.variable) {
+            if (target.open) {
                 const Bound need = asked_behind(c->arena, target, given);
                 (void)stated_other(c->arena, &need);
                 want = resolve_type(c->arena, want);
                 target = box ? boxed_type(want) : *element_of(want);
             }
-            if (!target.variable && !may_upcast(target, given)) {
+            if (!target.open && !may_upcast(target, given)) {
                 (void)check_erasure(c, n, target, given);
                 return make_expr(c, n, ERASE, unknown_type(), value);
             }
@@ -545,7 +553,7 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
         return make_expr(c, n, UNSIZE, want, value);
     }
     if (target.kind == DYN_TYPE && given.kind != DYN_TYPE && !unsized(given)) {
-        if (!target.variable && !given.variable && !check_erasure(c, n, target, given)) {
+        if (!target.open && !given.open && !check_erasure(c, n, target, given)) {
             c->function->invalid = true;
         }
         return make_expr(c, n, ERASE, want, value);

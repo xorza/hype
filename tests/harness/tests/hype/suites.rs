@@ -12,17 +12,15 @@ use harness::{Mode, Outcome, Suite, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
-use crate::beside::{
-    self, copy_tree, leave_out, leave_out_members, library_beside, repository_beside,
-};
+use crate::beside::{self, copy_tree, library_beside, repository_beside};
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
-use crate::compared::{Build, Case, Check, Expects, cases, cases_of_both, hold};
+use crate::compared::{Build, Case, Check, Expects, cases, hold};
 use crate::compiler::{COMPILER, PACKAGE, hype, other_than_given};
 use crate::host::{HOST, TARGETS, executable, executable_name, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, transcript};
-use crate::texts::{OF_BOTH, OF_HYPE, Text, facts, trees};
+use crate::texts::{Text, facts, trees};
 
 /// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
 #[test]
@@ -49,7 +47,7 @@ fn check() {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = format!("{}_{form}", suite.name());
         library_beside(&group);
-        let corpus = suite.corpus().of(OF_BOTH);
+        let corpus = suite.corpus();
         corpus.check(Mode::from_env(), |case, text| {
             Program::of_case(&group, case, text).checked(&BOOTSTRAP, form)
         });
@@ -62,35 +60,29 @@ fn check_programs(suite: Suite, args: &[&str]) {
     // A folder a command, as two tests may run a case at one time.
     let folder = format!("{}_{}", suite.name(), args[0]);
     library_beside(&folder);
-    suite
-        .corpus()
-        .of(OF_BOTH)
-        .check(Mode::from_env(), |case, text| {
-            let Program { above, name } = Program::of_case(&folder, case, text);
-            let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
-            vec![Outcome {
-                extension: "out",
-                text: transcript(bootstrap(&above, &args)),
-            }]
-        });
+    suite.corpus().check(Mode::from_env(), |case, text| {
+        let Program { above, name } = Program::of_case(&folder, case, text);
+        let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
+        vec![Outcome {
+            extension: "out",
+            text: transcript(bootstrap(&above, &args)),
+        }]
+    });
 }
 
 /// The executable gives the program's result even when it needs a platform library.
 #[test]
 fn run() {
     library_beside("run");
-    Suite::Run
-        .corpus()
-        .of(OF_BOTH)
-        .check(Mode::from_env(), |name, text| {
-            let program = Program::of_case("run", name, text);
-            program.build(Compiler::InC);
-            executable(&program.executable(*HOST), mark(*HOST));
-            vec![Outcome {
-                extension: "out",
-                text: transcript(ended(&mut program.native(), &program.above)),
-            }]
-        });
+    Suite::Run.corpus().check(Mode::from_env(), |name, text| {
+        let program = Program::of_case("run", name, text);
+        program.build(Compiler::InC);
+        executable(&program.executable(*HOST), mark(*HOST));
+        vec![Outcome {
+            extension: "out",
+            text: transcript(ended(&mut program.native(), &program.above)),
+        }]
+    });
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has, for one
@@ -111,7 +103,7 @@ fn interpret() {
 fn target() {
     library_beside("target");
     let wrong = Mutex::new(String::new());
-    let corpus = Suite::Target.corpus().of(OF_BOTH);
+    let corpus = Suite::Target.corpus();
     corpus.check(Mode::from_env(), |case, text| {
         let program = Program::of_case("target", case, text);
         let Program { above, name } = &program;
@@ -161,18 +153,19 @@ fn build() {
 #[test]
 fn run_interpreted() {
     library_beside("run_interpreted");
-    let wrong = side_by_side(&Suite::Run.corpus().of(OF_BOTH).cases(), |_, case| {
+    let wrong = side_by_side(&Suite::Run.corpus().cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
         let alternate = case.with_extension("interpret");
-        let expected = if alternate.try_exists().unwrap() {
-            fs::read_to_string(alternate).unwrap()
+        let (target, expected) = if alternate.try_exists().unwrap() {
+            ("x86_64-linux", alternate)
         } else {
-            fs::read_to_string(case.with_extension("out")).unwrap()
+            (*HOST, case.with_extension("out"))
         };
+        let expected = fs::read_to_string(expected).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let program = Program::of_case("run_interpreted", file_name, &text);
         let given = transcript(ended(
-            &mut program.run_by(Compiler::InC, *HOST),
+            &mut program.run_by(Compiler::InC, target),
             &program.above,
         ));
         if given == expected {
@@ -217,7 +210,7 @@ fn the_examples_run() {
 
 /// The checks of a suite whose cases may be wrong, each alone, for the first target.
 fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
-    let cases = cases_of_both(suite).into_iter();
+    let cases = cases("self", &suite.corpus()).into_iter();
     let checks = cases.map(|case| Check {
         folder: case.folder,
         package: String::from("."),
@@ -232,7 +225,7 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
 /// with the library as one workspace, which has it checked once, and of every other case alone.
 /// What each lists as `allow_unsafe` is the workspace's to say.
 fn checks_together(suite: Suite) -> Vec<Check> {
-    let (together, alone): (Vec<_>, Vec<_>) = cases_of_both(suite)
+    let (together, alone): (Vec<_>, Vec<_>) = cases("self", &suite.corpus())
         .into_iter()
         .partition(|case| case.has_library);
     let root = together[0].folder.parent().unwrap();
@@ -299,33 +292,6 @@ fn ir() {
     });
 }
 
-/// The cases with a file that the bootstrap leaves out: the errors and the bodies of each.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_case_of_this_compiler_alone_is_checked() {
-    library_beside("alone");
-    for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
-        let corpus = suite.corpus().of(OF_HYPE);
-        corpus.check(Mode::from_env(), |name, text| {
-            Program::of_case("alone", name, text).checked(&COMPILER, form)
-        });
-    }
-    // Only so is what one gives written down: `a_program_gives_what_its_case_says` holds each to it.
-    library_beside("alone-run");
-    let corpus = Suite::Run.corpus().of(OF_HYPE);
-    corpus.check(Mode::from_env(), |name, text| {
-        let Program { above, name } = Program::of_case("alone-run", name, text);
-        let output = format!("{name}.exe");
-        let built = hype(&above, &["build", "--output", &output, &name]);
-        assert_eq!(transcript(built), "--- status 0\n", "{name}");
-        let given = ended(&mut Command::new(above.join(output)), &above);
-        vec![Outcome {
-            extension: "out",
-            text: transcript(given),
-        }]
-    });
-}
-
 /// Those of the library, of the compiler in Hype and of the examples.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
@@ -376,8 +342,6 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     // Where the repository has them, as one names the library by its path.
     let packages = root.join("tests/cases/packages");
     copy_tree(&beside::packages(), &packages, 0);
-    leave_out(&root);
-    leave_out_members(&root);
     // Building core on its own exposes its typed bodies. Methods generated directly as MIR,
     // such as the built-in Show for an integer, have no source body to print there.
     for (package, dump) in [(".", "mir"), ("library/core", "hir")] {
