@@ -558,13 +558,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Structure
 
-#### backend-24. Write all functions in one pass
-Files: `codegen/src/compiler.hype`, `codegen/src/compile.hype`, `codegen/src/writer.hype`, `codegen/src/names.hype`, `codegen/src/symbols.hype`
-Needs: backend-8      Waits for the owner: nothing
-- [ ] `codegen/src/compiler.hype:67`: each round writes the functions that the one before named, then joins them on one thread while the others wait. The compiler takes 19 rounds, 8 of them of under 128 functions, which take 81 ms; the joins take 172 ms beside 473 ms of writing. `Functions.list` holds all of them before the first round. Target: one `Threads.each` over the list, the largest first by `insts.len()`, and then one join in the order of the queue. A function of the runtime is written by the joining thread when its turn
-      comes. `Functions` ends between the two, so 139 MiB are gone before the object grows. The join asserts that it took every function of the list. Test: with a `Threads` that runs its calls backwards, the object of a small program is the same, field by field, as with one that runs them in order. The bytes of `hype` are the same before and after.
-- [ ] `codegen/src/compiler.hype:121`: `join` puts saved registers and returns into the object, then the function, then its relocations. The object gives a function whatever was put before it, so another order gives them to the next one with no error. Target: `Symbols.add(program, function: WrittenFunction, resolved:)`, with `Symbols.object` private and `finish` giving it.
-
 ### Speed
 
 #### backend-29. Take the checks off a difference that a test before allows
@@ -649,3 +642,4 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 - **backend-23**: each library has its name, also the system's, which the backend takes from the target, so no import is of none. For Mach-O a list of numbers by library, not an order, as a program loads the system's where no import names it.
 - **backend-28**: three functions over a `Machine`, not a `Runtime[M]` of three fields: each uses two of them, and the end of a panic that is told asks the system, which is each architecture's own.
 - **backend-14**: `Function.copy_from` beside `fitted`, as the last search writes a function anew in the thread's memory too. The peak of a build of the compiler is 213 MiB less, 1,270 MiB where it was 1,483, and the bytes built are the same. That each list is of its own size is held to by the test of `Vec`, as a `Heap` cannot be counted.
+- **backend-24**: the join does not assert that it took every function of the list, as one that no code names is only left out; the test has a `Threads` of one thread, as `Threads.each` gives out its items by itself, whatever the order of the calls. The struct `Compiler` is gone: what it kept between two rounds is a value of one function now. A build of the compiler takes 3 % less time, 3.83 s where it was 3.94, with 7 % more time of the processors and 20 MiB more.

@@ -67,7 +67,6 @@ Less waiting:
   [`sync.OnceValue`](https://pkg.go.dev/sync#OnceValue) and C++'s [`call_once`](https://en.cppreference.com/w/cpp/thread/call_once). A `make` that asks the same `Once` never returns, as with a `Mutex`. Refused: a value that one thread sets and others wait for, as the locks of macOS and Windows are given back by the thread that took them, so it needs a thing of each system more.
 - **`Finished` holds each function's first form, which nothing changes, and a `Once<Made>` for it**: `Made { function: Option<Function>, facts: Facts }`, `None` where no call was replaced. Nothing is asked for while a `Once` is being made, so no thread waits for itself. Cost: 52 MiB more at the most, 4%, which [the review of the backend](review-backend.md)
   more than takes back in `backend-14`.
-- **Machine code in one round is `backend-24` of that review**, and stands there. It is worth 0.2 s more.
 
 What is not in it, each by a measurement:
 
@@ -96,7 +95,7 @@ Each step leaves the gate green and is measured by the rule above when it lands,
 1. **What it is held to.** `tests/kernels` in the workspace, the file of sizes in the gate, and the rule in `ir`'s notes.
 2. **Small and sure.** The product where memory is given back, the address of no byte, the text's length before the text, a zero by `xor`.
 3. **Short jumps**, with `Code`'s map of places.
-4. **Less waiting.** `Once`, then the list in place of the layers. Then `backend-24`. Before the loops, which add to the backend's work.
+4. **Less waiting.** `Once`, then the list in place of the layers. Before the loops, which add to the backend's work.
 5. **`Holds`.**
 6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
 7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.

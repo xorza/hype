@@ -88,7 +88,7 @@ main                                            one thread; [I/O: args, files, g
 │     └─ owns     Worker (one a thread): Builder, Rewriter, Threader, Searcher, Inliner, made
 ├─ owns Object                                  handle SymbolRef → its functions, data, imports
 │  └─ made by `Compiler[M]`, borrows &Program, &Functions
-│     ═══ threads (scoped, one pass over all functions: backend-24)
+│     ═══ threads (scoped, one pass over all functions)
 │     ├─ shared   Atomic next
 │     └─ owns     Writer[M] (one a thread): assembler, allocator, code, links; joined in order by one thread
 └─ owns Linked                                  bytes of the file; made by `link.executable`, borrows &Object (backend-6)
@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | - |
 | backend-32 | Write each file once, at its size | A file is written once | - |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | - |

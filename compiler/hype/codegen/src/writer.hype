@@ -5,20 +5,19 @@ use core.alloc.Heap
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
-use core.sync.Atomic
 use core.vec.Vec
 use emit.{Buffers, Emitter}
 use error.CodegenError
 use frame.Frame
+use ir.function.Function
 use ir.name.Name
-use ir.program.Functions
 use ir.variable.Variable
 use ir.verify.{Stage, Verify, verify}
 use link.frame.{Caller, SavedReg}
 use link.variable.ShownSpan
 use locate.{Known, Locator, NamedSpan}
 use machine.{BranchForm, Machine, Main, Start, Status, Then}
-use names.{Item, Names}
+use names.{Item, Named, Names}
 use plan.Plan
 use registers.Registers
 use rows.{CodePlace, Rows}
@@ -44,19 +43,19 @@ pub struct Writer[M] {
     buffers: Buffers,
     scopes_of: Scopes,
     locator: Locator,
-    pub names: Names,
+    names: Names,
     pub functions: Vec[Written],
-    pub code: Vec[u8],
-    pub links: Vec[Link],
-    pub lines: Vec[CodeLine],
-    pub scopes: Vec[ScopeAt],
-    pub variables: Vec[VariableAt],
-    pub spans: Vec[ShownSpan],
-    pub named: Vec[NamedSpan],
-    pub saved: Vec[SavedReg],
-    pub returns: Vec[usize],
+    code: Vec[u8],
+    links: Vec[Link],
+    lines: Vec[CodeLine],
+    scopes: Vec[ScopeAt],
+    variables: Vec[VariableAt],
+    spans: Vec[ShownSpan],
+    bases: Vec[NamedSpan],
+    saved: Vec[SavedReg],
+    returns: Vec[usize],
     /// The name each function has in the executable's symbols.
-    pub symbols: String,
+    symbols: String,
 }
 
 /// Where the instructions from `at` on, in bytes from the function's start, were written.
@@ -98,30 +97,53 @@ pub struct LinePlace { pub file: FileId, pub line: usize, pub col: usize }
 /// one's starts.
 @derive(Copy)
 pub struct Written {
-    /// Which of the functions of the round it is.
-    pub nth: usize,
-    pub caller: Caller,
-    pub ends: Ends,
+    pub item: Item,
+    caller: Caller,
+    ends: Ends,
     /// Why there is no code.
-    pub error: Option[CodegenError],
+    error: Option[CodegenError],
+}
+
+/// A function that is written, out of the lists of its writer.
+@derive(Copy)
+pub struct WrittenFunction {
+    /// The name it has in the executable's symbols.
+    pub symbol: &Str,
+    pub caller: Caller,
+    pub code: &[u8],
+    pub links: &[Link],
+    /// What its links name, the first of which is `first_name` there.
+    pub named: &[Named],
+    pub first_name: usize,
+    pub names: &Names,
+    pub lines: &[CodeLine],
+    pub scopes: &[ScopeAt],
+    pub variables: &[VariableAt],
+    /// What the variables tell their spans by, and the names that some of these start at. The first is
+    /// `first_span` there.
+    pub spans: &[ShownSpan],
+    pub bases: &[NamedSpan],
+    pub first_span: usize,
+    pub saved: &[SavedReg],
+    pub returns: &[usize],
 }
 
 @derive(Copy)
-pub struct Ends {
-    pub names: usize,
-    pub code: usize,
-    pub links: usize,
-    pub lines: usize,
-    pub scopes: usize,
-    pub variables: usize,
-    pub spans: usize,
-    pub named: usize,
-    pub saved: usize,
-    pub returns: usize,
-    pub symbols: usize,
+struct Ends {
+    names: usize,
+    code: usize,
+    links: usize,
+    lines: usize,
+    scopes: usize,
+    variables: usize,
+    spans: usize,
+    bases: usize,
+    saved: usize,
+    returns: usize,
+    symbols: usize,
 }
 
-pub comptime NO_ENDS: Ends = Ends(
+comptime NO_ENDS: Ends = Ends(
     names: 0,
     code: 0,
     links: 0,
@@ -129,7 +151,7 @@ pub comptime NO_ENDS: Ends = Ends(
     scopes: 0,
     variables: 0,
     spans: 0,
-    named: 0,
+    bases: 0,
     saved: 0,
     returns: 0,
     symbols: 0,
@@ -139,12 +161,12 @@ pub comptime NO_ENDS: Ends = Ends(
 @derive(Copy)
 pub struct Job {
     pub program: &Program,
-    /// Its functions.
-    pub functions: &Functions,
     /// The program's `main`.
     pub entry: InstanceId,
     /// What the program runs on, which the code that starts and ends it asks.
     pub system: Os,
+    /// Whether one of its functions calls a library's.
+    pub calls_library: bool,
     pub registers: &Registers,
     pub verify: Verify,
 }
@@ -169,80 +191,81 @@ impl[M: Machine] Writer[M] {
             scopes: Vec.new(heap),
             variables: Vec.new(heap),
             spans: Vec.new(heap),
-            named: Vec.new(heap),
+            bases: Vec.new(heap),
             saved: Vec.new(heap),
             returns: Vec.new(heap),
             symbols: String.new(heap),
         )
     }
 
-    /// Forgets the functions it wrote.
-    pub fn clear(self: &mut Self) {
-        self.names.clear()
-        self.functions.clear()
-        self.code.clear()
-        self.links.clear()
-        self.lines.clear()
-        self.scopes.clear()
-        self.variables.clear()
-        self.spans.clear()
-        self.named.clear()
-        self.saved.clear()
-        self.returns.clear()
-        self.symbols.clear()
+    /// Writes a function of the program.
+    pub fn write(self: &mut Self, job: Job, instance: InstanceId, function: &Function) {
+        let error = match self.assemble(job, instance, function) {
+            Ok(_) => {
+                self.tell(job, instance, function)
+                None
+            },
+            Err(error) => Some(error),
+        }
+        self.keep(job, Item.Instance(instance), error)
     }
 
-    /// Writes functions of `items` until none is left that no other writer took: `next` counts
-    /// those taken.
-    pub fn write_all(self: &mut Self, job: Job, items: &[Item], next: &Atomic[usize]) {
-        loop {
-            let nth = next.add(1)
-            if nth >= items.len() {
-                break
-            }
-            let error = match self.write(job, items[nth]) {
-                Ok(_) => None,
-                Err(error) => Some(error),
-            }
-            let code = self.asm.code()
-            self.code.push_all(code.bytes.as_slice())
-            self.links.push_all(code.links.as_slice())
-            self.saved.push_all(code.saved.as_slice())
-            self.returns.push_all(code.returns.as_slice())
-            let program = job.program
-            if items[nth] is .Instance(instance) {
-                if error is None {
-                    self.tell(job, instance)
-                }
-            } else {
-                assert(code.rows.list.is_empty())
-            }
-            push_symbol(&mut self.symbols, program, items[nth])
-            let ends = Ends(
-                names: self.names.list.len(),
-                code: self.code.len(),
-                links: self.links.len(),
-                lines: self.lines.len(),
-                scopes: self.scopes.len(),
-                variables: self.variables.len(),
-                spans: self.spans.len(),
-                named: self.named.len(),
-                saved: self.saved.len(),
-                returns: self.returns.len(),
-                symbols: self.symbols.len(),
-            )
-            self.functions.push(
-                Written(nth:, caller: caller(items[nth], job.system), ends:, error:),
-            )
+    /// The function at `index` of those it wrote.
+    pub fn function(self: &Self, index: usize) -> Result[WrittenFunction, CodegenError] {
+        let written = self.functions[index]
+        if written.error is Some(error) {
+            fail error
         }
+        let from = if index == 0 { NO_ENDS } else { self.functions[index - 1].ends }
+        let to = written.ends
+        Ok(
+            WrittenFunction(
+                symbol: &self.symbols.as_str()[from.symbols..to.symbols],
+                caller: written.caller,
+                code: &self.code[from.code..to.code],
+                links: &self.links[from.links..to.links],
+                named: &self.names.list[from.names..to.names],
+                first_name: from.names,
+                names: &self.names,
+                lines: &self.lines[from.lines..to.lines],
+                scopes: &self.scopes[from.scopes..to.scopes],
+                variables: &self.variables[from.variables..to.variables],
+                spans: &self.spans[from.spans..to.spans],
+                bases: &self.bases[from.bases..to.bases],
+                first_span: from.spans,
+                saved: &self.saved[from.saved..to.saved],
+                returns: &self.returns[from.returns..to.returns],
+            ),
+        )
+    }
+
+    /// Takes the function that the assembler holds, whose debug info is told, into the lists.
+    fn keep(self: &mut Self, job: Job, item: Item, error: Option[CodegenError]) {
+        let code = self.asm.code()
+        self.code.push_all(code.bytes.as_slice())
+        self.links.push_all(code.links.as_slice())
+        self.saved.push_all(code.saved.as_slice())
+        self.returns.push_all(code.returns.as_slice())
+        push_symbol(&mut self.symbols, job.program, item)
+        let ends = Ends(
+            names: self.names.list.len(),
+            code: self.code.len(),
+            links: self.links.len(),
+            lines: self.lines.len(),
+            scopes: self.scopes.len(),
+            variables: self.variables.len(),
+            spans: self.spans.len(),
+            bases: self.bases.len(),
+            saved: self.saved.len(),
+            returns: self.returns.len(),
+            symbols: self.symbols.len(),
+        )
+        self.functions.push(Written(item:, caller: caller(item, job.system), ends:, error:))
     }
 
     /// Adds what debug info tells of the function that the assembler holds.
-    fn tell(self: &mut Self, job: Job, instance: InstanceId) {
+    fn tell(self: &mut Self, job: Job, instance: InstanceId, function: &Function) {
         let program = job.program
-        let function = job.functions.list.get(&instance) else {
-            panic("a function that is written is built")
-        }
         let code = self.asm.code()
         let calls = self.buffers.calls.as_slice()
         let size = code.bytes.len()
@@ -281,7 +304,7 @@ impl[M: Machine] Writer[M] {
         let first = self.spans.len()
         self.spans.push_all(self.locator.spans.as_slice())
         for NamedSpan(span:, name:) in &self.locator.named {
-            self.named.push(NamedSpan(span: first + *span, name: *name))
+            self.bases.push(NamedSpan(span: first + *span, name: *name))
         }
         for located in &self.locator.variables {
             let variable = function.variables[located.variable]
@@ -306,14 +329,14 @@ impl[M: Machine] Writer[M] {
         Main(runtime:, function:, status:)
     }
 
-    /// Writes the code of a function into the assembler, in place of what it held.
-    fn write(self: &mut Self, job: Job, item: Item) -> Result[(), CodegenError] {
+    /// Writes a function that no source file holds.
+    pub fn write_runtime(self: &mut Self, job: Job, item: Item) {
         let program = job.program
         let system = job.system
         self.asm.clear(BranchForm.Near)
         match item {
             .Start => {
-                let is_linked = system == Os.Linux && job.functions.calls_library
+                let is_linked = system == Os.Linux && job.calls_library
                 let then = if is_linked {
                     Then.Library(self.names.function(Item.Main))
                 } else {
@@ -339,53 +362,60 @@ impl[M: Machine] Writer[M] {
                 self.asm.write_fault_entry(&mut self.names, system, run)
             },
             .SignalReturn => self.asm.write_signal_return(),
-            .Instance(instance) => {
-                let registers = job.registers
-                let function = job.functions.list.get(&instance) else {
-                    panic("a function that is named is built")
-                }
-                let linkage = program.linkage(program.instances[instance].def)
-                self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)
-                self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
-                if job.verify == Verify.Every {
-                    if verify(self.heap, function, Stage.Finished) is Err(fault) {
-                        let path = instance_path(program, program.instances[instance])
-                        panic("`${path}` is not well formed: ${fault}")
-                    }
-                    let plan = &self.plan
-                    if check(self.heap, function, &self.selected, registers, plan) is Err(fault) {
-                        let path = instance_path(program, program.instances[instance])
-                        panic("the registers of `${path}` are wrong: ${fault}")
-                    }
-                }
-                if !self.frame.lay_out(function, &self.plan, self.selected.passed_size) {
-                    fail CodegenError.FrameTooLarge(instance)
-                }
-                mut emitter = Emitter(
-                    program:,
-                    function:,
-                    selected: &self.selected,
-                    registers:,
-                    plan: &self.plan,
-                    frame: &self.frame,
-                    asm: &mut self.asm,
-                    names: &mut self.names,
-                    buffers: &mut self.buffers,
-                )
-                for form in &[BranchForm.Near, BranchForm.Far] {
-                    emitter.asm.clear(*form)
-                    emitter.emit()
-                    if emitter.asm.finish() {
-                        return Ok(())
-                    }
-                }
-                fail CodegenError.FunctionTooLarge(instance)
-            },
+            .Instance(_) => panic("a function of the program that is named is built"),
         }
         if !self.asm.finish() {
             panic("the runtime is a few instructions")
         }
-        Ok(())
+        assert(self.asm.code().rows.list.is_empty())
+        self.keep(job, item, None)
+    }
+
+    /// Writes the code of a function into the assembler, in place of what it held.
+    fn assemble(
+        self: &mut Self,
+        job: Job,
+        instance: InstanceId,
+        function: &Function,
+    ) -> Result[(), CodegenError] {
+        let program = job.program
+        let registers = job.registers
+        let linkage = program.linkage(program.instances[instance].def)
+        self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)
+        self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
+        if job.verify == Verify.Every {
+            if verify(self.heap, function, Stage.Finished) is Err(fault) {
+                let path = instance_path(program, program.instances[instance])
+                panic("`${path}` is not well formed: ${fault}")
+            }
+            let plan = &self.plan
+            if check(self.heap, function, &self.selected, registers, plan) is Err(fault) {
+                let path = instance_path(program, program.instances[instance])
+                panic("the registers of `${path}` are wrong: ${fault}")
+            }
+        }
+        if !self.frame.lay_out(function, &self.plan, self.selected.passed_size) {
+            fail CodegenError.FrameTooLarge(instance)
+        }
+        mut emitter = Emitter(
+            program:,
+            function:,
+            selected: &self.selected,
+            registers:,
+            plan: &self.plan,
+            frame: &self.frame,
+            asm: &mut self.asm,
+            names: &mut self.names,
+            buffers: &mut self.buffers,
+        )
+        for form in &[BranchForm.Near, BranchForm.Far] {
+            emitter.asm.clear(*form)
+            emitter.emit()
+            if emitter.asm.finish() {
+                return Ok(())
+            }
+        }
+        fail CodegenError.FunctionTooLarge(instance)
     }
 }
 

@@ -1,18 +1,16 @@
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.map.Map
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.File
-use link.frame.Caller
 use link.object.Object
-use link.parts.{DatumId, DatumKind, FunctionId, ImportId}
-use link.relocation.{DataRelocation, DataTarget, SymbolRef}
+use link.parts.{DatumId, DatumKind, FUNCTION_ALIGN, FunctionId, ImportId}
+use link.relocation.{DataRelocation, DataTarget, Relocation, SymbolRef}
 use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
-use link.variable.{Base, ShownSpan, VariableKind}
+use link.variable.{Base, VariableKind}
 use locate.NamedSpan
 use names.{Item, LineKey, Named, Names}
 use scopes.is_param
@@ -28,16 +26,16 @@ use sema.value.symbol.Symbol
 use source.source_file.FileId
 use target.platform.{KERNEL32, Os}
 use types.Types
-use writer.{CodeLine, LinePlace, ScopeAt, VariableAt}
+use writer.{CodeLine, LinePlace, VariableAt, WrittenFunction}
 
 /// What the program's code names: its functions, each with the id the object gives it, in
-/// the order they were first named, which is the order they are written in; the lines its
+/// the order they were first named; the lines its
 /// panics print; the text of its string literals; and the bytes of its comptime values. A
-/// function is written because one before it names it, so the object
-/// holds what `main` reaches and nothing else.
+/// function is in the object because one before it names it, so that holds what `main` reaches
+/// and nothing else.
 pub struct Symbols {
     heap: Heap,
-    pub object: Object,
+    object: Object,
     functions: Map[Item, FunctionId],
     /// The functions named, in the order they were.
     queue: Vec[Item],
@@ -63,21 +61,13 @@ pub struct Symbols {
     inlinees: Map[InstanceId, Id[Inlinee]],
     types: Types,
     /// The shown spans whose address starts at a name, by their index in the object.
-    named: Vec[NamedSpan],
+    bases: Vec[NamedSpan],
+    /// What each name of the function being added is in the object.
+    resolved: Vec[SymbolRef],
     /// The names of the variables, in the object once each.
     names: Map[Symbol, Run],
     /// A buffer for a name.
     text: String,
-}
-
-/// What a debugger shows of a function's variables, in the lists of the writer that wrote it.
-@derive(Copy)
-pub struct Shown {
-    pub variables: &[VariableAt],
-    /// Where its spans start in the writer's list.
-    pub first: usize,
-    pub spans: &[ShownSpan],
-    pub named: &[NamedSpan],
 }
 
 impl Symbols {
@@ -99,7 +89,8 @@ impl Symbols {
             sources: Map.new(heap),
             inlinees: Map.new(heap),
             types: Types.new(heap, system),
-            named: Vec.new(heap),
+            bases: Vec.new(heap),
+            resolved: Vec.new(heap),
             names: Map.new(heap),
             text: String.new(heap),
         )
@@ -132,13 +123,13 @@ impl Symbols {
         id
     }
 
-    /// The functions named that the object does not hold yet, in the order they were.
-    pub fn waiting(self: &Self) -> &[Item] {
-        &self.queue[self.written..]
+    /// The first function named that the object does not hold yet.
+    pub fn next(self: &Self) -> Option[Item] {
+        self.queue.as_slice().get(self.written).map(|item| *item)
     }
 
     /// What a name of a function's code is in the object.
-    pub fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
+    fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
         SymbolRef.Datum(match named {
             .Function(item) => return SymbolRef.Function(self.function(item)),
             .Moved => return SymbolRef.Moved,
@@ -164,27 +155,30 @@ impl Symbols {
         })
     }
 
-    /// Adds the next function named: its code, under the name it has in the executable's symbols,
-    /// and where that was written, which a function of no file has none of, with the calls in it that
-    /// what they call stands in the place of.
-    pub fn add(
-        self: &mut Self,
-        program: &Program,
-        name: &Str,
-        code: &[u8],
-        caller: Caller,
-        lines: &[CodeLine],
-        scopes: &[ScopeAt],
-        shown: Shown,
-    ) {
+    /// Adds the next function named: its code, and where that was written, which a function of no file has none of,
+    /// with the calls in it that what they call stands in the place of.
+    pub fn add(self: &mut Self, program: &Program, function: WrittenFunction) {
+        self.resolved.clear()
+        for named in function.named {
+            let symbol = self.resolve(program, function.names, *named)
+            self.resolved.push(symbol)
+        }
         let start = self.object.code_len()
-        if lines.is_empty() {
+        assert(start % FUNCTION_ALIGN == 0)
+        // The object gives a function what was added before it.
+        for reg in function.saved {
+            self.object.add_saved(*reg)
+        }
+        for at in function.returns {
+            self.object.add_return(*at)
+        }
+        if function.lines.is_empty() {
             let row = Row(offset: start, place: None, scope: None, is_prologue_end: false)
             self.object.add_row(row)
         }
         let first = self.object.scopes.len()
-        for nth in 0..lines.len() {
-            let CodeLine(at:, place:, scope:) = lines[nth]
+        for nth in 0..function.lines.len() {
+            let CodeLine(at:, place:, scope:) = function.lines[nth]
             let row = Row(
                 offset: start + at,
                 place: Some(self.place(program, place)),
@@ -193,11 +187,12 @@ impl Symbols {
             )
             self.object.add_row(row)
         }
-        for scope in scopes {
+        for scope in function.scopes {
             let kind = match scope.call {
                 Some(call) => {
-                    let function = self.inlinee(program, call.instance)
-                    ScopeKind.Call(InlinedCall(function:, place: self.place(program, call.place)))
+                    let inlinee = self.inlinee(program, call.instance)
+                    let place = self.place(program, call.place)
+                    ScopeKind.Call(InlinedCall(function: inlinee, place:))
                 },
                 None => ScopeKind.Block,
             }
@@ -205,17 +200,23 @@ impl Symbols {
         }
         // Where the writer's first span of the function is in the object.
         let first_span = self.object.shown_count()
-        for variable in shown.variables {
-            let end = first_span + variable.spans_end - shown.first
+        for variable in function.variables {
+            let end = first_span + variable.spans_end - function.first_span
             self.variable(program, *variable, in_object(first, variable.scope), end)
         }
-        self.object.add_shown(shown.spans)
-        for NamedSpan(span:, name:) in shown.named {
-            self.named.push(NamedSpan(span: first_span + *span - shown.first, name: *name))
+        self.object.add_shown(function.spans)
+        for NamedSpan(span:, name:) in function.bases {
+            self.bases.push(NamedSpan(span: first_span + *span - function.first_span, name: *name))
         }
-        let id = self.object.add_function(name, code, caller)
+        let id = self.object.add_function(function.symbol, function.code, function.caller)
         assert(id.index() == self.written)
         self.written += 1
+        for link in function.links {
+            let target = self.resolved[link.target.index() - function.first_name]
+            self.object.add_relocation(
+                Relocation(offset: start + link.at, kind: link.kind, target:),
+            )
+        }
     }
 
     /// Adds a variable of the function added next, whose shown spans end at `end`.
@@ -268,12 +269,13 @@ impl Symbols {
         })
     }
 
-    /// Ends the object, once every function is in it.
-    pub fn finish(self: &mut Self, program: &Program) {
+    /// The object, once every function is in it.
+    pub fn finish(mut self: Self, program: &Program) -> Object {
         self.types.describe_all(program, &mut self.object)
-        for NamedSpan(span:, name:) in &self.named {
+        for NamedSpan(span:, name:) in &self.bases {
             self.object.base_shown(*span, self.base(*name))
         }
+        self.object.move()
     }
 
     fn place(self: &mut Self, program: &Program, at: LinePlace) -> SourcePlace {

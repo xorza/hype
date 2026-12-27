@@ -4,17 +4,28 @@ use codegen.compile.compile
 use codegen.error.CodegenError
 use core.alloc.Heap
 use core.io_error.IoError
+use core.marker.{Send, Sync}
+use core.panic.{assert, panic}
 use core.path
 use core.string.String
+use host.host
 use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, link}
+use link.linked.Linked
+use listed_fs.ListedFs
+use package_graph.PackageGraph
+use package_loader.load
+use reader.Reader
+use sema.drive
 use sema.program.Program
 use sema.program.instance.InstanceId
 use source.page.Page
 use source.report.Report
 use std.clock.Clock
+use std.env.Env
 use std.fs.{FileInfo, Fs, OpenMode}
+use std.out.Out
 use std.process.{Child, Command, Ended, Processes}
 use std.threads.Threads
 use whole_file
@@ -86,22 +97,7 @@ pub fn write(
     if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
         fail BuildError.NoFile(String.from(heap, output))
     }
-    let linked = match compile(heap, program, entry, verify) {
-        Ok(object) => match link(
-            heap,
-            &object,
-            &Output(
-                target: program.target,
-                name:,
-                is_windowed: program.is_windowed(),
-                macos: program.macos(),
-            ),
-        ) {
-            Ok(linked) => linked.move(),
-            Err(cause) => fail BuildError.Link(cause),
-        },
-        Err(cause) => fail BuildError.Codegen(cause),
-    }
+    let linked = linked(heap, program, entry, name, verify)?
     let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
     let debug = debug.as_str()
     let folder = path.parent(debug) else ""
@@ -111,6 +107,27 @@ pub fn write(
     // Another run may start the one that is there.
     let bytes = linked.executable.as_slice()
     output_of(heap, output, whole_file.write(heap, output, bytes, OpenMode.WriteProgram))
+}
+
+/// The bytes of the executable, whose file is `name`, and those that a debugger reads.
+fn linked(
+    heap: Heap,
+    program: &Program,
+    entry: InstanceId,
+    name: &Str,
+    verify: Verify,
+) -> Result[Linked, BuildError]
+        uses Threads {
+    let object = compile(heap, program, entry, verify) catch cause {
+        fail BuildError.Codegen(cause)
+    }
+    let output = Output(
+        target: program.target,
+        name:,
+        is_windowed: program.is_windowed(),
+        macos: program.macos(),
+    )
+    Ok(link(heap, &object, &output) catch cause { fail BuildError.Link(cause) })
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
@@ -138,4 +155,58 @@ fn output_of(heap: Heap, path: &Str, result: Result[(), IoError]) -> Result[(), 
         Ok(_) => Ok(()),
         Err(cause) => fail BuildError.Output(path: String.from(heap, path), cause: cause.move()),
     }
+}
+
+/// Threads whose calls run one after another.
+struct OneThread { }
+
+impl Threads for OneThread {
+    fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
+        for nth in 0..count {
+            job(nth)
+        }
+    }
+
+    fn call_with_stack(self: &Self, size: usize, job: &mut fn() + Send) {
+        job()
+    }
+}
+
+test "an executable is the same whichever thread writes each function" fn(heap: Heap)
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    // Enough functions for five threads, each called by itself and by the one before it.
+    mut text = String.from(heap, "fn main() { step0(9).drop() }\nfn step40(n: i64) -> i64 { n }\n")
+    for nth in 0..40_i64 {
+        text.append("fn step${nth}(n: i64) -> i64 {\n")
+        text.append(
+            "    if n < ${nth} { n } else { step${nth}(n - 2) + step${nth + 1}(n / 3) }\n}\n",
+        )
+    }
+    let files = ListedFs.new(
+        heap,
+        &[
+            (path: "app/package.hype", text: "name = \"mona.app\""),
+            (path: "app/src/main.hype", text: text.as_str()),
+        ],
+    )
+    mut program = Program.new(heap, host())
+    let roots = with Fs = &files {
+        match PackageGraph.asked(heap, "app", Reader.Command) {
+            Ok(graph) => load(heap, &mut program, graph.move()),
+            Err(error) => Err(error.move()),
+        }
+    }
+    let roots = roots.move() catch error {
+        mut told = String.new(heap)
+        error.report(heap).render(Page(), &mut told)
+        panic("${told}")
+    }
+    drive.check(&mut program)
+    let entry = program.entry(roots[0]) else { panic("it has a `main`") }
+    let by_many = linked(heap, &program, entry, "app", Verify.Every) catch _ { panic("it is one") }
+    let by_one = with Threads = OneThread() {
+        linked(heap, &program, entry, "app", Verify.Every) catch _ { panic("it is one") }
+    }
+    assert(by_one.executable == by_many.executable)
+    assert(by_one.debug == by_many.debug)
 }
