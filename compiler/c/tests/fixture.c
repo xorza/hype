@@ -1,5 +1,6 @@
 #include "driver/host.h"
 #include "told.h"
+#include <errno.h>
 #include <string.h>
 
 // Writes a case as the packages that `tests/AGENTS.md` says it is.
@@ -117,10 +118,12 @@ static int split(Fixture *fixture, const char *source) {
 }
 
 static bool materialized(Arena *arena, const char *path, Text text) {
-    if (write_file(arena, path, text, SOURCE_FILE)) {
+    const WriteError error = write_file(arena, path, text, GENERATED_FILE);
+    if (!error.path) {
         return true;
     }
-    tell(path, INPUT_IO);
+    errno = error.number;
+    tell(error.path, INPUT_IO);
     return false;
 }
 static bool materialize(const Fixture *fixture, const char *folder) {

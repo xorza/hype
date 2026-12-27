@@ -229,6 +229,9 @@ uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode)
     if (refused(io)) {
         return 0;
     }
+    if (!strcmp(path, "/dev/null")) {
+        path = host_null_device();
+    }
     const bool mac = io->program->target.os == OS_MACOS;
     const uint64_t create = mac ? 0x200U : 0x40U, truncate = mac ? 0x400U : 0x200U,
                    append_flag = mac ? 8U : 0x400U;

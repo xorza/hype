@@ -57,8 +57,8 @@ static Run *plan(const Flow *flow) {
     memset(runs, 0, mir->block_count * sizeof(Run));
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         const Instruction *i = b->last;
-        if (i->kind == INVOKE) {
-            runs[i->target->id].result = &flow->locals[i->dest];
+        if (i->kind == INVOKE && i->dest != SIZE_MAX) {
+            runs[i->target->id].result = flow->locals[i->dest];
         } else if (i->kind == DESTROY) {
             const Drop drop = flow->drops[b->id];
             if (drop.path) {
@@ -88,8 +88,8 @@ static void set_flags(const Flow *flow, BasicBlock *block, const Path *p, bool v
 static void moved_flags(const Flow *flow, BasicBlock *block, const Instruction *i) {
     for (size_t index = 0; index < input_count(i); index++) {
         const Operand arg = i->args[index];
-        if (arg.moving) {
-            set_flags(flow, block, find_path(&flow->locals[arg.slot], arg.field).path, false);
+        if (arg.moving && arg.slot != SIZE_MAX) {
+            set_flags(flow, block, find_path(flow->locals[arg.slot], arg.field).path, false);
         }
     }
 }
@@ -165,7 +165,9 @@ void elaborate_drops(const Flow *flow) {
         }
         if (!index && flags) {
             for (size_t j = 1; j < locals; j++) {
-                set_flags(flow, out, &flow->locals[j], j <= flow->function->arity);
+                if (flow->locals[j]) {
+                    set_flags(flow, out, flow->locals[j], j <= flow->function->arity);
+                }
             }
         }
         if (flags && run->result) {
@@ -176,8 +178,8 @@ void elaborate_drops(const Flow *flow) {
             append_instruction(out, i);
             if (flags) {
                 moved_flags(flow, out, i);
-                if (i->kind >= DEINIT && i->dest != SIZE_MAX) {
-                    const Found write = find_path(&flow->locals[i->dest], i->field);
+                if (i->kind >= DEINIT && i->dest != SIZE_MAX && flow->locals[i->dest]) {
+                    const Found write = find_path(flow->locals[i->dest], i->field);
                     if (write.exact) {
                         set_flags(flow, out, write.path, i->kind != DEINIT);
                     }

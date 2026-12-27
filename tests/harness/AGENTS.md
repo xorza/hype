@@ -8,7 +8,7 @@ a compiler: `cargo` is needed to test Hype and not to build it. Every `cargo` co
   a case, and readers of the executables and the debug info that are written.
 - **`tests/hype/`** — the compilers under test, a module for what is asked of them: `suites.rs` the folders of cases, `changed/`
   changed copies of these, `images.rs` what is in an executable, `kept.rs` what the compiler keeps from one run to the next, `commands.rs` command lines, packages and workspaces, `processes.rs` what
-  a program asks of the system, `limits.rs` what is long or deep, and a module for each tool of the compiler in Hype. `beside.rs` and
+  a program asks of the system, `limits.rs` what is long or deep, and a module for each tool. `beside.rs` and
   `compared.rs` are what they share.
 
 Decisions:
@@ -74,7 +74,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the
   compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its
   name and `unsafe`, or that has several packages, stays alone.
-- **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time, side
+- **Both compilers run the tests of the repository's packages as one workspace.** Refused: a member at a time, side
   by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
 - **`cargo gate-debug` runs the system's own debuggers**, gdb and LLDB on Linux and, on Windows, `dbghelp.dll` and

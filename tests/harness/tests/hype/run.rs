@@ -14,8 +14,7 @@ use harness::{ENDED_BY_A_SIGNAL, NOT_ENDED};
 
 use crate::SCRATCH;
 
-/// How long a program may run. The longest there is, the tests of the repository's packages, takes a minute, and more on a slow
-/// machine of CI, whose steps end after 30.
+/// End a stalled command in time to report which program held up the lane.
 pub(crate) const LIMIT: Duration = Duration::from_mins(10);
 
 /// How long a stream may stay open behind the program that had it, as one that it started has it too.

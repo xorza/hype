@@ -31,6 +31,7 @@ void end_runtime(HostRuntime *runtime);
 uint16_t uppercase_unit(const HostRuntime *runtime, uint16_t unit);
 const char *from_posix(const char *path);
 const char *to_posix(Arena *arena, const char *path);
+const char *host_null_device(void);
 HostFile host_stream(unsigned file);
 bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out);
 void host_close(HostFile file);
@@ -38,7 +39,6 @@ bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count);
 bool host_write(HostFile file, Text bytes);
 /* Leaves nothing of a file that is open. */
 bool host_empty(HostFile file);
-bool host_mkdir(Arena *arena, const char *path);
 bool host_remove(Arena *arena, const char *path);
 bool host_info(Arena *arena, const char *path, HostInfo *info);
 bool host_file_info(HostFile file, HostInfo *info);

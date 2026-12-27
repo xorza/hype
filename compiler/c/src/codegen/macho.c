@@ -136,7 +136,7 @@ static Header header_of(Arena *arena, Mach m) {
     pad(h, 8);
     command(&header, 0x1b, 24);
     header.uuid = h->length;
-    repeat(h, 0, 16);
+    repeat(h, 0, BUILD_ID_SIZE);
     command(&header, 0x32, 24);
     little(h, 1, 4);
     little(h, (uint32_t)m.macos << 16U, 4);
@@ -157,11 +157,7 @@ static void write_header(Buffer *out, Mach m) {
     const Header header = header_of(out->arena, m);
     assert(header.bytes.length <= m.text_start);
     memcpy(out->data, header.bytes.data, header.bytes.length);
-    unsigned char digest[HASH_SIZE];
-    sha256((const unsigned char *)out->data, out->length, digest);
-    digest[6] = (unsigned char)((digest[6] & 15U) | 0x40U);
-    digest[8] = (unsigned char)((digest[8] & 63U) | 0x80U);
-    memcpy(out->data + header.uuid, digest, 16);
+    identify(out, header.uuid);
 }
 
 static void chained_fixups(Buffer *out, Mach m, const ImageData *values) {

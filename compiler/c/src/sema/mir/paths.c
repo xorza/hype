@@ -48,42 +48,53 @@ static Path *record_path(Flow *flow, Path *local, const Projection *field) {
     }
     return *slot;
 }
-static size_t number(Path **paths, Path *p, size_t index) {
+static Path *root(Flow *flow, size_t slot) {
+    Path **path = &flow->locals[slot];
+    if (!*path) {
+        *path = NEW(flow->scratch, Path, 1);
+        **path = (Path){0};
+        ++flow->count;
+    }
+    return *path;
+}
+static size_t number(Path **paths, Path *p, const Local *local, size_t index) {
+    p->local = local;
     p->index = index;
     paths[index++] = p;
     for (Path *child = p->inner; child; child = child->sibling) {
-        index = number(paths, child, index);
+        index = number(paths, child, local, index);
     }
     p->end = index;
     return index;
 }
 void collect_paths(Flow *flow) {
     const Mir *mir = flow->function->mir;
-    flow->locals = NEW(flow->scratch, Path, mir->count);
-    memset(flow->locals, 0, mir->count * sizeof(Path));
-    flow->count = mir->count;
-    for (const Local *l = mir->locals; l; l = l->next) {
-        flow->locals[l->slot].local = l;
-    }
+    // A read can meet an empty place only after a move, a deinitialization or a drop.
+    flow->locals = (Path **)NEW(flow->scratch, Path *, mir->count);
+    memset((void *)flow->locals, 0, mir->count * sizeof(*flow->locals));
     for (const BasicBlock *block = mir->blocks; block; block = block->next) {
         for (const Instruction *i = block->first; i; i = i->next) {
-            // The end of a must-close field is an error, told of the field alone.
-            if (i->field &&
-                (i->kind == DEINIT || (i->kind == DESTROY && must_close(i->args[0].type)))) {
-                (void)record_path(flow, &flow->locals[i->dest], i->field);
+            if (i->kind == DEINIT || i->kind == DESTROY) {
+                Path *local = root(flow, i->dest);
+                // Only a must-close drop needs the state of that field alone.
+                if (i->field && (i->kind == DEINIT || must_close(i->args[0].type))) {
+                    (void)record_path(flow, local, i->field);
+                }
             }
             for (size_t n = 0; n < input_count(i); n++) {
                 const Operand arg = i->args[n];
-                if (arg.moving && arg.field) {
-                    (void)record_path(flow, &flow->locals[arg.slot], arg.field);
+                if (arg.moving && arg.slot != SIZE_MAX) {
+                    (void)record_path(flow, root(flow, arg.slot), arg.field);
                 }
             }
         }
     }
     flow->paths = (Path **)NEW(flow->scratch, Path *, flow->count);
     size_t index = 0;
-    for (size_t i = 0; i < mir->count; i++) {
-        index = number(flow->paths, &flow->locals[i], index);
+    for (const Local *local = mir->locals; local; local = local->next) {
+        if (flow->locals[local->slot]) {
+            index = number(flow->paths, flow->locals[local->slot], local, index);
+        }
     }
     assert(index == flow->count);
     flow->drops = NEW(flow->scratch, Drop, mir->block_count);

@@ -6,11 +6,13 @@ dependencies = (std: (path: "../library/std"))
 // What it is compiled for, by an arm and a branch.
 use std.out.Out
 use core.target
-use core.target.Arch
+use core.target.{Arch, Os}
+use core.io_error.IoError
+use std.fs.{File, Fs, OpenMode}
 
 fn tell(text: &Str) uses Out { Out.print(text) }
 
-fn main() uses Out {
+fn main() -> Result[(), IoError] uses Fs, Out {
     comptime match target.os {
         .Linux => tell("linux"),
         .Macos => tell("macos"),
@@ -21,4 +23,10 @@ fn main() uses Out {
     } else {
         tell("x86_64")
     }
+    let device = comptime if target.os == Os.Windows { "NUL" } else { "/dev/null" }
+    let file = File.open(device, OpenMode.Read)?
+    defer file.close()
+    mut byte = [0_u8]
+    Out.print(file.read(&mut byte)?)
+    Ok(())
 }

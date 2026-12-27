@@ -3,11 +3,7 @@
 #include <errno.h>
 #include <stdio.h>
 
-InputError read_text(const char *path, Buffer *out) {
-    FILE *file = open_input(out->arena, path);
-    if (!file) {
-        return INPUT_IO;
-    }
+static InputError read_stream(FILE *file, Buffer *out) {
     InputError result = INPUT_OK;
     char block[8192];
     out->length = 0;
@@ -25,14 +21,27 @@ InputError read_text(const char *path, Buffer *out) {
             break;
         }
     }
+    if (result == INPUT_OK && !utf8_valid((Text){out->data, out->length})) {
+        return INPUT_UTF8;
+    }
+    return result;
+}
+
+InputError read_standard_input(Buffer *out) {
+    return read_stream(stdin, out);
+}
+
+InputError read_text(const char *path, Buffer *out) {
+    FILE *file = open_input(out->arena, path);
+    if (!file) {
+        return INPUT_IO;
+    }
+    const InputError result = read_stream(file, out);
     const int saved = errno;
     if (fclose(file) != 0 && result == INPUT_OK) {
         return INPUT_IO;
     }
     errno = saved;
-    if (result == INPUT_OK && !utf8_valid((Text){out->data, out->length})) {
-        return INPUT_UTF8;
-    }
     return result;
 }
 

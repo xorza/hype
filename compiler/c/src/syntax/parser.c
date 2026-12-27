@@ -320,7 +320,7 @@ bool at_entry(Parser *p) {
     }
     return peek(p) != T_RC && peek(p) != T_EOF;
 }
-static bool ends_block(const Node *node) {
+bool list_expansion(const Node *node) {
     if (!node || node->kind != N_COMPTIME) {
         return false;
     }
@@ -347,7 +347,7 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
             add(&list, one(p));
         }
         if (mode == BRACE_LIST) {
-            if (!eat(p, T_COMMA) && !ends_block(list.tail) && !last_entry(p)) {
+            if (!eat(p, T_COMMA) && !list_expansion(list.tail) && !last_entry(p)) {
                 if (peek(p) == T_FAT_ARROW && list.tail && list.tail->kind == N_ARM) {
                     problem(p, p->at, ERR_ARM_GOES_ON);
                 } else {
@@ -358,7 +358,7 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
             }
             progress(p, before);
         } else if (!eat(p, T_COMMA)) {
-            if (ends_block(list.tail) && p->at > before) {
+            if (list_expansion(list.tail) && p->at > before) {
                 newlines(p);
                 continue;
             }

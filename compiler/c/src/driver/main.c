@@ -1,71 +1,22 @@
-#include "codegen/image.h"
 #include "driver/calls/runtime.h"
 #include "driver/calls/system.h"
+#include "format_run.h"
 #include "host.h"
 #include "prepare.h"
 #include "program.h"
 #include "sema/mir/mir.h"
+#include "syntax/dump.h"
+#include "testing.h"
 #include <errno.h>
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 enum { EXIT_USAGE = 2 };
 // For what walks a tree, which calls itself for each of its `HEIGHT_MAX` levels.
 enum { STACK_SIZE = 1024 * 1024 * 1024 };
 
-static const char usage[] =
-    "Usage: bootstrap-c <command> [package] [options] [-- arguments]\n"
-    "\n"
-    "Commands:\n"
-    "  check        Report every error in a package\n"
-    "  interpret    Run a package's program in the compiler\n"
-    "  build        Compile a package's program to an executable\n"
-    "  help         Print this text\n"
-    "\n"
-    "Options of check, interpret and build:\n"
-    "  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine\n"
-    "                          where none is named\n"
-    "\n"
-    "Options of build:\n"
-    "  --output <path>         Where the executable is written: build/<target>/<name> in the\n"
-    "                          package's folder, or its workspace's, where none is named\n"
-    "\n"
-    "What follows `--` goes to the program that interpret runs.\n"
-    "\n"
-    "A package is a folder with a `package.hype` and a `src`: the current folder where none is "
-    "named.\n"
-    "In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes "
-    "the one\n"
-    "that has a program.\n";
-
 enum { STANDARD_OUTPUT = 1, STANDARD_ERROR = 2 };
-
-static int usage_error(Arena *arena, Usage issue) {
-    // What stands before the argument, and after it.
-    static const struct {
-        const char *before, *after;
-    } reasons[] = {[USAGE_NO_COMMAND] = {"no command", ""},
-                   [USAGE_UNKNOWN_COMMAND] = {"no command `", "`"},
-                   [USAGE_EXTRA_ARGUMENT] = {"one argument too many: `", "`"},
-                   [USAGE_UNKNOWN_OPTION] = {"no option `", "`"},
-                   [USAGE_MISSING_VALUE] = {"`", "` names nothing"},
-                   [USAGE_REPEATED_OPTION] = {"`", "` is given twice"},
-                   [USAGE_UNKNOWN_TARGET] = {"no target `", "`"},
-                   [USAGE_UNKNOWN_DUMP] = {"no form `", "`"},
-                   [USAGE_NO_HOST] = {"this machine is no target: `--target` names one", ""}};
-    const bool no_host = issue.error == USAGE_NO_HOST;
-    Buffer out = {.arena = arena};
-    write_string(&out, "error: ");
-    write_string(&out, reasons[issue.error].before);
-    write_string(&out, issue.argument ? issue.argument : "");
-    write_string(&out, reasons[issue.error].after);
-    write_string(&out, no_host ? "\n" : "\n\n");
-    write_string(&out, no_host ? "" : usage);
-    const bool written = host_write(host_stream(STANDARD_ERROR), (Text){out.data, out.length});
-    return written && !no_host ? EXIT_USAGE : EXIT_FAILURE;
-}
 
 // Writes what is told so far, before what comes next is written.
 static bool flush(Buffer *told) {
@@ -74,7 +25,7 @@ static bool flush(Buffer *told) {
     return host_write(host_stream(STANDARD_ERROR), (Text){told->data, length});
 }
 
-static int compile(Program *program, const Command *command, const Request *requests) {
+static int compile(Program *program, const Command *command, Request *requests) {
     if (!load_packages(program, requests)) {
         return EXIT_FAILURE;
     }
@@ -94,6 +45,9 @@ static int compile(Program *program, const Command *command, const Request *requ
                    ? EXIT_SUCCESS
                    : EXIT_FAILURE;
     }
+    if (program->mode != SHIPPED) {
+        return run_tests(&checked, requests, command);
+    }
     if (!checked.entry) {
         const Package *package = program->packages;
         write_path(&program->diagnostics, join(program->arena, package->folder, "src/main.hype"));
@@ -106,42 +60,84 @@ static int compile(Program *program, const Command *command, const Request *requ
     if (command->kind == COMMAND_INTERPRET) {
         return run_program(&checked, command->options.arguments);
     }
-    const char *path = command->options.output;
+    const char *path = command->kind == COMMAND_BUILD ? command->options.output : NULL;
     if (!path) {
         path = destination(program, checked.entry->package);
         if (!path) {
             return EXIT_FAILURE;
         }
     }
-    if (path_kind(program->arena, path) == PATH_OTHER) {
-        write_path(&program->diagnostics, path);
-        write_string(&program->diagnostics, ": error: is no file\n");
+    if (!write_program(&checked, path)) {
         return EXIT_FAILURE;
     }
-    Buffer image = {.arena = program->arena};
-    if (!executable(&checked, &image)) {
-        return EXIT_FAILURE;
+    if (command->kind != COMMAND_RUN) {
+        return EXIT_SUCCESS;
     }
-    if (!write_file(program->arena, path, (Text){image.data, image.length}, EXECUTABLE_FILE)) {
+    const ProgramArguments args = command->options.arguments;
+    const char **arguments = (const char **)NEW(program->arena, const char *, (size_t)args.count);
+    for (int i = 0; i < args.count; ++i) {
+        arguments[i] = args.values[i];
+    }
+    const HostCommand start = {.program = path, .count = (size_t)args.count, .args = arguments};
+    Ended end = {0};
+    if (!host_run(program->arena, start, &end)) {
         const int saved = errno;
         write_path(&program->diagnostics, path);
         write_string(&program->diagnostics, ": error: ");
-        system_error(&program->diagnostics, saved);
+        io_reason(&program->diagnostics, saved);
         write_string(&program->diagnostics, "\n");
         return EXIT_FAILURE;
+    }
+    if (!end.killed && end.code <= UINT8_MAX) {
+        return (int)end.code;
+    }
+    write_string(&program->diagnostics, "error: the program was ended: ");
+    write_end(&program->diagnostics, end);
+    write_string(&program->diagnostics, "\n");
+    return EXIT_FAILURE;
+}
+
+static int syntax(Arena *arena, const Command *command) {
+    const ProgramArguments files = command->options.syntax.files;
+    const Grammar grammar = command->options.syntax.manifest ? MANIFEST : MODULE;
+    for (int i = 0; i < files.count; ++i) {
+        const ArenaMark mark = arena_mark(arena);
+        const char *path = host_path(arena, files.values[i]);
+        Program program = {.arena = arena, .diagnostics = {.arena = arena}};
+        Syntax parsed = {0};
+        if (!read_source(&program, path, &parsed)) {
+            (void)flush(&program.diagnostics);
+            return EXIT_FAILURE;
+        }
+        Buffer out = {.arena = arena};
+        describe(&parsed, grammar, &out);
+        if (!host_write(host_stream(STANDARD_OUTPUT), (Text){out.data, out.length})) {
+            return EXIT_FAILURE;
+        }
+        arena_rewind(arena, mark);
     }
     return EXIT_SUCCESS;
 }
 
 static int run(Arena *arena, const Command *command) {
     Program program = {.arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
-    Request *requests = NULL;
+    if (command->kind == COMMAND_TEST) {
+        program.mode = TESTED;
+    } else if (command->kind == COMMAND_BENCH) {
+        program.mode = BENCHED;
+    }
+    Selection selection = {0};
     int status = EXIT_FAILURE;
-    if (packages_for(&program, command, &requests)) {
-        if (command->kind == COMMAND_BUILD) {
+    if (command->kind == COMMAND_FMT && command->options.format == FORMAT_STDIN) {
+        status = format_input(&program);
+    } else if (packages_for(&program, command, &selection)) {
+        Request *requests = selection.requests;
+        if (command->kind == COMMAND_FMT) {
+            status = format_packages(&program, &selection, command->options.format);
+        } else if (command->kind == COMMAND_BUILD) {
             for (const Request *r = requests; r; r = r->next) {
                 Arena own = {.exhausted = arena->exhausted};
-                const Request one = {.folder = r->folder};
+                Request one = {.folder = r->folder};
                 Program current = {
                     .arena = &own, .target = command->target, .diagnostics = {.arena = &own}};
                 status = compile(&current, command, &one);
@@ -161,14 +157,18 @@ static int run(Arena *arena, const Command *command) {
 }
 static int dispatch(Arena *arena, int argc, char **argv) {
     Command command = {0};
-    const Usage issue = command_parse(argc, argv, &command);
-    if (issue.error != USAGE_OK) {
-        return usage_error(arena, issue);
-    }
-    if (command.kind == COMMAND_HELP) {
-        return host_write(host_stream(STANDARD_OUTPUT), (Text){usage, sizeof usage - 1})
+    Buffer out = {.arena = arena};
+    const CommandRead result = command_parse(argc, argv, &command, &out);
+    if (result == PRINT_ANSWER) {
+        return host_write(host_stream(STANDARD_OUTPUT), (Text){out.data, out.length})
                    ? EXIT_SUCCESS
                    : EXIT_FAILURE;
+    }
+    if (result != START_COMMAND) {
+        return flush(&out) && result == BAD_USAGE ? EXIT_USAGE : EXIT_FAILURE;
+    }
+    if (command.kind == COMMAND_SYNTAX) {
+        return syntax(arena, &command);
     }
     command.package = host_path(arena, command.package);
     if (command.kind == COMMAND_BUILD && command.options.output) {

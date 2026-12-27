@@ -199,6 +199,27 @@ static void window_resources(Buffer *image, size_t index) {
     section(image, index, ".rsrc", start, image->length, 0x40000040);
     align_page(image);
 }
+static size_t codeview(Buffer *image, Text name) {
+    enum { DIRECTORY_SIZE = 28, CODEVIEW = 2 };
+    if (name.length >= 4 && !memcmp(name.data + name.length - 4, ".exe", 4)) {
+        name.length -= 4;
+    }
+    directory(image, 6, image->length, DIRECTORY_SIZE);
+    const size_t record = image->length + DIRECTORY_SIZE;
+    repeat(image, 0, 12);
+    little(image, CODEVIEW, 4);
+    little(image, 4 + BUILD_ID_SIZE + 4 + name.length + sizeof ".pdb", 4);
+    little(image, record, 4);
+    little(image, record, 4);
+    write_string(image, "RSDS");
+    const size_t at = image->length;
+    repeat(image, 0, BUILD_ID_SIZE);
+    little(image, 1, 4);
+    append(image, name);
+    append(image, (Text){".pdb", sizeof ".pdb"});
+    return at;
+}
+
 bool pe_executable(const Link *link, Buffer *image) {
     const Checked *checked = link->checked;
     const bool *reachable = link->reachable;
@@ -221,6 +242,7 @@ bool pe_executable(const Link *link, Buffer *image) {
     api.thread_info = image->length;
     append(image, (Text){"\1\3\3\0\3\2\2\160\1\140\0\0", 12});
     api.frames = NEW(image->arena, WindowsFrame, checked->count + 1);
+    const size_t id = codeview(image, link->name);
     const size_t data = emit_data(values, image, base);
     section(image, 1, ".rdata", read_only, image->length, 0x40000040);
     align_page(image);
@@ -255,5 +277,6 @@ bool pe_executable(const Link *link, Buffer *image) {
     }
     headers(image, count, code, pdata - code);
     coff_symbols(image, checked, reachable, &e, code);
+    identify(image, id);
     return image->length <= INT32_MAX;
 }

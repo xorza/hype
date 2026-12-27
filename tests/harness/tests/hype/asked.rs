@@ -32,14 +32,6 @@ impl Compiler {
         ended(self.command().args(args), folder)
     }
 
-    /// The command that runs a package's program.
-    pub(crate) const fn runs(self) -> &'static str {
-        match self {
-            Self::InC => "interpret",
-            Self::InHype => "run",
-        }
-    }
-
     /// The folder `name` of a test that asks this one, as another may ask the other at once.
     pub(crate) fn place(self, name: &str) -> String {
         match self {

@@ -1,4 +1,5 @@
 #include "driver/calls/runtime.h"
+#include "process.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h>
@@ -11,7 +12,7 @@
 
 #ifdef __TINYC__
 // The import library has these API entry points, but TinyCC's headers omit them.
-errno_t __cdecl strerror_s(char *buffer, size_t length, int number);
+WINBASEAPI DWORD WINAPI GetActiveProcessorCount(WORD group);
 WINBASEAPI DWORD WINAPI GetFinalPathNameByHandleW(HANDLE handle, LPWSTR path, DWORD size,
                                                   DWORD flags);
 #endif
@@ -154,10 +155,7 @@ PathRoot path_root(const char *path) {
 // A UNC volume replaces its two leading slashes with \\?\UNC\.
 enum { UNC_EXTRA = 6 };
 
-static wchar_t *full_name(Arena *arena, const char *path) {
-    if (!*path) {
-        path = ".";
-    }
+static wchar_t *wide_text(Arena *arena, const char *path) {
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
     if (!count) {
         errno = EILSEQ;
@@ -166,6 +164,14 @@ static wchar_t *full_name(Arena *arena, const char *path) {
     wchar_t *name = NEW(arena, wchar_t, (size_t)count);
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name, count)) {
         errno = EILSEQ;
+        return NULL;
+    }
+    return name;
+}
+
+static wchar_t *full_name(Arena *arena, const char *path) {
+    wchar_t *name = wide_text(arena, *path ? path : ".");
+    if (!name) {
         return NULL;
     }
     const DWORD size = GetFullPathNameW(name, 0, NULL, NULL);
@@ -209,6 +215,241 @@ static wchar_t *wide_path(Arena *arena, const char *path) {
     }
     memcpy(resolved - 4, L"\\\\?\\", 4 * sizeof(wchar_t));
     return resolved - 4;
+}
+
+// Backslashes before a quote, including the closing one, are read in pairs.
+static void argument(Buffer *line, const char *text) {
+    write_string(line, "\"");
+    size_t slashes = 0;
+    for (; *text; ++text) {
+        if (*text == '\\') {
+            ++slashes;
+        } else {
+            repeat(line, '\\', *text == '"' ? slashes * 2 + 1 : slashes);
+            slashes = 0;
+            repeat(line, (unsigned char)*text, 1);
+        }
+    }
+    repeat(line, '\\', slashes * 2);
+    write_string(line, "\"");
+}
+
+static HANDLE spawn(Arena *arena, HostCommand start, const char *folder, STARTUPINFOW *startup) {
+    Buffer line = {.arena = arena};
+    argument(&line, start.program);
+    for (size_t i = 0; i < start.count; ++i) {
+        write_string(&line, " ");
+        argument(&line, start.args[i]);
+    }
+    repeat(&line, 0, 1);
+    wchar_t *command = wide_text(arena, line.data);
+    const bool search = !strpbrk(start.program, "/\\:");
+    const wchar_t *path = search ? NULL : wide_path(arena, start.program);
+    const wchar_t *cwd = folder && *folder ? wide_path(arena, folder) : NULL;
+    if ((!search && !path) || !command || (folder && *folder && !cwd)) {
+        return NULL;
+    }
+    PROCESS_INFORMATION child = {0};
+    if (!CreateProcessW(path, command, NULL, NULL, TRUE, 0, NULL, cwd, startup, &child)) {
+        failed(GetLastError());
+        return NULL;
+    }
+    CloseHandle(child.hThread);
+    return child.hProcess;
+}
+
+static bool wait_for(HANDLE process, Ended *end) {
+    DWORD code = 0;
+    if (WaitForSingleObject(process, INFINITE) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(process, &code)) {
+        return failed(GetLastError());
+    }
+    *end = (Ended){.code = code};
+    return true;
+}
+
+bool host_run(Arena *arena, HostCommand start, Ended *end) {
+    STARTUPINFOW startup = {0};
+    startup.cb = sizeof startup;
+    HANDLE process = spawn(arena, start, NULL, &startup);
+    if (!process) {
+        return false;
+    }
+    const bool done = wait_for(process, end);
+    CloseHandle(process);
+    return done;
+}
+
+size_t host_parallelism(void) {
+    DWORD_PTR own = 0, all = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &own, &all) && own) {
+        size_t count = 0;
+        for (; own; own &= own - 1) {
+            count++;
+        }
+        return count;
+    }
+    const DWORD count = GetActiveProcessorCount(0xffff);
+    return count ? count : 1;
+}
+
+struct Running {
+    HANDLE process, writer, send, output, error;
+    Text input;
+};
+
+static void discard(HANDLE *handle) {
+    if (*handle) {
+        CloseHandle(*handle);
+        *handle = NULL;
+    }
+}
+
+static void release(Running *run) {
+    if (run->writer) {
+        WaitForSingleObject(run->writer, INFINITE);
+        discard(&run->writer);
+    }
+    discard(&run->send);
+    discard(&run->output);
+    discard(&run->error);
+    discard(&run->process);
+}
+
+static DWORD WINAPI send_input(void *data) {
+    Running *run = data;
+    Text input = run->input;
+    DWORD error = ERROR_SUCCESS;
+    while (input.length) {
+        DWORD sent = 0;
+        const DWORD size = input.length > 65536 ? 65536 : (DWORD)input.length;
+        if (!WriteFile(run->send, input.data, size, &sent, NULL)) {
+            error = GetLastError();
+            if (error == ERROR_BROKEN_PIPE || error == ERROR_NO_DATA) {
+                error = ERROR_SUCCESS;
+            }
+            break;
+        }
+        if (!sent) {
+            error = ERROR_WRITE_FAULT;
+            break;
+        }
+        input.data += sent;
+        input.length -= sent;
+    }
+    discard(&run->send);
+    return error;
+}
+
+void host_stop(Child *child) {
+    Running *run = child->active;
+    TerminateProcess(run->process, 1);
+    (void)wait_for(run->process, &child->end);
+    release(run);
+    child->active = NULL;
+}
+
+void host_start(Arena *arena, Child *child, Launch launch) {
+    *child = (Child){.output = {.kept = {.arena = arena}}, .error = {.kept = {.arena = arena}}};
+    Running *run = NEW(arena, Running, 1);
+    *run = (Running){.input = launch.input};
+    STARTUPINFOW startup = {0};
+    startup.cb = sizeof startup;
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+    if (!CreatePipe(&startup.hStdInput, &run->send, &sa, 0) ||
+        !CreatePipe(&run->output, &startup.hStdOutput, &sa, 0) ||
+        !CreatePipe(&run->error, &startup.hStdError, &sa, 0) ||
+        !SetHandleInformation(run->send, HANDLE_FLAG_INHERIT, 0) ||
+        !SetHandleInformation(run->output, HANDLE_FLAG_INHERIT, 0) ||
+        !SetHandleInformation(run->error, HANDLE_FLAG_INHERIT, 0)) {
+        failed(GetLastError());
+    } else {
+        run->process = spawn(arena, launch.start, launch.folder, &startup);
+    }
+    const int saved = errno;
+    discard(&startup.hStdInput);
+    discard(&startup.hStdOutput);
+    discard(&startup.hStdError);
+    if (!run->process) {
+        child->problem = saved;
+        release(run);
+        return;
+    }
+    child->active = run;
+    if (run->input.length) {
+        run->writer = CreateThread(NULL, 0, send_input, run, 0, NULL);
+        if (!run->writer) {
+            failed(GetLastError());
+            child->problem = errno;
+            host_stop(child);
+        }
+    } else {
+        discard(&run->send);
+    }
+}
+
+static bool receive(HANDLE *pipe, Capture *capture, bool *changed) {
+    if (!*pipe) {
+        return true;
+    }
+    DWORD ready = 0;
+    if (!PeekNamedPipe(*pipe, NULL, 0, NULL, &ready, NULL)) {
+        const DWORD why = GetLastError();
+        if (why != ERROR_BROKEN_PIPE) {
+            return failed(why);
+        }
+        discard(pipe);
+    } else if (ready) {
+        char room[8192];
+        DWORD size = 0;
+        if (!ReadFile(*pipe, room, sizeof room, &size, NULL)) {
+            return failed(GetLastError());
+        }
+        capture_add(capture, (Text){room, size});
+        *changed = true;
+    }
+    return true;
+}
+
+void host_events(Arena *scratch, Child *jobs, size_t count, uint64_t until_ns) {
+    (void)scratch;
+    bool changed = false;
+    for (size_t i = 0; i < count; ++i) {
+        Child *child = &jobs[i];
+        Running *run = child->active;
+        if (!run) {
+            continue;
+        }
+        if (!receive(&run->output, &child->output, &changed) ||
+            !receive(&run->error, &child->error, &changed)) {
+            child->problem = errno;
+            host_stop(child);
+            changed = true;
+        } else if (!run->output && !run->error &&
+                   WaitForSingleObject(run->process, 0) != WAIT_TIMEOUT) {
+            if (!wait_for(run->process, &child->end)) {
+                child->problem = errno;
+            }
+            if (run->writer) {
+                DWORD error = 0;
+                if (WaitForSingleObject(run->writer, INFINITE) != WAIT_OBJECT_0 ||
+                    !GetExitCodeThread(run->writer, &error)) {
+                    error = GetLastError();
+                }
+                if (error) {
+                    failed(error);
+                    child->problem = errno;
+                }
+            }
+            release(run);
+            child->active = NULL;
+            changed = true;
+        }
+    }
+    if (!changed && monotonic_ns() < until_ns) {
+        Sleep(1);
+    }
 }
 
 static wchar_t *after_root(wchar_t *path) {
@@ -334,39 +575,38 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     return error == ERROR_NO_MORE_FILES || failed(error);
 }
 
-void system_error(Buffer *out, int number) {
-    char reason[512];
-    write_string(out, strerror_s(reason, sizeof reason, number) ? "unknown error" : reason);
-    write_string(out, " (os error ");
-    decimal(out, (size_t)number);
-    repeat(out, ')', 1);
-}
-
-bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
-    (void)mode;
+bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     wchar_t *name = wide_path(arena, path);
     if (!name) {
         return false;
     }
-    for (wchar_t *p = after_root(name); p && *p; ++p) {
-        if (*p != L'\\') {
-            continue;
+    DWORD attributes = FILE_ATTRIBUTE_NORMAL;
+    if (mode == EDITED_FILE) {
+        HANDLE old = CreateFileW(name, FILE_WRITE_DATA,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                                 OPEN_EXISTING, 0, NULL);
+        if (old != INVALID_HANDLE_VALUE) {
+            CloseHandle(old);
+        } else if (GetLastError() == ERROR_ACCESS_DENIED) {
+            return failed(ERROR_ACCESS_DENIED);
         }
-        *p = 0;
-        const BOOL made = CreateDirectoryW(name, NULL);
-        const DWORD error = GetLastError();
-        *p = L'\\';
-        if (!made && error != ERROR_ALREADY_EXISTS) {
-            return path_failed(name, error);
+        const DWORD prior = GetFileAttributesW(name);
+        if (prior == INVALID_FILE_ATTRIBUTES) {
+            return failed(GetLastError());
+        }
+        const DWORD kept = prior & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+        if (kept) {
+            attributes = kept;
         }
     }
-    const size_t count = wcslen(name);
+    const wchar_t *slash = wcsrchr(name, L'\\');
+    const size_t count = slash ? (size_t)(slash + 1 - name) : 0;
     wchar_t *temp = NEW(arena, wchar_t, count + 32);
     memcpy(temp, name, count * sizeof(wchar_t));
     HANDLE file = INVALID_HANDLE_VALUE;
     for (unsigned attempt = 0; attempt < 128; attempt++) {
         Buffer suffix = {.arena = arena};
-        write_string(&suffix, ".tmp.");
+        write_string(&suffix, ".hype-write-");
         decimal(&suffix, GetCurrentProcessId());
         repeat(&suffix, '.', 1);
         decimal(&suffix, attempt);
@@ -374,7 +614,10 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
         if (!MultiByteToWideChar(CP_UTF8, 0, suffix.data, -1, temp + count, 32)) {
             return failed(GetLastError());
         }
-        file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (!wcscmp(temp, name)) {
+            continue;
+        }
+        file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_NEW, attributes, NULL);
         if (file != INVALID_HANDLE_VALUE) {
             break;
         }
@@ -387,6 +630,9 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
         return failed(ERROR_FILE_EXISTS);
     }
     bool finished = host_write((HostFile){(intptr_t)file}, bytes);
+    if (finished && mode == EDITED_FILE && !FlushFileBuffers(file)) {
+        finished = failed(GetLastError());
+    }
     int saved = errno;
     if (!CloseHandle(file) && finished) {
         finished = failed(GetLastError());
@@ -449,6 +695,9 @@ const char *from_posix(const char *path) {
 }
 const char *to_posix(Arena *arena, const char *path) {
     return drive_root(path) ? combine(arena, "/", "", host_path(arena, path)) : path;
+}
+const char *host_null_device(void) {
+    return "\\\\.\\NUL";
 }
 HostFile host_stream(unsigned file) {
     const DWORD streams[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};

@@ -28,7 +28,7 @@ typedef struct {
 typedef struct {
     Arena *arena, *scratch;
     Function *function;
-    Path *locals, **paths;
+    Path **locals, **paths;
     size_t count;
     Drop *drops;
 } Flow;

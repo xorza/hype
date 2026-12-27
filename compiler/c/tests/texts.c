@@ -1,5 +1,5 @@
 #include "driver/host.h"
-#include "dump.h"
+#include "syntax/dump.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -21,30 +21,6 @@ use crate::host::{HOST, TARGETS, debug_file, executable, executable_name, mark};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
-const USAGE: &str = "\
-Usage: bootstrap-c <command> [package] [options] [-- arguments]
-
-Commands:
-  check        Report every error in a package
-  interpret    Run a package's program in the compiler
-  build        Compile a package's program to an executable
-  help         Print this text
-
-Options of check, interpret and build:
-  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
-                          where none is named
-
-Options of build:
-  --output <path>         Where the executable is written: build/<target>/<name> in the
-                          package's folder, or its workspace's, where none is named
-
-What follows `--` goes to the program that interpret runs.
-
-A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
-In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes the one
-that has a program.
-";
-
 fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
     let silent = printed("");
     // It holds `src/notes.txt`, which is no source file and is not read.
@@ -129,7 +105,7 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
     // What is wrong with a package is the same whatever is asked for.
     let commands = [
         &["check", "mistyped"][..],
-        &[asked.runs(), "mistyped"],
+        &["run", "mistyped"],
         &["build", "mistyped", "--target", TARGETS[0].0],
     ];
     for args in commands {
@@ -147,7 +123,7 @@ fn a_member_takes_the_place_of_the_core_the_compiler_holds(asked: Compiler) {
     // `hype` builds what it runs, in the folder of the workspace.
     let workspace = SCRATCH.folder(&asked.place("own_core"), &[]);
     copy_tree(&packages().join("own_core"), &workspace, 0);
-    let run = asked.run(&workspace, &[asked.runs(), "app"]);
+    let run = asked.run(&workspace, &["run", "app"]);
     // 42 less its half.
     assert_eq!(run, gave(21, "", ""));
 }
@@ -164,7 +140,7 @@ fn a_warning_prints_and_the_command_goes_on(asked: Compiler) {
     );
     let commands = [
         &["check", "game"][..],
-        &[asked.runs(), "game"],
+        &["run", "game"],
         &["build", "game", "--target", TARGETS[0].0],
     ];
     for args in commands {
@@ -187,7 +163,7 @@ fn a_warning_prints_and_the_command_goes_on(asked: Compiler) {
     );
     fs::write(above.join("game/src/main.hype"), main).unwrap();
     assert_eq!(
-        asked.run(&above, &[asked.runs(), "game"]),
+        asked.run(&above, &["run", "game"]),
         gave(
             101,
             "",
@@ -206,7 +182,10 @@ of_both! {
     a_warning_prints_and_the_command_goes_on,
     an_executable_is_written_where_it_is_asked_for,
     a_program_runs_from_inside_its_package,
-        a_package_that_cannot_be_read_says_which_file,
+    a_command_line_that_runs_nothing_says_so,
+    #[cfg(unix)]
+    a_name_that_is_no_text_is_told,
+    a_package_that_cannot_be_read_says_which_file,
     a_name_that_starts_with_a_dot_is_no_module,
     #[cfg(target_os = "linux")]
     a_module_whose_name_is_no_text_is_told,
@@ -225,46 +204,6 @@ of_both! {
     what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path,
     a_member_lies_in_its_workspace,
     a_program_is_the_same_with_a_test_and_without,
-}
-
-#[test]
-fn a_command_line_that_is_no_command_prints_the_usage() {
-    let cases = [
-        (&[][..], "no command"),
-        (&["chek", "clean"], "no command `chek`"),
-        (
-            &["check", "clean", "errors"],
-            "one argument too many: `errors`",
-        ),
-        (
-            &["interpret", "clean", "errors"],
-            "one argument too many: `errors`",
-        ),
-        (&["check", "--fast"], "no option `--fast`"),
-        (&["run", "clean"], "no command `run`"),
-        (&["build", "clean", "--target"], "`--target` names nothing"),
-        (&["build", "--target", "linux"], "no target `linux`"),
-        (&["test"], "no command `test`"),
-        (&["interpret", "--output", "a"], "no option `--output`"),
-        (
-            &["build", "--output", "a", "--output", "b"],
-            "`--output` is given twice",
-        ),
-    ];
-    for (args, error) in cases {
-        assert_eq!(
-            bootstrap(&packages(), args),
-            Run {
-                end: End::Status(2),
-                stdout: String::new(),
-                stderr: format!("error: {error}\n\n{USAGE}"),
-            },
-            "{args:?}"
-        );
-    }
-    for help in ["help", "--help", "-h"] {
-        assert_eq!(bootstrap(&packages(), &[help]), gave(0, USAGE, ""));
-    }
 }
 
 fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
@@ -324,13 +263,17 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
         #[cfg(unix)]
         modes_and_pipes(asked, &above, target);
 
-        // A path that is a folder is no place for a file.
-        let run = asked.run(
-            &above,
-            &["build", "pong", "--target", target, "--output", "pong"],
-        );
-        assert!(run.stderr.starts_with("pong: error: "), "{run:?}");
-        assert_eq!(run.end, End::Status(1));
+        for (path, reason) in [
+            ("pong", "the file exists already"),
+            ("", "not a valid path"),
+            ("pong/..", "not a valid path"),
+        ] {
+            let run = asked.run(
+                &above,
+                &["build", "pong", "--target", target, "--output", path],
+            );
+            assert_eq!(run, gave(1, "", &format!("{path}: error: {reason}\n")));
+        }
     }
 
     // A target with no backend yet is one, and says so.
@@ -382,7 +325,7 @@ fn a_program_runs_from_inside_its_package(asked: Compiler) {
         ],
     );
     // From inside the package a file is named from there, by `.` or by nothing.
-    for args in [&[asked.runs()][..], &[asked.runs(), "."]] {
+    for args in [&["run"][..], &["run", "."]] {
         assert_eq!(
             asked.run(&package, args),
             gave(101, "", "src/main.hype:3:10: panic: division by zero\n")
@@ -391,41 +334,55 @@ fn a_program_runs_from_inside_its_package(asked: Compiler) {
     // A `main` that is no function is none.
     for main in ["", "struct main { }"] {
         let package = SCRATCH.folder(
-            &asked.place("interpret_no_main"),
+            &asked.place("run_no_main"),
             &[
                 ("package.hype", b"name = \"mona.game\""),
                 ("src/main.hype", main.as_bytes()),
             ],
         );
         assert_eq!(
-            asked.run(&package, &[asked.runs()]),
+            asked.run(&package, &["run"]),
             gave(1, "", "src/main.hype: error: no `fn main`\n"),
             "{main:?}"
         );
     }
 }
 
-/// A system may give a name that is no UTF-8, which `hype` takes in no argument: each byte that is none is told as U+FFFD, also one that says
-/// that more follow it than there are.
 #[cfg(unix)]
-#[test]
-fn a_name_that_is_no_text_is_told() {
+fn a_name_that_is_no_text_is_told(asked: Compiler) {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt as _;
 
-    let folder = SCRATCH.folder("name_no_text", &[]);
-    let names: [(&[u8], &str); 4] = [
-        (b"x\xf0", "x\u{fffd}"),
-        (b"x\xe2\x82", "x\u{fffd}\u{fffd}"),
-        (b"x\x80\x1by", "x\u{fffd}\\u{001B}y"),
-        ("é\u{10ffff}".as_bytes(), "é\u{10ffff}"),
-    ];
-    for (name, told) in names {
-        let mut command = Compiler::InC.command();
+    let folder = SCRATCH.folder(&asked.place("name_no_text"), &[]);
+    for name in [&b"x\xf0"[..], b"x\xe2\x82", b"x\x80\x1by"] {
+        let mut command = asked.command();
         let run = ended(command.arg("check").arg(OsStr::from_bytes(name)), &folder);
-        let missing = format!("{told}: error: no such file or folder\n");
-        assert_eq!(run, gave(1, "", &missing));
+        assert_eq!(
+            run,
+            gave(
+                2,
+                "",
+                "error: argument 2 is not UTF-8\nfor more: hype --help\n"
+            )
+        );
     }
+    let mut command = asked.command();
+    let given = command
+        .args(["run", ".", "--", "a"])
+        .arg(OsStr::from_bytes(b"a\xff"));
+    assert_eq!(
+        ended(given, &folder),
+        gave(
+            2,
+            "",
+            "error: argument 5 is not UTF-8\nfor more: hype --help\n"
+        )
+    );
+    let name = "é\u{10ffff}";
+    assert_eq!(
+        asked.run(&folder, &["check", name]),
+        gave(1, "", &format!("{name}: error: no such file or folder\n"))
+    );
 }
 
 /// The run of `check` on a folder that cannot be loaded: its status is 1, it prints one
@@ -791,10 +748,10 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
     // Two programs: a command that takes one is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
-    for args in [&[asked.runs()][..], &["build", "--output", "program"]] {
+    for args in [&["run"][..], &["build", "--output", "program"]] {
         assert_eq!(asked.run(&root, args), gave(1, "", several), "{args:?}");
     }
-    assert_eq!(asked.run(&root, &[asked.runs(), "tool"]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &["run", "tool"]), gave(2, "", ""));
 }
 
 fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) {
@@ -831,9 +788,9 @@ fn a_program_is_found_among_the_members(asked: Compiler) {
         fs::write(root.join("workspace.hype"), text).unwrap();
     };
     list("\"libs/lib\", \"tool\"");
-    assert_eq!(asked.run(&root, &[asked.runs()]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &["run"]), gave(2, "", ""));
     list("\"libs/lib\"");
-    for command in [asked.runs(), "build"] {
+    for command in ["run", "build"] {
         assert_eq!(
             asked.run(&root, &[command]),
             gave(
@@ -849,8 +806,8 @@ fn a_program_is_found_among_the_members(asked: Compiler) {
     fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
     fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
     list("\"tool\", \".\", \"libs/lib\"");
-    assert_eq!(asked.run(&root, &[asked.runs()]), gave(7, "", ""));
-    assert_eq!(asked.run(&root, &[asked.runs(), "tool"]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &["run"]), gave(7, "", ""));
+    assert_eq!(asked.run(&root, &["run", "tool"]), gave(2, "", ""));
     assert_eq!(asked.run(&root, &["check"]), gave(0, "", ""));
 }
 
@@ -914,12 +871,7 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path(asked: Com
             ),
         )
     };
-    for args in [
-        &["check"][..],
-        &["build"],
-        &[asked.runs()],
-        &["check", "tool"],
-    ] {
+    for args in [&["check"][..], &["build"], &["run"], &["check", "tool"]] {
         let run = asked.run(&root, args);
         let Run { stderr, .. } = of_the_workspace("workspace.hype");
         assert!(run.stderr.starts_with(&stderr), "{args:?}: {}", run.stderr);
@@ -1040,39 +992,97 @@ fn a_program_is_there_while_it_is_built_again() {
     assert_eq!(scratch_left_in(&folder), [""; 0]);
 }
 
-/// The driver's own tests hold every command line to what it asks for. This is what the program does with one that asks for nothing.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_command_line_that_runs_nothing_says_so() {
-    let folder = SCRATCH.folder("self/usage", &[]);
-    let refused = |error: &str, command: &str| {
-        gave(
-            2,
-            "",
-            &format!("error: {error}\nfor more: {command} --help\n"),
-        )
-    };
-    assert_eq!(hype(&folder, &[]), refused("no command", "hype"));
-    assert_eq!(
-        hype(&folder, &["chek", "a"]),
-        refused("no command `chek`: `check` is one", "hype")
-    );
-    assert_eq!(
-        hype(&folder, &["fmt", "--stdin", "--check"]),
-        refused("`--stdin` goes without `--check`", "hype fmt")
-    );
-    let help = hype(&folder, &["--help"]);
+fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
+    let folder = SCRATCH.folder(&asked.place("usage"), &[]);
+    let cases = [
+        (&[][..], "no command", "hype"),
+        (&["chek", "a"], "no command `chek`: `check` is one", "hype"),
+        (
+            &["check", "clean", "errors"],
+            "one argument too many: `errors`",
+            "hype check",
+        ),
+        (&["check", "--fast"], "no option `--fast`", "hype check"),
+        (
+            &["run", "--output", "a"],
+            "no option `--output`",
+            "hype run",
+        ),
+        (
+            &["build", "clean", "--target"],
+            "`--target` takes a value, `--target <arch-os>`",
+            "hype build",
+        ),
+        (
+            &["build", "--target", "linux"],
+            "`--target` takes a target, as `aarch64-linux`, not `linux`",
+            "hype build",
+        ),
+        (
+            &["build", "--output", "a", "--output", "b"],
+            "`--output` is given twice",
+            "hype build",
+        ),
+        (
+            &["test", "--jobs", "0"],
+            "`--jobs` takes a number from 1 on, not `0`",
+            "hype test",
+        ),
+        (
+            &["test", "--times", "4294967296"],
+            "`--times` takes a number from 1 on, not `4294967296`",
+            "hype test",
+        ),
+        (
+            &["test", "--seed", "18446744073709551616"],
+            "`--seed` takes a whole number from 0 to 18446744073709551615, not `18446744073709551616`",
+            "hype test",
+        ),
+    ];
+    for (args, error, command) in cases {
+        let expected = format!("error: {error}\nfor more: {command} --help\n");
+        assert_eq!(asked.run(&folder, args), gave(2, "", &expected), "{args:?}");
+    }
+    if asked == Compiler::InHype {
+        assert_eq!(
+            asked.run(&folder, &["fmt", "--stdin", "--check"]),
+            gave(
+                2,
+                "",
+                "error: `--stdin` goes without `--check`\nfor more: hype fmt --help\n"
+            )
+        );
+    }
+    for command in ["check", "build", "run", "test", "bench"] {
+        assert_eq!(
+            asked.run(&folder, &[command, ""]),
+            gave(1, "", ": error: no such file or folder\n")
+        );
+    }
+    let help = asked.run(&folder, &["--help"]);
     assert_eq!(help.end, End::Status(0));
     assert_eq!(help.stderr, "");
     assert!(
-        help.stdout
-            .contains("\n  check   Report every error in a package\n"),
+        help.stdout.lines().any(
+            |line| line
+                .strip_prefix("  check  ")
+                .is_some_and(
+                    |description| description.trim_start() == "Report every error in a package"
+                )
+        ),
         "{}",
         help.stdout
     );
-    // What only the harness asks for.
+    for flag in ["-h", "help"] {
+        assert_eq!(asked.run(&folder, &[flag]), help);
+    }
     assert!(!help.stdout.contains("syntax"), "{}", help.stdout);
-    let version = hype(&folder, &["--version"]);
+    assert!(!help.stdout.contains("interpret"), "{}", help.stdout);
+    let version = asked.run(&folder, &["--version"]);
+    assert_eq!(
+        asked.run(&folder, &["bench", "--", "one", "two", "--version"]),
+        version
+    );
     let library = fs::read_to_string(repository().join("library/core/package.hype")).unwrap();
     let (_, stated) = library.split_once("\nversion = \"").unwrap();
     let (stated, _) = stated.split_once('"').unwrap();

@@ -30,7 +30,7 @@ tracks what remains to bring up to that standard.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
   on data in memory.
 - **Name of another folder of `src` only what stands before one's own**, which `tests/layers.cmake` holds: `base`,
-  `source`, `target`, `syntax`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
+  `source`, `target`, `syntax`, `fmt`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
   handed to it, as the answers to system calls are to `interpret`.
 - **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name. Refused: an order held between them, or a project for each, as nearly all
   of `sema` is one cycle: to check a type may run a function, which is checked first.
@@ -91,6 +91,5 @@ holds the bootstrap to the cases, to the programs it builds and to the compiler 
 takes a row there, its bytes by `llvm-mc -show-encoding` and not by what the compiler writes.
 
 Run `cmake --workflow asan` for Clang's address and undefined behavior checks. CI also has that build compile the compiler in Hype, and holds what it writes to what
-TinyCC's and Clang's builds write. No lane looks for data races, as the
-compiler starts no thread.
+TinyCC's and Clang's builds write. No lane checks for data races.
 Use `release-dev` for quick optimized builds and `release` for measurements. Both use LLD.
