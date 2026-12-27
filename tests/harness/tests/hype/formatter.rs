@@ -14,14 +14,14 @@ use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::run::{End, Run, fed, gave, printed};
 use crate::texts::{Facts, Text, deepest, facts};
 use harness::{
-    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
+    Fixture, Mode, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
 };
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct Source {
+pub(crate) struct Source {
     is_manifest: bool,
-    text: String,
+    pub(crate) text: String,
 }
 
 impl Source {
@@ -36,7 +36,7 @@ impl Source {
 }
 
 /// What each of the sources that parse becomes. A result is formatted already.
-fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, String> {
+pub(crate) fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, String> {
     /// How many files a run is given.
     const FILES_PER_RUN: usize = 64;
 
@@ -110,7 +110,7 @@ fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, Stri
 }
 
 /// The files of a case, or of a file that is one.
-fn sources_of(path: &str, text: &str) -> Vec<Source> {
+pub(crate) fn sources_of(path: &str, text: &str) -> Vec<Source> {
     let is_manifest = is_manifest_path(path);
     let case = Fixture::parse(path, text);
     case.files()
@@ -123,7 +123,7 @@ fn sources_of(path: &str, text: &str) -> Vec<Source> {
 }
 
 /// Every file of the repository, by its path.
-fn every_file() -> Vec<(String, String)> {
+pub(crate) fn every_file() -> Vec<(String, String)> {
     let read = |path: String| {
         let text = fs::read_to_string(repository().join(&path)).unwrap();
         (path, text)
@@ -279,27 +279,6 @@ fn a_comment_stays_where_it_is_put() {
             source.text
         );
     }
-}
-
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_changed_file_that_parses_keeps_what_it_says() {
-    const CHANGES: usize = 24;
-    let changed = side_by_side(&every_file(), |_, (path, text)| {
-        let mut mutator = Mutator::of(path);
-        let mut changed = Vec::new();
-        for source in sources_of(path, text) {
-            // Each from the file itself, as a second change rarely leaves a text that parses.
-            for _ in 0..CHANGES {
-                let mut source = source.clone();
-                mutator.mutate(&mut source.text);
-                changed.push(source);
-            }
-        }
-        changed
-    });
-    let count = formatted("changed", changed.concat()).len();
-    assert!(count > 300, "{count}");
 }
 
 #[test]
