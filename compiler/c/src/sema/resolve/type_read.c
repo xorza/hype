@@ -104,7 +104,15 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
             if (c->generics.count && c->generics.params[0]->node->kind == N_TRAIT) {
                 return c->generics.args[0].type;
             }
-            check_error(c, n, "`Self` is the type of an `impl` block, and this is in none");
+            const Function *within = c->function;
+            while (within && within->enclosing) {
+                within = within->enclosing;
+            }
+            check_error(c, n,
+                        within && within->node && within->node->kind == N_ATTRIBUTE
+                            ? "a marker is a value of its module, which has no `Self`: the type is "
+                              "written itself"
+                            : "`Self` is the type of an `impl` block, and this is in none");
             return unknown_type();
         }
         const Parameter *param = parameter_named(c->generics, name);

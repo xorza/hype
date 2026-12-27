@@ -18,7 +18,7 @@ use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
 use program.traits.bounds_over
 use program.ty.{ArgsId, AssocTy, TyId, TyKind}
 use resolve.{Behind, Resolver, Wanted}
-use resolve.scope.Scope
+use resolve.scope.{Scope, TooEarly}
 use resolve.traits.bounds.{asked, bounds}
 use resolve.types.{self_ty, ty, ty_behind}
 use source.location.Location
@@ -143,16 +143,19 @@ pub fn dropped_assoc(resolver: &mut Resolver, ty: TyId, at: Location) {
 }
 
 /// Whether `args`, those of the header of a block, hold each parameter of the block, the run
-/// `row`: one they do not is reported.
+/// `row`: one they do not is reported, but where a type in the header that is wrong may be what names it.
 pub fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool {
+    let may_hold = resolver.program.types.args_facts(args).holds_error
     mut is_whole = true
     for nth in 0..row.end() - row.start() {
         if !resolver.program.types.args[args]
             .iter()
             .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
             let param = resolver.program.defs.generic_params[row.start() + nth]
-            let at = resolver.at(param.node)
-            resolver.error(SemaError.Trait(TraitError.ImplParamUnused(at))).drop()
+            if !may_hold {
+                let at = resolver.at(param.node)
+                resolver.error(SemaError.Trait(TraitError.ImplParamUnused(at))).drop()
+            }
             is_whole = false
         }
     }
@@ -193,7 +196,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
     let bounds = match resolver.program.types[base] {
         .Param(..) | .Assoc(..) if !resolver.program.has_read(Read.Bounds) => {
             let at = resolver.at(node)
-            return resolver.assoc_too_early(ResolveError.AssocInHeader(at))
+            return resolver.too_early(TooEarly.Assoc, ResolveError.AssocInHeader(at))
         },
         .Param(..) | .Assoc(..) => stated_bounds(resolver, base),
         .Error => return base,

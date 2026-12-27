@@ -48,3 +48,9 @@ fn sets(mut army: Army, mut whole: Whole, unit: Missing) {
     army[0] = unit.move()
 }
 fn main() { }
+// A field given twice is told of as that alone where its type is wrong.
+struct Wrong { x: Missing, y: i32 }
+fn given_twice() { let it = Wrong(x: 1, x: 2, y: 3) }
+// A variant of no fields says nothing of the arguments, whatever a field of another is.
+enum Choice[T] { One(it: Self), None_ }
+fn unit_variant() { let it = Choice.None_ }

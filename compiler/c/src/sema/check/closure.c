@@ -646,7 +646,7 @@ Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
     const Type closure = without_reference(value->type);
     const Type target = without_reference(want);
     if (!record_if_any(closure) || !named_record(closure)->closure ||
-        target.kind != FUNCTION_TYPE) {
+        target.kind != FUNCTION_TYPE || (reference(value->type) && !reference(want))) {
         return value;
     }
     const Function *f = named_record(closure)->closure;
@@ -851,10 +851,10 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (named && !target && named->generics.count > named->effects.direct) {
         Generics args = opened;
         args.count -= named->effects.direct;
+        abandon_misread(named, args);
         if (!infer_missing(c, n, args)) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
-        abandon_misread(named, args);
         infer_stated(c, n, args, true);
         inferred.arity = named->arity - named->effects.passed;
         inferred.params = NEW(c->arena, Binding, inferred.arity);

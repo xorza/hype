@@ -31,3 +31,6 @@ src/main.hype:26:1: note: the first is here
 src/main.hype:28:4: error: the compiler supplies no function `repeated` here: `@intrinsic` marks one it does
 fn repeated()
    ^^^^^^^^
+src/main.hype:34:34: error: `missing` is not declared
+impl[T, comptime N: usize] Array[missing, N] { }
+                                 ^^^^^^^

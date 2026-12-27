@@ -227,8 +227,10 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             return value;
         }
     }
+    // A marker with no fields may still state the arguments of its type, `@Of[u8]`.
+    const Node *written = n->kind == N_BRACKET ? NULL : child(n, R_ARGS);
     if (record->invalid_fields && !variant) {
-        for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
+        for (const Node *arg = written; arg; arg = arg->next) {
             if (arg->kind != N_COMPTIME && arg->kind != N_LABELED && arg->kind != N_FIELD_VALUE &&
                 arg->kind != N_REST) {
                 (void)field_name(c, arg);
@@ -240,7 +242,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const size_t length = variant ? variant->count : record->count;
     const Turn *saved = c->turn;
     const size_t before_fields = c->syntax->error_count;
-    const Expansion fields = expand_list(c, child(n, R_ARGS), R_FIELDS);
+    const Expansion fields = expand_list(c, written, R_FIELDS);
     if (variant && fields.turn != saved) {
         ctor.fields = REFLECTED_FIELDS;
     }
@@ -248,7 +250,8 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         infer(g, type, want);
     }
     bool broken = record->invalid_fields;
-    for (size_t i = 0; i < record->count && !broken; ++i) {
+    // A variant of no fields has its arguments stated by none.
+    for (size_t i = 0; length && i < record->count && !broken; ++i) {
         broken = record->members[i].type.kind == UNKNOWN;
     }
     if (!inferred(g) && c->function) {
@@ -280,20 +283,21 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             }
             continue;
         }
+        const Type expected = substitute(c->arena, g, field->type);
+        const Expect usage = expected.kind == UNKNOWN ? INVALID_GIVEN : GIVEN;
         if (seen[field->index - start] && seen[field->index - start] <= it.prefix) {
             duplicate_field(
                 c, arg->kind == N_FIELD_VALUE ? span_of(required(arg, R_NAME)) : arg->first->span,
                 field->name);
-            (void)check_expr(c, item, substitute(c->arena, g, field->type));
+            (void)check_as(c, item, expected, usage);
             continue;
         }
         if (!it.selected) {
-            (void)check_expr(c, item, substitute(c->arena, g, field->type));
+            (void)check_as(c, item, expected, usage);
             continue;
         }
         seen[field->index - start] = it.prefix + 1;
-        const Type expected = substitute(c->arena, g, field->type);
-        *tail = check_as(c, item, expected, expected.kind == UNKNOWN ? INVALID_GIVEN : GIVEN);
+        *tail = check_as(c, item, expected, usage);
         infer(g, field->type, (*tail)->type);
         infer_stated(c, n, g, false);
         if (!unmet && (open_argument(g) || !inferred(g)) &&

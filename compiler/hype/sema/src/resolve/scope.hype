@@ -8,6 +8,7 @@ use core.vec.Vec
 use program.Program
 use program.condition.{ConditionId, condition_of, condition_of_impl}
 use program.def.DefId
+use program.error.resolve_error.ResolveError
 use program.generic_param.own_args
 use program.goal.self_arg
 use program.impl_block.{ImplId, Owner, OwnerRef}
@@ -17,9 +18,37 @@ use program.module.ModuleId
 use program.reported.Reported
 use program.trait_ref.BoundsOf
 use program.ty.{ArgsId, TyId}
+use source.location.Location
 use source.source_file.FileId
 use syntax.node.NodeId
 use value.symbol.Symbol
+
+/// What a header or a bound may not name, as it is read before what says what that is.
+@derive(Copy, Eq)
+pub enum TooEarly {
+    /// An associated type, which the bounds give.
+    Assoc,
+    /// A comptime value after a type, which the blocks of that type hold.
+    Value,
+}
+
+impl TooEarly {
+    /// The error at `at`, where what names it is a type that is kept.
+    pub fn error(self: Self, at: Location) -> ResolveError {
+        match self {
+            .Assoc => ResolveError.DefaultInHeader(at),
+            .Value => ResolveError.ValueInHeader(at),
+        }
+    }
+}
+
+/// How far a type that is kept wherever it is named is read.
+@derive(Copy, Eq)
+pub enum Kept {
+    Whole,
+    /// It names what is not read yet, and is read again when it is asked for.
+    PutOff(what: TooEarly),
+}
 
 /// Where something is read: which names stand there, and what holds.
 pub struct Scope {
@@ -49,9 +78,8 @@ pub struct Scope {
     /// Whether a bound is being read, which names no comptime value: what finds the impl of a type
     /// reads it.
     pub in_bound: bool,
-    /// Whether the type being read, which is kept wherever it is named, names an associated type before
-    /// the bounds are read: `None` where what is read is no such type.
-    pub kept_names_assoc: Option[bool],
+    /// How a type that is kept wherever it is named is read, where one is being read.
+    pub kept: Option[Kept],
     /// Where a type a `comptime for` gives is written in the member of a derived struct whose
     /// regions are being found: each stands as a parameter past the struct's own.
     pub given: Option[Vec[NodeId]],
@@ -87,7 +115,7 @@ impl Scope {
             known: program.conditions.of_module(module),
             gathered: None,
             in_bound: false,
-            kept_names_assoc: None,
+            kept: None,
             given: None,
             visible: Map.new(program.heap),
             hidden: Vec.new(program.heap),
@@ -105,6 +133,8 @@ impl Scope {
         mut scope = Scope.of_module(program, program.defs[def].module)
         scope.known = condition_of(program, def)
         scope.self_of = match program.defs[def].parent {
+            // A marker names what its module does, wherever it stands.
+            _ if program.is_marker(def) => None,
             .Module => None,
             .Impl(block) => block_self(program, block),
             .Trait(..) => Some(Ok(SelfOf.Trait)),

@@ -5,7 +5,7 @@ use core.panic.panic
 use program.adt
 use program.audience.{Audience, audience_of_member, sees}
 use program.builtin.Builtin
-use program.def.{Def, DefId}
+use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.resolve_error.ResolveError
@@ -21,7 +21,7 @@ use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
-use resolve.scope.Scope
+use resolve.scope.{Scope, TooEarly}
 use resolve.type_names.head
 use resolve.types.ty
 use syntax.node.{Node, NodeId}
@@ -92,7 +92,8 @@ pub(parent) fn constant_before_dot(
     }
     if resolver.scope.in_bound || !resolver.program.has_read(Read.Members) {
         let at = resolver.at(node)
-        return Some(Err(resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))))
+        resolver.too_early(TooEarly.Value, ResolveError.ValueInHeader(at)).drop()
+        return Some(Err(resolver.assert_reported()))
     }
     Some(constant_after(resolver, base, is_effect, name))
 }
@@ -163,9 +164,14 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
         if builtin == Some(Builtin.SelfType) {
             return resolver.scope.self_of is Some(Ok(.Ty(_)))
         }
-        if resolver.generic_named(name) is Some(_) ||
-                builtin is None && resolver.item_known(name) is None {
+        if resolver.generic_named(name) is Some(_) {
             return false
+        }
+        if builtin is None {
+            let def = resolver.item_known(name) else { return false }
+            if resolver.program.defs[def].kind == DefKind.Trait {
+                return false
+            }
         }
     }
     head(resolver, named) is .Ty

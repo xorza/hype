@@ -31,3 +31,7 @@ impl[T] *T {
 fn repeated()
 
 fn main() { }
+
+// A type that is wrong is told of alone, and not the form of the block it is in.
+@lang
+impl[T, comptime N: usize] Array[missing, N] { }

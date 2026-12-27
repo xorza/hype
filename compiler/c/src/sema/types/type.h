@@ -218,7 +218,8 @@ struct Parameter {
     Variable *inferred;
     KeptNames default_names;
     enum { DEFAULT_PENDING, DEFAULT_RUNNING, DEFAULT_READ } default_state;
-    bool invalid_bound;
+    // `unread_bound`: one written for it is wrong. `invalid_bound`: that, or what one builds on is.
+    bool unread_bound, invalid_bound;
     bool copyable, unsized, must_close, indirect;
     const Node *exact;
     bool used, lent, invariant, by_value;

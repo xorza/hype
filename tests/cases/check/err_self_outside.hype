@@ -18,3 +18,40 @@ fn free[T](it: i32) { }
 fn i() { let x: Missing = free(1) }
 fn j() { let x: Option[Missing] = free(1) }
 fn main() { }
+
+// A marker names what its module does, wherever it stands, and has none.
+struct Mark { n: usize }
+struct Of[T] { }
+struct Crate { }
+impl Crate {
+    comptime TOP: usize = 9
+    @Self
+    fn itself() { }
+    @Mark(n: Self.TOP)
+    fn constant() { }
+    @Mark(n: Crate.TOP)
+    fn by_name() { }
+    @Of[Self]
+    fn argument() { }
+    @Mark(n: { let made = Self()
+        1 })
+    fn in_block() { }
+    @Mark(n: Self.fields.len())
+    fn reflected() { }
+}
+struct Grid[X] { n: usize }
+impl[X] Grid[X] {
+    comptime SIDE: usize = 4
+    @Self(n: 4)
+    fn of_each() { }
+    @Mark(n: Self.SIDE)
+    fn side() { }
+}
+trait Drawn { @Self fn draw(self: &Self) }
+impl Drawn for Crate { @Self fn draw(self: &Self) { } }
+effect Clock { @Self fn now(self: &Self) }
+@Self
+struct Marked { @Mark(n: Self.TOP) a: i32 }
+enum Shape { @Self Round, Flat(@Self it: i32) }
+@Self
+fn alone() { }

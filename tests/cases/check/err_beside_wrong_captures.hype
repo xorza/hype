@@ -21,3 +21,6 @@ fn i(key: Key) { run(|| made(key.move())?).drop() }
 fn j(key: Key) { run(|| takes(key.move())?).drop() }
 fn k(key: Key) { run(|| made(key.move()) else 3).drop() }
 fn l(key: Key) { run(|| takes(key.move()) catch _ { 3 }).drop() }
+// What a call that is wrong is given leaves the closure all the same.
+fn lent(f: &fn()) { f() }
+fn m(key: Key) { lent(move || missing(key.move())) }

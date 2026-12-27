@@ -218,7 +218,8 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
         check_error(
             c, value->node,
             combine(c->arena, "this operator does not take ", type_phrase(c->arena, type), ""));
-        type = (Type){.kind = UNKNOWN, .name = "?"};
+        // No place, so that what is around it changes nothing.
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (incomplete_layout(type)) {
         c->function->invalid = true;

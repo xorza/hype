@@ -15,7 +15,7 @@ use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}
 use resolve.imports.imported_module
-use resolve.scope.Scope
+use resolve.scope.{Scope, TooEarly}
 use resolve.types.ty_behind
 use syntax.node.NodeId
 use syntax.number_type.NumberType
@@ -167,20 +167,20 @@ pub fn type_names(resolver: &mut Resolver) {
 }
 
 /// The type that `def` names, read once: one that needs itself is reported, and is the
-/// error. `None` as of [`kept_ty`](Resolver.kept_ty).
-pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Option[TyId] {
+/// error. It fails as [`kept_ty`](Resolver.kept_ty).
+pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, TooEarly] {
     match resolver.program.defs.type_names[def] {
         .Done(Ok(ty)) => {
             let within = def_text(resolver.program, def)
             let ty = with_values(resolver.program, ty, within)
             resolver.program.defs.type_names[def] = Lazy.Done(Ok(ty))
-            return Some(ty)
+            return Ok(ty)
         },
-        .Done(Err(_)) => return Some(resolver.intern(TyKind.Error)),
+        .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),
         .Running => {
             let at = resolver.program.def_location(def)
             resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def:, at:))).drop()
-            return Some(resolver.intern(TyKind.Error))
+            return Ok(resolver.intern(TyKind.Error))
         },
         .Pending => { },
     }
@@ -196,7 +196,7 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Option[TyId] {
         // One of no size its type states is held to where the name is written.
         ty_behind(resolver, value, audience, Behind.Mark)
     })
-    resolver.program.defs.type_names[def] = if ty is Some(ty) {
+    resolver.program.defs.type_names[def] = if ty is Ok(ty) {
         Lazy.Done(Ok(ty))
     } else {
         Lazy.Pending
@@ -209,7 +209,7 @@ pub fn is_wrong_type_name(resolver: &mut Resolver, def: DefId) -> bool {
     if resolver.program.defs[def].kind != DefKind.TypeName {
         return false
     }
-    named_ty(resolver, def) == Some(resolver.intern(TyKind.Error))
+    named_ty(resolver, def) == Ok(resolver.intern(TyKind.Error))
 }
 
 /// What the name at `token`, a whole node, stands for, and the generic arguments the name has by
@@ -248,9 +248,9 @@ fn through_type_name(
         .Def(def) if resolver.program.defs[def].kind == DefKind.TypeName => def,
         _ => return Ok((named:, own: None)),
     }
-    let ty = named_ty(resolver, def) else {
+    let ty = named_ty(resolver, def) catch what {
         let at = resolver.at(node)
-        resolver.assoc_too_early(ResolveError.DefaultInHeader(at)).drop()
+        resolver.too_early(what, what.error(at)).drop()
         fail resolver.assert_reported()
     }
     let builtin = match resolver.program.types[ty] {

@@ -64,3 +64,9 @@ fn l(key: Key) { run(|| takes(key.move()) catch _ { 3 }).drop() }
 src/main.hype:20:31: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn l(key: Key) { run(|| takes(key.move()) catch _ { 3 }).drop() }
                               ^^^
+src/main.hype:23:31: error: `missing` is not declared
+fn m(key: Key) { lent(move || missing(key.move())) }
+                              ^^^^^^^
+src/main.hype:23:39: error: the closure moves `key` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+fn m(key: Key) { lent(move || missing(key.move())) }
+                                      ^^^

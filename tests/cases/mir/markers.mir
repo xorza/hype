@@ -38,6 +38,40 @@ main.Hears.Arg
 bb0:
     _0 = Arg(help: 8_i32)
     return
+main.Marked.Of
+    _0: Of[Own]
+bb0:
+    _0 = Of[Own]()
+    return
+main.Marked.kept
+    _0: i32
+    _1: i32 count
+bb0:
+    StorageLive(_1)
+    _1 = 0_i32
+    switch true [0: bb2, else: bb1]
+bb1:
+    _1 = Add(_1, 1_i32)
+    goto bb2
+bb2:
+    switch false [0: bb4, else: bb3]
+bb3:
+    _1 = Add(_1, 1_i32)
+    goto bb4
+bb4:
+    _0 = _1
+    StorageDead(_1)
+    return
+main.Of
+    _0: Of[Own]
+bb0:
+    _0 = Of[Own]()
+    return
+main.Of
+    _0: Of[Pair[i32]]
+bb0:
+    _0 = Of[Pair[i32]]()
+    return
 main.Own.Arg
     _0: Arg
 bb0:

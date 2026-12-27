@@ -28,3 +28,17 @@ struct M2 {
 }
 
 fn main() { }
+
+// A marker with no fields states the arguments of its type, and one with fields sets them too.
+struct Of[T] { }
+
+struct With[T] { it: Option[T] }
+
+@Of[absent]
+fn of_absent() { }
+
+@Of[u8, u8]
+fn of_two() { }
+
+@With[u8]
+fn with_none() { }

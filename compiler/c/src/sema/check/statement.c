@@ -104,13 +104,18 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
         check_parts(c, shape, &stated);
         return stmt;
     }
-    Binding *b = n->kind == N_FOR ? pattern_binding(c, pat, type) : bind_local(c, pat, type);
-    if (!b) {
-        Expr *shape = make_expr(c, pat, WILD, unknown_type(), NULL);
-        shape->next = value;
-        return make_expr(c, n, UNPACK, type, shape);
+    Binding *b = NULL;
+    if (n->kind == N_FOR) {
+        b = pattern_binding(c, pat, type);
+        if (!b) {
+            Expr *shape = make_expr(c, pat, WILD, unknown_type(), NULL);
+            shape->next = value;
+            return make_expr(c, n, UNPACK, type, shape);
+        }
+    } else {
+        b = bind_local(c, pat, type);
+        check_binding_name(c->syntax, b);
     }
-    check_binding_name(c->syntax, b);
     Expr *e = make_expr(c, n, LET, unit_type(), value);
     e->value.binding = b;
     return e;

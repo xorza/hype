@@ -1050,7 +1050,7 @@ fn bind(
     part: Part,
     node: NodeId,
 ) -> PatId {
-    if checker.names.is_constant_refused(token) {
+    if checker.names.declarable(token) is Err(_) || checker.names.is_constant_refused(token) {
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     let first = checker.names.token_text(token).chars().next()

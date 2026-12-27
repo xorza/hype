@@ -35,3 +35,19 @@ impl[T] Pair[T] {
     @Arg(help: 9)
     fn go(self: &Self) { }
 }
+
+// One with no fields states the arguments of its type alone.
+struct Of[T] { }
+
+struct Marked { @Of[Own] a: i32, @Of[Pair[i32]] b: i32 }
+
+impl Marked {
+    @Of[Own]
+    fn kept() -> i32 {
+        mut count: i32 = 0
+        comptime for f in Self.fields {
+            if f.has(Of[Own]) { count += 1 }
+        }
+        count
+    }
+}

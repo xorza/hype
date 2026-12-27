@@ -92,3 +92,8 @@ fn too_many_arguments(item: Maybe[i64]) {
     let Maybe[i64, bool].Just(x) = item.move()
     x.drop()
 }
+
+// A default names the parameters before its own, and not itself or one after it.
+struct Itself[T = T] { value: T }
+
+struct Ahead[A = B, B = i32] { a: A, b: B }

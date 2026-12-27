@@ -139,3 +139,9 @@ src/main.hype:87:9: error: expected `Maybe[i64]`, found `Maybe[u16]`
 src/main.hype:92:9: error: `Maybe` takes 1 generic argument, and 2 are written
     let Maybe[i64, bool].Just(x) = item.move()
         ^^^^^^^^^^^^^^^^
+src/main.hype:97:19: error: `T` is not declared
+struct Itself[T = T] { value: T }
+                  ^
+src/main.hype:99:18: error: `B` is not declared
+struct Ahead[A = B, B = i32] { a: A, b: B }
+                 ^

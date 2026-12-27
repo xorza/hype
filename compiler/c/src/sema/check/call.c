@@ -54,14 +54,18 @@ Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect) {
     return e;
 }
 Expr *failed_call(Checker *c, const Node *n) {
+    // What it gives away is given all the same, as a closure's capture.
+    Expr *failed = make_expr(c, n, BLOCK, unknown_type(), NULL);
+    Expr **tail = &failed->first;
     for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
         // A word of a loop, as `f` of `value.get(f)`, may be right, were what takes it known.
         if (arg->kind != N_COMPTIME && arg->kind != N_FIELD_VALUE && !turn_named(c, arg)) {
             const Node *value = arg->kind == N_LABELED ? required(arg, R_VALUE) : arg;
-            (void)check_as(c, value, unknown_type(), INVALID_HINT);
+            *tail = check_as(c, value, unknown_type(), INVALID_HINT);
+            tail = &(*tail)->next;
         }
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return failed;
 }
 // Whether generic arguments are written after the name that the call `n` is by, which takes none.
 static bool refuse_arguments(Checker *c, const Node *n) {

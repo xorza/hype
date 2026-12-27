@@ -1011,9 +1011,6 @@ void settle_body(Checker *c) {
     settle_expr(c, root_fn->body);
     obligations(c, root_fn);
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
-        if (f->invalid) {
-            continue;
-        }
         f->result = resolve_type(c->arena, f->result);
         for (size_t i = 0; i < f->arity; i++) {
             f->params[i].type = resolve_type(c->arena, f->params[i].type);

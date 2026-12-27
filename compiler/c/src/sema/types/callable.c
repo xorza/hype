@@ -106,8 +106,8 @@ bool holds_unknown(const Function *f) {
 }
 bool is_misread(const Function *f) {
     // One of a trait that its bound names is told of there, and says nothing of its own signature.
-    for (size_t i = 0; f->invalid_signature && i < f->generics.count; i++) {
-        if (f->generics.params[i]->invalid_bound) {
+    for (size_t i = 0; i < f->generics.count; i++) {
+        if (f->generics.params[i]->unread_bound) {
             return true;
         }
     }

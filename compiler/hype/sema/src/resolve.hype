@@ -39,7 +39,7 @@ use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
-use resolve.scope.{Scope, SelfOf}
+use resolve.scope.{Kept, Scope, SelfOf, TooEarly}
 use resolve.traits.assoc.names_each_param
 use resolve.traits.{conformance, header_arg, trait_header}
 use resolve.types.ty_behind
@@ -435,7 +435,7 @@ impl Resolver {
     /// of: a bound that is not met is told of as the body ends, and what it would state is missing till
     /// then.
     pub fn assert_reported(self: &mut Self) -> Reported {
-        if self.scope.kept_names_assoc == Some(true) {
+        if self.scope.kept is Some(.PutOff(_)) {
             return Reported.put_off()
         }
         if self.program.has_error() {
@@ -691,23 +691,32 @@ impl Resolver {
     }
 
     /// Reads by `read`, where `scope` stands, a type that is kept wherever it is named: the default of
-    /// a parameter, or what a name for a type stands for. `None` where it names an associated type and
-    /// the bounds that say what it is are still to be read: it is then read again when it is asked for.
-    pub fn kept_ty(self: &mut Self, scope: Scope, read: fn(&mut Self) -> TyId) -> Option[TyId] {
+    /// a parameter, or what a name for a type stands for. Where it names what is still to be read, that:
+    /// it is then read again when it is asked for.
+    pub fn kept_ty(
+        self: &mut Self,
+        scope: Scope,
+        read: fn(&mut Self) -> TyId,
+    ) -> Result[TyId, TooEarly] {
         mut scope = scope.move()
-        scope.kept_names_assoc = Some(false)
+        scope.kept = Some(Kept.Whole)
         let here = replace(&mut self.scope, scope.move())
         let ty = read(self)
         let own = replace(&mut self.scope, here.move())
-        (own.kept_names_assoc == Some(false)).then(|| ty)
+        match own.kept {
+            Some(.PutOff(what)) => fail what,
+            _ => Ok(ty),
+        }
     }
 
-    /// The error that `error` says: an associated type is named before the bounds are read, by a header or
-    /// a bound. Inside a type that is kept it is what names that type that is told of.
-    pub fn assoc_too_early(self: &mut Self, error: ResolveError) -> TyId {
-        assert(!self.program.has_read(Read.Bounds))
-        if self.scope.kept_names_assoc is Some(_) {
-            self.scope.kept_names_assoc = Some(true)
+    /// The error that `error` says: a header or a bound names `what` before it is read. Inside a type that
+    /// is kept it is what names that type that is told of.
+    pub fn too_early(self: &mut Self, what: TooEarly, error: ResolveError) -> TyId {
+        if what == TooEarly.Assoc {
+            assert(!self.program.has_read(Read.Bounds))
+        }
+        if self.scope.kept is Some(_) {
+            self.scope.kept = Some(Kept.PutOff(what))
         } else {
             self.error(SemaError.Resolve(error)).drop()
         }
@@ -749,7 +758,9 @@ impl Resolver {
                 },
                 Some(Err(reported)) => fail reported,
                 None => fail self.error(
-                    if self.current_parent() is Some(.Impl(..)) {
+                    if self.scope.reading is Some(.Def(def)) && self.program.is_marker(def) {
+                        SemaError.Resolve(ResolveError.SelfInMarker(at))
+                    } else if self.current_parent() is Some(.Impl(..)) {
                         SemaError.Effect(EffectError.EffectBlock(why: EffectBlockWhy.SelfName, at:))
                     } else {
                         SemaError.Resolve(ResolveError.SelfOutsideImpl(at))
@@ -885,6 +896,7 @@ impl Resolver {
             let target = match mark, self.program.types[ty] {
                 _, .Error => Err(self.assert_reported()),
                 .Own, _ => self.own_target(ty, &scope, module, written),
+                _, _ if self.program.types.facts(ty).holds_error => Err(self.assert_reported()),
                 .Lang, .Adt(..) => {
                     Err(self.error(SemaError.Lang(LangError.LangImplOfType(at))))
                 },

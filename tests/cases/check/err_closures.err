@@ -252,3 +252,6 @@ src/main.hype:294:30: error: `Player` is not copyable, and is taken out only of 
 src/main.hype:295:35: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
     run(move || match s { .Circle(p) => { }, .Empty => { } })
                                   ^
+src/main.hype:301:30: error: this operator does not take a closure
+    change_each(&mut v, |n| *run *= 2)
+                             ^^^

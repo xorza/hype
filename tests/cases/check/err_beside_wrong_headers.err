@@ -43,3 +43,39 @@ src/main.hype:33:5: error: a trait holds functions and associated types alone
 src/main.hype:36:15: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
 impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
               ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:41:47: error: `absent` is not declared
+impl[X, comptime N: usize] Held[u8] for Array[absent, N] { }
+                                              ^^^^^^
+src/main.hype:44:31: error: `Held` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+struct Counted { a: Array[u8, Held.M] }
+                              ^^^^
+src/main.hype:46:33: error: `Held` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+fn counted() { let m: Array[u8, Held.NONE] = [] }
+                                ^^^^
+src/main.hype:49:11: error: expected a type
+impl Held[u8.move()] for Array[absent, 3] { }
+          ^^^^^^^^^
+src/main.hype:49:32: error: `absent` is not declared
+impl Held[u8.move()] for Array[absent, 3] { }
+                               ^^^^^^
+src/main.hype:51:11: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Held[Row] for absent { }
+          ^^^
+src/main.hype:51:20: error: `absent` is not declared
+impl Held[Row] for absent { }
+                   ^^^^^^
+src/main.hype:53:6: error: `Nowhere` is not declared
+impl Nowhere for absent { }
+     ^^^^^^^
+src/main.hype:53:18: error: `absent` is not declared
+impl Nowhere for absent { }
+                 ^^^^^^
+src/main.hype:55:6: error: `Nowhere` is not declared
+impl Nowhere for Row { }
+     ^^^^^^^
+src/main.hype:55:18: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Nowhere for Row { }
+                 ^^^
+src/main.hype:58:38: error: expected `u8`, found `bool`
+fn of_row(row: Row) -> u8 { row[5] + true }
+                                     ^^^^

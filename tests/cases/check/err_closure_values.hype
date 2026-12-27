@@ -270,3 +270,21 @@ fn called_twice(heap: Heap) {
     g().drop()
     v.push(Box.new(heap, 1_i32))
 }
+
+// A reference to a closure is no closure given away, which a `fn` held by value takes.
+fn lent_where_given() {
+    let f = |n: i32| n + 1
+    once(&f).drop()
+}
+
+// Known at the end alone, as what `x` holds is stated last, and told beside another mistake in the body.
+fn given_away_late(heap: Heap) {
+    mut v = Vec.new(heap)
+    let x = v.pop()
+    let inside: &mut fn() -> Option[Box[i32]] = move || {
+        let inner = move || x
+        inner()
+        inner()
+    }
+    v.push(Box.new(heap, 1_i32))
+}
