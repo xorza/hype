@@ -231,7 +231,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     // A marker with no fields may still state the arguments of its type, `@Of[u8]`.
     const Node *written = n->kind == N_BRACKET ? NULL : child(n, R_ARGS);
-    if (record->invalid_fields && !variant) {
+    if (!known_fields_of(record) && !variant) {
         for (const Node *arg = written; arg; arg = arg->next) {
             if (arg->kind != N_COMPTIME && arg->kind != N_LABELED && arg->kind != N_FIELD_VALUE &&
                 arg->kind != N_REST) {
@@ -251,7 +251,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     if (!c->function || c->invalid_hint) {
         infer(g, type, want);
     }
-    bool broken = record->invalid_fields;
+    bool broken = !known_fields_of(record);
     // A variant of no fields has its arguments stated by none.
     for (size_t i = 0; length && i < record->count && !broken; ++i) {
         broken = record->members[i].type.kind == UNKNOWN;

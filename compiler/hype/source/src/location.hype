@@ -1,6 +1,6 @@
 //! Places in the files of a program.
 
-use core.cmp.Eq
+use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.Show
 use core.hash.Hash
 use core.marker.Copy
@@ -17,5 +17,13 @@ impl Location {
         self.file == inner.file &&
             self.span.start() <= inner.span.start() &&
             inner.span.end() <= self.span.end()
+    }
+
+    /// Which of two starts first: by their files, then by where they are in one.
+    export fn order(self: Self, other: Self) -> Ordering {
+        match self.file.index().cmp(&other.file.index()) {
+            .Equal => self.span.start().cmp(&other.span.start()),
+            order => order,
+        }
     }
 }

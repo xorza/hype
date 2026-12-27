@@ -155,7 +155,7 @@ static const char *closure_name(Arena *arena, Function *parent) {
     Buffer name = {.arena = arena};
     write_string(&name, parent->qualified);
     write_string(&name, ".{closure#");
-    decimal(&name, parent->closure_count++);
+    decimal(&name, parent->closure_count);
     write_string(&name, "}");
     repeat(&name, 0, 1);
     return name.data;
@@ -247,6 +247,8 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         collect(&captures, held, READ_CAPTURE, held);
     }
     f->qualified = closure_name(arena, parent);
+    // Nothing names one that is wrong, so the next one has its number.
+    parent->closure_count += f->told_wrong ? 0 : 1;
     // A constant is computed for each instance of the function it stands in.
     const Function *instance =
         parent->constant && parent->constant->enclosing ? parent->constant->enclosing : parent;
@@ -556,7 +558,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     if (target && (!matches || (!is_given && !permitted_sources(named, target)))) {
         other_function(c, n, named, target);
         f->invalid = true;
-        f->misfit_name = true;
+        f->told_wrong = true;
         return body;
     }
     if (!open_argument(args)) {
@@ -922,10 +924,8 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     c->history = inner.history;
     if (f->invalid || before != c->syntax->error_count) {
         c->function->invalid = true;
-        if (!valid_params) {
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
-        }
         f->invalid = true;
+        f->told_wrong = f->told_wrong || !valid_params;
     }
     bool captures_result = !target && holds_reference(f->result);
     if (captures_result) {
@@ -967,7 +967,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
-    if (misplaced) {
+    if (misplaced || !valid_params) {
         // What it is made of is still a part of the body around it.
         c->function->invalid = true;
         return make_expr(c, n, BLOCK, unknown_type(), closure);

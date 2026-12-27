@@ -498,7 +498,7 @@ void fill(Record *record) {
     record->variants = master->variants;
     record->non_exhaustive = master->non_exhaustive;
     record->c_layout = master->c_layout;
-    record->invalid_fields = master->invalid_fields;
+    record->invalid_fields = !known_fields_of(master);
     record->derived = master->derived;
     record->closure = master->closure;
     find_members(arena, master, record);

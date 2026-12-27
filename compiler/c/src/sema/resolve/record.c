@@ -1,4 +1,5 @@
 #include "marker_kind.h"
+#include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/reflection.h"
 #include "sema/types/instance.h"
@@ -300,11 +301,6 @@ static Record *unread_in(Type type) {
     }
     return NULL;
 }
-void read_held(Checker *c, Type type) {
-    for (const Record *next = unread_in(type); next; next = unread_in(type)) {
-        (void)declared_type(c, next->item);
-    }
-}
 // A struct or an enum that a value of the field's type holds.
 typedef struct Held Held;
 struct Held {
@@ -345,12 +341,14 @@ static Held **held_by_value(Arena *arena, Member *field, Type type, Held **tail)
     }
     return tail;
 }
-bool holds_by_value(Arena *arena, Type type, const Record *held) {
+// The first declaration that a value of the type holds, however deep, and that `wanted` says is it.
+static Record *first_held(Arena *arena, Type type, bool (*wanted)(const void *, const Record *),
+                          const void *by) {
     Held *all = NULL;
     Held **tail = held_by_value(arena, NULL, type, &all);
     for (const Held *one = all; one; one = one->next) {
-        if (one->record == held) {
-            return true;
+        if (wanted(by, one->record)) {
+            return one->record;
         }
         for (size_t i = 0; i < one->record->count; ++i) {
             // Each once, as those that hold themselves are told of later.
@@ -370,7 +368,37 @@ bool holds_by_value(Arena *arena, Type type, const Record *held) {
             }
         }
     }
-    return false;
+    return NULL;
+}
+static bool is_record(const void *wanted, const Record *record) {
+    return wanted == record;
+}
+bool holds_by_value(Arena *arena, Type type, const Record *held) {
+    return first_held(arena, type, is_record, held) != NULL;
+}
+static bool is_awaiting(const void *checked, const Record *record) {
+    return awaits_value(checked, record);
+}
+// Tells of the value being computed that needs a value of the type, where a declaration that one
+// holds waits on it.
+static void need_held(Checker *c, Type type) {
+    // What holds a value of a wrong type is wrong by that alone.
+    Record *waiting = c->checked->computing && type.kind != UNKNOWN
+                          ? first_held(c->arena, type, is_awaiting, c->checked)
+                          : NULL;
+    if (!waiting) {
+        return;
+    }
+    Record *reading = c->checked->reading;
+    if (field_cycle(c->checked, waiting, reading ? record_type(reading) : type) && c->function) {
+        c->function->invalid = true;
+    }
+}
+void read_held(Checker *c, Type type) {
+    for (const Record *next = unread_in(type); next; next = unread_in(type)) {
+        (void)declared_type(c, next->item);
+    }
+    need_held(c, type);
 }
 static Nesting *nest(Arena *arena, Record *record, Nesting *outer) {
     // Of one whose fields are not all read no circle is known.
@@ -450,7 +478,7 @@ void begin_record(Checker *c, Item *item) {
         }
     }
 }
-static Type declaration_type(Record *record) {
+Type record_type(Record *record) {
     return (Type){.kind = record->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                   .name = record->name,
                   .data.record = record,
@@ -460,10 +488,11 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
                               Record *record) {
     const Item *item = record->item;
     const Node *n = item->node;
-    const Type type = declaration_type(record);
+    const Type type = record_type(record);
     *declaration = (Declaration){
         .parent = parent, .record = record, .type = type, .tail = &declaration->first};
     record->state = READING;
+    record->read_in = c->checked->computing;
     // One that holds itself is told of once all are read, and is asked for its layout before.
     record->layout = (Layout){.alignment = 1};
     Checker *inner = &declaration->checker;
@@ -582,23 +611,19 @@ static void finish_declaration(Declaration *declaration) {
 }
 Type declared_type(Checker *c, const Item *item) {
     Record *record = item->value.record;
-    const Type type = declaration_type(record);
-    if (c->indirect || record->state == COMPLETE) {
+    const Type type = record_type(record);
+    if (c->indirect) {
         return type;
     }
-    if (record->state == READING) {
-        if (field_cycle(c->checked, record) == CYCLE_TOLD) {
-            // What it is stays known, and nothing is said of its fields.
-            record->invalid_fields = true;
-            if (c->function) {
-                c->function->invalid = true;
-            }
-        }
+    if (record->state == COMPLETE || record->state == READING) {
+        need_held(c, type);
         return type;
     }
     // A chain of declarations is as long as the list of types in the program. A record
     // already on the stack is READING, so no declaration can be pushed twice.
     const ErrorsElsewhere before = errors_elsewhere(c->checked);
+    Record *outer = c->checked->reading;
+    c->checked->reading = record;
     Declaration first;
     start_declaration(&first, NULL, c, record);
     Declaration *top = &first;
@@ -632,16 +657,18 @@ Type declared_type(Checker *c, const Item *item) {
             top = nested;
             continue;
         }
+        need_held(inner, request->type);
         set_field_type(inner, top->record, request->member, request->type);
         top->first = request->next;
     }
+    c->checked->reading = outer;
     add_errors_elsewhere(c->checked, before);
     return type;
 }
 void derived_fields(Record *record) {
     const Item *item = record->item;
     Module *m = item->module;
-    const Type type = declaration_type(record);
+    const Type type = record_type(record);
     if (depends_on_arguments(type)) {
         return;
     }

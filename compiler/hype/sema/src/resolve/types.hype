@@ -41,7 +41,7 @@ use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
 use types.layouts.{is_passed_to_c, is_returned_by_c}
-use types.named_values.{computed_arg, named_value, refuse_misplaced, with_values}
+use types.named_values.{computed_arg, name_written, named_value, refuse_misplaced, with_values}
 use types.ownership.is_unsized
 use types.regions.gives_param
 use types.stated.asked_by
@@ -203,9 +203,17 @@ fn ty_of_any_size(
             if resolver.program.defs[def].kind == DefKind.TypeName {
                 held_to(resolver, audience, def, base)
                 let named = named_ty(resolver, def)
-                // What is wrong with the name may be why it is no struct's.
-                if written is Some(_) && named != Ok(resolver.intern(TyKind.Error)) {
-                    return not_generic(resolver, node)
+                if written is Some(_) {
+                    let ty = named catch _ { return not_generic(resolver, node) }
+                    // What is wrong with the name may be why it is no struct's.
+                    if resolver.program.types[ty] != TyKind.Error {
+                        let at = resolver.at(node)
+                        refuse_misplaced(
+                            resolver.program,
+                            Misplaced(ty:, fault: TyFault.Named, at:),
+                        )
+                    }
+                    return resolver.intern(TyKind.Error)
                 }
                 let ty = match named {
                     Ok(ty) => ty,
@@ -214,6 +222,8 @@ fn ty_of_any_size(
                         return resolver.too_early(what, what.error(at))
                     },
                 }
+                let at = resolver.at(node)
+                name_written(resolver.program, def, ty, at)
                 return stands(resolver, ty, behind, node)
             }
         },

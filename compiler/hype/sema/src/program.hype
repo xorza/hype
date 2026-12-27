@@ -21,7 +21,7 @@ use program.adts.Adts
 use program.bodied_intrinsic.BodiedIntrinsic
 use program.closures.Closures
 use program.comptime_value.{Comptime, ComptimeOf}
-use program.comptimes.Comptimes
+use program.comptimes.{Circular, Comptimes, Waited}
 use program.condition.{ConditionId, Conditions}
 use program.cursor.{Cursor, Slot}
 use program.data.Data
@@ -475,7 +475,8 @@ impl Program {
         // Of a type that is misplaced that is told, or what is wrong with a value it names.
         self.sources.has_syntax_error() ||
             !self.told.errors().is_empty() ||
-            !self.named_values.misplaced.is_empty()
+            !self.named_values.misplaced.is_empty() ||
+            self.comptimes.holds_circular()
     }
 
     /// What `of` computes, as far as it is known.
@@ -509,7 +510,7 @@ impl Program {
         }
         match self.comptime_state(of) {
             .Done(done) => return done,
-            .Running => fail self.comptime_cycle(def, at),
+            .Running => fail self.value_cycle(def, at),
             .Pending => { },
         }
         let done = self.nested(def, at, move |program| {
@@ -543,7 +544,7 @@ impl Program {
                 ),
             )
         }
-        self.comptimes.enter(def, height)
+        self.comptimes.enter(def, at, height)
         let done = work(self)
         self.comptimes.leave(height)
         done
@@ -555,8 +556,29 @@ impl Program {
         self.sources.ast(self.sources.modules[module].file).height(node)
     }
 
-    /// Reports that what `def` computes, or its type, needs itself, named at `at`.
+    /// Reports that `def`, which is being computed, is named at `at` by what it waits on.
+    pub fn value_cycle(self: &mut Self, def: DefId, at: Location) -> Reported {
+        let depth = self.comptimes.depth_of(def)
+        let first = self.comptimes.first_of_circle(depth + 1, Some(Waited(def:, at:)))
+        self.comptime_cycle(first.def, first.at)
+    }
+
+    /// Reports that what was begun as `depth` values were being computed, and is not done, is needed
+    /// by one that it waits on.
+    pub fn cycle_since(self: &mut Self, depth: usize) -> Reported {
+        let first = self.comptimes.first_of_circle(depth, None)
+        self.comptime_cycle(first.def, first.at)
+    }
+
+    /// Reports, once, that what `def` computes, or its type, needs itself, named at `at`.
     pub fn comptime_cycle(self: &mut Self, def: DefId, at: Location) -> Reported {
+        if self.progress is .Reading(.Structs) {
+            self.comptimes.hold(Circular(def:, at:))
+            return self.assert_reported()
+        }
+        if !self.comptimes.note_circular(def) {
+            return self.assert_reported()
+        }
         self.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
     }
 

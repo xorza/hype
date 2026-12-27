@@ -505,6 +505,19 @@ fn holds_room(program: &Program, mir: &Mir) -> bool {
 /// what the compiler supplies. An error where the function or a type among the arguments
 /// has one, which is reported.
 pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+    let Instance(args:, ..) = program.instances[instance]
+    for nth in 0..program.types.args[args].len() {
+        if program.types.args[args][nth] is .Ty(ty) {
+            fill(program, ty, &NO_BOUNDS)
+        }
+    }
+    // The fields of a type may name a value that runs the instance itself, and has made it then.
+    match program.instances.body(instance) {
+        .Named => { },
+        .Made(_) => return Ok(()),
+        .Failed(reported) => fail reported,
+        .Checking(_) => panic("what is being checked is not made anew"),
+    }
     let made = make_body(program, instance)
     if made is Err(reported) {
         program.instances.give_up(instance, reported)
@@ -516,14 +529,8 @@ fn make_body(program: &mut Program, instance: InstanceId) -> Result[(), Reported
     let called = program.instances[instance]
     let Instance(def:, args:) = called
     for nth in 0..program.types.args[args].len() {
-        match program.types.args[args][nth] {
-            .Ty(ty) => {
-                fill(program, ty, &NO_BOUNDS)
-                if is_broken(program, ty, &NO_BOUNDS) {
-                    fail program.assert_reported()
-                }
-            },
-            .Value(..) => { },
+        if program.types.args[args][nth] is .Ty(ty) && is_broken(program, ty, &NO_BOUNDS) {
+            fail program.assert_reported()
         }
     }
     let signature = signature_with(program, def, args)?

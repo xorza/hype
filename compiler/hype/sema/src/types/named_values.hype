@@ -9,6 +9,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
+use program.comptime_value.Comptime
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
@@ -55,10 +56,22 @@ pub fn computed_arg(
     at: Location,
 ) -> Result[Option[ValueId], Reported] {
     let computed = value_of(program, def, at)? else { return None }
-    Ok(match computed.value {
+    Ok(as_arg(program, computed, ty))
+}
+
+/// What `computed` is as an argument of the type `ty`: `None` where it is of another.
+fn as_arg(program: &Program, computed: Comptime, ty: IntType) -> Option[ValueId] {
+    match computed.value {
         .Value(value) if program.types[computed.ty] == TyKind.Int(ty) => Some(value),
         .Value(_) | .Global(_) => None,
-    })
+    }
+}
+
+/// Whether the value `named` is computed, and is of the type that it is named as.
+fn is_computed(program: &Program, named: ValueId) -> bool {
+    program.types.values[named] is .Named(def:, ty:, ..) &&
+        program.defs.comptimes[def_named(def)] is .Done(Ok(computed)) &&
+        as_arg(program, computed, ty) is Some(_)
 }
 
 /// Computes the value `named` for the place `nth` that names it. What is wrong is reported there.
@@ -88,6 +101,16 @@ pub fn place_named(program: &Program, value: ValueId, within: Location) -> Optio
     program.named_values.places(value).iter().position(|place| within.holds(place.at))
 }
 
+/// Keeps that `def`, a name for the type `ty`, is written at `at`, where it may bring the name of a
+/// value: of a type that is wrong it is not known.
+pub fn name_written(program: &mut Program, def: DefId, ty: TyId, at: Location) {
+    let may_name_value = program.types[ty] == TyKind.Error || program.types.facts(ty).names_value
+    if may_name_value && !program.has_read(Read.Structs) {
+        let declared = def_text(program, def)
+        program.named_values.push_name(at, declared)
+    }
+}
+
 /// `ty`, which is written in `within`, with each value it names in the name's place once values may
 /// be computed: the error where one cannot be, which is reported.
 pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
@@ -99,13 +122,19 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     // Each is computed whatever is wrong with another.
     mut is_known = true
     for value in &named {
-        // One that a name for a type brings is written where that is declared.
-        let place = match place_named(program, *value, within) {
-            Some(nth) => nth,
-            None => 0,
+        if is_computed(program, *value) {
+            // Whichever place names it.
+            continue
         }
-        if compute_named(program, *value, place) is Err(_) {
-            is_known = false
+        mut places = program.named_values.places_in(program.heap, *value, within)
+        if places.is_empty() {
+            // One that a default brings is written where that is declared.
+            places.push(0)
+        }
+        for nth in &places {
+            if compute_named(program, *value, *nth) is Err(_) {
+                is_known = false
+            }
         }
     }
     if !is_known {
@@ -141,7 +170,7 @@ pub fn settle_misplaced(program: &mut Program) {
 /// what is wrong with it as what is written there needs it.
 pub fn compute_within(program: &mut Program, within: Location) {
     for value in &program.named_values.named(program.heap) {
-        if place_named(program, *value, within) is Some(nth) {
+        for nth in program.named_values.places_in(program.heap, *value, within) {
             // What is wrong with it is reported.
             let _ = compute_named(program, *value, nth)
         }

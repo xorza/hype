@@ -252,7 +252,7 @@ static Expr *patterns_alone(Pattern p, const Node *n) {
 static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *variant) {
     Checker *c = p.c;
     const Record *record = record_of(type);
-    if (!variant && record->invalid_fields) {
+    if (!variant && !known_fields_of(record)) {
         c->function->invalid = true;
         return patterns_alone(p, n);
     }

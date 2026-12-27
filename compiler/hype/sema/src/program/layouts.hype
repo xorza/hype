@@ -53,8 +53,10 @@ pub enum Filled {
 /// How the values of a type whose fields are known lie.
 @derive(Copy)
 pub enum Lies {
-    /// A parameter is in it, or what it holds is being found.
+    /// A parameter is in it.
     Open,
+    /// What it holds is being found, since `depth` values were being computed.
+    Filling(depth: usize),
     At(laid: Id[Laid]),
     /// It has no size, for what is reported.
     Nowhere,

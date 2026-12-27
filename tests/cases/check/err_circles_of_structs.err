@@ -1,0 +1,42 @@
+src/main.hype:4:33: error: `INNER` needs its own value
+struct Inner { cells: Array[u8, INNER] }
+                                ^^^^^
+src/main.hype:6:10: note: declared here
+comptime INNER = size_of[Outer]()
+         ^^^^^
+src/main.hype:8:32: error: `HELD` needs its own value
+struct Held { cells: Array[u8, HELD] }
+                               ^^^^
+src/main.hype:11:10: note: declared here
+comptime HELD = size_of[Around]()
+         ^^^^
+src/main.hype:15:40: error: `FIRST` needs its own value
+struct Nested { cells: Array[Array[u8, FIRST], SECOND] }
+                                       ^^^^^
+src/main.hype:16:10: note: declared here
+comptime FIRST = size_of[Both]()
+         ^^^^^
+src/main.hype:15:48: error: `SECOND` needs its own value
+struct Nested { cells: Array[Array[u8, FIRST], SECOND] }
+                                               ^^^^^^
+src/main.hype:17:10: note: declared here
+comptime SECOND = size_of[Both]()
+         ^^^^^^
+src/main.hype:20:22: error: this field makes `Itself` hold itself
+struct Itself { one: Itself, cells: Array[u8, OF_ITSELF] }
+                     ^^^^^^
+src/main.hype:20:47: error: `OF_ITSELF` needs its own value
+struct Itself { one: Itself, cells: Array[u8, OF_ITSELF] }
+                                              ^^^^^^^^^
+src/main.hype:21:10: note: declared here
+comptime OF_ITSELF = size_of[Itself]()
+         ^^^^^^^^^
+src/main.hype:23:22: error: this field makes `Left` hold itself
+struct Right { left: Left }
+                     ^^^^
+src/main.hype:26:33: error: `TWICE` needs its own value
+struct Twice { cells: Array[u8, TWICE] }
+                                ^^^^^
+src/main.hype:28:10: note: declared here
+comptime TWICE = twice()
+         ^^^^^

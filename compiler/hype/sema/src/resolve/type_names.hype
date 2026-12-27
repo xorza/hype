@@ -9,6 +9,7 @@ use program.Program
 use program.audience.audience_of
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
+use program.defs.RunningName
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
@@ -201,13 +202,19 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
         .Running => {
             // Of those that need each other the first is told of, wherever one is entered.
             let running = resolver.program.defs.type_names_running.as_slice()
-            let entered = running.iter().position(|it| *it == def) else {
+            let entered = running.iter().position(|it| it.def == def) else {
                 panic("a name that is read is among those that are")
+            }
+            // One that a value it names needs is told of by that value, wherever it is entered.
+            let depth = running[entered].depth
+            if resolver.program.comptimes.has_begun_after(depth) {
+                resolver.program.cycle_since(depth).drop()
+                return Ok(resolver.intern(TyKind.Error))
             }
             mut first = def
             for other in &running[entered..] {
-                if other.index() < first.index() {
-                    first = *other
+                if other.def.index() < first.index() {
+                    first = other.def
                 }
             }
             let at = resolver.program.def_location(first)
@@ -235,12 +242,13 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
 
 fn start_reading(program: &mut Program, def: DefId) {
     program.defs.type_names[def] = Lazy.Running
-    program.defs.type_names_running.push(def)
+    let depth = program.comptimes.depth()
+    program.defs.type_names_running.push(RunningName(def:, depth:))
 }
 
 fn end_reading(program: &mut Program, def: DefId, ty: Lazy[TyId]) {
     let last = program.defs.type_names_running.pop()
-    assert(last == Some(def))
+    assert(last.map(|it| it.def) == Some(def))
     program.defs.type_names[def] = ty
 }
 

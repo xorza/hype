@@ -981,7 +981,7 @@ static bool names_misfit(const Expr *expr) {
     while (expr->first && (expr->kind == ERASE || expr->kind == OWN || expr->kind == BORROW)) {
         expr = expr->first;
     }
-    return is_closure(expr->type) && named_record(expr->type)->closure->misfit_name;
+    return is_closure(expr->type) && named_record(expr->type)->closure->told_wrong;
 }
 // The first of `expr` and what it is made of, as they are evaluated, whose type holds a `fn` that
 // takes or gives a closure.
@@ -1008,7 +1008,7 @@ static void refuse_fn_of_closure(Checker *c) {
     const Expr *of_body = fn_of_closure(root_fn->body);
     const Node *found = of_body ? of_body->node : NULL;
     for (const Function *f = root_fn->first_closure; f && !found; f = f->next_closure) {
-        if (!f->misfit_name && holds_closure(resolve_type(c->arena, f->result), true)) {
+        if (!f->told_wrong && holds_closure(resolve_type(c->arena, f->result), true)) {
             found = f->node;
         }
     }

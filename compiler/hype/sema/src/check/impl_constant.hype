@@ -48,7 +48,7 @@ fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result[(),
             Checker.check_body(program, def)
             Ok(())
         }),
-        .Running => fail program.comptime_cycle(def, at),
+        .Running => fail program.value_cycle(def, at),
         .Done(..) => Ok(()),
     }
 }

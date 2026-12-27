@@ -381,10 +381,6 @@ impl ResolveError {
                 ),
                 location: at,
             ),
-            .NotGeneric(at) => (
-                message: String.from(program.heap, "this takes no generic arguments"),
-                location: at,
-            ),
             .GenericArgCount(def:, found:, at:) => {
                 // A trait's `Self`, and an effect's, is no argument written, and what a function's
                 // block or trait has is written before the dot.
@@ -455,6 +451,10 @@ impl ResolveError {
                     program.heap,
                     "${ty_phrase(program, ty)} has no size of its own, and an array's values each have one: it holds references to such values",
                 ),
+                location: at,
+            ),
+            .NotGeneric(at) | .Misplaced(fault: .Named, at:, ..) => (
+                message: String.from(program.heap, "this takes no generic arguments"),
                 location: at,
             ),
             .Misplaced(ty:, fault: .UnsizedValue, at:) => (
@@ -671,6 +671,8 @@ pub enum TyFault {
     UnsizedArg(of: ArgOf),
     /// Its values have no size it states, and one is held there.
     UnsizedValue,
+    /// It is what a name for a type names, and generic arguments are written after that.
+    Named,
 }
 
 /// What takes a type argument held to whether it may be must-close.

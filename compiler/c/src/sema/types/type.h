@@ -298,6 +298,8 @@ struct Record {
     // Those of a declaration with other arguments than its own parameters.
     Interner *instances;
     enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
+    // The value that was being computed as its fields were begun to be read, where one was.
+    const struct Computing *read_in;
     // As the walk of what holds what by value has it.
     enum { UNSEEN_NEST, OPEN_NEST, NESTED } nesting;
     bool unfilled;
@@ -305,6 +307,12 @@ struct Record {
     // not.
     size_t read_by[2];
 };
+
+// Whether each field is known: not where one is wrong, nor as a value is computed that one waits
+// on.
+static inline bool known_fields_of(const Record *record) {
+    return !record->invalid_fields && record->state != READING;
+}
 
 // Finds the fields of an instance, or lays out a tuple or a declaration with parameters.
 void fill(Record *record);

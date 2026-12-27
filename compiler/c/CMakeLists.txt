@@ -96,6 +96,7 @@ add_library(compiler OBJECT
     src/sema/check/array.c
     src/sema/mir/bounds.c
     src/sema/mir/constants.c
+    src/sema/check/circle.c
     src/sema/check/comptime.c
     src/sema/check/choose.c
     src/sema/resolve/condition.c

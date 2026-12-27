@@ -43,7 +43,7 @@ export struct Defs {
     /// The type each name for one stands for.
     pub type_names: SideTable[Def, Lazy[TyId]],
     /// Those of them being read, each asked for by the one before.
-    pub type_names_running: Vec[DefId],
+    pub type_names_running: Vec[RunningName],
     /// The generic parameters of every definition and `impl` block, each one's a run.
     pub generic_params: Vec[GenericParam],
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
@@ -61,6 +61,14 @@ export struct Defs {
     pub trait_fns: Map[DefId, Instance],
     /// What each `comptime` binding and condition computes, when first named.
     pub comptimes: SideTable[Def, Lazy[Comptime]],
+}
+
+/// A name for a type that is being read.
+@derive(Copy)
+pub struct RunningName {
+    pub def: DefId,
+    /// How many values were being computed as it was begun.
+    pub depth: usize,
 }
 
 /// What a definition is made for that no item of a file declares, which says what it takes over.

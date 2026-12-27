@@ -45,7 +45,11 @@ Type read_array(Checker *c, const Node *n) {
         check_error(c, n, msg.data);
         return unknown_type();
     }
+    // What it needs of its values is known with their number.
+    const bool indirect = c->indirect;
+    c->indirect = true;
     const Type item = read_type(c, element);
+    c->indirect = indirect;
     Argument length = {0};
     if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
         Type wrong = unknown_type();
@@ -57,7 +61,17 @@ Type read_array(Checker *c, const Node *n) {
         }
         return wrong;
     }
-    return allowed(c, n, item) ? array_of(c->arena, item, length) : unknown_type();
+    if (item.kind == UNKNOWN) {
+        return item;
+    }
+    if (!allowed(c, n, item)) {
+        return unknown_type();
+    }
+    const Type array = array_of(c->arena, item, length);
+    if (!indirect) {
+        read_held(c, array);
+    }
+    return array;
 }
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *values = child(n, R_ITEMS);

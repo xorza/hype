@@ -1,3 +1,4 @@
+#include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/reflection.h"
 #include <assert.h>
@@ -122,7 +123,7 @@ bool starts_type(Checker *c, const Node *n) {
     return classify(head(c->module, n, c));
 }
 
-static bool declared_before(const Item *a, const Item *b) {
+bool declared_before(const Item *a, const Item *b) {
     return a->module == b->module ? a->at < b->at : a->module->index < b->module->index;
 }
 Type named_type(Checker *c, const Item *item, const Node *at) {
@@ -141,6 +142,10 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         return unknown_type();
     }
     if (name->state == EVALUATING) {
+        // One that a value it names needs is told of by that value, wherever it is entered.
+        if (name_cycle(c->checked, name)) {
+            return unknown_type();
+        }
         // Of those that need each other the first is told of, wherever one is entered.
         for (const Constant *other = c->checked->naming; other != name; other = other->previous) {
             if (declared_before(other->item, item)) {
@@ -154,6 +159,7 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     }
     if (name->state == PENDING) {
         name->state = EVALUATING;
+        name->read_in = c->checked->computing;
         name->previous = c->checked->naming;
         c->checked->naming = name;
         Checker inner = {.checked = c->checked,
@@ -171,6 +177,8 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         name->previous = NULL;
         // With no bound read yet, what an associated type is waits for who asks later.
         name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
+    } else {
+        name_brought(c, name);
     }
     if (!taken_in_header(c, at, name->type, name->names)) {
         // An array of a wrong length holds its values all the same.

@@ -227,9 +227,9 @@ struct Function {
     bool open_env;
     // Of a closure whose place states a wrong type for what it returns.
     bool misread_result;
-    // Of a closure made of a function's name, which is told not to fit the `fn` that it is given
-    // as.
-    bool misfit_name;
+    // Of a closure, whether it is told that its own type is wrong: by that of a parameter, or as
+    // the function whose name it is made of does not fit the `fn` that it is given as.
+    bool told_wrong;
     // Of an impl's function whose trait's, with the impl's arguments put in, holds an error: what
     // its result may refer to is not known.
     bool unheld;
@@ -270,6 +270,14 @@ struct Constant {
     bool layout_ordered;
     // Whether it has no value for needing one that was being computed.
     bool circular;
+    // Whether it is told that it needs itself.
+    bool circular_told;
+    // The struct or the name for a type it needs that waited on a value that was being computed.
+    const struct Awaited *awaited;
+    // Of a name for a type, the values it names that have one.
+    const struct Brought *brought;
+    // Of a name for a type, the value that was being computed as it was begun to be read.
+    const struct Computing *read_in;
     Type type;
     Expr *value;
     size_t offset;
@@ -326,6 +334,11 @@ typedef struct {
     size_t projection_depth;
     bool endless_projection;
     struct Computing *computing;
+    // The first of the declarations being read, each held by the one before.
+    Record *reading;
+    // The values that need themselves, until the structs that hold themselves are refused.
+    struct Circle *circles;
+    bool circles_refused;
     // The names for types being read, the last first, each with the one before in `previous`.
     Constant *naming;
     // What build conditions ask, by the hash of its words.

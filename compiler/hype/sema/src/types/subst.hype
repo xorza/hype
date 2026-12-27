@@ -195,7 +195,18 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
     }
     match program.layouts.get_in(&program.types, ty, env) {
         .Not => { },
-        .Held(fields:, ..) => {
+        .Held(fields:, lies:) => {
+            // A value that a field of it needs, or of what it holds, needs it.
+            if lies is .Filling(depth) && program.comptimes.has_begun_after(depth) {
+                program.cycle_since(depth).drop()
+                program.layouts.set(
+                    &program.types,
+                    ty,
+                    env,
+                    Filled.Held(fields:, lies: Lies.Broken),
+                )
+                return FillEnd.Filled
+            }
             if open.as_slice().position(&ty) is Some(nth) &&
                     holds_itself(program, &open.as_slice()[nth..]) {
                 program.layouts.set(
@@ -220,7 +231,8 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
         return FillEnd.Filled
     }
     let fields = program.layouts.push_fields(fields.as_slice())
-    program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies: Lies.Open))
+    let lies = Lies.Filling(program.comptimes.depth())
+    program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
     open.push(ty)
     mut end = FillEnd.Filled
     mut holds_broken = false
@@ -418,7 +430,7 @@ fn state(program: &Program, ty: TyId, env: &Run) -> String {
         .Not => return String.from(program.heap, "not"),
         .Unknown => return String.from(program.heap, "unknown"),
         .Derived => return String.from(program.heap, "derived"),
-        .Held(lies: .Open, ..) => return String.from(program.heap, "open"),
+        .Held(lies: .Open | .Filling(_), ..) => return String.from(program.heap, "open"),
         .Held(lies: .Nowhere, ..) => return String.from(program.heap, "nowhere"),
         .Held(lies: .TooLarge, ..) => return String.from(program.heap, "too large"),
         .Held(lies: .Broken, ..) => return String.from(program.heap, "broken"),

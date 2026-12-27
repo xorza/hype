@@ -1,4 +1,5 @@
 #include "entry.h"
+#include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
@@ -134,6 +135,7 @@ bool check(Checked *checked) {
         return false;
     }
     each_item(checked, finish_declaration);
+    tell_circles(checked);
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->node->kind != N_COMPTIME_LET && (f->trait || f->implementation)) {
             signature(checked, f);

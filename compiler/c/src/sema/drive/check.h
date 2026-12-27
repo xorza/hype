@@ -144,6 +144,7 @@ Type declared_type(Checker *c, const Item *item);
 void read_held(Checker *c, Type type);
 // Tells of each field by which `record`, or what it holds by value, holds itself.
 void refuse_circles(Checker *c, Record *record);
+Type record_type(Record *record);
 // Whether a value of `type` holds one of `held`, or is one.
 bool holds_by_value(Arena *arena, Type type, const Record *held);
 const Parameter *parameter_named(Generics g, const char *name);

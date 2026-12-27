@@ -1,0 +1,37 @@
+//- package
+name = "corpus.err_circles_of_structs"
+//- main
+// A length needs its own struct through any other that holds it, and each value that needs itself is
+// told of once, at the first place that names it in a circle.
+use core.mem.size_of
+struct Inner { cells: Array[u8, INNER] }
+struct Outer { inner: Inner }
+comptime INNER = size_of[Outer]()
+
+struct Held { cells: Array[u8, HELD] }
+struct Holder { held: Held }
+struct Around { holder: Holder }
+comptime HELD = size_of[Around]()
+
+// Two values of one struct each need themselves.
+struct Both { nested: Nested }
+struct Nested { cells: Array[Array[u8, FIRST], SECOND] }
+comptime FIRST = size_of[Both]()
+comptime SECOND = size_of[Both]()
+
+// Beside a struct that holds itself its length is told of too, but not one that needs it by that field.
+struct Itself { one: Itself, cells: Array[u8, OF_ITSELF] }
+comptime OF_ITSELF = size_of[Itself]()
+struct Left { right: Right, cells: Array[u8, OF_RIGHT] }
+struct Right { left: Left }
+comptime OF_RIGHT = size_of[Right]()
+
+struct Twice { cells: Array[u8, TWICE] }
+fn twice() -> usize { size_of[Twice]() + size_of[Twice]() }
+comptime TWICE = twice()
+
+struct Fine { cells: Array[u8, FINE] }
+struct Wide { fine: Fine }
+comptime FINE = size_of[u32]()
+comptime WIDE = size_of[Wide]()
+fn main() { let _: Array[u8, WIDE] = [1, 2, 3, 4] }

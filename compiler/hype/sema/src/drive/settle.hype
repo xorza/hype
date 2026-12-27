@@ -5,9 +5,11 @@ use core.mem.replace
 use core.vec.Vec
 use program.Program
 use program.comptime_value.Comptime
+use program.comptimes.Circular
 use program.condition.{Absent, Stated}
 use program.def.Parent
 use program.error.SemaError
+use program.error.comptime_error.ComptimeError
 use program.error.trait_error.TraitError
 use program.lazy.Lazy
 use program.named_values.UnsureFn
@@ -85,6 +87,15 @@ pub fn settle_values(resolver: &mut Resolver) {
     hold_named(program, named.as_slice())
     settle_misplaced(program)
     impl_types(resolver)
+}
+
+/// Tells of the values that were found to need themselves as types were read.
+pub fn tell_circular(program: &mut Program) {
+    while program.comptimes.take_held() is Some(Circular(def:, at:)) {
+        if program.comptimes.note_circular(def) {
+            program.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:))).drop()
+        }
+    }
 }
 
 /// Computes each `@when`, so one that is wrong is told of.

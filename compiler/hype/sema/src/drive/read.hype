@@ -4,7 +4,7 @@ use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use drive.instances.{Reach, RunBy}
-use drive.settle.{compute_conditions, settle_values}
+use drive.settle.{compute_conditions, settle_values, tell_circular}
 use program.Program
 use program.def.DefId
 use program.layouts.NO_BOUNDS
@@ -65,9 +65,11 @@ export fn read_program(program: &mut Program, limits: Limits) {
         program.progress = Progress.Stopped
         return
     }
+    // Before any value is computed, so each knows every name for a type that brings it.
+    type_names(&mut Resolver.new(program, first))
     hold_named(program, &[])
+    program.named_values.sort_names()
     program.progress = Progress.Reading(Read.Structs)
-    // Before what is written with them, so a name and a value that need each other are told of by the name.
     type_names(&mut Resolver.new(program, first))
     // Each after those it holds, so none waits on the depth they nest to.
     for def in nested.move() {
@@ -79,6 +81,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
     hold_stated_bounds(&mut Resolver.new(program, first))
     settle_values(&mut Resolver.new(program, first))
     compute_conditions(program)
+    tell_circular(program)
     warn_unread_imports(program)
     program.progress = Progress.Checking(
         Checking(
