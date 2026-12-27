@@ -389,6 +389,7 @@ fn every_folder_of_the_tests_is_a_suite() {
         "elementary",
         "gpu",
         "http",
+        "kernels",
         "platform",
         "support",
         "terminal",
