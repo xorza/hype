@@ -98,7 +98,7 @@ let first = items[0]
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes after the [optimizer](proposal-optimizer.md) and the
 [compiler's cache](proposal-compiler-cache.md), whose code is rewritten with the rest, and before the first release and all else that is proposed. The examples of every proposal are in the new form already.
 
-1. **Types in `< >`, taken beside `[ ]`.** Both parsers, the four grammars of `editors/` and the TextMate ones. `Bracket` becomes two nodes, a place and a generic. Until batch 3 an old `f[T]` still gives the first, and the checker sorts it out as now. Tests: each token after a
+1. **Types in `< >`, taken beside `[ ]`.** Both parsers, the grammar of `editors/` and the TextMate one. `Bracket` becomes two nodes, a place and a generic. Until batch 3 an old `f[T]` still gives the first, and the checker sorts it out as now. Tests: each token after a
    `>`, `Vec<Vec<u8>>` before `=`, `apply(same<i32>)` and `let f = same<i32>` with nothing after it, comparisons beside commas, `i<n`, and a file of nested `<` that is parsed in linear time.
 2. **The code is rewritten**, alone in its commit. Brackets after a type's name, after `fn` and its name, after `impl`, and before a call's `(` hold types; after a field's or a variable's name they are a place. The compiler tells what a script gets wrong. Sources inside texts, as the tests of the editor's
    tools have, are gone through by hand.

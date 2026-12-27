@@ -1,7 +1,7 @@
 {
   "name": "hype",
   "displayName": "Hype",
-  "description": "The Hype programming language, and the tree, HIR and MIR dumps of its compiler's tests",
+  "description": "The Hype programming language",
   "version": "0.1.0",
   "publisher": "xorza",
   "license": "MIT OR Apache-2.0",
@@ -31,34 +31,6 @@
           "light": "./icons/hype-light.svg",
           "dark": "./icons/hype-dark.svg"
         }
-      },
-      {
-        "id": "hype-ast",
-        "aliases": [
-          "Hype AST"
-        ],
-        "extensions": [
-          ".ast",
-          ".err"
-        ]
-      },
-      {
-        "id": "hype-hir",
-        "aliases": [
-          "Hype HIR"
-        ],
-        "extensions": [
-          ".hir"
-        ]
-      },
-      {
-        "id": "hype-mir",
-        "aliases": [
-          "Hype MIR"
-        ],
-        "extensions": [
-          ".mir"
-        ]
       }
     ],
     "grammars": [
@@ -66,24 +38,6 @@
         "language": "hype",
         "scopeName": "source.hype",
         "path": "./syntaxes/hype.tmLanguage.json"
-      },
-      {
-        "language": "hype-ast",
-        "scopeName": "text.hype.ast",
-        "path": "./syntaxes/hype-ast.tmLanguage.json",
-        "embeddedLanguages": {
-          "meta.embedded.line.hype": "hype"
-        }
-      },
-      {
-        "language": "hype-hir",
-        "scopeName": "source.hype.hir",
-        "path": "./syntaxes/hype-hir.tmLanguage.json"
-      },
-      {
-        "language": "hype-mir",
-        "scopeName": "source.hype.mir",
-        "path": "./syntaxes/hype-mir.tmLanguage.json"
       }
     ]
   }

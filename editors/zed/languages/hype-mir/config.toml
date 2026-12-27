@@ -1,4 +1,0 @@
-name = "Hype MIR"
-grammar = "hype_mir"
-path_suffixes = ["mir"]
-tab_size = 4

@@ -23,7 +23,7 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 - **`docs/`** — the design of the language, and the notes: issues, roadmap, proposals and research.
 - **`workspace.hype`** — the packages above that are one workspace, so `hype check` and `hype test` from the root
   take all of them. A new one joins its `members`.
-- **`editors/`** — the tree-sitter grammars, the Zed extensions and the VS Code one, with an
+- **`editors/`** — the tree-sitter grammar, the Zed extensions and the VS Code one, with an
   [`AGENTS.md`](editors/AGENTS.md).
 
 Decisions:
