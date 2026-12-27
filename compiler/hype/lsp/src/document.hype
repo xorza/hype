@@ -1,5 +1,4 @@
 use core.alloc.Heap
-use core.cmp.Eq
 use core.string.String
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
@@ -13,6 +12,8 @@ pub struct Document {
     pub kind: FileKind,
     pub place: Place,
     pub home: Home,
+    /// The programs may have another text for its file, as they were not held to this one yet.
+    pub is_new: bool,
 }
 
 /// Where a document lies on the disk.
@@ -59,6 +60,7 @@ impl Document {
                     None => Place.NoPath,
                 },
                 home: home.move(),
+                is_new: true,
             ),
         )
     }
@@ -67,6 +69,7 @@ impl Document {
     pub fn change(self: &mut Self, heap: Heap, version: Option[i32], text: &Str) -> Option[()] {
         self.source = source(heap, self.source.name(), text)?
         self.version = version
+        self.is_new = true
         Some(())
     }
 

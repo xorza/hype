@@ -8,6 +8,7 @@ use editor
 use lsp.framing.Frames
 use lsp.server.{Next, Server, Work}
 use manifest.content_hash.ContentHash
+use package_files
 use reader.Reader
 use source.report.Report
 use std.clock.Clock
@@ -77,6 +78,15 @@ fn is_waited_for() -> bool
 fn do_work(heap: Heap, server: &mut Server, core: ContentHash, work: Work, out: &mut String)
         uses Clock, Env, Fs, In, Out, Processes, Threads {
     match work.move() {
+        .Text(path) => {
+            let path = path.as_str()
+            // One that cannot be read is told of where the packages are.
+            let text = match package_files.read_text(heap, path) {
+                Ok(text) => Some(text.move()),
+                Err(_) => None,
+            }
+            server.on_disk(path, text.move(), out)
+        },
         .Place(name:, path:) => {
             server.placed(name.as_str(), editor.real_path(heap, path.as_str()), out)
         },

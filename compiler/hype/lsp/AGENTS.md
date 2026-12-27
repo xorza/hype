@@ -14,7 +14,7 @@ the streams, the files and the clock. The times are
   queries that remember what they read, as rust-analyzer's, which pay for a language whose names are found through macros
   and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)). **The limit is 100 ms from a
   change to the errors of the file, at 65,000 lines.**
-- **One thread, and nothing that runs is cancelled**: a question that waits goes with `$/cancelRequest`. The bodies of open files are checked first, then all others, a body at a time. After
+- **One thread, and nothing that runs is cancelled**: a question that waits goes with `$/cancelRequest`. The bodies of the file that was opened or changed last are checked first, then those of the other open files, then all others, a body at a time. After
   each the server looks for a message, and a change drops the program. Refused: a check on a thread of its own, which must
   be stopped from outside. Cost: a comptime value that runs long holds the answers up, to the limit `hype check` has.
 - **The errors are those of `hype check`**, all of them, once typing stops for the length of a check. Refused: fewer checks
@@ -22,7 +22,10 @@ the streams, the files and the clock. The times are
 - **One program a workspace**, or a package that stands alone, made when a file of it opens and dropped with its last. A file
   in no package gets syntax errors and formatting.
 - **Every file is named by its one path from the root**, so one opened through a link is the program's own. Files are read from
-  the disk again each time, so nothing on it is missed where an editor does not tell of it.
+  the disk again each time a program is, so what an editor does not tell of is missed until the next change or save.
+- **A program is read again only where it has another text for the file**: one that is opened or closed as the disk has it changes
+  nothing. At a close the driver is asked for the text on the disk. Refused: a mark on each document of whose text it
+  has, which a tool that writes the file makes wrong; every program read again, 4 s of checking at 65,000 lines for each file that is opened.
 - **Nothing is fetched**: a release that is not in the cache is an error that names `hype check`, as Deno's server says that
   a module is not cached. Refused: fetching, by which a mistyped address is asked again at each letter.
 - **A question waits for its program, and ends with `ContentModified` where its text changes first**, as the

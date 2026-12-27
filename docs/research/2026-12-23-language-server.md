@@ -25,3 +25,19 @@ Each is the median from the message to the answer, through the executable.
   with changes alone where a server gives them. An extension's
   [`semantic_token_rules.json`](https://zed.dev/docs/extensions/languages) says what a type of token is drawn as.
 - Zed's own rules draw a `variable` with the modifier `constant` as a constant, and not one with the protocol's `readonly`.
+
+## The file that is typed in first
+
+2026-12-27, on the same laptop, the machine not idle, the same workspace, now of 12.7 MB with the library: before, all open files were checked
+together, and each opening had all programs read again.
+
+| What | Before | After |
+|---|---|---|
+| A change to the errors of its file, one file open | 140 ms | 143 ms |
+| The same with 21 files open | 217 ms | 147 ms |
+| A second file opened with the text of the disk, until all is checked | 3.98 s | 2 ms |
+| Completion that offers 100 names of other modules, in a file of 91 `use` lines | 170 to 177 ms | 137 ms |
+
+- The limit of 100 ms is passed with one file open too: what is left is not the order of the check.
+- The names of other modules took a fifth of that completion, as each had all `use` lines parsed and written anew. Now the lines are kept
+  apart, and only the one that a name joins is written again.

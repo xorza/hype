@@ -107,6 +107,13 @@ pub(crate) fn changed(uri: &str, version: usize, text: &str) -> String {
     )
 }
 
+/// That another tool wrote a file.
+fn written(uri: &str) -> String {
+    format!(
+        r#"{{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{{"changes":[{{"uri":"{uri}","type":2}}]}}}}"#
+    )
+}
+
 /// As the server writes it, but for what a folder of a test's has none of.
 pub(crate) fn uri(path: &Path) -> String {
     let path = path.to_str().unwrap().replace('\\', "/");
@@ -594,6 +601,8 @@ fn no_text_of_a_file_ends_the_server() {
             // Told each time, as each has it on another line.
             let line = version - 1;
             fs::write(&beside, format!("{}fn f() {{ ) }}\n", "\n".repeat(line))).unwrap();
+            // A text that is the one before says nothing of the disk.
+            server.send(&written(&uri(&beside)));
             server.send(&if version == 1 {
                 opened(folder, "src/main.hype", &mutant)
             } else {

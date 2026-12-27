@@ -204,13 +204,127 @@ test "a check stops where a message waits" fn(heap: Heap) {
     talk.server.check(|| true, &mut talk.out)
     assert(talk.is_silent())
     assert(talk.work() is Some(.Check))
-    // Once for the open file and once for all.
+    // Once for the file that was opened last, once for all that are open and once for all.
     talk.server.check(|| false, &mut talk.out)
     assert(!talk.heard().is_empty())
-    assert(talk.work() is Some(.Check))
-    talk.server.check(|| false, &mut talk.out)
-    assert(talk.is_silent())
+    for _ in 0..2_usize {
+        assert(talk.work() is Some(.Check))
+        talk.server.check(|| false, &mut talk.out)
+        assert(talk.is_silent())
+    }
     assert(talk.work() is None)
+}
+
+/// What each step of a check tells, with a `|` after it, until nothing is left to do.
+fn steps(heap: Heap, talk: &mut Talk) -> String {
+    mut steps = String.new(heap)
+    while talk.work() is Some(work) {
+        let is_check = work is .Check
+        talk.does(work.move())
+        let said = told(heap, talk.heard().as_str())
+        steps.append(said.as_str())
+        if is_check {
+            steps.append("|")
+        }
+    }
+    steps
+}
+
+test "the file that is typed in is told of before the others" fn(heap: Heap) {
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "fn a() { }"),
+        (path: "/w/src/b.hype", text: "fn b() { }"),
+        (path: "/w/src/c.hype", text: "fn c() -> u8 { true }"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
+    talk.say(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str()).drop()
+    talk.send(open(heap, "/w/src/b.hype", 1, "fn b() -> u8 { true }").as_str()).drop()
+    let of_b = "file:///w/src/b.hype 1: 0-0 expected `u8`, found `bool`;\n|||"
+    assert(steps(heap, &mut talk).as_str() == of_b)
+    // `b` has a new version, and `a` has a text of its own now, and is typed in last.
+    talk.send(change(heap, "/w/src/b.hype", 2, "fn b() -> u8 { true }").as_str()).drop()
+    talk.send(change(heap, "/w/src/a.hype", 2, "fn a() -> u8 { true }").as_str()).drop()
+    let of_each =
+        "file:///w/src/a.hype 2: 0-0 expected `u8`, found `bool`;\n|file:///w/src/b.hype 2: 0-0 expected `u8`, found `bool`;\n||"
+    assert(steps(heap, &mut talk).as_str() == of_each)
+    // With the last one closed there is none that is first.
+    talk.say(tell(heap, "didClose", "/w/src/a.hype").as_str()).drop()
+    talk.files[3] = (path: "/w/src/c.hype", text: "fn c() { }")
+    talk.send(tell(heap, "didSave", "/w/src/b.hype").as_str()).drop()
+    assert(steps(heap, &mut talk).as_str() == "|file:///w/src/c.hype:\n|")
+}
+
+test "a program is kept where its texts are the same" fn(heap: Heap) {
+    let text = "fn a() -> u8 { true }"
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text:),
+        (path: "/w/src/b.hype", text: "fn b() { }"),
+        (path: "/x/package.hype", text: "name = \"a.x\"\n"),
+        (path: "/x/src/a.hype", text: "fn a() { }"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
+    talk.say(open(heap, "/w/src/b.hype", 1, "fn b() { }").as_str()).drop()
+    talk.say(open(heap, "/x/src/a.hype", 1, "fn a() { }").as_str()).drop()
+    // The disk has the text: its errors are told once, by its version.
+    talk.send(open(heap, "/w/src/a.hype", 1, text).as_str()).drop()
+    assert(read_folders(heap, &mut talk).is_empty())
+    assert(
+        told(heap, talk.heard().as_str()).as_str() ==
+            "file:///w/src/a.hype 1: 0-0 expected `u8`, found `bool`;\n",
+    )
+    // One that is changed has its own program read, and no other.
+    talk.send(change(heap, "/w/src/a.hype", 2, "fn a() { }").as_str()).drop()
+    assert(read_folders(heap, &mut talk).as_str() == "/w ")
+    assert(told(heap, talk.heard().as_str()).as_str() == "file:///w/src/a.hype 2:\n")
+    // Closed, it has the text of the disk again, which is another.
+    let closing = tell(heap, "didClose", "/w/src/a.hype")
+    talk.send(closing.as_str()).drop()
+    assert(read_folders(heap, &mut talk).as_str() == "/w ")
+    let closed = "file:///w/src/a.hype:\nfile:///w/src/a.hype: 0-0 expected `u8`, found `bool`;\n"
+    assert(told(heap, talk.heard().as_str()).as_str() == closed)
+    // One that was written there is as it was in the editor.
+    talk.say(open(heap, "/w/src/a.hype", 3, "fn a() { }").as_str()).drop()
+    talk.files[1] = (path: "/w/src/a.hype", text: "fn a() { }")
+    talk.send(closing.as_str()).drop()
+    assert(read_folders(heap, &mut talk).is_empty())
+    // One that is gone is not.
+    talk.say(open(heap, "/w/src/a.hype", 4, "fn a() { }").as_str()).drop()
+    assert(talk.files.remove(1).path == "/w/src/a.hype")
+    talk.send(closing.as_str()).drop()
+    assert(read_folders(heap, &mut talk).as_str() == "/w ")
+}
+
+test "a change is read by each program that has the file" fn(heap: Heap) {
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "fn a() { }"),
+        (path: "/w/lib/package.hype", text: "name = \"a.lib\"\n"),
+        (path: "/w/lib/src/b.hype", text: "fn b() { }"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
+    talk.say(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str()).drop()
+    talk.say(open(heap, "/w/lib/src/b.hype", 1, "fn b() { }").as_str()).drop()
+    talk.send(change(heap, "/w/lib/src/b.hype", 2, "fn c() { }").as_str()).drop()
+    assert(read_folders(heap, &mut talk).as_str() == "/w /w/lib ")
+    talk.send(change(heap, "/w/src/a.hype", 2, "fn c() { }").as_str()).drop()
+    assert(read_folders(heap, &mut talk).as_str() == "/w ")
+}
+
+/// The folders whose programs are read next, until nothing is left to do.
+fn read_folders(heap: Heap, talk: &mut Talk) -> String {
+    mut folders = String.new(heap)
+    while talk.work() is Some(work) {
+        if &work is .Read(folder:, ..) {
+            folders.append(folder.as_str().strip_prefix(DRIVE) else {
+                panic("a folder of the disk")
+            })
+            folders.append(" ")
+        }
+        talk.does(work.move())
+    }
+    folders
 }
 
 test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
@@ -982,12 +1096,15 @@ test "a manifest that opens or closes says anew what each file belongs to" fn(he
         (message: open(heap, "/w/src/a.hype", 1, ""), asked: "/w/src/a.hype disk"),
         (
             message: open(heap, "/w/package.hype", 1, ""),
-            asked: "/w/src/a.hype /w/package.hype open",
+            asked: "/w/package.hype /w/src/a.hype /w/package.hype open",
         ),
         (message: close("/w/package.hype"), asked: "/w/src/a.hype disk"),
-        // A module says nothing of the others.
+        // One with the text of the disk says nothing new.
+        (message: open(heap, "/w/package.hype", 1, MANIFEST.text), asked: "/w/package.hype "),
+        (message: close("/w/package.hype"), asked: ""),
+        // A module says nothing of the others, and one that is not on the disk is in no program.
         (message: open(heap, "/w/src/b.hype", 1, ""), asked: "/w/src/b.hype disk"),
-        (message: close("/w/src/b.hype"), asked: "disk"),
+        (message: close("/w/src/b.hype"), asked: ""),
     ]
     for step in &steps {
         talk.send(step.message.as_str()).drop()
@@ -1032,6 +1149,11 @@ test "of two documents of one file the last one stands for it" fn(heap: Heap) {
         let answer = talk.say(asked.as_str())
         assert(answer.as_str().contains("\"contents\"") == *is_there)
     }
+    // Closed, it leaves the file to the other, whose text the program does not have.
+    talk.send(tell(heap, "didClose", "/w/src/link").as_str()).drop()
+    assert(read_folders(heap, &mut talk).as_str() == "/w ")
+    let said = told(heap, talk.heard().as_str())
+    assert(said.as_str().ends_with("file:///w/src/a.hype 1: 0-0 expected `u8`, found `bool`;\n"))
 }
 
 test "a request that is given up ends where it waits" fn(heap: Heap) {

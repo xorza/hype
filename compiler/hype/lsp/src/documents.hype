@@ -4,16 +4,29 @@ use core.map.{Iter, Map}
 use core.panic.panic
 use core.path.is_absolute
 use core.string.String
+use core.vec.Vec
 use document.{Document, Home, Place}
+use ide.file_kind.FileKind
 use source.source_file.SourceFile
+use told.text_of
 use uri
 
 /// The open files, by the names the editor has for them.
-pub struct Documents { heap: Heap, files: Map[String, Document] }
+pub struct Documents {
+    heap: Heap,
+    files: Map[String, Document],
+    /// The one that was opened or changed last.
+    last: Option[String],
+    /// The files that are closed since the programs were held to the disk, which no other document stands for.
+    closed: Vec[Closed],
+}
+
+/// A file that is closed.
+pub struct Closed { pub uri: String, pub path: String, pub kind: FileKind }
 
 impl Documents {
     pub fn new(heap: Heap) -> Documents {
-        Documents(heap:, files: Map.new(heap))
+        Documents(heap:, files: Map.new(heap), last: None, closed: Vec.new(heap))
     }
 
     pub fn get(self: &Self, name: &Str) -> Option[&Document] {
@@ -31,10 +44,88 @@ impl Documents {
 
     pub fn insert(self: &mut Self, name: &Str, document: Document) {
         self.files.insert(String.from(self.heap, name), document.move()).drop()
+        self.last = Some(String.from(self.heap, name))
     }
 
-    pub fn remove(self: &mut Self, name: &Str) -> Option[Document] {
-        self.files.remove(name)
+    /// Gives the document `name` another text. `None` where it is not open, or the text is too long.
+    pub fn change(self: &mut Self, name: &Str, version: Option[i32], text: &Str) -> Option[()] {
+        self.files.get_mut(name)?.change(self.heap, version, text)?
+        self.last = Some(String.from(self.heap, name))
+        Some(())
+    }
+
+    /// Closes a document. Its file has the text of another that is open, or that of the disk, which is to be
+    /// asked for. `None` where it is not open.
+    pub fn close(self: &mut Self, name: &Str) -> Option[()] {
+        let Document(place:, kind:, ..) = self.files.remove(name)?
+        if text_of(&self.last) == Some(name) {
+            self.last = None
+        }
+        if place.move() is .Known(uri:, path:) {
+            let other = self.standing_for(uri.as_str()).map(|one| String.from(self.heap, one.name))
+            if other.move() is Some(other) {
+                let other = self.files.get_mut(other.as_str()) else { panic("it stands for one") }
+                other.is_new = true
+            } else {
+                self.closed.push(Closed(uri: uri.move(), path: path.move(), kind:))
+            }
+        }
+        Some(())
+    }
+
+    /// The file that was opened or changed last, where its document stands for it: its URI.
+    pub fn last_uri(self: &Self) -> Option[&Str] {
+        let name = text_of(&self.last)?
+        match &self.files.get(name)?.place {
+            .Known(uri:, ..) => (self.standing_for(uri.as_str())?.name == name).then(
+                || uri.as_str(),
+            ),
+            _ => None,
+        }
+    }
+
+    /// The path of a closed file whose text on the disk is to be asked for.
+    pub fn next_closed(self: &Self) -> Option[&Str] {
+        Some(self.closed.last()?.path.as_str())
+    }
+
+    /// The closed file at `path`, which waits no longer. `None` where it is open again.
+    pub fn take_closed(self: &mut Self, path: &Str) -> Option[Closed] {
+        let nth = self.closed.iter().position(|one| one.path.as_str() == path)?
+        let closed = self.closed.remove(nth)
+        if self.standing_for(closed.uri.as_str()) is Some(_) { None } else { Some(closed.move()) }
+    }
+
+    /// The name of a document that the programs are not held to yet, which it counts as held to from here
+    /// on. It stands for its file, and is known to have a home or none.
+    pub fn take_new(self: &mut Self) -> Option[String] {
+        mut name: Option[String] = None
+        for (key: one, value: document) in &self.files {
+            if !document.is_new || document.home is .Unasked {
+                continue
+            }
+            if &document.place is .Known(uri:, ..) {
+                let standing = self.standing_for(uri.as_str()) else { continue }
+                if standing.name == one.as_str() {
+                    name = Some(String.from(self.heap, one.as_str()))
+                    break
+                }
+            }
+        }
+        let name = name.move()?
+        let document = self.files.get_mut(name.as_str())?
+        document.is_new = false
+        Some(name.move())
+    }
+
+    /// Whether it is known of each document what it is checked in.
+    pub fn has_homes(self: &Self) -> bool {
+        self.files.iter().all(|one| !(one.value.home is .Unasked))
+    }
+
+    /// Whether the programs know the text of each file, or are to be read again: nothing of the disk is to be asked for.
+    pub fn is_settled(self: &Self) -> bool {
+        self.closed.is_empty() && self.has_homes()
     }
 
     pub fn iter(self: &Self) -> Iter[String, Document] {

@@ -493,7 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-22 | Less waiting in the editor | The editor waits for one file and not for all | - |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | - |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |

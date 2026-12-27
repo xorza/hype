@@ -190,6 +190,27 @@ test "a program with a syntax error is checked no further" fn(heap: Heap) {
     assert(!program.is_sound())
 }
 
+test "a file is checked once, however often it is asked for" fn(heap: Heap) {
+    (mut program:, let package:) = empty_program(heap)
+    // The bound asks any reference of what the impl gives, which has one alone.
+    let main = "
+        trait Put[T] { fn put(self: &mut Self, value: T) }
+        struct Slot[T] { value: T }
+        impl[T] Put[T] for Slot[T] { fn put(self: &mut Self, value: T) { self.value = value.move() } }
+        trait Kept { type Kept: Put[&i64] }
+        struct A { }
+        impl Kept for A { type Kept = Slot[&i64] }
+        fn main() { let a: bool = 1_u8 }
+    "
+    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
+    let main = program.sources.modules[main].file
+    read_program(&mut program, RUN)
+    for _ in 0..2_usize {
+        assert(check_file(&mut program, main, || false))
+        assert(program.told.errors().len() == 2)
+    }
+}
+
 test "a check in steps finds what one at once does" fn(heap: Heap) {
     mut (program: whole, ..) = two_modules(heap)
     check(&mut whole)

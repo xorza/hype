@@ -84,19 +84,34 @@ impl Talk {
         self.server.work(&mut self.out)
     }
 
-    /// Does what the server needs done. A file is of the package whose manifest is on the disk in the first folder of its path.
+    /// Does what the server needs done. A file is of the package whose manifest is on the disk in the nearest folder above it.
     pub fn does(self: &mut Self, work: Work) {
         let heap = self.heap
         let out = &mut self.out
         match work.move() {
+            .Text(path) => {
+                let path = path.as_str()
+                let file = self.files
+                    .iter()
+                    .find(|file| real_path(heap, file.path).as_str() == path)
+                self.server.on_disk(path, file.map(|file| String.from(heap, file.text)), out)
+            },
             .Place(name:, path:) => self.server.placed(name.as_str(), Some(path.move()), out),
             .House(name:, path:) => {
-                let (folder:, inside:) = in_folder(path.as_str())
-                let is_here = self.files
-                    .iter()
-                    .any(|file| file.path.strip_prefix(folder) == Some("/package.hype"))
-                let homed = is_here.then(
-                    || Homed(folder: real_path(heap, folder), kind: FileKind.of_name(inside)),
+                let path = path.as_str().strip_prefix(DRIVE) else { panic("a file of the disk") }
+                mut home: Option[&Str] = None
+                for file in &self.files {
+                    let folder = file.path.strip_suffix("/package.hype") else { continue }
+                    let is_in = path.strip_prefix(folder) is Some(inside) && inside.starts_with('/')
+                    if is_in && !(home is Some(known) && known.len() >= folder.len()) {
+                        home = Some(folder)
+                    }
+                }
+                let homed = home.map(
+                    |folder| Homed(
+                        folder: real_path(heap, folder),
+                        kind: FileKind.of_name(&path[folder.len() + 1..]),
+                    ),
                 )
                 self.server.housed(name.as_str(), homed.move(), out)
             },
@@ -181,13 +196,6 @@ struct ToldRelated { location: ToldLocation, message: String }
 
 @derive(Decode)
 struct ToldLocation { uri: String }
-
-/// The first folder of the path of a file, as `/w`, and what is after it.
-fn in_folder(path: &Str) -> (folder: &Str, inside: &Str) {
-    let path = path.strip_prefix(DRIVE) else { panic("a file of the disk") }
-    let inside = path[1..].split_once("/") else { return (folder: path, inside: "") }
-    (folder: &path[..1 + inside.before.len()], inside: inside.after)
-}
 
 /// The name of the root's folder, before the names of all files.
 fn root(heap: Heap) -> String {

@@ -5,6 +5,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use fmt.format_tree
+use fmt.use_run.UseRun
 use hover.docs_of
 use sema.program.Program
 use sema.program.module.ModuleId
@@ -14,7 +15,13 @@ use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
 
 /// The `use` lines at the top of a file, whole lines, or the place where they would be.
-pub struct UsedLines { name: &Str, at: Span, text: String }
+pub struct UsedLines {
+    name: &Str,
+    at: Span,
+    text: String,
+    /// Has the lines that one name more leaves as they are, where they are in the one style.
+    run: Option[UseRun],
+}
 
 impl UsedLines {
     /// Those of `text`, the file `name`, before `end`. `None` where that is no place for them.
@@ -56,26 +63,24 @@ impl UsedLines {
             },
         }
         let lines = &text[at.start()..at.end()]
-        let is_right = at.end() <= end && Ast.parse(heap, lines).errors().is_empty()
-        is_right.then(|| UsedLines(name:, at:, text: String.from(heap, lines)))
+        if at.end() > end {
+            return None
+        }
+        let ast = Ast.parse(heap, lines)
+        if !ast.errors().is_empty() {
+            return None
+        }
+        let run = UseRun.new(heap, name, &ast, lines)
+        Some(UsedLines(name:, at:, text: String.from(heap, lines), run: run.move()))
     }
 
     /// What adds `paths`, one or more, to them, in the one style.
     pub fn adding(self: &Self, heap: Heap, paths: &[String]) -> TextEdit {
         assert(!paths.is_empty())
-        mut more = String.from(heap, self.text.as_str())
-        if !more.is_empty() && !more.as_str().ends_with('\n') {
-            more.append("\n")
+        let lines = match &self.run {
+            Some(run) if paths.len() == 1 => run.with_name(heap, self.name, paths[0].as_str()),
+            _ => self.written_with(heap, paths),
         }
-        for path in paths {
-            more.append("use ${path}\n")
-        }
-        let lines = format_tree.format(
-            heap,
-            self.name,
-            &Ast.parse(heap, more.as_str()),
-            more.as_str(),
-        )
         if self.text.is_empty() {
             return TextEdit(at: self.at, text: String.from(heap, "${lines}\n"))
         }
@@ -84,6 +89,17 @@ impl UsedLines {
         }
         let at = Span.new(self.at.start() + edit.at.start(), self.at.start() + edit.at.end())
         TextEdit(at:, text: edit.text.move())
+    }
+
+    fn written_with(self: &Self, heap: Heap, paths: &[String]) -> String {
+        mut more = String.from(heap, self.text.as_str())
+        if !more.is_empty() && !more.as_str().ends_with('\n') {
+            more.append("\n")
+        }
+        for path in paths {
+            more.append("use ${path}\n")
+        }
+        format_tree.format(heap, self.name, &Ast.parse(heap, more.as_str()), more.as_str())
     }
 }
 

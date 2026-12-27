@@ -187,9 +187,24 @@ impl Checker {
         }
     }
 
+    /// Holds an associated type, `def`, to its bounds where it is not held to them yet.
+    fn assoc_type(self: &mut Self, def: DefId) {
+        if self.names.program.defs.bodies[def] != Lazy.Pending {
+            return
+        }
+        let error_count = self.names.program.told.errors().len()
+        self.assoc_bounds(def)
+        let body = if self.names.program.told.errors().len() == error_count {
+            Ok(BodyState.Absent)
+        } else {
+            Err(self.names.assert_reported())
+        }
+        self.names.program.defs.bodies[def] = Lazy.Done(body)
+    }
+
     /// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
     /// a reference for any.
-    fn assoc_type(self: &mut Self, def: DefId) {
+    fn assoc_bounds(self: &mut Self, def: DefId) {
         let program = &mut *self.names.program
         let Def(name:, parent:, ..) = program.defs[def]
         let block = match parent {

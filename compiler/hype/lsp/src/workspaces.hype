@@ -43,7 +43,9 @@ enum State {
 enum Stage {
     /// What it declares.
     Declared,
-    /// The bodies of the open files too.
+    /// The bodies of the file that was opened or changed last too.
+    Typed,
+    /// Those of all open files.
     Open,
     All,
 }
@@ -81,6 +83,16 @@ impl Listener {
     }
 }
 
+impl Workspace {
+    fn change(self: &mut Self) {
+        self.state = match replace(&mut self.state, State.Unread) {
+            .Changed(before) => State.Changed(before.move()),
+            .Unread => State.Changed(None),
+            .Read(program:, ..) => State.Changed(Some(program.move())),
+        }
+    }
+}
+
 impl Workspaces {
     pub fn new(heap: Heap) -> Workspaces {
         Workspaces(heap:, all: Vec.new(heap))
@@ -89,12 +101,40 @@ impl Workspaces {
     /// Has every program read again, as one may hold the files of another.
     pub fn change(self: &mut Self) {
         for workspace in &mut self.all {
-            workspace.state = match replace(&mut workspace.state, State.Unread) {
-                .Changed(before) => State.Changed(before.move()),
-                .Unread => State.Changed(None),
-                .Read(program:, ..) => State.Changed(Some(program.move())),
+            workspace.change()
+        }
+    }
+
+    /// Has the programs read again that have another text for the file at `uri` than `text`, the disk's or the editor's:
+    /// `None` is of a file that is gone. That of its own folder, `home`, is to have the file. A program that
+    /// has the text is kept, and tells its errors again, of which the editor may know those of other files alone.
+    /// Whether the text is known: a program has it, and none is read again.
+    pub fn hold(self: &mut Self, uri: &Str, text: Option[&Str], home: Option[&Str]) -> bool {
+        mut has_text = false
+        mut is_known = true
+        for workspace in &mut self.all {
+            let is_same = match &mut workspace.state {
+                .Changed(_) => {
+                    is_known = false
+                    continue
+                },
+                .Unread => false,
+                .Read(program:, stage:) => match file_at(program, uri) {
+                    Some(file) if text == Some(program.sources.files()[file].text()) => {
+                        has_text = true
+                        *stage = Stage.Declared
+                        true
+                    },
+                    Some(_) => false,
+                    None => home != Some(workspace.folder.as_str()),
+                },
+            }
+            if !is_same {
+                is_known = false
+                workspace.change()
             }
         }
+        has_text && is_known
     }
 
     /// Goes without those that no open file is in, and with those it is new to.
@@ -244,17 +284,32 @@ impl Workspaces {
 
     /// Whether [`check`](Self::check) has something to do.
     pub fn is_to_check(self: &Self) -> bool {
-        self.all.iter().any(|one| one.state is .Read(stage: .Declared | .Open, ..))
+        self.all.iter().any(|one| one.state is .Read(stage: .Declared | .Typed | .Open, ..))
     }
 
-    /// Goes on with the check of what is read, the open files first, until there is something to tell or
-    /// `pause` says to stop. Whether a program is checked to its end now, and was not before.
+    /// Goes on with the check of what is read, the file that is typed in first and then the open ones, until there is
+    /// something to tell or `pause` says to stop. Whether a program is checked to its end now, and was not before.
     pub fn check(self: &mut Self, listener: &mut Listener, pause: &mut fn() -> bool) -> bool {
         let heap = self.heap
         for workspace in &mut self.all {
             if &mut workspace.state is .Read(program:, stage:) {
-                if *stage != Stage.Declared {
+                if *stage is .Open | .All {
                     continue
+                }
+                if *stage == Stage.Declared {
+                    let last = match listener.documents.last_uri() {
+                        Some(uri) => file_at(program, uri),
+                        None => None,
+                    }
+                    if last is Some(file) {
+                        if !check_file(program, file, pause) {
+                            return false
+                        }
+                        *stage = Stage.Typed
+                        tell(heap, workspace.folder.as_str(), program, Extent.File(file), listener)
+                        return false
+                    }
+                    *stage = Stage.Typed
                 }
                 for file in program.sources.files().ids() {
                     let uri = uri_of(heap, &program.sources.files()[file]) else { continue }
@@ -265,7 +320,7 @@ impl Workspaces {
                     }
                 }
                 *stage = Stage.Open
-                tell(heap, workspace.folder.as_str(), program, *stage, listener)
+                tell(heap, workspace.folder.as_str(), program, Extent.Open, listener)
                 return false
             }
         }
@@ -278,7 +333,7 @@ impl Workspaces {
                     return false
                 }
                 *stage = Stage.All
-                tell(heap, workspace.folder.as_str(), program, *stage, listener)
+                tell(heap, workspace.folder.as_str(), program, Extent.All, listener)
                 return true
             }
         }
@@ -286,8 +341,12 @@ impl Workspaces {
     }
 }
 
-/// Tells the errors a check found so far: of the open files, and once all is checked of every file.
-fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mut Listener) {
+/// The files whose errors are told.
+@derive(Copy, Eq)
+enum Extent { File(file: FileId), Open, All }
+
+/// Tells the errors a check found so far.
+fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &mut Listener) {
     let documents = listener.documents
     let files = program.sources.files()
     let diagnostics = program.diagnostics()
@@ -299,11 +358,14 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         while next < diagnostics.len() && file_of(&diagnostics[next]) == file {
             next += 1
         }
+        if extent is .File(one) && one != file {
+            continue
+        }
         let name = documents.name_of(&files[file]) else { continue }
         let document = documents.get(name.as_str())
         let is_told = match document {
             Some(document) => document.is_in(folder),
-            None => stage == Stage.All && !listener.told.is_of_another(name.as_str(), folder),
+            None => extent == Extent.All && !listener.told.is_of_another(name.as_str(), folder),
         }
         if !is_told {
             continue
@@ -319,8 +381,11 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         listener.told.tell(name.as_str(), Some(folder), version, errors.finish(), listener.out)
         still.insert(name.move()).drop()
     }
+    if extent is .File(_) {
+        return
+    }
     tell_others(heap, folder, &mut still, listener)
-    if stage == Stage.All {
+    if extent == Extent.All {
         listener.told.take_back_others(folder, &still, listener.out)
     }
 }

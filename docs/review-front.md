@@ -539,20 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-22. Less waiting in the editor
-Files: `compiler/hype/lsp/src/workspaces.hype`, `documents.hype`, `document.hype`, `server.hype`, `compiler/hype/sema/src/check.hype`, `docs/research/`
-Needs: front-19. `Defs.bodies` has the rows for the third item      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/workspaces.hype:235`: the errors of the file that is typed in wait for the bodies of all open files: 172 ms with one file open and 481 ms with 21. The limit is 100 ms. Target: `Stage.Typed`: the file of `Documents.last` first, told alone, then the other open files together.
-      Test: two open files, the second typed in: its errors come after one step of `check`, those of the first after two. Measured again with 1 and 21 files.
-- [ ] `compiler/hype/lsp/src/server.hype:815`: opening or closing a file with the text of the disk throws the checked program away: 2.9 s of checking for no change. Target: `TextOf`; `housed` compares by `Workspaces.holds(uri, text)`; a close keeps the program only for `Disk`; a program without the file stays, but for the document's own home.
-      Test: an open with the disk's text gives no `Work.Read` and tells the file once by its version; a close after a change and no save gives a `Read`; a close after a save gives none.
-- [ ] `compiler/hype/lsp/src/workspaces.hype`, `change`: a change of a file has the program of every open workspace read and checked again, also of those that have no part of it. Target: only those that hold the file, or that miss one of its path.
-      Test: two open workspaces, a change in one gives a `Read` of that one alone, and of both where the one depends on the other.
-- [ ] `compiler/hype/sema/src/check.hype:330`: the check of an associated type is run again for each question and pushes its error again. Target: a `Lazy` for each associated type of an `impl`, kept as those of functions are, in the table `bodies` that sema-tables-17 makes.
-      Test: `check_file` twice leaves the number of `program.errors` as it was.
-- [ ] `compiler/hype/ide/src/used_lines.hype:64`: each of 100 offered names parses and formats all `use` lines: 19 ms of 125, and 33 of 152 in a file with many. Target: the parsed `use` tree is kept, and each name is put into it. Only where front-16 leaves the share above a tenth.
-      Test: the tests of `used_lines.hype`; measured before and after.
-
 #### front-25. Cleanup
 Files: many, a line or two in each
 Needs: front-14, front-24      Waits for the owner: nothing
@@ -610,3 +596,4 @@ Needs: front-14, front-24      Waits for the owner: nothing
 - **front-20**: `Talk.say` and `errors` beside `send`, `work`, `does` and `until_idle` in place of `step`, as a test looks at the work before it does it. A header that is too long is refused also where its end came with it.
 - **front-24**: `Rename` and what holds a program to it are in `renamed.hype`, and what is wrong with a program in `errors.hype`, as `trial.hype` needs both and `rename.hype` needs it. `take_function` writes `Edit`s, so it has no form and no change of its own. `Rewrite.finish` goes on to write a text by itself, as it takes its edits an item at a time. `put_body` looks for names by itself, as it passes over those after a dot.
 - **front-26**: no `chain.hype` and no loop along the links in each walk. Some 80 walks of the two compilers call themselves for a left side or an `else`, and one that is forgotten crashes, so the compilers do their work on a stack of 1 GiB, by `Threads.with_stack` of `std` and by `host_on_stack` in C, and a chain has a bound of its own: 16,384 links in one another, against 256 levels of what nests. The parser counts the two apart. Time that grows as the length was measured, 0.05 s for a sum of 4,000 and 0.08 s for one of 16,000, and is held to by no test, as a ratio of two times fails on a loaded machine: three questions that were asked anew at each link, of the lowering and of `thread.hype`, are asked once.
+- **front-22**: no `TextOf` on a document. At a close the driver is asked for the file's text on the disk, and a program that has it is kept: a mark of whose text a document has is wrong once another tool writes the file. The `use` lines are kept as lines, not as a tree, and only the one that a name joins is written anew.
