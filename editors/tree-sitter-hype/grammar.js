@@ -269,14 +269,19 @@ module.exports = grammar({
     extern_let: ($) =>
       seq(
         optional($._above),
+        $._extern_let_start,
+        field("name", $.name),
+        ":",
+        field("ty", $._operand),
+      ),
+
+    _extern_let_start: ($) =>
+      seq(
         visibility(),
         optional(field("safety", "unsafe")),
         "extern",
         optional($._library),
         field("mutability", choice("let", "mut")),
-        field("name", $.name),
-        ":",
-        field("ty", $._operand),
       ),
 
     _params: ($) =>
@@ -524,7 +529,7 @@ module.exports = grammar({
     // What a `return` and a `fail` take: all but an assignment.
     _handled: ($) => choice($._operand, $.else, $.catch),
 
-    // `Parser.ty` and `Parser::head`: no assignment, no `else` and no `catch`.
+    // `Parser.ty` and `Parser.head`: no assignment, no `else` and no `catch`.
     _operand: ($) => choice($.binary, $.range, $.is, $._prefixed),
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
@@ -828,10 +833,14 @@ module.exports = grammar({
         seq(
           optional(field("asyncness", "async")),
           optional(field("capture", "move")),
-          choice("||", seq("|", commaList(field("params", $.closure_param)), "|")),
+          $._closure_params,
           field("body", $._expression),
         ),
       ),
+
+    // Left: a `|` after the last comma closes the list, and opens no closure in a pattern.
+    _closure_params: ($) =>
+      prec.left(choice("||", seq("|", commaList(field("params", $.closure_param)), "|"))),
 
     closure_param: ($) =>
       prec(
@@ -852,16 +861,22 @@ module.exports = grammar({
       prec.right(
         POWER.TAIL,
         seq(
-          optional(field("asyncness", "async")),
-          "fn",
-          "(",
-          commaList(field("params", choice($._operand, $.param))),
-          ")",
-          optional(seq("->", field("ret", $._prefixed), optional($._from))),
+          $._fn_type_head,
+          optional($._fn_type_result),
           optional($._type_uses),
           optional($._marks),
         ),
       ),
+
+    // Rules of their own, as `_above` is one.
+    _fn_type_head: ($) =>
+      seq(optional(field("asyncness", "async")), "fn", $._fn_type_params),
+
+    _fn_type_params: ($) =>
+      seq("(", commaList(field("params", choice($._operand, $.param))), ")"),
+
+    _fn_type_result: ($) =>
+      prec.right(POWER.TAIL, seq("->", field("ret", $._prefixed), optional($._from))),
 
     extern_fn_type: ($) =>
       prec.right(
@@ -869,12 +884,12 @@ module.exports = grammar({
         seq(
           "extern",
           "fn",
-          "(",
-          commaList(field("params", $._operand)),
-          ")",
+          $._extern_fn_type_params,
           optional(seq("->", field("ret", $._prefixed))),
         ),
       ),
+
+    _extern_fn_type_params: ($) => seq("(", commaList(field("params", $._operand)), ")"),
 
     comptime_fn: ($) => seq(field("signature", $.fn_type), field("body", $.block)),
 

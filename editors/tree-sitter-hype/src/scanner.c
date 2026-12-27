@@ -241,7 +241,8 @@ static bool scan_block(Scanner *scanner, TSLexer *lexer) {
     }
     lexer->advance(lexer, false);
     lexer->mark_end(lexer);
-    scanner->is_in_block = false;
+    // Equal places are to have equal states, by which an edit takes over what was parsed before it.
+    *scanner = (Scanner){.margin = scanner->margin};
     lexer->result_symbol = BLOCK_END;
     return true;
 }

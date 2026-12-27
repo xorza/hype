@@ -212,6 +212,19 @@ File
                           value: Name b
                 body: Name x
           Call
+            callee: Name map
+            args:
+              Closure asyncness=Plain capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                  ClosureParam
+                    pattern: Name n
+                    ty: Name i32
+                body: Block
+                  statements:
+                    Name x
+          Call
             callee: Field name=join
               base: Name Tasks
             args:

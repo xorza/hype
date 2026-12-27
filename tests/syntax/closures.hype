@@ -20,6 +20,7 @@ fn f() {
     run(move || store(name.move()))
     Box.new(heap, move |x| x + n)
     map(|x: i32, (a:, b:)| x)
+    map(|x, n: i32,| { x })
     Tasks.join(async || fetch(a).await(), async move |x| fetch(x).await())
     return async || 1
     timed("update", || {

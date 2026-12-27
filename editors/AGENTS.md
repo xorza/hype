@@ -27,6 +27,9 @@ Decisions:
   give an outline or tell a type from a value by its place.
 - **The dumps of the compiler's tests, `.ast`, `.hir`, `.mir` and `.err`, have no grammar**, and are read as plain text. Refused: the
   three that there were, which followed no compiler and read none of the real dumps of a large program, for a file that a person who works on the compiler reads now and then.
+- **Each part of a rule that may be left out, and that something follows, is a hidden rule of its own**, as `_fn_type_params` is: the generator takes each way
+  through a rule for a production, so parts beside one another multiply the states. Four of them brought the parser from 10,617 states and 17.9 MB of C to 4,989 and 8.1.
+  `tree-sitter generate --report-states-for-rule -` names the rules with the most.
 - **The generated parser is committed**: Zed compiles `src/parser.c` and `src/scanner.c` at the
   pinned commit and never runs `tree-sitter generate`. `tree-sitter generate --js-runtime native`
   writes them with the CLI's own JavaScript engine, without Node. The CLI is the version
