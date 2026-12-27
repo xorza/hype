@@ -817,7 +817,7 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **`Painted` writes nothing but the text where there is no color.** So a line is written once for a person and for a file, and no text of a program holds an escape sequence.
 - **On Windows by escape sequences too**, which `Out` turns on in the console, as [Microsoft advises](https://learn.microsoft.com/en-us/windows/console/classic-vs-vt). A console that cannot has no color. Refused:
   the old calls for each color, a second way for consoles before 2016.
-- **`cells` goes by each character alone**, by the table that the compiler has for its messages. Cost: a family of emoji joined into one is counted for each of its members, as terminals differ in it.
+- **`cells` goes by each character alone**, by the table that the compiler has for its messages. Refused: a sequence joined by U+200D measured whole, as the crate [`unicode-width`](https://docs.rs/unicode-width) does, which is wrong on each terminal that does not join it. Cost: a family of emoji is counted for each of its members on one that does.
 - **`Screens` is an effect beside `Terminal`**, so who asks for a width does not say that it takes the keys, and a test with a width answers for no key. Refused: `Terminal.open`, one effect for both, which the bootstrap
   would [leave out](../compiler/c/AGENTS.md) too, and with it the colors of the compiler's own messages.
 - **It is in `std`, as a panic has to put the terminal back.** A panic unwinds nothing, and leaves a shell that shows nothing of what is typed. What a program changed outside itself is a `Change`, whose place is

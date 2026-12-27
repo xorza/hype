@@ -13,7 +13,9 @@ use source.source_file.FileId
 use source.span.{Location, Span}
 use token.TokenKind
 
-/// How deep brackets, blocks and operators nest at most: more than written code has.
+/// How deep brackets, blocks and operators nest at most: more than written code has, and what clang's
+/// [`-fbracket-depth`](https://github.com/llvm/llvm-project/blob/main/clang/include/clang/Basic/LangOptions.def) is by itself. Refused: no limit, on a stack that grows, which every
+/// later stage would need too.
 pub comptime DEPTH_MAX = 256_usize
 
 /// How many levels a tree has at most, each link of a chain one of them: `a + b + c` has two links, and

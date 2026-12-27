@@ -4,7 +4,7 @@ use crate::corpus::{Corpus, Half};
 use crate::repository::repository;
 
 /// A folder of the repository's `tests` that holds cases, each named after the folder. They
-/// stand apart from every crate, as each compiler of the language is held to them.
+/// stand apart from every compiler, as each one of the language is held to them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Suite {
     Syntax,

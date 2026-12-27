@@ -30,7 +30,7 @@ build/tcc/bootstrap-c build ../hype/driver --output ../../build/first.exe
 On Windows, use `cmake --preset tcc -G Ninja` for the configure step. The `native` preset
 uses the platform compiler instead. See the [C workflows](compiler/c/AGENTS.md#verification)
 for other compilers. The [tests](tests/harness/AGENTS.md#verification) of both compilers need Rust too, whose
-version `rust-toolchain.toml` pins.
+version `tests/harness/rust-toolchain.toml` pins.
 
 ## Use
 

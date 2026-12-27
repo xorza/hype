@@ -74,6 +74,8 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
 - **Lower checked expressions once for execution and code generation.** Using the same basic
   blocks keeps evaluation order and cleanup independent of the target. `interpret` runs a whole program on
   them, answering the calls it makes of the system, which holds the backend to the checker's meaning.
+- **An interpreted program has 8 MiB of stack, as a built one**, so one that calls itself without end is told of by both. It is blocks of the arena that double, and
+  no call of the interpreter's own. Cost: a program that is near the end of its stack may pass the one and not the other, as their frames differ in size.
 
 ## Verification
 

@@ -193,16 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-25. What the removal left behind
-Files: `tests/harness/src/{lib,suite}.rs`, `tests/harness/clippy.toml`, `self_hosted.rs`, `README.md`, `compiler/c/tests/fixture.c`, `compiler/c/AGENTS.md`, `editors/tree-sitter-hype/grammar.js`, `compiler/hype/{source/src/width,syntax/src/error}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/harness/src/lib.rs:1` "a dev-dependency of the crates whose tests it runs", `suite.rs:6-8` "apart from every crate", `clippy.toml` with `allowed-wildcard-imports` of the modules `x86_64`, `aarch64` and `arch`, which are gone. Target: "What the tests of both compilers read cases and executables by"; "apart from every compiler"; the key goes.
-- [ ] `README.md:27-28` "whose version `rust-toolchain.toml` pins" with no folder; `compiler/c/tests/fixture.c:86` names `corpus.rs` for what `src/fixture.rs` does; `editors/tree-sitter-hype/grammar.js:526` has `Parser::head`. Target: `tests/harness/rust-toolchain.toml`, `fixture.rs`, `Parser.head`.
-- [ ] `compiler/hype/source/src/width.hype:16`: says that a character is measured alone and no more why. Target: that terminals differ on a sequence joined by U+200D, and that the rules of the crate `unicode-width` are refused, as they measure such a sequence whole and are wrong on each terminal that does not join it.
-- [ ] `compiler/hype/syntax/src/error.hype:16-18`: 256 has its reason and not its source. Target: that it is the default of clang's [`-fbracket-depth`](https://github.com/llvm/llvm-project/blob/main/clang/include/clang/Basic/LangOptions.def), and that a stack that grows is refused, as every later stage would need it.
-- [ ] `compiler/c/src/sema/interpret.h:4`: `interpret` gives a program 8 MiB of stack, as a built one has, and only the number says so. Target: a sentence in `compiler/c/AGENTS.md` with the cost, that the interpreter's own calls nest as deep.
-- [ ] The harness is checked for more of this by one search. Test: `git grep -nE 'compiler/rust|crates/|in Rust|dev-dependency'` outside `docs/research/`, `editors/zed/` and `tests/tls/peer/` finds only sentences on the harness or on Rust the language; the same command finds the lines above before the batch.
-
 #### harness-26. A line of the library is no part of a case
 Files: `tests/harness/src/corpus.rs`, `compiler/c/tests/fixture.c`, 26 expected files of `tests/`
 Needs: nothing      Waits for the owner: nothing
