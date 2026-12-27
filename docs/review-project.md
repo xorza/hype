@@ -494,7 +494,6 @@ Each has its number before and after, measured on the final shape.
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | net-libs-20 | Speed | Ciphers, headers and buffers | - |
-| driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | - |
 
 ### Wave 6. Cleanup, and tests that stand alone
 

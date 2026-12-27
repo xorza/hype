@@ -606,14 +606,6 @@ Files: `collections/interner.hype`, and the callers in `compiler/hype`
 Needs: nothing      Waits for the owner: nothing
 - [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
 
-#### driver-22. The search runs nothing twice
-Files: `driver/case_search.hype`, `compiler/hype/driver/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/case_search.hype:213-225`: with `low` still 0 each step tries 0 and the same low bits again, and each round tries what the round before did: 11 to 31 % of all tries, each a process. Target: the first words only in the first step of `descend`; `first_of` leaves out what `passed` holds.
-      Test: over the five rules of the file no numbers are tried twice; the ends stay the pinned ones.
-- [ ] `driver/case_search.hype:336`: a step that succeeds counts 0 tries at a width of 1, so the pinned counts and "36 to 364" in the document are too low. The true counts today are 48 to 401. Target: `first + 1`. Pin the counts after the item above, and write their range in the document.
-      Test: the pinned texts, blessed once.
-
 #### driver-23. Both ends of the protocol of a test meet
 Files: `driver/test_process.hype`, its tests
 Needs: nothing      Waits for the owner: nothing
@@ -652,3 +644,4 @@ Needs: driver-1 to driver-23, driver-26: it is the last of this area      Waits 
 - **driver-18.** The name of an executable is held against members that are strays too, as the bootstrap does: who builds another member is not told of a stray.
 - **driver-25.** A `LoadedFile` names no package: a `LoadedPackage` counts its modules, which follow each other. `declare` is a function that takes the loader whole, so nothing is read after it.
 - **driver-26**: `Table.copy_from` in place of `Table.fitted`, as it also puts a table's rows into one that has memory already. The room is held in `vec.hype`: 5 for 5 values, 4 for 4, and the 4 of any first push for one.
+- **driver-22**: what passed is kept as the digest of its input, and numbers lose the zeros at their end as they are made, so two that a case is given alike count as one. The counts are 34 to 299.

@@ -74,7 +74,7 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
   and the case runs again, until nothing less that is tried fails, as in
   [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/). The line names the case, `failed at case 4 of 100`, and under it stands
   what the smallest one wrote, its values first. [Five wrong rules](../../../docs/research/2026-12-25-addresses-tests-editor-debug.md#tests-by-properties) end at the least
-  value in 36 to 364 tries. Refused: a `shrink` for each type, which gives values that break the type's own rule; the test
+  value in 34 to 299 tries, none of them twice. Refused: a `shrink` for each type, which gives values that break the type's own rule; the test
   that makes itself smaller, which a panic ends. Cost: one that passes finds nothing smaller to say of a hand-picked value.
 - **All the cases of a test run in one process, and the one that failed is found by halving them.** Which it is no process tells. Refused: a third
   output that says it, a new kind of file for a child on each system. Cost: the cases run once more at most.

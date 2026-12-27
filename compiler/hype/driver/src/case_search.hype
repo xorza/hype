@@ -2,14 +2,16 @@
 //! so a value it ends at is one that can be made, as in
 //! [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/).
 
+use collections.sha256.{DIGEST_LEN, digest}
 use core.alloc.Heap
 use core.box.Box
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.fmt.Show
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use std.process.INPUT_BYTES_MAX
@@ -70,6 +72,17 @@ impl Numbers {
             .Test => self.of_test.len(),
         }
     }
+
+    /// Takes the zeros at each end away, which come after the last number anyway: so what a case is given is
+    /// written in one way.
+    fn trim(self: &mut Self) {
+        for part in &[Part.Values, Part.Test] {
+            let numbers = self.of(*part)
+            while numbers.last() == Some(&0) {
+                numbers.pop().drop()
+            }
+        }
+    }
 }
 
 @derive(Copy, Eq)
@@ -103,12 +116,17 @@ pub struct CaseSearch {
     heap: Heap,
     /// The least that fails so far.
     least: Numbers,
+    /// The digest of each input that passed, which is not tried again.
+    passed: Set[Array[u8, DIGEST_LEN]],
     /// How many are tried at once.
     width: usize,
     /// Tries some, and says which is the first that fails, whatever else does: so the end is one, however many
     /// are tried at once.
     try_all: &mut fn(&[Numbers]) -> Tried,
 }
+
+/// Those that are tried at once, each with the digest of its input and with where it was made.
+struct Batch { tried: Vec[Numbers], digests: Vec[Array[u8, DIGEST_LEN]], places: Vec[usize] }
 
 /// The longest runs that are left out one place after another. A longer one moves by its length.
 comptime SHORT_MAX = 8_usize
@@ -123,7 +141,9 @@ impl CaseSearch {
         try_all: &mut fn(&[Numbers]) -> Tried,
     ) -> Result[(), Stop] {
         assert(width > 0)
-        mut search = CaseSearch(heap:, least: first.copy(heap), width:, try_all:)
+        mut least = first.copy(heap)
+        least.trim()
+        mut search = CaseSearch(heap:, least: least.move(), passed: Set.new(heap), width:, try_all:)
         let end = search.rounds()
         *first = search.least.move()
         end
@@ -148,17 +168,7 @@ impl CaseSearch {
     /// Leaves out the last numbers, as many as it can.
     fn cut(self: &mut Self, part: Part) -> Result[(), Stop] {
         let count = u64.from(self.least.count(part))
-        self.descend(count, |least, len| least.of(part).truncate(usize.from(len)))?
-        self.trim(part)
-        Ok(())
-    }
-
-    /// Takes the zeros at the end away, which come after the last number anyway.
-    fn trim(self: &mut Self, part: Part) {
-        let numbers = self.least.of(part)
-        while numbers.last() == Some(&0) {
-            numbers.pop().drop()
-        }
+        self.descend(count, |numbers, len| numbers.of(part).truncate(usize.from(len)))
     }
 
     /// Leaves out runs of the numbers, the longest first, and from the end: one is a value of a list, or a part
@@ -170,22 +180,19 @@ impl CaseSearch {
             // Where the run ends that is tried next.
             mut end = self.least.count(part)
             while end >= len {
-                mut tried = Vec.new(self.heap)
-                mut ends = Vec.new(self.heap)
-                while tried.len() < self.width && end >= len {
+                mut batch = self.batch()
+                while batch.tried.len() < self.width && end >= len {
                     mut numbers = self.least.copy(self.heap)
                     remove_run(numbers.of(part), end - len, len)
-                    tried.push(numbers.move())
-                    ends.push(end)
+                    self.add(&mut batch, numbers.move(), end)
                     end -= step
                 }
-                if self.first_of(tried.move())? is Some(nth) {
-                    end = ends[nth] - len
+                if self.first_of(batch.move())? is Some(tried_end) {
+                    end = min(tried_end - len, self.least.count(part))
                 }
             }
             len = if len > SHORT_MAX { len / 2 } else { len - 1 }
         }
-        self.trim(part)
         Ok(())
     }
 
@@ -194,10 +201,9 @@ impl CaseSearch {
         mut at = 0_usize
         while at < self.least.count(part) {
             let word = self.least.of(part)[at]
-            self.descend(word, |least, word| least.of(part)[at] = word)?
+            self.descend(word, |numbers, word| numbers.of(part)[at] = word)?
             at += 1
         }
-        self.trim(part)
         Ok(())
     }
 
@@ -207,37 +213,23 @@ impl CaseSearch {
         mut from = from
         // Every one below it was tried, or is taken to pass as one above it does.
         mut low = 0_u64
-        mut candidates = Vec.new(self.heap)
+        mut words = low_words(self.heap, from)
         while low < from {
-            candidates.clear()
-            if low == 0 {
-                candidates.push(0_u64)
-                mut bits = 1_u64
-                while bits < from {
-                    let word = from & bits
-                    if word > 0 && word < from && !candidates.as_slice().contains(&word) {
-                        candidates.push(word)
-                    }
-                    bits = bits << 1 | 1
-                }
-            }
-            let first_half = candidates.len()
             mut gap = from - low
             while gap > 0 {
                 let word = from - gap
-                if !candidates.as_slice().contains(&word) {
-                    candidates.push(word)
+                if !words.as_slice().contains(&word) {
+                    words.push(word)
                 }
                 gap /= 2
             }
-            let found = self.first_word(candidates.as_slice(), put)? else { return Ok(()) }
-            from = candidates[found]
+            let found = self.first_word(words.as_slice(), put)? else { return Ok(()) }
+            from = words[found]
             if found == 0 {
                 return Ok(())
             }
-            if found >= first_half {
-                low = candidates[found - 1] + 1
-            }
+            low = words[found - 1] + 1
+            words.clear()
         }
         Ok(())
     }
@@ -248,35 +240,77 @@ impl CaseSearch {
         words: &[u64],
         put: &mut fn(&mut Numbers, u64),
     ) -> Result[Option[usize], Stop] {
-        mut start = 0_usize
-        while start < words.len() {
-            mut tried = Vec.new(self.heap)
-            while tried.len() < self.width && start + tried.len() < words.len() {
+        mut nth = 0_usize
+        while nth < words.len() {
+            mut batch = self.batch()
+            while batch.tried.len() < self.width && nth < words.len() {
                 mut numbers = self.least.copy(self.heap)
-                put(&mut numbers, words[start + tried.len()])
-                tried.push(numbers.move())
+                put(&mut numbers, words[nth])
+                self.add(&mut batch, numbers.move(), nth)
+                nth += 1
             }
-            let count = tried.len()
-            if self.first_of(tried.move())? is Some(nth) {
-                return Ok(Some(start + nth))
+            if self.first_of(batch.move())? is Some(found) {
+                return Ok(Some(found))
             }
-            start += count
         }
         Ok(None)
     }
 
-    /// The position of the first that fails, which is then the least.
-    fn first_of(self: &mut Self, tried: Vec[Numbers]) -> Result[Option[usize], Stop] {
-        mut tried = tried.move()
-        match (self.try_all)(tried.as_slice()) {
-            .Fails(nth) => {
-                self.least = tried.remove(nth)
-                Ok(Some(nth))
-            },
-            .Passes => Ok(None),
-            .Stopped(why) => fail why,
+    fn batch(self: &Self) -> Batch {
+        Batch(tried: Vec.new(self.heap), digests: Vec.new(self.heap), places: Vec.new(self.heap))
+    }
+
+    /// Puts numbers among those to try, made at `place`, where they did not pass before, are not among them, and
+    /// are not the least itself, which a length past the end of what is left gives.
+    fn add(self: &Self, batch: &mut Batch, numbers: Numbers, place: usize) {
+        mut numbers = numbers.move()
+        numbers.trim()
+        if numbers == self.least {
+            return
+        }
+        let digest = digest(numbers.input(self.heap).as_slice())
+        if !self.passed.contains(&digest) && !batch.digests.contains(&digest) {
+            batch.tried.push(numbers.move())
+            batch.digests.push(digest)
+            batch.places.push(place)
         }
     }
+
+    /// The place of the first that fails, which is then the least.
+    fn first_of(self: &mut Self, batch: Batch) -> Result[Option[usize], Stop] {
+        let Batch(tried:, digests:, places:) = batch.move()
+        mut tried = tried.move()
+        if tried.is_empty() {
+            return Ok(None)
+        }
+        let found = match (self.try_all)(tried.as_slice()) {
+            .Fails(nth) => Some(nth),
+            .Passes => None,
+            .Stopped(why) => fail why,
+        }
+        // Whether one after the first that fails does is not known.
+        let passed = found else digests.len()
+        for digest in &digests[..passed] {
+            self.passed.insert(*digest).drop()
+        }
+        let nth = found else { return Ok(None) }
+        self.least = tried.remove(nth)
+        Ok(Some(places[nth]))
+    }
+}
+
+/// 0 and the low bits of `from` alone, one more each time, that are below it.
+fn low_words(heap: Heap, from: u64) -> Vec[u64] {
+    mut words = Vec.from(heap, [0_u64])
+    mut bits = 1_u64
+    while bits < from {
+        let word = from & bits
+        if word < from && !words.contains(&word) {
+            words.push(word)
+        }
+        bits = bits << 1 | 1
+    }
+    words.move()
 }
 
 fn drawn(heap: Heap, random: SeededRandom, count: usize) -> Vec[u64] {
@@ -310,16 +344,20 @@ fn least(
     loop {
         mut numbers = Numbers.of_case(heap, seed, case)
         if breaks(&numbers) {
-            mut tries = 0_usize
+            mut seen: Vec[Numbers] = Vec.new(heap)
             let end = CaseSearch.run(heap, &mut numbers, width, |tried| {
                 assert(tried.len() <= width)
                 let first = tried.iter().position(|numbers| breaks(numbers))
-                tries += first else tried.len()
+                // Those after one that fails count as not tried.
+                for numbers in &tried[..if first is Some(nth) { nth + 1 } else { tried.len() }] {
+                    assert(!seen.contains(numbers))
+                    seen.push(numbers.copy(heap))
+                }
                 if first is Some(nth) { Tried.Fails(nth) } else { Tried.Passes }
             })
             assert(end is Ok(_))
             assert(breaks(&numbers))
-            return (numbers: numbers.move(), tries:)
+            return (numbers: numbers.move(), tries: seen.len())
         }
         case += 1
     }
@@ -400,9 +438,9 @@ test "a list is the same backwards" fn(heap: Heap) {
         *list != other
     })
     let expected = "
-        [1, 0], 36 tries
-        [1, 0], 53 tries
-        [1, 0], 36 tries
+        [1, 0], 35 tries
+        [1, 0], 45 tries
+        [1, 0], 34 tries
         [1, 0], 36 tries
 
     "
@@ -420,10 +458,10 @@ test "a list has fewer than 3 different numbers" fn(heap: Heap) {
         different.len() >= 3
     })
     let expected = "
-        [0, 1, 2], 139 tries
-        [1, 0, 2], 141 tries
-        [1, 2, 0], 140 tries
-        [1, 0, 2], 142 tries
+        [0, 1, 2], 119 tries
+        [1, 0, 2], 123 tries
+        [1, 2, 0], 135 tries
+        [1, 0, 2], 123 tries
 
     "
     assert(text.as_str() == expected)
@@ -434,10 +472,10 @@ test "no price is below 0 with a tag past 2 bytes" fn(heap: Heap) {
         order.price < 0 && order.tags.iter().any(|tag| tag.len() > 2)
     })
     let expected = "
-        Order(id: 0, tags: [\"aaa\"], price: -1), 364 tries
-        Order(id: 0, tags: [\"\u{800}\"], price: -1), 248 tries
-        Order(id: 0, tags: [\"\u{800}\"], price: -1), 301 tries
-        Order(id: 0, tags: [\"\u{800}\"], price: -1), 277 tries
+        Order(id: 0, tags: [\"aaa\"], price: -1), 289 tries
+        Order(id: 0, tags: [\"\u{800}\"], price: -1), 246 tries
+        Order(id: 0, tags: [\"\u{800}\"], price: -1), 299 tries
+        Order(id: 0, tags: [\"\u{800}\"], price: -1), 289 tries
 
     "
     assert(text.as_str() == expected)
@@ -446,10 +484,10 @@ test "no price is below 0 with a tag past 2 bytes" fn(heap: Heap) {
 test "a sum with no 0 written as a divisor divides by none" fn(heap: Heap) {
     let text = ends(heap, |sum: &Sum| !sum.has_zero() && sum.total() is None)
     let expected = "
-        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 210 tries
-        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 190 tries
-        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 202 tries
-        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 145 tries
+        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 193 tries
+        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 164 tries
+        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 167 tries
+        Divide(left: Number(0), right: Add(left: Number(0), right: Number(0))), 134 tries
 
     "
     assert(text.as_str() == expected)
@@ -467,7 +505,7 @@ test "a number at a place picked in the list is below 1000" fn(heap: Heap) {
     let list: Vec[u16] = value(heap, &numbers)
     assert(list == Vec.from(heap, [1000]))
     assert(numbers.of_test.is_empty())
-    assert(tries == 93)
+    assert(tries == 75)
     // However many are tried at once, the end is one.
     for width in &[2_usize, 7, 100] {
         assert(least(heap, 1, *width, &breaks).numbers == numbers)
@@ -490,6 +528,21 @@ test "a search that is stopped ends with the least so far" fn(heap: Heap) {
     assert(end is Err(.NotRun(.NoSpace)))
     assert(calls == 3)
     assert(numbers == Numbers(of_values: Vec.from(heap, [9_u64]), of_test: Vec.new(heap)))
+}
+
+test "what is left without its zeros is not tried again" fn(heap: Heap) {
+    let of_values = Vec.from(heap, [7_u64, 0, 0, 0, 0, 0, 0, 9])
+    mut numbers = Numbers(of_values: of_values.move(), of_test: Vec.new(heap))
+    mut tried_values: Vec[Vec[u64]] = Vec.new(heap)
+    let end = CaseSearch.run(heap, &mut numbers, 1, |tried| {
+        let of_values = tried[0].of_values.as_slice()
+        tried_values.push(Vec.from_slice(heap, of_values))
+        if of_values.first() == Some(&7) { Tried.Fails(0) } else { Tried.Passes }
+    })
+    assert(end is Ok(_))
+    // The first 0 and 4, of which 7 alone is left, and then what is below 7: its low bits, and halfway to it.
+    assert(String.from(heap, "${tried_values}").as_str() == "[[], [7], [1], [3], [4], [6]]")
+    assert(numbers == Numbers(of_values: Vec.from(heap, [7_u64]), of_test: Vec.new(heap)))
 }
 
 test "an input holds the numbers as words" fn(heap: Heap) {
