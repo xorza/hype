@@ -545,13 +545,14 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     let ran = ended(Command::new(tests).arg("main: runs"), &root);
     assert_eq!(ran, printed(""));
 
-    // Its numbers are its own too, so it fails in one case with one value.
+    // Its numbers are its own too, so it fails in one case. That has nothing less in it to find, for which a busy machine has no time.
     let app = root.join("app/src/main.hype");
     let code = fs::read_to_string(&app).unwrap();
-    let failing = "\n@cases(100)\ntest \"is low\" fn(a: u8) { assert(a < 200) }\n";
+    let failing = "\n@cases(100)\ntest \"not all\" fn(a: bool, b: bool, c: bool, d: bool) {\n    \
+                   assert(!(a && b && c && d))\n}\n";
     fs::write(&app, format!("use core.panic.assert\n{code}{failing}")).unwrap();
     let [alone, among] = [(".", "mona.app/"), ("app", "")].map(|(folder, package)| {
-        let run = tests_of(&root, &[folder, "--only", "is low"]);
+        let run = tests_of(&root, &[folder, "--only", "not all"]);
         assert_eq!(run.end, End::Status(1));
         run.stdout
             .lines()
@@ -563,10 +564,10 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     });
     assert_eq!(alone, among);
     assert!(
-        alone.starts_with("test main: is low ... failed at case "),
+        alone.starts_with("test main: not all ... failed at case "),
         "{alone}"
     );
-    assert!(alone.contains("\n    a: 200\n"), "{alone}");
+    assert!(alone.ends_with("\n    a: true\n    b: true"), "{alone}");
     fs::write(&app, code).unwrap();
 
     // An older build is of one package.
