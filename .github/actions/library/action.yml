@@ -1,0 +1,124 @@
+name: Run the scripts of the library
+description: The scripts of the packages, on each system those that it can run. Runs after `compiler`.
+inputs:
+  without:
+    description: The parts that the machine lacks, split by commas, as each script takes them.
+    default: ""
+runs:
+  using: composite
+  steps:
+    # Memcheck reads the debug information of the C library. A rule lets a test make gamepads, and have them as the
+    # person at a machine has.
+    - name: what Linux lacks
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends \
+          nginx valgrind libc6-dbg libwayland-dev libxkbcommon0 \
+          mesa-vulkan-drivers vulkan-tools libvulkan1 vulkan-validationlayers
+        vulkaninfo --summary
+        printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
+        sudo udevadm control --reload
+        sudo modprobe uinput
+        sudo udevadm trigger --name-match=uinput --settle
+        test -w /dev/uinput
+    # The system's own `openssl` is LibreSSL.
+    - name: what macOS lacks
+      if: runner.os == 'macOS'
+      shell: bash
+      # What is written is a path of Homebrew's.
+      run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH" # zizmor: ignore[github-env]
+    # Vulkan's loader, in the system's folder, the one it is taken from, Mesa's driver, and the library of gamepads. A
+    # new version takes a new hash. `vulkaninfo` fails where the loader and the driver do not meet.
+    - name: what Windows lacks
+      if: runner.os == 'Windows'
+      shell: bash
+      env:
+        RUNTIME: VulkanRT-X64-1.4.370.0-Components
+        RUNTIME_FROM: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows
+        MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+        GAMEINPUT: https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg
+      run: |
+        fetch() { curl --fail --silent --show-error --location --retry 5 --output "$@"; }
+        mkdir -p "$RUNNER_TEMP/vulkan" "$RUNNER_TEMP/window"
+        cd "$RUNNER_TEMP/vulkan"
+        fetch runtime.zip "$RUNTIME_FROM/$RUNTIME.zip"
+        fetch mesa.7z "$MESA"
+        fetch gameinput.zip "$GAMEINPUT"
+        sha256sum --check <<'SUMS'
+        c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f *runtime.zip
+        13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c *mesa.7z
+        356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip
+        SUMS
+        7z e runtime.zip "$RUNTIME/x64/vulkan-1.dll" "$RUNTIME/x64/vulkaninfo.exe"
+        7z e mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
+        7z e gameinput.zip "-o$(cygpath --windows "$RUNNER_TEMP/window")" native/bin/x64/GameInputRedist.dll
+        cp vulkan-1.dll "$(cygpath "$SYSTEMROOT")/System32/"
+        MSYS_NO_PATHCONV=1 reg.exe add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath --windows "$PWD/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
+        ./vulkaninfo.exe --summary
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      if: runner.os != 'Windows'
+      with:
+        go-version-file: library/crypto/tests/compare/peer/go.mod
+        cache-dependency-path: library/**/go.sum
+    # GitHub turns some downloads away for a while. What is fetched changes only with the files that name it.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/crypto/fetched
+          ${{ runner.temp }}/elementary/fetched
+          ${{ runner.temp }}/platform/fetched
+          ${{ runner.temp }}/tls/fetched
+        key: fetched-${{ runner.os }}-${{ hashFiles('library/core/tests/elementary.py', 'library/crypto/tests/vectors.py', 'library/platform/tests/declared.py', 'library/tls/tests/bogo.py', 'library/tls/tests/compare.py') }}
+    # One step, as GitHub shows no step of an action by itself. Each script runs past an earlier failure.
+    - name: the scripts
+      shell: bash
+      env:
+        WITHOUT: ${{ inputs.without }}
+        # Mesa fills new memory with what no program expects.
+        LVP_POISON_MEMORY: "true"
+      run: |
+        failed=()
+        script() {
+          local start=$SECONDS
+          echo "::group::$1"
+          "library/$1" "$HYPE" "$RUNNER_TEMP/$2" --without "$WITHOUT" "${@:3}" || failed+=("$1")
+          echo "::endgroup::"
+          echo "$1: $((SECONDS - start)) s"
+        }
+        script platform/tests/declared.py platform
+        script window/tests/window.py window
+        script std/tests/terminal.py terminal
+        script gpu/tests/numbers.py gpu
+        # macOS has other code for sockets than Linux.
+        if [ "$RUNNER_OS" != Windows ]; then
+          script tls/tests/connect.py tls
+          script http/tests/connect.py http
+        fi
+        # Memcheck runs on Linux alone, and both processors have code of their own.
+        if [ "$RUNNER_OS" = Linux ]; then
+          script crypto/tests/compare.py crypto --rounds 2000
+          script crypto/tests/timing.py crypto
+          script tls/tests/compare.py tls --rounds 60000
+          script tls/tests/bogo.py tls
+          script tls/tests/timing.py tls
+          script http/tests/h2spec.py http
+          script core/tests/elementary.py elementary --rounds 50000
+        fi
+        for name in "${failed[@]}"; do
+          echo "::error::library/$name failed"
+        done
+        test "${#failed[@]}" = 0
+    # What a script says is in a file, as it is more than a log shows.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: failure()
+      with:
+        name: library-${{ runner.os }}-${{ runner.arch }}
+        path: |
+          ${{ runner.temp }}/*/wrong.txt
+          ${{ runner.temp }}/tls/bogo.txt
+          ${{ runner.temp }}/tls/config.json
+        if-no-files-found: ignore
+        retention-days: 7

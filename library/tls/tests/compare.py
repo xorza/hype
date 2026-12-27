@@ -158,7 +158,8 @@ def main():
     peers.build(given.hype, HERE / "compare/ours", program)
     target = folder / "target"
     build = ["cargo", "build", "--locked", "--release", "--quiet", "--manifest-path", HERE / "compare/peer/Cargo.toml", "--target-dir", target]
-    subprocess.run(build, check=True)
+    # Of that folder is the version of Rust, which cargo finds from where it runs.
+    subprocess.run(build, cwd=HERE.parents[2] / "tests/harness", check=True)
 
     places, lines = lines_of(folder, given.seed, given.rounds)
     asked = folder / "questions.txt"

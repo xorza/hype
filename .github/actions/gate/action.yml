@@ -1,0 +1,56 @@
+name: Run the gate
+description: >
+  The gate of `tests/harness`, one step per command, and the tests of the C bootstrap that the harness does not make
+  itself. Runs after `compiler`.
+runs:
+  using: composite
+  steps:
+    # What loads a library runs by musl's loader too, and the debuggers read the C library's debug information.
+    - name: what Linux lacks
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
+    # Each step runs past an earlier failure, so one run reports every lane. `--locked` goes before the alias, as an
+    # alias's own arguments end with clippy's.
+    - shell: bash
+      working-directory: tests/harness
+      run: cargo fmt --all --check
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: tests/harness
+      run: cargo --locked gate-lint
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: tests/harness
+      run: cargo --locked gate-doc
+    # The harness takes this same build, and holds it to the shared cases.
+    - name: Build and test the C bootstrap
+      if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: compiler/c
+      env:
+        CMAKE_BUILD_PARALLEL_LEVEL: 3
+      run: |
+        cmake --preset native
+        cmake --build --preset native
+        ctest --preset native --exclude-regex '^(syntax|manifest|check|mir|run|build|interpret|target)\.'
+    # The build apart from the run, so the log shows the time of each.
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: tests/harness
+      run: cargo --locked gate-test --no-run
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: tests/harness
+      run: cargo --locked gate-test
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: tests/harness
+      run: cargo --locked gate-self
+    - if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: tests/harness
+      run: cargo --locked gate-debug

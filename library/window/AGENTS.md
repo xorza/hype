@@ -140,7 +140,7 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **Text is composed by a method of input within `events` too**, `text_hand.hype`, which writes by the
   [Text Services Framework](https://learn.microsoft.com/en-us/windows/win32/tsf/text-services-framework) under a class of its own, so Windows tells the window of it as of any. Refused: one of
   Microsoft's, which is turned on for the whole account, and whose words change with its dictionary.
-- **What Windows lacks for this CI fetches, each held to a hash.** Mesa's `lavapipe` is fetched by [`rust-ci`](https://github.com/xorza/rust-ci), of [`mesa-dist-win`](https://github.com/pal1000/mesa-dist-win), with Khronos' loader from [LunarG](https://vulkan.lunarg.com/doc/sdk/latest/windows/runtime_installer.html).
+- **What Windows lacks for this CI fetches, each held to a hash**, in `.github/actions/library`. Mesa's `lavapipe` is of [`mesa-dist-win`](https://github.com/pal1000/mesa-dist-win), with Khronos' loader from [LunarG](https://vulkan.lunarg.com/doc/sdk/latest/windows/runtime_installer.html).
   The user's choice. Its builds are one person's and not Mesa's, and [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml) draws by them too. Refused:
   [`build-mesa`](https://github.com/mmozeiko/build-mesa), which is smaller and which no large project was found to use; `events` alone, by which nothing holds Vulkan's half of Windows.
 - **The driver is named in the registry**, as the loader

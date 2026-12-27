@@ -17,8 +17,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# `xorza/rust-ci` holds the steps each repository and OS shares. Its actions read bash, and a `run`
-# gets `pipefail` only from a named shell.
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+# A `run` gets `pipefail` only from a named shell.
 defaults:
   run:
     shell: bash
@@ -55,74 +58,19 @@ jobs:
     name: gate (${{ matrix.os }})
     needs: compiler
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }} # `result` judges it.
-    env:
-      # What the tests start from, built below.
-      HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
-    # The package of the tests, whose aliases cargo finds from its folder. An action's own steps run
-    # at the root whatever this says.
-    defaults:
-      run:
-        shell: bash
-        working-directory: tests/harness
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         # Each is a target `build` has code for, macOS's runner an arm64 one, so on each the
         # tests run the executables they build for it.
-        include:
-          - { os: ubuntu-26.04, preset: gcc }
-          - { os: ubuntu-26.04-arm, preset: native }
-          - { os: macos-26, preset: native }
-          - { os: windows-2025, preset: native }
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        with:
-          folder: tests/harness
-          cache: false # The harness has no dependency.
-          # What loads a library runs by musl's loader too, and the debuggers read what is built with debug information.
-          apt-packages: musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
-      - uses: xorza/rust-ci/crash-capture@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-      # The gate of tests/harness, one step per command. Each runs past an earlier
-      # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
-      # arguments end with clippy's.
-      - run: cargo fmt --all --check
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-lint
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-doc
-      # `gate-test` holds this same build to the shared cases, and the job `bootstrap-c` those of other compilers.
-      - name: Build and test the C bootstrap
-        if: ${{ !cancelled() }}
-        working-directory: compiler/c
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: 3
-          C_PRESET: ${{ matrix.preset }}
-        run: |
-          cmake --preset "$C_PRESET"
-          cmake --build --preset "$C_PRESET"
-          ctest --preset "$C_PRESET" --exclude-regex '^(syntax|manifest|check|mir|run|build|interpret|target)\.'
-      # The build apart from the run, so each shows its own time.
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-test --no-run
-      - uses: xorza/rust-ci/test@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        with:
-          command: cd tests/harness && cargo --locked gate-test
-      - if: ${{ !cancelled() }}
-        timeout-minutes: 30
-        run: cargo --locked gate-self
-      - if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: cargo --locked gate-debug
-      - uses: xorza/rust-ci/failure-report@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        if: failure()
+      - uses: ./.github/actions/gate
 
   bootstrap-c:
     name: bootstrap-c (${{ matrix.os }})
@@ -205,8 +153,7 @@ jobs:
     name: changed (${{ matrix.os }})
     needs: compiler
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }} # `result` judges it.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -216,16 +163,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        with:
-          folder: tests/harness
-          cache: false # The harness has no dependency.
-      - uses: xorza/rust-ci/crash-capture@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-      - uses: xorza/rust-ci/test@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        with:
-          command: cd tests/harness && cargo --locked gate-changed
-      - uses: xorza/rust-ci/failure-report@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        if: failure()
+      - working-directory: tests/harness
+        run: cargo --locked gate-changed
 
   # Those of them that ask the bootstrap.
   sanitizers:
@@ -255,8 +194,7 @@ jobs:
     name: library (${{ matrix.os }})
     needs: compiler
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }} # `result` judges it.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -267,116 +205,41 @@ jobs:
           # The GPU of these machines is a pretended one without Metal 4.
           - { os: macos-26, without: "gpu,nginx" }
           - { os: windows-2025, without: layers }
-    env:
-      WITHOUT: ${{ matrix.without }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
+      - uses: ./.github/actions/library
         with:
-          folder: tests/harness
-          cache: false # The harness has no dependency.
-          # Memcheck reads the debug information of the C library.
-          apt-packages: nginx valgrind libc6-dbg libwayland-dev libxkbcommon0 vulkan-validationlayers
-      - uses: xorza/rust-ci/lavapipe@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-      - uses: xorza/rust-ci/crash-capture@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: runner.os != 'Windows'
-        with:
-          go-version-file: library/crypto/tests/compare/peer/go.mod
-          cache-dependency-path: library/**/go.sum
-      # GitHub turns some downloads away for a while. What is fetched changes only with the files that name it.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/crypto/fetched
-            ${{ runner.temp }}/elementary/fetched
-            ${{ runner.temp }}/platform/fetched
-            ${{ runner.temp }}/tls/fetched
-          key: fetched-${{ runner.os }}-${{ hashFiles('library/core/tests/elementary.py', 'library/crypto/tests/vectors.py', 'library/platform/tests/declared.py', 'library/tls/tests/bogo.py', 'library/tls/tests/compare.py') }}
-      # So a test makes gamepads, and has them as the person at a machine has.
-      - name: what Linux lacks
-        if: runner.os == 'Linux'
-        run: |
-          printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
-          sudo udevadm control --reload
-          sudo modprobe uinput
-          sudo udevadm trigger --name-match=uinput --settle
-          test -w /dev/uinput
-      # The system's own `openssl` is LibreSSL.
-      - name: what macOS lacks
-        if: runner.os == 'macOS'
-        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
-      # The library of gamepads, which is no part of Windows, and the loader in the system's folder, the one it is taken from.
-      - name: what Windows lacks
-        if: runner.os == 'Windows'
-        env:
-          GAMEINPUT: https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg
-        run: |
-          cp "$RUNNER_TEMP/vulkan/vulkan-1.dll" "$(cygpath "$SYSTEMROOT")/System32/"
-          mkdir -p "$RUNNER_TEMP/window" && cd "$RUNNER_TEMP/window"
-          curl --fail --silent --show-error --location --retry 5 --output gameinput.zip "$GAMEINPUT"
-          sha256sum --check <<< '356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip'
-          7z e gameinput.zip native/bin/x64/GameInputRedist.dll
+          without: ${{ matrix.without }}
 
-      - run: library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform" --without "$WITHOUT"
-      - if: ${{ !cancelled() }}
-        run: library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window" --without "$WITHOUT"
-      - if: ${{ !cancelled() }}
-        run: library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal" --without "$WITHOUT"
-      - if: ${{ !cancelled() }}
-        run: library/gpu/tests/numbers.py "$HYPE" "$RUNNER_TEMP/gpu" --without "$WITHOUT"
-      # macOS has other code for sockets than Linux.
-      - if: ${{ !cancelled() && runner.os != 'Windows' }}
-        run: library/tls/tests/connect.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT"
-      - if: ${{ !cancelled() && runner.os != 'Windows' }}
-        run: library/http/tests/connect.py "$HYPE" "$RUNNER_TEMP/http" --without "$WITHOUT"
-      # Memcheck runs on Linux alone, and both processors have code of their own.
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: tests/peers/peers_test.py
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/crypto/tests/compare.py "$HYPE" "$RUNNER_TEMP/crypto" --without "$WITHOUT" --rounds 2000
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/crypto/tests/timing.py "$HYPE" "$RUNNER_TEMP/crypto" --without "$WITHOUT"
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/tls/tests/compare.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT" --rounds 60000
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/tls/tests/bogo.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT"
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/tls/tests/timing.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT"
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/http/tests/h2spec.py "$HYPE" "$RUNNER_TEMP/http" --without "$WITHOUT"
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: library/core/tests/elementary.py "$HYPE" "$RUNNER_TEMP/elementary" --without "$WITHOUT" --rounds 50000
-      # What a script says is in a file, as it is more than a log shows.
-      - uses: xorza/rust-ci/failure-report@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-        if: failure()
-        with:
-          paths: |
-            ${{ runner.temp }}/*/wrong.txt
-            ${{ runner.temp }}/tls/bogo.txt
-            ${{ runner.temp }}/tls/config.json
-
+  # What the other jobs rest on: the workflows themselves, and what the scripts share.
   workflows:
-    name: workflow checks
+    name: workflows
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      ACTIONLINT: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+      ZIZMOR: https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/workflow-check@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
-
-  # GitHub often has no Mac for a job, which is no failure of the commit. One that ran is judged as every other.
-  result:
-    name: result
-    needs: [compiler, gate, changed, sanitizers, library, bootstrap-c, workflows]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - uses: xorza/rust-ci/result@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
+      - name: actionlint and zizmor
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 5 --output actionlint.tar.gz "$ACTIONLINT"
+          curl --fail --silent --show-error --location --retry 5 --output zizmor.tar.gz "$ZIZMOR"
+          sha256sum --check <<'SUMS'
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 *actionlint.tar.gz
+          3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 *zizmor.tar.gz
+          SUMS
+          tar -xzf actionlint.tar.gz actionlint
+          tar -xzf zizmor.tar.gz zizmor
+      - run: '"$RUNNER_TEMP/actionlint"'
+      # `--offline`, so a run does not depend on what the network says of a pin.
+      - if: ${{ !cancelled() }}
+        run: '"$RUNNER_TEMP/zizmor" --offline .'
+      - if: ${{ !cancelled() }}
+        run: tests/peers/peers_test.py

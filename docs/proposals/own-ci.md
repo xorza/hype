@@ -9,9 +9,6 @@ This goes on from the branch `ci-one-compiler`, whose first run passed in all th
 |---|---|---|
 | Red where GitHub has no Mac, 19 of the last 83 jobs for one | GitHub fails the run whatever the job's `continue-on-error` says | 2 |
 | A run asks for three Macs, and today got one | A job for each lane | 2 |
-| A report of crashes names those that tests make on purpose: of 21 runs that had one, 20 had no other | It is made for programs that are not to crash | 1 |
-| A cache, a toolchain, a log and a summary are set up for a package with nothing to keep | `setup`, `test` and `failure-report` are made for any workspace | 1 |
-| A change of CI is made in two repositories | The actions are in the other one | 1 |
 
 ## The shape
 
@@ -136,6 +133,5 @@ The limit is what GitHub takes to give up, some 17 minutes, and the 50 of the Ma
 
 Each is tried on the branch by `workflow_dispatch` and leaves the guides right.
 
-1. **Its own actions**: `gate` and `library`, the linters with their settings, `compare.py`, and what the guides say of `rust-ci`, which nothing names after it. The capture, the report, the summary, `result` and `continue-on-error` go too. macOS is a row of `gate`, `changed` and `library` still, and red where there is no machine, as on `master`.
 2. **macOS**: `macos.yml`, `macos.py` with its test, the input `run` of `compiler`, the job `macos`, and what the guides say of a missing Mac. The rows for macOS go. GitHub starts a workflow by hand only [once it is on the default branch or has run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch), so on the branch `macos.yml` has a `push` too for one run, which does nothing, and which is taken out again.
 3. **What lasts** of this file and of [`ci.md`](ci.md) goes to the guides, and both are deleted.
