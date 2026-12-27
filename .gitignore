@@ -7,7 +7,7 @@ __pycache__/
 /build/
 /library/*/build/
 /compiler/hype/*/build/
-/tests/packages/**/build/
+/tests/cases/packages/**/build/
 
 /.claude/settings.local.json
 /.claude/scheduled_tasks.lock

@@ -161,7 +161,7 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
     assert_eq!(wrong, "");
 }
 
-/// The programs of `tests/run`, one after another with `std` found right once, are those of a build that keeps nothing.
+/// The programs of `tests/cases/run`, one after another with `std` found right once, are those of a build that keeps nothing.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_case_is_built_as_with_nothing_kept() {

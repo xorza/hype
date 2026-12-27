@@ -1,5 +1,5 @@
-//! How a run ends, and where. What a run computes is held by the cases of `tests/check` and
-//! `tests/run`, whose comptime values it does.
+//! How a run ends, and where. What a run computes is held by the cases of `tests/cases/check` and
+//! `tests/cases/run`, whose comptime values it does.
 
 @when(test) module
 

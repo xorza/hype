@@ -21,7 +21,8 @@ pub fn hype_files() -> Vec<String> {
 /// case of the suite of these.
 pub fn is_manifest_path(path: &str) -> bool {
     let name = path.rsplit('/').next();
-    matches!(name, Some("package.hype" | "workspace.hype")) || path.starts_with("tests/manifest/")
+    matches!(name, Some("package.hype" | "workspace.hype"))
+        || path.starts_with("tests/cases/manifest/")
 }
 
 fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {
@@ -53,15 +54,15 @@ mod tests {
     fn what_a_package_builds_and_its_tests_write_is_no_code_of_the_repository() {
         let root = std::env::temp_dir().join(format!("hype-repository-{}", std::process::id()));
         let deep = "library/a/build/nested/1/2/3/4/5/6/7";
-        for folder in ["library/a/src/build", deep, "tests/build"] {
+        for folder in ["library/a/src/build", deep, "tests/cases/build"] {
             fs::create_dir_all(root.join(folder)).unwrap();
         }
         for path in [
             "library/a/package.hype",
             "library/a/src/build/b.hype",
             "library/a/build/nested/package.hype",
-            "tests/build/case.hype",
-            "tests/build/case.out",
+            "tests/cases/build/case.hype",
+            "tests/cases/build/case.out",
         ] {
             fs::write(root.join(path), "").unwrap();
         }
@@ -75,7 +76,7 @@ mod tests {
         let expected = [
             "library/a/package.hype",
             "library/a/src/build/b.hype",
-            "tests/build/case.hype",
+            "tests/cases/build/case.hype",
         ];
         assert_eq!(files, expected);
     }

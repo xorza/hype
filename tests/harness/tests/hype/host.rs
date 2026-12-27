@@ -27,7 +27,7 @@ pub(crate) const TARGETS: [(&str, &[u8]); 4] = [
     ),
 ];
 
-/// The one of [`TARGETS`] this machine is, for which it runs the cases of `tests/run`: in CI each
+/// The one of [`TARGETS`] this machine is, for which it runs the cases of `tests/cases/run`: in CI each
 /// target has a machine.
 pub(crate) static HOST: LazyLock<&'static str> = LazyLock::new(|| {
     let host = format!("{ARCH}-{OS}");

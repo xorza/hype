@@ -132,9 +132,6 @@ write names the script, and changes with it.
 
 Moves are commits of their own, with no edit but of names and paths. Moves of this size conflict with any branch open beside them, so each batch starts from `master` and is merged before the next. Every path of `AGENTS.md`, `README.md` and `docs/` that a batch breaks is mended in it.
 
-4. **`tests/cases/`** (1).
-   - [ ] The 11 suites move. `.gitattributes` moves its two paths in the same commit, or git rewrites the line ends that `crlf.hype` and `err_hidden.hype` test.
-   - [ ] `corpus.rs`, `suites.rs`, `formatter.rs`, `beside.rs`, `repository.rs` and `commands.rs` of the harness, `CMakeLists.txt` and `tests/*.cmake` of the bootstrap, and `editors/check_grammars.py`.
 5. **`library/<package>/tests/` and `scripts/`** (1, 2, 4).
    - [ ] The harness copies manifests and `src` alone: `library_beside`, and the repository that `releases.rs` makes. Before the move, in a commit of its own.
    - [ ] The moves of both tables, `tests/peers/`, `library/scripts/`, `workspace.hype`, `ci.yml`, `network.yml` and `upstream.yml` with their cache keys, and the lines in written files that name their script.

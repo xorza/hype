@@ -3,13 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use harness::{hype_files, repository, tests_folder};
+use harness::{cases_folder, hype_files, repository};
 
 use crate::SCRATCH;
 use crate::texts::{Text, facts, without_halves};
 
 pub(crate) fn packages() -> PathBuf {
-    tests_folder().join("packages")
+    cases_folder().join("packages")
 }
 
 /// Copies the repository's `library` beside the cases of `group`, which name a package of it
@@ -57,10 +57,10 @@ pub(crate) fn leave_out(package: &Path) {
     }
 }
 
-/// Copies the package `name` of `tests/packages`, and the library, to where each lies in the repository, of
+/// Copies the package `name` of `tests/cases/packages`, and the library, to where each lies in the repository, of
 /// which `group` stands for the root. Returns the package's folder.
 pub(crate) fn package_beside(group: &str, name: &str) -> PathBuf {
-    let package = SCRATCH.folder(&format!("{group}/tests/packages/{name}"), &[]);
+    let package = SCRATCH.folder(&format!("{group}/tests/cases/packages/{name}"), &[]);
     copy_tree(&packages().join(name), &package, 0);
     library_beside(group);
     package

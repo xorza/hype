@@ -33,4 +33,4 @@ pub use crate::pdb_types::{PdbLayout, PdbTypes};
 pub use crate::repository::{hype_files, is_manifest_path, repository};
 pub use crate::scratch::Scratch;
 pub use crate::side_by_side::side_by_side;
-pub use crate::suite::{Suite, tests_folder};
+pub use crate::suite::{Suite, cases_folder};

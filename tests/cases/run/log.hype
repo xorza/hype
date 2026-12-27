@@ -5,7 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Log`: a record is one line whatever it holds, a tuple's names are its fields, `under` puts more before them, and
-// a log of its own stands in for each part of a program. What goes to the standard error, `tests/packages/children` holds.
+// a log of its own stands in for each part of a program. What goes to the standard error, `tests/cases/packages/children` holds.
 use core.alloc.Heap
 use core.fmt.{Show, Writer}
 use core.io_error.IoError

@@ -395,7 +395,7 @@ fn a_step_of_a_body_begins_a_row() {
 }
 
 /// Two programs hold nearly all the language: the compiler, looked at for Windows, which has both
-/// forms, and the tour, for the others. Refused: each case of `tests/run`, a hundred builds more.
+/// forms, and the tour, for the others. Refused: each case of `tests/cases/run`, a hundred builds more.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_has_the_debug_info_of_its_whole_code() {

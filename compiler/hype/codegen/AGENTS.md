@@ -61,7 +61,7 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   operation on aarch64 is one instruction, `casal` or `swpal`. Refused: loops made into vectors, for nothing in a compiler.
 - **A vector is in a float's register, 16 bytes or 32, and is spilled at its own size**, read at any address. So none lives across a
   call, as no float does, and a move says of which class it is, as one through a general register would lose most of it.
-- **The instructions of a vector's operation are held to its body in `core`** by `tests/run/simd_instructions.hype`, for each type and several
+- **The instructions of a vector's operation are held to its body in `core`** by `tests/cases/run/simd_instructions.hype`, for each type and several
   numbers of parts, which every compiler and the interpreter run.
 - **Every float instruction on x86-64 has the form with three registers**, so none waits for the upper half of a register
   that a copy wrote. One, from an integer, keeps the upper half of its result, which is cleared before it. Only what goes to C, by a call or a return, clears those halves first. Refused: clearing them before every

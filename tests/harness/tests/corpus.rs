@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex};
 
 use harness::{
     Corpus, ENDED_BY_A_SIGNAL, Fixture, FixtureModule, FixturePackage, Half, Mismatch,
-    MismatchKind, Mode, NOT_ENDED, Outcome, Scratch, Suite, tests_folder,
+    MismatchKind, Mode, NOT_ENDED, Outcome, Scratch, Suite, cases_folder,
 };
 
 /// A test function is handed nothing, so what they share is a static.
@@ -367,35 +367,17 @@ fn a_fixtures_files_are_of_its_packages() {
     assert_eq!(alone[0].manifest, "name = \"corpus.pair\"\n");
 }
 
-/// A folder of `tests` that no suite names would be run by nothing.
+/// A folder of `tests/cases` that no suite names would be run by nothing.
 #[test]
-fn every_folder_of_the_tests_is_a_suite() {
-    let mut folders: Vec<String> = fs::read_dir(tests_folder())
+fn every_folder_of_the_cases_is_a_suite() {
+    let mut folders: Vec<String> = fs::read_dir(cases_folder())
         .unwrap()
-        .map(Result::unwrap)
-        .filter(|entry| entry.file_type().unwrap().is_dir())
-        .map(|entry| entry.file_name().into_string().unwrap())
-        // What Python keeps of `peers.py`.
-        .filter(|name| name != "__pycache__")
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     folders.sort();
     let mut named: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
-    // This package, whole packages which a test names one by one, and what a job of CI holds the
-    // library's packages to.
-    named.extend([
-        "harness",
-        "packages",
-        "crypto",
-        "elementary",
-        "gpu",
-        "http",
-        "kernels",
-        "platform",
-        "support",
-        "terminal",
-        "window",
-        "tls",
-    ]);
+    // Whole packages, which a test names one by one.
+    named.push("packages");
     named.sort_unstable();
     assert_eq!(folders, named);
 }

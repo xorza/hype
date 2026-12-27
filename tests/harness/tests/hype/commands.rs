@@ -54,7 +54,7 @@ fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
         asked.run(&packages().join("clean"), &["check", "."]),
         silent
     );
-    // The standard library too, which a case of `tests/run` names.
+    // The standard library too, which a case of `tests/cases/run` names.
     let library = repository().join("library");
     assert_eq!(asked.run(&library, &["check", "std"]), silent);
     // Nothing runs the tests of `core` alone, and that is no error of its own.

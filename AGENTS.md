@@ -17,7 +17,7 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 - **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls`, `http`, `platform`, `window`, `gpu`
   `linear`, `args`, `serial`, `compress`, `archive` and `image`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
-- **`tests/`** — the cases every compiler of the language is held to, with an
+- **`tests/`** — the cases every compiler of the language is held to, in `cases/`, with an
   [`AGENTS.md`](tests/AGENTS.md), and the [harness](tests/harness/AGENTS.md) that runs them, a cargo package.
 - **`examples/`** — packages to try the language on.
 - **`docs/`** — the design of the language, and the notes: issues, roadmap, proposals and research.
@@ -47,7 +47,7 @@ of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
   `HYPE_BLESS=1 cargo gate-self` has write it: all but the suites `build`, `check`, `fmt`, `interpret`, `ir`, `manifest`,
-  `mir`, `syntax` and `target` of `tests/`, where how a case is laid out is what it tests.
+  `mir`, `syntax` and `target` of `tests/cases/`, where how a case is laid out is what it tests.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.

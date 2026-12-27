@@ -490,7 +490,7 @@ test "what stands beside one that sets how long instructions take stays in its l
 }
 
 test "a way is led past the tests that say where it goes" fn(heap: Heap) {
-    // `f` of `tests/run/shared_ways.hype`, of `x` and `y`, after its first round.
+    // `f` of `tests/cases/run/shared_ways.hype`, of `x` and `y`, after its first round.
     mut builder = Builder.new(heap)
     let x = builder.start(2)
     for (of:, word:, yes:, no:) in &[

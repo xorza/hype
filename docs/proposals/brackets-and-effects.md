@@ -16,7 +16,7 @@ let first = items[0]
 
 - **A function of a library gains an effect and nobody is told.** A caller that does not declare the effect is an error, and so is a package that `allow_effects` does not list for it. Where the package is listed and the caller declares the
   effect too, nothing is said: a `twice` that began to print was called by a `main` that `uses Out`, and both compiled without a word. The list is of whole packages, so it cannot see that `parse_url` of an HTTP library starts to use `Net`.
-- **`[ ]` has two jobs.** Of some 35,000 in the library, the compiler, the examples and `tests/run/`, about 15,700 hold types and 19,400 are arrays, slices and places. The parser cannot tell `f[T]` from `items[i]`, so both are one node,
+- **`[ ]` has two jobs.** Of some 35,000 in the library, the compiler, the examples and `tests/cases/run/`, about 15,700 hold types and 19,400 are arrays, slices and places. The parser cannot tell `f[T]` from `items[i]`, so both are one node,
   `Bracket`, which each stage sorts out by itself, and a closure held in an array that is a field is called as `(table.each[1])(4)`.
 - **`uses` stands far from the name**, after the result, and a call has no such place.
 

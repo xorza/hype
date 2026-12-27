@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.5)
-set(cases "${CMAKE_CURRENT_LIST_DIR}/../../../tests")
+set(cases "${CMAKE_CURRENT_LIST_DIR}/../../../tests/cases")
 set(work "${CMAKE_CURRENT_BINARY_DIR}/programs/${suite}.${name}")
 file(MAKE_DIRECTORY "${work}/src")
 

@@ -1,6 +1,6 @@
 # Tests
 
-The bootstrap in C and the compiler in Hype share these cases, which the [harness](harness/AGENTS.md) runs. A folder is a suite and a `.hype` file in it
+The bootstrap in C and the compiler in Hype share the cases in `cases/`, which the [harness](harness/AGENTS.md) runs. A folder there is a suite and a `.hype` file in it
 is a case. The file beside it holds the expected result, with its extension naming what is checked.
 
 - **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
@@ -124,6 +124,7 @@ Decisions:
   `allow_effects`: told by the file and not by its name or a list, so it stands in the suite of its stage. Which file that is, its
   [`AGENTS.md`](../compiler/c/AGENTS.md) says.
 - **One folder at the root, a suite a stage**, as rustc keeps
-  [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. Refused: a
+  [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. `cases/` holds them alone, so what else
+  a test needs, as the harness, is told from a suite by where it lies and not by a list. Refused: a
   folder of the package that runs them, which another compiler cannot reach for; and `language/`
   beside `compiler/`, which parts a case from one of the files beside it.

@@ -45,7 +45,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **A corpus test compares each case of a folder with the file beside it** and lists every one that differs.
   `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed.
   The bootstrap writes what both compilers are held to.
-- **A `tests/run/` case runs twice, and the two must agree**: in the bootstrap's interpreter, and as the executable `build`
+- **A `tests/cases/run/` case runs twice, and the two must agree**: in the bootstrap's interpreter, and as the executable `build`
   writes, started by the test itself. A machine does both for its own target, and in CI each of the four has one. Refused:
   every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
@@ -56,7 +56,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **`gate-self` holds the compiler in Hype to the bootstrap**, and what that one alone has, its formatter, its debug info and
   its tools, to the suites and to the readers of `src/`. It is a lane of its own, as it builds that compiler, twice: what it
   runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:
-  `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/fmt/` and the repository's own code anew.
+  `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/cases/fmt/` and the repository's own code anew.
 - **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every run, which is
   most of what one costs. The cases with the library are checked as one workspace; the debug info is read of the compiler
   itself and of the tour, not of each case; and a case is built for this machine, where it runs, and for one other target in

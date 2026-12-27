@@ -236,7 +236,7 @@ export gpu fn uniform<T>(value: T) -> T
 Each batch ends with its cases in `tests/`, and with those of `tests/gpu` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
 0. **`test_assert`**, alone and first, as it is of use without the rest: `core`, both compilers, `DESIGN.md`, the completion and the hover. Cases: it panics in `hype test`, it is not evaluated in `hype run`, and each condition that changes something is an error.
-1. **`gpu fn` as far as the check**: the grammar, the formatter, the editors' grammars and the language server; the rules of the function, numbers, vectors, memory and of what is the same for all threads, each error with a case in `tests/check`; the shader types
+1. **`gpu fn` as far as the check**: the grammar, the formatter, the editors' grammars and the language server; the rules of the function, numbers, vectors, memory and of what is the same for all threads, each error with a case in `tests/cases/check`; the shader types
    as values; `DESIGN.md`.
 2. **Compute to SPIR-V**: the package `shader`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is
    more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.

@@ -37,7 +37,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   `StopError`, as a `_` outside would drop the child that a case gives back. Refused: open unless marked closed, against the
   [language's rule](../docs/DESIGN.md); by taste. Cost: a `_` arm in each `match` outside.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case
-  of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
+  of `tests/cases/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `test` all the same, as the interpreter would take a second over it. Refused: `export` on
   a part for a case's sake, which programs then use.
 - **What an implementation gives out, to be given back to it, keeps a reference to it**, as a `File`, each socket and a `Child`
@@ -350,7 +350,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   CORE-MATH's, a second and a third step of its own for each function, some 690 KB of C where these are 45 KB, with inputs listed one by one.
   Cost: [13 to 65 ns](../docs/research/2026-12-27-core-measured.md#elementary-functions), and one call in some 20,000 takes 6 to 17 µs.
 - **One of these that changes is run against [MPFR](https://www.mpfr.org/)** by `tests/elementary/compare.py`: one of an `f32` for each of the 2^32 there are, by `--each`,
-  and the others for some million random numbers of each kind and CORE-MATH's lists of the hardest, of which CI takes some thousands. The case `tests/run/float_functions` has sums of the results of
+  and the others for some million random numbers of each kind and CORE-MATH's lists of the hardest, of which CI takes some thousands. The case `tests/cases/run/float_functions` has sums of the results of
   each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.
 - **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](#the-network), and for random
   numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. Each is loaded by a program that uses it alone. The library splits the
@@ -767,7 +767,7 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **What is left of a child's outputs is counted as it ends**, and no more is read, so a program it left behind that never
   stops writing holds nobody. Refused: reading until the pipes are empty for a moment.
 - **The interpreter starts no child**, and says so. Refused: answers for three systems' calls, in a compiler that is to
-  stay small. What holds the code is `tests/packages/children`, a program that starts itself, and the tests here.
+  stay small. What holds the code is `tests/cases/packages/children`, a program that starts itself, and the tests here.
 
 ## The log
 

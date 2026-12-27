@@ -694,17 +694,17 @@ class Corpus:
         self.root = root
         self.syntax = root / "compiler/hype/syntax"
         self.sema = root / "compiler/hype/sema"
-        self.tests = root / "tests"
+        self.tests = root / "tests/cases"
         cases = self.tests.glob("*/*.hype")
         self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())
         # The other files of `tests` hold several each, or errors.
-        folders = ["compiler/hype", "examples", "library", "tests/packages"]
+        folders = ["compiler/hype", "examples", "library", "tests/cases/packages"]
         self.sources = [root / "workspace.hype"]
         for folder in folders:
             found = sorted((root / folder).rglob("*.hype"))
             assert found, f"no Hype file in {folder}"
             # One package is wrong by its text.
-            self.sources += [p for p in found if "tests/packages/errors" not in p.as_posix()]
+            self.sources += [p for p in found if "tests/cases/packages/errors" not in p.as_posix()]
         assert self.cases, "no case found"
 
 

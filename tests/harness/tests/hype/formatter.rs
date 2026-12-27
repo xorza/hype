@@ -339,15 +339,15 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
 #[ignore = "`cargo gate-self` runs it"]
 fn the_code_of_the_repository_is_formatted() {
     let apart = [
-        "tests/build/",
-        "tests/check/",
-        "tests/fmt/",
-        "tests/interpret/",
-        "tests/ir/",
-        "tests/manifest/",
-        "tests/mir/",
-        "tests/syntax/",
-        "tests/target/",
+        "tests/cases/build/",
+        "tests/cases/check/",
+        "tests/cases/fmt/",
+        "tests/cases/interpret/",
+        "tests/cases/ir/",
+        "tests/cases/manifest/",
+        "tests/cases/mir/",
+        "tests/cases/syntax/",
+        "tests/cases/target/",
     ];
     let mut files = every_file();
     files.retain(|(path, _)| !apart.iter().any(|folder| path.starts_with(folder)));

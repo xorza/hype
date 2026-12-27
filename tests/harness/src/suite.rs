@@ -50,7 +50,7 @@ impl Suite {
 
     pub fn corpus(self) -> Corpus {
         Corpus {
-            folder: tests_folder().join(self.name()),
+            folder: cases_folder().join(self.name()),
             case_extension: "hype",
             half: Half::Whole,
             expectation_extensions: match self {
@@ -65,8 +65,8 @@ impl Suite {
     }
 }
 
-/// The repository's `tests`: the folder of each [`Suite`], and `packages`, whole packages as
+/// The repository's `tests/cases`: the folder of each [`Suite`], and `packages`, whole packages as
 /// they lie on a disk.
-pub fn tests_folder() -> PathBuf {
-    repository().join("tests")
+pub fn cases_folder() -> PathBuf {
+    repository().join("tests/cases")
 }

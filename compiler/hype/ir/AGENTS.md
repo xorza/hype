@@ -82,7 +82,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`Hidden` gives an address of which nothing is known, nor of what is there**, so what lies there is stored before it and read after,
   as through a pointer that a call gave. It is one move in the machine code. Refused: a function that is never put in its caller's place, a call in
   what a bench times.
-- **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
+- **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/cases/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 
 ## What a debugger shows

@@ -147,7 +147,7 @@ fn build() {
     }
 }
 
-/// The programs of `tests/run` as executables: each is built for this machine and run, to the `.out`
+/// The programs of `tests/cases/run` as executables: each is built for this machine and run, to the `.out`
 /// the interpreter gives.
 #[test]
 fn run_native() {
@@ -170,7 +170,7 @@ fn run_native() {
 }
 
 /// The packages of `examples` that need no network run as their comments say. In the interpreter
-/// alone, which writes nothing into the folder: `tests/run` holds an executable to the same.
+/// alone, which writes nothing into the folder: `tests/cases/run` holds an executable to the same.
 #[test]
 fn the_examples_run() {
     let examples = repository().join("examples");
@@ -351,7 +351,7 @@ fn members_with_tests() -> Vec<String> {
     members.map(name_of).collect()
 }
 
-/// The parser in C is held to `tests/syntax` and `tests/manifest` alone, and the one in Hype to what it
+/// The parser in C is held to `tests/cases/syntax` and `tests/cases/manifest` alone, and the one in Hype to what it
 /// prints: of those, of every other Hype file of the repository, and of
 /// changes of the cases of both suites, most of which do not parse.
 #[test]
@@ -386,8 +386,8 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
         let paths: Vec<String> = mutants.into_iter().map(|(path, _)| path).collect();
         (folder, paths)
     };
-    let (source_folder, source_mutants) = mutants_of("tests/syntax/", &sources);
-    let (manifest_folder, manifest_mutants) = mutants_of("tests/manifest/", &manifests);
+    let (source_folder, source_mutants) = mutants_of("tests/cases/syntax/", &sources);
+    let (manifest_folder, manifest_mutants) = mutants_of("tests/cases/manifest/", &manifests);
 
     let runs: Vec<(&Path, bool, &[String])> = [
         (root.as_path(), true, &manifests),
@@ -450,7 +450,7 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     let mut checks = Vec::new();
     let root = repository_beside("self/of-both");
     // Where the repository has them, as one names the library by its path.
-    let packages = root.join("tests/packages");
+    let packages = root.join("tests/cases/packages");
     copy_tree(&beside::packages(), &packages, 0);
     leave_out(&root);
     leave_out_members(&root);

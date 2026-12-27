@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.5)
-set(group "${CMAKE_CURRENT_LIST_DIR}/../../../tests/${suite}")
+set(group "${CMAKE_CURRENT_LIST_DIR}/../../../tests/cases/${suite}")
 set(source "${group}/${name}.hype")
 if(NOT suite MATCHES "^[a-z]+$" OR NOT name MATCHES "^[A-Za-z0-9_]+$")
     message(FATAL_ERROR "Invalid test case")

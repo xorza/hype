@@ -2,4 +2,4 @@ name = "corpus.children"
 // One of its children is to end by a signal.
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../../../library/std"))
+dependencies = (std: (path: "../../../../library/std"))
