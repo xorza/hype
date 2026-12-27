@@ -487,7 +487,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-22 | Pins that are one fact | One fact, one pin | - |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | - |

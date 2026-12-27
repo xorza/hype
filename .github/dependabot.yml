@@ -6,3 +6,20 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+  # The peers of the tests. A new rustls or `x/crypto` tells too that there is one to translate from.
+  - package-ecosystem: gomod
+    directories:
+      - /tests/crypto/peer
+      - /tests/http/h2spec
+      - /tests/http/peer
+      - /tests/tls/connect/peer
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: cargo
+    directory: /tests/tls/peer
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

@@ -193,12 +193,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-22. Pins that are one fact
-Files: `tests/tls/bogo.py`, `.github/dependabot.yml`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/tls/bogo.py:23`: the commit of rustls is written there and at the head of the files of `library/tls/src`. Target: `bogo.py` ends with an error where the two are not one. Test: one digit changed fails.
-- [ ] `.github/dependabot.yml`: the Go modules and the crates of `tests/tls/peer` are never proposed. Target: `gomod` for `tests/crypto/peer`, `tests/http/{peer,h2spec}` and `tests/tls/connect/peer`, and `cargo` for `tests/tls/peer`.
-
 #### harness-24. The documents say one thing once
 Files: `library/{http,tls,crypto}/`, `library/AGENTS.md`, `docs/DESIGN.md`, `docs/research/`
 Needs: nothing      Waits for the owner: nothing

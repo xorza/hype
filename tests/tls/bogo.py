@@ -22,7 +22,6 @@ import peers
 SHOWN_MAX = 40
 
 # What rustls tests itself with at the commit that `hype.tls` is a translation of.
-RUSTLS = "b2228364e2f5165f81be82d9d1e8f871a22cf190"
 RUNNER = "9389a4af2c6c47a59ec39bfb51e4da2fe971d1bc"
 
 # How many pass, and how many are of what is not there. Of any other number a test was left out, or one more is there to be counted.
@@ -60,6 +59,19 @@ ERRORS = {
 }
 
 
+def rustls():
+    """The commit that `hype.tls` is a translation of, by the head of each of its files and of its shim."""
+    commits = {}
+    sources = sorted((HERE.parent.parent / "library/tls/src").rglob("*.hype"))
+    for path in [*sources, HERE / "bogo/main.hype"]:
+        for commit in re.findall(r"^//! rustls ([0-9a-f]{40}): ", path.read_text(), re.MULTILINE):
+            commits.setdefault(commit, path)
+    if len(commits) != 1:
+        places = "".join(f"\n  {commit} in {path}" for commit, path in commits.items())
+        sys.exit(f"the files of `hype.tls` are to name one commit of rustls, and name {len(commits)}{places}")
+    return next(iter(commits))
+
+
 def runner(folder):
     """The folder of BoringSSL's runner, which reads files beside it, and the program."""
     checkout = folder / f"fetched/boringssl-{RUNNER}"
@@ -70,10 +82,10 @@ def runner(folder):
     return place, program
 
 
-def config(folder):
+def config(folder, commit):
     """Which tests are left out and what each error is called: rustls', and what differs here."""
-    kept = folder / f"fetched/bogo-{RUSTLS}.json.in"
-    peers.fetch(f"https://raw.githubusercontent.com/rustls/rustls/{RUSTLS}/bogo/config.json.in", kept)
+    kept = folder / f"fetched/bogo-{commit}.json.in"
+    peers.fetch(f"https://raw.githubusercontent.com/rustls/rustls/{commit}/bogo/config.json.in", kept)
     made = subprocess.run(["cpp", "-P", "-DRING"], input=kept.read_bytes(), stdout=subprocess.PIPE, check=True)
     settings = json.loads(made.stdout)
     for name in ENABLED:
@@ -91,6 +103,7 @@ def main():
     parser.add_argument("folder", type=pathlib.Path)
     parser.add_argument("--test", default="")
     given = parser.parse_args()
+    commit = rustls()
     folder = given.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -98,7 +111,7 @@ def main():
     program = folder / "bogo_shim"
     peers.build(given.hype, inside.package_with([HERE / "bogo/main.hype"], folder / "shim"), program)
     command = [
-        tests, "-shim-path", program, "-shim-config", config(folder), "-pipe", "-allow-unimplemented",
+        tests, "-shim-path", program, "-shim-config", config(folder, commit), "-pipe", "-allow-unimplemented",
         "-test.timeout", "300s", "-test", given.test,
     ]
     ran = subprocess.run(command, cwd=place, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
