@@ -1,5 +1,4 @@
 #include "loans.h"
-#include "lower.h"
 
 // A local that holds a raw pointer to a value in no place, or a struct with one in it. A pointer
 // holds no loan, so nothing but this check is told of it.
@@ -143,7 +142,8 @@ void check_kept_pointers(Loans *loans) {
     if (!makes_pointers(mir)) {
         return;
     }
-    Keeping k = {.loans = loans, .lent = NEW(loans->arena, const Instruction *, mir->count)};
+    Keeping k = {.loans = loans,
+                 .lent = (const Instruction **)NEW(loans->arena, const Instruction *, mir->count)};
     for (size_t j = 0; j < mir->count; j++) {
         k.lent[j] = NULL;
     }
