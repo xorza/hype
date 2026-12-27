@@ -81,13 +81,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/setup@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         with:
           folder: tests/harness
           cache: false # The harness has no dependency.
           # What loads a library runs by musl's loader too, and the debuggers read what is built with debug information.
           apt-packages: musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
-      - uses: xorza/rust-ci/crash-capture@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/crash-capture@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
       # The gate of tests/harness, one step per command. Each runs past an earlier
       # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
       # arguments end with clippy's.
@@ -110,7 +110,7 @@ jobs:
       # The build apart from the run, so each shows its own time.
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test --no-run
-      - uses: xorza/rust-ci/test@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/test@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         with:
@@ -121,7 +121,7 @@ jobs:
       - if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo --locked gate-debug
-      - uses: xorza/rust-ci/failure-report@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/failure-report@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         if: failure()
 
   bootstrap-c:
@@ -216,15 +216,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/setup@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         with:
           folder: tests/harness
           cache: false # The harness has no dependency.
-      - uses: xorza/rust-ci/crash-capture@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
-      - uses: xorza/rust-ci/test@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/crash-capture@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
+      - uses: xorza/rust-ci/test@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         with:
           command: cd tests/harness && cargo --locked gate-changed
-      - uses: xorza/rust-ci/failure-report@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/failure-report@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         if: failure()
 
   # Those of them that ask the bootstrap.
@@ -274,14 +274,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/setup@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         with:
           folder: tests/harness
           cache: false # The harness has no dependency.
           # Memcheck reads the debug information of the C library.
           apt-packages: nginx valgrind libc6-dbg libwayland-dev libxkbcommon0 vulkan-validationlayers
-      - uses: xorza/rust-ci/lavapipe@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
-      - uses: xorza/rust-ci/crash-capture@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/lavapipe@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
+      - uses: xorza/rust-ci/crash-capture@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: runner.os != 'Windows'
         with:
@@ -351,7 +351,7 @@ jobs:
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: library/core/tests/elementary.py "$HYPE" "$RUNNER_TEMP/elementary" --without "$WITHOUT" --rounds 50000
       # What a script says is in a file, as it is more than a log shows.
-      - uses: xorza/rust-ci/failure-report@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/failure-report@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
         if: failure()
         with:
           paths: |
@@ -367,7 +367,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/workflow-check@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/workflow-check@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master
 
   # GitHub often has no Mac for a job, which is no failure of the commit. One that ran is judged as every other.
   result:
@@ -379,4 +379,4 @@ jobs:
     permissions:
       actions: read
     steps:
-      - uses: xorza/rust-ci/result@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/result@be0ad8219a5457fb8aa682e39bbfbd0ec15d9c03 # master

@@ -150,7 +150,7 @@ What runs where, the same as now but for macOS's two scripts, which ran at night
 
 ## Changed
 
-- **The tag `v2` of `rust-ci` waits for its branch `ci-result` to be merged**, which is the user's to do. Until then the pins name a commit of that branch, and say so.
+- **The pins name a commit of `master` of `rust-ci`**, which holds the changes. A tag `v2` is the user's to set.
 - **`result` asks for the newest of each job and not for those of one attempt**, as a second attempt starts some of them alone.
 
 ## Batches
