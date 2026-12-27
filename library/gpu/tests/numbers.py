@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Holds `hype.gpu` to what the GPU gives back: `numbers` computes, copies and draws, and says what it compared, which has to be `expected.txt`.
 
-    library/gpu/tests/numbers.py <hype> <folder> [--without gpu | layers | rays]...
+    library/gpu/tests/numbers.py <hype> <folder> [--without gpu,layers,rays]
 
 The GPU has to have what only some have. Vulkan's validation layer is on, and prints what it finds among what the program says.
 """

@@ -81,13 +81,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/setup@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         with:
           folder: tests/harness
           cache: false # The harness has no dependency.
           # What loads a library runs by musl's loader too, and the debuggers read what is built with debug information.
           apt-packages: musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
-      - uses: xorza/rust-ci/crash-capture@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/crash-capture@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
       # The gate of tests/harness, one step per command. Each runs past an earlier
       # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
       # arguments end with clippy's.
@@ -110,7 +110,7 @@ jobs:
       # The build apart from the run, so each shows its own time.
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test --no-run
-      - uses: xorza/rust-ci/test@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/test@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         with:
@@ -121,7 +121,7 @@ jobs:
       - if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo --locked gate-debug
-      - uses: xorza/rust-ci/failure-report@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/failure-report@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         if: failure()
 
   bootstrap-c:
@@ -216,15 +216,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/setup@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         with:
           folder: tests/harness
           cache: false # The harness has no dependency.
-      - uses: xorza/rust-ci/crash-capture@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
-      - uses: xorza/rust-ci/test@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/crash-capture@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/test@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         with:
           command: cd tests/harness && cargo --locked gate-changed
-      - uses: xorza/rust-ci/failure-report@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/failure-report@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         if: failure()
 
   # Those of them that ask the bootstrap.
@@ -250,28 +250,40 @@ jobs:
         run: |
           cargo --locked test --test hype --all-features -- --ignored changed::soundness:: changed::parsed:: changed::mutants::
 
-  crypto:
-    name: crypto (${{ matrix.os }})
+  # The scripts of the packages, on each system those that it can run.
+  library:
+    name: library (${{ matrix.os }})
     needs: compiler
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
+    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }} # `result` judges it.
     strategy:
       fail-fast: false
       matrix:
-        # Memcheck runs on Linux alone, and both processors have code of their own.
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
+        include:
+          - { os: ubuntu-26.04 }
+          # What Mesa 26.2.4 builds a scene of rays by crashes on ARM, with no shader of ours.
+          - { os: ubuntu-26.04-arm, without: rays }
+          # The GPU of these machines is a pretended one without Metal 4.
+          - { os: macos-26, without: "gpu,nginx" }
+          - { os: windows-2025, without: layers }
+    env:
+      WITHOUT: ${{ matrix.without }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/compiler
-      - uses: xorza/rust-ci/setup@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/setup@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
         with:
           folder: tests/harness
           cache: false # The harness has no dependency.
           # Memcheck reads the debug information of the C library.
-          apt-packages: nginx valgrind libc6-dbg
+          apt-packages: nginx valgrind libc6-dbg libwayland-dev libxkbcommon0 vulkan-validationlayers
+      - uses: xorza/rust-ci/lavapipe@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+      - uses: xorza/rust-ci/crash-capture@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: runner.os != 'Windows'
         with:
           go-version-file: library/crypto/tests/compare/peer/go.mod
           cache-dependency-path: library/**/go.sum
@@ -280,141 +292,72 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/crypto/fetched
-            ${{ runner.temp }}/tls/fetched
             ${{ runner.temp }}/elementary/fetched
-          key: fetched-${{ hashFiles('library/crypto/tests/vectors.py', 'library/tls/tests/compare.py', 'library/tls/tests/bogo.py', 'library/core/tests/elementary.py') }}
-      - run: tests/peers/peers_test.py
-      - if: ${{ !cancelled() }}
-        run: library/crypto/tests/compare.py "$HYPE" "$RUNNER_TEMP/crypto" --rounds 2000
-      - if: ${{ !cancelled() }}
-        run: library/tls/tests/compare.py "$HYPE" "$RUNNER_TEMP/tls" --rounds 60000
-      - if: ${{ !cancelled() }}
-        run: library/tls/tests/bogo.py "$HYPE" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() }}
-        run: library/tls/tests/connect.py "$HYPE" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() }}
-        run: library/http/tests/connect.py "$HYPE" "$RUNNER_TEMP/http"
-      - if: ${{ !cancelled() }}
-        run: library/http/tests/h2spec.py "$HYPE" "$RUNNER_TEMP/http"
-      - if: ${{ !cancelled() }}
-        run: library/crypto/tests/timing.py "$HYPE" "$RUNNER_TEMP/crypto"
-      - if: ${{ !cancelled() }}
-        run: library/tls/tests/timing.py "$HYPE" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() }}
-        run: library/core/tests/elementary.py "$HYPE" "$RUNNER_TEMP/elementary" --rounds 50000
-      # What the steps above say is in a file, as it is more than a log shows.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: ${{ github.job }}-${{ matrix.os }}
-          if-no-files-found: ignore
-          path: |
-            ${{ runner.temp }}/crypto/wrong.txt
-            ${{ runner.temp }}/tls/wrong.txt
-            ${{ runner.temp }}/elementary/wrong.txt
-            ${{ runner.temp }}/tls/bogo.txt
-            ${{ runner.temp }}/tls/config.json
-
-  graphics:
-    name: graphics (${{ matrix.os }})
-    needs: compiler
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-26.04, without: "" }
-          # What Mesa 26.2.4 builds a scene of rays by crashes on ARM, with no shader of ours.
-          - { os: ubuntu-26.04-arm, without: "--without rays" }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/compiler
-      # Mesa's software driver, as no machine here has a GPU.
-      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon0 mesa-vulkan-drivers vulkan-validationlayers
-      - run: library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform"
+            ${{ runner.temp }}/platform/fetched
+            ${{ runner.temp }}/tls/fetched
+          key: fetched-${{ runner.os }}-${{ hashFiles('library/core/tests/elementary.py', 'library/crypto/tests/vectors.py', 'library/platform/tests/declared.py', 'library/tls/tests/bogo.py', 'library/tls/tests/compare.py') }}
       # So a test makes gamepads, and has them as the person at a machine has.
-      - run: |
+      - name: what Linux lacks
+        if: runner.os == 'Linux'
+        run: |
           printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
           sudo udevadm control --reload
           sudo modprobe uinput
           sudo udevadm trigger --name-match=uinput --settle
           test -w /dev/uinput
-      - run: library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window"
-      - if: ${{ !cancelled() }}
-        run: library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal"
-      - if: ${{ !cancelled() }}
-        env:
-          WITHOUT: ${{ matrix.without }}
-        run: library/gpu/tests/numbers.py "$HYPE" "$RUNNER_TEMP/gpu" $WITHOUT
-      - name: where it crashed
-        if: failure()
-        env:
-          DEBUGINFOD_URLS: https://debuginfod.ubuntu.com
-          BUT: ${{ matrix.without && '--no-rays' }}
-        run: |
-          sudo apt-get install --yes gdb
-          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu/numbers" --whole ${BUT:+"$BUT"}
-
-  desktop:
-    name: desktop (windows-2025)
-    needs: compiler
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/compiler
-      - run: python library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform"
-      # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
+      # The system's own `openssl` is LibreSSL.
+      - name: what macOS lacks
+        if: runner.os == 'macOS'
+        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+      # The library of gamepads, which is no part of Windows, and the loader in the system's folder, the one it is taken from.
       - name: what Windows lacks
+        if: runner.os == 'Windows'
         env:
-          MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
-          LOADER: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
           GAMEINPUT: https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg
         run: |
-          mkdir "$RUNNER_TEMP/lacks" && cd "$RUNNER_TEMP/lacks"
-          curl --fail --silent --show-error --location --retry 5 --parallel \
-            --output mesa.7z "$MESA" --output loader.zip "$LOADER" --output gameinput.zip "$GAMEINPUT"
-          sha256sum --check <<'SUMS'
-          13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c *mesa.7z
-          c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f *loader.zip
-          356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip
-          SUMS
-          7z e mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
-          7z e loader.zip '*/x64/vulkan-1.dll'
+          cp "$RUNNER_TEMP/vulkan/vulkan-1.dll" "$(cygpath "$SYSTEMROOT")/System32/"
+          mkdir -p "$RUNNER_TEMP/window" && cd "$RUNNER_TEMP/window"
+          curl --fail --silent --show-error --location --retry 5 --output gameinput.zip "$GAMEINPUT"
+          sha256sum --check <<< '356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip'
           7z e gameinput.zip native/bin/x64/GameInputRedist.dll
-          # The system's folder is the one it is taken from, and the registry is where a driver is found by a program with an administrator's
-          # rights, to which the loader's variables say nothing.
-          cp vulkan-1.dll "$(cygpath "$SYSTEMROOT")/System32/"
-          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath --windows "$PWD/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
-          mkdir -p "$RUNNER_TEMP/window" && cp GameInputRedist.dll "$RUNNER_TEMP/window/"
-      - run: python library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window" --without layers
-      - if: ${{ !cancelled() }}
-        run: python library/gpu/tests/numbers.py "$HYPE" "$RUNNER_TEMP/gpu" --without layers
-      - if: ${{ !cancelled() }}
-        run: python library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal"
 
-  # The GPU of these machines is a pretended one without Metal 4, so nothing is drawn here.
-  desktop-macos:
-    name: desktop (macos-26)
-    needs: compiler
-    runs-on: macos-26
-    timeout-minutes: 30
-    continue-on-error: true # `result` judges it.
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform" --without "$WITHOUT"
+      - if: ${{ !cancelled() }}
+        run: library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window" --without "$WITHOUT"
+      - if: ${{ !cancelled() }}
+        run: library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal" --without "$WITHOUT"
+      - if: ${{ !cancelled() }}
+        run: library/gpu/tests/numbers.py "$HYPE" "$RUNNER_TEMP/gpu" --without "$WITHOUT"
+      # macOS has other code for sockets than Linux.
+      - if: ${{ !cancelled() && runner.os != 'Windows' }}
+        run: library/tls/tests/connect.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT"
+      - if: ${{ !cancelled() && runner.os != 'Windows' }}
+        run: library/http/tests/connect.py "$HYPE" "$RUNNER_TEMP/http" --without "$WITHOUT"
+      # Memcheck runs on Linux alone, and both processors have code of their own.
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: tests/peers/peers_test.py
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/crypto/tests/compare.py "$HYPE" "$RUNNER_TEMP/crypto" --without "$WITHOUT" --rounds 2000
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/crypto/tests/timing.py "$HYPE" "$RUNNER_TEMP/crypto" --without "$WITHOUT"
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/tls/tests/compare.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT" --rounds 60000
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/tls/tests/bogo.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT"
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/tls/tests/timing.py "$HYPE" "$RUNNER_TEMP/tls" --without "$WITHOUT"
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/http/tests/h2spec.py "$HYPE" "$RUNNER_TEMP/http" --without "$WITHOUT"
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: library/core/tests/elementary.py "$HYPE" "$RUNNER_TEMP/elementary" --without "$WITHOUT" --rounds 50000
+      # What a script says is in a file, as it is more than a log shows.
+      - uses: xorza/rust-ci/failure-report@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
+        if: failure()
         with:
-          persist-credentials: false
-      - uses: ./.github/actions/compiler
-      - run: library/platform/tests/declared.py "$HYPE" "$RUNNER_TEMP/platform"
-      - if: ${{ !cancelled() }}
-        run: library/window/tests/window.py "$HYPE" "$RUNNER_TEMP/window" --without gpu
-      - if: ${{ !cancelled() }}
-        run: library/std/tests/terminal.py "$HYPE" "$RUNNER_TEMP/terminal"
+          paths: |
+            ${{ runner.temp }}/*/wrong.txt
+            ${{ runner.temp }}/tls/bogo.txt
+            ${{ runner.temp }}/tls/config.json
 
   workflows:
     name: workflow checks
@@ -424,16 +367,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/workflow-check@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/workflow-check@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result
 
   # GitHub often has no Mac for a job, which is no failure of the commit. One that ran is judged as every other.
   result:
     name: result
-    needs: [compiler, gate, bootstrap-c, changed, sanitizers, crypto, graphics, desktop, desktop-macos, workflows]
+    needs: [compiler, gate, changed, sanitizers, library, bootstrap-c, workflows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       actions: read
     steps:
-      - uses: xorza/rust-ci/result@b2c379facfb43567d2901325c4a8dc149bc8fa06 # ci-result
+      - uses: xorza/rust-ci/result@391bfd3af3d4fcf1e95d2a863545dd35e23963ae # ci-result

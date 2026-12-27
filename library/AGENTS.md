@@ -44,14 +44,16 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 
 - **What holds a package to another program stands in the package's `tests/`**: `<name>.py`, and beside it a folder `<name>/` with the programs it runs, `ours/` being
   what is written over the package and `peer/` the other one. A name says what is done: `compare` gives both the same made inputs, `connect` has them speak with each other. The packages there are members of the
-  workspace, so the gate checks them, and jobs of CI run the scripts, as a developer's machine needs neither Go nor the network for the gate. Cost: a mistake that only
+  workspace, so the gate checks them, and the job `library` of CI runs the scripts, as a developer's machine needs neither Go nor the network for the gate. Cost: a mistake that only
   the comparison finds is told by CI alone. What the scripts do alike is in [`tests/peers/`](../tests/AGENTS.md). Refused: a folder of each package in `tests/` at the root,
   by which what holds a package lies far from it, among the cases of the compilers; the same in `src/`, which a program that names the package reads. The user's choice, as Go has its [shim for BoringSSL's tests](https://github.com/golang/go/blob/master/src/crypto/tls/bogo_shim_test.go) in `crypto/tls`. Cost: whoever
   fetches the package fetches these too, as they did when the files lay elsewhere in the repository.
-- **A script is one command, `<script> <hype> <folder>`, that builds what it needs, holds all that it can, and says what is wrong**, so a person runs by hand what CI runs. What a machine lacks is named by `--without <part>`, of a list that all of them share, and one passes
+- **A script is one command, `<script> <hype> <folder>`, that builds what it needs, holds all that it can, and says what is wrong**, so a person runs by hand what CI runs. What a machine lacks is named by `--without <part>,<part>`, of a list that all of them share, and one passes
   over a part that it has no use for. Refused: options that some add and some leave out, by which each script is called in its own way; to look for what is there, by which a check that no longer runs is told by nothing.
 - **A package may stand in the folder of another**, as those of `tests/` do: only `src` is read as a package's modules.
-- **What they compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
+- **CI runs them in one job on every system, and each runs those that it can**, so a machine is made ready once, and a new script is a line there. `connect.py` runs on macOS as on Linux, as the code for sockets is another, and what needs Valgrind on Linux alone. Refused: a job for each package, or for each
+  kind of them; a workflow at night, which tells of a mistake a day later.
+- **What they compare with is fetched by its script, at a commit it names**, and not kept here. Who names `std` fetches every file
   of a commit, and Wycheproof's are 34 MB.
 - **A script that writes a file of a package is in the package's `scripts/`**, and in `library/scripts/` where it writes for several: `unicode.py`, and `upstream.py`, which writes none. The file says which script
   wrote it.
@@ -70,5 +72,5 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   differs, as a slice for a pointer or a named result for two, is listed in the README with its reason. Refused: code as Hype would have it, which nobody
   can compare.
 - **It is held to more than its source's tests**: those run with the workspace's, and vectors, made inputs, other programs at the other end and Valgrind in a
-  [job of CI apart](../tests/AGENTS.md).
+  [job of CI apart](#its-tests-and-scripts).
 - **The license is that of the source**, whose text each folder has, and the README of the repository names them.

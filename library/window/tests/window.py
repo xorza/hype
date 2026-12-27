@@ -2,7 +2,7 @@
 """Holds `hype.window` to what a person does and sees, by `examples/triangle` and `events`: on Linux by `compositor.py`, on Windows by `desktop.py`,
 on macOS by `mac_desktop.py`.
 
-    library/window/tests/window.py <hype> <folder> [--without gpu | layers | pads | screen]...
+    library/window/tests/window.py <hype> <folder> [--without gpu,layers,pads,screen]
 
 Without a GPU no triangle is drawn. Without a screen that is lit, macOS has a timer for the pace of one.
 """

@@ -31,14 +31,23 @@ KEYS = {
 }
 
 
+def parts(text):
+    """The list that `--without` is given. An empty one is of a machine that lacks nothing."""
+    lacked = text.split(",") if text else []
+    for part in lacked:
+        if part not in PARTS:
+            raise argparse.ArgumentTypeError(f"{part!r} is none of {', '.join(PARTS)}")
+    return lacked
+
+
 class Arguments(argparse.ArgumentParser):
-    """Those of every script: `<hype> <folder> [--without <part>]...`. A script passes over a part that it has no use for, so one line names all that a machine lacks."""
+    """Those of every script: `<hype> <folder> [--without <part>,<part>]`. A script passes over a part that it has no use for, so one line names all that a machine lacks."""
 
     def __init__(self, about):
         super().__init__(description=about, formatter_class=argparse.RawDescriptionHelpFormatter)
         self.add_argument("hype", type=pathlib.Path, help="the compiler")
         self.add_argument("folder", type=pathlib.Path, help="where what is built and fetched is kept")
-        self.add_argument("--without", action="append", choices=PARTS, default=[], help="what this machine lacks")
+        self.add_argument("--without", type=parts, default=[], help=f"what this machine lacks, of {', '.join(PARTS)}")
 
     def given(self, words=None):
         """What the script is given. The paths are whole, and the folder is there."""

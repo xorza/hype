@@ -26,9 +26,11 @@ class Arguments(unittest.TestCase):
 
     def test_each_part_that_is_lacked_is_named(self):
         with tempfile.TemporaryDirectory() as root:
-            self.assertEqual(peers.Arguments("").given(["hype", root, "--without", "gpu", "--without", "nginx"]).without, ["gpu", "nginx"])
-            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                peers.Arguments("").given(["hype", root, "--without", "sound"])
+            for text, lacked in [("gpu,nginx", ["gpu", "nginx"]), ("rays", ["rays"]), ("", [])]:
+                self.assertEqual(peers.Arguments("").given(["hype", root, "--without", text]).without, lacked)
+            for text in ["sound", "gpu,", "gpu nginx"]:
+                with self.subTest(text), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    peers.Arguments("").given(["hype", root, "--without", text])
 
 
 class Files(http.server.BaseHTTPRequestHandler):

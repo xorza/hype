@@ -51,6 +51,9 @@ of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.
+- **One job builds the compiler for every system, and each job that needs it takes it**, by `.github/actions/compiler`, as the first one, which is not optimized, is most of what a build costs. The harness of each machine [holds it](tests/harness/AGENTS.md) to what its own bootstrap leads to.
+  Refused: a build in each job, eleven [a run](docs/research/2026-12-27-ci.md); a cache of the last compiler, which a change of the language may make useless. Cost: where the compiler does not build, the jobs after it say nothing.
+- **A newer push cancels the run before it, on `master` too**, so the newest has its answer soonest. The user's choice. Refused: the newer one waits. Cost: some commits have no result.
 - **A push of documents alone starts no run**, by the `paths` of a push in `ci.yml`, as it would cancel the run of the code before it. `docs/DESIGN.md` does start one, as a test reads its examples.
 - **A job that GitHub has no Mac for is a warning, and no failure**, as nothing of the commit is wrong. The macOS jobs have `continue-on-error`, and the job `result` fails for each that ran and did not end well,
   by [`rust-ci`](https://github.com/xorza/rust-ci). Every job is in its `needs`. Cost: a green run may have no macOS in it, which its summary says.
