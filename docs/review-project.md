@@ -13,7 +13,6 @@ There are 96 batches with 293 items in nine areas. No question for the owner is 
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 5 | 12 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -30,21 +29,21 @@ Each stands in several areas, and most batches repair one of them. The most impo
    Areas: `core-std`, `driver`, `front`.
 3. **What comes from outside is trusted as if the code had made it.** `http`, `tls` and `crypto` panic on what a peer sent, and a panic ends the process. Received headers and headers to send are one type. `git` inherits the variables and hooks of whoever starts `hype`.
    The rules of each system (an empty message in a pipe, a stream that does not wait) reach the program.
-   Areas: `net-libs`, `core-std`, `driver`, `front`.
+   Areas: `core-std`, `driver`, `front`.
 4. **"Not known" is answered as "no", "none" or a number.** A header that is not read yet has no bounds, a passed depth lacks the trait, a size that does not exist is the largest number, a type that was given up is `()`, and an address in a comptime value is 0. Each is a wrong answer with no error, or an error that depends on the order of the source.
    Areas: `sema-tables`, `sema-bodies`, `c`.
 5. **A walk or a wait has no bound of its own, or a bound on one measure alone.** Types grow in breadth, supertraits go in a circle, a comptime step costs 1 whatever it moves, a try of a test never ends, HTTP bounds a body and not the lines between its chunks, and the harness starts programs with no limit.
    A few lines hang both compilers, and a slow peer holds a server.
-   Areas: `sema-tables`, `sema-bodies`, `c`, `front`, `driver`, `net-libs`, `core-std`, `harness`.
+   Areas: `sema-tables`, `sema-bodies`, `c`, `front`, `driver`, `core-std`, `harness`.
 6. **One fact is kept in several words that are written one after another.** The free places of the client's pool are a counter, a channel and a count of who waits. A connection of HTTP/1 has five atomics, and an idle worker five flags.
    In C a struct is copied, and the copy goes on living. A reader between two writes sees a state that never was, and one path forgets a word.
-   Areas: `net-libs`, `core-std`, `c`, `sema-tables`, `front`.
+   Areas: `core-std`, `c`, `sema-tables`, `front`.
 7. **A check that cannot fail looks like one that passes.** Two tests look for files that nothing writes, h2spec is green when it prints nothing, and four filters hide where the two compilers differ. The tests of `ir` hold text and not what a function does. This is why the faults above got through.
-   Areas: `harness`, `backend`, `c`, `front`, `driver`, `net-libs`.
+   Areas: `harness`, `backend`, `c`, `front`, `driver`.
 8. **An error loses its kind or its place on the way.** The driver turns an error of the backend or of a manifest into text, a hash that differs is told as a wrong encoding, C marks a function invalid and tells nobody, and a wait has no error for a time that is up.
    Areas: `front`, `driver`, `c`, `core-std`, `harness`.
 9. **What is exported is not built to grow.** An effect cannot gain an operation, enums that a system or a protocol extends are closed, and names differ between siblings.
-   Areas: `core-std`, `net-libs`.
+   Areas: `core-std`.
 10. **The order of the parts is written nowhere, so files and types grew by addition.** `Program` has 114 public fields, `Lowerer` 32 and the reader of declarations 26. A type and what acts on it share a file, which is what closes every large ring of modules: 149 files of `sema`, 39 of `std`, 25 of `link`.
     Areas: `sema-tables`, `sema-bodies`, `backend`, `core-std`, `front`, `c`.
 
@@ -443,7 +442,6 @@ Inside a package, where the area carries it:
 
 | `kqueue`, `fcntl` and UTF-16 constants | `platform/kqueue.hype`, `platform/linux.hype`, `platform/utf16.hype` (core-std-18) | `core-std` |
 | The way a task joins a line and waits, four times | `Waiters.wait` (core-std-20) | `core-std` |
-| `COUNTED_MORE` (`headers.hype:44`, `h2/table.hype:12`); `misbehaved` | one each | `net-libs` |
 
 Kept twice on purpose:
 
@@ -483,16 +481,9 @@ The decisions of the other areas are in their files.
 
 ## 4. Order of the batches
 
-Two waves are left. In a wave the rows go from the most urgent to the least, and each batch stands after what it needs. Two batches with no need between them and no common file can go at once.
+One wave is left. In it the rows go from the most urgent to the least, and each batch stands after what it needs. Two batches with no need between them and no common file can go at once.
 "Waits for" names the batches that go first and the question of the owner, by the file that asks it. "(part)" means that one item waits and the rest of the batch does not.
 After each batch both compilers pass the shared suites, and `compiler/c` still builds `compiler/hype`.
-
-### Wave 5. Speed and memory
-
-Each has its number before and after, measured on the final shape.
-
-| Batch | Title | Why here | Waits for |
-|---|---|---|---|
 
 ### Wave 6. Cleanup, and tests that stand alone
 

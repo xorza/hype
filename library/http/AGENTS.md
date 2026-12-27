@@ -151,6 +151,8 @@ touches no network, and the `Mux` reads and writes for it.
 ## A body
 
 - **A body is read piece by piece, or whole with the most it may take**, which has no default: `body.read_all(heap, max)`.
+  One that is announced as longer is refused before it comes. Behind the first MiB there is room at once for 16 times what came, up to what was announced.
+  Refused: room for all of it as soon as it is announced, by which a line of text takes any amount of memory.
 - **The length of a body is said as it is started, `Length.Known` or `Length.Unknown`**, as a program that has a file's length tells it, and the header is not
   the program's to write. Trailers are for a body of unknown length alone, on both versions, as 1.1 has no place for them elsewhere.
 - **An answer is must-close, and `close` neither waits nor fails.** Before the body's end it closes a connection of 1.1. On 2 the reset goes out with the next

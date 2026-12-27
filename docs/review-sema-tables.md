@@ -844,7 +844,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### sema-tables-28. Imports that nothing reads
 Files: 48 files of `sema/src`; for the warning `program/error/warning.hype`, `drive/`, `compiler/c/src/sema/`, `docs/DESIGN.md`, new `tests/check/unread_imports.hype`
-Needs: sema-tables-11; for the warning also backend-37, core-std-18, driver-24, front-25 and net-libs-22, which take out what it would tell of      Waits for the owner: nothing
+Needs: sema-tables-11; for the warning also backend-37, core-std-18, driver-24 and front-25, which take out what it would tell of      Waits for the owner: nothing
 - [ ] `program/missing.hype:3`, `resolve/traits.hype:27`, `check/construct.hype:35`: 52 dead `use` lines or names in `sema`. Target: they go, by the list of a search. A name that stands only in a string counts as unread.
       Test: the search finds none.
 - [ ] No compiler tells of a `use` that nothing reads, so such lines come back. Target, with a yes: a warning at the name, in both compilers, for a name of a `use` that no other node of the file's tree names. What a condition leaves out and a `test` count as readers, as another target or `hype test` reads them; an `export use` is read by others. The rule goes into `docs/DESIGN.md`. Own reasoning.
