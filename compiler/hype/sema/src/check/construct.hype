@@ -110,7 +110,9 @@ pub(parent) fn array_value(
         None, 0 => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.Check(CheckError.EmptyArray(at))).drop()
-            return checker.error_expr(node)
+            // It is a value all the same, and no place.
+            let none = checker.take_list(checker.walk.stack.len())
+            return checker.push(Expr.ArrayOf(none), checker.error, node)
         },
         None, _ => {
             let types = &mut checker.names.program.types

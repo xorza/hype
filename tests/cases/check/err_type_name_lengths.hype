@@ -1,0 +1,34 @@
+//- package
+name = "corpus.err_type_name_lengths"
+//- main
+// A name for a type is no length: told of where it is one, and of one that is wrong itself nothing
+// more, wherever it stands and whatever is computed first.
+trait T1 { fn a() }
+trait Of[X] { fn b() }
+struct Grid[X, comptime N: usize] { x: Array[X, N] }
+comptime Named = missing
+comptime Right = Array[u8, 3]
+comptime Late = Array[u8, SMALL]
+struct Holds { x: Array[u8, Late], y: Array[u8, Right], z: Array[u8, Named] }
+struct Itself { x: Array[Itself, Right] }
+comptime SMALL = 3_u8
+comptime FINE = 3_usize
+impl T1 for Array[u8, Named] { fn a() { } }
+impl T1 for Array[u16, Right] { fn a() { } }
+impl T1 for Array[u32, Late] { fn a() { } }
+impl T1 for Array[u64, SMALL] { fn a() { } }
+impl T1 for Array[i8, FINE] { fn a() { } }
+impl T1 for Grid[u8, Named] { fn a() { } }
+impl T1 for Grid[u8, Right] { fn a() { } }
+impl Of[Array[u8, Named]] for u8 { fn b() { } }
+impl Of[Array[u8, Right]] for u16 { fn b() { } }
+fn f[A: Of[Array[u8, Named]]](x: A) { }
+fn g[A: Of[Array[u8, Right]]](x: A) { }
+fn h[A: Of[Array[u8, Late]]](x: A) { }
+// Those that need each other, of which the first is told of.
+comptime First = Array[u8, Second]
+comptime Second = Array[u8, First]
+comptime Alone = Array[u8, Alone]
+comptime Beside = Array[missing, Beside]
+struct Uses { a: First, b: Second, c: Array[Alone, MISSING] }
+fn main() { let y: Array[u8, Late] = 1 }

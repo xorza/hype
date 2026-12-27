@@ -48,7 +48,14 @@ Type read_array(Checker *c, const Node *n) {
     const Type item = read_type(c, element);
     Argument length = {0};
     if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
-        return unknown_type();
+        Type wrong = unknown_type();
+        if (length.type.kind != UNKNOWN) {
+            // However many it has, it holds values of its element.
+            Type *held = NEW(c->arena, Type, 1);
+            *held = item;
+            wrong.data.element = held;
+        }
+        return wrong;
     }
     return allowed(c, n, item) ? array_of(c->arena, item, length) : unknown_type();
 }

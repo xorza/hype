@@ -90,6 +90,12 @@ static Expr *mutable_box(Checker *c, Expr *call) {
     call->type = method ? method->result : unknown_type();
     return base;
 }
+// Whether what is wrong with an expression of the kind leaves how it is changed known: a value of
+// its own is no place, whatever it is made of.
+static bool changed_by_none(ExprKind kind) {
+    return kind == CALL || kind == TUPLE || kind == ARRAY || kind == BORROW || kind == BINARY ||
+           kind == UNARY || kind == BINDING;
+}
 void changeable(Checker *c, Expr *place, Change change) {
     Expr *base = place;
     bool indirect = false;
@@ -153,8 +159,7 @@ void changeable(Checker *c, Expr *place, Change change) {
                             base->value.binding->name, "` is changed here"));
         return;
     }
-    if (indirect || (base->type.kind == UNKNOWN && base->kind != CALL && base->kind != TUPLE &&
-                     base->kind != BINDING && base->kind != BINARY)) {
+    if (indirect || (base->type.kind == UNKNOWN && !changed_by_none(base->kind))) {
         return;
     }
     if (base->named || base->kind == PARAM_VALUE) {

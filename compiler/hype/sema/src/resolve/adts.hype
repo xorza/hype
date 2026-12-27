@@ -124,10 +124,17 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
     variants
 }
 
-/// Keeps that a field of `def`, a struct or an enum just read, names a value, where one does.
+/// Keeps that a field of `def`, a struct or an enum just read, names a value, where one does, or may
+/// have before something else was wrong with its type.
 fn note_value_fields(program: &mut Program, def: DefId) {
     let run = adt_fields(program, def) else { return }
-    if fields(program, run).iter().any(|field| program.types.facts(field.ty).names_value) {
+    let is_waiting = fields(program, run)
+        .iter()
+        .any(
+            |field| program.types.facts(field.ty).names_value ||
+                program.types[field.ty] == TyKind.Error,
+        )
+    if is_waiting {
         program.named_values.of_fields.insert(def).drop()
     }
 }

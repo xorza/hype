@@ -317,6 +317,10 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     if (!compare) {
         settle_operand(c, op.lang, type, right);
     }
+    if (!compare && holds_error(type, 0)) {
+        // Of an operand that is wrong nothing states what the other, not known yet, is.
+        abandon_inference(right->type);
+    }
     const Type other = compare ? unknown_type() : operand_type(c->arena, right, hint);
     return operator_call(c, n, decl, left, right, other);
 }

@@ -27,7 +27,10 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
     if (logic) {
         expected = primitive("bool");
     }
-    Expr *lhs = infer_expression(c, left, expected, PLACE);
+    // Beside a wrong place, which states a number's type, nothing is told of what an operand lacks.
+    const bool misplaced = c->invalid_hint && !compare && !logic && !assign;
+    const Expect operand = misplaced ? INVALID_HINT : PLACE;
+    Expr *lhs = infer_expression(c, left, expected, operand);
     if (overloaded && !builtin_operand(lhs->type)) {
         return binary_trait(c, n, lhs);
     }
@@ -41,7 +44,7 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
         return mixed_call(c, n, lhs, rhs);
     }
     // The operator is the number's own, whose type the place does state.
-    lhs = hold_to(c, left, lhs, expected, PLACE);
+    lhs = hold_to(c, left, lhs, expected, operand);
     if (assign) {
         changeable(c, lhs, ASSIGN_VALUE);
         if ((lhs->kind == DEREF || lhs->kind == SLICE) && unsized(lhs->type)) {
@@ -141,11 +144,12 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
     if (op != V_NEG && op != V_NOT) {
         return no_value(c, n);
     }
-    Expr *arg = infer_expression(c, operand, want, PLACE);
+    const Expect usage = c->invalid_hint ? INVALID_HINT : PLACE;
+    Expr *arg = infer_expression(c, operand, want, usage);
     if (!builtin_operand(arg->type)) {
         return unary_trait(c, n, arg);
     }
-    arg = hold_to(c, operand, arg, want, PLACE);
+    arg = hold_to(c, operand, arg, want, usage);
     const Type type = arg->type;
     if (type.kind != UNKNOWN && type.kind != NEVER &&
         (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound_number(type)

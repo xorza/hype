@@ -1,0 +1,30 @@
+//- package
+name = "corpus.err_indexed_values"
+//- main
+// A comptime value with brackets after it is indexed, also where what it gives is called.
+comptime SMALL = 3_u8
+comptime LIST = [1, 2]
+fn a() { SMALL[u8]() }
+fn b() { SMALL[0]() }
+fn c() { SMALL[missing]() }
+fn d() { SMALL[u8](1) }
+fn e() { LIST[0]() }
+fn f() { LIST[u8]() }
+fn g(n: i32) { n[u8]() }
+fn h() { SMALL() }
+fn i() { SMALL[u8, u8]() }
+fn j() { WRONG[u8]() }
+fn k() { fs[0]() }
+comptime WRONG = missing
+comptime L = SMALL[u8]()
+fn m() { SMALL[u8] }
+fn n() { SMALL[u8].x() }
+fn o() { 1[u8]() }
+fn p() { true[missing]() }
+fn q() { (SMALL[u8])() }
+fn r(n: Array[i32, 2]) { n[0][1]() }
+fn s() { }
+fn t[T]() { }
+fn u() { (s[u8])() }
+fn v() { (t[u8])() }
+fn main() { }

@@ -229,6 +229,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             }
         }
     }
+    if (constant || (value && value->node->kind == N_COMPTIME_LET)) {
+        // One is meant, whatever is wrong with what is named.
+        out->type = type;
+    }
     if (type_name(value)) {
         // What it names is nothing to where it stands, which takes no type.
         KeptNames names = {0}, *outer = c->kept;
@@ -278,6 +282,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         }
     }
     if (e) {
+        out->type = type;
         if (c->function && (e->kind != LITERAL || !same_type(e->type, type))) {
             c->function->invalid_value = true;
         }
@@ -314,7 +319,8 @@ void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t mi
         write_string(&message, " to ");
     }
     decimal(&message, max);
-    write_string(&message, max == 1 ? " generic argument, and " : " generic arguments, and ");
+    write_string(&message,
+                 max == 1 && min == max ? " generic argument, and " : " generic arguments, and ");
     decimal(&message, written);
     write_string(&message, written == 1 ? " is written" : " are written");
     repeat(&message, 0, 1);
@@ -485,11 +491,10 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         --min;
     }
     if (written < min || written > g.count) {
-        // Each that is written is read, and one that is wrong says nothing of those that are
-        // missing.
-        Generics given = fresh_arguments(c->arena, g);
-        if (written > g.count || read_arguments(c, n, item->name, given, 0, g.count)) {
-            wrong_generic_count(c, site, item->name, min, g.count, written);
+        wrong_generic_count(c, site, item->name, min, g.count, written);
+        if (written < min) {
+            Generics given = fresh_arguments(c->arena, g);
+            (void)read_arguments(c, n, item->name, given, 0, g.count);
         }
         return unknown_type();
     }

@@ -1,0 +1,22 @@
+//- package
+name = "corpus.err_assigned_values"
+//- main
+// A value of its own is no place, whatever is wrong with what it is made of.
+fn a() { &nope = 1 }
+fn b(x: i32) { &x = 1 }
+fn c() { &nope() = 1 }
+fn d() { -nope = 1 }
+fn e() { nope = 1 }
+fn f() { nope() = 1 }
+fn g() { (nope + 1) = 1 }
+fn h() { &mut nope = 1 }
+fn i() { !nope = 1 }
+fn j() { *nope = 1 }
+fn k() { nope.x = 1 }
+fn l() { nope[0] = 1 }
+fn m() { (a: nope) = 1 }
+fn n() { nope == 1 = 1 }
+fn o() { &nope += 1 }
+fn p() { [nope] = 1 }
+fn q() { [] = 1 }
+fn main() { }

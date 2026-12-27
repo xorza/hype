@@ -194,6 +194,9 @@ fn constant()
     let table: Array[&fn(i32) -> i32, 3] = [add, sub, &own]
     // 11 -9 2
     Out.print("${table[0](1)} ${table[1](1)} ${table[2](1)}")
+    let nested: Array[Array[&fn(i32) -> i32, 2], 2] = [[add, sub], [sub, add]]
+    // 11 -9 -9
+    Out.print("${nested[0][0](1)} ${nested[0][1](1)} ${(nested[1][0])(1)}")
     let owned: fn() -> i32 = || 9
     Out.print("${owned()}")
 }

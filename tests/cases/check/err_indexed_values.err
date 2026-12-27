@@ -1,0 +1,60 @@
+src/main.hype:3:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+comptime LIST = [1, 2]
+                 ^
+src/main.hype:4:10: error: `u8` is no array or slice, and has no values to index
+fn a() { SMALL[u8]() }
+         ^^^^^^^^^
+src/main.hype:5:10: error: `u8` is no array or slice, and has no values to index
+fn b() { SMALL[0]() }
+         ^^^^^^^^
+src/main.hype:6:10: error: `u8` is no array or slice, and has no values to index
+fn c() { SMALL[missing]() }
+         ^^^^^^^^^^^^^^
+src/main.hype:7:10: error: `u8` is no array or slice, and has no values to index
+fn d() { SMALL[u8](1) }
+         ^^^^^^^^^
+src/main.hype:10:16: error: `i32` is no array or slice, and has no values to index
+fn g(n: i32) { n[u8]() }
+               ^^^^^
+src/main.hype:11:10: error: expected a function
+fn h() { SMALL() }
+         ^^^^^
+src/main.hype:12:10: error: an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`
+fn i() { SMALL[u8, u8]() }
+         ^^^^^^^^^^^^^
+src/main.hype:14:10: error: `fs` is not declared
+fn k() { fs[0]() }
+         ^^
+src/main.hype:15:18: error: `missing` is not declared
+comptime WRONG = missing
+                 ^^^^^^^
+src/main.hype:16:14: error: `u8` is no array or slice, and has no values to index
+comptime L = SMALL[u8]()
+             ^^^^^^^^^
+src/main.hype:17:10: error: `u8` is no array or slice, and has no values to index
+fn m() { SMALL[u8] }
+         ^^^^^^^^^
+src/main.hype:18:10: error: `u8` is no array or slice, and has no values to index
+fn n() { SMALL[u8].x() }
+         ^^^^^^^^^
+src/main.hype:19:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn o() { 1[u8]() }
+         ^
+src/main.hype:19:10: error: an integer is no array or slice, and has no values to index
+fn o() { 1[u8]() }
+         ^^^^^
+src/main.hype:20:10: error: `bool` is no array or slice, and has no values to index
+fn p() { true[missing]() }
+         ^^^^^^^^^^^^^
+src/main.hype:21:11: error: `u8` is no array or slice, and has no values to index
+fn q() { (SMALL[u8])() }
+          ^^^^^^^^^
+src/main.hype:22:26: error: `i32` is no array or slice, and has no values to index
+fn r(n: Array[i32, 2]) { n[0][1]() }
+                         ^^^^^^^
+src/main.hype:25:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn u() { (s[u8])() }
+          ^^^^^
+src/main.hype:26:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn v() { (t[u8])() }
+          ^^^^^

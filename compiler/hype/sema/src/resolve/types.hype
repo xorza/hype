@@ -35,7 +35,7 @@ use resolve.scope.{Scope, SelfOf, TooEarly}
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.traits.{Stating, trait_written}
 use resolve.traits.assoc.{assoc_ty, own_assoc_ty}
-use resolve.type_names.{is_wrong_type_name, named_ty}
+use resolve.type_names.named_ty
 use source.location.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
@@ -535,8 +535,15 @@ fn adt_ty(
         Some(each) => each.len(),
         None => 0,
     }
+    // Those after the last with no default may be left out.
+    mut least = count
+    while least > 0 &&
+            resolver.program.defs.generic_params[params.start() + least - 1].kind is
+                .Ty(default: Some(_), ..) {
+        least -= 1
+    }
     let at = resolver.at(node)
-    mut result = if found > count {
+    mut result = if found > count || found < least {
         Err(resolver.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:))))
     } else {
         Ok(())
@@ -574,9 +581,7 @@ fn adt_ty(
                 )
                 Ok(Arg.Ty(ty))
             },
-            _, _ => Err(
-                resolver.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:))),
-            ),
+            _, _ => panic("an argument left out has a default"),
         }
         match arg {
             Ok(.Ty(ty)) => if resolver.program.types[ty] == TyKind.Error {
@@ -764,10 +769,7 @@ fn comptime_arg(
     node: NodeId,
     ty: IntType,
 ) -> Result[ValueId, Reported] {
-    if is_wrong_type_name(resolver, def) {
-        fail resolver.assert_reported()
-    }
-    if resolver.program.defs[def].kind != DefKind.Comptime {
+    if !(resolver.program.defs[def].kind is .Comptime | .TypeName) {
         fail value_arg_error(resolver, node, ty)
     }
     let at = resolver.at(node)

@@ -3,13 +3,13 @@
 //! any is computed, and a type read by then holds the name. Each reader of what a declaration states
 //! puts the value in the name's place, once one may be computed.
 
-use check.comptime_value.comptime_of
+use check.comptime_value.value_of
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
-use program.def.DefId
+use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
@@ -39,15 +39,21 @@ pub fn def_named(named: NamedId) -> DefId {
     DefId.new(named.index)
 }
 
+/// Whether what `value` names is a type, which is no value and is told of once values are computed.
+pub fn is_type_named(program: &Program, value: ValueId) -> bool {
+    program.types.values[value] is .Named(def:, ..) &&
+        program.defs[def_named(def)].kind == DefKind.TypeName
+}
+
 /// What the `comptime` binding `def`, named at `at`, computes, where it is an argument of the type
-/// `ty`: `None` where it is of another.
+/// `ty`: `None` where it is of another, or is a type.
 pub fn computed_arg(
     program: &mut Program,
     def: DefId,
     ty: IntType,
     at: Location,
 ) -> Result[Option[ValueId], Reported] {
-    let computed = comptime_of(program, def, at, &[])?
+    let computed = value_of(program, def, at)? else { return None }
     Ok(match computed.value {
         .Value(value) if program.types[computed.ty] == TyKind.Int(ty) => Some(value),
         .Value(_) | .Global(_) => None,
@@ -89,6 +95,8 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     }
     mut named = Vec.new(program.heap)
     program.types.values_named(Arg.Ty(ty), &mut named)
+    // Each is computed whatever is wrong with another.
+    mut is_known = true
     for value in &named {
         // One that a name for a type brings is written where that is declared.
         let place = match place_named(program, *value, within) {
@@ -96,11 +104,25 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
             None => 0,
         }
         if compute_named(program, *value, place) is Err(_) {
-            return program.types.intern(TyKind.Error)
+            is_known = false
         }
+    }
+    if !is_known {
+        return program.types.intern(TyKind.Error)
     }
     hold_named(program, named.as_slice())
     subst(program, ty, NO_ARGS)
+}
+
+/// Computes each value named in `within`, where a wrong type is written that holds none of them, for
+/// what is wrong with it as what is written there needs it.
+pub fn compute_within(program: &mut Program, within: Location) {
+    for value in &program.named_values.named(program.heap) {
+        if place_named(program, *value, within) is Some(nth) {
+            // What is wrong with it is reported.
+            let _ = compute_named(program, *value, nth)
+        }
+    }
 }
 
 /// Puts the values that the fields of `def`, a struct or an enum, name into their types.
@@ -111,7 +133,8 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
     let fields = adt_fields(program, def) else { panic("its fields are read") }
     for nth in fields {
         let field = program.adts.fields[nth]
-        if !program.types.facts(field.ty).names_value {
+        let is_wrong = program.types[field.ty] == TyKind.Error
+        if !is_wrong && !program.types.facts(field.ty).names_value {
             continue
         }
         let file = program.def_file(def)
@@ -120,9 +143,15 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
             _ => { panic("a field's node is its declaration") },
         }
         let within = program.node_location(file, node)
+        if is_wrong {
+            compute_within(program, within)
+            continue
+        }
         let settled = with_values(program, field.ty, within)
         program.adts.fields[nth].ty = settled
     }
+    // What asks for them after this finds them as they are.
+    program.named_values.of_fields.remove(&def).drop()
 }
 
 /// Whether one of `types` names a value, so what they are the same as is not known.

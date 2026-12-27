@@ -319,8 +319,8 @@ struct Nesting {
     Held *held;
 };
 static Held **held_by_value(Arena *arena, Member *field, Type type, Held **tail) {
-    while (type.kind == ARRAY_TYPE) {
-        type = *element_of(type);
+    while (type.kind == ARRAY_TYPE || (type.kind == UNKNOWN && type.data.element)) {
+        type = type.kind == ARRAY_TYPE ? *element_of(type) : *type.data.element;
     }
     if (!record_if_any(type)) {
         return tail;
@@ -375,7 +375,7 @@ void refuse_circles(Checker *c, Record *record) {
         top->held = held->next;
         if (held->record->nesting == UNSEEN_NEST) {
             top = nest(c->arena, held->record, top);
-        } else if (held->record->nesting == OPEN_NEST && held->field->type.kind != UNKNOWN) {
+        } else if (held->record->nesting == OPEN_NEST) {
             diagnose(top->record->item->module->syntax,
                      (Problem){.span = span_of(required(held->field->declaration, R_TY)),
                                .text = combine(c->arena, "this field makes `",
@@ -560,10 +560,11 @@ Type declared_type(Checker *c, const Item *item) {
         return type;
     }
     if (record->state == READING) {
-        return field_cycle(c->checked, record) ? unknown_type() : type;
+        return field_cycle(c->checked, record) == CYCLE_TOLD ? unknown_type() : type;
     }
     // A chain of declarations is as long as the list of types in the program. A record
     // already on the stack is READING, so no declaration can be pushed twice.
+    const ErrorsElsewhere before = errors_elsewhere(c->checked);
     Declaration first;
     start_declaration(&first, NULL, c, record);
     Declaration *top = &first;
@@ -600,6 +601,7 @@ Type declared_type(Checker *c, const Item *item) {
         set_field_type(inner, top->record, request->member, request->type);
         top->first = request->next;
     }
+    add_errors_elsewhere(c->checked, before);
     return type;
 }
 void derived_fields(Record *record) {

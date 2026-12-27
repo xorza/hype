@@ -323,7 +323,7 @@ typedef struct {
     Proofs proofs;
     size_t projection_depth;
     bool endless_projection;
-    const struct FieldValue *reading;
+    struct FieldValue *reading;
     // What build conditions ask, by the hash of its words.
     struct Question **questions;
     Machine *machine;

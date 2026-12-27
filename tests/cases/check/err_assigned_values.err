@@ -1,0 +1,90 @@
+src/main.hype:2:10: error: this cannot be assigned to
+fn a() { &nope = 1 }
+         ^^^^^
+src/main.hype:2:11: error: `nope` is not declared
+fn a() { &nope = 1 }
+          ^^^^
+src/main.hype:3:16: error: this cannot be assigned to
+fn b(x: i32) { &x = 1 }
+               ^^
+src/main.hype:3:21: error: expected `&i32`, found an integer
+fn b(x: i32) { &x = 1 }
+                    ^
+src/main.hype:4:10: error: this cannot be assigned to
+fn c() { &nope() = 1 }
+         ^^^^^^^
+src/main.hype:4:11: error: `nope` is not declared
+fn c() { &nope() = 1 }
+          ^^^^
+src/main.hype:5:10: error: this cannot be assigned to
+fn d() { -nope = 1 }
+         ^^^^^
+src/main.hype:5:11: error: `nope` is not declared
+fn d() { -nope = 1 }
+          ^^^^
+src/main.hype:6:10: error: `nope` is not declared
+fn e() { nope = 1 }
+         ^^^^
+src/main.hype:7:10: error: `nope` is not declared
+fn f() { nope() = 1 }
+         ^^^^
+src/main.hype:8:11: error: `nope` is not declared
+fn g() { (nope + 1) = 1 }
+          ^^^^
+src/main.hype:8:11: error: this cannot be assigned to
+fn g() { (nope + 1) = 1 }
+          ^^^^^^^^
+src/main.hype:9:10: error: this cannot be assigned to
+fn h() { &mut nope = 1 }
+         ^^^^^^^^^
+src/main.hype:9:15: error: `nope` is not declared
+fn h() { &mut nope = 1 }
+              ^^^^
+src/main.hype:10:10: error: this cannot be assigned to
+fn i() { !nope = 1 }
+         ^^^^^
+src/main.hype:10:11: error: `nope` is not declared
+fn i() { !nope = 1 }
+          ^^^^
+src/main.hype:11:11: error: `nope` is not declared
+fn j() { *nope = 1 }
+          ^^^^
+src/main.hype:12:10: error: `nope` is not declared
+fn k() { nope.x = 1 }
+         ^^^^
+src/main.hype:13:10: error: `nope` is not declared
+fn l() { nope[0] = 1 }
+         ^^^^
+src/main.hype:14:10: error: this cannot be assigned to
+fn m() { (a: nope) = 1 }
+         ^^^^^^^^^
+src/main.hype:14:14: error: `nope` is not declared
+fn m() { (a: nope) = 1 }
+             ^^^^
+src/main.hype:15:10: error: `nope` is not declared
+fn n() { nope == 1 = 1 }
+         ^^^^
+src/main.hype:15:10: error: this cannot be assigned to
+fn n() { nope == 1 = 1 }
+         ^^^^^^^^^
+src/main.hype:15:22: error: expected `bool`, found an integer
+fn n() { nope == 1 = 1 }
+                     ^
+src/main.hype:16:10: error: this cannot be assigned to
+fn o() { &nope += 1 }
+         ^^^^^
+src/main.hype:16:11: error: `nope` is not declared
+fn o() { &nope += 1 }
+          ^^^^
+src/main.hype:17:10: error: this cannot be assigned to
+fn p() { [nope] = 1 }
+         ^^^^^^
+src/main.hype:17:11: error: `nope` is not declared
+fn p() { [nope] = 1 }
+          ^^^^
+src/main.hype:18:10: error: nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`
+fn q() { [] = 1 }
+         ^^
+src/main.hype:18:10: error: this cannot be assigned to
+fn q() { [] = 1 }
+         ^^

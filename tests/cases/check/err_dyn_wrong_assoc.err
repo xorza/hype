@@ -1,0 +1,30 @@
+src/main.hype:12:14: error: `Option` takes 1 generic argument, and 0 are written
+    type B = Option
+             ^^^^^^
+src/main.hype:14:26: error: `Option` takes 1 generic argument, and 0 are written
+    fn b(self: &Self) -> Option { loop { } }
+                         ^^^^^^
+src/main.hype:18:22: error: the result refers to `short`, which ends with the call
+    let of = Hold(a: &short, b: x)
+                     ^^^^^^
+src/main.hype:21:1: note: it ends here
+}
+^
+src/main.hype:32:5: error: the result refers to `short`, which ends with the call
+    &short
+    ^^^^^^
+src/main.hype:33:1: note: it ends here
+}
+^
+src/main.hype:37:14: error: `Option` takes 1 generic argument, and 0 are written
+    type B = Option
+             ^^^^^^
+src/main.hype:39:26: error: `Option` takes 1 generic argument, and 0 are written
+    fn b(self: &Self) -> Option { loop { } }
+                         ^^^^^^
+src/main.hype:43:28: error: the result refers to `short`, which ends with the call
+    let of = Kept(a: x, b: &short)
+                           ^^^^^^
+src/main.hype:46:1: note: it ends here
+}
+^

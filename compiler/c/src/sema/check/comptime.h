@@ -1,7 +1,19 @@
 #pragma once
 #include "sema/drive/check.h"
 
-bool field_cycle(const Checked *checked, const Record *record);
+// Whether a type names the struct whose field needs the value being computed: told, or held until
+// the body that names it is checked.
+typedef enum { NO_CYCLE, CYCLE_HELD, CYCLE_TOLD } FieldCycle;
+FieldCycle field_cycle(const Checked *checked, Record *record);
+// How many errors are told, and how many of them are of the declarations that the body of the value
+// being computed names: taken before one is read, and added to after.
+typedef struct {
+    size_t told, elsewhere;
+} ErrorsElsewhere;
+ErrorsElsewhere errors_elsewhere(const Checked *checked);
+void add_errors_elsewhere(const Checked *checked, ErrorsElsewhere before);
+// Notes that the body being checked, where it is of the value being computed, calls `f`.
+void note_callee(const Checked *checked, Arena *arena, Function *f);
 bool standalone_constant(const Function *f);
 Expr *keep_result(Checker *c);
 bool type_name(const Item *item);

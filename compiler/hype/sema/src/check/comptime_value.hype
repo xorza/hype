@@ -23,7 +23,7 @@ use program.audience.{Audience, audience_of_member}
 use program.body_state.BodyState
 use program.comptime_value.{Comptime, ComptimeOf, ComptimeValue}
 use program.condition.ConditionId
-use program.def.{Def, DefId}
+use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.resolve_error.ResolveError
@@ -40,12 +40,12 @@ use program.reported.Reported
 use program.signature.{Signature, signature_of_constant}
 use program.ty.{ArgsId, TyId, TyKind}
 use program.types.NO_ARGS
+use resolve.{Resolver, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.impl_constant.defaulted_ty
 use resolve.reflection.{holds, reflected}
 use resolve.scope.Scope
 use resolve.type_names.{head, is_wrong_type_name}
-use resolve.types
 use source.location.Location
 use source.readable.readable
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
@@ -68,6 +68,23 @@ pub fn comptime_of(
 ) -> Result[Comptime, Reported] {
     assert(program.has_read(Read.Structs))
     program.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
+}
+
+/// What the `comptime` binding `def`, named at `at` where a value is to be, computes: `None` where it
+/// is a name for a type.
+pub fn value_of(
+    program: &mut Program,
+    def: DefId,
+    at: Location,
+) -> Result[Option[Comptime], Reported] {
+    if program.defs[def].kind != DefKind.TypeName {
+        return Some(comptime_of(program, def, at, &[])?)
+    }
+    let module = program.defs[def].module
+    if is_wrong_type_name(&mut Resolver.new(program, module), def) {
+        fail program.assert_reported()
+    }
+    None
 }
 
 /// Computes what the `comptime` binding or condition `def` holds: its expression checked

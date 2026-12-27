@@ -282,6 +282,11 @@ pub(parent) fn is_open_assoc(checker: &Checker, ty: TyId) -> bool {
     checker.kind(ty) is .Assoc(..) && checker.names.program.types.facts(ty).holds_infer
 }
 
+/// Whether the place is of a type that is reported, and says nothing more.
+pub(parent) fn is_error_taken(checker: &mut Checker, expect: Expect) -> bool {
+    expect.ty() is Some(ty) && resolved(checker, ty) == checker.error
+}
+
 /// Holds an expression to what its place takes.
 pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId {
     let found = checker.ty(expr)

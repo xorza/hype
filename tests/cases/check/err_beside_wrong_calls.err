@@ -88,6 +88,9 @@ src/main.hype:63:17: error: expected `u8`, found a closure
 src/main.hype:69:12: error: `Missing` is not declared
     let a: Missing = run(|| {
            ^^^^^^^
+src/main.hype:74:15: error: `Pair` takes 2 generic arguments, and 1 is written
+fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+              ^^^^^^^^^^^^^
 src/main.hype:74:20: error: `Missing` is not declared
 fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
                    ^^^^^^^

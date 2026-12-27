@@ -11,6 +11,7 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
 use program.module.ModuleId
+use program.progress.Read
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}
@@ -20,7 +21,7 @@ use resolve.types.ty_behind
 use syntax.node.NodeId
 use syntax.number_type.NumberType
 use syntax.token.TokenId
-use types.named_values.{def_text, with_values}
+use types.named_values.{compute_within, def_text, with_values}
 
 /// What the first name in an expression says the expression is.
 @derive(Copy)
@@ -171,9 +172,27 @@ pub fn type_names(resolver: &mut Resolver) {
 pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, TooEarly] {
     match resolver.program.defs.type_names[def] {
         .Done(Ok(ty)) => {
+            let is_wrong = resolver.program.types[ty] == TyKind.Error
+            if !resolver.program.has_read(Read.Structs) ||
+                    !(is_wrong || resolver.program.types.facts(ty).names_value) {
+                return Ok(ty)
+            }
+            // One of the values may be written with the name itself.
+            resolver.program.defs.type_names[def] = Lazy.Running
             let within = def_text(resolver.program, def)
-            let ty = with_values(resolver.program, ty, within)
-            resolver.program.defs.type_names[def] = Lazy.Done(Ok(ty))
+            let ty = if is_wrong {
+                compute_within(resolver.program, within)
+                ty
+            } else {
+                with_values(resolver.program, ty, within)
+            }
+            let done = if resolver.program.types[ty] == TyKind.Error {
+                // Its values are computed, and not again for each that asks.
+                Err(resolver.program.assert_reported())
+            } else {
+                Ok(ty)
+            }
+            resolver.program.defs.type_names[def] = Lazy.Done(done)
             return Ok(ty)
         },
         .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),

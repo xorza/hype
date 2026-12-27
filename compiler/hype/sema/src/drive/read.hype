@@ -67,6 +67,8 @@ export fn read_program(program: &mut Program, limits: Limits) {
     }
     hold_named(program, &[])
     program.progress = Progress.Reading(Read.Structs)
+    // Before what is written with them, so of those that need each other the first is told of.
+    type_names(&mut Resolver.new(program, first))
     // Each after those it holds, so none waits on the depth they nest to.
     for def in nested.move() {
         let args = NO_ARGS
@@ -76,7 +78,6 @@ export fn read_program(program: &mut Program, limits: Limits) {
     refuse_dyns(&mut Resolver.new(program, first), 0)
     hold_stated_bounds(&mut Resolver.new(program, first))
     settle_values(&mut Resolver.new(program, first))
-    type_names(&mut Resolver.new(program, first))
     compute_conditions(program)
     warn_unread_imports(program)
     program.progress = Progress.Checking(

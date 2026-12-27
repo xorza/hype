@@ -1,0 +1,132 @@
+src/main.hype:3:33: error: `PLAIN` needs its own value
+struct Plain { cells: Array[u8, PLAIN] }
+                                ^^^^^
+src/main.hype:4:10: note: declared here
+comptime PLAIN = size_of[Plain]()
+         ^^^^^
+src/main.hype:6:19: error: expected 0 arguments, found 2
+comptime CALLED = size_of[Called](1, 2)
+                  ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:37: error: expected `usize`, found `bool`
+comptime ADDED = size_of[Added]() + true
+                                    ^^^^
+src/main.hype:10:20: error: `missing` is not declared
+comptime UNNAMED = missing[Unnamed]()
+                   ^^^^^^^
+src/main.hype:15:20: error: expected 0 arguments, found 1
+comptime OF_LEFT = size_of[Left](1)
+                   ^^^^^^^^^^^^^^^^
+src/main.hype:16:32: error: `OF_FAR` needs its own value
+struct Near { cells: Array[u8, OF_FAR] }
+                               ^^^^^^
+src/main.hype:18:10: note: declared here
+comptime OF_FAR = size_of[Far]()
+         ^^^^^^
+src/main.hype:21:31: error: `Missing` is not declared
+struct Element { cells: Array[Missing, ELEMENT] }
+                              ^^^^^^^
+src/main.hype:21:40: error: `ELEMENT` needs its own value
+struct Element { cells: Array[Missing, ELEMENT] }
+                                       ^^^^^^^
+src/main.hype:22:10: note: declared here
+comptime ELEMENT = size_of[Element]()
+         ^^^^^^^
+src/main.hype:23:28: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+comptime Alias = Array[u8, SMALL]
+                           ^^^^^
+src/main.hype:25:38: error: `ALIASED` needs its own value
+struct Aliased { cells: Array[Alias, ALIASED] }
+                                     ^^^^^^^
+src/main.hype:26:10: note: declared here
+comptime ALIASED = size_of[Aliased]()
+         ^^^^^^^
+src/main.hype:27:39: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Inner { cells: Array[Array[u8, SMALL], INNER] }
+                                      ^^^^^
+src/main.hype:27:47: error: `INNER` needs its own value
+struct Inner { cells: Array[Array[u8, SMALL], INNER] }
+                                              ^^^^^
+src/main.hype:28:10: note: declared here
+comptime INNER = size_of[Inner]()
+         ^^^^^
+src/main.hype:29:35: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Pair { both: (a: Array[u8, SMALL], b: Array[u8, PAIR]) }
+                                  ^^^^^
+src/main.hype:29:56: error: `PAIR` needs its own value
+struct Pair { both: (a: Array[u8, SMALL], b: Array[u8, PAIR]) }
+                                                       ^^^^
+src/main.hype:30:10: note: declared here
+comptime PAIR = size_of[Pair]()
+         ^^^^
+src/main.hype:32:18: error: this field makes `Bare` hold itself
+struct Bare { a: Array[Bare, BARE] }
+                 ^^^^^^^^^^^^^^^^^
+src/main.hype:33:17: error: `nope` is not declared
+comptime BARE = nope
+                ^^^^
+src/main.hype:34:20: error: this field makes `Stated` hold itself
+struct Stated { a: Array[Stated, STATED] }
+                   ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:35:26: error: `nope` is not declared
+comptime STATED: usize = nope
+                         ^^^^
+src/main.hype:36:21: error: this field makes `Unknown` hold itself
+struct Unknown { a: Array[Unknown, UNKNOWN] }
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:20: error: `nope` is not declared
+comptime UNKNOWN = nope()
+                   ^^^^
+src/main.hype:38:19: error: this field makes `Typed` hold itself
+struct Typed { a: Array[Typed, TYPED] }
+                  ^^^^^^^^^^^^^^^^^^^
+src/main.hype:38:32: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Typed { a: Array[Typed, TYPED] }
+                               ^^^^^
+src/main.hype:40:20: error: this field makes `Unsure` hold itself
+struct Unsure { a: Array[Unsure, UNSURE] }
+                   ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:41:18: error: `Nah` is not declared
+comptime UNSURE: Nah = 1
+                 ^^^
+src/main.hype:43:23: error: `Missing` is not declared
+struct Tuple { x: (a: Missing, b: Array[u8, TUPLE]) }
+                      ^^^^^^^
+src/main.hype:43:45: error: `TUPLE` needs its own value
+struct Tuple { x: (a: Missing, b: Array[u8, TUPLE]) }
+                                            ^^^^^
+src/main.hype:44:10: note: declared here
+comptime TUPLE = size_of[Tuple]()
+         ^^^^^
+src/main.hype:45:36: error: `AROUND` needs its own value
+struct Around { x: Array[Array[u8, AROUND], nope] }
+                                   ^^^^^^
+src/main.hype:46:10: note: declared here
+comptime AROUND = size_of[Around]()
+         ^^^^^^
+src/main.hype:45:45: error: `nope` is not declared
+struct Around { x: Array[Array[u8, AROUND], nope] }
+                                            ^^^^
+src/main.hype:47:25: error: `Missing` is not declared
+struct Function { x: fn(Missing) -> Array[u8, FUNCTION] }
+                        ^^^^^^^
+src/main.hype:47:47: error: `FUNCTION` needs its own value
+struct Function { x: fn(Missing) -> Array[u8, FUNCTION] }
+                                              ^^^^^^^^
+src/main.hype:48:10: note: declared here
+comptime FUNCTION = size_of[Function]()
+         ^^^^^^^^
+src/main.hype:50:33: error: `OF_INNER` needs its own value
+struct Outer { cells: Array[u8, OF_INNER] }
+                                ^^^^^^^^
+src/main.hype:52:10: note: declared here
+comptime OF_INNER = size_of[Within]()
+         ^^^^^^^^
+src/main.hype:51:30: error: `missing` is not declared
+struct Within { cells: Array[missing, OF_OUTER] }
+                             ^^^^^^^
+src/main.hype:59:26: error: expected `usize`, found `bool`
+fn wrong[T]() -> usize { true }
+                         ^^^^
+src/main.hype:60:20: error: `Missing` is not declared
+fn untyped[T]() -> Missing { 1 }
+                   ^^^^^^^

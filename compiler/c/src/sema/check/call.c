@@ -209,6 +209,7 @@ static void settle_callee(Checker *c, Expr *e, Function *f, Generics g, const No
         } else if (!known_bounds_hold(c, e->node, g, ALL_BOUNDS)) {
             abandon_arguments(g);
         }
+        note_callee(c->checked, c->arena, f);
         e->value.callee = function_instance(c->arena, f, g);
         e->type = e->value.callee->result;
         if (f->trait) {
@@ -929,12 +930,16 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
     }
     // What a field holds is called in parentheses, and what follows a dot with none is a method.
     const bool grouped = required(n, R_CALLEE)->kind == N_PAREN;
+    const Node *indexed = NULL;
     if (callee->kind == N_BRACKET) {
         const Node *base = required(callee, R_BASE);
-        if ((base->kind == N_NAME && local_binding(c, token_text(c->syntax, base->first))) ||
-            (grouped && base->kind == N_FIELD)) {
+        // After the name of an item, with no parentheses around both, they are generic arguments,
+        // and elsewhere an index.
+        if (grouped || (base->kind != N_NAME && base->kind != N_FIELD) ||
+            (base->kind == N_NAME && local_binding(c, token_text(c->syntax, base->first)))) {
             return call_value(c, n, callee);
         }
+        indexed = callee;
         callee = base;
     }
     if (callee->kind == N_FIELD) {
@@ -992,6 +997,9 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
             want);
     }
     if (item->node->kind == N_COMPTIME_LET) {
+        if (indexed) {
+            return call_value(c, n, indexed);
+        }
         compute_item(c, item, callee);
         if (!item->value.constant->value) {
             return failed_call(c, n);

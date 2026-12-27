@@ -3,7 +3,7 @@
 
 use check.Checker
 use check.body_tables.Lending
-use check.call.declared
+use check.call.{declared, forget_ty}
 use check.expect.{Change, Expect}
 use check.fit.{could_be, given, held_to, is_same}
 use check.iteration.{range_index, range_item, range_of}
@@ -63,6 +63,12 @@ pub(parent) fn binary_trait(
     let hint = rhs_hint(checker, def, left_ty, |_| true)
     let right = place(checker, rhs, hint)
     settle_operand(checker, def, left_ty, right)
+    let left_ty = resolved(checker, left_ty)
+    if checker.names.program.types.facts(left_ty).holds_error {
+        // Of an operand that is wrong nothing states what the other, not known yet, is.
+        let right_ty = checker.ty(right)
+        forget_ty(checker, right_ty)
+    }
     binary_call(checker, def, left, right, node)
 }
 

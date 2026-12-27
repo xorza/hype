@@ -72,21 +72,85 @@ static void cycle(Syntax *syntax, const Item *item, const Node *at) {
                        .note_span = item->at->span,
                        .note = "declared here"});
 }
+typedef struct Callee Callee;
+struct Callee {
+    Function *function;
+    Callee *next;
+};
 typedef struct FieldValue FieldValue;
 struct FieldValue {
-    const FieldValue *outer;
+    FieldValue *outer;
     const Record *layout;
     const Item *item;
     const Node *at;
+    // The struct that the value's own body names, or that of a value it needs, where it is one
+    // whose field needs the value: told of once nothing else is wrong with either.
+    Record *needed;
+    // How many errors are of the declarations that its own body names.
+    size_t errors_elsewhere;
+    // The functions that its own body calls: with one that is wrong, nothing is computed.
+    Callee *callees;
+    // Whether its own body is being checked, whether that names `needed`, whether it needs a value
+    // around it, which is computed already, and whether one through which it needs itself is wrong.
+    bool own_body, named_here, needs_outer, in_doubt;
 };
-bool field_cycle(const Checked *checked, const Record *record) {
-    for (const FieldValue *v = checked->reading; v; v = v->outer) {
-        if (v->layout == record) {
-            cycle(record->item->module->syntax, v->item, v->at);
-            return true;
+FieldCycle field_cycle(const Checked *checked, Record *record) {
+    bool own_bodies = true;
+    for (FieldValue *v = checked->reading; v; v = v->outer) {
+        own_bodies = own_bodies && v->own_body;
+        if (v->layout != record) {
+            continue;
         }
+        if (!own_bodies) {
+            cycle(record->item->module->syntax, v->item, v->at);
+            return CYCLE_TOLD;
+        }
+        for (FieldValue *inner = checked->reading; inner != v; inner = inner->outer) {
+            inner->needs_outer = true;
+        }
+        if (!v->needed) {
+            // It is of no wrong field so far, or it would not be read on.
+            assert(!record->invalid_fields);
+            v->needed = record;
+        }
+        v->named_here = v->named_here || v == checked->reading;
+        // Its fields are not read yet, so nothing is said of them.
+        record->invalid_fields = true;
+        return CYCLE_HELD;
     }
-    return false;
+    return NO_CYCLE;
+}
+ErrorsElsewhere errors_elsewhere(const Checked *checked) {
+    const FieldValue *reading = checked->reading;
+    if (!reading || !reading->own_body) {
+        return (ErrorsElsewhere){0};
+    }
+    return (ErrorsElsewhere){.told = reading->item->module->syntax->error_count,
+                             .elsewhere = reading->errors_elsewhere};
+}
+void add_errors_elsewhere(const Checked *checked, ErrorsElsewhere before) {
+    FieldValue *reading = checked->reading;
+    if (reading && reading->own_body) {
+        // Those of one that is read within are among them.
+        reading->errors_elsewhere =
+            before.elsewhere + (reading->item->module->syntax->error_count - before.told);
+    }
+}
+void note_callee(const Checked *checked, Arena *arena, Function *f) {
+    FieldValue *reading = checked->reading;
+    if (reading && reading->own_body) {
+        Callee *callee = NEW(arena, Callee, 1);
+        *callee = (Callee){.function = f, .next = reading->callees};
+        reading->callees = callee;
+    }
+}
+// Checks the body of `master`, which the value being computed calls: whether nothing is wrong with
+// it.
+static bool check_callee(Checker *c, Function *master) {
+    c->checked->constant_levels += master->node->height;
+    check_body(c->checked, master);
+    c->checked->constant_levels -= master->node->height;
+    return !master->invalid && !master->misfit;
 }
 typedef struct Pending Pending;
 struct Pending {
@@ -103,10 +167,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
         cycle(caller->module->syntax, c->function->constant->item, call->at->node);
         return false;
     }
-    c->checked->constant_levels += master->node->height;
-    check_body(c->checked, master);
-    c->checked->constant_levels -= master->node->height;
-    if (master->invalid || master->misfit) {
+    if (!check_callee(c, master)) {
         return false;
     }
     lower_body(c->checked, master);
@@ -414,6 +475,38 @@ static void check_value(Checker *c) {
     constant->type = f->result;
 }
 
+// Checks the body of the value being computed, and tells that it needs itself where that alone is
+// wrong.
+static void check_own_value(Checker *c) {
+    FieldValue *reading = c->checked->reading;
+    if (!reading || reading->item != c->function->constant->item) {
+        check_value(c);
+        return;
+    }
+    const Syntax *syntax = reading->item->module->syntax;
+    const size_t before = syntax->error_count;
+    reading->own_body = true;
+    check_value(c);
+    reading->own_body = false;
+    bool wrong = syntax->error_count - before > reading->errors_elsewhere;
+    if (reading->needed || reading->needs_outer) {
+        for (const Callee *callee = reading->callees; callee; callee = callee->next) {
+            wrong = !check_callee(c, callee->function) || wrong;
+        }
+    }
+    if (reading->needed) {
+        reading->needed->invalid_fields = false;
+        if (!wrong && (reading->named_here || !reading->in_doubt)) {
+            cycle(reading->needed->item->module->syntax, reading->item, reading->at);
+        }
+        c->function->invalid = true;
+    }
+    if (reading->needs_outer) {
+        reading->outer->in_doubt = reading->outer->in_doubt || wrong || reading->in_doubt;
+        c->function->invalid = true;
+    }
+}
+
 static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
@@ -425,7 +518,7 @@ static void evaluate(Checker *c) {
         }
         (void)instantiate_body(c->checked, f);
     } else {
-        check_value(c);
+        check_own_value(c);
         if ((!f->origin && f->generics.count) || f->invalid) {
             return;
         }
@@ -495,7 +588,8 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     constant->state = EVALUATING;
     c->checked->constant_depth++;
     c->checked->constant_levels += height;
-    const FieldValue reading = {c->checked->reading, c->layout, item, at};
+    FieldValue reading = {
+        .outer = c->checked->reading, .layout = c->layout, .item = item, .at = at};
     if (c->layout) {
         c->checked->reading = &reading;
     }

@@ -236,6 +236,14 @@ const Bound *bounds_of(Checker *c, Type type) {
     return found;
 }
 
+// Notes that what a bound of `p` asks is not known: it may be that `p` is copied, in a program that
+// has a `Copy` to be bounded by. What is wrong with the bound is told.
+static void doubt_bound(const Checker *c, Parameter *p) {
+    p->invalid_bound = true;
+    if (c->checked->lang.items[LI_COPY]) {
+        p->copyable = true;
+    }
+}
 static void collect_bound(Checker *c, Parameter *p, Type type, const Node *constraint) {
     if (!constraint) {
         return;
@@ -254,7 +262,7 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
         hold_stated_bound(c, &b, p);
     } else {
         p->unread_bound = true;
-        p->invalid_bound = true;
+        doubt_bound(c, p);
     }
 }
 // Adds what the bounds of `p` are bounded by in turn: no trait builds on itself. Whether it leaves
@@ -265,7 +273,9 @@ static bool inherit_up_to(Arena *arena, Parameter *p, size_t max) {
         ++count;
     }
     for (const Bound *b = p->bounds; b; b = b->next) {
-        p->invalid_bound |= b->trait->generics.params[0]->invalid_bound;
+        const Parameter *self = b->trait->generics.params[0];
+        p->invalid_bound |= self->invalid_bound;
+        p->copyable |= self->copyable;
         for (const Bound *s = b->trait->supers; s; s = s->next) {
             Bound sub = asked_by(arena, s, b->args);
             sub.inherited = true;
@@ -345,7 +355,7 @@ static void find_circles(Checker *c, Trait *trait) {
         circular = circular || b->circular;
     }
     if (circular) {
-        trait->generics.params[0]->invalid_bound = true;
+        doubt_bound(c, trait->generics.params[0]);
         diagnose(item->module->syntax,
                  (Problem){.span = item->at->span,
                            .text = combine(c->arena, "`", item->name,
@@ -404,7 +414,7 @@ static void cut_long(Checker *c, Trait *const *traits, size_t count) {
                                           "` builds on more than 1024 traits, one counted again "
                                           "for each other argument it is given")});
             trait->supers = trait->generics.params[0]->bounds->next = NULL;
-            trait->generics.params[0]->invalid_bound = true;
+            doubt_bound(c, trait->generics.params[0]);
         }
     }
 }

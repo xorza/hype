@@ -133,7 +133,7 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
         return every_region(arena, args);
     }
     const Association *binding = projection_binding(param, match.impl);
-    if (!binding || binding->type.kind == UNKNOWN) {
+    if (!binding) {
         return every_region(arena, args);
     }
     const SourceRegion part = declared_region(binding->type, source.associated, source.position);

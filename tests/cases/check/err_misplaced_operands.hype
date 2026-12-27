@@ -1,0 +1,30 @@
+//- package
+name = "corpus.err_misplaced_operands"
+//- main
+// Beside a place that is wrong itself, nothing is told of what an operand lacks: neither the trait
+// of its operator, nor what would state its type.
+fn named() { nope(run + 1) }
+fn negated() { nope(-run) }
+fn inverted() { nope(!run) }
+fn generic() { nope(id + 1) }
+fn grouped() { nope((1 + 2) * run) }
+fn wrong_type() { let x: Missing = run + 1 }
+fn unstated() { nope(None + 1) }
+fn both() { nope(None + None) }
+fn after() { nope(1 + None) }
+fn beside_wrong() { nope(None + nah) }
+fn beside_empty() { nope(None + []) }
+fn number_first() { nope(2 + []) }
+fn number_closure() { nope(2 + (|x| x)) }
+fn number_typed() { nope(2_i32 + []) }
+// A comparison gives a `bool`, whatever the place takes, so its operands are in none that is wrong.
+fn compared() { nope(1 == 2) }
+fn compared_wrong() { nope(None == 1) }
+// What an operand is wrong by itself is told.
+fn mixed(n: i32) { nope(n + true) }
+// In a place that is right, each is told.
+fn placed() { let x = run + 1 }
+fn placed_unstated() { let x = None + 1 }
+fn run() { }
+fn id[T](x: T) -> T { x }
+fn main() { }

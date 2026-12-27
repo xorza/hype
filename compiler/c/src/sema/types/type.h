@@ -82,6 +82,7 @@ struct Type {
     Variable *variable;
     union {
         Record *record;
+        // Of an `UNKNOWN` too, where it is an array whose length is wrong.
         const Type *element;
         const ArrayType *array;
         const Parameter *parameter;
@@ -225,6 +226,7 @@ struct Parameter {
     enum { DEFAULT_PENDING, DEFAULT_RUNNING, DEFAULT_READ } default_state;
     // `unread_bound`: one written for it is wrong. `invalid_bound`: that, or what one builds on is.
     bool unread_bound, invalid_bound;
+    // `copyable`: a bound says so, or one that is wrong may have.
     bool copyable, unsized, must_close, indirect;
     const Node *exact;
     bool used, lent, invariant, by_value;

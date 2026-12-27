@@ -1,0 +1,75 @@
+src/main.hype:5:9: error: `Hold` takes 2 generic arguments, and 1 is written
+fn a(x: Hold[Missing]) { }
+        ^^^^^^^^^^^^^
+src/main.hype:5:14: error: `Missing` is not declared
+fn a(x: Hold[Missing]) { }
+             ^^^^^^^
+src/main.hype:6:9: error: `Of` takes 1 generic argument, and 2 are written
+fn b[T: Of[Missing, Nope]](x: T) { }
+        ^^^^^^^^^^^^^^^^^
+src/main.hype:7:14: error: `Missing` is not declared
+fn c() { two[Missing](1) }
+             ^^^^^^^
+src/main.hype:8:10: error: `two` takes 2 generic arguments, and 3 are written
+fn d() { two[Missing, u8, u8](1) }
+         ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:9:23: error: `Missing` is not declared
+fn e() { let x = Hold[Missing](a: 1, b: 2) }
+                      ^^^^^^^
+src/main.hype:10:14: error: `Of` takes 1 generic argument, and 2 are written
+fn f(x: &dyn Of[Missing, u8]) { }
+             ^^^^^^^^^^^^^^^
+src/main.hype:11:9: error: `Hold` takes 2 generic arguments, and 3 are written
+fn g(x: Hold[u8, Missing, u8]) { }
+        ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:6: error: `Of` takes 1 generic argument, and 2 are written
+impl Of[Missing, u8] for u8 { fn of(self: &Self) { } }
+     ^^^^^^^^^^^^^^^
+src/main.hype:13:9: error: `Hold` takes 2 generic arguments, and 1 is written
+fn h(x: Hold[Missing[u8]]) { }
+        ^^^^^^^^^^^^^^^^^
+src/main.hype:13:14: error: `Missing` is not declared
+fn h(x: Hold[Missing[u8]]) { }
+             ^^^^^^^
+src/main.hype:14:9: error: `Hold` takes 2 generic arguments, and 1 is written
+fn i(x: Hold[Hold[u8]]) { }
+        ^^^^^^^^^^^^^^
+src/main.hype:14:14: error: `Hold` takes 2 generic arguments, and 1 is written
+fn i(x: Hold[Hold[u8]]) { }
+             ^^^^^^^^
+src/main.hype:15:18: error: `Hold` takes 2 generic arguments, and 1 is written
+struct Late { x: Hold[Array[u8, WIDE]] }
+                 ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:33: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Late { x: Hold[Array[u8, WIDE]] }
+                                ^^^^
+src/main.hype:16:20: error: `Hold` takes 2 generic arguments, and 1 is written
+struct Itself { x: Hold[Array[u8, ITSELF]] }
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:16:35: error: `ITSELF` needs its own value
+struct Itself { x: Hold[Array[u8, ITSELF]] }
+                                  ^^^^^^
+src/main.hype:18:10: note: declared here
+comptime ITSELF = size_of[Itself]()
+         ^^^^^^
+src/main.hype:20:28: error: a parameter after one with a default has one too
+struct Between[A, B = i32, C] { a: A, b: B, c: C }
+                           ^
+src/main.hype:20:19: note: a default is given here
+struct Between[A, B = i32, C] { a: A, b: B, c: C }
+                  ^^^^^^^
+src/main.hype:21:15: error: `Between` takes 3 generic arguments, and 1 is written
+fn between(x: Between[Missing], y: Between[u8, Missing]) { }
+              ^^^^^^^^^^^^^^^^
+src/main.hype:21:23: error: `Missing` is not declared
+fn between(x: Between[Missing], y: Between[u8, Missing]) { }
+                      ^^^^^^^
+src/main.hype:21:36: error: `Between` takes 3 generic arguments, and 2 are written
+fn between(x: Between[Missing], y: Between[u8, Missing]) { }
+                                   ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:21:48: error: `Missing` is not declared
+fn between(x: Between[Missing], y: Between[u8, Missing]) { }
+                                               ^^^^^^^
+src/main.hype:23:13: error: `Given` takes 0 to 1 generic arguments, and 2 are written
+fn given(x: Given[u8, u8]) { }
+            ^^^^^^^^^^^^^
