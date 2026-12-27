@@ -384,6 +384,8 @@ static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
                      .kept = &p->default_names,
                      .reading_header = c->reading_header,
                      .type_depth = c->type_depth};
+    // A default names the parameters before its own.
+    inner.generics.count = p->index;
     const Node *def = required(p->node, R_DEFAULT);
     if (p->default_state == DEFAULT_RUNNING) {
         check_error(&inner, def, "this default needs itself");

@@ -73,3 +73,15 @@ src/main.hype:44:5: error: `Whole` does not implement `IndexMut[usize]`
 src/main.hype:45:5: error: `Army` does not implement `IndexMut[usize]`
     army[0] = unit.move()
     ^^^^^^^
+src/main.hype:49:19: error: `Missing` is not declared
+struct Wrong { x: Missing, y: i32 }
+                  ^^^^^^^
+src/main.hype:50:41: error: the field `x` is written twice
+fn given_twice() { let it = Wrong(x: 1, x: 2, y: 3) }
+                                        ^
+src/main.hype:52:26: error: `Self` is the type of an `impl` block, and this is in none
+enum Choice[T] { One(it: Self), None_ }
+                         ^^^^
+src/main.hype:53:30: error: nothing here states the argument of `T`: a call states it in `[]`
+fn unit_variant() { let it = Choice.None_ }
+                             ^^^^^^^^^^^^

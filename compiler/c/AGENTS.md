@@ -14,8 +14,8 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
   [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html).
   So `std` is one package. Refused: a package of such files, to which `std` would export how it asks the
   system; an older `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown
-  name to every other file, and a struct given by value to a function of the system's library, which no
-  token tells, is an error. The parser takes them all, so `tests/cases/syntax/` holds both compilers to one tree.
+  name to every other file, and a struct given by value to a function of the system's library, and an `unsafe extern fn`
+  named as a value, which no token tells, are errors. The parser takes them all, so `tests/cases/syntax/` holds both compilers to one tree.
 - **Read an `impl` of a trait for `f16` as blank**, as it stands in the file of its trait, which the
   compiler needs. Refused: the type here too, for what the compiler does not use; an `impl` that may stand
   elsewhere, a rule of the language bent for a compiler. The files of `core` left out or read in part go

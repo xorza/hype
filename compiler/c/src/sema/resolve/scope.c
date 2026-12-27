@@ -259,7 +259,11 @@ const Item *lookup_item(Module *here, const Node *path) {
     }
     if (!item &&
         (path->kind != N_FIELD || (path->first->kind == T_IDENT && !reserved_name(name)))) {
-        named(s, path->first, name, "` is not declared");
+        if (reserved_name(name)) {
+            diagnose(s, (Problem){.span = path->first->span, .text = "expected a type"});
+        } else {
+            named(s, path->first, name, "` is not declared");
+        }
         return NULL;
     }
     if (item && (path->kind == N_NAME || !item->node)) {

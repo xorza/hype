@@ -58,6 +58,9 @@ pub(parent) fn trait_ref_with(
         }
         header_arg(resolver, args[nth], written)?
     }
+    if resolver.program.types[self_ty] == TyKind.Error {
+        fail resolver.assert_reported()
+    }
     let args = resolver.program.types.args.intern(args.as_slice())
     let trait_ref = resolver.program.trait_ref(def, args)
     Ok(trait_ref)
@@ -138,6 +141,7 @@ pub(parent) fn trait_written(
         let at = resolver.at(node)
         fail resolver.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:)))
     }
+    let first = args.len()
     args.reserve(count)
     mut result = Ok(())
     for nth in 0..found {
@@ -155,7 +159,7 @@ pub(parent) fn trait_written(
     }
     result?
     let error = resolver.intern(TyKind.Error)
-    if args.iter().any(|arg| *arg == Arg.Ty(error)) {
+    if args[first..].iter().any(|arg| *arg == Arg.Ty(error)) {
         fail resolver.assert_reported()
     }
     Ok(def)
@@ -196,15 +200,20 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
             _ => { panic("a written block's node is its `impl`, which names a trait") },
         }
         let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
-        if resolver.program.types[self_ty] == TyKind.Error {
-            fail resolver.assert_reported()
-        } else if behind_references(resolver.program, self_ty) is .Tuple(..) {
+        let known = if resolver.program.types[self_ty] == TyKind.Error {
+            Err(resolver.assert_reported())
+        } else {
+            header_arg(resolver, Arg.Ty(self_ty), ty)
+        }
+        // What is wrong with the trait is told beside what is wrong with the type.
+        let header = trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
+        known?
+        let header = header?
+        if behind_references(resolver.program, self_ty) is .Tuple(..) {
             let at = resolver.at(ty)
             fail resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at)))
-        } else {
-            header_arg(resolver, Arg.Ty(self_ty), ty)?
-            trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
         }
+        Ok(header)
     })
     resolver.program.defs.impls[block].of = ImplOf.Trait(
         derived:,

@@ -256,3 +256,12 @@ src/main.hype:269:5: error: `g` was moved, and holds no value here
 src/main.hype:268:5: note: moved here
     g().drop()
     ^
+src/main.hype:276:10: error: expected `fn(i32) -> i32`, found `&main.lent_where_given.{closure#0}`
+    once(&f).drop()
+         ^^
+src/main.hype:284:29: error: the closure moves `x` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+        let inner = move || x
+                            ^
+src/main.hype:285:9: error: this value is not used: `.drop()` discards it
+        inner()
+        ^^^^^^^

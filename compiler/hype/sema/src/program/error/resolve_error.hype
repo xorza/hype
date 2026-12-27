@@ -51,6 +51,8 @@ pub enum ResolveError {
     ParentAtTop(at: Location),
     /// `Self` outside every `impl` block.
     SelfOutsideImpl(at: Location),
+    /// `Self` in a marker, a value of its module.
+    SelfInMarker(at: Location),
     /// A parameter named `self` in an `impl` block that is no receiver: not the first, where
     /// `at` is its name, or of another type than the block's or a reference to it, where
     /// `at` is its type.
@@ -264,6 +266,13 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "`Self` is the type of an `impl` block, and this is in none",
+                ),
+                location: at,
+            ),
+            .SelfInMarker(at) => (
+                message: String.from(
+                    program.heap,
+                    "a marker is a value of its module, which has no `Self`: the type is written itself",
                 ),
                 location: at,
             ),

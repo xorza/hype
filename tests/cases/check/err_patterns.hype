@@ -217,3 +217,13 @@ fn together(x: Unknown) {
 fn invalid(x: Missing) {
     match x { Owned.One(p) => p.drop(), _ => {} }
 }
+fn of_variant(x: Option[i32]) {
+    if x is Some.Some(n) { }
+}
+
+// A name of the language binds nothing, and says of no other pattern that no value reaches it.
+fn a_type(text: &Str) -> i32 { match text { i32 => 1, _ => 0 } }
+
+fn a_type_twice(text: &Str) -> i32 { match text { i32 | i32 => 1, _ => 0 } }
+
+fn an_enum(text: &Str) -> i32 { match text { Option => 1, _ => 0 } }

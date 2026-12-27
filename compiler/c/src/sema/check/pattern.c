@@ -64,7 +64,8 @@ static bool shadows_constant(Checker *c, const Binding *b) {
 }
 Binding *pattern_binding(Checker *c, const Node *n, Type type) {
     Binding *b = bind_local(c, n, type);
-    if (shadows_constant(c, b)) {
+    check_binding_name(c->syntax, b);
+    if (b->invalid_name || shadows_constant(c, b)) {
         c->bindings = b->outer;
         c->function->invalid = true;
         return NULL;
@@ -95,7 +96,7 @@ static Expr *bound(Pattern p, const Node *n, Type type) {
     if (old) {
         const bool earlier = old->at->span.start < b->at->span.start;
         redeclared(c->syntax, earlier ? b->at : old->at, b->name, earlier ? old->at : b->at);
-    } else if (p.side != LATER_SIDE) {
+    } else if (p.payload) {
         check_binding_name(c->syntax, b);
     }
     if (p.via == MUT_REF && behind_reference(p.source)) {

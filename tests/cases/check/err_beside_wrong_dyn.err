@@ -100,12 +100,12 @@ fn deref9(it: &[i32]) -> i32 { *it }
 src/main.hype:58:39: error: this is behind a reference, and what is not copyable is not moved out of one
 fn deref10(it: &fn() -> i32) -> i32 { *it }
                                       ^^^
-src/main.hype:59:31: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:59:31: error: expected `i32`, found `Big`
 fn deref11(it: &Big) -> i32 { *it }
                               ^^^
 src/main.hype:60:31: error: this is behind a reference, and what is not copyable is not moved out of one
 fn deref12(it: &Big) -> Big { *it }
                               ^^^
-src/main.hype:61:32: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:61:32: error: expected `i32`, found `T`
 fn deref13[T](it: &T) -> i32 { *it }
                                ^^^

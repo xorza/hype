@@ -31,7 +31,7 @@ use resolve.borrowed_from.{Returned, fn_from, reports_several}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
-use resolve.scope.{Scope, SelfOf}
+use resolve.scope.{Scope, SelfOf, TooEarly}
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.traits.{Stating, trait_written}
 use resolve.traits.assoc.{assoc_ty, own_assoc_ty}
@@ -176,11 +176,13 @@ fn ty_of_any_size(
             }
             let of = ty_behind(resolver, base, audience, Behind.Mark)
             // By the name: the type an impl is for is another's to state, as `I` in `impl[I] X for I`.
-            if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
+            let ty = if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
                     is_self_written(resolver, base) {
-                return own_assoc_ty(resolver, self_ty, name)
+                own_assoc_ty(resolver, self_ty, name)
+            } else {
+                assoc_ty(resolver, of, name, node)
             }
-            return assoc_ty(resolver, of, name, node)
+            return stands(resolver, ty, behind, node)
         } else {
             match resolver.module_at(base) {
                 Ok(module) => match resolver.member(module, name) {
@@ -202,14 +204,14 @@ fn ty_of_any_size(
                 held_to(resolver, audience, def, base)
                 let named = named_ty(resolver, def)
                 // What is wrong with the name may be why it is no struct's.
-                if written is Some(_) && named != Some(resolver.intern(TyKind.Error)) {
+                if written is Some(_) && named != Ok(resolver.intern(TyKind.Error)) {
                     return not_generic(resolver, node)
                 }
                 let ty = match named {
-                    Some(ty) => ty,
-                    None => {
+                    Ok(ty) => ty,
+                    Err(what) => {
                         let at = resolver.at(node)
-                        return resolver.assoc_too_early(ResolveError.DefaultInHeader(at))
+                        return resolver.too_early(what, what.error(at))
                     },
                 }
                 return stands(resolver, ty, behind, node)
@@ -552,8 +554,8 @@ fn adt_ty(
         let arg: Result[Arg, Reported] = match given, param.kind {
             Some(given), _ => types.arg(resolver, def, param, given, audience),
             _, .Ty(default: Some(_), marks:) => {
-                let default = default_ty(resolver, def, nth) else {
-                    resolver.assoc_too_early(ResolveError.DefaultInHeader(at)).drop()
+                let default = default_ty(resolver, def, nth) catch what {
+                    resolver.too_early(what, what.error(at)).drop()
                     result = Err(resolver.assert_reported())
                     break
                 }
@@ -786,9 +788,13 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Report
 }
 
 /// The type the type parameter at the position `nth` of `def` takes where its argument
-/// is not written, read once: one that needs itself is reported, and is the error. `None` as of
+/// is not written, read once: one that needs itself is reported, and is the error. It fails as
 /// [`kept_ty`](Resolver.kept_ty).
-pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Option[TyId] {
+pub(parent) fn default_ty(
+    resolver: &mut Resolver,
+    def: DefId,
+    nth: usize,
+) -> Result[TyId, TooEarly] {
     let slot = resolver.program.defs.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
@@ -799,13 +805,13 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Op
             let within = resolver.program.node_location(resolver.program.def_file(def), node)
             let ty = with_values(resolver.program, ty, within)
             keep_default(resolver, slot, Lazy.Done(Ok(ty)))
-            return Some(ty)
+            return Ok(ty)
         },
-        .Done(Err(_)) => return Some(resolver.intern(TyKind.Error)),
+        .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),
         .Running => {
             let at = resolver.program.node_location(resolver.program.def_file(def), node)
             resolver.error(SemaError.Resolve(ResolveError.DefaultCycle(at))).drop()
-            return Some(resolver.intern(TyKind.Error))
+            return Ok(resolver.intern(TyKind.Error))
         },
         .Pending => { },
     }
@@ -817,7 +823,7 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Op
         let audience = audience_of(resolver.program, def)
         types.ty(resolver, node, audience)
     })
-    keep_default(resolver, slot, if ty is Some(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending })
+    keep_default(resolver, slot, if ty is Ok(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending })
     ty
 }
 

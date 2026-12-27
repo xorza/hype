@@ -735,6 +735,11 @@ fn hidden_binding(
     checker.body.hir.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
 }
 
+/// Whether the place takes a `fn`.
+pub(parent) fn is_fn_taken(checker: &mut Checker, expect: Expect) -> bool {
+    fn_taken(checker, expect) is Some(_)
+}
+
 /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
 fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
     // A `Box[fn]` is called as a `&fn` is, any number of times.

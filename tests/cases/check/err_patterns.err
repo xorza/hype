@@ -274,10 +274,13 @@ fn computed(text: &Str, n: i32) -> i32 { match text { "${n}" => 1, _ => 0 } }
 src/main.hype:198:23: error: `i32` is the language's name, and a program cannot declare it
     match p { .Circle(i32) | .Rect(w: i32, h: _) => {}, _ => {} }
                       ^^^
+src/main.hype:198:39: error: `i32` is the language's name, and a program cannot declare it
+    match p { .Circle(i32) | .Rect(w: i32, h: _) => {}, _ => {} }
+                                      ^^^
 src/main.hype:199:28: error: the first side of `|` binds `n`, and this one does not
     match p { .Circle(n) | .Rect(w: i32, h: _) => {}, _ => {} }
                            ^^^^^^^^^^^^^^^^^^^
-src/main.hype:199:37: error: this side of `|` binds `i32`, and the first does not
+src/main.hype:199:37: error: `i32` is the language's name, and a program cannot declare it
     match p { .Circle(n) | .Rect(w: i32, h: _) => {}, _ => {} }
                                     ^^^
 src/main.hype:200:15: error: `Missing` is not declared
@@ -316,3 +319,18 @@ enum Unknown { Given(value: &mut Missing), Other }
 src/main.hype:217:15: error: `Missing` is not declared
 fn invalid(x: Missing) {
               ^^^^^^^
+src/main.hype:221:13: error: expected a type
+    if x is Some.Some(n) { }
+            ^^^^
+src/main.hype:225:45: error: `i32` is the language's name, and a program cannot declare it
+fn a_type(text: &Str) -> i32 { match text { i32 => 1, _ => 0 } }
+                                            ^^^
+src/main.hype:227:51: error: `i32` is the language's name, and a program cannot declare it
+fn a_type_twice(text: &Str) -> i32 { match text { i32 | i32 => 1, _ => 0 } }
+                                                  ^^^
+src/main.hype:227:57: error: `i32` is the language's name, and a program cannot declare it
+fn a_type_twice(text: &Str) -> i32 { match text { i32 | i32 => 1, _ => 0 } }
+                                                        ^^^
+src/main.hype:229:46: error: `Option` is the language's name, and a program cannot declare it
+fn an_enum(text: &Str) -> i32 { match text { Option => 1, _ => 0 } }
+                                             ^^^^^^

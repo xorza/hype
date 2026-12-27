@@ -34,3 +34,48 @@ fn i() { let x: Missing = free(1) }
 src/main.hype:16:24: error: `Missing` is not declared
 fn j() { let x: Option[Missing] = free(1) }
                        ^^^^^^^
+src/main.hype:25:6: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Self
+     ^^^^
+src/main.hype:27:14: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Mark(n: Self.TOP)
+             ^^^^
+src/main.hype:31:9: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Of[Self]
+        ^^^^
+src/main.hype:33:27: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Mark(n: { let made = Self()
+                          ^^^^
+src/main.hype:36:14: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Mark(n: Self.fields.len())
+             ^^^^
+src/main.hype:42:6: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Self(n: 4)
+     ^^^^
+src/main.hype:44:14: error: a marker is a value of its module, which has no `Self`: the type is written itself
+    @Mark(n: Self.SIDE)
+             ^^^^
+src/main.hype:47:16: error: a marker is a value of its module, which has no `Self`: the type is written itself
+trait Drawn { @Self fn draw(self: &Self) }
+               ^^^^
+src/main.hype:48:25: error: a marker is a value of its module, which has no `Self`: the type is written itself
+impl Drawn for Crate { @Self fn draw(self: &Self) { } }
+                        ^^^^
+src/main.hype:49:17: error: a marker is a value of its module, which has no `Self`: the type is written itself
+effect Clock { @Self fn now(self: &Self) }
+                ^^^^
+src/main.hype:50:2: error: a marker is a value of its module, which has no `Self`: the type is written itself
+@Self
+ ^^^^
+src/main.hype:51:26: error: a marker is a value of its module, which has no `Self`: the type is written itself
+struct Marked { @Mark(n: Self.TOP) a: i32 }
+                         ^^^^
+src/main.hype:52:15: error: a marker is a value of its module, which has no `Self`: the type is written itself
+enum Shape { @Self Round, Flat(@Self it: i32) }
+              ^^^^
+src/main.hype:52:33: error: a marker is a value of its module, which has no `Self`: the type is written itself
+enum Shape { @Self Round, Flat(@Self it: i32) }
+                                ^^^^
+src/main.hype:53:2: error: a marker is a value of its module, which has no `Self`: the type is written itself
+@Self
+ ^^^^

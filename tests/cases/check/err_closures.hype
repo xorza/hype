@@ -298,3 +298,9 @@ fn out_of(s: Shape) {
     run(|| match s { .Circle(p) => { }, .Empty => { } })
     run(move || match s { .Circle(p) => { }, .Empty => { } })
 }
+
+// What `*` does not take is no place that is changed.
+fn through_star(mut v: Array[i32, 2]) {
+    let run = || 1_i32
+    change_each(&mut v, |n| *run *= 2)
+}

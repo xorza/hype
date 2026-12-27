@@ -599,6 +599,11 @@ impl Program {
         }
     }
 
+    /// Whether `def` is the value of a marker.
+    pub fn is_marker(self: &Self, def: DefId) -> bool {
+        self.sources.ast(self.def_file(def)).node(self.defs[def].node) is .Attribute(..)
+    }
+
     /// Keeps where a definition's name is written, of one that has a name.
     fn note_def(self: &mut Self, def: &Def) {
         if self.editor is None || def.kind == DefKind.Closure {

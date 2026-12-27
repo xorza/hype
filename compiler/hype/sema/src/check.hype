@@ -12,7 +12,7 @@ use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
 use check.expect.{Expect, FieldName, Names, StatedArgs, WrittenArgs}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
-use check.fit.{given, held_to}
+use check.fit.given_to
 use check.flow.Flow
 use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
@@ -746,8 +746,7 @@ impl Checker {
     /// lent on as `lend`.
     fn lent_as(self: &mut Self, node: NodeId, expect: Expect, lend: Borrow) -> ExprId {
         let expr = self.infer_expr(node, expect)
-        let expr = given(self, expr, expect, lend)
-        held_to(self, expr, expect)
+        given_to(self, expr, expect, lend)
     }
 
     /// Checks an expression by its own form. `expect` is a hint here: it gives a literal its

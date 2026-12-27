@@ -1,0 +1,67 @@
+//- package
+name = "corpus.err_given_of_other_type"
+//- main
+// A value that is not copied and is of another type than its place is told of as that: no `.move()` makes it
+// fit. One that would fit is told to be given away.
+use core.alloc.Heap
+use core.box.Box
+struct Crate { n: i32 }
+struct Holds { crate: Crate, n: i32 }
+trait Show { fn show(self: &Self) }
+impl Show for Holds { fn show(self: &Self) { } }
+fn once(f: fn()) { f() }
+fn lend(f: &fn()) { f() }
+fn shown(b: Box[dyn Show]) { }
+fn sliced(b: Box[[Crate]]) { }
+fn a() { let f = || { }
+    once(f) }
+fn b() { let f = || { }
+    lend(f) }
+fn c() { let f = || { }
+    let x: i32 = f }
+fn d(b: Box[Crate]) { shown(b) }
+fn e(b: Box[Holds]) { shown(b) }
+fn f(b: Box[Array[Crate, 2]]) { sliced(b) }
+fn g(b: Box[Array[i32, 2]]) { sliced(b) }
+fn h(held: Crate) -> Option[Crate] { held }
+fn i(held: &Holds) -> Option[Crate] { held.crate }
+fn j(held: &Holds) -> Option[i32] { held.crate }
+fn k(held: Crate) { mut n = 1_i32
+    n = held }
+fn l(held: Crate) { mut n = Crate(n: 2)
+    n = held }
+fn m(held: Crate) { Holds(crate: held, n: held).drop() }
+fn n(held: Crate, all: &Array[i32, 2]) { let x = all[held] }
+fn o(held: Crate) { mut n = 1_i32
+    n += held }
+fn p[T](held: T) { let x: i32 = held }
+fn q[T](held: T) -> T { let f = || held
+    f() }
+fn r(b: Box[Crate]) { let x: Crate = b }
+fn s(b: Box[fn()]) { once(b) }
+fn t(held: Crate) { let x: Nope = held }
+fn u(held: Crate) { let x: Option[Nope] = held }
+fn v(held: Crate) -> Result[i32, Crate] { fail held }
+fn w(held: Crate) -> Result[Crate, i32] { fail held }
+fn x(held: &Holds) -> Result[Crate, Crate] { fail held.crate }
+fn y(held: Option[Crate]) { let x: i32 = held else 1 }
+fn z(held: Crate) { let f: Crate = if true { held } else { held } }
+fn takes(c: &Crate) { }
+fn number(n: i32) { }
+fn aa(held: Crate) { let it: i32 = held }
+fn bb(held: Crate) { takes(held) }
+fn cc(held: Crate) { number(held) }
+fn dd(held: &Holds) { number(held.crate) }
+fn ee(held: &Holds) { takes(held.crate) }
+fn ff(held: Crate) { let it: Option[Crate] = held }
+fn gg(held: Crate) -> i32 { held }
+fn hh(all: &Array[Crate, 2]) { number(all[0]) }
+fn ii(text: &Str) { number(text[0..1]) }
+fn jj(held: Crate) { let f = || number(held) }
+fn kk(held: &Holds) -> i32 { held.crate }
+fn ll(held: Crate) { let it: Holds = Holds(crate: 1, n: 1)
+    let of: Holds = held }
+fn mm(held: Crate) { let all: Array[i32, 2] = [1, held] }
+fn nn(held: Crate) { let x = 1_i32 + held }
+fn oo(held: Crate, is_so: bool) { let x: i32 = if is_so { held } else { 1 } }
+fn main() { }

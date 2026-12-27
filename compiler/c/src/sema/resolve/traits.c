@@ -251,6 +251,7 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
         (void)append_bound(c->arena, p, b);
         hold_stated_bound(c, &b, p);
     } else {
+        p->unread_bound = true;
         p->invalid_bound = true;
     }
 }
@@ -567,13 +568,10 @@ bool implement(Checker *c, const Node *block) {
     c->reading_header = true;
     c->indirect = true;
     Type owner = type_expression(c, at);
-    Bound header = {0};
-    if (owner.kind != UNKNOWN) {
-        header = read_bound(c, owner, name, TRAIT_OR_EFFECT);
-    }
+    const Bound header = read_bound(c, owner, name, TRAIT_OR_EFFECT);
     c->indirect = false;
     c->reading_header = false;
-    if (!header.trait) {
+    if (owner.kind == UNKNOWN || !header.trait) {
         return false;
     }
     Type bare = owner;

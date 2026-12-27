@@ -26,3 +26,7 @@ fn free(it: i32) { }
 fn h() { gives(Made(), free(1)) }
 fn i() { gives(Made(), None) }
 fn main() { }
+// A bound of a name whose `use` is wrong says why nothing states an argument of a function's name.
+use core.missing.Absent
+fn put[T, I: Absent[Item = T]](i: I) { }
+fn j() { let b = put }
