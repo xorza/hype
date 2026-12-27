@@ -201,11 +201,10 @@ Taken as the steps were built:
 
 ## The plan
 
-Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
-[optimizer](proposal-optimizer.md), as both change the same files.
+Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 6, 7 and 8, and a step that does not pay is not taken further.
 
 6. **Machine code by the function.** First, as *shape*, `SealedFunction`, with code generation reading nothing else; then the stencils, their files and how they join. It saves up to 0.7 s of the compiler's build.
-7. **The optimizing.** A function's key before it is made of its first form, of whether each callee is called once or is part of a ring, of its size, and of the finished keys of those callees that may go into it. These come first already, and still do where the [optimizer](proposal-optimizer.md) has no layer wait for another. That is up to 1.4 s more.
+7. **The optimizing.** A function's key before it is made of its first form, of whether each callee is called once or is part of a ring, of its size, and of the finished keys of those callees that may go into it. These come first already. That is up to 1.4 s more.
 8. **Tests that passed, by the code they reach**: the keys of every function and the contents of all data and tables from the test on. After 6.
 9. **The checked form of a package.** Before it is built, what of the 1.5 s of checks and the 0.3 of parsing and declarations it saves is measured on `std` alone, with the time to decode it, and its shape is proposed then. Files parsed by several threads are tried first, as that needs no cache.
 

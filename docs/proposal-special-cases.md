@@ -34,7 +34,7 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
    add one name do not build together. `DESIGN.md` refuses it, so it is a bug, in the [log](ISSUES.md). *Pick:* such a block is of `core` alone,
    the package that declares the types, which is the rule for every type.
 9. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
-10. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](roadmap.md), item 4.
+10. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](roadmap.md), item 3.
 
 ## Decided by the user
 

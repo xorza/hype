@@ -150,13 +150,17 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   table of jumps, a jump whose way a processor guesses worse and a kind of data more, until a program measures a need.
 - **Cases that differ by their own word alone become one test of two values**, so a derived `Eq` of an enum is one comparison.
 - **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. Of numbers
-  without a sign alone. Refused: how two numbers are related, but for `a >= b` before `a - b`.
+  without a sign alone. Refused, as each [made nothing faster](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) and the compiler's code less than 1% smaller: how two numbers are related, but for `a >= b` before `a - b`, which Go's
+  [`prove`](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/prove.go) follows; ranges through a product, a quotient or a shift by a number not known. Numbers with a sign: both differences of `fib` unchecked made it 2% faster.
+- **A choice of two values stays a jump.** Made without one it is 2.6 times as fast in a [heap sort](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) that fits the cache, and up to twice as slow in one that does not, and nothing in the program says which. Who knows adds the
+  number that a comparison is, as `a.wrapping_sub(b) >> 63` of two below 2^63. Refused: Go's [rule](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/branchelim.go), which leaves alone what an address is computed from, and so this very loop.
 - **What an innermost loop computes that is the same in each turn is taken before it, where it is costly**: a product, a quotient or what is of floats, six at the most, once a function is final, so that none that goes into another grows by it. A product that may panic goes as
   its two halves, and the loop tests where it stood that the higher is zero, so the panic that comes first stays first. That is [14% of a product of matrices](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). Refused: all that stays the same, as a sum or an address takes a register for the whole loop,
   for which GCC has [a cost](https://github.com/gcc-mirror/gcc/blob/master/gcc/tree-ssa-loop-im.cc) too; other checks, and a loop turned so that they can go before it, each for nothing that showed; loads, which any store may change.
 - **A step that no other needs stays where it is worth one of these**: the ten loops of [`tests/kernels`](../../../tests/kernels/) 3% faster in their mean or one of them 10%, the compiler 1% faster at checking itself, or its
-  code 1% smaller. It may cost the others half of that at the most, and a build of the compiler 1%. The mean of the ten moves by 3% from run to run. Refused: the compiler alone, which has few loops that compute. Refused so before the ten were there: vectorizing and unrolling, worth nothing
-  to that program.
+  code 1% smaller. It may cost the others half of that at the most, and a build of the compiler 1%. The mean of the ten moves by 3% from run to run. Refused: the compiler alone, which has few loops that compute; loops made
+  into vectors or unrolled, from which two of the ten would gain, for the largest step others have and more code. Who needs it has `Simd`.
+- **There is one way to build, for speed and for size.** Refused: levels, as `-O2` and `-Os`, a second set of bytes to test and a pick that a person has to make.
 - **The backend takes at most half of the time a build of the compiler takes**, both packages of it.
 
 ## Inlining

@@ -1,6 +1,6 @@
 # The optimizer against others: speed, size and time to compile
 
-2026-12-26. For the [proposal on the optimizer](../proposal-optimizer.md). On x86-64 Linux, on a high-end laptop processor with 16 threads. The compiler at `acb05b01` built itself and the programs; what is
+2026-12-26. For what [`ir`](../../compiler/hype/ir/AGENTS.md) and [`codegen`](../../compiler/hype/codegen/AGENTS.md) decide of it. On x86-64 Linux, on a high-end laptop processor with 16 threads. The compiler at `acb05b01` built itself and the programs; what is
 called a copy is that compiler with some lines changed, which was held by no test but the results of the kernels.
 
 ## Ten kernels
@@ -153,9 +153,41 @@ On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its fi
 | No layers | 8,878,448 | | 37,408 | 44,736 | 2.89 | 3.70 |
 | `Holds` | 8,851,664 | 1,816,416 | 37,232 | 44,624 | 2.88 | 3.71 |
 | Costly values before a loop | 8,863,504 | 1,816,416 | 37,232 | 44,640 | 2.88 | 3.68 |
+| The stack pointer given back by a sum | 8,872,464 | 1,820,576 | 37,248 | 44,656 | 2.85 | 3.67 |
 
 - **The first three made the sieve 14% faster**, and no other kernel by more than it moves by chance. **Short branches made Fannkuch 13% faster**, and the sieve 6% slower.
 - **`Holds` made the sum of bytes 34% faster** and the sieve 9%. The matrices were 6% slower, by the same instructions at other addresses, so 6% of a kernel is what the place of its loop makes.
 - **Values before a loop made the matrices 14% faster**, by `k * n` alone. All that has no effect in place of products, quotients and floats gave them the same, and made a bench of `serial` 10% slower and one of `compress` 4%. Loops turned, so that their first checks go before them, changed no kernel, and the
   checks that go without that saved 32 bytes of the compiler. In `server` the step changes no function.
 - **On aarch64 the first three took the compiler to 7,323,088 bytes** from 7,552,912 with the first alone.
+- **`add rsp, 8` in place of `lea rsp, [rbp-8]` where a function ends made `fib` 25% faster**, and no other kernel faster or slower. By hand, in C with the same instructions: 8.8 ms as it was, 7.5 with the sum, 6.5 with no frame record, 6.6 with the record made after the test of the
+  least numbers, and 3.1 to 3.7 by clang, which puts the function into itself.
+
+## What was counted and not built
+
+2026-12-27, each on a copy with all of the steps above but the last, beside the same without it.
+
+| | The compiler | `server` | `tour` | `tests/kernels` | The compiler on aarch64 |
+|---|---|---|---|---|---|
+| As it is | 8,863,504 | 1,816,416 | 37,232 | 44,640 | 7,352,400 |
+| Slots that share memory, at the most | 8,763,104 | 1,792,992 | 36,064 | 44,080 | 7,233,536 |
+| Which value is below which other | 8,818,400 | 1,815,984 | 37,184 | 44,464 | 7,308,768 |
+| Ranges through a product, a quotient, a remainder and a shift | 8,828,320 | 1,810,528 | 36,736 | 44,112 | 7,324,528 |
+
+- **Slots that share memory save 1.1% on x86-64 and 1.6% on aarch64 at the most.** The copy lays two slots over each other where the blocks that name their addresses, in the order of the form, are apart. It does not ask whether an address lives on in a pointer or a loop, so its
+  programs are wrong and only their size was read. What is right saves less. How much less of the stack a program takes was not counted.
+- **Which value is below which other took 1,987 of the compiler's 32,536 checks**, 615 of an index and 1,369 of a slice, and 540 of its 27,109 sums, differences and products that may panic. It was a list of what each test said, followed up to 8 deep. The compiler checks itself in the same time, 2.89 s to 2.88, and no kernel and no bench of
+  `linear`, `serial`, `compress` and `crypto` was faster by more than the place of its code makes: `bigmod` 12%, the matrices 12% slower and the sieve 7%.
+- **Ranges through a product took 1,137 of its 12,758 products that may panic**, and 6 checks. Nothing was faster by more than 4% but AES-GCM, 6%, and the check took 2.89 s to 2.90.
+- **The heap sort waits for one jump that no processor guesses**, which of two children is larger. By hand, in C, the least of many runs in ms, `v[c + 1] > v[c]` as a jump and as a number that is added:
+
+  | | 20,000 | 500,000 | 5,000,000 |
+  |---|---|---|---|
+  | A jump | 0.93 | 93 | 1,911 |
+  | the same with each index checked | 0.97 | 98 | 1,641 |
+  | A number | 0.36 | 66 | 2,945 |
+  | the same with each index checked | 0.36 | 63 | 3,230 |
+
+  In Hype `child += usize.from(a).wrapping_sub(usize.from(b)) >> 63` in place of the `if` takes the kernel of 20,000 from 1.08 ms to 0.53. So the checks cost little. The number is 2.6 times as fast where all is in the cache, and up to twice as slow where it is not, as the processor no longer reads ahead along the way it guessed. [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/branchelim.go) makes no such number of what
+  an address is computed from, for that reason.
+- **The hash lacks a rotation.** `x << 5 | x >> 59` is a move, two shifts and an `or`. By hand, 1,000,000 words take 1.19 ms so, and 0.93 with `rol`. The word read by the `xor` itself gave no more, and the loop turned made it 1.30. `crypto` rotates in 133 places.
