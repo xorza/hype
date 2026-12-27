@@ -188,18 +188,29 @@ jobs:
             build/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
           done
           cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/release/hype"
-      # The cases are few and mostly right, and these are some thousands of changed ones.
-      - name: changed programs under the sanitizers
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+
+  # The cases are few and mostly right, and these are some thousands of changed ones.
+  changed:
+    name: changed programs under the sanitizers
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/asan/bootstrap-c
+      # No status of a compiler's own: theirs, 1, is that of a program that is refused.
+      ASAN_OPTIONS: exitcode=99
+      UBSAN_OPTIONS: exitcode=99
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - working-directory: compiler/c
+        run: cmake --preset asan && cmake --build --preset asan --target bootstrap-c
+      - working-directory: tests/harness
+        run: cargo --locked gate-test no_accepted_program
+      - if: ${{ !cancelled() }}
         working-directory: tests/harness
-        env:
-          HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/asan/bootstrap-c
-          # No status of a compiler's own: theirs, 1, is that of a program that is refused.
-          ASAN_OPTIONS: exitcode=99
-          UBSAN_OPTIONS: exitcode=99
-        run: |
-          cargo --locked gate-test no_accepted_program
-          cargo --locked gate-self a_file_is_parsed a_changed_package
+        run: cargo --locked gate-self a_file_is_parsed a_changed_package
 
   crypto:
     name: crypto (${{ matrix.os }})
