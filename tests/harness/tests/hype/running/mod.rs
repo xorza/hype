@@ -19,13 +19,6 @@ use crate::run::{End, output_of, this_test};
 #[cfg_attr(not(target_os = "linux"), path = "elsewhere.rs")]
 mod cost;
 
-/// Whether a program has ended, before it is waited for.
-enum Ended {
-    No,
-    /// Or may have, where the system does not tell that nor what it took.
-    Yes(Option<Cost>),
-}
-
 /// Where a line for each program goes.
 static LOG: LazyLock<Option<Mutex<File>>> = LazyLock::new(|| {
     let path = env::var_os("HYPE_METRICS")?;
@@ -85,10 +78,10 @@ impl Running {
     pub(crate) fn try_wait(&mut self) -> Option<ExitStatus> {
         // The system forgets what one took as soon as it is waited for.
         let cost = if self.measured.is_some() {
-            let Ended::Yes(cost) = cost::of(&self.child) else {
+            if !cost::may_have_ended(&self.child) {
                 return None;
-            };
-            cost
+            }
+            cost::of(&self.child)
         } else {
             None
         };
@@ -212,7 +205,7 @@ fn a_line_is_written_for_a_program() {
         .env("HYPE_METRICS", &log)
         .env("HYPE_SLEEPS_MS", "300");
     let raw = output_of(command, b"");
-    assert_eq!(raw.end, End::Status(0));
+    assert_eq!(raw.end, End::Status(0), "{raw:?}");
     let text = fs::read_to_string(log).unwrap();
     let rows: Vec<Row> = text.lines().map(|line| line.parse().unwrap()).collect();
     let [row] = &*rows else { panic!("{text}") };
@@ -225,8 +218,6 @@ fn a_line_is_written_for_a_program() {
     assert!(row.took >= Duration::from_millis(300), "{text}");
     assert_eq!(row.cost.is_some(), cfg!(target_os = "linux"));
     // It prints `it is there`, a line, and what libtest says of it.
-    assert!(
-        row.cost.is_none_or(|cost| cost.written_bytes > 12),
-        "{text}"
-    );
+    let bytes = row.cost.and_then(|cost| cost.bytes);
+    assert!(bytes.is_none_or(|bytes| bytes.written_bytes > 12), "{text}");
 }

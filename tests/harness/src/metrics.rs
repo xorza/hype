@@ -9,6 +9,12 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cost {
     pub cpu: Duration,
+    /// `None` where the system tells the time alone.
+    pub bytes: Option<Bytes>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Bytes {
     /// Of files, pipes and terminals alike.
     pub read_bytes: u64,
     pub written_bytes: u64,
@@ -89,15 +95,16 @@ impl fmt::Display for Row {
         } = self;
         write!(f, "{}\t{}\t", begun.as_micros(), took.as_micros())?;
         match cost {
-            Some(cost) => write!(
+            Some(cost) => write!(f, "{}", cost.cpu.as_micros())?,
+            None => f.write_str("-")?,
+        }
+        match cost.and_then(|cost| cost.bytes) {
+            Some(bytes) => write!(
                 f,
-                "{}\t{}\t{}\t{}",
-                cost.cpu.as_micros(),
-                cost.read_bytes,
-                cost.written_bytes,
-                cost.disk_bytes
+                "\t{}\t{}\t{}",
+                bytes.read_bytes, bytes.written_bytes, bytes.disk_bytes
             )?,
-            None => f.write_str("-\t-\t-\t-")?,
+            None => f.write_str("\t-\t-\t-")?,
         }
         f.write_str("\t")?;
         if stages.is_empty() {
@@ -122,14 +129,21 @@ impl FromStr for Row {
         };
         let number = |field: &str| field.parse::<u64>().map_err(|_| wrong());
         let micros = |field: &str| number(field).map(Duration::from_micros);
-        let cost = if [cpu, read, written, disk] == ["-"; 4] {
+        let bytes = if [read, written, disk] == ["-"; 3] {
+            None
+        } else {
+            Some(Bytes {
+                read_bytes: number(read)?,
+                written_bytes: number(written)?,
+                disk_bytes: number(disk)?,
+            })
+        };
+        let cost = if cpu == "-" && bytes.is_none() {
             None
         } else {
             Some(Cost {
                 cpu: micros(cpu)?,
-                read_bytes: number(read)?,
-                written_bytes: number(written)?,
-                disk_bytes: number(disk)?,
+                bytes,
             })
         };
         let stages = stages.split(' ').filter(|stage| *stage != "-");
@@ -224,9 +238,12 @@ impl Sum {
         if let Some(cost) = row.cost {
             let sum = self.cost.get_or_insert_default();
             sum.cpu += cost.cpu;
-            sum.read_bytes += cost.read_bytes;
-            sum.written_bytes += cost.written_bytes;
-            sum.disk_bytes += cost.disk_bytes;
+            if let Some(bytes) = cost.bytes {
+                let sum = sum.bytes.get_or_insert_default();
+                sum.read_bytes += bytes.read_bytes;
+                sum.written_bytes += bytes.written_bytes;
+                sum.disk_bytes += bytes.disk_bytes;
+            }
         }
     }
 }
@@ -275,18 +292,19 @@ pub fn summary(rows: &[Row]) -> String {
         }
         out.push('\n');
         for (name, sum) in of {
-            let of_cost = |shown: fn(&Cost) -> String| {
-                sum.cost.as_ref().map_or_else(|| String::from("-"), shown)
-            };
+            let cpu = sum.cost.map(|cost| shown(cost.cpu.as_secs_f64()));
+            let bytes = sum.cost.and_then(|cost| cost.bytes);
+            let of_bytes = |count: fn(Bytes) -> u64| bytes.map(|bytes| megabytes(count(bytes)));
+            let told = |cell: Option<String>| cell.unwrap_or_else(|| String::from("-"));
             let cells = [
                 shown((sum.begun - all.begun).as_secs_f64()),
                 shown((sum.ended - all.begun).as_secs_f64()),
                 sum.runs.to_string(),
                 shown(sum.took.as_secs_f64()),
-                of_cost(|cost| shown(cost.cpu.as_secs_f64())),
-                of_cost(|cost| megabytes(cost.read_bytes)),
-                of_cost(|cost| megabytes(cost.written_bytes)),
-                of_cost(|cost| megabytes(cost.disk_bytes)),
+                told(cpu),
+                told(of_bytes(|bytes| bytes.read_bytes)),
+                told(of_bytes(|bytes| bytes.written_bytes)),
+                told(of_bytes(|bytes| bytes.disk_bytes)),
             ];
             write!(out, "{name:width$}").unwrap();
             for cell in cells {
@@ -404,9 +422,11 @@ mod tests {
             took: Duration::from_secs(took_s),
             cost: Some(Cost {
                 cpu: Duration::from_secs(cpu_s),
-                read_bytes: 1_000_000,
-                written_bytes: 2_500_000,
-                disk_bytes: 10,
+                bytes: Some(Bytes {
+                    read_bytes: 1_000_000,
+                    written_bytes: 2_500_000,
+                    disk_bytes: 10,
+                }),
             }),
             stages: Vec::new(),
         }
@@ -446,6 +466,17 @@ mod tests {
         assert_eq!(with_cost.to_string(), line);
         assert_eq!(line.parse(), Ok(with_cost.clone()));
 
+        let of_time = Row {
+            cost: Some(Cost {
+                cpu: Duration::from_secs(1),
+                bytes: None,
+            }),
+            ..with_cost.clone()
+        };
+        let line = "7000000\t2000000\t1000000\t-\t-\t-\tload=5 check=70\tsuites::run\t/a/hype build --stdin .";
+        assert_eq!(of_time.to_string(), line);
+        assert_eq!(line.parse(), Ok(of_time));
+
         let without = Row {
             cost: None,
             stages: Vec::new(),
@@ -459,6 +490,7 @@ mod tests {
             "",
             "1	2	3	4	5	6	-	a",
             "1	2	-	4	5	6	-	a	b",
+            "1	2	3	4	-	6	-	a	b",
             "x	2	-	-	-	-	-	a	b",
             "1	2	-	-	-	-	load	a	b",
         ] {
