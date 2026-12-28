@@ -115,6 +115,8 @@ pub struct Called { pub ty: TyId, pub expected: TyId }
 @derive(Copy)
 pub struct Literal {
     pub expr: ExprId,
+    /// Its own type, whatever its place takes.
+    pub ty: TyId,
     /// The literal's own node, where `expr` is written as `-` before it.
     pub node: NodeId,
     pub is_negative: bool,

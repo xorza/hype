@@ -1,0 +1,651 @@
+src/arrays.hype:6:20: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn a(h: Hold[Array[Open, 3]]) { }
+                   ^^^^
+src/arrays.hype:7:14: error: `Open` is must-close, and `T` of `Hold` takes no must-close type: a parameter marked `@must_close` does
+fn b(h: Hold[Open]) { }
+             ^^^^
+src/arrays.hype:8:14: error: `(a: Open, b: u8)` is must-close, and `T` of `Hold` takes no must-close type: a parameter marked `@must_close` does
+fn c(h: Hold[(a: Open, b: u8)]) { }
+             ^^^^^^^^^^^^^^^^
+src/arrays.hype:9:15: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn d(h: Array[Open, 3]) { }
+              ^^^^
+src/arrays.hype:10:14: error: `Hold[Open]` is must-close, and `T` of `Hold` takes no must-close type: a parameter marked `@must_close` does
+fn e(h: Hold[Hold[Open]]) { }
+             ^^^^^^^^^^
+src/arrays.hype:10:19: error: `Open` is must-close, and `T` of `Hold` takes no must-close type: a parameter marked `@must_close` does
+fn e(h: Hold[Hold[Open]]) { }
+                  ^^^^
+src/arrays.hype:11:21: error: `Missing` is not declared
+fn f(h: Hold[[Array[Missing, 2]]]) { }
+                    ^^^^^^^
+src/arrays.hype:12:15: error: `Missing` is not declared
+fn g(h: Hold[[Missing]]) { }
+              ^^^^^^^
+src/arrays.hype:13:14: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn h(h: Hold[[Open]]) { }
+             ^^^^^^
+src/arrays.hype:13:14: error: `[Open]` has no size of its own, and `T` of `Hold` takes no such type: a parameter marked `@unsized` does
+fn h(h: Hold[[Open]]) { }
+             ^^^^^^
+src/arrays.hype:14:14: error: `Str` has no size of its own, and `T` of `Hold` takes no such type: a parameter marked `@unsized` does
+fn i(h: Hold[Str]) { }
+             ^^^
+src/arrays.hype:15:14: error: `[u8]` has no size of its own, and `T` of `Hold` takes no such type: a parameter marked `@unsized` does
+fn j(h: Hold[[u8]]) { }
+             ^^^^
+src/arrays.hype:16:14: error: `Missing` is not declared
+fn k(h: Two[[Missing], Str]) { }
+             ^^^^^^^
+src/arrays.hype:16:24: error: `Str` has no size of its own, and `B` of `Two` takes no such type: a parameter marked `@unsized` does
+fn k(h: Two[[Missing], Str]) { }
+                       ^^^
+src/arrays.hype:17:16: error: `Missing` is not declared
+fn l(h: Hold[&[Missing]]) { }
+               ^^^^^^^
+src/arrays.hype:18:21: error: `Missing` is not declared
+fn m(h: Hold[Array[[Missing], 3]]) { }
+                    ^^^^^^^
+src/arrays.hype:19:14: error: `[Hold[Str]]` has no size of its own, and `T` of `Hold` takes no such type: a parameter marked `@unsized` does
+fn n(h: Hold[[Hold[Str]]]) { }
+             ^^^^^^^^^^^
+src/arrays.hype:19:20: error: `Str` has no size of its own, and `T` of `Hold` takes no such type: a parameter marked `@unsized` does
+fn n(h: Hold[[Hold[Str]]]) { }
+                   ^^^
+src/arrays.hype:20:25: error: `Missing` is not declared
+fn o(h: Hold[[Array[u8, Missing]]]) { }
+                        ^^^^^^^
+src/arrays.hype:21:18: error: `Missing` is not declared
+fn p(h: Hold[dyn Missing]) { }
+                 ^^^^^^^
+src/arrays.hype:22:15: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn q(h: Array[Str, 3]) { }
+              ^^^
+src/arrays.hype:23:10: error: `Missing` is not declared
+fn r(h: [Missing]) { }
+         ^^^^^^^
+src/arrays.hype:24:16: error: `Missing` is not declared
+fn s(h: [Array[Missing, 2]]) { }
+               ^^^^^^^
+src/assigned.hype:3:32: error: `S` does not implement `AddAssign[{integer}]`
+fn a(mut s: S, n: S) -> bool { s += 1 }
+                               ^^^^^^
+src/assigned.hype:3:32: error: expected `bool`, found `()`
+fn a(mut s: S, n: S) -> bool { s += 1 }
+                               ^^^^^^
+src/assigned.hype:4:32: error: `S` does not implement `AddAssign[S]`
+fn b(mut s: S, n: S) -> bool { s += n }
+                               ^^^^^^
+src/assigned.hype:4:32: error: expected `bool`, found `()`
+fn b(mut s: S, n: S) -> bool { s += n }
+                               ^^^^^^
+src/assigned.hype:4:37: error: `S` is not copyable: `.move()` gives it away
+fn b(mut s: S, n: S) -> bool { s += n }
+                                    ^
+src/assigned.hype:5:32: error: expected `bool`, found `()`
+fn c(mut s: S, n: S) -> bool { s += absent }
+                               ^^^^^^^^^^^
+src/assigned.hype:5:37: error: `absent` is not declared
+fn c(mut s: S, n: S) -> bool { s += absent }
+                                    ^^^^^^
+src/assigned.hype:6:26: error: `absent` is not declared
+fn d(mut s: S) -> bool { absent += absent }
+                         ^^^^^^
+src/assigned.hype:6:26: error: expected `bool`, found `()`
+fn d(mut s: S) -> bool { absent += absent }
+                         ^^^^^^^^^^^^^^^^
+src/assigned.hype:6:36: error: `absent` is not declared
+fn d(mut s: S) -> bool { absent += absent }
+                                   ^^^^^^
+src/assigned.hype:7:26: error: `absent` is not declared
+fn e(mut s: S) -> bool { absent += s }
+                         ^^^^^^
+src/assigned.hype:7:26: error: expected `bool`, found `()`
+fn e(mut s: S) -> bool { absent += s }
+                         ^^^^^^^^^^^
+src/assigned.hype:8:28: error: expected `bool`, found `()`
+fn f(mut s: i32) -> bool { s += absent }
+                           ^^^^^^^^^^^
+src/assigned.hype:8:33: error: `absent` is not declared
+fn f(mut s: i32) -> bool { s += absent }
+                                ^^^^^^
+src/assigned.hype:9:28: error: expected `bool`, found `()`
+fn g(mut s: i32) -> bool { s += true }
+                           ^^^^^^^^^
+src/assigned.hype:9:33: error: expected `i32`, found `bool`
+fn g(mut s: i32) -> bool { s += true }
+                                ^^^^
+src/assigned.hype:10:28: error: expected `bool`, found `()`
+fn h(mut s: i32) -> bool { s = absent }
+                           ^^^^^^^^^^
+src/assigned.hype:10:32: error: `absent` is not declared
+fn h(mut s: i32) -> bool { s = absent }
+                               ^^^^^^
+src/assigned.hype:11:22: error: `S` is not copyable: `.move()` gives it away
+fn i(s: S) -> bool { s + 1 }
+                     ^
+src/assigned.hype:11:22: error: `S` does not implement `Add[{integer}]`
+fn i(s: S) -> bool { s + 1 }
+                     ^^^^^
+src/assigned.hype:12:22: error: `S` is not copyable: `.move()` gives it away
+fn j(s: S) -> bool { s + absent }
+                     ^
+src/assigned.hype:12:26: error: `absent` is not declared
+fn j(s: S) -> bool { s + absent }
+                         ^^^^^^
+src/assigned.hype:13:21: error: `S` does not implement `Eq`
+fn k(s: S) -> i32 { s == 1 }
+                    ^^^^^^
+src/assigned.hype:13:21: error: expected `i32`, found `bool`
+fn k(s: S) -> i32 { s == 1 }
+                    ^^^^^^
+src/assigned.hype:13:26: error: expected `S`, found an integer
+fn k(s: S) -> i32 { s == 1 }
+                         ^
+src/assigned.hype:14:21: error: `S` does not implement `Eq`
+fn l(s: S) -> i32 { s == absent }
+                    ^^^^^^^^^^^
+src/assigned.hype:14:21: error: expected `i32`, found `bool`
+fn l(s: S) -> i32 { s == absent }
+                    ^^^^^^^^^^^
+src/assigned.hype:14:26: error: `absent` is not declared
+fn l(s: S) -> i32 { s == absent }
+                         ^^^^^^
+src/assigned.hype:15:21: error: `absent` is not declared
+fn m(s: S) -> i32 { absent == s }
+                    ^^^^^^
+src/assigned.hype:15:21: error: expected `i32`, found `bool`
+fn m(s: S) -> i32 { absent == s }
+                    ^^^^^^^^^^^
+src/assigned.hype:16:26: error: nothing here states the argument of `T`: a call states it in `[]`
+fn n() -> bool { mut x = None
+                         ^^^^
+src/assigned.hype:17:2: error: expected `bool`, found `()`
+ x += 1 }
+ ^^^^^^
+src/assigned.hype:17:7: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+ x += 1 }
+      ^
+src/assigned.hype:18:26: error: nothing here states the argument of `T`: a call states it in `[]`
+fn o() -> bool { mut x = None
+                         ^^^^
+src/assigned.hype:19:2: error: expected `bool`, found `()`
+ x += absent }
+ ^^^^^^^^^^^
+src/assigned.hype:19:7: error: `absent` is not declared
+ x += absent }
+      ^^^^^^
+src/assigned.hype:20:29: error: `T` does not implement `AddAssign[{integer}]`
+fn p[T](mut x: T) -> bool { x += 1 }
+                            ^^^^^^
+src/assigned.hype:20:29: error: expected `bool`, found `()`
+fn p[T](mut x: T) -> bool { x += 1 }
+                            ^^^^^^
+src/assigned.hype:21:29: error: expected `bool`, found `()`
+fn q[T](mut x: T) -> bool { x += absent }
+                            ^^^^^^^^^^^
+src/assigned.hype:21:34: error: `absent` is not declared
+fn q[T](mut x: T) -> bool { x += absent }
+                                 ^^^^^^
+src/discarded.hype:2:10: error: this number does not fit `i8`
+fn a() { 128_i8
+         ^^^^^^
+src/discarded.hype:2:10: error: this value is not used: `.drop()` discards it
+fn a() { 128_i8
+         ^^^^^^
+src/discarded.hype:3:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+ let x = 1 }
+         ^
+src/discarded.hype:4:20: error: this number does not fit `i8`
+fn b() { if true { 128_i8 } }
+                   ^^^^^^
+src/discarded.hype:4:20: error: this value is not used: `.drop()` discards it
+fn b() { if true { 128_i8 } }
+                   ^^^^^^
+src/discarded.hype:5:13: error: `absent` is not declared
+fn c() { if absent { 128_i8 } }
+            ^^^^^^
+src/discarded.hype:5:22: error: this number does not fit `i8`
+fn c() { if absent { 128_i8 } }
+                     ^^^^^^
+src/discarded.hype:5:22: error: this value is not used: `.drop()` discards it
+fn c() { if absent { 128_i8 } }
+                     ^^^^^^
+src/discarded.hype:6:13: error: `absent` is not declared
+fn d() { if absent != 3 { 128_i8 } }
+            ^^^^^^
+src/discarded.hype:6:27: error: this number does not fit `i8`
+fn d() { if absent != 3 { 128_i8 } }
+                          ^^^^^^
+src/discarded.hype:6:27: error: this value is not used: `.drop()` discards it
+fn d() { if absent != 3 { 128_i8 } }
+                          ^^^^^^
+src/discarded.hype:7:13: error: `absent` is not declared
+fn e() { if absent != 3 { 1_i8 } }
+            ^^^^^^
+src/discarded.hype:7:27: error: this value is not used: `.drop()` discards it
+fn e() { if absent != 3 { 1_i8 } }
+                          ^^^^
+src/discarded.hype:8:13: error: `absent` is not declared
+fn f() { if absent != -3 { 128_i8 } }
+            ^^^^^^
+src/discarded.hype:8:28: error: this number does not fit `i8`
+fn f() { if absent != -3 { 128_i8 } }
+                           ^^^^^^
+src/discarded.hype:8:28: error: this value is not used: `.drop()` discards it
+fn f() { if absent != -3 { 128_i8 } }
+                           ^^^^^^
+src/discarded.hype:9:32: error: this number does not fit `i8`
+fn g(b: bool) { let _ = if b { 128_i8 } else { 1 } }
+                               ^^^^^^
+src/discarded.hype:10:32: error: this number does not fit `i8`
+fn h(b: bool) { let _ = if b { 128 } else { 1_i8 } }
+                               ^^^
+src/discarded.hype:11:27: error: this number does not fit `i8`
+fn i(b: bool) { while b { 128_i8 } }
+                          ^^^^^^
+src/discarded.hype:11:27: error: this value is not used: `.drop()` discards it
+fn i(b: bool) { while b { 128_i8 } }
+                          ^^^^^^
+src/discarded.hype:12:24: error: `Missing` is not declared
+fn j(b: bool) { let _: Missing = 128_i8 }
+                       ^^^^^^^
+src/discarded.hype:12:34: error: this number does not fit `i8`
+fn j(b: bool) { let _: Missing = 128_i8 }
+                                 ^^^^^^
+src/discarded.hype:13:17: error: `missing` is not declared
+fn k(b: bool) { missing(128_i8) }
+                ^^^^^^^
+src/discarded.hype:13:25: error: this number does not fit `i8`
+fn k(b: bool) { missing(128_i8) }
+                        ^^^^^^
+src/discarded.hype:14:31: error: expected `bool`, found `i8`
+fn l(b: bool) { let x: bool = 128_i8 }
+                              ^^^^^^
+src/discarded.hype:14:31: error: this number does not fit `i8`
+fn l(b: bool) { let x: bool = 128_i8 }
+                              ^^^^^^
+src/discarded.hype:15:17: error: this number does not fit `i8`
+fn m(b: bool) { 128_i8.foo() }
+                ^^^^^^
+src/discarded.hype:15:24: error: `i8` has no method `foo`
+fn m(b: bool) { 128_i8.foo() }
+                       ^^^
+src/elements.hype:4:25: error: `Inner` is must-close, and an array holds no must-close values: no pattern takes one apart
+struct Outer { a: Array[Inner, 2] }
+                        ^^^^^
+src/elements.hype:6:24: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+struct Late { a: Array[Open, LEN] }
+                       ^^^^
+src/elements.hype:7:25: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+struct Late2 { a: Array[fn(), LEN] }
+                        ^^^^
+src/elements.hype:8:19: error: `[fn()]` has no size of its own, so it is held behind a reference or a pointer
+struct Late3 { a: [fn()] }
+                  ^^^^^^
+src/elements.hype:8:19: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+struct Late3 { a: [fn()] }
+                  ^^^^^^
+src/elements.hype:9:20: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+struct Late4 { a: &[fn()] }
+                   ^^^^^^
+src/elements.hype:11:30: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn a(o: Open) { let a: Array[Open, 1] = [o.move()]
+                             ^^^^
+src/elements.hype:11:41: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn a(o: Open) { let a: Array[Open, 1] = [o.move()]
+                                        ^^^^^^^^^^
+src/elements.hype:12:2: error: this value is not used: `.drop()` discards it
+ a[0].a }
+ ^^^^^^
+src/elements.hype:13:25: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn b(o: Open) { let a = [o.move()] }
+                        ^^^^^^^^^^
+src/elements.hype:14:25: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn c(o: Open) { let a: &[Open] = &[o.move()] }
+                        ^^^^^^
+src/elements.hype:14:35: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn c(o: Open) { let a: &[Open] = &[o.move()] }
+                                  ^^^^^^^^^^
+src/elements.hype:15:36: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn d(o: Open) { let a: Array[Array[Open, 1], 1] = [[o.move()]] }
+                                   ^^^^
+src/elements.hype:15:52: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn d(o: Open) { let a: Array[Array[Open, 1], 1] = [[o.move()]] }
+                                                   ^^^^^^^^^^
+src/elements.hype:16:15: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn e(o: Array[Open, 1]) { let a: i32 = o }
+              ^^^^
+src/elements.hype:16:40: error: expected `i32`, found `Array[Open, 1]`
+fn e(o: Array[Open, 1]) { let a: i32 = o }
+                                       ^
+src/elements.hype:17:15: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+fn f(o: Array[fn(), 1]) { let a: i32 = o }
+              ^^^^
+src/elements.hype:17:40: error: expected `i32`, found `Array[fn(), 1]`
+fn f(o: Array[fn(), 1]) { let a: i32 = o }
+                                       ^
+src/elements.hype:18:15: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+fn g(o: Array[fn(), Missing]) { }
+              ^^^^
+src/elements.hype:18:21: error: `Missing` is not declared
+fn g(o: Array[fn(), Missing]) { }
+                    ^^^^^^^
+src/elements.hype:19:15: error: `Open` is must-close, and an array holds no must-close values: no pattern takes one apart
+fn h(o: Array[Open, Missing]) { }
+              ^^^^
+src/elements.hype:19:21: error: `Missing` is not declared
+fn h(o: Array[Open, Missing]) { }
+                    ^^^^^^^
+src/elements.hype:20:15: error: `Missing` is not declared
+fn i(o: Array[Missing, Missing]) { }
+              ^^^^^^^
+src/elements.hype:20:24: error: `Missing` is not declared
+fn i(o: Array[Missing, Missing]) { }
+                       ^^^^^^^
+src/elements.hype:21:27: error: this is behind a reference, and what is not copyable is not moved out of one
+fn j(o: &fn()) { let x = [*o] }
+                          ^^
+src/elements.hype:22:23: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+fn k() { let x: Array[fn(), 1] = [k] }
+                      ^^^^
+src/elements.hype:22:34: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+fn k() { let x: Array[fn(), 1] = [k] }
+                                 ^^^
+src/functions.hype:2:23: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn h() { let a: Array[fn(i32) -> bool, 1] = [|x| true] }
+                      ^^^^^^^^^^^^^^^
+src/functions.hype:2:45: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn h() { let a: Array[fn(i32) -> bool, 1] = [|x| true] }
+                                            ^^^^^^^^^^
+src/functions.hype:4:23: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn k() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+                      ^^^^^^^^^^^^^^^
+src/functions.hype:4:45: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn k() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+                                            ^^^^
+src/functions.hype:4:46: error: expected `fn(i32) -> bool`, found `fn(_)`
+fn k() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+                                             ^^
+src/functions.hype:5:23: error: `fn(i32)` has no size of its own, and an array's values each have one: it holds references to such values
+fn l() { let k: Array[fn(i32), 1] = [g5] }
+                      ^^^^^^^
+src/functions.hype:5:37: error: `fn(i32)` has no size of its own, and an array's values each have one: it holds references to such values
+fn l() { let k: Array[fn(i32), 1] = [g5] }
+                                    ^^^^
+src/functions.hype:6:18: error: `fn(i32)` has no size of its own, and an array's values each have one: it holds references to such values
+fn m() { let k: &[fn(i32)] = &[g5] }
+                 ^^^^^^^^^
+src/functions.hype:6:31: error: `fn(i32)` has no size of its own, and an array's values each have one: it holds references to such values
+fn m() { let k: &[fn(i32)] = &[g5] }
+                              ^^^^
+src/functions.hype:7:23: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn n() { let k: Array[fn(i32) -> bool, 1] = [] }
+                      ^^^^^^^^^^^^^^^
+src/functions.hype:7:45: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn n() { let k: Array[fn(i32) -> bool, 1] = [] }
+                                            ^^
+src/functions.hype:7:45: error: expected `Array[fn(i32) -> bool, 1]`, found `Array[fn(i32) -> bool, 0]`
+fn n() { let k: Array[fn(i32) -> bool, 1] = [] }
+                                            ^^
+src/moved.hype:7:23: error: `Row[u8]` is not copyable: `.move()` gives it away
+ let bytes: Row[u8] = row }
+                      ^^^
+src/moved.hype:9:13: error: `Missing` is not declared
+ let bytes: Missing = row }
+            ^^^^^^^
+src/moved.hype:9:23: error: `Row[_]` is not copyable: `.move()` gives it away
+ let bytes: Missing = row }
+                      ^^^
+src/moved.hype:11:17: error: `Missing` is not declared
+ let bytes: Row[Missing] = row }
+                ^^^^^^^
+src/moved.hype:11:28: error: `Row[_]` is not copyable: `.move()` gives it away
+ let bytes: Row[Missing] = row }
+                           ^^^
+src/moved.hype:13:19: error: expected `i32`, found `Row[_]`
+ let bytes: i32 = row }
+                  ^^^
+src/moved.hype:15:14: error: `Row[_]` is not copyable: `.move()` gives it away
+ let bytes = row }
+             ^^^
+src/moved.hype:17:14: error: `Row[_]` is not copyable: `.move()` gives it away
+ let bytes = row
+             ^^^
+src/moved.hype:19:39: error: this is behind a reference, and what is not copyable is not moved out of one
+fn g(r: &Held[Row[u8]]) { let bytes = r.it }
+                                      ^^^^
+src/moved.hype:21:2: error: `missing` is not declared
+ missing(row) }
+ ^^^^^^^
+src/moved.hype:23:2: error: `missing` is not declared
+ missing(&row).foo }
+ ^^^^^^^
+src/moved.hype:28:7: error: `Row[u8]` is not copyable: `.move()` gives it away
+ take(row) }
+      ^^^
+src/moved.hype:29:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn l() { let row = Row(a: Some(1))
+                               ^
+src/moved.hype:31:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn m() { let row = Row(a: Some(1))
+                               ^
+src/moved.hype:33:11: error: `Missing` is not declared
+fn n() -> Missing { let row = Row(a: None)
+          ^^^^^^^
+src/moved.hype:36:9: error: `Missing` is not declared
+ let r: Missing = row }
+        ^^^^^^^
+src/moved.hype:36:19: error: `Row[u8]` is not copyable: `.move()` gives it away
+ let r: Missing = row }
+                  ^^^
+src/numbers.hype:2:24: error: expected `bool`, found `u8`
+fn a() { let x: bool = -1_u8 }
+                       ^^^^^
+src/numbers.hype:2:24: error: this number does not fit `u8`
+fn a() { let x: bool = -1_u8 }
+                       ^^^^^
+src/numbers.hype:3:24: error: expected `bool`, found `i8`
+fn b() { let x: bool = -129_i8 }
+                       ^^^^^^^
+src/numbers.hype:3:24: error: this number does not fit `i8`
+fn b() { let x: bool = -129_i8 }
+                       ^^^^^^^
+src/numbers.hype:4:22: error: this number does not fit `u8`
+fn c() { let x: u8 = -1 }
+                     ^^
+src/numbers.hype:5:22: error: this number does not fit `u8`
+fn d() { let x: u8 = 256 }
+                     ^^^
+src/numbers.hype:6:23: error: this number does not fit `f32`
+fn e() { let x: f32 = 1e99_f32 }
+                      ^^^^^^^^
+src/numbers.hype:7:23: error: expected `f32`, found `f64`
+fn f() { let x: f32 = 1.0_f64 }
+                      ^^^^^^^
+src/numbers.hype:8:26: error: expected `bool`, found `u8`
+fn g() { let x: bool = -(1_u8) }
+                         ^^^^
+src/numbers.hype:9:32: error: expected `Option[bool]`, found `u8`
+fn h() { let x: Option[bool] = 256_u8 }
+                               ^^^^^^
+src/numbers.hype:9:32: error: this number does not fit `u8`
+fn h() { let x: Option[bool] = 256_u8 }
+                               ^^^^^^
+src/numbers.hype:10:24: error: this number does not fit `u8`
+fn i() -> Option[u8] { 256 }
+                       ^^^
+src/numbers.hype:11:26: error: expected `Option[bool]`, found `u8`
+fn j() -> Option[bool] { 256_u8 }
+                         ^^^^^^
+src/numbers.hype:11:26: error: this number does not fit `u8`
+fn j() -> Option[bool] { 256_u8 }
+                         ^^^^^^
+src/numbers.hype:12:25: error: this number does not fit `u8`
+fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
+                        ^^^
+src/numbers.hype:12:37: error: expected `u8`, found `i8`
+fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
+                                    ^^^^^^
+src/numbers.hype:12:37: error: this number does not fit `i8`
+fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
+                                    ^^^^^^
+src/numbers.hype:13:27: error: expected `u8`, found `i8`
+fn l(x: u8) { let y = x + 300_i8 }
+                          ^^^^^^
+src/numbers.hype:13:27: error: this number does not fit `i8`
+fn l(x: u8) { let y = x + 300_i8 }
+                          ^^^^^^
+src/numbers.hype:14:23: error: `missing` is not declared
+fn m(x: u8) { let y = missing + 300_i8 }
+                      ^^^^^^^
+src/numbers.hype:14:33: error: this number does not fit `i8`
+fn m(x: u8) { let y = missing + 300_i8 }
+                                ^^^^^^
+src/operands.hype:3:32: error: `S` does not implement `AddAssign[{integer}]`
+fn a(mut s: S, n: S) -> bool { s += 1 }
+                               ^^^^^^
+src/operands.hype:3:32: error: expected `bool`, found `()`
+fn a(mut s: S, n: S) -> bool { s += 1 }
+                               ^^^^^^
+src/operands.hype:4:32: error: `S` does not implement `AddAssign[S]`
+fn b(mut s: S, n: S) -> bool { s += n }
+                               ^^^^^^
+src/operands.hype:4:32: error: expected `bool`, found `()`
+fn b(mut s: S, n: S) -> bool { s += n }
+                               ^^^^^^
+src/operands.hype:4:37: error: `S` is not copyable: `.move()` gives it away
+fn b(mut s: S, n: S) -> bool { s += n }
+                                    ^
+src/operands.hype:5:24: error: `S` does not implement `AddAssign[S]`
+fn c(mut s: S, n: S) { s += n }
+                       ^^^^^^
+src/operands.hype:5:29: error: `S` is not copyable: `.move()` gives it away
+fn c(mut s: S, n: S) { s += n }
+                            ^
+src/operands.hype:6:29: error: `S` is not copyable: `.move()` gives it away
+fn d(mut s: S, n: S) -> S { s + n }
+                            ^
+src/operands.hype:6:29: error: `S` does not implement `Add[S]`
+fn d(mut s: S, n: S) -> S { s + n }
+                            ^^^^^
+src/operands.hype:6:33: error: `S` is not copyable: `.move()` gives it away
+fn d(mut s: S, n: S) -> S { s + n }
+                                ^
+src/operands.hype:7:32: error: `S` is not copyable: `.move()` gives it away
+fn e(mut s: S, n: S) -> bool { s + n }
+                               ^
+src/operands.hype:7:32: error: `S` does not implement `Add[S]`
+fn e(mut s: S, n: S) -> bool { s + n }
+                               ^^^^^
+src/operands.hype:7:36: error: `S` is not copyable: `.move()` gives it away
+fn e(mut s: S, n: S) -> bool { s + n }
+                                   ^
+src/operands.hype:8:32: error: `S` does not implement `AddAssign[S]`
+fn f(mut s: S, n: S) -> bool { s += n
+                               ^^^^^^
+src/operands.hype:8:37: error: `S` is not copyable: `.move()` gives it away
+fn f(mut s: S, n: S) -> bool { s += n
+                                    ^
+src/taken.hype:5:30: error: `value` is not declared
+fn a[C: Tag](from: &C) { let value.move(): C.Of = *from.of() }
+                             ^^^^^
+src/taken.hype:5:44: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn a[C: Tag](from: &C) { let value.move(): C.Of = *from.of() }
+                                           ^^^^
+src/taken.hype:6:30: error: `value` is not declared
+fn b[C: Tag](from: &C) { let value.move() = *from.of() }
+                             ^^^^^
+src/taken.hype:7:30: error: `value` is not declared
+fn c[C: Tag](from: &C) { let value.a: C.Of = *from.of() }
+                             ^^^^^
+src/taken.hype:7:39: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn c[C: Tag](from: &C) { let value.a: C.Of = *from.of() }
+                                      ^^^^
+src/taken.hype:8:22: error: `value` is not declared
+fn d(from: &K) { let value.move(): K = *from }
+                     ^^^^^
+src/taken.hype:9:22: error: `value` is not declared
+fn e(from: &K) { let value.move() = *from }
+                     ^^^^^
+src/taken.hype:10:22: error: `value` is not declared
+fn f(from: &K) { let value(a): K = *from }
+                     ^^^^^
+src/taken.hype:11:22: error: expected `K`, found an integer
+fn g(from: &K) { let 3: K = *from }
+                     ^
+src/taken.hype:12:33: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn h[C: Tag](from: &C) { let 3: C.Of = *from.of() }
+                                ^^^^
+src/taken.hype:13:35: error: `C.Of` has no size of its own, so it is held behind a reference or a pointer
+fn i[C: Tag](from: &C) { let K(): C.Of = *from.of() }
+                                  ^^^^
+src/unsized.hype:3:15: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn a(k: Array[fn(i32) -> bool, 1]) { }
+              ^^^^^^^^^^^^^^^
+src/unsized.hype:4:10: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn b(k: &[fn(i32) -> bool]) { }
+         ^^^^^^^^^^^^^^^^^
+src/unsized.hype:5:15: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn c(k: Array[Str, 1]) { }
+              ^^^
+src/unsized.hype:6:11: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn d(k: &[Str]) { }
+          ^^^
+src/unsized.hype:7:15: error: `dyn Tr` has no size of its own, so it is held behind a reference or a pointer
+fn e(k: Array[dyn Tr, 1]) { }
+              ^^^^^^
+src/unsized.hype:8:16: error: `dyn Tr` has no size of its own, so it is held behind a reference or a pointer
+fn f(k: &Array[dyn Tr, 1]) { }
+               ^^^^^^
+src/unsized.hype:9:16: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn g(k: &Array[Str, 1]) { }
+               ^^^
+src/unsized.hype:10:23: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn h() { let a: Array[Str, 1] = [""] }
+                      ^^^
+src/unsized.hype:11:23: error: `dyn Tr` has no size of its own, so it is held behind a reference or a pointer
+fn i() { let a: Array[dyn Tr, 1] = [1] }
+                      ^^^^^^
+src/unsized.hype:12:23: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+fn j() { let a: Array[fn(), 1] = [1] }
+                      ^^^^
+src/unsized.hype:12:34: error: `fn()` has no size of its own, and an array's values each have one: it holds references to such values
+fn j() { let a: Array[fn(), 1] = [1] }
+                                 ^^^
+src/unsized.hype:12:35: error: expected `fn()`, found an integer
+fn j() { let a: Array[fn(), 1] = [1] }
+                                  ^
+src/unstated.hype:4:16: error: nothing here states the argument of `T`: a call states it in `[]`
+    let none = None
+               ^^^^
+src/unstated.hype:8:16: error: nothing here states the argument of `T`: a call states it in `[]`
+    let none = None
+               ^^^^
+src/unstated.hype:13:16: error: nothing here states the argument of `T`: a call states it in `[]`
+    let none = None
+               ^^^^
+src/unstated.hype:18:14: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let h = (none, none)
+             ^^^^
+src/unstated.hype:18:20: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let h = (none, none)
+                   ^^^^
+src/unstated.hype:21:16: error: nothing here states the argument of `T`: a call states it in `[]`
+    let none = None
+               ^^^^
+src/unstated.hype:25:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let h = Held(value: None)
+            ^^^^^^^^^^^^^^^^^
+src/unstated.hype:29:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let h = Held(value: None)
+            ^^^^^^^^^^^^^^^^^
+src/unstated.hype:33:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let a = None
+            ^^^^
+src/unstated.hype:38:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let a = None
+            ^^^^
+src/unstated.hype:43:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let c = Held(value: id(None))
+            ^^^^^^^^^^^^^^^^^^^^^

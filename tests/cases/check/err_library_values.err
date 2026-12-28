@@ -1,0 +1,30 @@
+src/main.hype:4:53: error: `Missing` is not declared
+unsafe extern fn bad(path: *u8, flags: i32, ...) -> Missing
+                                                    ^^^^^^^
+src/main.hype:5:49: error: `Missing` is not declared
+unsafe extern fn bad2(path: *u8, flags: i32) -> Missing
+                                                ^^^^^^^
+src/main.hype:9:16: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn a() { takes(open.move()) }
+               ^^^^
+src/main.hype:10:16: error: this value is in no place, and is given away without `.move()`
+fn b() { takes(write.move()) }
+               ^^^^^
+src/main.hype:11:16: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+fn c() { takes(open) }
+               ^^^^
+src/main.hype:12:18: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn d() { let x = open.move() }
+                 ^^^^
+src/main.hype:13:18: error: this value is in no place, and is given away without `.move()`
+fn e() { let x = write.move() }
+                 ^^^^^
+src/main.hype:15:10: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn g() { open.drop() }
+         ^^^^
+src/main.hype:16:19: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn h() { let x = &open }
+                  ^^^^
+src/main.hype:18:18: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+fn j() { let x = open == open }
+                 ^^^^

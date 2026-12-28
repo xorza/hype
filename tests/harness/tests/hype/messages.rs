@@ -12,12 +12,7 @@ use crate::texts::{Text, strings};
 const TESTS: &str = "\ntest \"";
 
 /// The texts that no test prints, each with why.
-const UNSHOWN: [(&str, &str); 4] = [
-    (
-        " has no size of its own, and an array's values each have one: it holds references to such \
-         values",
-        "a value with no size is told of before it is held by an array",
-    ),
+const UNSHOWN: [(&str, &str); 3] = [
     (
         "the file is 4 GiB or larger",
         "a file of 4 GiB takes longer to write than the suite has",

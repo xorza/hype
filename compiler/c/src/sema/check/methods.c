@@ -208,13 +208,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         }
         const Token *at = token_of(n, R_NAME);
         const char *name = token_text(c->syntax, at);
-        if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN) {
-            diagnose(c->syntax, (Problem){.span = at->span,
-                                          .text = "an `impl` block holds no `extern` function: it "
-                                                  "is written beside the block"});
-            continue;
-        }
-        if (!check_member_name(c->syntax, n, name)) {
+        if (!check_member(c->syntax, n, name)) {
             continue;
         }
         if (record && item->node->kind == N_ENUM) {
@@ -293,7 +287,7 @@ static void impl_items(Checker *c, const Node *block) {
             continue;
         }
         if (!resolved && !of_trait && (item->kind == N_FN || item->kind == N_COMPTIME_LET) &&
-            !check_member_name(c->syntax, item, token_text(c->syntax, token_of(item, R_NAME)))) {
+            !check_member(c->syntax, item, token_text(c->syntax, token_of(item, R_NAME)))) {
             continue;
         }
         if (!resolved && !of_trait && item->kind == N_COMPTIME_LET && names_type(c, item)) {
@@ -312,8 +306,7 @@ static void impl_items(Checker *c, const Node *block) {
                 if (tag_of(item, R_SAFETY) == V_UNSAFE) {
                     check_unsafe(c->module, token_of(item, R_NAME)->span);
                 }
-                if (!child(item, R_BODY) && tag_of(item, R_LINKAGE) != V_EXTERN &&
-                    !is_intrinsic(c->syntax, item)) {
+                if (!child(item, R_BODY) && !is_intrinsic(c->syntax, item)) {
                     missing_body(c->syntax, item);
                 }
             }

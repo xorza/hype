@@ -61,12 +61,11 @@ static Type field_type(Checker *c, Member *member) {
     return type;
 }
 // Gives whether what they are is known: what is wrong with the type of one is of that field alone.
-static bool declared_fields(Checker *c, DerivedFields *fields, const Node *members,
-                            Tag visibility) {
+static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, Tag visibility) {
     const size_t before = c->syntax->error_count;
     size_t of_types = 0;
     bool marked = false;
-    const Expansion all = expand_list(c, members, R_MEMBERS);
+    const Expansion all = expand_list(c, child(of, R_MEMBERS), R_MEMBERS);
     size_t count = 0;
     for (Expansion it = all; it.node; advance(&it)) {
         ++count;
@@ -76,6 +75,9 @@ static bool declared_fields(Checker *c, DerivedFields *fields, const Node *membe
         const Node *d = it.node;
         assert(d->kind == N_FIELD_DECL);
         c->turn = it.turn;
+        if (!c->module->scope->package->embedded) {
+            check_markers(c->module, of, d);
+        }
         if (!member_markers(c->syntax, d)) {
             marked = true;
             continue;
@@ -433,7 +435,13 @@ void declare_fields(Checker *c, Record *record) {
     const Tag visibility = exposed_by(inner->module, n, V_EXPORTED);
     declaration->visibility = visibility;
     record->invalid_fields = record->invalid_fields || before != inner->syntax->error_count;
-    if (!record->invalid_fields && !inner->module->scope->package->embedded) {
+    for (const Node *d = n->kind == N_STRUCT ? child(n, R_MEMBERS) : NULL; d; d = d->next) {
+        if (d->kind == N_COMPTIME && !record->derived) {
+            record->derived = NEW(c->arena, DerivedFields, 1);
+            *record->derived = (DerivedFields){0};
+        }
+    }
+    if (!record->invalid_fields && !record->derived && !inner->module->scope->package->embedded) {
         const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
         for (const Node *part = members; part; part = part->next) {
             check_markers(inner->module, n, part);
@@ -494,23 +502,14 @@ void declare_fields(Checker *c, Record *record) {
             read_fields(declaration, variant, child(v, R_FIELDS));
         }
     } else {
-        const Node *members = child(n, R_MEMBERS);
-        for (const Node *d = members; d; d = d->next) {
-            if (d->kind == N_COMPTIME) {
-                if (!record->derived) {
-                    record->derived = NEW(c->arena, DerivedFields, 1);
-                    *record->derived = (DerivedFields){0};
-                }
-            }
-        }
         if (record->derived) {
-            record->invalid_fields = !declared_fields(inner, record->derived, members, visibility);
+            record->invalid_fields = !declared_fields(inner, record->derived, n, visibility);
             for (size_t i = 0; i < record->derived->count; ++i) {
                 record->holds_ref =
                     record->holds_ref || holds_reference(record->derived->members[i].type);
             }
         } else {
-            read_fields(declaration, NULL, members);
+            read_fields(declaration, NULL, child(n, R_MEMBERS));
         }
     }
     PendingField *fields = record->pending;

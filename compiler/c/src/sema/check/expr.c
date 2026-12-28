@@ -142,6 +142,12 @@ static Expr *bracket_value(Checker *c, const Node *n, Type want) {
                 return make_expr(c, n, LITERAL, unknown_type(), NULL);
             }
         }
+        if (item && type_name(item) && named_type(c, item, base).kind == UNKNOWN) {
+            return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        }
+        if (item) {
+            check_available(c->module, base->last, item->module, item->node);
+        }
         check_error(
             c, n,
             item && item->node->kind == N_FN
@@ -529,7 +535,9 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
     if (invalid_place(expect)) {
         // There is no parameter or field layout to lower this value into.
         c->function->invalid = true;
-        abandon_inference(e->type);
+        if (expect == INVALID_HINT) {
+            abandon_inference(e->type);
+        }
     }
     if (oversized(e->type.nested)) {
         check_error(c, n, "the type of this is " OVERSIZED);
@@ -623,7 +631,9 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         return e;
     }
     if (expect == INVALID_GIVEN || expect == INVALID_RETURNED) {
+        const Type type = e->type;
         e = given(c, e, unknown_type(), expect == INVALID_GIVEN ? GIVEN : RETURNED);
+        abandon_inference(type);
     } else if (expect != PLACE && expect != INVALID_HINT) {
         // A reference is no `Option`, so what the function returns of one is what that holds.
         const bool wraps = expect == RETURNED && same_type(want, result_type(c));

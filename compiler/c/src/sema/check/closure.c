@@ -366,7 +366,10 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
     if (named->generics.count) {
         Generics g = fresh_arguments(c->arena, named->generics);
         for (size_t i = 0; i < g.count; ++i) {
-            g.args[i].type = (Type){.kind = TYPE_PARAM, .name = "_", .data.parameter = g.params[i]};
+            Parameter *unstated = NEW(c->arena, Parameter, 1);
+            *unstated = *g.params[i];
+            unstated->name = "_";
+            g.args[i].type = (Type){.kind = TYPE_PARAM, .name = "_", .data.parameter = unstated};
         }
         actual = substitute_function(c->arena, g, actual);
     }
@@ -556,6 +559,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     }
     if (target && (!matches || (!is_given && !permitted_sources(named, target)))) {
         other_function(c, n, named, target);
+        abandon_arguments(args);
         f->invalid = true;
         f->told_wrong = true;
         return body;
@@ -786,6 +790,15 @@ static Type stated_result(Checker *c, Type result, const Node *body) {
     }
     return result;
 }
+// Whether the place of the call that takes the closure is wrong, and could have stated what the
+// call leaves open of its result.
+static bool called_wrong(const Checker *c) {
+    if (!c->called || !c->called->wrong_place) {
+        return false;
+    }
+    const Type result = substitute(c->arena, c->called->args, c->called->result);
+    return resolve_type(c->arena, result).open;
+}
 // Whether `result`, of the `fn` that a closure is given as, is told of: it is wrong, or what would
 // state it is the wrong place of the call that takes the closure.
 static bool states_nothing(const Checker *c, Type result) {
@@ -795,7 +808,7 @@ static bool states_nothing(const Checker *c, Type result) {
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     // What the place is of is told, and says nothing of the closure but that its body is checked.
     const bool misplaced = c->invalid_hint && c->unstated_arg != n;
-    const bool unstated = c->unstated_arg == n || misplaced;
+    const bool unstated = misplaced || called_wrong(c);
     if (misplaced && named) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
@@ -808,7 +821,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (named) {
         signature(c->checked, named);
         const bool external = !target && c_function(named);
-        if (external && variadic_function(named)) {
+        if (external && variadic_function(named) && !is_misread(named)) {
             check_error(c, n,
                         "a function that takes more arguments, past `...`, is no value: no "
                         "`extern fn` type says so");
@@ -930,7 +943,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                                   misplaced                ? INVALID_RETURNED
                                   : f->result.kind == UNIT ? DISCARD
                                                            : RETURNED);
-    if (f->result.kind == UNKNOWN && !misplaced) {
+    if (f->result.kind == UNKNOWN && !f->misread_result) {
         f->result = body->type;
     } else {
         f->result = resolve_type(c->arena, f->result);

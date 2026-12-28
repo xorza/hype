@@ -487,7 +487,7 @@ void nested_test(Checker *c, const Node *n) {
 const Node *trait_item(const Trait *trait, const char *name) {
     const Item *item = trait->item;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) &&
+        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) && !extern_function(n) &&
             equals(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
             return n;
         }
@@ -497,7 +497,10 @@ const Node *trait_item(const Trait *trait, const char *name) {
 const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node *node) {
     const Text name = spelling(syntax, token_of(node, R_NAME));
     for (const Node *old = child(parent, R_ITEMS); old != node; old = old->next) {
-        if (old->kind != N_FN && (old->kind != N_ASSOC_TYPE || parent->kind == N_EFFECT)) {
+        const bool declares = old->kind == N_FN
+                                  ? !extern_function(old)
+                                  : old->kind == N_ASSOC_TYPE && parent->kind != N_EFFECT;
+        if (!declares) {
             continue;
         }
         const Token *other = token_of(old, R_NAME);
@@ -510,7 +513,7 @@ const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node
 }
 bool repeated_member(Checker *c, const Node *parent, const Node *node) {
     const Token *at = token_of(node, R_NAME);
-    if (!check_member_name(c->syntax, node, name_at(c, at))) {
+    if (!check_member(c->syntax, node, name_at(c, at))) {
         return true;
     }
     const Token *old = earlier_member(c->syntax, parent, node);
@@ -611,14 +614,6 @@ bool implement(Checker *c, const Node *block) {
         if (n->kind == N_ASSOC_TYPE) {
             const Token *token = token_of(n, R_NAME);
             const char *id = name_at(c, token);
-            if (!child(n, R_TY)) {
-                diagnose(
-                    c->syntax,
-                    (Problem){.span = token->span,
-                              .text = combine(c->arena, "`", id,
-                                              "` of an impl states its type: `type Size = ...`")});
-                continue;
-            }
             if (child(n, R_BOUNDS) || child(n, R_ATTRIBUTES)) {
                 const char *start = combine(c->arena, "`", id,
                                             "` is bounded and marked where its trait declares it, "
@@ -626,8 +621,16 @@ bool implement(Checker *c, const Node *block) {
                 diagnose(c->syntax, (Problem){.span = token->span,
                                               .text = combine(c->arena, start, id, " = ...`")});
             }
+            const bool states = child(n, R_TY) != NULL;
+            if (!states) {
+                const char *start =
+                    combine(c->arena, "`", id, "` of an impl states its type: `type ");
+                diagnose(c->syntax, (Problem){.span = token->span,
+                                              .text = combine(c->arena, start, id, " = ...`")});
+            }
             Association *binding = NEW(c->arena, Association, 1);
-            *binding = (Association){.node = n, .name = id};
+            *binding =
+                (Association){.node = n, .name = id, .type = states ? (Type){0} : unknown_type()};
             *next_type = binding;
             next_type = &binding->next;
             continue;

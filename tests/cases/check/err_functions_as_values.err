@@ -1,0 +1,369 @@
+src/beside.hype:8:23: error: `a` is not declared
+fn xa() { let _ = ret(a, two) }
+                      ^
+src/beside.hype:9:24: error: `a` is not declared
+fn xb() { let _ = ret2(a, two) }
+                       ^
+src/beside.hype:10:24: error: `a` is not declared
+fn xc() { let _ = ret2(a, opt) }
+                       ^
+src/beside.hype:11:29: error: `a` is not declared
+fn xd() { let _ = ret3(tak, a) }
+                            ^
+src/beside.hype:12:28: error: `a` is not declared
+fn xe() { let _ = ret(two, a) }
+                           ^
+src/beside.hype:13:28: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn xf() { let _ = ret(two, 1) }
+                           ^
+src/beside.hype:14:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+fn xg() { let _ = ret(two, two) }
+                      ^^^
+src/beside.hype:14:28: error: nothing here states the argument of `T`: a call states it in `[]`
+fn xg() { let _ = ret(two, two) }
+                           ^^^
+src/beside.hype:15:24: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn xh() { let _ = ret2(1, two) }
+                       ^
+src/beside.hype:16:19: error: expected 2 arguments, found 1
+fn xi() { let _ = ret(two) }
+                  ^^^^^^^^
+src/beside.hype:17:18: error: `Missing` is not declared
+fn xj() { let k: Missing = ret(two, two) }
+                 ^^^^^^^
+src/beside.hype:17:32: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+fn xj() { let k: Missing = ret(two, two) }
+                               ^^^
+src/beside.hype:17:37: error: nothing here states the argument of `T`: a call states it in `[]`
+fn xj() { let k: Missing = ret(two, two) }
+                                    ^^^
+src/closures.hype:6:25: error: `Missing` is not declared
+fn a1() { let _: Option[Missing] = pair(|x| x, 1_u8) }
+                        ^^^^^^^
+src/closures.hype:7:25: error: `Missing` is not declared
+fn a2() { let _: Option[Missing] = pair(|x| x, |x| x) }
+                        ^^^^^^^
+src/closures.hype:7:49: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn a2() { let _: Option[Missing] = pair(|x| x, |x| x) }
+                                                ^
+src/closures.hype:8:18: error: `Missing` is not declared
+fn a3() { let _: Missing = none(|x| x) }
+                 ^^^^^^^
+src/closures.hype:8:34: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn a3() { let _: Missing = none(|x| x) }
+                                 ^
+src/closures.hype:9:11: error: `missing` is not declared
+fn a4() { missing.foo(none(|x| x)) }
+          ^^^^^^^
+src/closures.hype:9:29: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn a4() { missing.foo(none(|x| x)) }
+                            ^
+src/closures.hype:10:18: error: `Missing` is not declared
+fn a5() { let _: Missing = len(|x| x) }
+                 ^^^^^^^
+src/closures.hype:10:33: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn a5() { let _: Missing = len(|x| x) }
+                                ^
+src/closures.hype:11:11: error: `missing` is not declared
+fn a6() { missing.foo(some(|x| x)) }
+          ^^^^^^^
+src/closures.hype:12:11: error: `missing` is not declared
+fn a7() { missing.foo(|x| x) }
+          ^^^^^^^
+src/closures.hype:13:11: error: `missing` is not declared
+fn a8() { missing(some(|x| x)) }
+          ^^^^^^^
+src/closures.hype:14:30: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn a9() { let _: i32 = some(|x| x) }
+                             ^
+src/closures.hype:15:19: error: `Missing` is not declared
+fn b1() { let _: &Missing = &some(|x| x) }
+                  ^^^^^^^
+src/closures.hype:16:19: error: `missing` is not declared
+fn b2() { let _ = missing + len(|x| x) }
+                  ^^^^^^^
+src/closures.hype:16:34: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn b2() { let _ = missing + len(|x| x) }
+                                 ^
+src/closures.hype:17:19: error: `missing` is not declared
+fn b3() { let _ = missing[len(|x| x)] }
+                  ^^^^^^^
+src/itself.hype:4:9: error: `Own` is not declared
+fn w(a: Own) { let x = call(a.move(), w)
+        ^^^
+src/itself.hype:6:9: error: `Own` is not declared
+fn v(a: Own) { let x = call(a, None)
+        ^^^
+src/itself.hype:8:29: error: `absent` is not declared
+fn u(a: i32) { let x = call(absent, u)
+                            ^^^^^^
+src/itself.hype:10:27: error: `absent` is not declared
+fn t(a: S) { let x = call(absent, a) }
+                          ^^^^^^
+src/itself.hype:10:35: error: `S` is not copyable: `.move()` gives it away
+fn t(a: S) { let x = call(absent, a) }
+                                  ^
+src/lent.hype:4:35: error: expected `fn(i32) -> bool`, found `fn(_)`
+fn a() { let k: fn(i32) -> bool = g5 }
+                                  ^^
+src/lent.hype:5:36: error: expected `fn(i32) -> bool`, found `fn(i32)`
+fn b() { let k: &fn(i32) -> bool = &g5 }
+                                   ^^^
+src/lent.hype:6:36: error: expected `fn(i32) -> bool`, found `fn(_)`
+fn c() { let k: &fn(i32) -> bool = g5 }
+                                   ^^
+src/lent.hype:7:39: error: expected `fn(i32, u8) -> bool`, found `fn(_, _) -> _`
+fn d() { let k: fn(i32, u8) -> bool = g6 }
+                                      ^^
+src/lent.hype:8:40: error: expected `fn(i32, u8) -> bool`, found `fn(i32, i32) -> i32`
+fn e() { let k: &fn(i32, u8) -> bool = &g6 }
+                                       ^^^
+src/lent.hype:9:44: error: expected `fn(i32) -> bool`, found `fn(_)`
+fn f() { let k: (a: fn(i32) -> bool) = (a: g5) }
+                                           ^^
+src/lent.hype:10:17: error: `[fn(i32) -> bool]` has no size of its own, so it is held behind a reference or a pointer
+fn g() { let k: [fn(i32) -> bool] = [g5] }
+                ^^^^^^^^^^^^^^^^^
+src/lent.hype:10:17: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn g() { let k: [fn(i32) -> bool] = [g5] }
+                ^^^^^^^^^^^^^^^^^
+src/lent.hype:11:23: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn h() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+                      ^^^^^^^^^^^^^^^
+src/lent.hype:11:45: error: `fn(i32) -> bool` has no size of its own, and an array's values each have one: it holds references to such values
+fn h() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+                                            ^^^^
+src/lent.hype:11:46: error: expected `fn(i32) -> bool`, found `fn(_)`
+fn h() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+                                             ^^
+src/misread.hype:6:9: error: `Missing` is not declared
+fn w(a: Missing) { let x = call(a.move(), w)
+        ^^^^^^^
+src/misread.hype:8:9: error: `Missing` is not declared
+fn v(a: Missing) { let x = call(a.move(), v)
+        ^^^^^^^
+src/misread.hype:10:9: error: `Missing` is not declared
+fn u(a: Missing) { let x = call(a.move(), u) }
+        ^^^^^^^
+src/misread.hype:11:29: error: `absent` is not declared
+fn s(a: Own) { let x = call(absent, s)
+                            ^^^^^^
+src/misread.hype:13:29: error: expected `fn(i32) -> _`, found `fn(Own)`
+fn q(a: Own) { let x = give(q)
+                            ^
+src/misread.hype:16:6: error: this operator does not take `()`
+    *x = 3 }
+     ^
+src/parameters.hype:5:25: error: `Missing` is not declared
+fn a1() { let _: Option[Missing] = some(two) }
+                        ^^^^^^^
+src/parameters.hype:5:41: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a1() { let _: Option[Missing] = some(two) }
+                                        ^^^
+src/parameters.hype:6:25: error: `Missing` is not declared
+fn a2() { let _: Option[Missing] = pair(two, two) }
+                        ^^^^^^^
+src/parameters.hype:6:41: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a2() { let _: Option[Missing] = pair(two, two) }
+                                        ^^^
+src/parameters.hype:6:46: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a2() { let _: Option[Missing] = pair(two, two) }
+                                             ^^^
+src/parameters.hype:7:25: error: `Missing` is not declared
+fn a3() { let _: Option[Missing] = pair(missing, two) }
+                        ^^^^^^^
+src/parameters.hype:7:41: error: `missing` is not declared
+fn a3() { let _: Option[Missing] = pair(missing, two) }
+                                        ^^^^^^^
+src/parameters.hype:7:50: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a3() { let _: Option[Missing] = pair(missing, two) }
+                                                 ^^^
+src/parameters.hype:8:18: error: `Missing` is not declared
+fn a4() { let _: Missing = pair(missing, two) }
+                 ^^^^^^^
+src/parameters.hype:8:33: error: `missing` is not declared
+fn a4() { let _: Missing = pair(missing, two) }
+                                ^^^^^^^
+src/parameters.hype:8:42: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a4() { let _: Missing = pair(missing, two) }
+                                         ^^^
+src/parameters.hype:9:24: error: `missing` is not declared
+fn a5() { let _ = pair(missing, two) }
+                       ^^^^^^^
+src/parameters.hype:9:33: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a5() { let _ = pair(missing, two) }
+                                ^^^
+src/parameters.hype:10:11: error: `missing` is not declared
+fn a6() { missing.foo(pair(missing, two)) }
+          ^^^^^^^
+src/parameters.hype:10:28: error: `missing` is not declared
+fn a6() { missing.foo(pair(missing, two)) }
+                           ^^^^^^^
+src/parameters.hype:10:37: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a6() { missing.foo(pair(missing, two)) }
+                                    ^^^
+src/parameters.hype:11:11: error: `missing` is not declared
+fn a7() { missing.foo(pair(two, missing)) }
+          ^^^^^^^
+src/parameters.hype:11:28: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a7() { missing.foo(pair(two, missing)) }
+                           ^^^
+src/parameters.hype:11:33: error: `missing` is not declared
+fn a7() { missing.foo(pair(two, missing)) }
+                                ^^^^^^^
+src/parameters.hype:12:25: error: `Missing` is not declared
+fn a8() { let _: Option[Missing] = pair(two, missing) }
+                        ^^^^^^^
+src/parameters.hype:12:41: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a8() { let _: Option[Missing] = pair(two, missing) }
+                                        ^^^
+src/parameters.hype:12:46: error: `missing` is not declared
+fn a8() { let _: Option[Missing] = pair(two, missing) }
+                                             ^^^^^^^
+src/parameters.hype:13:25: error: `Missing` is not declared
+fn a9() { let _: Option[Missing] = some(|x| x) }
+                        ^^^^^^^
+src/parameters.hype:14:25: error: `Missing` is not declared
+fn b9() { let _: Option[Missing] = pair(1_u8, |x| x) }
+                        ^^^^^^^
+src/parameters.hype:14:48: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn b9() { let _: Option[Missing] = pair(1_u8, |x| x) }
+                                               ^
+src/places.hype:5:18: error: `Missing` is not declared
+fn a1() { let _: Missing = id(two) }
+                 ^^^^^^^
+src/places.hype:5:31: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a1() { let _: Missing = id(two) }
+                              ^^^
+src/places.hype:6:25: error: `Missing` is not declared
+fn a2() { let _: Option[Missing] = id(two) }
+                        ^^^^^^^
+src/places.hype:6:39: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a2() { let _: Option[Missing] = id(two) }
+                                      ^^^
+src/places.hype:7:18: error: `Missing` is not declared
+fn a3() { let _: Missing = id(|x| x) }
+                 ^^^^^^^
+src/places.hype:8:18: error: `Missing` is not declared
+fn a4() { let _: Missing = ret(missing, two) }
+                 ^^^^^^^
+src/places.hype:8:32: error: `missing` is not declared
+fn a4() { let _: Missing = ret(missing, two) }
+                               ^^^^^^^
+src/places.hype:9:18: error: `Missing` is not declared
+fn a5() { let _: Missing = ret(two, two) }
+                 ^^^^^^^
+src/places.hype:9:32: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+fn a5() { let _: Missing = ret(two, two) }
+                               ^^^
+src/places.hype:9:37: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a5() { let _: Missing = ret(two, two) }
+                                    ^^^
+src/places.hype:10:18: error: `Missing` is not declared
+fn a6() { let _: Missing = ret(missing, |x| x) }
+                 ^^^^^^^
+src/places.hype:10:32: error: `missing` is not declared
+fn a6() { let _: Missing = ret(missing, |x| x) }
+                               ^^^^^^^
+src/places.hype:11:11: error: `missing` is not declared
+fn a7() { missing.foo(two) }
+          ^^^^^^^
+src/places.hype:12:11: error: `missing` is not declared
+fn a8() { missing.foo(id(two)) }
+          ^^^^^^^
+src/places.hype:12:26: error: nothing here states the argument of `T`: a call states it in `[]`
+fn a8() { missing.foo(id(two)) }
+                         ^^^
+src/places.hype:13:11: error: `missing` is not declared
+fn a9() { missing.foo(ret(missing, two)) }
+          ^^^^^^^
+src/places.hype:13:27: error: `missing` is not declared
+fn a9() { missing.foo(ret(missing, two)) }
+                          ^^^^^^^
+src/places.hype:14:22: error: nothing here states the argument of `T`: a call states it in `[]`
+fn b1() { let _ = id(two) }
+                     ^^^
+src/places.hype:15:24: error: expected `i32`, found a closure
+fn b2() { let _: i32 = id(two) }
+                       ^^^^^^^
+src/places.hype:15:27: error: nothing here states the argument of `T`: a call states it in `[]`
+fn b2() { let _: i32 = id(two) }
+                          ^^^
+src/shapes.hype:7:27: error: expected `fn(i32)`, found `fn() -> Option[_]`
+fn a() { let k: fn(i32) = g1 }
+                          ^^
+src/shapes.hype:8:31: error: expected `fn() -> i32`, found `fn() -> Option[_]`
+fn b() { let k: fn() -> i32 = g1 }
+                              ^^
+src/shapes.hype:9:35: error: expected `fn(&i32) -> i32`, found `fn(&_) -> Option[_]`
+fn c() { let k: fn(&i32) -> i32 = g2 }
+                                  ^^
+src/shapes.hype:10:35: error: expected `fn(&i32) -> i32`, found `fn(&_) -> Option[_]`
+fn d() { let k: fn(&i32) -> i32 = g3 }
+                                  ^^
+src/shapes.hype:11:42: error: expected `fn(&i32) -> Option[u8]`, found `fn(&_) -> Option[_]`
+fn e() { let k: fn(&i32) -> Option[u8] = g2 }
+                                         ^^
+src/shapes.hype:12:28: error: `Missing` is not declared
+fn f() { let k: fn(i32) -> Missing = g4 }
+                           ^^^^^^^
+src/shapes.hype:13:20: error: `Missing` is not declared
+fn g() { let k: fn(Missing) -> i32 = g4 }
+                   ^^^^^^^
+src/shapes.hype:18:36: error: expected `fn(i32) -> bool`, found `fn(i32)`
+fn m() { let k: &fn(i32) -> bool = &g5 }
+                                   ^^^
+src/shapes.hype:19:17: error: `Missing` is not declared
+fn n() { let k: Missing = g5 }
+                ^^^^^^^
+src/shapes.hype:20:23: error: expected `i32`, found a closure
+fn o() { let k: i32 = g5 }
+                      ^^
+src/shapes.hype:20:23: error: nothing here states the argument of `A`: a call states it in `[]`
+fn o() { let k: i32 = g5 }
+                      ^^
+src/shapes.hype:21:31: error: a function is given to C where it is declared `extern fn`, by which it is called as C's are
+fn p() { let k: extern fn() = g5 }
+                              ^^
+src/shapes.hype:22:18: error: nothing here states the argument of `A`: a call states it in `[]`
+fn q() { let k = g5 }
+                 ^^
+src/shapes.hype:23:33: error: expected `async fn(i32)`, found `fn(_)`
+fn r() { let k: async fn(i32) = g5 }
+                                ^^
+src/shapes.hype:24:32: error: expected `fn(i32, i32)`, found `fn(_)`
+fn s() { let k: fn(i32, i32) = g5 }
+                               ^^
+src/shapes.hype:25:33: error: expected `fn(i32, i32)`, found `fn(&_) -> Option[_]`
+fn t() { let k: &fn(i32, i32) = g3 }
+                                ^^
+src/shapes.hype:26:33: error: `missing` is not declared
+fn u() { let k: &fn(i32, i32) = missing[g3] }
+                                ^^^^^^^
+src/stated.hype:6:10: error: `Missing` is not declared
+  let a: Missing = takes(&|x| x)
+         ^^^^^^^
+src/stated.hype:6:28: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+  let a: Missing = takes(&|x| x)
+                           ^
+src/stated.hype:7:10: error: `Missing` is not declared
+  let b: Missing = any(|x| x)
+         ^^^^^^^
+src/stated.hype:8:17: error: `Missing` is not declared
+  let c: Option[Missing] = boxed(|x| x)
+                ^^^^^^^
+src/stated.hype:9:10: error: `Missing` is not declared
+  let d: Missing = takes(any(|x| x))
+         ^^^^^^^
+src/stated.hype:9:31: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+  let d: Missing = takes(any(|x| x))
+                              ^
+src/stated.hype:10:10: error: `Missing` is not declared
+  let e: Missing = any(takes(&|x| x))
+         ^^^^^^^
+src/stated.hype:10:32: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+  let e: Missing = any(takes(&|x| x))
+                               ^
+src/stated.hype:11:21: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+  let g: i32 = any(|x| x)
+                    ^

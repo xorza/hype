@@ -88,7 +88,7 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
                  (Problem){.span = token->span, .text = combine(c->arena, start, name, "`")});
         return (Constructor){.type = unknown_type(), .base = base};
     }
-    note_use(c->module, token, record->item->module, variant->at);
+    note_use(c->module, token, record->item->module, variant->at, variant->name);
     if (use != MARKER_CONSTRUCTOR && (variant->count != 0) != (n->kind == N_CALL)) {
         const char *full = combine(c->arena, record->item->name, ".", variant->name);
         check_error(c, n,
@@ -146,7 +146,7 @@ NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
     const Token *label = arg->kind == N_LABELED ? token_of(arg, R_NAME) : arg->first;
     const Member *member = variant_field(record_if_any(type), variant, name);
     if (member) {
-        note_use(c->module, label, named_record(type)->item->module, member->at);
+        note_use(c->module, label, named_record(type)->item->module, member->at, member->name);
     } else {
         const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
         const char *prefix = combine(c->arena, "`", owner, "` has no field `");

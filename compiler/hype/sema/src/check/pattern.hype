@@ -504,18 +504,17 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                 let (named: owner, stated: owner_written) = checker.named_before_dot(base) else {
                     fail checker.names.expected(Expected.Ty, base)
                 }
+                let def = match owner? {
+                    .Def(def) if checker.names.program.defs[def].kind == DefKind.Enum => def,
+                    _ => { fail checker.names.expected(Expected.Ty, base) },
+                }
                 // A variant takes no arguments of its own.
                 if written is Some(written) {
                     let at = checker.names.at(written.node)
                     fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
                 }
-                return match owner? {
-                    .Def(def) if checker.names.program.defs[def].kind == DefKind.Enum => {
-                        let variant = variant_named(checker, def, name)?
-                        Ok(Constructor.Variant(def:, variant:, written: owner_written))
-                    },
-                    _ => { fail checker.names.expected(Expected.Ty, base) },
-                }
+                let variant = variant_named(checker, def, name)?
+                return Constructor.Variant(def:, variant:, written: owner_written)
             }
         },
         _ => fail checker.names.expected(Expected.Ty, callee),

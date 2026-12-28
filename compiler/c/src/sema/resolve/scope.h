@@ -19,7 +19,10 @@ typedef struct Deprecation Deprecation;
 void check_markers(Module *m, const Node *parent, const Node *n);
 void attach_marker(Module *m, const Node *declaration, const Node *attribute);
 void deprecated_blocks(Module *m);
-void note_use(Module *from, const Token *at, const Module *owner, const Token *name);
+// Warns at `at` where what `owner` declares at `declared`, called `name`, is deprecated. A field
+// that a `comptime for` writes is named by a value there.
+void note_use(Module *from, const Token *at, const Module *owner, const Token *declared,
+              const char *name);
 void warn_unimplemented(Module *m, const Node *call);
 void warn_unread_imports(Module *m);
 
@@ -53,8 +56,12 @@ void check_unsafe(Module *module, Span at);
 bool reserved_name(const char *name);
 bool check_name(Syntax *s, const Token *at, const char *name);
 bool reserved_member_name(const char *name);
-bool refused_member_name(Syntax *s, const Node *n);
-bool check_member_name(Syntax *s, const Node *n, const char *name);
+static inline bool extern_function(const Node *n) {
+    return n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN;
+}
+// Whether a block or a trait declares no such member, which `check_member` tells.
+bool refused_member(Syntax *s, const Node *n);
+bool check_member(Syntax *s, const Node *n, const char *name);
 void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
                    const Token *previous);
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous);

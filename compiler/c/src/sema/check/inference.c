@@ -21,6 +21,8 @@ struct Variable {
 // Arguments that stand together, of which a variable stands for one at least.
 struct Inferred {
     Generics args;
+    // What leaves them unstated.
+    const Node *site;
     Inferred *next;
 };
 
@@ -75,7 +77,7 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
     if (open_arguments(args)) {
         Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
         Inferred *together = NEW(c->arena, Inferred, 1);
-        *together = (Inferred){.args = args, .next = owner->inferred};
+        *together = (Inferred){.args = args, .site = n, .next = owner->inferred};
         owner->inferred = together;
     }
     return true;
@@ -341,7 +343,7 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         if (!unify(x->result, y->result, depth + 1, mode)) {
             return false;
         }
-        if (holds_unknown(x) || holds_unknown(y)) {
+        if (holds_error(a, depth) || holds_error(b, depth)) {
             // What comes from where is as little known as what is wrong.
             return true;
         }
@@ -1048,10 +1050,18 @@ void settle_body(Checker *c) {
     for (const Inferred *it = open; it; it = it->next) {
         abandon_stated(c, it->args);
     }
-    for (Variable *v = root_fn->variables; v; v = v->next) {
-        if (open_variable(v)) {
-            cannot_infer(c, v->site, v->name);
-            v->assigned = unknown_type();
+    // Of several that are one, the first is told of.
+    for (const Inferred *it = open; it; it = it->next) {
+        for (size_t i = 0; i < it->args.count; ++i) {
+            const Argument arg = resolve_value(it->args.args[i]);
+            const Type type = resolve_type(c->arena, arg.type);
+            Variable *v = arg.symbol                ? arg.symbol->inferred
+                          : type.kind == INFER_TYPE ? type.data.variable
+                                                    : NULL;
+            if (v && open_variable(v)) {
+                cannot_infer(c, it->site, it->args.params[i]->name);
+                v->assigned = unknown_type();
+            }
         }
     }
     settle_expr(c, root_fn->body);

@@ -42,7 +42,9 @@ use value.ValueId
 /// `.move()` gives it away.
 pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) -> ExprId {
     let (given:, refused:) = offered(checker, expr, expect, lend)
-    if refused is Some(refused) { stays(checker, given, refused) } else { given }
+    let of = refused else { return given }
+    let ty = checker.ty(given)
+    stays(checker, given, ty, of)
 }
 
 /// Gives the value of `expr` away as [`given`] does, and holds it to what its place takes. One that is not
@@ -68,7 +70,7 @@ pub(parent) fn given_to(
         None => true,
     }
     if is_lent || takes_any {
-        let given = stays(checker, given, refused)
+        let given = stays(checker, given, ty, refused)
         return held_to(checker, given, expect)
     }
     let told_count = checker.names.program.told.errors().len()
@@ -86,13 +88,19 @@ pub(parent) fn given_to(
     checker.body.pending.put_off.truncate(put_off)
     checker.body.pending.crossings.truncate(crossings)
     checker.body.pending.hidings.truncate(hidings)
+    let held = stays(checker, held, ty, refused)
     forget_ty(checker, ty)
-    stays(checker, held, refused)
+    held
 }
 
-/// Reports `error`, by which the value of `expr` stays where it is.
-fn stays(checker: &mut Checker, expr: ExprId, error: SemaError) -> ExprId {
-    checker.names.error(error).drop()
+/// Reports that the value of `expr`, of the type `ty`, stays where it is, as it is refused to be used as
+/// `of` says.
+fn stays(checker: &mut Checker, expr: ExprId, ty: TyId, of: Use) -> ExprId {
+    // Its place may have stated the rest of the type, or be wrong in that.
+    let known = resolved(checker, ty)
+    let ty = if known == checker.error { ty } else { known }
+    let error = refusal(checker, ty, checker.names.at(checker.node(expr)), of)
+    checker.names.error(error else { panic("it was refused") }).drop()
     // What it leaves open its place may have stated.
     let ty = checker.ty(expr)
     forget_ty(checker, ty)
@@ -100,13 +108,14 @@ fn stays(checker: &mut Checker, expr: ExprId, error: SemaError) -> ExprId {
     expr
 }
 
-/// The value of `expr` as [`given`] gives it away, and the error by which it stays where it is.
+/// The value of `expr` as [`given`] gives it away, and what it is refused to be used as, by which it stays where
+/// it is.
 fn offered(
     checker: &mut Checker,
     expr: ExprId,
     expect: Expect,
     lend: Borrow,
-) -> (given: ExprId, refused: Option[SemaError]) {
+) -> (given: ExprId, refused: Option[Use]) {
     if expect == Expect.Discard {
         return (given: expr, refused: None)
     }
@@ -143,11 +152,11 @@ fn offered(
     }
     let at = checker.names.at(node)
     let of = Use.Given(reach)
-    let refused = refusal(checker, ty, at, of)
-    if refused is None {
-        ask(checker, ty, at, Question.Allowed(of))
+    if refusal(checker, ty, at, of) is Some(_) {
+        return (given: expr, refused: Some(of))
     }
-    (given: expr, refused:)
+    ask(checker, ty, at, Question.Allowed(of))
+    (given: expr, refused: None)
 }
 
 /// A value a method whose `self` is the value takes whole: moved out of a place whose
@@ -169,8 +178,8 @@ pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
     }
     let at = checker.names.at(node)
     let of = Use.Given(from)
-    if refusal(checker, ty, at, of) is Some(refused) {
-        return stays(checker, expr, refused)
+    if refusal(checker, ty, at, of) is Some(_) {
+        return stays(checker, expr, ty, of)
     }
     ask(checker, ty, at, Question.Allowed(of))
     expr

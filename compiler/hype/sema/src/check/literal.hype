@@ -84,7 +84,7 @@ pub(parent) fn literal(
     }
     // The value until the statement ends; an assignment to it is one to a value.
     let expr = constant(checker, Value.Unit, ty, node)
-    checker.walk.literals.push(Literal(expr:, node: literal, is_negative:))
+    checker.walk.literals.push(Literal(expr:, ty:, node: literal, is_negative:))
     expr
 }
 
@@ -105,8 +105,8 @@ pub fn marks(checker: &Checker) -> Marks {
 /// is reported, and has its value read.
 pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
     for nth in marks.literals..checker.walk.literals.len() {
-        let Literal(expr:, node:, is_negative:) = checker.walk.literals[nth]
-        let ty = checker.ty(expr)
+        let Literal(expr:, ty:, node:, is_negative:) = checker.walk.literals[nth]
+        let ty = resolved(checker, ty)
         let value = match checker.kind(ty) {
             .Int(ty) => match match known(checker, node).int_value() {
                 Some(magnitude) => int_value(ty, magnitude, is_negative),
@@ -136,6 +136,7 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             _ => panic("a literal is of a number's type"),
         }
         let made = match value {
+            Ok(_) if checker.ty(expr) == checker.error => Expr.Error,
             Ok(value) => Expr.Literal(checker.names.program.types.values.intern(value)),
             Err(ty) => {
                 let at = checker.names.at(checker.node(expr))

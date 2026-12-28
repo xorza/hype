@@ -108,13 +108,10 @@ bool may_destroy(Type type) {
     return destroys_with(type, WITH_ARGUMENTS);
 }
 static bool closes(Type type, Parameters params) {
-    while (type.kind == ARRAY_TYPE) {
-        type = *element_of(type);
-    }
     if (type.kind == TYPE_PARAM) {
         return params == WITH_ARGUMENTS && type_parameter(type)->must_close;
     }
-    // No closure captures a must-close value.
+    // An array of must-close values is refused where it is written, and no closure captures one.
     const Record *r = record_if_any(type);
     if (!r || r->closure) {
         return false;

@@ -842,28 +842,21 @@ impl Resolver {
 
     /// The module the expression before a dot names, in a type.
     pub fn module_at(self: &mut Self, node: NodeId) -> Result[ModuleId, Reported] {
-        match self.node(node) {
-            .Name => { },
-            _ => {
-                mut root = node
-                while self.node(root) is .Field(base:, ..) {
-                    root = base
-                }
-                if self.node(root) == Node.Name {
-                    self.name_of_item(self.first_token(root))?.drop()
-                }
-                let at = self.at(node)
-                fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
-            },
+        mut root = node
+        while self.node(root) is .Field(base:, ..) | .Bracket(base:, ..) {
+            root = base
         }
-        let token = self.first_token(node)
-        let name = self.symbol(token)
-        // A local or a type parameter is declared, and is no module either.
-        let is_own = self.generic_named(name) is Some(_) ||
-            self.scope.local(name) is Some(_) && !self.is_item_named(name)
-        if !is_own {
-            if self.name_of_item(token)? is .Module(module) {
-                return module
+        if self.node(root) == Node.Name {
+            let token = self.first_token(root)
+            let name = self.symbol(token)
+            // A local or a type parameter is declared, and is no module either.
+            let is_own = self.generic_named(name) is Some(_) ||
+                self.scope.local(name) is Some(_) && !self.is_item_named(name)
+            if !is_own {
+                let named = self.name_of_item(token)?
+                if root == node && named is .Module(module) {
+                    return module
+                }
             }
         }
         let at = self.at(node)

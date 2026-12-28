@@ -1,0 +1,30 @@
+//- package.hype
+name = "corpus.err_library_values"
+unsafe = true
+//- src/main.hype
+// A function of a library as a value: one that takes more arguments is none, and one whose signature is wrong
+// is told of there alone.
+unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+unsafe extern fn bad(path: *u8, flags: i32, ...) -> Missing
+unsafe extern fn bad2(path: *u8, flags: i32) -> Missing
+unsafe extern fn write(fd: i32, count: usize) -> isize
+fn takes(f: &fn(i32, usize) -> isize) { }
+fn number(n: i32) { }
+fn a() { takes(open.move()) }
+fn b() { takes(write.move()) }
+fn c() { takes(open) }
+fn d() { let x = open.move() }
+fn e() { let x = write.move() }
+fn f() { write.drop() }
+fn g() { open.drop() }
+fn h() { let x = &open }
+fn i() { let x = &write }
+fn j() { let x = open == open }
+fn k() { number(bad) }
+fn l() { let x = bad }
+fn m() { let x: i32 = bad }
+fn n() { let x: i32 = bad2 }
+fn o() { let x = bad2 }
+fn p() { let x = bad.move() }
+fn q() { bad2.move() }
+fn main() { }

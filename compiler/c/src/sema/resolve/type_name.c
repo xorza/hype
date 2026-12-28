@@ -201,3 +201,18 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     }
     return name->type;
 }
+Type named_owner(Checker *c, const Item *item, const Node *at) {
+    assert(item);
+    const Type type = named_type(c, item, at);
+    if (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE || type.kind == UNKNOWN ||
+        type.kind == ARRAY_TYPE || type.kind == BOOLEAN || type.kind == CHARACTER ||
+        type.kind == STR_TYPE || numeric(type)) {
+        return type;
+    }
+    const char *prefix = combine(c->arena, "`", item->name, "` names `");
+    check_error(c, at,
+                combine(c->arena, prefix, type.name,
+                        "`, which is no struct and no enum: a value of it is written with no name, "
+                        "and it has no functions"));
+    return unknown_type();
+}

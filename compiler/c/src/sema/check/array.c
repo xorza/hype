@@ -10,16 +10,6 @@ bool can_unsize(Arena *arena, Type want, Type found) {
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
            equate(arena, *element_of(want), *element_of(found));
 }
-static bool allowed(Checker *c, const Node *at, Type item) {
-    if (must_close(item)) {
-        check_error(c, at,
-                    combine(c->arena, "`", item.name,
-                            "` is must-close, and an array holds no must-close values: no pattern "
-                            "takes one apart"));
-        return false;
-    }
-    return true;
-}
 Type read_array(Checker *c, const Node *n) {
     if (n->kind == N_ARRAY) {
         const Node *element = child(n, R_ITEMS);
@@ -27,7 +17,9 @@ Type read_array(Checker *c, const Node *n) {
             check_error(c, n, "expected a type");
             return unknown_type();
         }
-        return slice_of(c->arena, read_type(c, element));
+        const Type item = read_type(c, element);
+        check_element(c, n, item);
+        return slice_of(c->arena, item);
     }
     const Node *element = child(n, R_ARGS);
     if (!element || !element->next || element->next->next) {
@@ -50,6 +42,7 @@ Type read_array(Checker *c, const Node *n) {
     c->indirect = true;
     const Type item = read_type(c, element);
     c->indirect = indirect;
+    check_element(c, element, item);
     Argument length = {0};
     if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
         Type wrong = unknown_type();
@@ -63,9 +56,6 @@ Type read_array(Checker *c, const Node *n) {
     }
     if (!c->collect && item.kind == UNKNOWN) {
         return item;
-    }
-    if (!allowed(c, n, item)) {
-        return unknown_type();
     }
     const Type array = array_of(c->arena, item, length);
     if (!indirect) {
@@ -104,7 +94,8 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     if (open && values) {
         item = result->first->type;
     }
-    if (!reported && item.kind != UNKNOWN && allowed(c, n, resolve_type(c->arena, item))) {
+    if (!reported && item.kind != UNKNOWN) {
+        check_element(c, n, resolve_type(c->arena, item));
         result->type =
             array_of(c->arena, item, (Argument){.type = primitive("usize"), .bits = length});
     }

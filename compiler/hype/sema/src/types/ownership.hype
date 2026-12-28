@@ -251,9 +251,9 @@ fn closes(program: &Program, ty: TyId, params: Params) -> bool {
         .Tuple(fields) => program.types.tuples[fields]
             .iter()
             .any(|field| closes(program, field.ty, params)),
-        .ArrayTy(elem:, ..) => closes(program, elem, params),
         .Param(param) => { params == Params.AsMarked && param.marks.closing == Closing.MustClose },
-        // No closure captures one, whose captures are not known until its body's end.
+        // An array of one is refused where it is written, and no closure captures one, whose captures are not
+        // known until its body's end.
         _ => false,
     }
 }

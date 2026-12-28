@@ -1,3 +1,4 @@
+#include "condition.h"
 #include "marker_kind.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
@@ -182,6 +183,26 @@ static bool may_own(const Checker *c, const Node *base) {
     return type_name(item) || (item->node->kind != N_FN && item->node->kind != N_TRAIT &&
                                item->node->kind != N_COMPTIME_LET);
 }
+// Whether `site`, where the struct or enum `item` is named as a type, writes as many arguments as
+// it takes.
+static bool all_stated(Checker *c, const Item *item, const Node *site) {
+    const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
+    const Generics g = item->value.record->generics;
+    const size_t written = n->kind == N_BRACKET ? count(child(n, R_ARGS)) : 0;
+    size_t min = g.count;
+    while (min && child(g.params[min - 1]->node, R_DEFAULT)) {
+        --min;
+    }
+    if (written >= min && written <= g.count) {
+        return true;
+    }
+    wrong_generic_count(c, site, item->name, min, g.count, written);
+    if (written < min) {
+        Generics given = fresh_arguments(c->arena, g);
+        (void)read_arguments(c, n, item->name, given, 0, g.count);
+    }
+    return false;
+}
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (n->kind == N_STATED_TYPE) {
         stated_elsewhere(c, n);
@@ -270,6 +291,20 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         if (!value_taken(c, n)) {
             return false;
         }
+        const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+        const Item *owner = constant ? NULL : path_item(c->module, head);
+        if (owner && owner->node &&
+            (owner->node->kind == N_STRUCT || owner->node->kind == N_ENUM) &&
+            !all_stated(c, owner, base)) {
+            return false;
+        }
+        if (base->kind == N_BRACKET && head->kind == N_NAME) {
+            const char *name = token_text(c->syntax, head->first);
+            if ((primitive(name).kind != UNKNOWN || !strcmp(name, "Self") || type_name(owner)) &&
+                type_expression(c, base).kind == UNKNOWN) {
+                return false;
+            }
+        }
     }
     if (c->collect && constant) {
         *out = value_parameter(c, constant, n, type);
@@ -280,13 +315,20 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
                                    : NULL;
     if (!e && n->kind == N_FIELD) {
         const Node *base = required(n, R_BASE);
-        const char *name = base->kind == N_NAME ? token_text(c->syntax, base->first) : "";
+        const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+        const char *name = head->kind == N_NAME ? token_text(c->syntax, head->first) : "";
         if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") ||
             (base->kind == N_NAME && type_name(item_named(c->module, name)))) {
             const Type owner = read_type(c, base);
             if (owner.kind != UNKNOWN) {
                 no_member_constant(c, n, owner.name);
             }
+            return false;
+        }
+        const char *root = token_text(c->syntax, n->first);
+        if (parameter_named(c->generics, root) ||
+            (local_binding(c, root) && !item_named(c->module, root))) {
+            no_module(c->syntax, base);
             return false;
         }
         if (!lookup_item(c->module, n)) {
@@ -338,7 +380,7 @@ void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t mi
     repeat(&message, 0, 1);
     check_error(c, at, message.data);
 }
-typedef enum { USED_AS_ARGUMENT, USED_AS_VALUE, USED_AS_GENERIC } TypeUse;
+typedef enum { USED_AS_ARGUMENT, USED_AS_ELEMENT, USED_AS_VALUE, USED_AS_GENERIC } TypeUse;
 typedef struct ArgumentUse ArgumentUse;
 struct ArgumentUse {
     TypeUse use;
@@ -404,6 +446,28 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
                             : "` takes no must-close type: a parameter marked `@must_close` does"));
     return false;
 }
+// Holds what an array or a slice holds to what its values are.
+void check_element(Checker *c, const Node *at, Type type) {
+    if (type.kind == UNKNOWN) {
+        return;
+    }
+    const bool sized = !unsized(type);
+    if ((c->collect && c->collect->first) || (sized && !c->checked->holdings_ready)) {
+        defer_argument(c, USED_AS_ELEMENT, at, NULL, NULL, type);
+        return;
+    }
+    if (!sized) {
+        check_error(c, at,
+                    combine(c->arena, "`", type.name,
+                            "` has no size of its own, and an array's values each have one: it "
+                            "holds references to such values"));
+    } else if (must_close(type)) {
+        check_error(c, at,
+                    combine(c->arena, "`", type.name,
+                            "` is must-close, and an array holds no must-close values: no pattern "
+                            "takes one apart"));
+    }
+}
 bool accepts_arguments(Checker *c, const Node *at, Type type) {
     const Generics g = named_record(type)->generics;
     bool valid = require_bounds(c, at, g);
@@ -424,6 +488,9 @@ static void check_argument_use(Checker *c, const ArgumentUse *a) {
     switch (a->use) {
     case USED_AS_ARGUMENT:
         (void)accepts_argument(&use, a->at, a->name, a->param, type);
+        break;
+    case USED_AS_ELEMENT:
+        check_element(&use, a->at, type);
         break;
     case USED_AS_VALUE:
         refuse_unsized(&use, a->at, type);
@@ -583,19 +650,10 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
     const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
     Record *master = item->value.record;
     const Generics g = master->generics;
-    const size_t written = n->kind == N_BRACKET ? count(child(n, R_ARGS)) : 0;
-    size_t min = g.count;
-    while (min && child(g.params[min - 1]->node, R_DEFAULT)) {
-        --min;
-    }
-    if (written < min || written > g.count) {
-        wrong_generic_count(c, site, item->name, min, g.count, written);
-        if (written < min) {
-            Generics given = fresh_arguments(c->arena, g);
-            (void)read_arguments(c, n, item->name, given, 0, g.count);
-        }
+    if (!all_stated(c, item, site)) {
         return unknown_type();
     }
+    const size_t written = n->kind == N_BRACKET ? count(child(n, R_ARGS)) : 0;
     Generics args = fresh_arguments(c->arena, g);
     if (!read_arguments(c, n, item->name, args, 0, g.count)) {
         return unknown_type();

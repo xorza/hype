@@ -132,9 +132,9 @@ Expr *let_statement(Checker *c, const Node *n) {
     const Node *pat = required(n, R_PATTERN);
     const Node *annotation = child(n, R_TY);
     const Type ty = annotation ? read_type(c, annotation) : unknown_type();
-    const Expect usage = annotation && ty.kind == UNKNOWN ? INVALID_GIVEN
-                         : unpack(c, pat)                 ? PLACE
-                                                          : GIVEN;
+    const bool misread = annotation && ty.kind == UNKNOWN;
+    const Expect usage =
+        unpack(c, pat) ? (misread ? INVALID_HINT : PLACE) : (misread ? INVALID_GIVEN : GIVEN);
     const Node *init = required(n, R_VALUE);
     if (init->kind == N_ELSE && variant_pattern(c, pat)) {
         const Node *taken = required(init, R_VALUE);
@@ -241,8 +241,9 @@ Expr *return_expr(Checker *c, const Node *n) {
     } else {
         require_type(c, n, result, unit_type());
     }
-    if (c->function->enclosing && c->function->result.kind == UNKNOWN) {
+    if (c->function->enclosing && c->function->result.kind == UNKNOWN && !told_result(c)) {
         c->function->result = value ? value->type : unit_type();
+        c->function->misread_result = c->function->result.kind == UNKNOWN;
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
 }
@@ -296,12 +297,15 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
             const char *name = token_text(c->syntax, root->first);
             const Item *of = item_named(c->module, name);
             if (of ? of->node && of->node->kind != N_FILE : reserved_name(name)) {
-                check_error(c, required(head, R_BASE), "expected a type");
+                const Node *base = required(head, R_BASE);
+                if (!type_name(of) || named_owner(c, of, base).kind != UNKNOWN) {
+                    check_error(c, base, "expected a type");
+                }
                 return failed_call(c, n);
             }
         }
         if (type_name(item)) {
-            const Type owner = named_type(c, item, written);
+            const Type owner = named_owner(c, item, written);
             if (owner.kind != STRUCT_TYPE) {
                 if (owner.kind != UNKNOWN) {
                     check_error(c, written, "expected a type");

@@ -335,12 +335,15 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         if (index < written) {
             const Type pattern = f->params[index++].type;
             Type expected = substitute(c->arena, g, pattern);
-            if (abandoned && pattern.kind == TYPE_PARAM &&
-                resolve_type(c->arena, expected).kind == INFER_TYPE) {
+            const bool open = abandoned && pattern.kind == TYPE_PARAM &&
+                              resolve_type(c->arena, expected).kind == INFER_TYPE;
+            if (open) {
                 expected = unknown_type();
             }
-            if (!unknown && pattern.kind == TYPE_PARAM && (misplaced || holds_error(want, 0)) &&
-                resolve_type(c->arena, expected).kind == UNKNOWN) {
+            const bool of_place = pattern.kind == TYPE_PARAM && want.kind != UNKNOWN &&
+                                  holds_error(want, 0) &&
+                                  resolve_type(c->arena, expected).kind == UNKNOWN;
+            if (!unknown && (open || of_place)) {
                 c->unstated_arg = a;
             }
             if (pattern.kind == UNKNOWN ||
@@ -356,6 +359,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             }
             if ((*tail)->type.kind == UNKNOWN) {
                 if (pattern.kind != UNKNOWN && depends_on_arguments(pattern)) {
+                    // What it would have stated is asked of no other argument.
+                    abandon_inference(expected);
                     valid_arguments = false;
                 }
             } else {
@@ -471,7 +476,8 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         }
         check_available(c->module, at, f->module, f->node);
     } else {
-        note_use(c->module, at, f->module, token_of(f->node, R_NAME));
+        const Token *named = token_of(f->node, R_NAME);
+        note_use(c->module, at, f->module, named, token_text(f->module->syntax, named));
     }
     if (!f->result.name || f->unread_signature) {
         if (base) {
@@ -485,7 +491,9 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
             return failed_call(c, n);
         }
         if (!has_receiver(f)) {
-            if (!called_on_owner(c, n, f, base, site)) {
+            const Node *written = required(n, R_CALLEE);
+            const Generics g = fresh_arguments(c->arena, f->generics);
+            if (!called_on_owner(c, n, f, base, site) || !read_written(c, written, f, g)) {
                 return failed_call(c, n);
             }
             diagnose(c->syntax,
@@ -572,21 +580,6 @@ static Type receiver_type(Type type) {
     }
     return type;
 }
-static Type named_owner(Checker *c, const Item *item, const Node *base) {
-    assert(item);
-    const Type type = named_type(c, item, base);
-    if (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE || type.kind == UNKNOWN ||
-        type.kind == ARRAY_TYPE || type.kind == BOOLEAN || type.kind == CHARACTER ||
-        type.kind == STR_TYPE || numeric(type)) {
-        return type;
-    }
-    const char *prefix = combine(c->arena, "`", item->name, "` names `");
-    check_error(c, base,
-                combine(c->arena, prefix, type.name,
-                        "`, which is no struct and no enum: a value of it is written with no name, "
-                        "and it has no functions"));
-    return unknown_type();
-}
 static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type want) {
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
@@ -601,16 +594,6 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             }
         }
         if (refuse_arguments(c, n)) {
-            return failed_call(c, n);
-        }
-        const Item *named =
-            base->kind == N_NAME && !local_binding(c, token_text(c->syntax, base->first))
-                ? item_named(c->module, token_text(c->syntax, base->first))
-                : NULL;
-        if (!drop && named && named->node && named->node->kind == N_FN &&
-            tag_of(named->node, R_LINKAGE) == V_EXTERN && !child(named->node, R_BODY)) {
-            // What C's function is given as is made here.
-            check_error(c, base, "this value is in no place, and is given away without `.move()`");
             return failed_call(c, n);
         }
         Expr *value = check_as(c, base, unknown_type(), PLACE);
@@ -692,7 +675,8 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             return no_method(c, n, (Type){.name = head->name, .kind = UNIT}, at);
         }
         signature(c->checked, operation_fn);
-        note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME));
+        note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME),
+                 token_text(c->syntax, at));
         check_visibility(c->module, at, operation_fn->module, operation_fn->node,
                          token_of(operation_fn->node, R_NAME));
         Expr *object = effect_receiver(c, n, operation_fn);
@@ -894,6 +878,10 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
         if (type.kind != UNKNOWN) {
             check_error(c, required(n, R_CALLEE), "expected a function");
         }
+        return failed_beside(c, n, fn);
+    }
+    // A type that is wrong in part is wrong, as one that is written is.
+    if (holds_error(target, 0)) {
         return failed_beside(c, n, fn);
     }
     Function *f = signature_of(target);

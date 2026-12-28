@@ -172,6 +172,10 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
         }
         const Token *name = token_of(n, R_NAME);
         const char *id = token_text(syntax, name);
+        if (trait_item(trait, id) != n) {
+            // The first of a name is the item.
+            continue;
+        }
         if (n->kind == N_ASSOC_TYPE) {
             if (object.kind == UNKNOWN || stated_type(object, n).kind != UNKNOWN) {
                 continue;
@@ -179,6 +183,14 @@ static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *
             const char *text = combine(c->arena, of, " does not say what its `", id);
             return (Refusal){
                 .owner = item, .name = name, .text = combine(c->arena, text, "` is", "")};
+        }
+        Function *f = method_of(trait, id);
+        if (f) {
+            signature(c->checked, f);
+        }
+        if (f && has_receiver(f) && (f->unread_signature || holds_error(f->params[0].type, 0))) {
+            // What is wrong with its `self` is told where it is declared.
+            continue;
         }
         const char *why = unavailable(item->module, n);
         if (why) {

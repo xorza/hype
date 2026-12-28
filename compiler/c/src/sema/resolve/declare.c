@@ -127,12 +127,13 @@ static size_t declare(Checker *c, Function *f) {
         check_unsafe(f->module, at->span);
         c->exposure = exposed_by(c->module, n, exposure_of_member(f));
         const Node *written = required(n, R_TY);
-        const Type ty = read_type(c, written);
+        Type ty = read_type(c, written);
         if (ty.kind != UNKNOWN && !c_field(ty)) {
             check_error(c, written,
                         "a variable of a library is a number, `bool`, a raw pointer to a type "
                         "with a size, an `extern fn`, an `Option` of one, an array of them or a "
                         "`@layout(c)` struct");
+            ty = unknown_type();
         }
         const TypeKind kind = tag_of(n, R_MUTABILITY) == V_MUTABLE ? MUT_PTR : RAW_PTR;
         f->result = reference_to(c->arena, kind, ty);

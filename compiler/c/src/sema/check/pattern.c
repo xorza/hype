@@ -233,7 +233,9 @@ static const Item *pattern_item(Pattern p, const Node *id) {
     if (id->kind != N_FIELD || !declared || !declared->node) {
         return declared;
     }
-    check_error(c, base, "expected a type");
+    if (!type_name(declared) || named_owner(c, declared, base).kind != UNKNOWN) {
+        check_error(c, base, "expected a type");
+    }
     return NULL;
 }
 static Expr *patterns_alone(Pattern p, const Node *n) {
@@ -543,7 +545,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                 const bool renamed = type_name(item);
                 if (renamed || (item && item->node && item->node->kind == N_STRUCT)) {
                     const Type named =
-                        renamed ? named_type(c, item, callee) : declared_type(c, item);
+                        renamed ? named_owner(c, item, callee) : declared_type(c, item);
                     if (named.kind != STRUCT_TYPE) {
                         if (named.kind != UNKNOWN) {
                             check_error(c, callee, "expected a type");

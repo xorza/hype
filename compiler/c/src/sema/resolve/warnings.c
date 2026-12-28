@@ -74,11 +74,11 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
         // It is refused where it is declared.
         return;
     }
-    if (is_member(parent, n) && refused_member_name(s, n)) {
+    if (is_member(parent, n) && refused_member(s, n)) {
         return;
     }
-    if ((parent->kind == N_TRAIT || parent->kind == N_EFFECT) && !is_member(parent, n) &&
-        n->kind != N_TYPE_PARAM && n->kind != N_VALUE_PARAM) {
+    if ((of_trait || parent->kind == N_IMPL) && !is_member(parent, n) && n->kind != N_TYPE_PARAM &&
+        n->kind != N_VALUE_PARAM) {
         // It is refused where it stands.
         return;
     }
@@ -172,12 +172,13 @@ static void warn(Module *m, Span at, Text text) {
     }
     diagnose(s, (Problem){.span = at, .text = copy_text(s->arena, text), .warning = true});
 }
-void note_use(Module *from, const Token *at, const Module *owner, const Token *name) {
-    const Deprecation *d = lookup(owner, name);
+void note_use(Module *from, const Token *at, const Module *owner, const Token *declared,
+              const char *name) {
+    const Deprecation *d = lookup(owner, declared);
     if (d) {
         Buffer text = {.arena = from->syntax->arena};
         write_string(&text, "`");
-        append(&text, spelling(owner->syntax, name));
+        write_string(&text, name);
         write_string(&text, "` is deprecated: ");
         append(&text, d->message);
         warn(from, at->span, (Text){.data = text.data, .length = text.length});

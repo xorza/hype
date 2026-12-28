@@ -49,7 +49,7 @@ const Member *find_member(Checker *c, Type type, const Token *at) {
     }
     const Member *field = member_of(type, name);
     if (field && field->declaration) {
-        note_use(c->module, at, named_record(type)->item->module, field->at);
+        note_use(c->module, at, named_record(type)->item->module, field->at, field->name);
         check_field_visibility(c, type, field, at->span, WRITTEN_FIELD);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)

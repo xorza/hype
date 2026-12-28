@@ -38,7 +38,7 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
     if (!name) {
         return;
     }
-    note_use(from, at, owner, name);
+    note_use(from, at, owner, name, token_text(owner->syntax, name));
     const BuildCondition *needed = known_at(owner, name);
     if (!needed || implies(known_at(from, at), needed)) {
         return;

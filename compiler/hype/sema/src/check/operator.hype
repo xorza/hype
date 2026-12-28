@@ -1,7 +1,7 @@
 use check.Checker
 use check.call.forget_ty
 use check.expect.{Change, Expect}
-use check.fit.{given, given_to, held_to, is_error_taken, known_for}
+use check.fit.{given_to, held_to, is_error_taken, known_for}
 use check.literal.literal
 use check.overload.{
     assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
@@ -237,7 +237,6 @@ fn assign(
         let operator = LangOperator.Assign(op)
         let value_ty = checker.ty(value)
         if mixed_operator(checker, operator, ty, value_ty) is Some(def) {
-            let value = given(checker, value, Expect.Ty(value_ty), Borrow.TwoPhase)
             return assign_call(checker, def, place, value, node)
         }
     }

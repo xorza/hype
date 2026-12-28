@@ -471,8 +471,7 @@ static bool same_sources(Checker *c, const Function *f, const Function *decl) {
     }
     return true;
 }
-typedef enum { VALID_HEADER, INVALID_HEADER } HeaderState;
-static void check_method(Checker *c, Function *f, HeaderState header) {
+static void check_method(Checker *c, Function *f) {
     const Trait *trait = f->implementation->header.trait;
     const Token *token = token_of(f->node, R_NAME);
     const char *name = token_text(c->syntax, token);
@@ -482,9 +481,6 @@ static void check_method(Checker *c, Function *f, HeaderState header) {
             c, trait, token->span,
             combine(c->arena, "`", name,
                     is_effect(trait) ? "` is no item of the effect" : "` is no item of the trait"));
-        return;
-    }
-    if (header == INVALID_HEADER) {
         return;
     }
     signature(c->checked, decl);
@@ -527,6 +523,7 @@ static void check_method(Checker *c, Function *f, HeaderState header) {
         f->misfit = true;
     }
 }
+typedef enum { VALID_HEADER, INVALID_HEADER } HeaderState;
 static void check_items(Checker *c, const Implementation *impl, HeaderState header) {
     const Trait *trait = impl->header.trait;
     const Item *item = trait->item;
@@ -537,12 +534,12 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         }
         const Token *at = token_of(n, R_NAME);
         const char *name = token_text(item->module->syntax, at);
-        if (reserved_member_name(name)) {
+        if (refused_member(item->module->syntax, n)) {
             continue;
         }
         const Node *it = items;
         while (it) {
-            if ((it->kind == N_ASSOC_TYPE || it->kind == N_FN) &&
+            if ((it->kind == N_ASSOC_TYPE || it->kind == N_FN) && !extern_function(it) &&
                 equals(spelling(c->syntax, token_of(it, R_NAME)), name)) {
                 break;
             }
@@ -587,7 +584,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         refuse_must_close(c, type, a->node);
     }
     for (Function *f = impl->methods; f; f = f->next_method) {
-        check_method(c, f, header);
+        check_method(c, f);
     }
 }
 void verify_traits(Checker *c) {

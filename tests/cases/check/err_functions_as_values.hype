@@ -1,0 +1,151 @@
+//- package.hype
+name = "corpus.err_functions_as_values"
+//- src/shapes.hype
+// A generic function given as another `fn` is told of once, with `_` for each argument that nothing states.
+fn g1[T]() -> Option[T] { None }
+fn g2[T](a: &T) -> Option[T] { None }
+fn g3[A, B](a: &A) -> Option[B] { None }
+fn g4[A, B](a: A) -> B { loop { } }
+fn g5[A](a: A) { }
+fn a() { let k: fn(i32) = g1 }
+fn b() { let k: fn() -> i32 = g1 }
+fn c() { let k: fn(&i32) -> i32 = g2 }
+fn d() { let k: fn(&i32) -> i32 = g3 }
+fn e() { let k: fn(&i32) -> Option[u8] = g2 }
+fn f() { let k: fn(i32) -> Missing = g4 }
+fn g() { let k: fn(Missing) -> i32 = g4 }
+fn h() { let k: fn(i32) = g4 }
+fn i() { let k: fn(&i32) = g4 }
+fn j() { let k: fn(i32) -> &i32 = g4 }
+fn l() { let k: &fn(i32) = &g5 }
+fn m() { let k: &fn(i32) -> bool = &g5 }
+fn n() { let k: Missing = g5 }
+fn o() { let k: i32 = g5 }
+fn p() { let k: extern fn() = g5 }
+fn q() { let k = g5 }
+fn r() { let k: async fn(i32) = g5 }
+fn s() { let k: fn(i32, i32) = g5 }
+fn t() { let k: &fn(i32, i32) = g3 }
+fn u() { let k: &fn(i32, i32) = missing[g3] }
+//- src/beside.hype
+// What a wrong argument would have stated is asked of no other one.
+fn ret[T](f: fn() -> T, a: T) -> T { a }
+fn ret2[T](a: T, f: fn() -> T) -> T { a }
+fn ret3[T](f: fn(T), a: T) -> T { a }
+fn two[T]() -> T { loop { } }
+fn opt[T]() -> Option[T] { loop { } }
+fn tak[T](a: T) { }
+fn xa() { let _ = ret(a, two) }
+fn xb() { let _ = ret2(a, two) }
+fn xc() { let _ = ret2(a, opt) }
+fn xd() { let _ = ret3(tak, a) }
+fn xe() { let _ = ret(two, a) }
+fn xf() { let _ = ret(two, 1) }
+fn xg() { let _ = ret(two, two) }
+fn xh() { let _ = ret2(1, two) }
+fn xi() { let _ = ret(two) }
+fn xj() { let k: Missing = ret(two, two) }
+//- src/places.hype
+// Nor what the wrong place of the call would have.
+fn ret[T](f: fn() -> T, a: T) -> T { a }
+fn id[T](a: T) -> T { a }
+fn two[T]() -> T { loop { } }
+fn a1() { let _: Missing = id(two) }
+fn a2() { let _: Option[Missing] = id(two) }
+fn a3() { let _: Missing = id(|x| x) }
+fn a4() { let _: Missing = ret(missing, two) }
+fn a5() { let _: Missing = ret(two, two) }
+fn a6() { let _: Missing = ret(missing, |x| x) }
+fn a7() { missing.foo(two) }
+fn a8() { missing.foo(id(two)) }
+fn a9() { missing.foo(ret(missing, two)) }
+fn b1() { let _ = id(two) }
+fn b2() { let _: i32 = id(two) }
+//- src/parameters.hype
+// Of a wrong place only the parameters in the result are left untold.
+fn some[T](a: T) -> Option[T] { Some(a.move()) }
+fn pair[A, B](a: A, b: B) -> Option[A] { Some(a.move()) }
+fn two[T]() -> T { loop { } }
+fn a1() { let _: Option[Missing] = some(two) }
+fn a2() { let _: Option[Missing] = pair(two, two) }
+fn a3() { let _: Option[Missing] = pair(missing, two) }
+fn a4() { let _: Missing = pair(missing, two) }
+fn a5() { let _ = pair(missing, two) }
+fn a6() { missing.foo(pair(missing, two)) }
+fn a7() { missing.foo(pair(two, missing)) }
+fn a8() { let _: Option[Missing] = pair(two, missing) }
+fn a9() { let _: Option[Missing] = some(|x| x) }
+fn b9() { let _: Option[Missing] = pair(1_u8, |x| x) }
+//- src/closures.hype
+// So with what a closure takes, which nothing states where the function called is not generic.
+fn some[T](a: T) -> Option[T] { Some(a.move()) }
+fn pair[A, B](a: A, b: B) -> Option[A] { Some(a.move()) }
+fn none[A](b: A) { }
+fn len[A](b: A) -> i32 { 1 }
+fn a1() { let _: Option[Missing] = pair(|x| x, 1_u8) }
+fn a2() { let _: Option[Missing] = pair(|x| x, |x| x) }
+fn a3() { let _: Missing = none(|x| x) }
+fn a4() { missing.foo(none(|x| x)) }
+fn a5() { let _: Missing = len(|x| x) }
+fn a6() { missing.foo(some(|x| x)) }
+fn a7() { missing.foo(|x| x) }
+fn a8() { missing(some(|x| x)) }
+fn a9() { let _: i32 = some(|x| x) }
+fn b1() { let _: &Missing = &some(|x| x) }
+fn b2() { let _ = missing + len(|x| x) }
+fn b3() { let _ = missing[len(|x| x)] }
+//- src/stated.hype
+// A function that is not generic says what it takes, whatever its place is.
+fn takes(f: &fn(i32) -> i32) -> i32 { f(1) }
+fn any[T](f: T) -> T { f.move() }
+fn boxed[T](f: T) -> Option[T] { Some(f.move()) }
+fn main() { 
+  let a: Missing = takes(&|x| x)
+  let b: Missing = any(|x| x)
+  let c: Option[Missing] = boxed(|x| x)
+  let d: Missing = takes(any(|x| x))
+  let e: Missing = any(takes(&|x| x))
+  let g: i32 = any(|x| x)
+}
+//- src/lent.hype
+// One that is lent as another is named with what is known of it.
+fn g5[A](a: A) { }
+fn g6[A](a: A, b: A) -> A { a }
+fn a() { let k: fn(i32) -> bool = g5 }
+fn b() { let k: &fn(i32) -> bool = &g5 }
+fn c() { let k: &fn(i32) -> bool = g5 }
+fn d() { let k: fn(i32, u8) -> bool = g6 }
+fn e() { let k: &fn(i32, u8) -> bool = &g6 }
+fn f() { let k: (a: fn(i32) -> bool) = (a: g5) }
+fn g() { let k: [fn(i32) -> bool] = [g5] }
+fn h() { let k: Array[fn(i32) -> bool, 1] = [g5] }
+//- src/itself.hype
+// A function given to itself beside a wrong argument.
+struct S { a: i32 }
+fn call[T](a: T, b: T) -> T { a }
+fn w(a: Own) { let x = call(a.move(), w)
+ x.foo() }
+fn v(a: Own) { let x = call(a, None)
+ x.foo() }
+fn u(a: i32) { let x = call(absent, u)
+ let y = x }
+fn t(a: S) { let x = call(absent, a) }
+//- src/misread.hype
+// What a wrong argument leaves unsaid of a function after it is why nothing states its result.
+struct Own { n: i32 }
+struct Pair { a: i32 }
+fn call[A, B](a: A, f: &fn(A) -> B) -> B { f(a.move()) }
+fn give[B](f: &fn(i32) -> B) -> B { f(1) }
+fn w(a: Missing) { let x = call(a.move(), w)
+    *x = 3 }
+fn v(a: Missing) { let x = call(a.move(), v)
+    x.foo() }
+fn u(a: Missing) { let x = call(a.move(), u) }
+fn s(a: Own) { let x = call(absent, s)
+    *x = 3 }
+fn q(a: Own) { let x = give(q)
+    *x = 3 }
+fn p(a: Own) { let x = call(a.move(), p)
+    *x = 3 }
+//- src/main.hype
+fn main() { }

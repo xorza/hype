@@ -1,0 +1,225 @@
+src/arguments.hype:3:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:7:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:11:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:12:7: error: `absent` is not declared
+    f(absent)
+      ^^^^^^
+src/arguments.hype:15:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:19:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:23:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:24:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/arguments.hype:27:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/arguments.hype:31:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/bodies.hype:4:31: error: `missing` is not declared
+    let f = |n: i32| { return missing }
+                              ^^^^^^^
+src/bodies.hype:6:35: error: expected `i32`, found `bool`
+    let g = |n: i32| { return n + true }
+                                  ^^^^
+src/bodies.hype:7:7: error: expected `i32`, found `bool`
+    g(true).drop()
+      ^^^^
+src/exits.hype:3:38: error: `missing` is not declared
+    let f = |n: i32| { if b { return missing }
+                                     ^^^^^^^
+src/exits.hype:8:38: error: `missing` is not declared
+    let f = |n: i32| { if b { return missing }
+                                     ^^^^^^^
+src/exits.hype:14:2: error: `missing` is not declared
+ missing }
+ ^^^^^^^
+src/exits.hype:15:5: error: this value is not used: `.drop()` discards it
+    f(true)
+    ^^^^^^^
+src/exits.hype:15:7: error: expected `i32`, found `bool`
+    f(true)
+      ^^^^
+src/exits.hype:19:9: error: `missing` is not declared
+ return missing }
+        ^^^^^^^
+src/exits.hype:20:5: error: this value is not used: `.drop()` discards it
+    f(true)
+    ^^^^^^^
+src/exits.hype:20:7: error: expected `i32`, found `bool`
+    f(true)
+      ^^^^
+src/exits.hype:23:25: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+    let f = |n: i32| { b? }
+                        ^
+src/exits.hype:27:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+    let f = |n: i32| { let x = b?
+                                ^
+src/exits.hype:32:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+    let f = |n: i32| { let x = b?
+                                ^
+src/exits.hype:38:38: error: `missing` is not declared
+    let f = |n: i32| { if b { return missing }
+                                     ^^^^^^^
+src/exits.hype:43:38: error: `missing` is not declared
+    let f = |n: i32| { if b { return missing }
+                                     ^^^^^^^
+src/exits.hype:48:38: error: `missing` is not declared
+    let f = |n: i32| { if b { return missing }
+                                     ^^^^^^^
+src/given.hype:2:38: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn a() { let k: &fn(i32) -> bool = &|x| x }
+                                     ^
+src/given.hype:3:38: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn b() { let k: &fn(i32) -> bool = &|x| 1_u8 }
+                                     ^
+src/given.hype:4:38: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn c() { let k: &fn(i32) -> bool = &|x| 1 }
+                                     ^
+src/given.hype:4:41: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn c() { let k: &fn(i32) -> bool = &|x| 1 }
+                                        ^
+src/given.hype:5:36: error: expected `fn(i32) -> bool`, found `fn(u8) -> bool`
+fn d() { let k: &fn(i32) -> bool = &|x: u8| true }
+                                   ^^^^^^^^^^^^^
+src/given.hype:6:38: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn e() { let k: &fn(i32) -> bool = &|x, y| true }
+                                     ^
+src/given.hype:6:41: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn e() { let k: &fn(i32) -> bool = &|x, y| true }
+                                        ^
+src/given.hype:7:38: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn f() { let k: &fn(i32) -> bool = &|x| missing }
+                                     ^
+src/given.hype:7:41: error: `missing` is not declared
+fn f() { let k: &fn(i32) -> bool = &|x| missing }
+                                        ^^^^^^^
+src/given.hype:8:30: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn g() { let k: &fn(i32) = &|x| x }
+                             ^
+src/given.hype:9:19: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn h() { let c = |x| x
+                  ^
+src/given.hype:11:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn i() { let c = |x: i32| 1
+                          ^
+src/lent.hype:4:4: error: expected `bool`, found `Option[_]`
+ b(a) }
+   ^
+src/lent.hype:6:4: error: expected `bool`, found `Option[Option[_]]`
+ b(Some(a)) }
+   ^^^^^^^
+src/lent.hype:7:27: error: nothing here states the argument of `T`: a call states it in `[]`
+fn d() { let a = |x: i32| None
+                          ^^^^
+src/lent.hype:8:4: error: expected `bool`, found a closure
+ b(a) }
+   ^
+src/lent.hype:9:22: error: nothing here states the argument of `T`: a call states it in `[]`
+fn e() { let a = (a: None, b: 1)
+                     ^^^^
+src/lent.hype:9:31: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn e() { let a = (a: None, b: 1)
+                              ^
+src/lent.hype:13:4: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option[_]`
+ t(&a) }
+   ^^
+src/lent.hype:14:12: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option[_]`
+fn h() { t(&|x: i32| None) }
+           ^^^^^^^^^^^^^^
+src/lent.hype:15:31: error: nothing here states the argument of `T`: a call states it in `[]`
+fn i() { let a = |x: i32| (a: None, b: 1)
+                              ^^^^
+src/lent.hype:15:40: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn i() { let a = |x: i32| (a: None, b: 1)
+                                       ^
+src/numbers.hype:3:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn i() { let c = |x: i32| 1
+                          ^
+src/numbers.hype:5:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn j() { let c = |x: i32| 1
+                          ^
+src/numbers.hype:8:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn k() { let c = |x: i32| 1
+                          ^
+src/numbers.hype:11:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn l() { let c = |x: i32| 1
+                          ^
+src/numbers.hype:14:4: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option[_]`
+ t(&c) }
+   ^^
+src/results.hype:3:31: error: `missing` is not declared
+    let f = |n: i32| { return missing }
+                              ^^^^^^^
+src/results.hype:5:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/results.hype:8:22: error: `missing` is not declared
+    let f = |n: i32| missing
+                     ^^^^^^^
+src/results.hype:10:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/results.hype:13:32: error: `missing` is not declared
+    let f = |n: i32| { let a = missing
+                               ^^^^^^^
+src/results.hype:15:5: error: this value is not used: `.drop()` discards it
+    f(true)
+    ^^^^^^^
+src/results.hype:15:7: error: expected `i32`, found `bool`
+    f(true)
+      ^^^^
+src/results.hype:16:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/results.hype:19:31: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let f = |n: i32| { return 1 }
+                              ^
+src/results.hype:21:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/results.hype:24:31: error: `missing` is not declared
+    let f = |n: i32| { return missing + 1 }
+                              ^^^^^^^
+src/results.hype:26:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/results.hype:29:23: error: `missing` is not declared
+    let f = |n: i32| -missing
+                      ^^^^^^^
+src/results.hype:31:17: error: expected `()`, found a closure
+    let x: () = f
+                ^
+src/written.hype:2:21: error: `Missing` is not declared
+fn a(f: &fn(i32) -> Missing) { f(true) }
+                    ^^^^^^^
+src/written.hype:3:20: error: `Missing` is not declared
+fn b(f: fn(i32) -> Missing) { f(true) }
+                   ^^^^^^^
+src/written.hype:4:13: error: `Missing` is not declared
+fn c(f: &fn(Missing) -> i32) { f(true, 1) }
+            ^^^^^^^
+src/written.hype:5:13: error: `Missing` is not declared
+fn d(f: &fn(Missing, i32) -> i32) { f(true, true) }
+            ^^^^^^^
+src/written.hype:6:27: error: `Missing` is not declared
+fn e(f: extern fn(i32) -> Missing) { f(true) }
+                          ^^^^^^^
+src/written.hype:7:17: error: `Missing` is not declared
+fn g(n: i32) -> Missing { n }
+                ^^^^^^^
+src/written.hype:8:12: error: expected `i32`, found `bool`
+fn h() { g(true) }
+           ^^^^

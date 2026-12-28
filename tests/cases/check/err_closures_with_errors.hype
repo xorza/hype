@@ -1,0 +1,188 @@
+//- package.hype
+name = "corpus.err_closures_with_errors"
+//- src/bodies.hype
+// A closure whose body is wrong is of no known type, so its call is held to nothing but for what it captures
+// and gives.
+fn main() {
+    let f = |n: i32| { return missing }
+    f(true).drop()
+    let g = |n: i32| { return n + true }
+    g(true).drop()
+}
+//- src/results.hype
+// Whatever the closure does after what is wrong, by a value or a `return`.
+fn main() {
+    let f = |n: i32| { return missing }
+    f(true)
+    let x: () = f
+}
+fn b() {
+    let f = |n: i32| missing
+    f(true)
+    let x: () = f
+}
+fn c() {
+    let f = |n: i32| { let a = missing
+ 1_i32 }
+    f(true)
+    let x: () = f
+}
+fn d() {
+    let f = |n: i32| { return 1 }
+    f(true)
+    let x: () = f
+}
+fn e() {
+    let f = |n: i32| { return missing + 1 }
+    f(true)
+    let x: () = f
+}
+fn g() {
+    let f = |n: i32| -missing
+    f(true)
+    let x: () = f
+}
+//- src/exits.hype
+// The first `return` says what is known of the result, and a wrong one that nothing is.
+fn a(b: bool) {
+    let f = |n: i32| { if b { return missing }
+ 1_i32 }
+    f(true)
+}
+fn c(b: bool) {
+    let f = |n: i32| { if b { return missing }
+ return 1_i32 }
+    f(true)
+}
+fn d(b: bool) {
+    let f = |n: i32| { if b { return 1_i32 }
+ missing }
+    f(true)
+}
+fn e(b: bool) {
+    let f = |n: i32| { if b { return 1_i32 }
+ return missing }
+    f(true)
+}
+fn g(b: Option[i32]) {
+    let f = |n: i32| { b? }
+    f(true)
+}
+fn h(b: Option[i32]) {
+    let f = |n: i32| { let x = b?
+ Some(x) }
+    f(true)
+}
+fn i(b: Option[i32]) {
+    let f = |n: i32| { let x = b?
+ true }
+    let x: i32 = f(1)
+    f(true)
+}
+fn j(b: bool) {
+    let f = |n: i32| { if b { return missing }
+ return 1 }
+    f(true)
+}
+fn k(b: bool) {
+    let f = |n: i32| { if b { return missing }
+ return None }
+    f(true)
+}
+fn l(b: bool) {
+    let f = |n: i32| { if b { return missing }
+ fail 1_i32 }
+    f(true)
+}
+//- src/arguments.hype
+// Nothing is told of the arguments but what is wrong in one itself.
+fn a() {
+    let f = |n: i32| missing
+    f(true)
+}
+fn b() {
+    let f = |n: i32| missing
+    f(1, 2)
+}
+fn c() {
+    let f = |n: i32| missing
+    f(absent)
+}
+fn d() {
+    let f = |n: i32| missing
+    f(1_u8)
+}
+fn e() {
+    let f = |n: i32| missing
+    f("a")
+}
+fn g() {
+    let f = |n: i32| missing
+    let x: () = f
+}
+fn h(n: Option[i32]) {
+    let f = |n: i32| missing
+    f(n)
+}
+fn i(n: Option[i32]) {
+    let f = |n: i32| missing
+    let x: i32 = f(n)
+}
+//- src/written.hype
+// A `fn` type that is wrong in part is so too, and a function is called all the same.
+fn a(f: &fn(i32) -> Missing) { f(true) }
+fn b(f: fn(i32) -> Missing) { f(true) }
+fn c(f: &fn(Missing) -> i32) { f(true, 1) }
+fn d(f: &fn(Missing, i32) -> i32) { f(true, true) }
+fn e(f: extern fn(i32) -> Missing) { f(true) }
+fn g(n: i32) -> Missing { n }
+fn h() { g(true) }
+fn i() { let k = g
+ k(true) }
+//- src/lent.hype
+// A closure lent as another `fn` is told of so, and what it leaves open by that alone.
+fn b(f: bool) { }
+fn a() { let a = None
+ b(a) }
+fn c() { let a = None
+ b(Some(a)) }
+fn d() { let a = |x: i32| None
+ b(a) }
+fn e() { let a = (a: None, b: 1)
+ b(a) }
+fn t(f: &fn(i32) -> bool) { }
+fn g() { let a = |x: i32| None
+ t(&a) }
+fn h() { t(&|x: i32| None) }
+fn i() { let a = |x: i32| (a: None, b: 1)
+ t(&a) }
+//- src/numbers.hype
+// A number that a closure gives has its type stated in the closure, whatever that is lent as.
+fn t(f: &fn(i32) -> bool) { }
+fn i() { let c = |x: i32| 1
+ t(&c) }
+fn j() { let c = |x: i32| 1
+ t(&c)
+ let b: i32 = c(1) }
+fn k() { let c = |x: i32| 1
+ let b: u8 = c(1)
+ t(&c) }
+fn l() { let c = |x: i32| 1
+ let b: bool = c(1) }
+fn m() { let c = |x: i32| None
+ t(&c) }
+//- src/given.hype
+// What the closure takes and gives is held to each place that it is lent to.
+fn a() { let k: &fn(i32) -> bool = &|x| x }
+fn b() { let k: &fn(i32) -> bool = &|x| 1_u8 }
+fn c() { let k: &fn(i32) -> bool = &|x| 1 }
+fn d() { let k: &fn(i32) -> bool = &|x: u8| true }
+fn e() { let k: &fn(i32) -> bool = &|x, y| true }
+fn f() { let k: &fn(i32) -> bool = &|x| missing }
+fn g() { let k: &fn(i32) = &|x| x }
+fn h() { let c = |x| x
+ let k: &fn(i32) -> bool = &c }
+fn i() { let c = |x: i32| 1
+ let k: &fn(i32) -> bool = &c }
+//- src/main.hype
+fn main() { }

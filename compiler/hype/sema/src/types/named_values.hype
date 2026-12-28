@@ -145,9 +145,12 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
 }
 
 /// Tells of a type that does not stand where it is written: once the values it names are known, where
-/// they are not yet.
+/// they are not yet. Of one that is wrong in itself that alone is told.
 pub fn refuse_misplaced(program: &mut Program, misplaced: Misplaced) {
     let Misplaced(ty:, fault:, at:) = misplaced
+    if program.types.facts(ty).holds_error {
+        return
+    }
     if program.types.facts(ty).names_value {
         assert(program.progress is .Reading(_))
         program.named_values.misplaced.push(misplaced)
@@ -160,9 +163,7 @@ pub fn refuse_misplaced(program: &mut Program, misplaced: Misplaced) {
 pub fn settle_misplaced(program: &mut Program) {
     while program.named_values.misplaced.pop() is Some(misplaced) {
         let ty = with_values(program, misplaced.ty, misplaced.at)
-        if !program.types.facts(ty).holds_error {
-            refuse_misplaced(program, Misplaced(ty:, fault: misplaced.fault, at: misplaced.at))
-        }
+        refuse_misplaced(program, Misplaced(ty:, fault: misplaced.fault, at: misplaced.at))
     }
 }
 

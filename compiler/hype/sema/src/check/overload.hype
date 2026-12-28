@@ -153,13 +153,13 @@ pub(parent) fn assign_trait(
         return checker.error_expr(node)
     }
     let hint = rhs_hint(checker, def, ty, |_| true)
-    let value = checker.argument(rhs, hint)
+    let value = place(checker, rhs, hint)
     settle_operand(checker, def, ty, value)
     assign_call(checker, def, target, value, node)
 }
 
 /// The call of `def`, an assign operator's function, which lends `place` and takes
-/// `value`, given to it.
+/// `value`.
 pub(parent) fn assign_call(
     checker: &mut Checker,
     def: DefId,
@@ -168,10 +168,12 @@ pub(parent) fn assign_call(
     node: NodeId,
 ) -> ExprId {
     let ty = checker.ty(place)
+    let value_ty = checker.ty(value)
+    let value = given(checker, value, Expect.Ty(value_ty), Borrow.TwoPhase)
     changeable(checker, place, Change.Borrow)
     let lent = reference(&mut checker.names, Mutability.Mutable, ty)
     let lent = checker.push(Expr.Ref(borrow: Borrow.TwoPhase, place:), lent, checker.node(place))
-    let args = [Arg.Ty(ty), Arg.Ty(checker.ty(value))]
+    let args = [Arg.Ty(ty), Arg.Ty(value_ty)]
     lang_call(checker, def, &args, &[lent, value], node)
 }
 

@@ -252,6 +252,15 @@ Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     return call_expr(c, n, method, value);
 }
 
+// What the operator `tag` gives, whose function gives `result`: a comparison and an assignment give
+// the same where the type has none.
+static Type whatever_operands(Tag tag, Type result) {
+    const Lang lang = operator_of(tag).lang;
+    return lang == LI_EQ || lang == LI_ORD ? primitive("bool")
+           : tag > V_ASSIGN                ? unit_type()
+                                           : result;
+}
+
 // The call of `decl`, the operator's function: `right` is an operand of the type `other`, or one of
 // `left`'s type where it is compared.
 static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left, Expr *right,
@@ -264,9 +273,7 @@ static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left
     if (left->type.open && right->type.kind == UNKNOWN) {
         left->next = right;
         Expr *failed = call_expr(c, n, NULL, left);
-        if (op.lang == LI_EQ || op.lang == LI_ORD) {
-            failed->type = primitive("bool");
-        }
+        failed->type = whatever_operands(tag, failed->type);
         return failed;
     }
     if (op.lang == LI_EQ || op.lang == LI_ORD) {
@@ -288,10 +295,7 @@ static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left
     left->next = right;
     Function *method = operator_method(c, n, decl, type, other);
     Expr *call = call_expr(c, n, method, left);
-    if (op.lang == LI_EQ || op.lang == LI_ORD) {
-        // A comparison gives one also where the type has none.
-        call->type = primitive("bool");
-    }
+    call->type = whatever_operands(tag, call->type);
     return call;
 }
 Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
