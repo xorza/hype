@@ -22,6 +22,3 @@
 - **The two compilers type one accepted closure otherwise.** Of `comptime KEPT: i64 = read(|x| x + comptime if T.is_copy { 1 } else { 2 })` in a generic function `check --dump hir` of the bootstrap has a block around the `2`, and that of the compiler in Hype has none.
 
 - index_mut is called last, small: after the place’s own parts, and after the right side of an assignment or the other arguments of a method. So items[a].x -= items[b].x, items[a].x = items[b].x and items[a].hit(items[b].x) compile where items is a Vec, a SlotMap or a type of a package, as they do of a slice, and the same of what a Box holds. What is written first still runs first: a += b reads a before b runs, so where b uses the variable that a is reached through, index is called before it and index_mut after. f(&mut v[0], v[1].x), where the program itself lends, stays an error. Refused: the right side first, as in Rust, a second order for one operator. Cost: a second search in that one case, and an index that is not there panics after the right side has run.
-
-- **On macOS a struct that the bootstrap's program and a library of C pass one another arrives wrong.** `a_library_of_c_takes_structs_by_value` of the harness, for the bootstrap, prints `foo_calls_f5 is wrong` on `aarch64-macos` each time, on a Mac and in CI.
-  The same test of the compiler in Hype passes there.

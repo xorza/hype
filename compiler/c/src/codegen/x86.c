@@ -114,9 +114,6 @@ static void normalize(Buffer *out, Type type) {
     little(out, shift, 1);
 }
 
-static bool indirect(Type type) {
-    return record_if_any(type) || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
-}
 static void adjusted(const Emitter *e, size_t slot, const Projection *field, size_t offset) {
     address(e, slot, field);
     if (offset) {
@@ -846,7 +843,10 @@ static void callback_parameters(const Emitter *e) {
 static void callback_result(const Emitter *e) {
     Buffer *out = e->code;
     const CArgument result = e->callback->result;
-    if (result.size) {
+    const Type type = e->function->result;
+    if (result.size && fills_register(type)) {
+        load(e, (Operand){.type = type, .slot = 0});
+    } else if (result.size) {
         address(e, 0, NULL);
         BYTES(out, "\x4c\x89\xde\x48");
         little(out, result.by_address ? 0x8bU : 0x8dU, 1);

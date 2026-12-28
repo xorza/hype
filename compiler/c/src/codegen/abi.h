@@ -28,6 +28,16 @@ typedef struct {
     unsigned floats;
 } CCall;
 
+static inline bool indirect(Type type) {
+    return record_if_any(type) || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
+}
+
+// Whether a function that C calls returns such a value in one integer register, all of whose bits
+// are the value's: Apple's caller counts on those above a narrow one.
+static inline bool fills_register(Type type) {
+    return !indirect(type) && type.kind != FLOAT;
+}
+
 CCall c_call(Arena *arena, Target target, const Function *f, const Operand *args, size_t count);
 
 static inline bool foreign_call(const Instruction *i) {

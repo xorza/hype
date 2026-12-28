@@ -251,9 +251,6 @@ static void store(Arm *a, const Instruction *i, size_t offset, size_t size) {
 static void store_result(Arm *a, const Instruction *i) {
     store(a, i, 0, layout_of(written_type(i)).size);
 }
-static bool indirect(Type type) {
-    return record_if_any(type) || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
-}
 
 // X9 holds the destination and X10 the source, which are read again as they are written where the
 // one begins inside the other. No alignment is required.
@@ -442,7 +439,12 @@ static void callback_parameters(Arm *a) {
 }
 static void callback_result(Arm *a) {
     const CArgument result = a->callback->result;
+    const Type type = a->function->result;
     if (!result.size) {
+        return;
+    }
+    if (fills_register(type)) {
+        arm_load(a, 0, (Operand){.type = type, .slot = 0});
         return;
     }
     local_address(a, 10, 0);
@@ -450,9 +452,6 @@ static void callback_result(Arm *a) {
     inst(a, result.by_address ? 0xf86c6be9U : 0x8b2c63e9U);
     copy_bytes(a, result.size);
     transfer_registers(a, a->callback->outputs, a->callback->output_count, TO_REGISTERS);
-    if (a->function->result.kind == SIGNED || a->function->result.kind == UNSIGNED) {
-        arm_narrow(a, 0, a->function->result);
-    }
 }
 static void invoke(Arm *a, const Instruction *i) {
     if (foreign_call(i)) {

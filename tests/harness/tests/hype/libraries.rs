@@ -325,7 +325,8 @@ fn main() -> u8 uses Out, Threads {
 }
 
 /// Functions of the program that C calls: each argument comes as C passes it, on a register or on the stack
-/// and with nothing said of the bits above a narrow one, and what C keeps in registers is there after.
+/// and with nothing said of the bits above a narrow one, and what C keeps in registers is there after. A narrow result fills
+/// its register, which [Apple's rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms) have a caller count on.
 fn a_library_of_c_calls_functions_of_the_program(asked: Compiler) {
     const LIBRARY: &str = "\
 #include <stdbool.h>
@@ -366,6 +367,19 @@ void foo_fire(const struct hooks *hooks, int32_t count) {
 static int32_t twice(int32_t x) { return 2 * x; }
 
 int32_t (*foo_pick(bool some))(int32_t) { return some ? twice : NULL; }
+
+__attribute__((noinline)) static void fill_stack(void) {
+    volatile uint8_t bytes[4096];
+    for (int i = 0; i < 4096; i++) bytes[i] = 0xff;
+}
+
+int foo_whole(bool (*flag)(double), int8_t (*narrow)(int8_t)) {
+    fill_stack();
+    uint32_t is_big = ((uint32_t (*)(double))flag)(1000);
+    fill_stack();
+    int32_t negated = ((int32_t (*)(int8_t))narrow)(5);
+    return is_big == 1 && negated == -5;
+}
 ";
     /// The same for Windows, whose machine has no `cc`.
     const LIBRARY_OF_WINDOWS: &str = "\
@@ -424,6 +438,18 @@ pub extern \"C\" fn foo_fire(hooks: &Hooks, count: i32) {
 
 extern \"C\" fn twice(x: i32) -> i32 { 2 * x }
 
+#[inline(never)]
+fn fill_stack() { std::hint::black_box([0xff_u8; 4096]); }
+
+#[no_mangle]
+pub extern \"C\" fn foo_whole(flag: extern \"C\" fn(f64) -> u32, narrow: extern \"C\" fn(i8) -> i32) -> i32 {
+    fill_stack();
+    let is_big = flag(1000.0);
+    fill_stack();
+    let negated = narrow(5);
+    i32::from(is_big == 1 && negated == -5)
+}
+
 #[no_mangle]
 pub extern \"C\" fn foo_pick(some: bool) -> Option<extern \"C\" fn(i32) -> i32> { some.then_some(twice) }
 ";
@@ -442,6 +468,7 @@ unsafe extern \"PATH\" fn foo_flag(f: extern fn(f64) -> bool, x: f64) -> i32
 unsafe extern \"PATH\" fn foo_single(f: extern fn(f32, *mut i32) -> f32, x: f32, p: *mut i32) -> f64
 unsafe extern \"PATH\" fn foo_kept(f: extern fn(f64, i64) -> f64, x: *f64, n: *i64) -> f64
 unsafe extern \"PATH\" fn foo_fire(hooks: *Hooks, count: i32)
+unsafe extern \"PATH\" fn foo_whole(flag: extern fn(f64) -> bool, narrow: extern fn(i8) -> i8) -> i32
 unsafe extern \"PATH\" fn foo_pick(some: bool) -> Option[extern fn(i32) -> i32]
 
 @layout(c)
@@ -515,7 +542,7 @@ fn main() -> u8 uses Out {
         Out.print(wide(-3, 65535, -100_000, true, 1.5, 2.5, 1 << 40, 200, -300, false, 0.25, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7, 8.5, -9, 10.0))
         // The low byte is 0x80, -128, whose negation is itself.
         Out.print(\"${foo_narrow(negated, 5)} ${foo_narrow(negated, 0x1234_5680)} ${negated(7)}\")
-        Out.print(\"${foo_flag(is_big, 1000.0)} ${foo_flag(is_big, 1.0)}\")
+        Out.print(\"${foo_flag(is_big, 1000.0)} ${foo_flag(is_big, 1.0)} ${foo_whole(is_big, negated)}\")
         mut count = 0_i32
         Out.print(\"${foo_single(halved, 3.0, &mut count)} ${count}\")
         let floats = [1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
@@ -536,7 +563,7 @@ fn main() -> u8 uses Out {
 ";
     // -3 - 100000 - 300 - 9, and what the arithmetic of `foo_kept` gives with 2 * x + n for each of its functions.
     let expected =
-        "abc\n-100312\n-100312\n-5 -128 -7\n10 20\n3.0 1\n3938.0\n3938.0\n1234 8\n42 true\n-3\n";
+        "abc\n-100312\n-100312\n-5 -128 -7\n10 20 1\n3.0 1\n3938.0\n3938.0\n1234 8\n42 true\n-3\n";
     let library = if *HOST == WINDOWS {
         LIBRARY_OF_WINDOWS
     } else {
