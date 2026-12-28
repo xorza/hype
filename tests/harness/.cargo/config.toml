@@ -4,8 +4,9 @@ target-dir = "../../build/rust"
 
 # The gate, one alias a lane; `AGENTS.md`, "Verification", gives the chain.
 [alias]
-# `build.warnings` denies cargo's own lints, which clippy's `-D warnings` leaves out.
-gate-lint = "clippy --all-targets --all-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
+# `build.warnings` denies cargo's own lints, which clippy's `-D warnings` leaves out. For every system on each, as what is for
+# another one is else linted after a push alone.
+gate-lint = "clippy --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc --target aarch64-apple-darwin --all-targets --all-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
 gate-doc = 'doc --no-deps --document-private-items --all-features --keep-going --config build.rustdocflags=["-D","warnings"]'
 gate-test = "test --tests --no-fail-fast --all-features"
 # The compiler in Hype is built and tested separately, as the bootstrap builds it first.

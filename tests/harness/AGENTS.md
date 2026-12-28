@@ -46,6 +46,8 @@ cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-all
 `gate-all` is `gate-test`, `gate-self` and `gate-changed` as one run, by which the last test of a lane shares the machine with the next one
 ([measured](../../docs/research/2026-12-28-gate.md#one-harness-for-both)). CI has a step or a job for each, so its log tells them apart.
 
+`gate-lint` reads the harness for Linux, Windows and macOS on each of them, for which rustup fetches their standard libraries, as `rust-toolchain.toml` names them. Before, a mistake in what is for Windows alone was told by CI.
+
 A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own test shape.
 
 - **A corpus test compares each case of a folder with the file beside it** and lists every one that differs.
