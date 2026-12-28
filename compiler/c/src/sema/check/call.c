@@ -941,8 +941,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
     const Node *generic = NULL;
     if (callee->kind == N_GENERIC) {
         const Node *base = required(callee, R_BASE);
-        if (grouped ||
-            (base->kind == N_NAME && local_binding(c, token_text(c->syntax, base->first)))) {
+        if (grouped || stands_for_value(c, base)) {
             return call_value(c, n, callee);
         }
         generic = callee;
@@ -957,8 +956,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
             return result;
         }
     }
-    if ((callee->kind != N_NAME && callee->kind != N_FIELD) ||
-        (callee->kind == N_NAME && local_binding(c, token_text(c->syntax, callee->first)))) {
+    if ((callee->kind != N_NAME && callee->kind != N_FIELD) || stands_for_value(c, callee)) {
         return call_value(c, n, callee);
     }
     if (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self")) {

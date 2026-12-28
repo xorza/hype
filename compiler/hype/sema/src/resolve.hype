@@ -306,6 +306,14 @@ impl Resolver {
         }
     }
 
+    /// As [`generic_named`](Resolver.generic_named), of one that a program declares, which the `Self` of a
+    /// trait is not.
+    pub fn param_named(self: &Self, name: Symbol) -> Option<(nth: usize, param: GenericParam)> {
+        let (nth:, param:) = self.generic_named(name)?
+        let is_declared = self.node(param.node) is .TypeParam(..) | .ValueParam(..)
+        is_declared.then(|| (nth:, param:))
+    }
+
     /// The value parameter at the position `nth` of the scope here, as a body names it.
     pub fn param_value(self: &mut Self, nth: usize) -> ValueId {
         let value = match self.param_arg(nth) {

@@ -82,12 +82,12 @@ fn of_l() { nope[u8].new() }
 src/main.hype:35:13: error: `nope` is not declared
 fn of_m() { nope[u8][1](a: 1) }
             ^^^^
-src/main.hype:36:16: error: `T` is not declared
+src/main.hype:36:16: error: expected a value
 fn of_n<T>() { T[0].drop() }
                ^
-src/main.hype:37:32: error: `N` is not declared
+src/main.hype:37:32: error: `usize` is no array or slice, and has no values to index
 fn of_o<comptime N: usize>() { N[0].drop() }
-                               ^
+                               ^^^^
 src/main.hype:38:29: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
 impl Pair<u8> { fn of_p() { Self[0].drop() } }
                             ^^^^^^^

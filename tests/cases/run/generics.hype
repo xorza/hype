@@ -69,6 +69,11 @@ fn pass_on<@must_close T>(value: T) -> T {
     value.move()
 }
 
+/// What is read of a parameter that is a value.
+fn ones<comptime N: u8>() -> u32 {
+    N.count_ones()
+}
+
 fn main()
         uses Out {
     let pair = Pair.new(7_u8, 40_i64)
@@ -93,4 +98,5 @@ fn main()
         Slot.Full(value) => say(value.close()),
         Slot.Empty => say(0),
     }
+    say(i64.from(ones<7>()))
 }

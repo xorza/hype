@@ -186,6 +186,10 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
                     size_t count);
 // Whether a value parameter of `g` is of no type that one has, which is told of.
 bool wrong_value_type(Generics g);
+// The argument that the literal `e` is, a number or a text.
+Argument literal_argument(Checker *c, const Expr *e);
+// What tells that a value parameter of `type` takes no value such as the one written.
+const char *expected_value(Arena *arena, Type type);
 bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names);
 // Whether the kept type that `c` read for a header names what is read later, and waits for who asks
 // then. One that is wrong otherwise, by the errors since `errors_before`, waits for no value.
@@ -198,6 +202,8 @@ Type read_instance(Checker *c, const Item *item, const Node *site);
 bool complete_arguments(Checker *c, const Node *n, Generics args);
 Type read_array(Checker *c, const Node *n);
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect);
+// Whether `n` names a binding or a generic parameter, where one of a type is told of as a value.
+bool stands_for_value(const Checker *c, const Node *n);
 Expr *index_expr(Checker *c, const Node *n, Type want);
 bool builtin_operand(Type type);
 void wrong_operand(Checker *c, const Node *n, Type type);

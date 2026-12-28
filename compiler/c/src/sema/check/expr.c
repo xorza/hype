@@ -119,6 +119,15 @@ Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *val
     e->value.operation.op = op;
     return e;
 }
+bool stands_for_value(const Checker *c, const Node *n) {
+    if (n->kind != N_NAME) {
+        return false;
+    }
+    const char *name = token_text(c->syntax, n->first);
+    const Parameter *param = parameter_named(c->generics, name);
+    return local_binding(c, name) ||
+           (param && (param->node->kind == N_TYPE_PARAM || param->node->kind == N_VALUE_PARAM));
+}
 // What stands before an index or before types: a value, an item, or what is reported as neither.
 typedef struct {
     enum { WRONG_BASE, VALUE_BASE, ITEM_BASE } kind;
@@ -127,7 +136,7 @@ typedef struct {
 static Base base_of(Checker *c, const Node *base) {
     const Item *item = path_item(c->module, base);
     const char *name = token_text(c->syntax, base->first);
-    if ((base->kind != N_NAME && !item) || local_binding(c, name)) {
+    if ((base->kind != N_NAME && !item) || stands_for_value(c, base)) {
         return (Base){.kind = VALUE_BASE};
     }
     if (item ? item->node->kind == N_EXTERN_LET ||

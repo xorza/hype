@@ -1049,7 +1049,9 @@ impl Checker {
                 let token = self.names.first_token(node)
                 let name = self.names.symbol(token)
                 // `None` is a value, and `Some` a variant called.
-                if self.names.scope.local(name) is Some(_) || is_lang_variant(&self.names, token) {
+                if self.names.scope.local(name) is Some(_) ||
+                        self.names.param_named(name) is Some(_) ||
+                        is_lang_variant(&self.names, token) {
                     return None
                 }
                 let named = name_with_args(&mut self.names, token, node)

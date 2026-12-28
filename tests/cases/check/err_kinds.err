@@ -79,12 +79,12 @@ src/main.hype:43:13: error: expected a value
 src/main.hype:44:13: error: expected a value
     let c = Point<2>
             ^^^^^^^^
-src/main.hype:45:13: error: `T` is not declared
+src/main.hype:45:13: error: expected a value
     let d = T[0]
             ^
-src/main.hype:46:13: error: `N` is not declared
+src/main.hype:46:13: error: `usize` is no array or slice, and has no values to index
     let e = N[1]
-            ^
+            ^^^^
 src/main.hype:50:27: error: expected a value
     fn inside() { let f = Self<1> }
                           ^^^^^^^
