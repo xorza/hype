@@ -130,6 +130,9 @@ bool check(Checked *checked) {
     checked->constants.arena = c->arena;
     resolve(checked);
     read_conditions(checked);
+    // A field can depend on the size of any other type. Read their declarations with
+    // names in place of values, then compute each length in the types that need it.
+    checked->named.collecting = true;
     each_item(checked, begin_item);
     each_item(checked, read_supertraits);
     settle_supertraits(c);
@@ -144,9 +147,6 @@ bool check(Checked *checked) {
             checked->drop_in_place = drop;
         }
     }
-    // A field can depend on the size of any other type. Read their declarations with
-    // names in place of values, then compute each length in the types that need it.
-    checked->named.collecting = true;
     each_item(checked, read_record);
     analyze_regions(program);
     const LayoutOrder order = order_layouts(c);
@@ -181,6 +181,7 @@ bool check(Checked *checked) {
     each_item(checked, read_type_item);
     each_item(checked, settle_defaults);
     settle_argument_uses(c);
+    settle_header_names(c);
     each_item(checked, finish_declaration);
     tell_circles(checked);
     each_item(checked, hold_right_fields);

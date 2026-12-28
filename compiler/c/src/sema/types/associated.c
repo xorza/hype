@@ -219,7 +219,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
         }
     } else if (base.kind == TYPE_PARAM) {
         if (c->kept) {
-            c->kept->associated = true;
+            c->kept->associated = path;
         } else if (c->reading_header) {
             check_error(c, path,
                         "the header of an `impl` and a bound name no associated type, as they are "

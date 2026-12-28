@@ -325,10 +325,16 @@ typedef struct {
     Solution *held;
 } Proofs;
 
+// The values that what is read names, in the order written.
+typedef struct NamesInType {
+    struct ValueRef *first, *last;
+} NamesInType;
 // Value arguments of fields and type names, before and after the declarations are complete.
 typedef struct {
     struct NamedSymbol *last;
     Generics values;
+    // Those of headers and bounds, which take none: each is computed for what is wrong with it.
+    NamesInType in_headers;
     bool collecting;
 } NamedValues;
 

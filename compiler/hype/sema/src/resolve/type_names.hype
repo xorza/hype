@@ -226,7 +226,8 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
     start_reading(resolver.program, def)
     let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
-    let scope = Scope.of_def(resolver.program, def)
+    mut scope = Scope.of_def(resolver.program, def)
+    scope.in_bound = resolver.scope.in_bound
     let ty = resolver.kept_ty(scope.move(), |resolver| {
         let value = match resolver.node(node) {
             .ComptimeLet(value:, ..) => value,

@@ -1040,6 +1040,9 @@ impl Resolver {
         node: NodeId,
     ) -> Result[OwnerRef, Reported] {
         let at = self.at(node)
+        if self.program.types.facts(ty).holds_error {
+            fail self.assert_reported()
+        }
         match self.program.types[ty] {
             .Adt(def:, args:) => {
                 if self.program.defs[def].module != module {
@@ -1069,7 +1072,7 @@ impl Resolver {
             .ExternFn(..) |
             .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
             .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
-            .Error => fail self.assert_reported(),
+            .Error => panic("one that is wrong holds an error"),
             .Infer(..) => panic("a type written is stated"),
             .Closure(..) => panic("a closure's type is written nowhere"),
         }

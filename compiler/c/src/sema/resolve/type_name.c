@@ -177,13 +177,13 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
                          .reading_header = c->reading_header,
                          .indirect = true};
         NamesInType found = {0};
+        const size_t before = inner.syntax->error_count;
         name->type = right_whole(
             declared_as(&inner, required(item->node, R_VALUE), type_expression, &found));
         name->references = found.first;
         c->checked->naming = name->previous;
         name->previous = NULL;
-        // With no bound read yet, what an associated type is waits for who asks later.
-        name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
+        name->state = unread(&inner, before) ? PENDING : EVALUATED;
     }
     if (c->collect) {
         if (name->references) {

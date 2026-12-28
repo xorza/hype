@@ -213,7 +213,10 @@ typedef struct {
 // What a type that is kept wherever it is named, the default of a parameter or what a name for a
 // type stands for, names that no header and no bound does.
 typedef struct {
-    bool value, associated;
+    bool value;
+    // Where one of them is that a header is read before: an associated type, and a value that
+    // stands after a type.
+    const Node *associated, *member;
     // Whether a value it names is wrong, which is told of where that is computed.
     bool wrong_value;
 } KeptNames;

@@ -1,0 +1,66 @@
+//- package.hype
+name = "corpus.err_values_in_headers"
+//- src/main.hype
+// A header and a bound are read before any value is computed and before the blocks that hold those of a type, so they
+// name none, by a name for a type or a default either.
+trait Show { }
+trait Into[T] { }
+struct S { }
+impl S { comptime ONE = 1_usize }
+comptime FINE = 3_usize
+comptime SMALL = 3_u8
+
+comptime Right = Array[u8, S.ONE]
+struct Of[T = Array[u8, S.ONE]] { a: T }
+impl Show for Right { }
+impl Into[Of] for S { }
+fn by_name[T: Into[Right]](x: T) { }
+fn by_default[T: Into[Of]](x: T) { }
+fn elsewhere(x: Right, y: Of) -> u8 { x[0] + y.a[0] }
+
+// So whether there is one is told of where the type is declared, and the header still names it.
+comptime Lacking = Array[u8, S.NONE]
+comptime Again = Lacking
+struct Without[T = Array[u8, S.NONE]] { a: T }
+struct Holds { x: Lacking, y: Again, z: Without }
+impl Show for Lacking { }
+impl Into[Again] for S { }
+impl Show for Without { }
+fn of_lacking[T: Into[Again]](x: T) { }
+fn of_without[T: Into[Without]](x: T) { }
+
+// One that is wrong otherwise is told of where it is declared alone.
+comptime Wrong = (a: Array[u8, S.NONE], b: Missing)
+impl Into[Wrong] for S { }
+fn of_wrong[T: Into[Wrong]](x: T) { }
+
+// A name for a type is no length, which is told once its own values are known: nothing more of one that is wrong.
+comptime Good = Array[u8, FINE]
+comptime Late = Array[u8, SMALL]
+impl Show for Array[u16, Good] { }
+impl Show for Array[u32, Late] { }
+fn of_good[A: Into[Array[u16, Good]]](x: A) { }
+//- src/blocks.hype
+// A block with no trait is for a struct or an enum of its module, whatever values the type it is for names.
+struct S { }
+struct V[comptime N: usize] { a: Array[u8, N] }
+comptime LEN = 3_usize
+comptime SMALL = 3_i32
+comptime Name = Array[u8, LEN]
+comptime Three = V[3]
+comptime Named = V[LEN]
+
+impl Array[u8, LEN] { }
+impl Array[u8, SMALL] { }
+impl Array[u8, Name] { }
+impl Name { }
+impl &V[LEN] { }
+impl Array[u8, S.NONE] { }
+// Of one that is wrong nothing more is told.
+impl Array[Missing, 3] { }
+impl Array[Missing, LEN] { }
+
+impl V[LEN] { }
+impl V[S.NONE] { }
+impl Named { }
+impl Three { fn count(self: &Self) -> usize { 3 } }

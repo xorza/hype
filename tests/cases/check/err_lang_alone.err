@@ -1,0 +1,9 @@
+src/main.hype:3:11: error: `@lang(add)` marks an item of another shape: `Add[Rhs]` is a trait with the associated type `Output` and the function `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default
+pub trait Add { }
+          ^^^
+src/main.hype:6:6: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl A { }
+     ^
+src/main.hype:7:6: error: `Array[u8, LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+impl Array[u8, LEN] { }
+     ^^^^^^^^^^^^^^

@@ -5,6 +5,7 @@
 #include "sema/resolve/marker_kind.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
+#include "sema/types/named_values.h"
 #include <string.h>
 
 static bool builtin_owner(Type a, Type b) {
@@ -123,7 +124,19 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     c->indirect = true;
     const Item *target = path_item(c->module, ty->kind == N_BRACKET ? required(ty, R_BASE) : ty);
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
-    Type owner = effect ? (Type){0} : type_expression(c, ty);
+    const bool own = target && (target->node->kind == N_STRUCT || target->node->kind == N_ENUM);
+    // One of no type of the module is refused, whatever values it names.
+    KeptNames names = {0};
+    c->kept = own ? NULL : &names;
+    Type owner = {0};
+    if (!effect) {
+        owner = right_whole(declared_as(c, ty, type_expression, &c->checked->named.in_headers));
+    }
+    c->kept = NULL;
+    const Node *early = names.associated ? names.associated : names.member;
+    if ((record_if_any(owner) || early) && !taken_in_header(c, early ? early : ty, owner, names)) {
+        owner = unknown_type();
+    }
     c->indirect = false;
     c->reading_header = false;
     if (tag_of(block, R_SAFETY) == V_UNSAFE) {

@@ -150,12 +150,15 @@ static bool value_taken(Checker *c, const Node *at) {
 // is wrong with it is told of where it is declared, and what an associated type leaves unknown is
 // not wrong.
 bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names) {
-    if (type.kind == UNKNOWN && !names.associated && !names.wrong_value) {
+    if (type.kind == UNKNOWN && !names.associated && !names.member && !names.wrong_value) {
         return false;
+    }
+    if (c->kept && names.member) {
+        c->kept->member = at;
     }
     if (names.associated) {
         if (c->kept) {
-            c->kept->associated = true;
+            c->kept->associated = at;
         } else if (c->reading_header) {
             check_error(c, at,
                         "this type leaves out an argument that is an associated type by its "
@@ -266,10 +269,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         if (wrong) {
             return false;
         }
-        if (c->collect && value->value.constant->references) {
+        if (c->checked->named.collecting && value->value.constant->references) {
             // Whether it is wrong itself hangs on the values it names.
             *out = value_parameter(c, value->value.constant, n, type);
-            return true;
+            return c->collect;
         }
     } else if (value && value->node->kind == N_COMPTIME_LET) {
         constant = value->value.constant;
@@ -309,6 +312,13 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (c->collect && constant) {
         *out = value_parameter(c, constant, n, type);
         return true;
+    }
+    if (!constant && n->kind == N_FIELD && c->kept) {
+        c->kept->member = n;
+        if (c->reading_header) {
+            // The blocks that may declare it are not read yet.
+            return false;
+        }
     }
     Expr *e = constant             ? computed(c, constant, n)
               : n->kind == N_FIELD ? associated_value(c, n)
@@ -562,6 +572,15 @@ void settle_default(Checker *c, Parameter *p) {
     p->fallback = with_values(&inner, p->default_references, p->fallback);
     p->default_references = NULL;
 }
+bool unread(const Checker *c, size_t errors_before) {
+    if (!c->reading_header) {
+        return false;
+    }
+    if (c->syntax->error_count != errors_before) {
+        c->kept->member = NULL;
+    }
+    return c->kept->associated || c->kept->member;
+}
 static Type read_fallback(Checker *c, const Item *item, Parameter *p) {
     Checker inner = {.checked = c->checked,
                      .arena = c->arena,
@@ -581,10 +600,10 @@ static Type read_fallback(Checker *c, const Item *item, Parameter *p) {
     }
     p->default_state = DEFAULT_RUNNING;
     NamesInType found = {0};
+    const size_t before = inner.syntax->error_count;
     const Type type = right_whole(declared_as(&inner, def, read_type, &found));
     p->default_references = found.first;
-    // With no bound read yet, what an associated type is waits for who asks later.
-    if (c->reading_header && p->default_names.associated) {
+    if (unread(&inner, before)) {
         p->default_state = DEFAULT_PENDING;
     } else {
         p->default_state = DEFAULT_READ;

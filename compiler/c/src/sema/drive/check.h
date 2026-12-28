@@ -182,6 +182,9 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
 // Whether a value parameter of `g` is of no type that one has, which is told of.
 bool wrong_value_type(Generics g);
 bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names);
+// Whether the kept type that `c` read for a header names what is read later, and waits for who asks
+// then. One that is wrong otherwise, by the errors since `errors_before`, waits for no value.
+bool unread(const Checker *c, size_t errors_before);
 Type default_type(Checker *c, const Item *item, Parameter *p);
 // Computes the values that a default names, for what is wrong with them.
 void settle_default(Checker *c, Parameter *p);

@@ -32,7 +32,7 @@ struct ValueRef {
 static ValueRef *link_ref(Checker *c, ValueRef ref) {
     ValueRef *r = NEW(c->arena, ValueRef, 1);
     *r = ref;
-    NamesInType *names = c->collect;
+    NamesInType *names = c->collect ? c->collect : &c->checked->named.in_headers;
     if (names->last) {
         names->last->next = r;
     } else {
@@ -43,7 +43,8 @@ static ValueRef *link_ref(Checker *c, ValueRef ref) {
 }
 Type declared_as(Checker *c, const Node *at, Type (*read)(Checker *c, const Node *at),
                  NamesInType *names) {
-    if (!c->checked->named.collecting || c->reading_header) {
+    // What a header itself names is refused, and what a type kept beside it names is told of there.
+    if (!c->checked->named.collecting || (c->reading_header && !c->kept)) {
         return read(c, at);
     }
     NamesInType *outer = c->collect;
@@ -287,6 +288,13 @@ Type with_values(Checker *c, ValueRef *references, Type type) {
     return right ? substitute(c->arena, named->values, type) : unknown_type();
 }
 
+void settle_header_names(Checker *c) {
+    for (ValueRef *ref = c->checked->named.in_headers.first; ref; ref = ref->next) {
+        if (ref->symbol) {
+            (void)compute_ref(c, ref);
+        }
+    }
+}
 void settle_name(Checker *c, Constant *name) {
     if (name->substituted || !name->references) {
         return;

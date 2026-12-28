@@ -2,9 +2,6 @@
 #include "sema/drive/check.h"
 
 typedef struct ValueRef ValueRef;
-typedef struct NamesInType {
-    ValueRef *first, *last;
-} NamesInType;
 // `read` of what a declaration writes at `at`, whose values are kept in `names` where none may be
 // computed yet.
 Type declared_as(Checker *c, const Node *at, Type (*read)(Checker *c, const Node *at),
@@ -18,3 +15,4 @@ void see_default(Checker *c);
 void prepare_substitution(Checked *checked);
 Type with_values(Checker *c, ValueRef *references, Type type);
 void settle_name(Checker *c, Constant *name);
+void settle_header_names(Checker *c);

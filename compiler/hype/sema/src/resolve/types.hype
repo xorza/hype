@@ -831,6 +831,7 @@ pub(parent) fn default_ty(
     mut scope = Scope.of_def(resolver.program, def)
     let start = scope.generic_scope.start()
     scope.generic_scope = Run.new(start, start + nth)
+    scope.in_bound = resolver.scope.in_bound
     let ty = resolver.kept_ty(scope.move(), |resolver| {
         let audience = audience_of(resolver.program, def)
         types.ty(resolver, node, audience)

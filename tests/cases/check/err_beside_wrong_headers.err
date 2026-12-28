@@ -13,6 +13,9 @@ struct OfNumber[T: Held[Array[u8, u8.NONE]]] { t: T }
 src/main.hype:20:18: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 fn named[T: Held[Row]](t: T) { }
                  ^^^
+src/main.hype:22:21: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+fn misnamed[T: Held[Wrong]](t: T) { }
+                    ^^^^^
 src/main.hype:24:30: error: `Player` has no `comptime` value `NONE`
 fn param(x: Array[u8, Player.NONE]) { }
                              ^^^^
