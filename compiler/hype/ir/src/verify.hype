@@ -353,6 +353,7 @@ fn class_of(inst: Inst) -> Class {
         .AtomicStore(..) |
         .Check(..) |
         .Holds(..) |
+        .Fresh(..) |
         .Call(..) |
         .MulWide(..) => { Class.Nothing },
     }

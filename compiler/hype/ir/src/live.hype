@@ -126,6 +126,7 @@ fn written_slot(function: &Function, op: Op) -> Option<Id<Slot>> {
     mut base = match op {
         .Store(to:, ..) => to.base,
         .Copy(to:, ..) => to,
+        .Fresh(at:, ..) => at,
         _ => return None,
     }
     // An address is of values given before it.

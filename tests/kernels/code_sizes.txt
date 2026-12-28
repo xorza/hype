@@ -1,4 +1,4 @@
-tests/kernels x86_64-linux 45872
-tests/kernels aarch64-linux 39792
-examples/tour x86_64-linux 38208
-examples/tour aarch64-linux 34384
+tests/kernels x86_64-linux 42544
+tests/kernels aarch64-linux 36544
+examples/tour x86_64-linux 34960
+examples/tour aarch64-linux 31216

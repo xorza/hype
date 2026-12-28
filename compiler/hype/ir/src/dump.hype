@@ -315,6 +315,11 @@ impl Dump {
                 self.out.append("AtomicCompareSwap(")
                 self.three(at, old, new)
             },
+            .Fresh(at:, size:) => {
+                self.out.append("Fresh(")
+                self.value(at)
+                self.out.append(", ${size})")
+            },
             .Holds(test) => {
                 self.out.append("Holds(")
                 self.test(test)

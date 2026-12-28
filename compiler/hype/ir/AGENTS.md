@@ -138,6 +138,11 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   says so. A copy is known as one, so a load from it reads where it came from, unless the copy may have written there: a value
   moved through a local may go to where it overlaps its old place, as the result of a run does. Refused: a graph of memory's versions, as
   LLVM's `MemorySSA`, for what a list of 24 does.
+- **What a local holds as it begins is of no use, and the form says so**, by an `Op.Fresh` that writes no code, as LLVM's
+  [`lifetime.start`](https://llvm.org/docs/LangRef.html#llvm-lifetime-start-intrinsic). So it is known of the bytes that a variant leaves out that nothing is in them, and a copy whose
+  bytes are all known is written as the values in them, 8 at the most. An enum that was made to be moved is then made where it goes, and no wide load
+  waits for the narrow stores before it: the compiler's code is [2.3% smaller and as much faster](../../../docs/research/2026-12-29-backend-measured.md#copies-of-what-was-just-made). Refused: the bytes a variant leaves out taken for
+  known without it, as what was there before may be read by who has their address.
 - **A load of the first bytes of a vector that is known to be there takes them from its register**, as of `a.to_array()[0]`. Refused, until a program needs it: any other part.
 - **A loop that counts up to a number and does nothing else is left out**, where nothing reads how far it came: it has an end and no panic. It is what is left of one that ends each value of a list whose values need nothing done. Refused: an
   intrinsic by which `core` asks whether a type needs it, a third thing for each compiler to know.
@@ -159,8 +164,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **What an innermost loop computes that is the same in each turn is taken before it, where it is costly**: a product, a quotient or what is of floats, six at the most, once a function is final, so that none that goes into another grows by it. A product that may panic goes as
   its two halves, and the loop tests where it stood that the higher is zero, so the panic that comes first stays first. That is [14% of a product of matrices](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). Refused: all that stays the same, as a sum or an address takes a register for the whole loop,
   for which GCC has [a cost](https://github.com/gcc-mirror/gcc/blob/master/gcc/tree-ssa-loop-im.cc) too; other checks, and a loop turned so that they can go before it, each for nothing that showed; loads, which any store may change.
-- **A step that no other needs stays where it is worth one of these**: the ten loops of [`tests/kernels`](../../../tests/kernels/) 3% faster in their mean or one of them 10%, the compiler 1% faster at checking itself, or its
-  code 1% smaller. It may cost the others half of that at the most, and a build of the compiler 1%. The mean of the ten moves by 3% from run to run. Refused: the compiler alone, which has few loops that compute; loops made
+- **A step stays where it measurably helps one of these and hurts none**: the time of a check or of a build of the compiler, the ten loops of [`tests/kernels`](../../../tests/kernels/), the size of its code, the memory it takes. The user's choice. The mean of
+  the ten moves by 3% from run to run, a check by 0.3%. One that helps one and hurts another is the user's decision. Refused: the compiler alone as the measure, which has few loops that compute; a least gain, as 1% of the compiler, by which many small steps are left out that together are none; loops made
   into vectors or unrolled, from which two of the ten would gain, for the largest step others have and more code. Who needs it has `Simd`.
 - **There is one way to build, for speed and for size.** Refused: levels, as `-O2` and `-Os`, a second set of bytes to test and a pick that a person has to make.
 - **The backend takes at most half of the time a build of the compiler takes**, both packages of it.

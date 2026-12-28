@@ -115,6 +115,9 @@ export enum Op {
     Store(access: Access, to: Address, value: ValueId),
     /// Copies bytes between two addresses, which are equal or whose bytes are apart.
     Copy(to: ValueId, from: ValueId, size: u64),
+    /// What is in these bytes is of no use any more, as where a local begins: it writes no code. Whoever reads
+    /// them before they are written may read anything.
+    Fresh(at: ValueId, size: u64),
     /// The address itself, of which nothing is known, nor of what is there: who hides it may have written
     /// anything.
     Hidden(at: ValueId),
@@ -587,7 +590,8 @@ impl Op {
             .LaneBits(mask: value, ..) |
             .Hidden(value) |
             .EvenTiming(is_on: value, ..) |
-            .AtomicLoad(value) => Operands.one(value),
+            .AtomicLoad(value) |
+            .Fresh(at: value, ..) => Operands.one(value),
             .Load(from:, ..) => Operands.address(from),
             .Store(to:, value:, ..) => {
                 mut operands = Operands.address(to)
@@ -653,6 +657,7 @@ impl Op {
                 Op.Store(access:, to: to.by(now), value: now(value))
             },
             .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
+            .Fresh(at:, size:) => Op.Fresh(at: now(at), size:),
             .MulWide(lhs:, rhs:) => Op.MulWide(lhs: now(lhs), rhs: now(rhs)),
             .MulHigh(lhs:, rhs:) => Op.MulHigh(lhs: now(lhs), rhs: now(rhs)),
             .Hidden(at) => Op.Hidden(now(at)),
@@ -688,6 +693,11 @@ impl Op {
 
     /// Whether an instruction writes no code where it stands.
     export fn is_silent(self: Self) -> bool {
-        self.is_remade() || self is .Holds(..)
+        self.is_remade() || self.is_said()
+    }
+
+    /// Whether it only says something of a value or of memory, and keeps neither for that.
+    export fn is_said(self: Self) -> bool {
+        self is .Holds(..) | .Fresh(..)
     }
 }

@@ -109,13 +109,14 @@ main.copied
 b0(v0: word, v1: word):
     ; rows = v0
     ; at = v1
+    Fresh(s0, 80)
     Check(v1 <u 2, "index out of bounds")
-    v7: word = MulWrapping[usize](v1, 80)
-    v8: word = AddWrapping[usize](v0, v7)
-    Copy[80](s0, v8)
+    v9: word = MulWrapping[usize](v1, 80)
+    v10: word = AddWrapping[usize](v0, v9)
+    Copy[80](s0, v10)
     ; two = gone
-    v11: word = Load[word](v8 + 56)
-    return v11
+    v12: word = Load[word](v10 + 56)
+    return v12
 main.threaded
 b0(v0: word):
     ; at = v0

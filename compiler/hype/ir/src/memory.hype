@@ -4,12 +4,13 @@
 
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use function.{Function, Slot}
 use inst.{Access, Address, Class, Inst, Op, Scaled, ValueId}
+use leaves.LEAVES_MAX
 use name.Name
 
 pub struct Memory {
@@ -38,7 +39,20 @@ enum Has {
     Value(access: Access, value: ValueId),
     /// The bytes that are at another, up to a write to either.
     Copied(from: Address, size: u64),
+    /// Nothing that is of use.
+    Fresh(size: u64),
 }
+
+/// Some of the bytes that a copy is made of, `offset` bytes into it.
+@derive(Copy)
+pub enum Part {
+    Value(offset: i32, access: Access, value: ValueId),
+    Copied(offset: i32, from: Address, size: u64),
+    Fresh(offset: i32, size: u64),
+}
+
+/// The most values and copies that a copy is written as: as many as a value is taken apart into.
+comptime PARTS_MAX: usize = LEAVES_MAX
 
 /// What is known of a load.
 @derive(Copy, Eq)
@@ -135,7 +149,7 @@ impl Memory {
             next = cell.next
             let (from:, whole:) = match cell.has {
                 .Copied(from:, size: whole) => (from:, whole:),
-                .Value(..) => continue,
+                .Value(..) | .Fresh(..) => continue,
             }
             if cell.at.base != at.base || cell.at.index != at.index || at.offset < cell.at.offset {
                 continue
@@ -162,8 +176,91 @@ impl Memory {
         }
     }
 
+    /// Says that nothing of use is in these bytes from now on, once that was said to be written.
+    pub fn learn_fresh(self: &mut Self, at: Address, size: u64) {
+        self.add(at, Has.Fresh(size))
+    }
+
+    /// Adds what the bytes at `from` are made of to `parts`, for a copy of them to `written`: whether that is
+    /// known of each, and is few values and copies. Where it is not, some may have been added.
+    pub fn parts(
+        self: &Self,
+        function: &Function,
+        params: usize,
+        from: Address,
+        written: Written,
+        parts: &mut Vec<Part>,
+    ) -> bool {
+        let start = parts.len()
+        mut count = 0_usize
+        mut done = 0_u64
+        // Each turn goes on by a byte at least, and by `CELLS_MAX` cells at most.
+        while done < written.size {
+            let part = self.part(from, done, written.size) else { return false }
+            done += match part {
+                .Value(access:, ..) => access.bytes(),
+                .Copied(from:, size:, ..) => {
+                    // What is written must not be what is read next.
+                    if from.index is Some(_) ||
+                            !is_apart(function, params, Written(to: from, size:), written) {
+                        return false
+                    }
+                    size
+                },
+                .Fresh(size:, ..) => size,
+            }
+            if !(part is .Fresh(..)) {
+                if count == PARTS_MAX {
+                    return false
+                }
+                count += 1
+            }
+            parts.push(part)
+        }
+        // One that is a copy of other bytes as a whole is led there by `origin`.
+        !(parts.len() == start + 1 && parts[start] is .Copied(..))
+    }
+
+    /// What is known of the bytes from the one `done` after `from` on, of `size` in all.
+    fn part(self: &Self, from: Address, done: u64, size: u64) -> Option<Part> {
+        let offset = i32.checked_from(done)?
+        let start = i64.from(from.offset) + i64.from(offset)
+        mut found: Option<Part> = None
+        mut next = self.now.last
+        // The cells of one list.
+        while next is Some(nth) {
+            let cell = self.cells[nth]
+            next = cell.next
+            if cell.at.base != from.base || cell.at.index != from.index {
+                continue
+            }
+            let past = start - i64.from(cell.at.offset)
+            if past < 0 {
+                continue
+            }
+            let past = u64.from(past)
+            match cell.has {
+                .Value(access:, value:) => if past == 0 && access.bytes() <= size - done {
+                    return Some(Part.Value(offset:, access:, value:))
+                },
+                .Copied(from:, size: whole) if past < whole && found is None => {
+                    let at = i32.checked_from(i64.from(from.offset) + i64.from(past)) else {
+                        continue
+                    }
+                    let from = Address(base: from.base, index: from.index, offset: at)
+                    found = Some(Part.Copied(offset:, from:, size: min(whole - past, size - done)))
+                },
+                .Fresh(whole) if past < whole && found is None => {
+                    found = Some(Part.Fresh(offset:, size: min(whole - past, size - done)))
+                },
+                _ => { },
+            }
+        }
+        found
+    }
+
     fn add(self: &mut Self, at: Address, has: Has) {
-        if self.now.count == CELLS_MAX {
+        if self.now.count >= CELLS_MAX {
             // The older half is left out.
             self.keep(|nth, _| nth < CELLS_MAX / 2)
         }
@@ -173,15 +270,69 @@ impl Memory {
     /// Forgets what a write may change: of one that is not known, all but what nothing writes. The
     /// first `params` instructions are what the function is given.
     pub fn write(self: &mut Self, function: &Function, params: usize, written: Option<Written>) {
-        self.keep(|_, cell| match cell.has {
-            .Value(access:, ..) => {
-                is_kept(function, params, written, Written(to: cell.at, size: access.bytes()))
-            },
-            .Copied(from:, size:) => {
-                is_kept(function, params, written, Written(to: cell.at, size:)) &&
+        self.kept.clear()
+        mut is_changed = false
+        mut next = self.now.last
+        // The cells of one list.
+        while next is Some(nth) {
+            let cell = self.cells[nth]
+            next = cell.next
+            let whole = match cell.has {
+                .Value(access:, ..) => access.bytes(),
+                .Copied(size:, ..) | .Fresh(size) => size,
+            }
+            let is_source_kept = match cell.has {
+                .Copied(from:, size:) => {
                     is_kept(function, params, written, Written(to: from, size:))
+                },
+                .Value(..) | .Fresh(..) => true,
+            }
+            if is_source_kept &&
+                    is_kept(function, params, written, Written(to: cell.at, size: whole)) {
+                self.kept.push(cell)
+                continue
+            }
+            is_changed = true
+            if is_source_kept && written is Some(written) {
+                self.keep_around(cell, whole, written)
+            }
+        }
+        if is_changed {
+            self.rebuild()
+        }
+    }
+
+    /// Keeps what a cell of `whole` bytes says of those before and after the ones that are written.
+    fn keep_around(self: &mut Self, cell: Cell, whole: u64, written: Written) {
+        if cell.has is .Value(..) ||
+                cell.at.base != written.to.base ||
+                cell.at.index != written.to.index {
+            return
+        }
+        let start = i64.from(written.to.offset) - i64.from(cell.at.offset)
+        let end = start + i64.from(written.size)
+        if start > 0 {
+            self.keep_part(cell, 0, u64.from(start))
+        }
+        if end < i64.from(whole) {
+            self.keep_part(cell, end, u64.from(i64.from(whole) - end))
+        }
+    }
+
+    /// Keeps what a cell says of `size` of its bytes, the first of them `past` its own.
+    fn keep_part(self: &mut Self, cell: Cell, past: i64, size: u64) {
+        mut cell = cell
+        cell.at.offset = i32.checked_from(i64.from(cell.at.offset) + past) else { return }
+        cell.has = match cell.has {
+            .Copied(from:, ..) => {
+                mut from = from
+                from.offset = i32.checked_from(i64.from(from.offset) + past) else { return }
+                Has.Copied(from:, size:)
             },
-        })
+            .Fresh(..) => Has.Fresh(size),
+            .Value(..) => return,
+        }
+        self.kept.push(cell)
     }
 
     /// Knows what is known at two places, by both of which the walk comes here.
@@ -199,7 +350,9 @@ impl Memory {
                 }
                 next = cell.next
             }
-            self.rebuild()
+            if self.kept.len() < a.count {
+                self.rebuild()
+            }
         }
     }
 
@@ -234,9 +387,6 @@ impl Memory {
     }
 
     fn rebuild(self: &mut Self) {
-        if self.kept.len() == self.now.count {
-            return
-        }
         self.now = NOTHING
         loop {
             let cell = self.kept.pop() else { break }

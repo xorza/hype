@@ -10,7 +10,7 @@ use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use known.KnownValues
-use memory.{Memory, Written}
+use memory.{Memory, Part, Written}
 use run.{Ended, trace}
 use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
@@ -43,6 +43,10 @@ pub struct Writer {
     numbers: Vec<usize>,
     /// The marks of the blocks that are gone.
     pub lost: Vec<Lost>,
+    /// What a copy is made of.
+    parts: Vec<Part>,
+    /// A copy was taken apart, so what it was from may be read by nothing now.
+    pub has_taken_apart: bool,
 }
 
 /// A mark of a block that is gone, and the one that stands for it.
@@ -81,6 +85,8 @@ impl Writer {
             stands: Vec.new(heap),
             numbers: Vec.new(heap),
             lost: Vec.new(heap),
+            parts: Vec.new(heap),
+            has_taken_apart: false,
         )
     }
 
@@ -89,6 +95,7 @@ impl Writer {
         self.out.clear()
         self.blocks.clear()
         self.is_open = false
+        self.has_taken_apart = false
         self.known.clear(insts)
         self.bounds.clear()
         self.memory.clear()
@@ -215,6 +222,9 @@ impl Writer {
             .Copy(to:, size:, ..) => {
                 self.write(Some(Written(to: self.address(Address.of(to)), size:)))
             },
+            .Fresh(at:, size:) => {
+                self.write(Some(Written(to: self.address(Address.of(at)), size:)))
+            },
             // What another thread did before is seen after an atomic operation.
             .Hidden(..) |
             .EvenTiming(..) |
@@ -305,6 +315,9 @@ impl Writer {
                 let place = self.address(Address.of(from))
                 let written = Written(to: self.address(Address.of(to)), size:)
                 let params = self.blocks[ENTRY.index()].params.end()
+                if self.take_apart(params, to, written, place) {
+                    return to
+                }
                 let source = self.memory.origin(&self.out, params, place, written)
                 // One that is not of a value by itself is left as it is.
                 let from = if source.index is None && source.offset == 0 {
@@ -340,6 +353,12 @@ impl Writer {
                 self.memory.learn(access, to, value)
                 return store
             },
+            .Fresh(at:, size:) => {
+                let at = self.address(Address.of(at))
+                let fresh = self.append(op, class)
+                self.memory.learn_fresh(at, size)
+                return fresh
+            },
             _ => return self.append(op, class),
         }
         if self.known.get(op, class) is Some(value) {
@@ -349,6 +368,57 @@ impl Writer {
         self.known.add(op, class, value)
         self.bounds.learn_int(&self.out, value)
         value
+    }
+
+    /// Writes a copy as the values that are known to be in the bytes at `from`, where they are few. What is
+    /// made to be copied then takes no memory of its own, and no wide load waits for the narrow stores
+    /// before it.
+    fn take_apart(
+        self: &mut Self,
+        params: usize,
+        to: ValueId,
+        written: Written,
+        from: Address,
+    ) -> bool {
+        // A part that is a copy is taken apart in its turn, so those of the outer one stay below.
+        let start = self.parts.len()
+        if !self.memory.parts(&self.out, params, from, written, &mut self.parts) {
+            self.parts.truncate(start)
+            return false
+        }
+        let end = self.parts.len()
+        self.has_taken_apart = true
+        let is_in_slot = self.out.slot_place(to) is Some(_)
+        for nth in start..end {
+            match self.parts[nth] {
+                .Value(offset:, access:, value:) => {
+                    let to = Address(base: to, index: None, offset:)
+                    self.push(Op.Store(access:, to:, value:), Class.Nothing).drop()
+                },
+                .Copied(offset:, from:, size:) => {
+                    let to = self.past(to, offset)
+                    let from = self.past(from.base, from.offset)
+                    self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
+                },
+                // Of other memory nothing is won by it.
+                .Fresh(offset:, size:) => if is_in_slot {
+                    let at = self.past(to, offset)
+                    self.push(Op.Fresh(at:, size:), Class.Nothing).drop()
+                },
+            }
+        }
+        self.parts.truncate(start)
+        true
+    }
+
+    /// The address some bytes past another.
+    fn past(self: &mut Self, base: ValueId, offset: i32) -> ValueId {
+        if offset == 0 {
+            return base
+        }
+        let rhs = self.constant(u64.wrapping_from(i64.from(offset)), Class.Word)
+        let op = Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs: base, rhs:)
+        self.push(op, Class.Word)
     }
 
     fn simpler(self: &mut Self, op: Op, class: Class) -> Simpler {

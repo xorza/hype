@@ -86,7 +86,8 @@ impl Pieces {
     fn inst(self: &mut Self, function: &Function, block: BlockId, id: ValueId) {
         let op = function.insts[id].op
         match op {
-            .Slot(..) => return,
+            // What begins anew is no use of the slot.
+            .Slot(..) | .Fresh(..) => return,
             // What reads the sum is asked about.
             .Int(..) if function.slot_place(id) is Some(_) => return,
             .Load(access:, from:) => if self.within(function, from) is Some(at) {

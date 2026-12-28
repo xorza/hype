@@ -558,6 +558,7 @@ impl Machine for X64Assembler {
             },
             .Param |
             .Holds(..) |
+            .Fresh(..) |
             .Const(..) |
             .Undefined |
             .Name(..) |

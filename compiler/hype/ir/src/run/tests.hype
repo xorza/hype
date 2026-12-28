@@ -66,6 +66,12 @@ impl Builder {
         self.push(Op.Store(access: Access.Word, to: Address.of(slot), value:), Class.Nothing).drop()
     }
 
+    /// The address so many bytes past another.
+    fn past(self: &mut Self, base: ValueId, offset: usize) -> ValueId {
+        let rhs = self.constant(u64.from(offset))
+        self.word(Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs: base, rhs:))
+    }
+
     /// A call of the function of a number, and what it gives.
     fn call(self: &mut Self, callee: usize, args: &[ValueId]) -> ValueId {
         let args = self.function.push_list(args)
@@ -464,6 +470,192 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
     for count in &changed {
         assert(*count >= 20)
     }
+}
+
+/// How many slots `random_memory` has, and the bytes of each.
+comptime SLOTS: usize = 3
+comptime SLOT_SIZE: usize = 24
+
+/// Which bytes of the slots hold something that may be read.
+comptime Written = Array<Array<bool, SLOT_SIZE>, SLOTS>
+
+/// A function that writes, copies, begins anew and reads parts of its slots, some of it on one of two ways,
+/// and calls with all that they hold in the end. It reads no byte that nothing was written to.
+fn random_memory(heap: Heap, seed: u64) -> Function {
+    mut random = Random.new(seed)
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    for _ in 0..SLOTS {
+        builder.function.slots.push(Slot(size: u64.from(SLOT_SIZE), align: 8)).drop()
+    }
+    mut values = Vec.from(heap, [first, ValueId.new(1)])
+    mut written = Array.filled(Array.filled(false))
+    random_writes(&mut builder, &mut random, &mut values, &mut written)
+    let before = values.len()
+    let test = builder.test(Cond.Below, first, 4)
+    builder.branch(test, 1, 2)
+
+    builder.start(0).drop()
+    mut on_way = written
+    random_writes(&mut builder, &mut random, &mut values, &mut on_way)
+    builder.jump(2, &[])
+
+    builder.start(0).drop()
+    values.truncate(before)
+    for slot in 0..SLOTS {
+        for at in 0..SLOT_SIZE {
+            written[slot][at] = written[slot][at] && on_way[slot][at]
+        }
+    }
+    random_writes(&mut builder, &mut random, &mut values, &mut written)
+    for slot in 0..SLOTS {
+        let base = builder.word(Op.Slot(Id.new(slot)))
+        for at in 0..SLOT_SIZE {
+            if written[slot][at] {
+                let from = Address(base:, index: None, offset: i32.from(at))
+                let byte = builder.word(Op.Load(access: Access.U8, from:))
+                builder.call(2, &[byte]).drop()
+            }
+        }
+    }
+    builder.give(first)
+    builder.function.move()
+}
+
+/// Adds some instructions that write to the slots or read them, and to the values what they read.
+fn random_writes(
+    builder: &mut Builder,
+    random: &mut Random,
+    values: &mut Vec<ValueId>,
+    written: &mut Written,
+) {
+    for _ in 0..2 + random.below(7) {
+        let slot = random.below(SLOTS)
+        let base = builder.word(Op.Slot(Id.new(slot)))
+        let kind = random.below(8)
+        if kind < 5 {
+            let accesses = [Access.U8, Access.I16, Access.U32, Access.Word]
+            let access = accesses[random.below(4)]
+            let size = usize.from(access.bytes())
+            let at = size * random.below(SLOT_SIZE / size)
+            let place = Address(base:, index: None, offset: i32.from(at))
+            if kind < 3 {
+                let value = values[random.below(values.len())]
+                builder.push(Op.Store(access:, to: place, value:), Class.Nothing).drop()
+                for nth in at..at + size {
+                    written[slot][nth] = true
+                }
+            } else if written[slot][at..at + size].iter().all(|is_written| *is_written) {
+                values.push(builder.word(Op.Load(access:, from: place)))
+            }
+            continue
+        }
+        let size = 4 * (1 + random.below(SLOT_SIZE / 4))
+        let at = 4 * random.below((SLOT_SIZE - size) / 4 + 1)
+        let to = builder.past(base, at)
+        if kind == 5 {
+            builder.push(Op.Fresh(at: to, size: u64.from(size)), Class.Nothing).drop()
+            for nth in at..at + size {
+                written[slot][nth] = false
+            }
+            continue
+        }
+        // Of another slot, as the two may not lie over each other.
+        let from_slot = (slot + 1 + random.below(SLOTS - 1)) % SLOTS
+        let from_at = 4 * random.below((SLOT_SIZE - size) / 4 + 1)
+        let from = builder.word(Op.Slot(Id.new(from_slot)))
+        let from = builder.past(from, from_at)
+        builder.push(Op.Copy(to:, from:, size: u64.from(size)), Class.Nothing).drop()
+        for nth in 0..size {
+            written[slot][at + nth] = written[from_slot][from_at + nth]
+        }
+    }
+}
+
+test "what a function reads of its memory is what it wrote there" fn(heap: Heap) {
+    mut rewriter = Rewriter.new(heap)
+    for seed in 0..600_u64 {
+        mut function = random_memory(heap, seed)
+        let held = Held.of(heap, seed, &function)
+        // What a copy was taken apart from is a slot that only the second time may be left out.
+        for _ in 0..3_usize {
+            rewriter.rewrite(&mut function).drop()
+            held.hold(heap, &function, Stage.Finished, "`rewrite`")
+        }
+    }
+}
+
+test "a copy back over what it came from is not taken apart" fn(heap: Heap) {
+    // `b` holds 0, 1 and 2, what the calls give in turn, and `a` is a copy of it, whose first word is then 4.
+    // So `b` past its first word becomes 4 and 1: written word by word, the 1 would be read after the 4 was
+    // written over it.
+    mut builder = Builder.new(heap)
+    builder.start(0).drop()
+    for _ in 0..2_usize {
+        builder.function.slots.push(Slot(size: 24, align: 8)).drop()
+    }
+    let a = builder.word(Op.Slot(Id.new(0)))
+    let b = builder.word(Op.Slot(Id.new(1)))
+    let second = builder.past(b, 8)
+    let third = builder.past(b, 16)
+    for at in &[b, second, third] {
+        let given = builder.call(2, &[])
+        builder.store(*at, given)
+    }
+    // Nothing is known of what is in `b` after its address is lent.
+    builder.call(3, &[b]).drop()
+    builder.push(Op.Copy(to: a, from: b, size: 24), Class.Nothing).drop()
+    let four = builder.constant(4)
+    builder.store(a, four)
+    builder.push(Op.Copy(to: second, from: a, size: 16), Class.Nothing).drop()
+    let first = builder.load(second)
+    let last = builder.load(third)
+    builder.call(4, &[first, last]).drop()
+    builder.give(first)
+    mut rewriter = Rewriter.new(heap)
+    for _ in 0..2_usize {
+        rewriter.rewrite(&mut builder.function).drop()
+        let trace = trace(heap, &builder.function, &[])
+        assert(trace.calls[4].args == Vec.from(heap, [4_u64, 1]))
+    }
+}
+
+test "what is made to be copied is made where it is copied to" fn(heap: Heap) {
+    // An enum of 24 bytes in a slot of its own: a tag, one of its two words, and nothing in the other. `is_known` has the
+    // slot begin anew first, without which the other may hold something.
+    let made = |is_known: bool| {
+        mut builder = Builder.new(heap)
+        let word = builder.start(1)
+        for _ in 0..2_usize {
+            builder.function.slots.push(Slot(size: 24, align: 8)).drop()
+        }
+        let from = builder.word(Op.Slot(Id.new(0)))
+        let to = builder.word(Op.Slot(Id.new(1)))
+        if is_known {
+            builder.push(Op.Fresh(at: from, size: 24), Class.Nothing).drop()
+        }
+        let tag = builder.constant(3)
+        let place = Address(base: from, index: None, offset: 0)
+        builder.push(Op.Store(access: Access.U8, to: place, value: tag), Class.Nothing).drop()
+        let place = Address(base: from, index: None, offset: 8)
+        builder.push(Op.Store(access: Access.Word, to: place, value: word), Class.Nothing).drop()
+        builder.push(Op.Copy(to:, from:, size: 24), Class.Nothing).drop()
+        // The address of the copy is lent, so it stays in memory.
+        let given = builder.call(2, &[to])
+        builder.give(given)
+        mut rewriter = Rewriter.new(heap)
+        for _ in 0..2_usize {
+            rewriter.rewrite(&mut builder.function).drop()
+        }
+        builder.function.move()
+    }
+    let counts = |function: &Function| {
+        let copies = function.insts.iter().filter(|inst| inst.op is .Copy(..)).count()
+        let stores = function.insts.iter().filter(|inst| inst.op is .Store(..)).count()
+        [function.slots.len(), copies, stores]
+    }
+    assert(counts(&made(true)) == [1_usize, 0, 2])
+    assert(counts(&made(false)) == [2_usize, 1, 2])
 }
 
 test "what stands beside one that sets how long instructions take stays in its loop" fn(

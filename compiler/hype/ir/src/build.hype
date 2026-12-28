@@ -348,9 +348,12 @@ impl Building {
                     self.written_at(mir.nodes[nth])
                     self.assign(place, value)
                 },
-                // Its home holds nothing yet in a run that went on from a wait before it.
-                .StorageLive(local) if self.frame is Some(_) => {
-                    variables.mark_whole(self, self.by.homes[local.index()], Shown.Home)
+                .StorageLive(local) => {
+                    if self.frame is Some(_) {
+                        // Its home holds nothing yet in a run that went on from a wait before it.
+                        variables.mark_whole(self, self.by.homes[local.index()], Shown.Home)
+                    }
+                    self.begin(local)
                 },
                 _ => { },
             }
@@ -405,6 +408,16 @@ impl Building {
             .Return => self.returned(),
         }
         Ok(())
+    }
+
+    /// Says that the memory of a local that stays in memory holds nothing yet.
+    fn begin(self: &mut Self, local: LocalId) {
+        let ty = self.mir.locals[local].ty
+        let home = self.by.homes[local.index()]
+        if self.out.insts[home].op is .Slot(_) && self.by.leaves.of(self.program, ty) is None {
+            let size = known_layout(self.program, ty).size
+            self.push(Op.Fresh(at: home, size:), Class.Nothing).drop()
+        }
     }
 
     /// The first block a block of the `Mir` is.

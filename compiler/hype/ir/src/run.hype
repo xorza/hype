@@ -157,8 +157,26 @@ impl Running {
                 }
                 0
             },
+            .Copy(to:, from:, size:) => {
+                let (to:, from:) = (
+                    to: self.place(Address.of(to)),
+                    from: self.place(Address.of(from)),
+                )
+                for nth in 0..usize.from(size) {
+                    self.frame[to + nth] = self.frame[from + nth]
+                }
+                0
+            },
             .Holds(test) => {
                 assert(self.holds(test))
+                0
+            },
+            .Fresh(at:, size:) => {
+                let start = self.place(Address.of(at))
+                // Some bits that no test gives, for who reads them all the same.
+                for nth in 0..usize.from(size) {
+                    self.frame[start + nth] = 0xa5
+                }
                 0
             },
             .Check(test:, kind:) => if self.holds(test) { 0 } else { fail kind },

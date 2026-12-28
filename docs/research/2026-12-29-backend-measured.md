@@ -1,0 +1,30 @@
+# The backend, measured again
+
+29 December 2026. What each change of the library and of the optimizer brought, by `perf stat` of `hype check` on
+`compiler/hype/driver` with an empty cache, on one performance core of a high-end x86-64 laptop. Two runs of one compiler differ
+by 0.3% in cycles and 0.1% in instructions. The size is that of the compiler's own executable for x86-64 Linux.
+
+| | instructions | cycles | branches guessed wrong | loads that missed the first cache | size in bytes |
+|---|---|---|---|---|---|
+| before | 30.81 G | 15.43 G | 146.5 M | 86.9 M | 10,694,304 |
+| one function that grows a list | 30.89 G | 15.41 G | 144.4 M | 87.4 M | 10,240,912 |
+| bytes copied by vectors | 30.18 G | 15.28 G | 144.7 M | 88.4 M | 10,240,736 |
+| a size's class by its leading zeros | 29.80 G | 15.02 G | 137.3 M | 88.3 M | 10,240,832 |
+| copies of what was just made taken apart | 29.67 G | 14.65 G | 136.8 M | 77.5 M | 10,004,736 |
+
+Loads that missed the last cache went from 2.6 M to 3.3 M as bytes were copied by vectors, while the cycles went down. Why is not
+known: wide loads may ask for memory before the processor has fetched it ahead.
+
+On an Apple laptop processor the four together take 1.9% fewer instructions, 32.91 G to 32.27 G, and 2.6% fewer cycles, 10.28 G to
+10.01 G. The most memory of a check is the same, 632 MB.
+
+## Copies of what was just made
+
+An enum or a struct of more than 8 scalars, or with variants that lie over each other, is memory in the form, and a move of it a copy of all
+its bytes. One made to be moved was written by narrow stores and read by a wide load right after, which waits for them. `Op.Fresh` says where a local's memory holds nothing, so all bytes of such a value are known, and
+the copy is written as its values.
+
+- the compiler: 2.3% smaller, 2.7% fewer cycles, 12% fewer loads that missed the first cache
+- loads that waited for a store before them (`ld_blocks.store_forward`): 165 M to 154 M, by all four changes; most have another cause
+- code of `tests/kernels`: 45,280 to 42,544 bytes on x86-64 with the list growth above, 39,744 to 36,544 on aarch64
+- the ten loops of `tests/kernels`: none moved by more than their noise

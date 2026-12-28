@@ -154,7 +154,8 @@ impl Rewriter {
         )
         let old = replace(function, replace(&mut self.writer.out, Function.new(self.heap)))
         self.writer.out = old.move()
-        self.pieces.list.ids().any(|piece| self.pieces.is_value(piece))
+        self.writer.has_taken_apart ||
+            self.pieces.list.ids().any(|piece| self.pieces.is_value(piece))
     }
 
     /// Finds what the walk needs to know of the function.
@@ -516,6 +517,9 @@ impl Rewriter {
 
     fn inst(self: &mut Self, old: &Function, id: ValueId) {
         let inst = old.insts[id]
+        if inst.op is .Fresh(at:, ..) && self.pieces.is_gone(old, at) {
+            return
+        }
         let origin = self.origin(old, inst.origin)
         self.writer.origin = origin
         if self.pieces.taken(id) is None {

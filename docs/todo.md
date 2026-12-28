@@ -44,7 +44,6 @@ Later:
 
 - byte loads joined into one
 - `Array.filled(0)` as one fill
-- no wide copy of a fresh enum
 - failed `assert` out of loops
 - `Simd.le_each` without inversions
 
