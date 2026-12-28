@@ -1,0 +1,81 @@
+//- package.hype
+name = "corpus.err_type_of_wrong_constant"
+//- src/main.hype
+use core.panic.panic
+
+// A constant of a block with parameters has its type whatever is wrong with its value, as a function
+// has the type that it gives.
+struct G[T] { it: Option[T] }
+impl[T] G[T] {
+ comptime A: usize = missing
+ comptime B = 1_usize * missing
+ comptime C = 1_usize + true
+ comptime D: usize = true
+ comptime E = Missing(1)
+ comptime F: Missing = 1
+ comptime H: usize = missing }
+struct S { it: i32 }
+impl S {
+ comptime A: usize = missing
+ comptime B = 1_usize * missing
+ comptime C = 1_usize + true
+ comptime D: usize = true
+ comptime E = Missing(1) }
+comptime A: usize = missing
+comptime B = 1_usize * missing
+comptime C = 1_usize + true
+comptime D: usize = true
+comptime E = Missing(1)
+fn ga() -> i32 { G[u8].A }
+fn gb() -> i32 { G[u8].B }
+fn gc() -> i32 { G[u8].C }
+fn gd() -> i32 { G[u8].D }
+fn ge() -> i32 { G[u8].E }
+fn gf() -> i32 { G[u8].F }
+fn oa() -> i32 { G.A }
+fn ob() -> i32 { G.B }
+fn oc() -> i32 { G.C }
+fn od() -> i32 { G.D }
+fn oe() -> i32 { G.E }
+fn of() -> i32 { G.F }
+fn sa() -> i32 { S.A }
+fn sb() -> i32 { S.B }
+fn sc() -> i32 { S.C }
+fn sd() -> i32 { S.D }
+fn se() -> i32 { S.E }
+fn ma() -> i32 { A }
+fn mb() -> i32 { B }
+fn mc() -> i32 { C }
+fn md() -> i32 { D }
+fn me() -> i32 { E }
+struct H[T] { it: Option[T] }
+struct D[T] { it: Option[T], n: usize = missing, m: Option[T] = missing }
+impl[T] H[T] {
+ comptime P: usize = 1 / 0
+ comptime Q: usize = if T.is_copy { 1 } else { panic("no") }
+ comptime A: usize = missing
+ comptime O: Option[Missing] = None
+ comptime R: usize = Self.R
+ comptime U = Self.U
+ comptime V: usize = Self.W
+ comptime W: usize = Self.V
+ fn h_a() -> i32 { Self.A }
+ fn h_b() -> i32 { Self.P }
+ fn h_c() -> usize { Self.A }
+ comptime X: usize = Self.A
+ comptime Y: i32 = Self.A }
+fn h_gp() -> i32 { H[u8].P }
+fn h_gq() -> i32 { H[&mut u8].Q }
+fn h_go() -> i32 { H[u8].O }
+fn h_gr() -> i32 { H[u8].R }
+fn h_gu() -> i32 { H[u8].U }
+fn h_gv() -> i32 { H[u8].V }
+fn h_gx() -> i32 { H[u8].X }
+fn h_gy() -> usize { H[u8].Y }
+fn h_right() -> usize { let x = H[u8].A
+ x + H[u8].P }
+comptime USED: usize = h_right()
+comptime AGAIN: i32 = H[u8].A
+fn h_d() { let x = D[u8](it: None)
+ let y: i32 = x.n }
+fn main() { }

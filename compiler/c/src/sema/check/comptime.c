@@ -807,7 +807,7 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     if (f->constant->state == PENDING) {
         compute_item(c, f->constant->item, n);
     }
-    if (f->invalid || f->result.kind == UNKNOWN) {
+    if (f->result.kind == UNKNOWN) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (oversized_list(argument_types(g))) {
@@ -829,7 +829,13 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
         return e;
     }
     instance->qualified = f->qualified;
-    return computed(c, instance->constant, n);
+    Expr *e = computed(c, instance->constant, n);
+    if (e->type.kind == UNKNOWN) {
+        // Its type is known whatever is wrong with its value, as what a function gives is.
+        e->type = instance->result;
+        c->function->invalid = true;
+    }
+    return e;
 }
 typedef struct {
     Type owner;
