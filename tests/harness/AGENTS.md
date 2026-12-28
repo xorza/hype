@@ -67,7 +67,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **By default `gate-self` starts at the compiler its last run kept**, in cargo's own folder for what tests write, as what the
   bootstrap builds is not optimized and is slow to build the next. The build that starts at the bootstrap still runs, beside
   the tests, and has to give the same bytes; it is also what the tests run where none is kept, or where the kept one does not
-  compile the source.
+  compile the source. One kept of the same sources, by their hashes, is run as it is, so `gate-changed` after `gate-self` builds none. It still has to be what the bootstrap leads to and what it builds itself.
+  Refused: the times of the files, which a checkout sets anew.
 - **`HYPE_COMPILERS` names a folder of compilers that are already built, `<target>/hype`, and the tests run the one for this machine**, by which none waits for a build. CI builds the four in one job, `compiler`, and each machine holds them to
   what its own bootstrap leads to and to what it builds for every target, debug files too. So all the machines are held to one another. Refused: a job that compares what each of them uploads, which names no test.
 - **The changed copies that are checked are given by `--stdin`**, so none is written to the disk but one that the compilers differ on, whose path is told.

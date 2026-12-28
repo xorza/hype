@@ -11,13 +11,12 @@ use std::time::Duration;
 
 use harness::{Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side};
 
-use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::beside::{self, copy_tree, repository_beside};
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::compared::{Build, Case, Check, Expects, Files, cases, hold};
-use crate::compiler::{COMPILER, PACKAGE, hype, other_than_given};
-use crate::host::{HOST, TARGETS, executable, executable_name, mark};
+use crate::compiler::{COMPILER, hype};
+use crate::host::{HOST, TARGETS, executable, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, fed, gave, transcript};
@@ -492,8 +491,8 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
 /// vectors, and numbers at their bounds.
 const FOR_EVERY_TARGET: [&str; 3] = ["called_by_system", "integer_edges", "simd_instructions"];
 
-/// Machine code and the executable around it: of the compiler itself for every target, and of
-/// each case that is no error, whose program gives what its `.out` says. A case of `run/` is built
+/// Machine code and the executable around it: of each
+/// case that is no error, whose program gives what its `.out` says. A case of `run/` is built
 /// for this machine and for one other target, which come in turn, and those of [`FOR_EVERY_TARGET`] for all. Cost: a build that fails
 /// for one target alone is found only where the case has its turn, and what a program gives there is not
 /// known here: each target is a machine of CI's.
@@ -503,28 +502,9 @@ fn a_program_gives_what_its_case_says() {
     let targets = TARGETS.map(|(target, _)| target);
     let is_host = |target: &str| target == *HOST;
     let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
-    // The longest first, so that none is left to run alone at the end.
-    let root = COMPILER.ancestors().nth(3).unwrap();
-    let compilers = SCRATCH.folder("self/compilers", &[]);
-    // Under the name of the second, as an executable for Windows states that of its PDB.
-    let third = |target: &str| {
-        let folder = compilers.join(target);
-        fs::create_dir_all(&folder).unwrap();
-        folder.join(executable_name("hype", target))
-    };
     let output =
         |above: &Path, name: &str, target: &str| above.join(format!("{name}-{target}.exe"));
-    let mut builds: Vec<Build> = targets
-        .into_iter()
-        .map(|target| Build {
-            above: root.to_path_buf(),
-            package: String::from(PACKAGE),
-            target,
-            output: third(target),
-            built: String::from(WELL),
-            ran: None,
-        })
-        .collect();
+    let mut builds = Vec::new();
     let mut for_every_target = 0;
     for (nth, (case, expected)) in expected("self/executables", Suite::Run).enumerate() {
         let others = if FOR_EVERY_TARGET.contains(&case.name().as_str()) {
@@ -574,11 +554,6 @@ fn a_program_gives_what_its_case_says() {
     }
     let wrong = side_by_side(&builds, |_, build| build.difference()).concat();
     assert!(wrong.is_empty(), "{wrong}");
-    assert_eq!(other_than_given(&compilers), [""; 0]);
-
-    // The one built by itself builds itself again, and they are the same.
-    let [second, third] = [COMPILER.clone(), third(*HOST)].map(|path| fs::read(path).unwrap());
-    assert!(second == third, "the second and the third compiler differ");
 }
 
 /// The same seeds give the same results with every compiler. Hype also builds the async form.

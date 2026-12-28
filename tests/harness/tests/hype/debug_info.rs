@@ -12,7 +12,7 @@ use harness::{
 };
 
 use crate::SCRATCH;
-use crate::compiler::{COMPILER, PACKAGE, hype};
+use crate::compiler::{COMPILER, PACKAGE, built_for, hype};
 use crate::host::{TARGETS, WINDOWS, debug_file, executable, mark};
 use crate::run::printed;
 
@@ -401,27 +401,32 @@ fn a_step_of_a_body_begins_a_row() {
 fn a_program_has_the_debug_info_of_its_whole_code() {
     const TOUR: &str = "examples/tour";
     let root = COMPILER.ancestors().nth(3).unwrap();
-    let builds = TARGETS.map(|(target, _)| {
-        let package = if target == WINDOWS { PACKAGE } else { TOUR };
-        (package, target)
-    });
-    side_by_side(&builds, |_, &(package, target)| {
-        let folder = SCRATCH.folder(&format!("debug_info/whole/{target}"), &[]);
-        let path = folder.join("program.exe");
-        let output = path.to_str().unwrap();
-        let args = ["build", "--target", target, "--output", output, package];
-        assert_eq!(hype(root, &args), printed(""));
-        let file = executable(&path, mark(target));
-        let debug = debug_file(&path, target);
-        let package = root.join(package);
-        let mut sources = Sources::new(&package, root);
+    side_by_side(&TARGETS, |_, &(target, mark)| {
         if target == WINDOWS {
-            let pdb = Pdb::read(&debug);
-            check_pdb(&file, &pdb, "program.pdb", &mut sources, target);
+            let path = built_for(target);
+            let pdb = Pdb::read(&debug_file(path, target));
+            let package = root.join(PACKAGE);
+            let mut sources = Sources::new(&package, root);
+            check_pdb(
+                &executable(path, mark),
+                &pdb,
+                "hype.pdb",
+                &mut sources,
+                target,
+            );
             // Of the 4096 chains the PDB's tables have, many hold several.
             assert!(pdb.functions.len() > 1024, "{}", pdb.functions.len());
             return;
         }
+        let folder = SCRATCH.folder(&format!("debug_info/whole/{target}"), &[]);
+        let path = folder.join("program.exe");
+        let output = path.to_str().unwrap();
+        let args = ["build", "--target", target, "--output", output, TOUR];
+        assert_eq!(hype(root, &args), printed(""));
+        let file = executable(&path, mark);
+        let debug = debug_file(&path, target);
+        let package = root.join(TOUR);
+        let mut sources = Sources::new(&package, root);
         let info = DebugInfo::read(&Executable::read(&debug));
         check_dwarf(&file, &info, &mut sources, target);
         let mut names = HashSet::new();
