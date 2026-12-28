@@ -4,10 +4,56 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 // Code that is never come to is built as any other: what a `Never` stands for there has a type.
+use core.alloc.{Alloc, Heap}
+use core.box.Box
 use core.panic.panic
 use std.out.Out
 
-fn main()
+trait Told {
+    fn told(self: &Self) -> i32
+}
+
+struct It { x: i32 }
+
+impl Told for It {
+    fn told(self: &Self) -> i32 {
+        self.x
+    }
+}
+
+/// Its allocator is the one that its place states.
+fn told_of(heap: Heap, is_built: bool) -> Box[dyn Told] {
+    if !is_built {
+        return Box.new(panic("later"), It(x: 1))
+    }
+    Box.new(heap, It(x: 2))
+}
+
+fn called(heap: Heap, is_built: bool) -> Box[fn(i32) -> i32] {
+    if !is_built {
+        return Box.new(panic("later"), |x| x)
+    }
+    Box.new(heap, |x| x + 1)
+}
+
+fn held[A: Alloc](heap: Option[A], x: i32) -> Option[Box[It, A]] {
+    let heap = heap.move()?
+    Some(Box.new(heap.move(), It(x:)))
+}
+
+/// Nothing before the `dyn` states the allocator.
+fn stated_after() -> bool {
+    let none = None
+    let it = held(none, 3)
+    if it.move() is Some(it) {
+        let told: Box[dyn Told] = it.move()
+        return told.told() == 3
+    }
+    let _: Option[Heap] = none
+    true
+}
+
+fn main(heap: Heap)
         uses Out {
     if false {
         let later = [panic("later")]
@@ -16,5 +62,5 @@ fn main()
         for x in panic("later")..1_u8 { }
         Out.print(pair.a + i32.from(mixed[0]))
     }
-    Out.print("built")
+    Out.print("built ${told_of(heap, true).told()} ${called(heap, true)(3)} ${stated_after()}")
 }

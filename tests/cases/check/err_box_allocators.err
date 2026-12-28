@@ -1,0 +1,15 @@
+src/main.hype:23:29: error: nothing here states the argument of `A`: a call states it in `[]`
+fn never_stated() { let b = Box.new(never(), It(x: 1)) }
+                            ^^^
+src/main.hype:25:41: error: expected `Box[dyn Told, Heap]`, found `Box[It, Arena[Heap]]`
+fn kept(b: Box[It, Arena[Heap]]) { take(b) }
+                                        ^
+src/main.hype:27:60: error: expected `Box[dyn Told, Heap]`, found `Box[It, Arena[Heap]]`
+fn given(b: Box[It, Arena[Heap]]) { let c: Box[dyn Told] = b.move() }
+                                                           ^
+src/main.hype:29:30: error: `Box[It, Heap]` is not copyable: `.move()` gives it away
+fn of_one(b: Box[It]) { take(b) }
+                             ^
+src/main.hype:35:34: error: expected `Option[Arena[Heap]]`, found `Option[Heap]`
+    let x: Option[Arena[Heap]] = none
+                                 ^^^^

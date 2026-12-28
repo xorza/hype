@@ -485,12 +485,15 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
     }
     return table;
 }
+static bool whole_box(Type box) {
+    return is_lang(box, LI_BOX) && record_of(box)->count == 2 &&
+           record_of(box)->members[0].type.kind == MUT_PTR;
+}
 Type boxed_type(Type box) {
-    if (!is_lang(box, LI_BOX) || record_of(box)->count != 2 ||
-        record_of(box)->members[0].type.kind != MUT_PTR) {
-        return unknown_type();
-    }
-    return *element_of(record_of(box)->members[0].type);
+    return whole_box(box) ? *element_of(record_of(box)->members[0].type) : unknown_type();
+}
+Type box_allocator(Type box) {
+    return whole_box(box) ? record_of(box)->members[1].type : unknown_type();
 }
 static bool weaker(Type target, Type source) {
     return target.threads == LOCAL_ONLY || source.threads == BOTH_MARKS ||
@@ -511,7 +514,7 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
         given = boxed_type(from);
         target = boxed_type(want);
         if (!unsized(target) || given.kind == UNKNOWN ||
-            !same_type(record_of(want)->members[1].type, record_of(from)->members[1].type)) {
+            !equate(c->arena, box_allocator(want), box_allocator(from))) {
             return value;
         }
     } else if (reference(want) && want.kind == from.kind) {

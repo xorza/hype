@@ -4,6 +4,7 @@
 
 Type object_type(Arena *arena, Bound bound);
 Type boxed_type(Type box);
+Type box_allocator(Type box);
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value);
 // Whether the trait has a `dyn`, once that states what it has to.
 bool has_dyn(Checker *c, const Trait *trait);

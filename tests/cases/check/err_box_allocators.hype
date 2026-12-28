@@ -1,0 +1,41 @@
+//- package.hype
+name = "corpus.err_box_allocators"
+//- src/main.hype
+// A `Box` is taken as one of a `dyn` where both are of one allocator: that of the place is taken where
+// nothing states it, and one of another is no such `Box`, whether it is given away or not.
+use core.alloc.{Alloc, Heap}
+use core.arena.Arena
+use core.box.Box
+
+trait Told { fn told(self: &Self) -> i32 }
+
+struct It { x: i32 }
+
+impl Told for It { fn told(self: &Self) -> i32 { 2 } }
+
+fn never() -> Never { loop { } }
+
+fn take(b: Box[dyn Told]) { }
+
+fn held[A: Alloc](a: Option[A]) -> Box[It, A] { loop { } }
+
+fn stated_by_place() -> Box[dyn Told] { Box.new(never(), It(x: 1)) }
+
+fn stated_by_argument() { take(Box.new(never(), It(x: 1))) }
+
+fn never_stated() { let b = Box.new(never(), It(x: 1)) }
+
+fn kept(b: Box[It, Arena[Heap]]) { take(b) }
+
+fn given(b: Box[It, Arena[Heap]]) { let c: Box[dyn Told] = b.move() }
+
+fn of_one(b: Box[It]) { take(b) }
+
+fn stated_after() {
+    let none = None
+    let b = held(none)
+    let c: Box[dyn Told] = b.move()
+    let x: Option[Arena[Heap]] = none
+}
+
+fn main() { }

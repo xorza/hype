@@ -578,14 +578,15 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
 // Whether `e`, which is given to a place of the type `want`, is a value that is not copied and is
 // of another type, which is told: `.move()` would not make it fit. A type with no size of its own
 // and a closure where a `fn` is taken are lent, which `given` tells. What a `dyn` asks of the value
-// of a `Box` is asked once that is given away.
+// of a `Box` with its allocator is asked once that is given away.
 static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Expect expect) {
     const Type type = e->type;
     if (want.kind == INFER_TYPE || !is_place(e) || type.kind == MUT_REF || unsized(type) ||
         (type.open ? !never_copied(type) : copyable(type)) ||
         (is_closure(type) &&
          (expect == RETURNED || without_reference(want).kind == FUNCTION_TYPE)) ||
-        (is_lang(type, LI_BOX) && boxed_type(want).kind == DYN_TYPE)) {
+        (is_lang(type, LI_BOX) && boxed_type(want).kind == DYN_TYPE &&
+         could_be(box_allocator(want), box_allocator(type)))) {
         return false;
     }
     Expr *tried = NEW(c->arena, Expr, 1);
