@@ -5,6 +5,7 @@ use intrinsics.copy_bytes
 use marker.Copy
 use mem.size_of
 use panic.assert
+use simd.Simd
 
 /// Copies `count` values from one place to another that shares no byte with it. The bytes are copied
 /// as they are, so of values that are no `Copy` those of one place alone may end.
@@ -47,9 +48,8 @@ pub unsafe fn copy_values_up<T>(from: *T, to: *mut T, count: usize) {
     }
 }
 
-/// What an executable's `copy_bytes` runs. A struct is copied in the largest pieces the processor has,
-/// so blocks of 64 bytes are. The last block, and either of two smaller ones, may go over bytes that
-/// the one before it copied.
+/// What an executable's `copy_bytes` runs. By vectors from 16 bytes on, which take no register that a caller has back. The last
+/// block, and either of two smaller ones, may go over bytes that the one before it copied.
 @lang(runtime_copy)
 fn runtime_copy(from: *u8, to: *mut u8, size: usize) {
     unsafe {
@@ -57,14 +57,14 @@ fn runtime_copy(from: *u8, to: *mut u8, size: usize) {
             let last = size - 64
             mut at = 0_usize
             while at < last {
-                copy_block<Array<u64, 8>>(from, to, at)
+                copy_block<Simd<u64, 8>>(from, to, at)
                 at += 64
             }
-            copy_block<Array<u64, 8>>(from, to, last)
+            copy_block<Simd<u64, 8>>(from, to, last)
         } else if size >= 32 {
-            copy_ends<Array<u64, 4>>(from, to, size)
+            copy_ends<Simd<u64, 4>>(from, to, size)
         } else if size >= 16 {
-            copy_ends<Array<u64, 2>>(from, to, size)
+            copy_ends<Simd<u64, 2>>(from, to, size)
         } else if size >= 8 {
             copy_ends<u64>(from, to, size)
         } else if size >= 4 {
