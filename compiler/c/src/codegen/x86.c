@@ -70,36 +70,78 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     resolve(out, skip, out->length);
 }
 
-static void frame_offset(const Emitter *e, size_t offset) {
-    little(e->code, offset - e->function->mir->frame_size, 4);
+enum { RAX = 0, RCX = 1, RSP = 4, RBP = 5, RSI = 6, RDI = 7, R10 = 10, R11 = 11 };
+// An opcode of one byte, or of two after 0x0f, with what goes before it.
+static const unsigned wide = 0x10000, after_66 = 0x20000, after_f3 = 0x40000;
+static const unsigned mov_in = 0x8b, mov_out = 0x89;
+// Memory as an instruction names it, at a distance from what a register holds.
+typedef struct Place {
+    unsigned base;
+    size_t offset;
+} Place;
+
+static void access(Buffer *out, unsigned op, unsigned reg, Place at) {
+    if (op & after_66) {
+        little(out, 0x66, 1);
+    }
+    if (op & after_f3) {
+        little(out, 0xf3, 1);
+    }
+    const unsigned rex = (op & wide ? 8U : 0U) | (reg / 8 * 4) | (at.base / 8);
+    if (rex) {
+        little(out, 0x40U | rex, 1);
+    }
+    if (op & 0xff00U) {
+        little(out, 0x0f, 1);
+    }
+    little(out, op & 0xffU, 1);
+    // RBP has no form without a distance.
+    const size_t width = !at.offset && at.base != RBP ? 0U : at.offset + 128 < 256 ? 1U : 4U;
+    const unsigned mode = width == 4 ? 2U : (unsigned)width;
+    little(out, (mode << 6U) | (reg % 8 * 8) | (at.base % 8), 1);
+    if (at.base == RSP) {
+        little(out, 0x24, 1);
+    }
+    little(out, at.offset, width);
 }
-// R11 is scratch across both a load and a store. The value travels in RAX.
-static void address(const Emitter *e, size_t slot, const Projection *field) {
+static void take_address(Buffer *out, unsigned reg, Place at) {
+    if (at.base != reg || at.offset) {
+        access(out, wide | 0x8dU, reg, at);
+    }
+}
+static Place after(Place at, size_t offset) {
+    at.offset += offset;
+    return at;
+}
+static Place on_stack(size_t offset) {
+    return (Place){.base = RSP, .offset = offset};
+}
+static Place slot_place(const Emitter *e, size_t slot) {
+    const Mir *mir = e->function->mir;
+    return (Place){.base = RBP, .offset = mir->offsets[slot] - mir->frame_size};
+}
+// Changes R10 and R11 alone, and the place holds until the next one is asked for. The value travels
+// in RAX.
+static Place place(const Emitter *e, size_t slot, const Projection *field) {
     Buffer *out = e->code;
-    const Projection *deref = field;
     size_t offset = 0;
-    while (deref && (deref->kind == FIELD_PATH || deref->kind == BYTE_PATH)) {
-        offset += member_offset(deref);
-        deref = deref->parent;
+    while (field && (field->kind == FIELD_PATH || field->kind == BYTE_PATH)) {
+        offset += member_offset(field);
+        field = field->parent;
     }
-    if (!deref) {
-        BYTES(out, "\x4c\x8d\x9d");
-        frame_offset(e, e->function->mir->offsets[slot] + offset);
+    if (!field) {
+        return after(slot_place(e, slot), offset);
+    }
+    const Place from = place(e, slot, field->parent);
+    if (field->kind == DEREF_PATH) {
+        access(out, wide | mov_in, R11, from);
     } else {
-        address(e, slot, deref->parent);
-        if (deref->kind == DEREF_PATH) {
-            BYTES(out, "\x4d\x8b\x1b");
-        } else {
-            BYTES(out, "\x4c\x69\x95");
-            frame_offset(e, e->function->mir->offsets[deref->start]);
-            little(out, stride_of(deref), 4);
-            BYTES(out, "\x4d\x01\xd3");
-        }
-        if (offset) {
-            BYTES(out, "\x49\x81\xc3");
-            little(out, offset, 4);
-        }
+        access(out, wide | 0x69U, R10, slot_place(e, field->start));
+        little(out, stride_of(field), 4);
+        take_address(out, R11, from);
+        BYTES(out, "\x4d\x01\xd3");
     }
+    return (Place){.base = R11, .offset = offset};
 }
 
 static void normalize(Buffer *out, Type type) {
@@ -114,30 +156,22 @@ static void normalize(Buffer *out, Type type) {
     little(out, shift, 1);
 }
 
-static void adjusted(const Emitter *e, size_t slot, const Projection *field, size_t offset) {
-    address(e, slot, field);
-    if (offset) {
-        BYTES(e->code, "\x49\x81\xc3");
-        little(e->code, offset, 4);
-    }
-}
-static void load_memory(const Emitter *e, size_t width) {
-    Buffer *out = e->code;
+static void load_memory(Buffer *out, Place at, size_t width) {
     switch (width) {
     case 0:
         BYTES(out, "\x31\xc0");
         return;
     case 1:
-        BYTES(out, "\x41\x0f\xb6\x03");
+        access(out, 0x0fb6, RAX, at);
         break;
     case 2:
-        BYTES(out, "\x41\x0f\xb7\x03");
+        access(out, 0x0fb7, RAX, at);
         break;
     case 4:
-        BYTES(out, "\x41\x8b\x03");
+        access(out, mov_in, RAX, at);
         break;
     case 8:
-        BYTES(out, "\x49\x8b\x03");
+        access(out, wide | mov_in, RAX, at);
         break;
     default:
         abort();
@@ -150,8 +184,7 @@ static void load(const Emitter *e, Operand value) {
         little(out, stored_bits(value.type, value.value), 8);
         return;
     }
-    address(e, value.slot, value.field);
-    load_memory(e, layout_of(value.type).size);
+    load_memory(out, place(e, value.slot, value.field), layout_of(value.type).size);
     if (value.type.kind == SIGNED || value.type.kind == UNSIGNED) {
         normalize(out, value.type);
     }
@@ -159,12 +192,11 @@ static void load(const Emitter *e, Operand value) {
 static void discriminant(const Emitter *e, Operand value) {
     const Record *r = record_of(value.type);
     const EnumTag tag = r->tag;
-    adjusted(e, value.slot, value.field, tag.offset);
-    load_memory(e, tag.width);
+    Buffer *out = e->code;
+    load_memory(out, after(place(e, value.slot, value.field), tag.offset), tag.width);
     if (tag.holder == SIZE_MAX) {
         return;
     }
-    Buffer *out = e->code;
     BYTES(out, "\x48\xb9");
     little(out, tag.first, 8);
     if (r->variant_count == 2) {
@@ -191,19 +223,19 @@ static void store(const Emitter *e, size_t slot, const Projection *field, size_t
     if (!bytes || slot == SIZE_MAX) {
         return;
     }
-    adjusted(e, slot, field, offset);
+    const Place at = after(place(e, slot, field), offset);
     switch (bytes) {
     case 1:
-        BYTES(e->code, "\x41\x88\x03");
+        access(e->code, 0x88, RAX, at);
         break;
     case 2:
-        BYTES(e->code, "\x66\x41\x89\x03");
+        access(e->code, after_66 | mov_out, RAX, at);
         break;
     case 4:
-        BYTES(e->code, "\x41\x89\x03");
+        access(e->code, mov_out, RAX, at);
         break;
     case 8:
-        BYTES(e->code, "\x49\x89\x03");
+        access(e->code, wide | mov_out, RAX, at);
         break;
     default:
         abort();
@@ -601,53 +633,61 @@ static void jump(Emitter *e, const BasicBlock *block) {
     BYTES(e->code, "\xe9");
     relative(e, &e->blocks[block->id]);
 }
+// Takes back a jump to `block` that would be right before it.
+static void begin_block(Emitter *e, const BasicBlock *block) {
+    size_t *start = &e->blocks[block->id];
+    const Fixup *last = e->fixups;
+    if (last && last->destination == start && last->at + 4 == e->code->length) {
+        e->code->length -= 5;
+        e->fixups = last->next;
+    }
+    *start = e->code->length;
+}
 static void forward_copy(Buffer *out, size_t bytes) {
     BYTES(out, "\xb9");
     little(out, bytes, 4);
     BYTES(out, "\xf3\xa4");
 }
-static void copy_bytes(Buffer *out, size_t bytes) {
+// Forward, so that a part is read before a later one is written. By words, as a load of 16 bytes
+// waits for two stores of eight, which is how most of them were written. Changes RAX, RCX, RSI and
+// RDI.
+static void copy_bytes(Buffer *out, Place from, Place to, size_t bytes) {
     if (bytes > 64) {
+        take_address(out, RSI, from);
+        take_address(out, RDI, to);
         forward_copy(out, bytes);
         return;
     }
     for (size_t offset = 0; offset < bytes;) {
-        const size_t width = bytes - offset;
-        if (width >= 16) {
-            BYTES(out, "\xf3\x0f\x6f\x46");
-            little(out, offset, 1);
-            BYTES(out, "\xf3\x0f\x7f\x47");
-            little(out, offset, 1);
-            offset += 16;
+        const Place source = after(from, offset), target = after(to, offset);
+        const size_t left = bytes - offset;
+        if (left >= 8) {
+            access(out, wide | mov_in, RAX, source);
+            access(out, wide | mov_out, RAX, target);
+            offset += 8;
+        } else if (left >= 4) {
+            access(out, mov_in, RAX, source);
+            access(out, mov_out, RAX, target);
+            offset += 4;
+        } else if (left >= 2) {
+            access(out, after_66 | mov_in, RAX, source);
+            access(out, after_66 | mov_out, RAX, target);
+            offset += 2;
         } else {
-            const size_t part = width >= 8 ? 8U : width >= 4 ? 4U : width >= 2 ? 2U : 1U;
-            if (part == 8 || part == 2) {
-                little(out, part == 8 ? 0x48U : 0x66U, 1);
-            }
-            little(out, part == 1 ? 0x8aU : 0x8bU, 1);
-            BYTES(out, "\x46");
-            little(out, offset, 1);
-            if (part == 8 || part == 2) {
-                little(out, part == 8 ? 0x48U : 0x66U, 1);
-            }
-            little(out, part == 1 ? 0x88U : 0x89U, 1);
-            BYTES(out, "\x47");
-            little(out, offset, 1);
-            offset += part;
+            access(out, 0x8a, RAX, source);
+            access(out, 0x88, RAX, target);
+            offset += 1;
         }
     }
 }
-static void data_address(const Emitter *e, size_t offset) {
+static Place data_place(const Emitter *e, size_t offset) {
     BYTES(e->code, "\x4c\x8d\x1d");
     resolve(e->code, displacement(e->code),
             e->data + data_offset(e->values, offset) - code_delta(e->values));
+    return (Place){.base = R11};
 }
-static void operand_address(const Emitter *e, Operand arg) {
-    if (arg.kind == TEXT_OPERAND) {
-        data_address(e, arg.value);
-    } else {
-        address(e, arg.slot, arg.field);
-    }
+static Place operand_place(const Emitter *e, Operand arg) {
+    return arg.kind == TEXT_OPERAND ? data_place(e, arg.value) : place(e, arg.slot, arg.field);
 }
 static void copy_value(const Emitter *e, const Instruction *i, size_t offset, Operand arg) {
     const size_t size = layout_of(arg.type).size;
@@ -655,11 +695,13 @@ static void copy_value(const Emitter *e, const Instruction *i, size_t offset, Op
         return;
     }
     if (indirect(arg.type)) {
-        operand_address(e, arg);
-        BYTES(e->code, "\x4c\x89\xde");
-        adjusted(e, i->dest, i->field, offset);
-        BYTES(e->code, "\x4c\x89\xdf");
-        copy_bytes(e->code, size);
+        Place from = operand_place(e, arg);
+        if (from.base != RBP) {
+            // The other place may need R11.
+            take_address(e->code, RSI, from);
+            from = (Place){.base = RSI};
+        }
+        copy_bytes(e->code, from, after(place(e, i->dest, i->field), offset), size);
     } else {
         load(e, arg);
         store(e, i->dest, i->field, offset, size);
@@ -672,13 +714,10 @@ static void sequence_length(const Emitter *e, Operand of) {
         BYTES(out, "\x48\xb8");
         little(out, array_length(of.type), 8);
     } else if (of.field->kind == RANGE_PATH) {
-        BYTES(out, "\x48\x8b\x85");
-        frame_offset(e, e->function->mir->offsets[of.field->end]);
-        BYTES(out, "\x48\x2b\x85");
-        frame_offset(e, e->function->mir->offsets[of.field->start]);
+        access(out, wide | mov_in, RAX, slot_place(e, of.field->end));
+        access(out, wide | 0x2bU, RAX, slot_place(e, of.field->start));
     } else {
-        address(e, of.slot, of.field->parent);
-        BYTES(out, "\x49\x8b\x43\x08");
+        access(out, wide | mov_in, RAX, after(place(e, of.slot, of.field->parent), 8));
     }
 }
 
@@ -706,24 +745,16 @@ static Target x86_target(const Emitter *e) {
 }
 static void transfer_registers(const Emitter *e, const unsigned *integers, const CRegister *regs,
                                size_t count, Transfer direction) {
-    Buffer *out = e->code;
+    const bool loads = direction == TO_REGISTERS;
     for (size_t j = 0; j < count; ++j) {
         const CRegister r = regs[j];
-        unsigned reg = r.index;
         if (r.kind == C_FLOAT) {
-            if (direction == TO_REGISTERS) {
-                BYTES(out, "\xf3\x0f\x7e");
-            } else {
-                BYTES(out, "\x66\x0f\xd6");
-            }
+            access(e->code, loads ? after_f3 | 0x0f7eU : after_66 | 0x0fd6U, r.index,
+                   on_stack(r.offset));
         } else {
-            reg = integers[reg];
-            little(out, reg < 8 ? 0x48U : 0x4cU, 1);
-            little(out, direction == TO_REGISTERS ? 0x8bU : 0x89U, 1);
+            access(e->code, wide | (loads ? mov_in : mov_out), integers[r.index],
+                   on_stack(r.offset));
         }
-        little(out, 0x84U + (reg % 8) * 8, 1);
-        little(out, 0x24, 1);
-        little(out, r.offset, 4);
     }
 }
 static void c_inputs(const Emitter *e, const CCall *call, Transfer direction) {
@@ -737,8 +768,7 @@ static void c_outputs(const Emitter *e, const CCall *call, Transfer direction) {
     transfer_registers(e, result, call->outputs, call->output_count, direction);
 }
 static void to_stack(Buffer *out, size_t offset) {
-    BYTES(out, "\x48\x89\x84\x24");
-    little(out, offset, 4);
+    access(out, wide | mov_out, RAX, on_stack(offset));
 }
 static void external_call(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
@@ -753,13 +783,8 @@ static void external_call(Emitter *e, const Instruction *i) {
     }
     reserve_stack(e, bytes);
     if (result.by_address) {
-        if (i->dest == SIZE_MAX) {
-            BYTES(out, "\x48\x8d\x84\x24");
-            little(out, call.frame_size, 4);
-        } else {
-            address(e, i->dest, i->field);
-            BYTES(out, "\x4c\x89\xd8");
-        }
+        take_address(out, RAX,
+                     i->dest == SIZE_MAX ? on_stack(call.frame_size) : place(e, i->dest, i->field));
         to_stack(out, result.offset);
     }
     for (size_t j = 0; j < call.count; ++j) {
@@ -772,14 +797,12 @@ static void external_call(Emitter *e, const Instruction *i) {
             to_stack(out, arg.offset);
             continue;
         }
-        operand_address(e, args[j]);
-        BYTES(out, "\x4c\x89\xde\x48\x8d\xbc\x24");
-        little(out, arg.by_address ? arg.copy : arg.offset, 4);
+        const Place to = on_stack(arg.by_address ? arg.copy : arg.offset);
         if (arg.by_address) {
-            BYTES(out, "\x48\x89\xf8");
+            take_address(out, RAX, to);
             to_stack(out, arg.offset);
         }
-        copy_bytes(out, arg.size);
+        copy_bytes(out, operand_place(e, args[j]), to, arg.size);
     }
     if (first) {
         load(e, i->args[0]);
@@ -798,11 +821,7 @@ static void external_call(Emitter *e, const Instruction *i) {
     }
     if (!result.by_address && i->dest != SIZE_MAX && result.size) {
         c_outputs(e, &call, FROM_REGISTERS);
-        BYTES(out, "\x48\x8d\xb4\x24");
-        little(out, result.offset, 4);
-        address(e, i->dest, i->field);
-        BYTES(out, "\x4c\x89\xdf");
-        copy_bytes(out, result.size);
+        copy_bytes(out, on_stack(result.offset), place(e, i->dest, i->field), result.size);
     }
     if (bytes) {
         BYTES(out, "\x48\x81\xc4");
@@ -824,20 +843,13 @@ static void callback_parameters(const Emitter *e) {
         if (!arg.size) {
             continue;
         }
-        if (arg.in_registers) {
-            BYTES(out, "\x48");
-            little(out, arg.by_address ? 0x8bU : 0x8dU, 1);
-            BYTES(out, "\xb4\x24");
-            little(out, arg.offset, 4);
-        } else {
-            BYTES(out, "\x48");
-            little(out, arg.by_address ? 0x8bU : 0x8dU, 1);
-            BYTES(out, "\xb5");
-            little(out, arg.offset + 16, 4);
+        Place from = arg.in_registers ? on_stack(arg.offset)
+                                      : (Place){.base = RBP, .offset = arg.offset + 16};
+        if (arg.by_address) {
+            access(out, wide | mov_in, RSI, from);
+            from = (Place){.base = RSI};
         }
-        address(e, j + 1, NULL);
-        BYTES(out, "\x4c\x89\xdf");
-        copy_bytes(out, arg.size);
+        copy_bytes(out, from, slot_place(e, j + 1), arg.size);
     }
 }
 static void callback_result(const Emitter *e) {
@@ -847,12 +859,12 @@ static void callback_result(const Emitter *e) {
     if (result.size && fills_register(type)) {
         load(e, (Operand){.type = type, .slot = 0});
     } else if (result.size) {
-        address(e, 0, NULL);
-        BYTES(out, "\x4c\x89\xde\x48");
-        little(out, result.by_address ? 0x8bU : 0x8dU, 1);
-        BYTES(out, "\xbc\x24");
-        little(out, result.offset, 4);
-        copy_bytes(out, result.size);
+        Place to = on_stack(result.offset);
+        if (result.by_address) {
+            access(out, wide | mov_in, RDI, to);
+            to = (Place){.base = RDI};
+        }
+        copy_bytes(out, slot_place(e, 0), to, result.size);
         c_outputs(e, e->callback, TO_REGISTERS);
     }
     if (e->windows) {
@@ -902,9 +914,9 @@ static void emit(Emitter *e, const Instruction *i) {
         if (i->dest != SIZE_MAX && total) {
             copy_value(e, i, 0, i->args[0]);
             if (total > size) {
-                address(e, i->dest, i->field);
-                BYTES(out, "\x4c\x89\xde\x49\x8d\xbb");
-                little(out, size, 4);
+                const Place first = place(e, i->dest, i->field);
+                take_address(out, RSI, first);
+                take_address(out, RDI, after(first, size));
                 // The source grows as each byte of the previous element reaches its destination.
                 forward_copy(out, total - size);
             }
@@ -917,8 +929,7 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x48\xb8");
             little(out, query.bytes, 8);
         } else {
-            operand_address(e, i->args[0]);
-            BYTES(out, "\x49\x8b\x43\x08");
+            access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
             if (query.kind == TABLE_LAYOUT) {
                 BYTES(out, "\x48\x8b\x40");
                 little(out, i->data.constant * 8, 1);
@@ -970,24 +981,21 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     case UPCAST_TYPE:
-        operand_address(e, i->args[0]);
-        BYTES(out, "\x49\x8b\x03");
+        access(out, wide | mov_in, RAX, operand_place(e, i->args[0]));
         store(e, i->dest, i->field, 0, 8);
-        operand_address(e, i->args[0]);
-        BYTES(out, "\x49\x8b\x43\x08\x48\x03\x80");
+        access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
+        BYTES(out, "\x48\x03\x80");
         little(out, i->data.constant, 4);
         store(e, i->dest, i->field, 8, 8);
         break;
     case ERASE_TYPE:
         if (i->at->kind == OWN) {
-            operand_address(e, i->args[0]);
-            BYTES(out, "\x4c\x89\xd8");
+            take_address(out, RAX, operand_place(e, i->args[0]));
         } else {
             load(e, i->args[0]);
         }
         store(e, i->dest, i->field, 0, 8);
-        data_address(e, i->data.table->offset);
-        BYTES(out, "\x4c\x89\xd8");
+        take_address(out, RAX, data_place(e, i->data.table->offset));
         store(e, i->dest, i->field, 8, 8);
         break;
     case TO_SLICE:
@@ -1002,12 +1010,9 @@ static void emit(Emitter *e, const Instruction *i) {
             sequence_length(e, i->args[0]);
             store(e, i->dest, i->field, 8, 8);
         }
-        if (i->args[0].slot == SIZE_MAX) {
-            data_address(e, i->data.constant);
-        } else {
-            address(e, i->args[0].slot, i->args[0].field);
-        }
-        BYTES(out, "\x4c\x89\xd8");
+        take_address(out, RAX,
+                     i->args[0].slot == SIZE_MAX ? data_place(e, i->data.constant)
+                                                 : place(e, i->args[0].slot, i->args[0].field));
         store(e, i->dest, i->field, 0, 8);
         break;
     case ASSEMBLE: {
@@ -1026,10 +1031,13 @@ static void emit(Emitter *e, const Instruction *i) {
     }
     case CALCULATE:
         if (reference(i->args[0].type) && element_of(i->args[0].type)->kind == STR_TYPE) {
-            operand_address(e, i->args[0]);
-            BYTES(out, "\x49\x8b\x33\x49\x8b\x4b\x08");
-            operand_address(e, i->args[1]);
-            BYTES(out, "\x49\x8b\x3b\x49\x3b\x4b\x08\x75\x02\xf3\xa6\x0f");
+            const Place left = operand_place(e, i->args[0]);
+            access(out, wide | mov_in, RSI, left);
+            access(out, wide | mov_in, RCX, after(left, 8));
+            const Place right = operand_place(e, i->args[1]);
+            access(out, wide | mov_in, RDI, right);
+            access(out, wide | 0x3bU, RCX, after(right, 8));
+            BYTES(out, "\x75\x02\xf3\xa6\x0f");
             little(out, i->data.op == V_EQ ? 0x94U : 0x95U, 1);
             BYTES(out, "\xc0\x0f\xb6\xc0");
         } else {
@@ -1057,22 +1065,21 @@ static void emit(Emitter *e, const Instruction *i) {
                 arg.type = primitive("usize");
             }
             if (indirect(arg.type)) {
-                operand_address(e, arg);
-                BYTES(out, "\x41\x53");
+                take_address(out, RAX, operand_place(e, arg));
             } else {
                 load(e, arg);
-                BYTES(out, "\x50");
             }
+            BYTES(out, "\x50");
             ++pushed;
         }
         if (by_address) {
-            address(e, i->dest, i->field);
-            BYTES(out, "\x41\x53");
+            take_address(out, RAX, place(e, i->dest, i->field));
+            BYTES(out, "\x50");
             ++pushed;
         }
         if (i->data.call->method_slot) {
-            operand_address(e, i->args[0]);
-            BYTES(out, "\x49\x8b\x43\x08\x48\x03\x80");
+            access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
+            BYTES(out, "\x48\x03\x80");
             little(out, i->data.call->method_slot * 8, 4);
             BYTES(out, "\xff\xd0");
         } else {
@@ -1124,9 +1131,9 @@ static void emit(Emitter *e, const Instruction *i) {
         if (e->callback) {
             callback_result(e);
         } else if (indirect(e->function->result)) {
-            address(e, 0, NULL);
-            BYTES(out, "\x4c\x89\xde\x48\x8b\x7d\x10");
-            copy_bytes(out, layout_of(e->function->result).size);
+            access(out, wide | mov_in, RDI, (Place){.base = RBP, .offset = 16});
+            copy_bytes(out, slot_place(e, 0), (Place){.base = RDI},
+                       layout_of(e->function->result).size);
         } else if (e->function->result.kind == UNIT) {
             BYTES(out, "\x31\xc0");
         } else {
@@ -1385,21 +1392,18 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
             for (size_t j = 0; j < f->arity; j++) {
                 const Type type = f->params[j].type;
                 const size_t size = layout_of(type).size;
+                const Place given = {.base = RBP, .offset = start + j * 8};
                 if (indirect(type) || (!j && f->enclosing && !reference(type))) {
-                    BYTES(image, "\x48\x8b\xb5");
-                    little(image, start + j * 8, 4);
-                    address(e, j + 1, NULL);
-                    BYTES(image, "\x4c\x89\xdf");
-                    copy_bytes(image, size);
+                    access(image, wide | mov_in, RSI, given);
+                    copy_bytes(image, (Place){.base = RSI}, slot_place(e, j + 1), size);
                 } else {
-                    BYTES(image, "\x48\x8b\x85");
-                    little(image, start + j * 8, 4);
+                    access(image, wide | mov_in, RAX, given);
                     store(e, j + 1, NULL, 0, size);
                 }
             }
         }
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
-            e->blocks[block->id] = image->length;
+            begin_block(e, block);
             for (const Instruction *i = block->first; i; i = i->next) {
                 emit(e, i);
             }

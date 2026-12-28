@@ -7,8 +7,8 @@
 
 // Leaves out how the operands come to their registers, which is as long for each constant.
 static void without_loads(const Emitter *e, size_t count) {
-    enum { LOAD = 10, COPY_TO_RCX = 3 };
-    const size_t loads = count * LOAD + (count - 1) * COPY_TO_RCX;
+    enum { CONSTANT = 10, COPY_TO_RCX = 3 };
+    const size_t loads = count * CONSTANT + (count - 1) * COPY_TO_RCX;
     memmove(e->code->data, e->code->data + loads, e->code->length - loads);
     e->code->length -= loads;
 }
@@ -56,51 +56,85 @@ static void places(Emitter *e) {
     const Projection pointer = {.kind = DEREF_PATH};
     const Projection target = {.kind = BYTE_PATH, .parent = &pointer, .offset = 1024};
     const Projection item = {.kind = INDEX_PATH, .start = FAR, .container = numbers};
+    const Projection item_there = {
+        .kind = INDEX_PATH, .parent = &target, .start = FAR, .container = numbers};
+    const Projection inner = {.kind = FIELD_PATH, .parent = &item_there, .member = &member};
     const Projection range = {.kind = RANGE_PATH, .start = FAR, .end = NEAR};
-    address(e, NEAR, NULL);
+    const Place near_place = slot_place(e, NEAR);
+    // The registers that stand for a place, each of which has a form of its own, and the ends of a
+    // distance of one byte.
+    access(out, wide | mov_in, RAX, (Place){.base = RSI});
+    IS(e->code,
+       "\x48\x8b\x06"); // mov rax, qword ptr [rsi]
+    access(out, wide | mov_in, RAX, (Place){.base = RBP});
+    IS(e->code,
+       "\x48\x8b\x45\x00"); // mov rax, qword ptr [rbp]
+    access(out, wide | mov_in, RCX, (Place){.base = RSP});
+    IS(e->code,
+       "\x48\x8b\x0c\x24"); // mov rcx, qword ptr [rsp]
+    access(out, wide | mov_out, R10, (Place){.base = R11, .offset = 127});
+    IS(e->code,
+       "\x4d\x89\x53\x7f"); // mov qword ptr [r11 + 127], r10
+    access(out, mov_out, R10, (Place){.base = RDI, .offset = 128});
+    IS(e->code,
+       "\x44\x89\x97\x80\x00\x00\x00"); // mov dword ptr [rdi + 128], r10d
+    access(out, mov_out, RAX, (Place){.base = RSP, .offset = 0 - (size_t)128});
+    IS(e->code,
+       "\x89\x44\x24\x80"); // mov dword ptr [rsp - 128], eax
+    access(out, mov_out, RAX, (Place){.base = RSP, .offset = 0 - (size_t)129});
+    IS(e->code,
+       "\x89\x84\x24\x7f\xff\xff\xff"); // mov dword ptr [rsp - 129], eax
+    take_address(out, RSI, (Place){.base = RSI, .offset = 1});
+    IS(e->code,
+       "\x48\x8d\x76\x01"); // lea rsi, [rsi + 1]
+    take_address(out, RSI, (Place){.base = RSI});
+    IS(e->code, "");
+    take_address(out, R11, place(e, NEAR, NULL));
     IS(e->code,
        "\x4c\x8d\x9d\x01\xf0\xff\xff"); // lea r11, [rbp - 4095]
-    address(e, FAR, NULL);
+    take_address(out, R11, place(e, FAR, NULL));
     IS(e->code,
        "\x4c\x8d\x9d\x00\xf0\xff\xff"); // lea r11, [rbp - 4096]
-    address(e, NEAR, &field);
+    take_address(out, RAX, place(e, NEAR, &field));
     IS(e->code,
-       "\x4c\x8d\x9d\x19\xf0\xff\xff"); // lea r11, [rbp - 4071]
-    address(e, NEAR, &target);
+       "\x48\x8d\x85\x19\xf0\xff\xff"); // lea rax, [rbp - 4071]
+    take_address(out, RAX, place(e, NEAR, &target));
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"   // lea r11, [rbp - 4095]
-       "\x4d\x8b\x1b"                   // mov r11, [r11]
-       "\x49\x81\xc3\x00\x04\x00\x00"); // add r11, 1024
-    address(e, NEAR, &item);
+       "\x4c\x8b\x9d\x01\xf0\xff\xff"   // mov r11, qword ptr [rbp - 4095]
+       "\x49\x8d\x83\x00\x04\x00\x00"); // lea rax, [r11 + 1024]
+    take_address(out, RAX, place(e, NEAR, &item));
     IS(e->code,
+       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, qword ptr [rbp - 4096], 1024
        "\x4c\x8d\x9d\x01\xf0\xff\xff"                 // lea r11, [rbp - 4095]
-       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, [rbp - 4096], 1024
-       "\x4d\x01\xd3");                               // add r11, r10
-    adjusted(e, NEAR, NULL, 65536);
+       "\x4d\x01\xd3"                                 // add r11, r10
+       "\x49\x8d\x03");                               // lea rax, [r11]
+    take_address(out, RAX, place(e, NEAR, &inner));
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"   // lea r11, [rbp - 4095]
-       "\x49\x81\xc3\x00\x00\x01\x00"); // add r11, 65536
-    load_memory(e, 0);
+       "\x4c\x8b\x9d\x01\xf0\xff\xff"                 // mov r11, qword ptr [rbp - 4095]
+       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, qword ptr [rbp - 4096], 1024
+       "\x4d\x8d\x9b\x00\x04\x00\x00"                 // lea r11, [r11 + 1024]
+       "\x4d\x01\xd3"                                 // add r11, r10
+       "\x49\x8d\x43\x18");                           // lea rax, [r11 + 24]
+    load_memory(out, near_place, 0);
     IS(e->code,
        "\x31\xc0"); // xor eax, eax
-    load_memory(e, 1);
+    load_memory(out, near_place, 1);
     IS(e->code,
-       "\x41\x0f\xb6\x03"); // movzx eax, byte ptr [r11]
-    load_memory(e, 2);
+       "\x0f\xb6\x85\x01\xf0\xff\xff"); // movzx eax, byte ptr [rbp - 4095]
+    load_memory(out, near_place, 2);
     IS(e->code,
-       "\x41\x0f\xb7\x03"); // movzx eax, word ptr [r11]
-    load_memory(e, 4);
+       "\x0f\xb7\x85\x01\xf0\xff\xff"); // movzx eax, word ptr [rbp - 4095]
+    load_memory(out, near_place, 4);
     IS(e->code,
-       "\x41\x8b\x03"); // mov eax, [r11]
-    load_memory(e, 8);
+       "\x8b\x85\x01\xf0\xff\xff"); // mov eax, dword ptr [rbp - 4095]
+    load_memory(out, near_place, 8);
     IS(e->code,
-       "\x49\x8b\x03"); // mov rax, [r11]
+       "\x48\x8b\x85\x01\xf0\xff\xff"); // mov rax, qword ptr [rbp - 4095]
     load(e, (Operand){.type = primitive("i17"), .slot = NEAR});
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x41\x8b\x03"                 // mov eax, [r11]
-       "\x48\xc1\xe0\x2f"             // shl rax, 47
-       "\x48\xc1\xf8\x2f");           // sar rax, 47
+       "\x8b\x85\x01\xf0\xff\xff" // mov eax, dword ptr [rbp - 4095]
+       "\x48\xc1\xe0\x2f"         // shl rax, 47
+       "\x48\xc1\xf8\x2f");       // sar rax, 47
     load(e, constant("i7", 0x7f));
     IS(e->code,
        "\x48\xb8\xff\xff\xff\xff\xff\xff\xff\xff"); // movabs rax, -1
@@ -109,37 +143,35 @@ static void places(Emitter *e) {
        "\x48\xb8\x7f\x00\x00\x00\x00\x00\x00\x00"); // movabs rax, 0x7f
     store(e, NEAR, NULL, 0, 1);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x41\x88\x03");               // mov [r11], al
+       "\x88\x85\x01\xf0\xff\xff"); // mov byte ptr [rbp - 4095], al
     store(e, NEAR, NULL, 0, 2);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x66\x41\x89\x03");           // mov [r11], ax
+       "\x66\x89\x85\x01\xf0\xff\xff"); // mov word ptr [rbp - 4095], ax
     store(e, NEAR, NULL, 0, 4);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x41\x89\x03");               // mov [r11], eax
+       "\x89\x85\x01\xf0\xff\xff"); // mov dword ptr [rbp - 4095], eax
     store(e, NEAR, NULL, 1024, 8);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x49\x81\xc3\x00\x04\x00\x00" // add r11, 1024
-       "\x49\x89\x03");               // mov [r11], rax
-    copy_bytes(out, 31);
+       "\x48\x89\x85\x01\xf4\xff\xff"); // mov qword ptr [rbp - 3071], rax
+    copy_bytes(out, (Place){.base = RSI}, near_place, 31);
     IS(e->code,
-       "\xf3\x0f\x6f\x46\x00" // movdqu xmm0, [rsi + 0]
-       "\xf3\x0f\x7f\x47\x00" // movdqu [rdi + 0], xmm0
-       "\x48\x8b\x46\x10"     // mov rax, [rsi + 16]
-       "\x48\x89\x47\x10"     // mov [rdi + 16], rax
-       "\x8b\x46\x18"         // mov eax, [rsi + 24]
-       "\x89\x47\x18"         // mov [rdi + 24], eax
-       "\x66\x8b\x46\x1c"     // mov ax, [rsi + 28]
-       "\x66\x89\x47\x1c"     // mov [rdi + 28], ax
-       "\x8a\x46\x1e"         // mov al, [rsi + 30]
-       "\x88\x47\x1e");       // mov [rdi + 30], al
-    copy_bytes(out, 65);
+       "\x48\x8b\x06"                 // mov rax, qword ptr [rsi]
+       "\x48\x89\x85\x01\xf0\xff\xff" // mov qword ptr [rbp - 4095], rax
+       "\x48\x8b\x46\x08"             // mov rax, qword ptr [rsi + 8]
+       "\x48\x89\x85\x09\xf0\xff\xff" // mov qword ptr [rbp - 4087], rax
+       "\x48\x8b\x46\x10"             // mov rax, qword ptr [rsi + 16]
+       "\x48\x89\x85\x11\xf0\xff\xff" // mov qword ptr [rbp - 4079], rax
+       "\x8b\x46\x18"                 // mov eax, dword ptr [rsi + 24]
+       "\x89\x85\x19\xf0\xff\xff"     // mov dword ptr [rbp - 4071], eax
+       "\x66\x8b\x46\x1c"             // mov ax, word ptr [rsi + 28]
+       "\x66\x89\x85\x1d\xf0\xff\xff" // mov word ptr [rbp - 4067], ax
+       "\x8a\x46\x1e"                 // mov al, byte ptr [rsi + 30]
+       "\x88\x85\x1f\xf0\xff\xff");   // mov byte ptr [rbp - 4065], al
+    copy_bytes(out, (Place){.base = RSI}, near_place, 65);
     IS(e->code,
-       "\xb9\x41\x00\x00\x00" // mov ecx, 65
-       "\xf3\xa4");           // rep movsb
+       "\x48\x8d\xbd\x01\xf0\xff\xff" // lea rdi, [rbp - 4095]
+       "\xb9\x41\x00\x00\x00"         // mov ecx, 65
+       "\xf3\xa4");                   // rep movsb
     sequence_length(e, (Operand){.type = numbers, .slot = NEAR});
     IS(e->code,
        "\x48\xb8\x03\x00\x00\x00\x00\x00\x00\x00"); // movabs rax, 3
@@ -149,8 +181,7 @@ static void places(Emitter *e) {
        "\x48\x2b\x85\x00\xf0\xff\xff"); // sub rax, [rbp - 4096]
     sequence_length(e, (Operand){.type = slice, .slot = NEAR, .field = &pointer});
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x49\x8b\x43\x08");           // mov rax, [r11 + 8]
+       "\x48\x8b\x85\x09\xf0\xff\xff"); // mov rax, qword ptr [rbp - 4087]
 }
 static void stack(Emitter *e) {
     reserve_stack(e, 0);
@@ -816,24 +847,21 @@ static void instructions(Emitter *e, const Samples *samples) {
        "\x48\xf7\xf9");                           // idiv rcx
     emit(e, &samples->first_of_two);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"             // lea r11, [rbp - 4095]
-       "\x41\x0f\xb6\x03"                         // movzx eax, byte ptr [r11]
+       "\x0f\xb6\x85\x01\xf0\xff\xff"             // movzx eax, byte ptr [rbp - 4095]
        "\x48\xb9\x02\x00\x00\x00\x00\x00\x00\x00" // movabs rcx, 2
        "\x48\x39\xc8"                             // cmp rax, rcx
        "\x0f\x94\xc0"                             // sete al
        "\x0f\xb6\xc0");                           // movzx eax, al
     emit(e, &samples->last_of_two);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"             // lea r11, [rbp - 4095]
-       "\x41\x0f\xb6\x03"                         // movzx eax, byte ptr [r11]
+       "\x0f\xb6\x85\x01\xf0\xff\xff"             // movzx eax, byte ptr [rbp - 4095]
        "\x48\xb9\x02\x00\x00\x00\x00\x00\x00\x00" // movabs rcx, 2
        "\x48\x39\xc8"                             // cmp rax, rcx
        "\x0f\x95\xc0"                             // setne al
        "\x0f\xb6\xc0");                           // movzx eax, al
     emit(e, &samples->first_of_many);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"             // lea r11, [rbp - 4095]
-       "\x41\x0f\xb6\x03"                         // movzx eax, byte ptr [r11]
+       "\x0f\xb6\x85\x01\xf0\xff\xff"             // movzx eax, byte ptr [rbp - 4095]
        "\x48\xb9\x02\x00\x00\x00\x00\x00\x00\x00" // movabs rcx, 2
        "\x48\x29\xc8"                             // sub rax, rcx
        "\xb9\x41\x00\x00\x00"                     // mov ecx, 65
@@ -847,39 +875,31 @@ static void instructions(Emitter *e, const Samples *samples) {
        "\x48\x0f\x43\xc2");                       // cmovae rax, rdx
     emit(e, &samples->upcast);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"   // lea r11, [rbp - 4095]
-       "\x49\x8b\x03"                   // mov rax, [r11]
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"   // lea r11, [rbp - 4095]
-       "\x49\x8b\x43\x08"               // mov rax, [r11 + 8]
+       "\x48\x8b\x85\x01\xf0\xff\xff"   // mov rax, qword ptr [rbp - 4095]
+       "\x48\x8b\x85\x09\xf0\xff\xff"   // mov rax, qword ptr [rbp - 4087]
        "\x48\x03\x80\x28\x00\x00\x00"); // add rax, [rax + 40]
     emit(e, &samples->address);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x4c\x89\xd8");               // mov rax, r11
+       "\x48\x8d\x85\x01\xf0\xff\xff"); // lea rax, [rbp - 4095]
     emit(e, &samples->copy);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x4c\x89\xde"                 // mov rsi, r11
-       "\x4c\x8d\x9d\x00\xf0\xff\xff" // lea r11, [rbp - 4096]
-       "\x4c\x89\xdf"                 // mov rdi, r11
+       "\x48\x8d\xb5\x01\xf0\xff\xff" // lea rsi, [rbp - 4095]
+       "\x48\x8d\xbd\x00\xf0\xff\xff" // lea rdi, [rbp - 4096]
        "\xb9\x00\x04\x00\x00"         // mov ecx, 1024
        "\xf3\xa4");                   // rep movsb
     emit(e, &samples->same_text);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x49\x8b\x33"                 // mov rsi, [r11]
-       "\x49\x8b\x4b\x08"             // mov rcx, [r11 + 8]
-       "\x4c\x8d\x9d\x00\xf0\xff\xff" // lea r11, [rbp - 4096]
-       "\x49\x8b\x3b"                 // mov rdi, [r11]
-       "\x49\x3b\x4b\x08"             // cmp rcx, [r11 + 8]
+       "\x48\x8b\xb5\x01\xf0\xff\xff" // mov rsi, qword ptr [rbp - 4095]
+       "\x48\x8b\x8d\x09\xf0\xff\xff" // mov rcx, qword ptr [rbp - 4087]
+       "\x48\x8b\xbd\x00\xf0\xff\xff" // mov rdi, qword ptr [rbp - 4096]
+       "\x48\x3b\x8d\x08\xf0\xff\xff" // cmp rcx, qword ptr [rbp - 4088]
        "\x75\x02"                     // jne .+4
        "\xf3\xa6"                     // repe cmpsb
        "\x0f\x94\xc0"                 // sete al
        "\x0f\xb6\xc0");               // movzx eax, al
     emit(e, &samples->select);
     IS(e->code,
-       "\x4c\x8d\x9d\x01\xf0\xff\xff"             // lea r11, [rbp - 4095]
-       "\x49\x8b\x03"                             // mov rax, [r11]
+       "\x48\x8b\x85\x01\xf0\xff\xff"             // mov rax, qword ptr [rbp - 4095]
        "\x48\x85\xc0"                             // test rax, rax
        "\x0f\x84\x00\x00\x00\x00"                 // je target
        "\x48\xb9\x05\x00\x00\x00\x00\x00\x00\x00" // movabs rcx, 5
@@ -891,11 +911,11 @@ static void instructions(Emitter *e, const Samples *samples) {
        "\x48\x81\xec\x20\x00\x00\x00"             // sub rsp, 32
        "\x85\x04\x24"                             // test dword ptr [rsp],eax
        "\x48\xb8\x00\x00\x00\x00\x00\x00\x00\x00" // movabs rax,0
-       "\x48\x89\x84\x24\x08\x00\x00\x00"         // mov [rsp+8],rax
+       "\x48\x89\x44\x24\x08"                     // mov qword ptr [rsp + 8], rax
        "\x48\xb8\x07\x00\x00\x00\x00\x00\x00\x00" // movabs rax,7
-       "\x48\x89\x84\x24\x10\x00\x00\x00"         // mov [rsp+16],rax
-       "\xf3\x0f\x7e\x84\x24\x08\x00\x00\x00"     // movq xmm0,[rsp+8]
-       "\x48\x8b\xbc\x24\x10\x00\x00\x00"         // mov rdi,[rsp+16]
+       "\x48\x89\x44\x24\x10"                     // mov qword ptr [rsp + 16], rax
+       "\xf3\x0f\x7e\x44\x24\x08"                 // movq xmm0, qword ptr [rsp + 8]
+       "\x48\x8b\x7c\x24\x10"                     // mov rdi, qword ptr [rsp + 16]
        "\xe8\x00\x00\x00\x00"                     // call callee
        "\x48\x81\xc4\x20\x00\x00\x00"             // add rsp, 32
        "\xe9\x00\x00\x00\x00");                   // jmp target
@@ -904,24 +924,47 @@ static void instructions(Emitter *e, const Samples *samples) {
     static const unsigned mapped[] = {7, 6, 2, 8};
     transfer_registers(e, mapped, regs, 2, TO_REGISTERS);
     IS(e->code,
-       "\xf3\x0f\x7e\x8c\x24\x08\x00\x00\x00" // movq xmm1,[rsp+8]
-       "\x4c\x8b\x84\x24\x10\x00\x00\x00");   // mov r8,[rsp+16]
+       "\xf3\x0f\x7e\x4c\x24\x08" // movq xmm1, qword ptr [rsp + 8]
+       "\x4c\x8b\x44\x24\x10");   // mov r8, qword ptr [rsp + 16]
     transfer_registers(e, mapped, regs, 2, FROM_REGISTERS);
     IS(e->code,
-       "\x66\x0f\xd6\x8c\x24\x08\x00\x00\x00" // movq [rsp+8],xmm1
-       "\x4c\x89\x84\x24\x10\x00\x00\x00");   // mov [rsp+16],r8
+       "\x66\x0f\xd6\x4c\x24\x08" // movq qword ptr [rsp + 8], xmm1
+       "\x4c\x89\x44\x24\x10");   // mov qword ptr [rsp + 16], r8
     emit(e, &samples->method);
     IS(e->code,
        "\x50"                         // push rax
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x49\x8b\x03"                 // mov rax, [r11]
+       "\x48\x8b\x85\x01\xf0\xff\xff" // mov rax, qword ptr [rbp - 4095]
        "\x50"                         // push rax
-       "\x4c\x8d\x9d\x01\xf0\xff\xff" // lea r11, [rbp - 4095]
-       "\x49\x8b\x43\x08"             // mov rax, [r11 + 8]
+       "\x48\x8b\x85\x09\xf0\xff\xff" // mov rax, qword ptr [rbp - 4087]
        "\x48\x03\x80\x28\x00\x00\x00" // add rax, [rax + 40]
        "\xff\xd0"                     // call rax
        "\x48\x81\xc4\x10\x00\x00\x00" // add rsp, 16
        "\xe9\x00\x00\x00\x00");       // jmp target
+}
+static void jumps(Emitter *e) {
+    size_t blocks[3] = {0};
+    const BasicBlock first = {.id = 0}, second = {.id = 1}, third = {.id = 2};
+    e->blocks = blocks;
+    e->fixups = NULL;
+    BYTES(e->code, "\xc3");
+    jump(e, &second);
+    begin_block(e, &first);
+    jump(e, &second);
+    begin_block(e, &second);
+    jump(e, &third);
+    begin_block(e, &third);
+    // One to the second stays, as the first lies between, and both blocks after it are empty.
+    assert(blocks[0] == 6);
+    assert(blocks[1] == 6);
+    assert(blocks[2] == 6);
+    assert(e->fixups->at == 2);
+    assert(e->fixups->destination == &blocks[1]);
+    assert(!e->fixups->next);
+    IS(e->code,
+       "\xc3"                   // ret
+       "\xe9\x00\x00\x00\x00"); // jmp second
+    e->blocks = NULL;
+    e->fixups = NULL;
 }
 static void starts(Emitter *e) {
     check_processor(e->code);
@@ -1083,5 +1126,6 @@ void hold_x86(Buffer *code, const Function *function, const Samples *samples) {
     conversions(&e);
     panics(&e);
     instructions(&e, samples);
+    jumps(&e);
     starts(&e);
 }
