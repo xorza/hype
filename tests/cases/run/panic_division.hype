@@ -5,8 +5,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 use std.out.Out
 
-fn main()
-        uses Out {
+fn main{Out}() {
     mut by = 2_i64
     loop {
         Out.print(100 / by)

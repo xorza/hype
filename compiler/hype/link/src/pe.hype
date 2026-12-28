@@ -599,8 +599,12 @@ fn end_section(file: &mut File) {
 }
 
 /// `name` is that of the executable's file.
-pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Result<Linked, LinkError>
-        uses Threads {
+pub fn link{Threads}(
+    heap: Heap,
+    object: &Object,
+    name: &Str,
+    is_windowed: bool,
+) -> Result<Linked, LinkError> {
     if !pdb.fits(object) {
         fail LinkError.TooLarge
     }
@@ -651,10 +655,11 @@ test "an image ends no later than 32 bits with a sign reach" fn() {
     assert(after(IMAGE_SIZE_MAX + 1, 1) == Err(LinkError.TooLarge))
 }
 
-test "a program with windows holds what the system reads of it, and another has no resources" fn(
+test "a program with windows holds what the system reads of it, and another has no resources" fn{
+    Threads,
+}(
     heap: Heap,
-)
-        uses Threads {
+) {
     let file = resources(heap, 0x5000, "<a/>")
     let bytes = file.bytes.as_slice()
     // Three tables of 24 bytes, whose entries are the kind, the name and no language, each with where the next is.

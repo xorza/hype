@@ -34,16 +34,14 @@ fn load(part: i64, say: Option<&fn(i64)>) -> Result<i64, Broken> {
     part
 }
 
-fn main() -> Result<(), Broken>
-        uses Out {
+fn main{Out}() -> Result<(), Broken> {
     defer Out.print(0_i64)
     Out.print(load(1, None)?)
     kept(|x| Out.print(x))
     Out.print(load(2, None)?)
 }
 
-fn kept(say: &fn(i64))
-        uses Out {
+fn kept{Out}(say: &fn(i64)) {
     let part = load(3, Some(say)) catch why { why.part * 10 }
     Out.print(part)
 }

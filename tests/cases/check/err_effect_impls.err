@@ -22,24 +22,24 @@ src/main.hype:63:15: error: `by_reference` does not declare `Fs`, which a refere
 src/main.hype:68:19: error: `by_reference_under` does not declare `Fs`, and what `fs` holds may ask its caller's, which no `with` replaces
         with Fs = fs { Fs.put(1) }
                   ^^
-src/main.hype:75:26: error: the impl of a trait declares no effect: each of its functions has those that the trait gives it
-impl Shape for Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
-                         ^^
-src/main.hype:77:16: error: an `impl` block declares no effect: each of its functions says its own
-impl Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
-               ^^
-src/main.hype:82:25: error: a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask
-impl Log for Start uses Fs {
-                        ^^
-src/main.hype:89:25: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
-impl Log for Forms uses dyn Fs, Fs, Shape {
-                        ^^^^^^
-src/main.hype:89:33: error: this effect is already in the list
-impl Log for Forms uses dyn Fs, Fs, Shape {
-                                ^^
-src/main.hype:89:37: error: expected an effect
-impl Log for Forms uses dyn Fs, Fs, Shape {
-                                    ^^^^^
+src/main.hype:75:6: error: the impl of a trait declares no effect: each of its functions has those that the trait gives it
+impl{Fs} Shape for Disk { fn area(self: &Self) -> i64 { 0 } }
+     ^^
+src/main.hype:77:6: error: an `impl` block declares no effect: each of its functions says its own
+impl{Fs} Disk { fn area(self: &Self) -> i64 { 0 } }
+     ^^
+src/main.hype:82:6: error: a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask
+impl{Fs} Log for Start {
+     ^^
+src/main.hype:89:6: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
+impl{dyn Fs, Fs, Shape} Log for Forms {
+     ^^^^^^
+src/main.hype:89:14: error: this effect is already in the list
+impl{dyn Fs, Fs, Shape} Log for Forms {
+             ^^
+src/main.hype:89:18: error: expected an effect
+impl{dyn Fs, Fs, Shape} Log for Forms {
+                 ^^^^^
 src/main.hype:99:9: error: a reference from `self` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
         self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
         ^^^^^^^^^

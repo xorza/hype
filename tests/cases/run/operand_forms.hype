@@ -199,8 +199,7 @@ impl MulAssign<Pair<f32>> for Grid<f32> {
 }
 
 // What of an operand is open is of the one impl that takes what the rest of it is.
-fn beside_open_operands()
-        uses Out {
+fn beside_open_operands{Out}() {
     let grid = Grid(by: 2.0_f32)
     let a = grid * Pair(x: 3.0, y: 0.5)
     let b = grid * Grid(by: 3.0) * Pair(x: 1.0, y: 0.5)
@@ -210,8 +209,7 @@ fn beside_open_operands()
     Out.print("${a.x} ${a.y} ${b.x} ${b.y} ${c.by}")
 }
 
-fn beside_literals()
-        uses Out {
+fn beside_literals{Out}() {
     let pair = Pair(x: 1.5_f32, y: 2.0)
     let a = pair * 3.0
     let b = pair * -(0.5)
@@ -223,8 +221,7 @@ fn beside_literals()
     Out.print("${Length(mm: 4) * -3} ${Length(mm: 4) * 0.5}")
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let s = 2.0_f32
     let v = Vec2(x: 1.5, y: 2.0)
     let a = s * v

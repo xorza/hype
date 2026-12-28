@@ -52,15 +52,13 @@ use update_run.update
 /// The status of a command that failed.
 comptime FAILURE: u8 = 1
 
-fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+fn main{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) -> u8 {
     let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
     Threads.with_stack(TREE_STACK, || work(heap, &asked))
 }
 
 /// Does what is asked for, and gives the status of the process.
-fn work(heap: Heap, asked: &Command) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+fn work{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap, asked: &Command) -> u8 {
     match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()
@@ -132,8 +130,7 @@ fn work(heap: Heap, asked: &Command) -> u8
 }
 
 /// Gives `work` what the commands before this one made, where it `is_kept`, and ends with what this one did.
-fn with_made(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8
-        uses Clock, Env, Fs {
+fn with_made{Clock, Env, Fs}(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8 {
     mut made = if is_kept { Made.open(heap) } else { Made.nothing(heap) }
     let status = work(&mut made)
     made.end()
@@ -141,8 +138,12 @@ fn with_made(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8
 }
 
 /// As `check`, of the files that the standard input gives, of which nothing is kept.
-fn check_given(heap: Heap, package: &Str, target: Target, dump: Option<Dump>) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+fn check_given{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(
+    heap: Heap,
+    package: &Str,
+    target: Target,
+    dump: Option<Dump>,
+) -> u8 {
     let given = match given_files(heap) {
         Ok(given) => given.move(),
         Err(error) => return not_read(heap, error.move()),
@@ -153,8 +154,13 @@ fn check_given(heap: Heap, package: &Str, target: Target, dump: Option<Dump>) ->
 
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
-fn check(heap: Heap, package: &Str, target: Target, dump: Option<Dump>, made: &mut Made) -> u8
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+fn check{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
+    heap: Heap,
+    package: &Str,
+    target: Target,
+    dump: Option<Dump>,
+    made: &mut Made,
+) -> u8 {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     mut graph = match PackageGraph.asked(heap, package, Reader.Command) {
@@ -200,8 +206,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option<Dump>, made: &m
 }
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
-fn ended(heap: Heap, done: Result<(), LoadError>) -> u8
-        uses Out, Terminal {
+fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> u8 {
     match done.move() {
         Ok(_) => 0,
         Err(error) => not_read(heap, error.move()),
@@ -209,38 +214,35 @@ fn ended(heap: Heap, done: Result<(), LoadError>) -> u8
 }
 
 /// Prints what was not read or written, and gives the status of that.
-fn not_read(heap: Heap, error: LoadError) -> u8
-        uses Out, Terminal {
+fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> u8 {
     tell_report(heap, &error.report(heap))
     FAILURE
 }
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
-fn build(
+fn build{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     heap: Heap,
     folder: &Str,
     target: Target,
     output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> u8
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+) -> u8 {
     match PackageGraph.asked(heap, folder, Reader.Command) {
         Ok(graph) => build_programs(heap, graph.move(), target, output, verify, made),
         Err(error) => not_read(heap, error.move()),
     }
 }
 
-fn build_programs(
+fn build_programs{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     heap: Heap,
     graph: PackageGraph,
     target: Target,
     output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> u8
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+) -> u8 {
     mut graph = graph.move()
     let programs = match output {
         Some(_) => match graph.program() {
@@ -265,7 +267,7 @@ fn build_programs(
 
 /// Compiles the program of a package of `graph` to an executable, written to `output`, or where one goes that is
 /// not told, and gives its path. `None` with anything in the way, which is printed.
-fn build_package(
+fn build_package{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     heap: Heap,
     graph: &mut PackageGraph,
     node: usize,
@@ -273,8 +275,7 @@ fn build_package(
     output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> Option<String>
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+) -> Option<String> {
     let folder = graph.nodes[node].folder.copy(heap)
     mut alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
     // What is wrong with it is told after what is wrong with the package.
@@ -310,8 +311,12 @@ fn build_package(
 
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
-fn run(heap: Heap, folder: &Str, args: &[&Str], made: &mut Made) -> u8
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+fn run{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
+    heap: Heap,
+    folder: &Str,
+    args: &[&Str],
+    made: &mut Made,
+) -> u8 {
     let graph = PackageGraph.asked(heap, folder, Reader.Command)
     mut graph = match graph.move() {
         Ok(graph) => graph.move(),
@@ -335,8 +340,13 @@ fn run(heap: Heap, folder: &Str, args: &[&Str], made: &mut Made) -> u8
 
 /// Runs the tests of the packages of `folder` whose name holds `only`, but for those that are known to pass. The
 /// status is a failure where one fails, or where none has such a name.
-fn test(heap: Heap, folder: &Str, only: Option<&Str>, options: TestOptions, made: &mut Made) -> u8
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+fn test{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
+    heap: Heap,
+    folder: &Str,
+    only: Option<&Str>,
+    options: TestOptions,
+    made: &mut Made,
+) -> u8 {
     let found = FoundTests.find(heap, folder, only, TestKind.Test, made) else { return FAILURE }
     mut found = found.move()
     found.take_passed(options, made)
@@ -354,8 +364,13 @@ fn test(heap: Heap, folder: &Str, only: Option<&Str>, options: TestOptions, made
 
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
-fn bench(heap: Heap, folder: &Str, only: Option<&Str>, against: Option<&Str>, made: &mut Made) -> u8
-        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+fn bench{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
+    heap: Heap,
+    folder: &Str,
+    only: Option<&Str>,
+    against: Option<&Str>,
+    made: &mut Made,
+) -> u8 {
     let found = FoundTests.find(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
     mut found = found.move()
     // Nothing is written before the older build has told what it has.
@@ -376,8 +391,7 @@ fn bench(heap: Heap, folder: &Str, only: Option<&Str>, against: Option<&Str>, ma
 }
 
 /// Prints the tree of each file, after what is wrong with it.
-fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
-        uses Fs, Out, Terminal {
+fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 {
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),

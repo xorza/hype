@@ -47,13 +47,11 @@ fn early(n: i64, say: &fn(i64)) -> i64 {
     -1
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     all(|n| Out.print("end ${n}"))
 }
 
-fn all(say: &fn(i64))
-        uses Out {
+fn all{Out}(say: &fn(i64)) {
     Out.print(size(&Shape.Circle(11)))
     Out.print(size(&Shape.Circle(10)))
     Out.print(size(&Shape.Rect(w: 5, h: 1)))

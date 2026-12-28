@@ -4,8 +4,7 @@ use core.vec.Vec
 use std.out.Out
 
 /// Prints the size of `T`, and where each of its fields is: `VkOffset2D 8`, then `VkOffset2D.y 4`.
-pub fn print_layout<T>(heap: Heap)
-        uses Out {
+pub fn print_layout<T>{Out}(heap: Heap) {
     // Bytes at a multiple of 8, as no type here asks for more. None of them is read.
     let room = Vec.filled(heap, size_of<T>() / 8 + 1, 0_u64)
     let start: *T = room.as_slice().as_ptr().cast()

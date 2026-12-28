@@ -183,8 +183,7 @@ comptime COMPUTED: i64 = {
     *erased(&mut last, &seven) * 10 + *last.value
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     // 2 sent and 2 put.
     mut bytes = Last(value: 0_u8, puts: 0)
     Out.print("${send_two(&mut bytes, 9_u8)} ${bytes.value}")

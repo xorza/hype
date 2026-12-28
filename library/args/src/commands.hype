@@ -19,8 +19,7 @@ use usage_error.UsageError
 /// `@derive(Commands)` gives it all of this. `DryRun` is typed as `dry-run`.
 export trait Commands {
     /// What the line says that the program was started with.
-    fn from_env(heap: Heap, about: &About) -> Result<Self, Stop>
-            uses Env, Terminal {
+    fn from_env{Env, Terminal}(heap: Heap, about: &About) -> Result<Self, Stop> {
         Self.parse_for(heap, Page.of_output(), about, args_of_env(heap, about)?)
     }
 

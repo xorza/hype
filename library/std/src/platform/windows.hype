@@ -1085,8 +1085,9 @@ pub fn error(code: u32) -> IoError {
     }
 }
 
-test "a folder is listed and taken away by each path it has" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a folder is listed and taken away by each path it has" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     make_empty(heap, "build/fs-listed")?
     Fs.make_folder("build/fs-listed/a")?
     let real = Fs.real_path(heap, "build/fs-listed")?
@@ -1121,15 +1122,13 @@ fn has_mark(path: &Str, mark: u32) -> bool {
 }
 
 @when(test)
-fn write_text(path: &Str, text: &Str) -> Result<(), IoError>
-        uses Fs {
+fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
     let file = File.open(path, OpenMode.Write)?
     defer file.close()
     file.write(text.as_bytes())
 }
 
-test "what is only to be read is replaced and removed" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "what is only to be read is replaced and removed" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-read-only")?
     Fs.make_folder("build/fs-read-only/a")?
     for path in &["build/fs-read-only/b", "build/fs-read-only/c"] {
@@ -1147,10 +1146,9 @@ test "what is only to be read is replaced and removed" fn(heap: Heap) -> Result<
 }
 
 // The mark is the file's, and not that of the name that goes.
-test "a file keeps the mark that it is only to be read under its other name" fn(
+test "a file keeps the mark that it is only to be read under its other name" fn{Fs}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs {
+) -> Result<(), IoError> {
     make_empty(heap, "build/fs-names")?
     let (one:, other:) = (one: "build/fs-names/one", other: "build/fs-names/other")
     let new = "build/fs-names/new"
@@ -1189,8 +1187,7 @@ test "a file keeps the mark that it is only to be read under its other name" fn(
     Fs.remove_all(heap, "build/fs-names")
 }
 
-test "a hidden file is written over and stays hidden" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a hidden file is written over and stays hidden" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-hidden")?
     let path = "build/fs-hidden/a"
     write_text(path, "abc")?
@@ -1215,8 +1212,7 @@ test "a hidden file is written over and stays hidden" fn(heap: Heap) -> Result<(
     Fs.remove_all(heap, "build/fs-hidden")
 }
 
-test "a device is no file" fn()
-        uses Fs {
+test "a device is no file" fn{Fs}() {
     let device = FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0))
     assert(Fs.info("NUL") == Ok(device))
 }
@@ -1241,8 +1237,7 @@ test "a write of nothing to a pipe is not its end" {
 }
 
 // As each program of the system's store has in a folder of `PATH`.
-test "a program that the loader alone opens may be run" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a program that the loader alone opens may be run" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-alias")?
     write_text("build/fs-alias/a", "")?
     unsafe { windows_folder.make_alias("build/fs-alias/a") }?
@@ -1251,10 +1246,9 @@ test "a program that the loader alone opens may be run" fn(heap: Heap) -> Result
     Fs.remove_all(heap, "build/fs-alias")
 }
 
-test "a name with half of a pair in it is listed as no text and taken away with its folder" fn(
+test "a name with half of a pair in it is listed as no text and taken away with its folder" fn{Fs}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs {
+) -> Result<(), IoError> {
     make_empty(heap, "build/fs-half")?
     mut wide = WidePath.as_written("build/fs-half/a_b")
     wide.units[wide.len - 2] = 0xd800

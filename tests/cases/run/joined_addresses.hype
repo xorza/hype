@@ -51,8 +51,7 @@ fn one_or_none(kind: u8, is_many: bool) -> i64 {
     read_found(found.at, found.count)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(one_of_two(true, true, true))
     Out.print(one_of_two(true, false, true))
     Out.print(one_of_two(false, false, false))

@@ -20,8 +20,7 @@ impl Shape {
         }
     }
 
-    fn last(self: &Self)
-            uses Out {
+    fn last{Out}(self: &Self) {
         for x in 0..3 {
             print(x)
         }

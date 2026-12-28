@@ -89,15 +89,21 @@ impl Request {
 
     /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is
     /// counted and not sent.
-    export async fn answer(self: Self, status: Status, body: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn answer{Clock, Net, Random, Tasks}(
+        self: Self,
+        status: Status,
+        body: &[u8],
+    ) -> Result<(), HttpError> {
         let result = self.write_whole(status, body).await()
         self.close()
         result
     }
 
-    async fn write_whole(self: &Self, status: Status, body: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    async fn write_whole{Clock, Net, Random, Tasks}(
+        self: &Self,
+        status: Status,
+        body: &[u8],
+    ) -> Result<(), HttpError> {
         let way = self.body.way()
         let length = Length.Known(u64.from(body.len()))
         let first = &body[..if body.len() <= PIECE_MAX { body.len() } else { 0 }]
@@ -107,8 +113,11 @@ impl Request {
     }
 
     /// Sends the start of an answer whose body is written after, `length` bytes of it.
-    export async fn start(self: Self, status: Status, length: Length) -> Result<Reply, HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn start{Clock, Net, Random, Tasks}(
+        self: Self,
+        status: Status,
+        length: Length,
+    ) -> Result<Reply, HttpError> {
         let started = self.reply(status, length, "".as_bytes()).await()
         let Request(body:, ..) = self.move()
         started catch error {
@@ -118,20 +127,18 @@ impl Request {
         Reply(body: body.move())
     }
 
-    async fn reply(
+    async fn reply{Clock, Net, Random, Tasks}(
         self: &Self,
         status: Status,
         length: Length,
         first: &[u8],
-    ) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<(), HttpError> {
         let is_last = self.stop.is_on()
         self.body.way().reply(status, &self.answer_headers, length, first, is_last).await()
     }
 
     /// Ends it with no answer.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let Request(body:, ..) = self.move()
         body.close()
     }
@@ -144,26 +151,28 @@ impl Reply {
     }
 
     /// Writes more of the body. It is on its way then, but is not known to have come.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn write{Clock, Net, Random, Tasks}(
+        self: &Self,
+        bytes: &[u8],
+    ) -> Result<(), HttpError> {
         self.body.way().write(bytes).await()
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
-    export async fn finish(self: &Self) -> Result<(), HttpError>
-            uses Net, Tasks {
+    export async fn finish{Net, Tasks}(self: &Self) -> Result<(), HttpError> {
         self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with(self: &Self, trailers: &Headers) -> Result<(), HttpError>
-            uses Net, Tasks {
+    export async fn finish_with{Net, Tasks}(
+        self: &Self,
+        trailers: &Headers,
+    ) -> Result<(), HttpError> {
         self.body.way().finish(Some(trailers)).await()
     }
 
     /// Ends it. It neither waits nor fails.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let Reply(body:) = self.move()
         body.close()
     }

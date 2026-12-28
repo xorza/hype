@@ -85,8 +85,7 @@ impl Outer {
     comptime BASE = 5_i32
 }
 
-fn show(options: &Options)
-        uses Out {
+fn show{Out}(options: &Options) {
     let depth = match options.mode {
         .Plain => 0,
         .Colored(depth) => depth,
@@ -99,8 +98,7 @@ fn show(options: &Options)
 }
 
 // What reflection tells of a default is the value a struct is given by it.
-fn defaults<T>()
-        uses Out {
+fn defaults<T>{Out}() {
     comptime for f in T.fields {
         comptime if f.has_default {
             comptime if f.type.is_number {
@@ -128,8 +126,7 @@ fn from_static() -> &[&Str] {
     Options().tags
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     show(&Options())
     let twice: &fn(i32) -> i32 = |n| n + n
     show(&Options(width: 1, on_end: Some(twice), mode: Mode.Plain))

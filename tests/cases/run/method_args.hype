@@ -82,8 +82,7 @@ impl Table {
     }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let crate = Crate(value: 1_u16)
     Out.print("${crate.size<u64>()} ${crate.size<u8>()} ${Crate<u32>.both<u16>(1_u8)}")
     Out.print("${crate.nested<u32>()} ${Crate(value: (first: 1_u8, second: 2_u8)).twice<u32>()}")

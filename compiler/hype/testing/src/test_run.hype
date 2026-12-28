@@ -55,13 +55,12 @@ impl TestsRan {
 
 /// Runs the tests of `packages`, but for those that are known to pass, and reports each as those before it have
 /// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
-export fn run(
+export fn run{Clock, Out, Processes, Threads}(
     heap: Heap,
     packages: &[PackageTests],
     left_out: usize,
     options: TestOptions,
-) -> Result<TestsRan, LoadError>
-        uses Clock, Out, Processes, Threads {
+) -> Result<TestsRan, LoadError> {
     mut tests: Vec<Listed> = Vec.new(heap)
     mut names: Vec<String> = Vec.new(heap)
     for package in packages {
@@ -134,14 +133,13 @@ struct Listed { place: TestPlace, test: &PackageTest }
 
 impl Listed {
     /// Runs it to its end, with every case it has.
-    fn run(
+    fn run{Clock, Out, Processes}(
         self: Self,
         heap: Heap,
         options: TestOptions,
         at: usize,
         report: &Mutex<TestReport>,
-    ) -> Result<Outcome, IoError>
-            uses Clock, Out, Processes {
+    ) -> Result<Outcome, IoError> {
         let case = self.case_test(options)
         mut tell_late = || report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
         let slow = Clock.now() + Duration.from_s(SLOW_S)
@@ -217,8 +215,7 @@ impl Script for OneMissing {
     }
 }
 
-test "a test that takes long is named once" fn(heap: Heap)
-        uses Clock, Threads {
+test "a test that takes long is named once" fn{Clock, Threads}(heap: Heap) {
     let package = package_of(heap, &["a", "b", "c"], TestRuns.Alike)
     let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
@@ -243,8 +240,7 @@ test "a test that takes long is named once" fn(heap: Heap)
     printed.text.lock(|text| assert(text.as_str() == expected))
 }
 
-test "a test that is known to pass is not started" fn(heap: Heap)
-        uses Clock, Threads {
+test "a test that is known to pass is not started" fn{Clock, Threads}(heap: Heap) {
     mut package = package_of(heap, &["c", "a"], TestRuns.Alike)
     package.tests[0].has_passed = true
     let children = ScriptedChildren.new(heap, OneMissing())
@@ -290,8 +286,9 @@ impl Script for SecondFirst {
     }
 }
 
-test "failures are searched in the order of the tests, whichever ended first" fn(heap: Heap)
-        uses Clock, Threads {
+test "failures are searched in the order of the tests, whichever ended first" fn{Clock, Threads}(
+    heap: Heap,
+) {
     let package = package_of(heap, &["a", "b"], TestRuns.Cases(1))
     let children = ScriptedChildren.new(heap, SecondFirst())
     let printed = Printed.new(heap)

@@ -38,8 +38,9 @@ fn at(heap: Heap, folder: &String, inner: &Str) -> String {
     path.join(heap, folder.as_str(), inner)
 }
 
-test "a program is the first file of the name that may be run" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a program is the first file of the name that may be run" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let whole = "build/find-program"
     make_empty(heap, whole)?
     for name in &["folder/tool", "folder/tool.exe", "data", "program"] {

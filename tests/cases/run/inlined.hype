@@ -66,8 +66,7 @@ fn least(a: u8) -> u8 {
     less(a, 9)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("${sign(-7)} ${sign(0)} ${sign(7)}")
     Out.print("${is_even(10)} ${is_odd(10)} ${halvings(100)}")
     let values = [4_i64, 5, 6]

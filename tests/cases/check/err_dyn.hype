@@ -221,10 +221,10 @@ effect Log { fn put(self: &Self) }
 
 // An effect with no `dyn` is a parameter of its own, and is told of before what else is wrong. Nothing
 // is asked of a function that takes `self` by value, which has no place in the table.
-trait Logged { fn store(self: Self, other: Self) uses Log }
+trait Logged { fn store{Log}(self: Self, other: Self) }
 
-trait Alike { fn alike(self: &Self, other: &Self) uses Log }
+trait Alike { fn alike{Log}(self: &Self, other: &Self) }
 
-trait Kept { fn keep(self: Self, other: Self) -> (own: Self, count: u8) uses dyn Log }
+trait Kept { fn keep{dyn Log}(self: Self, other: Self) -> (own: Self, count: u8) }
 
 fn uses_log(logged: &dyn Logged, alike: &dyn Alike, kept: &dyn Kept) { }

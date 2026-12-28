@@ -12,8 +12,7 @@ comptime COLUMNS_MAX = 100_usize
 
 impl Page {
     /// That of the standard output, which the help goes to.
-    pub fn of_output() -> Page
-            uses Terminal {
+    pub fn of_output{Terminal}() -> Page {
         let paint = Terminal.paint(Stream.Output)
         match Terminal.size(Stream.Output) {
             Some(size) => Page(paint:, columns: min(size.columns, COLUMNS_MAX)),

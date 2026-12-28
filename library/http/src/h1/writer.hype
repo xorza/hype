@@ -46,13 +46,12 @@ impl Writer {
     }
 
     /// Writes the start of a request with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
-    pub async fn ask(
+    pub async fn ask{Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         head: &RequestHead,
         first: &[u8],
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         self.out.clear()
         put_text(&mut self.out, head.method.as_str())
         put_text(&mut self.out, " ")
@@ -89,8 +88,10 @@ impl Writer {
     }
 
     /// Says that the body of the request is read, before the answer.
-    pub async fn go_on(self: &mut Self, transport: &Transport) -> Result<(), HttpError>
-            uses Net, Tasks {
+    pub async fn go_on{Net, Tasks}(
+        self: &mut Self,
+        transport: &Transport,
+    ) -> Result<(), HttpError> {
         self.out.clear()
         put_text(&mut self.out, "HTTP/1.1 100 Continue\r\n\r\n")
         self.flush(transport).await()
@@ -98,14 +99,13 @@ impl Writer {
 
     /// Writes the start of an answer with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once. `is_last` tells whether
     /// the connection ends behind it.
-    pub async fn answer(
+    pub async fn answer{Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         head: &ReplyHead,
         first: &[u8],
         is_last: bool,
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         let (to: method, version:) = match self.rest {
             .Answer(to:, version:) => (to:, version:),
             .Failed(error) => fail error,
@@ -138,12 +138,11 @@ impl Writer {
     }
 
     /// Writes more of the body.
-    pub async fn write(
+    pub async fn write{Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         bytes: &[u8],
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         if self.rest is .Chunks && !self.is_silent {
             mut done = 0_usize
             while done < bytes.len() {
@@ -164,12 +163,11 @@ impl Writer {
     }
 
     /// Writes the end of the message.
-    pub async fn finish(
+    pub async fn finish{Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         trailers: Option<&Headers>,
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         if trailers is Some(_) && !(self.rest is .Chunks | .ToEnd | .Failed(_)) {
             panic("headers stand behind a body of unknown length alone")
         }
@@ -236,8 +234,7 @@ impl Writer {
     }
 
     /// Writes what was put.
-    async fn flush(self: &mut Self, transport: &Transport) -> Result<(), HttpError>
-            uses Net, Tasks {
+    async fn flush{Net, Tasks}(self: &mut Self, transport: &Transport) -> Result<(), HttpError> {
         let result = transport.write_all(
             self.out.as_slice(),
             &mut 0,

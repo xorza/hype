@@ -19,14 +19,13 @@ export struct Kept { pub folder: String, export list: ContentList }
 
 impl Kept {
     /// Reads the file at `path`, from the repository's root, which is named `shown`.
-    export fn read(
+    export fn read{Fs}(
         self: &Self,
         heap: Heap,
         path: &Str,
         shown: String,
         reader: Reader,
-    ) -> Result<SourceFile, LoadError>
-            uses Fs {
+    ) -> Result<SourceFile, LoadError> {
         let at = join(heap, self.folder.as_str(), path)
         // What an editor has open and not written yet is a person's own text.
         if reader.text(heap, at.as_str()) is Some(text) {
@@ -69,10 +68,9 @@ impl Kept {
     }
 }
 
-test "a module is found as deep in a repository as in a folder" fn(
+test "a module is found as deep in a repository as in a folder" fn{Fs}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs {
+) -> Result<(), IoError> {
     let package = "build/nested"
     Fs.remove_all(heap, package) catch _ { }
     mut folder = String.from(heap, "src")

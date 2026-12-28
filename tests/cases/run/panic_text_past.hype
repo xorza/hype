@@ -11,8 +11,7 @@ fn part(text: &Str, start: usize, end: usize) -> &Str {
     &text[start..end]
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let text = "aé"
     Out.print(part(text, 1, 3))
     Out.print(part(text, 0, 4))

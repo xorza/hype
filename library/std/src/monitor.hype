@@ -125,21 +125,18 @@ fn is_seven(count: &mut u32) -> Option<()> {
 }
 
 @when(test)
-async fn sleep(count_ns: i64)
-        uses Tasks {
+async fn sleep{Tasks}(count_ns: i64) {
     Tasks.sleep(Duration(ns: count_ns)).await().drop()
 }
 
 /// Runs `job` in a world, where who sleeps less goes on first.
 @when(test)
-fn in_a_world(heap: Heap, job: &mut async fn() uses dyn Tasks)
-        uses Random, Tasks {
+fn in_a_world{Random, Tasks}(heap: Heap, job: &mut async fn{dyn Tasks}()) {
     World.new(heap, Weather.USUAL).run(async || job().await())
 }
 
 @cases(100)
-test "those that wait are served in the order they came" fn(heap: Heap)
-        uses Random, Tasks {
+test "those that wait are served in the order they came" fn{Random, Tasks}(heap: Heap) {
     // Where the one in the middle is stopped as it waits, those around it are served all the same.
     for is_stopped in &[false, true] {
         in_a_world(heap, async || {
@@ -179,8 +176,7 @@ test "those that wait are served in the order they came" fn(heap: Heap)
 }
 
 @cases(100)
-test "what a wait changes may be what another waits for" fn(heap: Heap)
-        uses Random, Tasks {
+test "what a wait changes may be what another waits for" fn{Random, Tasks}(heap: Heap) {
     // One change has the first go on, whose own has two others do.
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
@@ -229,8 +225,7 @@ fn taken_of(of: &Monitor<u32>, count: &mut u32) -> Option<Taken> from of {
     Some(Taken(of:))
 }
 
-test "what must be closed comes out of a wait and of a lock" async fn()
-        uses Tasks {
+test "what must be closed comes out of a wait and of a lock" async fn{Tasks}() {
     let count = Monitor.new(0_u32)
     let both = Tasks.race(
         async || count.wait(|left| taken_of(&count, left)).await(),
@@ -256,8 +251,7 @@ test "what must be closed comes out of a wait and of a lock" async fn()
     assert(count.lock(|count| *count) == 1)
 }
 
-test "a wait that is stopped takes nothing" async fn()
-        uses Tasks {
+test "a wait that is stopped takes nothing" async fn{Tasks}() {
     let count = Monitor.new(0_u32)
     let both = Tasks.race(async || count.wait(take_one).await(), async || sleep(1).await()).await()
     assert(both.left == Err(WaitError.Stopped))
@@ -265,8 +259,7 @@ test "a wait that is stopped takes nothing" async fn()
     assert(count.lock(|count| *count) == 1)
 }
 
-test "a wait whose time is up is told from one that is stopped" fn(heap: Heap)
-        uses Random, Tasks {
+test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks}(heap: Heap) {
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
         let channel: Channel<u32> = Channel.new(heap, 0)

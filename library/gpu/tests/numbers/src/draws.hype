@@ -51,8 +51,7 @@ comptime BLUE = 0xffff0000_u32
 /// Two triangles that go against the clock.
 comptime CORNERS = [0_u16, 1, 2, 2, 1, 3]
 
-pub fn run(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu, Out, Threads {
+pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     places_and_clips(bench)?
     draws_by_indices(bench)?
     draws_by_lists(bench)?
@@ -122,8 +121,7 @@ fn on_black(texture: &Texture) -> ColorTarget {
     ColorTarget(picture: texture.picture(0, 0), load: Load.Clear([0.0, 0.0, 0.0, 1.0]))
 }
 
-fn places_and_clips(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn places_and_clips{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let points = pipeline(bench, "points", &colors, |options| {
         options.geometry = vertices(Topology.Points)
@@ -158,8 +156,7 @@ fn places_and_clips(bench: &Bench) -> Result<(), GpuError>
     same("what is kept", drawn.as_slice(), &[RED, GREEN, BLACK, BLUE])
 }
 
-fn draws_by_indices(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn draws_by_indices{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "indexed", &colors, |_| { })?
     let texture = canvas(bench, 4, 2)?
@@ -191,8 +188,7 @@ fn draws_by_indices(bench: &Bench) -> Result<(), GpuError>
     )
 }
 
-fn draws_by_lists(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "listed", &colors, |_| { })?
     let points = pipeline(bench, "points", &colors, |options| {
@@ -254,8 +250,7 @@ fn draws_by_lists(bench: &Bench) -> Result<(), GpuError>
     same("as many as the most", drawn.as_slice(), &[RED, BLACK, GREEN, BLACK])
 }
 
-fn keeps_the_nearest(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn keeps_the_nearest{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let depth = Depth(compare: Compare.Greater, is_written: true)
     let drawing = pipeline(bench, "near and far", &colors, |options| {
@@ -310,8 +305,7 @@ fn keeps_the_nearest(bench: &Bench) -> Result<(), GpuError>
 }
 
 /// `clip * turn * at`, at the pixel and the depth that are worked out by hand.
-fn projects(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn projects{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "a corner", &colors, |options| {
         options.geometry = Geometry.Vertices(
@@ -362,8 +356,7 @@ fn projects(bench: &Bench) -> Result<(), GpuError>
     }
 }
 
-fn blends(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn blends{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba16Float]
     let texture = Texture.new(
         bench.device,
@@ -402,8 +395,7 @@ fn blends(bench: &Bench) -> Result<(), GpuError>
     }
 }
 
-fn leaves_out_sides(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn leaves_out_sides{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let texture = canvas(bench, 1, 1)?
     let indices: Buffer<u16> = bench.buffer(6, Memory.Gpu)?
@@ -428,8 +420,7 @@ fn leaves_out_sides(bench: &Bench) -> Result<(), GpuError>
 }
 
 /// A rectangle covers the left half of a pixel, so two of its four samples.
-fn takes_means(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn takes_means{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba16Float]
     let one = Pixels(width: 1, height: 1)
     let drawing = pipeline(bench, "smooth", &colors, |options| { options.samples = Samples.Four })?
@@ -468,8 +459,7 @@ fn takes_means(bench: &Bench) -> Result<(), GpuError>
     )
 }
 
-fn draws_to_layers(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn draws_to_layers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let texture = Texture.new(
         bench.device,
         TextureOptions(
@@ -503,8 +493,7 @@ fn draws_to_layers(bench: &Bench) -> Result<(), GpuError>
 }
 
 /// Each of 64 parts covers all from the pixel of its number on, so each pixel shows the last part that drew it.
-fn draws_in_parts(bench: &Bench, paint: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu, Threads {
+fn draws_in_parts{Gpu, Threads}(bench: &Bench, paint: &ComputePipeline) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "in parts", &colors, |_| { })?
     let texture = canvas(bench, 64, 1)?
@@ -547,8 +536,7 @@ fn draws_in_parts(bench: &Bench, paint: &ComputePipeline) -> Result<(), GpuError
     )
 }
 
-fn draws_meshes(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
     let whole = pipeline(bench, "meshes", &colors, |options| {
         options.geometry = Geometry.Meshes(

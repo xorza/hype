@@ -16,9 +16,9 @@ comptime NAMELESS = fn(Heap) -> i32 { 1 }
 src/main.hype:13:29: error: `Missing` is not declared
 comptime MISSING = fn(heap: Missing) -> i32 { 1 }
                             ^^^^^^^
-src/main.hype:14:44: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
-comptime USES = fn(heap: Heap) -> i32 uses dyn Log { 1 }
-                                           ^^^^^^^
+src/main.hype:14:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime USES = fn{dyn Log}(heap: Heap) -> i32 { 1 }
+                   ^^^^^^^
 src/main.hype:15:18: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
 comptime STATED: i32 = fn(heap: Heap) -> i32 { 1 }
                  ^^^

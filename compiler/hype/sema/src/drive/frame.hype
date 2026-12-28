@@ -656,7 +656,7 @@ test "what an awaited `dyn` runs is asked of the program, and of no dependency" 
         effect Source { async fn next(self: &Self) }
         struct Round { }
         impl Source for Round { async fn next(self: &Self) { round().await() } }
-        async fn again() uses dyn Source { Source.next().await() }
+        async fn again{dyn Source}() { Source.next().await() }
         export async fn round() { with Source = Round() { again().await() } }
     "
     let cases = [

@@ -6,7 +6,7 @@
 === aarch64-macos: build
 --- stderr
 syscall/src/main.hype:8:4: error: `main.main<SystemOut>` makes a system call, which an executable for macOS asks through its library
-fn main() uses Out {
+fn main{Out}() {
    ^^^^
 --- status 1
 === x86_64-linux: build
@@ -17,6 +17,6 @@ fn main() uses Out {
 === x86_64-windows: build
 --- stderr
 syscall/src/main.hype:8:4: error: `main.main<SystemOut>` makes a system call, which an executable for Windows asks through its library
-fn main() uses Out {
+fn main{Out}() {
    ^^^^
 --- status 1

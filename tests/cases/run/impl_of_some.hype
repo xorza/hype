@@ -110,8 +110,7 @@ fn first_of<T>(pair: &Pair<T, T>) -> &T {
     pair.pick(true)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let grid = Grid(cell: 4_u8)
     Out.print("${Grid(cell: 1).sum()}")
     Out.print("${grid.sum()} ${grid.both()} ${grid.get()}")

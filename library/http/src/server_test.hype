@@ -27,13 +27,12 @@ use test_world.{CALM, HOME, at_home, served}
 use transport.Over
 
 /// Runs a server of `handler` while a client does all it is told to, one connection after another.
-fn met(
+fn met{Random, Tasks}(
     heap: Heap,
     limits: ServerLimits,
     steps: &[Step],
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-)
-        uses Random, Tasks {
+    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+) {
     at_home(heap, CALM, 80, async |listener| {
         served(heap, listener, Over.Tcp, limits, handler, async |_| {
             mut done = 0_usize
@@ -46,14 +45,12 @@ fn met(
     })
 }
 
-async fn connected() -> TcpStream from Net
-        uses Net {
+async fn connected{Net}() -> TcpStream from Net {
     Net.connect_to(Address(ip: HOME, port: 80)).await() catch why { panic("${why}") }
 }
 
 /// Answers by the path, and fails where the client does.
-async fn by_path(heap: Heap, request: Request)
-        uses Clock, Net, Random, Tasks {
+async fn by_path{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
     let path = String.from(heap, request.path())
     match path.as_str() {
         "/echo" => echo(heap, request.move()).await().drop(),
@@ -83,8 +80,7 @@ async fn by_path(heap: Heap, request: Request)
 }
 
 /// Answers with the body of the request, ten bytes at most, and with what stands behind it as a header.
-async fn echo(heap: Heap, request: Request) -> Result<(), HttpError>
-        uses Clock, Net, Random, Tasks {
+async fn echo{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
         let status = if error is .TooLong(_) {
@@ -105,8 +101,10 @@ async fn echo(heap: Heap, request: Request) -> Result<(), HttpError>
 }
 
 /// Answers with the headers and the body of the request, ten bytes at most, and with how long that was said to be.
-pub async fn mirror(heap: Heap, request: Request) -> Result<(), HttpError>
-        uses Clock, Net, Random, Tasks {
+pub async fn mirror{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    request: Request,
+) -> Result<(), HttpError> {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
         request.close()
@@ -131,8 +129,7 @@ pub async fn mirror(heap: Heap, request: Request) -> Result<(), HttpError>
 }
 
 /// Answers with how many bytes of the body could be read, and why no more.
-async fn count(heap: Heap, request: Request) -> Result<(), HttpError>
-        uses Clock, Net, Random, Tasks {
+async fn count{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
     mut room: Array<u8, 100> = Array.filled(0)
     mut count = 0_usize
     mut end = String.new(heap)
@@ -151,13 +148,12 @@ async fn count(heap: Heap, request: Request) -> Result<(), HttpError>
 }
 
 /// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
-async fn stream(
+async fn stream{Clock, Net, Random, Tasks}(
     heap: Heap,
     request: Request,
     status: Status,
     length: Length,
-) -> Result<(), HttpError>
-        uses Clock, Net, Random, Tasks {
+) -> Result<(), HttpError> {
     let reply = request.start(status, length).await()?
     defer reply.close()
     reply.write("ab".as_bytes()).await()?
@@ -176,8 +172,9 @@ comptime HELLO = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\n\r\nhello"
 comptime LAST_HELLO = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\nconnection: close\r\n\r\nhello"
 
 @cases(10)
-test "a request is answered, and the connection is there for the next" fn(heap: Heap)
-        uses Random, Tasks {
+test "a request is answered, and the connection is there for the next" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cases = [
         (says: ASK, hears: HELLO),
         (says: "\r\nGET / HTTP/1.1\r\nhost: a\r\n\r\n", hears: HELLO),
@@ -266,8 +263,7 @@ test "a request is answered, and the connection is there for the next" fn(heap: 
 }
 
 @cases(5)
-test "a connection ends behind an answer that is its last" fn(heap: Heap)
-        uses Random, Tasks {
+test "a connection ends behind an answer that is its last" fn{Random, Tasks}(heap: Heap) {
     for (says:, hears:) in &[
         (says: "GET / HTTP/1.1\r\nhost: a\r\nconnection: x, Close\r\n\r\n", hears: LAST_HELLO),
         (says: "GET / HTTP/1.0\r\n\r\n", hears: LAST_HELLO),
@@ -294,8 +290,12 @@ test "a connection ends behind an answer that is its last" fn(heap: Heap)
 }
 
 @cases(5)
-test "what two servers could read apart is refused, and nothing is read behind it" fn(heap: Heap)
-        uses Random, Tasks {
+test "what two servers could read apart is refused, and nothing is read behind it" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
     let bad = "400 Bad Request"
     let unknown = "501 Not Implemented"
     for (says:, status:) in &[
@@ -339,8 +339,7 @@ test "what two servers could read apart is refused, and nothing is read behind i
 }
 
 @cases(5)
-test "a body that is wrong is none, and nothing is read behind it" fn(heap: Heap)
-        uses Random, Tasks {
+test "a body that is wrong is none, and nothing is read behind it" fn{Random, Tasks}(heap: Heap) {
     let hears = "HTTP/1.1 400 Bad Request\r\nDATEcontent-length: 0\r\n\r\n"
     for (body:, ..) in &BAD_CHUNKS {
         let says = String.from(
@@ -353,8 +352,7 @@ test "a body that is wrong is none, and nothing is read behind it" fn(heap: Heap
 }
 
 @cases(5)
-test "the lines of chunks are not much longer than chunks need" fn(heap: Heap)
-        uses Random, Tasks {
+test "the lines of chunks are not much longer than chunks need" fn{Random, Tasks}(heap: Heap) {
     let of = |count: usize, line_len: usize| {
         mut says = String.from(
             heap,
@@ -396,8 +394,7 @@ test "the lines of chunks are not much longer than chunks need" fn(heap: Heap)
 }
 
 @cases(5)
-test "a request longer than it may be is refused" fn(heap: Heap)
-        uses Random, Tasks {
+test "a request longer than it may be is refused" fn{Random, Tasks}(heap: Heap) {
     let message = MessageLimits(line_bytes_max: 20, headers_bytes_max: 85, header_count_max: 2)
     let limits = ServerLimits(message:, unread_bytes_max: 20)
     let last = "DATEcontent-length: 0\r\nconnection: close\r\n\r\n"
@@ -485,8 +482,10 @@ test "a request longer than it may be is refused" fn(heap: Heap)
 }
 
 @cases(300)
-test "whatever comes, each answer is one and the connection ends" fn(heap: Heap, picks: Vec<u8>)
-        uses Random, Tasks {
+test "whatever comes, each answer is one and the connection ends" fn{Random, Tasks}(
+    heap: Heap,
+    picks: Vec<u8>,
+) {
     let says = mixed(heap, picks.as_slice())
     at_home(heap, Weather.USUAL, 80, async |listener| {
         served(
@@ -507,8 +506,7 @@ test "whatever comes, each answer is one and the connection ends" fn(heap: Heap,
     })
 }
 
-test "a slow client is waited for as long as was said" fn(heap: Heap)
-        uses Random, Tasks {
+test "a slow client is waited for as long as was said" fn{Random, Tasks}(heap: Heap) {
     let late =
         "HTTP/1.1 408 Request Timeout\r\ndate: Sat, 01 Jan 2000 00:00:30 GMT\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
     // It sends a byte each ten seconds, and nothing at all, and nothing after a request.
@@ -544,8 +542,9 @@ test "a slow client is waited for as long as was said" fn(heap: Heap)
 }
 
 @cases(10)
-test "a client that waits to be asked for a body is, once somebody reads it" fn(heap: Heap)
-        uses Random, Tasks {
+test "a client that waits to be asked for a body is, once somebody reads it" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let start =
         "POST /echo HTTP/1.1\r\nhost: a\r\nexpect: 100-Continue\r\ncontent-length: 2\r\n\r\n"
     let unread = "POST / HTTP/1.1\r\nhost: a\r\nexpect: 100-continue\r\ncontent-length: 2\r\n\r\n"
@@ -566,8 +565,9 @@ test "a client that waits to be asked for a body is, once somebody reads it" fn(
 }
 
 @cases(20)
-test "a server that is to stop answers those there are, and takes no more" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server that is to stop answers those there are, and takes no more" fn{Random, Tasks}(
+    heap: Heap,
+) {
     for (count_s:, is_answered:) in &[
         (count_s: 25_i64, is_answered: true),
         (count_s: 35, is_answered: false),
@@ -610,8 +610,7 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
 }
 
 @cases(10)
-test "no more connections are open at once than was said" fn(heap: Heap)
-        uses Random, Tasks {
+test "no more connections are open at once than was said" fn{Random, Tasks}(heap: Heap) {
     let count: Atomic<usize> = Atomic.new(0)
     let most: Mutex<usize> = Mutex.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {

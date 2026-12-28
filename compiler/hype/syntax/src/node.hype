@@ -587,7 +587,7 @@ export enum Node {
     Generic(base: NodeId, args: NodeList),
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
     Field(base: NodeId, name: TokenId),
-    /// `fn(&T) -> bool uses dyn Out + Sync`, the type of a closure, and `async fn(A) -> R`.
+    /// `fn{dyn Out}(&T) -> bool + Sync`, the type of a closure, and `async fn(A) -> R`.
     /// `marks` are the names after each `+` at its end.
     FnType(
         asyncness: Asyncness,

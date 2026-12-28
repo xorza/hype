@@ -26,12 +26,10 @@ impl Fs for Disk {
 struct File { number: i64, fs: &dyn Fs }
 
 impl File {
-    fn open(number: i64) -> File from Fs
-            uses Fs {
+    fn open{Fs}(number: i64) -> File from Fs {
         File(number:, fs: Fs)
     }
-    fn write(self: &Self, n: i64) -> i64
-            uses Fs {
+    fn write{Fs}(self: &Self, n: i64) -> i64 {
         self.fs.put(self.number + n)
     }
 }
@@ -43,14 +41,12 @@ effect Log {
 struct FileLog { file: &File, fs: &dyn Fs }
 
 impl FileLog {
-    fn new(file: &File) -> FileLog from (file, Fs)
-            uses Fs {
+    fn new{Fs}(file: &File) -> FileLog from (file, Fs) {
         FileLog(file:, fs: Fs)
     }
 }
 
-impl Log for FileLog
-        uses Fs {
+impl{Fs} Log for FileLog {
     fn line(self: &Self, n: i64) -> i64 {
         with Fs = self.fs { self.file.write(n) }
     }
@@ -58,8 +54,7 @@ impl Log for FileLog
 
 struct Under { log: &dyn Log, add: i64 }
 
-impl Log for Under
-        uses Log {
+impl{Log} Log for Under {
     fn line(self: &Self, n: i64) -> i64 {
         twice(|| self.log.line(self.add + n))
     }
@@ -69,8 +64,7 @@ fn twice(f: &fn() -> i64) -> i64 {
     f() + f()
 }
 
-fn under(add: i64) -> Under from Log
-        uses Log {
+fn under{Log}(add: i64) -> Under from Log {
     Under(log: Log, add:)
 }
 
@@ -83,23 +77,19 @@ impl Log for Kept {
     }
 }
 
-fn logs(n: i64) -> i64
-        uses Log {
+fn logs{Log}(n: i64) -> i64 {
     Log.line(n)
 }
 
-fn nested(n: i64) -> i64
-        uses dyn Log {
+fn nested{dyn Log}(n: i64) -> i64 {
     with Log = under(1) { with Log = under(10) { logs(n) } }
 }
 
-fn by_reference(log: &dyn Log) -> i64
-        uses Log {
+fn by_reference{Log}(log: &dyn Log) -> i64 {
     with Log = log { logs(5) }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let disk = Disk(base: 1000)
     with Fs = &disk {
         let file = File.open(100)

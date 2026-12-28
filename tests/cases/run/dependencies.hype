@@ -8,8 +8,7 @@ use std.clock.Duration
 use std.out.Out
 use waits.wait.wait
 
-fn main()
-        uses Out {
+fn main{Out}() {
     // Of the one `std` that both name.
     let waited: Duration = wait(math.half(10))
     Out.print(waited.ns)

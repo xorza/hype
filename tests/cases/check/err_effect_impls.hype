@@ -18,7 +18,7 @@ impl Fs for Disk { fn put(self: &Self, n: i64) -> i64 { self.base + n } }
 struct File { number: i64, fs: &dyn Fs }
 
 impl File {
-    fn write(self: &Self, n: i64) -> i64 uses Fs { self.fs.put(self.number + n) }
+    fn write{Fs}(self: &Self, n: i64) -> i64 { self.fs.put(self.number + n) }
 }
 
 effect Log {
@@ -36,7 +36,7 @@ impl Log for FileLog {
 
 struct Named { file: &File, fs: &dyn Fs }
 
-impl Log for Named uses Fs {
+impl{Fs} Log for Named {
     // By name there is none, to a function that takes one neither.
     fn line(self: &Self, n: i64) -> i64 { Fs.put(n) + self.file.write(n) }
     // What it is given is its caller's.
@@ -75,21 +75,21 @@ fn by_reference_under(fs: &dyn Fs) -> i64 {
 // The effects of an `impl` are an effect's alone, of what may keep one.
 trait Shape { fn area(self: &Self) -> i64 }
 
-impl Shape for Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
+impl{Fs} Shape for Disk { fn area(self: &Self) -> i64 { 0 } }
 
-impl Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
+impl{Fs} Disk { fn area(self: &Self) -> i64 { 0 } }
 
 struct Start { }
 
 @default
-impl Log for Start uses Fs {
+impl{Fs} Log for Start {
     fn line(self: &Self, n: i64) -> i64 { 0 }
     fn also(self: &Self, file: &File) -> i64 { 0 }
 }
 
 struct Forms { }
 
-impl Log for Forms uses dyn Fs, Fs, Shape {
+impl{dyn Fs, Fs, Shape} Log for Forms {
     fn line(self: &Self, n: i64) -> i64 { 0 }
     fn also(self: &Self, file: &File) -> i64 { 0 }
 }
@@ -97,7 +97,7 @@ impl Log for Forms uses dyn Fs, Fs, Shape {
 // A closure of an operation's stays with what it asks.
 struct Later { fs: &dyn Fs, held: Mutex<Vec<Box<fn() -> i64 + Send>>>, heap: Heap }
 
-impl Log for Later uses Fs {
+impl{Fs} Log for Later {
     fn line(self: &Self, n: i64) -> i64 {
         self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
         0
@@ -122,7 +122,7 @@ impl Log for Calls {
     fn also(self: &Self, file: &File) -> i64 { 0 }
 }
 
-fn keeps_changed() uses Out {
+fn keeps_changed{Out}() {
     with Log = Calls(then: || Out.print(1)) { let n = Log.line(1) }
 }
 
@@ -135,6 +135,6 @@ fn changed_by_reference(screen: &Screen) {
 }
 
 // It may keep what asks an effect made for sharing.
-fn keeps_shared() uses Fs {
+fn keeps_shared{Fs}() {
     with Log = Calls(then: || { let n = Fs.put(1) }) { let n = Log.line(1) }
 }

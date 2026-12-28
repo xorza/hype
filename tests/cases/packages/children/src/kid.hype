@@ -29,8 +29,11 @@ impl LogForm for Short {
 }
 
 /// Does what `args[0]` says, and gives its status.
-pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result<u8, IoError>
-        uses Clock, Env, Fs, In, Log, Out, Processes, Terminal {
+pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
+    heap: Heap,
+    this: &Str,
+    args: &[&Str],
+) -> Result<u8, IoError> {
     match args[0] {
         "say" => {
             Out.print("one")
@@ -150,8 +153,7 @@ fn status_of(text: &Str) -> u8 {
     status
 }
 
-fn pass(time: Duration)
-        uses Clock {
+fn pass{Clock}(time: Duration) {
     let start = Clock.now()
     while Clock.now() - start < time { }
 }

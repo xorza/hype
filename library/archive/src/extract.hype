@@ -25,13 +25,12 @@ export struct ExtractLimits {
 /// Each file is made new, with its time and whether it is a program. A name or a link that leads out of the folder is an error, on Windows also a name
 /// that is none there. After an error the folder holds what came before it, so who wants all or nothing gives a folder beside the one that is wanted, and
 /// moves it.
-export fn extract(
+export fn extract{Fs}(
     heap: Heap,
     bytes: &[u8],
     folder: &Str,
     limits: ExtractLimits,
-) -> Result<(), ExtractError>
-        uses Fs {
+) -> Result<(), ExtractError> {
     // The head of a file, or the end where there is none.
     if bytes.starts_with(&[0x50, 0x4b, 3, 4]) || bytes.starts_with(&[0x50, 0x4b, 5, 6]) {
         return extract_zip(&Zip.open(heap, bytes)?, heap, folder, limits)
@@ -39,13 +38,12 @@ export fn extract(
     Extractor.new(heap, folder, limits)?.add(bytes)?.end()
 }
 
-fn extract_zip(
+fn extract_zip{Fs}(
     zip: &Zip,
     heap: Heap,
     folder: &Str,
     limits: ExtractLimits,
-) -> Result<(), ExtractError>
-        uses Fs {
+) -> Result<(), ExtractError> {
     mut tree = Tree.new(heap, folder, limits)?
     // The zip says it of all files before the first is made.
     for entry in zip.entries() {

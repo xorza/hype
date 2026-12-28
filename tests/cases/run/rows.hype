@@ -28,8 +28,7 @@ fn text<T: Show>(heap: Heap, value: T) -> String {
     String.from(heap, "${value}")
 }
 
-fn shown(heap: Heap)
-        uses Out {
+fn shown{Out}(heap: Heap) {
     let numbers = [1_i32, 2, 3]
     Out.print("${numbers} ${numbers.as_slice()} ${Vec.from(heap, numbers)} ${&numbers[1..2]}")
     let none: Vec<i32> = Vec.new(heap)
@@ -99,8 +98,7 @@ fn hashed(heap: Heap) {
     assert(boxes.remove(&7_u32) == Some(70))
 }
 
-fn copied(heap: Heap)
-        uses Out {
+fn copied{Out}(heap: Heap) {
     mut row = [1_i32, 2, 3, 4, 5]
     row[1..4].copy_from(&[7, 8, 9])
     row[5..].copy_from(&[])
@@ -127,8 +125,7 @@ fn copied(heap: Heap)
     Out.print(texts.move())
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     shown(heap)
     ordered(heap)
     hashed(heap)

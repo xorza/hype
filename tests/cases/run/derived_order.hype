@@ -37,8 +37,7 @@ fn in_order<T: Ord>(values: &[T]) -> bool {
     true
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(in_order(&[Two(a: 1, b: 2), Two(a: 1, b: 3), Two(a: 2, b: 0)]))
     Out.print(in_order(&[Two(a: 2, b: 0), Two(a: 1, b: 3)]))
     let place = |a: i32, b: i32, mark: char| Step.At(place: Two(a:, b:), mark:)

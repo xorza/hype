@@ -24,7 +24,7 @@ fn by_field(kept: &Kept) -> i64 {
     with Fs = Disk(base: 1) { kept.file.read() }
 }
 
-fn read(file: &File) -> i64 uses Fs { file.read() }
+fn read{Fs}(file: &File) -> i64 { file.read() }
 
 fn by_function(files: &[File]) -> i64 {
     with Fs = Disk(base: 1) { read(&files[0]) }
@@ -94,7 +94,7 @@ fn given_beside_its_own(file: &File) -> i64 {
 }
 
 trait Twice {
-    fn once(self: &Self) -> i64 uses dyn Fs
+    fn once{dyn Fs}(self: &Self) -> i64
     fn twice(self: &Self) -> i64 {
         with Fs = Disk(base: 1) { self.once() }
     }
@@ -123,11 +123,11 @@ fn in_let_lock(lock: &Lock<File>) -> i64 {
 
 // Who calls the closure gives it the file, so its type says what it asks, whatever its writer
 // declares.
-fn given_by_its_caller(file: &File) -> i64 uses Fs {
+fn given_by_its_caller{Fs}(file: &File) -> i64 {
     over(file, |given| given.read()) + over(file, read)
 }
 
-fn given_by_another(file: &File) -> i64 uses Fs {
+fn given_by_another{Fs}(file: &File) -> i64 {
     let f = |given: &File| given.read()
     f(file) + over(file, &f)
 }
@@ -168,7 +168,7 @@ fn in_unused_closure_branch(file: &File) -> i64 {
     }
 }
 
-fn given_twice(file: &File, other: &File) -> i64 uses Fs {
+fn given_twice{Fs}(file: &File, other: &File) -> i64 {
     let f = |given: &File| given.read()
     over(file, &f) + over(other, &f)
 }
@@ -188,14 +188,14 @@ impl Fs for Disk {
 pub struct File { pub number: i64, fs: &dyn Fs }
 
 impl File {
-    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+    pub fn open{Fs}(number: i64) -> File from Fs { File(number:, fs: Fs) }
 
-    pub fn read(self: &Self) -> i64 uses Fs { self.fs.size() }
+    pub fn read{Fs}(self: &Self) -> i64 { self.fs.size() }
 
-    pub fn close(self: Self) uses Fs { let n = self.fs.close(self.number) }
+    pub fn close{Fs}(self: Self) { let n = self.fs.close(self.number) }
 }
 
-pub trait Reads { fn read_all(self: &Self) -> i64 uses dyn Fs }
+pub trait Reads { fn read_all{dyn Fs}(self: &Self) -> i64 }
 
 pub trait Has { fn file(self: &Self) -> &File }
 
@@ -211,7 +211,7 @@ pub fn run(f: &fn() -> i64) -> i64 { f() }
 
 pub fn run_mut(f: fn()) { f() }
 
-pub fn under(f: &fn(&File) -> i64 uses dyn Fs) -> i64 {
+pub fn under(f: &fn{dyn Fs}(&File) -> i64) -> i64 {
     with Fs = Disk(base: 1) { f(&File.open(1)) }
 }
 

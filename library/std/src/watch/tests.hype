@@ -249,8 +249,14 @@ impl Disk {
 
 /// Watches `path` while each step is done at its time, and holds what each `next` gives, after the milliseconds from the start, to
 /// `wanted`: `150 +top/a `.
-fn run(heap: Heap, disk: &Disk, path: &Str, skip: &[&Str], steps: &[Step], wanted: &[&Str])
-        uses Random, Tasks {
+fn run{Random, Tasks}(
+    heap: Heap,
+    disk: &Disk,
+    path: &Str,
+    skip: &[&Str],
+    steps: &[Step],
+    wanted: &[&Str],
+) {
     let world = World.new(heap, Weather.USUAL)
     with Clock = world.clock() {
         with Watches = OnDisk(disk:) {
@@ -287,8 +293,7 @@ fn run(heap: Heap, disk: &Disk, path: &Str, skip: &[&Str], steps: &[Step], wante
     assert(disk.state.lock(|state| state.is_ended))
 }
 
-test "each path is told once, by what the disk has" fn(heap: Heap)
-        uses Random, Tasks {
+test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     disk.act(&Act.File(path: "top/b", size: 1))
     disk.act(&Act.File(path: "top/c", size: 1))
@@ -312,8 +317,7 @@ test "each path is told once, by what the disk has" fn(heap: Heap)
     run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
 }
 
-test "a change waits for 50 ms of quiet, and for 500 at most" fn(heap: Heap)
-        uses Random, Tasks {
+test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     mut steps: Vec<Step> = Vec.new(heap)
     steps.push(Step(ms: 10, act: Act.File(path: "top/a", size: 0)))
@@ -334,8 +338,7 @@ test "a change waits for 50 ms of quiet, and for 500 at most" fn(heap: Heap)
     run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
 }
 
-test "a folder is told with all in it, as it comes and as it goes" fn(heap: Heap)
-        uses Random, Tasks {
+test "a folder is told with all in it, as it comes and as it goes" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     disk.act(&Act.Folder("top/old"))
     disk.act(&Act.File(path: "top/old/a", size: 0))
@@ -369,8 +372,7 @@ test "a folder is told with all in it, as it comes and as it goes" fn(heap: Heap
     assert(disk.watched().as_str() == " ")
 }
 
-test "where the system lost what it had to tell, all is looked at" fn(heap: Heap)
-        uses Random, Tasks {
+test "where the system lost what it had to tell, all is looked at" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     disk.act(&Act.Folder("top/a"))
     disk.act(&Act.File(path: "top/a/b", size: 0))
@@ -391,8 +393,9 @@ test "where the system lost what it had to tell, all is looked at" fn(heap: Heap
     run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
 }
 
-test "what is skipped is not looked into, and nobody waits for its quiet" fn(heap: Heap)
-        uses Random, Tasks {
+test "what is skipped is not looked into, and nobody waits for its quiet" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let disk = Disk.new(heap)
     disk.act(&Act.Folder("top/a"))
     disk.act(&Act.Folder("top/a/build"))
@@ -412,8 +415,7 @@ test "what is skipped is not looked into, and nobody waits for its quiet" fn(hea
     assert(disk.watched().as_str() == " a b ")
 }
 
-test "a file is watched by its folder" fn(heap: Heap)
-        uses Random, Tasks {
+test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     disk.act(&Act.File(path: "top/a", size: 0))
     disk.act(&Act.File(path: "top/b", size: 0))
@@ -431,8 +433,9 @@ test "a file is watched by its folder" fn(heap: Heap)
     run(heap, &disk, "top/a", &[], steps.as_slice(), wanted.as_slice())
 }
 
-test "a folder that is gone is told with all in it, and then only that" fn(heap: Heap)
-        uses Random, Tasks {
+test "a folder that is gone is told with all in it, and then only that" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let after = [
         "150 -top/a ",
         "150 the folder that was watched is gone",
@@ -451,8 +454,7 @@ test "a folder that is gone is told with all in it, and then only that" fn(heap:
     }
 }
 
-test "after an error the same is looked at again" fn(heap: Heap)
-        uses Random, Tasks {
+test "after an error the same is looked at again" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     let steps = [
         Step(ms: 100, act: Act.File(path: "top/a", size: 0)),
@@ -464,8 +466,7 @@ test "after an error the same is looked at again" fn(heap: Heap)
     run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
 }
 
-test "a call that is stopped loses nothing" fn(heap: Heap)
-        uses Random, Tasks {
+test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     let world = World.new(heap, Weather.USUAL)
     with Clock = world.clock() {
@@ -492,8 +493,7 @@ test "a call that is stopped loses nothing" fn(heap: Heap)
     }
 }
 
-test "more paths than a watch holds are too many, until there are fewer" fn(heap: Heap)
-        uses Watches {
+test "more paths than a watch holds are too many, until there are fewer" fn{Watches}(heap: Heap) {
     let disk = Disk.new(heap)
     disk.act(&Act.File(path: "top/a", size: 0))
     with Watches = OnDisk(disk: &disk) {
@@ -521,8 +521,7 @@ test "more paths than a watch holds are too many, until there are fewer" fn(heap
     }
 }
 
-test "where more places are told than are kept, all is looked at" fn(heap: Heap)
-        uses Watches {
+test "where more places are told than are kept, all is looked at" fn{Watches}(heap: Heap) {
     let disk = Disk.new(heap)
     with Watches = OnDisk(disk: &disk) {
         mut tree = Tree.new(heap, "top", None, &[], 100)

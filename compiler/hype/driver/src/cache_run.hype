@@ -14,8 +14,11 @@ use std.out.Out
 
 /// Sets the limit, takes away what the compiler made, or prints where the cache is and what it holds, where
 /// neither is asked for.
-pub fn cache(heap: Heap, limit: Option<ByteSize>, is_cleared: bool) -> Result<(), LoadError>
-        uses Clock, Env, Fs, Out {
+pub fn cache{Clock, Env, Fs, Out}(
+    heap: Heap,
+    limit: Option<ByteSize>,
+    is_cleared: bool,
+) -> Result<(), LoadError> {
     let cache = Cache.open(heap)?
     let root = cache.root.as_str()
     if limit is Some(limit) {

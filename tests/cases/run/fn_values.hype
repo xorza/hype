@@ -60,15 +60,13 @@ fn between(f: &fn(a: &i64, b: &i64, bool) -> &i64 from (a, b)) -> i64 {
     *f(&a, &b, false)
 }
 
-fn each(pairs: &[(key: i64, value: i64)], f: &fn((key: i64, value: i64)) uses dyn Out)
-        uses dyn Out {
+fn each{dyn Out}(pairs: &[(key: i64, value: i64)], f: &fn{dyn Out}((key: i64, value: i64))) {
     for pair in pairs {
         f(*pair)
     }
 }
 
-fn with_named(named: Named, f: &fn(Named) -> i64 uses dyn Out) -> i64
-        uses dyn Out {
+fn with_named{dyn Out}(named: Named, f: &fn{dyn Out}(Named) -> i64) -> i64 {
     f(named.move())
 }
 
@@ -87,8 +85,7 @@ comptime CAPTURED = {
     count(|x| x + step)
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut handlers = Vec.new(heap)
     handlers.push(adder(heap, 1))
     handlers.push(adder(heap, 10))

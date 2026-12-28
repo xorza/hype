@@ -47,8 +47,11 @@ impl Releases {
     }
 
     /// The repository that holds `origin`, at its commit. `by` is the manifest that asks.
-    export fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result<&Kept, LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    export fn repository{Clock, Env, Fs, Out, Processes}(
+        self: &mut Self,
+        origin: &Origin,
+        by: &Str,
+    ) -> Result<&Kept, LoadError> {
         let hash = origin.hash
         if !self.kept.contains(&hash) {
             if self.open_cache()?.files(hash)? is Some(kept) {
@@ -62,23 +65,21 @@ impl Releases {
     }
 
     /// The hash of what a repository holds at a commit, which is in the cache after this.
-    export fn hash(
+    export fn hash{Clock, Env, Fs, Out, Processes}(
         self: &mut Self,
         repository: &Repository,
         at: At,
         by: &Str,
-    ) -> Result<ContentHash, LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    ) -> Result<ContentHash, LoadError> {
         Ok(self.fetch(repository, at, None, by)?.hash)
     }
 
     /// The highest version that a repository has a tag of. `by` is the manifest it is asked for.
-    export fn newest(
+    export fn newest{Clock, Env, Fs, Processes}(
         self: &mut Self,
         repository: &Repository,
         by: &Str,
-    ) -> Result<Option<Version>, LoadError>
-            uses Clock, Env, Fs, Processes {
+    ) -> Result<Option<Version>, LoadError> {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
         let versions: Vec<Version> = cache.with_scratch(|scratch| {
@@ -98,14 +99,13 @@ impl Releases {
 
     /// Puts what a repository holds at a commit in the cache, and gives which commit it is and the hash, which is to be
     /// `stated` where one is.
-    fn fetch(
+    fn fetch{Clock, Env, Fs, Out, Processes}(
         self: &mut Self,
         repository: &Repository,
         at: At,
         stated: Option<ContentHash>,
         by: &Str,
-    ) -> Result<(hash: ContentHash, commit: CommitId), LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    ) -> Result<(hash: ContentHash, commit: CommitId), LoadError> {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
         tell(
@@ -140,8 +140,11 @@ impl Releases {
     }
 
     /// The commit of `origin`, which holds what is stated: a tag may name another by now.
-    fn commit_of(self: &mut Self, origin: &Origin, by: &Str) -> Result<CommitId, LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    fn commit_of{Clock, Env, Fs, Out, Processes}(
+        self: &mut Self,
+        origin: &Origin,
+        by: &Str,
+    ) -> Result<CommitId, LoadError> {
         if origin.at is .Commit(commit) {
             return Ok(commit)
         }
@@ -154,13 +157,12 @@ impl Releases {
 
     /// Whether the commit of `origin` has that of `other`, of the same repository, in its history. `by` is
     /// the manifest that asks for the first.
-    pub fn holds(
+    pub fn holds{Clock, Env, Fs, Out, Processes}(
         self: &mut Self,
         origin: &Origin,
         other: &Origin,
         by: &Str,
-    ) -> Result<bool, LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    ) -> Result<bool, LoadError> {
         let heap = self.heap
         let repository = &origin.repository
         let commit = self.commit_of(origin, by)?
@@ -197,8 +199,7 @@ impl Releases {
         }
     }
 
-    fn open_cache(self: &mut Self) -> Result<&Cache, LoadError>
-            uses Env, Fs {
+    fn open_cache{Env, Fs}(self: &mut Self) -> Result<&Cache, LoadError> {
         if self.cache is None {
             self.cache = Some(Cache.open(self.heap)?)
         }
@@ -206,8 +207,7 @@ impl Releases {
     }
 
     /// What a repository is fetched with.
-    fn fetching(self: &mut Self) -> Result<(cache: &Cache, git: &Git), LoadError>
-            uses Env, Fs {
+    fn fetching{Env, Fs}(self: &mut Self) -> Result<(cache: &Cache, git: &Git), LoadError> {
         self.open_cache()?.drop()
         if self.git is None {
             self.git = Some(Git.find(self.heap)?)

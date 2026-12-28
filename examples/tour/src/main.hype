@@ -51,8 +51,7 @@ fn area(shape: &Shape) -> f64 {
 }
 
 // What a function asks of the world outside it is part of its type: this one prints. What allocates is handed the heap.
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     for n in 0..=10_i64 {
         Out.print("fib ${n} is ${fib(n)}")
     }

@@ -9,8 +9,7 @@ use core.panic.panic
 use std.out.Out
 use std.threads.Threads
 
-fn main()
-        uses Threads, Out {
+fn main{Threads, Out}() {
     mut items = [5_i64, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
     Out.print("before")
     Threads.each(&mut items, |item| panic("item ${*item}"))

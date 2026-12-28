@@ -9,8 +9,7 @@ fn mul(a: u32, b: u32) -> u32 {
     a * b
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(1_i64)
     mul(65535, 65537).drop()
     mul(65536, 65536).drop()

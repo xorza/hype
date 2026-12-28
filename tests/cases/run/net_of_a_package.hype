@@ -86,8 +86,7 @@ impl Net for Numbered {
     fn close(self: &Self, number: usize) { }
 }
 
-async fn main() -> Result<(), NetError>
-        uses Out {
+async fn main{Out}() -> Result<(), NetError> {
     with Net = Numbered() {
         mut byte = [0_u8]
         let listener = Net.listen(Address.local(7))?

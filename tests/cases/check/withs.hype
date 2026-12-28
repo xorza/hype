@@ -60,33 +60,33 @@ fn in_lock() -> i64 {
     }
 }
 
-fn in_lock_declared(lock: &Lock<File>) -> i64 uses Fs {
+fn in_lock_declared{Fs}(lock: &Lock<File>) -> i64 {
     with Fs = Disk(base: 1) { lock.with_value(|file| file.read()) }
 }
 
 // The effect declared, whichever implementation answers.
-fn declared<T: Reads>(file: &File, x: T) -> i64 uses Fs {
+fn declared<T: Reads>{Fs}(file: &File, x: T) -> i64 {
     with Fs = Disk(base: 1) { file.read() + x.read_all() + run(|| file.read()) }
 }
 
-fn declared_as_dyn(file: &File) -> i64 uses dyn Fs {
+fn declared_as_dyn{dyn Fs}(file: &File) -> i64 {
     with Fs = Disk(base: 1) { file.read() }
 }
 
 // The type of the closure says that it reads what it is given, and what it captured.
-fn given_by_its_caller(file: &File) -> i64 uses Fs {
+fn given_by_its_caller{Fs}(file: &File) -> i64 {
     over(file, |given| given.read() + file.read())
 }
 
 // Who calls a closure passes it an implementation, and so it does with one of its own.
-fn given_by_another(f: &fn() -> i64 uses dyn Fs) -> i64 {
+fn given_by_another(f: &fn{dyn Fs}() -> i64) -> i64 {
     with Fs = Disk(base: 1) { f() + under(|given| given.read() + f()) }
 }
 
 struct Reader { file: File }
 
 impl Reads for Reader {
-    fn read_all(self: &Self) -> i64 uses dyn Fs { self.file.read() }
+    fn read_all{dyn Fs}(self: &Self) -> i64 { self.file.read() }
 }
 
 fn hidden() -> i64 {
@@ -100,13 +100,13 @@ fn hidden() -> i64 {
 // What cannot ask the effect: no function of `Named` does, nor gives what may.
 trait Named { fn name(self: &Self) -> i64 }
 
-trait Sees { fn sees(self: &Self, file: &File) -> i64 uses dyn Net }
+trait Sees { fn sees{dyn Net}(self: &Self, file: &File) -> i64 }
 
 effect Net { fn send(self: &Self) -> i64 }
 
-fn number_of(named: &dyn Named, f: &fn() -> i64) -> i64 uses Fs { named.name() + f() + Fs.size() }
+fn number_of{Fs}(named: &dyn Named, f: &fn() -> i64) -> i64 { named.name() + f() + Fs.size() }
 
-fn other(named: &dyn Named, f: &fn() -> i64, sees: &dyn Sees, file: &File) -> i64 uses Net {
+fn other{Net}(named: &dyn Named, f: &fn() -> i64, sees: &dyn Sees, file: &File) -> i64 {
     with Fs = Disk(base: 1) { number_of(named, f) + sees.sees(file) }
 }
 
@@ -138,14 +138,14 @@ impl Fs for Disk {
 pub struct File { pub number: i64, fs: &dyn Fs }
 
 impl File {
-    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+    pub fn open{Fs}(number: i64) -> File from Fs { File(number:, fs: Fs) }
 
-    pub fn read(self: &Self) -> i64 uses Fs { self.fs.size() }
+    pub fn read{Fs}(self: &Self) -> i64 { self.fs.size() }
 
-    pub fn close(self: Self) uses Fs { let n = self.fs.close(self.number) }
+    pub fn close{Fs}(self: Self) { let n = self.fs.close(self.number) }
 }
 
-pub trait Reads { fn read_all(self: &Self) -> i64 uses dyn Fs }
+pub trait Reads { fn read_all{dyn Fs}(self: &Self) -> i64 }
 
 pub trait Has { fn file(self: &Self) -> &File }
 
@@ -161,8 +161,8 @@ pub fn run(f: &fn() -> i64) -> i64 { f() }
 
 pub fn run_mut(f: fn()) { f() }
 
-pub fn under(f: &fn(&File) -> i64 uses dyn Fs) -> i64 {
+pub fn under(f: &fn{dyn Fs}(&File) -> i64) -> i64 {
     with Fs = Disk(base: 1) { f(&File.open(1)) }
 }
 
-pub fn over(file: &File, f: &fn(&File) -> i64 uses dyn Fs) -> i64 uses Fs { f(file) }
+pub fn over{Fs}(file: &File, f: &fn{dyn Fs}(&File) -> i64) -> i64 { f(file) }

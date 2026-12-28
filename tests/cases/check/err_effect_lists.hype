@@ -24,7 +24,7 @@ dependencies = (
 // What is built needs no grant, nor does the package that declares the effect.
 use world.net.Net
 
-fn sends() uses Net { Net.send(1) }
+fn sends{Net}() { Net.send(1) }
 //- world/package.hype
 name = "corpus.world"
 //- world/src/net.hype
@@ -38,16 +38,16 @@ export struct Fake { }
 
 impl Net for Fake { fn send(self: &Self, x: i64) { } }
 
-export fn send_all() uses Net { Net.send(2) }
+export fn send_all{Net}() { Net.send(2) }
 
 // What a function of another package's is written into.
-export struct Hook { export run: Box<fn() uses dyn Net> }
+export struct Hook { export run: Box<fn{dyn Net}()> }
 
 // Keeps the implementation that opened it.
 export struct Line { net: &dyn Net }
 
 impl Line {
-    export fn close(self: &Self) uses Net { Net.send(3) }
+    export fn close{Net}(self: &Self) { Net.send(3) }
 }
 //- listed/package.hype
 name = "corpus.listed"
@@ -56,7 +56,7 @@ dependencies = (world: (path: "../world"), far: (path: "../far"))
 use world.net.{Clock, Net}
 
 // Listed for `Net` alone.
-export fn run() uses Net, Clock { Net.send(Clock.now()) }
+export fn run{Net, Clock}() { Net.send(Clock.now()) }
 //- far/package.hype
 name = "corpus.far"
 dependencies = (world: (path: "../world"))
@@ -64,7 +64,7 @@ dependencies = (world: (path: "../world"))
 use world.net.Net
 
 // Taken by a dependency alone. The second use is not told of.
-export fn run() uses Net {
+export fn run{Net}() {
     Net.send(1)
     Net.send(2)
 }
@@ -74,7 +74,7 @@ dependencies = (world: (path: "../world"))
 //- called/src/lib.hype
 use world.net.{Net, send_all}
 
-export fn run() uses Net { send_all() }
+export fn run{Net}() { send_all() }
 //- named/package.hype
 name = "corpus.named"
 dependencies = (world: (path: "../world"))
@@ -101,7 +101,7 @@ dependencies = (world: (path: "../world"))
 use world.net.{Fake, Line, Net}
 
 // What is made before the `with` asks the one in force around it.
-export fn close(line: &Line) uses Net {
+export fn close{Net}(line: &Line) {
     with Net = Fake() { line.close() }
 }
 //- reference/package.hype
@@ -110,7 +110,7 @@ dependencies = (world: (path: "../world"))
 //- reference/src/lib.hype
 use world.net.{Fake, Net}
 
-export fn send(net: &dyn Net) uses Net {
+export fn send{Net}(net: &dyn Net) {
     with Net = Fake() { net.send(5) }
 }
 //- trusted/package.hype
@@ -120,7 +120,7 @@ dependencies = (world: (path: "../world"))
 //- trusted/src/lib.hype
 use world.net.Net
 
-export fn run() uses Net { Net.send(6) }
+export fn run{Net}() { Net.send(6) }
 //- generic/package.hype
 name = "corpus.generic"
 dependencies = (world: (path: "../world"))
@@ -128,7 +128,7 @@ dependencies = (world: (path: "../world"))
 use world.net.Net
 
 // Its body is each instance's own, and nobody makes one.
-export fn run<T>(x: &T) uses Net {
+export fn run<T>{Net}(x: &T) {
     comptime for field in T.fields { Net.send(7) }
 }
 //- optional/package.hype
@@ -140,7 +140,7 @@ use options
 use world.net.Net
 
 @when(options.is_loud)
-export fn run() uses Net { Net.send(8) }
+export fn run{Net}() { Net.send(8) }
 //- tested/package.hype
 name = "corpus.tested"
 dependencies = (world: (path: "../world"))
@@ -148,7 +148,7 @@ dependencies = (world: (path: "../world"))
 use world.net.{Fake, Net}
 
 @when(test)
-fn helper() uses Net { Net.send(9) }
+fn helper{Net}() { Net.send(9) }
 
 test "sends" fn() {
     with Net = Fake() { helper() }
@@ -160,7 +160,7 @@ dependencies = (world: (path: "../world"))
 use world.net.{Fake, Net}
 
 // It uses none, whatever it says and its test does.
-export fn run() uses Net { }
+export fn run{Net}() { }
 
 fn call(f: &fn()) { f() }
 

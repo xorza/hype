@@ -46,8 +46,10 @@ struct Edited {
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
 /// written.
-pub fn update(heap: Heap, labels: &[&Str]) -> Result<(), LoadError>
-        uses Clock, Env, Fs, Out, Processes {
+pub fn update{Clock, Env, Fs, Out, Processes}(
+    heap: Heap,
+    labels: &[&Str],
+) -> Result<(), LoadError> {
     mut listing = Listing.read(heap, ".")?
     for label in labels {
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
@@ -127,8 +129,7 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result<(), LoadError>
 
 /// Writes each manifest, and prints what moves in those that are written: one that is not leaves those
 /// before it as they are now.
-fn write_all(heap: Heap, edited: &[Edited]) -> Result<(), LoadError>
-        uses Clock, Fs, Out {
+fn write_all{Clock, Fs, Out}(heap: Heap, edited: &[Edited]) -> Result<(), LoadError> {
     mut moves = String.new(heap)
     mut failed: Option<LoadError> = None
     for one in edited {
@@ -200,10 +201,9 @@ fn candidates(
     candidates
 }
 
-test "what is written before a manifest that cannot be is told of" fn(
+test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Clock, Fs {
+) -> Result<(), IoError> {
     let folder = "build/update-test"
     Fs.make_folders(folder)?
     mut edited: Vec<Edited> = Vec.new(heap)

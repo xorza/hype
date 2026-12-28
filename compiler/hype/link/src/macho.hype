@@ -243,13 +243,12 @@ impl Layout {
 }
 
 /// `name` is that of the executable's file.
-pub fn link(
+pub fn link{Threads}(
     heap: Heap,
     object: &Object,
     name: &Str,
     macos: Option<u16>,
-) -> Result<Linked, LinkError>
-        uses Threads {
+) -> Result<Linked, LinkError> {
     // An import's name is found by 23 bits among the names, each after an underscore and
     // before an end, and the first is at 1. So an import's position fits the 24 bits it
     // has.
@@ -389,8 +388,7 @@ pub fn link(
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_path.move()))
 }
 
-test "the names of the imports fit the bits an import has for them" fn(heap: Heap)
-        uses Threads {
+test "the names of the imports fit the bits an import has for them" fn{Threads}(heap: Heap) {
     // One after a zero, with an underscore and an end.
     mut text = String.new(heap)
     for _ in 0..1_u32 << 23 {
@@ -426,8 +424,7 @@ test "a program says the first macOS it runs on, and no earlier one than each ne
     }
 }
 
-test "the loader is told of as many segments as there are commands of one" fn(heap: Heap)
-        uses Threads {
+test "the loader is told of as many segments as there are commands of one" fn{Threads}(heap: Heap) {
     for (has_import:, has_address:, count:) in &[
         (has_import: false, has_address: false, count: 4_u32),
         (has_import: true, has_address: false, count: 5),

@@ -26,27 +26,27 @@ extern fn doubled(x: i64) -> i64 { 2 * x }
 unsafe extern fn trusts(x: i64) -> i64 { x }
 fn own(x: i64) -> i64 { x }
 unsafe extern fn tell(x: i64, ...)
-extern fn prints(n: i32) uses Out { Out.print(n) }
-extern fn calls(n: i32) uses Out { passed(n) }
-extern fn lends(n: i32) uses Out { let out = &Out }
+extern fn prints{Out}(n: i32) { Out.print(n) }
+extern fn calls{Out}(n: i32) { passed(n) }
+extern fn lends{Out}(n: i32) { let out = &Out }
 extern fn undeclared(n: i32) { prints(n) }
-fn passed(n: i32) uses Out { Out.print(n) }
+fn passed{Out}(n: i32) { Out.print(n) }
 
 // A closure holds the implementation in force, which C hands none of, though none is passed.
-unsafe extern fn says(n: i32) uses Out
+unsafe extern fn says{Out}(n: i32)
 fn runs(f: &fn(i32)) { f(1) }
-extern fn in_closure(n: i32) uses Out { runs(|m| unsafe { says(m) }) }
-extern fn in_closure_by_reference(handed: *Handed) uses Out {
+extern fn in_closure{Out}(n: i32) { runs(|m| unsafe { says(m) }) }
+extern fn in_closure_by_reference{Out}(handed: *Handed) {
     let out = unsafe { (*handed).out }
     runs(|m| out.print(m))
 }
-extern fn in_closure_as_value(n: i32) uses Out {
+extern fn in_closure_as_value{Out}(n: i32) {
     runs(|m| {
         let f = says
         unsafe { f(m) }
     })
 }
-fn value_kept(heap: Heap) -> Box<fn(i32)> uses Out {
+fn value_kept{Out}(heap: Heap) -> Box<fn(i32)> {
     Box.new(heap, |m| {
         let f = says
         unsafe { f(m) }

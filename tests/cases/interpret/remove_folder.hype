@@ -6,7 +6,6 @@ dependencies = (std: (path: "{repo}/library/std"))
 // The interpreter takes no folder away, and says so.
 use std.fs.Fs
 
-fn main()
-        uses Fs {
+fn main{Fs}() {
     Fs.remove_folder("remove_folder/src").drop()
 }

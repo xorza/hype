@@ -11,7 +11,7 @@ use std.out.Out
 @intrinsic
 fn thread_entry() -> usize
 
-fn main() uses Out {
+fn main{Out}() {
     if false {
         thread_entry().drop()
     }

@@ -103,8 +103,7 @@ impl Eq for EncapsulationKey {
 
 impl DecapsulationKey {
     /// A new decapsulation key. It must be kept secret.
-    export fn generate() -> DecapsulationKey
-            uses Random {
+    export fn generate{Random}() -> DecapsulationKey {
         mut seed = Array<u8, SEED_SIZE>.filled(0)
         Random.fill(&mut seed)
         let key = DecapsulationKey.from_seed(&seed)
@@ -205,10 +204,9 @@ impl EncapsulationKey {
     }
 
     /// A shared key, which must be kept secret, and the ciphertext that the decapsulation key makes it of.
-    export fn encapsulate(
+    export fn encapsulate{Random}(
         self: &Self,
-    ) -> (shared_key: SharedKey, ciphertext: Array<u8, CIPHERTEXT_SIZE>)
-            uses Random {
+    ) -> (shared_key: SharedKey, ciphertext: Array<u8, CIPHERTEXT_SIZE>) {
         mut m = Array<u8, MESSAGE_SIZE>.filled(0)
         Random.fill(&mut m)
         // Note that the modulus check (step 2 of the encapsulation key check from FIPS 203, Section 7.2) is performed by
@@ -360,10 +358,11 @@ test "two keys are equal where all of their bytes are" {
     }
 }
 
-test "a key with a number that is not reduced is refused, and each byte of a ciphertext counts" fn(
+test "a key with a number that is not reduced is refused, and each byte of a ciphertext counts" fn{
+    Random,
+}(
     heap: Heap,
-)
-        uses Random {
+) {
     let dk = DecapsulationKey.generate()
     let ek = dk.encapsulation_key().bytes()
     assert(EncapsulationKey.from_bytes(&ek[1..]) is None)

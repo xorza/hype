@@ -27,8 +27,9 @@ use std.threads.Threads
 /// What a child has printed, and how it ended.
 struct Given { output: String, error: String, ended: Ended }
 
-fn main(heap: Heap) -> Result<u8, IoError>
-        uses Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads {
+fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
+    heap: Heap,
+) -> Result<u8, IoError> {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {
@@ -79,8 +80,7 @@ fn main(heap: Heap) -> Result<u8, IoError>
 }
 
 /// The log that a program starts with, and `LineLog`, write to the standard error, each record after its time.
-fn log(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Clock, Out, Processes {
+fn log{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let given = run(heap, this, &["log"], None)?
     let expected = [" info asked path=\"/a b\" took_ms=1.5", " debug lines bytes=5", " error last"]
     let (before: lines, after: short) = given.error.as_str().split_once("info: ") else {
@@ -101,27 +101,29 @@ fn log(heap: Heap, this: &Str) -> Result<(), IoError>
     Ok(())
 }
 
-fn start(
+fn start{Processes}(
     program: &Str,
     args: &[&Str],
     folder: Option<&Str>,
     streams: Streams,
-) -> Result<Child, IoError> from Processes
-        uses Processes {
+) -> Result<Child, IoError> from Processes {
     Child.start(&Command(program:, args:, folder:, streams:))
 }
 
 /// Runs a child to its end.
-fn run(heap: Heap, program: &Str, args: &[&Str], folder: Option<&Str>) -> Result<Given, IoError>
-        uses Processes {
+fn run{Processes}(
+    heap: Heap,
+    program: &Str,
+    args: &[&Str],
+    folder: Option<&Str>,
+) -> Result<Given, IoError> {
     let child = start(program, args, folder, Streams.Read(&[]))?
     // Less than a line, so each is given in pieces.
     read(heap, child.move(), 3)
 }
 
 /// Reads a child to its end, `room` bytes at a time at most.
-fn read(heap: Heap, child: Child, room: usize) -> Result<Given, IoError>
-        uses Processes {
+fn read{Processes}(heap: Heap, child: Child, room: usize) -> Result<Given, IoError> {
     mut child = child.move()
     mut output = Vec.new(heap)
     mut error = Vec.new(heap)
@@ -142,8 +144,7 @@ fn read(heap: Heap, child: Child, room: usize) -> Result<Given, IoError>
 }
 
 /// A child reads what it is given, whether that is one byte or as many as there may be, and need not.
-fn inputs(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn inputs{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let bytes = Vec.filled(heap, INPUT_BYTES_MAX + 1, 0x61_u8)
     for len in &[1_usize, INPUT_BYTES_MAX] {
         let streams = Streams.Read(&bytes[..*len])
@@ -160,8 +161,7 @@ fn inputs(heap: Heap, this: &Str) -> Result<(), IoError>
 }
 
 /// What is no text reaches the reader as it was written.
-fn bytes(this: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn bytes{Out, Processes}(this: &Str) -> Result<(), IoError> {
     mut child = start(this, &["bytes"], None, Streams.Read(&[]))?
     mut room = [0_u8, 0, 0, 0]
     let read = child.read(&mut room, None)
@@ -173,8 +173,7 @@ fn bytes(this: &Str) -> Result<(), IoError>
     Ok(())
 }
 
-fn arguments(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn arguments{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let args = [
         "args",
         "",
@@ -207,8 +206,7 @@ fn arguments(heap: Heap, this: &Str) -> Result<(), IoError>
 }
 
 /// A child has the variables of this program, but for those that are given for it.
-fn variables(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Env, Fs, Out, Processes {
+fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let path = Env.var("PATH") catch _ { panic("not UTF-8") }
     let path = path else { panic("each system sets it") }
     let args = ["vars", "PATH", "HYPE_A", "HYPE_B", "HYPE_C"]
@@ -266,8 +264,7 @@ fn variables(heap: Heap, this: &Str) -> Result<(), IoError>
     Out.print("variables")
 }
 
-fn ends(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn ends{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let given = run(heap, this, &["status", "3"], None)?
     assert(given.ended == Ended.Exited(3))
     assert(given.output.as_str() == "")
@@ -287,8 +284,7 @@ fn ends(heap: Heap, this: &Str) -> Result<(), IoError>
 }
 
 /// More than a pipe holds, on both outputs at once.
-fn much(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn much{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let child = start(this, &["much"], None, Streams.Read(&[]))?
     let given = read(heap, child.move(), 4096)?
     assert(given.output.len() == 1_000_000)
@@ -299,8 +295,7 @@ fn much(heap: Heap, this: &Str) -> Result<(), IoError>
     Out.print("more than a pipe holds")
 }
 
-fn late(this: &Str) -> Result<(), IoError>
-        uses Clock, Out, Processes {
+fn late{Clock, Out, Processes}(this: &Str) -> Result<(), IoError> {
     mut child = start(this, &["wait"], None, Streams.Read(&[]))?
     mut room = [0_u8, 0, 0, 0]
     let start_at = Clock.now()
@@ -325,8 +320,7 @@ fn late(this: &Str) -> Result<(), IoError>
     Out.print("late, and stopped")
 }
 
-fn stopped(child: Child) -> Result<Ended, IoError>
-        uses Processes {
+fn stopped{Processes}(child: Child) -> Result<Ended, IoError> {
     match child.stop() {
         Ok(ended) => Ok(ended),
         Err(.Lost(why)) => fail why,
@@ -339,8 +333,7 @@ fn stopped(child: Child) -> Result<Ended, IoError>
 
 comptime KILLED = if target.os == Os.Windows { Ended.Exited(1) } else { Ended.Killed(9) }
 
-fn folders(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Fs, Out, Processes {
+fn folders{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let real = Fs.real_path(heap, "inside")?
     let given = run(heap, this, &["folder"], Some("inside"))?
     assert(given.output.as_str().trim() == real.as_str())
@@ -355,8 +348,7 @@ fn folders(heap: Heap, this: &Str) -> Result<(), IoError>
 }
 
 /// A child that leaves one behind, which has its outputs and writes to them.
-fn left_behind(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Clock, Out, Processes {
+fn left_behind{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let start_at = Clock.now()
     let given = run(heap, this, &["leave"], None)?
     assert(given.output.as_str().starts_with("left\n"))
@@ -365,8 +357,7 @@ fn left_behind(heap: Heap, this: &Str) -> Result<(), IoError>
     Out.print("one that leaves another behind")
 }
 
-fn many(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Out, Processes, Threads {
+fn many{Out, Processes, Threads}(heap: Heap, this: &Str) -> Result<(), IoError> {
     // All of them run at once.
     nest(heap, this, 64)?
     let count = Atomic.new(0_u64)
@@ -379,8 +370,7 @@ fn many(heap: Heap, this: &Str) -> Result<(), IoError>
     Out.print("64 at once")
 }
 
-fn nest(heap: Heap, this: &Str, left: u64) -> Result<(), IoError>
-        uses Processes {
+fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
     if left == 0 {
         return Ok(())
     }
@@ -392,8 +382,7 @@ fn nest(heap: Heap, this: &Str, left: u64) -> Result<(), IoError>
     assert(given.output.as_str().trim() == String.from(heap, "[${left}]").as_str())
 }
 
-fn not_started(this: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn not_started{Out, Processes}(this: &Str) -> Result<(), IoError> {
     let streams = [Streams.Read(&[]), Streams.Shared]
     for streams in &streams {
         assert(why_not("no such file", &[], None, *streams) == IoError.NotFound)
@@ -413,8 +402,7 @@ fn not_started(this: &Str) -> Result<(), IoError>
 }
 
 /// Starts this program at a path of more units than a call of Windows takes, and in such a folder.
-fn far(heap: Heap, this: &Str) -> Result<(), IoError>
-        uses Fs, Out, Processes {
+fn far{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let name = "0123456789012345678901234567890123456789"
     let folder = String.from(heap, "far/${name}/${name}/${name}/${name}/${name}/${name}/${name}")
     let folder = folder.as_str()
@@ -439,8 +427,12 @@ fn far(heap: Heap, this: &Str) -> Result<(), IoError>
     Out.print("a path of any length")
 }
 
-fn why_not(program: &Str, args: &[&Str], folder: Option<&Str>, streams: Streams) -> IoError
-        uses Processes {
+fn why_not{Processes}(
+    program: &Str,
+    args: &[&Str],
+    folder: Option<&Str>,
+    streams: Streams,
+) -> IoError {
     match start(program, args, folder, streams) {
         Ok(child) => {
             stopped(child.move()).drop()

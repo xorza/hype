@@ -9,8 +9,7 @@ fn converted(n: u64) -> char {
     char.from(n)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(0x10ffff) == '\u{10ffff}')
     converted(0x110000).drop()
     Out.print("after")

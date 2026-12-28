@@ -79,9 +79,9 @@ fn s2() { let x: i64 = give(q4) }
 src/main.hype:32:10: error: `Missing` is not declared
 fn q4<T: Missing>(a: i32) -> i32 { 1 }
          ^^^^^^^
-src/main.hype:34:27: error: `Missing` is not declared
-fn q5(a: i32) -> i32 uses Missing { 1 }
-                          ^^^^^^^
+src/main.hype:34:7: error: `Missing` is not declared
+fn q5{Missing}(a: i32) -> i32 { 1 }
+      ^^^^^^^
 src/main.hype:35:29: error: expected `fn(i32) -> _`, found `fn(i32, i32) -> i32`
 fn s4() { let x: i64 = give(q6) }
                             ^^

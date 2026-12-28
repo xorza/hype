@@ -27,13 +27,12 @@ pub comptime SILENT: Ip = Ip.V4([192, 0, 2, 9])
 pub comptime CALM: Weather = Weather(delay_max: Duration.from_ms(1), cuts_max: 0, losses_max: 0)
 
 /// Runs `job` with a listener that the names `a` and `b` lead to.
-pub fn at_home(
+pub fn at_home{Random, Tasks}(
     heap: Heap,
     weather: Weather,
     port: u16,
-    job: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
-)
-        uses Random, Tasks {
+    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&TcpListener) + Send,
+) {
     let world = World.new(heap, weather)
     for name in &["a", "b"] {
         world.name(*name, &[HOME])
@@ -52,15 +51,14 @@ pub fn at_home(
 
 /// Runs `job` while requests are answered by `handler`. The server is to stop once `job` closes what it is given, and where it does not
 /// once it has ended.
-pub async fn served(
+pub async fn served{Clock, Net, Random, Tasks}(
     heap: Heap,
     listener: &TcpListener,
     over: Over,
     limits: ServerLimits,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-    job: &mut async fn(&Channel<()>) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
-)
-        uses Clock, Net, Random, Tasks {
+    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Channel<()>) + Send,
+) {
     let stop: Channel<()> = Channel.new(heap, 0)
     let both = Tasks.join(
         async || serve(

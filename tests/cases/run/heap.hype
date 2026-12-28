@@ -10,8 +10,7 @@ use std.out.Out
 
 struct Node { value: i64, next: Option<*mut Node> }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut first: Option<*mut Node> = None
     mut n = 0_i64
     while n < 5000 {

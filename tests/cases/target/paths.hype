@@ -9,8 +9,7 @@ use core.alloc.Heap
 use core.path
 use std.out.Out
 
-fn show(p: &Str)
-        uses Out {
+fn show{Out}(p: &Str) {
     let parent = path.parent(p) else "none"
     let name = path.name(p) else "none"
     let stem = path.stem(p) else "none"
@@ -18,8 +17,7 @@ fn show(p: &Str)
     Out.print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let paths = [
         "src/main.hype",
         "/usr/a.tar.gz",

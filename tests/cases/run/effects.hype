@@ -73,22 +73,19 @@ impl<T> Clock for Shifted<T> {
     }
 }
 
-fn stamp(x: i64)
-        uses dyn Clock, Out {
+fn stamp{dyn Clock, Out}(x: i64) {
     Out.put(x + Clock.now())
 }
 
 // One of each kind calls the other.
-fn down(n: i64)
-        uses Out {
+fn down{Out}(n: i64) {
     Out.put(n)
     if n > 0 {
         up(n - 1)
     }
 }
 
-fn up(n: i64)
-        uses dyn Out {
+fn up{dyn Out}(n: i64) {
     Out.put(n * 100)
     if n > 0 {
         down(n - 1)
@@ -96,15 +93,14 @@ fn up(n: i64)
 }
 
 // A closure and what it is given to use one effect.
-fn around(f: &fn())
-        uses Out {
+fn around{Out}(f: &fn()) {
     Out.put(1)
     f()
     Out.put(2)
 }
 
 // The effect `f` uses is this function's to give.
-fn given(f: &fn(i64) uses dyn Out) -> i64 {
+fn given(f: &fn{dyn Out}(i64)) -> i64 {
     with Out = Buffer(total: 0) {
         f(30)
         f(12)
@@ -120,13 +116,11 @@ fn inside(f: &fn()) {
     }
 }
 
-fn show(x: i64)
-        uses dyn Out {
+fn show{dyn Out}(x: i64) {
     Out.put(x)
 }
 
-fn double(x: i64)
-        uses Out {
+fn double{Out}(x: i64) {
     Out.put(x * 2)
 }
 
@@ -137,21 +131,18 @@ fn apply(rule: Rule) {
 }
 
 trait Report {
-    fn report(self: &Self)
-            uses dyn Out
+    fn report{dyn Out}(self: &Self)
 }
 
 struct Point { x: i64 }
 
 impl Report for Point {
-    fn report(self: &Self)
-            uses dyn Out {
+    fn report{dyn Out}(self: &Self) {
         Out.put(self.x)
     }
 }
 
-fn report(r: &dyn Report)
-        uses Out {
+fn report{Out}(r: &dyn Report) {
     r.report()
 }
 
@@ -167,14 +158,12 @@ impl Scale for By {
     }
 }
 
-fn scale(at: i64) -> &dyn Scale from Scale
-        uses Scale {
+fn scale{Scale}(at: i64) -> &dyn Scale from Scale {
     Scale
 }
 
 // A function whose result is lent by its effect, held by its name and by a closure that calls it.
-fn held(x: i64) -> i64
-        uses Scale {
+fn held{Scale}(x: i64) -> i64 {
     let named = scale
     let written = |n: i64| scale(n)
     named(0).scaled(x) + written(0).scaled(1)
@@ -206,8 +195,7 @@ impl Stepped for Ticks {
     }
 }
 
-fn read<T: Stepped>(x: &T, ticks: &Ticks) -> i64
-        uses Clock {
+fn read<T: Stepped>{Clock}(x: &T, ticks: &Ticks) -> i64 {
     mut fields = 0_i64
     comptime for _field in T.fields {
         fields += 1
@@ -215,8 +203,7 @@ fn read<T: Stepped>(x: &T, ticks: &Ticks) -> i64
     ticks.now() + x.step() * 10 + fields * 100 + Clock.now() * 1000
 }
 
-fn main(heap: Heap)
-        uses First, out.Out {
+fn main{First, out.Out}(heap: Heap) {
     with Scale = By(times: 3) {
         out.Out.print(held(5))
     }
@@ -238,8 +225,7 @@ fn main(heap: Heap)
     }
 }
 
-fn all()
-        uses Out {
+fn all{Out}() {
     with Clock = Fake(t: 10) {
         stamp(1)
         stamp(1)

@@ -35,8 +35,9 @@ comptime ABOUT: About = About(
     says: "Runs a command again each time that something changes",
 )
 
-async fn main(heap: Heap) -> Result<u8, WatchError>
-        uses Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches {
+async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}(
+    heap: Heap,
+) -> Result<u8, WatchError> {
     let rerun = Rerun.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     if rerun.command.is_empty() {
         let error = UsageError.Other(String.from(heap, "there is no command: it stands after `--`"))
@@ -71,8 +72,7 @@ async fn main(heap: Heap) -> Result<u8, WatchError>
 }
 
 /// Runs the command to its end, whatever that is.
-async fn run(heap: Heap, command: &Vec<String>)
-        uses Env, Fs, Out, Processes, Tasks {
+async fn run{Env, Fs, Out, Processes, Tasks}(heap: Heap, command: &Vec<String>) {
     let words = texts(heap, command)
     let words = words.as_slice()
     let program = match find_program(heap, words[0]) {

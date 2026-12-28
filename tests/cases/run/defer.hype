@@ -6,22 +6,19 @@ dependencies = (std: (path: "{repo}/library/std"))
 use core.ops.Destroy
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
 // Two `defer`s at each way out of a block, the last written run first, before the value
 // leaves.
-fn fall()
-        uses Out {
+fn fall{Out}() {
     defer say(1)
     defer say(2)
     say(0)
 }
 
-fn breaks()
-        uses Out {
+fn breaks{Out}() {
     loop {
         defer say(11)
         defer say(12)
@@ -30,8 +27,7 @@ fn breaks()
     }
 }
 
-fn continues()
-        uses Out {
+fn continues{Out}() {
     mut turn = 0_i64
     loop {
         turn += 1
@@ -45,8 +41,7 @@ fn continues()
     }
 }
 
-fn returns() -> i64
-        uses Out {
+fn returns{Out}() -> i64 {
     defer say(31)
     defer say(32)
     say(30)
@@ -54,8 +49,7 @@ fn returns() -> i64
 }
 
 // One in a loop body runs every turn.
-fn turns()
-        uses Out {
+fn turns{Out}() {
     mut turn = 0_i64
     while turn < 3 {
         defer say(40 + turn)
@@ -73,8 +67,7 @@ impl Destroy for Doubled {
 
 // The value of a block is written once the block is left: a deferred call and a destructor in it
 // meet the place as it was.
-fn assigned(is_first: bool)
-        uses Out {
+fn assigned{Out}(is_first: bool) {
     mut x = 51_i64
     x = {
         defer say(x)
@@ -99,8 +92,7 @@ fn assigned(is_first: bool)
     say(x)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     fall()
     breaks()
     continues()

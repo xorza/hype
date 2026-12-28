@@ -6,7 +6,7 @@ name = "corpus.err_uses_beside"
 use core.iter.IntoIterator
 
 effect Log { fn note(self: &Self) }
-fn logs(n: i32) uses Log { }
+fn logs{Log}(n: i32) { }
 fn uncounted() { logs(1, 2) }
 
 struct Plain { n: i32 }

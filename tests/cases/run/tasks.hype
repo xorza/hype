@@ -45,8 +45,7 @@ impl Log {
         self.lines.lock(move |lines| lines.push(line.move()))
     }
 
-    fn tell<T: Show>(self: &Self, title: T)
-            uses Out {
+    fn tell<T: Show>{Out}(self: &Self, title: T) {
         mut text = String.from(self.heap, title.move())
         self.lines.lock(|lines| {
             for line in &*lines {
@@ -59,16 +58,14 @@ impl Log {
     }
 }
 
-async fn after(time: Duration, log: &Log, line: &Str) -> Result<u8, Error>
-        uses Tasks {
+async fn after{Tasks}(time: Duration, log: &Log, line: &Str) -> Result<u8, Error> {
     Tasks.sleep(time).await()?
     log.add(line)
     Ok(1)
 }
 
 // Stopped in its first wait, and at once in the next.
-async fn waits_twice(log: &Log) -> u32
-        uses Tasks {
+async fn waits_twice{Tasks}(log: &Log) -> u32 {
     mut stops = 0_u32
     for _ in 0..2_u32 {
         if Tasks.sleep(LONG).await() is Err(_) {
@@ -80,20 +77,17 @@ async fn waits_twice(log: &Log) -> u32
 }
 
 // Past the time it has, with no wait that could be stopped.
-fn busy(time: Duration)
-        uses Clock {
+fn busy{Clock}(time: Duration) {
     let start = Clock.now()
     while (Clock.now() - start).ns < time.ns { }
 }
 
-async fn late_value() -> Result<u32, Error>
-        uses Clock {
+async fn late_value{Clock}() -> Result<u32, Error> {
     busy(Duration.from_ms(5))
     Ok(7)
 }
 
-async fn late_error() -> Result<u32, Error>
-        uses Clock, Tasks {
+async fn late_error{Clock, Tasks}() -> Result<u32, Error> {
     busy(Duration.from_ms(5))
     // The timer is looked after as the task waits.
     Tasks.sleep(LONG).await().drop()
@@ -104,22 +98,19 @@ async fn early_error() -> Result<u32, Error> {
     fail Error.Own
 }
 
-async fn long() -> Result<u32, Error>
-        uses Tasks {
+async fn long{Tasks}() -> Result<u32, Error> {
     Tasks.sleep(LONG).await()?
     Ok(1)
 }
 
 // What is stopped from outside says so, though it has a time of its own.
-async fn inner(log: &Log) -> Result<u32, Error>
-        uses Tasks {
+async fn inner{Tasks}(log: &Log) -> Result<u32, Error> {
     let result = Tasks.timeout(LONG, async || long().await()).await()
     log.add("inner: ${result}")
     result
 }
 
-async fn sum(heap: Heap, numbers: &[u64]) -> u64
-        uses Tasks {
+async fn sum{Tasks}(heap: Heap, numbers: &[u64]) -> u64 {
     if numbers.len() <= 4 {
         mut sum = 0_u64
         for number in numbers {
@@ -142,8 +133,7 @@ async fn sum(heap: Heap, numbers: &[u64]) -> u64
 }
 
 // Lent and allocated here, and used by whichever thread goes on.
-async fn held(heap: Heap) -> Result<u64, Error>
-        uses Tasks {
+async fn held{Tasks}(heap: Heap) -> Result<u64, Error> {
     let arena = Arena.new(heap)
     let first = Box.new(&arena, 20_u64)
     mut buffer = [0_u8, 0, 0, 0]
@@ -152,23 +142,20 @@ async fn held(heap: Heap) -> Result<u64, Error>
     Ok(more + u64.from(buffer[0]) + u64.from(buffer[1]) + u64.from(buffer[2]) + u64.from(buffer[3]))
 }
 
-async fn in_arena(arena: &Arena, first: &u64) -> Result<u64, Error>
-        uses Tasks {
+async fn in_arena{Tasks}(arena: &Arena, first: &u64) -> Result<u64, Error> {
     let second = Box.new(arena, *first + 1)
     Tasks.sleep(Duration.from_ms(1)).await()?
     Ok(*first + *second)
 }
 
-async fn fill(buffer: &mut [u8])
-        uses Tasks {
+async fn fill{Tasks}(buffer: &mut [u8]) {
     for at in 0..buffer.len() {
         Tasks.sleep(Duration.from_ms(1)).await().drop()
         buffer[at] = u8.from(at) + 1
     }
 }
 
-async fn main(heap: Heap) -> Result<(), Error>
-        uses Clock, Env, Out, Tasks {
+async fn main{Clock, Env, Out, Tasks}(heap: Heap) -> Result<(), Error> {
     let log = Log(lines: Mutex.new(Vec.new(heap)), heap:)
 
     let joined = Tasks.join(

@@ -31,9 +31,9 @@ src/main.hype:21:48: error: the result refers to `self`, and `from static` says 
 src/main.hype:22:49: error: the result refers to `self`, and `from static` says that it refers to nothing lent
     fn count(self: &Self) -> &i64 from static { &self.count }
                                                 ^^^^^^^^^^^
-src/main.hype:29:73: error: the result refers to `Shared`, and `from static` says that it refers to nothing lent
-fn implementation(n: &i64) -> &dyn Shared from static uses dyn Shared { Shared }
-                                                                        ^^^^^^
+src/main.hype:29:69: error: the result refers to `Shared`, and `from static` says that it refers to nothing lent
+fn implementation{dyn Shared}(n: &i64) -> &dyn Shared from static { Shared }
+                                                                    ^^^^^^
 src/main.hype:38:8: error: `name` is not of the shape its trait declares, with the impl's arguments put in
     fn name(self: &Self) -> &Str { "named" }
        ^^^^

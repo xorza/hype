@@ -235,8 +235,7 @@ fn squares(count: u32) -> u32 {
     sum
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     adapters(heap)
     asks()
     backwards(heap)

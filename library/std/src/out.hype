@@ -19,8 +19,7 @@ export effect Out {
 impl Out {
     /// Prints the text of `value` and a line end on the standard output: `Out.print("${name}: ${hp}")`.
     /// It panics where that cannot be written.
-    export fn print<T: Show>(value: T)
-            uses Out {
+    export fn print<T: Show>{Out}(value: T) {
         show_buffered("${value}\n", |text| match Out.write(text.as_bytes()) {
             Ok(_) => (),
             Err(error) => panic("nothing more is printed: ${error}"),

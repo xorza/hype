@@ -68,14 +68,13 @@ struct FoundPackage {
 impl FoundTests {
     /// Reads the packages of `folder` and finds their tests, or their benches, whose name holds `only`, by a check where they
     /// are not known. `None` with anything wrong, or where none has such a name, which is printed.
-    pub fn find(
+    pub fn find{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
         heap: Heap,
         folder: &Str,
         only: Option<&Str>,
         kind: TestKind,
         made: &mut Made,
-    ) -> Option<FoundTests> from static
-            uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
+    ) -> Option<FoundTests> from static {
         mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
             Ok(graph) => graph.move(),
             Err(error) => {
@@ -147,8 +146,7 @@ impl FoundTests {
     }
 
     /// Marks the tests that are known to pass, which need not run, unless all are to.
-    pub fn take_passed(self: &mut Self, options: TestOptions, made: &Made)
-            uses Clock, Fs {
+    pub fn take_passed{Clock, Fs}(self: &mut Self, options: TestOptions, made: &Made) {
         for nth in 0..self.of.len() {
             let passed = made.passed(self.keys(), self.of[nth].root, options)
             for test in &mut self.packages[nth].tests {
@@ -160,14 +158,13 @@ impl FoundTests {
 
     /// Keeps which tests pass, by whether each failed, in the order of the packages. One that uses an effect may end another
     /// way the next time, whatever it is made of.
-    pub fn keep_passed(
+    pub fn keep_passed{Clock, Fs}(
         self: &mut Self,
         heap: Heap,
         has_failed: &[bool],
         options: TestOptions,
         made: &mut Made,
-    )
-            uses Clock, Fs {
+    ) {
         mut has_failed = has_failed.iter()
         for nth in 0..self.of.len() {
             let passed = &mut self.of[nth].passed
@@ -192,8 +189,11 @@ impl FoundTests {
     }
 
     /// Writes the executable of each package that has something to run. `None` with anything in the way, which is printed.
-    pub fn build(self: &mut Self, heap: Heap, made: &mut Made) -> Option<()>
-            uses Clock, Fs, Out, Terminal, Threads {
+    pub fn build{Clock, Fs, Out, Terminal, Threads}(
+        self: &mut Self,
+        heap: Heap,
+        made: &mut Made,
+    ) -> Option<()> {
         // Every package runs much of `core` and `std`.
         mut forms = Forms.shared(heap)
         for nth in 0..self.packages.len() {
@@ -218,13 +218,12 @@ impl FoundTests {
     }
 
     /// What the older build at `executable` has of the same package's benches.
-    pub fn older_build(
+    pub fn older_build{Fs, Processes}(
         self: &Self,
         heap: Heap,
         executable: &Str,
         only: &Str,
-    ) -> Result<OlderBuild, LoadError>
-            uses Fs, Processes {
+    ) -> Result<OlderBuild, LoadError> {
         if self.packages.len() > 1 {
             let folders = self.packages
                 .iter()
@@ -257,12 +256,11 @@ impl FoundTests {
 }
 
 /// The tests of each package that is asked for, in the order of these. `None` where nothing can run them, which is printed.
-fn declared_tests(
+fn declared_tests{Out, Terminal}(
     heap: Heap,
     checked: &CheckedPackages,
     kind: TestKind,
-) -> Option<Vec<DeclaredTests>>
-        uses Out, Terminal {
+) -> Option<Vec<DeclaredTests>> {
     let program = &checked.session.program
     mut declared: Vec<DeclaredTests> = Vec.new(heap)
     for root in &checked.roots {

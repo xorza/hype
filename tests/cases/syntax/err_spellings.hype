@@ -10,7 +10,7 @@ fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ())
 // A `+`, a `uses` or a `from` after the result is the outer function's own.
 fn results_that_go_on(
     f: &fn() -> (dyn A + Send),
-    g: &fn() -> (fn() -> u8) uses Fs,
+    g: &fn{Fs}() -> (fn() -> u8),
     h: &fn(a: &u8) -> (fn() -> &u8) from a,
 ) { }
 test "gives nothing" fn() -> () { }

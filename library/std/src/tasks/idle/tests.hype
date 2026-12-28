@@ -65,8 +65,7 @@ impl Workers {
         true
     }
 
-    fn step(self: &mut Self, nth: usize)
-            uses Random {
+    fn step{Random}(self: &mut Self, nth: usize) {
         let next = match self.doing[nth] {
             .Nothing => Doing.Nothing,
             // The system takes its time.
@@ -143,8 +142,7 @@ impl Workers {
 }
 
 @cases(1000)
-test "a task that is ready is seen, whatever the workers do" fn(heap: Heap)
-        uses Random {
+test "a task that is ready is seen, whatever the workers do" fn{Random}(heap: Heap) {
     let count = 1 + Random.below(8_usize)
     mut standings: Vec<Standing> = Vec.new(heap)
     mut doing: Vec<Doing> = Vec.new(heap)

@@ -73,18 +73,14 @@ fn of_t(x: i32) -> i32 { x.pow<i32>(2) }
 
 // Of an effect, of a block for one type alone, and of a bound.
 effect Net { fn send(self: &Self, n: i32) -> i32 }
-impl Net { fn all<T>(x: T) -> i32
-  uses Net { Net.send(1) } }
+impl Net { fn all<T>{Net}(x: T) -> i32 { Net.send(1) } }
 struct S<T> { x: T }
 impl S<i32> { fn of<B>(b: B) -> i32 { 3 } }
 trait Made { fn made<B>(b: B) -> Self
   fn me<B>(self: &Self, b: B) -> i32 }
-fn by_a() -> i32
-  uses Net { Net.send<i32>(1) }
-fn by_b() -> i32
-  uses Net { Net.all<u8>(1) }
-fn by_c() -> i32
-  uses Net { Net.all<u8, u8>(1) }
+fn by_a{Net}() -> i32 { Net.send<i32>(1) }
+fn by_b{Net}() -> i32 { Net.all<u8>(1) }
+fn by_c{Net}() -> i32 { Net.all<u8, u8>(1) }
 fn by_d() -> i32 { S<i32>.of<u8, u8>(1) }
 fn by_e() -> i32 { S<u8>.of<u8>(1) }
 fn by_f<M: Made>(m: M) -> M { m.me<u8>(3_i32).drop()

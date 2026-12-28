@@ -25,8 +25,7 @@ use tls12.{ConnectionRandoms, ConnectionSecrets, TLS12_CIPHER_SUITES, Tls12Ciphe
 use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
 use tls13.key_schedule.{KeyScheduleEarly, KeySchedulePreHandshake}
 
-fn main(heap: Heap)
-        uses Clock, Env, Out {
+fn main{Clock, Env, Out}(heap: Heap) {
     assert(is_under_valgrind())
     if has_leaked() {
         return
@@ -70,8 +69,7 @@ fn by_pem(heap: Heap) {
     }
 }
 
-fn by_exchange(heap: Heap, group: KxGroup)
-        uses Random {
+fn by_exchange{Random}(heap: Heap, group: KxGroup) {
     let ours = group.start(heap)
     mut peer = Vec.new(heap)
     mut of_classical = group
@@ -165,8 +163,7 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
 }
 
 /// Seals what a server knows of a session, and opens it.
-fn by_ticket(heap: Heap)
-        uses Clock, Random {
+fn by_ticket{Clock, Random}(heap: Heap) {
     let tickets = TicketRotator.new()
     let ticket = tickets.encrypt(heap, &secret(Array<u8, 100>.filled(4))) else {
         panic("it is not too long")

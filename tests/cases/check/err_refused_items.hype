@@ -5,7 +5,7 @@ name = "corpus.err_refused_items"
 struct Holder { v: i32 }
 
 // A function that names no effect has its other names read.
-fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
+fn reads{Missing2}(a: Missing0) -> Missing1 { a }
 
 // A name of the language stays that, whatever parameter is written with it.
 impl Holder {

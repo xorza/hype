@@ -7,14 +7,14 @@ effect Net { fn go(self: &Self) }
 effect Out { fn put(self: &Self) }
 struct Quiet { }
 
-fn missing(x: i32) uses Missing { }
-fn no_effect(x: i32) uses Quiet { }
-fn beside(x: i32) uses Net, Missing { }
-fn generic<T>(x: i32) uses Missing { }
-fn gives(x: i32) -> bool uses Missing { true }
+fn missing{Missing}(x: i32) { }
+fn no_effect{Quiet}(x: i32) { }
+fn beside{Net, Missing}(x: i32) { }
+fn generic<T>{Missing}(x: i32) { }
+fn gives{Missing}(x: i32) -> bool { true }
 struct S { }
-impl S { fn method(self: &Self, x: i32) uses Missing { }
- fn of_type(x: i32) uses Missing { } }
+impl S { fn method{Missing}(self: &Self, x: i32) { }
+ fn of_type{Missing}(x: i32) { } }
 
 fn calls(s: &S) {
     missing(true)
@@ -28,29 +28,29 @@ fn calls(s: &S) {
     let y = missing
 }
 
-fn a(f: &fn(i32) uses Net) { f(true) }
-fn b(f: &fn(i32) uses dyn Net, dyn Net) { f(true) }
-fn c(f: &fn(i32) uses dyn Missing) { f(true) }
-fn d(f: &fn(i32) uses dyn Quiet) { f(true) }
-unsafe extern fn g(x: i32) uses dyn Net
-unsafe extern fn h(x: i32) uses Net, Net
-unsafe extern fn i(x: i32) uses Missing
+fn a(f: &fn{Net}(i32)) { f(true) }
+fn b(f: &fn{dyn Net, dyn Net}(i32)) { f(true) }
+fn c(f: &fn{dyn Missing}(i32)) { f(true) }
+fn d(f: &fn{dyn Quiet}(i32)) { f(true) }
+unsafe extern fn g{dyn Net}(x: i32)
+unsafe extern fn h{Net, Net}(x: i32)
+unsafe extern fn i{Missing}(x: i32)
 fn j() { unsafe { g(true) } 
  unsafe { h(true) } 
  unsafe { i(true) } }
-fn two(x: i32) uses Net, Net, Out { Net.go() 
+fn two{Net, Net, Out}(x: i32) { Net.go() 
  Out.put() }
-fn twice(x: i32) uses Out, Out, Net { two(1) 
+fn twice{Out, Out, Net}(x: i32) { two(1) 
  two(true) }
-fn mixed(x: i32) uses Out, dyn Out, Net { twice(1) }
-fn mixed2(x: i32) uses dyn Out, Out, Net { twice(1) }
+fn mixed{Out, dyn Out, Net}(x: i32) { twice(1) }
+fn mixed2{dyn Out, Out, Net}(x: i32) { twice(1) }
 struct Held { }
-impl Net for Held uses Out, Out { fn go(self: &Self) { Out.put() } }
+impl{Out, Out} Net for Held { fn go(self: &Self) { Out.put() } }
 struct Held2 { }
-impl Net for Held2 uses dyn Out { fn go(self: &Self) { Out.put() } }
+impl{dyn Out} Net for Held2 { fn go(self: &Self) { Out.put() } }
 struct Held3 { }
-impl Net for Held3 uses Missing { fn go(self: &Self) { Out.put() } }
-fn k() uses Out { 
+impl{Missing} Net for Held3 { fn go(self: &Self) { Out.put() } }
+fn k{Out}() { 
   a(|x| Net.go()) 
   b(|x| Net.go()) 
   c(|x| Net.go()) 

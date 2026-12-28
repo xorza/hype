@@ -237,13 +237,11 @@ impl Net for Nothing {
     }
 }
 
-async fn twice(buf: &mut [u8]) -> usize
-        uses Net {
+async fn twice{Net}(buf: &mut [u8]) -> usize {
     Net.read(buf).await() + Net.read(buf).await()
 }
 
-async fn hidden(buf: &mut [u8]) -> usize
-        uses dyn Net {
+async fn hidden{dyn Net}(buf: &mut [u8]) -> usize {
     Net.read(buf).await() + Net.read(buf).await()
 }
 
@@ -343,8 +341,7 @@ async fn errors() -> u32 {
     found * 10 + none
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut text = String.new(heap)
     mut count = turns(async || {
         mut words = twenty(1)

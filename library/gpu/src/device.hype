@@ -60,8 +60,7 @@ pub enum Garbage {
 
 impl Device {
     /// Ends it, once it is done with all it was asked.
-    export fn close(self: Self)
-            uses Gpu {
+    export fn close{Gpu}(self: Self) {
         Gpu.close(self.move())
     }
 

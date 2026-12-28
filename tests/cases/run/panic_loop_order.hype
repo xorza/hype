@@ -20,8 +20,7 @@ fn summed(list: &[usize], a: usize, b: usize, count: usize, last: usize) -> usiz
     sum
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let large = 1_usize << 40
     let list = [1_usize, 2, 3]
     Out.print("${summed(&list, 3, 4, 3, 9)}")

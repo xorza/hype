@@ -9,8 +9,7 @@ fn converted(n: i32) -> u8 {
     u8.from(n)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(0))
     converted(-1).drop()
     Out.print("after")

@@ -197,8 +197,7 @@ impl Made {
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let both = Both(keep: Small(x: 1), item: 2)
     let other = Both(keep: Small(x: 1), item: 3)
     Out.print("${both == other} ${both == both}")

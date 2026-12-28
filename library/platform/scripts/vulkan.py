@@ -440,7 +440,7 @@ def main():
     TESTED.write_text(
         "//! Written by `library/platform/scripts/vulkan.py`: not to be changed by hand.\n\n"
         "use core.alloc.Heap\nuse layout.print_layout\nuse platform.vulkan\nuse std.out.Out\n\n"
-        f"pub fn print_structs(heap: Heap)\n        uses Out {{\n{listed}}}\n"
+        f"pub fn print_structs{{Out}}(heap: Heap) {{\n{listed}}}\n"
     )
 
 

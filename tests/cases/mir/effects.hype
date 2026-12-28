@@ -21,18 +21,18 @@ impl Out for Quiet {
 }
 
 impl Clock {
-    fn tick() -> i64 uses Clock {
+    fn tick{Clock}() -> i64 {
         comptime STEP = 1_i64
         Clock.now() + STEP
     }
 }
 
-fn both(x: i64) uses dyn Out, Clock {
+fn both{dyn Out, Clock}(x: i64) {
     Out.put(x)
     let t = Clock.tick()
 }
 
-fn call(f: &fn(i64) uses dyn Out) uses Out { f(1) }
+fn call{Out}(f: &fn{dyn Out}(i64)) { f(1) }
 
 fn start() {
     with Out = Quiet() {
@@ -42,7 +42,7 @@ fn start() {
 }
 
 // A closure holds an effect of another package by its path.
-fn sized() -> i32 uses Sizes { sum(|| sum(|| Sizes.size())) }
+fn sized{Sizes}() -> i32 { sum(|| sum(|| Sizes.size())) }
 
 fn sum(f: &fn() -> i32) -> i32 { f() + 1 }
 //- package.hype

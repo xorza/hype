@@ -15,15 +15,13 @@ use std.fs.{File, FileInfo, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.time.Time
 
-fn read(heap: Heap, path: &Str) -> Result<String, IoError>
-        uses Fs {
+fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let f = File.open(path, OpenMode.Read)?
     defer f.close()
     f.read_text(heap)
 }
 
-fn save(path: &Str, mode: OpenMode, text: &Str) -> Result<(), IoError>
-        uses Fs {
+fn save{Fs}(path: &Str, mode: OpenMode, text: &Str) -> Result<(), IoError> {
     let f = File.open(path, mode)?
     defer f.close()
     f.write(text.as_bytes())
@@ -41,8 +39,7 @@ fn name(e: IoError) -> &Str {
     }
 }
 
-fn show(heap: Heap, path: &Str)
-        uses Fs, Out {
+fn show{Fs, Out}(heap: Heap, path: &Str) {
     match read(heap, path) {
         Ok(text) => Out.print(text.move()),
         Err(e) => Out.print(name(e)),
@@ -148,8 +145,7 @@ impl Fs for Memory {
     }
 }
 
-fn main(heap: Heap)
-        uses Fs, Out {
+fn main{Fs, Out}(heap: Heap) {
     // A file of the case's own.
     let counted = read(heap, "files/src/counted.hype") catch _ { return }
     Out.print(counted.len())

@@ -22,8 +22,7 @@ impl FileLog {
     }
 }
 
-impl Log for FileLog
-        uses Fs {
+impl{Fs} Log for FileLog {
     fn is_on(self: &Self, level: Level) -> bool {
         level <= self.most
     }

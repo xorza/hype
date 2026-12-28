@@ -78,8 +78,7 @@ fn reflected<I: Iterator>(from: I) -> Option<I.Item> {
     iter.next()
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut v: Vec<i64> = Vec.new(heap)
     for n in 0..6_i64 {
         v.push(n * 10)

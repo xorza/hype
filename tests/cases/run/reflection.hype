@@ -13,8 +13,7 @@ struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
 
 // `DESIGN.md`'s two.
-fn debug<T>(x: &T)
-        uses Out {
+fn debug<T>{Out}(x: &T) {
     Out.print(T.name)
     comptime fields = T.fields
     comptime for f in fields {
@@ -23,8 +22,7 @@ fn debug<T>(x: &T)
         debug(&x.get<member>())
     }
 }
-fn show<T>(x: &T)
-        uses Out {
+fn show<T>{Out}(x: &T) {
     comptime if T.is_number { Out.print("a number") } else { debug(x) }
 }
 
@@ -45,8 +43,7 @@ fn largest<T: Show>(x: &T) -> i64 {
 }
 
 // The bound's `show`, and not the type's own.
-fn text<T: Show>(x: &T)
-        uses Out {
+fn text<T: Show>{Out}(x: &T) {
     Out.print("${T.name} ${x}")
 }
 
@@ -77,8 +74,7 @@ impl Sums {
         "its own"
     }
 }
-fn label_of<T: Label>(x: &T)
-        uses Out {
+fn label_of<T: Label>{Out}(x: &T) {
     comptime if T.is_copy { Out.print("copied") } else { Out.print(x.label()) }
 }
 
@@ -91,23 +87,20 @@ impl Made for u16 {
         7
     }
 }
-fn made<T: Made>(x: u8)
-        uses Out {
+fn made<T: Made>{Out}(x: u8) {
     comptime if T.is_number {
         Out.print(T.from(x))
         Out.print(T.wrapping_from(65_537_i32))
     }
 }
-fn narrowed<T>(x: i32)
-        uses Out {
+fn narrowed<T>{Out}(x: i32) {
     comptime if T.is_number {
         Out.print(T.checked_from(x))
     }
 }
 // Each `else if` is of the `comptime`, so the sum is compiled for a number alone. A condition
 // after an `else` that asks something of `T` is enough for its body to be checked for each.
-fn next<T>(x: &T)
-        uses Out {
+fn next<T>{Out}(x: &T) {
     comptime if IS_I32 == false {
         Out.print(missing)
     } else if T.is_number {
@@ -120,8 +113,7 @@ fn next<T>(x: &T)
 }
 
 enum Shape { Dot, Circle(r: f32), Rect(w: f32, h: f32) }
-fn variants<E>()
-        uses Out {
+fn variants<E>{Out}() {
     comptime for v in E.variants {
         Out.print("${v.index} ${v.name} ${v.fields.len()}")
     }
@@ -179,8 +171,7 @@ fn places<T>() -> Each<T> {
     Each<T>(comptime for v in T.variants { v.name: v.index })
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(name_of<i64>())
     Out.print(name_of<bool>())
     Out.print(counts<i64>())
@@ -226,8 +217,7 @@ fn main()
 
 // Of a field another module keeps to itself the name and the type are read, and its value alone is
 // not.
-fn shown<T>(x: &T)
-        uses Out {
+fn shown<T>{Out}(x: &T) {
     comptime for f in T.fields {
         Out.print("${f.name}: ${f.type.name}")
         comptime if f.name == "seen" {
@@ -259,8 +249,7 @@ trait Same {
     }
 }
 trait Told {
-    fn describe(self: &Self)
-            uses dyn Out {
+    fn describe{dyn Out}(self: &Self) {
         Out.print(Self.name)
     }
 }
@@ -277,8 +266,7 @@ impl Told for Tower { }
 
 struct Pair<A, B> { a: A, b: B }
 impl<A, B> Pair<A, B> {
-    fn sizes(self: &Self)
-            uses Out {
+    fn sizes{Out}(self: &Self) {
         comptime for f in Self.fields {
             Out.print("${f.name}: ${f.type.name}")
         }
@@ -302,8 +290,7 @@ fn numbers_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
 fn count_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
     N
 }
-fn each(f: &fn(i32) uses dyn Out)
-        uses dyn Out {
+fn each{dyn Out}(f: &fn{dyn Out}(i32)) {
     f(1)
 }
 
@@ -319,8 +306,7 @@ fn level_of<T>(b: &T) -> u8 {
     0
 }
 
-pub fn all()
-        uses Out {
+pub fn all{Out}() {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     let b = Tower(level: 1, pos: Vec2(x: 1.0, y: 3.0))
     Out.print(a.same(&a))

@@ -233,8 +233,7 @@ fn inferred(heap: Heap) -> i32 {
     if empty == first { slots[1] else { 0 } } else { -1 }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     Out.print("${stated(heap)} ${other(heap)}")
     Out.print("${operators(heap)} ${closures(heap)} ${chained(heap)}")
     Out.print("${held(returned(heap, 0))} ${held(returned(heap, 1))} ${held(returned(heap, 2))}")

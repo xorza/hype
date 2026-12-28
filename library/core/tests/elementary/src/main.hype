@@ -18,8 +18,7 @@ comptime WORD = 8_usize
 /// The bits of the first `f64` that no `f32` is near: half a step past the largest.
 comptime PAST = 0x47ef_ffff_f000_0000_u64
 
-fn main(heap: Heap) -> Result<(), IoError>
-        uses Env, In, Out {
+fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     mut results: Vec<u8> = Vec.new(heap)
     if args[1] == "each" {

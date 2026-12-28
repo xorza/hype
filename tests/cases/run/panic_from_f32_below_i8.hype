@@ -10,8 +10,7 @@ fn converted(n: f32) -> i8 {
 }
 
 // A fraction is dropped before it is asked whether the number fits.
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(-128.9))
     converted(-129.0).drop()
     Out.print("after")

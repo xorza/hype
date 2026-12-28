@@ -37,32 +37,29 @@ comptime PARSERS_MAX: usize = 64
 
 /// Reads the packages of `graph` that are asked for, and every package they depend on, and gives them to a program.
 /// Gives those that are asked for.
-pub fn load(
+pub fn load{Clock, Env, Fs, Out, Processes, Threads}(
     heap: Heap,
     program: &mut Program,
     graph: &mut PackageGraph,
-) -> Result<Vec<PackageId>, LoadError>
-        uses Clock, Env, Fs, Out, Processes, Threads {
+) -> Result<Vec<PackageId>, LoadError> {
     let texts = PackageTexts.read(heap, graph)?
     Ok(give(heap, program, graph, texts.move()))
 }
 
 /// Gives a program the packages of `graph`, whose files are `texts`. Gives those that are asked for.
-pub fn give(
+pub fn give{Fs, Threads}(
     heap: Heap,
     program: &mut Program,
     graph: &PackageGraph,
     texts: PackageTexts,
-) -> Vec<PackageId>
-        uses Fs, Threads {
+) -> Vec<PackageId> {
     let trees = parse(heap, program, texts.modules.as_slice())
     declare(heap, program, graph, texts.move(), trees.move())
 }
 
 /// The tree of each module: the one the program knows, or one that is made here, by several threads where
 /// that is much.
-fn parse(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec<Ast>
-        uses Threads {
+fn parse{Threads}(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec<Ast> {
     mut trees: Vec<Option<Ast>> = Vec.new(heap)
     mut waiting: Vec<usize> = Vec.new(heap)
     mut bytes = 0_usize
@@ -101,14 +98,13 @@ fn parse(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec<Ast>
 }
 
 /// Gives a program all that is read, and what each package depends on, and gives the packages that are asked for.
-fn declare(
+fn declare{Fs}(
     heap: Heap,
     program: &mut Program,
     graph: &PackageGraph,
     texts: PackageTexts,
     trees: Vec<Ast>,
-) -> Vec<PackageId>
-        uses Fs {
+) -> Vec<PackageId> {
     let PackageTexts(packages:, modules:) = texts.move()
     // Of each node of the graph, once the program has it.
     mut ids: Vec<Option<PackageId>> = Vec.filled(heap, graph.nodes.len(), None)
@@ -185,14 +181,13 @@ fn package_place(
 
 /// Tells the program which of its packages the workspaces' files name, by any member or none,
 /// so what is built does not hang on which member is.
-fn share(
+fn share{Fs}(
     heap: Heap,
     program: &mut Program,
     graph: &PackageGraph,
     ids: &[Option<PackageId>],
     workspaces: &[Option<FileId>],
-)
-        uses Fs {
+) {
     for (at: place, item: file) in workspaces.iter().enumerate() {
         let file = *file else { continue }
         let workspace = &graph.workspaces[place]
@@ -210,8 +205,16 @@ fn share(
     }
 }
 
-test "the files of a program are in the order its packages need each other" fn(heap: Heap)
-        uses Clock, Env, Fs, Out, Processes, Threads {
+test "the files of a program are in the order its packages need each other" fn{
+    Clock,
+    Env,
+    Fs,
+    Out,
+    Processes,
+    Threads,
+}(
+    heap: Heap,
+) {
     let app = "name = \"mona.app\"\ndependencies = (b: (path: \"../b\"), a: (path: \"../a\"))"
     let b = "name = \"mona.b\"\ndependencies = (a: (path: \"../a\"))"
     let ordered =
@@ -277,8 +280,16 @@ test "the files of a program are in the order its packages need each other" fn(h
     }
 }
 
-test "a program is the same whichever thread parses each file" fn(heap: Heap)
-        uses Clock, Env, Fs, Out, Processes, Threads {
+test "a program is the same whichever thread parses each file" fn{
+    Clock,
+    Env,
+    Fs,
+    Out,
+    Processes,
+    Threads,
+}(
+    heap: Heap,
+) {
     // Three of the files are each as much as a thread is taken for, and each has an error, after a tree as
     // high as one gets.
     let texts = ["fn a( { }", "fn b( { }", "fn c( { }"]

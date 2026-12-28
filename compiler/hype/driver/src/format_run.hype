@@ -60,8 +60,11 @@ fn push(
 /// Formats the files of the packages of `folder`, and gives whether all is well: no file has an
 /// error, and none is to be changed that is not. A file with an error stays as it is, and the
 /// others are formatted. Every file is read before one is written.
-pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result<bool, LoadError>
-        uses Clock, Fs, Out, Terminal {
+pub fn format_packages{Clock, Fs, Out, Terminal}(
+    heap: Heap,
+    folder: &Str,
+    mode: FormatMode,
+) -> Result<bool, LoadError> {
     mut files = Table.new(heap)
     // A row a file.
     mut rows: Vec<Row> = Vec.new(heap)
@@ -137,8 +140,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result<boo
 /// it could: a text with an error is told of, and nothing of it written. It is a manifest's or a
 /// module's by which of the two it is with no error, and one of comments alone is both and is
 /// written alike.
-pub fn format_input(heap: Heap) -> Result<bool, LoadError>
-        uses In, Out, Terminal {
+pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)
     let bare = String.from(heap, unmarked(text.as_str()))

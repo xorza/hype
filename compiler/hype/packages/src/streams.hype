@@ -18,14 +18,12 @@ export comptime INPUT: &Str = "<stdin>"
 
 /// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
 /// no one to tell, and the exit status says the rest.
-export fn tell(text: &Str)
-        uses Out {
+export fn tell{Out}(text: &Str) {
     Out.write_error(text.as_bytes()).drop()
 }
 
 /// What `tell` writes on.
-export fn page() -> Page
-        uses Terminal {
+export fn page{Terminal}() -> Page {
     let columns = match Terminal.size(Stream.Error) {
         Some(size) => min(size.columns, COLUMNS_MAX),
         None => COLUMNS_MAX,
@@ -34,16 +32,14 @@ export fn page() -> Page
 }
 
 /// Tells what is wrong as it prints.
-export fn tell_report(heap: Heap, report: &Report)
-        uses Out, Terminal {
+export fn tell_report{Out, Terminal}(heap: Heap, report: &Report) {
     mut told = String.new(heap)
     report.render(page(), &mut told)
     tell(told.as_str())
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
-export fn print_all(heap: Heap, text: &Str) -> Result<(), LoadError>
-        uses Out {
+export fn print_all{Out}(heap: Heap, text: &Str) -> Result<(), LoadError> {
     of_path(heap, "<stdout>", Out.write(text.as_bytes()))
 }
 

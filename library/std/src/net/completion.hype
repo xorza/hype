@@ -237,8 +237,10 @@ async unsafe fn end(at: *mut Operation, asked: Result<(), Failure>) -> Result<us
     }
 }
 
-test "who waits for room is told of none because the other end writes no more" async fn()
-        uses Net, Tasks {
+test "who waits for room is told of none because the other end writes no more" async fn{
+    Net,
+    Tasks,
+}() {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.close()
     let near = unsafe { connect(listener.address()).await() } catch why { panic("${why}") }
@@ -262,8 +264,7 @@ test "who waits for room is told of none because the other end writes no more" a
     unsafe { close(near) }
 }
 
-test "as many connections wait to be accepted as were made" async fn(heap: Heap)
-        uses Net, Tasks {
+test "as many connections wait to be accepted as were made" async fn{Net, Tasks}(heap: Heap) {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.close()
     mut streams: Vec<*mut Source> = Vec.new(heap)

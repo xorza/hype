@@ -44,8 +44,7 @@ export enum ClientCertificate {
 
 impl ServerConfig {
     /// A server that shows this certificate.
-    export fn new(heap: Heap, certified: CertifiedKey) -> ServerConfig
-            uses Clock, Random {
+    export fn new{Clock, Random}(heap: Heap, certified: CertifiedKey) -> ServerConfig {
         ServerConfig(
             certified: Vec.from(heap, [certified.move()]),
             client_auth: None,
@@ -67,8 +66,11 @@ impl ServerConfig {
     }
 
     /// The ticket that a client keeps `session` as, or `None` where it is too long for one.
-    pub fn seal_session(self: &Self, heap: Heap, session: &ServerSessionValue) -> Option<Vec<u8>>
-            uses Clock, Random {
+    pub fn seal_session{Clock, Random}(
+        self: &Self,
+        heap: Heap,
+        session: &ServerSessionValue,
+    ) -> Option<Vec<u8>> {
         mut plain = session.get_encoding(heap)
         let ticket = self.ticketer.encrypt(heap, plain.as_slice())
         wipe(plain.as_mut_slice(), 0)
@@ -76,8 +78,11 @@ impl ServerConfig {
     }
 
     /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
-    pub fn open_session(self: &Self, heap: Heap, ticket: &[u8]) -> Option<ServerSessionValue>
-            uses Clock, Random {
+    pub fn open_session{Clock, Random}(
+        self: &Self,
+        heap: Heap,
+        ticket: &[u8],
+    ) -> Option<ServerSessionValue> {
         mut plain = self.ticketer.decrypt(heap, ticket)?
         let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
         wipe(plain.as_mut_slice(), 0)
@@ -85,8 +90,7 @@ impl ServerConfig {
     }
 
     /// Whether the client of `session` would still be let in, which is asked once it has shown that the session is its own.
-    pub fn may_resume(self: &Self, heap: Heap, session: &ServerSessionValue) -> bool
-            uses Clock {
+    pub fn may_resume{Clock}(self: &Self, heap: Heap, session: &ServerSessionValue) -> bool {
         // "it is RECOMMENDED that implementations place limits on the total lifetime of such keying material; these limits should take
         // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
         let client_auth = self.client_auth.as_ref() else { return true }

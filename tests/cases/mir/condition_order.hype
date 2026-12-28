@@ -5,7 +5,7 @@ dependencies = (other: (path: "other"))
 @when(test) module
 use other.clock.Clock
 
-test "root" fn() uses Clock { Clock.value().drop() }
+test "root" fn{Clock}() { Clock.value().drop() }
 //- other/package.hype
 name = "corpus.other"
 //- other/src/clock.hype
@@ -17,4 +17,4 @@ impl Clock for Base { fn value(self: &Self) -> i32 { 7 } }
 @when(test) module
 use clock.Clock
 
-test "other" fn() uses Clock { Clock.value().drop() }
+test "other" fn{Clock}() { Clock.value().drop() }

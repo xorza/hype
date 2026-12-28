@@ -28,8 +28,8 @@ impl unsafe W { }
 
 // A value parameter takes no marker.
 struct Marked<@must_close comptime N: usize> { }
-fn f() uses impl Out, dyn Net, impl std.io.In { }
-fn g(f: &fn() uses impl Out) { }
+fn f{impl Out, dyn Net, impl std.io.In}() { }
+fn g(f: &fn{impl Out}()) { }
 
 // An effect has no parameters, and what follows is read.
 pub effect Choose<T, comptime N: usize> { fn choose(self: &Self, value: T) -> T }

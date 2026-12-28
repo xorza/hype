@@ -12,7 +12,7 @@ pub struct Top { pub(parent) a: i32 }
 
 fn main() { }
 
-fn names() uses Say {
+fn names{Say}() {
     let api = make()
     let _ = api.wide + api.own + api.near()
     let _ = Api(wide: 1, own: 2)

@@ -11,16 +11,14 @@ use core.panic.assert
 use core.pattern.Pattern
 use std.out.Out
 
-fn parts<P: Pattern>(text: &Str, separator: P)
-        uses Out {
+fn parts<P: Pattern>{Out}(text: &Str, separator: P) {
     Out.print("split")
     for part in text.split(separator.move()) {
         Out.print("[${part}]")
     }
 }
 
-fn lines(text: &Str)
-        uses Out {
+fn lines{Out}(text: &Str) {
     Out.print("lines")
     for line in text.lines() {
         // A carriage return left in a line is shown as `r`.
@@ -31,8 +29,7 @@ fn lines(text: &Str)
     }
 }
 
-fn words(text: &Str)
-        uses Out {
+fn words{Out}(text: &Str) {
     Out.print("words")
     for word in text.split_whitespace() {
         Out.print("[${word}]")
@@ -50,8 +47,7 @@ fn replaced(heap: Heap) {
     assert("ab".replace(heap, "a", "aa").as_str() == "aab")
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     replaced(heap)
     parts("a,b,c", ',')
     parts("", ',')

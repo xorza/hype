@@ -87,8 +87,7 @@ impl PublicKey {
 }
 
 impl PrivateKey {
-    export fn generate(curve: Curve) -> PrivateKey
-            uses Random {
+    export fn generate{Random}(curve: Curve) -> PrivateKey {
         match curve {
             .P256 => generate<P256Point>(curve),
             .P384 => generate<P384Point>(curve),
@@ -119,8 +118,7 @@ impl PrivateKey {
 
     /// Signs `digest`, which should be the hash of a larger message, and gives the signature. If the digest is
     /// longer than the bit-length of the curve's order, it is truncated to that length. It must not be empty.
-    export fn sign(self: &Self, digest: &[u8]) -> Signature
-            uses Random {
+    export fn sign{Random}(self: &Self, digest: &[u8]) -> Signature {
         // Random ECDSA is dangerous, because a failure of the RNG would immediately leak the private key. Instead, we use a
         // "hedged" approach, as specified in draft-irtf-cfrg-det-sigs-with-noise-04, Section 4. This has also the advantage
         // of closely resembling Deterministic ECDSA.
@@ -227,8 +225,7 @@ fn public_point<P: Order>(d: &[u8]) -> Option<KeyBytes> {
     Some(P.scalar_base_mult(d).bytes())
 }
 
-fn generate<P: Order>(curve: Curve) -> PrivateKey
-        uses Random {
+fn generate<P: Order>{Random}(curve: Curve) -> PrivateKey {
     mut d = SecretBytes.zeros(P.order().len())
     for _ in 0..TRIES_MAX {
         Random.fill(d.as_mut_slice())
@@ -374,8 +371,7 @@ fn parse_signature(sig: &[u8]) -> Option<(r: &[u8], s: &[u8])> {
 }
 
 /// The key, the point and the signatures of RFC 6979, and one of a digest whose first number is above the order.
-test "the vectors of RFC 6979" fn(heap: Heap)
-        uses Random {
+test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
     for (curve:, d:, q:, message:, signature:) in &[
         (
             curve: Curve.P256,
@@ -459,8 +455,7 @@ test "the vectors of RFC 6979" fn(heap: Heap)
     }
 }
 
-test "a digest is cut at the length of the order" fn(heap: Heap)
-        uses Random {
+test "a digest is cut at the length of the order" fn{Random}(heap: Heap) {
     let digest = pattern(heap, 64)
     for (curve:, len:) in &[(curve: Curve.P256, len: 32_usize), (curve: Curve.P384, len: 48)] {
         let key = PrivateKey.generate(*curve)
@@ -476,8 +471,7 @@ test "a digest is cut at the length of the order" fn(heap: Heap)
     }
 }
 
-test "a signature of a number that is 0 or not below the order is refused" fn(heap: Heap)
-        uses Random {
+test "a signature of a number that is 0 or not below the order is refused" fn{Random}(heap: Heap) {
     let zero_digest = Array<u8, 32>.filled(0)
     let key = PrivateKey.generate(Curve.P256)
     let order = P256Point.order()
@@ -511,21 +505,18 @@ test "a signature of a number that is 0 or not below the order is refused" fn(he
     assert(some(PublicKey.from_bytes(Curve.P256, q)).as_bytes() == q)
 }
 
-bench "ECDSA signs by P-256" fn(heap: Heap, bench: Bench)
-        uses Random {
+bench "ECDSA signs by P-256" fn{Random}(heap: Heap, bench: Bench) {
     let key = PrivateKey.generate(Curve.P256)
     bench.run(|| key.sign(&[1, 2, 3]))
 }
 
-bench "ECDSA verifies by P-256" fn(heap: Heap, bench: Bench)
-        uses Random {
+bench "ECDSA verifies by P-256" fn{Random}(heap: Heap, bench: Bench) {
     let key = PrivateKey.generate(Curve.P256)
     let signature = key.sign(&[1, 2, 3])
     bench.run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
 }
 
-bench "ECDSA verifies by P-384" fn(heap: Heap, bench: Bench)
-        uses Random {
+bench "ECDSA verifies by P-384" fn{Random}(heap: Heap, bench: Bench) {
     let key = PrivateKey.generate(Curve.P384)
     let signature = key.sign(&[1, 2, 3])
     bench.run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))

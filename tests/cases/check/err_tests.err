@@ -38,10 +38,10 @@ src/main.hype:35:7: error: a test takes the heap, `heap: Heap`, and values made 
 test "returns a status or an error" fn() -> Result<u8, Hidden> { 0 }
       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:37:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
-test "has no default" fn() uses Clock { }
+test "has no default" fn{Clock}() { }
       ^^^^^^^^^^^^^^
 src/main.hype:39:7: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
-test "has a dyn" fn() uses dyn Clock { }
+test "has a dyn" fn{dyn Clock}() { }
       ^^^^^^^^^
 src/main.hype:41:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
 test "hides its error" fn() -> Result<(), Hidden> { }
@@ -55,9 +55,9 @@ test "missing type" fn() -> Missing { }
 src/main.hype:46:29: error: `Missing` is not declared
 test "missing type" fn() -> Missing { }
                             ^^^^^^^
-src/main.hype:48:42: error: expected an effect
-test "a type as an effect" fn() uses dyn i32 { }
-                                         ^^^
+src/main.hype:48:35: error: expected an effect
+test "a type as an effect" fn{dyn i32}() { }
+                                  ^^^
 lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "of a dependency" fn(count: i32) { }
       ^^^^^^^^^^^^^^^

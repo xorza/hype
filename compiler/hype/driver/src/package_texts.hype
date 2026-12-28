@@ -48,8 +48,10 @@ pub struct ModuleText {
 impl PackageTexts {
     /// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
     /// order a manifest names them.
-    pub fn read(heap: Heap, graph: &mut PackageGraph) -> Result<PackageTexts, LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    pub fn read{Clock, Env, Fs, Out, Processes}(
+        heap: Heap,
+        graph: &mut PackageGraph,
+    ) -> Result<PackageTexts, LoadError> {
         graph.resolve()?
         let is_read = Vec.filled(heap, graph.nodes.len(), false)
         mut reading = Reading(
@@ -81,8 +83,10 @@ struct Open { node: usize, next: usize }
 impl Reading {
     /// Reads the package every other one sees: the member that is it of the workspace of what is
     /// built, or the one this compiler holds. What is read may be it already.
-    fn read_core(self: &mut Self, graph: &mut PackageGraph) -> Result<(), LoadError>
-            uses Clock, Env, Fs {
+    fn read_core{Clock, Env, Fs}(
+        self: &mut Self,
+        graph: &mut PackageGraph,
+    ) -> Result<(), LoadError> {
         let is_read = self.texts.packages.iter().any(|package| {
             package.node is Some(node) && graph.nodes[node].name() == Some(CORE_PACKAGE)
         })
@@ -126,12 +130,11 @@ impl Reading {
 
     /// Reads a package that is not read, and what it depends on. A package that depends on
     /// itself, through others or not, is an error.
-    fn read_with_dependencies(
+    fn read_with_dependencies{Fs}(
         self: &mut Self,
         graph: &mut PackageGraph,
         node: usize,
-    ) -> Result<(), LoadError>
-            uses Fs {
+    ) -> Result<(), LoadError> {
         // One before it may depend on it.
         if self.is_read[node] {
             return Ok(())
@@ -160,8 +163,11 @@ impl Reading {
     }
 
     /// Reads one package.
-    fn read_package(self: &mut Self, graph: &mut PackageGraph, node: usize) -> Result<(), LoadError>
-            uses Fs {
+    fn read_package{Fs}(
+        self: &mut Self,
+        graph: &mut PackageGraph,
+        node: usize,
+    ) -> Result<(), LoadError> {
         let heap = self.heap
         let manifest = graph.nodes[node].take_source()?
         self.is_read[node] = true
@@ -218,8 +224,7 @@ impl Reading {
 /// The folder that the files of the `core` this compiler holds are named in. An editor opens one by its path, and has
 /// the text of one that it holds open. Where the cache is not to be had it opens none, and is told of the rest of the
 /// program all the same.
-fn core_folder(heap: Heap, reader: Reader) -> String
-        uses Clock, Env, Fs {
+fn core_folder{Clock, Env, Fs}(heap: Heap, reader: Reader) -> String {
     if reader is .Editor(core:, ..) &&
             Cache.open(heap) is Ok(cache) &&
             cache.core(core) is Ok(folder) {

@@ -37,15 +37,13 @@ fn is_b<comptime T: &Str>() -> bool {
     }
 }
 
-fn fields<T>(x: &T)
-        uses Out {
+fn fields<T>{Out}(x: &T) {
     comptime for f in T.fields {
         Out.print("${said<f.name>()} of ${said<T.name>()}: ${x.field<f.name>()}")
     }
 }
 
-fn variants<E>()
-        uses Out {
+fn variants<E>{Out}() {
     comptime for v in E.variants {
         Out.print("${said<v.name>()} ${number<v.index>()}")
     }
@@ -72,8 +70,7 @@ impl Tells for Player {
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     Out.print(
         "${said<"a\n\u{e9}">()} ${said<NAME>()} ${said<PART>()} [${said<EMPTY>()}${said<"">()}]",
     )

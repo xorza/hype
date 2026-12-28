@@ -13,7 +13,7 @@ fn main() {
 }
 
 // A closure holds an effect of another package by its path.
-fn sized() -> i32 uses Sizes { call(|| Sizes.size()) }
+fn sized{Sizes}() -> i32 { call(|| Sizes.size()) }
 
 fn call(f: &fn() -> i32) -> i32 { f() }
 //- json/package.hype

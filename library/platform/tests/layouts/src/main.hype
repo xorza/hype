@@ -8,8 +8,7 @@ use std.out.Out
 use vulkan_structs
 use win32_structs
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     vulkan_structs.print_structs(heap)
     comptime if target.os == Os.Linux {
         print_layout<wayland.wl_argument>(heap)

@@ -179,5 +179,5 @@ src/main.hype:227:42: error: `dyn Alike` calls its trait's functions through a t
 fn uses_log(logged: &dyn Logged, alike: &dyn Alike, kept: &dyn Kept) { }
                                          ^^^^^^^^^
 src/main.hype:223:18: note: declared here
-trait Alike { fn alike(self: &Self, other: &Self) uses Log }
+trait Alike { fn alike{Log}(self: &Self, other: &Self) }
                  ^^^^^

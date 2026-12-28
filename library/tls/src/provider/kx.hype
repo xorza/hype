@@ -72,12 +72,11 @@ impl KxGroup {
     ///
     /// The default is to start one, and to complete it. A hybrid one is another for the two sides, of which this is the
     /// server's.
-    pub fn start_and_complete(
+    pub fn start_and_complete{Random}(
         self: Self,
         heap: Heap,
         peer_pub_key: &[u8],
-    ) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error>
-            uses Random {
+    ) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error> {
         let curve = match self {
             .X25519MlKem768 => { return start_and_complete_hybrid(heap, peer_pub_key) },
             .X25519 => Curve.X25519,
@@ -91,8 +90,7 @@ impl KxGroup {
 
     /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
     /// key. The key exchange can be completed by calling `ActiveKeyExchange.complete()` or discarded.
-    pub fn start(self: Self, heap: Heap) -> ActiveKeyExchange
-            uses Random {
+    pub fn start{Random}(self: Self, heap: Heap) -> ActiveKeyExchange {
         let generate = |curve: Curve| ActiveKeyExchange.Ecdh(ecdh.PrivateKey.generate(curve))
         match self {
             .X25519MlKem768 => {
@@ -186,11 +184,10 @@ impl ActiveKeyExchange {
     }
 }
 
-fn start_and_complete_hybrid(
+fn start_and_complete_hybrid{Random}(
     heap: Heap,
     peer_pub_key: &[u8],
-) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error>
-        uses Random {
+) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error> {
     let invalid = Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
     if peer_pub_key.len() != mlkem.ENCAPSULATION_KEY_SIZE + X25519_LEN {
         fail invalid
@@ -226,10 +223,11 @@ fn joined(post_quantum: &SharedKey, classical: &SecretBlock) -> SecretBlock {
     secret
 }
 
-test "both sides of each group have one secret, and a share that is not of the group is refused" fn(
+test "both sides of each group have one secret, and a share that is not of the group is refused" fn{
+    Random,
+}(
     heap: Heap,
-)
-        uses Random {
+) {
     for group in &KX_GROUPS {
         let ours = group.start(heap)
         assert(ours.group() == *group)
@@ -250,8 +248,7 @@ test "both sides of each group have one secret, and a share that is not of the g
     }
 }
 
-test "the classical half of a hybrid share is one by itself" fn(heap: Heap)
-        uses Random {
+test "the classical half of a hybrid share is one by itself" fn{Random}(heap: Heap) {
     let ours = KxGroup.X25519MlKem768.start(heap)
     let half = ours.hybrid_component() else { panic("it has none") }
     assert(half.group == KxGroup.X25519)
@@ -266,8 +263,11 @@ test "the classical half of a hybrid share is one by itself" fn(heap: Heap)
 
 /// What the other side sends for `share`, and the secret it has, worked out by the primitives alone.
 @when(test)
-fn theirs_of(group: KxGroup, share: &[u8], heap: Heap) -> (share: Vec<u8>, secret: Vec<u8>)
-        uses Random {
+fn theirs_of{Random}(
+    group: KxGroup,
+    share: &[u8],
+    heap: Heap,
+) -> (share: Vec<u8>, secret: Vec<u8>) {
     let curve = match group {
         .X25519MlKem768 | .X25519 => Curve.X25519,
         .Secp256r1 => Curve.P256,

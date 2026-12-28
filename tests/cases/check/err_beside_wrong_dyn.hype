@@ -4,7 +4,7 @@ name = "corpus.err_beside_wrong_dyn"
 // A `dyn` whose trait has a function that is wrong is told of there, and not at each place that names it.
 trait Shape {
     fn joined(self: Alone, other: &Self) -> i32
-    fn told(self: &Self) uses Nowhere
+    fn told{Nowhere}(self: &Self)
 }
 
 struct Square { side: i32 }

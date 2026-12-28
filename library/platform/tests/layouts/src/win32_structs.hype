@@ -9,8 +9,7 @@ use layout.print_layout
 use platform.windows.{dwmapi, imm32, ole32, shobjidl, user32}
 use std.out.Out
 
-pub fn print_structs(heap: Heap)
-        uses Out {
+pub fn print_structs{Out}(heap: Heap) {
     print_layout<dwmapi.DWM_TIMING_INFO>(heap)
     print_layout<imm32.CANDIDATEFORM>(heap)
     print_layout<imm32.COMPOSITIONFORM>(heap)

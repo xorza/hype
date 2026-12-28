@@ -9,8 +9,7 @@ use core.marker.Copy
 use core.ops.Mul
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
@@ -103,8 +102,7 @@ fn given<I: Iterator>(from: &mut I) -> Option<I.Item> {
 // 9, the larger; 1 and 0, two sums that differ and two that do not; 7 from a pair copied;
 // 4 and 6, a vector scaled by a number; 1, `ge` through `Ord.ge`; 20 and 10, chosen; 6 and 8, each the
 // second of what is left, and 2.
-fn main()
-        uses Out {
+fn main{Out}() {
     let small = Money(cents: 5)
     let big = Money(cents: 9)
     say(largest(small.move(), big.move()).cents)

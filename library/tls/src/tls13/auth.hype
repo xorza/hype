@@ -27,15 +27,14 @@ pub fn emit_certificate(
 }
 
 /// The signature of `message`, which `transcript` was made into before.
-pub fn emit_certificate_verify(
+pub fn emit_certificate_verify{Random}(
     heap: Heap,
     flight: &mut HandshakeFlight,
     transcript: &mut HandshakeHash,
     key: &SigningKey,
     scheme: SignatureScheme,
     message: &VerifyMessage,
-) -> Result<(), Error>
-        uses Random {
+) -> Result<(), Error> {
     let sig = key.sign(heap, scheme, message.as_slice()) else { fail Error.SigningFailed }
     let verify = DigitallySignedStruct.new(scheme, sig.move())
     flight.add(transcript, &HandshakePayload.CertificateVerify(verify.move()))

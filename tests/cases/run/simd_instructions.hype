@@ -383,8 +383,7 @@ fn floats_of_each_size<T: FloatPart>(made: &mut Made) {
     floats_of<T, 64>(made)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     mut made = Made(state: 0x9e37_79b9_7f4a_7c15)
     integers_of_each_size<u8>(&mut made)
     integers_of_each_size<u16>(&mut made)

@@ -21,8 +21,7 @@ comptime MARK: &Str = "//- "
 
 /// The files of the standard input, which are all that the current folder holds. A line `//- path` starts the one at that path,
 /// which runs to the next such line, as `tests/AGENTS.md` has the files of a case.
-export fn given_files(heap: Heap) -> Result<ListedFs, LoadError>
-        uses Fs, In {
+export fn given_files{Fs, In}(heap: Heap) -> Result<ListedFs, LoadError> {
     let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
     let text = of_path(heap, INPUT, In.read_text(heap))?
     let files = split(heap, text.as_str()) else { fail LoadError.NoFiles(String.from(heap, INPUT)) }
@@ -96,8 +95,7 @@ impl GivenFs {
     }
 }
 
-impl Fs for GivenFs
-        uses Fs {
+impl{Fs} Fs for GivenFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         if !(mode is .Read) {
             fail IoError.NoPermission
@@ -241,8 +239,7 @@ test "a text holds files where each starts with its path in the folder" fn(heap:
     }
 }
 
-test "what is given is all of its folder, and the rest is the disk's" fn(heap: Heap)
-        uses Fs {
+test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(heap: Heap) {
     let given = ListedFs.new(heap, "/w/a", &[(path: "src/x", text: "given"), (path: "p", text: "")])
     let disk = ListedFs.new(
         heap,

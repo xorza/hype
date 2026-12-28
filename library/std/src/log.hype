@@ -77,28 +77,23 @@ export effect Log {
 impl Log {
     /// Logs `text` with `fields`, a tuple whose names are theirs: `Log.error("not saved", (path:, why: error))`. `()` is for none.
     /// They stand in the order of their names, whichever they are written in.
-    export fn error<M: Show, T>(text: M, fields: T)
-            uses Log {
+    export fn error<M: Show, T>{Log}(text: M, fields: T) {
         Log.put(Level.Error, &text, &fields)
     }
 
-    export fn warn<M: Show, T>(text: M, fields: T)
-            uses Log {
+    export fn warn<M: Show, T>{Log}(text: M, fields: T) {
         Log.put(Level.Warn, &text, &fields)
     }
 
-    export fn info<M: Show, T>(text: M, fields: T)
-            uses Log {
+    export fn info<M: Show, T>{Log}(text: M, fields: T) {
         Log.put(Level.Info, &text, &fields)
     }
 
-    export fn debug<M: Show, T>(text: M, fields: T)
-            uses Log {
+    export fn debug<M: Show, T>{Log}(text: M, fields: T) {
         Log.put(Level.Debug, &text, &fields)
     }
 
-    fn put<M: Show, T>(level: Level, text: &M, fields: &T)
-            uses Log {
+    fn put<M: Show, T>{Log}(level: Level, text: &M, fields: &T) {
         if Log.is_on(level) {
             Log.write(&Record(level:, text:, fields: &Named(of: fields)))
         }
@@ -106,8 +101,7 @@ impl Log {
 
     /// The log in force, with `fields` before those of each record, also of the records of libraries:
     /// `with Log = Log.under((request: id)) { ... }`.
-    export fn under<T>(fields: T) -> Under<T> from Log
-            uses Log {
+    export fn under<T>{Log}(fields: T) -> Under<T> from Log {
         Under(log: Log, fields: fields.move())
     }
 }
@@ -136,8 +130,7 @@ fn print_line(record: &Record, form: &dyn LogForm) {
 }
 
 /// The form that people read, with colors where the standard error shows some.
-fn text_form() -> &dyn LogForm
-        uses Terminal {
+fn text_form{Terminal}() -> &dyn LogForm {
     if Terminal.colors(Stream.Error) == Colors.Plain {
         &TextForm()
     } else {
@@ -150,8 +143,7 @@ fn text_form() -> &dyn LogForm
 export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex<()> }
 
 impl LineLog {
-    export fn new(most: Level) -> LineLog
-            uses Terminal {
+    export fn new{Terminal}(most: Level) -> LineLog {
         LineLog.in_form(most, text_form())
     }
 
@@ -185,8 +177,7 @@ impl Log for NoLog {
 /// Another log, with fields before those of each record. By `Log.under`.
 export struct Under<T> { log: &dyn Log, fields: T }
 
-impl<T: Sync> Log for Under<T>
-        uses Log {
+impl<T: Sync>{Log} Log for Under<T> {
     fn is_on(self: &Self, level: Level) -> bool {
         with Log = self.log { Log.is_on(level) }
     }

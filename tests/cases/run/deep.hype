@@ -32,8 +32,7 @@ fn through_frames(n: i64) -> i64 {
 
 comptime COUNT = through_frames(2048)
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(down(20000))
     Out.print(COUNT)
     Out.print(through_frames(4096))

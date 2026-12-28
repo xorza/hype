@@ -20,7 +20,7 @@ effect Fs {
 // Its operations are all `&Self`: one may run inside another.
 effect Shared { fn each(self: &Self, f: &fn() -> i64) }
 
-fn shared(f: &fn() -> i64) uses Shared {
+fn shared{Shared}(f: &fn() -> i64) {
     Shared.each(f)
     Shared.each(|| {
         Shared.each(f)
@@ -44,12 +44,12 @@ impl Out for Stdout {
     fn first(self: &mut Self, a: &i64) -> &i64 { a }
 }
 
-fn get() -> i64 uses Fs { Fs.read() }
+fn get{Fs}() -> i64 { Fs.read() }
 
 fn run(f: &fn() -> i64) -> i64 { f() }
 
 // A closure holds what is in force where it is written.
-fn stored(rule: &mut Rule) uses Fs {
+fn stored{Fs}(rule: &mut Rule) {
     rule.check = || Fs.read()
 }
 
@@ -65,7 +65,7 @@ impl Fs for Disk {
 }
 
 // What an operation is given does not call one of its effect.
-fn one() uses Out, Fs {
+fn one{Out, Fs}() {
     Out.each(|| {
         Out.put(1)
         2
@@ -77,7 +77,7 @@ fn one() uses Out, Fs {
     Out.keep(rule.move())
 }
 
-fn two() uses dyn Fs {
+fn two{dyn Fs}() {
     let rule = Rule(check: || Fs.read())
     Fs.with_each(rule.check)
 }
@@ -96,7 +96,7 @@ fn at_two_ends(c: bool) -> i64 {
 fn put(n: i64) { }
 
 // What the caller gave may hold any closure.
-fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses Out {
+fn unknown{Out}(f: &fn() -> i64, of: &dyn Named, a: &i64) {
     Out.each(f)
     Out.show(of)
     let n = Out.first(a)
@@ -107,7 +107,7 @@ fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses Out {
     })
 }
 
-fn generic<T: Named>(x: T, y: &T) uses Out {
+fn generic<T: Named>{Out}(x: T, y: &T) {
     Out.show(&x)
     Out.show(y)
 }
@@ -127,7 +127,7 @@ impl<T> Fs for Held<T> {
     fn with_each(self: &mut Self, f: &fn() -> i64) {}
 }
 
-fn implementations<T>(x: T, f: &fn() -> i64) uses Fs {
+fn implementations<T>{Fs}(x: T, f: &fn() -> i64) {
     with Fs = Wrapped(f: || 1) { let n = Fs.read() }
     with Fs = Wrapped(f: get) { let n = Fs.read() }
     with Fs = Wrapped(f:) { let n = Fs.read() }
@@ -138,10 +138,10 @@ fn implementations<T>(x: T, f: &fn() -> i64) uses Fs {
 fn hold(f: &mut fn()) { f() }
 
 // A closure made in another ends with it.
-fn stored_by_a_closure(rule: &mut Rule) uses Fs {
+fn stored_by_a_closure{Fs}(rule: &mut Rule) {
     hold(|| rule.check = || Fs.read())
 }
 
 effect Unread { fn named(first: &mut Self, value: &dyn Named) }
 
-fn incomplete<T: Named>(value: &T) uses Unread { Unread.named(value) }
+fn incomplete<T: Named>{Unread}(value: &T) { Unread.named(value) }

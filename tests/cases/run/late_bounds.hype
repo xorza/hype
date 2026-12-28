@@ -49,8 +49,7 @@ impl<T: Small> Told for Held<T> {
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut none = None
     with Turn = Held(value: none) {
         Out.print("${Turn.turn()}")

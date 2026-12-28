@@ -23,8 +23,7 @@ use value.{Times, Value}
 /// the field has a default.
 export trait Args {
     /// What the line says that the program was started with.
-    fn from_env(heap: Heap, about: &About) -> Result<Self, Stop>
-            uses Env, Terminal {
+    fn from_env{Env, Terminal}(heap: Heap, about: &About) -> Result<Self, Stop> {
         Self.parse_for(heap, Page.of_output(), about, args_of_env(heap, about)?)
     }
 
@@ -94,8 +93,7 @@ export trait Args {
 }
 
 /// The arguments after the program's name.
-pub fn args_of_env(heap: Heap, about: &About) -> Result<&[&Str], Stop>
-        uses Env {
+pub fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
     match Env.args() {
         Ok(args) => if args.is_empty() { args } else { &args[1..] },
         Err(error) => fail Stop.Wrong(

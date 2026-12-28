@@ -44,7 +44,7 @@ unsafe extern \"libc.so.6\" fn snprintf(into: *mut u8, size: usize, format: *u8,
 unsafe extern \"libm.so.6\" fn fmod(x: f64, y: f64) -> f64
 unsafe extern \"libunused.so\" fn unused()
 
-fn main() -> u8 uses Out {
+fn main{Out}() -> u8 {
     mut text: Array<u8, 32> = Array.filled(0)
     let at: *mut Array<u8, 32> = &mut text
     let format: *u8 = \"%.2f %ld %.1f\\0\".as_bytes().as_ptr()
@@ -232,7 +232,7 @@ unsafe extern \"msvcrt.dll\" mut _fmode: i32
 unsafe extern \"msvcrt.dll\" fn _set_fmode(mode: i32) -> i32
 unsafe extern \"msvcrt.dll\" fn _get_fmode(mode: *mut i32) -> i32
 
-fn main() uses Out {
+fn main{Out}() {
     unsafe {
         mut found = 1_i32
         _set_fmode(0x4000).drop()
@@ -266,7 +266,7 @@ unsafe extern \"PATH\" let foo_name: Array<u8, 4>
 @layout(c)
 struct Link { value: i8, next: Option<*Link>, more: i16 }
 
-fn main() -> u8 uses Out, Threads {
+fn main{Out, Threads}() -> u8 {
     Out.print(unsafe { foo_ready() })
     Out.print(unsafe {
         foo_sum(5, 0.5_f64, 1_i64, 0.5_f64, 2_i64, 0.5_f64, 3_i64, 0.5_f64, 4_i64, 0.5_f64, 5_i64)
@@ -532,7 +532,7 @@ extern fn compared(x: f64, n: i64) -> f64 {
     for n in ints { *n = *n * 3 + 1 }
 }
 
-fn main() -> u8 uses Out {
+fn main{Out}() -> u8 {
     mut people = [Person(name: \"c\", age: 30), Person(name: \"a\", age: 10), Person(name: \"b\", age: 20)]
     unsafe {
         qsort(people.as_mut_slice().as_mut_ptr().cast(), 3, size_of<Person>(), by_age)

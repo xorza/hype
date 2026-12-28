@@ -121,8 +121,7 @@ impl Fs for Disk {
 }
 
 /// Two files of one type of `Fs`, each closed by the implementation that opened it.
-fn nested(heap: Heap) -> Result<(), IoError>
-        uses Out {
+fn nested{Out}(heap: Heap) -> Result<(), IoError> {
     let first = Atomic.new(0_i32)
     let second = Atomic.new(0_i32)
     with Fs = Disk.new(7, &first) {
@@ -137,8 +136,7 @@ fn nested(heap: Heap) -> Result<(), IoError>
     Ok(())
 }
 
-fn beside_another(heap: Heap, file: &File, closed: &Atomic<i32>) -> Result<(), IoError>
-        uses Fs, Out {
+fn beside_another{Fs, Out}(heap: Heap, file: &File, closed: &Atomic<i32>) -> Result<(), IoError> {
     with Fs = Disk.new(5, closed) {
         let other = File.open("b", OpenMode.Write)?
         defer other.close()
@@ -150,8 +148,7 @@ fn beside_another(heap: Heap, file: &File, closed: &Atomic<i32>) -> Result<(), I
 }
 
 /// As `nested`, where the effect is a `dyn`.
-fn nested_dyn(inner: &Atomic<i32>) -> Result<(), IoError>
-        uses dyn Fs {
+fn nested_dyn{dyn Fs}(inner: &Atomic<i32>) -> Result<(), IoError> {
     let file = File.open("a", OpenMode.Read)?
     with Fs = Disk.new(5, inner) {
         file.close()
@@ -160,14 +157,12 @@ fn nested_dyn(inner: &Atomic<i32>) -> Result<(), IoError>
 }
 
 /// The caller's implementation, through a function that knows of no other.
-fn opened(path: &Str) -> Result<File, IoError> from Fs
-        uses Fs {
+fn opened{Fs}(path: &Str) -> Result<File, IoError> from Fs {
     let file = File.open(path, OpenMode.Append)?
     Ok(file.move())
 }
 
-fn with_value<T>(value: T, file: File, inner: &Atomic<i32>) -> T
-        uses Fs {
+fn with_value<T>{Fs}(value: T, file: File, inner: &Atomic<i32>) -> T {
     with Fs = Disk.new(5, inner) {
         file.close()
     }
@@ -175,8 +170,7 @@ fn with_value<T>(value: T, file: File, inner: &Atomic<i32>) -> T
 }
 
 /// A close that is deferred, past a second implementation.
-fn deferred(inner: &Atomic<i32>) -> Result<(), IoError>
-        uses Fs {
+fn deferred{Fs}(inner: &Atomic<i32>) -> Result<(), IoError> {
     let file = opened("a")?
     defer file.close()
     with Fs = Disk.new(5, inner) {
@@ -218,15 +212,13 @@ impl Processes for Scripted {
     }
 }
 
-fn started() -> Child from Processes
-        uses Processes {
+fn started{Processes}() -> Child from Processes {
     let args: Array<&Str, 0> = []
     let command = Command(program: "a", args: &args, streams: Streams.Read(&[]))
     Child.start(&command) catch why { panic("${why}") }
 }
 
-fn children() -> Result<(), IoError>
-        uses Out {
+fn children{Out}() -> Result<(), IoError> {
     let waited = Atomic.new(0_u32)
     let stopped = Atomic.new(0_u32)
     with Processes = Scripted(status: 3, waited: &waited, stopped: &stopped) {
@@ -252,8 +244,7 @@ fn children() -> Result<(), IoError>
     Ok(())
 }
 
-fn main(heap: Heap) -> Result<(), IoError>
-        uses Out, Threads {
+fn main{Out, Threads}(heap: Heap) -> Result<(), IoError> {
     nested(heap)?
 
     let first = Atomic.new(0_i32)

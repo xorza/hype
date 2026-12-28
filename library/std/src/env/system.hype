@@ -89,8 +89,7 @@ unsafe fn list_of(count: usize) -> *mut &Str {
     list
 }
 
-test "every thread is given one list of the arguments" fn()
-        uses Env, Threads {
+test "every thread is given one list of the arguments" fn{Env, Threads}() {
     let list = || match Env.args() {
         Ok(args) => args.as_ptr().address(),
         Err(_) => 0,
@@ -116,8 +115,7 @@ test "every thread is given one list of the arguments" fn()
     assert(others.load() == 0)
 }
 
-test "a program knows the file it runs from" fn(heap: Heap)
-        uses Env, Fs {
+test "a program knows the file it runs from" fn{Env, Fs}(heap: Heap) {
     let path = Env.executable(heap) catch cause { panic("${cause}") }
     assert(is_absolute(path.as_str()))
     let info = Fs.info(path.as_str()) catch cause { panic("${path}: ${cause}") }

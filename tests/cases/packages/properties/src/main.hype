@@ -76,8 +76,7 @@ test "a list has fewer than 3 different numbers" fn(list: Vec<i64>) {
 }
 
 @cases(100)
-test "a number at a place picked in the list is below 1000" fn(list: Vec<u16>)
-        uses Out, Random {
+test "a number at a place picked in the list is below 1000" fn{Out, Random}(list: Vec<u16>) {
     if !list.is_empty() {
         let at = Random.below(list.len())
         Out.print("at ${at}")
@@ -102,8 +101,7 @@ test "a sum with no 0 written as a divisor divides by none" fn(sum: Sum) {
 }
 
 @cases(50)
-test "a wait passes" async fn(is_long: bool)
-        uses Tasks {
+test "a wait passes" async fn{Tasks}(is_long: bool) {
     Tasks.sleep(Duration(ns: if is_long { 1000 } else { 0 })).await().drop()
     assert(!is_long)
 }
@@ -113,8 +111,7 @@ test "an order is itself" fn(order: Order) {
     assert(order == order)
 }
 
-test "a throw is the same in each run" fn()
-        uses Random {
+test "a throw is the same in each run" fn{Random}() {
     // One of 2^64: it is told by the test's name alone.
     assert(Random.bits() == 0)
 }
@@ -125,8 +122,7 @@ test "a list is empty" fn(list: Vec<u8>) {
 }
 
 /// Throws of a die until it is a 5. The last one that a case of zeros has is told.
-fn five()
-        uses Out, Random {
+fn five{Out, Random}() {
     mut count = 0_u32
     while Random.below(6_u8) != 5 {
         count += 1
@@ -141,16 +137,14 @@ fn five()
 struct Five { }
 
 impl Made for Five {
-    fn made(heap: Heap) -> Self
-            uses Random {
+    fn made{Random}(heap: Heap) -> Self {
         while Random.below(6_u8) != 5 { }
         Five()
     }
 }
 
 @cases(100)
-test "a die is a 5 in the end" fn()
-        uses Out, Random {
+test "a die is a 5 in the end" fn{Out, Random}() {
     five()
 }
 

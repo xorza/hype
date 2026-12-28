@@ -123,8 +123,7 @@ comptime CHAIN = fn(heap: Heap) -> &Node {
     last
 }
 
-fn print_leaked(heap: Heap)
-        uses Out {
+fn print_leaked{Out}(heap: Heap) {
     Out.print("${SQUARES.len()} ${SQUARES[4]} ${NO_SQUARES.len()} ${squares(heap, 7)[6]}")
     for name in NAMES {
         Out.print("[${name}] ${name.len()}")
@@ -165,8 +164,7 @@ struct Outer { inner: Option<&Gen<u8>>, n: i32 }
 impl Copy for Outer { }
 comptime OUTER = fn(heap: Heap) -> &Outer { Box.new(heap, Outer(inner: None, n: 1)).leak() }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     print_leaked(heap)
     comptime DISTINCT = fn(heap: Heap) -> usize {
         mut seen = Map.new(heap)

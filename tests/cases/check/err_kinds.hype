@@ -29,7 +29,7 @@ effect Reads { fn read(self: &Self) -> i32 }
 fn restricted<T: i32, U: Reads, V: Point<i32>>() { }
 fn shared(of: &dyn Point) { }
 fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
-fn action() uses Has<i32> { }
+fn action{Has<i32>}() { }
 @derive(Point)
 struct Test { }
 impl Point for Test { }

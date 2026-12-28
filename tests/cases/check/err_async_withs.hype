@@ -19,13 +19,11 @@ effect Fs {
 struct File { number: i32, fs: &dyn Fs }
 
 impl File {
-    fn open() -> File from Fs
-            uses Fs {
+    fn open{Fs}() -> File from Fs {
         File(number: Fs.open(), fs: Fs)
     }
 
-    fn size(self: &Self) -> i32
-            uses dyn Fs {
+    fn size{dyn Fs}(self: &Self) -> i32 {
         self.fs.size(self.number)
     }
 }
@@ -42,8 +40,7 @@ impl Fs for Fake {
     }
 }
 
-async fn read(file: &File) -> i32
-        uses dyn Fs {
+async fn read{dyn Fs}(file: &File) -> i32 {
     file.size()
 }
 
@@ -62,8 +59,7 @@ fn boxed(heap: Heap, file: &File) -> i32 {
     }
 }
 
-fn in_a_thread(file: &File) -> i32
-        uses Threads {
+fn in_a_thread{Threads}(file: &File) -> i32 {
     with Fs = Fake() { Threads.join(|| file.size(), || 1_i32).left }
 }
 
@@ -71,8 +67,7 @@ async fn waited(file: &File) -> i32 {
     with Fs = Fake() { read(file).await() + run(async || read(file).await()).await() }
 }
 
-async fn in_a_task(heap: Heap, file: &File)
-        uses Tasks {
+async fn in_a_task{Tasks}(heap: Heap, file: &File) {
     with Fs = Fake() {
         mut given = 0_i32
         Tasks.each(heap, 2, async || {
@@ -82,8 +77,7 @@ async fn in_a_task(heap: Heap, file: &File)
     }
 }
 
-async fn made(heap: Heap) -> i32
-        uses Tasks, Threads {
+async fn made{Tasks, Threads}(heap: Heap) -> i32 {
     with Fs = Fake() {
         let file = File.open()
         let files = Mutex.new(File.open())
@@ -99,8 +93,7 @@ async fn made(heap: Heap) -> i32
     }
 }
 
-async fn main(heap: Heap)
-        uses Tasks, Threads {
+async fn main{Tasks, Threads}(heap: Heap) {
     with Fs = Fake() {
         let file = File.open()
         locked(&Mutex.new(File.open())).drop()

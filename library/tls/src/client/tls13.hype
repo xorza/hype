@@ -198,14 +198,12 @@ pub struct KeyShares { kx: ActiveKeyExchange, offers_component: bool }
 
 impl KeyShares {
     /// That of a first hello, which any server that knows X25519 takes one of.
-    pub fn initial(heap: Heap) -> KeyShares
-            uses Random {
+    pub fn initial{Random}(heap: Heap) -> KeyShares {
         KeyShares(kx: KxGroup.X25519MlKem768.start(heap), offers_component: true)
     }
 
     /// A single key exchange, that a server asked for.
-    pub fn single(heap: Heap, group: KxGroup) -> KeyShares
-            uses Random {
+    pub fn single{Random}(heap: Heap, group: KxGroup) -> KeyShares {
         KeyShares(kx: group.start(heap), offers_component: false)
     }
 
@@ -463,12 +461,11 @@ impl AwaitVerdict {
         )
     }
 
-    pub fn handle_verdict(
+    pub fn handle_verdict{Clock}(
         self: Self,
         common: &mut CommonState,
         verdict: Result<(), CertificateError>,
-    ) -> Result<ClientState, Error>
-            uses Clock {
+    ) -> Result<ClientState, Error> {
         verdict catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
         }
@@ -487,8 +484,11 @@ impl AwaitVerdict {
 pub struct ExpectFinished { hs: Handshake, client_auth: Option<ClientAuthDetails> }
 
 impl ExpectFinished {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ClientState, Error>
-            uses Random {
+    pub fn handle{Random}(
+        self: Self,
+        common: &mut CommonState,
+        m: &Message,
+    ) -> Result<ClientState, Error> {
         let ExpectFinished(hs:, client_auth:) = self.move()
         let Handshake(config:, server_name:, suite:, transcript:, key_schedule:, verified_s:) =
             hs.move()

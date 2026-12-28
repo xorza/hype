@@ -42,8 +42,7 @@ impl Http {
         }
     }
 
-    pub fn close(self: Self)
-            uses Net {
+    pub fn close{Net}(self: Self) {
         match self.move() {
             .One(http) => http.close(),
             .Two(http) => http.close(),
@@ -53,8 +52,7 @@ impl Http {
 
 impl Way {
     /// Whether the other end is there for a request, as far as was heard of it by now.
-    pub async fn is_open(self: Self) -> Result<bool, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn is_open{Clock, Net, Random, Tasks}(self: Self) -> Result<bool, HttpError> {
         match self {
             .One(http) => http.is_quiet().await(),
             .Two(http:, ..) => http.is_open().await(),
@@ -62,8 +60,11 @@ impl Way {
     }
 
     /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn ask(self: Self, head: &RequestHead, first: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn ask{Clock, Net, Random, Tasks}(
+        self: Self,
+        head: &RequestHead,
+        first: &[u8],
+    ) -> Result<(), HttpError> {
         match self {
             .One(http) => http.ask(head, first).await(),
             .Two(http:, place:) => http.ask(place, head, first).await(),
@@ -72,8 +73,7 @@ impl Way {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
     /// body.
-    pub async fn answer(self: Self) -> Result<AnswerHead, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn answer{Clock, Net, Random, Tasks}(self: Self) -> Result<AnswerHead, HttpError> {
         match self {
             .One(http) => http.answer().await(),
             .Two(http:, place:) => http.answer(place).await(),
@@ -82,15 +82,14 @@ impl Way {
 
     /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most. Where it `is_last` no more requests are
     /// taken behind it.
-    pub async fn reply(
+    pub async fn reply{Clock, Net, Random, Tasks}(
         self: Self,
         status: Status,
         headers: &Headers,
         length: Length,
         first: &[u8],
         is_last: bool,
-    ) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<(), HttpError> {
         match self {
             .One(http) => {
                 if is_last {
@@ -104,8 +103,10 @@ impl Way {
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read(self: Self, into: &mut [u8]) -> Result<usize, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn read{Clock, Net, Random, Tasks}(
+        self: Self,
+        into: &mut [u8],
+    ) -> Result<usize, HttpError> {
         match self {
             .One(http) => http.read(into).await(),
             .Two(http:, place:) => http.read(place, into).await(),
@@ -129,8 +130,10 @@ impl Way {
     }
 
     /// Writes more of the body.
-    pub async fn write(self: Self, bytes: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn write{Clock, Net, Random, Tasks}(
+        self: Self,
+        bytes: &[u8],
+    ) -> Result<(), HttpError> {
         match self {
             .One(http) => http.write(bytes).await(),
             .Two(http:, place:) => http.write(place, bytes).await(),
@@ -138,8 +141,10 @@ impl Way {
     }
 
     /// Writes the end of the message.
-    pub async fn finish(self: Self, trailers: Option<&Headers>) -> Result<(), HttpError>
-            uses Net, Tasks {
+    pub async fn finish{Net, Tasks}(
+        self: Self,
+        trailers: Option<&Headers>,
+    ) -> Result<(), HttpError> {
         match self {
             .One(http) => http.finish(trailers).await(),
             .Two(http:, place:) => http.finish(place, trailers).await(),

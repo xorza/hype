@@ -11,16 +11,14 @@ use core.string.String
 use core.sync.Mutex
 use std.out.Out
 
-fn greet(name: &Str)
-        uses Out {
+fn greet{Out}(name: &Str) {
     Out.write("hello, ".as_bytes()) catch _ { }
     Out.write(name.as_bytes()) catch _ { }
     Out.write("".as_bytes()) catch _ { }
     Out.write("\n".as_bytes()) catch _ { }
 }
 
-fn warn()
-        uses dyn Out {
+fn warn{dyn Out}() {
     Out.write_error("careful\n".as_bytes()) catch _ { }
 }
 
@@ -41,8 +39,7 @@ impl Out for Buffer {
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     greet("world")
     warn()
     let text = Mutex.new(String.new(heap))

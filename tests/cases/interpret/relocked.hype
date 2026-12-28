@@ -7,7 +7,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 use std.out.Out
 use core.sync.Mutex
 
-fn main() uses Out {
+fn main{Out}() {
     let n = Mutex.new(1_i64)
     n.lock(|a| *a += 1)
     Out.print(n.lock(|a| *a))

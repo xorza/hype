@@ -162,8 +162,7 @@ comptime COMPUTED: i64 = {
     in_steps(&cube) + at_once(&cube)
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let cube = Cube(side: 2)
     mut ends = 0_i64
     let ball = Ball(pad: 1, radius: 5, ends: &mut ends)

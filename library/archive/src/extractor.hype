@@ -40,12 +40,11 @@ struct Tar {
 
 impl Extractor {
     /// `folder` is empty or not there.
-    export fn new(
+    export fn new{Fs}(
         heap: Heap,
         folder: &Str,
         limits: ExtractLimits,
-    ) -> Result<Extractor, ExtractError> from Fs
-            uses Fs {
+    ) -> Result<Extractor, ExtractError> from Fs {
         Ok(
             Extractor(
                 stream: Stream(
@@ -67,8 +66,7 @@ impl Extractor {
     }
 
     /// Takes the next bytes, and gives itself back for those after them. An error ends it.
-    export fn add(self: Self, bytes: &[u8]) -> Result<Extractor, ExtractError> from (self, Fs)
-            uses Fs {
+    export fn add{Fs}(self: Self, bytes: &[u8]) -> Result<Extractor, ExtractError> from (self, Fs) {
         let Extractor(stream:, file:) = self
         mut stream = stream.move()
         let file = stream.take(file.move(), bytes)?
@@ -76,8 +74,7 @@ impl Extractor {
     }
 
     /// All was given. Only this makes the links, and tells whether anything is missing.
-    export fn end(self: Self) -> Result<(), ExtractError>
-            uses Fs {
+    export fn end{Fs}(self: Self) -> Result<(), ExtractError> {
         let Extractor(stream:, file:) = self
         close(file.move())
         let Stream(packing:, is_done:, tar:, ..) = stream.move()
@@ -98,15 +95,13 @@ impl Extractor {
     }
 
     /// Gives up, and leaves what was made. No link was.
-    export fn close(self: Self)
-            uses Fs {
+    export fn close{Fs}(self: Self) {
         let Extractor(file:, ..) = self
         close(file.move())
     }
 }
 
-fn close(file: Option<NewFile>)
-        uses Fs {
+fn close{Fs}(file: Option<NewFile>) {
     if file is Some(file) {
         file.close()
     }
@@ -114,12 +109,11 @@ fn close(file: Option<NewFile>)
 
 impl Stream {
     /// `file` is the one that is not whole yet, and so is what it gives.
-    fn take(
+    fn take{Fs}(
         self: &mut Self,
         file: Option<NewFile>,
         bytes: &[u8],
-    ) -> Result<Option<NewFile>, ExtractError> from (file, Fs)
-            uses Fs {
+    ) -> Result<Option<NewFile>, ExtractError> from (file, Fs) {
         if self.packing is Some(_) {
             return self.unpack(file.move(), bytes)
         }
@@ -134,12 +128,11 @@ impl Stream {
         self.unpack(file.move(), &bytes[len..])
     }
 
-    fn unpack(
+    fn unpack{Fs}(
         self: &mut Self,
         file: Option<NewFile>,
         bytes: &[u8],
-    ) -> Result<Option<NewFile>, ExtractError> from (file, Fs)
-            uses Fs {
+    ) -> Result<Option<NewFile>, ExtractError> from (file, Fs) {
         mut file = file.move()
         mut rest = bytes
         let packing = self.packing.as_mut() else { return Ok(file.move()) }
@@ -160,12 +153,11 @@ impl Stream {
 }
 
 impl Tar {
-    fn take(
+    fn take{Fs}(
         self: &mut Self,
         file: Option<NewFile>,
         bytes: &[u8],
-    ) -> Result<Option<NewFile>, ExtractError> from (file, Fs)
-            uses Fs {
+    ) -> Result<Option<NewFile>, ExtractError> from (file, Fs) {
         mut file = file.move()
         self.tree.spend(u64.from(bytes.len())) catch why {
             close(file.move())

@@ -52,8 +52,12 @@ struct Seen {
 struct Ends { client: Result<Seen, TlsError>, server: Result<Seen, TlsError> }
 
 /// Has a client ask for `name` and both ends write and read, once they agreed on keys.
-fn meet(heap: Heap, client: &ClientConfig, server: &ServerConfig, name: &Str) -> Ends
-        uses Clock, Random, Tasks {
+fn meet{Clock, Random, Tasks}(
+    heap: Heap,
+    client: &ClientConfig,
+    server: &ServerConfig,
+    name: &Str,
+) -> Ends {
     meet_by(heap, client, server, name, Protocols())
 }
 
@@ -61,14 +65,13 @@ fn meet(heap: Heap, client: &ClientConfig, server: &ServerConfig, name: &Str) ->
 @derive(Copy)
 struct Protocols { client: &[&Str] = &[], server: &[&Str] = &[] }
 
-fn meet_by(
+fn meet_by{Clock, Random, Tasks}(
     heap: Heap,
     client: &ClientConfig,
     server: &ServerConfig,
     name: &Str,
     protocols: Protocols,
-) -> Ends
-        uses Clock, Random, Tasks {
+) -> Ends {
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
         world.run(async || {
@@ -90,13 +93,12 @@ fn meet_by(
     }
 }
 
-async fn serve(
+async fn serve{Clock, Net, Random, Tasks}(
     heap: Heap,
     tcp: TcpStream,
     config: &ServerConfig,
     protocols: &[&Str],
-) -> Result<Seen, TlsError>
-        uses Clock, Net, Random, Tasks {
+) -> Result<Seen, TlsError> {
     let tls = TlsStream.accept(heap, tcp.move(), config, protocols, TIME).await()?
     defer tls.close()
     let text = read_all(heap, &tls).await()?
@@ -105,14 +107,13 @@ async fn serve(
     seen(heap, &tls, text.move())
 }
 
-async fn ask(
+async fn ask{Clock, Net, Random, Tasks}(
     heap: Heap,
     tcp: TcpStream,
     config: &ClientConfig,
     name: &Str,
     protocols: &[&Str],
-) -> Result<Seen, TlsError>
-        uses Clock, Net, Random, Tasks {
+) -> Result<Seen, TlsError> {
     let name = some(ServerName.parse(name))
     let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols, TIME).await()?
     defer tls.close()
@@ -136,8 +137,7 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
     )
 }
 
-async fn read_all(heap: Heap, tls: &TlsStream) -> Result<String, TlsError>
-        uses Clock, Net, Random {
+async fn read_all{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<String, TlsError> {
     mut all = Vec.new(heap)
     mut some = Array<u8, 100>.filled(0)
     loop {
@@ -162,8 +162,9 @@ fn hold(ends: Ends, kind: HandshakeKind) -> (client: Seen, server: Seen) {
     (client: client.move(), server: server.move())
 }
 
-test "both ends agree, and go on with the session by another connection" fn(heap: Heap)
-        uses Random, Tasks {
+test "both ends agree, and go on with the session by another connection" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let client = ClientConfig.new(heap, &trust)
@@ -200,8 +201,9 @@ fn is_told(why: TlsError, alert: AlertDescription) -> bool {
     why == TlsError.Tls(Error.AlertReceived(alert)) || why == TlsError.Net(NetError.Reset)
 }
 
-test "a protocol is the first of the server's that the client offers" fn(heap: Heap)
-        uses Random, Tasks {
+test "a protocol is the first of the server's that the client offers" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     with Clock = NOW {
@@ -233,8 +235,7 @@ test "a protocol is the first of the server's that the client offers" fn(heap: H
     }
 }
 
-test "a server shows the certificate of the name that is asked for" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server shows the certificate of the name that is asked for" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     with Clock = NOW {
@@ -264,10 +265,12 @@ test "a server shows the certificate of the name that is asked for" fn(heap: Hea
     }
 }
 
-test "a server asks for another hello where the keys are of a group that is not its best" fn(
+test "a server asks for another hello where the keys are of a group that is not its best" fn{
+    Random,
+    Tasks,
+}(
     heap: Heap,
-)
-        uses Random, Tasks {
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     with Clock = NOW {
@@ -286,8 +289,7 @@ test "a server asks for another hello where the keys are of a group that is not 
     }
 }
 
-test "a server asks a client who it is" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let someone = Party.new(heap, "someone", 5)
@@ -357,8 +359,9 @@ test "a server asks a client who it is" fn(heap: Heap)
     }
 }
 
-test "a session of a client with no certificate is over once one is required" fn(heap: Heap)
-        uses Random, Tasks {
+test "a session of a client with no certificate is over once one is required" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     with Clock = NOW {
@@ -371,8 +374,9 @@ test "a session of a client with no certificate is over once one is required" fn
     }
 }
 
-test "a server that no authority vouches for is refused, and told so" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server that no authority vouches for is refused, and told so" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cast = Cast.new(heap)
     let nobody = Trust.of(Authorities.new(heap))
     with Clock = NOW {
@@ -385,8 +389,7 @@ test "a server that no authority vouches for is refused, and told so" fn(heap: H
     }
 }
 
-test "a handshake takes no longer than it may, whoever says nothing" fn(heap: Heap)
-        uses Random, Tasks {
+test "a handshake takes no longer than it may, whoever says nothing" fn{Random, Tasks}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let client = with Clock = NOW { ClientConfig.new(heap, &trust) }
@@ -417,8 +420,9 @@ test "a handshake takes no longer than it may, whoever says nothing" fn(heap: He
     }
 }
 
-test "what ends with no word of the other end was cut off, in either version" fn(heap: Heap)
-        uses Random, Tasks {
+test "what ends with no word of the other end was cut off, in either version" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
@@ -484,8 +488,11 @@ test "what ends with no word of the other end was cut off, in either version" fn
 }
 
 /// Writes as an end that has no other key does, by a key that seals one record more.
-async fn wear_out(heap: Heap, tcp: TcpStream, config: &ClientConfig) -> Result<(), TlsError>
-        uses Clock, Net, Random, Tasks {
+async fn wear_out{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    tcp: TcpStream,
+    config: &ClientConfig,
+) -> Result<(), TlsError> {
     let name = some(ServerName.parse("example.com"))
     let tls = TlsStream.connect(heap, tcp.move(), config, name, &[], TIME).await()?
     defer tls.close()
@@ -497,16 +504,20 @@ async fn wear_out(heap: Heap, tcp: TcpStream, config: &ClientConfig) -> Result<(
     tls.write("more".as_bytes()).await()
 }
 
-async fn read_whole(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> Result<String, TlsError>
-        uses Clock, Net, Random, Tasks {
+async fn read_whole{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    tcp: TcpStream,
+    config: &ServerConfig,
+) -> Result<String, TlsError> {
     let tls = TlsStream.accept(heap, tcp.move(), config, &[], TIME).await()?
     defer tls.close()
     tls.write(&[1]).await()?
     read_all(heap, &tls).await()
 }
 
-test "the other end is told that a connection closes as its key wore out" fn(heap: Heap)
-        uses Random, Tasks {
+test "the other end is told that a connection closes as its key wore out" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let world = World.new(heap, Weather.USUAL)
@@ -541,8 +552,7 @@ test "the other end is told that a connection closes as its key wore out" fn(hea
 enum Writes { Whole, InPart }
 
 /// Writes until it was told that a read failed.
-async fn write_until(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed: &Atomic<bool>)
-        uses Net {
+async fn write_until{Net}(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed: &Atomic<bool>) {
     while !has_failed.load() {
         match how {
             .Whole => tls.write(bytes).await().drop(),
@@ -551,10 +561,12 @@ async fn write_until(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed: &At
     }
 }
 
-test "a read that fails waits for no room, and whoever has the turn to write says why" fn(
+test "a read that fails waits for no room, and whoever has the turn to write says why" fn{
+    Random,
+    Tasks,
+}(
     heap: Heap,
-)
-        uses Random, Tasks {
+) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let client = with Clock = NOW { ClientConfig.new(heap, &trust) }

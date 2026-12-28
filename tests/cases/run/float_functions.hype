@@ -78,8 +78,7 @@ fn part(state: &mut u64) -> f64 {
     (f64.from(high) + f64.from(low) / 4294967296.0) / 4294967296.0
 }
 
-fn show64()
-        uses Out {
+fn show64{Out}() {
     let infinite = 1.0_f64 / 0.0
     let zero = 0.0_f64
     Out.print(
@@ -169,8 +168,7 @@ fn remainders() {
     assert((3.4028235e38_f32).remainder(3.0) == 0.0)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let infinite = 1.0_f32 / 0.0
     let not_a_number = 0.0_f32 / 0.0
 

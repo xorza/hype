@@ -86,8 +86,7 @@ fn unstated() {
     |x: i32| x
 }
 
-fn of_effect()
-        uses Log {
+fn of_effect{Log}() {
     let say = |x: i32| {
         Log.log(x)
         x
@@ -168,7 +167,7 @@ fn compared() {
 
 fn broken(n: Missing) -> i32 { n }
 
-fn incomplete() uses Log {
+fn incomplete{Log}() {
     let made = call(|| |y: i32| absent)
     let say = |x: i32| {
         Log.log(x)

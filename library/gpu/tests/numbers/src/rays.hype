@@ -32,8 +32,7 @@ comptime NOTHING = [0xffff_ffff_u32, 0, 0, 0, 0, 0]
 /// Two triangles from 0 to 1, seen from where z is more.
 comptime SQUARE = RayTriangles(triangles: 2, vertices: 4, first_index: 3, first_vertex: 1)
 
-pub fn run(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu, Out {
+pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     if !bench.may(GpuFeature.RayQueries) {
         return Ok(())
     }
@@ -87,8 +86,7 @@ fn trace(
     commands.dispatch(pipeline, &Root(scene: scene.address(), rays:, mets:), [count, 1, 1])
 }
 
-fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), GpuError> {
     let vertices: Buffer<Vertex> = bench.buffer(5, Memory.Gpu)?
     let short: Buffer<u16> = bench.buffer(9, Memory.Gpu)?
     let long: Buffer<u32> = bench.buffer(9, Memory.Gpu)?
@@ -176,8 +174,10 @@ fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), Gp
 }
 
 /// Builds and traces in turn, more often than a queue of Metal's older kind has room for.
-fn meets_what_is_built_last(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn meets_what_is_built_last{Gpu}(
+    bench: &Bench,
+    pipeline: &ComputePipeline,
+) -> Result<(), GpuError> {
     comptime ROUNDS = 100_usize
     let indices: Buffer<u16> = bench.buffer(9, Memory.Gpu)?
     let vertices: Buffer<Vertex> = bench.buffer(5, Memory.Gpu)?

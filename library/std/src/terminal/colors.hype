@@ -27,8 +27,7 @@ pub(parent) comptime UNTOLD: Colors = if target.os == Os.Windows {
 
 impl Colors {
     /// What the variables say of a stream. One that is empty is as one that is not set.
-    pub(parent) fn of(is_terminal: bool, untold: Colors) -> Colors
-            uses Env {
+    pub(parent) fn of{Env}(is_terminal: bool, untold: Colors) -> Colors {
         if set("NO_COLOR") is Some(_) {
             return Colors.Plain
         }
@@ -55,8 +54,7 @@ impl Colors {
 }
 
 /// The value of a variable that is set and not empty.
-fn set(name: &Str) -> Option<&Str> from static
-        uses Env {
+fn set{Env}(name: &Str) -> Option<&Str> from static {
     match Env.var(name) {
         Ok(Some(value)) => (!value.is_empty()).then(|| value),
         Ok(None) => None,

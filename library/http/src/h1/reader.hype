@@ -102,11 +102,10 @@ impl Reader {
     }
 
     /// The next request, up to its body. After an error none comes.
-    pub async fn request(
+    pub async fn request{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
-    ) -> Result<(asked: Asked, version: Version), HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<(asked: Asked, version: Version), HttpError> {
         // Some of its lines may be read where it fails.
         self.next = Next.Failed(HttpError.CutOff)
         self.trailers.clear()
@@ -134,11 +133,10 @@ impl Reader {
 
     /// The answer, up to its body, or `None` where what came says that it is still to come. It is read once, and after an error not at
     /// all.
-    pub async fn answer(
+    pub async fn answer{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
-    ) -> Result<Option<AnswerHead>, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<Option<AnswerHead>, HttpError> {
         let (method:, interim_count:) = match self.next {
             .Answer(to:, interim_count:) => (method: to, interim_count:),
             .Failed(error) => fail error,
@@ -152,13 +150,12 @@ impl Reader {
         result
     }
 
-    async fn read_answer(
+    async fn read_answer{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         method: Method,
         interim_count: usize,
-    ) -> Result<Option<AnswerHead>, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<Option<AnswerHead>, HttpError> {
         let too_long = HttpError.TooLong(Part.FirstLine)
         let first = StatusLine.parse(self.line(transport, too_long).await()?)?
         mut headers = self.headers(transport, Folding.Joined).await()?
@@ -192,12 +189,11 @@ impl Reader {
     }
 
     /// Fills `into` from its start with what comes next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read(
+    pub async fn read{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         into: &mut [u8],
-    ) -> Result<usize, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<usize, HttpError> {
         let result = self.read_piece(transport, into).await()
         if result is .Err(error) && !error.is_of_wait() {
             self.next = Next.Failed(error)
@@ -205,12 +201,11 @@ impl Reader {
         result
     }
 
-    async fn read_piece(
+    async fn read_piece{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         into: &mut [u8],
-    ) -> Result<usize, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<usize, HttpError> {
         loop {
             match self.next {
                 .Nothing => return 0,
@@ -266,8 +261,10 @@ impl Reader {
     }
 
     /// Waits until something has come that is not read, or the connection ended.
-    pub async fn hear(self: &mut Self, transport: &Transport) -> Result<(), HttpError>
-            uses Clock, Net, Random {
+    pub async fn hear{Clock, Net, Random}(
+        self: &mut Self,
+        transport: &Transport,
+    ) -> Result<(), HttpError> {
         if self.input.is_empty() {
             let count = transport.read(self.input.unfilled()).await()?
             self.input.filled(count)
@@ -277,8 +274,10 @@ impl Reader {
 
     /// Waits until a request has begun to come, or the connection ended. An empty line may stand before one, as some clients send one
     /// behind a body.
-    pub async fn hear_request(self: &mut Self, transport: &Transport) -> Result<(), HttpError>
-            uses Clock, Net, Random {
+    pub async fn hear_request{Clock, Net, Random}(
+        self: &mut Self,
+        transport: &Transport,
+    ) -> Result<(), HttpError> {
         mut may_be_empty = true
         loop {
             let there = self.input.bytes()
@@ -298,20 +297,21 @@ impl Reader {
     }
 
     /// Throws away what has come, and what comes next, and gives how many bytes that is: 0 where the connection has ended.
-    pub async fn pass_over(self: &mut Self, transport: &Transport) -> Result<usize, HttpError>
-            uses Clock, Net, Random {
+    pub async fn pass_over{Clock, Net, Random}(
+        self: &mut Self,
+        transport: &Transport,
+    ) -> Result<usize, HttpError> {
         self.input.clear()
         transport.read(self.input.unfilled()).await()
     }
 
     /// The next of a body that has `left` more: one byte at least, where `into` has room.
-    async fn some(
+    async fn some{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         into: &mut [u8],
         left: u64,
-    ) -> Result<usize, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<usize, HttpError> {
         let room = min(u64.from(into.len()), left)
         let into = &mut into[..usize.wrapping_from(room)]
         let count = self.fetch(transport, into).await()?
@@ -322,12 +322,11 @@ impl Reader {
     }
 
     /// What has come, or comes next, and 0 where the connection has ended.
-    async fn fetch(
+    async fn fetch{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         into: &mut [u8],
-    ) -> Result<usize, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<usize, HttpError> {
         if into.is_empty() {
             return 0
         }
@@ -345,12 +344,11 @@ impl Reader {
     }
 
     /// The headers up to the empty line behind them.
-    async fn headers(
+    async fn headers{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         folding: Folding,
-    ) -> Result<Headers, HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<Headers, HttpError> {
         mut headers = Headers.new(self.heap)
         loop {
             let limits = self.limits
@@ -367,12 +365,11 @@ impl Reader {
     }
 
     /// The next line, without its end, or `too_long` where it is.
-    async fn line(
+    async fn line{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
         too_long: HttpError,
-    ) -> Result<&[u8], HttpError>
-            uses Clock, Net, Random {
+    ) -> Result<&[u8], HttpError> {
         loop {
             let has_line = self.input.has_line() catch error {
                 fail match error {

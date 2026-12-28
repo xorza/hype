@@ -37,8 +37,7 @@ fn counted<T: Count>(of: &T) -> i32 {
     of.score()
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let old = point()
     Out.print(old.score())
     Out.print(Count.score(&old))

@@ -11,8 +11,7 @@ struct Left<T> { t: T }
 struct Right<T> { t: T }
 struct Tree<T> { value: T, left: Option<&Tree<Left<T>>>, right: Option<&Tree<Right<T>>> }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let deep = Tree(value: Right(t: Left(t: 3_u8)), left: None, right: None)
     let below = Tree(value: Left(t: 2_u8), left: None, right: Some(&deep))
     let tree = Tree(value: 1_u8, left: Some(&below), right: None)

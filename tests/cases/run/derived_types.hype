@@ -98,13 +98,11 @@ struct Two { a: Loud, b: Loud }
 
 struct World { players: Columns<Player>, n: Networked<Player> }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     all(heap, |n| Out.print("end ${n}"))
 }
 
-fn all(heap: Heap, say: &fn(i32))
-        uses Out {
+fn all{Out}(heap: Heap, say: &fn(i32)) {
     let value = 14_i32
     Out.print(*first(&value))
     mut cols = Columns<Player>.new(heap)

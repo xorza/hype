@@ -84,8 +84,11 @@ impl Connection {
     }
 
     /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn ask(self: &Self, head: &RequestHead, first: &[u8]) -> Result<(), HttpError>
-            uses Net, Tasks {
+    pub async fn ask{Net, Tasks}(
+        self: &Self,
+        head: &RequestHead,
+        first: &[u8],
+    ) -> Result<(), HttpError> {
         self.standing.lock(|standing| {
             standing.is_read = false
             standing.written = Written.Going
@@ -96,8 +99,7 @@ impl Connection {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
     /// still to come, as long as for a piece of a body.
-    pub async fn answer(self: &Self) -> Result<AnswerHead, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn answer{Clock, Net, Random, Tasks}(self: &Self) -> Result<AnswerHead, HttpError> {
         self.read_by(async |reader| {
             loop {
                 if self.standing.lock(|standing| standing.written) == Written.Going {
@@ -120,8 +122,11 @@ impl Connection {
     }
 
     /// Whether a request starts to come, before `time` is up or `stop` says that no more are taken.
-    pub async fn is_asked(self: &Self, time: Duration, stop: &Stop) -> bool
-            uses Clock, Net, Random, Tasks {
+    pub async fn is_asked{Clock, Net, Random, Tasks}(
+        self: &Self,
+        time: Duration,
+        stop: &Stop,
+    ) -> bool {
         let heard = self.read_by(async |reader| {
             Tasks.timeout(
                 time,
@@ -136,8 +141,10 @@ impl Connection {
     }
 
     /// The request that starts to come, up to its body.
-    pub async fn request(self: &Self, time: Duration) -> Result<Asked, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn request{Clock, Net, Random, Tasks}(
+        self: &Self,
+        time: Duration,
+    ) -> Result<Asked, HttpError> {
         self.standing.lock(|standing| standing.written = Written.Going)
         let came = self.read_by(
             async |reader| Tasks.timeout(
@@ -160,14 +167,13 @@ impl Connection {
     }
 
     /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn reply(
+    pub async fn reply{Clock, Net, Random, Tasks}(
         self: &Self,
         status: Status,
         headers: &Headers,
         length: Length,
         first: &[u8],
-    ) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<(), HttpError> {
         let is_last = self.standing.lock(|standing| {
             // Whether the client sends a body that it was not asked for nobody can tell, so nothing is read behind it.
             standing.is_last = standing.is_last || standing.waits
@@ -185,8 +191,7 @@ impl Connection {
     }
 
     /// Whether the next request may be read, once the last was handled: what is left of its body is read, where that is little.
-    pub async fn is_ready(self: &Self, limits: &ServerLimits) -> bool
-            uses Clock, Net, Random, Tasks {
+    pub async fn is_ready{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) -> bool {
         let may_go_on = self.standing.lock(|standing| {
             standing.written == Written.Whole && !standing.is_last && !standing.waits
         })
@@ -194,8 +199,7 @@ impl Connection {
     }
 
     /// Reads what is left of a body that nobody asked for, up to a bound and for so long, and tells whether that was all of it.
-    async fn read_rest(self: &Self, limits: &ServerLimits) -> bool
-            uses Clock, Net, Random, Tasks {
+    async fn read_rest{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) -> bool {
         let rest = self.read_by(async |reader| {
             if reader.is_body_read() {
                 return Ok(true)
@@ -220,8 +224,7 @@ impl Connection {
     /// answer and ends the connection, up to the bounds for a body that nobody asked for, as the answer
     /// [may be lost](https://www.rfc-editor.org/rfc/rfc9112#section-9.6-9) otherwise. After an answer that was not written to its end
     /// nothing is said, which tells the client so.
-    pub async fn part(self: &Self, limits: &ServerLimits)
-            uses Clock, Net, Random, Tasks {
+    pub async fn part{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) {
         if self.standing.lock(|standing| standing.written) != Written.Whole {
             return
         }
@@ -244,8 +247,10 @@ impl Connection {
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read(self: &Self, into: &mut [u8]) -> Result<usize, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn read{Clock, Net, Random, Tasks}(
+        self: &Self,
+        into: &mut [u8],
+    ) -> Result<usize, HttpError> {
         if self.standing.lock(|standing| replace(&mut standing.waits, false)) {
             self.write_by(async |writer| {
                 if writer.awaits_answer() { writer.go_on(&self.transport).await() } else { Ok(()) }
@@ -267,11 +272,10 @@ impl Connection {
     }
 
     /// What `job` gives, which has the turn to read what comes.
-    async fn read_by<T>(
+    async fn read_by<T>{Clock, Net, Random, Tasks}(
         self: &Self,
         job: &mut async fn(&mut Reader) -> Result<T, HttpError>,
-    ) -> Result<T, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<T, HttpError> {
         self.in_turn(async |reader| {
             let result = job(reader).await()
             self.standing.lock(|standing| {
@@ -284,11 +288,10 @@ impl Connection {
     }
 
     /// What `job` gives, which has the turn to write. Where it fails the message is not gone on with.
-    async fn write_by(
+    async fn write_by{Net, Tasks}(
         self: &Self,
         job: &mut async fn(&mut Writer) -> Result<(), HttpError>,
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         mut writer = self.writing.receive().await()?
         let result = job(&mut writer).await()
         if result is .Err(_) {
@@ -298,11 +301,10 @@ impl Connection {
         result
     }
 
-    async fn in_time<T>(
+    async fn in_time<T>{Tasks}(
         self: &Self,
         job: &mut async fn() -> Result<T, HttpError>,
-    ) -> Result<T, HttpError>
-            uses Tasks {
+    ) -> Result<T, HttpError> {
         Tasks.timeout(self.limits.piece_time, job).await()
     }
 
@@ -322,14 +324,15 @@ impl Connection {
     }
 
     /// Writes more of the body.
-    pub async fn write(self: &Self, bytes: &[u8]) -> Result<(), HttpError>
-            uses Net, Tasks {
+    pub async fn write{Net, Tasks}(self: &Self, bytes: &[u8]) -> Result<(), HttpError> {
         self.write_by(async |writer| writer.write(&self.transport, bytes).await()).await()
     }
 
     /// Writes the end of the message.
-    pub async fn finish(self: &Self, trailers: Option<&Headers>) -> Result<(), HttpError>
-            uses Net, Tasks {
+    pub async fn finish{Net, Tasks}(
+        self: &Self,
+        trailers: Option<&Headers>,
+    ) -> Result<(), HttpError> {
         self.write_by(async |writer| {
             writer.finish(&self.transport, trailers).await()?
             self.standing.lock(|standing| standing.written = Written.Whole)
@@ -349,8 +352,7 @@ impl Connection {
     }
 
     /// Whether the other end is there and has sent nothing unasked, as far as was heard of it by now.
-    pub async fn is_quiet(self: &Self) -> Result<bool, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn is_quiet{Clock, Net, Random, Tasks}(self: &Self) -> Result<bool, HttpError> {
         let now = Duration(ns: 0)
         let heard = self.in_turn(
             async |reader| Tasks.timeout(
@@ -374,8 +376,7 @@ impl Connection {
         self.transport.peer_certificates(heap)
     }
 
-    pub fn close(self: Self)
-            uses Net {
+    pub fn close{Net}(self: Self) {
         let Connection(transport:, ..) = self.move()
         transport.close()
     }

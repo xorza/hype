@@ -6,8 +6,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 // Both numbers are known, and so is that the check fails, but the panic is still the program's.
 use std.out.Out
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("before")
     let zero = 0_u8
     Out.print(zero - 5)

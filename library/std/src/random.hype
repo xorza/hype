@@ -20,37 +20,32 @@ export effect Random {
 impl Random {
     /// An integer from 0 on and below `end`, each as likely: `1 + Random.below(6)` of a die. There is none
     /// below an `end` that is not above 0.
-    export fn below<T: Copy + Ord + Rem<T>>(end: T) -> T
-            uses Random {
+    export fn below<T: Copy + Ord + Rem<T>>{Random}(end: T) -> T {
         comptime ZERO: T = T.wrapping_from(0_u8)
         assert(end > ZERO)
         T.from(below_word(u64.from(end)))
     }
 
     /// From 0 on and below 1, one of the 2^53 numbers that are evenly apart there.
-    export fn fraction() -> f64
-            uses Random {
+    export fn fraction{Random}() -> f64 {
         f64.from(Random.bits() >> 11) / 9007199254740992.0
     }
 
     /// Any one of the values, or `None` where there is none.
-    export fn pick<T>(values: &[T]) -> Option<&T>
-            uses Random {
+    export fn pick<T>{Random}(values: &[T]) -> Option<&T> {
         if values.is_empty() { None } else { Some(&values[Random.below(values.len())]) }
     }
 
     /// Puts the values in any order, each as likely: by
     /// [Fisher and Yates](https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle#The_modern_algorithm), from the last.
-    export fn shuffle<T>(values: &mut [T])
-            uses Random {
+    export fn shuffle<T>{Random}(values: &mut [T]) {
         for at in (1..values.len()).rev() {
             values.swap(at, Random.below(at + 1))
         }
     }
 
     /// Makes each byte any one.
-    export fn fill(bytes: &mut [u8])
-            uses Random {
+    export fn fill{Random}(bytes: &mut [u8]) {
         mut word = 0_u64
         for (at:, item: byte) in bytes.iter_mut().enumerate() {
             if at % 8 == 0 {
@@ -66,8 +61,7 @@ impl Random {
 comptime TRIES_MAX = 128_u32
 
 /// As likely each: of the numbers of 64 bits, the last that make no whole run of `end` are passed over, so 0 gives 0.
-fn below_word(end: u64) -> u64
-        uses Random {
+fn below_word{Random}(end: u64) -> u64 {
     let last = 0xffff_ffff_ffff_ffff - 0_u64.wrapping_sub(end) % end
     for _ in 0..TRIES_MAX {
         let bits = Random.bits()

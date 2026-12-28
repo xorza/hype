@@ -56,8 +56,12 @@ struct Folder { path: String, real: String, inner: String }
 impl Folder {
     /// The one path from the root of what `entry` in this folder is, at `path`, which is no link: what a link
     /// leads to has another path, by which an editor and a link beside it know it.
-    fn real_path_in(self: &Self, heap: Heap, entry: &Str, path: &Str) -> Result<String, LoadError>
-            uses Fs {
+    fn real_path_in{Fs}(
+        self: &Self,
+        heap: Heap,
+        entry: &Str,
+        path: &Str,
+    ) -> Result<String, LoadError> {
         let real = of_path(heap, path, Fs.real_path(heap, path))?
         // The system lists a name as the disk has it.
         let is_link = parent(real.as_str()) != Some(self.real.as_str()) ||
@@ -122,15 +126,13 @@ pub fn nearest_workspace(
 }
 
 /// Whether the package in the folder `package` has a module `main`, so a command takes it for a program.
-pub fn has_program(heap: Heap, package: &Str) -> Result<bool, LoadError>
-        uses Fs {
+pub fn has_program{Fs}(heap: Heap, package: &Str) -> Result<bool, LoadError> {
     let main = String.from(heap, "${FOLDER}/main.${EXTENSION}")
     exists(heap, join(heap, package, main.as_str()).as_str())
 }
 
 /// Whether there is a file at `path`.
-export fn exists(heap: Heap, path: &Str) -> Result<bool, LoadError>
-        uses Fs {
+export fn exists{Fs}(heap: Heap, path: &Str) -> Result<bool, LoadError> {
     match Fs.info(path) {
         Ok(_) => Ok(true),
         // What is no folder holds no file.
@@ -146,8 +148,7 @@ pub fn is_passed_over(name: &Str) -> bool {
 }
 
 /// The `src` of the package in the folder `package`.
-fn source_folder(heap: Heap, package: &Str) -> Result<Folder, LoadError>
-        uses Fs {
+fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<Folder, LoadError> {
     let path = join(heap, package, FOLDER)
     let real = of_path(heap, path.as_str(), Fs.real_path(heap, path.as_str()))?
     let above = if package.is_empty() { "." } else { package }
@@ -164,8 +165,7 @@ fn source_folder(heap: Heap, package: &Str) -> Result<Folder, LoadError>
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
-export fn modules(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, LoadError>
-        uses Fs {
+export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, LoadError> {
     mut modules: Vec<ModuleFile> = Vec.new(heap)
     mut folders: Vec<Folder> = Vec.new(heap)
     folders.push(source_folder(heap, package)?)
@@ -207,19 +207,17 @@ export fn modules(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, LoadErro
 }
 
 /// Reads one file.
-export fn read(heap: Heap, path: String, reader: Reader) -> Result<SourceFile, LoadError>
-        uses Fs {
+export fn read{Fs}(heap: Heap, path: String, reader: Reader) -> Result<SourceFile, LoadError> {
     read_as(heap, path.as_str(), String.from(heap, path.as_str()), reader)
 }
 
 /// Reads one file, which is named `shown`.
-export fn read_as(
+export fn read_as{Fs}(
     heap: Heap,
     path: &Str,
     shown: String,
     reader: Reader,
-) -> Result<SourceFile, LoadError>
-        uses Fs {
+) -> Result<SourceFile, LoadError> {
     let text = match reader.text(heap, path) {
         Some(text) => String.from(heap, text),
         None => of_path(heap, path, read_text(heap, path))?,
@@ -243,24 +241,26 @@ export fn source(heap: Heap, path: String, text: String) -> Result<SourceFile, L
     }
 }
 
-export fn read_text(heap: Heap, path: &Str) -> Result<String, IoError>
-        uses Fs {
+export fn read_text{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_text(heap)
 }
 
 /// What the file `path` holds, whether or not that is text.
-pub fn read_bytes(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError>
-        uses Fs {
+pub fn read_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_all(heap)
 }
 
 /// Writes `text` over the file `path`, whose text was `before` as it was read.
-export fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result<(), LoadError>
-        uses Clock, Fs {
+export fn replace{Clock, Fs}(
+    heap: Heap,
+    path: &Str,
+    before: &Str,
+    text: &Str,
+) -> Result<(), LoadError> {
     let is_written = of_path(heap, path, whole_file.replace(heap, path, before, text))?
     if !is_written {
         fail LoadError.WrittenSince(String.from(heap, path))
@@ -276,8 +276,9 @@ export fn of_path<T>(heap: Heap, path: &Str, answer: Result<T, IoError>) -> Resu
     }
 }
 
-test "a file that another program wrote is left as it is" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs {
+test "a file that another program wrote is left as it is" fn{Clock, Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let path = "build/written-since"
     Fs.make_folders("build")?
     let file = File.open(path, OpenMode.Write)?

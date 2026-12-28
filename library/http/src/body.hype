@@ -46,8 +46,10 @@ impl Body {
 
     /// Fills `into` from its start with what comes next, once something has, and gives how many bytes that is: 0 at the end
     /// of the body.
-    export async fn read(self: &Self, into: &mut [u8]) -> Result<usize, HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn read{Clock, Net, Random, Tasks}(
+        self: &Self,
+        into: &mut [u8],
+    ) -> Result<usize, HttpError> {
         match &self.unpacking {
             Some(unpacking) => unpacking.read(self.way(), into).await(),
             None => self.way().read(into).await(),
@@ -55,12 +57,11 @@ impl Body {
     }
 
     /// All that comes, `TooLong` where that is more than `length_max` bytes: at once where so much was announced.
-    export async fn read_all(
+    export async fn read_all{Clock, Net, Random, Tasks}(
         self: &Self,
         heap: Heap,
         length_max: usize,
-    ) -> Result<Vec<u8>, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Vec<u8>, HttpError> {
         // What it is unpacked to nobody says.
         let left = if self.unpacking is None { self.way().left().await()? } else { None }
         let most = match left {
@@ -98,8 +99,7 @@ impl Body {
     }
 
     /// Ends it, read or not. It neither waits nor fails.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let Body(of:, ..) = self.move()
         match of.move() {
             .Held(held) => held.end(),

@@ -112,8 +112,7 @@ fn in_pe(start: &[u8]) -> Result<usize, BuildId> {
     fail BuildId.Unknown
 }
 
-test "the id of an executable is read from its start" fn(heap: Heap)
-        uses Threads {
+test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
     // What a function of a PE file starts with, and more than the first bytes that are asked.
     mut code: Array<u8, 5000> = Array.filled(0xcc)
     code.as_mut_slice()[..4].copy_from(&[0x55, 0x48, 0x89, 0xe5])

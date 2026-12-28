@@ -8,13 +8,11 @@ use core.convert.From
 use core.string.String
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
-fn say_bool(x: bool)
-        uses Out {
+fn say_bool{Out}(x: bool) {
     say(if x { 1 } else { 0 })
 }
 
@@ -96,8 +94,7 @@ fn tested(file: Option<File>) -> i64 {
 // 1 and 0, whether halves are there; 3 and -1, each or a default; 1 and 0, whether a
 // number checks; 5 and 7, each or a default; 2 and 9, a quarter or none; 20, -1 and 101,
 // a value or the code of its error; 8 and 4, `else` and `is`.
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     say_bool(half(6) is Some(_))
     say_bool(half(7) is Some(_))
     say(half(6) else -1)

@@ -37,14 +37,12 @@ impl Show for Way {
     }
 }
 
-fn serve(path: &Str, status: u16)
-        uses Log {
+fn serve{Log}(path: &Str, status: u16) {
     Log.info("served", (path:, status:, took_ms: 1.5_f64))
     Log.debug("nothing kept", ())
 }
 
-fn kept(heap: Heap)
-        uses Out {
+fn kept{Out}(heap: Heap) {
     let log = KeptLog.new(heap)
     with Log = &log {
         serve("/a", 200)
@@ -75,8 +73,7 @@ fn kept(heap: Heap)
 }
 
 /// Prints what was logged with no times, each of which is held to be of now.
-fn told(heap: Heap, text: &Str, from: Time)
-        uses Clock, Out {
+fn told{Clock, Out}(heap: Heap, text: &Str, from: Time) {
     let from = String.from(heap, from)
     let to = String.from(heap, Clock.time())
     for line in text.lines() {
@@ -101,22 +98,19 @@ impl LogForm for Short {
     }
 }
 
-fn read(heap: Heap, path: &Str) -> Result<String, IoError>
-        uses Fs {
+fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_text(heap)
 }
 
-fn many(long: &Str)
-        uses Log {
+fn many{Log}(long: &Str) {
     for _ in 0..4_u32 {
         Log.info("many", (long:))
     }
 }
 
-fn file(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Out, Threads {
+fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     let path = "log.txt"
     let start = Clock.time()
     // More than goes out at once.
@@ -164,8 +158,7 @@ fn file(heap: Heap) -> Result<(), IoError>
     Ok(())
 }
 
-fn main(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Log, Out, Threads {
+fn main{Clock, Fs, Log, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     kept(heap)
     file(heap)
 }

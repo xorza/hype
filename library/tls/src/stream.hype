@@ -59,15 +59,14 @@ impl TlsStream {
     /// Has the server that `tcp` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
     /// keys. It offers to speak `protocols`, such as `h2` and `http/1.1`, the first of them before the others, and `protocol` tells
     /// which it is. `tcp` is closed where that fails, or takes longer than `time`.
-    export async fn connect(
+    export async fn connect{Clock, Net, Random, Tasks}(
         heap: Heap,
         tcp: TcpStream,
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (config, tcp)
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<TlsStream, TlsError> from (config, tcp) {
         let connection = Connection.client(heap, config, server_name, protocols)
         TlsStream.over(heap, tcp.move(), connection.move(), time).await()
     }
@@ -75,25 +74,23 @@ impl TlsStream {
     /// Shows the client that `tcp` leads to who this server is, by `config`, and agrees with it on keys. The first of `protocols`
     /// that the client offers is spoken, and one that offers others alone is refused, unless there are none here. `tcp` is closed
     /// where that fails, or takes longer than `time`, as with a client that says nothing.
-    export async fn accept(
+    export async fn accept{Clock, Net, Random, Tasks}(
         heap: Heap,
         tcp: TcpStream,
         config: &ServerConfig,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (config, tcp)
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<TlsStream, TlsError> from (config, tcp) {
         let connection = Connection.server(heap, config, protocols)
         TlsStream.over(heap, tcp.move(), connection.move(), time).await()
     }
 
-    async fn over(
+    async fn over{Clock, Net, Random, Tasks}(
         heap: Heap,
         tcp: TcpStream,
         connection: Connection,
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (connection, tcp)
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<TlsStream, TlsError> from (connection, tcp) {
         mut connection = connection.move()
         let result = Tasks.timeout(
             time,
@@ -143,20 +140,21 @@ impl TlsStream {
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
     /// end has said that it writes no more.
-    export async fn read(self: &Self, into: &mut [u8]) -> Result<usize, TlsError>
-            uses Clock, Net, Random {
+    export async fn read{Clock, Net, Random}(
+        self: &Self,
+        into: &mut [u8],
+    ) -> Result<usize, TlsError> {
         mut buffer = self.reading.receive().await()?
         let result = self.read_in_turn(&mut buffer, into).await()
         self.reading.try_send(buffer.move()).drop()
         result
     }
 
-    async fn read_in_turn(
+    async fn read_in_turn{Clock, Net, Random}(
         self: &Self,
         buffer: &mut DeframerVecBuffer,
         into: &mut [u8],
-    ) -> Result<usize, TlsError>
-            uses Clock, Net, Random {
+    ) -> Result<usize, TlsError> {
         if into.is_empty() {
             return 0
         }
@@ -191,16 +189,18 @@ impl TlsStream {
 
     /// Writes every byte: each is on its way, and none is known to have come. After an error some may have been written, and
     /// where the task was stopped the others of those that were sealed go out before what is written next.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), TlsError>
-            uses Net {
+    export async fn write{Net}(self: &Self, bytes: &[u8]) -> Result<(), TlsError> {
         mut queue = self.writing.receive().await()?
         let result = self.write_in_turn(&mut queue, bytes).await()
         self.give_back(queue.move())
         result
     }
 
-    async fn write_in_turn(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result<(), TlsError>
-            uses Net {
+    async fn write_in_turn{Net}(
+        self: &Self,
+        queue: &mut ByteQueue,
+        bytes: &[u8],
+    ) -> Result<(), TlsError> {
         mut done = 0_usize
         loop {
             self.send(queue).await()?
@@ -215,20 +215,18 @@ impl TlsStream {
 
     /// Writes the first of `bytes`, 64 KiB at most, and gives how many: 0 where there are none. Where it was stopped, or
     /// failed, it has written none of them, so what is left is known, and who writes after goes on from there.
-    export async fn write_some(self: &Self, bytes: &[u8]) -> Result<usize, TlsError>
-            uses Net {
+    export async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, TlsError> {
         mut queue = self.writing.receive().await()?
         let result = self.write_some_in_turn(&mut queue, bytes).await()
         self.give_back(queue.move())
         result
     }
 
-    async fn write_some_in_turn(
+    async fn write_some_in_turn{Net}(
         self: &Self,
         queue: &mut ByteQueue,
         bytes: &[u8],
-    ) -> Result<usize, TlsError>
-            uses Net {
+    ) -> Result<usize, TlsError> {
         self.send(queue).await()?
         let count = self.seal(queue, bytes) catch error { fail self.told(queue, error).await() }
         // What is sealed counts as written: what is not sent now is sent before anything else, and who writes that is told
@@ -238,8 +236,7 @@ impl TlsStream {
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
-    export async fn finish(self: &Self) -> Result<(), TlsError>
-            uses Net {
+    export async fn finish{Net}(self: &Self) -> Result<(), TlsError> {
         self.core.lock(|core| core.common_state.send_close_notify())
         self.write(&[]).await()?
         self.tcp.finish()?
@@ -260,8 +257,7 @@ impl TlsStream {
     }
 
     /// Ends it. It neither waits nor says so to the other end, to which it is cut off unless `finish` was called.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let TlsStream(tcp:, ..) = self.move()
         tcp.close()
     }
@@ -278,16 +274,14 @@ impl TlsStream {
     }
 
     /// Ends the turn to write, and sends what this end had to say meanwhile, which whoever found that left to this one.
-    fn give_back(self: &Self, queue: ByteQueue)
-            uses Net {
+    fn give_back{Net}(self: &Self, queue: ByteQueue) {
         self.writing.try_send(queue.move()).drop()
         self.send_left()
     }
 
     /// Sends what this end has to say of itself, as why it goes no further, as far as the network takes it now, unless another task has
     /// the turn to write, by `give_back`.
-    fn send_left(self: &Self)
-            uses Net {
+    fn send_left{Net}(self: &Self) {
         while self.core.lock(|core| !core.common_state.sendable_tls.is_empty()) {
             let queue = self.writing.try_receive() else { return }
             mut queue = queue.move()
@@ -301,8 +295,7 @@ impl TlsStream {
 
     /// Sends what `queue` has, or what else is to be sent where it has nothing, and gives whether that is all gone. It waits for
     /// nothing.
-    fn send_now(self: &Self, queue: &mut ByteQueue) -> bool
-            uses Net {
+    fn send_now{Net}(self: &Self, queue: &mut ByteQueue) -> bool {
         if queue.is_empty() {
             self.seal(queue, &[]).drop()
         }
@@ -332,15 +325,13 @@ impl TlsStream {
     }
 
     /// Sends what tells the other end of an error, if it is still there, and gives the error.
-    async fn told(self: &Self, queue: &mut ByteQueue, error: Error) -> TlsError
-            uses Net {
+    async fn told{Net}(self: &Self, queue: &mut ByteQueue, error: Error) -> TlsError {
         self.send(queue).await().drop()
         TlsError.Tls(error)
     }
 
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
-    async fn send(self: &Self, queue: &mut ByteQueue) -> Result<(), NetError>
-            uses Net {
+    async fn send{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), NetError> {
         while !queue.is_empty() {
             let count = self.tcp.write_some(queue.peek()).await()?
             queue.consume(count)
@@ -350,8 +341,10 @@ impl TlsStream {
 }
 
 /// Goes on until both ends agreed on keys, and the other has what it needs to know so.
-async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result<(), TlsError>
-        uses Clock, Net, Random, Tasks {
+async fn shake_hands{Clock, Net, Random, Tasks}(
+    connection: &mut Connection,
+    tcp: &TcpStream,
+) -> Result<(), TlsError> {
     loop {
         let result = shake_on(connection).await()
         while !connection.sendable().is_empty() {
@@ -377,8 +370,7 @@ async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result<(),
 }
 
 /// Handles what has come.
-async fn shake_on(connection: &mut Connection) -> Result<(), Error>
-        uses Clock, Random, Tasks {
+async fn shake_on{Clock, Random, Tasks}(connection: &mut Connection) -> Result<(), Error> {
     connection.process()?
     if connection.is_certificate_awaited() {
         // The system may ask the network, which holds up no other task on a thread of its own.

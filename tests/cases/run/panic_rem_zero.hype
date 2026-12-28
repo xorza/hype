@@ -9,8 +9,7 @@ fn rem(a: u16, b: u16) -> u16 {
     a % b
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(1_i64)
     rem(7, 2).drop()
     rem(7, 0).drop()

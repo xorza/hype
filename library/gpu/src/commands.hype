@@ -148,13 +148,12 @@ impl Commands {
 
     /// As `draw_pass`, whose draws `count` calls of `draw` record on several threads at once, each with its number. What they draw
     /// is in the order of their numbers. It is for passes of thousands of draws: fewer are recorded sooner by one thread.
-    export fn draw_pass_in_parts(
+    export fn draw_pass_in_parts{Threads}(
         self: &mut Self,
         targets: &Targets,
         count: usize,
         draw: &fn(usize, &mut DrawPass) + Sync,
-    )
-            uses Threads {
+    ) {
         let device = self.device
         let (formats:, size:) = self.begin_pass(targets, Draws.InParts)
         mut parts = Vec.new(device.heap)

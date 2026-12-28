@@ -28,7 +28,7 @@ fn param(x: Array<u8, Player.NONE>) { }
 
 impl Destroy for Player { fn destructor(self: &mut Self) { } }
 
-impl Unknown uses Missing { fn area(self: &Self) { } }
+impl{Missing} Unknown { fn area(self: &Self) { } }
 
 trait Marked {
     @lang(runtime_start) fn runtime_start() -> u8

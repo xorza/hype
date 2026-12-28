@@ -20,8 +20,7 @@ comptime INFINITE: f64 = 1.0 / 0.0
 comptime BITS = [f64_bits(NONE), f64_bits(NEGATED), f64_bits(SUM), f64_bits(WIDE), f64_bits(SAME)]
 comptime NARROW_BITS = [f32_bits(ROOT), f32_bits(NARROW)]
 
-fn main()
-        uses Out {
+fn main{Out}() {
     for bits in &BITS {
         Out.print("${bits:x}")
     }

@@ -14,8 +14,7 @@ fn sum(xs: &[i64]) -> i64 {
     sum
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let xs = [1_i64, 2, 3]
     let last = usize.wrapping_from(-1_i64)
     Out.print(sum(&xs[..=last]))

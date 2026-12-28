@@ -81,8 +81,7 @@ fn placed(list: &mut [u16], wide: &mut [i64], nth: usize) {
     wide[nth - 1] = 0
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     for n in &[0_i64, 1, -1, 1000, -123456789, 0x3fff_ffff_ffff] {
         let n = *n
         Out.print("${sums(n)} ${compared(n, u64.wrapping_from(n))}")

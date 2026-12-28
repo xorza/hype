@@ -19,8 +19,7 @@ export effect Terminal {
 
 impl Terminal {
     /// What paints for `stream`: `Out.print("${paint.of(&"error", Style(color: Color.Red))}: no such file")`.
-    export fn paint(stream: Stream) -> Paint
-            uses Terminal {
+    export fn paint{Terminal}(stream: Stream) -> Paint {
         Paint(colors: Terminal.colors(stream))
     }
 }

@@ -34,8 +34,7 @@ use transport.{Over, Transport}
 use url.Url
 
 /// Tells who asks: where from, and how many certificates it shows.
-async fn who(heap: Heap, request: Request)
-        uses Clock, Net, Random, Tasks {
+async fn who{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
     let certificates = request.peer_certificates(heap)
     for shown in &certificates {
         assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
@@ -46,8 +45,11 @@ async fn who(heap: Heap, request: Request)
 }
 
 /// What the client gets from `address`.
-async fn got(heap: Heap, client: &Client, address: &Str) -> Result<String, HttpError>
-        uses Clock, Net, Random, Tasks {
+async fn got{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    client: &Client,
+    address: &Str,
+) -> Result<String, HttpError> {
     let url = Url.parse(heap, address) catch why { panic("${why}") }
     let answer = client.send(Method.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
     let body = answer.body.read_all(heap, 1000).await()
@@ -55,8 +57,9 @@ async fn got(heap: Heap, client: &Client, address: &Str) -> Result<String, HttpE
     String.from_bytes(body.move()?) else { panic("an answer is a text") }
 }
 
-test "https goes over one connection as http does, and each end knows the other" fn(heap: Heap)
-        uses Random, Tasks {
+test "https goes over one connection as http does, and each end knows the other" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
         let known = ServerConfig.new(heap, certificate(heap))
@@ -97,8 +100,7 @@ test "https goes over one connection as http does, and each end knows the other"
     })
 }
 
-test "a server that nobody trusts, or that is no name, is not asked" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server that nobody trusts, or that is no name, is not asked" fn{Random, Tasks}(heap: Heap) {
     let of_none = Trust.of(Authorities.new(heap))
     let of_it = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
@@ -135,8 +137,12 @@ test "a server that nobody trusts, or that is no name, is not asked" fn(heap: He
     })
 }
 
-test "a client that says nothing holds a place for as long as a handshake may take" fn(heap: Heap)
-        uses Random, Tasks {
+test "a client that says nothing holds a place for as long as a handshake may take" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
     at_home(heap, CALM, 443, async |listener| {
         let server = ServerConfig.new(heap, certificate(heap))
         served(
@@ -158,8 +164,12 @@ test "a client that says nothing holds a place for as long as a handshake may ta
     })
 }
 
-test "a body that goes to the end of the connection has one where the server says so" fn(heap: Heap)
-        uses Random, Tasks {
+test "a body that goes to the end of the connection has one where the server says so" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
         let server = ServerConfig.new(heap, certificate(heap))
@@ -194,8 +204,11 @@ test "a body that goes to the end of the connection has one where the server say
     })
 }
 
-async fn accepted(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> TlsStream from (tcp, config)
-        uses Clock, Net, Random, Tasks {
+async fn accepted{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    tcp: TcpStream,
+    config: &ServerConfig,
+) -> TlsStream from (tcp, config) {
     TlsStream.accept(
         heap,
         tcp.move(),
@@ -205,8 +218,7 @@ async fn accepted(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> TlsStrea
     ).await() catch why { panic("${why}") }
 }
 
-test "a server says that an answer has ended only where it has" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server says that an answer has ended only where it has" fn{Random, Tasks}(heap: Heap) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
         let server = ServerConfig.new(heap, certificate(heap))
@@ -256,8 +268,10 @@ test "a server says that an answer has ended only where it has" fn(heap: Heap)
 }
 
 /// Reads all that comes into `text`.
-async fn to_the_end(tls: &TlsStream, text: &mut Vec<u8>) -> Result<(), TlsError>
-        uses Clock, Net, Random {
+async fn to_the_end{Clock, Net, Random}(
+    tls: &TlsStream,
+    text: &mut Vec<u8>,
+) -> Result<(), TlsError> {
     mut room = Array<u8, 100>.filled(0)
     loop {
         let count = tls.read(&mut room).await()?
@@ -268,8 +282,7 @@ async fn to_the_end(tls: &TlsStream, text: &mut Vec<u8>) -> Result<(), TlsError>
     }
 }
 
-test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
-        uses Random, Tasks {
+test "what a write that was stopped has left goes out by a flush" fn{Random, Tasks}(heap: Heap) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
         let server = ServerConfig.new(heap, certificate(heap))
@@ -318,8 +331,9 @@ test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
     })
 }
 
-test "what a slow client had no room for goes out before the answer has ended" fn(heap: Heap)
-        uses Random, Tasks {
+test "what a slow client had no room for goes out before the answer has ended" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let trust = trust_in_it(heap)
     // Four records, of which not all fit in the network.
     comptime COUNT = 65_530_usize

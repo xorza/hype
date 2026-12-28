@@ -36,12 +36,11 @@ export enum ColorRange {
 impl Swapchain {
     /// Has `device` present to `window`, which `hype.window` gives, or another library for windows. Where the system has no
     /// `ColorRange.Extended`, its `range` is `Standard`.
-    export fn new(
+    export fn new{Gpu}(
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result<Swapchain, GpuError>
-            uses Gpu {
+    ) -> Result<Swapchain, GpuError> {
         Gpu.new_swapchain(device, window.move(), range)
     }
 
@@ -57,8 +56,7 @@ impl Swapchain {
     /// Goes on to the next picture, as large as the window now is. It waits while the GPU is more than a frame behind.
     /// Where the last one was not presented, it is given again. A window that is minimized may have no picture, and gives one that
     /// nobody sees.
-    export fn next(self: &mut Self, size: Pixels) -> Result<(), GpuError>
-            uses Gpu {
+    export fn next{Gpu}(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
         Gpu.next_frame(self, size)
     }
 
@@ -68,14 +66,12 @@ impl Swapchain {
     }
 
     /// Submits `commands`, and has the window show the picture once they are done.
-    export fn present(self: &mut Self, commands: Commands) -> Result<(), GpuError>
-            uses Gpu {
+    export fn present{Gpu}(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
         Gpu.present(self, commands.move())
     }
 
     /// Ends it, once the GPU and the system are done with its pictures.
-    export fn close(self: Self)
-            uses Gpu {
+    export fn close{Gpu}(self: Self) {
         Gpu.close_swapchain(self.move())
     }
 

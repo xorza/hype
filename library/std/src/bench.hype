@@ -93,14 +93,12 @@ struct Ran { ns: u64, allocations: u64 }
 struct Reading { at: Instant, allocations: u64 }
 
 impl Reading {
-    fn new() -> Reading
-            uses Clock {
+    fn new{Clock}() -> Reading {
         let allocations = allocation_count()
         Reading(at: Clock.now(), allocations:)
     }
 
-    fn past(self: Self) -> Ran
-            uses Clock {
+    fn past{Clock}(self: Self) -> Ran {
         let took = Clock.now() - self.at
         Ran(ns: u64.from(took.ns), allocations: allocation_count() - self.allocations)
     }
@@ -129,8 +127,7 @@ impl Turn {
 
 /// Runs for a while as a processor grows warm and the calls of a run are counted out, and then for as long in runs
 /// that count.
-fn turn(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn
-        uses Clock {
+fn turn{Clock}(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn {
     let is_warm = Clock.now() + TURN
     mut calls = 1_u64
     loop {

@@ -6,8 +6,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 use core.iter.{IntoIterator, Iterator}
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
@@ -46,8 +45,7 @@ fn times(start: i64, end: i64) -> i64 {
 // ends at its largest; 60, 600 and 63 of an array read, changed, and read as a slice, each a
 // tenth and one; 1, 3 and
 // 4 of a `continue` and a `break`; 2, 1 and 0 of a countdown, and 3 of one made by `for`.
-fn main()
-        uses Out {
+fn main{Out}() {
     say(times(0, 0))
     say(times(0, 1))
     mut bits = 0_i64

@@ -46,8 +46,7 @@ pub struct Wanted {
     pub at: Option<At>,
 }
 
-pub fn add(heap: Heap, wanted: Wanted) -> Result<(), LoadError>
-        uses Clock, Env, Fs, Out, Processes {
+pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result<(), LoadError> {
     mut listing = Listing.read(heap, ".")?
     let path = listing.path(heap, listing.here)
     let by = path.as_str()
@@ -118,14 +117,13 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result<(), LoadError>
 }
 
 /// The folder of the package that is meant where none is named: the root, or the only one there is.
-fn package_folder(
+fn package_folder{Fs}(
     heap: Heap,
     graph: &mut PackageGraph,
     kept: &Kept,
     address: &Str,
     by: &Str,
-) -> Result<String, LoadError>
-        uses Fs {
+) -> Result<String, LoadError> {
     if kept.list.has(MANIFEST_FILE) {
         return Ok(String.new(heap))
     }
@@ -159,8 +157,12 @@ fn package_folder(
 }
 
 /// Writes a manifest's text in the one style, over the text `before` that it was made of.
-pub fn write_formatted(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result<(), LoadError>
-        uses Clock, Fs {
+pub fn write_formatted{Clock, Fs}(
+    heap: Heap,
+    path: &Str,
+    before: &Str,
+    text: &Str,
+) -> Result<(), LoadError> {
     let ast = Ast.parse_manifest(heap, text)
     assert(ast.errors().is_empty())
     replace(heap, path, before, format(heap, path, &ast, text).as_str())
@@ -172,14 +174,13 @@ fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {
 
 /// The name by which the workspace has the package `name`, where a member of it takes the package from
 /// there. `None` where the entry is a new one named `label`, which nothing else is named.
-fn shared_label(
+fn shared_label{Fs}(
     heap: Heap,
     listing: &mut Listing,
     label: &Str,
     name: &Str,
     by: &Str,
-) -> Result<Option<String>, LoadError>
-        uses Fs {
+) -> Result<Option<String>, LoadError> {
     let here = listing.here
     if label_of(heap, listing, here, name)? is Some(label) {
         let name = String.from(heap, name)
@@ -227,13 +228,12 @@ fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result<(), Load
 }
 
 /// The name by which a file has the package `name` among its dependencies.
-fn label_of(
+fn label_of{Fs}(
     heap: Heap,
     listing: &mut Listing,
     of: Stating,
     name: &Str,
-) -> Result<Option<String>, LoadError>
-        uses Fs {
+) -> Result<Option<String>, LoadError> {
     for nth in 0..listing.dependencies(of).len() {
         if listing.package_name(heap, of, nth)?.as_str() == name {
             let label = listing.graph.label(&listing.dependencies(of)[nth])

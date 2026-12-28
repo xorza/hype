@@ -9,8 +9,7 @@ fn shl(a: u8, b: u8) -> u8 {
     a << b
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(1_i64)
     shl(1, 7).drop()
     shl(1, 8).drop()

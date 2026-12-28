@@ -7,8 +7,7 @@ use core.mem.size_of
 use core.ops.Destroy
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
@@ -43,13 +42,11 @@ fn sum(xs: &[i64]) -> i64 {
     total
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     all(|n| Out.print("end ${n}"))
 }
 
-fn all(say_end: &fn(i64))
-        uses Out {
+fn all{Out}(say_end: &fn(i64)) {
     mut i = 0_usize
     while i < COUNT {
         say(SQUARES[i])

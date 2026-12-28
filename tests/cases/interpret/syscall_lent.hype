@@ -11,12 +11,12 @@ use std.out.Out
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
-fn write(file: usize, bytes: &Array<u8, 2>, len: usize) uses Out {
+fn write{Out}(file: usize, bytes: &Array<u8, 2>, len: usize) {
     let start: *Array<u8, 2> = bytes
     Out.print(unsafe { syscall(64, file, start.address(), len, 0, 0, 0) })
 }
 
-fn main() uses Out {
+fn main{Out}() {
     let bytes = [0x61_u8, 0x0a]
     write(1, &bytes, 2)
     write(9, &bytes, 2)

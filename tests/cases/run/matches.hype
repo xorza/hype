@@ -31,8 +31,7 @@ fn area(a: &Shape, b: &Shape) -> i64 {
     }
 }
 
-fn asked(n: i64) -> bool
-        uses Out {
+fn asked{Out}(n: i64) -> bool {
     Out.print("asked ${n}")
     n > 5
 }
@@ -42,8 +41,7 @@ fn add(n: &mut i64) -> i64 {
     *n
 }
 
-fn pick(loud: Option<Loud>, least: i64) -> i64
-        uses Out {
+fn pick{Out}(loud: Option<Loud>, least: i64) -> i64 {
     match loud.move() {
         Some(l) if l.n > least => {
             Out.print("kept ${l.n}")
@@ -71,13 +69,11 @@ fn n_of(loud: &Loud) -> i64 {
     loud.n
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     all(|n| Out.print("end ${n}"))
 }
 
-fn all(say: &fn(i64))
-        uses Out {
+fn all{Out}(say: &fn(i64)) {
     Out.print(area(&Shape.Circle(3), &Shape.Circle(3)))
     Out.print(area(&Shape.Circle(3), &Shape.Circle(4)))
     Out.print(area(&Shape.Rect(w: 5, h: 2), &Shape.Empty))

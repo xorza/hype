@@ -111,8 +111,7 @@ struct Kept<T> { comptime for f in T.fields {
     comptime if !f.has<Skip>() { @Label(len: 1, first: 2) f.name: f.type }
 } }
 
-fn fields<T>()
-        uses Out {
+fn fields<T>{Out}() {
     comptime if T.has<Label>() {
         comptime label = T.attr<Label>()
         Out.print("${T.name} ${label.len} ${label.first}")
@@ -126,8 +125,7 @@ fn fields<T>()
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     Out.print(a == a)
     Out.print(a == Tower(level: 1, pos: Vec2(x: 1.0, y: 2.5)))

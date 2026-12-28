@@ -9,8 +9,7 @@ use core.string.String
 use core.unicode.UNICODE_VERSION
 use std.out.Out
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let texts = [
         "",
         "Hello, World 42!",

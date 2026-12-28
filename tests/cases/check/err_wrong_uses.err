@@ -1,66 +1,66 @@
-src/main.hype:7:25: error: `Missing` is not declared
-fn missing(x: i32) uses Missing { }
-                        ^^^^^^^
-src/main.hype:8:27: error: expected an effect
-fn no_effect(x: i32) uses Quiet { }
-                          ^^^^^
-src/main.hype:9:29: error: `Missing` is not declared
-fn beside(x: i32) uses Net, Missing { }
-                            ^^^^^^^
-src/main.hype:10:28: error: `Missing` is not declared
-fn generic<T>(x: i32) uses Missing { }
-                           ^^^^^^^
-src/main.hype:11:31: error: `Missing` is not declared
-fn gives(x: i32) -> bool uses Missing { true }
-                              ^^^^^^^
-src/main.hype:13:46: error: `Missing` is not declared
-impl S { fn method(self: &Self, x: i32) uses Missing { }
-                                             ^^^^^^^
-src/main.hype:14:26: error: `Missing` is not declared
- fn of_type(x: i32) uses Missing { } }
+src/main.hype:7:12: error: `Missing` is not declared
+fn missing{Missing}(x: i32) { }
+           ^^^^^^^
+src/main.hype:8:14: error: expected an effect
+fn no_effect{Quiet}(x: i32) { }
+             ^^^^^
+src/main.hype:9:16: error: `Missing` is not declared
+fn beside{Net, Missing}(x: i32) { }
+               ^^^^^^^
+src/main.hype:10:15: error: `Missing` is not declared
+fn generic<T>{Missing}(x: i32) { }
+              ^^^^^^^
+src/main.hype:11:10: error: `Missing` is not declared
+fn gives{Missing}(x: i32) -> bool { true }
+         ^^^^^^^
+src/main.hype:13:20: error: `Missing` is not declared
+impl S { fn method{Missing}(self: &Self, x: i32) { }
+                   ^^^^^^^
+src/main.hype:14:13: error: `Missing` is not declared
+ fn of_type{Missing}(x: i32) { } }
+            ^^^^^^^
+src/main.hype:28:13: error: the effect of a `fn` type is a `dyn`, `fn{dyn Net}()`, as its code is reached through a table
+fn a(f: &fn{Net}(i32)) { f(true) }
+            ^^^
+src/main.hype:28:26: error: `a` does not declare `Net`, which this `fn` uses
+fn a(f: &fn{Net}(i32)) { f(true) }
                          ^^^^^^^
-src/main.hype:28:23: error: the effect of a `fn` type is a `dyn`, `fn{dyn Net}()`, as its code is reached through a table
-fn a(f: &fn(i32) uses Net) { f(true) }
-                      ^^^
-src/main.hype:28:30: error: `a` does not declare `Net`, which this `fn` uses
-fn a(f: &fn(i32) uses Net) { f(true) }
-                             ^^^^^^^
-src/main.hype:28:32: error: expected `i32`, found `bool`
-fn a(f: &fn(i32) uses Net) { f(true) }
-                               ^^^^
-src/main.hype:29:32: error: this effect is already in the list
-fn b(f: &fn(i32) uses dyn Net, dyn Net) { f(true) }
-                               ^^^^^^^
-src/main.hype:29:43: error: `b` does not declare `Net`, which this `fn` uses
-fn b(f: &fn(i32) uses dyn Net, dyn Net) { f(true) }
-                                          ^^^^^^^
-src/main.hype:29:45: error: expected `i32`, found `bool`
-fn b(f: &fn(i32) uses dyn Net, dyn Net) { f(true) }
-                                            ^^^^
-src/main.hype:30:27: error: `Missing` is not declared
-fn c(f: &fn(i32) uses dyn Missing) { f(true) }
-                          ^^^^^^^
-src/main.hype:31:27: error: expected an effect
-fn d(f: &fn(i32) uses dyn Quiet) { f(true) }
-                          ^^^^^
+src/main.hype:28:28: error: expected `i32`, found `bool`
+fn a(f: &fn{Net}(i32)) { f(true) }
+                           ^^^^
+src/main.hype:29:22: error: this effect is already in the list
+fn b(f: &fn{dyn Net, dyn Net}(i32)) { f(true) }
+                     ^^^^^^^
+src/main.hype:29:39: error: `b` does not declare `Net`, which this `fn` uses
+fn b(f: &fn{dyn Net, dyn Net}(i32)) { f(true) }
+                                      ^^^^^^^
+src/main.hype:29:41: error: expected `i32`, found `bool`
+fn b(f: &fn{dyn Net, dyn Net}(i32)) { f(true) }
+                                        ^^^^
+src/main.hype:30:17: error: `Missing` is not declared
+fn c(f: &fn{dyn Missing}(i32)) { f(true) }
+                ^^^^^^^
+src/main.hype:31:17: error: expected an effect
+fn d(f: &fn{dyn Quiet}(i32)) { f(true) }
+                ^^^^^
 src/main.hype:32:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
-unsafe extern fn g(x: i32) uses dyn Net
+unsafe extern fn g{dyn Net}(x: i32)
                  ^
-src/main.hype:32:33: error: an external function is passed no implementation, and names its effect alone, as `{Out}`
-unsafe extern fn g(x: i32) uses dyn Net
-                                ^^^^^^^
+src/main.hype:32:20: error: an external function is passed no implementation, and names its effect alone, as `{Out}`
+unsafe extern fn g{dyn Net}(x: i32)
+                   ^^^^^^^
 src/main.hype:33:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
-unsafe extern fn h(x: i32) uses Net, Net
+unsafe extern fn h{Net, Net}(x: i32)
                  ^
-src/main.hype:33:38: error: this effect is already in the list
-unsafe extern fn h(x: i32) uses Net, Net
-                                     ^^^
+src/main.hype:33:25: error: this effect is already in the list
+unsafe extern fn h{Net, Net}(x: i32)
+                        ^^^
 src/main.hype:34:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
-unsafe extern fn i(x: i32) uses Missing
+unsafe extern fn i{Missing}(x: i32)
                  ^
-src/main.hype:34:33: error: `Missing` is not declared
-unsafe extern fn i(x: i32) uses Missing
-                                ^^^^^^^
+src/main.hype:34:20: error: `Missing` is not declared
+unsafe extern fn i{Missing}(x: i32)
+                   ^^^^^^^
 src/main.hype:35:10: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 fn j() { unsafe { g(true) } 
          ^^^^^^
@@ -82,39 +82,39 @@ src/main.hype:36:13: error: expected `i32`, found `bool`
 src/main.hype:37:2: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
  unsafe { i(true) } }
  ^^^^^^
-src/main.hype:38:26: error: this effect is already in the list
-fn two(x: i32) uses Net, Net, Out { Net.go() 
-                         ^^^
-src/main.hype:40:28: error: this effect is already in the list
-fn twice(x: i32) uses Out, Out, Net { two(1) 
-                           ^^^
+src/main.hype:38:13: error: this effect is already in the list
+fn two{Net, Net, Out}(x: i32) { Net.go() 
+            ^^^
+src/main.hype:40:15: error: this effect is already in the list
+fn twice{Out, Out, Net}(x: i32) { two(1) 
+              ^^^
 src/main.hype:41:6: error: expected `i32`, found `bool`
  two(true) }
      ^^^^
-src/main.hype:42:28: error: this effect is already in the list
-fn mixed(x: i32) uses Out, dyn Out, Net { twice(1) }
-                           ^^^^^^^
-src/main.hype:43:33: error: this effect is already in the list
-fn mixed2(x: i32) uses dyn Out, Out, Net { twice(1) }
-                                ^^^
-src/main.hype:45:29: error: this effect is already in the list
-impl Net for Held uses Out, Out { fn go(self: &Self) { Out.put() } }
-                            ^^^
-src/main.hype:45:56: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
-impl Net for Held uses Out, Out { fn go(self: &Self) { Out.put() } }
-                                                       ^^^^^^^^^
-src/main.hype:47:25: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
-impl Net for Held2 uses dyn Out { fn go(self: &Self) { Out.put() } }
-                        ^^^^^^^
-src/main.hype:47:56: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
-impl Net for Held2 uses dyn Out { fn go(self: &Self) { Out.put() } }
-                                                       ^^^^^^^^^
-src/main.hype:49:25: error: `Missing` is not declared
-impl Net for Held3 uses Missing { fn go(self: &Self) { Out.put() } }
-                        ^^^^^^^
-src/main.hype:49:56: error: `<Held3 as Net>.go` does not declare `Out`, which `Out.put` uses
-impl Net for Held3 uses Missing { fn go(self: &Self) { Out.put() } }
-                                                       ^^^^^^^^^
+src/main.hype:42:15: error: this effect is already in the list
+fn mixed{Out, dyn Out, Net}(x: i32) { twice(1) }
+              ^^^^^^^
+src/main.hype:43:20: error: this effect is already in the list
+fn mixed2{dyn Out, Out, Net}(x: i32) { twice(1) }
+                   ^^^
+src/main.hype:45:11: error: this effect is already in the list
+impl{Out, Out} Net for Held { fn go(self: &Self) { Out.put() } }
+          ^^^
+src/main.hype:45:52: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
+impl{Out, Out} Net for Held { fn go(self: &Self) { Out.put() } }
+                                                   ^^^^^^^^^
+src/main.hype:47:6: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
+impl{dyn Out} Net for Held2 { fn go(self: &Self) { Out.put() } }
+     ^^^^^^^
+src/main.hype:47:52: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
+impl{dyn Out} Net for Held2 { fn go(self: &Self) { Out.put() } }
+                                                   ^^^^^^^^^
+src/main.hype:49:6: error: `Missing` is not declared
+impl{Missing} Net for Held3 { fn go(self: &Self) { Out.put() } }
+     ^^^^^^^
+src/main.hype:49:52: error: `<Held3 as Net>.go` does not declare `Out`, which `Out.put` uses
+impl{Missing} Net for Held3 { fn go(self: &Self) { Out.put() } }
+                                                   ^^^^^^^^^
 src/main.hype:53:9: error: `k` does not declare `Net`, which `Net.go` uses
   c(|x| Net.go()) 
         ^^^^^^^^

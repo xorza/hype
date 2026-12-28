@@ -77,8 +77,11 @@ pub struct Held {
 pub enum Choice { Any, New }
 
 impl Pool {
-    pub fn new(heap: Heap, config: &ClientConfig, limits: ClientLimits) -> Pool from (Net, config)
-            uses Net {
+    pub fn new{Net}(
+        heap: Heap,
+        config: &ClientConfig,
+        limits: ClientLimits,
+    ) -> Pool from (Net, config) {
         let state = PoolState(
             free_count: limits.connection_count_max,
             trials: Vec.new(heap),
@@ -95,8 +98,11 @@ impl Pool {
     }
 
     /// A connection to `origin` with room for a request. Where there are as many as there may be it waits for one.
-    pub async fn connection(self: &Self, origin: &Origin, choice: Choice) -> Result<Held, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn connection{Clock, Net, Random, Tasks}(
+        self: &Self,
+        origin: &Origin,
+        choice: Choice,
+    ) -> Result<Held, HttpError> {
         mut waited: Option<u64> = None
         loop {
             self.close_stale()
@@ -190,15 +196,16 @@ impl Pool {
         Some(Turn.Connect(idle: idle.move(), trial:))
     }
 
-    pub fn close(self: Self)
-            uses Net {
+    pub fn close{Net}(self: Self) {
         let Pool(kept:, ..) = self.move()
         kept.close(|kept| kept.close())
     }
 
     /// Connects, where a place is taken for it, and takes the place 0 of the connection.
-    async fn connect(self: &Self, origin: &Origin) -> Result<Lease<Kept>, HttpError>
-            uses Clock, Net, Random, Tasks {
+    async fn connect{Clock, Net, Random, Tasks}(
+        self: &Self,
+        origin: &Origin,
+    ) -> Result<Lease<Kept>, HttpError> {
         let transport = self.transport(origin).await()?
         let http = if transport.is_of_two(self.heap) {
             let http = Mux.new(
@@ -220,11 +227,10 @@ impl Pool {
         }
     }
 
-    async fn transport(
+    async fn transport{Clock, Net, Random, Tasks}(
         self: &Self,
         origin: &Origin,
-    ) -> Result<Transport, HttpError> from inner(self)
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Transport, HttpError> from inner(self) {
         let host = origin.host.as_str()
         if origin.scheme == Scheme.Http {
             return Transport.Plain(self.tcp(host, origin.port).await()?)
@@ -241,8 +247,11 @@ impl Pool {
         ).await()
     }
 
-    async fn tcp(self: &Self, host: &Str, port: u16) -> Result<TcpStream, NetError> from inner(self)
-            uses Clock, Net, Random, Tasks {
+    async fn tcp{Clock, Net, Random, Tasks}(
+        self: &Self,
+        host: &Str,
+        port: u16,
+    ) -> Result<TcpStream, NetError> from inner(self) {
         Tasks.timeout(
             self.limits.connect_time,
             async || self.connector.connect(self.heap, host, port).await(),
@@ -250,8 +259,7 @@ impl Pool {
     }
 
     /// Closes those that nobody used for as long as one is kept.
-    fn close_stale(self: &Self)
-            uses Clock, Net {
+    fn close_stale{Clock, Net}(self: &Self) {
         let now = Clock.now()
         while self.kept.take(|kept| now - kept.http.heard_at() > self.limits.quiet_time) is
                 Some(kept) {
@@ -293,8 +301,7 @@ impl Held {
     }
 
     /// Ends the use of it. It is kept where another request can have it.
-    pub fn end(self: Self)
-            uses Net {
+    pub fn end{Net}(self: Self) {
         match self.way() {
             .One(http) => if !http.is_free() { self.lease.retire() },
             .Two(http:, place:) => {
@@ -308,15 +315,13 @@ impl Held {
     }
 
     /// Ends the use of it, and lets no other request have it. Those of HTTP/2 that have it go on.
-    fn end_for_good(self: Self)
-            uses Net {
+    fn end_for_good{Net}(self: Self) {
         self.way().leave()
         self.lease.retire()
         self.give_back()
     }
 
-    fn give_back(self: Self)
-            uses Net {
+    fn give_back{Net}(self: Self) {
         let Held(lease:, state:, ..) = self.move()
         let gone = lease.end()
         let is_gone = (&gone) is .Some(_)
@@ -329,8 +334,7 @@ impl Held {
 }
 
 impl Kept {
-    fn close(self: Self)
-            uses Net {
+    fn close{Net}(self: Self) {
         let Kept(http:, ..) = self.move()
         http.close()
     }

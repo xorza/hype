@@ -52,12 +52,9 @@ Reading the outside world also requires an effect. The library declares the effe
 
 ```
 fn total(items: &[Item]) -> i32                               // computes only
-fn load(path: &Str) -> Result<Config, Error>
-        uses Fs          // may read files
-async fn fetch(url: &Str) -> Bytes
-        uses Net         // may use the network, and wait
-fn report(lines: &[Line])
-        uses dyn Out     // compiled once, whatever Out is
+fn load{Fs}(path: &Str) -> Result<Config, Error>          // may read files
+async fn fetch{Net}(url: &Str) -> Bytes         // may use the network, and wait
+fn report{dyn Out}(lines: &[Line])     // compiled once, whatever Out is
 
 fn total(items: &[Item]) -> i32 {
     load("a.toml")                                            // error: total does not declare Fs
@@ -66,21 +63,20 @@ fn total(items: &[Item]) -> i32 {
 
 - A function may call only functions whose effects are included in its own.
 - Under `uses Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. Refused: `uses impl Net` for the first, a word at each effect for the form nearly every function has, where `T: Trait` is the plain form of a bound; a table for every effect, as Zig's [`Io`](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), an indirect call an operation. Cost: that a function is compiled for each implementation is not said.
-- A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. One without the word is an error. A trait's method that `uses E`, with no `dyn`, is not called through `dyn Trait`. An external function is passed no implementation, and its effect takes no `dyn`.
+- A function type's effect is always `dyn`, `fn{dyn Out}()`, as its code is reached through a table. One without the word is an error. A trait's method that `uses E`, with no `dyn`, is not called through `dyn Trait`. An external function is passed no implementation, and its effect takes no `dyn`.
 - The name of an effect made for sharing is a value where the effect is used: `Fs` is a reference to the implementation in force, a `&dyn Fs`, which a field keeps as any reference. So a handle asks the implementation that made it, whichever is in force as it is used: a `File` closes through the `Fs` that opened it. A call through one needs the effect as any other does, so a handle hides nothing from a signature, and a destructor cannot use one. The name alone gives one, never a `&` to an implementation. It is `Send` and `Sync`. For any other effect no name is bound to an implementation and no field stores one: a second way to it would let one operation run inside another. As Java's [`Path`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html) gives the file system that created it, and a file of Go's [`fs.FS`](https://pkg.go.dev/io/fs) closes itself. Refused: the implementation in force at each call, by which a file is closed by one that never opened it, as in [Zig](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), where `file.close(io)` takes any; a [type for each `with`](https://docs.rs/generativity/latest/generativity/), a second relation beside borrowing and blind behind a type parameter; a method that gives the reference, a name each effect would leave free. Cost: two words in each handle, and a call through a table for each of its operations.
 - Trait methods can do only what the trait declares: an impl's method declares the same effects, passed the same way.
 - A closure's effects are inferred from its body, and are among those of the function it is written in. The closure uses the implementation in force where it is written, not where it is called, and holds it as it holds a capture by reference: it does not outlive the function that wrote it. It holds one that is passed to nothing too, where it calls an external function that `uses` the effect or an operation on a reference, and in a function that C calls, which is handed none, such a closure is an error but under a `with`. Refused: the innermost `with` where the closure is called, as Koka's handlers, by which a function changes what a closure does and declares nothing.
 - `main` declares the effects the program needs.
 - An effect's implementation is replaced with a `with` block, which answers only for what is made under it. A function's `uses` names each effect that its code asks, whichever implementation answers. So a function that is given a `file: &File` and calls `file.read_text(heap)` under `with Fs = Fake()` is an error until it says `uses Fs`, as the file asks the `Fs` that opened it. It holds for each way to ask: a reference to the implementation, a method of a type that keeps one, and a trait's method of a `T` or a `dyn`. A value of a type parameter's type counts always, as what is called with it [may read its fields](#reflection). The regions of the borrow checker tell where a value came from. Refused: the handle as the permission, by which a struct hides a file from a signature and a value deletes one as it ends; an error by the types of the signature alone, by which `x.file().read()` is missed. Cost: a fake beside a caller's file needs a `uses`.
-- For what a closure asks its writer answers, who wrote the call: for what it captured, and for what it is given of the writer's, as by `Mutex.lock` or `Tasks.each`. For what whoever calls it chooses, the type it is passed as declares the effect: `&fn(&File) -> i64 uses dyn Fs`. A `fn` with no `uses` asks nothing of its caller's.
+- For what a closure asks its writer answers, who wrote the call: for what it captured, and for what it is given of the writer's, as by `Mutex.lock` or `Tasks.each`. For what whoever calls it chooses, the type it is passed as declares the effect: `&fn{dyn Fs}(&File) -> i64`. A `fn` with no `uses` asks nothing of its caller's.
 - A function with no `&mut`, no effects and no `Mutex`, `Atomic`, `Once`, closure or `dyn` in what it is given is deterministic: the same arguments give the same result. A closure or a `dyn` may read the clock through what it captured.
 - There is no `Cell` or `RefCell`: data can be changed only through `&mut`, so `&` means read-only. The only exceptions are the allocator, `Mutex`, `Atomic` and `Once`.
 
 ```
 trait Shape { fn area(self: &Self) -> f32 }    // no implementation can use the network
 
-async fn main()
-        uses Fs, Net {
+async fn main{Fs, Net}() {
     let cfg = load("a.toml") catch _ { default_config() }
 }
 
@@ -100,8 +96,7 @@ impl Clock for FakeClock {
     fn now(self: &Self) -> Instant { self.t }
 }
 
-fn elapsed(start: Instant) -> Duration
-        uses Clock { Clock.now() - start }
+fn elapsed{Clock}(start: Instant) -> Duration { Clock.now() - start }
 
 with Clock = FakeClock(t: start) {
     let d = elapsed(start)
@@ -112,15 +107,14 @@ with Clock = FakeClock(t: start) {
 
 ```
 impl Log {
-    export fn line(text: &Str)
-            uses Log {
+    export fn line{Log}(text: &Str) {
         Log.write(text)
         Log.write("\n")
     }
 }
 ```
 
-- **An implementation asks the effects that its `impl` names, `impl Log for FileLog uses Fs`, through what it keeps alone**: a `file: &File`, or the `fs: &dyn Fs` that is `Fs` where it was made. What is in force where an operation is called is not passed to it, so none calls itself for ever, and what an operation is given it does not ask either, as that is its caller's. A function that takes one is called under a `with`: `with Fs = self.fs { self.file.write(line) }`. Whoever writes `with Log = FileLog.new(&file)` answers for it and says `uses Fs`, as for each other thing that asks it, so a signature hides nothing. An operation's own signature stays as it is, and one marked `@default` names none. Refused: no effect in an implementation, by which a program sends its log to no file but by `unsafe` code; only the effect that it implements, by which `std` brings every destination; what is in force at the `with` passed on to each operation, as [Koka's handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handling-effects) have it, a second value beside the one that the program wrote.
+- **An implementation asks the effects that its `impl` names, `impl{Fs} Log for FileLog`, through what it keeps alone**: a `file: &File`, or the `fs: &dyn Fs` that is `Fs` where it was made. What is in force where an operation is called is not passed to it, so none calls itself for ever, and what an operation is given it does not ask either, as that is its caller's. A function that takes one is called under a `with`: `with Fs = self.fs { self.file.write(line) }`. Whoever writes `with Log = FileLog.new(&file)` answers for it and says `uses Fs`, as for each other thing that asks it, so a signature hides nothing. An operation's own signature stays as it is, and one marked `@default` names none. Refused: no effect in an implementation, by which a program sends its log to no file but by `unsafe` code; only the effect that it implements, by which `std` brings every destination; what is in force at the `with` passed on to each operation, as [Koka's handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handling-effects) have it, a second value beside the one that the program wrote.
 - An implementation with no such name touches the world in its `unsafe` code. Every function that asks the system something is an `unsafe fn`, the library's own that read a clock or the words threads share among them, so none is called with no word of it. What calls one answers for the effect by which a signature tells of it. Refused: a function private to its package, which leaves the same way around the effect to the rest of the package.
 - An operation's result does not refer into the implementation: it depends on the one other parameter that holds a reference, and `from` names them where several do. A closure passed to an operation of an effect cannot use that effect, and its implementation holds no closure that uses another effect whose operations change what implements it. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async. Refused: the implementation checked as any `&mut`, an error wherever a closure and the function it is passed to use one effect; operations over `&Self` with the state in `unsafe` code, which every fake in a test would need.
 - `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` names the effect alone, `uses Out`, and never `dyn Out`. The library marks the ones that reach the system.
@@ -130,8 +124,7 @@ impl Log {
 There is no global allocator. The allocator is passed as an argument when a container is created, and the container remembers it: a value is freed automatically at the end of its block, and there is nowhere else to get the allocator from at that point. The heap comes into `main` as an argument.
 
 ```
-fn main(heap: Heap)
-        uses Fs {
+fn main{Fs}(heap: Heap) {
     mut names = Vec.new(heap)        // Vec<String>: on the heap
     names.push(make_name(heap))      // no allocator needed when adding
 
@@ -176,15 +169,13 @@ n = 2
 ```
 
 ```
-fn read(heap: Heap, path: &Str) -> Result<Config, Error>
-        uses Fs {
+fn read{Fs}(heap: Heap, path: &Str) -> Result<Config, Error> {
     let f = File.open(path)?
     defer f.close()
     parse(&f.read_text(heap)?)
 }
 
-fn bad() -> Result<(), Error>
-        uses Fs {
+fn bad{Fs}() -> Result<(), Error> {
     let f = File.open("a.txt")?
 }                                // error: f is neither closed nor passed on
 
@@ -192,13 +183,11 @@ fn bad() -> Result<(), Error>
 struct File { fd: i32, fs: &dyn Fs }
 
 impl File {
-    fn open(path: &Str) -> Result<File, IoError> from Fs
-            uses Fs {
+    fn open{Fs}(path: &Str) -> Result<File, IoError> from Fs {
         Ok(File(fd: Fs.open(path)?, fs: Fs))
     }
 
-    fn close(self: Self)
-            uses Fs {
+    fn close{Fs}(self: Self) {
         let File(fd:, fs:) = self    // takes the value apart: nothing is left to close
         fs.close(fd)                 // the one that opened it
     }
@@ -211,7 +200,7 @@ impl File {
 - `Threads.join` and `Threads.each` are [functions of the library's effect](#side-effects) `Threads`, which has one operation: `Threads.run(count, job)` calls `job` with each number below `count`. Refused: `join` and `each` as operations, which are generic, so no table would hold them and there would be no `dyn Threads`.
 - The closures of one call may run one after another, in any order, so none may wait for another. No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and the interpreter, which has one thread, runs a program right. Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands. Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
 - A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A derived struct has the fields its arguments give it, so with a parameter for one neither is known. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`, as both are an `unsafe trait`. Refused: one trait for both, where an arena a thread does not compile, as an arena moves and is not shared.
-- A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end: `f: &fn(&mut T) + Sync`, `Box<dyn Shape + Send>`, `Box<async fn(&Request) -> Response uses dyn Net + Send + Sync>`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way. Refused: a marker before the type; every such type both, which refuses a closure that pushes to an arena.
+- A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end: `f: &fn(&mut T) + Sync`, `Box<dyn Shape + Send>`, `Box<async fn{dyn Net}(&Request) -> Response + Send + Sync>`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way. Refused: a marker before the type; every such type both, which refuses a closure that pushes to an arena.
 - An effect is made for sharing where its operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`; its implementation is `Sync`. The library declares each of its effects so, the clock among them. Cost: a clock made for a test counts in an `Atomic`, and the list of the program's arguments, made at the first call, needs a lock. What a closure holds for such an effect is `Send` and `Sync`, and for any other effect neither: so a thread's closure uses the shared effects alone. A closure passed to an operation of a shared effect may use that effect: threads start threads. Refused: a mark on the effect, two ways to say one thing; a thread's closure with no effect, where no server gives a thread to a connection.
 - State that several threads change lies in a `Mutex<T>` of the library, entered by a closure: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold a `Mutex`. A closure that locks the `Mutex` it is called by never returns or ends the program, by the system, and the interpreter reports it. Refused: a panic there, which takes the number of the thread at each lock; a guard, a lock held to its block's end and a type that is `Sync` and not `Send`; channels alone, where a counter is a thread and a protocol. Cost: no lock spans two statements.
 - `Atomic<T>` of the library is a number of 32 or 64 bits, a `bool`, or a type that says how it is a `u64`, which several threads change through a `&` with no lock: `next.add(1)`. Every operation runs in one order for all threads, as in [Go](https://pkg.go.dev/sync/atomic). `add` panics where the sum does not fit, as `+` does. Refused: `Mutex` alone, where a shared counter takes a lock; an order of memory at each call, as Rust's, wrong in ways no test shows; `add` that wraps, the one place where an overflow would pass unseen.
@@ -230,8 +219,7 @@ impl File {
 - An `async fn` that reaches itself is an error. The call is made through a boxed closure, which holds the state in memory of the allocator's:
 
 ```
-async fn crawl(heap: Heap, url: &Str, depth: u32)
-        uses Net {
+async fn crawl{Net}(heap: Heap, url: &Str, depth: u32) {
     if depth == 0 { return }
     let page = fetch(url).await()
     for link in page.links() {
@@ -244,7 +232,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32)
 - `main` may be an `async fn`, and so may a test: the program's entry runs it on the library's loop. A function that is not `async` starts no `async` one, so a program that waits anywhere has an `async fn main`.
 - What waits on others is `async`, with no plain twin. `Fs`, `Out`, `Env`, the clock's `now`, the standard input and a child process are plain, and are called from `async` code as from any. A long read leaves the loop by `Tasks.blocking(|| load(path)).await()`, which runs a plain closure on another thread. Refused: a child process that is `async`, by which a program that runs one command has an `async fn main`. Cost: a child waited for in `async` code holds a thread.
 - A task is stopped by its own waits. `Tasks.timeout(d, async || fetch(url).await()).await()` and `Tasks.race(a, b).await()` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, closing what it must, and the operation that stopped it returns when the task has ended. A closure given to `timeout` gives a `Result`, and `timeout` gives the same: an `Ok` however late, and `TimedOut` for an error that comes once the time is up. Refused: the task's state dropped at its wait, as [Tokio](https://tokio.rs/tokio/tutorial/select), under which no must-close value is held across one; a deadline passed by hand, as Go's `context`. Cost: a task that never waits is not stopped, and delays what stopped it.
-- An awaited operation of an effect under `dyn` allocates nothing: it takes the room of the largest implementation the program puts in force. A trait with an `async` method is no `dyn`, as one with a generic method is not: a generic stands in, or a boxed closure, `Box<async fn(&Request) -> Response uses dyn Net>`. Refused: such a method left out of the table, by which the error stands at a call and not at the type. Refused: a size that grows with implementations far from the call.
+- An awaited operation of an effect under `dyn` allocates nothing: it takes the room of the largest implementation the program puts in force. A trait with an `async` method is no `dyn`, as one with a generic method is not: a generic stands in, or a boxed closure, `Box<async fn{dyn Net}(&Request) -> Response>`. Refused: such a method left out of the table, by which the error stands at a call and not at the type. Refused: a size that grows with implementations far from the call.
 
 ### Unsafe code
 
@@ -283,8 +271,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32)
 - `unsafe` code may rely on a struct's layout only where the struct is marked `@layout(c)`: its fields lie in the order written, as C lays them out, and are numbers, `bool`, raw pointers, `extern fn(...)`, an `Option` of either, arrays of them and structs so marked. The layout of any other type is the compiler's. Refused: the order promised for every struct, as Go does, after which the compiler can never move a field.
 
 ```
-unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize
-        uses Out
+unsafe extern fn write{Out}(fd: i32, buf: *u8, len: usize) -> isize
 
 unsafe {
     let p: *mut u8 = raw_alloc(64)      // raw pointers
@@ -614,7 +601,7 @@ A lifetime has no name. The compiler infers what a result depends on by these ru
 
 - `-> &V from map` names the parameters the result depends on, and no other does: `map.get(key)` leaves `key` free. One name stands alone and several in parentheses, `from (a, b)`, as [Mojo](https://mojolang.org/docs/manual/values/lifetimes) lists them in `ref[a, b]`. A reference it names is borrowed itself, and a parameter by value gives what it refers to, a `T` too: `fn named<T: Named>(of: T) -> &Str from of { of.into_name() }`, where a `T` may be a reference. A body that gives back anything else is an error, and so is a `from` that says what the rules below do, as a second way to write one thing. `from` is a word there alone, so `i32.from(x)` stays a call. Refused: lifetime names, as Rust's, where the parameter has a name already; `from a, b`, as a comma ends a parameter where the type is a `fn`; `a | b`, which a `|` ends in a closure's parameters.
 - A method of a trait has its `from` in the impl too, and an operation of an effect names any parameter but `self`. A `fn` type gives a name to each parameter `from` names and to no other, `&fn(map: &Map, &Str) -> &V from map`: a function or a closure whose result depends on less is taken as one, one `from static` too. Refused: names on every parameter, which say nothing of the type; positions, `from 0`, which a parameter put before them changes.
-- `from Fs` names the implementation the caller passes for an effect made for sharing, among the parameters or alone, in a function that uses it and in a `fn` type: `fn open(path: &Str) -> File from Fs uses Fs`. What it returns lives no longer than the `with` that put the implementation in force. Refused: an effect counted among the parameters with no word, by which a `&Str` returned by a function that prints is held to its `Out`.
+- `from Fs` names the implementation the caller passes for an effect made for sharing, among the parameters or alone, in a function that uses it and in a `fn` type: `fn open{Fs}(path: &Str) -> File from Fs`. What it returns lives no longer than the `with` that put the implementation in force. Refused: an effect counted among the parameters with no word, by which a `&Str` returned by a function that prints is held to its `Out`.
 - `from` speaks of the result alone. Refused: a clause by which a function stores one reference parameter in another, which returns a new value instead.
 - **A function's result depends on its one parameter that holds a reference, and where several do, `from` says which**: with none it is an error that shows each. An operation of an effect goes by its parameters but `self`, and a `fn` type by the same rule: `&fn(a: &A, b: &B) -> &C from (a, b)`. As in [Rust](https://doc.rust-lang.org/reference/lifetime-elision.html). Refused: all of them, which holds a caller to what the body never gives back, with nothing in the text to show it; what the body gives back, by which an edit of a body fails a caller; no default, a `from` on each signature that could name one thing.
 - **What may refer to something by the type as it is written counts**: a struct with a reference given by value as a `&` does, and a `&fn` or a `Box<dyn Shape>`, as each lends what it hides. A `T` alone does not: it may be a reference, but no body can tell, and one that gives back what it holds is an error that names it. What a result depends on is settled there, where the function, the `fn` type or the operation is declared, and is the same whatever is put in for a `T`; an impl whose trait writes `T` for a result needs no word for the `&A` it puts in. Refused: `T` counted, a word on each generic function that takes a value beside a reference; the rule applied to the type a call ends up with, by which the body and its caller read two contracts.
@@ -993,20 +980,19 @@ A closure is stored in a field or returned in one of two ways: borrowed as `&fn`
 
 ```
 struct Rule { check: &fn(&Player) -> bool }             // borrowed: cannot outlive the closure
-struct Button { label: String, on_click: Box<fn() uses dyn Out> }
+struct Button { label: String, on_click: Box<fn{dyn Out}()> }
 
 fn make_adder(heap: Heap, n: i32) -> Box<fn(i32) -> i32> {
     Box.new(heap, move |x| x + n)
 }
 
-fn press(b: &Button)
-        uses Out {
+fn press{Out}(b: &Button) {
     (b.on_click)()               // the effect is visible from the field type
 }
 ```
 
 - A `fn` type or a `dyn Trait` ends with `+ Send`, `+ Sync` or both where its value crosses to another thread: `&fn(&mut T) + Sync`, `Box<dyn Shape + Send>`. See Threads and async.
-- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box<fn() uses dyn Out, dyn Net>` both names are effects, and `Pair<fn() uses dyn Out, i32>` has two types. Parentheses end the list before another `dyn`: `Pair<(fn() uses dyn Out), dyn Show>`.
+- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn{dyn Out}(), n: i32)` has two parameters, in `Box<fn{dyn Out, dyn Net}()>` both names are effects, and `Pair<fn{dyn Out}(), i32>` has two types. Parentheses end the list before another `dyn`: `Pair<(fn{dyn Out}()), dyn Show>`.
 
 ## Errors
 
@@ -1182,8 +1168,7 @@ let first = TyId(index: 0)
 A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name`, `v.index` and `v.fields`), `T.is_copy`, `T.is_enum`, `T.is_number`, `T.id`. A field is read through its description with `x.get<f>()`, or by name with `x.field<f.name>()` when the value is of another type.
 
 ```
-fn debug<T>(x: &T)
-        uses Out {
+fn debug<T>{Out}(x: &T) {
     Out.print(T.name)
     comptime for f in T.fields {
         Out.print(f.name)
@@ -1191,8 +1176,7 @@ fn debug<T>(x: &T)
     }
 }
 
-fn show<T>(x: &T)
-        uses Out {
+fn show<T>{Out}(x: &T) {
     comptime if T.is_number { print_number(x) } else { debug(x) }
 }
 ```
@@ -1324,7 +1308,7 @@ A marker the compiler knows is written in lower case, any other with a capital, 
 
 A test is `test "a row is as wide as the map" { }`, an item of any module, beside the code it tests. Every command checks it, `hype test` alone runs it, and no program holds it. A test fails by a panic or an error, and the tests after it still run.
 
-- What a test takes, returns and uses is written as a function's, after its name: `test "a file is moved" fn(heap: Heap) -> Result<(), IoError> uses Fs { }`. It may take what `main` may, `heap: Heap` and effects that have a `@default`, and values made by chance, and it returns nothing or a `Result` of nothing. It may be an `async fn`. One that needs none of it is its name and its body, short for `fn()`.
+- What a test takes, returns and uses is written as a function's, after its name: `test "a file is moved" fn{Fs}(heap: Heap) -> Result<(), IoError> { }`. It may take what `main` may, `heap: Heap` and effects that have a `@default`, and values made by chance, and it returns nothing or a `Result` of nothing. It may be an `async fn`. One that needs none of it is its name and its body, short for `fn()`.
   - Refused: `test "a row is read"(heap: Heap)`, as [MoonBit](https://docs.moonbitlang.com/en/latest/language/tests.html), which reads as a call of a text and has no place for `async` but before `test`; no parameters, as [Zig](https://ziglang.org/documentation/master/#Zig-Test), by which a heap comes from nowhere.
 - Its name is a sentence, as no code calls a test: a text of one line, not empty, with no `${}` and no `\`, one of a kind in its module, so what is written, what is printed and what `--only` takes are one text. It takes no name of the module's, so a function may have the same. In a path, as a debugger shows one, it stands in quotes, `world.map."a row is read"`.
   - Refused: a mark on a function, as Rust's, `@test fn a_row_is_as_wide_as_the_map()`, a sentence written as a name; a text beside the function's name, as [Swift Testing](https://developer.apple.com/documentation/testing)'s `@Test("…") func`, two names for one test; a name in backticks, as [Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0451-escaped-identifiers.md) and Kotlin have, a second spelling of every name for the sake of tests.
@@ -1340,16 +1324,14 @@ test "two and two are four" { assert(add(2, 2) == 4) }
 @cases(100)
 test "a sum has no order" fn(a: i32, b: i32) { assert(add(a, b) == add(b, a)) }
 
-fn timed<R>(name: &Str, f: fn() -> R) -> R
-        uses Clock, Out {
+fn timed<R>{Clock, Out}(name: &Str, f: fn() -> R) -> R {
     let start = Clock.now()
     let result = f()
     Out.print("${name}: ${Clock.now() - start}")
     result
 }
 
-fn update(w: &mut World)
-        uses Clock, Out {
+fn update{Clock, Out}(w: &mut World) {
     timed("update", || {
         move_units(w)
         resolve_hits(w)

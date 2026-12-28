@@ -117,8 +117,7 @@ fn last(packet: Packet) -> u8 {
     }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let cells = Cells(cells: [1, 2, 3], tail: 4)
     Out.print("${cells.cells[2]} ${cells.tail} ${BYTES} ${SUM} ${ROWS} ${sum(&cells)}")
     let small = Grid(cells: [7_u8, 8, 9])

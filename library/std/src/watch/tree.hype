@@ -119,8 +119,11 @@ impl Tree {
     }
 
     /// Looks where it was asked to, and notes what is another. After an error it is to look there again.
-    pub fn compare(self: &mut Self, watches: &dyn Watches, number: usize) -> Result<(), WatchError>
-            uses Watches {
+    pub fn compare{Watches}(
+        self: &mut Self,
+        watches: &dyn Watches,
+        number: usize,
+    ) -> Result<(), WatchError> {
         if self.is_gone {
             return Ok(())
         }
@@ -164,14 +167,13 @@ impl Tree {
 
     /// What the disk has at `path` and below it, in the order of the paths, or `None` where that is what is known. A folder that is known is
     /// listed only where all below it is asked for, as each change in it is told by itself.
-    fn find(
+    fn find{Watches}(
         self: &mut Self,
         watches: &dyn Watches,
         number: usize,
         path: &Str,
         place: Where,
-    ) -> Result<Option<Vec<Found>>, WatchError>
-            uses Watches {
+    ) -> Result<Option<Vec<Found>>, WatchError> {
         mut found: Vec<Found> = Vec.new(self.heap)
         // What is in no folder that is known is found as that is.
         if !path.is_empty() && !self.is_listed(above(path)) {
@@ -208,14 +210,13 @@ impl Tree {
     }
 
     /// Watches the folder that is the one at `nth`, and adds what is in it.
-    fn list_into(
+    fn list_into{Watches}(
         self: &Self,
         watches: &dyn Watches,
         number: usize,
         nth: usize,
         found: &mut Vec<Found>,
-    ) -> Result<(), WatchError>
-            uses Watches {
+    ) -> Result<(), WatchError> {
         let path = String.from(self.heap, found[nth].path.as_str())
         let path = path.as_str()
         if !found[nth].known.seen.is_folder() || self.is_skipped(name_of(path)) {
@@ -285,14 +286,13 @@ impl Tree {
     }
 
     /// Has what was found be what is known.
-    fn settle(
+    fn settle{Watches}(
         self: &mut Self,
         watches: &dyn Watches,
         number: usize,
         gone: &Vec<String>,
         found: Vec<Found>,
-    )
-            uses Watches {
+    ) {
         for path in gone {
             let known = self.known.remove(path.as_str()) else { continue }
             if known.place is Some(place) {

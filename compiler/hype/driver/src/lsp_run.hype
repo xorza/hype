@@ -28,8 +28,7 @@ use std.threads.Threads
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
-pub fn serve(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+pub fn serve{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) -> u8 {
     // It is asked for at each read of a program, and stays the same.
     let core = core_hash(heap)
     mut disk = Disk(heap:, core:, made: Made.open(heap), keys: Map.new(heap))
@@ -76,8 +75,7 @@ pub fn serve(heap: Heap) -> u8
 
 /// Whether the editor sent something that is not read yet. An input that cannot say so has it read, which
 /// says why.
-fn is_waited_for() -> bool
-        uses In {
+fn is_waited_for{In}() -> bool {
     In.is_ready() catch _ { true }
 }
 
@@ -91,8 +89,12 @@ struct Disk {
 }
 
 impl Disk {
-    fn do_work(self: &mut Self, server: &mut Server, work: Work, out: &mut String)
-            uses Clock, Env, Fs, In, Out, Processes, Threads {
+    fn do_work{Clock, Env, Fs, In, Out, Processes, Threads}(
+        self: &mut Self,
+        server: &mut Server,
+        work: Work,
+        out: &mut String,
+    ) {
         let (heap:, core:) = (heap: self.heap, core: self.core)
         match work.move() {
             .Text(path) => {

@@ -28,8 +28,7 @@ comptime ABOUT: About = About(
     says: "Holds `hype.gpu` to what the GPU gives back",
 )
 
-fn main(heap: Heap) -> Result<u8, GpuError>
-        uses Env, Gpu, Out, Terminal, Threads {
+fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let device = Gpu.open(heap)?
     defer device.close()

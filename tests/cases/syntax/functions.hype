@@ -2,7 +2,7 @@ fn area(w: i32, h: i32) -> i32 { w * h }
 
 fn count(mut n: i32) -> i32
 
-pub fn load(path: &Str) -> Result<Config, Error> uses Fs, dyn Net {
+pub fn load{Fs, dyn Net}(path: &Str) -> Result<Config, Error> {
     parse(path)
 }
 
@@ -10,7 +10,7 @@ fn total<T: Shape, A>(xs: &[T]) -> f32
 
 fn fill<T, comptime N: usize>(buf: &mut Array<T, N>)
 
-unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out, std.io.Err
+unsafe extern fn write{Out, std.io.Err}(fd: i32, buf: *u8, len: usize) -> isize
 
 unsafe fn first(p: *u8) -> u8 { *p }
 
@@ -20,20 +20,18 @@ unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
 
 unsafe extern fn printf(format: *u8, ...,) -> i32
 
-async fn fetch(url: &Str) -> Bytes uses Net
+async fn fetch{Net}(url: &Str) -> Bytes
 
-fn read(path: &Str) -> Bytes
-    uses Fs,
-        dyn Out
+fn read{Fs, dyn Out}(path: &Str) -> Bytes
 
-fn log()
-
+fn log{
     // What it writes to.
-    uses dyn Out { }
+    dyn Out,
+}() { }
 
 fn get(map: &Map, key: &Str) -> &Value from map { map.from(key) }
 
-fn any(a: &A, b: &B, c: &C) -> Option<&D> from (a, c) uses Out { from }
+fn any{Out}(a: &A, b: &B, c: &C) -> Option<&D> from (a, c) { from }
 
 // `inner` is a word after `from` alone: in the body it is the name of a function.
 fn word(self: &mut Self) -> &Str from inner(self) { inner(self) }
@@ -48,12 +46,11 @@ pub async unsafe extern fn wait(fd: i32) -> i32
 
 /// Each part a function may have.
 @inline
-pub async unsafe extern fn whole<T: Shape, comptime N: usize>(a: &T, mut b: i32, ...) -> &T from (a, b)
-        uses Net, dyn Out {
+pub async unsafe extern fn whole<T: Shape, comptime N: usize>{Net, dyn Out}(a: &T, mut b: i32, ...) -> &T from (a, b) {
     a
 }
 
-async fn crawl(heap: Heap, url: &Str) uses Net {
+async fn crawl{Net}(heap: Heap, url: &Str) {
     let page = fetch(url).await()
     let n = Net.read(s, &mut buf).await()?
     total = left() + right().await() * 2
@@ -84,8 +81,7 @@ extern let __stdoutp: *mut u8
 /// Called as C's functions are.
 unsafe extern fn by_age(a: *u8, b: *u8) -> i32 { (*a).age - (*b).age }
 
-pub extern fn ended()
-        uses Out {
+pub extern fn ended{Out}() {
 }
 
 unsafe extern "libc.so.6" fn qsort(base: *mut u8, order: extern fn(*u8, *u8) -> i32)

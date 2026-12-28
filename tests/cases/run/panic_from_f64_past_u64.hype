@@ -10,8 +10,7 @@ fn converted(n: f64) -> u64 {
 }
 
 // The largest `f64` below 2^64, and 2^64.
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(18446744073709549568.0))
     converted(18446744073709551616.0).drop()
     Out.print("after")

@@ -68,7 +68,6 @@ fn once() -> u32 {
     if is_on() { waits_once() } else { 7 }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("${to_the_end()} ${once()}")
 }

@@ -61,8 +61,7 @@ pub fn is_under_valgrind() -> bool {
 }
 
 /// Branches on a secret where the program is run with the word `leaks`, which Valgrind is to tell of, and gives whether it was.
-pub fn has_leaked() -> bool
-        uses Env, Out {
+pub fn has_leaked{Env, Out}() -> bool {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     if args.len() == 1 {
         return false

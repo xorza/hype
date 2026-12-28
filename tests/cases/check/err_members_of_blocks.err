@@ -61,15 +61,15 @@ trait K { fn map(value: Missing) }
 src/others.hype:7:38: error: `Missing` is not declared
 trait L { fn map(self: &Self, value: Missing) -> Self }
                                      ^^^^^^^
-src/others.hype:8:38: error: `Missing` is not declared
-trait M { fn map(self: &Self, value: Missing) uses Missing2 }
-                                     ^^^^^^^
-src/others.hype:8:52: error: `Missing2` is not declared
-trait M { fn map(self: &Self, value: Missing) uses Missing2 }
-                                                   ^^^^^^^^
-src/others.hype:10:38: error: `Missing` is not declared
-trait N { fn map(self: &Self, value: Missing) uses Eff }
-                                     ^^^^^^^
+src/others.hype:8:18: error: `Missing2` is not declared
+trait M { fn map{Missing2}(self: &Self, value: Missing) }
+                 ^^^^^^^^
+src/others.hype:8:48: error: `Missing` is not declared
+trait M { fn map{Missing2}(self: &Self, value: Missing) }
+                                               ^^^^^^^
+src/others.hype:10:43: error: `Missing` is not declared
+trait N { fn map{Eff}(self: &Self, value: Missing) }
+                                          ^^^^^^^
 src/others.hype:11:10: error: `dyn G` calls its trait's functions through a table, and `others.G.map` has parameters of its own
 fn a(x: &dyn G) { }
          ^^^^^
@@ -110,7 +110,7 @@ src/others.hype:18:10: error: `dyn N` calls its trait's functions through a tabl
 fn h(x: &dyn N) { }
          ^^^^^
 src/others.hype:10:14: note: declared here
-trait N { fn map(self: &Self, value: Missing) uses Eff }
+trait N { fn map{Eff}(self: &Self, value: Missing) }
              ^^^
 src/receivers.hype:2:27: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
 trait G { fn map<T>(self: &Never, value: T) -> T }

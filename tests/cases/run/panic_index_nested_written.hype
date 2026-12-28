@@ -7,8 +7,7 @@ use std.out.Out
 
 // The rows an index is of change as the index in the row is made: the row is found in the new
 // ones, which have none at 2.
-fn main()
-        uses Out {
+fn main{Out}() {
     mut long = [[1_i64], [2], [3]]
     mut short = [[4_i64]]
     mut rows: &mut [Array<i64, 1>] = &mut long

@@ -36,8 +36,7 @@ fn passed_once(f: fn()) {
     once(move || f())
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     mut count = 0_i32
     let ends: *mut i32 = &mut count
     let a = Counted(ends:)

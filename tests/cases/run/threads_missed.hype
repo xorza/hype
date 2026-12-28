@@ -18,8 +18,7 @@ impl Threads for Once {
     fn call_with_stack(self: &Self, _size: usize, _job: &mut fn() + Send) { }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     mut items = [1_i64, 2, 3]
     with Threads = Once() { Threads.each(&mut items, |item| Out.print(*item)) }
 }

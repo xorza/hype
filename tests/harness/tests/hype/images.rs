@@ -175,7 +175,7 @@ use std.out.Out
 EXTERN
 comptime NAMES = [\"a\", \"b\"]
 
-fn main(heap: Heap) uses Env, Out {
+fn main{Env, Out}(heap: Heap) {
     CALL
     let names = &NAMES
     let at: *Array<&Str, 2> = names

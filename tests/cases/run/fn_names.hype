@@ -38,8 +38,7 @@ fn longest(item: &Item, other: &Str) -> &Str from item {
     two(call(item, name_of), other, first)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let item = Item(name: "lamp")
     Out.print(call(&item, name_of))
     Out.print(Some(&item).map(name_of) else "none")

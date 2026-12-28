@@ -28,8 +28,7 @@ fn doubled<T: Copy>(first: T) -> usize {
     size(&t) + size(&Of(it: t)) + size(&[t])
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(doubled(1_u8))
     Out.print(doubled(1_u16))
 }

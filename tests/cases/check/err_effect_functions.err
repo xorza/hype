@@ -11,7 +11,7 @@ src/main.hype:15:8: error: `once` is already declared
     fn once() { }
        ^^^^
 src/main.hype:14:8: note: declared here
-    fn once() uses Log { Log.flush() }
+    fn once{Log}() { Log.flush() }
        ^^^^
 src/main.hype:16:22: error: an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares
     fn method(self: &Self) { }

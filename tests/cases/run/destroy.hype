@@ -78,8 +78,7 @@ fn call(f: fn()) {
     f()
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     all(|x| Out.print(x))
 }
 

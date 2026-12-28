@@ -165,8 +165,7 @@ unsafe impl<T: Send, @must_close U> Send for Vec<T> {
     type Output = Vec<T>
 }
 impl<T> [T] { }
-impl Log for FileLog
-        uses Fs, std.net.Net {
+impl{Fs, std.net.Net} Log for FileLog {
     fn write(self: &Self) { }
 }
 impl Pair<i32, i32> { }
@@ -175,11 +174,10 @@ fn none() { }
 fn with_comment() {
     // nothing yet
 }
-pub async unsafe fn all<comptime N: usize, @unsized T: Eq + Show = Str>(
+pub async unsafe fn all<comptime N: usize, @unsized T: Eq + Show = Str>{Fs, dyn Net}(
     mut a: i32,
     b: &mut [T],
-) -> Array<T, N>
-        uses Fs, dyn Net {
+) -> Array<T, N> {
     a
 }
 unsafe extern fn printf(format: *u8, ...) -> i32
@@ -196,35 +194,32 @@ fn just_miss_(
     second_parameter: i32,
     ird_parameter: i32,
 ) -> Result<i32, E1> { }
-fn few()
-        uses Fs, Out {
+fn few{Fs, Out}() {
     log()
 } // done
-fn after() -> u8 // the status
-        // what it touches
-        uses dyn Out { }
+fn after{ // the effects
+    // what it touches
+    dyn Out,
+}() -> u8 { }
 trait Reads {
-    fn read(self: &Self) -> u8
-            uses Fs
-    fn close(self: Self)
-            uses Fs { }
+    fn read{Fs}(self: &Self) -> u8
+    fn close{Fs}(self: Self) { }
 }
-fn effects() -> Result<(), IoError>
-        uses std.fs.Fs,
-            std.clock.Clock,
-            std.random.Random,
-            std.output.OutXXXXXXXXXXXXXXXXXXXXXXX { }
-fn effects_() -> Result<(), IoError>
-        uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX { }
+fn effects{
+    std.fs.Fs,
+    std.clock.Clock,
+    std.random.Random,
+    out.OOOOOOOOO,
+}() -> Result<(), IoError> { }
+fn effects_{std.fs.Fs, std.clock.Clock, std.random.Random, out.OOOOOOO}() -> Result<(), IoError> { }
 fn borrows(a: &A, b: &B) -> &C from a { }
-fn borrows_two(a: &A, b: &B, c: &C) -> &D from (c, a)
-        uses Out, Fs { }
+fn borrows_two{Out, Fs}(a: &A, b: &B, c: &C) -> &D from (c, a) { }
 fn borrows_inner(self: &Self) -> &C from inner(self) { }
 fn borrows_nothing(self: &Self) -> &C from static { }
-fn borrows_nothing_in_a_type(f: &fn(&A) -> &C from static uses dyn Out) { }
+fn borrows_nothing_in_a_type(f: &fn{dyn Out}(&A) -> &C from static) { }
 fn borrows_both(self: &Self, b: &B) -> &C from (inner(self), b) { }
 fn borrows_in_a_type(
-    f: &fn(a: &A, &B) -> &C from a uses dyn Out + Sync,
+    f: &fn{dyn Out}(a: &A, &B) -> &C from a + Sync,
     g: Box<fn(a: &A, b: &B, &C) -> &D from (a, b)>,
 ) { }
 fn borrows_one_a_line(
@@ -240,7 +235,7 @@ fn stated_on_lines(
     >,
 ) { }
 fn types(
-    f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync,
+    f: &fn{dyn Out}(&T, i32) -> bool + Send + Sync,
     g: async fn(),
     h: &dyn Show + Send,
     i: *mut *u8,
@@ -266,8 +261,7 @@ pub(parent) comptime NEAR = 1
 
 /// Of a test.
 test "a row is read" { }
-test "a  file is moved" async fn(heap: Heap) -> Result<(), IoError>
-        uses Fs, dyn Net {
+test "a  file is moved" async fn{Fs, dyn Net}(heap: Heap) -> Result<(), IoError> {
     go()
 }
 test "a head longer than a line has room for, which breaks between its parameters" fn(
@@ -281,12 +275,11 @@ unsafe extern fn f(
 extern fn called(a: i32, f: extern fn(*u8, extern fn()) -> i32) -> i32 {
     a
 }
-unsafe extern fn called_with_a_long_name(
+unsafe extern fn called_with_a_long_name{Out}(
     a: i32,
     notify: Option<extern fn(*mut u8, i32) -> i32>,
     data: *mut u8,
-) -> i32
-        uses Out {
+) -> i32 {
     a
 }
 /// Blanks at the end say nothing.

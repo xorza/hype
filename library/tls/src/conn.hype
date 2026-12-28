@@ -89,18 +89,16 @@ impl ConnectionCore<State> {
     }
 
     /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
-    fn verify_certificate(self: &mut Self) -> Result<(), Error>
-            uses Clock, Random {
+    fn verify_certificate{Clock, Random}(self: &mut Self) -> Result<(), Error> {
         self.check_error()?
         let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
         self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, Clock.time()))
     }
 
-    pub fn handle_verdict(
+    pub fn handle_verdict{Clock, Random}(
         self: &mut Self,
         verdict: Result<(), CertificateError>,
-    ) -> Result<(), Error>
-            uses Clock, Random {
+    ) -> Result<(), Error> {
         self.state.handle_verdict(&mut self.common_state, verdict) catch error {
             fail self.failed(error)
         }
@@ -130,11 +128,10 @@ impl<S: Handler> ConnectionCore<S> {
     /// Processes the records that were received, until there is a part of one alone or a certificate waits for a verdict.
     ///
     /// Where this fails, `sendable_tls` may hold an alert that tells the other side why.
-    pub fn process_new_packets(
+    pub fn process_new_packets{Clock, Random}(
         self: &mut Self,
         deframer_buffer: &mut DeframerVecBuffer,
-    ) -> Result<(), Error>
-            uses Clock, Random {
+    ) -> Result<(), Error> {
         self.check_error()?
         mut buffer_progress = self.hs_deframer.progress()
         while !self.common_state.has_received_close_notify && !self.state.is_verdict_awaited() {
@@ -160,12 +157,11 @@ impl<S: Handler> ConnectionCore<S> {
     }
 
     /// Whether there was a message, which was handled.
-    fn process_next(
+    fn process_next{Clock, Random}(
         self: &mut Self,
         buffer: &mut [u8],
         buffer_progress: &mut BufferProgress,
-    ) -> Result<bool, Error>
-            uses Clock, Random {
+    ) -> Result<bool, Error> {
         let span = self.deframe(buffer, buffer_progress)? else { return false }
         let MessageSpan(typ:, version:, start:, end:) = span
         self.process_msg(&InboundPlainMessage(typ:, version:, payload: &buffer[start..end]))?
@@ -342,8 +338,7 @@ impl<S: Handler> ConnectionCore<S> {
         self.common_state.send_fatal_alert(alert, error)
     }
 
-    fn process_msg(self: &mut Self, msg: &InboundPlainMessage) -> Result<(), Error>
-            uses Clock, Random {
+    fn process_msg{Clock, Random}(self: &mut Self, msg: &InboundPlainMessage) -> Result<(), Error> {
         let common = &mut self.common_state
         // Drop CCS messages during handshake in TLS1.3
         if msg.typ == ContentType.ChangeCipherSpec &&
@@ -384,12 +379,11 @@ impl<S: Handler> ConnectionCore<S> {
 
     /// Handles what was received, unless there are bytes to read already, and reads those that there are then. The bytes before an
     /// error are read first.
-    pub fn read(
+    pub fn read{Clock, Random}(
         self: &mut Self,
         deframer_buffer: &mut DeframerVecBuffer,
         into: &mut [u8],
-    ) -> Result<ReadOutcome, Error>
-            uses Clock, Random {
+    ) -> Result<ReadOutcome, Error> {
         let processed = if self.common_state.received_plaintext.is_empty() {
             self.process_new_packets(deframer_buffer)
         } else {
@@ -471,13 +465,12 @@ export struct Connection { pub core: ConnectionCore<State>, pub deframer_buffer:
 impl Connection {
     /// The side of a client, whose hello is there to be sent. It offers to speak `protocols`, such as `h2` and `http/1.1`, the
     /// first of them before the others. A name has 1 to 255 bytes.
-    export fn client(
+    export fn client{Clock, Random}(
         heap: Heap,
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
-    ) -> Connection from config
-            uses Clock, Random {
+    ) -> Connection from config {
         mut common_state = CommonState.new(heap, Side.Client, protocols)
         let state = ClientHelloInput.new(heap, server_name, config)
             .start_handshake(&mut common_state)
@@ -523,8 +516,7 @@ impl Connection {
     /// Handles what was received, up to a certificate that waits for a verdict.
     ///
     /// After an error the connection is of no more use, but `sendable` has what tells the other side of it.
-    export fn process(self: &mut Self) -> Result<(), Error>
-            uses Clock, Random {
+    export fn process{Clock, Random}(self: &mut Self) -> Result<(), Error> {
         self.core.process_new_packets(&mut self.deframer_buffer)
     }
 
@@ -534,8 +526,7 @@ impl Connection {
     }
 
     /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
-    export fn verify_certificate(self: &mut Self) -> Result<(), Error>
-            uses Clock, Random {
+    export fn verify_certificate{Clock, Random}(self: &mut Self) -> Result<(), Error> {
         self.core.verify_certificate()
     }
 
@@ -606,8 +597,7 @@ impl Connection {
     }
 }
 
-test "a message in parts is whole after a record that is passed over" fn(heap: Heap)
-        uses Random {
+test "a message in parts is whole after a record that is passed over" fn{Random}(heap: Heap) {
     let suite = Tls13CipherSuite.Aes128GcmSha256
     let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
     let iv = Iv(bytes: Array.filled(0))

@@ -53,8 +53,11 @@ comptime PROGRAM = "
 "
 
 /// Builds the tests or the benches of `PROGRAM` in `folder`, and gives the path of the executable.
-fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
-        uses Clock, Env, Fs, Out, Processes, Threads {
+fn built{Clock, Env, Fs, Out, Processes, Threads}(
+    heap: Heap,
+    folder: &Str,
+    kind: TestKind,
+) -> String {
     Fs.remove_all(heap, folder).drop()
     let source = String.from(heap, "${folder}/src")
     Fs.make_folders(source.as_str()) catch cause { panic("${folder}: ${cause}") }
@@ -99,16 +102,16 @@ fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
 }
 
 /// What the executable at the path writes that is given `args`, and passes.
-fn written(heap: Heap, executable: &Str, args: &[&Str]) -> String
-        uses Processes {
+fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> String {
     let place = TestPlace(executable:, folder: ".")
     let outcome = run_to_end(heap, place, args, None) catch cause { panic("${cause}") }
     assert(outcome.is_passed())
     outcome.output.text(heap)
 }
 
-test "a case is made of the numbers that it is handed" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Env, Fs, Out, Processes, Threads {
+test "a case is made of the numbers that it is handed" fn{Clock, Env, Fs, Out, Processes, Threads}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let folder = "build/protocol-tests"
     let executable = built(heap, folder, TestKind.Test)
     let place = TestPlace(executable: executable.as_str(), folder: ".")
@@ -148,8 +151,16 @@ test "a case is made of the numbers that it is handed" fn(heap: Heap) -> Result<
     Fs.remove_all(heap, folder)
 }
 
-test "a bench tells its name and what a turn of it found" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Env, Fs, Out, Processes, Threads {
+test "a bench tells its name and what a turn of it found" fn{
+    Clock,
+    Env,
+    Fs,
+    Out,
+    Processes,
+    Threads,
+}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let folder = "build/protocol-benches"
     let executable = built(heap, folder, TestKind.Bench)
     let names = written(heap, executable.as_str(), &[])

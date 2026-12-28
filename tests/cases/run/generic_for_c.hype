@@ -15,8 +15,7 @@ fn same<T>(f: extern fn(*T) -> bool) -> extern fn(*T) -> bool {
     f
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let kept = Some(same(is_there))
     let byte = 1_u8
     if kept is Some(asks) {

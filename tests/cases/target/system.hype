@@ -10,9 +10,9 @@ use core.target.{Arch, Os}
 use core.io_error.IoError
 use std.fs.{File, Fs, OpenMode}
 
-fn tell(text: &Str) uses Out { Out.print(text) }
+fn tell{Out}(text: &Str) { Out.print(text) }
 
-fn main() -> Result<(), IoError> uses Fs, Out {
+fn main{Fs, Out}() -> Result<(), IoError> {
     comptime match target.os {
         .Linux => tell("linux"),
         .Macos => tell("macos"),

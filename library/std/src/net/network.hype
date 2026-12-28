@@ -570,8 +570,7 @@ impl Network {
     }
 
     /// Lets chance say when each that was sent comes, and what else becomes of it.
-    pub fn post(self: &mut Self, now: i64)
-            uses Random {
+    pub fn post{Random}(self: &mut Self, now: i64) {
         // Nothing more is sent meanwhile.
         mut sent = replace(&mut self.sent, Vec.new(self.heap))
         for sent in sent.move() {
@@ -621,8 +620,7 @@ impl Network {
         }
     }
 
-    fn delay(self: &Self) -> i64
-            uses Random {
+    fn delay{Random}(self: &Self) -> i64 {
         let max = self.weather.delay_max.ns
         let least = min(max, DELAY_MIN_NS)
         if max == least { max } else { least + i64.from(Random.below(u64.from(max - least) + 1)) }
@@ -707,8 +705,7 @@ impl Stream {
     }
 
     /// Has a piece come at a time, but after those before it, and lets chance split it.
-    fn come(self: &mut Self, at_ns: i64, holds: Holds)
-            uses Random {
+    fn come{Random}(self: &mut Self, at_ns: i64, holds: Holds) {
         let at_ns = match self.pieces.last() {
             Some(last) => max(at_ns, last.at_ns),
             None => at_ns,

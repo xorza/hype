@@ -112,8 +112,7 @@ enum Extent {
 struct Listed { object: String, len: usize, path: String }
 
 impl Git {
-    pub fn find(heap: Heap) -> Result<Git, LoadError>
-            uses Env, Fs {
+    pub fn find{Env, Fs}(heap: Heap) -> Result<Git, LoadError> {
         let program = match find_program(heap, "git") {
             Ok(program) => program.move(),
             Err(_) => fail LoadError.Variable(String.from(heap, "PATH")),
@@ -132,13 +131,12 @@ impl Git {
     /// The `.hype` files of a repository at a commit, by way of a new repository at `scratch`. The
     /// bytes are those of the commit: a checkout's, and an archive's, depend on the machine. A link and a
     /// submodule are no files.
-    pub fn files(
+    pub fn files{Processes}(
         self: &Self,
         scratch: &Str,
         repository: &Repository,
         at: At,
-    ) -> Result<CommitFiles, ReleaseError>
-            uses Processes {
+    ) -> Result<CommitFiles, ReleaseError> {
         self.make(scratch)?
         self.fetch(scratch, repository, &[at], Extent.Files)?
         let commit = match at {
@@ -163,8 +161,7 @@ impl Git {
     }
 
     /// The commit that a tag which was fetched names.
-    fn tagged(self: &Self, scratch: &Str, tag: At) -> Result<CommitId, ReleaseError>
-            uses Processes {
+    fn tagged{Processes}(self: &Self, scratch: &Str, tag: At) -> Result<CommitId, ReleaseError> {
         let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")
         let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", revision.as_str()])?
         let id = Str.from_bytes(given.as_slice()) else ""
@@ -175,14 +172,13 @@ impl Git {
 
     /// Whether `commit` of a repository has `other` in its history, by way of a new repository at
     /// `scratch`.
-    pub fn holds(
+    pub fn holds{Processes}(
         self: &Self,
         scratch: &Str,
         repository: &Repository,
         commit: CommitId,
         other: CommitId,
-    ) -> Result<bool, ReleaseError>
-            uses Processes {
+    ) -> Result<bool, ReleaseError> {
         self.make(scratch)?
         self.fetch(scratch, repository, &[At.Commit(other), At.Commit(commit)], Extent.History)?
         let other = String.from(self.heap, other)
@@ -198,18 +194,16 @@ impl Git {
         }
     }
 
-    fn make(self: &Self, scratch: &Str) -> Result<(), ReleaseError>
-            uses Processes {
+    fn make{Processes}(self: &Self, scratch: &Str) -> Result<(), ReleaseError> {
         self.asked(scratch, &["init", "--quiet", "--bare", "--template=", scratch])?.drop()
     }
 
     /// The versions that a repository has a tag of, in no order: any other tag is passed over.
-    pub fn versions(
+    pub fn versions{Processes}(
         self: &Self,
         scratch: &Str,
         repository: &Repository,
-    ) -> Result<Vec<Version>, ReleaseError>
-            uses Processes {
+    ) -> Result<Vec<Version>, ReleaseError> {
         self.make(scratch)?
         mut args = self.transport(scratch)?
         args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])
@@ -234,8 +228,7 @@ impl Git {
     }
 
     /// The options, before the command, by which a server is reached.
-    fn transport(self: &Self, scratch: &Str) -> Result<Vec<&Str>, ReleaseError>
-            uses Processes {
+    fn transport{Processes}(self: &Self, scratch: &Str) -> Result<Vec<&Str>, ReleaseError> {
         mut options: Vec<&Str> = Vec.new(self.heap)
         // `ssh` asks for a password by itself, unless who set it up says how it is run. A `url.insteadOf` has
         // `git` run it for an address of `https` too.
@@ -247,14 +240,13 @@ impl Git {
     }
 
     /// Fetches commits, a tag's by the name of the tag.
-    fn fetch(
+    fn fetch{Processes}(
         self: &Self,
         scratch: &Str,
         repository: &Repository,
         commits: &[At],
         extent: Extent,
-    ) -> Result<(), ReleaseError>
-            uses Processes {
+    ) -> Result<(), ReleaseError> {
         let heap = self.heap
         mut wanted: Vec<String> = Vec.new(heap)
         for at in commits {
@@ -292,13 +284,12 @@ impl Git {
     }
 
     /// Reads the files `listed`, whose bytes `show` prints one after another.
-    fn read(
+    fn read{Processes}(
         self: &Self,
         scratch: &Str,
         listed: &[Listed],
         files: &mut Vec<ContentFile>,
-    ) -> Result<(), ReleaseError>
-            uses Processes {
+    ) -> Result<(), ReleaseError> {
         mut args: Vec<&Str> = Vec.new(self.heap)
         args.push("show")
         mut len = 0_usize
@@ -325,8 +316,11 @@ impl Git {
     }
 
     /// What a command prints. One that fails is an error.
-    fn asked(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Vec<u8>, ReleaseError>
-            uses Processes {
+    fn asked{Processes}(
+        self: &Self,
+        scratch: &Str,
+        args: &[&Str],
+    ) -> Result<Vec<u8>, ReleaseError> {
         let given = self.run(scratch, args)?
         if !given.is_well() {
             fail ReleaseError.Git(given.error.move())
@@ -334,8 +328,7 @@ impl Git {
         Ok(given.output.move())
     }
 
-    fn run(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError>
-            uses Processes {
+    fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError> {
         match self.output_of(scratch, args) {
             Ok(given) => given.move(),
             Err(cause) => fail ReleaseError.Git(
@@ -345,12 +338,11 @@ impl Git {
     }
 
     /// Runs a command over the repository at `scratch` to its end.
-    fn output_of(
+    fn output_of{Processes}(
         self: &Self,
         scratch: &Str,
         args: &[&Str],
-    ) -> Result<Result<Given, ReleaseError>, IoError>
-            uses Processes {
+    ) -> Result<Result<Given, ReleaseError>, IoError> {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
         mut all: Vec<&Str> = Vec.new(heap)
@@ -471,8 +463,7 @@ fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> bool {
     })
 }
 
-fn is_set(name: &Str) -> bool
-        uses Env {
+fn is_set{Env}(name: &Str) -> bool {
     !(Env.var(name) is Ok(None))
 }
 

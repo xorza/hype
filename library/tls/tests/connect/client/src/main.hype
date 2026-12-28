@@ -43,8 +43,7 @@ comptime ABOUT: About = About(
     says: "Speaks TLS by `hype.tls` as a client",
 )
 
-async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal {
+async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let server_name = ServerName.parse(asked.name.as_str()) else { panic("no name of a server") }
     let input = In.read_text(heap) catch _ { panic("no input") }
@@ -80,15 +79,14 @@ async fn main(heap: Heap) -> u8
     0
 }
 
-async fn ask(
+async fn ask{Clock, Net, Out, Random, Tasks}(
     heap: Heap,
     port: u16,
     config: &ClientConfig,
     protocols: &[&Str],
     server_name: ServerName,
     input: &Str,
-) -> Result<(), TlsError>
-        uses Clock, Net, Out, Random, Tasks {
+) -> Result<(), TlsError> {
     let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
         panic("cannot connect")
     }
@@ -107,8 +105,11 @@ async fn ask(
     return ()
 }
 
-async fn talk(heap: Heap, stream: &TlsStream, input: &Str) -> Result<String, TlsError>
-        uses Clock, Net, Random, Tasks {
+async fn talk{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    stream: &TlsStream,
+    input: &Str,
+) -> Result<String, TlsError> {
     let done = Tasks.join(
         async || write_all(stream, input).await(),
         async || read_all(heap, stream).await(),
@@ -117,14 +118,12 @@ async fn talk(heap: Heap, stream: &TlsStream, input: &Str) -> Result<String, Tls
     done.right
 }
 
-async fn write_all(stream: &TlsStream, input: &Str) -> Result<(), TlsError>
-        uses Net {
+async fn write_all{Net}(stream: &TlsStream, input: &Str) -> Result<(), TlsError> {
     stream.write(input.as_bytes()).await()?
     stream.finish().await()
 }
 
-async fn read_all(heap: Heap, stream: &TlsStream) -> Result<String, TlsError>
-        uses Clock, Net, Random {
+async fn read_all{Clock, Net, Random}(heap: Heap, stream: &TlsStream) -> Result<String, TlsError> {
     mut output = Vec.new(heap)
     mut room = Array<u8, 4096>.filled(0)
     loop {

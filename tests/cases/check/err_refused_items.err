@@ -1,12 +1,12 @@
-src/main.hype:5:13: error: `Missing0` is not declared
-fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
-            ^^^^^^^^
-src/main.hype:5:26: error: `Missing1` is not declared
-fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
-                         ^^^^^^^^
-src/main.hype:5:40: error: `Missing2` is not declared
-fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
-                                       ^^^^^^^^
+src/main.hype:5:10: error: `Missing2` is not declared
+fn reads{Missing2}(a: Missing0) -> Missing1 { a }
+         ^^^^^^^^
+src/main.hype:5:23: error: `Missing0` is not declared
+fn reads{Missing2}(a: Missing0) -> Missing1 { a }
+                      ^^^^^^^^
+src/main.hype:5:36: error: `Missing1` is not declared
+fn reads{Missing2}(a: Missing0) -> Missing1 { a }
+                                   ^^^^^^^^
 src/main.hype:9:12: error: `Self` is the language's name, and a program cannot declare it
     fn put<Self>(self: Self) -> Self { self }
            ^^^^

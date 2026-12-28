@@ -49,8 +49,7 @@ extern fn mixed(from: *f64) -> f64 {
     most + (a - b) * (c - d) * (e - f) * (g - h) * (i - j) * (k - l) + a + b + c + d + e + f
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let (low:, high:) = (low: [1_u64, 20, 3, 1 << 63], high: [10_u64, 2, 30, 4])
     Out.print("${compared(low.as_slice().as_ptr(), high.as_slice().as_ptr())}")
     Out.print("${divided(1234, 100)} ${called(3, 4, 5.0)} ${added(1 << 31, 7)}")

@@ -16,7 +16,7 @@ impl Shape { }
 
 test "marked" { }
 
-fn effects() uses Clock { }
+fn effects{Clock}() { }
 
 @derive(Copy)
 struct Marked { x: i32 }

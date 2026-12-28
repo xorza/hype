@@ -6,8 +6,7 @@ use std.fs.Fs
 use target.platform.{Arch, Libc, Os, Target}
 
 /// What a program is built for where nothing is said: what the compiler was, with the C library that this machine has.
-pub fn host() -> Target
-        uses Fs {
+pub fn host{Fs}() -> Target {
     let arch = match target.arch {
         .Aarch64 => Arch.Aarch64,
         .X86_64 => Arch.X86_64,

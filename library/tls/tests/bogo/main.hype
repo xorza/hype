@@ -357,8 +357,7 @@ impl Clock for StoppedClock {
     }
 }
 
-async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, Net, Out, Random {
+async fn main{Clock, Env, Fs, Net, Out, Random}(heap: Heap) -> u8 {
     let args = Env.args() catch _ { return 1 }
     if args.len() > 1 && args[1] == "-is-handshaker-supported" {
         Out.print("No")
@@ -370,8 +369,7 @@ async fn main(heap: Heap) -> u8
     0
 }
 
-async fn ask(heap: Heap, opts: &Options) -> Result<(), Quit> from static
-        uses Clock, Fs, Net, Random {
+async fn ask{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Quit> from static {
     let trust = Trust.of(Authorities.new(heap))
     mut config = ClientConfig.new(heap, &trust)
     if !opts.key_file.is_empty() {
@@ -401,8 +399,7 @@ async fn ask(heap: Heap, opts: &Options) -> Result<(), Quit> from static
     return ()
 }
 
-async fn serve(heap: Heap, opts: &Options) -> Result<(), Quit> from static
-        uses Clock, Fs, Net, Random {
+async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Quit> from static {
     mut config = ServerConfig.new(heap, certified(heap, opts))
     if opts.asks is Some(need) {
         mut authorities = Authorities.new(heap)
@@ -426,14 +423,12 @@ async fn serve(heap: Heap, opts: &Options) -> Result<(), Quit> from static
     return ()
 }
 
-fn clock_of(opts: &Options, count: u32) -> StoppedClock
-        uses Clock {
+fn clock_of{Clock}(opts: &Options, count: u32) -> StoppedClock {
     let time = Time.from_unix(Clock.time().unix_s() + i64.from(count) * opts.resumption_delay, 0)
     StoppedClock(time:, now: Clock.now())
 }
 
-fn certified(heap: Heap, opts: &Options) -> CertifiedKey
-        uses Fs {
+fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {
     let certificates = read_file(heap, opts.cert_file)
     let key = read_file(heap, opts.key_file)
     CertifiedKey.from_pem(heap, certificates.as_slice(), key.as_slice()) catch why {
@@ -441,22 +436,19 @@ fn certified(heap: Heap, opts: &Options) -> CertifiedKey
     }
 }
 
-fn read_file(heap: Heap, path: &Str) -> Vec<u8>
-        uses Fs {
+fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
     let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
     defer file.close()
     file.read_all(heap) catch _ { panic("no file") }
 }
 
-fn tell(quit: Quit) -> u8
-        uses Out {
+fn tell{Out}(quit: Quit) -> u8 {
     Out.write_error(quit.why.as_bytes()) catch _ { }
     Out.write_error("\n".as_bytes()) catch _ { }
     quit.status
 }
 
-async fn connected(port: u16) -> TcpStream from Net
-        uses Net {
+async fn connected{Net}(port: u16) -> TcpStream from Net {
     let v6 = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
     match Net.connect_to(Address(ip: v6, port:)).await() {
         Ok(stream) => stream.move(),
@@ -469,13 +461,12 @@ async fn connected(port: u16) -> TcpStream from Net
 }
 
 /// `count` is how many connections there were before.
-async fn exec(
+async fn exec{Clock, Net, Random}(
     heap: Heap,
     opts: &Options,
     session: Connection,
     count: u32,
-) -> Result<(), Quit> from static
-        uses Clock, Net, Random {
+) -> Result<(), Quit> from static {
     let tcp = connected(opts.port).await()
     mut id = Array<u8, 8>.filled(0)
     for at in 0..8_u64 {
@@ -508,8 +499,11 @@ struct Exchange {
 }
 
 impl Exchange {
-    async fn run(self: &mut Self, opts: &Options, count: u32) -> Result<(), Quit> from static
-            uses Clock, Net, Random {
+    async fn run{Clock, Net, Random}(
+        self: &mut Self,
+        opts: &Options,
+        count: u32,
+    ) -> Result<(), Quit> from static {
         mut sent_message = false
         mut sent_exporter = false
         mut sent_key_update = false
@@ -651,8 +645,7 @@ impl Exchange {
         return ()
     }
 
-    async fn flush(self: &mut Self) -> Result<(), Quit> from static
-            uses Net {
+    async fn flush{Net}(self: &mut Self) -> Result<(), Quit> from static {
         loop {
             self.write_pending()?
             if self.session.sendable().is_empty() {
@@ -665,8 +658,7 @@ impl Exchange {
         }
     }
 
-    async fn read_all_bytes(self: &mut Self) -> Result<(), Quit> from static
-            uses Clock, Net, Random {
+    async fn read_all_bytes{Clock, Net, Random}(self: &mut Self) -> Result<(), Quit> from static {
         let room = self.session.room() else { panic("no room") }
         match self.tcp.read(room).await() {
             Ok(0) | Err(.Reset) => self.is_cut = true,
@@ -682,8 +674,7 @@ impl Exchange {
         return ()
     }
 
-    fn process(self: &mut Self) -> Result<(), Error>
-            uses Clock, Random {
+    fn process{Clock, Random}(self: &mut Self) -> Result<(), Error> {
         self.session.process()?
         if self.session.is_certificate_awaited() {
             // Any certificate is the server's, as those of the tests are.
@@ -693,8 +684,7 @@ impl Exchange {
         return ()
     }
 
-    async fn orderly_close(self: &mut Self)
-            uses Net {
+    async fn orderly_close{Net}(self: &mut Self) {
         // assuming we just flush()'d, we will write no more.
         self.tcp.finish() catch _ { }
 

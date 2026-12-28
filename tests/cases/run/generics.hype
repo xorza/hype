@@ -5,8 +5,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
@@ -74,8 +73,7 @@ fn ones<comptime N: u8>() -> u32 {
     N.count_ones()
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let pair = Pair.new(7_u8, 40_i64)
     say(if *pair.first() == 7 { 1 } else { 0 })
     say(total(pair.move()))

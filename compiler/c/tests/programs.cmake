@@ -162,8 +162,7 @@ fn map_below(start: usize, end: usize) {
     }
 }
 
-fn down(guard: usize, n: u64) -> u64
-        uses Out {
+fn down{Out}(guard: usize, n: u64) -> u64 {
     if here() < guard {
         Out.print("below the guard page with no fault")
         return 0
@@ -173,7 +172,7 @@ fn down(guard: usize, n: u64) -> u64
     room[usize.from(n % 8192)]
 }
 
-fn main() uses Out, Threads {
+fn main{Out, Threads}() {
     let first = here()
     Threads.run(2, |_| {
         let top = (here() + PAGE - 1) / PAGE * PAGE

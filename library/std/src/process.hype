@@ -122,26 +122,23 @@ export struct Child { files: ChildFiles, processes: &dyn Processes }
 
 impl Child {
     /// Starts a program: an error where nothing of it ran.
-    export fn start(command: &Command) -> Result<Child, IoError> from Processes
-            uses Processes {
+    export fn start{Processes}(command: &Command) -> Result<Child, IoError> from Processes {
         Ok(Child(files: Processes.start(command)?, processes: Processes))
     }
 
     /// Waits for the next piece of either output, and fills `into`, of 1 byte or more, from its
     /// start. It is `Late` once `until`, of the system's clock, is past, whatever there is to read.
     /// The outputs end with the child: what a program writes there that it left behind is not given.
-    export fn read(
+    export fn read{Processes}(
         self: &mut Self,
         into: &mut [u8],
         until: Option<Instant>,
-    ) -> Result<ChildRead, IoError>
-            uses Processes {
+    ) -> Result<ChildRead, IoError> {
         self.processes.read(&mut self.files, into, until)
     }
 
     /// Waits for its end, and drops what is left to read.
-    export fn wait(self: Self) -> Result<Ended, IoError>
-            uses Processes {
+    export fn wait{Processes}(self: Self) -> Result<Ended, IoError> {
         let Child(files:, processes:) = self.move()
         mut files = files.move()
         mut piece = new_buffer()
@@ -157,8 +154,7 @@ impl Child {
 
     /// Kills it at once, and waits for its end. What is left to read is lost. One that may not be
     /// killed, as it runs for another user by then, is given back.
-    export fn stop(self: Self) -> Result<Ended, StopError>
-            uses Processes {
+    export fn stop{Processes}(self: Self) -> Result<Ended, StopError> {
         if self.processes.kill(&self.files) is Err(why) {
             fail StopError.NotKilled(child: self.move(), why:)
         }
@@ -181,8 +177,7 @@ export enum StopError {
 /// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists
 /// that has one this program may run, with an `.exe` after it on Windows. A folder that is not named from the root is passed
 /// over, or a file of the current one would be taken for a program.
-export fn find_program(heap: Heap, name: &Str) -> Result<Option<String>, VarError>
-        uses Env, Fs {
+export fn find_program{Env, Fs}(heap: Heap, name: &Str) -> Result<Option<String>, VarError> {
     let file = String.from(heap, "${name}${PROGRAM_END}")
     let list = Env.var("PATH")? else { return Ok(None) }
     for folder in &folders_of(heap, list, FOLDERS_PART) {

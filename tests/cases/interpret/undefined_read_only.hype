@@ -8,8 +8,7 @@ use std.out.Out
 
 comptime TABLE = [1_i64, 2]
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let first: *i64 = &TABLE[0]
     Out.print(unsafe { *first })
     let first: *mut i64 = unsafe { first.cast_mut() }

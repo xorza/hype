@@ -11,12 +11,10 @@ use core.iter.Iterator
 use core.slice
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
-fn tell(x: &Str)
-        uses Out {
+fn tell{Out}(x: &Str) {
     Out.print(x)
 }
 
@@ -57,8 +55,7 @@ fn twice<T: Length>(x: T) -> i64 {
 }
 
 // 5, 200; 5 + 1, 5 + 2 and 200 + 1 twice each; and 5 + 1 through a table.
-fn lengths(text: &Str, bytes: &[u8])
-        uses Out {
+fn lengths{Out}(text: &Str, bytes: &[u8]) {
     say(text.length())
     say(bytes.length())
     say(twice(text))
@@ -79,13 +76,11 @@ fn total(xs: &[i64]) -> i64 {
 }
 
 // One with no size of its own is shown through the reference to it.
-fn shown<@unsized T: Show>(x: &T)
-        uses Out {
+fn shown<@unsized T: Show>{Out}(x: &T) {
     Out.print("<${*x}>")
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     lengths("hello", &[1_u8, 2])
     let text = "héllo"
     say(i64.from(text.len()))

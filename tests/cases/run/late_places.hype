@@ -56,8 +56,7 @@ impl IndexMut<usize> for Cells {
     }
 }
 
-fn order(log: &Log)
-        uses Out {
+fn order{Out}(log: &Log) {
     mut a = Cells(log:, cells: [1, 2, 3])
     mut b = Cells(log:, cells: [10, 20, 30])
     a[log.at(0)] = log.value(5)
@@ -137,8 +136,7 @@ fn text(heap: Heap, text: &Str) -> String {
     String.from(heap, text)
 }
 
-fn library(heap: Heap)
-        uses Out {
+fn library{Out}(heap: Heap) {
     mut items = Vec.new(heap)
     items.push(Item(x: 3, name: text(heap, "a")))
     items.push(Item(x: 5, name: text(heap, "b")))
@@ -197,8 +195,7 @@ fn library(heap: Heap)
     Out.print("${world.turn()}").drop()
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let log = Log(digits: Atomic.new(0_u64))
     order(&log)
     library(heap)

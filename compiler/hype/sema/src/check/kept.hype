@@ -442,8 +442,8 @@ test "a body that another program checked is as one that is checked" fn(heap: He
             let both = |n: i64| (x:, n:)
             both(count).n
         }
-        fn uses_both() -> i64 uses Two, One { let ask = || One.one() - Two.two()\n ask() }
-        fn uses_table() -> i64 uses dyn One { One.one() }
+        fn uses_both{Two, One}() -> i64 { let ask = || One.one() - Two.two()\n ask() }
+        fn uses_table{dyn One}() -> i64 { One.one() }
         async fn waits() -> i64 { 3 }
         async fn waits_again() -> i64 { waits().await() + 1 }
         fn right(pair: &mut (left: i8, right: u8)) -> &mut u8 { pair.right += 1\n &mut pair.right }
@@ -460,8 +460,8 @@ test "a body that another program checked is as one that is checked" fn(heap: He
             count
         }
         fn all_kinds() -> bool { is_choice<Shape>() || is_choice<Coin>() || reflects<Coin>() }
-        fn uses_one<T>() -> i64 uses One { if T.is_enum { 0 } else { One.one() } }
-        export fn counts_one() -> i64 uses One { uses_one<u8>() }
+        fn uses_one<T>{One}() -> i64 { if T.is_enum { 0 } else { One.one() } }
+        export fn counts_one{One}() -> i64 { uses_one<u8>() }
         export fn counted() -> i64 { if all_kinds() { field_count(&WIDE) } else { field_count(&(a: 1_u8, b: 'x')) } }
         export fn reached() -> i64 { if reflects<u8>() { closures(2) } else { generic(&1_u8, 3) } }
     "

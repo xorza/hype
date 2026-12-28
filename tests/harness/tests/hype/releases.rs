@@ -1044,7 +1044,7 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
         ],
     );
     let world = entry("world", "v1.0.0", &world);
-    let sends = "use world.net.Net\n\nexport fn send() uses Net { Net.send() }\n";
+    let sends = "use world.net.Net\n\nexport fn send{Net}() { Net.send() }\n";
     let a = remotes.release(
         "a",
         "v1.0.0",
@@ -1089,7 +1089,7 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
     assert_eq!(check(&b, &format!("{allowed}pins = (a: {a})\n")), "");
 
     // A workspace allows it for its members, which are not listed themselves.
-    let own = "use a.number.send\nuse world.net.Net\n\nfn main() { }\n\nfn both() uses Net {\n    \
+    let own = "use a.number.send\nuse world.net.Net\n\nfn main() { }\n\nfn both{Net}() {\n    \
                send()\n    Net.send()\n}\n";
     remotes.write(&[
         (
@@ -1717,7 +1717,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         ("app/package.hype", "name = \"mona.app\"\n"),
         (
             "app/src/main.hype",
-            "use std.out.Out\n\nfn main() -> u8\n        uses Out {\n    Out.write(\"hello\\n\".as_bytes()).drop()\n    0\n}\n",
+            "use std.out.Out\n\nfn main{Out}() -> u8 {\n    Out.write(\"hello\\n\".as_bytes()).drop()\n    0\n}\n",
         ),
     ]);
     assert_eq!(
@@ -1750,7 +1750,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     );
     remotes.write(&[(
         "app/src/main.hype",
-        "use crypto.sha256.sum256\nuse std.out.Out\n\nfn main()\n        uses Out {\n    Out.print(sum256(\"abc\".as_bytes())[0])\n}\n",
+        "use crypto.sha256.sum256\nuse std.out.Out\n\nfn main{Out}() {\n    Out.print(sum256(\"abc\".as_bytes())[0])\n}\n",
     )]);
     // Its keys come of `Random`, which the program allows it, whatever it calls of it.
     let refused = remotes.hype_in("app", &["run"]);
@@ -1773,7 +1773,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     );
     remotes.write(&[(
         "app/src/main.hype",
-        "use std.out.Out\nuse tls.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
+        "use std.out.Out\nuse tls.server_name.ServerName\n\nfn main{Out}() {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
     )]);
     // It asks two of the systems, reads the list of the third, and connects.
     let refused = remotes.hype_in("app", &["run"]);

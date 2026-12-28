@@ -871,10 +871,11 @@ pub(parent) fn result(given: isize) -> Result<usize, IoError> {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
-test "a file whose name is no text is listed beside the others and taken away with its folder" fn(
+test "a file whose name is no text is listed beside the others and taken away with its folder" fn{
+    Fs,
+}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs {
+) -> Result<(), IoError> {
     make_empty(heap, "build/fs-bytes")?
     let folder = open_folder(AT_FDCWD, "build/fs-bytes".as_bytes())?
     let written: Array<&[u8], 4> = [

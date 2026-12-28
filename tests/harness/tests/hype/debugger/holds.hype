@@ -71,8 +71,7 @@ fn holds(context: *mut u8, of: i64) -> i64 {
     inner(context, of) + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     // The 1232 bytes of a `CONTEXT`, at a multiple of 16.
     mut words = Vec.filled(heap, 155, 0_u64)
     let start = words.as_mut_slice().as_mut_ptr()

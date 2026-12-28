@@ -170,8 +170,7 @@ export effect Fs {
 
 impl Fs {
     /// Makes a folder, and first each above it that is not there. One already there is left as it is.
-    export fn make_folders(folder: &Str) -> Result<(), IoError>
-            uses Fs {
+    export fn make_folders{Fs}(folder: &Str) -> Result<(), IoError> {
         if folder.is_empty() {
             return Ok(())
         }
@@ -193,12 +192,11 @@ impl Fs {
     ///
     /// It keeps who may read, write and run it, and it is made where there is none. Of a link, what it leads to is replaced.
     /// `AlreadyExists` where there is what is no file, and `NoPermission` where the program may not write it.
-    export fn replace<E: From<IoError>>(
+    export fn replace<E: From<IoError>>{Fs, Random}(
         heap: Heap,
         path: &Str,
-        write: &mut fn(&File) -> Result<(), E> uses dyn Fs,
-    ) -> Result<(), E>
-            uses Fs, Random {
+        write: &mut fn{dyn Fs}(&File) -> Result<(), E>,
+    ) -> Result<(), E> {
         let real = match Fs.real_path(heap, path) {
             Err(.NotFound) => String.from(heap, path),
             real => real.move()?,
@@ -220,13 +218,12 @@ impl Fs {
 }
 
 /// `file` is the one at `new`.
-fn write_and_move<E: From<IoError>>(
+fn write_and_move<E: From<IoError>>{Fs}(
     file: File,
     new: &Str,
     path: &Str,
-    write: &mut fn(&File) -> Result<(), E> uses dyn Fs,
-) -> Result<(), E>
-        uses Fs {
+    write: &mut fn{dyn Fs}(&File) -> Result<(), E>,
+) -> Result<(), E> {
     let written = write_to_disk(&file, write)
     // Windows moves none that is open.
     file.close()
@@ -234,11 +231,10 @@ fn write_and_move<E: From<IoError>>(
     Ok(Fs.rename(new, path)?)
 }
 
-fn write_to_disk<E: From<IoError>>(
+fn write_to_disk<E: From<IoError>>{Fs}(
     file: &File,
-    write: &mut fn(&File) -> Result<(), E> uses dyn Fs,
-) -> Result<(), E>
-        uses Fs {
+    write: &mut fn{dyn Fs}(&File) -> Result<(), E>,
+) -> Result<(), E> {
     write(file)?
     // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
     Ok(file.fs.flush(file.number)?)
@@ -250,45 +246,38 @@ fn write_to_disk<E: From<IoError>>(
 export struct File { number: i32, pub fs: &dyn Fs }
 
 impl File {
-    export fn open(path: &Str, mode: OpenMode) -> Result<File, IoError> from Fs
-            uses Fs {
+    export fn open{Fs}(path: &Str, mode: OpenMode) -> Result<File, IoError> from Fs {
         Ok(File(number: Fs.open(path, mode)?, fs: Fs))
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
-    export fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError>
-            uses Fs {
+    export fn read{Fs}(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
         self.fs.read(self.number, into)
     }
 
     /// The bytes from where the file was read to, to its end.
-    export fn read_all<A: Alloc>(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError>
-            uses Fs {
+    export fn read_all<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError> {
         all_bytes(alloc.move(), |into| self.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
-    export fn read_text<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, IoError>
-            uses Fs {
+    export fn read_text<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<String<A>, IoError> {
         all_text(alloc.move(), |into| self.read(into))
     }
 
     /// Writes every byte.
-    export fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError>
-            uses Fs {
+    export fn write{Fs}(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.fs.write(self.number, bytes)
     }
 
     /// Has it say that it was last changed at `time`, as nearly as the disk keeps it, until it is written again. It is to be open for
     /// writing.
-    export fn set_modified(self: &Self, time: Time) -> Result<(), IoError>
-            uses Fs {
+    export fn set_modified{Fs}(self: &Self, time: Time) -> Result<(), IoError> {
         self.fs.set_modified(self.number, time)
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.
-    export fn close(self: Self)
-            uses Fs {
+    export fn close{Fs}(self: Self) {
         let File(number:, fs:) = self
         fs.close(number)
     }

@@ -20,8 +20,7 @@ fn item(heap: Heap, name: &Str, health: i32) -> Item {
     Item(name: String.from(heap, name), health:, holder: None)
 }
 
-fn say(items: &SlotMap<Item>)
-        uses Out {
+fn say{Out}(items: &SlotMap<Item>) {
     for (id:, value: item) in items {
         let holder = if item.holder is Some(holder) && items.get(holder) is Some(there) {
             there.name.as_str()
@@ -32,8 +31,7 @@ fn say(items: &SlotMap<Item>)
     }
 }
 
-fn fight(heap: Heap)
-        uses Out {
+fn fight{Out}(heap: Heap) {
     mut items = SlotMap.new(heap)
     let orc = items.add(item(heap, "orc", 10))
     let sword = items.add(item(heap, "sword", 4))
@@ -74,8 +72,7 @@ fn self_made(heap: Heap, of: &Item) -> Item {
 }
 
 /// Past the ends of a few runs, on an arena, and values that take no byte.
-fn many(heap: Heap)
-        uses Out {
+fn many{Out}(heap: Heap) {
     let arena = Arena.new(heap)
     mut squares: SlotMap<u64, &Arena> = SlotMap.new(&arena)
     for n in 0..300_u64 {
@@ -96,8 +93,7 @@ fn many(heap: Heap)
     Out.print(marks.is_empty())
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     fight(heap)
     many(heap)
 }

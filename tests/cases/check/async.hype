@@ -37,11 +37,11 @@ async fn first<S: Source>(source: &mut S) -> Option<i32> {
     Some(n + 1)
 }
 
-async fn fill(buf: &mut [u8]) -> usize uses Net {
+async fn fill{Net}(buf: &mut [u8]) -> usize {
     Net.read(buf).await() + Net.read(buf).await()
 }
 
-async fn hidden(buf: &mut [u8]) -> usize uses dyn Net { Net.read(buf).await() }
+async fn hidden{dyn Net}(buf: &mut [u8]) -> usize { Net.read(buf).await() }
 
 async fn faked() -> usize {
     mut buf = [0_u8, 0]

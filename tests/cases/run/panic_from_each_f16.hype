@@ -12,8 +12,7 @@ fn converted(last: f32) -> Simd<f16, 4> {
     Simd.from_each(Simd.of([1.0_f32, 2.0, 3.0, last]))
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(-65_519.0).to_array())
     converted(-65_520.0).drop()
 }

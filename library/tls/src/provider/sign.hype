@@ -98,8 +98,12 @@ impl SigningKey {
     }
 
     /// Signs `message` using the scheme that `choose_scheme` gave, or gives `None` where the numbers of a key of RSA are of no key.
-    pub fn sign(self: &Self, heap: Heap, scheme: SignatureScheme, message: &[u8]) -> Option<Vec<u8>>
-            uses Random {
+    pub fn sign{Random}(
+        self: &Self,
+        heap: Heap,
+        scheme: SignatureScheme,
+        message: &[u8],
+    ) -> Option<Vec<u8>> {
         match self {
             .Rsa(key) => {
                 let signature = match scheme {

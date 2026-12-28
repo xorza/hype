@@ -74,16 +74,14 @@ impl Show for Problem {
     }
 }
 
-fn main(heap: Heap) -> Result<(), Problem>
-        uses Clock, Desktop, Gpu {
+fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
     defer device.close()
     Desktop.run(heap, |session| turn(session, heap, &device))
 }
 
 /// Draws until the window is closed.
-fn turn(session: &mut Session, heap: Heap, device: &Device) -> Result<(), Problem>
-        uses Clock, Gpu {
+fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Cube"))?
     defer window.close(session)
     mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
@@ -153,13 +151,12 @@ struct Scene { device: &Device, pipeline: DrawPipeline, corners: Buffer<Corner>,
 
 impl Scene {
     /// Draws a frame of `size`, with the cube turned by `angle`.
-    fn draw(
+    fn draw{Gpu}(
         self: &mut Self,
         swapchain: &mut Swapchain,
         size: Pixels,
         angle: f32,
-    ) -> Result<(), Problem>
-            uses Gpu {
+    ) -> Result<(), Problem> {
         swapchain.next(size)?
         if self.depths.size() != size {
             self.depths = depths_of(self.device, size)?

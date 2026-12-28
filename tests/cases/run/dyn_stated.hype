@@ -89,8 +89,7 @@ comptime COMPUTED: i32 = {
     total(&mut twice)
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     // 1 + 2 + 3, and none after them.
     let list = Vec.from(heap, [1_i32, 2, 3])
     mut it = list.iter().map(|x| *x)

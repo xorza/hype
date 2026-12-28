@@ -36,8 +36,7 @@ comptime KEPT: Array<Mixed, 2> = [
 comptime KEPT_KINDS: Array<Kinds, 3> = [Kinds.Large(a: 1, b: 2, c: 3), Kinds.Bare, Kinds.Small(9)]
 
 /// The bytes of a value that has no padding.
-fn bytes_of<T>(value: &T)
-        uses Out {
+fn bytes_of<T>{Out}(value: &T) {
     let value: *T = value
     let bytes: *u8 = value.cast()
     for nth in 0..size_of<T>() {
@@ -49,8 +48,7 @@ fn size_of_held<T>(value: &T) -> usize {
     size_of<T>()
 }
 
-fn reflected<T>(value: &T)
-        uses Out {
+fn reflected<T>{Out}(value: &T) {
     comptime for f in T.fields {
         Out.print("${f.name} ${value.get<f>()}")
     }
@@ -79,8 +77,7 @@ fn total(kinds: Kinds) -> u64 {
     }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     // 8, 4, 2, 1 and 1: nothing between them. As C has it, 7 bytes after `a` and 7 after `c`.
     Out.print("${size_of<Mixed>()} ${size_of<AsC>()}")
     // 8 and two bytes to 16, 2 and two to 4, and three bytes.

@@ -5,8 +5,7 @@ use layout.print_layout
 use platform.vulkan
 use std.out.Out
 
-pub fn print_structs(heap: Heap)
-        uses Out {
+pub fn print_structs{Out}(heap: Heap) {
     print_layout<vulkan.VkAccelerationStructureKHR>(heap)
     print_layout<vulkan.VkBuffer>(heap)
     print_layout<vulkan.VkBufferView>(heap)

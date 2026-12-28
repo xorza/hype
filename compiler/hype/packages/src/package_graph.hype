@@ -124,12 +124,11 @@ impl PackageGraph {
 
     /// The packages that a command over `folder` takes, a package's or a workspace's: those of its members, in the order
     /// its workspace lists them, or itself.
-    export fn asked(
+    export fn asked{Fs}(
         heap: Heap,
         folder: &Str,
         reader: Reader,
-    ) -> Result<PackageGraph, LoadError> from reader
-            uses Fs {
+    ) -> Result<PackageGraph, LoadError> from reader {
         let folder = Folder.asked(heap, folder, reader)?
         if !exists(heap, folder.file(heap, WORKSPACE_FILE).at.as_str())? {
             return Ok(PackageGraph.of_package(heap, folder.move(), reader))
@@ -142,8 +141,7 @@ impl PackageGraph {
     }
 
     /// The one package in `folder`, also where a workspace lies there too.
-    export fn of_package(heap: Heap, folder: Folder, reader: Reader) -> PackageGraph
-            uses Fs {
+    export fn of_package{Fs}(heap: Heap, folder: Folder, reader: Reader) -> PackageGraph {
         mut graph = PackageGraph.new(heap, reader)
         let root = graph.reach(folder.move())
         graph.roots.push(root)
@@ -152,8 +150,7 @@ impl PackageGraph {
 
     /// Those of the packages asked for that have a program. One package that is asked for alone is one, and is told
     /// that it has none where it is checked.
-    export fn programs(self: &Self) -> Result<Vec<usize>, LoadError>
-            uses Fs {
+    export fn programs{Fs}(self: &Self) -> Result<Vec<usize>, LoadError> {
         let heap = self.heap
         let place = self.asked_workspace else {
             return Ok(Vec.from_slice(heap, self.roots.as_slice()))
@@ -171,8 +168,7 @@ impl PackageGraph {
     }
 
     /// The one package asked for that has a program. One in the workspace's own folder comes before the other members.
-    export fn program(self: &Self) -> Result<usize, LoadError>
-            uses Fs {
+    export fn program{Fs}(self: &Self) -> Result<usize, LoadError> {
         let programs = self.programs()?
         if self.asked_workspace is Some(place) && programs.len() > 1 {
             let own = &self.workspaces[place].folder.real
@@ -193,8 +189,7 @@ impl PackageGraph {
 
     /// The name of the executable of a package's program, which no other member of its workspace with a program has, as
     /// they are written to one folder.
-    export fn executable_name(self: &mut Self, node: usize) -> Result<String, LoadError>
-            uses Fs {
+    export fn executable_name{Fs}(self: &mut Self, node: usize) -> Result<String, LoadError> {
         let heap = self.heap
         self.require(node)?
         let place = self.nodes[node].workspace else {
@@ -240,8 +235,7 @@ impl PackageGraph {
     }
 
     /// Finds every package that those asked for depend on.
-    export fn resolve(self: &mut Self) -> Result<(), LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    export fn resolve{Clock, Env, Fs, Out, Processes}(self: &mut Self) -> Result<(), LoadError> {
         self.core = self.member_core()?
         mut asked: Vec<Vec<Asked>> = Vec.new(self.heap)
         self.follow_folders(&mut asked)
@@ -260,8 +254,7 @@ impl PackageGraph {
     }
 
     /// The node of the member named `hype.core` of a workspace that lists what is asked for.
-    fn member_core(self: &mut Self) -> Result<Option<usize>, LoadError>
-            uses Fs {
+    fn member_core{Fs}(self: &mut Self) -> Result<Option<usize>, LoadError> {
         mut passed: Vec<usize> = Vec.new(self.heap)
         for root in 0..self.roots.len() {
             let place = self.nodes[self.roots[root]].workspace else { continue }
@@ -289,8 +282,7 @@ impl PackageGraph {
 
     /// Whether the member of a workspace in the folder `package` is the package every other sees, by its name. One with
     /// no manifest, or with one that is wrong, is not: who asks for it is told.
-    fn is_core(self: &mut Self, package: &Str, workspace: usize) -> Result<bool, LoadError>
-            uses Fs {
+    fn is_core{Fs}(self: &mut Self, package: &Str, workspace: usize) -> Result<bool, LoadError> {
         let heap = self.heap
         if Folder.at(heap, package, self.reader) is Ok(folder) &&
                 self.places.get(&folder.real) is Some(node) {
@@ -330,8 +322,7 @@ impl PackageGraph {
     }
 
     /// The node of the package in `folder`, which is read where it is new.
-    pub fn reach(self: &mut Self, folder: Folder) -> usize
-            uses Fs {
+    pub fn reach{Fs}(self: &mut Self, folder: Folder) -> usize {
         if self.places.get(&folder.real) is Some(place) {
             return *place
         }
@@ -363,8 +354,7 @@ impl PackageGraph {
 
     /// Finds what each package that lies in a folder asks for, those that this adds among them: `asked` has it of the first
     /// nodes, and of all after this.
-    fn follow_folders(self: &mut Self, asked: &mut Vec<Vec<Asked>>)
-            uses Fs {
+    fn follow_folders{Fs}(self: &mut Self, asked: &mut Vec<Vec<Asked>>) {
         while asked.len() < self.nodes.len() {
             let node = asked.len()
             mut all: Vec<Asked> = Vec.new(self.heap)
@@ -397,8 +387,7 @@ impl PackageGraph {
     }
 
     /// The name that the package at `path` declares, where the build came by it.
-    pub fn name_at(self: &Self, path: String) -> Option<&Str>
-            uses Fs {
+    pub fn name_at{Fs}(self: &Self, path: String) -> Option<&Str> {
         let folder = Folder.at(self.heap, path.as_str(), self.reader) catch _ { return None }
         let node = self.places.get(&folder.real)?
         self.nodes[*node].name()
@@ -406,12 +395,11 @@ impl PackageGraph {
 
     /// The name of the package that a dependency of a workspace's file is, as a pin may take the place of the one there.
     /// `None` for one that no package takes, which may lead nowhere.
-    export fn shared_name(
+    export fn shared_name{Fs}(
         self: &Self,
         workspace: &WorkspaceNode,
         dependency: &Dependency,
-    ) -> Option<&Str> from (self, dependency)
-            uses Fs {
+    ) -> Option<&Str> from (self, dependency) {
         match &dependency.source {
             .Folder(path) => {
                 self.name_at(join(self.heap, workspace.folder.shown.as_str(), path.as_str()))
@@ -421,8 +409,7 @@ impl PackageGraph {
     }
 
     /// The node of the package at `path`, which is one with an error where nothing is there.
-    pub fn reach_path(self: &mut Self, path: String) -> usize
-            uses Fs {
+    pub fn reach_path{Fs}(self: &mut Self, path: String) -> usize {
         match Folder.at(self.heap, path.as_str(), self.reader) {
             Ok(folder) => self.reach(folder.move()),
             Err(error) => {
@@ -474,8 +461,7 @@ impl PackageGraph {
     }
 
     /// The workspace that lists a package: the nearest one, where that one does.
-    fn local_workspace(self: &mut Self, package: &Folder) -> Result<Option<usize>, LoadError>
-            uses Fs {
+    fn local_workspace{Fs}(self: &mut Self, package: &Folder) -> Result<Option<usize>, LoadError> {
         let heap = self.heap
         let nearest = nearest_workspace(heap, package.real.as_str(), |path| exists(heap, path))?
         let nearest = nearest.move() else { return Ok(None) }
@@ -504,21 +490,19 @@ impl PackageGraph {
     }
 
     /// Adds the workspace whose file is in `folder`.
-    pub fn read_workspace(self: &mut Self, folder: Folder) -> Result<usize, LoadError>
-            uses Fs {
+    pub fn read_workspace{Fs}(self: &mut Self, folder: Folder) -> Result<usize, LoadError> {
         let (at:, shown:) = folder.file(self.heap, WORKSPACE_FILE)
         let source = read_as(self.heap, at.as_str(), shown.move(), self.reader)?
         Ok(self.add_workspace(folder.move(), source.move()))
     }
 
     /// Adds the workspace in the folder `inner` of a repository, whose files are named from `address`.
-    export fn read_kept_workspace(
+    export fn read_kept_workspace{Fs}(
         self: &mut Self,
         kept: &Kept,
         inner: &Str,
         address: &Str,
-    ) -> Result<usize, LoadError>
-            uses Fs {
+    ) -> Result<usize, LoadError> {
         let heap = self.heap
         let real = below(heap, kept.folder.as_str(), inner)
         let folder = Folder(
@@ -562,8 +546,10 @@ impl PackageGraph {
     /// Chooses a release of each package that is asked of a repository, and gives each package what it
     /// takes. The choice is over all members of a workspace, so a member is built the same alone and with
     /// the others.
-    fn choose(self: &mut Self, asked: Vec<Vec<Asked>>) -> Result<(), LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    fn choose{Clock, Env, Fs, Out, Processes}(
+        self: &mut Self,
+        asked: Vec<Vec<Asked>>,
+    ) -> Result<(), LoadError> {
         let heap = self.heap
         let workspace = self.nodes[self.roots[0]].workspace
         let members = self.members(workspace)?
@@ -661,8 +647,7 @@ impl PackageGraph {
     }
 
     /// The nodes of every member of what is built, or that of the one package.
-    pub fn members(self: &mut Self, workspace: Option<usize>) -> Result<Vec<usize>, LoadError>
-            uses Fs {
+    pub fn members{Fs}(self: &mut Self, workspace: Option<usize>) -> Result<Vec<usize>, LoadError> {
         let heap = self.heap
         let place = workspace else { return Ok(Vec.from_slice(heap, self.roots.as_slice())) }
         self.require_workspace(place)?
@@ -686,14 +671,13 @@ impl PackageGraph {
     }
 
     /// Adds the pins of what is built, which the file `by` states, and gives the nodes of those that lie in folders.
-    fn add_pins(
+    fn add_pins{Fs}(
         self: &mut Self,
         roots: &mut Roots,
         by: &Str,
         workspace: Option<usize>,
         root: usize,
-    ) -> Result<Vec<usize>, LoadError>
-            uses Fs {
+    ) -> Result<Vec<usize>, LoadError> {
         let heap = self.heap
         mut paths: Vec<String> = Vec.new(heap)
         let above = match workspace {
@@ -743,13 +727,12 @@ impl PackageGraph {
     }
 
     /// Reads the package at `origin`, which the manifest `by` asks for: `kept` is its repository.
-    pub fn read_release(
+    pub fn read_release{Fs}(
         self: &mut Self,
         kept: &Kept,
         origin: &Origin,
         by: &Str,
-    ) -> Result<(node: usize, fetched: Fetched), LoadError>
-            uses Fs {
+    ) -> Result<(node: usize, fetched: Fetched), LoadError> {
         let heap = self.heap
         let real = below(heap, kept.folder.as_str(), origin.folder.as_str())
         let at = origin.at.shown(heap)
@@ -823,13 +806,12 @@ impl PackageGraph {
 
     /// The workspace that lists the package in the folder `inner` of a repository, whose files are named
     /// from `address`.
-    fn release_workspace(
+    fn release_workspace{Fs}(
         self: &mut Self,
         kept: &Kept,
         inner: &Str,
         address: &Str,
-    ) -> Result<Option<usize>, LoadError>
-            uses Fs {
+    ) -> Result<Option<usize>, LoadError> {
         let heap = self.heap
         let nearest = nearest_workspace(heap, inner, |path| Ok(kept.list.has(path)))?
         let nearest = nearest.move() else { return Ok(None) }
@@ -967,8 +949,14 @@ fn settled<T>(
     }
 }
 
-test "a manifest is read once, also to find the member that is `core`" fn(heap: Heap)
-        uses Clock, Env, Out, Processes {
+test "a manifest is read once, also to find the member that is `core`" fn{
+    Clock,
+    Env,
+    Out,
+    Processes,
+}(
+    heap: Heap,
+) {
     // `core` is read again, as a package, where it is not asked for.
     for (last:, folder:, core: core_folder, opened_count:) in &[
         (last: "name = \"mona.d\"", folder: "w", core: None, opened_count: 4_usize),
@@ -1004,8 +992,7 @@ test "a manifest is read once, also to find the member that is `core`" fn(heap: 
     }
 }
 
-test "a command takes the members of a workspace, and the program of one" fn(heap: Heap)
-        uses Fs {
+test "a command takes the members of a workspace, and the program of one" fn{Fs}(heap: Heap) {
     let files = ListedFs.new(
         heap,
         "/",

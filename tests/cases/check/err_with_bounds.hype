@@ -43,8 +43,8 @@ fn d3() {
     with Good = Held(value: x) { Good.go(1_i32).drop() }
     let y: Option<u16> = x
 }
-fn uses_it() uses Other { }
-fn uses_turn() uses Turn { }
+fn uses_it{Other}() { }
+fn uses_turn{Turn}() { }
 fn d4() {
     let x = None
     with Other = Held(value: x) { uses_it() }

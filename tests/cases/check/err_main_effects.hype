@@ -13,7 +13,7 @@ impl Out for Stdout {
     fn put(self: &mut Self, x: i64) {}
 }
 
-fn main() uses Clock, dyn Out {}
+fn main{Clock, dyn Out}() {}
 
 @default
 fn outside(self: &mut Self) { }

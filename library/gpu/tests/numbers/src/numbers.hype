@@ -21,8 +21,7 @@ struct ScaleRoot { from: Address<u32>, to: Address<u32>, count: u32, factor: u32
 @derive(Copy, GpuData)
 struct StepRoot { from: Address<u32>, to: Address<u32>, count: u32, rounds: u32 }
 
-pub fn run(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu, Out, Threads {
+pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     let scale = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.SCALE_COMP) })?
     let step = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.STEP_COMP) })?
     copies(bench)?
@@ -44,8 +43,7 @@ fn row(bench: &Bench, len: usize, by: u32) -> Vec<u32> {
     row.move()
 }
 
-fn copies(bench: &Bench) -> Result<(), GpuError>
-        uses Gpu {
+fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let numbers: Buffer<u32> = bench.buffer(8, Memory.Gpu)?
     bench.run(|commands| {
         commands.write_buffer(&numbers, 0, &[1, 2, 3, 4, 5, 6, 7, 8])
@@ -63,8 +61,7 @@ fn copies(bench: &Bench) -> Result<(), GpuError>
     same("an upload", bench.values(&uploaded, 4, 0)?.as_slice(), &[9, 5, 6, 9])
 }
 
-fn computes(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn computes{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
     let to: Buffer<u32> = bench.buffer(1000, Memory.Gpu)?
     let from = row(bench, 1000, 7)
     bench.run(|commands| {
@@ -100,8 +97,7 @@ fn computes(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
     same("a large dispatch", bench.values(&to, large - 1, 0)?.as_slice(), want.as_slice())
 }
 
-fn asks_the_gpu(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn asks_the_gpu{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
     let to: Buffer<u32> = bench.buffer(200, Memory.Gpu)?
     let groups: Buffer<DispatchArguments> = bench.buffer(2, Memory.Gpu)?
     let nothing = row(bench, 200, 0)
@@ -130,8 +126,7 @@ fn asks_the_gpu(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
 }
 
 /// Each of 20 steps needs what the one before it wrote.
-fn waits_in_turn(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn waits_in_turn{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError> {
     let numbers: Buffer<u32> = bench.buffer(4096, Memory.Gpu)?
     let start = row(bench, 4096, 1)
     bench.run(|commands| {
@@ -150,8 +145,7 @@ fn waits_in_turn(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError>
 
 /// What overlaps waits for all before it, and what comes after for all of it: what is waited for takes long, and what waits is
 /// done at once, so it would see the numbers as they were.
-fn overlaps(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn overlaps{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError> {
     let numbers: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
     let first: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
     let second: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
@@ -208,8 +202,7 @@ fn stepped(number: u32, rounds: u32) -> u32 {
 struct Job { factor: u32, commands: Option<Commands> }
 
 /// Threads record commands of their own, and one submits them.
-fn records_at_once(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu, Threads {
+fn records_at_once{Gpu, Threads}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
     let to: Buffer<u32> = bench.buffer(8 * 64, Memory.Gpu)?
     mut jobs = Vec.new(bench.heap)
     for factor in 0_u32..8 {
@@ -242,8 +235,7 @@ fn records_at_once(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuErro
 }
 
 /// More rounds than may wait for the GPU, each with buffers of its own that are let go of before it runs.
-fn uses_memory_again(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
-        uses Gpu {
+fn uses_memory_again{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
     let sums: Buffer<u32> = bench.buffer(200, Memory.Gpu)?
     for round in 0_u32..200 {
         // 4 MB each, so 800 MB in all.

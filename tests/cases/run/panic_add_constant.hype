@@ -10,8 +10,7 @@ fn of(a: u64) -> u64 {
     a + 18446744073709551600
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     for a in 14_u64..18 {
         Out.print("${of(a)}")
     }

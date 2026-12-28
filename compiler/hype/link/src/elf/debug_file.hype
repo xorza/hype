@@ -19,8 +19,11 @@ use placed.Placed
 use std.threads.Threads
 
 /// `headers` are the executable's, with no section that only a tool reads.
-pub(parent) fn write(heap: Heap, placed: Placed, headers: &Headers) -> Result<DebugFile, LinkError>
-        uses Threads {
+pub(parent) fn write{Threads}(
+    heap: Heap,
+    placed: Placed,
+    headers: &Headers,
+) -> Result<DebugFile, LinkError> {
     let Headers(header:, segments:, code_section:, ..) = headers
     let debug = dwarf.sections(heap, placed)?
     mut section_names = File(bytes: Vec.from_slice(heap, headers.names.bytes.as_slice()))

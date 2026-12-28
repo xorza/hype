@@ -39,7 +39,7 @@ impl Shape for Circle {
 impl Clock for SystemClock {
 }
 
-impl Log for FileLog uses Fs, std.net.Net {
+impl{Fs, std.net.Net} Log for FileLog {
 }
 
 impl<T, comptime N: usize> Index<usize> for Array<T, N> {

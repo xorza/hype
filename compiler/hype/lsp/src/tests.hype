@@ -361,7 +361,7 @@ test "what a dependency uses is told at the list of the manifest" fn(heap: Heap)
         MANIFEST,
         (path: "/w/src/a.hype", text: "fn a() { }\n"),
         (path: "/w/lib/package.hype", text: "name = \"a.lib\"\n"),
-        (path: "/w/lib/src/b.hype", text: "use net.c.Net\nexport fn b() uses Net { Net.send() }\n"),
+        (path: "/w/lib/src/b.hype", text: "use net.c.Net\nexport fn b{Net}() { Net.send() }\n"),
         (path: "/w/net/package.hype", text: "name = \"a.net\"\n"),
         (path: "/w/net/src/c.hype", text: "export effect Net { export fn send(self: &Self) }\n"),
     ]

@@ -165,8 +165,7 @@ impl Base for Number<u8> {
 }
 
 impl Next {
-    fn after<T: Copy>(n: T) -> (value: T, count: u8)
-            uses Base, Next {
+    fn after<T: Copy>{Base, Next}(n: T) -> (value: T, count: u8) {
         (value: n, count: Base.get() + Next.next())
     }
 }
@@ -214,8 +213,7 @@ fn fixed_score() -> u8 {
 
 comptime FIXED_SCORE = fixed_score()
 
-fn read_effects() -> u8
-        uses dyn Base, dyn Next {
+fn read_effects{dyn Base, dyn Next}() -> u8 {
     Base.get() + Next.next()
 }
 
@@ -269,8 +267,7 @@ impl<T> Sized<u16> for Lone<T, u32> {
     }
 }
 
-fn main() -> u8
-        uses Base {
+fn main{Base}() -> u8 {
     let n = Number(value: 21_u8)
     let another = n
     if doubled(&n) != 42 || read_number(&another) != 21 {

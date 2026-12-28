@@ -66,8 +66,7 @@ fn deep(n: i64) -> i64 {
     deep(n - 1) + part.a.a.a.a.a.a
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(far(1))
     Out.print(sum(K64(a: k16(7), b: k16(7), c: k16(7), d: k16(7))))
     Out.print(deep(20))

@@ -18,8 +18,7 @@ use tls.authorities.Authorities
 use tls.server_name.ServerName
 use tls.trust.Trust
 
-fn main(heap: Heap) -> Result<(), IoError>
-        uses In, Out {
+fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     let input = In.read_text(heap)?
     mut output = String.new(heap)
     for line in input.as_str().lines() {

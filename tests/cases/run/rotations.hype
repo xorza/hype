@@ -48,8 +48,7 @@ fn both(x: u32) -> u32 {
     (x << 5) & (x >> 27)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("${joined(0x8000_0001)} ${joined(0xffff_ffff)} ${joined(0)}")
     Out.print("${differing(33)} ${differing(1_u64 << 63)}")
     Out.print("${added(3)} ${added(1_usize << 63)}")

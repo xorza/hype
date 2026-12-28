@@ -120,8 +120,7 @@ async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), N
 
 /// Answers each question over UDP that nothing fits in a message, after an answer with another number.
 @when(test)
-async fn cut_each(heap: Heap, server: &UdpSocket) -> Result<(), NetError>
-        uses Net {
+async fn cut_each{Net}(heap: Heap, server: &UdpSocket) -> Result<(), NetError> {
     mut room: Vec<u8> = Vec.filled(heap, 512, 0)
     loop {
         let got = server.receive(room.as_mut_slice()).await()?
@@ -146,8 +145,7 @@ comptime ADDRESS: Array<u8, 16> = [0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 
 
 /// Answers each question over TCP, in two parts, as a network may cut it.
 @when(test)
-async fn answer_each(heap: Heap, server: &TcpListener) -> Result<(), NetError>
-        uses Net {
+async fn answer_each{Net}(heap: Heap, server: &TcpListener) -> Result<(), NetError> {
     loop {
         let stream = server.accept().await()?
         defer stream.close()
@@ -162,10 +160,9 @@ async fn answer_each(heap: Heap, server: &TcpListener) -> Result<(), NetError>
     }
 }
 
-test "a server is asked over UDP, and over TCP where its answer is cut" async fn(
+test "a server is asked over UDP, and over TCP where its answer is cut" async fn{Net, Tasks}(
     heap: Heap,
-) -> Result<(), NetError>
-        uses Net, Tasks {
+) -> Result<(), NetError> {
     let whole = Net.listen(Address.local(0))?
     defer whole.close()
     let messages = Net.bind(whole.address())?

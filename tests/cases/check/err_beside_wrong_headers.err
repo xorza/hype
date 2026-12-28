@@ -31,12 +31,12 @@ impl Destroy for Player { fn destructor(self: &mut Self) { } }
 hype.core/src/ops.hype:LL:COL: note: the trait is declared here
 export trait Destroy {
              ^^^^^^^
-src/main.hype:28:6: error: `Unknown` is not declared
-impl Unknown uses Missing { fn area(self: &Self) { } }
+src/main.hype:28:6: error: an `impl` block declares no effect: each of its functions says its own
+impl{Missing} Unknown { fn area(self: &Self) { } }
      ^^^^^^^
-src/main.hype:28:19: error: an `impl` block declares no effect: each of its functions says its own
-impl Unknown uses Missing { fn area(self: &Self) { } }
-                  ^^^^^^^
+src/main.hype:28:15: error: `Unknown` is not declared
+impl{Missing} Unknown { fn area(self: &Self) { } }
+              ^^^^^^^
 src/main.hype:31:5: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
     @lang(runtime_start) fn runtime_start() -> u8
     ^^^^^^^^^^^^^^^^^^^^

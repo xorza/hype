@@ -30,8 +30,7 @@ struct Link { name: String, place: String, to: String }
 comptime LINKS_MAX = 64_usize
 
 impl Tree {
-    pub fn new(heap: Heap, folder: &Str, limits: ExtractLimits) -> Result<Tree, ExtractError>
-            uses Fs {
+    pub fn new{Fs}(heap: Heap, folder: &Str, limits: ExtractLimits) -> Result<Tree, ExtractError> {
         let is_free = match Fs.list(heap, folder) {
             Ok(names) => names.is_empty(),
             Err(.NotFound) => {
@@ -65,8 +64,10 @@ impl Tree {
     }
 
     /// Makes what an entry is of, and gives a file that has bytes to come.
-    pub fn add(self: &mut Self, entry: &Entry) -> Result<Option<NewFile>, ExtractError> from Fs
-            uses Fs {
+    pub fn add{Fs}(
+        self: &mut Self,
+        entry: &Entry,
+    ) -> Result<Option<NewFile>, ExtractError> from Fs {
         self.count()?
         let name = entry.name.as_str()
         let at = place(self.heap, name, target.os) else {
@@ -108,8 +109,7 @@ impl Tree {
 
     /// Makes the links, as all else is there. Windows has one kind for a file and another for a folder, so one that leads to another link comes
     /// after that one.
-    pub fn end(self: Self) -> Result<(), ExtractError>
-            uses Fs {
+    pub fn end{Fs}(self: Self) -> Result<(), ExtractError> {
         mut waiting: Vec<usize> = (0..self.links.len()).collect(self.heap)
         for _ in 0..LINKS_MAX {
             let count = waiting.len()
@@ -151,13 +151,12 @@ impl Tree {
     }
 
     /// Makes the folder at a place, for the entry `name`, and those above it. Each counts that no entry is of.
-    fn make_folder(
+    fn make_folder{Fs}(
         self: &mut Self,
         name: &Str,
         place: &Str,
         is_implied: bool,
-    ) -> Result<(), ExtractError>
-            uses Fs {
+    ) -> Result<(), ExtractError> {
         if place.is_empty() || self.folders.contains(place) {
             return Ok(())
         }
@@ -193,13 +192,12 @@ impl Tree {
         Ok(())
     }
 
-    fn make_file(
+    fn make_file{Fs}(
         self: &Self,
         entry: &Entry,
         place: &Str,
         size: u64,
-    ) -> Result<NewFile, ExtractError> from Fs
-            uses Fs {
+    ) -> Result<NewFile, ExtractError> from Fs {
         let path = self.path(place)
         let mode = if entry.is_program { OpenMode.WriteNewProgram } else { OpenMode.WriteNew }
         let file = File.open(path.as_str(), mode) catch why {
@@ -220,8 +218,7 @@ impl Tree {
     }
 
     /// Writes the bytes of the file that an earlier entry `from` made.
-    fn copy(self: &mut Self, entry: &Entry, at: &Str, from: &Str) -> Result<(), ExtractError>
-            uses Fs {
+    fn copy{Fs}(self: &mut Self, entry: &Entry, at: &Str, from: &Str) -> Result<(), ExtractError> {
         let earlier = place(self.heap, from, target.os) else {
             fail self.bad_link(entry.name.as_str(), from)
         }
@@ -257,8 +254,7 @@ impl Tree {
         Ok(())
     }
 
-    fn make_link(self: &Self, link: &Link) -> Result<(), ExtractError>
-            uses Fs {
+    fn make_link{Fs}(self: &Self, link: &Link) -> Result<(), ExtractError> {
         let path = self.path(link.place.as_str())
         Fs.make_link(path.as_str(), link.to.as_str()) catch why {
             if why == IoError.AlreadyExists {

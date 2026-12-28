@@ -4,5 +4,5 @@ turn 2
 12
 turn 0
 --- stderr
-src/main.hype:10:16: panic: integer overflow
+src/main.hype:9:16: panic: integer overflow
 --- status 101

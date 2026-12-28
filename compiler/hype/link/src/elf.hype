@@ -327,8 +327,12 @@ impl Executable {
 }
 
 /// `name` is that of the executable's file.
-pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result<Linked, LinkError>
-        uses Threads {
+pub fn link{Threads}(
+    heap: Heap,
+    object: &Object,
+    target: Target,
+    name: &Str,
+) -> Result<Linked, LinkError> {
     mut data = lay_out_data(heap, object)
     let layout = Layout.new(heap, object, target, &data)
     let addrs = layout.addrs()
@@ -380,8 +384,7 @@ fn said_of(heap: Heap, executable: &[u8]) -> Vec<Said> {
         .collect(heap)
 }
 
-test "a kind of data has a segment of its own where there is any" fn(heap: Heap)
-        uses Threads {
+test "a kind of data has a segment of its own where there is any" fn{Threads}(heap: Heap) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     let stack = Said(kind: PT_GNU_STACK, flags: PF_R | PF_W, offset: 0, addr: 0, size: 0)
     mut object = Object.new(heap)

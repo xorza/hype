@@ -47,8 +47,11 @@ pub enum ServerState {
 
 impl ServerState {
     /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
-            uses Clock, Random {
+    pub fn handle{Clock, Random}(
+        self: &mut Self,
+        common: &mut CommonState,
+        m: Message,
+    ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
         }
@@ -110,8 +113,11 @@ impl ExpectClientHello {
         ExpectClientHello(config:, transcript: HandshakeHashBuffer.new(heap), previous_hello: None)
     }
 
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ServerState, Error>
-            uses Clock, Random {
+    pub fn handle{Clock, Random}(
+        self: Self,
+        common: &mut CommonState,
+        m: &Message,
+    ) -> Result<ServerState, Error> {
         let (parsed:, encoded:): (parsed: &HandshakePayload, encoded: &[u8]) = match &m.payload {
             .Handshake(parsed:, encoded:) => (parsed:, encoded: *encoded),
             _ => { fail inappropriate_message(m) },

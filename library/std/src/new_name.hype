@@ -19,13 +19,12 @@ comptime DIGIT_COUNT = 16_usize
 
 /// Has `make` make something in `folder` at a path that nothing is at, for which it gives `AlreadyExists` otherwise. The name is `start` and
 /// 80 bits that nobody can guess.
-pub fn make_anew<T>(
+pub fn make_anew<T>{Random}(
     heap: Heap,
     folder: &Str,
     start: &Str,
     make: &mut fn(&Str) -> Result<T, IoError>,
-) -> Result<(path: String, made: T), IoError>
-        uses Random {
+) -> Result<(path: String, made: T), IoError> {
     for _ in 0..TRIES_MAX {
         mut bits: Array<u8, 10> = Array.filled(0)
         Random.fill(bits.as_mut_slice())

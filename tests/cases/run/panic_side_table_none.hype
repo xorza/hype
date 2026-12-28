@@ -9,8 +9,7 @@ use core.side_table.SideTable
 use core.slot_map.SlotMap
 use std.out.Out
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut map = SlotMap.new(heap)
     let first = map.add("first")
     let second = map.add("second")

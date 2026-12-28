@@ -24,7 +24,7 @@ effect Shared {
     fn at(self: &Self) -> i64
 }
 
-fn of_effect(n: &i64) -> &dyn Shared from inner(Shared) uses dyn Shared { Shared }
+fn of_effect{dyn Shared}(n: &i64) -> &dyn Shared from inner(Shared) { Shared }
 
 effect Words {
     fn next(self: &mut Self, p: &Parser) -> &Str from inner(self)

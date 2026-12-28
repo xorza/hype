@@ -1,9 +1,9 @@
 src/main.hype:3:21: error: `Alone` is not declared
     fn joined(self: Alone, other: &Self) -> i32
                     ^^^^^
-src/main.hype:4:31: error: `Nowhere` is not declared
-    fn told(self: &Self) uses Nowhere
-                              ^^^^^^^
+src/main.hype:4:13: error: `Nowhere` is not declared
+    fn told{Nowhere}(self: &Self)
+            ^^^^^^^
 src/main.hype:21:9: error: `missing` is not declared
         missing()
         ^^^^^^^

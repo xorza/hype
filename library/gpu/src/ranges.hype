@@ -272,10 +272,9 @@ test "what is given back is one with what is free beside it" fn(heap: Heap) {
     assert(!ranges.is_unused())
 }
 
-test "ranges are apart and as long as they were asked, whatever is taken and given back" fn(
+test "ranges are apart and as long as they were asked, whatever is taken and given back" fn{Random}(
     heap: Heap,
-)
-        uses Random {
+) {
     // The bound of a bin, so a range of the whole is found: 9 times 2^9.
     comptime LEN = 4608_u32
     mut ranges = Ranges.new(heap, LEN)

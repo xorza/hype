@@ -12,13 +12,12 @@ use target.platform.{Os, Target}
 
 /// `build/<target>/<name>` in the folder of the workspace that lists the package, or in the package's
 /// own where none does.
-pub fn of_program(
+pub fn of_program{Fs}(
     heap: Heap,
     graph: &mut PackageGraph,
     node: usize,
     target: Target,
-) -> Result<String, LoadError>
-        uses Fs {
+) -> Result<String, LoadError> {
     let name = graph.executable_name(node)?
     Ok(place(heap, graph.output_folder(node), name.as_str(), target))
 }

@@ -13,8 +13,7 @@ use core.string.String
 use std.out.Out
 
 // A line is one call, so a text is built first.
-fn say(heap: Heap, text: Fmt)
-        uses Out {
+fn say{Out}(heap: Heap, text: Fmt) {
     mut line = String.new(heap)
     text.show(&mut Writer.new(|piece| line.append(piece)))
     Out.print(line.as_str())
@@ -28,13 +27,11 @@ impl Show for Vec2 {
     }
 }
 
-fn generic<T: Show>(heap: Heap, value: T)
-        uses Out {
+fn generic<T: Show>{Out}(heap: Heap, value: T) {
     say(heap, "<${value}>")
 }
 
-fn sizes(heap: Heap)
-        uses Out {
+fn sizes{Out}(heap: Heap) {
     say(heap, "${0_u8} ${255_u8} ${-128_i8} ${18_446_744_073_709_551_615_u64}")
     say(heap, "${-9_223_372_036_854_775_808_i64} ${9_223_372_036_854_775_807_i64}")
     say(heap, "${-1_i1} ${3_u2} ${-7_isize} ${7_usize}")
@@ -43,8 +40,7 @@ fn sizes(heap: Heap)
     say(heap, "[${true}] [${false:7}] [${'é'}] [${'é':3}] [${'😀'}]")
 }
 
-fn floats(heap: Heap)
-        uses Out {
+fn floats{Out}(heap: Heap) {
     say(heap, "${0.0_f64} ${-0.0_f64} ${1.0_f64} ${0.1_f64} ${0.1_f32} ${-2.5_f32}")
     say(heap, "${100.0_f64} ${123456.789_f64} ${1e15_f64} ${1e16_f64} ${1.5e300_f64}")
     say(heap, "${0.00001_f64} ${0.000001_f64} ${1.25e-7_f64} ${5e-324_f64}")
@@ -66,8 +62,7 @@ struct Named { name: String, mark: char }
 enum Word { Empty, One(text: &Str), Two(first: &Str, second: char) }
 
 /// A text and a `char` inside another value stand in quotes.
-fn inside(heap: Heap)
-        uses Out {
+fn inside{Out}(heap: Heap) {
     say(heap, "${["abc"]}")
     say(heap, "${1_i32} ${["abc"]}")
     say(heap, "${&["a, b", "", "c"]} ${['a', '\'', '"', '\\', '\n', '\u{85}', 'é']}")
@@ -104,8 +99,7 @@ fn inside(heap: Heap)
 }
 
 // A zero before the width has zeros stand between the sign and the digits, and none before what is no number.
-fn zeros(heap: Heap)
-        uses Out {
+fn zeros{Out}(heap: Heap) {
     let n = 7_i32
     let pi = 3.14159_f64
     say(heap, "[${n:05}] [${-n:05}] [${1234_u16:02}] [${255_u8:04x}] [${-1_i8:05x}] [${0_i32:03}]")
@@ -120,8 +114,7 @@ fn zeros(heap: Heap)
 
 struct Player { name: String, at: Vec2, hp: i32 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     say(heap, "plain")
     say(heap, "")
     let text = "héllo"

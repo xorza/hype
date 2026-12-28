@@ -67,8 +67,7 @@ fn is_read<T: Reads>(of: &T, value: &T.Out) -> bool {
     true
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut lent = Vec.new(heap)
     let is_beside = beside(&lent, &7_u8)
     lent.push(1_u8)

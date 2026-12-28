@@ -261,11 +261,11 @@ use std.random.Random
 
 test "a sum" { assert(1_u8 + 1 == 2) }
 
-test "a number" fn() uses Random { Random.bits().drop() }
+test "a number" fn{Random}() { Random.bits().drop() }
 
 test "of a dependency" { assert(one() == 1) }
 
-test "a line" fn() uses Out { Out.print("a") }
+test "a line" fn{Out}() { Out.print("a") }
 
 test "wrong" { assert(one() == 2) }
 //- lib/package.hype

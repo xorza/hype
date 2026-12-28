@@ -15,7 +15,7 @@ fn main() {
     let sum = map.size + tile.at + total(&map) + api.wide + api.widened()
 }
 
-fn speak() uses Say { Say.say(1) }
+fn speak{Say}() { Say.say(1) }
 //- src/world.hype
 use world.map.{Map, near_count}
 

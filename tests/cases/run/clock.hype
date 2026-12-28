@@ -10,13 +10,11 @@ use std.clock.{Clock, Duration, Instant}
 use std.out.Out
 use std.time.Time
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
-fn elapsed(start: Instant) -> Duration
-        uses Clock {
+fn elapsed{Clock}(start: Instant) -> Duration {
     Clock.now() - start
 }
 
@@ -32,8 +30,7 @@ impl Clock for FakeClock {
     }
 }
 
-fn main()
-        uses Clock, Out {
+fn main{Clock, Out}() {
     let start = Clock.now()
     let passed = elapsed(start)
     say(if passed >= Duration(ns: 0) { 1 } else { 0 })
@@ -58,8 +55,7 @@ fn main()
 }
 
 /// Either side of each unit, digits after the point with zeros before and after them, and the longest.
-fn shown()
-        uses Out {
+fn shown{Out}() {
     let lowest = -9_223_372_036_854_775_807_i64 - 1
     for ns in [
         0_i64,

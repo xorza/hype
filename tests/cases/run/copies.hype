@@ -31,8 +31,7 @@ fn put<T: Copy>(to: &mut [Of<T>], nth: usize, value: &T) {
     to[nth].value = *value
 }
 
-fn copied<T: Copy>(value: T, other: T, sum_of: &fn(&T) -> u64)
-        uses Out {
+fn copied<T: Copy>{Out}(value: T, other: T, sum_of: &fn(&T) -> u64) {
     mut list = [
         Of(before: 1, value:, after: 2),
         Of(before: 3, value: other, after: 4),
@@ -49,8 +48,7 @@ fn copied<T: Copy>(value: T, other: T, sum_of: &fn(&T) -> u64)
     )
 }
 
-fn of<comptime N: usize>()
-        uses Out {
+fn of<comptime N: usize>{Out}() {
     mut value: Array<u8, N> = Array.filled(0)
     mut other = value
     fill(&mut value, 7, 1)
@@ -79,8 +77,7 @@ fn long(by: usize) -> Long {
     long
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     of<1>()
     of<2>()
     of<3>()

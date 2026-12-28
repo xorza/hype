@@ -248,8 +248,7 @@ fn of_kept(kept: &[Many<i7>], wide: &[Many<i63>], letters: &[Two<char>]) -> u64 
 
 comptime OF_KEPT = of_kept(&KEPT, &KEPT_WIDE, &KEPT_LETTERS)
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let in_run = of_all(true)
     Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
     let of_kept = of_kept(&KEPT, &KEPT_WIDE, &KEPT_LETTERS)

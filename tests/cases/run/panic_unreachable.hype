@@ -35,8 +35,7 @@ fn half(n: i64) -> Option<f64> {
     Some(f64.from(n) / 2.0)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(sign(-1))
     Out.print(name(0))
     Out.print(size(3).width)

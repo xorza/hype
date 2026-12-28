@@ -50,8 +50,7 @@ impl Trust {
 
     /// Trusts whom the system trusts, and who is added. On macOS and Windows the system is asked about each certificate, and on Linux
     /// its list is read here.
-    export fn system(heap: Heap) -> Result<Trust, TrustError>
-            uses Fs {
+    export fn system{Fs}(heap: Heap) -> Result<Trust, TrustError> {
         if system.IS_ASKED {
             return Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
         }
@@ -210,8 +209,7 @@ test "a text of certificates is trusted by the system too, or none of it" fn(hea
     assert(count(&trust) == 1)
 }
 
-test "a server is trusted by the word of who is added beside the system's" fn(heap: Heap)
-        uses Fs {
+test "a server is trusted by the word of who is added beside the system's" fn{Fs}(heap: Heap) {
     match Trust.system(heap) {
         Ok(trust) => hold(heap, trust.move()),
         // A Linux with no list, as one in a container.

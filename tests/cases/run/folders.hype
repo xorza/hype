@@ -14,16 +14,14 @@ use std.clock.{Clock, Duration}
 use std.fs.{File, Fs, OpenMode}
 use std.out.Out
 
-fn say(done: Result<(), IoError>)
-        uses Out {
+fn say{Out}(done: Result<(), IoError>) {
     match done {
         Ok(_) => Out.print("done"),
         Err(e) => Out.print(e),
     }
 }
 
-fn say_info(path: &Str)
-        uses Clock, Fs, Out {
+fn say_info{Clock, Fs, Out}(path: &Str) {
     match Fs.info(path) {
         Ok(info) => {
             // Made by the case a moment ago: a disk may keep two seconds as one time, and a system the time of
@@ -36,8 +34,7 @@ fn say_info(path: &Str)
     }
 }
 
-fn say_list(heap: Heap, path: &Str)
-        uses Fs, Out {
+fn say_list{Fs, Out}(heap: Heap, path: &Str) {
     mut line = String.new(heap)
     match Fs.list(heap, path) {
         Ok(names) => for name in names.move() {
@@ -52,15 +49,13 @@ fn say_list(heap: Heap, path: &Str)
     Out.print(line.move())
 }
 
-fn touch(path: &Str, mode: OpenMode) -> Result<(), IoError>
-        uses Fs {
+fn touch{Fs}(path: &Str, mode: OpenMode) -> Result<(), IoError> {
     let f = File.open(path, mode)?
     defer f.close()
     f.write("x".as_bytes())
 }
 
-fn main(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Out {
+fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
     say(Fs.make_folder("folders/a"))
     say(Fs.make_folder("folders/a"))
     // The one above is not there.

@@ -43,8 +43,7 @@ comptime ABOUT: About = About(
     says: "Speaks TLS by `hype.tls` as a server",
 )
 
-async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, Net, Out, Random, Tasks, Terminal {
+async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let certified = certified(heap, asked.certificate.as_str(), asked.key.as_str())
     mut config = ServerConfig.new(heap, certified.move())
@@ -75,14 +74,13 @@ async fn main(heap: Heap) -> u8
     0
 }
 
-async fn serve(
+async fn serve{Clock, Net, Out, Random, Tasks}(
     heap: Heap,
     tcp: TcpStream,
     config: &ServerConfig,
     protocols: &[&Str],
     len: usize,
-) -> Result<(), TlsError>
-        uses Clock, Net, Out, Random, Tasks {
+) -> Result<(), TlsError> {
     let stream = TlsStream.accept(heap, tcp.move(), config, protocols, Duration.from_s(10)).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }

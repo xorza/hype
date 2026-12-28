@@ -15,7 +15,7 @@ comptime C = fn(heap: Heap) -> i32 {
     Two.note(1)
     2
 }
-fn f() uses Log { Log.note(true) }
+fn f{Log}() { Log.note(true) }
 fn g() { Log.note(true) }
 fn h() { Two.note(true) }
 fn main() { }

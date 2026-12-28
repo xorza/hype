@@ -65,8 +65,7 @@ fn place_of(bytes: &[u8], what: &[u8]) -> Option<usize> {
 /// The extension of the hello of a server that says that the version is 1.3.
 comptime IS_TLS13: Array<u8, 6> = [0, 43, 0, 2, 3, 4]
 
-test "both ends agree, and each opens what the other seals" fn(heap: Heap)
-        uses Random {
+test "both ends agree, and each opens what the other seals" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
@@ -103,8 +102,7 @@ test "both ends agree, and each opens what the other seals" fn(heap: Heap)
     }
 }
 
-test "a client that somebody keeps from 1.3 goes on by no older version" fn(heap: Heap)
-        uses Random {
+test "a client that somebody keeps from 1.3 goes on by no older version" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
@@ -126,8 +124,9 @@ test "a client that somebody keeps from 1.3 goes on by no older version" fn(heap
     }
 }
 
-test "a message whose records take more room than there is for it is refused" fn(heap: Heap)
-        uses Random {
+test "a message whose records take more room than there is for it is refused" fn{Random}(
+    heap: Heap,
+) {
     let config = with Clock = NOW { Cast.new(heap).server("example.com", 2) }
     // In records of a byte it takes six times its length; the other is too long by its own four bytes.
     for (len:, size:) in &[(len: 0xff00_usize, size: 1_usize), (len: 0xffff, size: 0x4000)] {
@@ -158,8 +157,9 @@ fn hello_of(heap: Heap, bytes: &[u8]) -> ClientHelloPayload {
     ClientHelloPayload.read(&mut reader) catch why { panic("${why}") }
 }
 
-test "a cookie of a retry is sent back beside a session, both as long as they may be" fn(heap: Heap)
-        uses Random {
+test "a cookie of a retry is sent back beside a session, both as long as they may be" fn{Random}(
+    heap: Heap,
+) {
     let trust = Cast.new(heap).trust()
     let config = ClientConfig.new(heap, &trust)
     let name = some(ServerName.parse("example.com"))
@@ -207,8 +207,7 @@ test "a cookie of a retry is sent back beside a session, both as long as they ma
 /// What a client keeps of a server whose first bytes are changed so on their way, and how each end took what it was sent.
 struct Kept { group: Option<KxGroup>, has_old_session: bool, ends: Joined }
 
-fn kept(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Kept
-        uses Random {
+fn kept{Random}(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Kept {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
@@ -233,8 +232,7 @@ fn kept(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Kept
     }
 }
 
-test "a client keeps of a server what it has proved" fn(heap: Heap)
-        uses Random {
+test "a client keeps of a server what it has proved" fn{Random}(heap: Heap) {
     let whole = kept(heap, &mut |_: &mut Vec<u8>| ())
     assert(whole.ends.client == Ok(()))
     assert(whole.group == Some(KX_GROUPS[0]))
@@ -249,16 +247,14 @@ test "a client keeps of a server what it has proved" fn(heap: Heap)
     assert(broken.has_old_session)
 }
 
-test "a server that echoes another session ID is refused" fn(heap: Heap)
-        uses Random {
+test "a server that echoes another session ID is refused" fn{Random}(heap: Heap) {
     // Behind a record's five bytes, four of the message, the version, 32 at random and the length.
     let other = kept(heap, &mut |bytes: &mut Vec<u8>| bytes[5 + 4 + 2 + 32 + 1] ^= 1)
     assert(other.ends.client == Err(Error.PeerMisbehaved(PeerMisbehaved.WrongSessionIdEcho)))
     assert(other.ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
 }
 
-test "a new key for sending waits for nothing that is received" fn(heap: Heap)
-        uses Random {
+test "a new key for sending waits for nothing that is received" fn{Random}(heap: Heap) {
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))

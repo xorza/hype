@@ -28,11 +28,10 @@ export effect Threads {
 impl Threads {
     /// What the two closures give, called at once where a processor is free, and else one after the
     /// other: neither may wait for the other.
-    export fn join<@must_close A: Send, @must_close B: Send>(
+    export fn join<@must_close A: Send, @must_close B: Send>{Threads}(
         left: &mut fn() -> A + Send,
         right: &mut fn() -> B + Send,
-    ) -> (left: A, right: B)
-            uses Threads {
+    ) -> (left: A, right: B) {
         mut a: Option<A> = None
         mut b: Option<B> = None
         let to_a = unsafe { Given.new(&mut a) }
@@ -56,8 +55,10 @@ impl Threads {
     /// What `job` gives, called on a stack of `size` bytes, for one that calls itself deeper than the 8 MiB
     /// of any other let it. The system gives a stack its memory as it is reached, so one that is never
     /// used costs nothing. Where there is none of the size, `job` has the stack it is asked on.
-    export fn with_stack<@must_close T: Send>(size: usize, job: &mut fn() -> T + Send) -> T
-            uses Threads {
+    export fn with_stack<@must_close T: Send>{Threads}(
+        size: usize,
+        job: &mut fn() -> T + Send,
+    ) -> T {
         mut given: Option<T> = None
         let to = unsafe { Given.new(&mut given) }
         mut whole = || to.put(job())
@@ -68,8 +69,7 @@ impl Threads {
     /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
     /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
     /// in all is as quick in a loop.
-    export fn each<T: Send>(items: &mut [T], job: &fn(&mut T) + Sync)
-            uses Threads {
+    export fn each<T: Send>{Threads}(items: &mut [T], job: &fn(&mut T) + Sync) {
         let count = items.len()
         let start = Start(at: items.as_mut_ptr())
         // As in `join`, each item is taken once whatever numbers the calls have.
@@ -194,8 +194,7 @@ unsafe fn end_helper(helper: *mut Helper) -> Option<*mut Helper> {
 }
 
 // Many rounds, as an order missing between two threads shows seldom.
-test "no change is lost between threads" fn()
-        uses Threads {
+test "no change is lost between threads" fn{Threads}() {
     let calls = Atomic.new(0_u64)
     let total = Mutex.new(0_u64)
     for _ in 0..500_u64 {
@@ -214,8 +213,7 @@ test "no change is lost between threads" fn()
     assert(total.into_value() == 18000)
 }
 
-test "a value is made once, and is one for all" fn(heap: Heap)
-        uses Threads {
+test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
     for round in 0..500_u64 {
         let made = Atomic.new(0_u64)
         let value: Once<Vec<u64>> = Once.new()
@@ -247,8 +245,7 @@ fn depth(left: u64) -> u64 {
     if left == 0 { 0 } else { depth(left - 1) + u64.from(room.as_mut_slice()[7] ^ room[9]) + 1 }
 }
 
-test "a closure goes as deep as its stack lets it" fn()
-        uses Threads {
+test "a closure goes as deep as its stack lets it" fn{Threads}() {
     // Of 40 MB and more, five times what any other stack has.
     assert(Threads.with_stack(64 << 20, || depth(10_000)) == 10_000)
     // One in the other.
@@ -257,8 +254,7 @@ test "a closure goes as deep as its stack lets it" fn()
     assert(Threads.with_stack(1 << 60, || depth(10)) == 10)
 }
 
-test "a block is freed by another thread than asked for it" fn(heap: Heap)
-        uses Threads {
+test "a block is freed by another thread than asked for it" fn{Threads}(heap: Heap) {
     for _ in 0..4_u64 {
         let made = Threads.join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
         let (left: a, right: b) = made.move()

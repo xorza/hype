@@ -30,13 +30,12 @@ pub comptime SLOW_S = 60_i64
 export struct Late { pub at: Instant, pub tell: &mut fn() }
 
 /// Runs what `args` name to its end, which nothing cuts short.
-export fn run_to_end(
+export fn run_to_end{Processes}(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
     late: Option<Late>,
-) -> Result<Outcome, IoError>
-        uses Processes {
+) -> Result<Outcome, IoError> {
     mut late = late.move()
     mut run = Run.start(heap, place, args, &[])?
     loop {
@@ -55,14 +54,13 @@ export fn run_to_end(
 
 /// Runs what `args` name, with `input` to read, for as long as it is `wanted`: that gives the moment to ask again, and
 /// `None` to have it killed, or not started, and then there is no outcome.
-export fn run_while(
+export fn run_while{Processes}(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
     input: &[u8],
     wanted: &mut fn() -> Option<Instant>,
-) -> Result<Option<Outcome>, IoError>
-        uses Processes {
+) -> Result<Option<Outcome>, IoError> {
     mut until = wanted() else { return Ok(None) }
     mut run = Run.start(heap, place, args, input)?
     loop {
@@ -90,13 +88,12 @@ struct Run { child: Child, output: Tail, error: Tail, room: Vec<u8> }
 enum Read { Ended(outcome: Outcome), Late(run: Run) }
 
 impl Run {
-    fn start(
+    fn start{Processes}(
         heap: Heap,
         place: TestPlace,
         args: &[&Str],
         input: &[u8],
-    ) -> Result<Run, IoError> from Processes
-            uses Processes {
+    ) -> Result<Run, IoError> from Processes {
         let command = Command(
             program: place.executable,
             args:,
@@ -114,8 +111,7 @@ impl Run {
     }
 
     /// Reads what it writes until it ends, or `until` is past. One that is lost is ended.
-    fn read(self: Self, until: Option<Instant>) -> Result<Read, IoError>
-            uses Processes {
+    fn read{Processes}(self: Self, until: Option<Instant>) -> Result<Read, IoError> {
         mut run = self.move()
         loop {
             match run.child.read(run.room.as_mut_slice(), until) {
@@ -265,8 +261,9 @@ impl Script for EndsOrNot {
     }
 }
 
-test "a run is ended when it is no longer wanted, and one that is late is told once" fn(heap: Heap)
-        uses Clock {
+test "a run is ended when it is no longer wanted, and one that is late is told once" fn{Clock}(
+    heap: Heap,
+) {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
     let now = Clock.now()

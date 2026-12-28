@@ -14,8 +14,7 @@ fn sum(xs: &[i64]) -> i64 {
     sum
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let xs = [1_i64, 2, 3]
     for start in 3..=4_usize {
         Out.print(sum(&xs[start..]))

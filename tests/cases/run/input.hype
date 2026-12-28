@@ -29,16 +29,14 @@ impl In for Given {
     }
 }
 
-fn say(heap: Heap)
-        uses In, Out {
+fn say{In, Out}(heap: Heap) {
     match In.read_text(heap) {
         Ok(text) => Out.print("${text.len()} bytes: ${text}"),
         Err(error) => Out.print("${error}"),
     }
 }
 
-fn main(heap: Heap)
-        uses In, Out {
+fn main{In, Out}(heap: Heap) {
     say(heap)
     with In = Given(bytes: "some €".as_bytes(), at: Atomic.new(0)) {
         say(heap)

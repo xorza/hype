@@ -78,8 +78,7 @@ impl Mux {
     }
 
     /// Whether more requests may go out over it, as far as was heard of the other end by now.
-    pub async fn is_open(self: &Self) -> Result<bool, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn is_open{Clock, Net, Random, Tasks}(self: &Self) -> Result<bool, HttpError> {
         // Where another reads, all that came is known.
         if self.reading.try_receive() is Some(input) {
             mut input = input.move()
@@ -103,13 +102,12 @@ impl Mux {
     }
 
     /// Sends the start of a request with the first of its body.
-    pub async fn ask(
+    pub async fn ask{Clock, Net, Random, Tasks}(
         self: &Self,
         place: usize,
         head: &RequestHead,
         first: &[u8],
-    ) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<(), HttpError> {
         let count = self.write_of(place, |session| {
             session.ask(place, head)?
             session.put(place, first)
@@ -119,8 +117,10 @@ impl Mux {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
     /// still to come, as long as for a piece of a body.
-    pub async fn answer(self: &Self, place: usize) -> Result<AnswerHead, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn answer{Clock, Net, Random, Tasks}(
+        self: &Self,
+        place: usize,
+    ) -> Result<AnswerHead, HttpError> {
         loop {
             let before = self.session.lock(|session| session.progress(place))
             mut next = |session: &mut Session| match session.answer(place) {
@@ -140,8 +140,7 @@ impl Mux {
 
     /// Answers what comes and hands on each request, until the connection is over. It is, also, once no request came for as long as
     /// one is waited for, or its headers took too long.
-    pub async fn run(self: &Self, limits: &ServerLimits)
-            uses Clock, Net, Random, Tasks {
+    pub async fn run{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) {
         mut input = self.reading.receive().await() catch _ { return }
         Tasks.race(
             async || { self.hear_all(&mut input).await().drop() },
@@ -156,8 +155,7 @@ impl Mux {
     }
 
     /// Ends the connection where the client leaves it waiting.
-    async fn watch(self: &Self, limits: &ServerLimits)
-            uses Tasks {
+    async fn watch{Tasks}(self: &Self, limits: &ServerLimits) {
         loop {
             let awaited = self.session.wait(|session| {
                 let awaited = session.awaited()
@@ -187,8 +185,10 @@ impl Mux {
     }
 
     /// The next request, or `None` once none comes any more. After `stop` those are left that have come.
-    pub async fn next_request(self: &Self, stop: &Stop) -> Option<(nth: usize, asked: Asked)>
-            uses Tasks {
+    pub async fn next_request{Tasks}(
+        self: &Self,
+        stop: &Stop,
+    ) -> Option<(nth: usize, asked: Asked)> {
         let both = Tasks.race(
             async || self.session.wait(|session| session.next_request()).await(),
             async || stop.wait().await(),
@@ -206,15 +206,14 @@ impl Mux {
     }
 
     /// Writes the start of an answer with the first of its body.
-    pub async fn reply(
+    pub async fn reply{Clock, Net, Random, Tasks}(
         self: &Self,
         place: usize,
         status: Status,
         headers: &Headers,
         length: Length,
         first: &[u8],
-    ) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<(), HttpError> {
         let head = ReplyHead(status:, headers:, length:, now: Clock.time())
         let count = self.write_of(place, |session| {
             session.reply(place, &head)?
@@ -225,8 +224,7 @@ impl Mux {
 
     /// Says that no more is written, before it is closed, and waits for so long until the client has read that, as what it did not
     /// read is lost otherwise.
-    pub async fn part(self: &Self, limits: &ServerLimits)
-            uses Clock, Net, Random, Tasks {
+    pub async fn part{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) {
         let parted: Result<(), HttpError> = Tasks.timeout(limits.unread_time, async || {
             self.flush().await()?
             mut input = self.reading.receive().await()?
@@ -238,8 +236,11 @@ impl Mux {
     }
 
     /// Says that no more is written, and reads what comes until the other end says so too, or for so many bytes.
-    async fn pass_over(self: &Self, input: &mut Input, bytes_max: usize) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    async fn pass_over{Clock, Net, Random, Tasks}(
+        self: &Self,
+        input: &mut Input,
+        bytes_max: usize,
+    ) -> Result<(), HttpError> {
         self.transport.finish().await()?
         mut left = bytes_max
         while left > 0 {
@@ -254,8 +255,11 @@ impl Mux {
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read(self: &Self, place: usize, into: &mut [u8]) -> Result<usize, HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn read{Clock, Net, Random, Tasks}(
+        self: &Self,
+        place: usize,
+        into: &mut [u8],
+    ) -> Result<usize, HttpError> {
         if self.session.lock(|session| session.tell_to_go_on(place)) {
             self.flush().await()?
         }
@@ -273,8 +277,11 @@ impl Mux {
     }
 
     /// Writes more of the body.
-    pub async fn write(self: &Self, place: usize, bytes: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    pub async fn write{Clock, Net, Random, Tasks}(
+        self: &Self,
+        place: usize,
+        bytes: &[u8],
+    ) -> Result<(), HttpError> {
         mut left = bytes
         while !left.is_empty() {
             self.wait(|session| session.room(place)).await() catch error {
@@ -287,12 +294,11 @@ impl Mux {
     }
 
     /// Writes the end of the message.
-    pub async fn finish(
+    pub async fn finish{Net, Tasks}(
         self: &Self,
         place: usize,
         trailers: Option<&Headers>,
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         self.write_of(place, |session| session.finish(place, trailers)).await()
     }
 
@@ -303,11 +309,10 @@ impl Mux {
 
     /// What `take` gives of the session, once it does, in the time there is for a piece of a body. This task reads for all that
     /// wait, unless another does. A connection of which nothing is heard for so long has no more requests.
-    async fn wait<R: Send>(
+    async fn wait<R: Send>{Clock, Net, Random, Tasks}(
         self: &Self,
         take: &mut fn(&mut Session) -> Option<Result<R, HttpError>> + Send,
-    ) -> Result<R, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<R, HttpError> {
         if self.session.lock(|session| take(session)) is Some(result) {
             return result.move()
         }
@@ -323,11 +328,10 @@ impl Mux {
         result
     }
 
-    async fn wait_long<R: Send>(
+    async fn wait_long<R: Send>{Clock, Net, Random, Tasks}(
         self: &Self,
         take: &mut fn(&mut Session) -> Option<Result<R, HttpError>> + Send,
-    ) -> Result<R, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<R, HttpError> {
         let both = Tasks.race(
             async || self.reading.receive().await(),
             async || self.session.wait(take).await(),
@@ -351,12 +355,11 @@ impl Mux {
 
     /// Reads for all until `take` gives something, by what comes or by what another task does, and writes what is left meanwhile, so
     /// that neither end waits for the other to read.
-    async fn read_until<R: Send>(
+    async fn read_until<R: Send>{Clock, Net, Random, Tasks}(
         self: &Self,
         input: &mut Input,
         take: &mut fn(&mut Session) -> Option<Result<R, HttpError>> + Send,
-    ) -> Result<R, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<R, HttpError> {
         let both = Tasks.race(
             async || self.session.wait(take).await(),
             async || Tasks.race(
@@ -374,16 +377,14 @@ impl Mux {
     }
 
     /// Reads until it is stopped, or the connection ends.
-    async fn hear_all(self: &Self, input: &mut Input) -> Result<(), HttpError>
-            uses Clock, Net, Random {
+    async fn hear_all{Clock, Net, Random}(self: &Self, input: &mut Input) -> Result<(), HttpError> {
         loop {
             self.hear(input).await()?
         }
     }
 
     /// Reads what has come, once something has.
-    async fn hear(self: &Self, input: &mut Input) -> Result<(), HttpError>
-            uses Clock, Net, Random {
+    async fn hear{Clock, Net, Random}(self: &Self, input: &mut Input) -> Result<(), HttpError> {
         let result = match self.transport.read(input.unfilled()).await() {
             Ok(0) => Err(HttpError.CutOff),
             other => other,
@@ -402,8 +403,7 @@ impl Mux {
     }
 
     /// Writes what is to go out that nobody is about to write, until the connection is over.
-    async fn write_left(self: &Self)
-            uses Net, Tasks {
+    async fn write_left{Net, Tasks}(self: &Self) {
         loop {
             let is_left = self.session.wait(|session| if session.is_left() {
                 Some(true)
@@ -419,18 +419,16 @@ impl Mux {
         }
     }
 
-    async fn flush(self: &Self) -> Result<(), HttpError>
-            uses Net, Tasks {
+    async fn flush{Net, Tasks}(self: &Self) -> Result<(), HttpError> {
         self.write_by(|_| Ok(())).await()
     }
 
     /// What `put` gives, which puts out frames of the message at `place`, once they are written.
-    async fn write_of<R>(
+    async fn write_of<R>{Net, Tasks}(
         self: &Self,
         place: usize,
         put: fn(&mut Session) -> Result<R, HttpError>,
-    ) -> Result<R, HttpError>
-            uses Net, Tasks {
+    ) -> Result<R, HttpError> {
         self.write_by(put.move()).await() catch error {
             // What is of the wrong length was not put out.
             if error == HttpError.BodyLength {
@@ -447,11 +445,10 @@ impl Mux {
     }
 
     /// What `put` gives, which puts frames out, once they are written.
-    async fn write_by<R>(
+    async fn write_by<R>{Net, Tasks}(
         self: &Self,
         put: fn(&mut Session) -> Result<R, HttpError>,
-    ) -> Result<R, HttpError>
-            uses Net, Tasks {
+    ) -> Result<R, HttpError> {
         mut outgoing = self.writing.receive().await()?
         let result = self.session.lock(put.move())
         let written = self.write_out(&mut outgoing).await()
@@ -467,8 +464,7 @@ impl Mux {
         result
     }
 
-    async fn write_out(self: &Self, outgoing: &mut Outgoing) -> Result<(), HttpError>
-            uses Net, Tasks {
+    async fn write_out{Net, Tasks}(self: &Self, outgoing: &mut Outgoing) -> Result<(), HttpError> {
         loop {
             if outgoing.done == outgoing.bytes.len() {
                 outgoing.bytes.clear()
@@ -495,8 +491,7 @@ impl Mux {
         self.transport.peer_certificates(heap)
     }
 
-    pub fn close(self: Self)
-            uses Net {
+    pub fn close{Net}(self: Self) {
         let Mux(transport:, ..) = self.move()
         transport.close()
     }

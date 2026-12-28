@@ -19,14 +19,14 @@ fn unsized(shape: &dyn Shape) -> &Str { shape.name() }
 
 // A type parameter counts for nothing, whatever is put in for it, and nor does an effect.
 fn beside_generic<T>(a: &Str, t: T) -> &Str { a }
-fn beside_effect(a: &Str) -> &Str uses Names { if Names.count() > 0 { "many" } else { a } }
+fn beside_effect{Names}(a: &Str) -> &Str { if Names.count() > 0 { "many" } else { a } }
 
 // A method's is `self`'s whatever else it is given, and an operation's is not.
 impl View {
     fn or(self: &Self, other: &Str) -> &Str { self.text }
 }
 
-fn in_use(view: View) uses Names {
+fn in_use{Names}(view: View) {
     let name = Names.of(View(text: view.text), 1)
     let count = Names.count()
     one(count, name).drop()

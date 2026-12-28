@@ -39,8 +39,7 @@ struct Asked {
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
 
-fn main(heap: Heap) -> Result<u8, DesktopError>
-        uses Desktop, Env, Out, Terminal, Threads {
+fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopError> {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
@@ -227,8 +226,7 @@ fn show_menus(session: &mut Session, is_changed: bool) {
     }
 }
 
-fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session)
-        uses Out {
+fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
     match number {
         1 => window.set_cursor(session, Cursor.Text),
         2 => window.set_cursor(session, Cursor.Hidden),

@@ -12,7 +12,7 @@ dependencies = (sender: (path: "sender"), quiet: (path: "quiet"), world: (path: 
 use sender.lib.send
 use world.net.Net
 
-fn send_both() uses Net {
+fn send_both{Net}() {
     send()
     Net.send(2)
 }
@@ -24,14 +24,14 @@ export effect Net { export fn send(self: &Self, x: i64) }
 export effect Clock { export fn now(self: &Self) -> i64 }
 
 // Its own, so it is in no list.
-export fn send_now() uses Net, Clock { Net.send(Clock.now()) }
+export fn send_now{Net, Clock}() { Net.send(Clock.now()) }
 //- sender/package.hype
 name = "corpus.sender"
 dependencies = (world: (path: "../world"))
 //- sender/src/lib.hype
 use world.net.Net
 
-export fn send() uses Net { Net.send(1) }
+export fn send{Net}() { Net.send(1) }
 //- quiet/package.hype
 name = "corpus.quiet"
 dependencies = (world: (path: "../world"))
@@ -39,4 +39,4 @@ dependencies = (world: (path: "../world"))
 use world.net.Net
 
 // It says it may, and does not.
-export fn run() uses Net { }
+export fn run{Net}() { }

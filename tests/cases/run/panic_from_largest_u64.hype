@@ -9,8 +9,7 @@ fn converted(n: u64) -> i64 {
     i64.from(n)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(9223372036854775807))
     converted(18446744073709551615).drop()
     Out.print("after")

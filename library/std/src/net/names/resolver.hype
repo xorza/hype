@@ -37,8 +37,7 @@ enum Asked {
     Silent,
 }
 
-pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError>
-        uses Tasks {
+pub(parent) async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
     unsafe {
         let known = read_file(heap, "/etc/hosts")
         mut ips: Vec<Ip> = Vec.new(heap)
@@ -106,13 +105,12 @@ test "a line that is no text is left out alone" fn(heap: Heap) {
 
 /// Asks for a name as it is and with each end of `search`, in the order the file says, until one has addresses. Where no server says
 /// anything the other ends are passed over, as each is waited for as long, and the name as it is alone is asked for yet.
-async fn look_up<E: Exchange + Sync>(
+async fn look_up<E: Exchange + Sync>{Tasks}(
     heap: Heap,
     servers: &Servers,
     exchange: &E,
     name: &Str,
-) -> Result<Vec<Ip>, NetError>
-        uses Tasks {
+) -> Result<Vec<Ip>, NetError> {
     mut dots = 0_usize
     for byte in name.as_bytes() {
         if char.from(*byte) == '.' {
@@ -153,13 +151,12 @@ async fn look_up<E: Exchange + Sync>(
 
 /// The addresses of a name of both kinds, those of IPv6 first. A server that fails for one kind leaves what
 /// it said of the other. The error is that it was stopped.
-async fn ask_both<E: Exchange + Sync>(
+async fn ask_both<E: Exchange + Sync>{Tasks}(
     heap: Heap,
     servers: &Servers,
     exchange: &E,
     name: &Str,
-) -> Result<Asked, NetError>
-        uses Tasks {
+) -> Result<Asked, NetError> {
     let (left:, right:) = Tasks.join(
         async || ask(heap, servers, exchange, name, Record.V6).await(),
         async || ask(heap, servers, exchange, name, Record.V4).await(),
@@ -184,14 +181,13 @@ async fn ask_both<E: Exchange + Sync>(
 }
 
 /// Asks each server in turn, until one answers. The error is that it was stopped.
-async fn ask<E: Exchange + Sync>(
+async fn ask<E: Exchange + Sync>{Tasks}(
     heap: Heap,
     servers: &Servers,
     exchange: &E,
     name: &Str,
     record: Record,
-) -> Result<Asked, NetError>
-        uses Tasks {
+) -> Result<Asked, NetError> {
     mut has_failed = false
     for _ in 0..servers.attempts {
         for server in &servers.servers {
@@ -291,12 +287,11 @@ struct Asking { count: u8, dots: usize, search: &[&Str], says: &[Line] }
 /// The addresses of a name, what was asked for them, with the questions for both kinds in the order of their text, and how many
 /// seconds went by.
 @when(test)
-fn looked_up(
+fn looked_up{Random, Tasks}(
     heap: Heap,
     name: &Str,
     asking: &Asking,
-) -> (given: Result<Vec<Ip>, NetError>, asked: Vec<String>, took_s: i64)
-        uses Random, Tasks {
+) -> (given: Result<Vec<Ip>, NetError>, asked: Vec<String>, took_s: i64) {
     mut servers = Servers(
         servers: Vec.new(heap),
         search: Vec.new(heap),
@@ -333,8 +328,9 @@ fn assert_asked(asked: &Vec<String>, kind: &Str, expected: &[&Str]) {
 @when(test)
 comptime ENDS: Array<&Str, 3> = ["a.test", "b.test", "c.test"]
 
-test "a name is asked for as it is and with each end, in the order of its dots" fn(heap: Heap)
-        uses Random, Tasks {
+test "a name is asked for as it is and with each end, in the order of its dots" fn{Random, Tasks}(
+    heap: Heap,
+) {
     // With one dot needed, as it is first.
     let one = Asking(count: 1, dots: 1, search: &ENDS, says: &[])
     let (given:, asked:, took_s:) = looked_up(heap, "example.org", &one)
@@ -369,8 +365,9 @@ test "a name is asked for as it is and with each end, in the order of its dots" 
     assert_asked(&asked, "4", &["1 example.org v4"])
 }
 
-test "the first name that has addresses gives them, those of IPv6 first" fn(heap: Heap)
-        uses Random, Tasks {
+test "the first name that has addresses gives them, those of IPv6 first" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let asking = Asking(
         count: 1,
         dots: 5,
@@ -397,8 +394,7 @@ test "the first name that has addresses gives them, those of IPv6 first" fn(heap
     assert_asked(&asked, "4", &["1 z.a.test v4", "1 z.b.test v4", "1 z.c.test v4", "1 z v4"])
 }
 
-test "the next server is asked where one does not say" fn(heap: Heap)
-        uses Random, Tasks {
+test "the next server is asked where one does not say" fn{Random, Tasks}(heap: Heap) {
     for (said:, took_s:) in &[
         (said: Said.Reply(Reply.Failed), took_s: 0_i64),
         (said: Said.Error(NetError.Refused), took_s: 0),
@@ -417,8 +413,9 @@ test "the next server is asked where one does not say" fn(heap: Heap)
     }
 }
 
-test "a server that does not understand is asked again with no word of the room" fn(heap: Heap)
-        uses Random, Tasks {
+test "a server that does not understand is asked again with no word of the room" fn{Random, Tasks}(
+    heap: Heap,
+) {
     let asking = Asking(
         count: 2,
         dots: 1,
@@ -431,8 +428,7 @@ test "a server that does not understand is asked again with no word of the room"
     assert_asked(&asked, "4", &["1 a.b v4", "1 a.b v4 bare"])
 }
 
-test "servers that are silent are not waited for with each end" fn(heap: Heap)
-        uses Random, Tasks {
+test "servers that are silent are not waited for with each end" fn{Random, Tasks}(heap: Heap) {
     mut says: Vec<Line> = Vec.new(heap)
     for name in &["example.org.a.test", "example.org"] {
         for record in &[Record.V4, Record.V6] {

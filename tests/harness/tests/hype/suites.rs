@@ -297,7 +297,7 @@ fn the_examples_run() {
             end: End::Status(101),
             // 27 * 3 + 1 is 82, its half 41, 41 * 3 + 1 is 124, and 47 * 3 is 141.
             stdout: String::from("27\n82\n41\n124\n62\n31\n94\n47\n"),
-            stderr: String::from("src/main.hype:17:17: panic: integer overflow\n"),
+            stderr: String::from("src/main.hype:16:17: panic: integer overflow\n"),
         }
     );
 }

@@ -133,9 +133,9 @@ fn own(f: fn() + Send) { f() }
 
 fn keep(heap: Heap, f: Box<fn() -> i64 + Send + Sync>) { }
 
-fn tick() uses Clock { let at = Clock.now() }
+fn tick{Clock}() { let at = Clock.now() }
 
-fn closures(heap: Heap, pointer: *mut u8, other: &fn()) uses Clock, dyn Log {
+fn closures{Clock, dyn Log}(heap: Heap, pointer: *mut u8, other: &fn()) {
     mut total = 1_i64
     let arena = Arena.new(heap)
     lend(|| Log.put(total))
@@ -234,7 +234,7 @@ fn unread() {
 }
 
 // The effect is told of, wherever the pointer stands.
-fn used_and_captured(pointer: *mut u8) uses Clock {
+fn used_and_captured{Clock}(pointer: *mut u8) {
     own(move || {
         let at = pointer
         Clock.now().drop()

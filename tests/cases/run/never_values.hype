@@ -53,8 +53,7 @@ fn stated_after() -> bool {
     true
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     if false {
         let later = [panic("later")]
         let pair: (a: i32, b: i32) = (a: panic("later"), b: 1)

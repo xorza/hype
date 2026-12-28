@@ -64,15 +64,15 @@ impl unsafe W { }
 err_items.hype:30:27: error: an attribute, `pub` or `export` cannot stand before this
 struct Marked<@must_close comptime N: usize> { }
                           ^^^^^^^^
-err_items.hype:31:13: error: an effect stands alone, as `{Out}`, or after `dyn`
-fn f() uses impl Out, dyn Net, impl std.io.In { }
+err_items.hype:31:6: error: an effect stands alone, as `{Out}`, or after `dyn`
+fn f{impl Out, dyn Net, impl std.io.In}() { }
+     ^^^^
+err_items.hype:31:25: error: an effect stands alone, as `{Out}`, or after `dyn`
+fn f{impl Out, dyn Net, impl std.io.In}() { }
+                        ^^^^
+err_items.hype:32:13: error: an effect stands alone, as `{Out}`, or after `dyn`
+fn g(f: &fn{impl Out}()) { }
             ^^^^
-err_items.hype:31:32: error: an effect stands alone, as `{Out}`, or after `dyn`
-fn f() uses impl Out, dyn Net, impl std.io.In { }
-                               ^^^^
-err_items.hype:32:20: error: an effect stands alone, as `{Out}`, or after `dyn`
-fn g(f: &fn() uses impl Out) { }
-                   ^^^^
 err_items.hype:35:18: error: an effect takes no generic parameters, as its name alone stands for what implements it
 pub effect Choose<T, comptime N: usize> { fn choose(self: &Self, value: T) -> T }
                  ^

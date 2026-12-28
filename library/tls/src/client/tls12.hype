@@ -47,8 +47,11 @@ pub enum Tls12State {
 
 impl Tls12State {
     /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
-            uses Clock, Random {
+    pub fn handle{Clock, Random}(
+        self: &mut Self,
+        common: &mut CommonState,
+        m: Message,
+    ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
         }
@@ -71,12 +74,11 @@ impl Tls12State {
         }
     }
 
-    pub fn handle_verdict(
+    pub fn handle_verdict{Clock, Random}(
         self: &mut Self,
         common: &mut CommonState,
         verdict: Result<(), CertificateError>,
-    ) -> Result<(), Error>
-            uses Clock, Random {
+    ) -> Result<(), Error> {
         *self = match replace(self, Tls12State.Failed) {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
@@ -332,12 +334,11 @@ impl ExpectServerDone {
         )
     }
 
-    fn handle_verdict(
+    fn handle_verdict{Clock, Random}(
         self: Self,
         common: &mut CommonState,
         verdict: Result<(), CertificateError>,
-    ) -> Result<Tls12State, Error>
-            uses Clock, Random {
+    ) -> Result<Tls12State, Error> {
         // 1. Verify the cert chain.
         verdict catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
@@ -478,8 +479,11 @@ impl Ending {
     }
 
     /// Keeps the session for other connections by the same settings.
-    fn save_session(self: &Self, common: &CommonState, ticket: Option<NewSessionTicketPayload>)
-            uses Clock {
+    fn save_session{Clock}(
+        self: &Self,
+        common: &CommonState,
+        ticket: Option<NewSessionTicketPayload>,
+    ) {
         // "the client SHOULD NOT offer an abbreviated handshake to resume a session that does not use an extended master secret"
         // - RFC7627 5.3
         if !self.secrets.extended_ms {
@@ -520,12 +524,11 @@ impl ExpectCcs {
         Tls12State.ExpectFinished(self.move())
     }
 
-    fn handle_finished(
+    fn handle_finished{Clock}(
         self: Self,
         common: &mut CommonState,
         m: &Message,
-    ) -> Result<Tls12State, Error>
-            uses Clock {
+    ) -> Result<Tls12State, Error> {
         let ExpectCcs(ending:, ticket:) = self.move()
         mut ending = ending.move()
         receive_finished(common, &mut ending.transcript, &ending.secrets, m)?

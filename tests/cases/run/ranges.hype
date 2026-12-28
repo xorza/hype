@@ -25,8 +25,7 @@ fn count(range: RangeInclusive<i32>) -> i32 {
     count
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     // Every value of a type, whose last has none after it.
     mut seen = 0_i32
     mut last = 0_u8

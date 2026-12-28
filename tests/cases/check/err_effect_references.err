@@ -4,15 +4,15 @@ src/main.hype:7:26: error: `Disk(base: 1)` ends while a reference to it is still
 src/main.hype:7:55: note: it ends here
     let file = with Fs = Disk(base: 1) { File.open(1) }
                                                       ^
-src/main.hype:11:32: error: the result refers to `Fs`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-fn no_from() -> File uses Fs { File.open(1) }
-                               ^^^^^^^^^^^^
-src/main.hype:13:50: error: the result refers to `Fs`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
-fn no_from_of_name(a: &i64) -> &dyn Fs uses Fs { Fs }
-                                                 ^^
-src/main.hype:15:50: error: the result refers to `a`, and a result with a `from` depends on what that names alone
-fn wrong_from(a: &i64) -> &i64 from Fs uses Fs { a }
-                                                 ^
+src/main.hype:11:28: error: the result refers to `Fs`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn no_from{Fs}() -> File { File.open(1) }
+                           ^^^^^^^^^^^^
+src/main.hype:13:46: error: the result refers to `Fs`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
+fn no_from_of_name{Fs}(a: &i64) -> &dyn Fs { Fs }
+                                             ^^
+src/main.hype:15:46: error: the result refers to `a`, and a result with a `from` depends on what that names alone
+fn wrong_from{Fs}(a: &i64) -> &i64 from Fs { a }
+                                             ^
 src/main.hype:17:34: error: `no_uses` does not declare `Fs`, which `Fs.size` uses
 fn no_uses(fs: &dyn Fs) -> i64 { fs.size() }
                                  ^^^^^^^^^
@@ -22,45 +22,45 @@ fn no_uses_of_name() { let fs = Fs }
 src/main.hype:21:44: error: `in_closure` does not declare `Fs`, which `Fs.size` uses
 fn in_closure(fs: &dyn Fs) -> i64 { run(|| fs.size()) }
                                            ^^^^^^^^^
-src/main.hype:29:39: error: expected `i64`, found a closure
-fn as_number() uses Fs { let x: i64 = opened }
-                                      ^^^^^^
-src/main.hype:31:55: error: expected `fn(i64) -> &dyn Fs`, found `fn{dyn Fs}(i64) -> &dyn Fs from Fs`
-fn as_stated() uses Fs { let f: &fn(i64) -> &dyn Fs = opened }
-                                                      ^^^^^^
+src/main.hype:29:35: error: expected `i64`, found a closure
+fn as_number{Fs}() { let x: i64 = opened }
+                                  ^^^^^^
+src/main.hype:31:51: error: expected `fn(i64) -> &dyn Fs`, found `fn{dyn Fs}(i64) -> &dyn Fs from Fs`
+fn as_stated{Fs}() { let f: &fn(i64) -> &dyn Fs = opened }
+                                                  ^^^^^^
 src/main.hype:34:15: error: the result refers to `Disk(base: 1)`, which ends with the call
     with Fs = Disk(base: 1) {
               ^^^^^^^^^^^^^
 src/main.hype:37:5: note: it ends here
     }
     ^
-src/main.hype:41:41: error: `close` is private to its module
-fn raw(fs: &dyn Fs) -> i64 uses Fs { fs.close(1) + Fs.close(1) }
-                                        ^^^^^
+src/main.hype:41:37: error: `close` is private to its module
+fn raw{Fs}(fs: &dyn Fs) -> i64 { fs.close(1) + Fs.close(1) }
+                                    ^^^^^
 src/files.hype:2:8: note: declared here
     fn close(self: &Self, number: i64) -> i64
        ^^^^^
-src/main.hype:41:55: error: `close` is private to its module
-fn raw(fs: &dyn Fs) -> i64 uses Fs { fs.close(1) + Fs.close(1) }
-                                                      ^^^^^
+src/main.hype:41:51: error: `close` is private to its module
+fn raw{Fs}(fs: &dyn Fs) -> i64 { fs.close(1) + Fs.close(1) }
+                                                  ^^^^^
 src/files.hype:2:8: note: declared here
     fn close(self: &Self, number: i64) -> i64
        ^^^^^
-src/main.hype:46:48: error: `close` is private to its module
-    fn close(self: &Self) uses Fs { let n = Fs.close(1) }
-                                               ^^^^^
+src/main.hype:46:44: error: `close` is private to its module
+    fn close{Fs}(self: &Self) { let n = Fs.close(1) }
+                                           ^^^^^
 src/files.hype:2:8: note: declared here
     fn close(self: &Self, number: i64) -> i64
        ^^^^^
-src/main.hype:71:35: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
-fn changed() uses Out { let out = Out }
-                                  ^^^
+src/main.hype:71:31: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
+fn changed{Out}() { let out = Out }
+                              ^^^
 src/main.hype:73:21: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
 fn to_changed(out: &dyn Out) { }
                     ^^^^^^^
-src/main.hype:75:39: error: nothing refers to the implementation of `Out`, which its next operation may change
-fn from_changed(a: &i64) -> &i64 from Out uses Out { a }
-                                      ^^^
+src/main.hype:75:44: error: nothing refers to the implementation of `Out`, which its next operation may change
+fn from_changed{Out}(a: &i64) -> &i64 from Out { a }
+                                           ^^^
 src/main.hype:78:20: error: `dyn Fs` stands behind a `&`, as what is in force for an effect is lent
 struct Owned { fs: dyn Fs }
                    ^^^^^^
@@ -82,12 +82,12 @@ src/main.hype:98:17: error: expected `fn{dyn Fs}(i64) -> &dyn Fs`, found `fn{dyn
 src/main.hype:103:22: error: the result refers to `Fs`, and a closure's result depends on what its `fn` type says alone
     takes_other(|at| Fs)
                      ^^
-src/main.hype:110:81: error: expected `i64`, found `&Two<fn{dyn Fs}(), &fn{dyn Fs}()>`
-fn among_arguments(two: &Two<(fn() uses dyn Fs), &(fn() uses dyn Fs)>) -> i64 { two }
-                                                                                ^^^
-src/main.hype:112:68: error: expected `i64`, found `&fn(i64) -> &(fn{dyn Fs}())`
-fn effect_of_result(f: &(fn(i64) -> &(fn() uses dyn Fs))) -> i64 { f }
-                                                                   ^
-src/main.hype:114:67: error: expected `i64`, found `&fn{dyn Fs}(i64) -> &(fn())`
-fn effect_of_whole(f: &(fn(i64) -> &(fn()) uses dyn Fs)) -> i64 { f }
-                                                                  ^
+src/main.hype:110:73: error: expected `i64`, found `&Two<fn{dyn Fs}(), &fn{dyn Fs}()>`
+fn among_arguments(two: &Two<(fn{dyn Fs}()), &(fn{dyn Fs}())>) -> i64 { two }
+                                                                        ^^^
+src/main.hype:112:64: error: expected `i64`, found `&fn(i64) -> &(fn{dyn Fs}())`
+fn effect_of_result(f: &(fn(i64) -> &(fn{dyn Fs}()))) -> i64 { f }
+                                                               ^
+src/main.hype:114:63: error: expected `i64`, found `&fn{dyn Fs}(i64) -> &(fn())`
+fn effect_of_whole(f: &(fn{dyn Fs}(i64) -> &(fn()))) -> i64 { f }
+                                                              ^

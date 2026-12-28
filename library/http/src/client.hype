@@ -45,18 +45,19 @@ export struct Exchange { body: Body }
 
 impl Client {
     /// A client that takes a server of https to be who it says where `config` does.
-    export fn new(
+    export fn new{Net}(
         heap: Heap,
         config: &ClientConfig,
         limits: ClientLimits,
-    ) -> Client from (Net, config)
-            uses Net {
+    ) -> Client from (Net, config) {
         Client(heap:, limits:, pool: Pool.new(heap, config, limits))
     }
 
     /// What the server gives for `url`.
-    export async fn get(self: &Self, url: &Url) -> Result<Answer, HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn get{Clock, Net, Random, Tasks}(
+        self: &Self,
+        url: &Url,
+    ) -> Result<Answer, HttpError> {
         self.send(Method.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
     }
 
@@ -70,14 +71,13 @@ impl Client {
     ///
     /// A request that may be asked twice is, where the connection it went over had ended before it came to the server, and any that
     /// the server says it has not looked at.
-    export async fn send(
+    export async fn send{Clock, Net, Random, Tasks}(
         self: &Self,
         method: Method,
         url: &Url,
         headers: &Headers,
         body: &[u8],
-    ) -> Result<Answer, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Answer, HttpError> {
         mut method = method
         mut body = body
         // What a redirect left of the two.
@@ -125,14 +125,13 @@ impl Client {
 
     /// Starts a request whose body is written after, `length` bytes of it. What comes back is the answer, a redirect too, as the
     /// body is gone.
-    export async fn start(
+    export async fn start{Clock, Net, Random, Tasks}(
         self: &Self,
         method: Method,
         url: &Url,
         headers: &Headers,
         length: Length,
-    ) -> Result<Exchange, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Exchange, HttpError> {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead.new(method, url, host.as_str(), headers, false, length)
         let held = self.pool.connection(&url.origin, Choice.Any).await()?
@@ -146,21 +145,19 @@ impl Client {
     }
 
     /// Closes the connections it keeps.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let Client(pool:, ..) = self.move()
         pool.close()
     }
 
-    async fn send_once(
+    async fn send_once{Clock, Net, Random, Tasks}(
         self: &Self,
         method: Method,
         url: &Url,
         headers: &Headers,
         takes_packed: bool,
         body: &[u8],
-    ) -> Result<Answer, HttpError>
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Answer, HttpError> {
         let host = String.from(self.heap, &url.origin)
         let length = Length.Known(u64.from(body.len()))
         let head = RequestHead.new(method, url, host.as_str(), headers, takes_packed, length)
@@ -196,8 +193,7 @@ impl Client {
 
 impl Answer {
     /// Ends it, read or not. It neither waits nor fails. The connection is kept where the body was read to its end.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let Answer(body:, ..) = self.move()
         body.close()
     }
@@ -212,8 +208,7 @@ impl Answer {
     }
 
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
-    async fn leave(self: Self)
-            uses Clock, Net, Random, Tasks {
+    async fn leave{Clock, Net, Random, Tasks}(self: Self) {
         mut room: Array<u8, LEFT_MAX> = Array.filled(0)
         mut length = 0_usize
         let left: Result<(), HttpError> = Tasks.timeout(LEFT_TIME, async || {
@@ -246,41 +241,48 @@ impl Exchange {
     }
 
     /// Writes more of the body. It is on its way then, but is not known to have come.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn write{Clock, Net, Random, Tasks}(
+        self: &Self,
+        bytes: &[u8],
+    ) -> Result<(), HttpError> {
         self.body.way().write(bytes).await()
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
-    export async fn finish(self: &Self) -> Result<(), HttpError>
-            uses Net, Tasks {
+    export async fn finish{Net, Tasks}(self: &Self) -> Result<(), HttpError> {
         self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with(self: &Self, trailers: &Headers) -> Result<(), HttpError>
-            uses Net, Tasks {
+    export async fn finish_with{Net, Tasks}(
+        self: &Self,
+        trailers: &Headers,
+    ) -> Result<(), HttpError> {
         self.body.way().finish(Some(trailers)).await()
     }
 
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
     /// `body` is read.
-    export async fn answer(self: &Self) -> Result<AnswerHead, HttpError>
-            uses Clock, Net, Random, Tasks {
+    export async fn answer{Clock, Net, Random, Tasks}(
+        self: &Self,
+    ) -> Result<AnswerHead, HttpError> {
         self.body.way().answer().await()
     }
 
     /// Ends it, read or not. It neither waits nor fails.
-    export fn close(self: Self)
-            uses Net {
+    export fn close{Net}(self: Self) {
         let Exchange(body:) = self.move()
         body.close()
     }
 }
 
 /// Asks, and gives the start of the answer.
-async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result<AnswerHead, HttpError>
-        uses Clock, Net, Random, Tasks {
+async fn ask{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    way: Way,
+    head: &RequestHead,
+    body: &[u8],
+) -> Result<AnswerHead, HttpError> {
     if body.len() <= PIECE_MAX {
         let written = match way.ask(head, body).await() {
             Ok(_) => way.finish(None).await(),
@@ -315,8 +317,7 @@ async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result<An
 }
 
 /// Writes what is left of a body, and its end.
-async fn write_rest(way: Way, rest: &[u8]) -> Result<(), HttpError>
-        uses Clock, Net, Random, Tasks {
+async fn write_rest{Clock, Net, Random, Tasks}(way: Way, rest: &[u8]) -> Result<(), HttpError> {
     way.write(rest).await()?
     way.finish(None).await()
 }

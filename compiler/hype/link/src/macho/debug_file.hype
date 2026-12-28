@@ -104,14 +104,13 @@ fn tool_segment(name: &Str, addr: usize, part: Part) -> Segment {
 }
 
 /// `segments` are those of the program, which end at `end` in memory.
-pub(parent) fn write(
+pub(parent) fn write{Threads}(
     heap: Heap,
     placed: Placed,
     segments: &[Loaded],
     end: usize,
     macos: Option<u16>,
-) -> Result<DebugFile, LinkError>
-        uses Threads {
+) -> Result<DebugFile, LinkError> {
     let Placed(object:, addrs:, ..) = placed
     let debug = dwarf.sections(heap, placed)?
     mut debug_len = 0_usize

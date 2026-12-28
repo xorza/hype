@@ -4,7 +4,7 @@ bench "a key is found" fn(heap: Heap, bench: Bench) {
 
 /// Of a bench.
 @when(target.os == Os.Linux)
-bench "a file is read" async fn(bench: Bench) -> Result<(), IoError> uses Fs { }
+bench "a file is read" async fn{Fs}(bench: Bench) -> Result<(), IoError> { }
 
 bench "nothing is timed" { }
 

@@ -12,8 +12,7 @@ use core.number.{Parse, ParseError, parse_digits}
 use core.panic.assert
 use std.out.Out
 
-fn main()
-        uses Out {
+fn main{Out}() {
     assert(i8.parse("-128") == Ok(-128_i8))
     assert(i8.parse("127") == Ok(127_i8))
     assert(i8.parse("-129") == Err(ParseError.OutOfRange))
@@ -98,8 +97,7 @@ impl From<ParseError> for Wrong {
     }
 }
 
-fn fail_text(e: Wrong) -> u16
-        uses Out {
+fn fail_text{Out}(e: Wrong) -> u16 {
     Out.print(&e)
     0
 }

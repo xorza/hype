@@ -29,10 +29,10 @@ impl Net for Slow {
 }
 
 // In the caller's frame, twice in one place, with what is read after between them.
-@cold async fn twice(n: u32) -> u32 uses Net { Net.read(n).await() + Net.read(1).await() }
+@cold async fn twice{Net}(n: u32) -> u32 { Net.read(n).await() + Net.read(1).await() }
 
 // By a table: the frame is the caller's, with room for each implementation.
-@cold async fn hidden() -> u32 uses dyn Net { Net.read(2).await() }
+@cold async fn hidden{dyn Net}() -> u32 { Net.read(2).await() }
 
 // By a table, in the room the closure has.
 @cold async fn through(f: &mut async fn(u32)) { f(3).await() }

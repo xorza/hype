@@ -5,8 +5,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 use std.out.Out
 
-fn expect(ok: bool, id: i64)
-        uses Out {
+fn expect{Out}(ok: bool, id: i64) {
     if ok { Out.print(id) } else { Out.print(-id) }
 }
 
@@ -40,7 +39,7 @@ fn neg32(a: f32) -> f32 {
 
 // More floats than registers hold, between integers that have their own: the ninth of
 // each kind travels on the stack.
-fn weigh(
+fn weigh{Out}(
     a: f64,
     i: i64,
     b: f64,
@@ -60,15 +59,13 @@ fn weigh(
     o: i64,
     p: i64,
     q: i64,
-) -> f64
-        uses Out {
+) -> f64 {
     expect(i + j + k + l + m + n + o + p + q == 45, 30)
     expect(tenth == 0.5, 31)
     a + b * 2.0 + c * 3.0 + d * 4.0 + e * 5.0 + f * 6.0 + g * 7.0 + h * 8.0 + ninth * 9.0
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     expect(add(0.5, 0.25) == 0.75, 1)
     expect(sub(0.5, 0.75) == -0.25, 2)
     expect(mul(1.5, -2.0) == -3.0, 3)

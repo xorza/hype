@@ -7,8 +7,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 use core.alloc.{Alloc, Heap}
 use std.out.Out
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     Out.print(1_i64)
     let block = heap.alloc(1 << 62, 8)
     Out.print(2_i64)

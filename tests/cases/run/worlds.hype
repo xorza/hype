@@ -21,8 +21,7 @@ use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use std.watch.{Watch, WatchOptions, Watches}
 
-fn kid(heap: Heap, name: &Str)
-        uses Clock, Net, Random, Signals, Tasks, Watches {
+fn kid{Clock, Net, Random, Signals, Tasks, Watches}(heap: Heap, name: &Str) {
     let world = World.new(heap, Weather.USUAL)
     match name {
         "nobody sends" => {
@@ -74,8 +73,7 @@ fn kid(heap: Heap, name: &Str)
 }
 
 /// What `name` panics with.
-fn ended(heap: Heap, this: &Str, name: &Str) -> Result<(), IoError>
-        uses Out, Processes {
+fn ended{Out, Processes}(heap: Heap, this: &Str, name: &Str) -> Result<(), IoError> {
     let args = [name]
     mut child = Child.start(&Command(program: this, args: &args, streams: Streams.Read(&[])))?
     mut error: Vec<u8> = Vec.new(heap)
@@ -95,8 +93,9 @@ fn ended(heap: Heap, this: &Str, name: &Str) -> Result<(), IoError>
     Ok(())
 }
 
-fn main(heap: Heap) -> Result<(), IoError>
-        uses Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches {
+fn main{Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     if args.len() > 1 {
         kid(heap, args[1])

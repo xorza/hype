@@ -71,8 +71,7 @@ impl<T> Bag<T> {
     }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("${Level.LOWEST} ${Level(of: 9).sum()} ${Level.lowest().of} ${Level.both()[1].of}")
     comptime if ON {
         Out.print("${Level.KNOWN}")

@@ -20,8 +20,7 @@ use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use threads.Threads
 
-fn put(heap: Heap, path: &Str, text: &Str) -> Result<(), IoError>
-        uses Fs, Random {
+fn put{Fs, Random}(heap: Heap, path: &Str, text: &Str) -> Result<(), IoError> {
     Fs.replace(heap, path, |file| file.write(text.as_bytes()))
 }
 
@@ -52,8 +51,7 @@ impl From<IoError> for Unwritten {
     }
 }
 
-test "a file is replaced whole or not at all" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         let folder = "build/fs-replace"
         make_empty(heap, folder)?
@@ -90,8 +88,7 @@ test "a file is replaced whole or not at all" fn(heap: Heap) -> Result<(), IoErr
     }
 }
 
-test "a name that another file has is passed over" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a name that another file has is passed over" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     let folder = "build/fs-replace-names"
     make_empty(heap, folder)?
     write_text("build/fs-replace-names/.new-aaaaaaaaaaaaaaaa", "kept")?
@@ -112,8 +109,9 @@ test "a name that another file has is passed over" fn(heap: Heap) -> Result<(), 
 
 // On Windows a link is one to a folder here, as one to a file takes a right that few have.
 @when(target.os != Os.Windows)
-test "a link stays one, and what it leads to is replaced" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a link stays one, and what it leads to is replaced" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-link/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
@@ -135,8 +133,7 @@ test "a link stays one, and what it leads to is replaced" fn(heap: Heap) -> Resu
     }
 }
 
-test "below a link to a folder a file is replaced" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-below/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
@@ -150,8 +147,7 @@ test "below a link to a folder a file is replaced" fn(heap: Heap) -> Result<(), 
 }
 
 @when(target.os != Os.Windows)
-test "a file keeps its mode, whatever the mask" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-mode")?
         let at = "build/fs-replace-mode/a"
@@ -178,10 +174,9 @@ test "a file keeps its mode, whatever the mask" fn(heap: Heap) -> Result<(), IoE
 }
 
 // The system tells of a file that lost its name meanwhile by another path, where nothing is.
-test "the real path of a file that is replaced meanwhile is its own" fn(
+test "the real path of a file that is replaced meanwhile is its own" fn{Fs, Threads}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs, Threads {
+) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-real")?
         let at = "build/fs-replace-real/a"
@@ -209,10 +204,9 @@ test "the real path of a file that is replaced meanwhile is its own" fn(
     }
 }
 
-test "what takes the place of a file that comes and goes is made" fn(
+test "what takes the place of a file that comes and goes is made" fn{Fs, Threads}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs, Threads {
+) -> Result<(), IoError> {
     make_empty(heap, "build/fs-replace-gone")?
     let at = "build/fs-replace-gone/a"
     let new = "build/fs-replace-gone/new"
@@ -241,10 +235,9 @@ test "what takes the place of a file that comes and goes is made" fn(
     Fs.remove_all(heap, "build/fs-replace-gone")
 }
 
-test "a folder that many replace files in has each whole and nothing else" fn(
+test "a folder that many replace files in has each whole and nothing else" fn{Fs, Threads}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Fs, Threads {
+) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         let folder = "build/fs-replace-many"
         make_empty(heap, folder)?

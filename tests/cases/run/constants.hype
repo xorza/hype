@@ -64,8 +64,7 @@ fn hours(day: &Day) -> i64 {
     }
 }
 
-fn show(mixed: &Mixed)
-        uses Out {
+fn show{Out}(mixed: &Mixed) {
     Out.print(
         "${mixed.small} ${mixed.wide} ${mixed.point.x} ${mixed.point.y} ${mixed.float} ${mixed.letter}",
     )
@@ -86,8 +85,7 @@ fn changed(mut plain: Plain) -> i64 {
 
 comptime PAIR = (wide: 5_u32, narrow: 1_u8)
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let first = primes()
     let second = primes()
     Out.print("${first[0]} ${second[3]} ${first.len()} ${sum(first)} ${sum(&PRIMES[1..3])}")

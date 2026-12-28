@@ -68,14 +68,14 @@ impl Receiver for Arch {
 }
 
 impl Missing for Os {
-    fn of<T: MissingBound>(self: &Self) uses MissingEffect {}
+    fn of<T: MissingBound>{MissingEffect}(self: &Self) {}
     fn of() {}
     struct Inner { }
     test "nested" {}
 }
 
 impl Lost {
-    fn call<T: MissingBound>() uses MissingEffect {}
+    fn call<T: MissingBound>{MissingEffect}() {}
     trait Nested { }
 }
 

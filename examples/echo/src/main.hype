@@ -48,8 +48,7 @@ impl Show for StartError {
     }
 }
 
-async fn main(heap: Heap) -> Result<u8, StartError>
-        uses Env, Net, Out, Tasks, Terminal {
+async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartError> {
     let server = Server.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let address = Address.local(server.port)
     let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
@@ -64,8 +63,7 @@ async fn main(heap: Heap) -> Result<u8, StartError>
 }
 
 // The next connection, or `None`, after which the server ends once those it has are done.
-async fn next(listener: &TcpListener) -> Option<TcpStream>
-        uses Net, Tasks, Out {
+async fn next{Net, Tasks, Out}(listener: &TcpListener) -> Option<TcpStream> {
     loop {
         match listener.accept().await() {
             Ok(stream) => return Some(stream.move()),
@@ -81,8 +79,7 @@ async fn next(listener: &TcpListener) -> Option<TcpStream>
     }
 }
 
-async fn echo(heap: Heap, stream: &TcpStream) -> Result<(), NetError>
-        uses Net, Tasks {
+async fn echo{Net, Tasks}(heap: Heap, stream: &TcpStream) -> Result<(), NetError> {
     mut room = Vec.filled(heap, 4096, 0_u8)
     loop {
         let echoed: Result<usize, NetError> = Tasks.timeout(QUIET_MAX, async || {

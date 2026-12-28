@@ -27,8 +27,7 @@ comptime ENDED: Ended = if target.os == Os.Windows {
     Ended.Killed(15)
 }
 
-fn started(program: &Str, args: &[&Str]) -> Result<Ended, IoError>
-        uses Processes {
+fn started{Processes}(program: &Str, args: &[&Str]) -> Result<Ended, IoError> {
     Child.start(&Command(program:, args:, streams: Streams.Shared))?.wait()
 }
 
@@ -38,8 +37,7 @@ unsafe extern fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32
 unsafe extern fn SetConsoleCtrlHandler(handler: usize, adds: i32) -> i32
 
 /// Asks this program to stop. On Windows whoever shares its console is asked too, so a child has one of its own.
-fn ask(signal: &Str)
-        uses Processes {
+fn ask{Processes}(signal: &Str) {
     comptime if target.os == Os.Windows {
         let event = if signal == "INT" { 0_u32 } else { 1 }
         assert(unsafe { GenerateConsoleCtrlEvent(event, 0) } != 0)
@@ -50,18 +48,15 @@ fn ask(signal: &Str)
 }
 
 /// Whether it was asked in time.
-async fn is_asked(stop: &StopRequest) -> bool
-        uses Signals, Tasks {
+async fn is_asked{Signals, Tasks}(stop: &StopRequest) -> bool {
     Tasks.timeout(LONG, async || waited(stop).await()).await() is Ok(_)
 }
 
-async fn waited(stop: &StopRequest) -> Result<(), TimedOut>
-        uses Signals {
+async fn waited{Signals}(stop: &StopRequest) -> Result<(), TimedOut> {
     stop.wait().await() catch _ { fail TimedOut() }
 }
 
-async fn kid(this: &Str, name: &Str, signal: &Str) -> u8
-        uses Out, Processes, Signals, Tasks {
+async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &Str) -> u8 {
     comptime if target.os == Os.Windows {
         unsafe {
             FreeConsole().drop()
@@ -191,8 +186,7 @@ impl Signals for Asks {
     }
 }
 
-async fn main() -> Result<u8, IoError>
-        uses Env, Out, Processes, Signals, Tasks {
+async fn main{Env, Out, Processes, Signals, Tasks}() -> Result<u8, IoError> {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {

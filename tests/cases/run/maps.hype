@@ -110,8 +110,7 @@ fn agrees<K: Hash + Eq + Copy>(heap: Heap, key_of: &fn(u32) -> K) -> bool {
     true
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut ages: Map<String, i64> = Map.new(heap)
     Out.print(ages.get("Ann") is None)
     ages.insert(String.from(heap, "Bob"), 40).drop()

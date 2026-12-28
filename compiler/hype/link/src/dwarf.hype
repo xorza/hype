@@ -90,8 +90,10 @@ comptime LINE_BASE: i64 = -5
 comptime LINE_RANGE: i64 = 14
 
 /// The debug info of the object, whose code and data, laid out as `data`, are at `addrs`.
-pub fn sections(heap: Heap, placed: Placed) -> Result<Vec<DebugSection>, LinkError> from static
-        uses Threads {
+pub fn sections{Threads}(
+    heap: Heap,
+    placed: Placed,
+) -> Result<Vec<DebugSection>, LinkError> from static {
     let Placed(object:, arch:, addrs:, ..) = placed
     let text = addrs.text
     let unit = unit(heap, placed)?
@@ -160,8 +162,7 @@ fn abbreviations(heap: Heap) -> Vec<u8> {
 }
 
 /// The program's one unit, whose children are its functions, and the lists that its entries name.
-fn unit(heap: Heap, placed: Placed) -> Result<Written, LinkError>
-        uses Threads {
+fn unit{Threads}(heap: Heap, placed: Placed) -> Result<Written, LinkError> {
     let object = placed.object
     mut written = Written.new(heap)
     for lists in &mut [&mut written.ranges, &mut written.places] {

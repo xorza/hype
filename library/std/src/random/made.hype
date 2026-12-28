@@ -24,15 +24,14 @@ use random.handed.HandedRandom
 /// A type whose values hold to a rule makes only those that do:
 ///
 ///     impl Made for Sorted {
-///         fn made(heap: Heap) -> Sorted uses Random {
+///         fn made{Random}(heap: Heap) -> Sorted {
 ///             mut list: Vec<i64> = Made.made(heap)
 ///             list.as_mut_slice().sort()
 ///             Sorted(list: list.move())
 ///         }
 ///     }
 export trait Made {
-    fn made(heap: Heap) -> Self
-            uses Random {
+    fn made{Random}(heap: Heap) -> Self {
         comptime if Self.is_enum {
             let index = Random.below(Self.variants.len())
             comptime for v in Self.variants {
@@ -48,33 +47,28 @@ export trait Made {
 }
 
 /// One of any type that has it.
-fn made<T: Made>(heap: Heap) -> T
-        uses Random {
+fn made<T: Made>{Random}(heap: Heap) -> T {
     T.made(heap)
 }
 
 /// One value more, of a list and of a text: 7 times in 8, so there are 7 on average, and never for a zero.
-fn is_more() -> bool
-        uses Random {
+fn is_more{Random}() -> bool {
     Random.below(8_u8) != 0
 }
 
 impl Made for () {
-    fn made(heap: Heap)
-            uses Random { }
+    fn made{Random}(heap: Heap) { }
 }
 
 impl Made for bool {
-    fn made(heap: Heap) -> bool
-            uses Random {
+    fn made{Random}(heap: Heap) -> bool {
         Random.below(2_u8) == 1
     }
 }
 
 /// How many bits it has, and then those, so a small number is as likely as a large one. Some one in ten is
 /// the largest there is, or the smallest.
-fn number<T>() -> T
-        uses Random {
+fn number<T>{Random}() -> T {
     comptime ZERO: T = T.wrapping_from(0_u8)
     comptime IS_SIGNED = T.wrapping_from(-1_i8) < ZERO
     comptime BITS = u64.from(ZERO.leading_zeros()) - if IS_SIGNED { 1 } else { 0 }
@@ -101,71 +95,61 @@ fn number<T>() -> T
 }
 
 impl Made for u8 {
-    fn made(heap: Heap) -> u8
-            uses Random {
+    fn made{Random}(heap: Heap) -> u8 {
         number()
     }
 }
 
 impl Made for u16 {
-    fn made(heap: Heap) -> u16
-            uses Random {
+    fn made{Random}(heap: Heap) -> u16 {
         number()
     }
 }
 
 impl Made for u32 {
-    fn made(heap: Heap) -> u32
-            uses Random {
+    fn made{Random}(heap: Heap) -> u32 {
         number()
     }
 }
 
 impl Made for u64 {
-    fn made(heap: Heap) -> u64
-            uses Random {
+    fn made{Random}(heap: Heap) -> u64 {
         number()
     }
 }
 
 impl Made for usize {
-    fn made(heap: Heap) -> usize
-            uses Random {
+    fn made{Random}(heap: Heap) -> usize {
         number()
     }
 }
 
 impl Made for i8 {
-    fn made(heap: Heap) -> i8
-            uses Random {
+    fn made{Random}(heap: Heap) -> i8 {
         number()
     }
 }
 
 impl Made for i16 {
-    fn made(heap: Heap) -> i16
-            uses Random {
+    fn made{Random}(heap: Heap) -> i16 {
         number()
     }
 }
 
 impl Made for i32 {
-    fn made(heap: Heap) -> i32
-            uses Random {
+    fn made{Random}(heap: Heap) -> i32 {
         number()
     }
 }
 
 impl Made for i64 {
-    fn made(heap: Heap) -> i64
-            uses Random {
+    fn made{Random}(heap: Heap) -> i64 {
         number()
     }
 }
 
 impl Made for isize {
-    fn made(heap: Heap) -> isize
-            uses Random {
+    fn made{Random}(heap: Heap) -> isize {
         number()
     }
 }
@@ -173,8 +157,7 @@ impl Made for isize {
 /// How a float is made: half are whole, and one in eight is none that a program expects.
 enum FloatKind { Usual(value: f64), Any, End }
 
-fn float_kind() -> FloatKind
-        uses Random {
+fn float_kind{Random}() -> FloatKind {
     let nth = Random.below(16_u8)
     if nth == 15 {
         FloatKind.End
@@ -188,8 +171,7 @@ fn float_kind() -> FloatKind
 
 /// Of any size and with any fraction, and now and then an infinity or a NaN.
 impl Made for f64 {
-    fn made(heap: Heap) -> f64
-            uses Random {
+    fn made{Random}(heap: Heap) -> f64 {
         comptime ENDS = [-0.0_f64, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 5e-324, 1.7976931348623157e308]
         match float_kind() {
             .Usual(value) => value,
@@ -200,8 +182,7 @@ impl Made for f64 {
 }
 
 impl Made for f32 {
-    fn made(heap: Heap) -> f32
-            uses Random {
+    fn made{Random}(heap: Heap) -> f32 {
         comptime ENDS = [-0.0_f32, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 1e-45, 3.4028235e38]
         match float_kind() {
             .Usual(value) => f32.from(value),
@@ -213,8 +194,7 @@ impl Made for f32 {
 
 /// The usual ones are too large, but for the half that fit.
 impl Made for f16 {
-    fn made(heap: Heap) -> f16
-            uses Random {
+    fn made{Random}(heap: Heap) -> f16 {
         comptime ENDS = [-0.0_f16, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 6e-8, 65504.0]
         match float_kind() {
             .Usual(value) => if f16.checked_from(value) is Some(value) {
@@ -230,8 +210,7 @@ impl Made for f16 {
 
 /// Mostly one of a keyboard, from `a` on, and else any there is, those of few bytes as likely as the others.
 impl Made for char {
-    fn made(heap: Heap) -> char
-            uses Random {
+    fn made{Random}(heap: Heap) -> char {
         // Those from the space to `~`.
         comptime TYPED = 95_u32
         if Random.below(4_u8) < 3 {
@@ -246,8 +225,7 @@ impl Made for char {
 }
 
 impl Made for String {
-    fn made(heap: Heap) -> String
-            uses Random {
+    fn made{Random}(heap: Heap) -> String {
         mut text = String.new(heap)
         while is_more() {
             text.append(char.made(heap))
@@ -257,8 +235,7 @@ impl Made for String {
 }
 
 impl<T: Made> Made for Vec<T> {
-    fn made(heap: Heap) -> Vec<T>
-            uses Random {
+    fn made{Random}(heap: Heap) -> Vec<T> {
         mut list = Vec.new(heap)
         while is_more() {
             list.push(T.made(heap))
@@ -268,8 +245,7 @@ impl<T: Made> Made for Vec<T> {
 }
 
 impl<T: Made> Made for Deque<T> {
-    fn made(heap: Heap) -> Deque<T>
-            uses Random {
+    fn made{Random}(heap: Heap) -> Deque<T> {
         mut list = Deque.new(heap)
         while is_more() {
             list.push_back(T.made(heap))
@@ -279,16 +255,14 @@ impl<T: Made> Made for Deque<T> {
 }
 
 impl<T: Made> Made for Box<T> {
-    fn made(heap: Heap) -> Box<T>
-            uses Random {
+    fn made{Random}(heap: Heap) -> Box<T> {
         Box.new(heap, T.made(heap))
     }
 }
 
 /// `None` is the simplest.
 impl<T: Made> Made for Option<T> {
-    fn made(heap: Heap) -> Option<T>
-            uses Random {
+    fn made{Random}(heap: Heap) -> Option<T> {
         if Random.below(4_u8) == 0 { None } else { Some(T.made(heap)) }
     }
 }
@@ -296,8 +270,7 @@ impl<T: Made> Made for Option<T> {
 impl<T: Made, E: Made> Made for Result<T, E> { }
 
 impl<T: Made, comptime N: usize> Made for Array<T, N> {
-    fn made(heap: Heap) -> Array<T, N>
-            uses Random {
+    fn made{Random}(heap: Heap) -> Array<T, N> {
         comptime SIZE = size_of<Array<T, N>>()
         comptime ALIGN = align_of<Array<T, N>>()
         // An array is written whole, and its values come one by one.

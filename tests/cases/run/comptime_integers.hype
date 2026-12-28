@@ -110,8 +110,7 @@ fn of_type<T>(hash: u64, width: u64, is_hidden: bool) -> u64 {
     hash
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let in_run = of_all(true)
     Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
 }

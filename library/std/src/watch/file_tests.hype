@@ -17,8 +17,7 @@ use watch.{Watch, WatchError, WatchOptions, Watches}
 use watch.tests.text_of
 
 /// Holds what is told next to `wanted`. All of it was done before, so it is told at once.
-async fn expect(heap: Heap, watch: &mut Watch, wanted: &Str)
-        uses Clock, Tasks, Watches {
+async fn expect{Clock, Tasks, Watches}(heap: Heap, watch: &mut Watch, wanted: &Str) {
     let told = Tasks.timeout(Duration.from_s(10), async || watch.next(heap).await()).await()
     let told = match told.move() {
         Ok(changes) => text_of(heap, &changes),
@@ -28,8 +27,7 @@ async fn expect(heap: Heap, watch: &mut Watch, wanted: &Str)
 }
 
 /// Holds that nothing is told for a while.
-async fn expect_nothing(heap: Heap, watch: &mut Watch)
-        uses Clock, Tasks, Watches {
+async fn expect_nothing{Clock, Tasks, Watches}(heap: Heap, watch: &mut Watch) {
     let told = Tasks.timeout(Duration.from_ms(150), async || watch.next(heap).await()).await()
     match told.move() {
         Ok(changes) => assert(text_of(heap, &changes).as_str() == ""),
@@ -37,13 +35,13 @@ async fn expect_nothing(heap: Heap, watch: &mut Watch)
     }
 }
 
-async fn start(heap: Heap, path: &Str, skip: &[&Str]) -> Watch from Watches
-        uses Tasks, Watches {
+async fn start{Tasks, Watches}(heap: Heap, path: &Str, skip: &[&Str]) -> Watch from Watches {
     Watch.start(heap, path, WatchOptions(skip:)).await() catch why { panic("no watch: ${why}") }
 }
 
-test "files are written, moved and taken away" async fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Tasks, Watches {
+test "files are written, moved and taken away" async fn{Clock, Fs, Tasks, Watches}(
+    heap: Heap,
+) -> Result<(), IoError> {
     make_empty(heap, "build/watch/files")?
     write_text("build/watch/files/a", "1")?
     write_text("build/watch/files/b", "1")?
@@ -66,10 +64,14 @@ test "files are written, moved and taken away" async fn(heap: Heap) -> Result<()
     expect_nothing(heap, &mut watch).await()
 }
 
-test "folders are watched as they come, and no more once they are gone" async fn(
+test "folders are watched as they come, and no more once they are gone" async fn{
+    Clock,
+    Fs,
+    Tasks,
+    Watches,
+}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Clock, Fs, Tasks, Watches {
+) -> Result<(), IoError> {
     make_empty(heap, "build/watch/folders")?
     Fs.make_folders("build/watch/folders/in/skipped")?
     Fs.make_folder("build/watch/folders/out")?
@@ -100,8 +102,9 @@ test "folders are watched as they come, and no more once they are gone" async fn
     expect(heap, &mut watch, "+build/watch/folders/in/a/c +build/watch/folders/in/a/c/d ").await()
 }
 
-test "a file is told of whatever is in its place" async fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Tasks, Watches {
+test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Watches}(
+    heap: Heap,
+) -> Result<(), IoError> {
     make_empty(heap, "build/watch/one")?
     write_text("build/watch/one/a", "1")?
     // What a link leads to is watched, by the name that was given. On Windows few may make one to a file.
@@ -125,10 +128,9 @@ test "a file is told of whatever is in its place" async fn(heap: Heap) -> Result
     expect(heap, &mut watch, String.from(heap, "+${path} ").as_str()).await()
 }
 
-test "more than the system keeps is found by looking at all" async fn(
+test "more than the system keeps is found by looking at all" async fn{Clock, Fs, Tasks, Watches}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Clock, Fs, Tasks, Watches {
+) -> Result<(), IoError> {
     make_empty(heap, "build/watch/many")?
     write_text("build/watch/many/a", "")?
     mut watch = start(heap, "build/watch/many", &[]).await()
@@ -144,8 +146,9 @@ test "more than the system keeps is found by looking at all" async fn(
     expect(heap, &mut watch, "~build/watch/many/a +build/watch/many/c ").await()
 }
 
-test "a folder that is taken away is gone" async fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Tasks, Watches {
+test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
+    heap: Heap,
+) -> Result<(), IoError> {
     make_empty(heap, "build/watch/gone")?
     write_text("build/watch/gone/a", "")?
     mut watch = start(heap, "build/watch/gone", &[]).await()
@@ -155,8 +158,7 @@ test "a folder that is taken away is gone" async fn(heap: Heap) -> Result<(), Io
     expect(heap, &mut watch, "the folder that was watched is gone").await()
 }
 
-test "what is not there or tells nothing is not watched" async fn(heap: Heap)
-        uses Tasks, Watches {
+test "what is not there or tells nothing is not watched" async fn{Tasks, Watches}(heap: Heap) {
     let none = Watch.start(heap, "build/watch/none", WatchOptions()).await()
     match none {
         Ok(watch) => {

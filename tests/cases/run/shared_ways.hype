@@ -33,8 +33,7 @@ fn g(x: i32, y: bool) -> i32 {
     if x == 7 { 2 } else { 3 }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("${f(7, false)} ${f(5, false)} ${f(5, true)} ${f(6, false)}")
     Out.print("${g(7, false)} ${g(5, false)} ${g(5, true)} ${g(6, false)}")
 }

@@ -25,8 +25,7 @@ fn apply(area: Area) -> i64 {
     area(6, 7)
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut tiles = Tiles.new(heap)
     tiles.push((id: TileId(index: 2), tile: Tile(weight: 10)))
     tiles.push((id: Id<Tile>(index: 3), tile: Tile(weight: 100)))

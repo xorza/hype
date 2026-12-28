@@ -34,8 +34,7 @@ impl Out for Written {
 }
 
 // Prints the number of writes that print `text`, and the bytes of the longest.
-fn writes(text: &Str)
-        uses Out {
+fn writes{Out}(text: &Str) {
     mut count = 0_usize
     mut longest = 0_usize
     with Out = Written(count: &mut count, longest: &mut longest) {
@@ -44,8 +43,7 @@ fn writes(text: &Str)
     Out.print("${count} of ${longest} at most")
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     Out.print(true)
     Out.print('é')
     Out.print(-5_i8)

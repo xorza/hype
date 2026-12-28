@@ -16,8 +16,7 @@ fn run<T>(x: T) -> T {
     x
 }
 
-fn counts()
-        uses Out {
+fn counts{Out}() {
     let wide = run(0x00f0_0000_0000_0300_u64)
     Out.print("${wide.count_ones()} ${wide.leading_zeros()} ${wide.trailing_zeros()}")
     let none = run(0_u64)
@@ -44,8 +43,7 @@ fn counts()
     Out.print("${1_u32 << zeros}")
 }
 
-fn floats()
-        uses Out {
+fn floats{Out}() {
     let two = run(2.0_f64)
     Out.print(
         "${two.sqrt()} ${run(2.0_f32).sqrt()} ${run(-1.0_f64).sqrt()} ${run(-0.0_f64).sqrt()}",
@@ -66,8 +64,7 @@ fn floats()
 }
 
 /// `abs`, `pow` and `round`, each at the ends of what it takes.
-fn library(heap: Heap)
-        uses Out {
+fn library{Out}(heap: Heap) {
     assert(run(-5_i32).abs() == 5)
     assert(run(5_i32).abs() == 5)
     assert(run(0_i64).abs() == 0)
@@ -148,8 +145,7 @@ fn digest(count: usize) -> u64 {
 
 comptime DIGEST: u64 = digest(200)
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     counts()
     floats()
     library(heap)

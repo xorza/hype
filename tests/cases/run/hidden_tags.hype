@@ -257,8 +257,7 @@ fn found(at: usize, in_list: &[i32]) -> Option<&i32> {
     if at < in_list.len() { Some(&in_list[at]) } else { None }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print("${size_of<Option<&i32>>()} ${size_of<Option<&Str>>()} ${size_of<Option<&[u8]>>()}")
     Out.print(
         "${size_of<Option<bool>>()} ${size_of<Option<Option<bool>>>()} ${size_of<Option<char>>()}",

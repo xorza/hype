@@ -19,8 +19,7 @@ fn set(far: &mut Far, count: i64) {
 }
 
 @cold
-fn show(far: &Far)
-        uses Out {
+fn show{Out}(far: &Far) {
     Out.print("${far.text} ${far.count} ${far.before[79][63]}")
 }
 
@@ -44,8 +43,7 @@ unsafe fn beyond(at: *mut u64, vast: *mut Vast, count: usize) -> u64 {
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     // 80 * 64 * 8 = 40960 bytes, 5120 of the words, stand before the text.
     mut words = Vec.filled(heap, 12_000_usize, 3_u64)
     let far: *mut Far = words.as_mut_slice().as_mut_ptr().cast()

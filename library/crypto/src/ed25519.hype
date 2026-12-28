@@ -42,8 +42,7 @@ impl Destroy for PrivateKey {
 }
 
 impl PrivateKey {
-    export fn generate() -> PrivateKey
-            uses Random {
+    export fn generate{Random}() -> PrivateKey {
         mut seed = Array<u8, SEED_SIZE>.filled(0)
         Random.fill(&mut seed)
         let key = PrivateKey.from_seed(&seed)
@@ -210,8 +209,7 @@ test "a signature with the order added to its number is refused" fn(heap: Heap) 
     assert(!public_key.verify(message.as_slice(), signature.as_slice()))
 }
 
-test "a key that is no point is refused, and two that are made differ" fn(heap: Heap)
-        uses Random {
+test "a key that is no point is refused, and two that are made differ" fn{Random}(heap: Heap) {
     mut key = Array<u8, PUBLIC_KEY_SIZE>.filled(0)
     key[0] = 2
     assert(PublicKey.from_bytes(&key) is None)

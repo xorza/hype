@@ -44,14 +44,14 @@ use std.out.Out
 
 test "fails" fn() -> Result<(), i64> { fail 7 }
 
-test "finds the file of its package" fn() -> Result<(), IoError> uses Fs {
+test "finds the file of its package" fn{Fs}() -> Result<(), IoError> {
     let mark = File.open("mark", OpenMode.Read)?
     mark.close()
 }
 
-test "prints" fn() uses Out { Out.print("a line\nand the start of one") }
+test "prints" fn{Out}() { Out.print("a line\nand the start of one") }
 
-test "prints and fails" fn() -> Result<(), &Str> uses Out {
+test "prints and fails" fn{Out}() -> Result<(), &Str> {
     Out.print("a line\nand the start of one")
     fail "no more"
 }
@@ -59,11 +59,11 @@ test "prints and fails" fn() -> Result<(), &Str> uses Out {
 use std.clock.Duration
 use std.tasks.{Stopped, Tasks}
 
-test "waits" async fn() -> Result<(), Stopped> uses Tasks {
+test "waits" async fn{Tasks}() -> Result<(), Stopped> {
     Tasks.sleep(Duration.from_us(1)).await()
 }
 
-test "waits and fails" async fn() -> Result<(), u8> uses Tasks {
+test "waits and fails" async fn{Tasks}() -> Result<(), u8> {
     Tasks.sleep(Duration.from_us(1)).await().drop()
     fail 9
 }
@@ -217,7 +217,7 @@ fn a_failure_is_made_smaller() {
     let expected = "\
 test main: a list is empty ... failed at case 2 of 100
     list: [0]
-    src/main.hype:124:5: panic: assertion failed
+    src/main.hype:121:5: panic: assertion failed
 ";
     ran("is empty", &[], expected);
     ran("is empty", &["--jobs", "1"], expected);
@@ -225,13 +225,13 @@ test main: a list is empty ... failed at case 2 of 100
     let expected = "\
 test main: a wait passes ... failed at case 4 of 100 with --seed 1
     is_long: true
-    src/main.hype:108:5: panic: assertion failed
+    src/main.hype:106:5: panic: assertion failed
 ";
     ran("a wait", &["--seed", "1", "--times", "2"], expected);
     // One with no cases is printed as it was found.
     let expected = "\
 test main: a throw is the same in each run ... failed
-    src/main.hype:119:5: panic: assertion `left == right` failed
+    src/main.hype:116:5: panic: assertion `left == right` failed
       left:  16028005419543033415
       right: 0
 ";
@@ -282,7 +282,7 @@ use std.env.Env
 use std.fs.Fs
 
 @cases(2)
-test "leaves" fn(a: u8) uses Env, Fs {
+test "leaves" fn{Env, Fs}(a: u8) {
     let args = Env.args() catch _ { panic("no arguments") }
     Fs.rename(args[0], "gone") catch _ { panic("not moved") }
     panic("with no executable")
@@ -472,7 +472,7 @@ comptime ROWS: i32 = comptime if test { 7 } else { 1 }
 @when(test)
 fn fixture() -> i32 { ROWS }
 
-fn main() uses Out { Out.print("${kind()} ${ROWS}") }
+fn main{Out}() { Out.print("${kind()} ${ROWS}") }
 
 test "is built" {
     assert(fixture() == 7)
@@ -611,7 +611,7 @@ use core.panic.assert
 use core.sync.Atomic
 use std.threads.Threads
 
-test "adds" fn(heap: Heap) uses Threads {
+test "adds" fn{Threads}(heap: Heap) {
     let sum = Atomic.new(0_u64)
     Threads.run(4, |nth| sum.add(u64.from(nth)).drop())
     assert(sum.load() == 6)
@@ -679,7 +679,7 @@ use std.out.Out
 use core.panic.panic
 use core.ptr.dangling
 
-fn main(heap: Heap) -> u8 uses Env, In, Out {
+fn main{Env, In, Out}(heap: Heap) -> u8 {
     let args = Env.args() catch _ { panic("not UTF-8") }
     for arg in &args[1..args.len()] {
         if *arg == "crash" {

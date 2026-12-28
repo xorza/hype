@@ -67,11 +67,11 @@ fn size(k: Kind) -> i64 {
 }
 ";
 
-/// What stands before a `fn` that may wait, after a call of one and at the end of its head, till a
+/// What stands before a `fn` that may wait, after a call of one and at the end of its effects, till a
 /// program is written as one that waits or as one that does not.
 const ASYNC: &str = "<async>";
 const AWAIT: &str = "<await>";
-const USES: &str = "<uses>";
+const EFFECTS: &str = "<effects>";
 
 /// A program of a module a seed, each of which prints a number for each call of a function of its last
 /// layer.
@@ -133,10 +133,9 @@ impl RandomPrograms {
             )
             .unwrap();
         }
-        let text =
-            format!("{main}\n{ASYNC}fn main()\n        uses Out{USES} {{\n{calls}}}\n{modules}");
+        let text = format!("{main}\n{ASYNC}fn main{{Out{EFFECTS}}}() {{\n{calls}}}\n{modules}");
         let text = text.replace(ASYNC, form.before).replace(AWAIT, form.after);
-        text.replace(USES, form.used)
+        text.replace(EFFECTS, form.effects)
     }
 }
 
@@ -145,7 +144,7 @@ impl RandomPrograms {
 struct Form {
     before: &'static str,
     after: &'static str,
-    used: &'static str,
+    effects: &'static str,
     names_of_main: &'static str,
     names: &'static str,
     turn: &'static str,
@@ -155,7 +154,7 @@ impl Form {
     const PLAIN: Self = Self {
         before: "",
         after: "",
-        used: "",
+        effects: "",
         names_of_main: "",
         names: "",
         turn: "\nfn turn(n: i64) -> i64 { n }\n",
@@ -164,12 +163,11 @@ impl Form {
     const WAITING: Self = Self {
         before: "async ",
         after: ".await()",
-        used: ", Tasks",
+        effects: ", Tasks",
         names_of_main: "use std.tasks.Tasks\n",
         names: "use std.clock.Duration\nuse std.tasks.Tasks\n",
         turn: "
-async fn turn(n: i64) -> i64
-        uses Tasks {
+async fn turn{Tasks}(n: i64) -> i64 {
     if n & 3 == 0 { Tasks.sleep(Duration(ns: 0)).await().drop() }
     n
 }
@@ -339,7 +337,7 @@ impl Maker {
         let params = params.join(", ");
         writeln!(
             self.text,
-            "\n{cold}{ASYNC}fn f{layer}_{nth}({params}) -> i64\n        uses Out{USES} {{"
+            "\n{cold}{ASYNC}fn f{layer}_{nth}{{Out{EFFECTS}}}({params}) -> i64 {{"
         )
         .unwrap();
         self.block(0);
@@ -349,11 +347,7 @@ impl Maker {
 
     fn run(&mut self) {
         let last = LAYERS - 1;
-        writeln!(
-            self.text,
-            "\npub {ASYNC}fn run()\n        uses Out{USES} {{"
-        )
-        .unwrap();
+        writeln!(self.text, "\npub {ASYNC}fn run{{Out{EFFECTS}}}() {{").unwrap();
         self.vars.clear();
         self.layer = LAYERS;
         for _ in 0..3 {

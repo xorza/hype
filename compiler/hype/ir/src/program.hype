@@ -107,14 +107,13 @@ struct Worker {
 impl Functions {
     /// Those of a program that starts at `entry`: what it reaches, by a call or by an address. What `forms` has
     /// is not built again, and it keeps what is.
-    export fn build(
+    export fn build{Threads}(
         heap: Heap,
         program: &Program,
         entry: InstanceId,
         verify: Verify,
         forms: &mut Forms,
-    ) -> Result<Self, Unbuilt>
-            uses Threads {
+    ) -> Result<Self, Unbuilt> {
         let steps = Steps(heap:, program:, verify:)
         mut workers: Vec<Worker> = Vec.new(heap)
         for _ in 0..WORKERS_MAX {
@@ -208,13 +207,12 @@ impl Functions {
 /// It goes in rounds, each of the functions the round before it named first. Those of a round are built
 /// by several threads and join the others in the order they were named, so the order is the same however
 /// the threads ran. An error is that of the first that has one.
-fn build_all(
+fn build_all{Threads}(
     steps: Steps,
     reached: &mut Reached,
     workers: &mut [Worker],
     forms: &mut Forms,
-) -> Result<Vec<Function>, Unbuilt>
-        uses Threads {
+) -> Result<Vec<Function>, Unbuilt> {
     mut functions: Vec<Function> = Vec.new(steps.heap)
     build_reached(steps, reached, workers, forms, &mut functions)?
     if steps.program.target.os == Os.Linux && loads_library(steps, functions.as_slice())? {
@@ -304,14 +302,13 @@ fn link_threads(
 }
 
 /// Builds each function reached that `functions` has not yet, and those it reaches.
-fn build_reached(
+fn build_reached{Threads}(
     steps: Steps,
     reached: &mut Reached,
     workers: &mut [Worker],
     forms: &mut Forms,
     functions: &mut Vec<Function>,
-) -> Result<(), Unbuilt>
-        uses Threads {
+) -> Result<(), Unbuilt> {
     let Steps(heap:, program:, ..) = steps
     // An instance is met once, so this ends after the program's.
     while functions.len() < reached.list.len() {
@@ -370,13 +367,12 @@ fn build_reached(
 
 /// Runs `make` for each of `count` numbers by several threads, each number once, and gives what each
 /// made by its number.
-fn by_all(
+fn by_all{Threads}(
     heap: Heap,
     workers: &mut [Worker],
     count: usize,
     make: &fn(&mut Worker, usize) -> Option<Function> + Sync,
-) -> Vec<Option<Function>>
-        uses Threads {
+) -> Vec<Option<Function>> {
     let running = workers_for(count)
     let next = Atomic.new(0_usize)
     Threads.each(&mut workers[..running], |worker| {
@@ -481,8 +477,7 @@ struct Inlining {
 impl Inlining {
     /// Makes every function, by several threads. What one becomes depends on those it calls alone, so it is the same however the threads
     /// ran.
-    fn run(self: &Self, workers: &mut [Worker])
-            uses Threads {
+    fn run{Threads}(self: &Self, workers: &mut [Worker]) {
         let order = self.layers.order(
             self.steps.heap,
             &|place: usize| self.finished.first[place].insts.len(),

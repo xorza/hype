@@ -29,13 +29,12 @@ export struct OlderBuild {
 impl OlderBuild {
     /// Asks the executable at `path` for the names of its benches, and keeps those that hold `only` as they
     /// are printed, after the name of the `package` where the run is of several.
-    export fn read(
+    export fn read{Processes}(
         heap: Heap,
         path: &Str,
         package: Option<&Str>,
         only: &Str,
-    ) -> Result<OlderBuild, LoadError>
-            uses Processes {
+    ) -> Result<OlderBuild, LoadError> {
         let place = TestPlace(executable: path, folder: ".")
         let given = of_path(heap, path, run_to_end(heap, place, &[], None))?
         let text = given.output.text(heap)
@@ -61,12 +60,11 @@ impl OlderBuild {
 
 /// Runs the benches of `packages` in the order they are declared, and prints a line of each as it has ended.
 /// With an `older` build, which one package has at most, both run in turns. Gives whether none failed.
-export fn run(
+export fn run{Clock, Out, Processes}(
     heap: Heap,
     packages: &[PackageTests],
     older: Option<&OlderBuild>,
-) -> Result<bool, LoadError>
-        uses Clock, Out, Processes {
+) -> Result<bool, LoadError> {
     assert(older is None || packages.len() <= 1)
     mut width = 0_usize
     mut count = 0_usize
@@ -123,13 +121,12 @@ enum End {
 
 /// What the turns of the bench `label` found, and of an older build at the path `older`, where there is one: the two
 /// go in turns as old, new, new and old, so what grows warm or tires in between is of both.
-fn turns(
+fn turns{Clock, Out, Processes}(
     heap: Heap,
     package: &PackageTests,
     label: &TestLabel,
     older: Option<&Str>,
-) -> Result<(now: Vec<Turn>, before: Vec<Turn>), Failure>
-        uses Clock, Out, Processes {
+) -> Result<(now: Vec<Turn>, before: Vec<Turn>), Failure> {
     mut now: Vec<Turn> = Vec.new(heap)
     mut before: Vec<Turn> = Vec.new(heap)
     // Told once of all the turns.
@@ -234,8 +231,7 @@ impl Script for Benches {
     }
 }
 
-test "benches run in turns with an older build" fn(heap: Heap)
-        uses Clock {
+test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
     let tests = ["a: b", "a: new", "a: ends", "a: fails", "a: missing"]
         .iter()
         .map(

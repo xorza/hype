@@ -32,15 +32,14 @@ export enum Listener { Tcp(listener: &TcpListener) }
 ///
 /// It goes on until `until` ends. Then it takes no more, closes the connections that nobody asks on, and gives the requests that
 /// are there `limits.grace_time` to be answered. It does so too where the listener fails, and gives that error.
-export async fn serve(
+export async fn serve{Clock, Net, Random, Tasks}(
     heap: Heap,
     listener: Listener,
     over: Over,
     limits: ServerLimits,
     until: &mut async fn() + Send,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-) -> Result<(), NetError>
-        uses Clock, Net, Random, Tasks {
+    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+) -> Result<(), NetError> {
     let .Tcp(listener) = listener
     let limits = &limits
     let stop = Stop.new(heap)
@@ -115,14 +114,13 @@ export async fn serve(
 }
 
 /// Answers one request after another of a connection of HTTP/1.1.
-async fn attend(
+async fn attend{Clock, Net, Random, Tasks}(
     heap: Heap,
     http: &Connection,
     limits: &ServerLimits,
     stop: &Stop,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-)
-        uses Clock, Net, Random, Tasks {
+    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+) {
     mut is_first = true
     Net.serve(
         heap,
@@ -139,14 +137,13 @@ async fn attend(
 }
 
 /// Answers the requests of a connection of HTTP/2, many at once.
-async fn attend_all(
+async fn attend_all{Clock, Net, Random, Tasks}(
     heap: Heap,
     http: &Mux,
     limits: &ServerLimits,
     stop: &Stop,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-)
-        uses Clock, Net, Random, Tasks {
+    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+) {
     Tasks.join(
         async || http.run(limits).await(),
         async || Net.serve(
@@ -164,13 +161,12 @@ async fn attend_all(
 }
 
 /// The next request, or `None` where none comes that a handler has to answer.
-async fn next(
+async fn next{Clock, Net, Random, Tasks}(
     heap: Heap,
     http: &Connection,
     limits: &ServerLimits,
     stop: &Stop,
-) -> Option<Request> from (http, stop)
-        uses Clock, Net, Random, Tasks {
+) -> Option<Request> from (http, stop) {
     if !http.is_asked(limits.quiet_time, stop).await() {
         return None
     }

@@ -28,7 +28,7 @@ effect Words { fn next(self: &mut Self, size: &i64) -> &Str from static }
 
 fn takes(a: &Str) { }
 
-fn in_use(shape: &mut Circle) uses Words {
+fn in_use{Words}(shape: &mut Circle) {
     let kind = shape.kind()
     let name = shape.name()
     let word = word_of(&shape.size)

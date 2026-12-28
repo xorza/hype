@@ -275,8 +275,8 @@ test "a package that is taken for right uses the effects that it was found to" f
     let near = "
         use far.far.Net
         export fn near() { }
-        export fn asks() uses Net { Net.ask() }
-        export fn asks_again() uses Net { Net.ask() }
+        export fn asks{Net}() { Net.ask() }
+        export fn asks_again{Net}() { Net.ask() }
     "
     let far = "export effect Net { export fn ask(self: &Self) }"
     let used = |program: &Program| {

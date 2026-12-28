@@ -63,8 +63,7 @@ impl PublicKey {
 }
 
 impl PrivateKey {
-    export fn generate(curve: Curve) -> PrivateKey
-            uses Random {
+    export fn generate{Random}(curve: Curve) -> PrivateKey {
         for _ in 0..TRIES_MAX {
             mut key = SecretBytes.zeros(scalar_len(curve))
             Random.fill(key.as_mut_slice())
@@ -248,8 +247,7 @@ fn is_zero(x: &[u8]) -> bool {
     acc == 0
 }
 
-test "the vectors of NIST and of RFC 7748" fn(heap: Heap)
-        uses Random {
+test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) {
     for (curve:, private_key:, public_key:, peer:, shared:) in &[
         (
             curve: Curve.P256,
@@ -314,8 +312,7 @@ test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) {
     )
 }
 
-test "both sides have the same secret" fn(heap: Heap)
-        uses Random {
+test "both sides have the same secret" fn{Random}(heap: Heap) {
     for curve in &[Curve.X25519, Curve.P256, Curve.P384] {
         let a = PrivateKey.generate(*curve)
         let b = PrivateKey.generate(*curve)
@@ -328,8 +325,7 @@ test "both sides have the same secret" fn(heap: Heap)
     }
 }
 
-test "a key that is none is refused" fn(heap: Heap)
-        uses Random {
+test "a key that is none is refused" fn{Random}(heap: Heap) {
     for (curve:, order:) in &[
         (
             curve: Curve.P256,

@@ -40,8 +40,7 @@ export enum Stating { Package(node: usize), Workspace(place: usize) }
 
 impl Listing {
     /// Reads those of the package or the workspace in `folder`.
-    export fn read(heap: Heap, folder: &Str) -> Result<Listing, LoadError>
-            uses Fs {
+    export fn read{Fs}(heap: Heap, folder: &Str) -> Result<Listing, LoadError> {
         mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
         let (here:, workspace:) = match graph.asked_workspace {
             Some(place) => (here: Stating.Workspace(place), workspace: Some(place)),
@@ -113,14 +112,13 @@ impl Listing {
     }
 
     /// The manifest of the package at `origin`, which the file `by` is to name.
-    export fn release(
+    export fn release{Clock, Env, Fs, Out, Processes}(
         self: &mut Self,
         heap: Heap,
         releases: &mut Releases,
         origin: &Origin,
         by: &Str,
-    ) -> Result<Manifest, LoadError>
-            uses Clock, Env, Fs, Out, Processes {
+    ) -> Result<Manifest, LoadError> {
         let kept = releases.repository(origin, by)?
         let (node:, fetched:) = self.graph.read_release(kept, origin, by)?
         let manifest = match fetched.manifest.move() {
@@ -145,13 +143,12 @@ impl Listing {
     }
 
     /// The name that the package of the `nth` dependency of a file declares.
-    export fn package_name(
+    export fn package_name{Fs}(
         self: &mut Self,
         heap: Heap,
         of: Stating,
         nth: usize,
-    ) -> Result<String, LoadError>
-            uses Fs {
+    ) -> Result<String, LoadError> {
         let dependency = &self.dependencies(of)[nth]
         let path = match &dependency.source {
             .Repository(release) => { return Ok(String.from(heap, release.name.text.as_str())) },

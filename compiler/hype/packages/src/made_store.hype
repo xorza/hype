@@ -84,8 +84,7 @@ impl MadeStore {
     }
 
     /// The bytes of the entry, where it is there and whole.
-    export fn take(self: &Self, kind: MadeKind, key: Key) -> Option<Vec<u8>>
-            uses Clock, Fs {
+    export fn take{Clock, Fs}(self: &Self, kind: MadeKind, key: Key) -> Option<Vec<u8>> {
         let place = self.place(kind, key)
         mut bytes = read_bytes(self.heap, place.as_str()) catch _ { return None }
         if bytes.len() < END_LEN {
@@ -102,8 +101,7 @@ impl MadeStore {
         Some(bytes.move())
     }
 
-    export fn keep(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec<u8>)
-            uses Clock, Fs {
+    export fn keep{Clock, Fs}(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec<u8>) {
         if self.limit.bytes == 0 {
             return
         }
@@ -121,16 +119,14 @@ impl MadeStore {
     }
 
     /// Ends the work of a command, and takes away what was used longest ago where the folder is past its limit.
-    export fn end(self: &mut Self)
-            uses Clock, Fs {
+    export fn end{Clock, Fs}(self: &mut Self) {
         if self.written != 0 {
             self.add_written().drop()
             self.written = 0
         }
     }
 
-    fn add_written(self: &Self) -> Result<(), IoError>
-            uses Clock, Fs {
+    fn add_written{Clock, Fs}(self: &Self) -> Result<(), IoError> {
         let place = join(self.heap, self.folder.as_str(), WRITTEN)
         let is_known = Fs.info(place.as_str()) is Ok(_)
         let line = String.from(self.heap, "${self.written}\n")
@@ -145,8 +141,7 @@ impl MadeStore {
     }
 
     /// Looks at the folder, and takes away what was used longest ago where it is past its limit.
-    pub fn trim(self: &Self) -> Result<(), IoError>
-            uses Clock, Fs {
+    pub fn trim{Clock, Fs}(self: &Self) -> Result<(), IoError> {
         mut look = self.look()?
         for folder in &look.abandoned {
             Fs.remove_all(self.heap, folder.as_str()).drop()
@@ -171,8 +166,7 @@ impl MadeStore {
         put(WRITTEN, String.from(self.heap, "${size}\n").as_str())
     }
 
-    export fn clear(self: &Self) -> Result<(), IoError>
-            uses Fs {
+    export fn clear{Fs}(self: &Self) -> Result<(), IoError> {
         match Fs.remove_all(self.heap, self.folder.as_str()) {
             Err(.NotFound) => Ok(()),
             cleared => cleared,
@@ -180,8 +174,7 @@ impl MadeStore {
     }
 
     /// How much room it takes.
-    export fn size(self: &Self) -> Result<ByteSize, IoError>
-            uses Clock, Fs {
+    export fn size{Clock, Fs}(self: &Self) -> Result<ByteSize, IoError> {
         mut size = 0_u64
         for entry in &self.look()?.entries {
             size += entry.size
@@ -190,8 +183,7 @@ impl MadeStore {
     }
 
     /// What the folders of all kinds hold, also those that another version of the compiler has.
-    fn look(self: &Self) -> Result<Look, IoError>
-            uses Clock, Fs {
+    fn look{Clock, Fs}(self: &Self) -> Result<Look, IoError> {
         mut look = Look(entries: Vec.new(self.heap), abandoned: Vec.new(self.heap))
         for kind in self.names(self.folder.as_str())? {
             let folder = join(self.heap, self.folder.as_str(), kind.as_str())
@@ -225,8 +217,7 @@ impl MadeStore {
     }
 
     /// The names of what a folder holds, none where another command took it away.
-    fn names(self: &Self, folder: &Str) -> Result<Vec<String>, IoError>
-            uses Fs {
+    fn names{Fs}(self: &Self, folder: &Str) -> Result<Vec<String>, IoError> {
         mut names: Vec<String> = Vec.new(self.heap)
         match Fs.list(self.heap, folder) {
             Ok(all) => for name in all.move() {
@@ -238,8 +229,7 @@ impl MadeStore {
         names
     }
 
-    fn set_used(self: &Self, place: &Str) -> Result<(), IoError>
-            uses Clock, Fs {
+    fn set_used{Clock, Fs}(self: &Self, place: &Str) -> Result<(), IoError> {
         if is_recent(Fs.info(place)?.modified) {
             return Ok(())
         }
@@ -279,8 +269,7 @@ fn sum(text: &Str) -> Option<u64> {
 }
 
 /// Whether `time` is within an hour of now, before it or after: a clock may be set back.
-fn is_recent(time: Time) -> bool
-        uses Clock {
+fn is_recent{Clock}(time: Time) -> bool {
     let age_s = Clock.time().unix_s() - time.unix_s()
     age_s < HOUR_S && age_s > -HOUR_S
 }
@@ -314,8 +303,7 @@ fn key_of(heap: Heap, text: &Str) -> Key {
 
 /// A store in a folder of its own, which holds nothing.
 @when(test)
-fn empty_store(heap: Heap, name: &Str, limit: u64) -> Result<MadeStore, IoError>
-        uses Fs {
+fn empty_store{Fs}(heap: Heap, name: &Str, limit: u64) -> Result<MadeStore, IoError> {
     let folder = String.from(heap, "build/made-store-${name}")
     Fs.remove_all(heap, folder.as_str()).drop()
     Ok(MadeStore.new(heap, folder.move(), ByteSize(bytes: limit)))
@@ -328,8 +316,7 @@ fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
 
 /// The names of what a folder holds, a space after each.
 @when(test)
-fn listed(heap: Heap, folder: &Str) -> Result<String, IoError>
-        uses Fs {
+fn listed{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     mut told = String.new(heap)
     for name in Fs.list(heap, folder)? {
         told.append("${name.move()?} ")
@@ -337,8 +324,9 @@ fn listed(heap: Heap, folder: &Str) -> Result<String, IoError>
     told
 }
 
-test "an entry is taken where it is whole and of its key" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs {
+test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     mut store = empty_store(heap, "whole", 1_000_000)?
     let key = key_of(heap, "a")
     let other = key_of(heap, "b")
@@ -373,8 +361,7 @@ test "an entry is taken where it is whole and of its key" fn(heap: Heap) -> Resu
 
 /// The time of the use of the entry `a`, after one at `s`.
 @when(test)
-fn used_after(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError>
-        uses Fs {
+fn used_after{Fs}(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError> {
     let key = key_of(heap, "a")
     with Clock = SetClock.at(s) {
         assert(store.take(MadeKind.Program, key) is Some(_))
@@ -383,15 +370,13 @@ fn used_after(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError>
 }
 
 @when(test)
-fn set_modified(path: &Str, s: i64) -> Result<(), IoError>
-        uses Fs {
+fn set_modified{Fs}(path: &Str, s: i64) -> Result<(), IoError> {
     let file = File.open(path, OpenMode.Append)?
     defer file.close()
     file.set_modified(Time.from_unix(s, 0))
 }
 
-test "a use sets the time of an entry after an hour" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     mut store = empty_store(heap, "used", 1_000_000)?
     let key = key_of(heap, "a")
     with Clock = SetClock.at(0) {
@@ -408,8 +393,7 @@ test "a use sets the time of an entry after an hour" fn(heap: Heap) -> Result<()
 
 /// Which of five entries are there.
 @when(test)
-fn held(heap: Heap, store: &MadeStore) -> String
-        uses Fs {
+fn held{Fs}(heap: Heap, store: &MadeStore) -> String {
     mut held = String.new(heap)
     for name in &["a", "b", "c", "d", "e"] {
         if Fs.info(store.place(MadeKind.Package, key_of(heap, *name)).as_str()) is Ok(_) {
@@ -419,8 +403,9 @@ fn held(heap: Heap, store: &MadeStore) -> String
     held
 }
 
-test "the folder is looked at where it may be past its limit" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs {
+test "the folder is looked at where it may be past its limit" fn{Clock, Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     // Each takes a block of 4096, and four of them the limit.
     mut store = empty_store(heap, "limit", 4 * 4096)?
     let place = |store: &MadeStore, name: &Str| store.place(MadeKind.Package, key_of(heap, name))
@@ -469,8 +454,7 @@ test "the folder is looked at where it may be past its limit" fn(heap: Heap) -> 
     store.clear()
 }
 
-test "a limit of 0 keeps nothing" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs {
+test "a limit of 0 keeps nothing" fn{Clock, Fs}(heap: Heap) -> Result<(), IoError> {
     mut store = empty_store(heap, "none", 0)?
     store.keep(MadeKind.Package, key_of(heap, "a"), bytes_of(heap, "a"))
     store.end()
@@ -484,8 +468,9 @@ test "a limit of 0 keeps nothing" fn(heap: Heap) -> Result<(), IoError>
     store.clear()
 }
 
-test "a folder that cannot be written is no error" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs {
+test "a folder that cannot be written is no error" fn{Clock, Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     mut store = empty_store(heap, "file", 1_000_000)?
     // A file where the folder would be.
     Fs.make_folders("build")?
@@ -498,10 +483,9 @@ test "a folder that cannot be written is no error" fn(heap: Heap) -> Result<(), 
     store.clear()
 }
 
-test "what a run that was killed left is taken away an hour later" fn(
+test "what a run that was killed left is taken away an hour later" fn{Clock, Fs}(
     heap: Heap,
-) -> Result<(), IoError>
-        uses Clock, Fs {
+) -> Result<(), IoError> {
     mut store = empty_store(heap, "killed", 1_000_000)?
     store.keep(MadeKind.Package, key_of(heap, "a"), bytes_of(heap, "a"))
     for folder in &["build/made-store-killed/.hype-1", "build/made-store-killed/packages/.hype-1"] {
@@ -525,8 +509,9 @@ test "what a run that was killed left is taken away an hour later" fn(
     store.clear()
 }
 
-test "commands that write at once lose no line and no entry" fn(heap: Heap) -> Result<(), IoError>
-        uses Clock, Fs, Threads {
+test "commands that write at once lose no line and no entry" fn{Clock, Fs, Threads}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let folder = "build/made-store-many"
     mut first = empty_store(heap, "many", 1_000_000)?
     first.keep(MadeKind.Package, key_of(heap, "first"), bytes_of(heap, "first"))

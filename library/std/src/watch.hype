@@ -173,19 +173,20 @@ export struct Watch {
 impl Watch {
     /// Watches a file, or a folder and all below it, from here on. It looks at all that is there. A file is watched by its folder, so it
     /// may be replaced, or go and come back; and where the path is a link, what that leads to is watched.
-    export async fn start(
+    export async fn start{Tasks, Watches}(
         heap: Heap,
         path: &Str,
         options: WatchOptions,
-    ) -> Result<Watch, WatchError> from Watches
-            uses Tasks, Watches {
+    ) -> Result<Watch, WatchError> from Watches {
         Tasks.blocking(|| start(heap, path, &options)).await()
     }
 
     /// Waits until something is another than it was last told, and gives each path once, in order. One that is stopped, as by a `timeout`,
     /// loses none. After an error the next call looks again.
-    export async fn next(self: &mut Self, heap: Heap) -> Result<Vec<Change>, WatchError>
-            uses Clock, Tasks, Watches {
+    export async fn next{Clock, Tasks, Watches}(
+        self: &mut Self,
+        heap: Heap,
+    ) -> Result<Vec<Change>, WatchError> {
         loop {
             self.settle().await()?
             let compared = Tasks.blocking(|| self.tree.compare(self.watches, self.number)).await()
@@ -201,8 +202,7 @@ impl Watch {
     }
 
     /// Waits until there is somewhere to look, and then until there was nothing more for a while.
-    async fn settle(self: &mut Self) -> Result<(), WatchError>
-            uses Clock, Tasks, Watches {
+    async fn settle{Clock, Tasks, Watches}(self: &mut Self) -> Result<(), WatchError> {
         if self.tree.is_gone {
             return Ok(())
         }
@@ -230,8 +230,7 @@ impl Watch {
     }
 
     /// Notes where to look, and gives whether there is anywhere new.
-    fn take_places(self: &mut Self) -> bool
-            uses Watches {
+    fn take_places{Watches}(self: &mut Self) -> bool {
         mut is_new = false
         self.watches.take(self.number, |path, place| if self.tree.ask(path, place) {
             is_new = true
@@ -250,15 +249,17 @@ impl Watch {
         changes.move()
     }
 
-    export fn close(self: Self)
-            uses Watches {
+    export fn close{Watches}(self: Self) {
         let Watch(number:, watches:, ..) = self
         watches.end(number)
     }
 }
 
-fn start(heap: Heap, path: &Str, options: &WatchOptions) -> Result<Watch, WatchError> from Watches
-        uses Watches {
+fn start{Watches}(
+    heap: Heap,
+    path: &Str,
+    options: &WatchOptions,
+) -> Result<Watch, WatchError> from Watches {
     let real = Watches.real_path(heap, path)?
     let real = real.as_str()
     let is_folder = Watches.look(real)?.is_folder()

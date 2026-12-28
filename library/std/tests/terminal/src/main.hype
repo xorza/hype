@@ -33,8 +33,7 @@ comptime ABOUT: About = About(
 
 comptime WHILE: Duration = Duration(ns: 100_000_000)
 
-async fn main(heap: Heap) -> Result<u8, IoError>
-        uses Env, Fs, Out, Screens, Signals, Tasks, Terminal {
+async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let file = File.open(asked.file.as_str(), OpenMode.Append)?
     defer file.close()
@@ -93,14 +92,12 @@ async fn main(heap: Heap) -> Result<u8, IoError>
     Ok(0)
 }
 
-async fn late(screen: &mut Screen) -> Result<Event, TimedOut>
-        uses Screens {
+async fn late{Screens}(screen: &mut Screen) -> Result<Event, TimedOut> {
     screen.next().await() catch _ { fail TimedOut() }
 }
 
 /// At once, as the program may end at any time.
-fn say(heap: Heap, file: &File, what: &dyn Show)
-        uses Fs {
+fn say{Fs}(heap: Heap, file: &File, what: &dyn Show) {
     let line = String.from(heap, "${what}\n")
     file.write(line.as_str().as_bytes()) catch why { panic("${why}") }
 }

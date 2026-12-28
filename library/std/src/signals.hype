@@ -21,8 +21,7 @@ export struct StopRequest { number: usize, signals: &dyn Signals }
 impl Signals {
     /// Listens for a request to stop from here on. One that the program was started to ignore, as by `nohup`, is
     /// none.
-    export fn listen() -> StopRequest from Signals
-            uses Signals {
+    export fn listen{Signals}() -> StopRequest from Signals {
         StopRequest(number: Signals.start(), signals: Signals)
     }
 }
@@ -30,14 +29,12 @@ impl Signals {
 impl StopRequest {
     /// Waits until the program is asked to stop, or does not where it was since `listen`. After the window of its
     /// console was closed Windows ends it within 5 s.
-    export async fn wait(self: &Self) -> Result<(), WaitError>
-            uses Signals {
+    export async fn wait{Signals}(self: &Self) -> Result<(), WaitError> {
         Ok(self.signals.wait(self.number).await()?)
     }
 
     /// Has the next request end the program at once, unless somebody else listens.
-    export fn close(self: Self)
-            uses Signals {
+    export fn close{Signals}(self: Self) {
         let StopRequest(number:, signals:) = self
         signals.end(number)
     }

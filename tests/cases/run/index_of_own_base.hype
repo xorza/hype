@@ -15,8 +15,7 @@ impl Walk {
 }
 
 // An index may change what the place it is in is a part of.
-fn main()
-        uses Out {
+fn main{Out}() {
     let rows = [[0_i64, 1], [2, 3]]
     mut walk = Walk(rows: &rows, steps: 0)
     Out.print(walk.rows[1][walk.step()])

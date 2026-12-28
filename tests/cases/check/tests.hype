@@ -13,9 +13,9 @@ impl Clock for SystemClock { fn now(self: &mut Self) -> i64 { 1 } }
 test "returns nothing" { }
 
 /// It is no item of the module's, and takes no name of one.
-test "same" fn() uses Clock { let _now = same() }
+test "same" fn{Clock}() { let _now = same() }
 
-fn same() -> i64 uses Clock { Clock.now() }
+fn same{Clock}() -> i64 { Clock.now() }
 //- src/other.hype
 // One of a kind in its module.
 test "same" { }

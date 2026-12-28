@@ -288,8 +288,7 @@ impl PrivateKey {
 
     /// Signs the digest `hashed` by PSS with a random salt as long as the digest, or gives `None` as `sign_pkcs1v15` does.
     /// The digest must be as long as `hash` makes them, which is that function with nothing written.
-    export fn sign_pss<H: Hash>(self: &Self, hash: H, hashed: &[u8]) -> Option<Signature>
-            uses Random {
+    export fn sign_pss<H: Hash>{Random}(self: &Self, hash: H, hashed: &[u8]) -> Option<Signature> {
         mut hash = hash.move()
         mut salt = Array<u8, SIZE_MAX>.filled(0)
         let salt = &mut salt[..hash.size()]
@@ -350,8 +349,7 @@ fn digests() -> (short: Array<u8, 32>, long: Array<u8, 64>) {
     (short:, long:)
 }
 
-test "signatures are those of Go, and each byte of one counts" fn(heap: Heap)
-        uses Random {
+test "signatures are those of Go, and each byte of one counts" fn{Random}(heap: Heap) {
     let key = some(PrivateKey.from_der(unhex(heap, KEY).as_slice()))
     let public_key = key.public_key()
     assert(public_key.size() == 256)

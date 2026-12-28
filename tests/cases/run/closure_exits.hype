@@ -73,8 +73,7 @@ fn above(values: &[i64], least: i64) -> Option<i64> {
     })
 }
 
-fn say(text: &Str)
-        uses Out {
+fn say{Out}(text: &Str) {
     Out.print(text)
 }
 
@@ -129,8 +128,7 @@ fn negative(n: i64) -> Result<(), ReadError> {
     read(&[n])?.drop()
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     Out.print(
         "${doubled(&[5])} ${doubled(&[7])} ${doubled(&[8])} ${doubled(&[])} ${doubled(&[-3])}",
     )

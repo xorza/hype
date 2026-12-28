@@ -22,7 +22,6 @@ impl<T> Grid<T> {
     }
 }
 
-async fn main()
-        uses Out {
+async fn main{Out}() {
     Out.print("${Grid<u32>.later().await()} ${Grid<u8>.later().await()}")
 }

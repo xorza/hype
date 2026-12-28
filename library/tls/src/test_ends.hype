@@ -35,8 +35,7 @@ impl Cast {
         Trust.of(self.authorities())
     }
 
-    pub fn server(self: &Self, name: &Str, seed: u8) -> ServerConfig
-            uses Clock, Random {
+    pub fn server{Clock, Random}(self: &Self, name: &Str, seed: u8) -> ServerConfig {
         let party = Party.new(self.heap, name, seed)
         ServerConfig.new(
             self.heap,
@@ -56,13 +55,12 @@ pub struct Joined { pub client: Result<(), Error>, pub server: Result<(), Error>
 
 /// Carries to each end what the other sends until neither has more, and has `change` see it on its way. An end that failed takes
 /// nothing more, and why it did is still sent.
-pub fn joined(
+pub fn joined{Clock, Random}(
     heap: Heap,
     client: &mut Connection,
     server: &mut Connection,
     change: &mut fn(&mut Vec<u8>),
-) -> Joined
-        uses Clock, Random {
+) -> Joined {
     mut ends = Joined(client: Ok(()), server: Ok(()))
     while !client.sendable().is_empty() || !server.sendable().is_empty() {
         carry(heap, client, server, change, &mut ends.server)
@@ -71,14 +69,13 @@ pub fn joined(
     ends
 }
 
-fn carry(
+fn carry{Clock, Random}(
     heap: Heap,
     from_end: &mut Connection,
     to_end: &mut Connection,
     change: &mut fn(&mut Vec<u8>),
     result: &mut Result<(), Error>,
-)
-        uses Clock, Random {
+) {
     mut bytes = Vec.from_slice(heap, from_end.sendable())
     from_end.sent(bytes.len())
     if !bytes.is_empty() {
@@ -90,8 +87,7 @@ fn carry(
 }
 
 /// Has a connection take `bytes`, in pieces of the room it has.
-pub fn given(connection: &mut Connection, bytes: &[u8]) -> Result<(), Error>
-        uses Clock, Random {
+pub fn given{Clock, Random}(connection: &mut Connection, bytes: &[u8]) -> Result<(), Error> {
     mut done = 0_usize
     while done < bytes.len() {
         let room = connection.room() else { panic("it wants more, and has no room for it") }

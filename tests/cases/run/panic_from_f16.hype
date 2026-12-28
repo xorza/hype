@@ -11,8 +11,7 @@ fn run<T>(x: T) -> T {
     x
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(f16.from(run(-65_519.0_f32)))
     f16.from(run(-65_520.0_f32)).drop()
 }

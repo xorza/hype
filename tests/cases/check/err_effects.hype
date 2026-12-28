@@ -19,7 +19,7 @@ impl Fs for Quiet {
 }
 
 // DESIGN.md's Side effects.
-fn load(path: &Str) -> i64 uses Fs { Fs.read() }
+fn load{Fs}(path: &Str) -> i64 { Fs.read() }
 
 fn total(items: &[i64]) -> i64 {
     load("a.toml")
@@ -27,14 +27,14 @@ fn total(items: &[i64]) -> i64 {
 
 // What an operation says it uses is read all the same.
 effect Using {
-    fn known(self: &Self) uses Fs
-    fn unknown(self: &Self) uses Missing
-    fn no_effect(self: &Self) uses Quiet
-    fn twice(self: &Self) uses Fs, Fs
+    fn known{Fs}(self: &Self)
+    fn unknown{Missing}(self: &Self)
+    fn no_effect{Quiet}(self: &Self)
+    fn twice{Fs, Fs}(self: &Self)
 }
 
 // One of the two is not its function's.
-fn copy() uses Fs {
+fn copy{Fs}() {
     Out.put(Fs.read())
 }
 
@@ -48,7 +48,7 @@ impl Out for Half {
 struct Uses {}
 
 impl Out for Uses {
-    fn put(self: &mut Self, x: i64) uses Fs {}
+    fn put{Fs}(self: &mut Self, x: i64) {}
     fn sum(self: &Self) -> i64 { Fs.read() }
 }
 
@@ -71,23 +71,23 @@ struct Derived {}
 
 trait Trait {}
 
-fn no_effect() uses Trait {}
+fn no_effect{Trait}() {}
 
-fn unknown() uses dyn Missing {}
+fn unknown{dyn Missing}() {}
 
 fn method(q: &mut Quiet) -> i64 { q.read() }
 
 // How each is passed.
-fn plain_of_fn(f: &fn() uses Out) {}
-fn other_of_fn(f: &fn() uses Fs) {}
+fn plain_of_fn(f: &fn{Out}()) {}
+fn other_of_fn(f: &fn{Fs}()) {}
 
-unsafe extern fn getenv() uses Out
+unsafe extern fn getenv{Out}()
 
-unsafe extern fn write() uses dyn Out
+unsafe extern fn write{dyn Out}()
 
-fn twice() uses Out, dyn Out {}
+fn twice{Out, dyn Out}() {}
 
-pub fn seen() uses Shown, Fs {}
+pub fn seen{Shown, Fs}() {}
 
 // What an operation is.
 effect Odd {
@@ -96,11 +96,11 @@ effect Odd {
     fn generic<T>(self: &Self, x: T)
     fn itself(self: &Self, other: &Self)
     fn body(self: &Self) {}
-    fn uses_one(self: &Self) uses Out
+    fn uses_one{Out}(self: &Self)
 }
 
 // What a `with` takes.
-fn with_none() uses Out {
+fn with_none{Out}() {
     with Out = 5_i32 { Out.put(1) }
     with Trait = Quiet() {}
     Out.missing()
@@ -112,32 +112,32 @@ fn with_none() uses Out {
 }
 
 // What a closure and a call of a `fn` use.
-fn closure(f: &fn() uses dyn Out) {
+fn closure(f: &fn{dyn Out}()) {
     f()
     let n = run(|| Fs.read())
 }
 
 fn run(f: &fn() -> i64) -> i64 { f() }
 
-fn reads() -> i64 uses Fs { Fs.read() }
+fn reads{Fs}() -> i64 { Fs.read() }
 
 fn as_value() -> i64 { run(reads) }
 
-unsafe extern fn time() -> i64 uses Fs
+unsafe extern fn time{Fs}() -> i64
 
 fn external() -> i64 { unsafe { time() } }
 
 // A table holds no copy of a method an implementation.
-trait Report { fn report(self: &Self) uses Out }
+trait Report { fn report{Out}(self: &Self) }
 
 impl Report for Quiet {
-    fn report(self: &Self) uses dyn Out {}
+    fn report{dyn Out}(self: &Self) {}
 }
 
 struct Loud {}
 
 impl Report for Loud {
-    fn report(self: &Self) uses Out {}
+    fn report{Out}(self: &Self) {}
 }
 
 fn as_dyn(loud: &Loud) { through(loud) }
@@ -151,11 +151,11 @@ impl Clock for Quiet {
     fn now(self: &mut Self) -> i64 { 0 }
 }
 
-fn stamp() -> i64 uses Clock { Clock.now() }
+fn stamp{Clock}() -> i64 { Clock.now() }
 
 comptime START = stamp()
 
-fn inner() uses Clock {
+fn inner{Clock}() {
     comptime HERE = Clock.now()
 }
 
@@ -181,15 +181,15 @@ impl Clock for Full {
 impl Trait for Quiet {}
 
 // An argument that is missing is told, and not what the effect's stands for.
-fn miscounted() -> i64 uses Fs {
+fn miscounted{Fs}() -> i64 {
     load() + load("a.toml", 1_i32)
 }
 
 // An effect has no parameters.
-fn given() uses Fs<i64> { }
+fn given{Fs<i64>}() { }
 
 // An operation is no value.
-fn uncalled() uses Fs {
+fn uncalled{Fs}() {
     let read = Fs.read
     Fs.read
 }

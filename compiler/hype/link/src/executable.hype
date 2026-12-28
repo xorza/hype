@@ -16,8 +16,7 @@ use target.platform.Target
 
 /// The executable for `target`, which starts at the first function, and its debug file. The code
 /// is of the target's architecture, which nothing here can see.
-export fn link(heap: Heap, object: &Object, output: &Output) -> Result<Linked, LinkError>
-        uses Threads {
+export fn link{Threads}(heap: Heap, object: &Object, output: &Output) -> Result<Linked, LinkError> {
     assert(object.functions.len() != 0)
     let Output(target:, name:, is_windowed:, macos:) = *output
     match target.os, target.arch {
@@ -40,8 +39,7 @@ export struct Output {
     export macos: Option<u16>,
 }
 
-test "an executable is of the format of its target" fn(heap: Heap)
-        uses Threads {
+test "an executable is of the format of its target" fn{Threads}(heap: Heap) {
     mut object = Object.new(heap)
     object.add_row(Row(offset: 0, place: None, scope: None))
     // What a function of a PE file starts with.

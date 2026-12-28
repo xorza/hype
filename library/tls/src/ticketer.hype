@@ -37,8 +37,7 @@ struct TicketRotatorState {
 }
 
 impl TicketRotator {
-    pub fn new() -> TicketRotator
-            uses Clock, Random {
+    pub fn new{Clock, Random}() -> TicketRotator {
         TicketRotator(
             state: Mutex.new(
                 TicketRotatorState(
@@ -51,8 +50,7 @@ impl TicketRotator {
     }
 
     /// The ticket of `message`, or `None` where that is too long for one.
-    pub fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Option<Vec<u8>>
-            uses Clock, Random {
+    pub fn encrypt{Clock, Random}(self: &Self, heap: Heap, message: &[u8]) -> Option<Vec<u8>> {
         if message.len() + KEY_NAME_SIZE + NONCE_SIZE + TAG_SIZE > TICKET_LEN_MAX {
             return None
         }
@@ -64,8 +62,7 @@ impl TicketRotator {
     }
 
     /// What was sealed as `ticket`, where that was done here and not too long ago.
-    pub fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option<Vec<u8>>
-            uses Clock, Random {
+    pub fn decrypt{Clock, Random}(self: &Self, heap: Heap, ticket: &[u8]) -> Option<Vec<u8>> {
         let now_s = Clock.time().unix_s()
         self.state.lock(|state| {
             state.maybe_roll(now_s)
@@ -86,8 +83,7 @@ impl TicketRotatorState {
     /// one.
     ///
     /// Calling this regularly will ensure timely key erasure.
-    fn maybe_roll(self: &mut Self, now_s: i64)
-            uses Random {
+    fn maybe_roll{Random}(self: &mut Self, now_s: i64) {
         if now_s <= self.next_switch_time_s {
             return
         }
@@ -106,8 +102,7 @@ impl TicketRotatorState {
 struct AeadTicketer { key: ChaCha20Poly1305, key_name: Array<u8, KEY_NAME_SIZE> }
 
 impl AeadTicketer {
-    fn new() -> AeadTicketer
-            uses Random {
+    fn new{Random}() -> AeadTicketer {
         mut key = Array<u8, 32>.filled(0)
         Random.fill(&mut key)
         mut key_name = Array<u8, KEY_NAME_SIZE>.filled(0)
@@ -118,8 +113,7 @@ impl AeadTicketer {
     }
 
     /// Encrypt `message` and return the ciphertext.
-    fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Vec<u8>
-            uses Random {
+    fn encrypt{Random}(self: &Self, heap: Heap, message: &[u8]) -> Vec<u8> {
         // Random nonce, because a counter is a privacy leak.
         mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         Random.fill(&mut nonce)
@@ -155,10 +149,9 @@ impl AeadTicketer {
     }
 }
 
-test "a ticket is opened by the key that sealed it and until the one after it is over" fn(
+test "a ticket is opened by the key that sealed it and until the one after it is over" fn{Random}(
     heap: Heap,
-)
-        uses Random {
+) {
     let tickets = with Clock = At(unix_s: 0) { TicketRotator.new() }
     let seal_at = |unix_s: i64| {
         with Clock = At(unix_s:) { some(tickets.encrypt(heap, &[1, 2, 3])) }
@@ -191,8 +184,7 @@ test "a ticket is opened by the key that sealed it and until the one after it is
     assert(!opens_at(&second, 9 * KEY_LIFETIME_S))
 }
 
-test "a ticket that another made, or changed, is not opened" fn(heap: Heap)
-        uses Random {
+test "a ticket that another made, or changed, is not opened" fn{Random}(heap: Heap) {
     with Clock = At(unix_s: 0) {
         let tickets = TicketRotator.new()
         let ticket = some(tickets.encrypt(heap, &[1, 2, 3]))

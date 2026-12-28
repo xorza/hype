@@ -38,8 +38,11 @@ pub struct Tickets {
 }
 
 impl Traffic {
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: &Message) -> Result<(), Error>
-            uses Clock {
+    pub fn handle{Clock}(
+        self: &mut Self,
+        common: &mut CommonState,
+        m: &Message,
+    ) -> Result<(), Error> {
         match &m.payload {
             .ApplicationData(payload) => common.take_received_plaintext(*payload),
             .Handshake(parsed: .NewSessionTicketTls13(new_ticket), ..) => {
@@ -96,8 +99,7 @@ impl Tickets {
         )
     }
 
-    fn receive(self: &mut Self, common: &CommonState, nst: &NewSessionTicketPayloadTls13)
-            uses Clock {
+    fn receive{Clock}(self: &mut Self, common: &CommonState, nst: &NewSessionTicketPayloadTls13) {
         // "The value of zero indicates that the ticket should be discarded immediately." - RFC8446 4.6.1
         if nst.lifetime == 0 {
             return

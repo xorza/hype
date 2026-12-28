@@ -52,8 +52,7 @@ pub(parent) fn signature_len(offset: usize) -> usize {
 /// lays one out, every number high byte first: a list of one blob, the `CodeDirectory`, which
 /// holds the hash of each 4 KiB of the file. `text_segment_size` is how much of the file is
 /// mapped to run.
-pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize)
-        uses Threads {
+pub(parent) fn sign{Threads}(heap: Heap, file: &mut File, text_segment_size: usize) {
     let covered = file.len()
     let size = signature_len(covered)
     let hash_offset = CODE_DIRECTORY_LEN + SIGNATURE_IDENTIFIER.len() + 1
@@ -99,8 +98,7 @@ pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize)
 }
 
 /// The hash of each page of `covered`, one after another.
-fn page_hashes(heap: Heap, covered: &[u8]) -> Vec<u8>
-        uses Threads {
+fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Vec<u8> {
     mut runs = Vec.new(heap)
     mut start = 0_usize
     while start < covered.len() {
@@ -133,8 +131,9 @@ test "a signature has a hash of each 4 KiB and of what is left" fn() {
     assert(signature_len(4097) == 114 + 2 * 32)
 }
 
-test "the hash of each page is of that page alone, whichever thread made it" fn(heap: Heap)
-        uses Threads {
+test "the hash of each page is of that page alone, whichever thread made it" fn{Threads}(
+    heap: Heap,
+) {
     // A run of 256 pages, then a page and a byte, the pages of a run each of its own bytes.
     let size_of = |page: usize| if page < 257 { SIGNATURE_PAGE } else { 1 }
     let byte_of = |page: usize| u8.from(page % 251)

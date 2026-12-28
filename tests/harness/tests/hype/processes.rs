@@ -35,12 +35,12 @@ const ENV_PROGRAM: &str = r#"
 use std.env.Env
 use std.out.Out
 
-fn print(text: &Str) uses Out {
+fn print{Out}(text: &Str) {
     Out.write(text.as_bytes()) catch _ { }
     Out.write("\n".as_bytes()) catch _ { }
 }
 
-fn print_args() uses Env, Out {
+fn print_args{Env, Out}() {
     match Env.args() {
         Ok(args) => {
             for nth in 1..args.len() {
@@ -51,7 +51,7 @@ fn print_args() uses Env, Out {
     }
 }
 
-fn main() uses Env, Out {
+fn main{Env, Out}() {
     print_args()
     print_args()
     print(match Env.var("HYPE_A") {
@@ -67,7 +67,7 @@ const ARGS_PROGRAM: &str = "
 use std.env.ArgsError
 use std.env.Env
 
-fn main() -> Result<u8, ArgsError> uses Env {
+fn main{Env}() -> Result<u8, ArgsError> {
     let args = Env.args()?
     if args.len() == 1 { 0 } else { 3 }
 }
@@ -132,7 +132,7 @@ fn a_variable_is_found_by_its_name(asked: Compiler) {
 use std.env.Env
 use std.out.Out
 
-fn show(name: &Str) uses Env, Out {
+fn show{Env, Out}(name: &Str) {
     match Env.var(name) {
         Ok(Some(value)) => Out.print(value),
         Ok(None) => Out.print("none"),
@@ -140,7 +140,7 @@ fn show(name: &Str) uses Env, Out {
     }
 }
 
-fn main() uses Env, Out {
+fn main{Env, Out}() {
     show("HYPE_É")
     show("Hype_é")
     show("HYPE_")
@@ -231,7 +231,7 @@ fn a_child_is_waited_for(asked: Compiler) {
     const PROGRAM: &str = r#"use core.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
-fn main() -> Result<(), IoError> uses Processes {
+fn main{Processes}() -> Result<(), IoError> {
     let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
 }
 "#;
@@ -250,7 +250,7 @@ use std.input.In
 use core.io_error.IoError
 use std.out.Out
 
-fn main(heap: Heap) -> Result<(), IoError> uses In, Out {
+fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     mut first = [0_u8, 0, 0, 0]
     let count = In.read(&mut first)?
     Out.print("${count}: ${first[0]}")
@@ -292,7 +292,7 @@ use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
 
-fn main() -> Result<(), IoError> uses Fs, In, Out {
+fn main{Fs, In, Out}() -> Result<(), IoError> {
     let first = File.open(\"first\", OpenMode.Write)?
     defer first.close()
     let second = File.open(\"second\", OpenMode.Write)?
@@ -342,7 +342,7 @@ fn a_print_that_cannot_be_written_panics(asked: Compiler) {
         "use core.io_error.IoError
 use std.out.Out
 
-fn main() uses Out {
+fn main{Out}() {
     if Out.write(\"1\".as_bytes()) == Err(IoError.BrokenPipe) {
         Out.write_error(\"nobody reads\\n\".as_bytes()).drop()
     }
@@ -419,7 +419,7 @@ fn here() -> usize {
     at.address()
 }
 
-fn main() uses Env, Out, Threads {
+fn main{Env, Out, Threads}() {
     Out.print(\"started\")
     CALL
     let args = Env.args() catch _ { return }

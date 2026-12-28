@@ -49,9 +49,9 @@ fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
 src/main.hype:28:58: error: `Has` takes 1 generic argument, and 0 are written
 fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
                                                          ^^^
-src/main.hype:29:18: error: expected an effect
-fn action() uses Has<i32> { }
-                 ^^^
+src/main.hype:29:11: error: expected an effect
+fn action{Has<i32>}() { }
+          ^^^
 src/main.hype:30:9: error: expected a trait
 @derive(Point)
         ^^^^^

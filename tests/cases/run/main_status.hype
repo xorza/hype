@@ -6,13 +6,11 @@ dependencies = (std: (path: "{repo}/library/std"))
 // The status `main` returns, once what it deferred has run.
 use std.out.Out
 
-fn told(n: i64)
-        uses Out {
+fn told{Out}(n: i64) {
     Out.print(n)
 }
 
-fn main() -> u8
-        uses Out {
+fn main{Out}() -> u8 {
     defer told(1)
     told(0)
     203

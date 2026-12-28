@@ -12,14 +12,12 @@ use std.fs.{File, Fs, OpenMode}
 comptime PIECE_LEN: usize = 64 << 10
 
 /// The id that the linker gave this executable, or `None` where it cannot be read.
-pub fn of_this_compiler(heap: Heap) -> Option<Array<u8, ID_LEN>>
-        uses Env, Fs {
+pub fn of_this_compiler{Env, Fs}(heap: Heap) -> Option<Array<u8, ID_LEN>> {
     let path = Env.executable(heap) catch _ { return None }
     of_executable(heap, path.as_str())
 }
 
-fn of_executable(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>>
-        uses Fs {
+fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
     let file = File.open(path, OpenMode.Read) catch _ { return None }
     defer file.close()
     mut start: Vec<u8> = Vec.new(heap)
@@ -47,8 +45,7 @@ fn of_executable(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>>
     }
 }
 
-test "an executable of this compiler tells its id" fn(heap: Heap)
-        uses Env, Fs {
+test "an executable of this compiler tells its id" fn{Env, Fs}(heap: Heap) {
     // This test's own.
     assert(of_this_compiler(heap) is Some(_))
     assert(of_executable(heap, "package.hype") is None)

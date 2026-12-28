@@ -31,21 +31,21 @@ comptime Odd = extern fn(Pair, i32) -> &Str
 src/main.hype:19:40: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 comptime Odd = extern fn(Pair, i32) -> &Str
                                        ^^^^
-src/main.hype:25:37: error: `Out.print` takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
-extern fn prints(n: i32) uses Out { Out.print(n) }
-                                    ^^^^^^^^^^^^
-src/main.hype:26:36: error: `passed` takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
-extern fn calls(n: i32) uses Out { passed(n) }
-                                   ^^^^^^^^^
-src/main.hype:27:47: error: a reference to its implementation takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
-extern fn lends(n: i32) uses Out { let out = &Out }
-                                              ^^^
+src/main.hype:25:33: error: `Out.print` takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
+extern fn prints{Out}(n: i32) { Out.print(n) }
+                                ^^^^^^^^^^^^
+src/main.hype:26:32: error: `passed` takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
+extern fn calls{Out}(n: i32) { passed(n) }
+                               ^^^^^^^^^
+src/main.hype:27:43: error: a reference to its implementation takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
+extern fn lends{Out}(n: i32) { let out = &Out }
+                                          ^^^
 src/main.hype:28:32: error: `undeclared` does not declare `Out`, which `prints` uses
 extern fn undeclared(n: i32) { prints(n) }
                                ^^^^^^^^^
-src/main.hype:34:59: error: no `Out` is in force in a function that C calls, for this closure to hold
-extern fn in_closure(n: i32) uses Out { runs(|m| unsafe { says(m) }) }
-                                                          ^^^^^^^
+src/main.hype:34:55: error: no `Out` is in force in a function that C calls, for this closure to hold
+extern fn in_closure{Out}(n: i32) { runs(|m| unsafe { says(m) }) }
+                                                      ^^^^^^^
 src/main.hype:37:14: error: no `Out` is in force in a function that C calls, for this closure to hold
     runs(|m| out.print(m))
              ^^^^^^^^^^^^

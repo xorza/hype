@@ -16,8 +16,7 @@ use core.string.String
 use core.vec.Vec
 use std.out.Out
 
-fn say(x: i64)
-        uses Out {
+fn say{Out}(x: i64) {
     Out.print(x)
 }
 
@@ -49,8 +48,7 @@ fn passed(f: &fn(i64) -> i64) -> i64 {
     twice(f, 3)
 }
 
-fn print_player(p: &Player)
-        uses Out {
+fn print_player{Out}(p: &Player) {
     say(p.hp)
 }
 
@@ -133,8 +131,7 @@ fn reflects<T>(f: &fn() -> T) -> T {
     comptime if T.is_number { f() } else { f() }
 }
 
-fn captured(heap: Heap)
-        uses Out {
+fn captured{Out}(heap: Heap) {
     // 9
     say(passed(|_| 9))
     let seven = 7_i64
@@ -193,8 +190,7 @@ fn sums<T>(rows: &[T], weigh: &fn(&T) -> i64) -> i64 {
     sum
 }
 
-fn nested(heap: Heap, players: &[Player])
-        uses Out {
+fn nested{Out}(heap: Heap, players: &[Player]) {
     let by = 100_i64
     // The outer one holds what only the inner one names: 103 105, twice.
     each(players, |_| each(players, |b| say(b.hp + by)))
@@ -255,8 +251,7 @@ fn each_text(texts: &Vec<&Str>, f: &fn(&&Str)) {
     }
 }
 
-fn taken_references(heap: Heap)
-        uses Out {
+fn taken_references{Out}(heap: Heap) {
     mut sum = 0_i64
     {
         let near = 7_i64
@@ -278,8 +273,7 @@ fn taken_references(heap: Heap)
     say(i64.from(len))
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let players = [Player(hp: 3), Player(hp: 5)]
     let bonus = 10_i64
     // 13 15

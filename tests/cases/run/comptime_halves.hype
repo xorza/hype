@@ -112,8 +112,7 @@ fn into<S, T>(hash: u64, value: S) -> u64 {
     hash
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let in_run = of_all(true)
     Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
 }

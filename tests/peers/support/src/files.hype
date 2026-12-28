@@ -7,16 +7,14 @@ use core.vec.Vec
 use std.fs.{File, Fs, OpenMode}
 use tls.certified_key.CertifiedKey
 
-export fn read_file(heap: Heap, path: &Str) -> Vec<u8>
-        uses Fs {
+export fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
     let file = File.open(path, OpenMode.Read) catch why { panic("${path}: ${why}") }
     defer file.close()
     file.read_all(heap) catch why { panic("${path}: ${why}") }
 }
 
 /// The certificates of one file with the key of another, both as PEM.
-export fn certified(heap: Heap, certificates: &Str, key: &Str) -> CertifiedKey
-        uses Fs {
+export fn certified{Fs}(heap: Heap, certificates: &Str, key: &Str) -> CertifiedKey {
     let certificates = read_file(heap, certificates)
     let key = read_file(heap, key)
     CertifiedKey.from_pem(heap, certificates.as_slice(), key.as_slice()) catch why {

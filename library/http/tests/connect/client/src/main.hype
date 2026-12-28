@@ -82,8 +82,7 @@ struct Asked {
     turn: &Mutex<()>,
 }
 
-async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal {
+async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
     let line = Line.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     mut trust = Trust.of(Authorities.new(heap))
     if &line.trusted is Some(trusted) {
@@ -147,8 +146,11 @@ async fn main(heap: Heap) -> u8
     if has_failed.load() { 1 } else { 0 }
 }
 
-async fn ask(heap: Heap, client: &Client, asked: Asked) -> Result<(), HttpError>
-        uses Clock, Net, Out, Random, Tasks {
+async fn ask{Clock, Net, Out, Random, Tasks}(
+    heap: Heap,
+    client: &Client,
+    asked: Asked,
+) -> Result<(), HttpError> {
     let headers = Headers.new(heap)
     let bytes = asked.input.as_bytes()
     let length = asked.length else {
@@ -167,8 +169,10 @@ async fn ask(heap: Heap, client: &Client, asked: Asked) -> Result<(), HttpError>
     both.right
 }
 
-async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result<(), HttpError>
-        uses Clock, Net, Random, Tasks {
+async fn write_all{Clock, Net, Random, Tasks}(
+    exchange: &Exchange,
+    bytes: &[u8],
+) -> Result<(), HttpError> {
     mut left = bytes
     while !left.is_empty() {
         let count = min(left.len(), PIECE)
@@ -178,13 +182,12 @@ async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result<(), HttpError>
     exchange.finish().await()
 }
 
-async fn tell_answer(
+async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     heap: Heap,
     client: &Client,
     exchange: &Exchange,
     asked: Asked,
-) -> Result<(), HttpError>
-        uses Clock, Net, Out, Random, Tasks {
+) -> Result<(), HttpError> {
     let head = exchange.answer().await()?
     let beside = asked.beside else {
         return tell(heap, head.status, exchange.body(), asked.turn).await()
@@ -208,16 +211,19 @@ async fn tell_answer(
 }
 
 /// Prints an answer once all of it has come.
-async fn tell(heap: Heap, status: Status, body: &Body, turn: &Mutex<()>) -> Result<(), HttpError>
-        uses Clock, Net, Out, Random, Tasks {
+async fn tell{Clock, Net, Out, Random, Tasks}(
+    heap: Heap,
+    status: Status,
+    body: &Body,
+    turn: &Mutex<()>,
+) -> Result<(), HttpError> {
     let came = body.read_all(heap, BODY_MAX).await()?
     let trailers = body.trailers(heap).await()?
     print_answer(status, came.move(), &trailers, turn)
     Ok(())
 }
 
-fn print_answer(status: Status, came: Vec<u8>, trailers: &Headers, turn: &Mutex<()>)
-        uses Out {
+fn print_answer{Out}(status: Status, came: Vec<u8>, trailers: &Headers, turn: &Mutex<()>) {
     let text = String.from_bytes(came.move()) else { panic("no text came") }
     let sum = trailers.get("sum") else { "-" }
     turn.lock(|_| Out.print("${status.code()} ${sum}\n${text}"))

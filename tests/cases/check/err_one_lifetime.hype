@@ -146,7 +146,7 @@ fn swapped_by_an_effect(far: &u8) -> u8 {
     *held
 }
 
-fn turned() uses Turn { Turn.turn() }
+fn turned{Turn}() { Turn.turn() }
 
 fn swapped_by_a_user_of_an_effect(far: &u8) -> u8 {
     mut held = far

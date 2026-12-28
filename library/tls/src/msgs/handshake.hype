@@ -172,8 +172,7 @@ impl Codec for HelloRandom {
 }
 
 impl HelloRandom {
-    pub fn new() -> HelloRandom
-            uses Random {
+    pub fn new{Random}() -> HelloRandom {
         mut data = Array<u8, 32>.filled(0)
         Random.fill(&mut data)
         HelloRandom(bytes: data)
@@ -219,8 +218,7 @@ impl Codec for SessionId {
 }
 
 impl SessionId {
-    pub fn random() -> SessionId
-            uses Random {
+    pub fn random{Random}() -> SessionId {
         mut data = Array<u8, 32>.filled(0)
         Random.fill(&mut data)
         SessionId(data:, len: 32)

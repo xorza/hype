@@ -11,11 +11,11 @@ fn past_its_end() -> i64 {
     with Fs = Disk(base: 2) { file.close() }
 }
 
-fn no_from() -> File uses Fs { File.open(1) }
+fn no_from{Fs}() -> File { File.open(1) }
 
-fn no_from_of_name(a: &i64) -> &dyn Fs uses Fs { Fs }
+fn no_from_of_name{Fs}(a: &i64) -> &dyn Fs { Fs }
 
-fn wrong_from(a: &i64) -> &i64 from Fs uses Fs { a }
+fn wrong_from{Fs}(a: &i64) -> &i64 from Fs { a }
 
 fn no_uses(fs: &dyn Fs) -> i64 { fs.size() }
 
@@ -27,11 +27,11 @@ fn run(f: &fn() -> i64) -> i64 { f() }
 
 // The result of a function named as a value is of the effect it was lent by, which no `fn` type that is
 // written with no effect says.
-fn opened(at: i64) -> &dyn Fs from Fs uses Fs { Fs }
+fn opened{Fs}(at: i64) -> &dyn Fs from Fs { Fs }
 
-fn as_number() uses Fs { let x: i64 = opened }
+fn as_number{Fs}() { let x: i64 = opened }
 
-fn as_stated() uses Fs { let f: &fn(i64) -> &dyn Fs = opened }
+fn as_stated{Fs}() { let f: &fn(i64) -> &dyn Fs = opened }
 
 fn past_its_with() -> &dyn Fs {
     with Fs = Disk(base: 1) {
@@ -41,12 +41,12 @@ fn past_its_with() -> &dyn Fs {
 }
 
 // The names an effect's own module calls.
-fn raw(fs: &dyn Fs) -> i64 uses Fs { fs.close(1) + Fs.close(1) }
+fn raw{Fs}(fs: &dyn Fs) -> i64 { fs.close(1) + Fs.close(1) }
 
 struct Opener {}
 
 impl Opener {
-    fn close(self: &Self) uses Fs { let n = Fs.close(1) }
+    fn close{Fs}(self: &Self) { let n = Fs.close(1) }
 }
 
 // What an implementation keeps is not asked by an operation whose `impl` names no effect.
@@ -57,7 +57,7 @@ impl Fs for Over {
     fn size(self: &Self) -> i64 { 0 }
 }
 
-fn nested() -> i64 uses Fs {
+fn nested{Fs}() -> i64 {
     with Fs = Over(fs: Fs) { Fs.size() }
 }
 
@@ -71,11 +71,11 @@ effect Out {
     fn sum(self: &Self) -> i64
 }
 
-fn changed() uses Out { let out = Out }
+fn changed{Out}() { let out = Out }
 
 fn to_changed(out: &dyn Out) { }
 
-fn from_changed(a: &i64) -> &i64 from Out uses Out { a }
+fn from_changed{Out}(a: &i64) -> &i64 from Out { a }
 
 // How it is written.
 struct Owned { fs: dyn Fs }
@@ -91,18 +91,18 @@ fn made(disk: &Disk) { takes(disk) }
 fn takes(fs: &dyn Fs) { }
 
 // What a function gives, the `fn` type has to say.
-fn lent(at: i64) -> &dyn Fs from Fs uses Fs { Fs }
+fn lent{Fs}(at: i64) -> &dyn Fs from Fs { Fs }
 
-fn takes_other(f: &fn(i64) -> &dyn Fs uses dyn Fs) { }
+fn takes_other(f: &fn{dyn Fs}(i64) -> &dyn Fs) { }
 
-fn takes_same(f: &fn(i64) -> &dyn Fs from Fs uses dyn Fs) { }
+fn takes_same(f: &fn{dyn Fs}(i64) -> &dyn Fs from Fs) { }
 
-fn given() uses Fs {
+fn given{Fs}() {
     takes_other(lent)
     takes_same(lent)
 }
 
-fn given_closures() uses Fs {
+fn given_closures{Fs}() {
     takes_other(|at| Fs)
     takes_same(|at| Fs)
 }
@@ -110,11 +110,11 @@ fn given_closures() uses Fs {
 // The effects of a `fn` type among arguments, or that another returns, are named as its own.
 struct Two<@unsized A, @unsized B> { a: &A, b: &B }
 
-fn among_arguments(two: &Two<(fn() uses dyn Fs), &(fn() uses dyn Fs)>) -> i64 { two }
+fn among_arguments(two: &Two<(fn{dyn Fs}()), &(fn{dyn Fs}())>) -> i64 { two }
 
-fn effect_of_result(f: &(fn(i64) -> &(fn() uses dyn Fs))) -> i64 { f }
+fn effect_of_result(f: &(fn(i64) -> &(fn{dyn Fs}()))) -> i64 { f }
 
-fn effect_of_whole(f: &(fn(i64) -> &(fn()) uses dyn Fs)) -> i64 { f }
+fn effect_of_whole(f: &(fn{dyn Fs}(i64) -> &(fn()))) -> i64 { f }
 //- src/files.hype
 pub effect Fs {
     fn close(self: &Self, number: i64) -> i64
@@ -131,7 +131,7 @@ impl Fs for Disk {
 pub struct File { number: i64, fs: &dyn Fs }
 
 impl File {
-    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+    pub fn open{Fs}(number: i64) -> File from Fs { File(number:, fs: Fs) }
 
-    pub fn close(self: Self) -> i64 uses Fs { self.fs.close(self.number) }
+    pub fn close{Fs}(self: Self) -> i64 { self.fs.close(self.number) }
 }

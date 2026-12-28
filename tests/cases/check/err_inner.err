@@ -31,9 +31,9 @@ fn of_value<T>(a: &i64, of: &T) -> &T from inner(of) { of }
 src/main.hype:18:57: error: `i64` holds no reference for the result to borrow from
 trait Read { fn read(self: &Self, n: &i64) -> &i64 from inner(n) }
                                                         ^^^^^^^^
-src/main.hype:24:43: error: `inner` names what a parameter refers to, and `Shared` is an effect
-fn of_effect(n: &i64) -> &dyn Shared from inner(Shared) uses dyn Shared { Shared }
-                                          ^^^^^^^^^^^^^
+src/main.hype:24:55: error: `inner` names what a parameter refers to, and `Shared` is an effect
+fn of_effect{dyn Shared}(n: &i64) -> &dyn Shared from inner(Shared) { Shared }
+                                                      ^^^^^^^^^^^^^
 src/main.hype:27:55: error: an operation's result borrows nothing from the implementation, which the next operation may change
     fn next(self: &mut Self, p: &Parser) -> &Str from inner(self)
                                                       ^^^^^^^^^^^

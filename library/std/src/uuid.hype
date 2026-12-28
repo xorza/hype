@@ -31,8 +31,7 @@ comptime MS_MAX = 0xffff_ffff_ffff_i64
 impl Uuid {
     /// One for the key of a row: it tells when it was made, so those that are made one after another stand together. Two that one
     /// thread makes are in order as far as the clock of the world tells them apart, by 0.25 µs at best. It is of the version 7.
-    export fn by_time() -> Uuid
-            uses Clock, Random {
+    export fn by_time{Clock, Random}() -> Uuid {
         let time = Clock.time()
         let ns = i64.from(time.ns())
         // What no time in 48 bits is, is the nearest that there is.
@@ -50,8 +49,7 @@ impl Uuid {
     }
 
     /// One that tells nothing. It is of the version 4.
-    export fn by_chance() -> Uuid
-            uses Random {
+    export fn by_chance{Random}() -> Uuid {
         Uuid.of_version(4, by_chance_alone())
     }
 
@@ -72,8 +70,7 @@ impl Uuid {
     }
 }
 
-fn by_chance_alone() -> Array<u8, 16>
-        uses Random {
+fn by_chance_alone{Random}() -> Array<u8, 16> {
     mut bytes: Array<u8, 16> = Array.filled(0)
     Random.fill(bytes.as_mut_slice())
     bytes

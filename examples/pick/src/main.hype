@@ -73,8 +73,7 @@ impl List {
     }
 }
 
-async fn main(heap: Heap) -> Result<u8, IoError>
-        uses Env, Out, Screens, Terminal {
+async fn main{Env, Out, Screens, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let choices = asked.choices.as_slice()
     if choices.is_empty() {
@@ -91,8 +90,11 @@ async fn main(heap: Heap) -> Result<u8, IoError>
     }
 }
 
-async fn pick(heap: Heap, choices: &[String], list: &mut List) -> Result<Done, IoError>
-        uses Out, Screens, Terminal {
+async fn pick{Out, Screens, Terminal}(
+    heap: Heap,
+    choices: &[String],
+    list: &mut List,
+) -> Result<Done, IoError> {
     mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
         Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
         return Ok(Done.Left)
@@ -119,14 +121,13 @@ async fn pick(heap: Heap, choices: &[String], list: &mut List) -> Result<Done, I
 }
 
 // In one write, so that no half of it is seen.
-fn draw(
+fn draw{Out}(
     heap: Heap,
     choices: &[String],
     list: &List,
     size: Size,
     paint: &Paint,
-) -> Result<(), IoError>
-        uses Out {
+) -> Result<(), IoError> {
     mut text = String.from(heap, CLEAR)
     let last = min(list.top + size.rows, choices.len())
     for nth in list.top..last {

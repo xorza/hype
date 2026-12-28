@@ -16,8 +16,7 @@ use std.env.Env
 use std.out.Out
 use std.random.Random
 
-fn main(heap: Heap)
-        uses Env, Out {
+fn main{Env, Out}(heap: Heap) {
     assert(is_under_valgrind())
     if has_leaked() {
         return

@@ -13,13 +13,11 @@ use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
 
-fn tell<T: Show>(line: T)
-        uses Out {
+fn tell<T: Show>{Out}(line: T) {
     Out.print("${line}")
 }
 
-async fn show_all(heap: Heap, name: &Str)
-        uses Net, Out {
+async fn show_all{Net, Out}(heap: Heap, name: &Str) {
     let ips = Net.resolve(heap, name).await() catch e { return tell("${name}: ${e}") }
     for ip in &ips {
         tell("${name}: ${*ip}")
@@ -27,8 +25,7 @@ async fn show_all(heap: Heap, name: &Str)
 }
 
 // Which addresses this machine has, and in which order, is its own matter.
-async fn is_here(heap: Heap, name: &Str) -> Result<bool, NetError>
-        uses Net {
+async fn is_here{Net}(heap: Heap, name: &Str) -> Result<bool, NetError> {
     let ips = Net.resolve(heap, name).await()?
     let v4 = Ip.parse("127.0.0.1")
     let v6 = Ip.parse("::1")
@@ -40,8 +37,7 @@ async fn is_here(heap: Heap, name: &Str) -> Result<bool, NetError>
 }
 
 // The port is taken for IPv4 alone, so the other address of the name fails, and the next is tried.
-async fn met(heap: Heap, name: &Str) -> Result<bool, NetError>
-        uses Net, Tasks {
+async fn met{Net, Tasks}(heap: Heap, name: &Str) -> Result<bool, NetError> {
     let listener = Net.listen(Address.local(0))?
     defer listener.close()
     let near = Net.connect(heap, name, listener.address().port).await()?
@@ -55,16 +51,14 @@ async fn met(heap: Heap, name: &Str) -> Result<bool, NetError>
 }
 
 // One that nobody waits for any more.
-async fn left(heap: Heap)
-        uses Net, Tasks {
+async fn left{Net, Tasks}(heap: Heap) {
     for _ in 0..50_u32 {
         Tasks.race(async || Net.resolve(heap, "localhost").await().drop(), async || ()).await()
             .drop()
     }
 }
 
-async fn main(heap: Heap)
-        uses Net, Tasks, Out {
+async fn main{Net, Tasks, Out}(heap: Heap) {
     for name in &["192.0.2.1", "2001:db8::1", "", "a..b", "127.1", "a b"] {
         show_all(heap, *name).await()
     }

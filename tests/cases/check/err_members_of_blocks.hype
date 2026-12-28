@@ -84,9 +84,9 @@ trait I { fn map<T: Missing>(self: &Self, value: i32) -> T }
 trait J { async fn map(self: &Self, value: Missing) }
 trait K { fn map(value: Missing) }
 trait L { fn map(self: &Self, value: Missing) -> Self }
-trait M { fn map(self: &Self, value: Missing) uses Missing2 }
+trait M { fn map{Missing2}(self: &Self, value: Missing) }
 effect Eff { fn a(self: &Self) }
-trait N { fn map(self: &Self, value: Missing) uses Eff }
+trait N { fn map{Eff}(self: &Self, value: Missing) }
 fn a(x: &dyn G) { }
 fn b(x: &dyn H) { }
 fn c(x: &dyn I) { }

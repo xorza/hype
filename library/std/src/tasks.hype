@@ -123,34 +123,31 @@ impl Show for TimedOut {
 impl Tasks {
     /// What the two closures give, run at once: one goes on while the other waits. An error of one does not
     /// stop the other.
-    export async fn join<@must_close A: Send, @must_close B: Send>(
+    export async fn join<@must_close A: Send, @must_close B: Send>{Tasks}(
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
-    ) -> (left: A, right: B)
-            uses Tasks {
+    ) -> (left: A, right: B) {
         run_both(left, right, Until.BothEnd).await()
     }
 
     /// As `join`, but the first to end has the other stopped: what that waits for gives an error at once, and
     /// both results are given once it has ended too.
-    export async fn race<@must_close A: Send, @must_close B: Send>(
+    export async fn race<@must_close A: Send, @must_close B: Send>{Tasks}(
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
-    ) -> (left: A, right: B)
-            uses Tasks {
+    ) -> (left: A, right: B) {
         run_both(left, right, Until.OneEnds).await()
     }
 
     /// Runs `job` with each item that `next` gives, each run a task of its own, until that is `None` and
     /// every run has ended. `next` waits in this task, and is not asked while `at_most` runs have not
     /// ended. What a run needs is asked of `heap` as more run at once than before, and kept until all end.
-    export async fn each<@must_close T: Send>(
+    export async fn each<@must_close T: Send>{Tasks}(
         heap: Heap,
         at_most: usize,
         next: &mut async fn() -> Option<T>,
         job: &async fn(T) + Sync,
-    )
-            uses Tasks {
+    ) {
         unsafe {
             run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
                 let job: &mut async fn(T) = handed.job()
@@ -162,11 +159,10 @@ impl Tasks {
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
     /// `TimedOut`, and what it gives without one is given however late.
     /// With no time `job` goes on until it waits, or has done as much as fits in a turn.
-    export async fn timeout<@must_close T, E: From<TimedOut>>(
+    export async fn timeout<@must_close T, E: From<TimedOut>>{Tasks}(
         time: Duration,
         job: &mut async fn() -> Result<T, E>,
-    ) -> Result<T, E>
-            uses Tasks {
+    ) -> Result<T, E> {
         mut result: Option<Result<T, E>> = None
         let given = unsafe { Given.new(&mut result) }
         let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
@@ -178,8 +174,7 @@ impl Tasks {
 
     /// What `job` gives, run on a thread of its own while this task waits: for what takes long and is not
     /// `async`, as a read of a large file. It is not stopped.
-    export async fn blocking<@must_close T: Send>(job: &mut fn() -> T + Send) -> T
-            uses Tasks {
+    export async fn blocking<@must_close T: Send>{Tasks}(job: &mut fn() -> T + Send) -> T {
         mut result: Option<T> = None
         let given = unsafe { Given.new(&mut result) }
         Tasks.block(|| given.put(job())).await()
@@ -191,12 +186,11 @@ pub fn result_of<@must_close T>(given: Option<T>) -> T {
     given.move() else { panic("`Tasks` ran a closure less often than it was asked to") }
 }
 
-async fn run_both<@must_close A: Send, @must_close B: Send>(
+async fn run_both<@must_close A: Send, @must_close B: Send>{Tasks}(
     left: &mut async fn() -> A + Send,
     right: &mut async fn() -> B + Send,
     until: Until,
-) -> (left: A, right: B)
-        uses Tasks {
+) -> (left: A, right: B) {
     mut a: Option<A> = None
     mut b: Option<B> = None
     let to_a = unsafe { Given.new(&mut a) }
@@ -207,14 +201,13 @@ async fn run_both<@must_close A: Send, @must_close B: Send>(
 
 /// Runs `call` with each item and with `job`, of which each place has a copy of its own. `call` knows the type of `job`, and hands it
 /// the effects this one says nothing of.
-pub async unsafe fn run_each<@must_close T: Send>(
+pub async unsafe fn run_each<@must_close T: Send>{Tasks}(
     heap: Heap,
     at_most: usize,
     next: &mut async fn() -> Option<T>,
     job: Original,
     call: &async fn(Handed<T>) + Sync,
-)
-        uses Tasks {
+) {
     let call = unsafe { Original.new(Erased.new(call)) }
     mut places: Vec<Place<T>> = Vec.new(heap)
     Tasks.repeat(heap, at_most, async |nth| {
@@ -451,8 +444,7 @@ test "a time that has passed is up at once, and the longest never comes" {
     assert(after(NEVER - 1, time(5)) == NEVER - 1)
 }
 
-test "a short sleep is shorter than a tick of the system" async fn()
-        uses Clock, Tasks {
+test "a short sleep is shorter than a tick of the system" async fn{Clock, Tasks}() {
     mut shortest = Duration(ns: NEVER)
     for _ in 0..50_u32 {
         let start = Clock.now()

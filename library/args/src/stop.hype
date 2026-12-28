@@ -22,8 +22,7 @@ export enum Stop {
 impl Stop {
     /// Prints it, what is wrong on the standard error, and gives the status that `main` ends with: 0, 2 for a line that is
     /// wrong, or 1 where nothing could be printed.
-    export fn tell(self: &Self, heap: Heap) -> u8
-            uses Out, Terminal {
+    export fn tell{Out, Terminal}(self: &Self, heap: Heap) -> u8 {
         match self {
             .Help(text) | .Version(text) => match Out.write(text.as_str().as_bytes()) {
                 Ok(_) => 0,

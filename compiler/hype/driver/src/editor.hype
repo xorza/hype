@@ -33,8 +33,7 @@ use std.threads.Threads
 
 /// The one path from the root of what is at `path`, or what it will be of a file that is not written yet.
 /// `None` where its folder is not there either.
-pub fn real_path(heap: Heap, path: &Str) -> Option<String>
-        uses Fs {
+pub fn real_path{Fs}(heap: Heap, path: &Str) -> Option<String> {
     if Fs.real_path(heap, path) is Ok(real) {
         return Some(real.move())
     }
@@ -44,8 +43,7 @@ pub fn real_path(heap: Heap, path: &Str) -> Option<String>
 
 /// What the file at the real path `path` is, and the folder it is checked with: the workspace's that lists
 /// its package, or that package's. `None` of one in no package.
-pub fn home(heap: Heap, path: &Str, reader: Reader) -> Option<Homed>
-        uses Fs {
+pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Option<Homed> {
     let of_module = package_of_module(heap, path)
     let kind = if of_module is Some(_) { FileKind.Module } else { FileKind.of_name(name(path)?) }
     let above = match of_module, kind {
@@ -66,8 +64,7 @@ pub fn home(heap: Heap, path: &Str, reader: Reader) -> Option<Homed>
 }
 
 /// The folder of the package that the file at `path` is a module of, whatever its name.
-fn package_of_module(heap: Heap, path: &Str) -> Option<&Str>
-        uses Fs {
+fn package_of_module{Fs}(heap: Heap, path: &Str) -> Option<&Str> {
     mut below = parent(path)?
     loop {
         let above = parent(below)?
@@ -82,8 +79,7 @@ fn package_of_module(heap: Heap, path: &Str) -> Option<&Str>
 
 /// Whether each file of `program` has the text on the disk that it has there, but for those open in the editor, whose
 /// `texts` are by the URIs of their paths.
-pub fn is_on_disk(heap: Heap, program: &Program, texts: &Map<String, String>) -> bool
-        uses Fs {
+pub fn is_on_disk{Fs}(heap: Heap, program: &Program, texts: &Map<String, String>) -> bool {
     for file in program.sources.files().ids() {
         let source = &program.sources.files()[file]
         // The text of a `core` that is brought is the compiler's own, whatever its file has.
@@ -113,14 +109,13 @@ pub struct ReadProgram { pub program: Program, pub keys: Option<DependencyKeys> 
 
 /// The program of the packages of `folder`, for this machine, and not checked yet. `before` is the one
 /// it was, where there is one.
-pub fn program(
+pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
     heap: Heap,
     folder: &Str,
     before: Option<Program>,
     reader: Reader,
     trusted: Trusted,
-) -> Result<ReadProgram, Report>
-        uses Clock, Env, Fs, Out, Processes, Threads {
+) -> Result<ReadProgram, Report> {
     match read_program(heap, folder, before.move(), reader, trusted.move()) {
         Ok(read) => Ok(read.move()),
         Err(.Manifest(report)) => fail report.move(),
@@ -138,14 +133,13 @@ pub fn program(
     }
 }
 
-fn read_program(
+fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     heap: Heap,
     folder: &Str,
     before: Option<Program>,
     reader: Reader,
     trusted: Trusted,
-) -> Result<ReadProgram, LoadError>
-        uses Clock, Env, Fs, Out, Processes, Threads {
+) -> Result<ReadProgram, LoadError> {
     mut session = Session.for_editor(heap, host(), before.move())
     mut graph = PackageGraph.asked(heap, folder, reader)?
     let texts = PackageTexts.read(heap, &mut graph)?

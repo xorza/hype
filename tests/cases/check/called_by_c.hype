@@ -15,7 +15,7 @@ struct Hooks { notify: Option<extern fn(*mut u8, i32)>, data: *mut u8 }
 unsafe extern fn sort(base: *mut u8, count: usize, order: extern fn(*u8, *u8) -> i32) -> Option<extern fn()>
 unsafe extern fn seek(at: i64) -> i64
 unsafe extern fn tell(x: i64, ...)
-unsafe extern fn asks() uses Out
+unsafe extern fn asks{Out}()
 
 unsafe extern fn by_first(a: *u8, b: *u8) -> i32 {
     unsafe { i32.from(*a) - i32.from(*b) }
@@ -24,7 +24,7 @@ unsafe extern fn by_first(a: *u8, b: *u8) -> i32 {
 extern fn doubled(x: i64) -> i64 { 2 * x }
 
 // Its effect is asked by a reference it is handed, or by a `with`: C passes none.
-unsafe extern fn prints(into: *mut u8, n: i32) uses Out {
+unsafe extern fn prints{Out}(into: *mut u8, n: i32) {
     let into: *Handed = into.cast()
     unsafe {
         (*into).out.print(n)
@@ -37,12 +37,12 @@ unsafe extern fn prints(into: *mut u8, n: i32) uses Out {
     unsafe { says(n) }
 }
 
-unsafe extern fn says(n: i32) uses Out
+unsafe extern fn says{Out}(n: i32)
 fn gives(f: &fn(i32)) { f(1) }
 
 fn runs(f: &fn(i64) -> i64) -> i64 { f(1) }
 
-fn uses_them(data: *mut u8) -> i64 uses Out {
+fn uses_them{Out}(data: *mut u8) -> i64 {
     let order = by_first
     let of_library = seek
     mut hooks = Hooks(notify: Some(prints), data:)

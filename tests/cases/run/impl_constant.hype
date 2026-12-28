@@ -176,8 +176,7 @@ fn twice<T: Named>() -> i32 {
     T.id() * 2
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let player = Player(hp: Player.HP_MAX)
     Out.print("${player.full()} ${Player.HALF} ${Player.TABLE[0]} ${Player.table().len()}")
     for name in Player.NAMES {

@@ -68,13 +68,12 @@ struct Hashed { files: &[&SourceFile], digests: Vec<Array<u8, DIGEST_LEN>> }
 impl DependencyKeys {
     /// Those of the packages of `texts`, the files of `graph`, which is resolved. No file is hashed that none of them is
     /// made of.
-    pub fn of(
+    pub fn of{Fs, Threads}(
         heap: Heap,
         graph: &PackageGraph,
         texts: &PackageTexts,
         build: BuildOf,
-    ) -> DependencyKeys
-            uses Fs, Threads {
+    ) -> DependencyKeys {
         let is_root = |nth: usize| graph.roots.iter().any(|root| {
             texts.packages[nth].node == Some(*root)
         })
@@ -112,8 +111,12 @@ impl DependencyKeys {
 
 impl PackageKeys {
     /// Those of the packages of `texts`, the files of `graph`, which is resolved.
-    pub fn of(heap: Heap, graph: &PackageGraph, texts: &PackageTexts, build: BuildOf) -> PackageKeys
-            uses Fs, Threads {
+    pub fn of{Fs, Threads}(
+        heap: Heap,
+        graph: &PackageGraph,
+        texts: &PackageTexts,
+        build: BuildOf,
+    ) -> PackageKeys {
         let is_wanted = Vec.filled(heap, texts.packages.len(), true)
         mut keying = Keying.new(heap, graph, texts, build, is_wanted.as_slice())
         let packages = keying.dependencies()
@@ -145,14 +148,13 @@ fn place_of(texts: &PackageTexts, node: usize) -> usize {
 impl Keying {
     /// Before any key is made but that of `core`: the files of the packages that `is_wanted` says are hashed, and of these alone
     /// a key can be made.
-    fn new(
+    fn new{Fs, Threads}(
         heap: Heap,
         graph: &PackageGraph,
         texts: &PackageTexts,
         build: BuildOf,
         is_wanted: &[bool],
-    ) -> Keying from (graph, texts)
-            uses Fs, Threads {
+    ) -> Keying from (graph, texts) {
         mut files: Vec<&SourceFile> = Vec.new(heap)
         mut starts: Vec<PackageStart> = Vec.new(heap)
         mut module = 0_usize
@@ -190,8 +192,7 @@ impl Keying {
 }
 
 /// The hash of each file, by several threads where there is much of them.
-fn digests(heap: Heap, files: &[&SourceFile]) -> Vec<Array<u8, DIGEST_LEN>>
-        uses Threads {
+fn digests{Threads}(heap: Heap, files: &[&SourceFile]) -> Vec<Array<u8, DIGEST_LEN>> {
     mut size = 0_usize
     for file in files {
         size += file.text().len()
@@ -226,8 +227,7 @@ struct SetOption { package: String, written: String }
 
 /// What the files that may do so set of the options of the packages: the manifest of one that is asked for, and the file of
 /// the workspace that lists one.
-fn set_options(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Vec<SetOption>
-        uses Fs {
+fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Vec<SetOption> {
     mut options: Vec<SetOption> = Vec.new(heap)
     mut add = |dependency: &Dependency, package: Option<&Str>, text: &Str| {
         for option in &dependency.options {
@@ -410,7 +410,7 @@ comptime FILES: Array<(path: &Str, text: &Str), 9> = [
 /// The keys of the program `asked` where the files are in `folder`, the text of the one at `path` having `new` for `old`: by the names of
 /// the packages, and that of what is asked for under `asked`.
 @when(test)
-fn keyed(
+fn keyed{Clock, Env, Out, Processes, Threads}(
     heap: Heap,
     files: &[(path: &Str, text: &Str)],
     folder: &Str,
@@ -419,8 +419,7 @@ fn keyed(
     old: &Str,
     new: &Str,
     build: BuildOf,
-) -> Map<String, Key>
-        uses Clock, Env, Out, Processes, Threads {
+) -> Map<String, Key> {
     let texts = files
         .iter()
         .map(|file| {
@@ -469,8 +468,15 @@ fn keyed(
     found
 }
 
-test "a key is another where anything that a check of its package reads is" fn(heap: Heap)
-        uses Clock, Env, Out, Processes, Threads {
+test "a key is another where anything that a check of its package reads is" fn{
+    Clock,
+    Env,
+    Out,
+    Processes,
+    Threads,
+}(
+    heap: Heap,
+) {
     let x86 = Target.from_name("x86_64-linux") else { panic("it is one") }
     let arm = Target.from_name("aarch64-linux") else { panic("it is one") }
     let build = BuildOf(compiler: Array.filled(1), target: x86, tests: None)
@@ -557,8 +563,9 @@ test "a key is another where anything that a check of its package reads is" fn(h
     }
 }
 
-test "a key is made of the `core` that is asked for itself" fn(heap: Heap)
-        uses Clock, Env, Out, Processes, Threads {
+test "a key is made of the `core` that is asked for itself" fn{Clock, Env, Out, Processes, Threads}(
+    heap: Heap,
+) {
     let files = [
         (path: "workspace.hype", text: "members = [\"core\"]\n"),
         (

@@ -22,8 +22,7 @@ fn both<T>(a: &mut T, b: T, f: fn(&mut T, T)) {
     f(a, b.move())
 }
 
-fn captured(heap: Heap)
-        uses Out {
+fn captured{Out}(heap: Heap) {
     let text = String.from(heap, "text")
     mut kept: Vec<&Str> = Vec.new(heap)
     run(|| kept.push(text.as_str()))
@@ -37,8 +36,7 @@ fn captured(heap: Heap)
     Out.print(kept.len())
 }
 
-fn given(heap: Heap)
-        uses Out {
+fn given{Out}(heap: Heap) {
     let text = String.from(heap, "text")
     mut kept: Vec<&Str> = Vec.new(heap)
     let names: Mutex<Vec<&Str>> = Mutex.new(Vec.new(heap))
@@ -53,8 +51,7 @@ fn gives(items: &[Item]) -> Option<&Str> {
     items.first().map(|item| item.name)
 }
 
-fn updated(heap: Heap)
-        uses Out {
+fn updated{Out}(heap: Heap) {
     let text = String.from(heap, "imp")
     mut items: SlotMap<Item> = SlotMap.new(heap)
     let orc = items.add(Item(name: "orc", seen: None))
@@ -74,8 +71,7 @@ fn updated(heap: Heap)
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     captured(heap)
     given(heap)
     if gives(&[Item(name: "first", seen: None)]) is Some(name) {

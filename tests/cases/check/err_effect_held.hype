@@ -9,29 +9,29 @@ use core.box.Box
 effect Out { fn print(self: &Self, n: i32) }
 struct Quiet { }
 impl Out for Quiet { fn print(self: &Self, n: i32) { } }
-unsafe extern fn says(n: i32) uses Out
-fn wraps(n: i32) uses Out { Out.print(n) }
+unsafe extern fn says{Out}(n: i32)
+fn wraps{Out}(n: i32) { Out.print(n) }
 
-fn wrapped(heap: Heap) -> Box<fn(i32)> uses Out { Box.new(heap, |n| wraps(n)) }
-fn made(heap: Heap) -> Box<fn(i32)> uses Out { Box.new(heap, |n| unsafe { says(n) }) }
-fn nested(heap: Heap) -> Box<fn(i32)> uses Out { Box.new(heap, |n| run(|| unsafe { says(n) })) }
-fn lent(heap: Heap, out: &dyn Out) -> Box<fn(i32)> uses Out { Box.new(heap, move |n| out.print(n)) }
+fn wrapped{Out}(heap: Heap) -> Box<fn(i32)> { Box.new(heap, |n| wraps(n)) }
+fn made{Out}(heap: Heap) -> Box<fn(i32)> { Box.new(heap, |n| unsafe { says(n) }) }
+fn nested{Out}(heap: Heap) -> Box<fn(i32)> { Box.new(heap, |n| run(|| unsafe { says(n) })) }
+fn lent{Out}(heap: Heap, out: &dyn Out) -> Box<fn(i32)> { Box.new(heap, move |n| out.print(n)) }
 
 fn run(f: &fn()) { f() }
 
 // One that ends before, and one whose own type says the effect.
-fn inside(heap: Heap, out: &dyn Out) uses Out {
+fn inside{Out}(heap: Heap, out: &dyn Out) {
     let f: Box<fn(i32)> = Box.new(heap, |n| unsafe { says(n) })
     f(1)
     run(|| unsafe { says(2) })
     run(|| out.print(2))
 }
-fn passed(heap: Heap) -> Box<fn(i32) uses dyn Out> { Box.new(heap, |n| unsafe { says(n) }) }
+fn passed(heap: Heap) -> Box<fn{dyn Out}(i32)> { Box.new(heap, |n| unsafe { says(n) }) }
 
 // Nor the implementation whose `impl` names it.
 effect Later { fn later(self: &Self, heap: Heap) -> Box<fn(i32)> }
 struct Says { }
-impl Later for Says uses Out {
+impl{Out} Later for Says {
     fn later(self: &Self, heap: Heap) -> Box<fn(i32)> {
         run(|| unsafe { says(1) })
         Box.new(heap, |n| unsafe { says(n) })

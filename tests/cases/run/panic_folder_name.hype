@@ -9,7 +9,6 @@ use core.alloc.Heap
 use std.env.Env
 use std.folder.Folder
 
-fn main(heap: Heap)
-        uses Env {
+fn main{Env}(heap: Heap) {
     Folder.Data.of(heap, "a\\b").drop()
 }

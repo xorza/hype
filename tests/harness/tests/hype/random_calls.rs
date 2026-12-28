@@ -58,7 +58,7 @@ fn mix(n: u64) -> u64 {
 fn add(h: u64, n: u64) -> u64 { mix((h ^ n).wrapping_add(1)) }
 fn nth(n: u64, k: u64) -> u64 { mix(n.wrapping_add(k)) }
 
-fn check(what: &Str, is_right: bool) uses Out {
+fn check{Out}(what: &Str, is_right: bool) {
     if !is_right { Out.print(\"${what} is wrong\") }
 }
 ";
@@ -504,7 +504,7 @@ extern fn own_{name}({params}) -> {ret} {{
     {result}
 }}
 
-fn run_{name}() uses Out {{
+fn run_{name}{{Out}}() {{
 {made}    let h = {sum}
     let e = {result}
     let at_{name}: extern fn({types}) -> {ret} = foo_{name}
@@ -550,7 +550,7 @@ impl RandomCalls {
         }
         Self {
             program: format!(
-                "{PRELUDE_OF_HYPE}\n{}\nfn main() uses Out {{\n{calls}    Out.print(\"ended\")\n}}\n",
+                "{PRELUDE_OF_HYPE}\n{}\nfn main{{Out}}() {{\n{calls}    Out.print(\"ended\")\n}}\n",
                 written(Language::Hype)
             ),
             in_c: format!("{PRELUDE_OF_C}\n{}", written(Language::C)),

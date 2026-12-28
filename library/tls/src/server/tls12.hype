@@ -47,8 +47,11 @@ pub enum Tls12State {
 
 impl Tls12State {
     /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
-            uses Clock, Random {
+    pub fn handle{Clock, Random}(
+        self: &mut Self,
+        common: &mut CommonState,
+        m: Message,
+    ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
         }
@@ -94,15 +97,14 @@ struct Handshake {
 }
 
 /// `transcript` has the hello.
-pub fn handle_client_hello(
+pub fn handle_client_hello{Clock, Random}(
     common: &mut CommonState,
     client_hello: &ClientHelloPayload,
     config: &ServerConfig,
     transcript: HandshakeHash,
     suite: Tls12CipherSuite,
     chosen: Chosen,
-) -> Result<Tls12State, Error> from config
-        uses Clock, Random {
+) -> Result<Tls12State, Error> from config {
     let heap = common.heap
     let exts = &client_hello.extensions
     let illegal = AlertDescription.IllegalParameter
@@ -307,7 +309,7 @@ fn server_hello(
     )
 }
 
-fn emit_server_kx(
+fn emit_server_kx{Random}(
     flight: &mut HandshakeFlight,
     transcript: &mut HandshakeHash,
     common: &mut CommonState,
@@ -315,8 +317,7 @@ fn emit_server_kx(
     certified: &CertifiedKey,
     scheme: SignatureScheme,
     randoms: &ConnectionRandoms,
-) -> Result<ActiveKeyExchange, Error>
-        uses Random {
+) -> Result<ActiveKeyExchange, Error> {
     let kx = group.start(common.heap)
     let params = ServerEcdhParams(
         named_group: group.name(),
@@ -356,8 +357,11 @@ fn emit_certificate_req(
 pub struct ExpectCertificate { hs: Handshake, client_auth: &ClientAuth }
 
 impl ExpectCertificate {
-    fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<Tls12State, Error>
-            uses Clock {
+    fn handle{Clock}(
+        self: Self,
+        common: &mut CommonState,
+        m: Message,
+    ) -> Result<Tls12State, Error> {
         let ExpectCertificate(hs:, client_auth:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
@@ -481,12 +485,11 @@ pub struct Ending {
 }
 
 impl Ending {
-    fn handle_finished(
+    fn handle_finished{Clock, Random}(
         self: Self,
         common: &mut CommonState,
         m: &Message,
-    ) -> Result<Tls12State, Error>
-            uses Clock, Random {
+    ) -> Result<Tls12State, Error> {
         mut ending = self.move()
         receive_finished(common, &mut ending.transcript, &ending.secrets, m)?
         // Send our CCS and Finished.
@@ -500,8 +503,7 @@ impl Ending {
         Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move()))
     }
 
-    fn emit_ticket(self: &mut Self, common: &mut CommonState)
-            uses Clock, Random {
+    fn emit_ticket{Clock, Random}(self: &mut Self, common: &mut CommonState) {
         let heap = common.heap
         mut client_cert_chain: Option<CertificateChain> = None
         if common.peer_certificates.as_ref() is Some(chain) {

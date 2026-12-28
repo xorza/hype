@@ -21,8 +21,10 @@ export effect Screens {
 
 impl Screens {
     /// Has the terminal give each key as it is pressed, until `close`.
-    export fn open(heap: Heap, options: ScreenOptions) -> Result<Screen, OpenError> from Screens
-            uses Screens {
+    export fn open{Screens}(
+        heap: Heap,
+        options: ScreenOptions,
+    ) -> Result<Screen, OpenError> from Screens {
         Ok(Screen(number: Screens.start(heap, options)?, screens: Screens))
     }
 }
@@ -65,14 +67,12 @@ export struct Screen { number: usize, screens: &dyn Screens }
 
 impl Screen {
     /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
-    export async fn next(self: &mut Self) -> Result<Event, Stopped>
-            uses Screens {
+    export async fn next{Screens}(self: &mut Self) -> Result<Event, Stopped> {
         self.screens.next(self.number).await()
     }
 
     /// What was typed and no `next` gave is left to whoever reads there next.
-    export fn close(self: Self)
-            uses Screens {
+    export fn close{Screens}(self: Self) {
         let Screen(number:, screens:) = self
         screens.end(number)
     }

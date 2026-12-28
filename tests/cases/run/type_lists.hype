@@ -59,8 +59,7 @@ fn count(tests: &[bool]) -> usize {
     found
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let nested: Vec<Vec<u8>> = Vec<Vec<u8>>.new(heap)
     assert(nested.len() == 0)
     let pair = Pair<u8, i64>.new(1, 2)

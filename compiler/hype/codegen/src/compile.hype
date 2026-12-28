@@ -36,14 +36,13 @@ comptime FUNCTIONS_PER_WRITER: usize = 8
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.
-export fn compile(
+export fn compile{Threads}(
     heap: Heap,
     program: &Program,
     entry: InstanceId,
     verify: Verify,
     forms: &mut Forms,
-) -> Result<Object, CodegenError>
-        uses Threads {
+) -> Result<Object, CodegenError> {
     assert(program.is_sound())
     let target = program.target
     let system = match target.arch, target.os {
@@ -64,15 +63,14 @@ export fn compile(
 
 /// The code of a program: where it starts, then every function it reaches, each after the one that first
 /// names it, so the object is the same however the threads ran.
-fn object_of<M: Machine + Send>(
+fn object_of<M: Machine + Send>{Threads}(
     heap: Heap,
     system: Os,
     program: &Program,
     functions: Functions,
     entry: InstanceId,
     verify: Verify,
-) -> Result<Object, CodegenError>
-        uses Threads {
+) -> Result<Object, CodegenError> {
     let registers = M.registers(heap, system)
     let job = Job(
         program:,
@@ -109,8 +107,11 @@ fn object_of<M: Machine + Send>(
 }
 
 /// Has several threads write the functions of a program, each those that no other took.
-fn write_all<M: Machine + Send>(heap: Heap, job: Job, functions: &Functions) -> Vec<Writer<M>>
-        uses Threads {
+fn write_all<M: Machine + Send>{Threads}(
+    heap: Heap,
+    job: Job,
+    functions: &Functions,
+) -> Vec<Writer<M>> {
     mut waiting: Vec<(instance: InstanceId, function: &Function)> = Vec.new(heap)
     for (key: instance, value: function) in &functions.list {
         waiting.push((instance: *instance, function:))

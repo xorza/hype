@@ -15,8 +15,7 @@ use std.out.Out
 use tree.found
 use words.{hash_of, words}
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     // Of no size does the compiler know anything.
     Out.print("fib ${fib(hidden(20))}")
     Out.print("primes ${primes_below(heap, hidden(1000))}")

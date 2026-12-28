@@ -9,8 +9,7 @@ fn code(n: u32) -> u32 {
     n
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(i64.from(u32.from(char.from(code(0xd7ff)))))
     char.from(code(0xd800)).drop()
     Out.print(2_i64)

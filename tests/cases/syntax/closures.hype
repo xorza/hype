@@ -1,18 +1,18 @@
 fn each(self: &Vec<T>, f: &fn(&T))
 fn for_each(self: &Vec<T>, f: &mut fn(&T))
 fn run(f: fn())
-fn timed<R>(name: &Str, f: fn() -> R) -> R uses Clock, Out
+fn timed<R>{Clock, Out}(name: &Str, f: fn() -> R) -> R
 
-fn both(f: fn() uses dyn Out, dyn Net, n: i32, g: fn() uses dyn Out)
-fn pair(p: Pair<fn() uses dyn Out, i32>, b: Box<fn() uses dyn Out, dyn Net>)
-fn serve(h: Box<async fn(&Request) -> Response uses dyn Net>, f: async fn())
+fn both(f: fn{dyn Out, dyn Net}(), n: i32, g: fn{dyn Out}())
+fn pair(p: Pair<fn{dyn Out}(), i32>, b: Box<fn{dyn Out, dyn Net}()>)
+fn serve(h: Box<async fn{dyn Net}(&Request) -> Response>, f: async fn())
 
 struct Rule { check: &fn(&Player) -> bool }
 struct Hooks {
-    start: fn() uses dyn Clock, dyn Out,
-    stop: fn() uses dyn std.io.Out,
+    start: fn{dyn Clock, dyn Out}(),
+    stop: fn{dyn std.io.Out}(),
 }
-struct Button { label: String, on_click: Box<fn() uses dyn Out> }
+struct Button { label: String, on_click: Box<fn{dyn Out}()> }
 
 fn f() {
     players.each(|p| print(p.hp + bonus))

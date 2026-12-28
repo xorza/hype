@@ -77,8 +77,7 @@ fn half<T: Marked>(of: Pair<T>, is_taken: bool) -> usize {
     }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     let stone = Stone(weight: 1000)
     let kept: Kept<Stone> = Kept(first: "four", second: (text: "two", more: 7))
     Out.print(sizes(&kept, &stone))

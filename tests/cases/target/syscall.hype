@@ -11,7 +11,7 @@ use std.out.Out
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
-fn main() uses Out {
+fn main{Out}() {
     if false {
         unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }.drop()
     }

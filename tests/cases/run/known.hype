@@ -205,8 +205,7 @@ fn before(a: u8) -> u8 {
     if a > 3 { a.wrapping_add(253) } else { 9 }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     mut row = Row(a: 1, b: 2, c: 3, d: 4)
     Out.print("${through(&mut row)} ${called(&mut row)} ${turned(&mut row, 3)}")
     Out.print("${met(&mut row, false)} ${met(&mut row, true)} ${row.c}${row.d}")

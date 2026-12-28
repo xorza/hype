@@ -17,14 +17,15 @@ use std.tasks.Tasks
 comptime PATH = "corpus-unix.socket"
 comptime SHORT: Duration = Duration.from_ms(5)
 
-fn tell<T: Show>(line: T)
-        uses Out {
+fn tell<T: Show>{Out}(line: T) {
     Out.print("${line}")
 }
 
 // Every byte until the end: how many, and their sum.
-async fn read_all(stream: &UnixStream, into: &mut [u8]) -> Result<(count: u64, sum: u64), NetError>
-        uses Net {
+async fn read_all{Net}(
+    stream: &UnixStream,
+    into: &mut [u8],
+) -> Result<(count: u64, sum: u64), NetError> {
     mut count = 0_u64
     mut sum = 0_u64
     loop {
@@ -39,8 +40,7 @@ async fn read_all(stream: &UnixStream, into: &mut [u8]) -> Result<(count: u64, s
     }
 }
 
-async fn echo(listener: &UnixListener, into: &mut [u8]) -> Result<(), NetError>
-        uses Net {
+async fn echo{Net}(listener: &UnixListener, into: &mut [u8]) -> Result<(), NetError> {
     let stream = listener.accept().await()?
     defer stream.close()
     loop {
@@ -52,15 +52,13 @@ async fn echo(listener: &UnixListener, into: &mut [u8]) -> Result<(), NetError>
     }
 }
 
-async fn send_all(stream: &UnixStream, bytes: &[u8]) -> Result<(), NetError>
-        uses Net {
+async fn send_all{Net}(stream: &UnixStream, bytes: &[u8]) -> Result<(), NetError> {
     stream.write(bytes).await()?
     stream.finish()
 }
 
 // More than a socket holds goes there and back, so both ends wait.
-async fn large(heap: Heap, listener: &UnixListener) -> Result<(), NetError>
-        uses Net, Tasks, Out {
+async fn large{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(), NetError> {
     let sent: Vec<u8> = Vec.filled(heap, 3_000_000, 7)
     mut there: Vec<u8> = Vec.filled(heap, 65_536, 0)
     mut back: Vec<u8> = Vec.filled(heap, 65_536, 0)
@@ -80,8 +78,7 @@ async fn large(heap: Heap, listener: &UnixListener) -> Result<(), NetError>
     Ok(())
 }
 
-async fn failure(path: &Str) -> Option<NetError>
-        uses Net {
+async fn failure{Net}(path: &Str) -> Option<NetError> {
     match Net.connect_at(path).await() {
         Ok(stream) => {
             stream.close()
@@ -92,8 +89,7 @@ async fn failure(path: &Str) -> Option<NetError>
 }
 
 // Asks until somebody listens: each time fails at once, and waits for nothing.
-async fn until_there(path: &Str) -> Result<(), NetError>
-        uses Net {
+async fn until_there{Net}(path: &Str) -> Result<(), NetError> {
     loop {
         match failure(path).await() {
             None => return Ok(()),
@@ -103,8 +99,7 @@ async fn until_there(path: &Str) -> Result<(), NetError>
     }
 }
 
-fn listen_failure(path: &Str) -> Option<NetError>
-        uses Net {
+fn listen_failure{Net}(path: &Str) -> Option<NetError> {
     match Net.listen_at(path) {
         Ok(listener) => {
             listener.close()
@@ -114,8 +109,7 @@ fn listen_failure(path: &Str) -> Option<NetError>
     }
 }
 
-async fn met(heap: Heap, listener: &UnixListener) -> Result<(), NetError>
-        uses Net, Tasks, Out {
+async fn met{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(), NetError> {
     large(heap, listener).await()?
     tell("again: ${listen_failure(PATH)}")
     // Nobody connects, and then one does.
@@ -132,16 +126,14 @@ async fn met(heap: Heap, listener: &UnixListener) -> Result<(), NetError>
     Ok(())
 }
 
-async fn read_one(listener: &UnixListener) -> Result<usize, NetError>
-        uses Net {
+async fn read_one{Net}(listener: &UnixListener) -> Result<usize, NetError> {
     let stream = listener.accept().await()?
     defer stream.close()
     stream.read(&mut [0_u8]).await()
 }
 
 // The other end writes its last as it is accepted and read, so the two meet in any order.
-async fn ends(listener: &UnixListener) -> Result<(), NetError>
-        uses Net, Tasks, Out {
+async fn ends{Net, Tasks, Out}(listener: &UnixListener) -> Result<(), NetError> {
     for _ in 0..200_u32 {
         let (left:, right:) = Tasks.join(
             async || read_one(listener).await(),
@@ -155,8 +147,7 @@ async fn ends(listener: &UnixListener) -> Result<(), NetError>
     Ok(())
 }
 
-async fn all(heap: Heap) -> Result<(), NetError>
-        uses Net, Fs, Tasks, Out {
+async fn all{Net, Fs, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     tell("not there: ${failure(PATH).await()}")
     let listener = Net.listen_at(PATH)?
     let met = met(heap, &listener).await()
@@ -174,8 +165,7 @@ async fn all(heap: Heap) -> Result<(), NetError>
     Ok(())
 }
 
-async fn main(heap: Heap)
-        uses Net, Fs, Tasks, Out {
+async fn main{Net, Fs, Tasks, Out}(heap: Heap) {
     Fs.remove(PATH).drop()
     all(heap).await() catch e { tell("failed: ${e}") }
     Fs.remove(PATH).drop()

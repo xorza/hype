@@ -7,37 +7,37 @@ err_unclosed.hype:12:32: error: expected an expression, found `}`
 err_unclosed.hype:18:23: error: nothing closes this `{`
             .Round => { 1
                       ^
-err_unclosed.hype:24:22: error: nothing closes this `{`
-            uses Out {
-                     ^
-err_unclosed.hype:32:15: error: nothing closes this `{`
+err_unclosed.hype:23:31: error: nothing closes this `{`
+    fn last{Out}(self: &Self) {
+                              ^
+err_unclosed.hype:31:15: error: nothing closes this `{`
 pub enum Kind {
               ^
-err_unclosed.hype:39:14: error: nothing closes this `{`
+err_unclosed.hype:38:14: error: nothing closes this `{`
 struct Point { x: i32, y: i32
              ^
-err_unclosed.hype:41:14: error: nothing closes this `{`
+err_unclosed.hype:40:14: error: nothing closes this `{`
 fn doubled() { {
              ^
-err_unclosed.hype:45:13: error: nothing closes this `{`
+err_unclosed.hype:44:13: error: nothing closes this `{`
 trait Named {
             ^
-err_unclosed.hype:46:34: error: nothing closes this `{`
+err_unclosed.hype:45:34: error: nothing closes this `{`
     fn name(self: &Self) -> &Str { "a"
                                  ^
-err_unclosed.hype:47:22: error: expected an expression, found `}`
+err_unclosed.hype:46:22: error: expected an expression, found `}`
     fn wrong() { 1 + }
                      ^
-err_unclosed.hype:50:12: error: nothing closes this `{`
+err_unclosed.hype:49:12: error: nothing closes this `{`
 fn outer() {
            ^
-err_unclosed.hype:52:13: error: nothing closes this `{`
+err_unclosed.hype:51:13: error: nothing closes this `{`
     if true {
             ^
-err_unclosed.hype:56:10: error: nothing closes this `{`
+err_unclosed.hype:55:10: error: nothing closes this `{`
 fn end() {
          ^
-err_unclosed.hype:57:16: error: nothing closes this `{`
+err_unclosed.hype:56:16: error: nothing closes this `{`
     while true {
                ^
 

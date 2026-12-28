@@ -2,14 +2,13 @@ test "a row is as wide as the map" { assert(add(2, 2) == 4) }
 
 /// Of a test.
 @Range(max: 1)
-test "it has what `main` has: é" fn(heap: Heap,) -> Result<(), IoError>
-        uses Fs, dyn Out {
+test "it has what `main` has: é" fn{Fs, dyn Out}(heap: Heap,) -> Result<(), IoError> {
     read(heap)?
 }
 
-test "a page is fetched" async fn() -> Result<(), NetError> uses Net { }
+test "a page is fetched" async fn{Net}() -> Result<(), NetError> { }
 
-test "an effect alone" fn() uses Clock { }
+test "an effect alone" fn{Clock}() { }
 
 // A name anywhere else.
 use std.test

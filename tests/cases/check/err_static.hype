@@ -29,7 +29,7 @@ effect Shared {
     fn at(self: &Self) -> i64
 }
 
-fn implementation(n: &i64) -> &dyn Shared from static uses dyn Shared { Shared }
+fn implementation{dyn Shared}(n: &i64) -> &dyn Shared from static { Shared }
 
 trait Shape {
     fn name(self: &Self) -> &Str from static

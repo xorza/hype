@@ -84,8 +84,7 @@ fn send<@unsized T: Send>(value: &T) -> usize {
     1
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let base = 5_i64
     Out.print(shared(|x| x + base))
     Out.print(shared(twice))

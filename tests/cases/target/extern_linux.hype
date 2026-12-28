@@ -12,7 +12,7 @@ use core.target.Os
 
 unsafe extern fn getpid() -> i32
 
-fn main() uses Out {
+fn main{Out}() {
     comptime if target.os == Os.Linux {
         if false {
             unsafe { getpid() }.drop()

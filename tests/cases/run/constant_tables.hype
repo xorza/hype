@@ -105,8 +105,7 @@ fn rows() -> &[&[i32]] {
     &[&[1_i32, 2], &[3]]
 }
 
-fn show(token: &Token)
-        uses Out {
+fn show{Out}(token: &Token) {
     match token {
         .End => Out.print("end"),
         .Word(text) => Out.print(text),
@@ -117,8 +116,7 @@ fn show(token: &Token)
     }
 }
 
-fn show_colors(color: &Color)
-        uses Out {
+fn show_colors{Out}(color: &Color) {
     mut color = color
     loop {
         Out.print("${color.name} ${color.parts.len()} ${color.parts[1]}")
@@ -126,8 +124,7 @@ fn show_colors(color: &Color)
     }
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     for nth in 0..NAMES.len() {
         Out.print("[${name(nth)}]")
     }

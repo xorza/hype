@@ -8,7 +8,7 @@ use std.out.Out
 
 unsafe extern fn write(fd: i32, x: i64) -> isize
 
-fn main() uses Out {
+fn main{Out}() {
     Out.print(1_i64)
     unsafe { write(1, 2).drop() }
     Out.print(3_i64)

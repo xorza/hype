@@ -58,7 +58,6 @@ effect Log { fn say(self: &Self) }
 
 fn run<T>(link: &Link0<T>, f: &fn(&Link0<T>)) { f(link) }
 
-fn logs(link: &Link0<i32>)
-        uses Log {
+fn logs{Log}(link: &Link0<i32>) {
     run(link, |_| Log.say())
 }

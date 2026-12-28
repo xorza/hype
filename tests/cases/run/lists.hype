@@ -71,8 +71,7 @@ fn changed_inside(heap: Heap) {
     }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     mut list: Vec<i32> = Vec.filled(heap, 2, 7)
     list.push_all(&[1, 2, 3])
     holds(&list, &[7, 7, 1, 2, 3])

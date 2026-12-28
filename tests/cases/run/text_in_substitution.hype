@@ -21,8 +21,7 @@ fn named(name: &Str) -> &Str {
     if name == "}" { "a \"brace\"" } else { name }
 }
 
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let words = ["one", "two"]
     let count = 2_i32
     Out.print("${"one"} ${named("}")} ${named("{")}")

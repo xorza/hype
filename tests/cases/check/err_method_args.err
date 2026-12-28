@@ -82,42 +82,42 @@ fn of_s(xs: &[i32]) -> usize { xs.len<i32>() }
 src/main.hype:62:26: error: `T.pow` takes 0 generic arguments, and 1 is written
 fn of_t(x: i32) -> i32 { x.pow<i32>(2) }
                          ^^^^^^^^^^
-src/main.hype:73:14: error: `Net.send` takes 0 generic arguments, and 1 is written
-  uses Net { Net.send<i32>(1) }
-             ^^^^^^^^^^^^^
-src/main.hype:77:14: error: `Net.all` takes 1 generic argument, and 2 are written
-  uses Net { Net.all<u8, u8>(1) }
-             ^^^^^^^^^^^^^^^
-src/main.hype:78:20: error: `S.of` takes 1 generic argument, and 2 are written
+src/main.hype:71:25: error: `Net.send` takes 0 generic arguments, and 1 is written
+fn by_a{Net}() -> i32 { Net.send<i32>(1) }
+                        ^^^^^^^^^^^^^
+src/main.hype:73:25: error: `Net.all` takes 1 generic argument, and 2 are written
+fn by_c{Net}() -> i32 { Net.all<u8, u8>(1) }
+                        ^^^^^^^^^^^^^^^
+src/main.hype:74:20: error: `S.of` takes 1 generic argument, and 2 are written
 fn by_d() -> i32 { S<i32>.of<u8, u8>(1) }
                    ^^^^^^^^^^^^^^^^^
-src/main.hype:79:26: error: `of` is declared for `S<i32>`, not for `S<u8>`
+src/main.hype:75:26: error: `of` is declared for `S<i32>`, not for `S<u8>`
 fn by_e() -> i32 { S<u8>.of<u8>(1) }
                          ^^
-src/main.hype:69:18: note: declared here
+src/main.hype:68:18: note: declared here
 impl S<i32> { fn of<B>(b: B) -> i32 { 3 } }
                  ^^
-src/main.hype:80:40: error: expected `u8`, found `i32`
+src/main.hype:76:40: error: expected `u8`, found `i32`
 fn by_f<M: Made>(m: M) -> M { m.me<u8>(3_i32).drop()
                                        ^^^^^
-src/main.hype:81:3: error: `Made.made` takes 1 generic argument, and 2 are written
+src/main.hype:77:3: error: `Made.made` takes 1 generic argument, and 2 are written
   M.made<u8, i32>(3) }
   ^^^^^^^^^^^^^^^
-src/main.hype:82:38: error: `Str` has no size of its own, and `B` of `Made.made` takes no such type: a parameter marked `@unsized` does
+src/main.hype:78:38: error: `Str` has no size of its own, and `B` of `Made.made` takes no such type: a parameter marked `@unsized` does
 fn by_g<M: Made>(m: M) -> M { M.made<Str>(3) }
                                      ^^^
-src/main.hype:82:43: error: expected `Str`, found an integer
+src/main.hype:78:43: error: expected `Str`, found an integer
 fn by_g<M: Made>(m: M) -> M { M.made<Str>(3) }
                                           ^
-src/main.hype:83:30: error: `i32` is no array or slice, and has no values to index
+src/main.hype:79:30: error: `i32` is no array or slice, and has no values to index
 fn by_h(x: &S<i32>) -> i32 { x.x[1](1) }
                              ^^^^^^
-src/main.hype:84:40: error: `S` has no field `of`
+src/main.hype:80:40: error: `S` has no field `of`
 fn by_i(x: &S<i32>) -> i32 { let f = x.of<u8>
                                        ^^
-src/main.hype:86:32: error: `S` has no method `nope`
+src/main.hype:82:32: error: `S` has no method `nope`
 fn by_j(x: &S<i32>) -> i32 { x.nope<u8>(1) }
                                ^^^^
-src/main.hype:87:34: error: `i32` has no method `nope`
+src/main.hype:83:34: error: `i32` has no method `nope`
 fn by_k(x: &[i32]) -> i32 { x[0].nope<u8>(1) }
                                  ^^^^

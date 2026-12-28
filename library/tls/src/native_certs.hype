@@ -24,8 +24,7 @@ pub struct CertificateResult {
 
 /// The certificates of the first of `files` that is there, and those of each of `dirs`. A section that is no certificate, or that
 /// cannot be read, is passed over.
-pub fn load_native_certs(heap: Heap, files: &[&Str], dirs: &[&Str]) -> CertificateResult
-        uses Fs {
+pub fn load_native_certs{Fs}(heap: Heap, files: &[&Str], dirs: &[&Str]) -> CertificateResult {
     mut out = CertificateResult(certs: Vec.new(heap), error: None)
     for file in files {
         if exists(*file) {
@@ -50,14 +49,12 @@ pub fn load_native_certs(heap: Heap, files: &[&Str], dirs: &[&Str]) -> Certifica
     CertificateResult(certs: certs.move(), error: out.error)
 }
 
-fn exists(path: &Str) -> bool
-        uses Fs {
+fn exists{Fs}(path: &Str) -> bool {
     Fs.info(path) is Ok(_)
 }
 
 /// Load certificate from certificate directory (what OpenSSL calls CAdir)
-fn load_pem_certs_from_dir(heap: Heap, dir: &Str, out: &mut CertificateResult)
-        uses Fs {
+fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResult) {
     let names = Fs.list(heap, dir) catch error {
         out.failed(error)
         return
@@ -82,8 +79,7 @@ fn load_pem_certs_from_dir(heap: Heap, dir: &Str, out: &mut CertificateResult)
     }
 }
 
-fn load_pem_certs(heap: Heap, path: &Str, out: &mut CertificateResult)
-        uses Fs {
+fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) {
     let text = read(heap, path) catch error {
         out.failed(error)
         return
@@ -95,8 +91,7 @@ fn load_pem_certs(heap: Heap, path: &Str, out: &mut CertificateResult)
     }
 }
 
-fn read(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError>
-        uses Fs {
+fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_all(heap)
@@ -129,8 +124,9 @@ pub comptime CERTIFICATE_FILE_NAMES: Array<&Str, 8> = [
     "/etc/ssl/certs/cacert.pem", // OpenHarmony
 ]
 
-test "each certificate of a file and of folders is found once" fn(heap: Heap) -> Result<(), IoError>
-        uses Fs {
+test "each certificate of a file and of folders is found once" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
     let one = Party.new(heap, "one", 1)
     let two = Party.new(heap, "two", 2)
     let one = authority(heap, &one, &one)
@@ -180,8 +176,7 @@ test "each certificate of a file and of folders is found once" fn(heap: Heap) ->
 }
 
 @when(test)
-fn write(path: &Str, texts: &[&Str]) -> Result<(), IoError>
-        uses Fs {
+fn write{Fs}(path: &Str, texts: &[&Str]) -> Result<(), IoError> {
     let file = File.open(path, OpenMode.Write)?
     defer file.close()
     for text in texts {

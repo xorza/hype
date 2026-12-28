@@ -16,14 +16,12 @@ use std.tasks.Tasks
 
 comptime SHORT: Duration = Duration.from_ms(5)
 
-fn tell<T: Show>(line: T)
-        uses Out {
+fn tell<T: Show>{Out}(line: T) {
     Out.print("${line}")
 }
 
 // The next message, as text, and whether it is of the socket it should be.
-async fn next(title: &Str, socket: &UdpSocket, of: Address)
-        uses Net, Out {
+async fn next{Net, Out}(title: &Str, socket: &UdpSocket, of: Address) {
     mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
     match socket.receive(&mut room).await() {
         Ok(message) => {
@@ -34,8 +32,7 @@ async fn next(title: &Str, socket: &UdpSocket, of: Address)
     }
 }
 
-async fn all(heap: Heap) -> Result<(), NetError>
-        uses Net, Tasks, Out {
+async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     let one = Net.bind(Address.local(0))?
     defer one.close()
     let other = Net.bind(Address.local(0))?
@@ -111,20 +108,17 @@ async fn all(heap: Heap) -> Result<(), NetError>
     Ok(())
 }
 
-async fn one_byte(socket: &UdpSocket) -> Result<u32, NetError>
-        uses Net {
+async fn one_byte{Net}(socket: &UdpSocket) -> Result<u32, NetError> {
     mut byte = [0_u8]
     socket.receive(&mut byte).await()?.drop()
     Ok(u32.from(byte[0]))
 }
 
-async fn two(socket: &UdpSocket, to: Address) -> Result<(), NetError>
-        uses Net {
+async fn two{Net}(socket: &UdpSocket, to: Address) -> Result<(), NetError> {
     socket.send(&[30], to).await()?
     socket.send(&[4], to).await()
 }
 
-async fn main(heap: Heap)
-        uses Net, Tasks, Out {
+async fn main{Net, Tasks, Out}(heap: Heap) {
     all(heap).await() catch e { tell("failed: ${e}") }
 }

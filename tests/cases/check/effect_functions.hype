@@ -8,8 +8,7 @@ export effect Log { export fn write(self: &Self, text: &Str) }
 
 impl Log {
     // Its own effect, another's and a type of its caller's.
-    export fn both<T>(value: T, first: &Str, second: &Str) -> T
-            uses Log {
+    export fn both<T>{Log}(value: T, first: &Str, second: &Str) -> T {
         Log.write(first)
         Log.write(second)
         value
@@ -17,12 +16,12 @@ impl Log {
 
     export fn doubled(number: i32) -> i32 { number + number }
 
-    fn twice(text: &Str) uses Log { Log.both((), text, text) }
+    fn twice{Log}(text: &Str) { Log.both((), text, text) }
 }
 
 // A block more adds to them.
 impl Log {
-    fn thrice(text: &Str) uses Log {
+    fn thrice{Log}(text: &Str) {
         Log.twice(text)
         Log.write(text)
     }
@@ -34,25 +33,24 @@ impl Log for Quiet {
     fn write(self: &Self, text: &Str) { }
 }
 
-fn logs(text: &Str) -> i32
-        uses Log {
+fn logs{Log}(text: &Str) -> i32 {
     Log.thrice(text)
     Log.both(Log.doubled(4), "a", "b")
 }
 
-fn through(text: &Str) uses dyn Log { Log.twice(text) }
+fn through{dyn Log}(text: &Str) { Log.twice(text) }
 
 fn quiet() -> i32 {
     with Log = Quiet() { logs("four") }
 }
 
 // One of another module, under the name a `use` gives.
-fn counted() -> i32 uses Count { Count.next_from(From(at: 3)) }
+fn counted{Count}() -> i32 { Count.next_from(From(at: 3)) }
 //- src/counter.hype
 export effect Count { export fn next(self: &mut Self) -> i32 }
 
 export struct From { export at: i32 }
 
 impl Count {
-    export fn next_from(from: From) -> i32 uses Count { Count.next() + from.at }
+    export fn next_from{Count}(from: From) -> i32 { Count.next() + from.at }
 }

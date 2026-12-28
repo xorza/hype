@@ -16,32 +16,27 @@ effect Count { fn next(self: &mut Self) -> u32 }
 
 trait Named { fn name(self: &Self) -> &Str }
 
-async fn wait()
-        uses Tasks {
+async fn wait{Tasks}() {
     Tasks.sleep(Duration(ns: 0)).await().drop()
 }
 
 // Lent to two threads.
-async fn arena(arena: &Arena)
-        uses Tasks {
+async fn arena{Tasks}(arena: &Arena) {
     Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
 }
 
-async fn hidden(named: &dyn Named)
-        uses Tasks {
+async fn hidden{Tasks}(named: &dyn Named) {
     Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
 }
 
 fn read<T>(_value: &T) { }
 
-async fn any<T>(value: T)
-        uses Tasks {
+async fn any<T>{Tasks}(value: T) {
     Tasks.race(async || read(&value), async || 1_u8).await().drop()
 }
 
 // A task gives what it made to another.
-async fn given(byte: u8)
-        uses Tasks {
+async fn given{Tasks}(byte: u8) {
     Tasks.join(
         async || {
             let at: *u8 = &byte
@@ -51,19 +46,16 @@ async fn given(byte: u8)
     ).await().drop()
 }
 
-async fn blocked(arena: &Arena)
-        uses Tasks {
+async fn blocked{Tasks}(arena: &Arena) {
     Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
 }
 
 // Its operation changes it.
-async fn counted()
-        uses Count, Tasks {
+async fn counted{Count, Tasks}() {
     Tasks.join(async || Count.next(), async || Count.next()).await().drop()
 }
 
-async fn within(arena: &Arena, named: &dyn Named) -> Result<usize, TimedOut>
-        uses Tasks {
+async fn within{Tasks}(arena: &Arena, named: &dyn Named) -> Result<usize, TimedOut> {
     let length = Box.new(arena, named.name().len())
     wait().await()
     Ok(*length)
@@ -71,22 +63,19 @@ async fn within(arena: &Arena, named: &dyn Named) -> Result<usize, TimedOut>
 
 async fn no_item() -> Option<*u8> { None }
 
-async fn items(heap: Heap, arena: &Arena)
-        uses Tasks {
+async fn items{Tasks}(heap: Heap, arena: &Arena) {
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
     Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
 }
 
 // What tasks share is `Sync`, which these are where what they hold is `Send`.
-async fn shared(channel: &Channel<*u8>, locked: &Mutex<*u8>, well: &Channel<u8>)
-        uses Tasks {
+async fn shared{Tasks}(channel: &Channel<*u8>, locked: &Mutex<*u8>, well: &Channel<u8>) {
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
     Tasks.join(async || well.close(), async || well.receive().await()).await().drop()
 }
 
 // In one task all of these stay with it.
-async fn well(heap: Heap, named: &dyn Named)
-        uses Count, Tasks {
+async fn well{Count, Tasks}(heap: Heap, named: &dyn Named) {
     let arena = Arena.new(heap)
     wait().await()
     Tasks.timeout(Duration(ns: 1), async || within(&arena, named).await()).await().drop()

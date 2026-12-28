@@ -56,8 +56,11 @@ pub enum ClientState {
 
 impl ClientState {
     /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
-            uses Clock, Random {
+    pub fn handle{Clock, Random}(
+        self: &mut Self,
+        common: &mut CommonState,
+        m: Message,
+    ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic:, sessions:) {
             let handled = traffic.handle(common, m.move())
             sessions.keep(traffic)
@@ -90,12 +93,11 @@ impl ClientState {
         }
     }
 
-    pub fn handle_verdict(
+    pub fn handle_verdict{Clock, Random}(
         self: &mut Self,
         common: &mut CommonState,
         verdict: Result<(), CertificateError>,
-    ) -> Result<(), Error>
-            uses Clock, Random {
+    ) -> Result<(), Error> {
         if self is .Tls12(state) {
             return state.handle_verdict(common, verdict)
         }
@@ -141,12 +143,11 @@ pub enum ClientSessionValue {
 
 impl ClientSessionValue {
     /// The latest of `server_name`'s that has not expired.
-    fn retrieve(
+    fn retrieve{Clock}(
         heap: Heap,
         server_name: ServerName,
         config: &ClientConfig,
-    ) -> Option<ClientSessionValue>
-            uses Clock {
+    ) -> Option<ClientSessionValue> {
         let now_s = Clock.time().unix_s()
         if config.sessions.take_tls13_ticket(server_name) is Some(session) {
             if session.common.has_expired(now_s) {
@@ -192,12 +193,11 @@ pub struct ClientHelloInput {
 }
 
 impl ClientHelloInput {
-    pub fn new(
+    pub fn new{Clock, Random}(
         heap: Heap,
         server_name: ServerName,
         config: &ClientConfig,
-    ) -> ClientHelloInput from config
-            uses Clock, Random {
+    ) -> ClientHelloInput from config {
         mut resuming = ClientSessionValue.retrieve(heap, server_name, config)
         mut session_id = SessionId.random()
         if resuming.as_mut() is Some(.Tls12(session)) {
@@ -223,8 +223,7 @@ impl ClientHelloInput {
         )
     }
 
-    pub fn start_handshake(self: Self, common: &mut CommonState) -> ClientState
-            uses Clock, Random {
+    pub fn start_handshake{Clock, Random}(self: Self, common: &mut CommonState) -> ClientState {
         let key_shares = match self.config.sessions.kx_hint(self.server_name.as_ref()) {
             // The group that the server chose before is the best one that it has.
             Some(group) => tls13.KeyShares.single(common.heap, group),
@@ -241,15 +240,14 @@ impl ClientHelloInput {
     }
 }
 
-fn emit_client_hello_for_retry(
+fn emit_client_hello_for_retry{Clock}(
     transcript_buffer: HandshakeHashBuffer,
     retryreq: Option<&HelloRetryRequest>,
     key_shares: tls13.KeyShares,
     suite: Option<SupportedCipherSuite>,
     input: ClientHelloInput,
     common: &mut CommonState,
-) -> ClientState from input
-        uses Clock {
+) -> ClientState from input {
     mut transcript_buffer = transcript_buffer.move()
     mut input = input.move()
     let heap = common.heap
@@ -510,8 +508,11 @@ impl ExpectServerHello {
     }
 
     /// As `handle`, where the server may ask for another hello too.
-    fn handle_first(self: Self, common: &mut CommonState, m: &Message) -> Result<ClientState, Error>
-            uses Clock, Random {
+    fn handle_first{Clock, Random}(
+        self: Self,
+        common: &mut CommonState,
+        m: &Message,
+    ) -> Result<ClientState, Error> {
         if &m.payload is .Handshake(parsed: .HelloRetryRequest(hrr), encoded:) {
             self.move().handle_hello_retry_request(common, hrr, *encoded)
         } else {
@@ -519,13 +520,12 @@ impl ExpectServerHello {
         }
     }
 
-    fn handle_hello_retry_request(
+    fn handle_hello_retry_request{Clock, Random}(
         self: Self,
         common: &mut CommonState,
         hrr: &HelloRetryRequest,
         encoded: &[u8],
-    ) -> Result<ClientState, Error>
-            uses Clock, Random {
+    ) -> Result<ClientState, Error> {
         common.check_aligned_handshake()?
         let illegal = AlertDescription.IllegalParameter
         let exts = &hrr.extensions

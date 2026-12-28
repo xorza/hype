@@ -53,16 +53,14 @@ impl Show for Problem {
     }
 }
 
-fn main(heap: Heap) -> Result<(), Problem>
-        uses Clock, Desktop, Gpu {
+fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
     defer device.close()
     Desktop.run(heap, |session| turn(session, &device))
 }
 
 /// Draws until the window is closed.
-fn turn(session: &mut Session, device: &Device) -> Result<(), Problem>
-        uses Clock, Gpu {
+fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Triangle"))?
     defer window.close(session)
     mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
@@ -94,14 +92,13 @@ fn turn(session: &mut Session, device: &Device) -> Result<(), Problem>
 }
 
 /// Draws a frame of `size`, with the triangle turned to the left by `angle`.
-fn draw(
+fn draw{Gpu}(
     device: &Device,
     pipeline: &DrawPipeline,
     swapchain: &mut Swapchain,
     size: Pixels,
     angle: f64,
-) -> Result<(), Problem>
-        uses Gpu {
+) -> Result<(), Problem> {
     swapchain.next(size)?
     // As high as it is wide, whatever the window is.
     let side = f32.from(min(size.width, size.height)) * 0.9

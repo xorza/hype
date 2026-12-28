@@ -41,8 +41,12 @@ comptime TRY_MIN_S = 1_i64
 impl CaseTest {
     /// Finds the case, and makes it smaller for `left` at most, of which it takes what it needs. `first` is what
     /// the run of all the cases gave, which is told where no more is found.
-    pub fn find(self: Self, heap: Heap, first: Outcome, left: &mut Duration) -> TestEnd
-            uses Clock, Processes, Threads {
+    pub fn find{Clock, Processes, Threads}(
+        self: Self,
+        heap: Heap,
+        first: Outcome,
+        left: &mut Duration,
+    ) -> TestEnd {
         let case = match self.alone(heap) {
             Ok(Some(alone)) => return self.smaller(heap, alone.move(), left),
             Ok(None) => FailedCase.Unsteady,
@@ -52,8 +56,12 @@ impl CaseTest {
     }
 
     /// Makes the case smaller that fails `alone`.
-    fn smaller(self: Self, heap: Heap, alone: Alone, left: &mut Duration) -> TestEnd
-            uses Clock, Processes, Threads {
+    fn smaller{Clock, Processes, Threads}(
+        self: Self,
+        heap: Heap,
+        alone: Alone,
+        left: &mut Duration,
+    ) -> TestEnd {
         let Alone(nth:, outcome:, took:) = alone.move()
         let longest = max(Duration(ns: took.ns * LONGER_MAX), Duration.from_s(TRY_MIN_S))
         let start = Clock.now()
@@ -73,8 +81,7 @@ impl CaseTest {
     }
 
     /// The first case that fails, how it ends alone and how long that takes. `None` where it passes there.
-    fn alone(self: Self, heap: Heap) -> Result<Option<Alone>, IoError>
-            uses Clock, Processes {
+    fn alone{Clock, Processes}(self: Self, heap: Heap) -> Result<Option<Alone>, IoError> {
         // It is one of those from `low` to the one before `end`.
         mut low = 0_u64
         mut end = self.count
@@ -99,14 +106,13 @@ impl CaseTest {
     }
 
     /// Runs the cases from `first` to the one before `end`.
-    pub fn of_seed(
+    pub fn of_seed{Processes}(
         self: Self,
         heap: Heap,
         first: u64,
         end: u64,
         late: Option<Late>,
-    ) -> Result<Outcome, IoError>
-            uses Processes {
+    ) -> Result<Outcome, IoError> {
         let words = [
             String.from(heap, "${self.seed}"),
             String.from(heap, "${first}"),
@@ -135,8 +141,7 @@ struct Tries {
 
 impl Tries {
     /// Makes the case at `nth` smaller, whose end is `least`.
-    fn search(self: &mut Self, heap: Heap, nth: u64) -> CaseEnd
-            uses Clock, Processes, Threads {
+    fn search{Clock, Processes, Threads}(self: &mut Self, heap: Heap, nth: u64) -> CaseEnd {
         let width = self.test.width
         mut numbers = Numbers.of_case(heap, self.test.seed, nth)
         match self.run(heap, &[numbers.copy(heap)]) {
@@ -152,8 +157,7 @@ impl Tries {
 
     /// Runs the test with each of the numbers, and keeps the end of the first that fails as the least did. Those
     /// after one that fails are killed.
-    fn run(self: &mut Self, heap: Heap, tried: &[Numbers]) -> Tried
-            uses Clock, Processes, Threads {
+    fn run{Clock, Processes, Threads}(self: &mut Self, heap: Heap, tried: &[Numbers]) -> Tried {
         let Tries(test:, until:, longest:, ..) = *self
         let first: Mutex<Option<(nth: usize, outcome: Outcome)>> = Mutex.new(None)
         // Those before it are wanted.
@@ -316,8 +320,7 @@ impl Clock for &Stepping {
     }
 }
 
-test "the case that fails is found, and made smaller where it fails again" fn(heap: Heap)
-        uses Threads {
+test "the case that fails is found, and made smaller where it fails again" fn{Threads}(heap: Heap) {
     let test = CaseTest(
         place: TestPlace(executable: "x", folder: "."),
         name: "a",
@@ -390,8 +393,12 @@ impl Script for Statuses {
     }
 }
 
-test "what is after a try that fails is ended, and what is before it is waited for" fn(heap: Heap)
-        uses Clock, Threads {
+test "what is after a try that fails is ended, and what is before it is waited for" fn{
+    Clock,
+    Threads,
+}(
+    heap: Heap,
+) {
     let children = ScriptedChildren.new(heap, Statuses())
     let numbers = |number: u64| Numbers(of_values: Vec.from(heap, [number]), of_test: Vec.new(heap))
     let start = Clock.now()

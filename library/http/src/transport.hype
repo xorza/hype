@@ -35,27 +35,25 @@ comptime H2 = "h2"
 
 impl Transport {
     /// Has the server that `tcp` leads to show that it is `name`. `tcp` is closed where that fails, or takes longer than `time`.
-    pub async fn connect(
+    pub async fn connect{Clock, Net, Random, Tasks}(
         heap: Heap,
         tcp: TcpStream,
         config: &ClientConfig,
         name: ServerName,
         time: Duration,
-    ) -> Result<Transport, HttpError> from (tcp, config)
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Transport, HttpError> from (tcp, config) {
         let stream = TlsStream.connect(heap, tcp.move(), config, name, &PROTOCOLS, time).await()?
         Transport.Tls(stream.move())
     }
 
     /// Agrees with the client that `tcp` leads to on what they speak over. `tcp` is closed where that fails, or takes longer than
     /// `time`.
-    pub async fn accept(
+    pub async fn accept{Clock, Net, Random, Tasks}(
         heap: Heap,
         tcp: TcpStream,
         over: Over,
         time: Duration,
-    ) -> Result<Transport, HttpError> from (tcp, over)
-            uses Clock, Net, Random, Tasks {
+    ) -> Result<Transport, HttpError> from (tcp, over) {
         let config = match over {
             .Tcp => return Transport.Plain(tcp.move()),
             .Tls(config) => config,
@@ -73,8 +71,10 @@ impl Transport {
     }
 
     /// Fills `into` from its start, and gives how many bytes have come: 0 once no more do.
-    pub async fn read(self: &Self, into: &mut [u8]) -> Result<usize, HttpError>
-            uses Clock, Net, Random {
+    pub async fn read{Clock, Net, Random}(
+        self: &Self,
+        into: &mut [u8],
+    ) -> Result<usize, HttpError> {
         match self {
             .Plain(stream) => stream.read(into).await()?,
             .Tls(stream) => stream.read(into).await()?,
@@ -82,8 +82,7 @@ impl Transport {
     }
 
     /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.
-    pub async fn write_some(self: &Self, bytes: &[u8]) -> Result<usize, HttpError>
-            uses Net {
+    pub async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, HttpError> {
         match self {
             .Plain(stream) => stream.write_some(bytes).await()?,
             .Tls(stream) => stream.write_some(bytes).await()?,
@@ -92,13 +91,12 @@ impl Transport {
 
     /// Writes the bytes from `done` on, which tells of how many it did where it fails or is stopped, and has all of them leave this
     /// end. Each piece has `piece_time` to go out.
-    pub async fn write_all(
+    pub async fn write_all{Net, Tasks}(
         self: &Self,
         bytes: &[u8],
         done: &mut usize,
         piece_time: Duration,
-    ) -> Result<(), HttpError>
-            uses Net, Tasks {
+    ) -> Result<(), HttpError> {
         while *done < bytes.len() {
             *done += Tasks.timeout(
                 piece_time,
@@ -109,8 +107,7 @@ impl Transport {
     }
 
     /// Sends what a `write_some` that was stopped has left.
-    async fn flush(self: &Self) -> Result<(), HttpError>
-            uses Net {
+    async fn flush{Net}(self: &Self) -> Result<(), HttpError> {
         match self {
             .Plain(_) => (),
             .Tls(stream) => stream.write_some(&[]).await()?.drop(),
@@ -119,8 +116,7 @@ impl Transport {
     }
 
     /// Says that no more is written.
-    pub async fn finish(self: &Self) -> Result<(), HttpError>
-            uses Net {
+    pub async fn finish{Net}(self: &Self) -> Result<(), HttpError> {
         match self {
             .Plain(stream) => stream.finish()?,
             .Tls(stream) => stream.finish().await()?,
@@ -142,8 +138,7 @@ impl Transport {
         }
     }
 
-    pub fn close(self: Self)
-            uses Net {
+    pub fn close{Net}(self: Self) {
         match self.move() {
             .Plain(stream) => stream.close(),
             .Tls(stream) => stream.close(),

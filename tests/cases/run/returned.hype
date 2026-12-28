@@ -71,8 +71,7 @@ fn item<I: Iterator<Item = i32>>(it: &mut I) -> Option<i32> {
 fn first<I: Iterator>(it: I, n: I.Item) -> Option<I.Item> {
     n
 }
-fn main(heap: Heap)
-        uses Out {
+fn main{Out}(heap: Heap) {
     let bytes = [1_u8, 2, 3, 4]
     mut more = [1_u8, 2, 3, 4]
     if view(&bytes) is Some(v) {

@@ -5,7 +5,7 @@ name = "hype.core"
 use other.{Far, Trait}
 
 effect MissingReceiver { fn call(self: &Missing) }
-fn invoke_missing() uses MissingReceiver { MissingReceiver.call() }
+fn invoke_missing{MissingReceiver}() { MissingReceiver.call() }
 
 effect Log {
     fn write(self: &Self, text: &Str)
@@ -14,7 +14,7 @@ effect Log {
 
 impl Log {
     fn write(text: &Str) { }
-    fn once() uses Log { Log.flush() }
+    fn once{Log}() { Log.flush() }
     fn once() { }
     fn method(self: &Self) { }
     fn made() -> Self { }
@@ -49,7 +49,7 @@ fn calls(log: &dyn Log) {
     Log.once()
 }
 
-fn others() uses Log, Far {
+fn others{Log, Far}() {
     let log = Log
     log.once()
     Log<i32>.once()
@@ -66,5 +66,5 @@ export trait Trait { }
 
 impl Far {
     fn hidden() { }
-    export fn seen() uses Far { Far.go() }
+    export fn seen{Far}() { Far.go() }
 }

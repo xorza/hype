@@ -9,8 +9,7 @@ fn converted(n: i8) -> char {
     char.from(n)
 }
 
-fn main()
-        uses Out {
+fn main{Out}() {
     Out.print(converted(65))
     converted(-1).drop()
     Out.print("after")
