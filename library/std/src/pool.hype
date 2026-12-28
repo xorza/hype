@@ -229,11 +229,11 @@ pub fn is_large(size: usize, align: usize) -> bool {
 
 /// The class of the smallest block that holds `wanted` bytes, `BLOCK_MAX` at most.
 fn class_of(wanted: usize) -> usize {
-    mut class = 0_usize
-    while block_of(class) < wanted {
-        class += 1
+    if wanted <= BLOCK_MIN {
+        return 0
     }
-    class
+    // The bits of `wanted - 1`, less the 4 of the largest number below `BLOCK_MIN`.
+    60 - usize.from(u64.from(wanted - 1).leading_zeros())
 }
 
 /// The bytes of a block of the class `class`.
@@ -261,6 +261,11 @@ test "a size takes the smallest block that holds it" {
     assert(block_of(8) == CUT_MAX)
     assert(block_of(9) == 8192)
     assert(block_of(16) == BLOCK_MAX)
+    // At each class, its largest size and the next one.
+    for class in 0..class_of(BLOCK_MAX) {
+        assert(class_of(block_of(class)) == class)
+        assert(class_of(block_of(class) + 1) == class + 1)
+    }
 }
 
 test "pages are whole" {
