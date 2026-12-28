@@ -811,6 +811,21 @@ test "a float is computed with in its own registers" fn(heap: Heap) {
     )
 }
 
+test "a number is turned" fn(heap: Heap) {
+    encodes(
+        heap,
+        Inst.RotateRight(size: Size.Wide, rd: RAX, rn: R15, by: 59),
+        "rorx rax, r15, 59",
+        "c4 c3 fb f0 c7 3b",
+    )
+    encodes(
+        heap,
+        Inst.RotateRight(size: Size.Least, rd: R15, rn: RAX, by: 25),
+        "rorx r15d, eax, 25",
+        "c4 63 7b f0 f8 19",
+    )
+}
+
 test "a number is counted, rounded and multiplied" fn(heap: Heap) {
     encodes(
         heap,

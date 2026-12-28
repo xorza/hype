@@ -59,7 +59,7 @@ pub fn bound(function: &Function, value: ValueId) -> u64 {
             .U32 => 0xffff_ffff,
             _ => ONES,
         },
-        .Extend(ty:, ..) | .FloatToInt(ty:, ..) => largest_word(ty),
+        .Extend(ty:, ..) | .FloatToInt(ty:, ..) | .RotateLeft(ty:, ..) => largest_word(ty),
         .Int(op:, ty:, rhs:, ..) => {
             let most = largest_word(ty)
             let rhs = constant(function, rhs) else { return most }
@@ -215,6 +215,10 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             },
             None => Simpler.Same,
         },
+        .RotateLeft(ty:, value:, by:) => match constant(function, value) {
+            Some(bits) => Simpler.Const(turned(ty, bits, by)),
+            None => Simpler.Same,
+        },
         .Extend(ty:, value:) => {
             if is_extended(function, ty, value) {
                 return Simpler.Value(value)
@@ -260,6 +264,40 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
     }
 }
 
+/// A number of a type of `RotateLeft` turned to the left.
+pub fn turned(ty: IntType, value: u64, by: u32) -> u64 {
+    let by = u64.from(by)
+    int.extend(ty, value << by | value >> (ty.bits() - by))
+}
+
+/// What two shifts of one number are together, where one gives the bits that the other drops: no bit is of both, so it is
+/// the same whether they are joined by `|`, `^` or `+`.
+fn rotation(function: &Function, ty: IntType, lhs: ValueId, rhs: ValueId) -> Option[Op] {
+    if ty.signedness() == Signedness.Signed || ty.bits() < 32 {
+        return None
+    }
+    let first = function.insts[lhs].op
+    let second = function.insts[rhs].op
+    let (left:, right:) = if first is .Int(op: .Shl, ..) {
+        (left: first, right: second)
+    } else {
+        (left: second, right: first)
+    }
+    let (value:, by:) = match left {
+        .Int(op: .Shl, ty: of, lhs: value, rhs: by) if of == ty => (value:, by:),
+        _ => return None,
+    }
+    let rest = match right {
+        .Int(op: .Shr, ty: of, lhs: other, rhs: rest) if of == ty && other == value => rest,
+        _ => return None,
+    }
+    let by = constant(function, by)?
+    let rest = constant(function, rest)?
+    // One by all bits is a panic.
+    let is_whole = by < ty.bits() && rest < ty.bits() && by + rest == ty.bits()
+    is_whole.then(|| Op.RotateLeft(ty:, value:, by: u32.from(by)))
+}
+
 fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId) -> Simpler {
     let same = Simpler.Same
     if lhs == rhs && constant(function, lhs) is None {
@@ -267,6 +305,11 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
             .Sub | .SubWrapping | .BitXor => Simpler.Const(0),
             .BitAnd | .BitOr => Simpler.Value(lhs),
             _ => same,
+        }
+    }
+    if op is .BitOr | .BitXor | .Add | .AddWrapping {
+        if rotation(function, ty, lhs, rhs) is Some(rotation) {
+            return Simpler.Op(rotation)
         }
     }
     let number = match constant(function, lhs), constant(function, rhs) {

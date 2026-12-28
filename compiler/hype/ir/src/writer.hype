@@ -283,6 +283,7 @@ impl Writer {
             .FloatUnary(..) |
             .MulAdd(..) |
             .Count(..) |
+            .RotateLeft(..) |
             .Compare(..) |
             .Extend(..) |
             .IntToFloat(..) |
@@ -597,6 +598,71 @@ test "an operator gives what the interpreter says" fn(heap: Heap) {
                     }
                     assert(trace(heap, &writer.out, &[*given]).ended == expected)
                 }
+            }
+        }
+    }
+}
+
+test "two shifts of a number are a rotation where each of its bits is in one of them" fn(
+    heap: Heap,
+) {
+    let cases = [
+        (left: 5_u64, right: 27_u64, join: BinOp.BitOr, name: "u32", is_turn: true),
+        (left: 31, right: 1, join: BinOp.BitXor, name: "u32", is_turn: true),
+        (left: 4, right: 60, join: BinOp.Add, name: "u64", is_turn: true),
+        (left: 63, right: 1, join: BinOp.AddWrapping, name: "usize", is_turn: true),
+        (left: 5, right: 26, join: BinOp.BitOr, name: "u32", is_turn: false),
+        (left: 5, right: 28, join: BinOp.BitOr, name: "u32", is_turn: false),
+        (left: 5, right: 27, join: BinOp.BitAnd, name: "u32", is_turn: false),
+        (left: 5, right: 27, join: BinOp.SubWrapping, name: "u32", is_turn: false),
+        (left: 5, right: 27, join: BinOp.BitOr, name: "i32", is_turn: false),
+        (left: 5, right: 27, join: BinOp.BitOr, name: "u64", is_turn: false),
+        (left: 5, right: 2, join: BinOp.BitOr, name: "u7", is_turn: false),
+    ]
+    mut writer = Writer.new(heap)
+    for (left: by, right: rest, join:, name:, is_turn:) in &cases {
+        let ty = int.named(*name)
+        for is_left_first in &[true, false] {
+            let word = started(&mut writer)
+            let word = writer.push(Op.Extend(ty:, value: word), Class.Word)
+            let (by_value:, rest_value:) = (
+                by_value: writer.constant(*by, Class.Word),
+                rest_value: writer.constant(*rest, Class.Word),
+            )
+            let left = Op.Int(op: BinOp.Shl, ty:, lhs: word, rhs: by_value)
+            let left = writer.push(left, Class.Word)
+            let right = Op.Int(op: BinOp.Shr, ty:, lhs: word, rhs: rest_value)
+            let right = writer.push(right, Class.Word)
+            let (lhs:, rhs:) = if *is_left_first {
+                (lhs: left, rhs: right)
+            } else {
+                (lhs: right, rhs: left)
+            }
+            let whole = writer.push(Op.Int(op: *join, ty:, lhs:, rhs:), Class.Word)
+            let op = writer.out.insts[whole].op
+            if *is_turn {
+                assert(op == Op.RotateLeft(ty:, value: word, by: u32.from(*by)))
+            } else {
+                assert(op is .Int(..))
+            }
+            give(&mut writer, &[whole])
+            for given in &edges(ty) {
+                let left = BinOp.Shl.eval_int(ty, *given, *by) catch _ {
+                    panic("it is below the bits")
+                }
+                let right = BinOp.Shr.eval_int(ty, *given, *rest) catch _ {
+                    panic("it is below the bits")
+                }
+                let (lhs:, rhs:) = if *is_left_first {
+                    (lhs: left, rhs: right)
+                } else {
+                    (lhs: right, rhs: left)
+                }
+                let expected = match join.eval_int(ty, lhs, rhs) {
+                    Ok(bits) => Ended.Returned(Vec.from(heap, [bits])),
+                    Err(kind) => Ended.Panicked(kind),
+                }
+                assert(trace(heap, &writer.out, &[*given]).ended == expected)
             }
         }
     }

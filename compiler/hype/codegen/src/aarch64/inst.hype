@@ -58,6 +58,8 @@ pub(parent) enum Inst {
     MulAdd(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg),
     /// `sbfm` and `ubfm`, which `sbfx`, `ubfx` and `asr` by a number are written as.
     Bitfield(extension: Extension, rd: Reg, rn: Reg, immr: u64, imms: u64),
+    /// `ror`: a register turned to the right, or the low 32 bits of one, with zeros above.
+    RotateRight(is_wide: bool, rd: Reg, rn: Reg, by: u64),
     /// `cmp reg, reg, sxtb` and its wider forms: whether a register is its low bytes, which are not all 8, with their
     /// sign.
     CmpSigned(width: Width, reg: Reg),
@@ -553,6 +555,11 @@ impl Inst {
                     .Zero => 0xd340_0000,
                 }
                 word | immr << 16 | imms << 10 | or_zr(rn) << 5 | or_zr(rd)
+            },
+            .RotateRight(is_wide:, rd:, rn:, by:) => {
+                assert(by < if is_wide { 64_u64 } else { 32 })
+                let word: u64 = if is_wide { 0x93c0_0000 } else { 0x1380_0000 }
+                word | or_zr(rn) << 16 | by << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
             .CmpSigned(width:, reg:) => {
                 let option: u64 = match width {

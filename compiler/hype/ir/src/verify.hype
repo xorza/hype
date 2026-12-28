@@ -337,6 +337,7 @@ fn class_of(inst: Inst) -> Class {
         .Slot(..) |
         .Int(..) |
         .Count(..) |
+        .RotateLeft(..) |
         .Compare(..) |
         .Extend(..) |
         .FloatToInt(..) |

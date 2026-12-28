@@ -417,6 +417,11 @@ impl Machine for X64Assembler {
                 }
                 self.push(Inst.Count(op:, rd: given(result), rn: word(places[0])))
             },
+            .RotateLeft(ty:, by:, ..) => {
+                let size = if is_wide(ty) { Size.Wide } else { Size.Least }
+                let by = ty.bits() - u64.from(by)
+                self.push(Inst.RotateRight(size:, rd: given(result), rn: word(places[0]), by:))
+            },
             .Compare(test) => {
                 let holds = self.flags(function, test, places)
                 self.set(given(result), holds)

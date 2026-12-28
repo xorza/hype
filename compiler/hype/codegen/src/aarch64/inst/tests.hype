@@ -147,6 +147,15 @@ test "two registers give a third" {
     encodes(binary(BinaryOp.Umulh, X0, LR, LR), 0x9bc0_7c00 | (30 << 16) | (30 << 5))
 }
 
+test "a number is turned" {
+    // `ror x30, x0, #59` and `ror w0, w30, #25`.
+    encodes(Inst.RotateRight(is_wide: true, rd: LR, rn: X0, by: 59), 0x93c0_0000 | (59 << 10) | 30)
+    encodes(
+        Inst.RotateRight(is_wide: false, rd: X0, rn: LR, by: 25),
+        0x1380_0000 | (30 << 16) | (25 << 10) | (30 << 5),
+    )
+}
+
 test "a product is added to a register or taken from it" {
     // `rm` at bit 16, `ra` at bit 10, `rn` at bit 5. `mul x0, x30, x0` adds to zero.
     encodes(mul_add(MulAddOp.Madd, X0, LR, X0, ZR), 0x9b00_0000 | (31 << 10) | (30 << 5))

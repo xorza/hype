@@ -56,6 +56,8 @@ pub(parent) enum Inst {
     Shift(op: ShiftOp, rd: Reg, rn: Reg, by: Reg),
     /// A shift by a number below 64.
     ShiftImm(op: ShiftOp, rd: Reg, by: u64),
+    /// `rorx`: a register turned to the right, or the low 32 bits of one, with zeros above.
+    RotateRight(size: Size, rd: Reg, rn: Reg, by: u64),
     /// `setcc`: the low byte is 1 where the condition holds and 0 where not. The rest is kept.
     Set(cond: Cond, rd: Reg),
     Push(rn: Reg),
@@ -517,6 +519,12 @@ impl Inst {
             .ShiftImm(op:, rd:, by:) => {
                 assert(by < 64)
                 out.reg(true, 0xc1, op.number(), rd.number)
+                out.byte(u8.from(by))
+            },
+            .RotateRight(size:, rd:, rn:, by:) => {
+                assert(by < 64)
+                let of = Vex(table: Table.X0f3a, prefix: Prefix.XF2, opcode: 0xf0)
+                out.vex(of, size, rd.number, 0, rn.number)
                 out.byte(u8.from(by))
             },
             .Set(cond:, rd:) => {

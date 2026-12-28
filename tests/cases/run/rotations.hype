@@ -1,0 +1,34 @@
+//- package.hype
+name = "corpus.rotations"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "{repo}/library/std"))
+//- src/main.hype
+// Two shifts of one number whose counts are its bits together turn it, however they are joined, and shifts that only look so
+// do not.
+use std.out.Out
+
+@cold fn joined(x: u32) -> u32 { x << 5 | x >> 27 }
+@cold fn differing(x: u64) -> u64 { x >> 5 ^ x << 59 }
+@cold fn added(x: usize) -> usize { (x << 63) + (x >> 1) }
+
+// The upper half of a register is no part of it.
+@cold fn of_wider(x: u64) -> u64 {
+    let low = u32.wrapping_from(x)
+    u64.from(low << 31 | low >> 1)
+}
+
+@cold fn signed(x: i32) -> i32 { x << 8 | x >> 24 }
+@cold fn narrow(x: u16) -> u16 { x << 4 | x >> 12 }
+@cold fn too_few(x: u32) -> u32 { x << 5 | x >> 26 }
+@cold fn of_two(x: u32, y: u32) -> u32 { x << 5 | y >> 27 }
+@cold fn both(x: u32) -> u32 { (x << 5) & (x >> 27) }
+
+fn main()
+        uses Out {
+    Out.print("${joined(0x8000_0001)} ${joined(0xffff_ffff)} ${joined(0)}")
+    Out.print("${differing(33)} ${differing(1_u64 << 63)}")
+    Out.print("${added(3)} ${added(1_usize << 63)}")
+    Out.print("${of_wider(0xffff_ffff_0000_0003)}")
+    Out.print("${signed(-2)} ${narrow(0x8001)} ${too_few(0x8000_0001)}")
+    Out.print("${of_two(1, 0x8000_0000)} ${both(0x8800_0001)}")
+}

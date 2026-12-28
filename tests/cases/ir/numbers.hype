@@ -8,6 +8,8 @@ name = "hype.core"
 
 @cold fn shifts(a: u64, by: u64) -> u64 { a << by | a >> 3 }
 
+@cold fn turned(a: u32) -> u32 { a << 5 | a >> 27 }
+
 // On x86-64 one instruction gives both halves, and on aarch64 each is one of its own.
 @cold fn whole_product(a: u64, b: u64) -> (high: u64, low: u64) { mul_wide(a, b) }
 
@@ -42,6 +44,7 @@ fn main() {
     sums(1, 2).drop()
     narrow(1, 2).drop()
     shifts(1, 2).drop()
+    turned(1).drop()
     whole_product(1, 2).drop()
     floats(1.0, 2.0).drop()
     both(true, false).drop()

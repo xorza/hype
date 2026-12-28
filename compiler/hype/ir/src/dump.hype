@@ -197,6 +197,11 @@ impl Dump {
                 self.out.append("${op}")
                 self.unary("", value)
             },
+            .RotateLeft(ty:, value:, by:) => {
+                self.out.append("RotateLeft[${ty}](")
+                self.value(value)
+                self.out.append(", ${by})")
+            },
             .MulAdd(a:, b:, c:) => {
                 self.out.append("MulAdd(")
                 self.three(a, b, c)

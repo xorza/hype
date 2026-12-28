@@ -163,6 +163,9 @@ On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its fi
 - **`add rsp, 8` in place of `lea rsp, [rbp-8]` where a function ends made `fib` 25% faster**, and no other kernel faster or slower. By hand, in C with the same instructions: 8.8 ms as it was, 7.5 with the sum, 6.5 with no frame record, 6.6 with the record made after the test of the
   least numbers, and 3.1 to 3.7 by clang, which puts the function into itself.
 
+- **A rotation as one instruction**, 2026-12-28, by benches of the old and the new in turns: the hash of words 23% faster, 117 us to 90.0, SHA-256 30%, SHA-512 29, SHA-3 25, ChaCha20-Poly1305 25, and the making of a key of ML-KEM 8. X25519 and Ed25519 are as they were. The compiler has 2,528 bytes of code less, `server` 1,648,
+  and the two others as many as before.
+
 ## What was counted and not built
 
 2026-12-27, each on a copy with all of the steps above but the last, beside the same without it.
@@ -190,4 +193,3 @@ On 2026-12-27, `hype test . --jobs 1` over this repository's workspace to its fi
 
   In Hype `child += usize.from(a).wrapping_sub(usize.from(b)) >> 63` in place of the `if` takes the kernel of 20,000 from 1.08 ms to 0.53. So the checks cost little. The number is 2.6 times as fast where all is in the cache, and up to twice as slow where it is not, as the processor no longer reads ahead along the way it guessed. [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/branchelim.go) makes no such number of what
   an address is computed from, for that reason.
-- **The hash lacks a rotation.** `x << 5 | x >> 59` is a move, two shifts and an `or`. By hand, 1,000,000 words take 1.19 ms so, and 0.93 with `rol`. The word read by the `xor` itself gave no more, and the loop turned made it 1.30. `crypto` rotates in 133 places.
