@@ -2,8 +2,7 @@
 
 Shaders are written in `.hype` files as functions of a kind of their own, which hold to the rules of a GPU and not to those of the processor. Speed comes first. That is the user's choice, and
 takes the place of an earlier plan to compile ordinary Hype for the GPU. With it comes `test_assert`, a check that only the tests make, for the processor's code too. The facts are measured
-[here](../research/2026-12-26-gpu-rules-measured.md) and [here](../research/2026-12-26-shaders-in-hype.md). Nothing is built yet. All but `test_assert` comes after the
-[brackets](brackets-and-effects.md), by which `blur<33>` is a value.
+[here](../research/2026-12-26-gpu-rules-measured.md) and [here](../research/2026-12-26-shaders-in-hype.md). Nothing is built yet.
 
 ## Why
 
@@ -88,7 +87,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **A `gpu fn` calls a `gpu fn`, and no other function calls one.** Structs, enums, traits, constants and `comptime` functions are for both. So no line of code has two meanings. Cost: a helper that both sides need is written twice.
 - **One that a pipeline starts has a marker with its stage**: `@compute(group: [8, 8, 1])`, `@vertex`, `@fragment`, `@mesh(group:, corners:, triangles:)`, `@task(group:)`, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) and Metal have. The numbers are
   `comptime` and may name its `comptime` parameters. No `gpu fn` calls one of these. Cost: `DESIGN.md` says that a marker changes nothing of what it stands on, and has to name these five beside it.
-- **Its name is a value of its shader's type**, `ComputeShader<BlurRoot>`, and so is `blur<33>`, the name with its arguments, as [of any function](brackets-and-effects.md). So a dispatch with another root does not compile, nor does a pipeline whose fragment shader takes what its vertex shader does not give. Such a value holds data that the backend
+- **Its name is a value of its shader's type**, `ComputeShader<BlurRoot>`, and so is `blur<33>`, the name with its arguments, as of any function. So a dispatch with another root does not compile, nor does a pipeline whose fragment shader takes what its vertex shader does not give. Such a value holds data that the backend
   makes, so it is none that `comptime` code can look into.
 - **Its first parameter is the root, by value, and each after it is told by its type**: `Thread`, `Subgroup`, `Group<T, N>`, `Fixed<C>`, `Vertex`, `Pixel`. One that is not used is left out. A field of the root is read where the code names it, straight from
   the push constants. Refused: all of it copied first, as the earlier plan had it; what a stage has as names that are there everywhere, as GLSL's `gl_` ones, by which no signature says what a helper needs.

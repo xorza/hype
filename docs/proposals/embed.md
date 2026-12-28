@@ -1,7 +1,6 @@
 # Files that become part of a program
 
-`embed_bytes` and `embed_text` of `core.embed` give what a file of the package holds, read as the program is compiled. The files lie in the package's folder `assets/`. Nothing is built yet. It comes after the
-[brackets](brackets-and-effects.md), by which a function takes a text in `< >`.
+`embed_bytes` and `embed_text` of `core.embed` give what a file of the package holds, read as the program is compiled. The files lie in the package's folder `assets/`. Nothing is built yet.
 
 ```
 use core.embed.{embed_bytes, embed_text}

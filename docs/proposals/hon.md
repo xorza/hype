@@ -1,7 +1,6 @@
 # `.hon`: one format for data
 
-Data that people write and read has one format, a value as it stands in Hype: the manifests, `package.hon` and `workspace.hon`, and the settings, assets and dumps that `hype.serial` writes. A `.hype` file is code and nothing else. That a file is one value, and its ending, are the user's choice. Nothing is built yet. It comes after the
-[brackets](brackets-and-effects.md), as the grammars of both change.
+Data that people write and read has one format, a value as it stands in Hype: the manifests, `package.hon` and `workspace.hon`, and the settings, assets and dumps that `hype.serial` writes. A `.hype` file is code and nothing else. That a file is one value, and its ending, are the user's choice. Nothing is built yet.
 
 ```
 // package.hon
