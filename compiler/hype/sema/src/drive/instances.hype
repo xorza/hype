@@ -3,6 +3,7 @@
 use check.Checker
 use check.impl_constant.put_constants
 use collections.id.Id
+use core.alloc.Heap
 use core.cmp.Eq
 use core.convert.From
 use core.iter.Iterator
@@ -11,6 +12,7 @@ use core.panic.{assert, panic, unreachable}
 use core.set.Set
 use core.vec.Vec
 use drive.specialize.{declare_own, signature_with}
+use machine.tests.Checked
 use mir.{BlockId, Callee, Mir, Statement, keep_mir, virtual_callee}
 use mir.operators.{of_drop, of_operator}
 use mir.prepare.prepare
@@ -51,24 +53,29 @@ pub enum RunBy {
     Executable,
 }
 
-/// Makes every instance the bodies of `roots` reach, with how deep inside others each
-/// root was made, and each one's body: a function's checked where it is not yet, and a
+/// Makes every instance that the body of `root`, a comptime value, reaches, and each
+/// one's body: a function's checked where it is not yet, and a
 /// generic one's with its arguments put in, breadth first, so each is reached as shallow
 /// as it can be. Each call is changed to the instance it calls. An instance made
 /// [`INSTANCE_DEPTH_MAX`] deep inside others, or past the
 /// limit of them, is reported, and is not made. A function whose body is being checked
 /// is in a circle with the comptime value that runs it, which is reported. Where an
 /// instance reached has no body, as its function has an error, or holds a value of a type
-/// that has one, the result is that.
-pub fn reach_instances(
-    program: &mut Program,
-    roots: Vec<(instance: InstanceId, depth: usize)>,
-    run_by: RunBy,
-) -> Result<(), Reported> {
-    mut reach = Reach.new(program, roots.move(), run_by)
+/// that has one, the result is that. What a walk before this one found right is not walked
+/// again, as most values run the same few functions.
+pub fn reach_instances(program: &mut Program, root: InstanceId) -> Result<(), Reported> {
+    let roots = Vec.from(program.heap, [(instance: root, depth: 0_usize)])
+    mut reach = Reach.new(program, roots.move(), RunBy.Compiler)
     let reached = reach.run(program, || false) else { unreachable() }
+    let asked = program.type_ids.asked()
     for (instance:, ..) in &reach.queue {
         program.type_ids.runs(program.instances[*instance].def)
+    }
+    // Each value that runs what asks for the number of a type is to be known as one.
+    if reached is Ok(_) && program.type_ids.asked() == asked {
+        for (instance:, ..) in &reach.queue {
+            program.instances.set_runnable(*instance)
+        }
     }
     reached
 }
@@ -464,6 +471,9 @@ impl Reach {
         if self.queued.contains(&instance) || program.is_extern(instance) {
             return Ok(())
         }
+        if self.run_by == RunBy.Compiler && program.instances.is_runnable(instance) {
+            return Ok(())
+        }
         let called = program.instances[instance]
         if !is_supplied(program, called) {
             check_called(program, called.def, node, caller)?
@@ -743,4 +753,44 @@ fn needs_itself(program: &mut Program, node: NodeId, caller: InstanceId) -> Repo
 /// Whether `statement` reads the size or the alignment of a type that has no layout.
 fn measures_unknown(program: &Program, statement: Statement) -> bool {
     statement is .Assign(value: .Measure(ty:, ..), ..) && layout(program, ty) is None
+}
+
+test "what a comptime value was found to reach is not walked for another" fn(heap: Heap) {
+    let main = "
+        comptime ONE: u64 = outer()
+        comptime ID: u64 = numbered()
+        fn outer() -> u64 { inner() }
+        fn inner() -> u64 { 1 }
+        fn numbered() -> u64 { number<u8>() }
+        fn number<T>() -> u64 { T.id }
+        fn main() { }
+    "
+    mut of = Checked.new(heap, main)
+    let program = &mut of.program
+    let named = |program: &Program, name: &Str| {
+        let made = program.instances.made().iter().find(|made| {
+            let def = program.instances[made.instance].def
+            &program.symbols[program.defs[def].name] == name
+        })
+        made.map(|made| made.instance) else { panic("it is made") }
+    }
+    let cases = [
+        (name: "ONE", count: 1_usize, is_runnable: true),
+        (name: "outer", count: 1, is_runnable: true),
+        (name: "inner", count: 1, is_runnable: true),
+        // Itself and the two that it reaches, as one of these asks for the number of a type.
+        (name: "ID", count: 3, is_runnable: false),
+        (name: "numbered", count: 2, is_runnable: false),
+        (name: "number", count: 1, is_runnable: false),
+        // No value runs it.
+        (name: "main", count: 1, is_runnable: false),
+    ]
+    for (name:, count:, is_runnable:) in &cases {
+        let root = named(program, *name)
+        assert(program.instances.is_runnable(root) == *is_runnable)
+        let roots = Vec.from(heap, [(instance: root, depth: 0_usize)])
+        mut reach = Reach.new(program, roots.move(), RunBy.Compiler)
+        assert(reach.run(program, || false) == Some(Ok(())))
+        assert(reach.queue.len() == *count)
+    }
 }

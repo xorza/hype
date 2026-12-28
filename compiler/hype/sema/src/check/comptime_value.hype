@@ -15,7 +15,7 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use drive.instances.{RunBy, reach_instances}
+use drive.instances.reach_instances
 use hir.{Expr, ExprId}
 use machine.{Machine, Outcome}
 use mir.{Mir, keep_mir}
@@ -123,7 +123,7 @@ pub fn compute(
     ty: TyId,
 ) -> Result<Comptime, Reported> {
     let def = program.instances[instance].def
-    reach_instances(program, Vec.from(program.heap, [(instance:, depth: 0)]), RunBy.Compiler)?
+    reach_instances(program, instance)?
     // The program is added to once the machine, which reads it, is gone.
     let (outcome:, returned:, panic_text:) = {
         mut machine = Machine.new(program, program.limits.fuel, COMPTIME_CALLS_MAX)

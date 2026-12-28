@@ -39,6 +39,7 @@ struct InstanceRow {
     /// Of a generic function.
     caller: Option<Caller>,
     body: InstanceBody,
+    is_runnable: bool,
 }
 
 /// What is known of the body of an instance.
@@ -76,7 +77,9 @@ impl Instances {
     pub fn name(self: &mut Self, instance: Instance) -> InstanceId {
         let id = self.named.intern(instance)
         if id.index() == self.rows.len() {
-            let row = self.rows.push(InstanceRow(caller: None, body: InstanceBody.Named))
+            let row = self.rows.push(
+                InstanceRow(caller: None, body: InstanceBody.Named, is_runnable: false),
+            )
             assert(row == id)
         }
         id
@@ -102,6 +105,18 @@ impl Instances {
 
     pub fn body(self: &Self, id: InstanceId) -> InstanceBody {
         self.rows[id].body
+    }
+
+    /// Whether the interpreter can run `id` with no more made: it and all that it reaches have their bodies, and none of
+    /// these asks for the number of a type.
+    pub fn is_runnable(self: &Self, id: InstanceId) -> bool {
+        self.rows[id].is_runnable
+    }
+
+    pub fn set_runnable(self: &mut Self, id: InstanceId) {
+        let row = &mut self.rows[id]
+        assert(row.body is .Made(_))
+        row.is_runnable = true
     }
 
     /// Begins to check the body of `id`.
