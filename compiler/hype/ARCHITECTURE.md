@@ -78,6 +78,10 @@ interpreted first. That is why `sema` is one package.
 - **The files of a program are read, then parsed by several threads, then declared in one order by one.** So the number of
   a name, and with it the order of what prints, does not depend on which thread was faster. Refused: names interned by
   the threads.
+- **The bodies are checked by one thread**, some [3 s for the compiler itself](../../docs/research/2026-12-28-check-on-threads.md), and a dependency that is kept is not checked again. The user's choice. Refused: a layer of tables for each body over a program that nobody changes, put in one after another and
+  checked again where two computed the same, as [Block-STM](https://arxiv.org/abs/2203.06871) runs transactions, at most 5.7 times as fast on 8 threads. It takes `unsafe`, as no struct can keep a `&mut` to what holds a borrow, some 40 tables with two parts, and what it misses is wrong quietly; rustc had
+  [an interner of each inference](https://rust-lang.github.io/compiler-team/minutes/design-meeting/2019-06-21-the-gcx-tcx-transition) over that of the program, and removed it. Refused too: tables behind locks, as [rustc](https://rustc-dev-guide.rust-lang.org/parallel-rustc.html) has, by which numbers follow the
+  faster thread; only moves and borrows on threads, at most 1.36 times as fast; a thread for each package, at most 1.2.
 - **Both engines read one `Mir`**, so the order of drops and of `defer` is decided once. Refused: an
   interpreter over `Hir`, a second implementation of those rules beside the lowering.
 - **The interpreter is no way to run a program**: comptime needs it, and it checks `unsafe` code there as
