@@ -1,7 +1,7 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
 use check.Checker
-use check.call.forget_ty
+use check.call.{forget_args, forget_ty}
 use check.closure.{closure_as, closure_given, is_fn_taken, out_of_capture}
 use check.expect.{Change, Expect, Reach, Use}
 use check.fallible.{is_err_returned, operand_hint, wrapped}
@@ -23,7 +23,7 @@ use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
-use program.ty.{
+use program.ty.{AssocTy, 
     ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, TysId, VarKind,
 }
 use program.types.Types
@@ -287,7 +287,11 @@ pub(parent) fn not_known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId 
         None => CheckError.TypeNotKnown(at),
     }
     checker.names.error(SemaError.Check(error)).drop()
-    forget_ty(checker, ty)
+    match checker.kind(ty) {
+        // It waits for these, which are told of by this.
+        .Assoc(AssocTy(args:, ..)) => forget_args(checker, args),
+        _ => forget_ty(checker, ty),
+    }
     checker.error
 }
 
@@ -568,23 +572,15 @@ fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locatio
 pub(parent) fn fits(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
     match checker.kind(found), checker.kind(expected) {
         .Error, _ => {
-            forget_beside(checker, expected)
+            forget_ty(checker, expected)
             true
         },
         _, .Error => {
-            forget_beside(checker, found)
+            forget_ty(checker, found)
             true
         },
         .NeverTy, _ => true,
         _, _ => is_same(checker, found, expected, at),
-    }
-}
-
-/// Forgets what the type `ty` leaves open, which one that is wrong may have stated: it states no argument of an
-/// associated type.
-fn forget_beside(checker: &mut Checker, ty: TyId) {
-    if !is_open_assoc(checker, ty) {
-        forget_ty(checker, ty)
     }
 }
 

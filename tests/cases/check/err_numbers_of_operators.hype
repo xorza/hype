@@ -84,4 +84,18 @@ fn to_unary() { ![1] = 1 }
 fn let_number(s: Several) { let 1 = s.move() * 2.0 }
 fn unused(s: Several) { s.move() * 2.0 == 1 }
 
+// What an operator gives before its number has a type is a type that a tuple has a field of.
+fn of_other_fields(s: Several) { let (a: 2, twice: x) = (a: s.move() * 2.0, b: 3) }
+fn of_other_bound(s: Several) { let (a: y, twice: x) = (a: s.move() * 2.0, b: 3_i32) }
+fn of_other_arm(s: Several) { match (a: s.move() * 2.0, b: 3) { (a: 2, twice: x) => { }, _ => { } } }
+
+// A number with no type states nothing of the argument beside it, which is told of too.
+fn open_first() { arg(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
+fn open_second() { arg(Of(it: None) * 1.0_f64, Of(it: None) * 2.0) }
+fn open_both() { arg(Of(it: None) * 1.0, Of(it: None) * 2.0) }
+fn open_in_list() { let z = [Of(it: None) * 2.0, Of(it: None) * 1.0_f64] }
+fn open_in_arms(b: bool) { let z = if b { Of(it: None) * 2.0 } else { Of(it: None) * 1.0_f64 } }
+fn open_assigned() { mut z = Of(it: None) * 2.0
+ z = Of(it: Some(1_u8)) * 1.0_f64 }
+
 fn main() { }

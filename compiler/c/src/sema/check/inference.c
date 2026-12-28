@@ -467,7 +467,13 @@ void type_needed(Checker *c, Type type, const Node *at) {
     } else {
         check_error(c, at, "nothing before this states its type: write it where the value is made");
     }
-    abandon_inference(type);
+    // It waits for the arguments of an associated type, which are told of by this.
+    type = root(type);
+    if (type.kind == TYPE_PARAM) {
+        abandon_arguments(variable_arguments(type));
+    } else {
+        abandon_inference(type);
+    }
 }
 
 bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
@@ -894,7 +900,8 @@ static void abandon_value(const Parameter *p) {
 }
 static void abandon(Type type, size_t depth) {
     type = root(type);
-    if (!type.open) {
+    // What is wrong states no argument of an associated type.
+    if (!type.open || type.kind == TYPE_PARAM) {
         return;
     }
     if (unbound_number(type) || type.kind == INFER_TYPE) {
@@ -969,14 +976,6 @@ static bool waits_for_other(Checker *c, const Variable *v) {
     }
     return false;
 }
-// Abandons what `type` leaves open, which one that is wrong may have stated: it states no argument
-// of an associated type.
-static void abandon_beside(Checker *c, Type type) {
-    type = resolve_type(c->arena, type);
-    if (type.kind != TYPE_PARAM) {
-        abandon_inference(type);
-    }
-}
 // Leaves untold what waits for a type that is wrong by now.
 static void abandon_waiting(Checker *c) {
     // Each round but the last abandons one more.
@@ -987,8 +986,8 @@ static void abandon_waiting(Checker *c) {
                 (!holds_error(p->want, 0) && !holds_error(p->input.found, 0))) {
                 continue;
             }
-            abandon_beside(c, p->want);
-            abandon_beside(c, p->input.found);
+            abandon_inference(p->want);
+            abandon_inference(p->input.found);
             p->abandoned = true;
             changed = true;
         }

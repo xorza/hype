@@ -115,6 +115,9 @@ fn missing_result(a: Several) -> Missing { a.move() * 2.0 }
 src/main.hype:69:55: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn missing_result(a: Several) -> Missing { a.move() * 2.0 }
                                                       ^^^
+src/main.hype:70:27: error: nothing here states the argument of `T`: a call states it in `[]`
+fn of_open_types() { pair(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
+                          ^^^^^^^^^^^^
 src/main.hype:70:42: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_open_types() { pair(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
                                          ^^^
@@ -157,3 +160,78 @@ fn unused(s: Several) { s.move() * 2.0 == 1 }
 src/main.hype:82:36: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn unused(s: Several) { s.move() * 2.0 == 1 }
                                    ^^^
+src/main.hype:85:38: error: the field `b` is missing
+fn of_other_fields(s: Several) { let (a: 2, twice: x) = (a: s.move() * 2.0, b: 3) }
+                                     ^^^^^^^^^^^^^^^^
+src/main.hype:85:45: error: `(a: Several.Output, b: {integer})` has no field `twice`
+fn of_other_fields(s: Several) { let (a: 2, twice: x) = (a: s.move() * 2.0, b: 3) }
+                                            ^^^^^
+src/main.hype:85:72: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_other_fields(s: Several) { let (a: 2, twice: x) = (a: s.move() * 2.0, b: 3) }
+                                                                       ^^^
+src/main.hype:85:80: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_other_fields(s: Several) { let (a: 2, twice: x) = (a: s.move() * 2.0, b: 3) }
+                                                                               ^
+src/main.hype:86:37: error: the field `b` is missing
+fn of_other_bound(s: Several) { let (a: y, twice: x) = (a: s.move() * 2.0, b: 3_i32) }
+                                    ^^^^^^^^^^^^^^^^
+src/main.hype:86:44: error: `(a: Several.Output, b: i32)` has no field `twice`
+fn of_other_bound(s: Several) { let (a: y, twice: x) = (a: s.move() * 2.0, b: 3_i32) }
+                                           ^^^^^
+src/main.hype:86:71: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_other_bound(s: Several) { let (a: y, twice: x) = (a: s.move() * 2.0, b: 3_i32) }
+                                                                      ^^^
+src/main.hype:87:52: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_other_arm(s: Several) { match (a: s.move() * 2.0, b: 3) { (a: 2, twice: x) => { }, _ => { } } }
+                                                   ^^^
+src/main.hype:87:60: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_other_arm(s: Several) { match (a: s.move() * 2.0, b: 3) { (a: 2, twice: x) => { }, _ => { } } }
+                                                           ^
+src/main.hype:87:65: error: the field `b` is missing
+fn of_other_arm(s: Several) { match (a: s.move() * 2.0, b: 3) { (a: 2, twice: x) => { }, _ => { } } }
+                                                                ^^^^^^^^^^^^^^^^
+src/main.hype:87:72: error: `(a: Several.Output, b: {integer})` has no field `twice`
+fn of_other_arm(s: Several) { match (a: s.move() * 2.0, b: 3) { (a: 2, twice: x) => { }, _ => { } } }
+                                                                       ^^^^^
+src/main.hype:90:23: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_first() { arg(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
+                      ^^^^^^^^^^^^
+src/main.hype:90:38: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_first() { arg(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
+                                     ^^^
+src/main.hype:91:48: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_second() { arg(Of(it: None) * 1.0_f64, Of(it: None) * 2.0) }
+                                               ^^^^^^^^^^^^
+src/main.hype:91:63: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_second() { arg(Of(it: None) * 1.0_f64, Of(it: None) * 2.0) }
+                                                              ^^^
+src/main.hype:92:22: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_both() { arg(Of(it: None) * 1.0, Of(it: None) * 2.0) }
+                     ^^^^^^^^^^^^
+src/main.hype:92:37: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_both() { arg(Of(it: None) * 1.0, Of(it: None) * 2.0) }
+                                    ^^^
+src/main.hype:92:42: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_both() { arg(Of(it: None) * 1.0, Of(it: None) * 2.0) }
+                                         ^^^^^^^^^^^^
+src/main.hype:92:57: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_both() { arg(Of(it: None) * 1.0, Of(it: None) * 2.0) }
+                                                        ^^^
+src/main.hype:93:30: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_in_list() { let z = [Of(it: None) * 2.0, Of(it: None) * 1.0_f64] }
+                             ^^^^^^^^^^^^
+src/main.hype:93:45: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_in_list() { let z = [Of(it: None) * 2.0, Of(it: None) * 1.0_f64] }
+                                            ^^^
+src/main.hype:94:43: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_in_arms(b: bool) { let z = if b { Of(it: None) * 2.0 } else { Of(it: None) * 1.0_f64 } }
+                                          ^^^^^^^^^^^^
+src/main.hype:94:58: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_in_arms(b: bool) { let z = if b { Of(it: None) * 2.0 } else { Of(it: None) * 1.0_f64 } }
+                                                         ^^^
+src/main.hype:95:30: error: nothing here states the argument of `T`: a call states it in `[]`
+fn open_assigned() { mut z = Of(it: None) * 2.0
+                             ^^^^^^^^^^^^
+src/main.hype:95:45: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn open_assigned() { mut z = Of(it: None) * 2.0
+                                            ^^^

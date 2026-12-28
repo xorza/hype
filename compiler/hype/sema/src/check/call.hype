@@ -49,7 +49,7 @@ use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.traits.{is_bound_unread, is_param_refused}
 use program.ty.{
-    Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
+    Arg, ArgsId, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
 use program.types.{NO_ARGS, NO_EFFECTS}
 use program.used_effect.{operation_of, outer_generic_count, written_count, written_generic_count}
@@ -338,7 +338,8 @@ pub(parent) fn forget_args(checker: &mut Checker, args: ArgsId) {
     }
 }
 
-/// As [`forget_args`](forget_args), of each variable in `ty`.
+/// As [`forget_args`](forget_args), of each variable in `ty`, but for those of an associated type: what is
+/// wrong states no argument of one.
 pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
@@ -353,10 +354,7 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
         .Tuple(fields) => for nth in 0..checker.names.program.types.tuples[fields].len() {
             forget_ty(checker, checker.names.program.types.tuples[fields][nth].ty)
         },
-        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) | .Assoc(AssocTy(args:, ..)) => forget_args(
-            checker,
-            args,
-        ),
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => forget_args(checker, args),
         .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for nth in 0..checker.names.program.types.lists[params].len() {
                 forget_ty(checker, checker.names.program.types.lists[params][nth])
@@ -372,6 +370,7 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
         .StrTy |
         .Closure(..) |
         .Param(..) |
+        .Assoc(..) |
         .Error => { },
     }
 }

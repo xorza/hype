@@ -296,6 +296,13 @@ static Expr *operator_call(Checker *c, const Node *n, Function *decl, Expr *left
     left->next = right;
     Function *method = operator_method(c, n, decl, type, other);
     Expr *call = call_expr(c, n, method, left);
+    if (!method && type.kind != UNKNOWN && other.kind == UNKNOWN && decl->generics.count == 2) {
+        // What it gives is known by name: the type of the impl for the number, once it has one.
+        Generics args = fresh_arguments(c->arena, decl->generics);
+        args.args[0].type = type;
+        args.args[1].type = right->type;
+        call->type = substitute(c->arena, args, decl->result);
+    }
     call->type = whatever_operands(tag, call->type);
     return call;
 }
@@ -304,7 +311,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
     if (!known_for(c, type, op.lang, required(n, R_LHS))) {
-        return make_expr(c, n, CALL, unknown_type(), left);
+        return make_expr(c, n, CALL, whatever_operands(tag_of(n, R_OP), unknown_type()), left);
     }
     if (!op.name) {
         check_error(c, left->node,
