@@ -46,7 +46,7 @@ add_custom_command(OUTPUT core.inc
     DEPENDS embed "${core}/package.hype" ${sources}
     VERBATIM)
 
-add_library(host_io OBJECT src/driver/input.c src/driver/directory.c)
+add_library(host_io OBJECT src/driver/input.c src/driver/directory.c src/driver/files.c)
 target_link_libraries(host_io PRIVATE frontend checks)
 if(WIN32)
     target_sources(host_io PRIVATE src/driver/windows.c)
@@ -177,6 +177,7 @@ add_library(compiler OBJECT
     src/sema/machine/storage.c
     src/sema/machine/operands.c
     src/sema/machine/interpret.c
+    src/driver/given.c
     src/driver/prepare.c
     src/driver/program.c
     src/target/host.c

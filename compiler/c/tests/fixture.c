@@ -1,3 +1,4 @@
+#include "driver/files.h"
 #include "driver/host.h"
 #include "told.h"
 #include <errno.h>
@@ -6,7 +7,7 @@
 enum { BROKEN = 2 };
 
 // What a manifest of a case has for the repository's folder, as tests/harness/src/repository.rs.
-static const char MARK[] = "{repo}";
+static const char root_mark[] = "{repo}";
 
 static Text replaced(Arena *arena, Text text, const char *from, const char *to) {
     const size_t length = strlen(from);
@@ -36,63 +37,32 @@ static bool materialized(Arena *arena, const char *path, Text text) {
     return false;
 }
 
-// Whether a path lies in the folder of the case on every system.
-static bool is_within(const char *path) {
-    return *path && *path != '/' && !strstr(path, "..") && !strpbrk(path, "\\:");
-}
-
 static bool is_manifest(const char *path) {
     const char *slash = strrchr(path, '/');
     const char *name = slash ? slash + 1 : path;
     return !strcmp(name, "package.hype") || !strcmp(name, "workspace.hype");
 }
 
-// Writes the files of a case into a folder, as `tests/AGENTS.md` has them: a line `//- path` starts
-// the one at that path, which runs to the next such line.
-static int split(Arena *arena, const char *source, const char *folder, const char *repository) {
-    static const char mark[] = "//- ";
-    const size_t length = sizeof mark - 1;
+// Writes the files of a case into a folder.
+static int write_case(Arena *arena, const char *source, const char *folder,
+                      const char *repository) {
     Buffer input = {.arena = arena};
     const InputError error = read_text(source, &input);
     if (error != INPUT_OK) {
         tell(source, error);
         return BROKEN;
     }
-    const char *path = NULL;
-    size_t start = 0;
-    for (size_t line = 0; line <= input.length;) {
-        size_t end = line;
-        while (end < input.length && input.data[end] != '\n') {
-            end++;
-        }
-        const bool marked = end - line >= length && !memcmp(input.data + line, mark, length);
-        if (!line && !marked) {
+    GivenFile *files = NULL;
+    if (!split_files(arena, (Text){input.data, input.length}, &files)) {
+        return BROKEN;
+    }
+    for (const GivenFile *file = files; file; file = file->next) {
+        const Text text = is_manifest(file->path)
+                              ? replaced(arena, file->text, root_mark, repository)
+                              : file->text;
+        if (!materialized(arena, join(arena, folder, file->path), text)) {
             return BROKEN;
         }
-        if (path && (marked || line == input.length)) {
-            Text text = {input.data + start, line - start};
-            if (is_manifest(path)) {
-                text = replaced(arena, text, MARK, repository);
-            }
-            if (!materialized(arena, join(arena, folder, path), text)) {
-                return BROKEN;
-            }
-        }
-        const size_t next = end + (end < input.length ? 1U : 0U);
-        if (marked) {
-            while (end > line + length && strchr(" \r\t", input.data[end - 1])) {
-                end--;
-            }
-            path = copy_text(arena, (Text){input.data + line + length, end - line - length});
-            if (!is_within(path)) {
-                return BROKEN;
-            }
-            start = next;
-        }
-        if (line == input.length) {
-            break;
-        }
-        line = next;
     }
     return 0;
 }
@@ -133,7 +103,7 @@ static int leave_out_places(Arena *arena, const char *path, const char *reposito
         tell(path, error);
         return BROKEN;
     }
-    const Text said = replaced(arena, (Text){given.data, given.length}, repository, MARK);
+    const Text said = replaced(arena, (Text){given.data, given.length}, repository, root_mark);
     Buffer kept = {.arena = arena};
     for (size_t start = 0; start < said.length;) {
         size_t end = start;
@@ -174,7 +144,7 @@ int main(int argc, char **argv) {
         return BROKEN;
     }
     const int status = argc == 3 ? leave_out_places(&arena, argv[1], argv[2])
-                                 : split(&arena, argv[1], argv[2], argv[3]);
+                                 : write_case(&arena, argv[1], argv[2], argv[3]);
     arena_clear(&arena);
     return status;
 }

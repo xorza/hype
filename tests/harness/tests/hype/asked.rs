@@ -2,11 +2,12 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use crate::bootstrap::{BOOTSTRAP, test_tool};
 use crate::compiler::COMPILER;
 use crate::host::HOST;
-use crate::run::{Run, ended};
+use crate::run::{Run, ended, run_of, try_output_of};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Compiler {
@@ -54,6 +55,13 @@ impl Compiler {
                 command
             }
         }
+    }
+
+    /// What the interpreter gives of the case whose files are `given`, in the empty folder `at`.
+    pub(crate) fn interpret_given(at: &Path, target: &str, given: &str, limit: Duration) -> Run {
+        let mut command = Self::InC.runner(target);
+        command.args(["--stdin", "."]).current_dir(at);
+        run_of(try_output_of(&mut command, given.as_bytes(), limit).unwrap())
     }
 
     pub(crate) fn run_program(self, folder: &Path, args: &[&str]) -> Run {

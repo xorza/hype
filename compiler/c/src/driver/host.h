@@ -30,6 +30,8 @@ typedef struct {
     size_t volume, length;
 } PathRoot;
 PathRoot path_root(const char *path);
+// A path by its names alone, with no `.` and no `..` that a name before it undoes.
+char *plain_path(Arena *arena, const char *path);
 // The path of `part` as read from the folder `base`.
 const char *join(Arena *arena, const char *base, const char *part);
 FILE *open_input(Arena *arena, const char *path);
@@ -37,6 +39,8 @@ PathKind path_kind(Arena *arena, const char *path);
 void directory_add(Arena *arena, Directory *dir, const char *name);
 bool directory_entries(Arena *arena, const char *path, Directory *dir);
 const char *canonical(Arena *arena, const char *path);
+// Leaves out what starts with a dot, and has the rest in the order of the names.
+void directory_sort(Directory *dir);
 bool directory_read(Arena *arena, const char *path, Directory *dir);
 void io_reason(Buffer *out, int error);
 typedef enum { GENERATED_FILE, EXECUTABLE_FILE } FileMode;

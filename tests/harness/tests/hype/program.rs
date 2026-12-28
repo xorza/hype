@@ -45,21 +45,13 @@ impl Program {
 
     /// The packages of a case, whatever stands in them.
     pub(crate) fn of_fixture(group: &str, name: &str, fixture: &Fixture<'_>) -> Self {
-        let is_package = fixture
-            .files()
-            .iter()
-            .any(|&(path, _)| path == "package.hype");
+        let files = fixture.files().iter();
+        let read: Vec<_> = files
+            .map(|&(path, text)| (path, as_read(path, text)))
+            .collect();
+        let is_package = read.iter().any(|&(path, _)| path == "package.hype");
         assert!(is_package, "{name}: a case has a `package.hype`");
-        let written = fixture.files().iter().map(|&(path, text)| {
-            let text = if is_manifest_path(path) {
-                Cow::Owned(with_root(text))
-            } else {
-                Cow::Borrowed(text)
-            };
-            (path, text)
-        });
-        let written: Vec<_> = written.collect();
-        let files: Vec<(&str, &[u8])> = written
+        let files: Vec<(&str, &[u8])> = read
             .iter()
             .map(|(path, text)| (*path, text.as_bytes()))
             .collect();
@@ -68,6 +60,15 @@ impl Program {
             above: PathBuf::from(package.parent().unwrap()),
             name: String::from(name),
         }
+    }
+
+    /// The packages of a case as `--stdin` takes them, by which nothing is written to the disk.
+    pub(crate) fn given(fixture: &Fixture<'_>) -> String {
+        let given = fixture.rewritten(|path, text| as_read(path, text).into_owned());
+        // A text that a change left without the end of its last line, or with a mark, is another case's.
+        let count = Fixture::parse(fixture.case(), &given).files().len();
+        assert_eq!(count, fixture.files().len(), "{given}");
+        given
     }
 
     pub(crate) fn folder(&self) -> PathBuf {
@@ -145,5 +146,14 @@ impl Program {
             .iter()
             .map(|&target| (target, self.run_by(asked, target)));
         run.chain([(*HOST, self.native())]).collect()
+    }
+}
+
+/// A file of a case as a compiler reads it.
+fn as_read<'t>(path: &str, text: &'t str) -> Cow<'t, str> {
+    if is_manifest_path(path) {
+        Cow::Owned(with_root(text))
+    } else {
+        Cow::Borrowed(text)
     }
 }

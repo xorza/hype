@@ -1,6 +1,5 @@
 #include "program.h"
-#include "host.h"
-#include "input.h"
+#include "given.h"
 #include <assert.h>
 #include <errno.h>
 #include <string.h>
@@ -29,41 +28,9 @@ static const char *shown(const char *path) {
     return strcmp(path, ".") ? path : "";
 }
 
-static const char *shorten(Arena *arena, const char *path, const char *real) {
-    char *shorter = NEW(arena, char, strlen(path) + 2);
-    size_t used = 0;
-    if (*path == '/') {
-        shorter[used++] = '/';
-    }
-    const char *limit = path + strlen(path);
-    for (const char *part = path; part < limit;) {
-        size_t n = 0;
-        while (n < (size_t)(limit - part) && part[n] != '/') {
-            n++;
-        }
-        const char *next = part + n + (part + n < limit ? 1U : 0U);
-        if (n && !(n == 1 && *part == '.')) {
-            if (n == 2 && !memcmp(part, "..", 2) && used && shorter[used - 1] != '/') {
-                size_t prev = used;
-                while (prev && shorter[prev - 1] != '/') {
-                    --prev;
-                }
-                if (used - prev != 2 || memcmp(shorter + prev, "..", 2) != 0) {
-                    used = prev > 1 ? prev - 1 : prev;
-                    part = next;
-                    continue;
-                }
-            }
-            if (used && shorter[used - 1] != '/') {
-                shorter[used++] = '/';
-            }
-            memcpy(shorter + used, part, n);
-            used += n;
-        }
-        part = next;
-    }
-    shorter[used] = 0;
-    const char *resolved = canonical(arena, shorter);
+static const char *shorten(const Program *program, const char *path, const char *real) {
+    const char *shorter = plain_path(program->arena, path);
+    const char *resolved = source_real(program, shorter);
     return resolved && !strcmp(resolved, real) ? shorter : path;
 }
 
@@ -86,7 +53,7 @@ static bool fail(Program *program, const char *path, const char *reason) {
 
 static bool read_file(Program *program, const char *path, Syntax *s) {
     Buffer input = {.arena = program->arena};
-    const InputError error = read_text(path, &input);
+    const InputError error = source_text(program, path, &input);
     if (error != INPUT_OK) {
         return fail(program, path, input_reason(error));
     }
@@ -135,13 +102,13 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
     const char *base = folder;
     for (;;) {
         const char *path = join(arena, above, "workspace.hype");
-        const PathKind kind = path_kind(program->arena, path);
+        const PathKind kind = source_kind(program, path);
         if (kind == PATH_ERROR) {
             return fail(program, path, NULL);
         }
         if (kind != PATH_MISSING) {
             Workspace *found = NULL;
-            if (!workspace_at(program, shorten(arena, base, above), above, &found)) {
+            if (!workspace_at(program, shorten(program, base, above), above, &found)) {
                 return false;
             }
             const char *inner = real + strlen(above);
@@ -169,7 +136,7 @@ static bool member_at(Program *program, const Workspace *ws, const char *member,
         return true;
     }
     const char *path = join(program->arena, ws->folder, member);
-    const char *real = canonical(program->arena, path);
+    const char *real = source_real(program, path);
     if (!real) {
         return fail(program, path, NULL);
     }
@@ -197,7 +164,7 @@ bool packages_for(Program *program, const char *path_arg, Selection selection, R
     }
     const char *folder = shown(path_arg);
     const char *path = join(arena, folder, "workspace.hype");
-    const PathKind kind = path_kind(program->arena, path);
+    const PathKind kind = source_kind(program, path);
     if (kind == PATH_ERROR) {
         return fail(program, path, NULL);
     }
@@ -206,7 +173,7 @@ bool packages_for(Program *program, const char *path_arg, Selection selection, R
         **out = (Request){.folder = path_arg};
         return true;
     }
-    const char *real = canonical(arena, folder);
+    const char *real = source_real(program, folder);
     if (!real) {
         return fail(program, folder, NULL);
     }
@@ -228,7 +195,7 @@ bool packages_for(Program *program, const char *path_arg, Selection selection, R
         if (selection != ALL_PACKAGES &&
             (e->next || e != ws->manifest.members || strcmp(member, folder) != 0)) {
             const char *main_path = join(arena, member, "src/main.hype");
-            const PathKind main_kind = path_kind(arena, main_path);
+            const PathKind main_kind = source_kind(program, main_path);
             if (main_kind == PATH_ERROR) {
                 return fail(program, main_path, NULL);
             }
@@ -286,7 +253,7 @@ struct Folder {
 // which an editor and a link beside it know it.
 static const char *real_path_in(Program *program, const Folder *folder, const char *name,
                                 const char *path) {
-    const char *real = canonical(program->arena, path);
+    const char *real = source_real(program, path);
     if (!real) {
         (void)fail(program, path, NULL);
         return NULL;
@@ -319,7 +286,7 @@ static bool modules(Program *program, Package *package) {
     Module **tail = &package->modules;
     for (const Folder *folder = &root; folder;) {
         Directory dir = {0};
-        if (!directory_read(arena, folder->path, &dir)) {
+        if (!source_folder(program, folder->path, &dir)) {
             return fail(program, folder->path, NULL);
         }
         Folder *children = NULL;
@@ -331,7 +298,7 @@ static bool modules(Program *program, Package *package) {
             if (!utf8_valid((Text){name, length})) {
                 return fail(program, path, "the name is not UTF-8");
             }
-            const PathKind kind = path_kind(program->arena, path);
+            const PathKind kind = source_kind(program, path);
             if (kind == PATH_ERROR || kind == PATH_MISSING) {
                 return fail(program, path, NULL);
             }
@@ -421,7 +388,7 @@ static bool unique_executable(Program *program, const Package *package, const ch
         }
         const char *folder = join(arena, ws->folder, member->name);
         const char *main_path = join(arena, folder, "src/main.hype");
-        const PathKind kind = path_kind(arena, main_path);
+        const PathKind kind = source_kind(program, main_path);
         if (kind == PATH_ERROR) {
             return fail(program, main_path, NULL);
         }
@@ -432,7 +399,7 @@ static bool unique_executable(Program *program, const Package *package, const ch
         Manifest other = {0};
         if (!found) {
             const char *path = join(arena, folder, "package.hype");
-            if (path_kind(arena, path) == PATH_MISSING) {
+            if (source_kind(program, path) == PATH_MISSING) {
                 continue;
             }
             if (!read_file(program, path, &other.syntax)) {
@@ -560,7 +527,7 @@ static bool order_packages(Program *program) {
 
 static bool load(Program *program, const char *folder) {
     Arena *arena = program->arena;
-    const char *real = canonical(arena, folder);
+    const char *real = source_real(program, folder);
     if (!real) {
         return fail(program, folder, NULL);
     }
@@ -582,7 +549,7 @@ static bool load(Program *program, const char *folder) {
         open->dependency = d->next;
         const char *base = d->shared ? open->package->workspace->folder : open->package->folder;
         const char *path = join(arena, base, d->path);
-        const char *resolved = canonical(arena, path);
+        const char *resolved = source_real(program, path);
         if (!resolved) {
             return fail(program, path, NULL);
         }
@@ -595,7 +562,7 @@ static bool load(Program *program, const char *folder) {
                 }
             }
         } else {
-            next = open_package(program, shorten(arena, path, resolved), resolved, open);
+            next = open_package(program, shorten(program, path, resolved), resolved, open);
             if (!next) {
                 return false;
             }
@@ -655,7 +622,7 @@ static bool load_workspace(Program *program, const Request *requests) {
         for (const Entry *m = ws->manifest.members; m; m = m->next) {
             const char *folder = join(program->arena, ws->folder, m->name);
             const char *path = join(program->arena, folder, "package.hype");
-            if (path_kind(program->arena, path) == PATH_MISSING) {
+            if (source_kind(program, path) == PATH_MISSING) {
                 continue;
             }
             Manifest candidate = {0};
@@ -691,7 +658,7 @@ bool load_packages(Program *program, const Request *requests) {
             // A workspace may configure a package built on its own. An unused
             // dependency need not exist on disk.
             const char *path = join(program->arena, w->folder, d->path);
-            const char *real = canonical(program->arena, path);
+            const char *real = source_real(program, path);
             Package *to = real ? loaded(program, real) : NULL;
             if (to) {
                 *tail = NEW(program->arena, Import, 1);

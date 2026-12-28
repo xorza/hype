@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use harness::{Fixture, Mutator, Suite, is_manifest_path, side_by_side};
 
+use crate::SCRATCH;
 use crate::asked::Compiler;
 use crate::host::HOST;
 use crate::program::Program;
-use crate::run::{End, run_of, try_output_of};
+use crate::run::End;
 use crate::texts::{Text, facts};
 
 /// What `interpret` ends with where a program does what has no meaning.
@@ -150,11 +151,11 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
 #[test]
 #[ignore = "`cargo gate-changed` runs it"]
 fn no_accepted_program_does_what_is_undefined() {
+    let nowhere = SCRATCH.folder("soundness", &[]);
     let mut run_count = 0;
     let mut ended_count = 0;
     let mut wrong = String::new();
     for (suite, count) in [(Suite::Check, 24), (Suite::Mir, 24), (Suite::Run, 2)] {
-        let group = format!("soundness/{}", suite.name());
         let paths = suite.corpus().cases();
         let written: Vec<(&str, String)> = paths
             .iter()
@@ -170,10 +171,7 @@ fn no_accepted_program_does_what_is_undefined() {
         let changed = changed(&cases, count);
         let runs = side_by_side(&changed, |_, it| {
             let case = it.case.with_text(it.file, &it.text);
-            let program = Program::of_fixture(&group, &it.name, &case);
-            let mut command = program.run_by(Compiler::InC, *HOST);
-            let run = try_output_of(command.current_dir(&program.above), b"", LIMIT).unwrap();
-            run_of(run)
+            Compiler::interpret_given(&nowhere, *HOST, &Program::given(&case), LIMIT)
         });
         run_count += runs.len();
         for (it, run) in changed.iter().zip(runs) {
@@ -191,4 +189,5 @@ fn no_accepted_program_does_what_is_undefined() {
         wrong.is_empty(),
         "accepted, and does what is undefined:\n{wrong}"
     );
+    assert!(fs::read_dir(nowhere).unwrap().next().is_none());
 }

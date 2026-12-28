@@ -1,4 +1,5 @@
 #include "calls/system.h"
+#include "driver/given.h"
 #include "driver/prepare.h"
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +15,13 @@ static int run(Arena *arena, HostArguments args) {
         ++first;
     } else if (!host_target(&program.target)) {
         return EXIT_USAGE;
+    }
+    // As `hype fmt --stdin`: the files of the current folder stand on the standard input.
+    if (first < args.count && !strcmp(args.values[first], "--stdin")) {
+        ++first;
+        if (!take_given(&program)) {
+            return EXIT_USAGE;
+        }
     }
     const char *folder = ".";
     if (first < args.count && strcmp(args.values[first], "--") != 0) {

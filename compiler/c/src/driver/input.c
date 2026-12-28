@@ -1,30 +1,28 @@
 #include "input.h"
 #include "host.h"
 #include <errno.h>
-#include <stdio.h>
+
+InputError read_stream(FILE *file, Buffer *out) {
+    char block[8192];
+    out->length = 0;
+    for (;;) {
+        const size_t n = fread(block, 1, sizeof block, file);
+        if (n > UINT32_MAX - out->length) {
+            return INPUT_SIZE;
+        }
+        append(out, (Text){block, n});
+        if (n < sizeof block) {
+            return ferror(file) ? INPUT_IO : INPUT_OK;
+        }
+    }
+}
 
 InputError read_text(const char *path, Buffer *out) {
     FILE *file = open_input(out->arena, path);
     if (!file) {
         return INPUT_IO;
     }
-    InputError result = INPUT_OK;
-    char block[8192];
-    out->length = 0;
-    for (;;) {
-        const size_t n = fread(block, 1, sizeof block, file);
-        if (n > UINT32_MAX - out->length) {
-            result = INPUT_SIZE;
-            break;
-        }
-        append(out, (Text){block, n});
-        if (n < sizeof block) {
-            if (ferror(file)) {
-                result = INPUT_IO;
-            }
-            break;
-        }
-    }
+    const InputError result = read_stream(file, out);
     const int saved = errno;
     if (fclose(file) != 0 && result == INPUT_OK) {
         return INPUT_IO;

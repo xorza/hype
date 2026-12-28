@@ -19,6 +19,43 @@ const char *join(Arena *arena, const char *base, const char *part) {
     return combine(arena, copy_text(arena, (Text){base, n}), between, part);
 }
 
+char *plain_path(Arena *arena, const char *path) {
+    char *shorter = NEW(arena, char, strlen(path) + 2);
+    size_t used = 0;
+    if (*path == '/') {
+        shorter[used++] = '/';
+    }
+    const char *limit = path + strlen(path);
+    for (const char *part = path; part < limit;) {
+        size_t n = 0;
+        while (n < (size_t)(limit - part) && part[n] != '/') {
+            n++;
+        }
+        const char *next = part + n + (part + n < limit ? 1U : 0U);
+        if (n && !(n == 1 && *part == '.')) {
+            if (n == 2 && !memcmp(part, "..", 2) && used && shorter[used - 1] != '/') {
+                size_t prev = used;
+                while (prev && shorter[prev - 1] != '/') {
+                    --prev;
+                }
+                if (used - prev != 2 || memcmp(shorter + prev, "..", 2) != 0) {
+                    used = prev > 1 ? prev - 1 : prev;
+                    part = next;
+                    continue;
+                }
+            }
+            if (used && shorter[used - 1] != '/') {
+                shorter[used++] = '/';
+            }
+            memcpy(shorter + used, part, n);
+            used += n;
+        }
+        part = next;
+    }
+    shorter[used] = 0;
+    return shorter;
+}
+
 static int by_name(const void *a, const void *b) {
     return strcmp(((const FileName *)a)->text, ((const FileName *)b)->text);
 }
@@ -35,10 +72,7 @@ void directory_add(Arena *arena, Directory *dir, const char *name) {
     dir->names[dir->count++].text = name;
 }
 
-bool directory_read(Arena *arena, const char *path, Directory *dir) {
-    if (!directory_entries(arena, path, dir)) {
-        return false;
-    }
+void directory_sort(Directory *dir) {
     size_t count = 0;
     for (size_t i = 0; i < dir->count; i++) {
         if (dir->names[i].text[0] != '.') {
@@ -49,6 +83,13 @@ bool directory_read(Arena *arena, const char *path, Directory *dir) {
     if (dir->count) {
         qsort(dir->names, dir->count, sizeof(*dir->names), by_name);
     }
+}
+
+bool directory_read(Arena *arena, const char *path, Directory *dir) {
+    if (!directory_entries(arena, path, dir)) {
+        return false;
+    }
+    directory_sort(dir);
     return true;
 }
 

@@ -7,8 +7,9 @@ use std::iter;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
+use std::time::Duration;
 
-use harness::{Mode, Outcome, Suite, hype_files, repository, side_by_side};
+use harness::{Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
@@ -19,7 +20,7 @@ use crate::compiler::{COMPILER, PACKAGE, hype, other_than_given};
 use crate::host::{HOST, TARGETS, executable, executable_name, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
-use crate::run::{End, Run, WELL, ended, transcript};
+use crate::run::{End, Run, WELL, ended, gave, transcript};
 use crate::texts::{Text, facts, trees};
 
 /// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
@@ -88,6 +89,81 @@ fn interpret() {
             &program.above,
         )
     });
+}
+
+/// The files of a case are the same package on the standard input as on the disk, right or wrong.
+#[test]
+fn a_case_on_the_standard_input_is_the_one_on_the_disk() {
+    const PACKAGE: &str = "//- package.hype\nname = \"corpus.a\"\n";
+    const MAIN: &str = "//- src/main.hype\nfn main() -> u8 { 7 }\n";
+    let main_of = |given: &str| format!("{PACKAGE}{given}{MAIN}");
+    let made = [
+        main_of(""),
+        // No module, no `src`, and no manifest of a dependency, or of another folder of the disk.
+        format!("{PACKAGE}//- src/other.hype\n"),
+        String::from(PACKAGE),
+        main_of("dependencies = (b: (path: \"b\"))\n"),
+        main_of("dependencies = (b: (path: \"src\"))\n"),
+        main_of("dependencies = (b: (path: \"{repo}/tests\"))\n"),
+        main_of(
+            "dependencies = (b: (path: \"./src/../b/.\"))\n//- b/package.hype\nname = \"corpus.b\"\n//- b/src/x/y.hype\n//- b/src/x/z.hype\n",
+        ),
+        main_of(
+            "dependencies = (b: (path: \"b\"))\n//- b/package.hype\nname = \"corpus.b\"\ndependencies = (a: (path: \"..\"))\n//- b/src/x.hype\n",
+        ),
+        main_of("//- workspace.hype\nmembers = [\".\", \"gone\"]\n"),
+        main_of(
+            "//- workspace.hype\nmembers = [\"b\", \".\"]\n//- b/package.hype\nname = \"corpus.b\"\n//- b/src/x.hype\n",
+        ),
+        main_of("//- src/not-a-name.hype\n//- src/.hidden.hype\nx\n//- src/other.txt\nx\n"),
+    ];
+    let mut cases: Vec<(String, String)> = made
+        .into_iter()
+        .enumerate()
+        .map(|(nth, text)| (format!("made_{nth}"), text))
+        .collect();
+    for suite in [Suite::Interpret, Suite::Run] {
+        for path in suite.corpus().cases() {
+            let text = fs::read_to_string(&path).unwrap();
+            let is_several = text.matches("package.hype\n").count() > 1;
+            if suite == Suite::Interpret || is_several {
+                let name = path.file_stem().unwrap().to_str().unwrap();
+                cases.push((String::from(name), text));
+            }
+        }
+    }
+    assert!(cases.len() > 35, "{}", cases.len());
+    let nowhere = SCRATCH.folder("given/nowhere", &[]);
+    let runs = side_by_side(&cases, |_, (name, text)| {
+        let case = Fixture::parse(name, text);
+        let folder = Program::of_fixture("given/disk", name, &case).folder();
+        let of_disk = ended(Compiler::InC.runner(*HOST).arg("."), &folder);
+        let given = Program::given(&case);
+        let given = Compiler::interpret_given(&nowhere, *HOST, &given, Duration::from_mins(1));
+        assert_eq!(given, of_disk, "{name}");
+        given.end
+    });
+    assert_eq!(runs[0], End::Status(7));
+    assert_eq!(runs[1..6], [const { End::Status(1) }; 5]);
+    assert_eq!(runs[6], End::Status(7));
+    assert!(fs::read_dir(nowhere).unwrap().next().is_none());
+}
+
+/// A text that is no case is told from one with nothing wrong.
+#[test]
+fn what_is_no_case_is_refused() {
+    let nowhere = SCRATCH.folder("given/refused", &[]);
+    for text in [
+        "fn main() { }\n",
+        "\n//- package.hype\n",
+        "//- /package.hype\n",
+        "//- ../package.hype\n",
+        "//- C:package.hype\n",
+        "//- \n",
+    ] {
+        let run = Compiler::interpret_given(&nowhere, *HOST, text, Duration::from_mins(1));
+        assert_eq!(run, gave(2, "", ""), "{text}");
+    }
 }
 
 /// The programs whose result is their target's: each is built for every target and, where

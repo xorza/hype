@@ -11,6 +11,15 @@ typedef struct {
     PathRoot root;
 } Rooted;
 
+typedef struct {
+    const char *path, *plain;
+} Plain;
+
+static const Plain plains[] = {
+    {"", ""},          {".", ""},        {"a/./b//c/", "a/b/c"}, {"a/../b", "b"},
+    {"a/..", ""},      {"../a", "../a"}, {"a/../../b", "../b"},  {"../../a/..", "../.."},
+    {"/a/../b", "/b"}, {"/a/..", "/"},   {"C:/a/../b", "C:/b"},
+};
 static const Joined joins[] = {
     {"", "a", "a"},
     {".", "a", "a"},
@@ -58,6 +67,13 @@ int main(void) {
         const char *const found = join(&arena, one->folder, one->part);
         if (strcmp(found, one->joined) != 0) {
             printf("`%s` in `%s` is `%s`, not `%s`\n", one->part, one->folder, found, one->joined);
+            status = 1;
+        }
+    }
+    for (size_t i = 0; i < sizeof plains / sizeof *plains; i++) {
+        const char *const found = plain_path(&arena, plains[i].path);
+        if (strcmp(found, plains[i].plain) != 0) {
+            printf("`%s` is `%s`, not `%s`\n", plains[i].path, found, plains[i].plain);
             status = 1;
         }
     }

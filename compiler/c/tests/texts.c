@@ -1,4 +1,5 @@
 #include "driver/host.h"
+#include "driver/input.h"
 #include "dump.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,15 +57,6 @@ static void strings(Syntax *s, Grammar grammar, Buffer *out) {
     append(out, (Text){found.data, found.length});
 }
 
-static bool read_input(Buffer *input) {
-    char block[8192];
-    size_t n = 0;
-    while ((n = fread(block, 1, sizeof block, stdin)) > 0) {
-        append(input, (Text){block, n});
-    }
-    return !ferror(stdin);
-}
-
 static int answer_all(Arena *arena, const Buffer *input, Answer answer) {
     for (size_t at = 0; at < input->length;) {
         const char *line = input->data + at;
@@ -110,7 +102,7 @@ int main(int argc, char **argv) {
     const HostArguments args = host_arguments(&arena, argc, argv);
     int status = EXIT_FAILURE;
     Buffer input = {.arena = &arena};
-    if (args.count == 2 && read_input(&input)) {
+    if (args.count == 2 && read_stream(stdin, &input) == INPUT_OK) {
         for (size_t i = 0; i < sizeof answers / sizeof *answers; ++i) {
             if (!strcmp(args.values[1], answers[i].name)) {
                 status = answer_all(&arena, &input, answers[i].answer);
