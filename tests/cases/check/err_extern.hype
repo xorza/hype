@@ -29,6 +29,7 @@ fn past(path: *u8, pair: Pair) {
         fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
         fcntl(1, 0, pair.move()).drop()
         fcntl(1, 0, 420).drop()
+        let shown: i32 = text
         fcntl(1, 0, find(None), Some(path), Some(1_i32)).drop()
     }
 }

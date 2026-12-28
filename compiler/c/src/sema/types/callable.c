@@ -55,9 +55,10 @@ Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
         meant += holds;
         same = same && p->source == (holds ? BORROW_PARAM : NO_BORROW);
     }
-    const bool stated = !(same && meant <= 1) && results &&
-                        (f->given_count < results || f->given[results - 1] >= results);
+    // One of C lends nothing.
     const bool foreign = c_function(f) || (f->node && f->node->kind == N_EXTERN_FN_TYPE);
+    const bool stated = !foreign && !(same && meant <= 1) && results &&
+                        (f->given_count < results || f->given[results - 1] >= results);
     write_string(&name, foreign ? "extern fn(" : f->waits ? "async fn(" : "fn(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
         const Binding *p = &f->params[i];

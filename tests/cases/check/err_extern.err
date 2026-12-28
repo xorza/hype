@@ -76,6 +76,9 @@ src/main.hype:26:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u
 src/main.hype:27:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
         fcntl(1, 0, 420).drop()
                     ^^^
-src/main.hype:28:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Option[i32]`
+src/main.hype:28:26: error: expected `i32`, found `extern fn(&Str, &mut Str) -> &Str`
+        let shown: i32 = text
+                         ^^^^
+src/main.hype:29:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Option[i32]`
         fcntl(1, 0, find(None), Some(path), Some(1_i32)).drop()
                                             ^^^^^^^^^^^
