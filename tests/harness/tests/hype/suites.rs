@@ -9,9 +9,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use harness::{
-    Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side, with_root, without_root,
-};
+use harness::{Fixture, Mode, Outcome, Suite, repository, side_by_side, with_root, without_root};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
@@ -562,23 +560,6 @@ fn ir() {
     });
 }
 
-/// Those of the library, of the compiler in Hype and of the examples.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_packages_of_the_repository_pass_their_tests() {
-    let above = repository_beside("self-tests");
-    let cases = Path::new("tests/hon");
-    copy_tree(&repository().join(cases), &above.join(cases), 0);
-    let run = hype(&above, &["test"]);
-    assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
-    assert!(!run.stderr.contains(": warning: "), "{}", run.stderr);
-    // A test that no longer runs is no failure of its own.
-    let mut left_out = members_with_tests();
-    assert!(left_out.len() > 20, "{left_out:?}");
-    left_out.retain(|name| !run.stdout.contains(&format!("test {name}/")));
-    assert_eq!(left_out, [""; 0], "{}", run.stdout);
-}
-
 /// No workspace has them, as `library/tls/tests/inside.py` puts each together. Their tests need what the gate does not
 /// ask for, so nothing else says here that one no longer builds.
 #[test]
@@ -601,31 +582,6 @@ fn the_programs_beside_the_source_of_a_package_have_no_error() {
         }
         assert_eq!(hype(&package, &["check"]), printed(""), "{modules:?}");
     });
-}
-
-/// The names of the packages of the workspace that have a test.
-fn members_with_tests() -> Vec<String> {
-    let read = |path: &str| fs::read_to_string(repository().join(path)).unwrap();
-    let workspace = read("workspace.hon");
-    let (_, members) = workspace.split_once("    members: (\n").unwrap();
-    let (members, _) = members.split_once("\n    )").unwrap();
-    let files = hype_files();
-    let has_test = |member: &str| {
-        let sources = format!("{member}/src/");
-        let mut files = files.iter().filter(|path| path.starts_with(&sources));
-        files.any(|path| read(path).lines().any(|line| line.starts_with("test \"")))
-    };
-    let members = members.split('"').skip(1).step_by(2);
-    let members = members.filter(|member| has_test(member));
-    let name_of = |member: &str| {
-        let manifest = read(&format!("{member}/package.hon"));
-        let name = manifest.lines().find_map(|line| {
-            let line = line.trim_start().strip_prefix("name: \"")?;
-            line.strip_suffix("\",")
-        });
-        String::from(name.unwrap())
-    };
-    members.map(name_of).collect()
 }
 
 /// The errors, the warnings and the bodies of each case, and of whole packages: some wrong, the

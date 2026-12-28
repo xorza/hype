@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use harness::Scratch;
 
+mod all_packages;
 mod asked;
 mod beside;
 mod bootstrap;
