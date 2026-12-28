@@ -22,6 +22,7 @@ use ir.program.Functions
 use ir.verify.Verify
 use lsp_run.serve
 use made.Made
+use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
 use packages.package_files
 use packages.package_graph.PackageGraph
@@ -63,13 +64,13 @@ fn work(heap: Heap, asked: &Command) -> u8
     match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()
+            let folder = command.folder(&asked.package)
+            if asked.stdin {
+                return check_given(heap, folder, target, asked.dump)
+            }
             // What the forms are compared by is made anew.
             let is_kept = asked.dump is None
-            with_made(
-                heap,
-                is_kept,
-                |made| check(heap, command.folder(&asked.package), target, asked.dump, made),
-            )
+            with_made(heap, is_kept, |made| check(heap, folder, target, asked.dump, made))
         },
         .Build(asked) => {
             let target = command.target(asked.target) else host()
@@ -137,6 +138,17 @@ fn with_made(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8
     let status = work(&mut made)
     made.end()
     status
+}
+
+/// As `check`, of the files that the standard input gives, of which nothing is kept.
+fn check_given(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
+        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+    let given = match given_files(heap) {
+        Ok(given) => given.move(),
+        Err(error) => return not_read(heap, error.move()),
+    }
+    mut made = Made.nothing(heap)
+    with Fs = GivenFs.new(heap, &given, Fs) { check(heap, package, target, dump, &mut made) }
 }
 
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it

@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-typedef enum { NO_OPTION, TARGET, DUMP, OUTPUT, HELP, VERSION, OPTION_COUNT } Option;
+typedef enum { NO_OPTION, TARGET, DUMP, GIVEN, OUTPUT, HELP, VERSION, OPTION_COUNT } Option;
 
 typedef struct {
     const char *name, *value, *help;
@@ -13,6 +13,7 @@ static const Named options[] = {
                 "What the program is compiled for, as aarch64-linux, or aarch64-linux-musl where "
                 "the C library is musl: this machine where none is named"},
     [DUMP] = {"dump", "dump", NULL},
+    [GIVEN] = {"stdin", NULL, NULL},
     [OUTPUT] = {"output", "path",
                 "Where the executable is written: build/<target>/<name> in the package's folder, "
                 "or its workspace's, where none is named"},
@@ -27,7 +28,7 @@ typedef struct {
 
 static const CommandShape commands[] = {
     [COMMAND_NONE] = {"", "The C compiler for Hype", {HELP, VERSION}},
-    [COMMAND_CHECK] = {"check", "Report every error in a package", {TARGET, DUMP, HELP}},
+    [COMMAND_CHECK] = {"check", "Report every error in a package", {TARGET, DUMP, GIVEN, HELP}},
     [COMMAND_BUILD] = {"build",
                        "Compile a package's program to an executable",
                        {TARGET, OUTPUT, HELP}},
@@ -356,6 +357,15 @@ static Option read_line(Line *line, int argc, char **argv) {
             return option;
         }
         const char *value = equals_at ? equals_at + 1 : NULL;
+        if (!options[option].value) {
+            if (!value) {
+                give(line, option, name);
+            } else if (first_error(line)) {
+                tell_option(line->out, option);
+                write_string(line->out, " takes no value");
+            }
+            continue;
+        }
         if (!value) {
             if (i + 1 == argc) {
                 missing(line, option, NULL);
@@ -397,11 +407,12 @@ static void read_command(Command *command, Line *line) {
         write_string(line->out, "no command");
         break;
     case COMMAND_CHECK:
+        command->options.check.is_given = values[GIVEN] != NULL;
         if (values[DUMP]) {
             if (!strcmp(values[DUMP], "hir")) {
-                command->options.dump = DUMP_HIR;
+                command->options.check.dump = DUMP_HIR;
             } else if (!strcmp(values[DUMP], "mir")) {
-                command->options.dump = DUMP_MIR;
+                command->options.check.dump = DUMP_MIR;
             } else {
                 invalid(line, DUMP, "`hir` or `mir`");
             }

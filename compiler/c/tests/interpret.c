@@ -16,11 +16,10 @@ static int run(Arena *arena, HostArguments args) {
     } else if (!host_target(&program.target)) {
         return EXIT_USAGE;
     }
-    // As `hype fmt --stdin`: the files of the current folder stand on the standard input.
     if (first < args.count && !strcmp(args.values[first], "--stdin")) {
         ++first;
         if (!take_given(&program)) {
-            return EXIT_USAGE;
+            return flush(&program.diagnostics) ? EXIT_USAGE : EXIT_FAILURE;
         }
     }
     const char *folder = ".";

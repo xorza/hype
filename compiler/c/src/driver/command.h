@@ -11,7 +11,11 @@ typedef struct {
     const char *package;
     Target target;
     union {
-        Dump dump;
+        struct {
+            Dump dump;
+            // The files of the current folder are those of the standard input.
+            bool is_given;
+        } check;
         const char *output;
     } options;
 } Command;

@@ -5,7 +5,8 @@ use std::fs;
 
 use harness::{Fixture, Mutator, Suite, side_by_side};
 
-use crate::compared::{Batch, Check, Expects, hold};
+use crate::asked::NOWHERE;
+use crate::compared::{Batch, Check, Expects, Files, Given, hold};
 use crate::host::TARGETS;
 use crate::program::Program;
 use crate::texts::{Text, facts};
@@ -80,7 +81,7 @@ fn is_past_shared_limit(suite: Suite, case: &str) -> bool {
     fs::read_to_string(told).is_ok_and(|told| told.contains(" a program may have\n"))
 }
 
-/// Writes the copies as packages: each that a workspace can have is in one with others.
+/// The copies as packages: each that a workspace can have is in one with others.
 fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Check>, Vec<Batch>) {
     const MANIFEST: &str = "package.hype";
 
@@ -89,31 +90,35 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         .map(|mutant| mutant.case.case())
         .filter(|case| is_past_shared_limit(suite, case))
         .collect();
-    let suite = format!("self/mutants/{}", suite.name());
+    let suite = format!("mutants/{}", suite.name());
     let mut checks = Vec::new();
     let mut batches: BTreeMap<String, Batch> = BTreeMap::new();
-    let mut folders = HashSet::new();
+    let mut names = HashSet::new();
     // Of those that do not parse, and of those that do.
     let mut counts = [0; 2];
     for mutant in mutants {
         let mutant_name = format!("{}_{}", mutant.case.case(), mutant.nth);
+        let is_new = names.insert(mutant_name.clone());
+        assert!(is_new, "two changed copies are {mutant_name}");
         let case = mutant.case.with_text(mutant.file, &mutant.text);
         let own_name = format!("name = \"corpus.{}\"\n", mutant.case.case());
         let mut files = case.files().iter().enumerate();
-        let is_batched = files.all(|(nth, &(path, text))| {
-            if path != MANIFEST {
-                return path.starts_with("src/");
-            }
-            let rest = text.strip_prefix(&*own_name);
-            let is_plain = rest.is_some_and(|rest| ["", "unsafe = true\n"].contains(&rest));
-            is_plain && nth != mutant.file
-        });
+        // One with no end of its last line has no other file behind it.
+        let is_ended = mutant.text.is_empty() || mutant.text.ends_with('\n');
+        let is_batched = is_ended
+            && files.all(|(nth, &(path, text))| {
+                if path != MANIFEST {
+                    return path.starts_with("src/");
+                }
+                let rest = text.strip_prefix(&*own_name);
+                let is_plain = rest.is_some_and(|rest| ["", "unsafe = true\n"].contains(&rest));
+                is_plain && nth != mutant.file
+            });
         if !is_batched {
-            let folder = Program::of_fixture(&suite, &mutant_name, &case).folder();
-            let is_new = folders.insert(folder.clone());
-            assert!(is_new, "one mutation overwrites another");
+            let name = format!("{suite}/{mutant_name}");
+            let text = Program::given("", &case);
             checks.push(Check {
-                folder,
+                files: Files::Given(Given { name, text }),
                 package: String::from("."),
                 dump,
                 target: TARGETS[0].0,
@@ -137,15 +142,16 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
             *count += 1;
             format!("{suite}/{kind}_{}", (*count - 1) / Batch::MEMBERS_MAX)
         };
-        let Program { above, name } = Program::of_fixture(&group, &mutant_name, &case);
-        let is_new = folders.insert(above.join(&name));
-        assert!(is_new, "one mutation overwrites another");
-        let batch = batches.entry(group).or_insert_with(|| Batch {
-            folder: above,
+        let text = Program::given(&format!("{mutant_name}/"), &case);
+        let batch = batches.entry(group).or_insert_with_key(|group| Batch {
+            name: group.clone(),
             members: Vec::new(),
             dump,
         });
-        batch.members.push(name);
+        batch.members.push(Given {
+            name: mutant_name,
+            text,
+        });
     }
     (checks, batches.into_values().collect())
 }
@@ -178,4 +184,5 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
     let wrong = side_by_side(&batches, |_, batch| batch.difference()).concat();
     assert!(wrong.is_empty(), "{wrong}");
     hold(&checks);
+    assert!(fs::read_dir(&*NOWHERE).unwrap().next().is_none());
 }

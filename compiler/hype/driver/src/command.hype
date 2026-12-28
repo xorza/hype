@@ -65,6 +65,11 @@ pub struct Check {
         help: "The form of the program to print where nothing is wrong with it",
         is_hidden: true,
     ) pub dump: Option[Dump],
+    /// By which the harness gives thousands of packages and writes none.
+    @Arg(
+        help: "Take the files of the current folder from the standard input",
+        is_hidden: true,
+    ) pub stdin: bool,
 }
 
 @derive(Args)

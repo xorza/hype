@@ -1,6 +1,7 @@
 //! A package of a test that is a program, and each way there is to run it.
 
 use std::borrow::Cow;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -62,12 +63,19 @@ impl Program {
         }
     }
 
-    /// The packages of a case as `--stdin` takes them, by which nothing is written to the disk.
-    pub(crate) fn given(fixture: &Fixture<'_>) -> String {
-        let given = fixture.rewritten(|path, text| as_read(path, text).into_owned());
-        // A text that a change left without the end of its last line, or with a mark, is another case's.
+    /// The packages of a case as `--stdin` takes them, in the folder at `within`, which is empty or ends with a `/`. So nothing is
+    /// written to the disk.
+    pub(crate) fn given(within: &str, fixture: &Fixture<'_>) -> String {
+        let mut files = fixture.files().to_vec();
+        // A mark stands on a line of its own, so a text that a change left without the end of its last line goes last.
+        files.sort_by_key(|(_, text)| !text.is_empty() && !text.ends_with('\n'));
+        let mut given = String::new();
+        for &(path, text) in &files {
+            writeln!(given, "{}{within}{path}", Fixture::MARK).unwrap();
+            given.push_str(&as_read(path, text));
+        }
         let count = Fixture::parse(fixture.case(), &given).files().len();
-        assert_eq!(count, fixture.files().len(), "{given}");
+        assert_eq!(count, files.len(), "{given}");
         given
     }
 

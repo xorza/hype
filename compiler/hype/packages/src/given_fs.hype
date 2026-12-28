@@ -1,0 +1,269 @@
+//! The files that a command reads of the standard input.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.io_error.IoError
+use core.panic.{assert, panic}
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use listed_fs.ListedFs
+use load_error.LoadError
+use package_files.{of_path, read_bytes}
+use std.fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use std.input.In
+use std.time.Time
+use streams.INPUT
+
+/// What a line starts with that starts a file, whose path is the rest of it.
+comptime MARK: &Str = "//- "
+
+/// The files of the standard input, which are all that the current folder holds. A line `//- path` starts the one at that path,
+/// which runs to the next such line, as `tests/AGENTS.md` has the files of a case.
+export fn given_files(heap: Heap) -> Result[ListedFs, LoadError]
+        uses Fs, In {
+    let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
+    let text = of_path(heap, INPUT, In.read_text(heap))?
+    let files = split(heap, text.as_str()) else { fail LoadError.NoFiles(String.from(heap, INPUT)) }
+    Ok(ListedFs.new(heap, folder.as_str(), files.as_slice()))
+}
+
+/// The files that stand in one text. `None` where it is none of such.
+fn split(heap: Heap, text: &Str) -> Option[Vec[(path: &Str, text: &Str)]] {
+    mut files: Vec[(path: &Str, text: &Str)] = Vec.new(heap)
+    mut last: Option[&Str] = None
+    // Where the text of the last file starts, and where the line does.
+    mut start = 0_usize
+    mut at = 0_usize
+    for line in text.split('\n') {
+        // The last line has no end, and none after it reads this.
+        let next = at + line.len() + 1
+        if line.strip_prefix(MARK) is Some(path) {
+            if last is Some(path) {
+                files.push((path:, text: &text[start..at]))
+            }
+            let path = path.trim_end()
+            if !is_within(path) {
+                return None
+            }
+            last = Some(path)
+            start = if next > text.len() { text.len() } else { next }
+        } else if last is None {
+            return None
+        }
+        at = next
+    }
+    files.push((path: last?, text: &text[start..]))
+    Some(files.move())
+}
+
+/// Whether a path lies in the folder of the files on every system.
+fn is_within(path: &Str) -> bool {
+    !path.is_empty() &&
+        !path.starts_with('/') &&
+        !path.contains("..") &&
+        !path.contains('\\') &&
+        !path.contains(':')
+}
+
+/// The files of `given` in their folder, and outside it those of `disk`. They are only read.
+export struct GivenFs { given: &ListedFs, disk: &dyn Fs, opened: Mutex[Vec[Opened]] }
+
+/// A file that was opened, whose number is its place, and how much of it was read. A command reads the whole of each, and what
+/// `disk` has is read as it is opened.
+struct Opened { bytes: Vec[u8], read_size: usize }
+
+impl GivenFs {
+    export fn new(heap: Heap, given: &ListedFs, disk: &dyn Fs) -> GivenFs from (given, disk) {
+        GivenFs(given:, disk:, opened: Mutex.new(Vec.new(heap)))
+    }
+}
+
+impl Fs for GivenFs
+        uses Fs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+        if !(mode is .Read) {
+            fail IoError.NoPermission
+        }
+        let heap = self.given.heap
+        let bytes = if self.given.is_inside(path) {
+            with Fs = self.given { read_bytes(heap, path)? }
+        } else {
+            with Fs = self.disk { read_bytes(heap, path)? }
+        }
+        self.opened.lock(move |opened| {
+            opened.push(Opened(bytes: bytes.move(), read_size: 0))
+            Ok(i32.wrapping_from(opened.len() - 1))
+        })
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+        self.opened.lock(|opened| {
+            let one = &mut opened[usize.wrapping_from(file)]
+            let rest = &one.bytes.as_slice()[one.read_size..]
+            let size = min(rest.len(), into.len())
+            for nth in 0..size {
+                into[nth] = rest[nth]
+            }
+            one.read_size += size
+            Ok(size)
+        })
+    }
+
+    fn close(self: &Self, file: i32) {
+        self.opened.lock(|opened| {
+            opened[usize.wrapping_from(file)].bytes = Vec.new(self.given.heap)
+        })
+    }
+
+    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+        if self.given.is_inside(path) {
+            return with Fs = self.given { Fs.info(path) }
+        }
+        self.disk.info(path)
+    }
+
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        if self.given.is_inside(path) {
+            return with Fs = self.given { Fs.is_program(path) }
+        }
+        self.disk.is_program(path)
+    }
+
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
+        if self.given.is_inside(path) {
+            return with Fs = self.given { Fs.list(heap, path) }
+        }
+        self.disk.list(heap, path)
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+        if self.given.is_inside(path) {
+            return with Fs = self.given { Fs.real_path(heap, path) }
+        }
+        self.disk.real_path(heap, path)
+    }
+
+    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+        fail IoError.NotFound
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+}
+
+test "a text holds files where each starts with its path in the folder" fn(heap: Heap) {
+    for (text:, files:) in &[
+        (text: "//- a", files: Some("a[]")),
+        (text: "//- a\n", files: Some("a[]")),
+        (text: "//- a \r\n\n//- b/c.hype\nx\n//-\ny", files: Some("a[\n]b/c.hype[x\n//-\ny]")),
+        // Two dots end no name here, so that no system finds a way out by one.
+        (text: "//- a..b\n", files: None),
+        (text: "", files: None),
+        (text: "\n//- a\n", files: None),
+        (text: "//- \n", files: None),
+        (text: "//- /a\n", files: None),
+        (text: "//- a\n//- ../a\n", files: None),
+        (text: "//- C:a\n", files: None),
+        (text: "//- a\\b\n", files: None),
+    ] {
+        match split(heap, *text) {
+            Some(found) => {
+                mut told = String.new(heap)
+                for (path:, text:) in &found {
+                    told.append(String.from(heap, "${*path}[${*text}]").as_str())
+                }
+                assert(Some(told.as_str()) == *files)
+            },
+            None => assert(files is None),
+        }
+    }
+}
+
+test "what is given is all of its folder, and the rest is the disk's" fn(heap: Heap)
+        uses Fs {
+    let given = ListedFs.new(heap, "/w/a", &[(path: "src/x", text: "given"), (path: "p", text: "")])
+    let disk = ListedFs.new(
+        heap,
+        "/w/a",
+        &[(path: "gone", text: ""), (path: "p", text: "not this"), (path: "../ab/x", text: "disk")],
+    )
+    with Fs = &disk {
+        with Fs = GivenFs.new(heap, &given, Fs) {
+            for (path:, text:) in &[
+                (path: "src/x", text: Ok("given")),
+                (path: "./src/../src/x", text: Ok("given")),
+                (path: "/w/a/src/x", text: Ok("given")),
+                (path: "../a/p", text: Ok("")),
+                (path: "gone", text: Err(IoError.NotFound)),
+                (path: "src", text: Err(IoError.IsAFolder)),
+                (path: "../ab/x", text: Ok("disk")),
+            ] {
+                let found = match File.open(*path, OpenMode.Read) {
+                    Ok(file) => {
+                        defer file.close()
+                        file.read_text(heap)
+                    },
+                    Err(why) => Err(why),
+                }
+                match found.move() {
+                    Ok(found) => assert(*text == Ok(found.as_str())),
+                    Err(why) => assert(*text == Err(why)),
+                }
+            }
+            let names = Fs.list(heap, "/w/a") catch _ { panic("a folder") }
+            assert(names.len() == 2)
+            assert(Fs.list(heap, "p") is Err(.NotAFolder))
+            assert(Fs.list(heap, "a") is Err(.NotFound))
+            let info = Fs.info("../a") catch _ { panic("a folder") }
+            assert(info.kind == FileKind.Folder)
+            assert(Fs.info("..") is Ok(_))
+            assert(Fs.make_folder("../ab/y") is Err(.NoPermission))
+        }
+    }
+}

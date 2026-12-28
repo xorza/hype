@@ -12,7 +12,8 @@ pub struct Fixture<'t> {
 }
 
 impl<'t> Fixture<'t> {
-    const MARK: &'static str = "//- ";
+    /// What a line starts with that starts a file.
+    pub const MARK: &'static str = "//- ";
 
     /// Splits the text of the case named `case` into its files. A file's lines count from the one after its mark. A text that does not
     /// start with a mark is one file, at the path `case`.

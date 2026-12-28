@@ -12,7 +12,7 @@ use packages.load_error.LoadError
 use packages.package_files.{manifest, modules, of_path, read, replace, source, unmarked}
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
-use packages.streams.{page, print_all, tell}
+use packages.streams.{INPUT, page, print_all, tell}
 use source.hidden_char.{BYTE_ORDER_MARK, Untrusted}
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -132,9 +132,6 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     tell(String.from(heap, "${changed.len()} ${files} not formatted\n").as_str())
     Ok(false)
 }
-
-/// What the errors of the standard input's text name it by.
-comptime INPUT: &Str = "<stdin>"
 
 /// Writes the text of the standard input in the one style to the standard output, and gives whether
 /// it could: a text with an error is told of, and nothing of it written. It is a manifest's or a

@@ -980,6 +980,7 @@ test "a manifest is read once, also to find the member that is `core`" fn(heap: 
     ] {
         let files = ListedFs.new(
             heap,
+            "/",
             &[
                 (path: "w/workspace.hype", text: "members = [\"a\", \"b\", \"c\", \"d\"]\n"),
                 (path: "w/a/package.hype", text: "name = \"mona.a\"\n"),
@@ -1007,6 +1008,7 @@ test "a command takes the members of a workspace, and the program of one" fn(hea
         uses Fs {
     let files = ListedFs.new(
         heap,
+        "/",
         &[
             (path: "all/workspace.hype", text: "members = [\"b\", \"a\", \"in/c\"]\n"),
             (path: "all/a/package.hype", text: "name = \"mona.a\"\n"),
@@ -1084,6 +1086,7 @@ test "a command takes the members of a workspace, and the program of one" fn(hea
 test "two programs of a workspace have two names" fn(heap: Heap) {
     let files = ListedFs.new(
         heap,
+        "/",
         &[
             (path: "workspace.hype", text: "members = [\"a\", \"b\", \"c\", \"d\", \"e\"]\n"),
             (path: "a/package.hype", text: "name = \"mona.a\"\nexecutable = \"game\"\n"),

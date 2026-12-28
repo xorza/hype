@@ -1,11 +1,9 @@
-//! The files of a test.
-
-@when(test) module
+//! Files that are held in memory.
 
 use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.Iterator
-use core.path.{join, name, parent}
+use core.path.{is_inside, join, name, parent}
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
@@ -13,9 +11,13 @@ use folder.folded
 use std.fs.{FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
-/// Files that are only read, by their paths, whose current folder is the root `/`. It keeps the path of each that was
-/// opened.
-export struct ListedFs { heap: Heap, files: Vec[Listed], opened: Mutex[Vec[Opened]] }
+/// Files that are only read, by their paths, which are all there is. It keeps the path of each that was opened.
+export struct ListedFs {
+    pub heap: Heap,
+    folder: String,
+    files: Vec[Listed],
+    opened: Mutex[Vec[Opened]],
+}
 
 /// A file, by its path from the root.
 struct Listed { path: String, text: String }
@@ -24,15 +26,26 @@ struct Listed { path: String, text: String }
 struct Opened { file: usize, read_size: usize }
 
 impl ListedFs {
-    export fn new(heap: Heap, files: &[(path: &Str, text: &Str)]) -> ListedFs {
+    /// The files at these paths from `folder`, a path from the root with no link in it, which is the current one.
+    export fn new(heap: Heap, folder: &Str, files: &[(path: &Str, text: &Str)]) -> ListedFs {
+        // The system's own path of a folder may part its names by another sign than `join` does.
+        let folder = folded(heap, folder)
         mut listed: Vec[Listed] = Vec.new(heap)
         for (path:, text:) in files {
-            listed.push(Listed(path: join(heap, "/", *path), text: String.from(heap, *text)))
+            listed.push(
+                Listed(path: whole(heap, folder.as_str(), *path), text: String.from(heap, *text)),
+            )
         }
-        ListedFs(heap:, files: listed.move(), opened: Mutex.new(Vec.new(heap)))
+        ListedFs(
+            heap:,
+            folder: folder.move(),
+            files: listed.move(),
+            opened: Mutex.new(Vec.new(heap)),
+        )
     }
 
     /// How many times a file of this name was opened, in whichever folder.
+    @when(test)
     pub fn opened_count(self: &Self, of: &Str) -> usize {
         self.opened.lock(
             |opened| opened
@@ -43,29 +56,29 @@ impl ListedFs {
     }
 
     fn at(self: &Self, path: &Str) -> Option[usize] {
-        let whole = whole(self.heap, path)
+        let whole = self.whole(self.heap, path)
         self.files.iter().position(|file| file.path == whole)
     }
 
+    /// The one path of what is at `path`.
+    fn whole(self: &Self, heap: Heap, path: &Str) -> String {
+        whole(heap, self.folder.as_str(), path)
+    }
+
+    /// Whether `path` is the current folder, or lies in it.
+    pub fn is_inside(self: &Self, path: &Str) -> bool {
+        let whole = self.whole(self.heap, path)
+        whole == self.folder || is_inside(self.folder.as_str(), whole.as_str())
+    }
+
     fn has_folder(self: &Self, path: &Str) -> bool {
-        let folder = whole(self.heap, path)
-        self.files.iter().any(|file| is_above(folder.as_str(), file.path.as_str()))
+        let folder = self.whole(self.heap, path)
+        self.files.iter().any(|file| is_inside(folder.as_str(), file.path.as_str()))
     }
 }
 
-fn is_above(folder: &Str, path: &Str) -> bool {
-    mut below = path
-    while parent(below) is Some(above) {
-        if above == folder {
-            return true
-        }
-        below = above
-    }
-    false
-}
-
-fn whole(heap: Heap, path: &Str) -> String {
-    folded(heap, join(heap, "/", path).as_str())
+fn whole(heap: Heap, folder: &Str, path: &Str) -> String {
+    folded(heap, join(heap, folder, path).as_str())
 }
 
 impl Fs for &ListedFs {
@@ -73,7 +86,9 @@ impl Fs for &ListedFs {
         if !(mode is .Read) {
             fail IoError.NoPermission
         }
-        let file = self.at(path) else { fail IoError.NotFound }
+        let file = self.at(path) else {
+            fail if self.has_folder(path) { IoError.IsAFolder } else { IoError.NotFound }
+        }
         self.opened.lock(|opened| {
             opened.push(Opened(file:, read_size: 0))
             Ok(i32.wrapping_from(opened.len() - 1))
@@ -137,7 +152,7 @@ impl Fs for &ListedFs {
         if self.at(path) is None && !self.has_folder(path) {
             fail IoError.NotFound
         }
-        Ok(whole(heap, path))
+        Ok(self.whole(heap, path))
     }
 
     fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
@@ -150,9 +165,9 @@ impl Fs for &ListedFs {
         path: &Str,
     ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
         if !self.has_folder(path) {
-            fail IoError.NotFound
+            fail if self.at(path) is Some(_) { IoError.NotAFolder } else { IoError.NotFound }
         }
-        let folder = whole(heap, path)
+        let folder = self.whole(heap, path)
         mut names: Vec[String] = Vec.new(heap)
         for file in &self.files {
             mut below = file.path.as_str()

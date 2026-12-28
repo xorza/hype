@@ -61,6 +61,8 @@ export enum LoadError {
     NoCache(variable: String),
     /// A variable that is not UTF-8.
     Variable(name: String),
+    /// A text that is to hold files, and does not start each with its path.
+    NoFiles(path: String),
     /// The file of the cache's limit, which holds none.
     CacheLimit(path: String),
 }
@@ -206,6 +208,14 @@ impl LoadError {
                 heap,
                 String.from(heap, "the variable `${Untrusted.of(&name)}` is not UTF-8"),
             ),
+            .NoFiles(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(
+                    heap,
+                    "a line `//- ` with a path in the current folder is to start each file",
+                ),
+            ),
             .CacheLimit(path) => Report.of_path(
                 heap,
                 path.move(),
@@ -332,6 +342,11 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
                     "error: `HYPE_CACHE` is not set and `HOME` holds no path from the root, so the cache has no place\n",
             ),
             (error: LoadError.Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
+            (
+                error: LoadError.NoFiles(text("p")),
+                shown:
+                    "p: error: a line `//- ` with a path in the current folder is to start each file\n",
+            ),
             (
                 error: LoadError.CacheLimit(text("p")),
                 shown: "p: error: this holds no limit: `hype cache --limit 5GB` writes it anew\n",

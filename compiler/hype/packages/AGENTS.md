@@ -6,6 +6,9 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
 - **The graph is made of manifests alone, before a module is read**: which release of a package is taken is known once
   all are. Where no package is of a repository, a manifest that cannot be read is told in the order the bootstrap tells
   it, when its turn to be loaded comes.
+- **`GivenFs` is an `Fs` that reads the files of the standard input**, by which `check --stdin`, which no help names, has what the harness gives it, as [the bootstrap](../../c/AGENTS.md) does: they are all
+  that the current folder holds, and what lies outside it is read of the disk. It writes nothing, and holds what it opened in memory. So what reads a package knows nothing of it. Refused: `Fs.open` and its like seen outside `std`, by which it
+  would hand on each call, a wider library for a test alone. Cost: what reads packages is compiled for a second `Fs`, 3% of the compiler.
 - **A cache of content, by its hash**: `repositories/<hash>/`, with the `.hype` files alone. A package that is there needs no
   network, no `git` and no question of where it came from, and nothing of a stranger's but text is written. It lies where
   the system keeps what may be lost, by `std.folder`, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing

@@ -438,7 +438,7 @@ fn keyed(
     for (path:, text:) in &texts {
         listed.push((path: path.as_str(), text: text.as_str()))
     }
-    let files = ListedFs.new(heap, listed.as_slice())
+    let files = ListedFs.new(heap, "/", listed.as_slice())
     mut found: Map[String, Key] = Map.new(heap)
     with Fs = &files {
         mut graph = PackageGraph.asked(

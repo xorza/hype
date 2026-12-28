@@ -70,11 +70,12 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   compile the source.
 - **`HYPE_COMPILERS` names a folder of compilers that are already built, `<target>/hype`, and the tests run the one for this machine**, by which none waits for a build. CI builds the four in one job, `compiler`, and each machine holds them to
   what its own bootstrap leads to and to what it builds for every target, debug files too. So all the machines are held to one another. Refused: a job that compares what each of them uploads, which names no test.
+- **The changed copies that are checked are given by `--stdin`**, so none is written to the disk but one that the compilers differ on, whose path is told.
 - **The changed copies of the cases are checked 64 as one workspace, and the programs made at random built eight as one**, as
   reading `core` and checking `std` are most of what one alone costs
   ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the
   compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its
-  name and `unsafe`, or that has several packages, stays alone. So does one past a limit of a whole program, which the members share: which of them is
+  name and `unsafe`, or that has several packages, stays alone, and so does a copy whose last line has no end, as no other file can follow it in one text. So does one past a limit of a whole program, which the members share: which of them is
   past it hangs on all the others.
 - **Both compilers check the workspace. Only `hype` runs its package tests.** Refused: a member at a time, side
   by side, which takes as long, as three of the members each check most of the compiler

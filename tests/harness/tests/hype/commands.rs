@@ -13,7 +13,7 @@ use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
 use crate::beside::{copy_tree, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
-use crate::compared::{Check, Expects, hold};
+use crate::compared::{Check, Expects, Files, hold};
 #[cfg(unix)]
 use crate::compiler::scratch_left_in;
 use crate::compiler::{COMPILER, hype};
@@ -1017,6 +1017,18 @@ fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
             " check",
         ),
         (&["check", "--fast"], "no option `--fast`", " check"),
+        // One that no help names is not offered for another.
+        (&["check", "--stdim"], "no option `--stdim`", " check"),
+        (
+            &["check", "--stdin=a"],
+            "`--stdin` takes no value",
+            " check",
+        ),
+        (
+            &["check", "--stdin", "--stdin"],
+            "`--stdin` is given twice",
+            " check",
+        ),
         (
             &["build", "clean", "--target"],
             "`--target` takes a value, `--target <arch-os>`",
@@ -1240,7 +1252,7 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
     let folder = SCRATCH.folder("self/manifests", &files);
     let checks: Vec<Check> = (0..manifests.len())
         .map(|nth| Check {
-            folder: folder.clone(),
+            files: Files::On(folder.clone()),
             package: nth.to_string(),
             dump: "hir",
             target: TARGETS[0].0,
@@ -1342,7 +1354,7 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         );
         for package in [".", "a", "b"] {
             checks.push(Check {
-                folder: folder.clone(),
+                files: Files::On(folder.clone()),
                 package: String::from(package),
                 dump: "hir",
                 target: TARGETS[0].0,

@@ -15,9 +15,9 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
 - **Build `interpret` and `texts` only for tests.** The harness checks program behavior against the MIR interpreter
   and syntax against the parser. A build with `BUILD_TESTING=OFF` omits both tools. The compiler keeps
   the MIR evaluator for `comptime`.
-- **`driver/given.c` stands between a program's packages and the disk**, so that `interpret --stdin` takes a package as one text on the standard input, in the
-  [form of a case](../../tests/AGENTS.md). The files that are given are all that the current folder holds, and what lies outside it, as the library, is read of the disk. The thousands of changed programs
-  that the harness runs are so written nowhere. Go's [`-overlay`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) and rustc's
+- **`driver/given.c` stands between a program's packages and the disk**, so that `check --stdin`, which no help names, and `interpret --stdin` take packages as one text on the standard input, in the
+  [form of a case](../../tests/AGENTS.md). The files that are given are all that the current folder holds, and what lies outside it, as the library, is read of the disk. The thousands of changed packages
+  that the harness checks and runs are so written nowhere. Go's [`-overlay`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) and rustc's
   [`FileLoader`](https://doc.rust-lang.org/beta/nightly-rustc/rustc_span/source_map/trait.FileLoader.html) stand at the same place. Refused: the files given laid over those of the disk, by which what is left in a folder
   is read too; an argument, which Windows bounds at [32,767 characters](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw).
 - **Touch each page of the stack that a function takes, and the last word, on every system**, so that no step is

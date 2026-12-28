@@ -6,18 +6,54 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use harness::{Corpus, side_by_side};
+use harness::{Corpus, Fixture, side_by_side};
 
-use crate::bootstrap::bootstrap;
+use crate::SCRATCH;
+use crate::asked::{Compiler, NOWHERE};
 use crate::compiler::hype;
 use crate::host::TARGETS;
 use crate::program::Program;
-use crate::run::{End, Run, ended, transcript, whole_transcript};
+use crate::run::{End, Run, ended, fed, transcript, whole_transcript};
+
+/// Where a check has the files that it is run on.
+#[derive(Debug)]
+pub(crate) enum Files {
+    /// In a folder.
+    On(PathBuf),
+    /// On the standard input, as `--stdin` takes them.
+    Given(Given),
+}
+
+/// The files of a package or a workspace, as one text.
+#[derive(Debug)]
+pub(crate) struct Given {
+    pub(crate) name: String,
+    pub(crate) text: String,
+}
+
+impl Files {
+    /// Where one who looks at a difference finds them.
+    fn place(&self, package: &str) -> PathBuf {
+        match self {
+            Self::On(folder) => folder.join(package),
+            Self::Given(given) => given.place(),
+        }
+    }
+}
+
+impl Given {
+    /// Writes the text for one who looks at what is wrong with it, and gives where.
+    pub(crate) fn place(&self) -> PathBuf {
+        let files = [("given", self.text.as_bytes())];
+        let folder = SCRATCH.folder(&format!("differs/{}", self.name), &files);
+        folder.join("given")
+    }
+}
 
 /// A run of `check` shared by the compilers.
 #[derive(Debug)]
 pub(crate) struct Check {
-    pub(crate) folder: PathBuf,
+    pub(crate) files: Files,
     pub(crate) package: String,
     pub(crate) dump: &'static str,
     pub(crate) target: &'static str,
@@ -53,7 +89,7 @@ impl Check {
             Expects::Anything => true,
         };
         if !is_expected {
-            let place = self.folder.join(&self.package);
+            let place = self.files.place(&self.package);
             return format!("{}: {}", place.display(), runs.expected.stderr);
         }
         self.difference_of(runs)
@@ -61,16 +97,24 @@ impl Check {
 
     fn runs(&self) -> Runs {
         let Self {
-            folder,
+            files,
             package,
             dump,
             target,
             expects: _,
         } = self;
-        let args = ["check", "--dump", dump, "--target", target, package];
+        let mut args = vec!["check", "--dump", dump, "--target", target, package];
+        let (folder, input) = match files {
+            Files::On(folder) => (folder, &[][..]),
+            Files::Given(given) => {
+                args.push("--stdin");
+                (&*NOWHERE, given.text.as_bytes())
+            }
+        };
+        let run = |asked: Compiler| fed(asked.command().args(&args), folder, input);
         Runs {
-            given: hype(folder, &args),
-            expected: bootstrap(folder, &args),
+            given: run(Compiler::InHype),
+            expected: run(Compiler::InC),
         }
     }
 
@@ -79,7 +123,7 @@ impl Check {
             return String::new();
         }
         let first = first_difference(runs.given, runs.expected);
-        let place = self.folder.join(&self.package);
+        let place = self.files.place(&self.package);
         format!(
             "{} for {}, {}:\n{first}",
             place.display(),
@@ -89,12 +133,12 @@ impl Check {
     }
 }
 
-/// Changed cases, each a package in the folder of its name, which the compilers check as one
+/// Changed cases, each a package given in the folder of its name, which the compilers check as one
 /// workspace: `core` is read once for all of them, which is most of what one alone costs.
 #[derive(Debug)]
 pub(crate) struct Batch {
-    pub(crate) folder: PathBuf,
-    pub(crate) members: Vec<String>,
+    pub(crate) name: String,
+    pub(crate) members: Vec<Given>,
     pub(crate) dump: &'static str,
 }
 
@@ -105,7 +149,8 @@ impl Batch {
     /// all, so those with none are checked again without the others. One that has an error then had it hidden,
     /// as what is told once a program is, and each is checked alone.
     pub(crate) fn difference(&self) -> String {
-        let (all, runs) = self.together(&self.members);
+        let members: Vec<&Given> = self.members.iter().collect();
+        let (all, runs) = self.together(&members);
         // The manifests are the test's own.
         for file in ["/package.hype:", "workspace.hype:"] {
             let errors = &runs.expected.stderr;
@@ -113,10 +158,10 @@ impl Batch {
         }
         let refused = self.refused(&runs.expected);
         if runs.given != runs.expected {
-            return self.apart(&self.members, all.difference_of(runs));
+            return self.apart(&members, all.difference_of(runs));
         }
-        let mut right = self.members.clone();
-        right.retain(|member| !refused.contains(&member.as_str()));
+        let mut right = members;
+        right.retain(|member| !refused.contains(&&*member.name));
         if right.is_empty() {
             return String::new();
         }
@@ -135,32 +180,38 @@ impl Batch {
             .filter_map(|line| line.split_once(": error: "));
         let folders = places.filter_map(|(place, _)| place.split_once('/'));
         let wrong: HashSet<&str> = folders.map(|(folder, _)| folder).collect();
-        let members = self.members.iter().map(String::as_str);
+        let members = self.members.iter().map(|member| &*member.name);
         members.filter(|member| wrong.contains(member)).collect()
     }
 
-    fn together(&self, members: &[String]) -> (Check, Runs) {
-        let text = format!("members = [\"{}\"]\n", members.join("\", \""));
-        fs::write(self.folder.join("workspace.hype"), text).unwrap();
-        let check = self.check(self.folder.clone());
+    fn together(&self, members: &[&Given]) -> (Check, Runs) {
+        let names: Vec<&str> = members.iter().map(|member| &*member.name).collect();
+        let mark = Fixture::MARK;
+        let mut text = format!(
+            "{mark}workspace.hype\nmembers = [\"{}\"]\n",
+            names.join("\", \"")
+        );
+        text.extend(members.iter().map(|member| &*member.text));
+        let check = self.check(".", &self.name, text);
         let runs = check.runs();
         (check, runs)
     }
 
     /// What is different in each of `members` alone, or where nothing is, `together`.
-    fn apart(&self, members: &[String], together: String) -> String {
-        fs::remove_file(self.folder.join("workspace.hype")).unwrap();
-        let alone = members
-            .iter()
-            .map(|member| self.check(self.folder.join(member)).difference());
+    fn apart(&self, members: &[&Given], together: String) -> String {
+        let alone = members.iter().map(|Given { name, text }| {
+            let place = format!("{}/{name}", self.name);
+            self.check(name, &place, text.clone()).difference()
+        });
         let alone: String = alone.collect();
         if alone.is_empty() { together } else { alone }
     }
 
-    fn check(&self, folder: PathBuf) -> Check {
+    fn check(&self, package: &str, name: &str, text: String) -> Check {
+        let name = String::from(name);
         Check {
-            folder,
-            package: String::from("."),
+            files: Files::Given(Given { name, text }),
+            package: String::from(package),
             dump: self.dump,
             target: TARGETS[0].0,
             expects: Expects::Anything,

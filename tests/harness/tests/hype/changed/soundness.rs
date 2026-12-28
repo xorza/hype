@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use harness::{Fixture, Mutator, Suite, is_manifest_path, side_by_side};
 
-use crate::SCRATCH;
-use crate::asked::Compiler;
+use crate::asked::{Compiler, NOWHERE};
+use crate::compared::Given;
 use crate::host::HOST;
 use crate::program::Program;
 use crate::run::End;
@@ -151,7 +151,6 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
 #[test]
 #[ignore = "`cargo gate-changed` runs it"]
 fn no_accepted_program_does_what_is_undefined() {
-    let nowhere = SCRATCH.folder("soundness", &[]);
     let mut run_count = 0;
     let mut ended_count = 0;
     let mut wrong = String::new();
@@ -171,14 +170,19 @@ fn no_accepted_program_does_what_is_undefined() {
         let changed = changed(&cases, count);
         let runs = side_by_side(&changed, |_, it| {
             let case = it.case.with_text(it.file, &it.text);
-            Compiler::interpret_given(&nowhere, *HOST, &Program::given(&case), LIMIT)
+            Compiler::interpret_given(*HOST, &Program::given("", &case), LIMIT)
         });
         run_count += runs.len();
         for (it, run) in changed.iter().zip(runs) {
             // A panic is an end that the language gives a program.
             ended_count += usize::from(matches!(run.end, End::Status(0 | 101)));
             if matches!(run.end, End::Status(UNDEFINED_STATUS) | End::Signal) {
-                writeln!(wrong, "{}: {}\n{}", it.name, run.end, run.stderr).unwrap();
+                let given = Given {
+                    name: it.name.clone(),
+                    text: Program::given("", &it.case.with_text(it.file, &it.text)),
+                };
+                let place = given.place();
+                writeln!(wrong, "{}: {}\n{}", place.display(), run.end, run.stderr).unwrap();
             }
         }
     }
@@ -189,5 +193,5 @@ fn no_accepted_program_does_what_is_undefined() {
         wrong.is_empty(),
         "accepted, and does what is undefined:\n{wrong}"
     );
-    assert!(fs::read_dir(nowhere).unwrap().next().is_none());
+    assert!(fs::read_dir(&*NOWHERE).unwrap().next().is_none());
 }

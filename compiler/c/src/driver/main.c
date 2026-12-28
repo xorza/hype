@@ -1,5 +1,6 @@
 #include "codegen/image.h"
 #include "command.h"
+#include "given.h"
 #include "prepare.h"
 #include "sema/mir/mir.h"
 #include <stdlib.h>
@@ -91,10 +92,13 @@ static int compile(Arena *arena, HostArguments args) {
                                 : output                      ? ONE_PROGRAM
                                                               : ALL_PROGRAMS;
     Request *requests = NULL;
-    bool ok = packages_for(&program, path, selection, &requests);
+    const bool is_given = command.kind == COMMAND_CHECK && command.options.check.is_given;
+    bool ok = !is_given || take_given(&program);
+    ok = ok && packages_for(&program, path, selection, &requests);
     if (ok) {
-        ok = command.kind == COMMAND_CHECK ? check_sources(&program, requests, command.options.dump)
-                                           : build(arena, command.target, requests, output);
+        ok = command.kind == COMMAND_CHECK
+                 ? check_sources(&program, requests, command.options.check.dump)
+                 : build(arena, command.target, requests, output);
     }
     return flush(&program.diagnostics) && ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

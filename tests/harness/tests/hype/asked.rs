@@ -1,13 +1,18 @@
 //! The two compilers as one test asks both.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use crate::SCRATCH;
 use crate::bootstrap::{BOOTSTRAP, test_tool};
 use crate::compiler::COMPILER;
 use crate::host::HOST;
 use crate::run::{Run, ended, run_of, try_output_of};
+
+/// The empty folder where a compiler is run that is given its files. It stays empty.
+pub(crate) static NOWHERE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("nowhere", &[]));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Compiler {
@@ -57,10 +62,10 @@ impl Compiler {
         }
     }
 
-    /// What the interpreter gives of the case whose files are `given`, in the empty folder `at`.
-    pub(crate) fn interpret_given(at: &Path, target: &str, given: &str, limit: Duration) -> Run {
+    /// What the interpreter gives of the case whose files are `given`.
+    pub(crate) fn interpret_given(target: &str, given: &str, limit: Duration) -> Run {
         let mut command = Self::InC.runner(target);
-        command.args(["--stdin", "."]).current_dir(at);
+        command.args(["--stdin", "."]).current_dir(&*NOWHERE);
         run_of(try_output_of(&mut command, given.as_bytes(), limit).unwrap())
     }
 

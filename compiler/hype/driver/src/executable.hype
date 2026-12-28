@@ -167,7 +167,7 @@ fn output_of(heap: Heap, path: &Str, result: Result[(), IoError]) -> Result[(), 
 fn loaded(heap: Heap, files: &[(path: &Str, text: &Str)]) -> (program: Program, root: PackageId)
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut program = Program.new(heap, host())
-    let files = ListedFs.new(heap, files)
+    let files = ListedFs.new(heap, "/", files)
     let roots = with Fs = &files {
         match PackageGraph.asked(heap, "app", Reader.Command) {
             Ok(mut graph) => load(heap, &mut program, &mut graph),

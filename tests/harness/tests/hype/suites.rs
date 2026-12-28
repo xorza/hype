@@ -12,15 +12,15 @@ use std::time::Duration;
 use harness::{Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
-use crate::asked::Compiler;
+use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::beside::{self, copy_tree, repository_beside};
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
-use crate::compared::{Build, Case, Check, Expects, cases, hold};
+use crate::compared::{Build, Case, Check, Expects, Files, cases, hold};
 use crate::compiler::{COMPILER, PACKAGE, hype, other_than_given};
 use crate::host::{HOST, TARGETS, executable, executable_name, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
-use crate::run::{End, Run, WELL, ended, gave, transcript};
+use crate::run::{End, Run, WELL, ended, fed, gave, transcript};
 use crate::texts::{Text, facts, trees};
 
 /// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
@@ -91,9 +91,13 @@ fn interpret() {
     });
 }
 
+of_both! {
+    a_case_on_the_standard_input_is_the_one_on_the_disk,
+    what_is_no_case_is_refused,
+}
+
 /// The files of a case are the same package on the standard input as on the disk, right or wrong.
-#[test]
-fn a_case_on_the_standard_input_is_the_one_on_the_disk() {
+fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
     const PACKAGE: &str = "//- package.hype\nname = \"corpus.a\"\n";
     const MAIN: &str = "//- src/main.hype\nfn main() -> u8 { 7 }\n";
     let main_of = |given: &str| format!("{PACKAGE}{given}{MAIN}");
@@ -133,36 +137,56 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk() {
         }
     }
     assert!(cases.len() > 35, "{}", cases.len());
-    let nowhere = SCRATCH.folder("given/nowhere", &[]);
-    let runs = side_by_side(&cases, |_, (name, text)| {
+    let group = asked.place("given");
+    let ends = side_by_side(&cases, |_, (name, text)| {
         let case = Fixture::parse(name, text);
-        let folder = Program::of_fixture("given/disk", name, &case).folder();
-        let of_disk = ended(Compiler::InC.runner(*HOST).arg("."), &folder);
-        let given = Program::given(&case);
-        let given = Compiler::interpret_given(&nowhere, *HOST, &given, Duration::from_mins(1));
-        assert_eq!(given, of_disk, "{name}");
-        given.end
+        let folder = Program::of_fixture(&group, name, &case).folder();
+        let given = Program::given("", &case);
+        let args = ["check", "--dump", "mir", "--target", *HOST];
+        let of_given = fed(
+            asked.command().args(args).arg("--stdin"),
+            &NOWHERE,
+            given.as_bytes(),
+        );
+        assert_eq!(of_given, asked.run(&folder, &args), "{name}");
+        if asked == Compiler::InC {
+            let of_given = Compiler::interpret_given(*HOST, &given, Duration::from_mins(1));
+            let of_disk = ended(asked.runner(*HOST).arg("."), &folder);
+            assert_eq!(of_given, of_disk, "{name}");
+        }
+        of_given.end
     });
-    assert_eq!(runs[0], End::Status(7));
-    assert_eq!(runs[1..6], [const { End::Status(1) }; 5]);
-    assert_eq!(runs[6], End::Status(7));
-    assert!(fs::read_dir(nowhere).unwrap().next().is_none());
+    let is_right = ends.iter().map(|end| *end == End::Status(0));
+    assert_eq!(
+        is_right.take(11).collect::<Vec<_>>(),
+        [
+            true, true, false, false, false, false, true, false, false, true, false
+        ]
+    );
+    assert!(fs::read_dir(&*NOWHERE).unwrap().next().is_none());
 }
 
 /// A text that is no case is told from one with nothing wrong.
-#[test]
-fn what_is_no_case_is_refused() {
-    let nowhere = SCRATCH.folder("given/refused", &[]);
-    for text in [
-        "fn main() { }\n",
-        "\n//- package.hype\n",
-        "//- /package.hype\n",
-        "//- ../package.hype\n",
-        "//- C:package.hype\n",
-        "//- \n",
+fn what_is_no_case_is_refused(asked: Compiler) {
+    let unmarked = "a line `//- ` with a path in the current folder is to start each file";
+    for (text, says) in [
+        (&b""[..], unmarked),
+        (b"fn main() { }\n", unmarked),
+        (b"\n//- package.hype\n", unmarked),
+        (b"//- /package.hype\n", unmarked),
+        (b"//- ../package.hype\n", unmarked),
+        (b"//- C:package.hype\n", unmarked),
+        (b"//- \n", unmarked),
+        (b"//- package.hype\n\xff\n", "not UTF-8"),
     ] {
-        let run = Compiler::interpret_given(&nowhere, *HOST, text, Duration::from_mins(1));
-        assert_eq!(run, gave(2, "", ""), "{text}");
+        let told = format!("<stdin>: error: {says}\n");
+        let mut check = asked.command();
+        let run = fed(check.args(["check", "--stdin"]), &NOWHERE, text);
+        assert_eq!(run, gave(1, "", &told), "{}", text.escape_ascii());
+        if asked == Compiler::InC {
+            let run = fed(asked.runner(*HOST).arg("--stdin"), &NOWHERE, text);
+            assert_eq!(run, gave(2, "", &told), "{}", text.escape_ascii());
+        }
     }
 }
 
@@ -283,7 +307,7 @@ fn the_examples_run() {
 fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
     let cases = cases("self", &suite.corpus()).into_iter();
     let checks = cases.map(|case| Check {
-        folder: case.folder,
+        files: Files::On(case.folder),
         package: String::from("."),
         dump,
         target: TARGETS[0].0,
@@ -321,7 +345,7 @@ fn checks_together(suite: Suite) -> Vec<Check> {
     fs::write(root.join("workspace.hype"), text).unwrap();
     let folders = alone.iter().map(|case| case.folder.as_path());
     let checks = folders.chain([root]).map(|folder| Check {
-        folder: folder.to_path_buf(),
+        files: Files::On(folder.to_path_buf()),
         package: String::from("."),
         dump: "mir",
         target: TARGETS[0].0,
@@ -416,7 +440,7 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     // such as the built-in Show for an integer, have no source body to print there.
     for (package, dump) in [(".", "mir"), ("library/core", "hir")] {
         checks.push(Check {
-            folder: root.clone(),
+            files: Files::On(root.clone()),
             package: String::from(package),
             dump,
             target: TARGETS[0].0,
@@ -426,7 +450,7 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     for (target, _) in TARGETS {
         for package in ["library/core", "library/std"] {
             checks.push(Check {
-                folder: root.clone(),
+                files: Files::On(root.clone()),
                 package: String::from(package),
                 dump: "mir",
                 target,
@@ -436,7 +460,7 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     }
     for entry in fs::read_dir(&packages).unwrap() {
         checks.push(Check {
-            folder: packages.clone(),
+            files: Files::On(packages.clone()),
             package: entry.unwrap().file_name().into_string().unwrap(),
             dump: "hir",
             target: TARGETS[0].0,
@@ -445,7 +469,7 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     }
     // A member alone, whose `core` the workspace has.
     checks.push(Check {
-        folder: packages,
+        files: Files::On(packages),
         package: String::from("own_core/app"),
         dump: "mir",
         target: TARGETS[0].0,

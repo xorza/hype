@@ -43,5 +43,5 @@ Tests:
 - **The editor takes and leaves which dependencies are right**, by the same keys, made of the dependencies' files alone, as it reads a program at each change. It keeps no other record, as it tells of what is asked for each time.
   A program that it tries a change in takes for right [what the one before did](../lsp/AGENTS.md), and nothing from the cache, or the two would not know the same names.
 
-What takes nothing from it: the bootstrap; `check --dump` and `build --verify`, which hold the two compilers together. The bytes of what is built are those of a build with nothing kept, which
+What takes nothing from it: the bootstrap; `check --dump`, `check --stdin` and `build --verify`, which hold the two compilers together. The bytes of what is built are those of a build with nothing kept, which
 [the harness](../../../tests/harness/AGENTS.md) holds for the programs of the repository and for changed copies of the cases.

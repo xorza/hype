@@ -9,14 +9,39 @@ struct Given {
     GivenFile *files;
 };
 
+// Tells what is wrong with the standard input, or by null what `errno` says.
+static bool refused(Program *program, const char *reason) {
+    Buffer *out = &program->diagnostics;
+    const int saved = errno;
+    write_string(out, "<stdin>: error: ");
+    if (reason) {
+        write_string(out, reason);
+    } else {
+        io_reason(out, saved);
+    }
+    write_string(out, "\n");
+    return false;
+}
+
 bool take_given(Program *program) {
     Arena *arena = program->arena;
     Buffer input = {.arena = arena};
     struct Given *given = NEW(arena, struct Given, 1);
     *given = (struct Given){.real = canonical(arena, ".")};
-    if (!given->real || read_stream(stdin, &input) != INPUT_OK ||
-        !split_files(arena, (Text){input.data, input.length}, &given->files)) {
-        return false;
+    if (!given->real) {
+        return refused(program, NULL);
+    }
+    const InputError error = read_stream(stdin, &input);
+    if (error != INPUT_OK) {
+        return refused(program, input_reason(error));
+    }
+    const Text text = {input.data ? input.data : "", input.length};
+    if (!utf8_valid(text)) {
+        return refused(program, input_reason(INPUT_UTF8));
+    }
+    if (!split_files(arena, text, &given->files)) {
+        return refused(program,
+                       "a line `//- ` with a path in the current folder is to start each file");
     }
     given->folder = plain_path(arena, given->real);
     program->given = given;
@@ -80,7 +105,7 @@ InputError source_text(const Program *program, const char *path, Buffer *out) {
         return INPUT_IO;
     }
     append(out, text);
-    return utf8_valid(text) ? INPUT_OK : INPUT_UTF8;
+    return INPUT_OK;
 }
 
 PathKind source_kind(const Program *program, const char *path) {
