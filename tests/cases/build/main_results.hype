@@ -3,7 +3,7 @@ name = "corpus.main_results"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (
-    std: (path: "../library/std"),
+    std: (path: "{repo}/library/std"),
     kept: (path: "kept"),
     number: (path: "number"),
     result: (path: "result"),
@@ -16,7 +16,7 @@ struct Silent {}
 fn main() -> Result[(), Silent] { }
 //- kept/package
 name = "corpus.kept"
-dependencies = (std: (path: "../../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- kept/main
 @must_close
 struct Lock {}
@@ -28,6 +28,6 @@ name = "corpus.number"
 fn main() -> i32 { 0 }
 //- result/package
 name = "corpus.result"
-dependencies = (std: (path: "../../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- result/main
 fn main() -> Result[i32, i32] { 0 }

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.lists"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a list and a slice are asked, and what an iterator answers of the values left in it.
 use core.alloc.Heap

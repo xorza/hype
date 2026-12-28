@@ -1,7 +1,7 @@
 //- package
 name = "corpus.copies"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Values of each size an executable copies in another way, each copied out of a list and into one with
 // the bytes beside it left as they were.

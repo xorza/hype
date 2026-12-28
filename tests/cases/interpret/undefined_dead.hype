@@ -2,7 +2,7 @@
 name = "corpus.undefined_dead"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A pointer to a local of a call that returned.
 fn local() -> *i64 {

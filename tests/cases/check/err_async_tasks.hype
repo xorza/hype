@@ -1,7 +1,7 @@
 //- package
 name = "corpus.err_async_tasks"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What goes into a task goes to another thread, and what is made in it is not asked.
 use core.alloc.Heap

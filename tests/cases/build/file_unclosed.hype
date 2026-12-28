@@ -1,7 +1,7 @@
 //- package
 name = "corpus.file_unclosed"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // An open file that nothing closes.
 use std.fs.File

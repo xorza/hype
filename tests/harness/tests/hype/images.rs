@@ -8,7 +8,6 @@ use harness::{Executable, Mode, Stated, repository, sha256};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
-use crate::beside::library_beside;
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable, mark};
 use crate::program::Program;
@@ -124,7 +123,6 @@ fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
 fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 ";
     let group = &asked.place("tables");
-    library_beside(group);
     let program = Program::new(group, "tables", PROGRAM);
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
@@ -195,7 +193,6 @@ fn main(heap: Heap) uses Env, Out {
 }
 ";
     let group = &asked.place("moved");
-    library_beside(group);
     let mut programs = vec![("bare", *HOST, "", "")];
     for target in &*LINUX_HOSTS {
         let declared = "unsafe extern \"libc.so.6\" fn getpid() -> i32";
@@ -205,7 +202,7 @@ fn main(heap: Heap) uses Env, Out {
         let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
         let text = format!(
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
+             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- main\n{text}"
         );
         let program = Program::of_case(group, name, &text);
         assert_eq!(program.build_for(asked, target), printed(""));
@@ -237,7 +234,7 @@ fn an_executable_loads_the_libraries_its_functions_name(asked: Compiler) {
 name = \"mona.sockets\"
 unsafe = true
 allow_unsafe = [\"hype.std\"]
-dependencies = (std: (path: \"../library/std\"))
+dependencies = (std: (path: \"{repo}/library/std\"))
 //- main
 unsafe extern \"ws2_32.dll\" fn WSASetLastError(error: i32)
 unsafe extern fn GetTickCount64() -> u64
@@ -257,7 +254,6 @@ fn main() -> u8 {
 fn never_called() { unsafe { unused() } }
 ";
     let group = &asked.place("libraries");
-    library_beside(group);
     let program = Program::of_case(group, "sockets", PROGRAM);
     let built = |target: &str| transcript(program.build_for(asked, target));
     assert_eq!(built(WINDOWS), "--- status 0\n");

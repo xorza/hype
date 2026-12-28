@@ -2,7 +2,7 @@
 name = "corpus.effects"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.

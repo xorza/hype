@@ -2,7 +2,7 @@
 name = "corpus.frames_too_large"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 struct Words { of: Array[u64, 2097152] }
 

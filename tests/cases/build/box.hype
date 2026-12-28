@@ -2,7 +2,7 @@
 name = "corpus.box"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a `Box` cannot hold, outlive or give away.
 use core.alloc.Heap

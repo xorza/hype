@@ -1,7 +1,7 @@
 //- package
 name = "corpus.edges"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What the instructions of one architecture or another do apart at the ends of a type.
 use std.out.Out

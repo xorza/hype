@@ -1,7 +1,7 @@
 //- package
 name = "corpus.err_async_withs"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A `with` answers for what is made under it where the library runs the closure: under a lock, in a
 // box, in a thread and in a task. What is made there is as right as anywhere.

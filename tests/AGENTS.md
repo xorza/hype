@@ -37,9 +37,8 @@ fixtures are split at
 [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
 A line `//- json/package` starts the manifest of a dependency in the folder `json`, and
 `//- json/parse` its module, which a manifest names as `(path: "json")`. `//- workspace` starts the `workspace.hype` of the folder,
-whose members are the packages of the case. The repository's `library`
-is copied beside a program's package, so one names the standard library as
-`(path: "../library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
+whose members are the packages of the case. A manifest has `{repo}` for
+the repository's folder, so a case names the standard library as `(path: "{repo}/library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
 `corpus.<folder>`, and a manifest of a program names it so too: its executable is looked for under
 that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
 language itself, as those of their shapes and their errors do. It shows the whole of what it rests on, and is checked in 2 to 3 ms
@@ -53,6 +52,11 @@ Decisions:
 - **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization)
   have those in its own. Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
   Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.
+- **`{repo}` is the repository's folder**, in a manifest of a case and in what is expected of one, as rustc's tests have
+  [`$SRC_DIR`](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization). What writes the case as a package puts the path there. So all cases read the one library
+  where it lies. Refused: a copy of it beside the cases of each test, over a third of what `gate-self` left on the disk; a link to it, for which Windows
+  asks a right of its own; `${repo}`, as a manifest's string has no substitution. Cost: a manifest pasted from a case has to have the path put in by hand, and a change
+  to the library while the tests run is seen by those that are left.
 - **One corpus for both compilers.** Both compilers share expectations for `build`, `check`, manifests and the language. The other commands belong to `hype` alone.
   Both compilers take every file of each package, including the complete workspace and the library.
 - **One folder at the root, a suite a stage**, as rustc keeps

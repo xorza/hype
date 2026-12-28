@@ -2,7 +2,7 @@
 name = "corpus.syscall"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A system call reached though it never runs: Linux takes it, and macOS is asked through its
 // library alone.

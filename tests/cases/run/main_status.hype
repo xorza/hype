@@ -1,7 +1,7 @@
 //- package
 name = "corpus.main_status"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // The status `main` returns, once what it deferred has run.
 use std.out.Out

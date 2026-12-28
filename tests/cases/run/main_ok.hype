@@ -2,7 +2,7 @@
 name = "corpus.main_ok"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A `Result` of nothing.
 fn main() -> Result[(), i32] { }

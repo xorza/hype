@@ -1,7 +1,7 @@
 //- package
 name = "corpus.threads"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Closures run by several threads, of which each gives what it gives one after the other too: `join`
 // inside `join`, more items than processors, what one thread asks for freed by another, and an

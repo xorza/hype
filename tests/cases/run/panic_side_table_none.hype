@@ -1,7 +1,7 @@
 //- package
 name = "corpus.panic_side_table_none"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // The value of an id that a table was given none for, beside one of the same page.
 use core.alloc.Heap

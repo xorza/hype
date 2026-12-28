@@ -1,7 +1,7 @@
 //- package
 name = "corpus.shared_ways"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Two ways on from one test that come to lead to the same place: what one knows there the other does
 // not.

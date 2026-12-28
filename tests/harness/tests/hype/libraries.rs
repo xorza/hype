@@ -7,7 +7,6 @@ use std::process::Command;
 use harness::Dynamic;
 
 use crate::asked::{Compiler, of_both};
-use crate::beside::library_beside;
 use crate::host::{HOST, LINUX_HOSTS, WINDOWS};
 use crate::program::Program;
 use crate::random_calls::RandomCalls;
@@ -24,7 +23,7 @@ const MANIFEST: &str = "\
 name = \"corpus.app\"
 unsafe = true
 allow_unsafe = [\"hype.std\"]
-dependencies = (std: (path: \"../library/std\"))
+dependencies = (std: (path: \"{repo}/library/std\"))
 ";
 
 /// The targets for Linux, each with the path of its C library's loader.
@@ -82,7 +81,6 @@ fn main() {
 }
 ";
     let group = &asked.place("libraries_of_linux");
-    library_beside(group);
     let program = |case: &str, code: &str| {
         let text = format!("//- package\n{MANIFEST}//- main\n{code}");
         let text = text.replace("corpus.app", &format!("corpus.{case}"));
@@ -309,7 +307,6 @@ fn main() -> u8 uses Out, Threads {
     // Windows' machine has no `cc`, and the functions of its libraries are called in every program there.
     if *HOST == WINDOWS {
         let group = &asked.place("library_of_c");
-        library_beside(group);
         let program = Program::of_case(
             group,
             "app",
@@ -580,7 +577,6 @@ fn runs_with(
         ("$ORIGIN/libfoo.so", "libc.so.6")
     };
     let group = &asked.place(group);
-    library_beside(group);
     let program = program.replace("PATH", path).replace("LIBC", libc);
     let text = format!("//- package\n{MANIFEST}//- main\n{program}");
     let program = Program::of_case(group, "app", &text);

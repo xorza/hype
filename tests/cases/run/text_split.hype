@@ -2,7 +2,7 @@
 name = "corpus.text_split"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // The parts of a text: a line for each, in brackets.
 use core.alloc.Heap

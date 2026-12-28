@@ -1,7 +1,7 @@
 //- package
 name = "corpus.loops"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.iter.{IntoIterator, Iterator}
 use std.out.Out

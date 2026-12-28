@@ -10,7 +10,7 @@ use std::process::Command;
 use harness::side_by_side;
 
 use crate::asked::{Compiler, of_both};
-use crate::beside::{children_beside, library_beside};
+use crate::beside::children_beside;
 use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, executable_name};
@@ -83,7 +83,6 @@ fn check_env(
     expected: &Run,
 ) {
     let group = &asked.place(group);
-    library_beside(group);
     let program = Program::new(group, "env", program);
     for (target, mut run) in program.everywhere(asked) {
         // The compiler alone has arguments of its own before the program's, and `hype` takes text alone.
@@ -150,7 +149,6 @@ fn main() uses Env, Out {
     show("")
 }
 "#;
-    library_beside(&asked.place("var"));
     let program = Program::new(&asked.place("var"), "var", PROGRAM);
     for (target, mut command) in program.everywhere(asked) {
         let other_case = if target.ends_with("-windows") {
@@ -242,7 +240,6 @@ forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed
 }
 ^
 ";
-    library_beside(&asked.place("forgotten"));
     let Program { above, name } = Program::new(&asked.place("forgotten"), "forgotten", PROGRAM);
     assert_eq!(asked.run(&above, &["check", &name]), gave(1, "", ERROR));
 }
@@ -261,7 +258,6 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
     Out.print("${rest.len()}: ${rest}")
 }
 "#;
-    library_beside(&asked.place("input"));
     let program = Program::new(&asked.place("input"), "input", PROGRAM);
     let long = "é".repeat(5000);
     let text = format!("abcd{long}");
@@ -288,7 +284,6 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
 fn a_stream_that_is_closed_is_no_other_file(asked: Compiler) {
     use crate::bootstrap::test_tool;
 
-    library_beside(&asked.place("closed"));
     let program = Program::new(
         &asked.place("closed"),
         "closed",
@@ -341,7 +336,6 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
 
 /// The system's own way, on Linux and macOS, is to end the program by a signal.
 fn a_print_that_cannot_be_written_panics(asked: Compiler) {
-    library_beside(&asked.place("unwritten"));
     let program = Program::new(
         &asked.place("unwritten"),
         "unwritten",
@@ -449,7 +443,6 @@ fn main() uses Env, Out, Threads {
 }
 ";
     let group = &asked.place("stack");
-    library_beside(group);
     let mut programs = vec![("alone", *HOST, "", "")];
     for target in &*LINUX_HOSTS {
         programs.push((
@@ -463,7 +456,7 @@ fn main() uses Env, Out, Threads {
         let main = PROGRAM.replace("LIBRARY\n", library).replace("CALL", call);
         let text = format!(
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"../library/std\"))\n//- main\n{main}"
+             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- main\n{main}"
         );
         let program = Program::of_case(group, name, &text);
         assert_eq!(program.build_for(asked, target), printed(""));

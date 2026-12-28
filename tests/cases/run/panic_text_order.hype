@@ -2,7 +2,7 @@
 name = "corpus.panic_text_order"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A part that ends before it starts.
 use std.out.Out

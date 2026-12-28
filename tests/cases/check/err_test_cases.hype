@@ -1,7 +1,7 @@
 //- package
 name = "corpus.err_test_cases"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a test that is given values gets wrong: how it states its cases, what it takes and what its
 // values are.

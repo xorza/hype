@@ -1,7 +1,7 @@
 //- package
 name = "corpus.ranges"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Ranges with their end, counted through and taken of a slice and of a text, and an index that
 // leaves out where one starts or ends.

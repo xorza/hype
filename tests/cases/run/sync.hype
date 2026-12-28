@@ -2,7 +2,7 @@
 name = "corpus.sync"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Each operation of an `Atomic`, on each type it holds at its ends, and a `Mutex`: one inside
 // another, one that holds what ends, and one taken by a closure that is `Sync`. And a `Once`.

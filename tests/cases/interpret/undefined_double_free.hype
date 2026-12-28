@@ -2,7 +2,7 @@
 name = "corpus.undefined_double_free"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A block of the heap freed twice.
 use core.alloc.Alloc

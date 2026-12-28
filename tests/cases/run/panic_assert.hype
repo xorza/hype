@@ -2,7 +2,7 @@
 name = "corpus.panic_assert"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // An `assert` that does not hold is where the program calls it.
 use core.panic.assert

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.constants"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a constant's data holds, however it is reached.
 use core.marker.Copy

@@ -2,7 +2,7 @@
 name = "corpus.called_by_system"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 //! Functions that C's rule calls, one for each way that the code of one may write a register that its caller
 //! has back: `build --verify` holds that each is saved.

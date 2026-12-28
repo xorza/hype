@@ -2,7 +2,7 @@
 name = "corpus.extern_variadic"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A function of macOS's library declared with `...`, where it takes no more.
 use core.target

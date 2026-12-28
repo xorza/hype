@@ -2,7 +2,7 @@
 name = "corpus.extern_unknown"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use std.out.Out
 

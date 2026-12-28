@@ -5,3 +5,8 @@
   the compiler in Hype tells that `V0` needs its own value where `S0` names it, and the bootstrap where `V1` does.
 
 - index_mut is called last, small: after the place’s own parts, and after the right side of an assignment or the other arguments of a method. So items[a].x -= items[b].x, items[a].x = items[b].x and items[a].hit(items[b].x) compile where items is a Vec, a SlotMap or a type of a package, as they do of a slice, and the same of what a Box holds. What is written first still runs first: a += b reads a before b runs, so where b uses the variable that a is reached through, index is called before it and index_mut after. f(&mut v[0], v[1].x), where the program itself lends, stays an error. Refused: the right side first, as in Rust, a second order for one operator. Cost: a second search in that one case, and an index that is not there panics after the right side has run.
+
+- **On macOS a struct that the bootstrap's program and a library of C pass one another arrives wrong.** `a_library_of_c_takes_structs_by_value` of the harness, for the bootstrap, prints `foo_calls_f5 is wrong` on `aarch64-macos` each time, on a Mac and in CI.
+  The same test of the compiler in Hype passes there.
+
+- **`compiler/c/tests/calls/windows.c` calls `abort` and does not include `<stdlib.h>`.** TinyCC on Windows with its own headers alone refuses it, `implicit declaration of function 'abort'`, so `interpret` is not built there. With the headers of `winapi-full`, as in CI, it is.

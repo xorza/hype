@@ -1,7 +1,7 @@
 //- package
 name = "corpus.err_bench_entries"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a bench may take, use and return: what `main` does, and once what times it.
 use core.alloc.Heap

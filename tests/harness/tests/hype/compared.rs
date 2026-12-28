@@ -8,7 +8,6 @@ use std::process::Command;
 
 use harness::{Corpus, side_by_side};
 
-use crate::beside::library_beside;
 use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::TARGETS;
@@ -255,12 +254,11 @@ impl Case {
     }
 }
 
-/// The cases of a corpus, each a package in a folder of its name, all beside the library in the
-/// folder of the corpus in `group`.
+/// The cases of a corpus, each a package in a folder of its name, in the folder of the corpus in
+/// `group`.
 pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
     let suite = corpus.folder.file_name().unwrap().to_str().unwrap();
     let group = format!("{group}/{suite}");
-    library_beside(&group);
     let cases = corpus.cases();
     let written = cases.iter().map(|path| {
         let text = fs::read_to_string(path).unwrap();

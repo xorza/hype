@@ -1,7 +1,7 @@
 //- package
 name = "corpus.type_names"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), ids: (path: "ids"))
+dependencies = (std: (path: "{repo}/library/std"), ids: (path: "ids"))
 //- main
 // A name for a type is the type: a value made by one is taken by the other, and a name of a
 // dependency's is as its own.
@@ -38,7 +38,7 @@ fn main(heap: Heap)
 }
 //- ids/package
 name = "corpus.ids"
-dependencies = (std: (path: "../../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- ids/id
 export struct Id[T] { export index: i64 }
 

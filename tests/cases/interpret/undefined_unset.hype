@@ -2,7 +2,7 @@
 name = "corpus.undefined_unset"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // The padding of a struct, which no value writes.
 @layout(c)

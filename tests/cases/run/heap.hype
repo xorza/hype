@@ -2,7 +2,7 @@
 name = "corpus.heap"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.alloc.{Alloc, Heap}
 use core.panic.assert

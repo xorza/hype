@@ -1,7 +1,7 @@
 //- package
 name = "corpus.dyn_args"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A `dyn` of a trait whose arguments hold a type parameter or a reference: made in a generic
 // function and held in a generic struct, called for each type put in, taken as one of a trait it

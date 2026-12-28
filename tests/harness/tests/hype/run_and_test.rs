@@ -4,8 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use harness::with_root;
+
 use crate::SCRATCH;
-use crate::beside::{library_beside, package_beside, repository_beside, workspace};
+use crate::beside::{package_beside, workspace};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
@@ -16,7 +18,7 @@ const TESTED: &str = r#"//- package
 name = "mona.tested"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
+dependencies = (std: (path: "{repo}/library/std"), lib: (path: "../lib"))
 //- main
 use lib.number.one
 use core.panic.assert
@@ -76,7 +78,7 @@ fn tests_of(folder: &Path, args: &[&str]) -> Run {
 const MISTOLD: &str = r#"//- package
 name = "mona.mistold"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), serial: (path: "../library/serial"))
+dependencies = (std: (path: "{repo}/library/std"), serial: (path: "{repo}/library/serial"))
 //- main
 use core.alloc.Heap
 use serial.encode.Encode
@@ -95,10 +97,9 @@ fn main(heap: Heap) {
 }
 "#;
 
-/// Writes the package of [`TESTED`] as `case` under `group`, beside the library.
+/// Writes the package of [`TESTED`] as `case` under `group`.
 fn tested(group: &str, case: &str) -> PathBuf {
     let program = Program::of_case(group, case, TESTED);
-    library_beside(group);
     SCRATCH.folder(
         &format!("{group}/lib"),
         &[
@@ -274,7 +275,7 @@ fn a_failure_is_told_where_its_case_is_not_found() {
     const LEAVES: &str = r#"//- package
 name = "mona.leaves"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.panic.panic
 use std.env.Env
@@ -288,7 +289,6 @@ test "leaves" fn(a: u8) uses Env, Fs {
 }
 "#;
     let folder = Program::of_case("leaves", "leaves", LEAVES).folder();
-    library_beside("leaves");
     let expected = "\
 test main: leaves ... failed
     src/main.hype:9:5: panic: with no executable
@@ -368,7 +368,7 @@ fn a_case_of_a_test_runs_alone() {
 const BENCHED: &str = r#"//- package
 name = "mona.benched"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.alloc.Heap
 use core.vec.Vec
@@ -394,7 +394,6 @@ test "is no bench" { }
 #[ignore = "`cargo gate-self` runs it"]
 fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
     let program = Program::of_case("benches", "benched", BENCHED);
-    library_beside("benches");
     let folder = program.folder();
     let above = folder.parent().unwrap();
     let nothing =
@@ -486,14 +485,16 @@ test "is never there" { }
     const KIND: &str = "\
 export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
 ";
-    library_beside("tests-when");
     let folder = SCRATCH.folder(
         "tests-when/app",
         &[
             (
                 "package.hype",
-                b"name = \"mona.app\"\nallow_unsafe = [\"hype.std\"]\n\
-                  dependencies = (std: (path: \"../library/std\"), lib: (path: \"lib\"))",
+                with_root(
+                    "name = \"mona.app\"\nallow_unsafe = [\"hype.std\"]\n\
+                     dependencies = (std: (path: \"{repo}/library/std\"), lib: (path: \"lib\"))",
+                )
+                .as_bytes(),
             ),
             ("src/main.hype", MAIN.as_bytes()),
             ("lib/package.hype", b"name = \"mona.lib\""),
@@ -594,7 +595,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
     fs::write(
         root.join("workspace.hype"),
-        "members = [\"libs/lib\"]\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n",
+        with_root("members = [\"libs/lib\"]\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n"),
     )
     .unwrap();
     let none = "workspace.hype: error: no member has a `src/main.hype`\n";
@@ -628,14 +629,13 @@ test "adds" fn(heap: Heap) uses Threads {
          test \"asks a library\" {{ assert(unsafe {{ abs(-7) }} == 7) }}\n"
     );
     let members = ["loads", "apart", "loads_too"];
-    library_beside("run/shared");
     let root = SCRATCH.folder("run/shared/workspace", &[]);
     let allowed = members.map(|name| format!("\"mona.{name}\"")).join(", ");
     let file = format!(
         "members = [\"loads\", \"apart\", \"loads_too\"]\nallow_unsafe = [\"hype.std\", {allowed}]\n\
-         dependencies = (std: (path: \"../library/std\"))\n"
+         dependencies = (std: (path: \"{{repo}}/library/std\"))\n"
     );
-    fs::write(root.join("workspace.hype"), file).unwrap();
+    fs::write(root.join("workspace.hype"), with_root(&file)).unwrap();
     for name in members {
         let folder = root.join(name);
         fs::create_dir_all(folder.join("src")).unwrap();
@@ -670,7 +670,7 @@ name = "corpus.program"
 executable = "greet"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.alloc.Heap
 use std.env.Env
@@ -695,7 +695,6 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
 test "passes" { }
 "#;
     let Program { above, name } = Program::of_case("run/program", "program", PROGRAM);
-    library_beside("run/program");
     let build = above.join(&name).join("build");
     let run = |args: &[&str]| {
         let _none = fs::remove_dir_all(&build);
@@ -738,7 +737,6 @@ test "passes" { }
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_type_that_writes_what_it_does_not_tell_is_a_panic() {
-    repository_beside("self/mistold");
     let program = Program::of_case("self/mistold", "mistold", MISTOLD);
     let run = hype(&program.above, &["run", &program.name]);
     assert_eq!((run.end, &*run.stdout), (End::Status(101), ""));

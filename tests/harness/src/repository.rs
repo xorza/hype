@@ -1,9 +1,30 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+use std::sync::LazyLock;
+
+/// What a manifest of a case has for the repository's root.
+const ROOT_MARK: &str = "{repo}";
+
+/// With `/` in it also on Windows, as a `\` in a string of Hype starts an escape.
+static ROOT: LazyLock<String> = LazyLock::new(|| {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2);
+    let root = root.unwrap().to_str().unwrap();
+    root.replace(MAIN_SEPARATOR_STR, "/")
+});
 
 /// The repository's root.
 pub fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The text of a manifest as a compiler reads it, with the root's path for each `{repo}`.
+pub fn with_root(manifest: &str) -> String {
+    manifest.replace(ROOT_MARK, &ROOT)
+}
+
+/// What a compiler said, with `{repo}` for the root's path, as an expectation has it on every machine.
+pub fn without_root(said: &str) -> String {
+    said.replace(&*ROOT, ROOT_MARK)
 }
 
 /// Every Hype file of the repository but the ones of the editors' extensions, which are other
@@ -49,6 +70,23 @@ fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_case_names_the_repository_by_a_mark() {
+        let case = "dependencies = (std: (path: \"{repo}/library/std\"), b: (path: \"../b\"))";
+        let written = with_root(case);
+        let root = written
+            .strip_prefix("dependencies = (std: (path: \"")
+            .unwrap();
+        let (root, rest) = root.split_once("/library/std\"").unwrap();
+        assert_eq!(rest, "), b: (path: \"../b\"))");
+        assert!(!root.contains('\\'), "{root}");
+        assert_eq!(
+            Path::new(root).canonicalize().unwrap(),
+            repository().canonicalize().unwrap()
+        );
+        assert_eq!(without_root(&written), case);
+    }
 
     #[test]
     fn what_a_package_builds_and_its_tests_write_is_no_code_of_the_repository() {

@@ -2,7 +2,7 @@
 name = "corpus.panic_folder_name"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a program keeps lies in a folder of one name, where no system reads two.
 use core.alloc.Heap

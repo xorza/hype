@@ -1,7 +1,7 @@
 //- package
 name = "corpus.dyn_stated"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A `dyn` that states its associated types: an iterator behind one, called by hand and by a generic
 // that knows of no `dyn`, one taken as a `dyn` of a trait it builds on, in a `Box`, held in a generic

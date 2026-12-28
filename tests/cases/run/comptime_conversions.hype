@@ -1,7 +1,7 @@
 //- package
 name = "corpus.comptime_conversions"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Each conversion between numbers gives at compile time what it gives in a run, by a hash of all results, where
 // the numbers of the run are known to nobody.

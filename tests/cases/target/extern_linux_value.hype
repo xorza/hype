@@ -2,7 +2,7 @@
 name = "corpus.extern_linux_value"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // An external function named as a value on Linux that names no library, as a call of one is told.
 use std.out.Out

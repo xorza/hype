@@ -2,7 +2,7 @@
 name = "corpus.hidden_tags"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A tag that lies in a value the payload cannot take: the size of each kind, and each written,
 // read, matched, changed in place and kept from compile time.

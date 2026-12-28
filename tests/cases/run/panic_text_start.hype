@@ -2,7 +2,7 @@
 name = "corpus.panic_text_start"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A part that starts inside a character.
 use std.out.Out

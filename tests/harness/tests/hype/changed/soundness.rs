@@ -7,7 +7,6 @@ use std::time::Duration;
 use harness::{Fixture, Mutator, Suite, side_by_side};
 
 use crate::asked::Compiler;
-use crate::beside::library_beside;
 use crate::host::HOST;
 use crate::program::Program;
 use crate::run::{End, run_of, try_output_of};
@@ -156,7 +155,6 @@ fn no_accepted_program_does_what_is_undefined() {
     let mut wrong = String::new();
     for (suite, count) in [(Suite::Check, 24), (Suite::Mir, 24), (Suite::Run, 2)] {
         let group = format!("soundness/{}", suite.name());
-        library_beside(&group);
         let paths = suite.corpus().cases();
         let written: Vec<(&str, String)> = paths
             .iter()

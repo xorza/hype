@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use harness::{cases_folder, hype_files, repository};
+use harness::{cases_folder, hype_files, repository, with_root};
 
 use crate::SCRATCH;
 
@@ -11,30 +11,32 @@ pub(crate) fn packages() -> PathBuf {
     cases_folder().join("packages")
 }
 
-/// Copies the repository's `library` beside the cases of `group`, which name a package of it
-/// by the path `../library/<package>`.
-pub(crate) fn library_beside(group: &str) {
-    copy_library(&SCRATCH.folder(&format!("{group}/library"), &[]));
-}
-
 /// Copies to `to` what a build reads of each package of the repository's `library`: its manifest and its modules.
 pub(crate) fn copy_library(to: &Path) {
     for entry in fs::read_dir(repository().join("library")).unwrap() {
         let entry = entry.unwrap();
-        let (from, to) = (entry.path(), to.join(entry.file_name()));
-        if from.join("package.hype").exists() {
-            copy_tree(&from.join("src"), &to.join("src"), 0);
-            fs::copy(from.join("package.hype"), to.join("package.hype")).unwrap();
+        if entry.path().join("package.hype").exists() {
+            copy_package(&entry.path(), &to.join(entry.file_name()));
         }
     }
 }
 
-/// Copies the package `name` of `tests/cases/packages`, and the library, to where each lies in the repository, of
-/// which `group` stands for the root. Returns the package's folder.
+fn copy_package(from: &Path, to: &Path) {
+    copy_tree(&from.join("src"), &to.join("src"), 0);
+    fs::copy(from.join("package.hype"), to.join("package.hype")).unwrap();
+}
+
+/// Copies the package `name` of `tests/cases/packages` to `group`, where it names the library by a path from there.
+/// Returns its folder.
 pub(crate) fn package_beside(group: &str, name: &str) -> PathBuf {
-    let package = SCRATCH.folder(&format!("{group}/tests/cases/packages/{name}"), &[]);
+    let package = SCRATCH.folder(&format!("{group}/{name}"), &[]);
     copy_tree(&packages().join(name), &package, 0);
-    library_beside(group);
+    let manifest = package.join("package.hype");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let from_there = "\"../../../../library/";
+    assert!(text.contains(from_there), "{text}");
+    let text = with_root(&text.replace(from_there, "\"{repo}/library/"));
+    fs::write(manifest, text).unwrap();
     package
 }
 
@@ -89,18 +91,20 @@ pub(crate) fn copy_tree(from: &Path, to: &Path, depth: u32) {
     }
 }
 
-/// Writes a workspace at `group/workspace`, with the library beside it: `app` and `tool` have a program, `lib` is what they share, and
+/// Writes a workspace at `group/workspace`: `app` and `tool` have a program, `lib` is what they share, and
 /// `alone` is not listed.
 pub(crate) fn workspace(group: &str) -> PathBuf {
-    library_beside(group);
     SCRATCH.folder(
         &format!("{group}/workspace"),
         &[
             (
                 "workspace.hype",
-                b"members = [\"app\", \"libs/lib\", \"tool\"]\n\
-                  allow_unsafe = [\"hype.std\"]\n\
-                  dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n",
+                with_root(
+                    "members = [\"app\", \"libs/lib\", \"tool\"]\n\
+                     allow_unsafe = [\"hype.std\"]\n\
+                     dependencies = (std: (path: \"{repo}/library/std\"), lib: (path: \"libs/lib\"))\n",
+                )
+                .as_bytes(),
             ),
             (
                 "app/package.hype",
@@ -145,6 +149,6 @@ pub(crate) fn std_and_a_program(group: &str) -> PathBuf {
             ("game/src/main.hype", b"fn main() { }"),
         ],
     );
-    library_beside(group);
+    copy_package(&repository().join("library/std"), &root.join("library/std"));
     root
 }

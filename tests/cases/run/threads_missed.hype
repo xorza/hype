@@ -1,7 +1,7 @@
 //- package
 name = "corpus.threads_missed"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // An implementation of `Threads` that makes one call of the three it is asked for.
 use core.marker.{Send, Sync}

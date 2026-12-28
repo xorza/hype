@@ -2,7 +2,7 @@
 name = "corpus.parse_floats"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A float read from its text is the nearest there is.
 use core.float.{f32_of, f64_of}

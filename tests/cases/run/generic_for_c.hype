@@ -2,7 +2,7 @@
 name = "corpus.generic_for_c"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A function that C may call, given through a generic one: its type is known once it is.
 use std.out.Out

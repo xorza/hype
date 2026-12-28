@@ -1,7 +1,7 @@
 //- package
 name = "corpus.handles"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A file and a child ask the implementation that made them, whichever is in force when they are
 // used.

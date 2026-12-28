@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness::{Fixture, Outcome};
+use harness::{Fixture, Outcome, with_root};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
@@ -19,12 +19,12 @@ pub(crate) struct Program {
 }
 
 impl Program {
-    /// `corpus.<name>`, which depends on the standard library that `library_beside` has put in `group`.
+    /// `corpus.<name>`, which depends on the standard library.
     /// `modules` is a case's text from its `main` on.
     pub(crate) fn new(group: &str, name: &str, modules: &str) -> Self {
         let text = format!(
             "//- package\nname = \"corpus.{name}\"\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"../library/std\"))\n//- main\n{modules}"
+             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- main\n{modules}"
         );
         Self::of_case(group, name, &text)
     }
@@ -44,9 +44,9 @@ impl Program {
                 files.push((package.module_path(module), String::from(module.text)));
             }
             if let Some(workspace) = package.workspace {
-                files.push((package.workspace_path(), String::from(workspace)));
+                files.push((package.workspace_path(), with_root(workspace)));
             }
-            files.push((package.manifest_path(), package.manifest));
+            files.push((package.manifest_path(), with_root(&package.manifest)));
         }
         let files: Vec<(&str, &[u8])> = files
             .iter()

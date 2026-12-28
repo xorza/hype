@@ -1,7 +1,7 @@
 //- package
 name = "corpus.thread_marks"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A `fn` and a `dyn` that end with `+ Send` and `+ Sync`: made of what is so, called, and taken where
 // one with fewer marks is.

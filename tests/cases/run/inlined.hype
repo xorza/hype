@@ -1,7 +1,7 @@
 //- package
 name = "corpus.inlined"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A call may be replaced by what it calls, and the program gives the same: each of these is small, or
 // is called once.

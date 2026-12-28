@@ -7,7 +7,7 @@ use std::process::Command;
 use harness::{Fixture, Mutator, Suite, repository, side_by_side};
 
 use crate::SCRATCH;
-use crate::beside::{library_beside, workspace};
+use crate::beside::workspace;
 use crate::compared::{cases, first_difference};
 use crate::compiler::COMPILER;
 use crate::host::{HOST, executable_name};
@@ -112,7 +112,6 @@ fn an_executable_is_the_same_whatever_is_kept() {
 fn a_changed_package_is_built_as_with_nothing_kept() {
     const CHANGES: usize = 12;
 
-    library_beside("self/kept/changed");
     let nothing = Cache::of_nothing("self/kept/nothing");
     let mut written = Vec::new();
     for suite in [Suite::Check, Suite::Run] {
@@ -247,7 +246,7 @@ fn a_program_is_written_again_only_where_it_is_another() {
 const TESTED: &str = r#"//- package
 name = "mona.tested"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), lib: (path: "lib"))
+dependencies = (std: (path: "{repo}/library/std"), lib: (path: "lib"))
 //- main
 use core.panic.assert
 use lib.number.one
@@ -272,7 +271,6 @@ export fn one() -> i32 { 1 }
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
-    library_beside("self/kept/tests");
     let folder = Program::of_case("self/kept/tests", "tested", TESTED).folder();
     let cache = Cache::empty("self/kept/tests/cache");
     // The names of the tests that are run, of those that are not, and of those that fail; and the last line.

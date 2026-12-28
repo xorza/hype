@@ -1,7 +1,7 @@
 //- package
 name = "corpus.net_of_a_package"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A network that a package makes, by what the library exports alone.
 use core.alloc.Heap

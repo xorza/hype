@@ -1,7 +1,7 @@
 //- package
 name = "corpus.panic_simd_shift"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.simd.Simd
 

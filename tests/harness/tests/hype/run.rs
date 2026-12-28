@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use std::{env, mem, thread};
 
-use harness::{ENDED_BY_A_SIGNAL, NOT_ENDED};
+use harness::{ENDED_BY_A_SIGNAL, NOT_ENDED, with_root, without_root};
 
 use crate::SCRATCH;
 
@@ -321,10 +321,11 @@ pub(crate) fn transcript(run: Run) -> String {
     })
 }
 
-/// What a compiler or a program said, with `LL:COL` for each place in a file of the library: else a line that is added there
-/// changes every expectation that names one after it.
+/// What a compiler or a program said, with `{repo}` for the repository's folder, and `LL:COL` for each place in a file of the
+/// library: else a line that is added there changes every expectation that names one after it.
 pub(crate) fn without_library_lines(said: &str) -> String {
-    said.split_inclusive('\n')
+    without_root(said)
+        .split_inclusive('\n')
         .map(|line| without_library_line(line).unwrap_or_else(|| String::from(line)))
         .collect()
 }
@@ -355,29 +356,31 @@ pub(crate) fn whole_transcript(run: Run) -> String {
 
 #[test]
 fn an_expectation_has_no_line_of_the_library() {
-    let said = "\
+    let said = with_root(
+        "\
 src/main.hype:7:13: error: a
     let x = \"hype.core/src/a.hype:1:2: b\"
 hype.core/src/sync.hype:13:5: note: declared here
-../library/std/src/tasks.hype:126:41: note: required by this bound
+{repo}/library/std/src/tasks.hype:126:41: note: required by this bound
 library_internals/src/main.hype:8:49: error: c
 hype.core/src/sync.hype:13: d
-";
+",
+    );
     let kept = "\
 src/main.hype:7:13: error: a
     let x = \"hype.core/src/a.hype:1:2: b\"
 hype.core/src/sync.hype:LL:COL: note: declared here
-../library/std/src/tasks.hype:LL:COL: note: required by this bound
+{repo}/library/std/src/tasks.hype:LL:COL: note: required by this bound
 library_internals/src/main.hype:8:49: error: c
 hype.core/src/sync.hype:13: d
 ";
-    assert_eq!(without_library_lines(said), kept);
+    assert_eq!(without_library_lines(&said), kept);
     assert_eq!(
-        transcript(gave(1, "", said)),
+        transcript(gave(1, "", &said)),
         format!("--- stderr\n{kept}--- status 1\n")
     );
     assert_eq!(
-        whole_transcript(gave(1, "", said)),
+        whole_transcript(gave(1, "", &said)),
         format!("--- stderr\n{said}--- status 1\n")
     );
 }

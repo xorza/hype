@@ -1,7 +1,7 @@
 //- package
 name = "corpus.method_names"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), before: (path: "before"), after: (path: "after"))
+dependencies = (std: (path: "{repo}/library/std"), before: (path: "before"), after: (path: "after"))
 //- main
 // A trait of this package and a type of another's, before and after the type gets a method of the
 // trait's name: the calls that name one of the two mean the same with both.

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.err_benches"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What is no bench: one in another item, one with a marker, and one of a name that is taken. The body of
 // one is checked as any is.

@@ -2,7 +2,7 @@
 name = "corpus.end_order"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // When a value ends, and what is read first. The status is the sum of the rules that are broken.
 use core.ops.Destroy

@@ -2,7 +2,7 @@
 name = "corpus.far_fields"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What lies past what one instruction reaches from an address: far behind it, and before it.
 use core.alloc.Heap

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.dependencies"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), parts: (path: "parts"), waits: (path: "waits"))
+dependencies = (std: (path: "{repo}/library/std"), parts: (path: "parts"), waits: (path: "waits"))
 //- main
 use parts.math
 use std.clock.Duration
@@ -28,7 +28,7 @@ export fn per(n: i64, d: i64) -> i64 {
 }
 //- waits/package
 name = "corpus.waits"
-dependencies = (std: (path: "../../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- waits/wait
 use std.clock.Duration
 

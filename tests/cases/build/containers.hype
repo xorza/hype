@@ -2,7 +2,7 @@
 name = "corpus.containers"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // What a container cannot hold or outlive, and what a value of no known type cannot do yet.
 use core.alloc.Heap

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.effect_impls"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // An implementation asks the effects that its `impl` names, through what it keeps.
 use core.sync.Mutex

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.comptime_heap"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,
 // which is the program's data.

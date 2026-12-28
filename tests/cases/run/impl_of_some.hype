@@ -1,7 +1,7 @@
 //- package
 name = "corpus.impl_of_some"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 use core.marker.Copy
 use core.mem.size_of

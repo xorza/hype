@@ -6,7 +6,6 @@ use std::process::Command;
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
-use crate::beside::library_beside;
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS};
 use crate::program::Program;
@@ -181,7 +180,6 @@ fn a_chain_is_as_long_as_the_tree_is_high() {
                  trait Next { fn next(self: &Self) -> Self }\n\n\
                  impl Next for i64 { fn next(self: &Self) -> i64 { *self + 1 } }\n\n\
                  fn main() {\n";
-    library_beside("self/chains");
     for (nth, (signature, body, most, holds)) in chains.into_iter().enumerate() {
         let text = |links| {
             let body = body(links);
@@ -245,7 +243,6 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
     if !HOST.ends_with("-linux") {
         return;
     }
-    library_beside("self/long");
     for (write_count, limit_mb) in [(4000, 120), (8000, 164)] {
         let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
         for nth in 0..write_count {
@@ -279,7 +276,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_function_is_longer_than_a_conditional_branch_reaches() {
     let mut text = String::from(
-        "//- package\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n\
+        "//- package\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n\
          //- main\nuse core.panic.assert\n\ncomptime Rows = Array[Array[u64, 16], 16]\n\n\
          @cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
     );
@@ -299,7 +296,6 @@ fn a_function_is_longer_than_a_conditional_branch_reaches() {
          mut rows = [other, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row]\n    \
          assert(long(&mut rows, false, 0) == 5)\n    assert(long(&mut rows, true, 0) == 9)\n}\n",
     );
-    library_beside("self/far");
     let program = Program::of_case("self/far", "far", &text);
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
@@ -320,10 +316,9 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
     if !HOST.ends_with("-linux") {
         return;
     }
-    library_beside("self/waits");
     let mut text = String::from(
         "//- package\nname = \"corpus.long\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-         dependencies = (std: (path: \"../library/std\"))\n//- main\nuse core.panic.assert\n\n\
+         dependencies = (std: (path: \"{repo}/library/std\"))\n//- main\nuse core.panic.assert\n\n\
          @intrinsic\nunsafe fn start_run(job: &mut async fn())\n\n\
          @intrinsic\nunsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n\
          @intrinsic\nasync unsafe fn end_turn()\n\n\
@@ -418,7 +413,6 @@ fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_match_of_any_length_is_checked_whole() {
-    library_beside("self/match");
     let mut text = String::from("fn texts(s: &Str) -> i32 {\n    match s {\n");
     for nth in 0..22_500 {
         writeln!(text, "        \"k{nth}\" => {nth},").unwrap();

@@ -1,7 +1,7 @@
 //- package
 name = "corpus.fn_names"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A function given by its name, whose result refers to what it is given for a type parameter.
 use std.out.Out

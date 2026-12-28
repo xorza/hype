@@ -16,7 +16,7 @@ use std::thread;
 use harness::{repository, sha256};
 
 use crate::SCRATCH;
-use crate::beside::{copy_library, library_beside};
+use crate::beside::copy_library;
 use crate::compiler::COMPILER;
 use crate::lsp::real;
 use crate::run::{End, Run, ended, gave, printed};
@@ -55,11 +55,10 @@ fn content_hash(files: &[(&str, &str)]) -> String {
 }
 
 impl Remotes {
-    /// A new server for the test `group`, beside the library.
+    /// A new server for the test `group`.
     fn new(group: &str) -> Self {
         let group = format!("releases/{group}");
         let root = SCRATCH.folder(&group, &[]);
-        library_beside(&group);
         let address = root.join("remotes").to_str().unwrap().replace('\\', "/");
         let slash = if address.starts_with('/') { "" } else { "/" };
         // A checkout here would change the ends of lines, which nothing fetched may show.

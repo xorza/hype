@@ -12,7 +12,7 @@ use harness::{Mode, Outcome, Suite, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
-use crate::beside::{self, copy_tree, library_beside, repository_beside};
+use crate::beside::{self, copy_tree, repository_beside};
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::compared::{Build, Case, Check, Expects, cases, hold};
 use crate::compiler::{COMPILER, PACKAGE, hype, other_than_given};
@@ -46,7 +46,6 @@ fn syntax() {
 fn check() {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = format!("{}_{form}", suite.name());
-        library_beside(&group);
         let corpus = suite.corpus();
         corpus.check(Mode::from_env(), |case, text| {
             Program::of_case(&group, case, text).checked(&BOOTSTRAP, form)
@@ -56,7 +55,6 @@ fn check() {
 
 fn check_programs(suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
     let folder = suite.name();
-    library_beside(folder);
     suite.corpus().check(Mode::from_env(), |case, text| {
         let program = Program::of_case(folder, case, text);
         vec![Outcome {
@@ -69,7 +67,6 @@ fn check_programs(suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
 /// The executable gives the program's result even when it needs a platform library.
 #[test]
 fn run() {
-    library_beside("run");
     Suite::Run.corpus().check(Mode::from_env(), |name, text| {
         let program = Program::of_case("run", name, text);
         program.build(Compiler::InC);
@@ -99,7 +96,6 @@ fn interpret() {
 /// interpreter refuses to: it alone knows the types of the functions it answers.
 #[test]
 fn target() {
-    library_beside("target");
     let wrong = Mutex::new(String::new());
     let corpus = Suite::Target.corpus();
     corpus.check(Mode::from_env(), |case, text| {
@@ -152,7 +148,6 @@ fn build() {
 /// exact refusal is checked too.
 #[test]
 fn run_interpreted() {
-    library_beside("run_interpreted");
     let wrong = side_by_side(&Suite::Run.corpus().cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
         let alternate = case.with_extension("interpret");
@@ -270,7 +265,6 @@ const ANOTHER_FORM: [(&str, &str, &str); 3] = [
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn ir() {
-    library_beside("ir");
     Suite::Ir.corpus().check(Mode::from_env(), |case, text| {
         let Program { above, name } = Program::of_case("ir", case, text);
         let forms = ANOTHER_FORM.iter().filter(|(of, ..)| *of == case);
@@ -494,7 +488,6 @@ fn programs_made_at_random_do_the_same() {
     const PROGRAMS: u64 = 8;
     /// Checking the library is most of what a build of one seed costs.
     const SEEDS_PER_PROGRAM: u64 = 8;
-    library_beside("self/random");
     let firsts: Vec<u64> = (0..PROGRAMS).map(|nth| nth * SEEDS_PER_PROGRAM).collect();
     let wrong = side_by_side(&firsts, |_, &first| {
         let programs = RandomPrograms::of(first..first + SEEDS_PER_PROGRAM);

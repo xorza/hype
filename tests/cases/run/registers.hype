@@ -1,7 +1,7 @@
 //- package
 name = "corpus.registers"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // More values at once than an architecture has registers for, and values that ask for one alone.
 use core.marker.Copy

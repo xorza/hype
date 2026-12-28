@@ -2,7 +2,7 @@
 name = "corpus.text_characters"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // The characters of a text from both ends, and what each is.
 use core.character.encode

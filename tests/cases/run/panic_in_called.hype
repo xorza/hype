@@ -2,7 +2,7 @@
 name = "corpus.panic_in_called"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A panic in a function that C calls ends the program there, so nothing goes back through C.
 use core.target

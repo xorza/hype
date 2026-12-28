@@ -1,6 +1,6 @@
 //- package
 name = "corpus.known"
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 allow_unsafe = ["hype.std"]
 //- main
 // What a compiler may know of memory, of the size of a number and of the way a branch goes, and where

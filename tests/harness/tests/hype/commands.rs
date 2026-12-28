@@ -7,11 +7,11 @@ use std::process::Command;
 #[cfg(unix)]
 use std::thread;
 
-use harness::repository;
+use harness::{repository, with_root};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
-use crate::beside::{copy_tree, library_beside, packages, std_and_a_program, workspace};
+use crate::beside::{copy_tree, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, hold};
 #[cfg(unix)]
@@ -764,7 +764,9 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
 
 fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) {
     let root = workspace(&asked.place("unsafe_packages"));
-    let shared = "dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n";
+    let shared = with_root(
+        "dependencies = (std: (path: \"{repo}/library/std\"), lib: (path: \"libs/lib\"))\n",
+    );
     let members = "members = [\"app\", \"libs/lib\", \"tool\"]\n";
     fs::write(root.join("workspace.hype"), format!("{members}{shared}")).unwrap();
     // A member has its own word alone.
@@ -789,7 +791,7 @@ fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) 
 fn a_program_is_found_among_the_members(asked: Compiler) {
     let root = workspace(&asked.place("one_program"));
     let list = |members: &str| {
-        let shared = "(std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))";
+        let shared = with_root("(std: (path: \"{repo}/library/std\"), lib: (path: \"libs/lib\"))");
         let text = format!(
             "members = [{members}]\nallow_unsafe = [\"hype.std\"]\ndependencies = {shared}\n"
         );
@@ -914,7 +916,6 @@ fn a_member_lies_in_its_workspace(asked: Compiler) {
 
 /// A program holds none of its package's tests.
 fn a_program_is_the_same_with_a_test_and_without(asked: Compiler) {
-    library_beside(&asked.place("tests-left-out"));
     let len = |name: &str, tests: &str| {
         let main = "use core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
         let program = Program::new(

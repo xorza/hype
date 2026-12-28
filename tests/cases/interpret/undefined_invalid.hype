@@ -2,7 +2,7 @@
 name = "corpus.undefined_invalid"
 unsafe = true
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
+dependencies = (std: (path: "{repo}/library/std"))
 //- main
 // A byte of 2 read as a `bool`.
 fn main() {

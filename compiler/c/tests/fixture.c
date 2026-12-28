@@ -21,8 +21,30 @@ typedef struct {
     Arena *arena;
     Part *root;
     const char *name;
+    const char *repository;
 } Fixture;
 enum { BROKEN = 2 };
+
+// What a manifest of a case has for the repository's folder, as tests/harness/src/repository.rs.
+static const char MARK[] = "{repo}";
+
+static Text replaced(Arena *arena, Text text, const char *from, const char *to) {
+    const size_t length = strlen(from);
+    Buffer out = {.arena = arena};
+    size_t start = 0;
+    for (size_t at = 0; at + length <= text.length;) {
+        if (memcmp(text.data + at, from, length) != 0) {
+            at++;
+            continue;
+        }
+        append(&out, (Text){text.data + start, at - start});
+        write_string(&out, to);
+        at += length;
+        start = at;
+    }
+    append(&out, (Text){text.data + start, text.length - start});
+    return (Text){out.data, out.length};
+}
 
 static Part *part_for(Fixture *fixture, const char *folder) {
     Part **tail = &fixture->root;
@@ -53,6 +75,9 @@ static int section(Fixture *fixture, char *path, Text text) {
     }
     Part *part = part_for(fixture, folder);
     const char *name = NULL;
+    if (!strcmp(path, "workspace") || !strcmp(path, "package")) {
+        text = replaced(arena, text, MARK, fixture->repository);
+    }
     if (!strcmp(path, "workspace")) {
         name = "workspace.hype";
     } else if (!strcmp(path, "package")) {
@@ -174,15 +199,16 @@ static size_t place(Text line) {
     return line.length;
 }
 
-// Writes `LL:COL` for each place in the library in what a compiler or a program said, as
-// `without_library_lines` in tests/harness/tests/hype/run.rs does.
-static int leave_out_places(Arena *arena, const char *path) {
-    Buffer said = {.arena = arena};
-    const InputError error = read_text(path, &said);
+// Writes `{repo}` for the repository's folder and `LL:COL` for each place in the library in what a
+// compiler or a program said, as `without_library_lines` in tests/harness/tests/hype/run.rs does.
+static int leave_out_places(Arena *arena, const char *path, const char *repository) {
+    Buffer given = {.arena = arena};
+    const InputError error = read_text(path, &given);
     if (error != INPUT_OK) {
         tell(path, error);
         return BROKEN;
     }
+    const Text said = replaced(arena, (Text){given.data, given.length}, repository, MARK);
     Buffer kept = {.arena = arena};
     for (size_t start = 0; start < said.length;) {
         size_t end = start;
@@ -214,7 +240,7 @@ static int leave_out_places(Arena *arena, const char *path) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2 && argc != 4) {
+    if (argc != 3 && argc != 5) {
         return BROKEN;
     }
     jmp_buf exhausted;
@@ -222,12 +248,12 @@ int main(int argc, char **argv) {
     if (setjmp(exhausted)) {
         return BROKEN;
     }
-    if (argc == 2) {
-        const int left = leave_out_places(&arena, argv[1]);
+    if (argc == 3) {
+        const int left = leave_out_places(&arena, argv[1], argv[2]);
         arena_clear(&arena);
         return left;
     }
-    Fixture fixture = {.arena = &arena, .name = argv[1]};
+    Fixture fixture = {.arena = &arena, .name = argv[1], .repository = argv[4]};
     int status = split(&fixture, argv[2]);
     if (!status && !materialize(&fixture, argv[3])) {
         status = BROKEN;
