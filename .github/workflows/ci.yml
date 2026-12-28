@@ -70,33 +70,43 @@ jobs:
       - uses: ./.github/actions/compiler
       - uses: ./.github/actions/gate
 
+  # Each build of the compiler in C, tested by itself.
   bootstrap-c:
-    name: bootstrap-c (${{ matrix.os }})
+    name: bootstrap-c (${{ matrix.os }}, ${{ matrix.preset }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
       # No status of a compiler's own: theirs, 1, is that of a program that is refused.
       ASAN_OPTIONS: exitcode=99
       UBSAN_OPTIONS: exitcode=99
       MSAN_OPTIONS: exitcode=99
+      # What `malloc` gives and `free` takes is filled, so nothing reads as zero by luck.
+      MALLOC_PERTURB_: 165
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
-    defaults:
-      run:
-        shell: bash
-        working-directory: compiler/c
+        os: [ubuntu-26.04]
+        preset: [tcc, debug, asan, msan, release]
+        include:
+          - { os: ubuntu-26.04-arm, preset: tcc }
+          - { os: windows-2025, preset: tcc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: TinyCC on Windows
-        if: matrix.os == 'windows-2025'
+      - name: what Linux lacks
+        if: runner.os == 'Linux'
+        run: |
+          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tcc musl-tools
+      - name: TinyCC for Windows
+        if: runner.os == 'Windows'
         env:
           TINYCC: https://download.savannah.gnu.org/releases/tinycc
-        run: |
+        # What is written is a path of the runner's own.
+        run: | # zizmor: ignore[github-env]
           cd "$RUNNER_TEMP"
           # The headers of Windows beyond the few that the compiler comes with are an archive of their own.
           curl --fail --silent --show-error --location --retry 5 --remote-name-all \
@@ -108,15 +118,68 @@ jobs:
           cmake -E tar xf tcc-0.9.27-win64-bin.zip
           cmake -E tar xf winapi-full-for-0.9.27.zip
           cp -r winapi-full-for-0.9.27/include/. tcc/include
-          export PATH="$PWD/tcc:$PATH"
-          cd "$GITHUB_WORKSPACE/compiler/c"
-          cmake --preset tcc -G Ninja
-          cmake --build --preset tcc
-          cd ../../tests/harness
-          HYPE_BOOTSTRAP="$GITHUB_WORKSPACE/build/c/tcc/bootstrap-c.exe" cargo --locked gate-test
-      # The sources for Windows alone, which the checks on Linux below never read. What its image has is an older LLVM.
+          cygpath --windows "$PWD/tcc" >> "$GITHUB_PATH"
+          # Visual Studio, which CMake takes by itself, builds by no compiler but its own.
+          echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
+      - working-directory: compiler/c
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: cmake --workflow "$PRESET"
+      - working-directory: tests/harness
+        env:
+          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/${{ matrix.preset }}/bootstrap-c${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: cargo --locked gate-test
+
+  # What reads the sources in C, by the LLVM that they are held to, which no image has.
+  checks-c:
+    name: checks-c (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+        working-directory: compiler/c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Ubuntu has no LLVM 23, whose formatter and checks the sources are held to, so they are LLVM's own packages.
+      - name: what Ubuntu lacks
+        if: runner.os == 'Linux'
+        env:
+          KEY: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+        run: |
+          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          curl --fail --silent --show-error --location --retry 5 --output "$RUNNER_TEMP/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
+          # The fingerprint of each key in the file: this one alone.
+          test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.asc" | awk -F: '/^pub/ { key = 1 } /^fpr/ && key { print $10; key = 0 }')" = "$KEY"
+          sudo cp "$RUNNER_TEMP/llvm.asc" /etc/apt/keyrings/
+          echo 'deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tcc clang-format-23 clang-tidy-23
+      - if: runner.os == 'Linux'
+        run: find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format-23 --dry-run -Werror {} +
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: cmake --workflow debug && run-clang-tidy-23 -quiet -p ../../build/c/debug
+      # The sanitizers tell too of what they meet in all of the compiler.
+      - name: one compiler by what TinyCC, Clang and the sanitizers make of the bootstrap
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          for preset in tcc release asan msan; do
+            cmake --workflow "$preset"
+            ../../build/c/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
+            cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/$preset/hype"
+          done
+      # The sources for Windows alone, which the checks on Linux never read. What its image has is an older LLVM.
       - name: Clang and clang-tidy on Windows
-        if: ${{ !cancelled() && matrix.os == 'windows-2025' }}
+        if: runner.os == 'Windows'
         env:
           VERSION: 23.1.7
           SHA256: 525654af41500b4ead89a02f1657d23fc1351ffb3950a936155fd19bf77c5322
@@ -135,55 +198,6 @@ jobs:
           cmake --preset debug -G Ninja
           cmake --build --preset debug
           clang-tidy -quiet -p ../../build/c/debug src/driver/windows.c tests/calls/windows.c
-      # Ubuntu has no LLVM 23, whose formatter and checks the sources are held to, so they are LLVM's own packages.
-      - name: what Ubuntu lacks
-        if: matrix.os != 'windows-2025'
-        env:
-          KEY: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
-        run: |
-          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
-          curl --fail --silent --show-error --location --retry 5 --output "$RUNNER_TEMP/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
-          # The fingerprint of each key in the file: this one alone.
-          test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.asc" | awk -F: '/^pub/ { key = 1 } /^fpr/ && key { print $10; key = 0 }')" = "$KEY"
-          sudo cp "$RUNNER_TEMP/llvm.asc" /etc/apt/keyrings/
-          echo 'deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main' |
-            sudo tee /etc/apt/sources.list.d/llvm.list
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends tcc musl-tools clang-format-23 clang-tidy-23
-      - name: TinyCC
-        if: matrix.os != 'windows-2025'
-        run: cmake --workflow tcc && cd ../../tests/harness && cargo --locked gate-test
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format-23 --dry-run -Werror {} +
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        env:
-          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/debug/bootstrap-c
-          # What `malloc` gives and `free` takes is filled, so nothing reads as zero by luck.
-          MALLOC_PERTURB_: 165
-        run: cmake --workflow debug && cd ../../tests/harness && cargo --locked gate-test
-      # It reads how `debug` was compiled.
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: run-clang-tidy-23 -quiet -p ../../build/c/debug
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        env:
-          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/asan/bootstrap-c
-        run: cmake --workflow asan && cd ../../tests/harness && cargo --locked gate-test
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        env:
-          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/msan/bootstrap-c
-        run: cmake --workflow msan && cd ../../tests/harness && cargo --locked gate-test
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        env:
-          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/release/bootstrap-c
-        run: cmake --workflow release && cd ../../tests/harness && cargo --locked gate-test
-      # The last of them tells too of what it meets in all of the compiler.
-      - name: one compiler by what TinyCC, Clang and the sanitizers make of the bootstrap
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: |
-          for preset in tcc release asan msan; do
-            ../../build/c/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
-            cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/$preset/hype"
-          done
 
   # The cases are few and mostly right, and these are some thousands of changed ones.
   changed:
@@ -309,3 +323,17 @@ jobs:
         run: tests/peers/peers_test.py
       - if: ${{ !cancelled() }}
         run: .github/macos_test.py
+
+  # The one check that a pull request waits for, so a job may be renamed. Where no Mac came, `macos` has passed, with a
+  # warning. A new job joins `needs`.
+  result:
+    name: result
+    needs: [compiler, gate, bootstrap-c, checks-c, changed, sanitizers, library, macos, workflows]
+    if: always() # GitHub takes a check that was skipped as passed.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: echo "$NEEDS" && test "$FAILED" = false

@@ -104,7 +104,7 @@ A new feature takes a [case](../../tests/AGENTS.md) for both compilers.
 - **`--stages`, which no help names, ends what a command says with a line for each stage and the processor's time that it took**, by the names that the one in Hype has for them. The harness [collects them](../../tests/harness/AGENTS.md#where-the-time-goes).
 
 - **TinyCC's build is the one that a machine judges before a push**, as this compiler is there to shorten the chain of trust, and TinyCC is the
-  link before it. CI judges Clang's `debug`, `asan`, `msan` and `release` and runs clang-tidy, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s
+  link before it. CI judges Clang's `debug`, `asan`, `msan` and `release`, each in a job, and runs clang-tidy in another, `checks-c`, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s
   [of the gate](../../docs/research/2026-12-28-gate.md). Cost: what only another compiler or clang-tidy finds is told after the push. For a change that may hang on it, run `cmake --workflow debug`, the harness on it and
   `run-clang-tidy -p ../../build/c/debug` first.
 
