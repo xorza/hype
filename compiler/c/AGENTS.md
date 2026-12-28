@@ -43,9 +43,9 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
   on data in memory.
-- **Name of another folder of `src` only what stands before one's own**, which `a_folder_includes_from_those_before_it` of the harness holds: `base`,
-  `source`, `target`, `syntax`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
-  handed to it, as the answers to system calls are to `interpret`.
+- **A folder of `src` includes from the folders that the harness lists for it**, in `a_folder_includes_from_what_is_listed_for_it`, and no two need each other. What a lower one needs of a higher one is
+  handed to it, as the answers to system calls are to `interpret`. Refused: a library of CMake for each, by which a call or an include
+  of a higher one still builds, as all share one folder of includes and are linked into one program; a root of includes for each, as `src/base/base/arena.h`, by which some 200 files move for what the test holds.
 - **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name. Refused: an order held between them, or a project for each, as nearly all
   of `sema` is one cycle: to check a type may run a function, which is checked first.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.**

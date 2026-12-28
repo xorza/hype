@@ -1,5 +1,6 @@
-//! What the compiler in C alone is held to: the tests that are written in C, the order of its folders, and what a build of it says.
+//! What the compiler in C alone is held to: the tests that are written in C, what its folders include, and what a build of it says.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -136,17 +137,32 @@ fn a_build_knows_the_headers_of_each_file() {
 }
 
 /// The folders of its source, each after those that it includes from, so no two of them need each other.
-const LAYERS: [&str; 8] = [
-    "base", "source", "target", "syntax", "manifest", "sema", "codegen", "driver",
+const FOLDERS: [(&str, &[&str]); 8] = [
+    ("base", &[]),
+    ("source", &["base"]),
+    ("target", &[]),
+    ("syntax", &["source"]),
+    ("manifest", &["syntax"]),
+    ("sema", &["base", "manifest", "syntax", "target"]),
+    ("codegen", &["base", "sema", "target"]),
+    ("driver", &["codegen", "sema", "source", "target"]),
 ];
 
 #[test]
-fn a_folder_includes_from_those_before_it() {
+fn a_folder_includes_from_what_is_listed_for_it() {
+    for (nth, (folder, uses)) in FOLDERS.iter().enumerate() {
+        for of in *uses {
+            let before = FOLDERS[..nth].iter().any(|(it, _)| it == of);
+            assert!(before, "{folder} stands before {of}");
+        }
+    }
     let root = repository().join("compiler/c/src");
-    let mut wrong = Vec::new();
-    let mut seen = 0;
-    for (nth, layer) in LAYERS.iter().enumerate() {
-        let mut folders = vec![root.join(layer)];
+    let mut found = BTreeMap::new();
+    for entry in fs::read_dir(&root).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        let mut uses = BTreeSet::new();
+        let mut has_file = false;
+        let mut folders = vec![root.join(&name)];
         while let Some(folder) = folders.pop() {
             for entry in fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
@@ -154,22 +170,25 @@ fn a_folder_includes_from_those_before_it() {
                     folders.push(path);
                     continue;
                 }
+                has_file = true;
                 let text = fs::read_to_string(&path).unwrap();
                 let included = text.lines().filter_map(|line| {
-                    let (folder, _) = line.strip_prefix("#include \"")?.split_once('/')?;
-                    LAYERS.iter().position(|it| *it == folder)
+                    let (of, _) = line.strip_prefix("#include \"")?.split_once('/')?;
+                    (of != name).then(|| String::from(of))
                 });
-                for of in included {
-                    seen += 1;
-                    if of > nth {
-                        wrong.push(format!("{} includes from {}", path.display(), LAYERS[of]));
-                    }
-                }
+                uses.extend(included);
             }
         }
+        // Git keeps no folder that is empty, and a checkout may.
+        if has_file {
+            found.insert(name, uses);
+        }
     }
-    assert!(seen > 100, "{seen}");
-    assert_eq!(wrong, [""; 0]);
+    let listed = FOLDERS.map(|(folder, uses)| {
+        let uses = uses.iter().copied().map(String::from).collect();
+        (String::from(folder), uses)
+    });
+    assert_eq!(found, BTreeMap::from(listed));
 }
 
 /// Of what the one in Hype has more, nothing is taken for a command, and of the forms it prints only its own.

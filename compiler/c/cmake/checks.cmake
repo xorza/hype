@@ -9,6 +9,10 @@ if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
     endif()
     # TinyCC 0.9.27 diagnoses glibc's format attributes in <stdio.h> with -Wunsupported.
     target_compile_options(checks INTERFACE -std=c99 -Wall -Wwrite-strings)
+    if(WIN32)
+        # Windows gives the main thread 1 MiB. Match the other hosts at the parser's depth limit.
+        target_link_options(checks INTERFACE -Wl,-stack=8388608)
+    endif()
 elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     # All that Clang has, less what does not hold for C99 or for this code. A new version of it brings new ones.
     set(everything -Weverything
@@ -66,7 +70,10 @@ elseif(MSVC)
     # `case` that falls through.
     # C4200 calls the array without a length that ends a struct an extension, which C99 has.
     target_compile_options(checks INTERFACE /W4 /wd4200
-        /w14062 /w14191 /w14242 /w14254 /w14287 /w14296 /w14388 /w14555 /w14774 /w14777 /w15262)
+        /w14062 /w14191 /w14242 /w14254 /w14287 /w14296 /w14388 /w14555 /w14774 /w14777 /w15262
+        /utf-8)
+    # As for TinyCC above.
+    target_link_options(checks INTERFACE /STACK:8388608)
 endif()
 
 set(CACHE{HYPE_SANITIZER} TYPE STRING HELP "Runtime checks for a Clang build" VALUE none)
