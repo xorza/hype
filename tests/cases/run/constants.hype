@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.constants"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What a constant's data holds, however it is reached.
 use core.marker.Copy
 use std.out.Out

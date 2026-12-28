@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 @lang(copy)
 pub trait Copy { }
 

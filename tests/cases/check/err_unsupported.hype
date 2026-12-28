@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_unsupported"
+//- src/main.hype
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 
 struct Deferred[T, F = &fn() -> T] { f: F }

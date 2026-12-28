@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_open_projection_bounds"
-//- main
+//- src/main.hype
 // As in `err_open_projections`, where a bound of the block is not met.
 struct Kept[T] { value: T }
 trait Plain { }

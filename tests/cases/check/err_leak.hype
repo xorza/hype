@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_leak"
-//- main
+//- src/main.hype
 // What a leaked value refers to ends as it does without, and `forget` takes nothing that is closed by hand.
 use core.alloc.Heap
 use core.arena.Arena

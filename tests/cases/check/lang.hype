@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // The library's own items: the language's names, declared where `@lang` marks them, and the
 // functions of a built-in type.
 @lang(option)
@@ -70,7 +70,7 @@ fn options(flag: bool) -> Option[i32] {
     let _: Result[i32, bool] = Result.Ok(1)
     if flag { Option.Some(2) } else { Option[i32].None }
 }
-//- other
+//- src/other.hype
 // The library's names with no `use`, in a module that declares none of them.
 fn names(flag: bool) -> Result[Option[i32], bool] {
     let some = Some(1_i32)

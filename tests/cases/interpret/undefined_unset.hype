@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.undefined_unset"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The padding of a struct, which no value writes.
 @layout(c)
 struct Tagged { tag: u8, value: i64 }

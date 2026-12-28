@@ -25,7 +25,7 @@ pub use crate::debug_info::{
 };
 pub use crate::dynamic::Dynamic;
 pub use crate::executable::{Executable, Section, Segment, Signature, Stated};
-pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};
+pub use crate::fixture::Fixture;
 pub use crate::mismatch::{Mismatch, MismatchKind};
 pub use crate::mutator::Mutator;
 pub use crate::pdb::{Pdb, PdbCall, PdbFunction, PdbPlace, PdbVariable};

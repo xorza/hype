@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.branches"
+//- src/main.hype
 fn max(a: i64, b: i64) -> i64 {
     if a > b { a } else { b }
 }

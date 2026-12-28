@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // Traits: declared with default methods and associated types, a trait bounded by another,
 // implemented for a type of the module and for a built-in type, derived, and called through a
 // value, a bound and the trait's name.
@@ -124,13 +124,13 @@ impl[T: Copy] Make[T] for Wrap[T] {
 impl[T: Copy] Make[Couple[T]] for Wrap[T] {
     fn make(value: Couple[T]) -> Self { Wrap(value: value.left) }
 }
-//- ops
+//- src/ops.hype
 pub trait Mul[Rhs] {
     type Output
 
     fn mul(self: Self, rhs: Rhs) -> Self.Output
 }
-//- vec
+//- src/vec.hype
 use ops.Mul
 
 pub struct Vec2 { pub x: f32, pub y: f32 }

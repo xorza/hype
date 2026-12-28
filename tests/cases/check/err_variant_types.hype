@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // The name of a variant of the library's enums, where a type, a trait, a value or a module is
 // written: in the enum that declares it, in another, and in a struct.
 @lang(option)

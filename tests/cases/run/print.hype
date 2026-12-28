@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.print"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // `print`, `String.from` and `append` of a value of its own text and of a text with values in
 // it, and how much of a long one is written at once.
 use core.alloc.Heap

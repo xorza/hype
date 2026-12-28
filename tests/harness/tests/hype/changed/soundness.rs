@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::time::Duration;
 
-use harness::{Fixture, Mutator, Suite, side_by_side};
+use harness::{Fixture, Mutator, Suite, is_manifest_path, side_by_side};
 
 use crate::asked::Compiler;
 use crate::host::HOST;
@@ -34,7 +34,7 @@ fn is_safe_to_run(case: &Fixture<'_>) -> bool {
     let mut modules = case
         .files()
         .iter()
-        .filter(|(name, _)| !Fixture::is_manifest(name));
+        .filter(|(path, _)| !is_manifest_path(path));
     let mut has_main = false;
     let is_safe = modules.all(|(_, text)| {
         has_main |= text.contains("fn main(");
@@ -123,8 +123,8 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
     let mut changed = Vec::new();
     for case in cases {
         let mut nth = 0;
-        for (file, (name, text)) in case.files().iter().enumerate() {
-            if Fixture::is_manifest(name) {
+        for (file, (path, text)) in case.files().iter().enumerate() {
+            if is_manifest_path(path) {
                 continue;
             }
             let mut texts = ended_early(text);

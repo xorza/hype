@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_defer"
+//- src/main.hype
 fn say() { }
 fn take(x: i32) { }
 

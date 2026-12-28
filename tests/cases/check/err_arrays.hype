@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_arrays"
+//- src/main.hype
 @must_close struct Handle { fd: i32 }
 
 struct Boxed { value: i32 }

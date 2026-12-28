@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_containers"
-//- main
+//- src/main.hype
 // What walks a container keeps it from being changed, and lives no longer than it.
 use core.alloc.Heap
 use core.deque.Deque

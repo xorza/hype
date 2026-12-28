@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_range_end"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A range that holds its end, up to the last value, and one past it.
 use std.out.Out
 

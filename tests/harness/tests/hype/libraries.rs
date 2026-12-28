@@ -64,7 +64,7 @@ fn main() {
     unsafe { f() }
     other.call()
 }
-//- other
+//- src/other.hype
 unsafe extern \"libb.so\" fn f()
 
 pub fn call() { unsafe { f() } }
@@ -82,7 +82,7 @@ fn main() {
 ";
     let group = &asked.place("libraries_of_linux");
     let program = |case: &str, code: &str| {
-        let text = format!("//- package\n{MANIFEST}//- main\n{code}");
+        let text = format!("//- package.hype\n{MANIFEST}//- src/main.hype\n{code}");
         let text = text.replace("corpus.app", &format!("corpus.{case}"));
         Program::of_case(group, case, &text)
     };
@@ -310,7 +310,7 @@ fn main() -> u8 uses Out, Threads {
         let program = Program::of_case(
             group,
             "app",
-            &format!("//- package\n{MANIFEST}//- main\n{OF_WINDOWS}"),
+            &format!("//- package.hype\n{MANIFEST}//- src/main.hype\n{OF_WINDOWS}"),
         );
         program.build(asked);
         let ran = ended(&mut program.native(), &program.above);
@@ -578,7 +578,7 @@ fn runs_with(
     };
     let group = &asked.place(group);
     let program = program.replace("PATH", path).replace("LIBC", libc);
-    let text = format!("//- package\n{MANIFEST}//- main\n{program}");
+    let text = format!("//- package.hype\n{MANIFEST}//- src/main.hype\n{program}");
     let program = Program::of_case(group, "app", &text);
     let hosts = if LINUX_HOSTS.is_empty() {
         &[*HOST][..]

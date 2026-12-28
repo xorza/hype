@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_shift_width"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn shl(a: u8, b: u8) -> u8 {

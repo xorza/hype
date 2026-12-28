@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 // What is `Send` and what is `Sync`, asked of a type of each kind by a bound and by the marks at the
 // end of a `fn` and a `dyn`: only those that are not are errors, each told by what is in the way.
 use lib.Arena
@@ -244,7 +244,7 @@ fn used_and_captured(pointer: *mut u8) uses Clock {
         let at = pointer
     })
 }
-//- lib
+//- src/lib.hype
 @lang(send)
 @must_close
 @unsized

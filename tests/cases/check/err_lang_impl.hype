@@ -1,3 +1,4 @@
+//- src/main.hype
 // A block of a built-in type is `core`'s, so two packages never add one name to a type.
 use json.twice.half
 
@@ -9,12 +10,12 @@ trait Twice { fn twice(self: Self) -> i32 }
 impl Twice for bool { fn twice(self: Self) -> i32 { 1 } }
 
 fn main() { (half() + true.twice()).drop() }
-//- package
+//- package.hype
 name = "corpus.err_lang_impl"
 dependencies = (json: (path: "json"))
-//- json/package
+//- json/package.hype
 name = "corpus.json"
-//- json/twice
+//- json/src/twice.hype
 @lang impl bool { export fn twice(self: Self) -> i32 { 1 } }
 
 export fn half() -> i32 { 1 }

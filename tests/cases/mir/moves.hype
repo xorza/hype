@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.moves"
+//- src/main.hype
 struct Pack { weight: u32 }
 struct Player { hp: i32, pack: Pack }
 struct View { best: &mut Player, count: &i32 }

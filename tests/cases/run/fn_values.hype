@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.fn_values"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What gives a `fn` and what calls one: a call of what an index or a call gives; a generic function
 // where a `fn` type says its arguments; a pattern as a closure's parameter; and a closure in a
 // comptime value.

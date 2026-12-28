@@ -1,4 +1,6 @@
-//- main
+//- package.hype
+name = "corpus.err_unsupported_items"
+//- src/main.hype
 trait Has {
     type Item
     type Other

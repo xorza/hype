@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_mul_u32"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn mul(a: u32, b: u32) -> u32 {

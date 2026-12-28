@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_known_bounds"
-//- main
+//- src/main.hype
 // A bound of an argument that is known is asked before one that nothing states is told of.
 trait Has { type Of }
 trait Plain { }

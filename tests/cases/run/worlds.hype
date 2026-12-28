@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.worlds"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // How a world ends that cannot go on, each made of a child: this program itself, by the name of what it is to do.
 use core.alloc.Heap
 use core.io_error.IoError

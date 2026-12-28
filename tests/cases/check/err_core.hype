@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_core"
+//- src/main.hype
 // Every package sees `core`, so nothing of a package's own is named so.
 use core.nothing.Thing
 use core.option.Missing
@@ -7,9 +10,9 @@ use core.vec.Vec
 fn held(items: &Vec[u8]) -> usize {
     items.len()
 }
-//- core
+//- src/core.hype
 fn alone() { }
-//- core.vec
+//- src/core/vec.hype
 fn below() { }
-//- inner.core
+//- src/inner/core.hype
 fn elsewhere() { }

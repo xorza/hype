@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.panic_in_called"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A panic in a function that C calls ends the program there, so nothing goes back through C.
 use core.target
 use linux
@@ -37,21 +37,21 @@ fn main()
     sort(&mut bytes)
     Out.print("not reached")
 }
-//- linux
+//- src/linux.hype
 pub unsafe extern "libc.so.6" fn qsort(
     base: *mut u8,
     count: usize,
     size: usize,
     order: extern fn(*u8, *u8) -> i32,
 )
-//- macos
+//- src/macos.hype
 pub unsafe extern fn qsort(
     base: *mut u8,
     count: usize,
     size: usize,
     order: extern fn(*u8, *u8) -> i32,
 )
-//- windows
+//- src/windows.hype
 pub unsafe extern "msvcrt.dll" fn qsort(
     base: *mut u8,
     count: usize,

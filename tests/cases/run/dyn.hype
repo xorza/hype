@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.dyn"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Calls through a `dyn`: two types behind one trait, a function of the trait it builds on, a
 // `&mut` that changes what it refers to, a `dyn` made in a generic function, and arguments
 // and a result after `self`, a struct among them.

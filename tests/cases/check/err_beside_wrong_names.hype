@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_names"
-//- main
+//- src/main.hype
 // Of what has a wrong name or a wrong marker nothing more is told, and what is wrong elsewhere is.
 struct X { }
 

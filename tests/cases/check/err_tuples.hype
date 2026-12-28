@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_tuples"
+//- src/main.hype
 fn wide(pair: (a: i64)) { }
 fn named(pair: (b: i32)) { }
 

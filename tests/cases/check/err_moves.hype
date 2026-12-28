@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_moves"
+//- src/main.hype
 use core.marker.Copy
 
 struct Pack { weight: u32 }

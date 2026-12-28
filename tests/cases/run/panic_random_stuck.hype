@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_random_stuck"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A source of one number for ever has none below an end that passes it over.
 use core.panic.assert
 use std.random.Random

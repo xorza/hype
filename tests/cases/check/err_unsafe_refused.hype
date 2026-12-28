@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_unsafe_refused"
-//- main
+//- src/main.hype
 // A function of C is unsafe code, also where its `unsafe` is left out.
 extern fn puts(text: *u8) -> i32
 unsafe extern fn getpid() -> i32

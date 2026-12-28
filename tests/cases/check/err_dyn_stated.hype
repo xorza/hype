@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.err_dyn_stated"
-//- base
+//- src/base.hype
 pub trait Low { type Zed }
-//- main
+//- src/main.hype
 // The associated types that a `dyn` states: each that its trait or one that this builds on has, once,
 // as what the trait asks of it, and as what is behind the `dyn` has it. No other brackets state one.
 use base.Low

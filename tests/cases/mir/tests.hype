@@ -1,17 +1,17 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // What an executable of tests starts at: it asks for each by its name, and starts the one there is.
 
 test "first" { }
 
 test "second" fn() -> Result[(), i64] { }
-//- world.map
+//- src/world/map.hype
 test "third" { }
 
 @when(false)
 test "off" { }
-//- fmt
+//- src/fmt.hype
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 
@@ -54,7 +54,7 @@ fn is_test(name: &Str) -> bool { name.len() == 0 }
 
 @lang(no_test)
 fn no_test() -> u8 { 1 }
-//- text
+//- src/text.hype
 @lang
 impl Str {
     @intrinsic

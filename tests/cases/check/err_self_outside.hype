@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_self_outside"
-//- main
+//- src/main.hype
 // Every place that names `Self` outside an `impl` block tells the same of it.
 struct Point { x: i32 }
 struct At { a: Array[u8, Self.NONE] }

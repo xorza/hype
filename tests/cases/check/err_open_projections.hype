@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_open_projections"
-//- main
+//- src/main.hype
 // What an associated type of a value with an open number is, beside a type that it is not.
 struct Kept[T] { value: T }
 trait Plain { }

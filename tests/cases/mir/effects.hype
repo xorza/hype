@@ -1,3 +1,4 @@
+//- src/main.hype
 // What a body is passed for its effects: after what it takes, in the order the effects are
 // declared, a reference to the implementation for an `impl` and a pair for a `dyn`; and what a
 // `with` and a closure make of them.
@@ -44,10 +45,10 @@ fn start() {
 fn sized() -> i32 uses Sizes { sum(|| sum(|| Sizes.size())) }
 
 fn sum(f: &fn() -> i32) -> i32 { f() + 1 }
-//- package
+//- package.hype
 name = "corpus.effects"
 dependencies = (other: (path: "other"))
-//- other/package
+//- other/package.hype
 name = "corpus.other"
-//- other/sizes
+//- other/src/sizes.hype
 export effect Sizes { export fn size(self: &Self) -> i32 }

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_loops"
+//- src/main.hype
 fn outside() {
     break
     continue

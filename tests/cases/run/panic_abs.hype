@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_abs"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The smallest number of a type has none of its size without the sign.
 @cold
 fn run[T](x: T) -> T {

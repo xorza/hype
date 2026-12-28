@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_effect_borrows"
+//- src/main.hype
 // What holds an effect's implementation lives no longer than it, and an operation runs alone.
 
 effect Out {

@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_executable_name"
 dependencies = (game: (path: "game"), tool: (path: "tool"))
-//- main
+//- src/main.hype
 use game.part.play
 use tool.part.run
 
@@ -9,13 +9,13 @@ fn main() {
     play()
     run()
 }
-//- game/package
+//- game/package.hype
 name = "corpus.game"
 executable = "my-game"
-//- game/part
+//- game/src/part.hype
 export fn play() { }
-//- tool/package
+//- tool/package.hype
 name = "corpus.tool"
 executable = 1
-//- tool/part
+//- tool/src/part.hype
 export fn run() { }

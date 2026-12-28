@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.closure_errors"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A closure's error is the one its call's place states, whichever exit comes first.
 use core.convert.From
 use core.marker.Copy

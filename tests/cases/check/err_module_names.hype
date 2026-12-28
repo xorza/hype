@@ -1,18 +1,20 @@
-//- my-file
+//- package.hype
+name = "corpus.err_module_names"
+//- src/my-file.hype
 fn a() { }
-//- fn
+//- src/fn.hype
 fn b() { }
-//- my-dir.inner
+//- src/my-dir/inner.hype
 fn c() { }
-//- my-dir.2d
+//- src/my-dir/2d.hype
 fn d() { }
-//- _
+//- src/_.hype
 fn e() { }
-//- world.map v2
+//- src/world/map v2.hype
 fn f() { }
-//- _private
+//- src/_private.hype
 fn g() { }
-//- world2.Map
+//- src/world2/Map.hype
 fn h() { missing }
-//- main
+//- src/main.hype
 fn main() { }

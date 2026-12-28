@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_too_few_arguments"
-//- main
+//- src/main.hype
 // How many arguments are written is told, whatever is wrong with one of them.
 struct Hold[X, Y] { a: X, b: Y }
 trait Of[X] { fn of(self: &Self) }

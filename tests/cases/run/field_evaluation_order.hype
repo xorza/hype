@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.field_evaluation_order"
+//- src/main.hype
 struct Pair { a: u8, z: u8 }
 enum Slot { Pair(a: u8, z: u8), Empty }
 

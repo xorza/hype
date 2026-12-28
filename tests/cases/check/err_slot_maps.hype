@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_slot_maps"
-//- main
+//- src/main.hype
 // An id finds a value of its own kind alone, nobody makes one, and a map keeps nothing that must be closed.
 use core.alloc.Heap
 use core.slot_map.{Id, SlotMap}

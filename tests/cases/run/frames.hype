@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.frames"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 // 16 bytes, then four times as many at each step: 64, 256, 1 KiB, 4 KiB, 16 KiB, 64 KiB.

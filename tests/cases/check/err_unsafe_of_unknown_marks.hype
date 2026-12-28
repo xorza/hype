@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_unsafe_of_unknown_marks"
-//- main
+//- src/main.hype
 // A function that is `unsafe` for no reason is told so beside a marker that is not known.
 @missing
 unsafe fn both() { }

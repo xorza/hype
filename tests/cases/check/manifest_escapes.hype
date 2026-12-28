@@ -1,21 +1,21 @@
-//- workspace
+//- workspace.hype
 members = ["\u{2e}", "\x61udio"]
-//- package
+//- package.hype
 name = "corpus.\u{6d}anifest_escapes"
 version = "1\u{2e}0.0"
 executable = "g\x61me"
 dependencies = (json: (path: ".\u{2f}json"), audio: (path: "audi\u{6f}"))
-//- main
+//- src/main.hype
 // An escape in a text of a manifest or of a workspace's file is read as in any other text.
 use audio.level.volume
 use json.parse.depth
 
 fn main() { let sum: i32 = volume() + depth() }
-//- audio/package
+//- audio/package.hype
 name = "corpus.audio"
-//- audio/level
+//- audio/src/level.hype
 export fn volume() -> i32 { 1 }
-//- json/package
+//- json/package.hype
 name = "corpus.json"
-//- json/parse
+//- json/src/parse.hype
 export fn depth() -> i32 { 1 }

@@ -1,8 +1,8 @@
-// Whether unsafe code is allowed is not known, so none is refused.
-//- package
+//- package.hype
 name = "corpus.err_manifest_value"
 unsafe = 1
-//- main
+// Whether unsafe code is allowed is not known, so none is refused.
+//- src/main.hype
 unsafe extern fn f()
 fn g() { unsafe { f() } }
 fn h() -> i32 { true }

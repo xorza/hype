@@ -1,3 +1,4 @@
+//- src/main.hype
 // A type whose fields are an error, held by a body with nothing else wrong: what is wrong with
 // the type is told, and nothing of the body.
 @lang(copy)
@@ -98,6 +99,6 @@ fn invalid(pair: (a: i32, b: Missing)) -> (a: i32, b: i32) {
 }
 fn call() { invalid((a: 1, b: 2)).drop() }
 
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true

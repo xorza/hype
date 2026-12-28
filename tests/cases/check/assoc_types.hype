@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // What a trait says of its associated types holds of each impl's, and code generic over the trait
 // uses it. An iterator is an `IntoIterator` by itself, and a range in the brackets picks the impl of
 // its kind.
@@ -190,7 +190,7 @@ fn show[T: Holds](value: &T) -> i32 {
 }
 
 fn shows(box: &Box) -> i32 { show(box) }
-//- bounded
+//- src/bounded.hype
 pub trait Named { fn name(self: &Self) -> i32 }
 
 pub trait Holds {

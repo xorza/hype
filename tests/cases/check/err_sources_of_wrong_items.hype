@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_sources_of_wrong_items"
-//- main
+//- src/main.hype
 // What the result of an impl's function may refer to is what its trait says, and is not known where the
 // impl gives a wrong type for what the trait names there.
 trait Show { fn show(self: &Self) -> i32 }

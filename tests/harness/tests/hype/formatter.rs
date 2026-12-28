@@ -111,12 +111,11 @@ fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, Stri
 
 /// The files of a case, or of a file that is one.
 pub(crate) fn sources_of(path: &str, text: &str) -> Vec<Source> {
-    let is_manifest = is_manifest_path(path);
     let case = Fixture::parse(path, text);
     case.files()
         .iter()
-        .map(|&(name, text)| Source {
-            is_manifest: is_manifest || Fixture::is_manifest(name),
+        .map(|&(path, text)| Source {
+            is_manifest: is_manifest_path(path),
             text: String::from(text),
         })
         .collect()
@@ -141,14 +140,14 @@ fn fmt() {
     }
     let formatted = formatted("suite", sources);
     corpus.check(Mode::from_env(), |case, text| {
-        let text = Fixture::parse(case, text).rewritten(|name, text| {
+        let text = Fixture::parse(case, text).rewritten(|path, text| {
             let source = Source {
-                is_manifest: Fixture::is_manifest(name),
+                is_manifest: is_manifest_path(path),
                 text: String::from(text),
             };
             let formatted = formatted.get(&source);
             formatted
-                .unwrap_or_else(|| panic!("{case}: {name} has an error"))
+                .unwrap_or_else(|| panic!("{case}: {path} has an error"))
                 .clone()
         });
         vec![Outcome {
@@ -334,9 +333,9 @@ fn the_code_of_the_repository_is_formatted() {
     let formatted = formatted("repository", sources.collect());
     let mut unformatted = String::new();
     for (path, text) in &files {
-        let styled = Fixture::parse(path, text).rewritten(|name, text| {
+        let styled = Fixture::parse(path, text).rewritten(|path, text| {
             let source = Source {
-                is_manifest: Fixture::is_manifest(name) || is_manifest_path(path),
+                is_manifest: is_manifest_path(path),
                 text: String::from(text),
             };
             // One with an error is there for it.

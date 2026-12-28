@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_async_large"
 unsafe = true
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use core.box.Box
 

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.layout_c"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A struct under `@layout(c)` lies as C lays it out: each field at the next multiple of its
 // alignment, in the order written, and the whole rounded up to the largest.
 use core.mem.size_of

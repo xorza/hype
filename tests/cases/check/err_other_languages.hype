@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_other_languages"
+//- src/main.hype
 // What another language would take, told by what is written here.
 use core.alloc.Heap
 use core.string.String

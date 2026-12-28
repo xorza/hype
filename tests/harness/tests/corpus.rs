@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use harness::{
-    Corpus, ENDED_BY_A_SIGNAL, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind,
-    Mode, NOT_ENDED, Outcome, Scratch, Suite, cases_folder,
+    Corpus, ENDED_BY_A_SIGNAL, Fixture, Mismatch, MismatchKind, Mode, NOT_ENDED, Outcome, Scratch,
+    Suite, cases_folder,
 };
 
 /// A test function is handed nothing, so what they share is a static.
@@ -304,66 +304,54 @@ fn a_mutator_gives_one_sequence_a_seed() {
 
 #[test]
 fn a_fixture_is_split_at_its_marks() {
-    // No mark: the whole text is the first file, blank or not.
-    assert_eq!(
-        Fixture::parse("case", "fn f() { }\n").files(),
-        [("main", "fn f() { }\n")]
-    );
-    assert_eq!(Fixture::parse("case", "").files(), [("main", "")]);
+    // No mark: the whole text is one file, blank or not. A mark is a whole line's start, and one further in is text.
+    for text in ["fn f() { }\n", "", "  //- a\nx //- b\n"] {
+        let alone = Fixture::parse("src/a.hype", text);
+        assert_eq!(alone.files(), [("src/a.hype", text)]);
+        assert_eq!(
+            alone.rewritten(|_, text| format!("{text}!")),
+            format!("{text}!")
+        );
+    }
     // A file runs to the next mark, and its text starts on the line after its own.
-    let text = "use a\n//- a\nfn f() { }\n\n//- world.map  \n//- last\nx";
-    assert_eq!(
-        Fixture::parse("case", text).files(),
-        [
-            ("main", "use a\n"),
-            ("a", "fn f() { }\n\n"),
-            ("world.map", ""),
-            ("last", "x"),
-        ]
-    );
-    // Nothing but blank lines before the first mark is no file.
-    assert_eq!(
-        Fixture::parse("case", "\n//- package\nunsafe = true\n").files(),
-        [("package", "unsafe = true\n")]
-    );
-    // A mark is a whole line's start: one further in is text.
-    assert_eq!(
-        Fixture::parse("case", "  //- a\nx //- b\n").files(),
-        [("main", "  //- a\nx //- b\n")]
-    );
+    let text = "//- package.hype\nname = \"a\"\n//- src/a.hype\nfn f() { }\n\n//- b/src/map v2.hype  \n//- src/last.hype\nx";
+    let case = Fixture::parse("case", text);
+    let files = [
+        ("package.hype", "name = \"a\"\n"),
+        ("src/a.hype", "fn f() { }\n\n"),
+        ("b/src/map v2.hype", ""),
+        ("src/last.hype", "x"),
+    ];
+    assert_eq!(case.files(), files);
+    assert_eq!(case.case(), "case");
+    let written = case.rewritten(|path, text| format!("{}{text}", path.len()));
+    let expected = "//- package.hype\n12name = \"a\"\n//- src/a.hype\n10fn f() { }\n\n\
+                    //- b/src/map v2.hype\n17//- src/last.hype\n13x";
+    assert_eq!(written, expected);
+
+    let changed = case.with_text(2, "y\n");
+    assert_eq!(changed.files()[2], ("b/src/map v2.hype", "y\n"));
+    assert_eq!(changed.files()[..2], files[..2]);
+    assert_eq!(changed.files()[3], files[3]);
 }
 
 #[test]
-fn a_fixtures_files_are_of_its_packages() {
-    let text = "use json.parse\n//- json/a.b\nx\n//- package\nunsafe = true\n//- json/c\n\
-                //- workspace\nmembers = [\".\"]\n";
-    let fixture = Fixture::parse("pair", text);
-    let module = |path, text| FixtureModule { path, text };
-    let built = FixturePackage {
-        folder: "",
-        manifest: String::from("unsafe = true\n"),
-        workspace: Some("members = [\".\"]\n"),
-        modules: vec![module("main", "use json.parse\n")],
-    };
-    let json = FixturePackage {
-        folder: "json",
-        manifest: String::from("name = \"corpus.json\"\n"),
-        workspace: None,
-        modules: vec![module("a.b", "x\n"), module("c", "")],
-    };
-    assert_eq!(built.manifest_path(), "package.hype");
-    assert_eq!(built.workspace_path(), "workspace.hype");
-    assert_eq!(built.module_path(&built.modules[0]), "src/main.hype");
-    assert_eq!(json.manifest_path(), "json/package.hype");
-    assert_eq!(json.module_path(&json.modules[0]), "json/src/a/b.hype");
-    assert_eq!(fixture.packages(), [built, json]);
+fn a_manifest_that_gives_a_name_alone_is_not_changed() {
+    let text = "//- package.hype\nname = \"a\"\n//- src/a.hype\nname = \"a\"\n\
+                //- b/package.hype\nname = \"b\"\nunsafe = true\n//- workspace.hype\nmembers = []\n";
+    assert_eq!(Fixture::parse("case", text).changeable(), [1, 2, 3]);
+}
 
-    // One with no manifest is named after its case, and one file changes alone.
-    let packages = fixture.with_text(2, "name = \"mona.pair\"\n").packages();
-    assert_eq!(packages[0].manifest, "name = \"mona.pair\"\n");
-    assert_eq!(packages[0].modules, [module("main", "use json.parse\n")]);
-    let alone = Fixture::parse("pair", "").packages();
-    assert_eq!(alone[0].manifest, "name = \"corpus.pair\"\n");
+#[test]
+#[should_panic(expected = "case: a text stands before the first mark")]
+fn a_text_before_the_first_mark_is_of_no_file() {
+    let _ = Fixture::parse("case", "x\n//- src/a.hype\n");
+}
+
+#[test]
+#[should_panic(expected = "case: two files are at a")]
+fn a_case_has_one_file_at_a_path() {
+    let _ = Fixture::parse("case", "//- a\n//- b\n//- a\n");
 }
 
 /// A folder of `tests/cases` that no suite names would be run by nothing.

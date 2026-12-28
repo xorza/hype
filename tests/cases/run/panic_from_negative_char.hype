@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_from_negative_char"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn converted(n: i8) -> char {

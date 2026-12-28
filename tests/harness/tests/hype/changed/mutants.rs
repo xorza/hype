@@ -29,8 +29,9 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     let mut written = Vec::new();
     for case in cases {
         let mut mutator = Mutator::of(case.case());
+        let changeable = case.changeable();
         for nth in 0..MUTANTS_PER_CASE {
-            let file = nth % case.files().len();
+            let file = changeable[nth % changeable.len()];
             let mut text = String::from(case.files()[file].1);
             match nth % 4 {
                 // Most of these do not parse.
@@ -44,7 +45,7 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     }
     let files = cases.iter().flat_map(Fixture::files);
     let files: Vec<Text<'_>> = files
-        .map(|&(name, text)| Text::of_case(name, text))
+        .map(|&(path, text)| Text::of_case(path, text))
         .collect();
     let unparsed: HashSet<&str> = files
         .iter()
@@ -81,6 +82,8 @@ fn is_past_shared_limit(suite: Suite, case: &str) -> bool {
 
 /// Writes the copies as packages: each that a workspace can have is in one with others.
 fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Check>, Vec<Batch>) {
+    const MANIFEST: &str = "package.hype";
+
     let past_limit: HashSet<&str> = mutants
         .iter()
         .map(|mutant| mutant.case.case())
@@ -95,13 +98,15 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
     for mutant in mutants {
         let mutant_name = format!("{}_{}", mutant.case.case(), mutant.nth);
         let case = mutant.case.with_text(mutant.file, &mutant.text);
-        let case = case.renamed(&mutant_name);
         let own_name = format!("name = \"corpus.{}\"\n", mutant.case.case());
-        let is_batched = case.files().iter().enumerate().all(|(nth, (name, text))| {
+        let mut files = case.files().iter().enumerate();
+        let is_batched = files.all(|(nth, &(path, text))| {
+            if path != MANIFEST {
+                return path.starts_with("src/");
+            }
             let rest = text.strip_prefix(&*own_name);
             let is_plain = rest.is_some_and(|rest| ["", "unsafe = true\n"].contains(&rest));
-            let is_kept = nth != mutant.file;
-            !name.contains('/') && (is_plain && is_kept || !Fixture::is_manifest(name))
+            is_plain && nth != mutant.file
         });
         if !is_batched {
             let folder = Program::of_fixture(&suite, &mutant_name, &case).folder();
@@ -118,15 +123,10 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         }
         // No two packages of a workspace have one name.
         let mut files = case.files().iter();
-        let manifest = files.position(|(name, _)| Fixture::is_manifest(name));
-        let renamed = manifest.map(|nth| {
-            let name = format!("name = \"corpus.{mutant_name}\"\n");
-            (nth, case.files()[nth].1.replace(&own_name, &name))
-        });
-        let case = match &renamed {
-            Some((nth, text)) => case.with_text(*nth, text),
-            None => case,
-        };
+        let manifest = files.position(|&(path, _)| path == MANIFEST).unwrap();
+        let name = format!("name = \"corpus.{mutant_name}\"\n");
+        let renamed = case.files()[manifest].1.replace(&own_name, &name);
+        let case = case.with_text(manifest, &renamed);
         let group = if past_limit.contains(mutant.case.case()) {
             // The first in the order of the groups, so that none is left to run at the end.
             format!("{suite}/alone_{mutant_name}")

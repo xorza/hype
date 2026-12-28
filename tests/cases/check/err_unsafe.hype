@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_unsafe"
+//- src/main.hype
 unsafe extern fn write(fd: i32) -> isize
 
 fn none()

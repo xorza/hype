@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_bound_layout"
+//- src/main.hype
 use core.iter.Iterator
 
 struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }

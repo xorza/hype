@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_comptime_match"
-//- main
+//- src/main.hype
 enum Os { Linux, Macos, Windows }
 
 comptime OS = Os.Macos

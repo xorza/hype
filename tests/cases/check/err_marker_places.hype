@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // Each marker the compiler knows, where it says nothing, and each that is there already.
 struct Skip { }
 

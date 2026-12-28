@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_modules"
+//- src/main.hype
 use player.Player
 use player.secret
 use player.Hidden
@@ -36,7 +39,7 @@ fn main() {
     Player.new()
     let t: player.Player.Inner = 1_i32
 }
-//- player
+//- src/player.hype
 pub struct Player { pub name: u8, hp: i32 }
 struct Hidden { }
 pub fn spawn() -> Player { Player(name: 1, hp: 2) }
@@ -45,10 +48,10 @@ enum Mode { }
 pub fn leak(h: Hidden, n: u8) -> Hidden { h }
 pub fn mode(m: Mode) { }
 pub struct Open { pub h: Hidden, pub n: u8, pub again: Hidden }
-//- world.map
+//- src/world/map.hype
 pub fn map() { }
 pub fn load() { }
-//- world
+//- src/world.hype
 fn map() { }
 pub fn i8() { }
-//- bool
+//- src/bool.hype

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A destructor runs for every value of its type, and may rely on what the type states, and no more.
 @lang(copy)
 pub trait Copy { }

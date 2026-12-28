@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.calls"
 unsafe = true
-//- main
+//- src/main.hype
 use math
 use math.square
 
@@ -44,6 +44,6 @@ impl Counter {
 fn methods(by: i64) -> i64 {
     Counter.new(1).add(by)
 }
-//- math
+//- src/math.hype
 pub fn square(x: i64) -> i64 { x * x }
 pub fn halt() -> Never { loop { } }

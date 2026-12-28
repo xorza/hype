@@ -1,19 +1,19 @@
-//- package
+//- package.hype
 name = "corpus.condition_order"
 dependencies = (other: (path: "other"))
-//- main
+//- src/main.hype
 @when(test) module
 use other.clock.Clock
 
 test "root" fn() uses Clock { Clock.value().drop() }
-//- other/package
+//- other/package.hype
 name = "corpus.other"
-//- other/clock
+//- other/src/clock.hype
 export effect Clock { export fn value(self: &Self) -> i32 }
 struct Base { }
 @default
 impl Clock for Base { fn value(self: &Self) -> i32 { 7 } }
-//- other/tests
+//- other/src/tests.hype
 @when(test) module
 use clock.Clock
 

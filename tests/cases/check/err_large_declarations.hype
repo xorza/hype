@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_large_declarations"
+//- src/main.hype
 //! A type a declaration writes, or its fields give, with more than 65,536 types.
 
 // `T1` is of 7 types and each after it of 2n + 1, so `T14` is of 65,535 and `T15` of 131,071. What is

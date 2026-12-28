@@ -1,4 +1,8 @@
-//- workspace
+//- package.hype
+name = "corpus.err_no_program"
+//- workspace.hype
 members = ["library"]
-//- library/list
+//- library/package.hype
+name = "corpus.library"
+//- library/src/list.hype
 fn first() { }

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_items"
+//- src/main.hype
 let table = 1_i32
 mut counter = 0_i32
 comptime MAX = 64_usize

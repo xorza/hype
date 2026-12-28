@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.raw_bytes"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A byte 0, and a line end of two bytes, come out as they are written.
 use std.out.Out
 

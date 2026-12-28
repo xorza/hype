@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A trait has all that it builds on, however long the way to it is.
 trait T0: T1 { }
 

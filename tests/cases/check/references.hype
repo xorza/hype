@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.references"
+//- src/main.hype
 struct Player { hp: i32 }
 
 struct View { player: &Player, best: &mut i32 }

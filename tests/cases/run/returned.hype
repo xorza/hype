@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.returned"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A returned value is held to what the function's `Option` or `Result` holds, and wrapped then.
 use core.alloc.Heap
 use core.box.Box

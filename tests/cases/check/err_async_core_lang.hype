@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 // What a box holds, by a function that may wait: the compiler calls it where no `await` stands.
 @lang(box)
 pub struct Box[@unsized T, A] { pointer: *mut T, alloc: A }

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_generics"
+//- src/main.hype
 struct Heap { }
 struct Boxed[T, A = Heap] { value: T, alloc: A }
 

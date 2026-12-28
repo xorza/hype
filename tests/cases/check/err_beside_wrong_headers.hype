@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_headers"
-//- main
+//- src/main.hype
 // A bound names no comptime value, one there is and one there is not; a block is held to its trait whatever
 // else is wrong with it; and `@lang` stands on no part of an item.
 use core.ops.Destroy

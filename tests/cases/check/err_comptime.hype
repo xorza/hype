@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_comptime"
 unsafe = true
-//- main
+//- src/main.hype
 unsafe extern fn tell(x: i64)
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize

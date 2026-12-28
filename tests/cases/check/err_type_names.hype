@@ -1,4 +1,6 @@
-//- main
+//- package.hype
+name = "corpus.err_type_names"
+//- src/main.hype
 use shapes
 use shapes.Hidden
 
@@ -55,5 +57,5 @@ fn body() {
     comptime Again = Alone
     let _local: Local = Id[Secret](index: 1)
 }
-//- shapes
+//- src/shapes.hype
 struct Hidden { x: i32 }

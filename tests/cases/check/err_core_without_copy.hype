@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A bound that names nothing may be the one that has its type copied, but not in a program that has
 // no `Copy` to be bounded by.
 fn take[T](x: T) { }

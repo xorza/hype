@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.methods"
+//- src/main.hype
 use world
 use world.Tile
 
@@ -33,7 +36,7 @@ fn calls(mut p: Player, r: &Player, w: &mut Player, rr: &&Player) {
 fn far(tile: Tile) -> u32 {
     world.Tile.flat().raised(2).height + tile.raised(1).height
 }
-//- world
+//- src/world.hype
 pub struct Tile { pub height: u32 }
 
 impl Tile {

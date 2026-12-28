@@ -14,12 +14,12 @@ use crate::program::Program;
 use crate::run::{End, Run, ended, fed, gave, printed};
 
 /// Tests that end in each way there is, the first of them the slowest.
-const TESTED: &str = r#"//- package
+const TESTED: &str = r#"//- package.hype
 name = "mona.tested"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"), lib: (path: "../lib"))
-//- main
+//- src/main.hype
 use lib.number.one
 use core.panic.assert
 
@@ -35,7 +35,7 @@ test "overflows" {
     mut n = 255_u8
     n += u8.from(one())
 }
-//- world.map
+//- src/world/map.hype
 use std.fs.File
 use std.fs.Fs
 use std.fs.OpenMode
@@ -55,7 +55,7 @@ test "prints and fails" fn() -> Result[(), &Str] uses Out {
     Out.print("a line\nand the start of one")
     fail "no more"
 }
-//- world.wait
+//- src/world/wait.hype
 use std.clock.Duration
 use std.tasks.{Stopped, Tasks}
 
@@ -75,11 +75,11 @@ fn tests_of(folder: &Path, args: &[&str]) -> Run {
 }
 
 /// A type that says it is written as a struct, and is a text.
-const MISTOLD: &str = r#"//- package
+const MISTOLD: &str = r#"//- package.hype
 name = "mona.mistold"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"), serial: (path: "{repo}/library/serial"))
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use serial.encode.Encode
 use serial.lists.Lists
@@ -272,11 +272,11 @@ fn a_pipe_is_no_place_for_an_executable() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_failure_is_told_where_its_case_is_not_found() {
-    const LEAVES: &str = r#"//- package
+    const LEAVES: &str = r#"//- package.hype
 name = "mona.leaves"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.panic.panic
 use std.env.Env
 use std.fs.Fs
@@ -365,11 +365,11 @@ fn a_case_of_a_test_runs_alone() {
     assert_eq!(ran.stderr, made.stderr);
 }
 
-const BENCHED: &str = r#"//- package
+const BENCHED: &str = r#"//- package.hype
 name = "mona.benched"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use core.vec.Vec
 use std.bench.Bench
@@ -665,13 +665,13 @@ test "adds" fn(heap: Heap) uses Threads {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_is_built_and_run() {
-    const PROGRAM: &str = r#"//- package
+    const PROGRAM: &str = r#"//- package.hype
 name = "corpus.program"
 executable = "greet"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use std.env.Env
 use std.input.In

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_not_implemented"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"), shapes: (path: "shapes"))
-//- main
+//- src/main.hype
 // The library's `not_implemented` is a whole body of any type. A program that calls it builds, and
 // ends at the line it comes to. The calls are a dependency's, whose warnings are not told.
 use shapes.shape.{Shape, Square, load}
@@ -17,10 +17,10 @@ fn main()
     }
     Out.print(square.name())
 }
-//- shapes/package
+//- shapes/package.hype
 name = "corpus.shapes"
 dependencies = (std: (path: "{repo}/library/std"))
-//- shapes/shape
+//- shapes/src/shape.hype
 use core.panic.not_implemented
 
 export trait Shape {

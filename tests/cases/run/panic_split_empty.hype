@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.panic_split_empty"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A text split by nothing.
 use core.iter.Iterator
 

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_message"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The library's `panic`, with a message of more than one write and of values shown, and its
 // `assert`, which goes on where it holds. A panic stands where any value does.
 use core.fmt.{Show, Writer}

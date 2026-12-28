@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_tests_no_library"
+//- src/main.hype
 // A test with no library that says which test is run.
 test "works" { }
 

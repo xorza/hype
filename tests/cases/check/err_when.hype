@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use limits
 use limits.WIDTH_MAX
 use target
@@ -166,12 +166,12 @@ fn of_two_lines() { over_two_lines() }
 
 @when(!test)
 fn main() { }
-//- windows
+//- src/windows.hype
 @when(target.os == Os.Windows) module
 use target
 use target.Os
 pub fn open() { }
-//- target
+//- src/target.hype
 pub comptime os = target_os()
 pub comptime arch = target_arch()
 @lang(arch)
@@ -190,5 +190,5 @@ trait Eq {
 impl Eq for Os {
     fn eq(self: &Self, other: &Self) -> bool { true }
 }
-//- limits
+//- src/limits.hype
 pub comptime WIDTH_MAX = 16_i32

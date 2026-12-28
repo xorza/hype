@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.later_types"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An associated type of a type that a later line states: what is asked of it waits until then.
 use core.alloc.Heap
 use core.cmp.Eq

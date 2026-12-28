@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A `&` to a constant, by its name or where it is written, lives as long as the program.
 use lang.Copy
 
@@ -90,6 +90,6 @@ fn changed() -> u32 {
 fn matched() -> i32 {
     match ORIGIN { Point(x: 0, y:) => y, Point(x:, y:) => x + y }
 }
-//- lang
+//- src/lang.hype
 @lang(copy)
 pub trait Copy { }

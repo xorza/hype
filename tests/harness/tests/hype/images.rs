@@ -23,11 +23,7 @@ of_both! {
 /// The three of these a machine of the newest system does not show: that an older macOS runs it, how deep the stack of a
 /// program for Windows is, and that nobody runs what is on the stack of one for Linux.
 fn an_executable_states_what_it_needs(asked: Compiler) {
-    let program = Program::of_case(
-        &asked.place("stated"),
-        "stated",
-        "//- main\nfn main() { }\n",
-    );
+    let program = Program::alone(&asked.place("stated"), "stated", "fn main() { }\n");
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
         assert_eq!(asked.run(&program.above, &args), printed(""), "{target}");
@@ -69,9 +65,9 @@ fn an_executable_states_what_it_needs(asked: Compiler) {
     let program = Program::of_case(
         &asked.place("required"),
         "required",
-        "//- package\nname = \"corpus.required\"\nmacos = 13\nwindowed = false\n\
-         dependencies = (ui: (path: \"ui\"))\n//- main\nfn main() { }\n\
-         //- ui/package\nname = \"corpus.ui\"\nmacos = 26\nwindowed = true\n//- ui/open\n",
+        "//- package.hype\nname = \"corpus.required\"\nmacos = 13\nwindowed = false\n\
+         dependencies = (ui: (path: \"ui\"))\n//- src/main.hype\nfn main() { }\n\
+         //- ui/package.hype\nname = \"corpus.ui\"\nmacos = 26\nwindowed = true\n//- ui/src/open.hype\n",
     );
     let build = |target| {
         let args = ["build", "--target", target, &program.name];
@@ -201,8 +197,8 @@ fn main(heap: Heap) uses Env, Out {
     for (name, target, declared, call) in programs {
         let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
         let text = format!(
-            "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- main\n{text}"
+            "//- package.hype\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- src/main.hype\n{text}"
         );
         let program = Program::of_case(group, name, &text);
         assert_eq!(program.build_for(asked, target), printed(""));
@@ -230,12 +226,12 @@ fn main(heap: Heap) uses Env, Out {
 /// no other. On Linux each is named.
 fn an_executable_loads_the_libraries_its_functions_name(asked: Compiler) {
     const PROGRAM: &str = "\
-//- package
+//- package.hype
 name = \"mona.sockets\"
 unsafe = true
 allow_unsafe = [\"hype.std\"]
 dependencies = (std: (path: \"{repo}/library/std\"))
-//- main
+//- src/main.hype
 unsafe extern \"ws2_32.dll\" fn WSASetLastError(error: i32)
 unsafe extern fn GetTickCount64() -> u64
 unsafe extern \"ws2_32.dll\" fn WSAGetLastError() -> i32

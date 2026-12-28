@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_inner"
-//- main
+//- src/main.hype
 // `inner` where it names nothing that a parameter refers to, and a body or a caller that does not
 // keep to it.
 struct Parser { text: &Str, at: i64 }

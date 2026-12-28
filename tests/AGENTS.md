@@ -31,16 +31,11 @@ case. `peers_test.py` beside it holds it to that, and needs neither the network 
 how many bytes of instructions they and `examples/tour` are, which `HYPE_BLESS=1 cargo gate-self the_code_is_as_large` writes. A size that a bench is of goes through `hidden`, as a loop of a size the compiler sees is
 another loop. Refused: the times as a test, which fail by what else the machine does; the programs of a benchmark suite, most of whose code is input, output and libraries.
 
-A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
-path, `//- package` the manifest, and what stands before the first is `main`, as rust-analyzer's
-fixtures are split at
-[`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
-A line `//- json/package` starts the manifest of a dependency in the folder `json`, and
-`//- json/parse` its module, which a manifest names as `(path: "json")`. `//- workspace` starts the `workspace.hype` of the folder,
-whose members are the packages of the case. A manifest has `{repo}` for
-the repository's folder, so a case names the standard library as `(path: "{repo}/library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
-`corpus.<folder>`, and a manifest of a program names it so too: its executable is looked for under
-that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
+A case of the suites from `check/` on holds the files of a package, and one of `fmt/` may. A line `//- src/world/map.hype` starts the file at that path, from the
+package's own folder, and it runs to the next such line. The first line is one, and `package.hype` is among the files: nothing is left for a reader to add. A
+dependency lies in a folder, as `json/package.hype` and `json/src/parse.hype`, which a manifest names as `(path: "json")`. A manifest has `{repo}` for
+the repository's folder, so a case names the standard library as `(path: "{repo}/library/std")`. The package of a case is named `corpus.<case>`, as the
+executable of a program is looked for under that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
 language itself, as those of their shapes and their errors do. It shows the whole of what it rests on, and is checked in 2 to 3 ms
 where one with `core` takes 15 to 23 (a high-end laptop CPU), of which the changed copies are thousands.
 
@@ -52,6 +47,11 @@ Decisions:
 - **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization)
   have those in its own. Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
   Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.
+- **A case marks each file by its path, and says all of a package**, so whatever reads one knows a single rule. Marks as those of
+  [rust-analyzer](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs), and Go's
+  [`txtar`](https://pkg.go.dev/golang.org/x/tools/txtar) is of the same kind; behind `//` they leave a case a text of Hype for an editor. Refused: a length before each text, which whoever edits one
+  has to count; JSON, by which a program is one line of escapes; a module's name as the mark and a manifest that may be left out, which each reader had to know alike. Cost: three lines
+  more in a case of one file.
 - **`{repo}` is the repository's folder**, in a manifest of a case and in what is expected of one, as rustc's tests have
   [`$SRC_DIR`](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization). What writes the case as a package puts the path there. So all cases read the one library
   where it lies. Refused: a copy of it beside the cases of each test, over a third of what `gate-self` left on the disk; a link to it, for which Windows

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.frames_too_large"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 struct Words { of: Array[u64, 2097152] }
 
 // It is given the address, so the caller's local is memory.

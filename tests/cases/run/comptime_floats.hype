@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.comptime_floats"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Each operator of floats gives at compile time what it gives in a run, by a hash of all results, where the
 // numbers of the run are known to nobody.
 use core.float.{f32_bits, f32_of, f64_bits, f64_of}

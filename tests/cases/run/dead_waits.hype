@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.dead_waits"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Code that is never come to, with a function in it that waits in a loop: the loop is gone on with from
 // outside it, so what is left of it leads to itself by two ways.
 use std.out.Out

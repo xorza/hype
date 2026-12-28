@@ -1,11 +1,11 @@
-//- package
+//- package.hype
 name = "corpus.err_manifest_keys"
 colour = "red"
 version = "1.0.0"
 version = "1.0.1"
 members = ["a"]
 name = "corpus.other"
-//- main
+//- src/main.hype
 // The modules are checked all the same.
 fn h() -> i32 { true }
 

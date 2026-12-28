@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // An operation on the parts of vectors is an instruction, and one that no processor has is what its
 // body gives.
 @cold fn sum(a: Simd[i32, 8], b: Simd[i32, 8]) -> Simd[i32, 8] { simd_add(a, b) }

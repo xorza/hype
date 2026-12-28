@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.library_internals"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What the library keeps to itself: the value a lock guards, by its description too, and the
 // functions that ask the system with no effect.
 use std.platform.{linux, system}

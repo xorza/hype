@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.remove_folder"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The interpreter takes no folder away, and says so.
 use std.fs.Fs
 

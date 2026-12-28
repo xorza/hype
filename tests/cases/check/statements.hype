@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.statements"
+//- src/main.hype
 fn value() -> i32 { 1 }
 
 fn unit() { }

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_written_arguments"
-//- main
+//- src/main.hype
 // A generic argument that a call writes is held to its parameter there, once, and the bounds of a call
 // are asked where its arguments are known, whatever is wrong with what it is given.
 use core.marker.Copy

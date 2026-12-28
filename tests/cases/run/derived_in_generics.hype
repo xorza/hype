@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.derived_in_generics"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A function with a type parameter holds, moves, gives and drops a struct whose fields come from it.
 use core.ops.Destroy
 use std.out.Out

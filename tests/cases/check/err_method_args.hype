@@ -1,13 +1,13 @@
-//- package
+//- package.hype
 name = "corpus.err_method_args"
-//- traits
+//- src/traits.hype
 //! A module.
 export trait Conv[A] { type Out
     fn conv(self: &Self, of: A) -> Self.Out
     fn count() -> i32
     fn pair[B](self: &Self, of: B) -> A }
 export trait Plain { fn plain(self: &Self) -> i32 }
-//- main
+//- src/main.hype
 // The generic arguments after the name of a function that follows a dot are the function's own, and
 // those of a trait that it is called by the name of are the trait's.
 use core.iter.Iterator

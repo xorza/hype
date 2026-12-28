@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 // Where a place is: a field, an index, a range, and what a reference and a pointer lead to.
 @intrinsic
 fn size_of[T]() -> usize

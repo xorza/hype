@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 dependencies = (lib: (path: "lib"))
-//- main
+//- src/main.hype
 // Every shape a test may have. Those of a dependency are checked as any function is.
 effect Clock { fn now(self: &mut Self) -> i64 }
 
@@ -16,16 +16,16 @@ test "returns nothing" { }
 test "same" fn() uses Clock { let _now = same() }
 
 fn same() -> i64 uses Clock { Clock.now() }
-//- other
+//- src/other.hype
 // One of a kind in its module.
 test "same" { }
-//- fmt
+//- src/fmt.hype
 @lang(is_test)
 fn is_test(name: &Str) -> bool { true }
 
 @lang(no_test)
 fn no_test() -> u8 { 1 }
-//- lib/package
+//- lib/package.hype
 name = "corpus.lib"
-//- lib/main
+//- lib/src/main.hype
 test "of a dependency" { }

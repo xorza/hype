@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.half"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An `f16` as any number: literals, text, conversions, what is passed and what is held.
 use core.alloc.Heap
 use core.half.{f16_bits, f16_of}

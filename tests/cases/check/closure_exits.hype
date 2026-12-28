@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // `return`, `?` and `fail` in a closure leave the closure, and what it ends in is wrapped once.
 @lang(option)
 enum Option[@must_close T] { Some(value: T), None }

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.thread_entry"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The function that a system's library starts a thread at, asked for though nothing runs it: Linux has no
 // such call.
 use std.out.Out

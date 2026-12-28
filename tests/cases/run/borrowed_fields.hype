@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.borrowed_fields"
+//- src/main.hype
 struct Pair { a: u8, b: u8 }
 struct View { pair: &mut Pair }
 impl Pair {

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_borrows"
+//- src/main.hype
 use core.ops.Destroy
 
 // `Buf` stands in for a `Vec`: it owns what it holds.

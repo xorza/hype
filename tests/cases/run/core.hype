@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.core"
+//- src/main.hype
 // A program whose manifest names no package: what the language needs is there without one.
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.{Show, Writer}

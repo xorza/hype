@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.count_bounds"
+//- src/main.hype
 fn sum(values: &[i32]) -> i32 {
     mut total = 0_i32
     for v in values {

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_method_names"
-//- main
+//- src/main.hype
 // A call that a type's own method and a trait's both fit, which names one of them.
 use shapes.{Area, Square}
 use ways.{Jumps, Steps, Walks}
@@ -105,11 +105,11 @@ fn ways(walker: &Walker, jumper: &Jumper) {
     walker.go()
     jumper.go()
 }
-//- kept
+//- src/kept.hype
 use shapes.Square
 
 fn alone(square: &Square) -> i32 { square.area() }
-//- shapes
+//- src/shapes.hype
 pub trait Area {
     fn area(self: &Self) -> i32
     fn side(self: &Self) -> i32
@@ -161,7 +161,7 @@ fn by_diamond[T: Joined](one: &T, other: &dyn Joined) {
     one.go()
     other.go()
 }
-//- ways
+//- src/ways.hype
 pub trait Walks { fn go(self: &Self) { } }
 pub trait Steps { fn go(self: &Self) { } }
 pub trait Jumps { fn go(self: &Self) { } }

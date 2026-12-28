@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_sub_constant"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 // The number is 2^64 - 16, which an instruction holds as the other operator's 16.

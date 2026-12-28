@@ -1,8 +1,10 @@
-//- other
+//- package.hype
+name = "corpus.err_field_defaults"
+//- src/other.hype
 pub struct Half { pub a: i32, b: i32 = 1 }
 
 pub struct Whole { pub a: i32 = 1, pub b: i32 }
-//- main
+//- src/main.hype
 use core.mem.size_of
 use other.{Half, Whole}
 

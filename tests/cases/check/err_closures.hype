@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 // Closures refused: one that changes what it captures where it is taken as `&fn`, one that
 // moves out what it captures by reference or what it may be called again after, `return`, `?`
 // and `fail` in one whose result is another or not known, one of another number of parameters or of another parameter type, a

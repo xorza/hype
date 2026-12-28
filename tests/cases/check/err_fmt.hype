@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use fmt.Show
 
 struct Dull { x: i32 }
@@ -48,7 +48,7 @@ fn bound(n: i32) {
 fn returned(n: i32) -> Fmt { "${n}" }
 
 fn impossible(value: &Never) { take("${value}") }
-//- fmt
+//- src/fmt.hype
 @lang(show)
 @unsized
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

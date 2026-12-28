@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_vec_insert"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A value put past the place after the last.
 use core.alloc.Heap
 use core.vec.Vec

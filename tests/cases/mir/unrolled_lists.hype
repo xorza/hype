@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.unrolled_lists"
-//- main
+//- src/main.hype
 struct Mark { nth: usize }
 
 @Mark(nth: 0) struct Outer { @Mark(nth: 1) inner: Inner, @Mark(nth: 2) kind: Option[Kind] }

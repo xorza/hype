@@ -1,4 +1,6 @@
-//- main
+//- package.hype
+name = "corpus.calls"
+//- src/main.hype
 // What a function names is reached: by a call, as a closure, and by each slot of a table.
 trait Named {
     fn name(self: &Self) -> &Str

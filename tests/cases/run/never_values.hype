@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.never_values"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Code that is never come to is built as any other: what a `Never` stands for there has a type.
 use core.panic.panic
 use std.out.Out

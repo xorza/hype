@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // The library times a bench, and has nothing that runs one that waits or prints an error.
 bench "waits" async fn(bench: Bench) { }
 

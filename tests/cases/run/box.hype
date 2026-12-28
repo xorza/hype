@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.box"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The library's `Box`: of a value, and of one whose type a `dyn`, a `fn` or a slice hides.
 use core.alloc.{Alloc, Heap}
 use core.box.Box

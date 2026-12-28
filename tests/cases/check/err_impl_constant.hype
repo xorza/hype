@@ -1,4 +1,6 @@
-//- shapes
+//- package.hype
+name = "corpus.err_impl_constant"
+//- src/shapes.hype
 export comptime LIMIT = 4_usize
 
 export struct Point { pub x: i32 }
@@ -10,7 +12,7 @@ impl Point {
 
     pub comptime SECRET: Option[Secret] = None
 }
-//- main
+//- src/main.hype
 use core.mem.size_of
 use shapes
 use shapes.Point

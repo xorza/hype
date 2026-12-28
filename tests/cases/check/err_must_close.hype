@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 use fs
 
 unsafe extern fn close_fd(fd: i32)
@@ -211,6 +211,6 @@ fn conditions(is_first: bool, n: i32) -> bool {
         _ => is_first && is_open(&File.open(10)),
     }
 }
-//- fs
+//- src/fs.hype
 @must_close
 pub struct Handle { fd: i32 }

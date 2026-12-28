@@ -1,12 +1,12 @@
-//- package
+//- package.hype
 name = "corpus.err_library_variables"
 unsafe = true
 dependencies = (safe: (path: "safe"))
-//- safe/package
+//- safe/package.hype
 name = "corpus.safe"
-//- safe/main
+//- safe/src/main.hype
 unsafe extern "libfoo.so" let refused: i32
-//- main
+//- src/main.hype
 struct Pair { a: i32, b: i32 }
 
 unsafe extern "libfoo.so" let foo: i32

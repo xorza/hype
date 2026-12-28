@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_slot_map_loans"
-//- main
+//- src/main.hype
 // What reads a map keeps it from being changed.
 use core.alloc.Heap
 use core.side_table.SideTable

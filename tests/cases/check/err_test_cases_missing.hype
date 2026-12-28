@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_test_cases_missing"
+//- src/main.hype
 // A test of cases where no library makes them.
 @cases(3)
 test "of a value" fn(a: u8) { }

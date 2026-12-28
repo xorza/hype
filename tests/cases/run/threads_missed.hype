@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.threads_missed"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An implementation of `Threads` that makes one call of the three it is asked for.
 use core.marker.{Send, Sync}
 use std.out.Out

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_type_name_lengths"
-//- main
+//- src/main.hype
 // A name for a type is no length: told of where it is one, and of one that is wrong itself nothing
 // more, wherever it stands and whatever is computed first.
 trait T1 { fn a() }

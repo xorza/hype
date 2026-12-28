@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_unused"
+//- src/main.hype
 struct Point { x: i32 }
 
 fn number() -> i32 { 1 }

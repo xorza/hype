@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.inner"
-//- main
+//- src/main.hype
 // `inner` names what any parameter given as a reference refers to, which may be held as that
 // changes.
 struct Parser { text: &Str, at: i64 }

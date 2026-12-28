@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_operators"
+//- src/main.hype
 struct Point { x: i32 }
 
 fn unit() { }

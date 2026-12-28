@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_operand_types"
-//- main
+//- src/main.hype
 // What an operand, a branch and a receiver are of is what they give, told of once where it is wrong.
 use core.alloc.Heap
 use core.ops.Mul

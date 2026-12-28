@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.number_functions"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What the values of numbers have beside the operators: computed as the program runs, and before.
 use core.alloc.Heap
 use core.float.{f32_bits, f64_bits, f64_of}

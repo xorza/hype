@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.field_order"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Fields lie from the largest alignment to the smallest, those of one alignment in the order written,
 // and an enum's tag after its largest payload. What is shown, matched and reflected goes by the order
 // written.

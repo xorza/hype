@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.impl_constant"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- shapes
+//- src/shapes.hype
 export struct Point { pub x: i32 }
 
 impl Point {
@@ -12,7 +12,7 @@ impl Point {
 
     comptime HIDDEN = 1_u8
 }
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use core.marker.Copy
 use core.mem.size_of

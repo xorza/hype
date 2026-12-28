@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_references"
+//- src/main.hype
 struct Player { hp: i32 }
 
 fn changes(a: i32, mut b: i32, r: &i32, p: &Player, mut q: Player) {

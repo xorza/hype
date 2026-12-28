@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.files"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The library's `Fs` and `File` over the system, from the folder above the package: what is
 // written is read, what is not there is an error, and an implementation in memory stands in.
 use core.alloc.Heap
@@ -209,5 +209,5 @@ fn main(heap: Heap)
     // Both opens of the file 7.
     Out.print(closed)
 }
-//- counted
+//- src/counted.hype
 // Its bytes are counted.

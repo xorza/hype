@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.method_args"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- sizes
+//- src/sizes.hype
 //! A trait named through its module.
 export trait Sized[A] {
     type Out
@@ -11,7 +11,7 @@ export trait Sized[A] {
     fn count() -> i32
     fn pair[B](self: &Self) -> usize
 }
-//- main
+//- src/main.hype
 // The generic arguments of a function named after a dot, written after its name, and those of a trait
 // that a function is called by the name of.
 use core.mem.size_of

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.unsized_impls"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An impl for `&T` is none for what has no size, whichever of them is written first.
 use core.panic.assert
 

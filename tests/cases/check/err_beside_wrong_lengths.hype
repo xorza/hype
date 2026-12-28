@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_lengths"
-//- main
+//- src/main.hype
 // Of an `Array` the type and the length are each read, whichever is wrong.
 comptime N = 3_usize
 trait T { fn a() }

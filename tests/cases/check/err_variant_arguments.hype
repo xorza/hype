@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_variant_arguments"
-//- main
+//- src/main.hype
 // A variant takes no generic arguments of its own, in a value and in a pattern.
 fn a() { let k = None[Str](1) }
 fn b() { let k = Some[Str](1) }

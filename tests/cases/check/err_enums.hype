@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_enums"
+//- src/main.hype
 struct Hidden { x: i32 }
 
 // A variant's payload of a private type in a `pub` enum.

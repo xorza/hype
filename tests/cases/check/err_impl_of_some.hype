@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_impl_of_some"
+//- src/main.hype
 
 struct Grid[T] { cell: T }
 

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_from"
-//- main
+//- src/main.hype
 // `from` after a result's type, where it does not say what the result borrows from, and a body
 // or a caller that does not keep to it.
 struct View { text: &Str }

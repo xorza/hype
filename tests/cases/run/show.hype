@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.show"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A literal's text: each type the language has, through references, and a type of the program,
 // with the formats each takes.
 use core.alloc.Heap

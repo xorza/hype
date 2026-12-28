@@ -1,4 +1,6 @@
-//- workspace
+//- package.hype
+name = "corpus.err_workspace_values"
+//- workspace.hype
 members = "a"
 allow_unsafe = ["hype.std", "std", "hype.std", 1]
 dependencies = [a]

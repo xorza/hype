@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.tuples"
+//- src/main.hype
 fn range(a: i32, b: i32) -> (min: i32, max: i32) {
     if a < b { (min: a, max: b) } else { (max: a, min: b) }
 }

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.reflection"
+//- src/main.hype
 use core.panic.panic
 
 struct Point { x: i32, y: f32, tag: &Str }

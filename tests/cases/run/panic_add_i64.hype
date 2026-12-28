@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_add_i64"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn add(a: i64, b: i64) -> i64 {

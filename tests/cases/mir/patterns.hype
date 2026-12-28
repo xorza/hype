@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.patterns"
+//- src/main.hype
 struct Pack { weight: u32 }
 
 enum Shape {

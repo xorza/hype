@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.undefined_address"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The address of a pointer computed with, which a run of the interpreter has none for.
 fn main() {
     let x = 7_i64

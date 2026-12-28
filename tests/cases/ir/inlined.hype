@@ -1,4 +1,6 @@
-//- main
+//- package.hype
+name = "corpus.inlined"
+//- src/main.hype
 // What stands in the place of a call. `@cold` keeps a function out of its callers.
 struct Point { x: i64, y: i64 }
 

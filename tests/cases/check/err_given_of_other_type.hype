@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_given_of_other_type"
-//- main
+//- src/main.hype
 // A value that is not copied and is of another type than its place is told of as that: no `.move()` makes it
 // fit. One that would fit is told to be given away.
 use core.alloc.Heap

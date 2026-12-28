@@ -46,7 +46,7 @@ function(package)
     if(EXISTS "${scratch}")
         file(REMOVE_RECURSE "${scratch}")
     endif()
-    execute_process(COMMAND "${fixture}" "${name}" "${source}" "${scratch}/${name}" "${repository}"
+    execute_process(COMMAND "${fixture}" "${source}" "${scratch}/${name}" "${repository}"
         RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT status STREQUAL "0")
         message(FATAL_ERROR "Could not create ${name} (${status})\n${err}")

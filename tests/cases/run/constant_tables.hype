@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.constant_tables"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Data that refers to data: texts, slices and other tables.
 use core.fmt.Show
 use core.marker.Copy

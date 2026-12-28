@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_layout"
+//- src/main.hype
 // What `@layout(c)` takes: a struct whose fields C lays out.
 @layout(c)
 struct Header { a: u8, b: i64, c: u8 }

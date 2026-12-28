@@ -118,7 +118,12 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
         for path in suite.corpus().cases() {
             let name = String::from(path.file_stem().unwrap().to_str().unwrap());
             let text = fs::read_to_string(&path).unwrap();
-            if Fixture::parse(&name, &text).packages().len() > 1 {
+            let case = Fixture::parse(&name, &text);
+            let manifests = case
+                .files()
+                .iter()
+                .filter(|(path, _)| path.ends_with("package.hype"));
+            if manifests.count() > 1 {
                 written.push((format!("{}_{name}", suite.name()), text));
             }
         }
@@ -126,13 +131,14 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
     assert!(written.len() > 20, "{}", written.len());
     let results = side_by_side(&written, |_, (name, text)| {
         let case = Fixture::parse(name, text);
+        let changeable = case.changeable();
         let cache = Cache::empty(&format!("self/kept/caches/{name}"));
         let outputs = SCRATCH.folder(&format!("self/kept/outputs/{name}"), &[]);
         let mut mutator = Mutator::of(name);
         let mut wrong = String::new();
         let mut built_count = 0;
         for nth in 0..=CHANGES {
-            let file = nth % case.files().len();
+            let file = changeable[nth % changeable.len()];
             let mut text = String::from(case.files()[file].1);
             match nth {
                 0 => {}
@@ -243,11 +249,11 @@ fn a_program_is_written_again_only_where_it_is_another() {
 }
 
 /// Tests that end the same way each time, but for the last two: one uses an effect, and one fails.
-const TESTED: &str = r#"//- package
+const TESTED: &str = r#"//- package.hype
 name = "mona.tested"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"), lib: (path: "lib"))
-//- main
+//- src/main.hype
 use core.panic.assert
 use lib.number.one
 use std.out.Out
@@ -262,9 +268,9 @@ test "of a dependency" { assert(one() == 1) }
 test "a line" fn() uses Out { Out.print("a") }
 
 test "wrong" { assert(one() == 2) }
-//- lib/package
+//- lib/package.hype
 name = "mona.lib"
-//- lib/number
+//- lib/src/number.hype
 export fn one() -> i32 { 1 }
 "#;
 

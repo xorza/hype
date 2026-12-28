@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.later_assoc_types"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A call that asks for a type of a trait whose implementer is known by a later line alone.
 use core.alloc.Heap
 use core.vec.Vec

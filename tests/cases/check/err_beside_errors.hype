@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_beside_errors"
+//- src/main.hype
 // What a program that is wrong once has beside it is checked, and no compiler ends at it.
 use core.iter.Iterator
 use map
@@ -22,5 +25,5 @@ trait Other { }
 impl Same for Chain { }
 fn need[T: Same](x: T) { }
 fn needed(chain: Chain) { need(chain.move()) }
-//- map
+//- src/map.hype
 pub fn size() -> u32 { 0 }

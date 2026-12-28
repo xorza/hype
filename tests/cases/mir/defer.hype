@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.defer"
+//- src/main.hype
 fn say(x: i64) { }
 
 fn ends(n: i64) -> i64 {

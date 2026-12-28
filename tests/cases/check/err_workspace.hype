@@ -1,32 +1,34 @@
-//- workspace
+//- workspace.hype
 members = [".", "own", "other", "shared", "option"]
 dependencies = (json: (path: "json"))
-//- package
+//- package.hype
 name = "corpus.err_workspace"
 dependencies = (json: workspace, apart: (path: "apart"))
-//- main
+//- src/main.hype
 // What a member may not say, as its workspace says it, and one the workspace does not list.
 fn main() { }
-//- own/package
+//- own/package.hype
 name = "corpus.own"
 dependencies = (json: (path: "../json"))
-//- own/lib
-//- other/package
+//- own/src/lib.hype
+//- other/package.hype
 name = "corpus.other"
 dependencies = (std: workspace)
-//- other/lib
-//- shared/package
+//- other/src/lib.hype
+//- shared/package.hype
 name = "corpus.shared"
 allow_unsafe = 1
 pins = ()
 members = ["a"]
-//- shared/lib
-//- option/package
+//- shared/src/lib.hype
+//- option/package.hype
 name = "corpus.option"
 dependencies = (apart: (path: "../apart", options: (a: true)))
-//- option/lib
-//- json/lib
-//- apart/package
+//- option/src/lib.hype
+//- json/package.hype
+name = "corpus.json"
+//- json/src/lib.hype
+//- apart/package.hype
 name = "corpus.apart"
 dependencies = (json: workspace)
-//- apart/lib
+//- apart/src/lib.hype

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_async_moves"
+//- src/main.hype
 // An awaited call is a call to the check of moves and of borrows.
 use core.box.Box
 

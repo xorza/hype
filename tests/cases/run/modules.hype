@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.modules"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use out
 use std.out.Out
 use world.map
@@ -20,14 +20,14 @@ fn main()
         out.print(-1)
     }
 }
-//- out
+//- src/out.hype
 use std.out
 
 pub fn print(x: i64)
         uses out.Out {
     out.Out.print(x)
 }
-//- world.map
+//- src/world/map.hype
 pub struct Tile { pub height: i64, pub solid: bool }
 
 pub fn at(x: i64, y: i64) -> Tile {

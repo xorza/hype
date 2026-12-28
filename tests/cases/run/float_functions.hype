@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.float_functions"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Each function of a float gives the exact result rounded once, so one number on every system,
 // in the interpreter and at compile time. What stands here, the sums too, is computed by MPFR.
 use core.float.{f32_bits, f32_of, f64_bits, f64_of}

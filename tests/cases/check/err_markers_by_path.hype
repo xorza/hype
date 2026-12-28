@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_markers_by_path"
-//- main
+//- src/main.hype
 // What stands for no marker is told as what it is.
 comptime Row = Array[u8, 4]
 @Row() fn a() { }

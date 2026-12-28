@@ -1,5 +1,6 @@
+//- src/main.hype
 fn main(count: i32) -> i32 { count }
-//- other
+//- src/other.hype
 fn main(count: i32) -> i32 { count }
-//- package
+//- package.hype
 name = "corpus.err_main"

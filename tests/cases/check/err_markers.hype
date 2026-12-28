@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_markers"
+//- src/main.hype
 struct Range { min: i32, max: i32 }
 struct Skip { }
 struct Opaque { }

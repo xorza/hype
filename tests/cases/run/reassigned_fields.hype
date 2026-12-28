@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.reassigned_fields"
+//- src/main.hype
 struct Point { x: u8, y: u8 }
 struct Line { start: Point, end: Point }
 fn swap(mut p: Point) -> Point {

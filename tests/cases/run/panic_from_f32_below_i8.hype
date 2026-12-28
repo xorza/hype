@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_from_f32_below_i8"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn converted(n: f32) -> i8 {

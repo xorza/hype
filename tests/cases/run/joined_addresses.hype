@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.joined_addresses"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The address of a local that is written on several ways, given to a block that others lead to with
 // another address: what is written is there when it is read through it.
 use core.marker.Copy

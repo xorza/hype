@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_refused_items"
+//- src/main.hype
 // What a refused item is told of, once, and what it leaves to be read.
 struct Holder { v: i32 }
 

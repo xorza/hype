@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_moved_captures"
-//- main
+//- src/main.hype
 // What is moved out of a captured name is told of alone, not that its type is another.
 struct Key { id: u32 }
 fn takes(key: Key) -> i32 { 1 }

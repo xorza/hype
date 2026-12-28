@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_unsized_named_lengths"
-//- main
+//- src/main.hype
 // A type with no size is told of with the value it names, and not beside one that is wrong.
 comptime THREE = 3_usize
 struct AA { a: [Array[u8, THREE]] }

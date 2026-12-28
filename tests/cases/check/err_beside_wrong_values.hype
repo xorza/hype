@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_values"
-//- main
+//- src/main.hype
 // A type's name where a value stands, and a constant that a type of the language's has none of.
 trait Flip { fn flip(self: Self) -> bool
  fn two(self: Self) -> bool }

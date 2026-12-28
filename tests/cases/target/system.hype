@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.system"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What it is compiled for, by an arm and a branch.
 use std.out.Out
 use core.target

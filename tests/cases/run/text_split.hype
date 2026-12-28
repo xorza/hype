@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.text_split"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The parts of a text: a line for each, in brackets.
 use core.alloc.Heap
 use core.iter.Iterator

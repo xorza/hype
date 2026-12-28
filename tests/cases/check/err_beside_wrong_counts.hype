@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_counts"
-//- main
+//- src/main.hype
 // Of a call with another number of arguments than its function takes, each that has a parameter is held to
 // it, a closure is checked as it stands, and the bounds of what is known are asked.
 fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a { (a:, t:) }

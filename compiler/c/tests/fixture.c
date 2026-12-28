@@ -3,26 +3,6 @@
 #include <errno.h>
 #include <string.h>
 
-// Writes a case as the packages that `tests/AGENTS.md` says it is.
-typedef struct Part Part;
-typedef struct File File;
-struct File {
-    const char *path;
-    Text text;
-    File *next;
-};
-struct Part {
-    const char *folder;
-    bool manifest;
-    File *files, **tail;
-    Part *next;
-};
-typedef struct {
-    Arena *arena;
-    Part *root;
-    const char *name;
-    const char *repository;
-} Fixture;
 enum { BROKEN = 2 };
 
 // What a manifest of a case has for the repository's folder, as tests/harness/src/repository.rs.
@@ -46,102 +26,6 @@ static Text replaced(Arena *arena, Text text, const char *from, const char *to) 
     return (Text){out.data, out.length};
 }
 
-static Part *part_for(Fixture *fixture, const char *folder) {
-    Part **tail = &fixture->root;
-    while (*tail) {
-        if (!strcmp((*tail)->folder, folder)) {
-            return *tail;
-        }
-        tail = &(*tail)->next;
-    }
-    Part *part = NEW(fixture->arena, Part, 1);
-    *part = (Part){.folder = folder, .tail = &part->files};
-    *tail = part;
-    return part;
-}
-
-static int section(Fixture *fixture, char *path, Text text) {
-    Arena *arena = fixture->arena;
-    const char *folder = "";
-    char *slash = strchr(path, '/');
-    if (slash) {
-        *slash = 0;
-        folder = path;
-        path = slash + 1;
-    }
-    if (strchr(folder, '.') || strchr(path, '/') || !*path || *path == '.' || strstr(path, "..") ||
-        strchr(folder, '\\') || strchr(path, '\\') || strchr(folder, ':') || strchr(path, ':')) {
-        return BROKEN;
-    }
-    Part *part = part_for(fixture, folder);
-    const char *name = NULL;
-    if (!strcmp(path, "workspace") || !strcmp(path, "package")) {
-        text = replaced(arena, text, MARK, fixture->repository);
-    }
-    if (!strcmp(path, "workspace")) {
-        name = "workspace.hype";
-    } else if (!strcmp(path, "package")) {
-        part->manifest = true;
-        name = "package.hype";
-    } else {
-        for (char *s = path; *s; ++s) {
-            if (*s == '.') {
-                *s = '/';
-            }
-        }
-        name = combine(arena, "src/", path, ".hype");
-    }
-    File *file = NEW(arena, File, 1);
-    *file = (File){.path = name, .text = text};
-    *part->tail = file;
-    part->tail = &file->next;
-    return 0;
-}
-
-static int split(Fixture *fixture, const char *source) {
-    Buffer input = {.arena = fixture->arena};
-    const InputError error = read_text(source, &input);
-    if (error != INPUT_OK) {
-        tell(source, error);
-        return BROKEN;
-    }
-    (void)part_for(fixture, "");
-    char *name = copy_text(fixture->arena, (Text){"main", 4});
-    size_t start = 0;
-    bool blank = true;
-    for (size_t line = 0; line < input.length;) {
-        size_t end = line;
-        while (end < input.length && input.data[end] != '\n') {
-            end++;
-        }
-        const size_t next = end + (end < input.length ? 1U : 0U);
-        // Match the split of tests/harness/src/fixture.rs.
-        if (end - line >= 4 && !memcmp(input.data + line, "//- ", 4)) {
-            if (start || !blank) {
-                int result = section(fixture, name, (Text){input.data + start, line - start});
-                if (result) {
-                    return result;
-                }
-            }
-            while (end > line + 4 && strchr(" \r\t", input.data[end - 1])) {
-                end--;
-            }
-            name = copy_text(fixture->arena, (Text){input.data + line + 4, end - line - 4});
-            start = next;
-        } else if (blank) {
-            for (size_t i = line; i < end; i++) {
-                if (!strchr(" \r\t", input.data[i])) {
-                    blank = false;
-                    break;
-                }
-            }
-        }
-        line = next;
-    }
-    return section(fixture, name,
-                   (Text){input.data ? input.data + start : "", input.length - start});
-}
-
 static bool materialized(Arena *arena, const char *path, Text text) {
     const WriteError error = write_file(arena, path, text, GENERATED_FILE);
     if (!error.path) {
@@ -151,25 +35,66 @@ static bool materialized(Arena *arena, const char *path, Text text) {
     tell(error.path, INPUT_IO);
     return false;
 }
-static bool materialize(const Fixture *fixture, const char *folder) {
-    Arena *arena = fixture->arena;
-    for (const Part *part = fixture->root; part; part = part->next) {
-        const char *base = join(arena, folder, part->folder);
-        if (!part->manifest) {
-            const char *name = *part->folder ? part->folder : fixture->name;
-            const char *text = combine(arena, "name = \"corpus.", name, "\"\n");
-            if (!materialized(arena, join(arena, base, "package.hype"),
-                              (Text){text, strlen(text)})) {
-                return false;
-            }
-        }
-        for (const File *file = part->files; file; file = file->next) {
-            if (!materialized(arena, join(arena, base, file->path), file->text)) {
-                return false;
-            }
-        }
+
+// Whether a path lies in the folder of the case on every system.
+static bool is_within(const char *path) {
+    return *path && *path != '/' && !strstr(path, "..") && !strpbrk(path, "\\:");
+}
+
+static bool is_manifest(const char *path) {
+    const char *slash = strrchr(path, '/');
+    const char *name = slash ? slash + 1 : path;
+    return !strcmp(name, "package.hype") || !strcmp(name, "workspace.hype");
+}
+
+// Writes the files of a case into a folder, as `tests/AGENTS.md` has them: a line `//- path` starts
+// the one at that path, which runs to the next such line.
+static int split(Arena *arena, const char *source, const char *folder, const char *repository) {
+    static const char mark[] = "//- ";
+    const size_t length = sizeof mark - 1;
+    Buffer input = {.arena = arena};
+    const InputError error = read_text(source, &input);
+    if (error != INPUT_OK) {
+        tell(source, error);
+        return BROKEN;
     }
-    return true;
+    const char *path = NULL;
+    size_t start = 0;
+    for (size_t line = 0; line <= input.length;) {
+        size_t end = line;
+        while (end < input.length && input.data[end] != '\n') {
+            end++;
+        }
+        const bool marked = end - line >= length && !memcmp(input.data + line, mark, length);
+        if (!line && !marked) {
+            return BROKEN;
+        }
+        if (path && (marked || line == input.length)) {
+            Text text = {input.data + start, line - start};
+            if (is_manifest(path)) {
+                text = replaced(arena, text, MARK, repository);
+            }
+            if (!materialized(arena, join(arena, folder, path), text)) {
+                return BROKEN;
+            }
+        }
+        const size_t next = end + (end < input.length ? 1U : 0U);
+        if (marked) {
+            while (end > line + length && strchr(" \r\t", input.data[end - 1])) {
+                end--;
+            }
+            path = copy_text(arena, (Text){input.data + line + length, end - line - length});
+            if (!is_within(path)) {
+                return BROKEN;
+            }
+            start = next;
+        }
+        if (line == input.length) {
+            break;
+        }
+        line = next;
+    }
+    return 0;
 }
 
 static size_t digits(Text text, size_t at) {
@@ -240,7 +165,7 @@ static int leave_out_places(Arena *arena, const char *path, const char *reposito
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 5) {
+    if (argc != 3 && argc != 4) {
         return BROKEN;
     }
     jmp_buf exhausted;
@@ -248,16 +173,8 @@ int main(int argc, char **argv) {
     if (setjmp(exhausted)) {
         return BROKEN;
     }
-    if (argc == 3) {
-        const int left = leave_out_places(&arena, argv[1], argv[2]);
-        arena_clear(&arena);
-        return left;
-    }
-    Fixture fixture = {.arena = &arena, .name = argv[1], .repository = argv[4]};
-    int status = split(&fixture, argv[2]);
-    if (!status && !materialize(&fixture, argv[3])) {
-        status = BROKEN;
-    }
+    const int status = argc == 3 ? leave_out_places(&arena, argv[1], argv[2])
+                                 : split(&arena, argv[1], argv[2], argv[3]);
     arena_clear(&arena);
     return status;
 }

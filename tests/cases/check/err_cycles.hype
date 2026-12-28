@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_cycles"
+//- src/main.hype
 struct Own { next: Own }
 
 pub struct A { b: B, n: i32 }
@@ -14,7 +17,7 @@ fn main() {
     let fine = Fine(a: leaf.move(), b: Leaf(x: 2))
     fine.a.x.drop()
 }
-//- other
+//- src/other.hype
 use main.A
 
 pub struct Outer { a: A, inner: Inner }

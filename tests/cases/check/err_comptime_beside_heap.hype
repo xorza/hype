@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_comptime_beside_heap"
-//- main
+//- src/main.hype
 // What a comptime function leaves unsaid is told beside a wrong type of its heap, as a function's is.
 use core.alloc.Heap
 use core.box.Box

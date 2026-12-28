@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_many_types"
+//- src/main.hype
 // A pair of two copies and the pair itself: 2^(n+1) - 1 types at step n, so the sixteenth passes the most there may be, and
 // the seventeenth, which is made of it, is not told of.
 fn grown() {

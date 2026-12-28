@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.errors"
 unsafe = true
-//- main
+//- src/main.hype
 fn main() {
     let x: bool = 5_i64
 }

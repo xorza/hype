@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_open_beside_wrong_items"
-//- main
+//- src/main.hype
 // An argument that an associated type may have stated is not asked for where the impl gives a wrong one.
 struct Made[T] { it: Option[T] }
 trait Has { type Of }

@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 dependencies = (other: (path: "other"))
-//- main
+//- src/main.hype
 use ops.Mul
 use vec.Vec2
 use other.things.Show
@@ -197,13 +197,13 @@ impl (a: i32) { fn sum(self: &Self) -> i32 { self.a } }
 impl Named for () { }
 
 // `ops`'s `Mul[T]` for any `T` in `Vec2`'s module names no type of it first.
-//- ops
+//- src/ops.hype
 pub trait Mul[Rhs] {
     type Output
 
     fn mul(self: Self, rhs: Rhs) -> Self.Output
 }
-//- vec
+//- src/vec.hype
 use ops.Mul
 
 pub struct Vec2 { pub x: f32, pub y: f32 }
@@ -214,9 +214,9 @@ impl[T] Mul[T] for f32 {
     fn mul(self: Self, rhs: T) -> f32 { self }
 }
 impl[T] Mul[T] for u8 { }
-//- other/package
+//- other/package.hype
 name = "corpus.other"
-//- other/things
+//- other/src/things.hype
 export trait Show { }
 
 export struct Thing { }

@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::process::Command;
 
-use harness::{Fixture, is_manifest_path, side_by_side};
+use harness::{is_manifest_path, side_by_side};
 
 use crate::bootstrap::test_tool;
 use crate::run::{End, output_of};
@@ -34,10 +34,10 @@ impl<'t> Text<'t> {
         }
     }
 
-    /// A file of a case, by its name there.
-    pub(crate) fn of_case(name: &str, text: &'t str) -> Self {
+    /// A file of a case, by its path there.
+    pub(crate) fn of_case(path: &str, text: &'t str) -> Self {
         Self {
-            is_manifest: Fixture::is_manifest(name),
+            is_manifest: is_manifest_path(path),
             ..Self::module(text)
         }
     }

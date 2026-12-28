@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_indexed_values"
-//- main
+//- src/main.hype
 // A comptime value with brackets after it is indexed, also where what it gives is called.
 comptime SMALL = 3_u8
 comptime LIST = [1, 2]

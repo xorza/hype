@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.heap"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.alloc.{Alloc, Heap}
 use core.panic.assert
 use std.out.Out

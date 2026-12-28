@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // Values of several parts: copied apart up to eight scalars, passed apart up to four, and a larger one
 // as memory.
 use lang.Copy
@@ -54,6 +54,6 @@ fn main() {
     area(&Shape.Dot(p)).drop()
     area(&Shape.Empty).drop()
 }
-//- lang
+//- src/lang.hype
 @lang(copy)
 pub trait Copy { }

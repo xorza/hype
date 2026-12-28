@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.literals"
+//- src/main.hype
 struct Sample { byte: u8, ratio: f64 }
 
 fn takes(wide: i64, small: f32) -> u16 { 7 }

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.extern_windows"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An external function reached on Windows is one of `kernel32.dll`, called by its rule: more
 // arguments than registers, and a result whose upper half says nothing. Elsewhere its branch is
 // not compiled. What a path leads to is asked by some of them.

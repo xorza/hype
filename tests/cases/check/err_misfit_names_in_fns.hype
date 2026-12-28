@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_misfit_names_in_fns"
-//- main
+//- src/main.hype
 // A function that is told not to fit the `fn` it is given as is not told again to give a closure there.
 struct Own { n: i32 }
 fn either(a: &Str, b: &Str) -> &Str from (a, b) { a }

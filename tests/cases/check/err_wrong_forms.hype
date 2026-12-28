@@ -1,4 +1,6 @@
-//- main
+//- package.hype
+name = "corpus.err_wrong_forms"
+//- src/main.hype
 // A struct is no pattern by its name alone.
 use shapes
 
@@ -14,5 +16,5 @@ fn point(point: &shapes.Point) -> i32 {
 impl View {
     fn other(self: Self, other: &Str) -> &Str { other }
 }
-//- shapes
+//- src/shapes.hype
 pub struct Point { x: i32 }

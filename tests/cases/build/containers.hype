@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.containers"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What a container cannot hold or outlive, and what a value of no known type cannot do yet.
 use core.alloc.Heap
 use core.arena.Arena

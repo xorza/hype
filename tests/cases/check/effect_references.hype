@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.effect_references"
+//- src/main.hype
 // A reference to an implementation: the name of an effect made for sharing gives it, a field keeps
 // it, and `from` says that a result refers to it.
 use files.{Disk, File, Fs}
@@ -66,7 +69,7 @@ fn captured() -> i64 uses Fs {
     let fs = Fs
     call(|| fs.size())
 }
-//- files
+//- src/files.hype
 pub effect Fs {
     fn close(self: &Self, number: i64) -> i64
     pub fn size(self: &Self) -> i64

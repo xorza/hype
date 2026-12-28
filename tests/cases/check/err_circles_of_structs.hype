@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_circles_of_structs"
-//- main
+//- src/main.hype
 // A length needs its own struct through any other that holds it, and each value that needs itself is
 // told of once, at the first place that names it in a circle.
 use core.mem.size_of

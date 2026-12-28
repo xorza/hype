@@ -1,10 +1,10 @@
-//- package
+//- package.hype
 name = "corpus.err_unsafe_unlisted"
 dependencies = (lib: (path: "lib"))
-//- main
+//- src/main.hype
 // The one being built lists nothing: the error is about its manifest.
 fn main() { }
-//- lib/package
+//- lib/package.hype
 name = "corpus.lib"
 unsafe = true
-//- lib/lib
+//- lib/src/lib.hype

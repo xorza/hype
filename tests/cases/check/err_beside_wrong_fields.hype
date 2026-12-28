@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_fields"
-//- main
+//- src/main.hype
 // A value with a field that is missing, or that its type has none of, says nothing of the type's arguments.
 use core.ops.Index
 

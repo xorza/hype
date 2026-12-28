@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_open_index"
-//- main
+//- src/main.hype
 // What an index that is a number of no type is given to is asked for `IndexMut` where nothing of the
 // receiver could be it, whatever type the number has.
 use core.ops.{Index, IndexMut}

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_instances"
+//- src/main.hype
 // An error of an instance is told once, whoever reaches it.
 struct Pair { a: u8, b: u8 }
 

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.type_names"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"), ids: (path: "ids"))
-//- main
+//- src/main.hype
 // A name for a type is the type: a value made by one is taken by the other, and a name of a
 // dependency's is as its own.
 use core.alloc.Heap
@@ -36,10 +36,10 @@ fn main(heap: Heap)
     let TileId(index:, ..) = Id[Tile](index: 9)
     Out.print(index)
 }
-//- ids/package
+//- ids/package.hype
 name = "corpus.ids"
 dependencies = (std: (path: "{repo}/library/std"))
-//- ids/id
+//- ids/src/id.hype
 export struct Id[T] { export index: i64 }
 
 export struct Tile { export weight: i64 }

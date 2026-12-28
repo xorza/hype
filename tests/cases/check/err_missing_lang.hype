@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 // Each place the language calls an item that this `core` has none of.
 struct Point { x: i32 }
 fn qualified() {

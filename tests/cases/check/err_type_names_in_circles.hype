@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_type_names_in_circles"
-//- main
+//- src/main.hype
 // Of names for types that need each other the first is told of, in whatever order they are used.
 struct Uses { b: Second, a: First }
 comptime First = Array[u8, Second]

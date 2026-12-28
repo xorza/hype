@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.closure_exits"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // `return`, `?` and `fail` leave the closure they are written in, and the function around it goes on.
 use core.alloc.Heap
 use core.convert.From

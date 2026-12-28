@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.conditions"
+//- src/main.hype
 struct Loud { n: i64 }
 trait Destroy { fn destroy(self: &mut Self) }
 enum Held { Full(loud: Loud, n: i64), Bare(n: i64), Empty }

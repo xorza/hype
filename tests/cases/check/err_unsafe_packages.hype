@@ -1,4 +1,4 @@
-//- package
+//- package.hype
 name = "corpus.err_unsafe_packages"
 unsafe = true
 allow_unsafe = ["corpus.listed", "corpus.elsewhere"]
@@ -7,28 +7,28 @@ dependencies = (
     safe: (path: "safe"),
     direct: (path: "direct"),
 )
-//- main
+//- src/main.hype
 // A package that may have `unsafe` code and that the one being built does not list, taken by it or
 // through others, once each. One listed is none, nor is one with no `unsafe`, nor what is built.
 use listed.lib.run
 
 fn main() { run() }
-//- listed/package
+//- listed/package.hype
 unsafe = true
 name = "corpus.listed"
 dependencies = (far: (path: "../far"))
-//- listed/lib
+//- listed/src/lib.hype
 export fn run() { unsafe { } }
-//- safe/package
+//- safe/package.hype
 name = "corpus.safe"
 allow_unsafe = ["corpus.far"]
 dependencies = (direct: (path: "../direct"), far: (path: "../far"))
-//- safe/lib
-//- direct/package
+//- safe/src/lib.hype
+//- direct/package.hype
 name = "corpus.direct"
 unsafe = true
-//- direct/lib
-//- far/package
+//- direct/src/lib.hype
+//- far/package.hype
 name = "corpus.far"
 unsafe = true
-//- far/lib
+//- far/src/lib.hype

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.number_traits"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A number and a `bool` have the trait of each operator they take, with no impl: generic
 // code runs the operator itself.
 use core.cmp.{Eq, Ord, Ordering}

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_branch_after_error"
-//- main
+//- src/main.hype
 // A branch with an error states no type, so what the others leave open is not told of: it may have
 // stated it. The first of the others with a type states the type of all.
 enum Os { Linux, Windows }

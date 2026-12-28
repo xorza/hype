@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_range_last"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The last position a `usize` holds, which has none after it.
 use std.out.Out
 

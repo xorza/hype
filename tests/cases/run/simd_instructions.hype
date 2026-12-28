@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.simd_instructions"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 //! Each operation of `core.simd` held to what a loop over the parts gives, for each type and each
 //! size: a compiler has instructions for them.
 

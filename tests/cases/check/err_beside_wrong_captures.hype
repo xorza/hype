@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_captures"
-//- main
+//- src/main.hype
 // What a closure captures is told of beside what is wrong in it, or in what it is given to.
 struct Key { id: u32 }
 fn takes(key: Key) -> i32 { 1 }

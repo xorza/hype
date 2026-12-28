@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use limits.{LIMIT, Bound}
 
 comptime LOCAL = 2_i32
@@ -54,9 +54,9 @@ fn main() {
     variants(Shape.Dot)
     right[2](None, 2, 1).drop()
 }
-//- limits
+//- src/limits.hype
 pub comptime LIMIT = 1_i32
 pub comptime Bound = i32
-//- lib
+//- src/lib.hype
 @lang(option)
 pub enum Option[T] { Some(value: T), None }

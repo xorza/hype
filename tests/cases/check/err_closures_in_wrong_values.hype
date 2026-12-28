@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_closures_in_wrong_values"
-//- main
+//- src/main.hype
 // What is asked of a whole body is asked of the closures within a wrong value too.
 fn each(f: &fn(i32)) { }
 fn once[T](f: fn() -> T) -> T { f() }

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_closures_elsewhere"
-//- main
+//- src/main.hype
 // A closure given for what is no `fn`, or with a parameter that is wrong.
 struct Point { x: i32 }
 fn takes(f: &fn(i32) -> i32) { }

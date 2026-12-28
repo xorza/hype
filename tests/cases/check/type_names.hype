@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A `comptime` binding of a module that starts with a type's name is a name for the type: the same
 // type wherever it stands, with the arguments it holds.
 use shapes
@@ -103,7 +103,7 @@ fn local() -> u32 {
 
 fn row_first(row: &Row) -> i32 { width_first(row) }
 fn width_first(row: &Array[i32, WIDTH]) -> i32 { row[0] }
-//- shapes
+//- src/shapes.hype
 pub enum Shape { Round, Square(side: i32) }
 pub struct Marks { pub count: i32 }
 pub comptime Named = Shape
@@ -111,6 +111,6 @@ comptime Own = Marks
 impl Own {
     pub fn first() -> Self { Own(count: 0) }
 }
-//- option
+//- src/option.hype
 @lang(option)
 pub enum Option[@must_close T] { Some(value: T), None }

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_withs"
+//- src/main.hype
 // A `with` answers for what is made under it: a call that asks an implementation from outside needs
 // the effect, by whatever way it does.
 use core.ops.Destroy
@@ -169,7 +172,7 @@ fn given_twice(file: &File, other: &File) -> i64 uses Fs {
     let f = |given: &File| given.read()
     over(file, &f) + over(other, &f)
 }
-//- files
+//- src/files.hype
 pub effect Fs {
     fn close(self: &Self, number: i64) -> i64
     pub fn size(self: &Self) -> i64

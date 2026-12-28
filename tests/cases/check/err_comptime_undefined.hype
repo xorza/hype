@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_comptime_undefined"
 unsafe = true
-//- main
+//- src/main.hype
 // What `unsafe` code did that has no meaning ends the computing of a value and not the compiler: a
 // value for each way there is, then those of places that are far from any memory.
 use core.alloc.{Alloc, Heap}

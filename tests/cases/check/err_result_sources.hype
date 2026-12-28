@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_result_sources"
-//- main
+//- src/main.hype
 // A type parameter for which a reference is put in is no source of a result it was none of.
 fn apply[T](f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64 from (f, a) { f(a, t.move()) }
 

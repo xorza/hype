@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.async"
+//- src/main.hype
 // What waits: functions, methods, operations and closures, each awaited where it is called.
 use core.alloc.Heap
 use core.box.Box

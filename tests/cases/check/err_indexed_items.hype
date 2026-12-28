@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_indexed_items"
-//- main
+//- src/main.hype
 // What stands after the arguments of an item is an index, of what is then no value.
 fn n() { }
 fn g[T]() { }

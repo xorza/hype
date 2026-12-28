@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_names"
+//- src/main.hype
 struct i1 { }
 struct u64 { }
 struct bool { }

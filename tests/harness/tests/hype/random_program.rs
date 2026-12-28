@@ -126,7 +126,12 @@ impl RandomPrograms {
         for (name, text) in &self.modules {
             writeln!(main, "use {name}").unwrap();
             writeln!(calls, "    {name}.run(){AWAIT}").unwrap();
-            write!(modules, "//- {name}\n{}{text}{}", form.names, form.turn).unwrap();
+            write!(
+                modules,
+                "//- src/{name}.hype\n{}{text}{}",
+                form.names, form.turn
+            )
+            .unwrap();
         }
         let text =
             format!("{main}\n{ASYNC}fn main()\n        uses Out{USES} {{\n{calls}}}\n{modules}");

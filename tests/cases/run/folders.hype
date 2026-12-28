@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.folders"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Folders over the system, from the folder above the package: made, listed in order, told from files,
 // and where they really are. What is wrong is the same error on every system.
 use core.alloc.Heap

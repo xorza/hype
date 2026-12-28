@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.methods"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use shapes.Rect
 use std.out.Out
 
@@ -55,7 +55,7 @@ fn main()
         Out.print(holder.first.peek() + holder.second.get())
     }
 }
-//- shapes
+//- src/shapes.hype
 pub struct Rect { w: i64, h: i64 }
 
 impl Rect {

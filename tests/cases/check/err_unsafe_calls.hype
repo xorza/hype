@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_unsafe_calls"
 unsafe = true
-//- main
+//- src/main.hype
 use sys.exit
 
 unsafe extern fn write(fd: i32) -> isize
@@ -44,5 +44,5 @@ fn read_and_ended(at: *mut i32) -> i32 {
         at.read()
     }
 }
-//- sys
+//- src/sys.hype
 pub unsafe extern fn exit(status: i32)

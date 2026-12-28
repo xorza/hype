@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.out"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The library's `Out`: both streams, a text of no byte, and a buffer in place of them, whose
 // text is printed once it is whole.
 use core.alloc.Heap

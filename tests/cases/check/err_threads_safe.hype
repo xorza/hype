@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A package that allows no unsafe code states neither, and declares no trait that asks for it.
 @lang(send)
 unsafe trait Send { }

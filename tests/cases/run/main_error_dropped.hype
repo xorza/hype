@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.main_error_dropped"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The error `main` returns ends after it is printed, which its destructor's panic shows.
 use core.fmt.{Show, Writer}
 use core.ops.Destroy

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.reflection"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.fmt.{Show, Writer}
 use core.panic.panic
 use kept.Kept
@@ -236,14 +236,14 @@ fn shown[T](x: &T)
     }
 }
 struct Listed[T] { comptime for f in T.fields { f.name: Option[f.type] } }
-//- kept
+//- src/kept.hype
 pub struct Kept { pub seen: i32, own: u8 }
 impl Kept {
     pub fn new(seen: i32) -> Kept {
         Kept(seen:, own: 1)
     }
 }
-//- members
+//- src/members.hype
 use core.box.Box
 use core.cmp.Eq
 use std.out.Out

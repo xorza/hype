@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // An argument is held to the marks of each parameter that takes it, those of an impl and of its
 // functions too.
 @must_close

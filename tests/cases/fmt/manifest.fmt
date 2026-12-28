@@ -1,4 +1,4 @@
-//- package
+//- package.hype
 // The package.
 name = "corpus.manifest"
 unsafe = true
@@ -9,7 +9,7 @@ dependencies = (
 )
 
 // What ends it.
-//- main
+//- src/main.hype
 // Only this.
 
 // And this.

@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_unsafe_manifest"
 unsafe = 1
-//- main
+//- src/main.hype
 unsafe extern fn write(fd: i32) -> isize
 
 fn main() {

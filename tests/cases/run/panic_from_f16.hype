@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_from_f16"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An `f32` below the least `f16` does not fit, as one past the greatest does not.
 use std.out.Out
 

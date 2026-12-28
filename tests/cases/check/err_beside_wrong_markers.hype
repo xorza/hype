@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_wrong_markers"
-//- main
+//- src/main.hype
 // What stands after an `@` is the value of a type a program declares.
 enum Kind { Plain, Own(of: i32), Two(a: i32, b: i32) }
 struct Mark { nth: i32 }

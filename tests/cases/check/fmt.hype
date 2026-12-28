@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A literal with substitutions is a `Fmt` of its texts and of its values: one of the
 // language's types copied and widened, any other lent.
 use fmt.Show
@@ -27,7 +27,7 @@ fn plain() {
 }
 
 fn generic[T: Show](value: T) { take("${value}") }
-//- fmt
+//- src/fmt.hype
 @lang(show)
 @unsized
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

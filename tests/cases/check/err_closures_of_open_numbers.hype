@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_closures_of_open_numbers"
-//- main
+//- src/main.hype
 // A number that nothing gives a type is told of, and what is wrong in the body of a closure that takes one is too.
 fn run(f: fn()) { }
 fn change_each[T](items: &mut [T], f: &fn(&mut T)) { }

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.undefined_pointer_read"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A pointer read as a number.
 fn main() {
     let x = 7_i64

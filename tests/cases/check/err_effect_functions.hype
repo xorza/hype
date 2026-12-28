@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // What a function of an effect, its block and a call of one may not be.
 use other.{Far, Trait}
 
@@ -59,7 +59,7 @@ fn others() uses Log, Far {
     Far.seen(1)
     Quiet.once(&Quiet())
 }
-//- other
+//- src/other.hype
 export effect Far { fn go(self: &Self) }
 
 export trait Trait { }

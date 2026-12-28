@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_out_of_memory"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // More of the heap than any system gives: the allocator panics, where the library asks.
 use core.alloc.{Alloc, Heap}
 use std.out.Out

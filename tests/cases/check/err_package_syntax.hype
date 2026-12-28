@@ -1,16 +1,16 @@
-//- package
+//- package.hype
 name = "corpus.mixed"
 dependencies = (main: (path: "lib"))
 options = (strict: false)
-//- main
+//- src/main.hype
 fn main() {
     undeclared()
     let n =
 }
-//- options
+//- src/options.hype
 fn read() { }
-//- lib/package
+//- lib/package.hype
 name = "corpus.mixed"
 unsafe = true
-//- lib/module
+//- lib/src/module.hype
 export fn other() { }

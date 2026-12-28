@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_unsized_values"
-//- main
+//- src/main.hype
 // A value whose type has no size, or is an associated type that may be of none, is held behind a reference.
 trait Tag { @unsized type Of
     fn of(self: &Self) -> &Self.Of }

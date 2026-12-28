@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.variables"
-//- main
+//- src/main.hype
 // What a debugger shows of the locals: each has marks among the instructions, which say what it is from
 // there on.
 use core.iter.Iterator

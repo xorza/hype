@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_too_large"
 unsafe = true
-//- main
+//- src/main.hype
 use core.mem.size_of
 
 struct S0 { a: u64 }

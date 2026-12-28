@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.err_extern_fn_values"
 unsafe = true
-//- main
+//- src/main.hype
 // A function of a library where a value of another type is taken, and a value whose stated type has no size.
 unsafe extern fn write(fd: i32, count: usize) -> isize
 unsafe extern fn open(path: *u8, flags: i32, ...) -> i32

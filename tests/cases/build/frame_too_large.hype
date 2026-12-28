@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.frame_too_large"
+//- src/main.hype
 // 16 bytes, then four times as many at each step, up to 16 MiB.
 struct Word2 { a: i64, b: i64 }
 struct B64 { a: Word2, b: Word2, c: Word2, d: Word2 }

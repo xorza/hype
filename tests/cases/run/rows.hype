@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.rows"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What holds values in a row compares, hashes and shows as a slice of them does, and one is copied over
 // another.
 use core.alloc.Heap

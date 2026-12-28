@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.must_close"
 unsafe = true
-//- main
+//- src/main.hype
 unsafe extern fn close_fd(fd: i32)
 
 @must_close

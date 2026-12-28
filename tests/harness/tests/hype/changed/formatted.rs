@@ -1,6 +1,6 @@
 //! A changed file is formatted to one that says the same.
 
-use harness::{Mutator, side_by_side};
+use harness::{Fixture, Mutator, side_by_side};
 
 use crate::formatter::{every_file, formatted, sources_of};
 
@@ -11,10 +11,11 @@ fn a_changed_file_that_parses_keeps_what_it_says() {
     let changed = side_by_side(&every_file(), |_, (path, text)| {
         let mut mutator = Mutator::of(path);
         let mut changed = Vec::new();
-        for source in sources_of(path, text) {
+        let sources = sources_of(path, text);
+        for nth in Fixture::parse(path, text).changeable() {
             // Each from the file itself, as a second change rarely leaves a text that parses.
             for _ in 0..CHANGES {
-                let mut source = source.clone();
+                let mut source = sources[nth].clone();
                 mutator.mutate(&mut source.text);
                 changed.push(source);
             }

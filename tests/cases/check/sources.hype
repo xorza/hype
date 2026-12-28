@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.sources"
-//- main
+//- src/main.hype
 // A result with no `from` refers to the one parameter that holds a reference, however it does.
 struct View { text: &Str }
 

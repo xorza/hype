@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use target
 use target.{Arch, Os}
 use windows
@@ -156,7 +156,7 @@ struct Counted[T] {
 }
 
 fn main() { }
-//- windows
+//- src/windows.hype
 //! What Windows alone has.
 @when(target.os == Os.Windows) module
 
@@ -165,9 +165,9 @@ use target.Os
 
 pub fn open() { close() }
 fn close() { }
-//- limits
+//- src/limits.hype
 pub comptime ROWS_MAX = 16_i32
-//- target
+//- src/target.hype
 pub comptime os = target_os()
 pub comptime arch = target_arch()
 @lang(arch)
@@ -203,7 +203,7 @@ impl Eq for Os {
         }
     }
 }
-//- fmt
+//- src/fmt.hype
 @lang(is_test)
 fn is_test(name: &Str) -> bool { true }
 

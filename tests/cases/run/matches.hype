@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.matches"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // `match` of several values and guards: the arm taken, how often a guard is asked, and what
 // ends when.
 use core.ops.Destroy

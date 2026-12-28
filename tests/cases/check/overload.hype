@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // Operators on types of the program: each the call of its trait's function.
 @lang(add)
 trait Add[Rhs] {

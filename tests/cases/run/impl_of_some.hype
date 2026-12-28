@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.impl_of_some"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.marker.Copy
 use core.mem.size_of
 use std.out.Out

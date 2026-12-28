@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_same_name"
+//- src/main.hype
 use a
 use b
 use c
@@ -12,9 +15,9 @@ fn main() {
     let t: fn(&a.Point) -> c.Id[b.Point] = b.numbered
     let u: (of: &dyn c.Of[a.Point]) = b.shown()
 }
-//- a
+//- src/a.hype
 pub struct Point { }
-//- b
+//- src/b.hype
 use c
 pub struct Point { }
 pub fn origin() -> Point { Point() }
@@ -22,6 +25,6 @@ pub fn id() -> &c.Id[Point] { loop { } }
 pub fn numbered(p: &Point) -> c.Id[Point] { loop { } }
 pub fn pair() -> (n: i32, of: &[Point]) { loop { } }
 pub fn shown() -> (of: &dyn c.Of[Point]) { loop { } }
-//- c
+//- src/c.hype
 pub struct Id[T] { n: i32, of: *T }
 pub trait Of[T] { fn of(self: &Self) -> i32 }

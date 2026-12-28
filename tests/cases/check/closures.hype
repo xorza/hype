@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.closures"
+//- src/main.hype
 // `DESIGN.md`'s closures: each captures what it uses, by `&` where it reads it, by `&mut`
 // where it changes it, by value under `move`; a plain function where a `fn` is taken; and a
 // closure in a generic function, whose `fn` names its parameter. A parameter is a pattern, given its

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_type_names_instance"
+//- src/main.hype
 // A type parameter is known in the body of an instance: a name for what it is, or for what is read of
 // it, stands there, and one for a type written out of it does not.
 struct Id[T] { value: T }

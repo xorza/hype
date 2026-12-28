@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_exact"
+//- src/main.hype
 // A type parameter that no field uses, or that is marked `@exact`, keeps the lifetimes of its
 // argument as they are: what a value of the type is given lives as long as they say.
 struct Hidden[T] { at: *mut u8 }

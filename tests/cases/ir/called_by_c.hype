@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.called_by_c"
 unsafe = true
-//- main
+//- src/main.hype
 // What C passes narrower than a register is extended, and what it gives back. A function that C calls is
 // called as C's are by the program too, and stays apart from its callers.
 unsafe extern "libfoo.so" fn give(f: extern fn(i8, bool) -> i16) -> Option[extern fn(u8) -> u8]

@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 dependencies = (lib: (path: "lib"))
-//- main
+//- src/main.hype
 // Each call in the package being built is told, once however many instances its body has, and in a
 // test too; no `use` is, nor what is deprecated, nor a call in a dependency.
 use lib.work.later
@@ -27,21 +27,21 @@ fn calls(n: i32) -> i32 {
 fn read() -> i32 { not_implemented() }
 
 test "loads" { not_implemented() }
-//- panic
+//- src/panic.hype
 @intrinsic
 pub fn unreachable() -> Never
 
 @intrinsic
 pub fn not_implemented() -> Never
-//- fmt
+//- src/fmt.hype
 @lang(is_test)
 fn is_test(name: &Str) -> bool { true }
 
 @lang(no_test)
 fn no_test() -> u8 { 1 }
-//- lib/package
+//- lib/package.hype
 name = "corpus.lib"
-//- lib/work
+//- lib/src/work.hype
 @intrinsic
 fn not_implemented() -> Never
 

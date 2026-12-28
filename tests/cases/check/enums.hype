@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.enums"
+//- src/main.hype
 enum Shape {
     Circle(r: f32),
     Rect(w: f32, h: f32),

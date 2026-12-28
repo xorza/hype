@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_reflection"
+//- src/main.hype
 struct Vec2 { x: f32, y: f32 }
 enum Shape { Dot, Circle(r: f32) }
 
@@ -126,7 +129,7 @@ fn main() {
     keep_other(&mut t, "a")
     circle[i32]().drop()
 }
-//- shapes
+//- src/shapes.hype
 pub struct Shut { pub open: i32, own: i32, held: Held }
 pub struct Held { pub n: i32 }
 pub fn shut() -> Shut { Shut(open: 1, own: 2, held: Held(n: 3)) }
@@ -134,7 +137,7 @@ use private.Peek
 pub struct Nest { a: Kept }
 pub struct Kept { n: i32 }
 impl Peek for Nest { }
-//- private
+//- src/private.hype
 use shapes.shut
 use shapes.Shut
 

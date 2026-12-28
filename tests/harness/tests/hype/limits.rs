@@ -119,7 +119,7 @@ fn the_deepest_tree_is_checked() {
         };
         let count = deepest(nested);
         assert!(count >= 64, "{open}{inner}{close}: {count}");
-        let program = Program::of_case("self/deepest", &format!("nest_{nth}"), &nested(count));
+        let program = Program::alone("self/deepest", &format!("nest_{nth}"), &nested(count));
         for compiler in Compiler::BOTH {
             let run = ended(compiler.command().args(["check", "."]), &program.folder());
             assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
@@ -223,8 +223,8 @@ fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree() {
             )
         };
         let most = [8_380, 8_376][nth];
-        let kept = Program::of_case("self/waiting", &format!("most_{nth}"), &text(most));
-        let past = Program::of_case("self/waiting", &format!("past_{nth}"), &text(most + 1));
+        let kept = Program::alone("self/waiting", &format!("most_{nth}"), &text(most));
+        let past = Program::alone("self/waiting", &format!("past_{nth}"), &text(most + 1));
         for compiler in Compiler::BOTH {
             assert_eq!(compiler.run(&kept.folder(), &["check", "."]), printed(""));
             let run = compiler.run(&past.folder(), &["check", "."]);
@@ -276,8 +276,8 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_function_is_longer_than_a_conditional_branch_reaches() {
     let mut text = String::from(
-        "//- package\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n\
-         //- main\nuse core.panic.assert\n\ncomptime Rows = Array[Array[u64, 16], 16]\n\n\
+        "//- package.hype\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n\
+         //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array[Array[u64, 16], 16]\n\n\
          @cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
     );
     for nth in 0..1_000 {
@@ -317,8 +317,8 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
         return;
     }
     let mut text = String::from(
-        "//- package\nname = \"corpus.long\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-         dependencies = (std: (path: \"{repo}/library/std\"))\n//- main\nuse core.panic.assert\n\n\
+        "//- package.hype\nname = \"corpus.long\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+         dependencies = (std: (path: \"{repo}/library/std\"))\n//- src/main.hype\nuse core.panic.assert\n\n\
          @intrinsic\nunsafe fn start_run(job: &mut async fn())\n\n\
          @intrinsic\nunsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n\
          @intrinsic\nasync unsafe fn end_turn()\n\n\
@@ -398,7 +398,7 @@ fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
     writeln!(text, "comptime Middle = {}", boxes(200, "Inner")).unwrap();
     writeln!(text, "comptime Outer = {}", boxes(111, "Middle")).unwrap();
     text.push_str("fn of_boxes(at: &Outer) -> i32 { at.x + at.y() }\n");
-    let program = Program::of_case("self/records", "chain", &text);
+    let program = Program::alone("self/records", "chain", &text);
     for compiler in Compiler::BOTH {
         let mut check = compiler.command();
         assert_eq!(

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.defer"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use core.ops.Destroy
 use std.out.Out
 

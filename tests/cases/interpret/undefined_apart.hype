@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.undefined_apart"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The distance of pointers into two values.
 fn main() {
     let x = 7_i64

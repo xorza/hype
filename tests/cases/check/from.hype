@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.from"
-//- main
+//- src/main.hype
 // What `from` after a result's type leaves free: each parameter it does not name.
 struct View { text: &Str }
 

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.err_benches"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // What is no bench: one in another item, one with a marker, and one of a name that is taken. The body of
 // one is checked as any is.
 use std.bench.Bench
@@ -51,7 +51,7 @@ fn neither() -> u8 { 1 }
 /// It is in no build, so it may name anything.
 @when(test && bench)
 fn names_neither() -> u8 { neither() + word() }
-//- text
+//- src/text.hype
 @when(bench) module
 
 pub fn word() -> u8 { 1 }

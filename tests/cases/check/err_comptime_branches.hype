@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_comptime_branches"
-//- main
+//- src/main.hype
 // A branch that is not chosen is checked as the one that is: its names and types, its moves and
 // its borrows.
 struct Held { x: i32, y: i32 }

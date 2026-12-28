@@ -1,4 +1,4 @@
-//- package
+//- package.hype
 name = "Corpus.values"
 version = "1.4"
 executable = "Game"
@@ -6,7 +6,7 @@ unsafe = 1
 options = [audio]
 allow_unsafe = "hype.std"
 dependencies = "std"
-//- main
+//- src/main.hype
 fn main() { }
 
 struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }

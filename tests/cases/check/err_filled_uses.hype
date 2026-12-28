@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_filled_uses"
+//- src/main.hype
 // The number of values is inferred or stated, and each lives no longer than what it refers to.
 use core.cmp.Eq
 

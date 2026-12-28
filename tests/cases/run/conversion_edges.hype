@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.conversion_edges"
+//- src/main.hype
 fn next(n: &mut i32) -> i32 {
     *n += 1
     *n

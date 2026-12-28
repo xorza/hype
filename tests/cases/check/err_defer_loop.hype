@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_defer_loop"
-//- main
+//- src/main.hype
 // A jump that would leave a deferred call is told of as that alone.
 fn close(n: i32) { }
 

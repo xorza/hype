@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // What a number adds to a hash is by an item, which this `core` has none of.
 struct Hasher { sum: u64 }
 @lang(hash)

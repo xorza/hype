@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.effect_functions"
+//- src/main.hype
 // Functions of an effect, declared in its module beside its operations.
 use counter.{Count, From}
 
@@ -45,7 +48,7 @@ fn quiet() -> i32 {
 
 // One of another module, under the name a `use` gives.
 fn counted() -> i32 uses Count { Count.next_from(From(at: 3)) }
-//- counter
+//- src/counter.hype
 export effect Count { export fn next(self: &mut Self) -> i32 }
 
 export struct From { export at: i32 }

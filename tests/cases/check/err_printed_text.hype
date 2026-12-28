@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_printed_text"
-//- main
+//- src/main.hype
 use core.panic.panic
 
 // What a panic says is a text like any other: nothing in it drives the terminal or ends the message.

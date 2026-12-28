@@ -1,3 +1,4 @@
+//- src/main.hype
 // Of two of one lang item the one of the package that depends on the other is the second, though
 // it is the first that is read.
 use json.none.none
@@ -11,12 +12,12 @@ fn main() {
     none().drop()
 }
 
-//- package
+//- package.hype
 name = "hype.core"
 dependencies = (json: (path: "json"))
-//- json/package
+//- json/package.hype
 name = "corpus.json"
-//- json/none
+//- json/src/none.hype
 @lang(option)
 export enum Option[T] { Some(value: T), None }
 

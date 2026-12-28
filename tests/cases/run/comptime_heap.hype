@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.comptime_heap"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,
 // which is the program's data.
 use core.alloc.Heap

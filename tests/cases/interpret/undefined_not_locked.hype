@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "corpus.undefined_not_locked"
 unsafe = true
-//- main
+//- src/main.hype
 // A lock given up that is not held.
 @intrinsic
 unsafe fn lock(word: *mut u64)

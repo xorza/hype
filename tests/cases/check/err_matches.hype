@@ -1,17 +1,17 @@
-//- package
+//- package.hype
 name = "corpus.err_matches"
 unsafe = true
 dependencies = (shapes: (path: "shapes"))
-//- shapes/package
+//- shapes/package.hype
 name = "corpus.shapes"
-//- shapes/main
+//- shapes/src/main.hype
 @non_exhaustive
 export enum Shape { Circle(r: i32), Empty }
 @non_exhaustive
 export enum Unit { One }
 
 export struct Size { export w: i32, export h: i32 }
-//- main
+//- src/main.hype
 use shapes.main.{Shape, Size, Unit}
 
 @non_exhaustive

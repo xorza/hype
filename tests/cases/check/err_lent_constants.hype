@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use lang.Copy
 
 // Not `Copy`, so each use is a value of its own.
@@ -78,6 +78,6 @@ fn copied() {
     plain.change()
     takes(&mut count)
 }
-//- lang
+//- src/lang.hype
 @lang(copy)
 pub trait Copy { }

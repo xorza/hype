@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.dyn_states_args"
-//- main
+//- src/main.hype
 // A `dyn` that states an associated type settles what a value lent as it has left open.
 trait Tagged {
     type Tag

@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 use ops.Destroy
 // How a closure is lent: one that captures nothing is the program's data, as a `fn` held by value
 // too, and one that a `let` holds is lent where it is. A `fn` nothing calls ends its closure.
@@ -45,6 +45,6 @@ fn itself(mut a: Counted) {
     let same = move || { a = a.move() }
     same()
 }
-//- ops
+//- src/ops.hype
 @lang(destroy)
 pub trait Destroy { fn destroy(self: &mut Self) }

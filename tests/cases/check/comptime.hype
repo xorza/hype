@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.comptime"
+//- src/main.hype
 comptime COUNT = 4_usize
 comptime DOUBLE = COUNT * 2
 comptime TABLE: Array[i32, 3] = [1, 2, 3]

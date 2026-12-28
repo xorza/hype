@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.too_deep"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn down(n: i64) -> i64 {

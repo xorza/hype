@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use lang.Copy
 
 comptime TABLE: Array[i32, 3] = [1, 2, 3]
@@ -50,6 +50,6 @@ fn name(i: usize) -> &Str { NAMES[i] }
 fn table() -> &(one: &[&Str], two: &u16, three: &[&Mixed]) {
     &(three: &[&MIXED], one: &["x", "yz"], two: &258)
 }
-//- lang
+//- src/lang.hype
 @lang(copy)
 pub trait Copy { }

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // What is known of memory, of the size of a number and of the way a branch goes, and what that saves.
 @intrinsic
 fn size_of[T]() -> usize

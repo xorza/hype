@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // The numbers' own functions: each conversion, the `Option` of a checked one, and the
 // operators that wrap.
 @lang(option)

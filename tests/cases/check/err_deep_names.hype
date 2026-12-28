@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_deep_names"
-//- main
+//- src/main.hype
 // Names alone, and more than are followed.
 comptime Name0 = Name1
 comptime Name1 = Name2

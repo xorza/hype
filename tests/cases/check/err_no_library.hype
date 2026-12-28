@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // What the language names in a `core` that declares none of it, and a name the language does not
 // give a file with no `use`.
 fn names(flag: bool) -> Option[i32] {

@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_unreachable"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The library's `unreachable` stands where a value of any type does, and prints its fixed text at
 // the line that calls it.
 use core.panic.unreachable

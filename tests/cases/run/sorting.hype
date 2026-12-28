@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.sorting"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Slices put in order: equal values stay as they came, whatever the length.
 use core.alloc.Heap
 use core.cmp.{Ord, Ordering}

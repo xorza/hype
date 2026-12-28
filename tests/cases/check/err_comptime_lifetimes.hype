@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_comptime_lifetimes"
+//- src/main.hype
 struct Item { value: i32 }
 
 comptime VALUE: &Item = &Item(value: 1)

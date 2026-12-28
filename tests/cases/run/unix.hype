@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.unix"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Connections to a path, each to a listener of the program's own.
 use core.alloc.Heap
 use core.fmt.Show

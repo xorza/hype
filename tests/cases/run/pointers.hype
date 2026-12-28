@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.pointers"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Pointers run: made of references, moved by values, read and written through, cast to the
 // bytes they point to, and a type's size and alignment.
 use core.mem.{align_of, size_of}

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_comptime_chain"
+//- src/main.hype
 // Each waits on the next.
 comptime C0: i32 = C1
 comptime C1: i32 = C2

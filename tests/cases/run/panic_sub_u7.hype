@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_sub_u7"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn sub(a: u7, b: u7) -> u7 {

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.text_characters"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The characters of a text from both ends, and what each is.
 use core.character.encode
 use core.iter.{DoubleEndedIterator, Iterator}

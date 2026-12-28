@@ -1,4 +1,6 @@
-//- main
+//- package.hype
+name = "corpus.rewritten"
+//- src/main.hype
 // What memory only the function sees becomes, and what is done once or not at all.
 // A loop's variables come back as values.
 @cold fn sum(to: i32) -> i32 {

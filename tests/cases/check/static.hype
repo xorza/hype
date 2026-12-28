@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.static"
-//- main
+//- src/main.hype
 // `from static` says that a result refers to nothing the caller lent, so what was is free while the
 // result is used.
 struct Circle { size: i64 }

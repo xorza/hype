@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.text_search"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // Where a text or a character is in a text, and what stands around it.
 use core.panic.assert
 

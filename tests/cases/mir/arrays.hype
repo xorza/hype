@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.arrays"
+//- src/main.hype
 fn get(xs: &[i64], at: usize) -> i64 { xs[at] }
 
 fn part(xs: &Array[i64, 4]) -> &[i64] { &xs[1..3] }

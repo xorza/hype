@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.input"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The standard input, which is empty here, and one in its place.
 use core.alloc.Heap
 use core.io_error.IoError

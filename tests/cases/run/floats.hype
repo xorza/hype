@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.floats"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn expect(ok: bool, id: i64)

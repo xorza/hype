@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_fields_beside_wrong_field"
-//- main
+//- src/main.hype
 // Each field that is known is held to its type beside one whose type is wrong.
 trait Has { type Of }
 struct Other { }

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_constant_items"
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use core.marker.Copy
 use core.string.String

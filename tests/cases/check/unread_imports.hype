@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.unread_imports"
-//- main
+//- src/main.hype
 //! A name of a `use` that nothing in the file reads is told of, wherever a reader stands.
 
 use core.alloc.Heap
@@ -41,9 +41,9 @@ struct Marked { size: u8 }
 fn size_of_grid() -> usize { size_of[Grid]() }
 
 fn main() { world.go() }
-//- world
+//- src/world.hype
 pub fn go() { }
-//- world.map
+//- src/world/map.hype
 pub trait Held { fn held(self: &Self) -> i32 }
 
 pub trait Named { type Name }

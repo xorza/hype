@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.undefined_misaligned"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An `i64` read one byte into another.
 fn main() {
     let values = [1_i64, 2]

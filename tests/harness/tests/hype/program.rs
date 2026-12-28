@@ -1,9 +1,10 @@
 //! A package of a test that is a program, and each way there is to run it.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness::{Fixture, Outcome, with_root};
+use harness::{Fixture, Outcome, is_manifest_path, with_root};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
@@ -20,12 +21,19 @@ pub(crate) struct Program {
 
 impl Program {
     /// `corpus.<name>`, which depends on the standard library.
-    /// `modules` is a case's text from its `main` on.
+    /// `modules` is the text of its `main`, and what other files a case has behind that.
     pub(crate) fn new(group: &str, name: &str, modules: &str) -> Self {
         let text = format!(
-            "//- package\nname = \"corpus.{name}\"\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- main\n{modules}"
+            "//- package.hype\nname = \"corpus.{name}\"\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- src/main.hype\n{modules}"
         );
+        Self::of_case(group, name, &text)
+    }
+
+    /// `corpus.<name>`, which depends on nothing. `modules` is as in [`Self::new`].
+    pub(crate) fn alone(group: &str, name: &str, modules: &str) -> Self {
+        let text =
+            format!("//- package.hype\nname = \"corpus.{name}\"\n//- src/main.hype\n{modules}");
         Self::of_case(group, name, &text)
     }
 
@@ -37,20 +45,23 @@ impl Program {
 
     /// The packages of a case, whatever stands in them.
     pub(crate) fn of_fixture(group: &str, name: &str, fixture: &Fixture<'_>) -> Self {
-        // Its executable is looked for under that name, so a manifest it states gives it too.
-        let mut files = Vec::new();
-        for package in fixture.packages() {
-            for module in &package.modules {
-                files.push((package.module_path(module), String::from(module.text)));
-            }
-            if let Some(workspace) = package.workspace {
-                files.push((package.workspace_path(), with_root(workspace)));
-            }
-            files.push((package.manifest_path(), with_root(&package.manifest)));
-        }
-        let files: Vec<(&str, &[u8])> = files
+        let is_package = fixture
+            .files()
             .iter()
-            .map(|(path, text)| (path.as_str(), text.as_bytes()))
+            .any(|&(path, _)| path == "package.hype");
+        assert!(is_package, "{name}: a case has a `package.hype`");
+        let written = fixture.files().iter().map(|&(path, text)| {
+            let text = if is_manifest_path(path) {
+                Cow::Owned(with_root(text))
+            } else {
+                Cow::Borrowed(text)
+            };
+            (path, text)
+        });
+        let written: Vec<_> = written.collect();
+        let files: Vec<(&str, &[u8])> = written
+            .iter()
+            .map(|(path, text)| (*path, text.as_bytes()))
             .collect();
         let package = SCRATCH.folder(&format!("{group}/{name}"), &files);
         Self {

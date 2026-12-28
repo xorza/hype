@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.param_assoc_types"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // The fields of a type of a parameter's whose bounds say, by an impl for every type, what an associated type
 // is.
 use std.out.Out

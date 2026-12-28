@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_rem_zero"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 fn rem(a: u16, b: u16) -> u16 {

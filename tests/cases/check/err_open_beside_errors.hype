@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_open_beside_errors"
-//- main
+//- src/main.hype
 // What is wrong beside a value may be why nothing states its type, and is told of alone: but for a number
 // that another value is held to, which may need a type for the two to be one.
 fn both[A, B](a: A, b: B) { }

@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_stated_bounds"
-//- main
+//- src/main.hype
 // What a bound states for an associated type is held to the trait, and whatever is given for the
 // parameter to what is stated.
 use core.fmt.Show

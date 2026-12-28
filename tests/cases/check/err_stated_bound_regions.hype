@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_stated_bound_regions"
-//- main
+//- src/main.hype
 // A type parameter stated for an associated type has the lifetimes that the type given has there.
 use core.alloc.Heap
 use core.box.Box

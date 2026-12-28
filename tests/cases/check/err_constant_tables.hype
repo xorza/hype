@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 unsafe = true
-//- main
+//- src/main.hype
 
 struct Plain { x: i32 }
 struct Holds { f: fn(i32) -> i32, n: i32 }
@@ -60,7 +60,7 @@ comptime SOME_FN: Option[&fn(i32) -> i32] = {
     let double: &fn(i32) -> i32 = |n| n + n
     Some(double)
 }
-//- lang
+//- src/lang.hype
 @lang(option)
 pub enum Option[T] { Some(value: T), None }
 

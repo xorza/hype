@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_bounds_beside_types"
-//- main
+//- src/main.hype
 // The bounds of a call or a struct are asked beside a wrong type that is stated of it.
 trait Has { type Of }
 trait Plain { }

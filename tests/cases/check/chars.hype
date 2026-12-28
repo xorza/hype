@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.chars"
+//- src/main.hype
 struct Key { c: char }
 
 fn number(c: char) -> u32 { u32.from(c) }

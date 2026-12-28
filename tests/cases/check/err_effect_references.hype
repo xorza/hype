@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_effect_references"
+//- src/main.hype
 // A reference to an implementation lives no longer than it, is of an effect made for sharing, and
 // a call through it needs the effect.
 use files.{Disk, File, Fs}
@@ -112,7 +115,7 @@ fn among_arguments(two: &Two[(fn() uses dyn Fs), &(fn() uses dyn Fs)]) -> i64 { 
 fn effect_of_result(f: &(fn(i64) -> &(fn() uses dyn Fs))) -> i64 { f }
 
 fn effect_of_whole(f: &(fn(i64) -> &(fn()) uses dyn Fs)) -> i64 { f }
-//- files
+//- src/files.hype
 pub effect Fs {
     fn close(self: &Self, number: i64) -> i64
     pub fn size(self: &Self) -> i64

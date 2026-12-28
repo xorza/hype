@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_dyn_args"
+//- src/main.hype
 // The references in the arguments of a `dyn`'s trait live exactly as long as those of the value
 // it is made of, where an impl has one parameter for both, however the `dyn` is reached.
 use core.alloc.Heap

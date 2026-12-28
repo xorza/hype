@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.extern_other_result"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A function of macOS's library declared with another result: it links by its name alone, and
 // the interpreter, which knows the types of those it answers, refuses it.
 use core.target

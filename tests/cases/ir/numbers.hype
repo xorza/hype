@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // Each operator and each conversion as an instruction, with the check it needs.
 @cold fn sums(a: i32, b: i32) -> i32 { a + b * 2 }
 
@@ -53,6 +53,6 @@ fn main() {
     from_floats(1.0).drop()
     to_floats(1).drop()
 }
-//- lang
+//- src/lang.hype
 @lang(option)
 pub enum Option[T] { Some(value: T), None }

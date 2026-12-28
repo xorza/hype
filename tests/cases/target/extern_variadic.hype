@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.extern_variadic"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A function of macOS's library declared with `...`, where it takes no more.
 use core.target
 use core.target.Os

@@ -1,7 +1,7 @@
-//- package
+//- package.hype
 name = "hype.core"
 dependencies = (lib: (path: "lib"))
-//- main
+//- src/main.hype
 // What is no test: one in another item, one with a marker, and one no run could start.
 effect Clock { fn now(self: &mut Self) -> i64 }
 
@@ -50,10 +50,10 @@ test "unknown marker" { }
 test "missing type" fn() -> Missing { }
 
 test "a type as an effect" fn() uses dyn i32 { }
-//- fmt
+//- src/fmt.hype
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }
-//- lib/package
+//- lib/package.hype
 name = "corpus.lib"
-//- lib/main
+//- lib/src/main.hype
 test "of a dependency" fn(count: i32) { }

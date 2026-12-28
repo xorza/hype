@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // A derive bounds each type parameter by the trait with the arguments it gives it.
 trait Has[T] { }
 impl Has[i32] for u32 { }

@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.panic_assert_moved"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A side that is given away is shown too, as it is given to the comparison alone.
 use core.panic.assert
 

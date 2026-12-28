@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.no_main"
+//- src/main.hype
 fn helper() { }
-//- other
+//- src/other.hype
 fn main() { }

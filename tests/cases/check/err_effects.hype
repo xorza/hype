@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_effects"
+//- src/main.hype
 // What an effect, an implementation, a `uses` and a call of what uses one may not be.
 
 effect Fs { fn read(self: &mut Self) -> i64 }

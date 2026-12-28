@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.panic_index_changed"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 use std.out.Out
 
 // The slice an index is of changes as the value is made: the index is checked again before

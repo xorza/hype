@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.extern_macos"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // An external function reached on macOS is the system library's, and on Linux its branch is
 // not compiled: both build.
 use std.out.Out

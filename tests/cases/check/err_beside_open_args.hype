@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_beside_open_args"
-//- main
+//- src/main.hype
 // An argument that nothing states is asked for once, by the first thing that needs it.
 trait Conv[T] { type Out
     fn conv(self: &Self, x: T) -> Self.Out }

@@ -1,1 +1,4 @@
+//- package.hype
+name = "corpus.empty"
+//- src/main.hype
 fn main() { }

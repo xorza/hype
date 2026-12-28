@@ -1,1 +1,4 @@
+//- package.hype
+name = "corpus.main_is_a_struct"
+//- src/main.hype
 struct main { }

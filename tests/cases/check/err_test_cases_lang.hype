@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_test_cases_lang"
-//- main
+//- src/main.hype
 // A test of cases in a program without the standard library, which makes them, and what makes them given
 // other forms.
 @lang(test_cases)

@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_dyn"
+//- src/main.hype
 // A `dyn` of a trait a table cannot hold every function of; one of a type that does not
 // implement the trait; one held by value; and one taken as a `dyn` of a trait it does not build on.
 use core.alloc.Alloc

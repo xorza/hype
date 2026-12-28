@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.structs"
+//- src/main.hype
 struct Empty { }
 
 struct Vec2 { x: f32, y: f32 }

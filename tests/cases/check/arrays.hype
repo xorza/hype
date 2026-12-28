@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.arrays"
+//- src/main.hype
 fn sum(xs: &[i32]) -> i32 { xs[0] + xs[1] }
 
 fn fill(xs: &mut [u8]) { xs[0] = 1 }

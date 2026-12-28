@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 // An item of an impl that is none of its trait's is reported, and a constant that would run it has no
 // value, with nothing more said.
 @lang(eq)

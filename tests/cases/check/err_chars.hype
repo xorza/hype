@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_chars"
+//- src/main.hype
 struct char { }
 
 @layout(c)

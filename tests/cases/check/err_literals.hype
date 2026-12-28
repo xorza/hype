@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.err_literals"
+//- src/main.hype
 fn takes(n: u8) { }
 
 fn main() {

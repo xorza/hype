@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_misplaced_operands"
-//- main
+//- src/main.hype
 // Beside a place that is wrong itself, nothing is told of what an operand lacks: neither the trait
 // of its operator, nor what would state its type.
 fn named() { nope(run + 1) }

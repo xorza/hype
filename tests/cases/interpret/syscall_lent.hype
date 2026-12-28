@@ -1,9 +1,9 @@
-//- package
+//- package.hype
 name = "corpus.syscall_lent"
 unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- main
+//- src/main.hype
 // A system call the interpreter answers, given a file that is not open, then one that lends it
 // memory past an array's end.
 use std.out.Out

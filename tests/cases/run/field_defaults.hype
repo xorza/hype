@@ -1,8 +1,8 @@
-//- package
+//- package.hype
 name = "corpus.field_defaults"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
-//- options
+//- src/options.hype
 // Seen by its own module alone: a default is read where it is written.
 comptime WIDTH = 80_i32
 
@@ -25,7 +25,7 @@ fn twice(n: i32) -> i32 {
 
 use core.fmt.Show
 use core.marker.Copy
-//- main
+//- src/main.hype
 use core.alloc.Heap
 use core.fmt.Show
 use core.mem.size_of

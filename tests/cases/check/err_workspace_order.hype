@@ -1,3 +1,5 @@
-//- workspace
+//- package.hype
+name = "corpus.err_workspace_order"
+//- workspace.hype
 allow_unsafe = ["
 members = '["a", 1, "b.", "é"]

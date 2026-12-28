@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_closure_at_wrong_place"
-//- main
+//- src/main.hype
 // What a closure leaves unsaid is not told of where the type of its place is wrong: that may have said it.
 use core.box.Box
 use core.alloc.Heap

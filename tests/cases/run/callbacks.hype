@@ -1,3 +1,6 @@
+//- package.hype
+name = "corpus.callbacks"
+//- src/main.hype
 fn add_one(n: i32) -> i32 {
     n + 1
 }

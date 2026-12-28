@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "hype.core"
-//- main
+//- src/main.hype
 use world.Tile
 
 struct Player { hp: i32 }
@@ -56,7 +56,7 @@ fn calls(p: Player, r: &Player, mut m: Player) {
     lost()
     (loop { }).heal(1)
 }
-//- world
+//- src/world.hype
 pub struct Tile { }
 
 struct Secret { }

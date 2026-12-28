@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_captures_beside"
-//- main
+//- src/main.hype
 // What a closure captures is known also where the call that names it is wrong.
 use core.marker.Sync
 @must_close

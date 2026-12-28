@@ -1,6 +1,6 @@
-//- package
+//- package.hype
 name = "corpus.err_stated_through_traits"
-//- main
+//- src/main.hype
 // An argument is what the trait that its bound builds on states, however far up that is.
 use core.alloc.Heap
 use core.iter.Iterator
