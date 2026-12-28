@@ -17,12 +17,15 @@ use packages.package_files
 use packages.package_files.ModuleFile
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
+use sema.program.Program
+use sema.program.trees.KnownFile
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
+use syntax.ast.Ast
 
 pub struct PackageTexts {
     /// Depth first, in the order the manifests name them, which is the order the program gets them in.
@@ -43,6 +46,8 @@ pub struct ModuleText {
     /// Its path in the package: `["world", "map"]`.
     pub path: Vec<String>,
     pub file: SourceFile,
+    /// Its tree, once it is known.
+    pub ast: Option<Ast>,
 }
 
 impl PackageTexts {
@@ -65,6 +70,18 @@ impl PackageTexts {
         reading.read_core(graph)?
         let Reading(texts:, ..) = reading.move()
         Ok(texts.move())
+    }
+
+    /// Takes the file and the tree of each module whose text is the same from the program before `program`. A file that was
+    /// hashed there still is.
+    pub fn known_by(self: Self, heap: Heap, program: &mut Program) -> PackageTexts {
+        let PackageTexts(packages:, modules:) = self.move()
+        mut known: Vec<ModuleText> = Vec.new(heap)
+        for ModuleText(path:, file:, ..) in modules.move() {
+            let KnownFile(file:, ast:, ..) = program.known(file.move())
+            known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))
+        }
+        PackageTexts(packages: packages.move(), modules: known.move())
     }
 }
 
@@ -109,7 +126,7 @@ impl Reading {
             let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
             let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
             let file = self.held_file(graph.reader, folder.as_str(), files[at], files[at + 1])?
-            self.texts.modules.push(ModuleText(path: path.move(), file: file.move()))
+            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))
             at += 2
         }
         Ok(())
@@ -202,7 +219,7 @@ impl Reading {
                 Some((kept:, ..)) => kept.read{Fs}(heap, path, shown.move(), reader)?,
                 None => package_files.read_as{Fs}(heap, path, shown.move(), reader)?,
             }
-            self.texts.modules.push(ModuleText(path: names.move(), file: file.move()))
+            self.texts.modules.push(ModuleText(path: names.move(), file: file.move(), ast: None))
         }
         Ok(())
     }

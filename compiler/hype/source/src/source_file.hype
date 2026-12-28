@@ -1,6 +1,7 @@
 //! A file's text by its lines.
 
 use collections.id.Id
+use collections.sha256
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
@@ -8,6 +9,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
+use core.sync.Once
 use core.vec.Vec
 use hidden_char.Untrusted
 use span.Span
@@ -20,6 +22,7 @@ export struct SourceFile {
     text: String,
     /// The offset each line starts at; the first is 0.
     line_starts: Vec<usize>,
+    digest: Once<Array<u8, sha256.DIGEST_LEN>>,
 }
 
 /// A position as a reader counts it, both from 0; `col` counts characters, not bytes.
@@ -59,7 +62,12 @@ impl SourceFile {
                 line_starts.push(at + 1)
             }
         }
-        SourceFile(name: name.move(), text: text.move(), line_starts: line_starts.move())
+        SourceFile(
+            name: name.move(),
+            text: text.move(),
+            line_starts: line_starts.move(),
+            digest: Once.new(),
+        )
     }
 
     /// A file of which the name alone is known: it has no text, so it is never too long.
@@ -68,6 +76,7 @@ impl SourceFile {
             name: name.move(),
             text: String.new(heap),
             line_starts: Vec.from(heap, [0_usize]),
+            digest: Once.new(),
         )
     }
 
@@ -81,11 +90,22 @@ impl SourceFile {
             name: String.from(heap, self.name.as_str()),
             text: String.from(heap, self.text.as_str()),
             line_starts: Vec.from_slice(heap, self.line_starts.as_slice()),
+            digest: Once.new(),
         )
     }
 
     export fn text(self: &Self) -> &Str {
         self.text.as_str()
+    }
+
+    /// The hash of the text, made for the first who asks for it.
+    export fn digest(self: &Self) -> &Array<u8, sha256.DIGEST_LEN> {
+        self.digest.get_or_make(|| sha256.digest(self.text().as_bytes()))
+    }
+
+    /// Whether the [hash](Self.digest) is made.
+    export fn is_hashed(self: &Self) -> bool {
+        self.digest.get() is Some(_)
     }
 
     export fn slice(self: &Self, span: Span) -> &Str {
@@ -164,6 +184,14 @@ test "an offset is a line and a column of characters" fn(heap: Heap) {
         assert(at.line == *line)
         assert(at.col == *col)
     }
+}
+
+test "a file is hashed once it is asked for" fn(heap: Heap) {
+    let file = file_of(heap, "a.hype", "abc")
+    assert(!file.is_hashed())
+    assert(*file.digest() == sha256.digest(&[97, 98, 99]))
+    assert(file.is_hashed())
+    assert(!file.copy(heap).is_hashed())
 }
 
 test "a line ends before its line end" fn(heap: Heap) {

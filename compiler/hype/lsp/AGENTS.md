@@ -10,7 +10,7 @@ the streams, the files and the clock. The times are
   gives it back, so the server has no I/O, as a [sans-I/O](https://sans-io.readthedocs.io/) protocol library. Refused: an
   `Fs` that lays the open texts over the disk, as an implementation of an effect reaches no other; a trait of the
   server's that the driver implements, whose methods would declare every effect of a load.
-- **A new program at each change, never a changed one**, which takes over the trees of the texts that are the same. Refused:
+- **A new program at each change, never a changed one**, which takes over the files that are the same, with their trees and their hashes. Refused:
   queries that remember what they read, as rust-analyzer's, which pay for a language whose names are found through macros
   and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)). **The limit is 100 ms from a
   change to the errors of the file, at 65,000 lines.**

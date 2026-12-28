@@ -9,13 +9,16 @@ use program.tests.{empty_program, rendered}
 use source.source_file.{SourceFile, file_of}
 use syntax.ast.{Ast, Unreadable}
 
-/// The trees of a program that is read again, for the modules whose texts are the same: a tree is made of
-/// the text alone, and to make them all takes longer than the rest of what an editor waits for.
+/// The files of a program that is read again and their trees, for the modules whose texts are the same: a tree and the hash
+/// that a file has are made of the text alone, and to make them all takes longer than the rest of what an editor waits for.
 pub struct Trees {
     files: Map<String, (file: SourceFile, ast: Ast)>,
     /// What the lists of a tree have where a text cannot be read.
     pub unreadable: Unreadable,
 }
+
+/// A module, and its tree where the program before had the same text.
+export struct KnownFile { export file: SourceFile, export ast: Option<Ast> }
 
 impl Trees {
     pub fn new(heap: Heap, unreadable: Unreadable) -> Trees {
@@ -28,14 +31,14 @@ impl Trees {
         self.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
     }
 
-    /// The tree of the module `file`, which is gone from here then, where the text is the same.
-    local fn take(self: &mut Self, file: &SourceFile) -> Option<Ast> {
+    /// The module `file` as it is here, with its tree, where the text is the same. It is gone from here then.
+    local fn take(self: &mut Self, file: SourceFile) -> KnownFile {
         if self.files.remove(file.name()) is Some((file: known, ast:)) {
             if known.text() == file.text() {
-                return Some(ast.move())
+                return KnownFile(file: known.move(), ast: Some(ast.move()))
             }
         }
-        None
+        KnownFile(file: file.move(), ast: None)
     }
 }
 
@@ -54,13 +57,22 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
     mut before: Option<Program> = None
     for one in &texts {
         (mut program:, let package:) = empty_program(heap)
+        let before_is_there = before is Some(_)
         if replace(&mut before, None) is Some(before) {
             program.sources.trees = before.sources.into_trees(heap)
             // The manifest's is not among them.
             assert(program.sources.trees.files.len() == 2)
         }
         program.add_module(package, &["main"], file_of(heap, "src/main.hype", one.main)).drop()
-        program.add_module(package, &["b"], file_of(heap, "src/b.hype", "pub fn b() { }")).drop()
+        let module = program.add_module(
+            package,
+            &["b"],
+            file_of(heap, "src/b.hype", "pub fn b() { }"),
+        )
+        let file = &program.sources.files()[program.sources.modules[module].file]
+        // It is the one of the program before, with its hash.
+        assert(file.is_hashed() == before_is_there)
+        file.digest().drop()
         check(&mut program)
         assert(rendered(&program).as_str() == one.errors)
         before = Some(program.move())

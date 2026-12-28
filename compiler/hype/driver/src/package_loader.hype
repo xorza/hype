@@ -26,7 +26,7 @@ use std.fs.Fs
 use std.out.Out
 use std.process.Processes
 use std.threads.Threads
-use syntax.ast.Ast
+use syntax.ast.{Ast, Unreadable}
 use tree_stack.TREE_STACK
 
 /// For how many bytes of text a further thread parses.
@@ -51,27 +51,22 @@ pub fn give{Fs, Threads}(
     heap: Heap,
     program: &mut Program,
     graph: &PackageGraph,
-    texts: PackageTexts,
+    mut texts: PackageTexts,
 ) -> Vec<PackageId> {
-    let trees = parse(heap, program, texts.modules.as_slice())
-    declare(heap, program, graph, texts.move(), trees.move())
+    parse(heap, program.unreadable(), texts.modules.as_mut_slice())
+    declare(heap, program, graph, texts.move())
 }
 
-/// The tree of each module: the one the program knows, or one that is made here, by several threads where
-/// that is much.
-fn parse{Threads}(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec<Ast> {
-    mut trees: Vec<Option<Ast>> = Vec.new(heap)
+/// Makes the tree of each module that has none, by several threads where that is much.
+fn parse{Threads}(heap: Heap, unreadable: Unreadable, modules: &mut [ModuleText]) {
     mut waiting: Vec<usize> = Vec.new(heap)
     mut bytes = 0_usize
     for (at: nth, item: module) in modules.iter().enumerate() {
-        let known = program.known_tree(&module.file)
-        if known is None {
+        if module.ast is None {
             waiting.push(nth)
             bytes += module.file.text().len()
         }
-        trees.push(known.move())
     }
-    let unreadable = program.unreadable()
     let count = min(1 + bytes / BYTES_PER_PARSER, PARSERS_MAX)
     mut parsers: Vec<Vec<(nth: usize, ast: Ast)>> = (0..count).map(|_| Vec.new(heap)).collect(heap)
     let next = Atomic.new(0_usize)
@@ -91,19 +86,17 @@ fn parse{Threads}(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> 
     })
     for parsed in parsers.move() {
         for (nth:, ast:) in parsed.move() {
-            trees[nth] = Some(ast.move())
+            modules[nth].ast = Some(ast.move())
         }
     }
-    trees.move().into_iter().map(|tree| tree.move() else { panic("each is parsed") }).collect(heap)
 }
 
-/// Gives a program all that is read, and what each package depends on, and gives the packages that are asked for.
+/// Gives a program all that is read, each module with its tree, and what each package depends on, and gives the packages that are asked for.
 fn declare{Fs}(
     heap: Heap,
     program: &mut Program,
     graph: &PackageGraph,
     texts: PackageTexts,
-    trees: Vec<Ast>,
 ) -> Vec<PackageId> {
     let PackageTexts(packages:, modules:) = texts.move()
     // Of each node of the graph, once the program has it.
@@ -111,7 +104,6 @@ fn declare{Fs}(
     // Of each workspace, whose file the program gets with the first package it lists.
     mut workspaces: Vec<Option<FileId>> = Vec.filled(heap, graph.workspaces.len(), None)
     mut modules = modules.move().into_iter()
-    mut trees = trees.move().into_iter()
     for PackageText(node:, manifest:, module_count:) in packages.move() {
         let place = match node {
             Some(node) => package_place(heap, program, graph, node, &mut workspaces),
@@ -128,8 +120,8 @@ fn declare{Fs}(
         }
         for _ in 0..module_count {
             let module = modules.next() else { panic("it is counted") }
-            let ModuleText(path:, file:) = module.move()
-            let ast = trees.next() else { panic("each is parsed") }
+            let ModuleText(path:, file:, ast:) = module.move()
+            let ast = ast.move() else { panic("each is parsed") }
             mut names: Vec<&Str> = Vec.new(heap)
             for name in &path {
                 names.push(name.as_str())

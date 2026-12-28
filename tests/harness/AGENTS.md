@@ -32,7 +32,8 @@ Decisions:
 - **As many programs run at a time as the machine has cores**, by the slots of `slots.rs`, whatever the tests ask for, so that none is slowed by a crowd and reaches a limit of time. The build that starts at the bootstrap takes none, as the whole run waits for it.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
 - **The `hype` processes that a run starts share one compiler cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for the
-  many cases that name it. `kept.rs` holds what is built and told by it to what a cache of nothing gives.
+  many cases that name it. `kept.rs` holds what is built and told by it to what a cache of nothing gives. Each case that is run is built with the checked bodies that are kept, and by
+  `--verify` without them, and is the same program.
 - **No unsafe code**: `unsafe_code = "forbid"`, which no `allow` lifts.
 
 ## Verification

@@ -11,7 +11,7 @@ use destination
 use host.host
 use ir.forms.Forms
 use ir.verify.Verify
-use made.Made
+use made.{Bodies, Made}
 use metrics.Metrics
 use package_key.PackageKeys
 use packages.load_error.LoadError
@@ -87,7 +87,7 @@ impl FoundTests {
         let (stage:, declared:) = match made.tests(&read.keys) {
             Some(declared) => (stage: Stage.Read(read.move()), declared: declared.move()),
             None => {
-                let checked = read.move().check(heap, &graph, None, made)?
+                let checked = read.move().check(heap, &graph, Bodies.Taken, None, made)?
                 let declared = declared_tests(heap, &checked, kind)?
                 if checked.is_silent {
                     made.keep_tests(&checked.keys, declared.as_slice())
@@ -204,7 +204,9 @@ impl FoundTests {
                 continue
             }
             if self.stage is .Read(_) && replace(&mut self.stage, Stage.Wrong) is .Read(read) {
-                self.stage = Stage.Checked(read.move().check(heap, &self.graph, None, made)?)
+                self.stage = Stage.Checked(
+                    read.move().check(heap, &self.graph, Bodies.Taken, None, made)?,
+                )
             }
             let checked = match &self.stage {
                 .Checked(checked) => checked,

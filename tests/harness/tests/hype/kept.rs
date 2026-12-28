@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use harness::metrics::told::Told;
 use harness::{Fixture, Mutator, Suite, repository, side_by_side};
 
 use crate::SCRATCH;
@@ -11,7 +12,7 @@ use crate::beside::workspace;
 use crate::compared::first_difference;
 use crate::compiler::COMPILER;
 use crate::host::{HOST, executable_name};
-use crate::lsp::{Server, asked, opened, real, uri};
+use crate::lsp::{Server, asked, changed, opened, real, uri, written};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
@@ -230,6 +231,47 @@ fn a_program_is_written_again_only_where_it_is_another() {
     assert_eq!(cache.run(&root, &["check", "app"]), printed(""));
 }
 
+/// By `--verify` each body is checked, so that a build which takes those that are kept is held to one that does not.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_build_that_is_verified_takes_no_body() {
+    let root = SCRATCH.folder(
+        "self/kept/verified",
+        &[
+            ("lib/package.hon", b"Package(name: \"t.lib\")"),
+            (
+                "lib/src/lib.hype",
+                b"fn two() -> u8 { 2 }\nexport fn one() -> u8 { comptime TWO: u8 = two()\n TWO }",
+            ),
+            (
+                "app/package.hon",
+                b"Package(name: \"t.app\", dependencies: (lib: Path(\"../lib\")))",
+            ),
+            (
+                "app/src/main.hype",
+                b"use lib.lib.one\nfn main() { let _ = one() }",
+            ),
+        ],
+    );
+    let cache = Cache::empty("self/kept/verified/cache");
+    let made = |args: &[&str]| {
+        let run = cache.run(&root, &[&["build", "app", "--metrics"], args].concat());
+        assert_eq!(run.end, End::Status(0), "{run:?}");
+        let told = Told::take_from(&mut run.stderr.into_bytes());
+        let programs = told.iter().find(|told| told.of == "programs").unwrap();
+        ["proven", "instances"].map(|name| programs.number(name).unwrap())
+    };
+    let [proven, checked] = made(&[]);
+    assert_eq!(proven, 0);
+    assert_eq!(made(&["--verify"]), [1, checked]);
+    // The value in `one` is in its body, so nothing asks for `TWO` or `two`.
+    let output = root.join("taken");
+    assert_eq!(
+        made(&["--output", output.to_str().unwrap()]),
+        [1, checked - 2]
+    );
+}
+
 /// Tests that end the same way each time, but for the last two: one uses an effect, and one fails.
 const TESTED: &str = r#"//- package.hon
 Package(
@@ -340,6 +382,45 @@ fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
     );
 }
 
+/// A server goes on to take a dependency for right whose record is gone, and no other in its place. `cache` has the record of the one
+/// that `main` names.
+fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str) {
+    let path = root.join("app/src/main.hype");
+    let mut server = Server::with(&cache.0, "{}");
+    let mut ask = |version: usize, message: &str| {
+        server.send(message);
+        server.send(&asked("references", &uri(&path), 1, 12));
+        while !server.next().contains(r#""id":1"#) {}
+        // It keeps what it found before it takes another message.
+        server.send(&changed(
+            &uri(&path),
+            version,
+            &format!("{main}// {version}\n"),
+        ));
+        server.send(&asked("references", &uri(&path), 1, 12));
+        while !server.next().contains(r#""id":1"#) {}
+    };
+    ask(2, &opened(root, "app/src/main.hype", main));
+    let record = cache.packages().remove(0);
+    let bytes = fs::read(&record).unwrap();
+    fs::remove_file(&record).unwrap();
+    let main_uri = uri(&path);
+    ask(4, &changed(&main_uri, 3, &format!("{main}// 3\n")));
+    assert_eq!(cache.packages(), [""; 0].map(PathBuf::from));
+
+    let lib = root.join("lib/src/lib.hype");
+    let text = fs::read_to_string(&lib).unwrap();
+    fs::write(&lib, format!("{text}fn three() {{ }}\n")).unwrap();
+    ask(5, &written(&uri(&lib)));
+    let packages = cache.packages();
+    assert_eq!(packages.len(), 1);
+    assert_ne!(packages[0], record);
+    server.end();
+    fs::write(&lib, text).unwrap();
+    fs::remove_file(&packages[0]).unwrap();
+    fs::write(&record, bytes).unwrap();
+}
+
 /// An editor leaves of a dependency what `hype check` does, and takes it, and what it is told is the same. It goes on past a
 /// syntax error, and a package with one is not right.
 #[test]
@@ -384,6 +465,9 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
         };
         assert_eq!(kept.len(), usize::from(is_right), "{name}");
         assert_eq!(ask(), first);
+        if is_right {
+            what_one_server_read_is_not_read_again(&root, &cache, main);
+        }
 
         let other = Cache::empty(&format!("self/kept/checked_{name}"));
         let checked = other.run(&root, &["check", "app"]);

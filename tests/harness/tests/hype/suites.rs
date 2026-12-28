@@ -20,7 +20,6 @@ use crate::bootstrap::PEER;
 use crate::compared::{Check, Expects, Files, cases, hold};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS, debug_file, executable, mark};
-use crate::kept::Cache;
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript, without_library_lines};
@@ -112,18 +111,16 @@ fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run +
 fn run(asked: Compiler) {
     let corpus = Suite::Run.corpus();
     let cases = corpus.cases();
-    let nothing = (asked == Compiler::InHype).then(|| Cache::of_nothing("self/kept/run_nothing"));
     let wrong = Mutex::new(String::new());
     corpus.check(Mode::from_env(), |case, text| {
         let program = Program::of_case(&asked.place("run"), case, text);
         let path = corpus.folder.join(case);
-        let other = match &nothing {
-            Some(nothing) => {
-                let nth = cases.iter().position(|it| *it == path).unwrap();
-                built_by_the_one_in_hype(&program, nth, nothing);
-                None
-            }
-            None => Some(interpreted_and_built(asked, &program, &path, text)),
+        let other = if asked == Compiler::InHype {
+            let nth = cases.iter().position(|it| *it == path).unwrap();
+            built_by_the_one_in_hype(&program, nth);
+            None
+        } else {
+            Some(interpreted_and_built(asked, &program, &path, text))
         };
         executable(&program.executable(*HOST), mark(*HOST));
         let ran = transcript(ended(&mut program.native(), &program.above));
@@ -187,23 +184,26 @@ fn interpreted_and_built(
 const FOR_EVERY_TARGET: [&str; 3] = ["called_by_system", "integer_edges", "simd_instructions"];
 
 /// Builds the `nth` program for this machine, twice, and for one other target, which come in turn, or for all where it is one of
-/// [`FOR_EVERY_TARGET`]. The compiler holds each register it reads to what was put there, and takes `std` for right that an earlier build found so;
-/// with nothing kept, and nothing held, the bytes are the same.
-fn built_by_the_one_in_hype(program: &Program, nth: usize, nothing: &Cache) {
+/// [`FOR_EVERY_TARGET`]. The first holds each register that it reads to what was put there, and checks every body of `std` that the program
+/// reaches; the second takes these as an earlier build left them, and writes the same bytes.
+fn built_by_the_one_in_hype(program: &Program, nth: usize) {
     let Program { above, name } = program;
     assert_eq!(
         program.build_for(Compiler::InHype, *HOST),
         printed(""),
         "{name}"
     );
-    let kept = program.executable(*HOST);
-    let folder = program.folder().join("build/anew");
-    let anew = folder.join(kept.file_name().unwrap());
-    let run = nothing.run(above, &["build", "--output", anew.to_str().unwrap(), name]);
+    let checked = program.executable(*HOST);
+    let folder = program.folder().join("build/taken");
+    let taken = folder.join(checked.file_name().unwrap());
+    let run = hype(above, &["build", "--output", taken.to_str().unwrap(), name]);
     assert_eq!(run, printed(""), "{name}");
-    let is_same = fs::read(&kept).unwrap() == fs::read(&anew).unwrap()
-        && debug_file(&kept, *HOST) == debug_file(&anew, *HOST);
-    assert!(is_same, "{name} is another program with nothing kept");
+    let is_same = fs::read(&checked).unwrap() == fs::read(&taken).unwrap()
+        && debug_file(&checked, *HOST) == debug_file(&taken, *HOST);
+    assert!(
+        is_same,
+        "{name} is another program with bodies that are kept"
+    );
 
     let others: Vec<&str> = TARGETS
         .into_iter()

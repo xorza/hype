@@ -6,6 +6,7 @@ use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
@@ -42,6 +43,27 @@ pub struct Made {
     /// `None` where nothing is kept.
     open: Option<(store: MadeStore, compiler: Array<u8, ID_LEN>)>,
 }
+
+/// What a program does for the bodies that it reaches of a package that is known to be right.
+@derive(Copy)
+pub enum Bodies {
+    /// It takes those that are kept.
+    Taken,
+    /// It checks them, as if none were.
+    Checked,
+}
+
+/// The proofs that the last program of an editor was given, by the keys of the packages, with no bodies, as it takes none.
+pub struct KnownProofs { of: Map<Key, KeptProof> }
+
+impl KnownProofs {
+    pub fn new(heap: Heap) -> KnownProofs {
+        KnownProofs(of: Map.new(heap))
+    }
+}
+
+/// A dependency, and what is kept of it.
+struct Entry { package: PackageId, key: Key, proof: Option<KeptProof> }
 
 /// What is kept of a package that is right.
 @derive(Decode, Encode)
@@ -145,37 +167,92 @@ impl Made {
         self.keep(MadeKind.Package, keys.asked, Vec.new(self.heap))
     }
 
-    /// Tells `program`, which is not checked yet, which of its dependencies are right.
-    pub fn prove{Clock, Fs, Threads}(self: &Self, keys: &DependencyKeys, program: &mut Program) {
-        // One is some megabytes, whose hash takes most of the time.
-        mut entries: Vec<(package: PackageId, key: Key, proof: Option<KeptProof>)> = Vec.new(
-            self.heap,
-        )
+    /// Tells `program`, which is not checked yet, which of its dependencies are right, and gives it their bodies as `bodies` says.
+    pub fn prove{Clock, Fs, Threads}(
+        self: &Self,
+        keys: &DependencyKeys,
+        bodies: Bodies,
+        program: &mut Program,
+    ) {
+        mut entries = self.entries(keys)
+        self.read(entries.as_mut_slice())
+        for Entry(package:, proof:, ..) in entries.move() {
+            let KeptProof(effects:, bodies: checked) = proof.move() else { continue }
+            let checked = match bodies {
+                .Taken => checked.move(),
+                .Checked => Vec.new(self.heap),
+            }
+            self.give(program, package, effects.as_slice(), checked.move())
+        }
+        leave_bodies(program)
+    }
+
+    /// Tells the `program` of an editor, which is not checked yet, which of its dependencies are right. `known` are the proofs
+    /// of the one before it, which are not read again, and gets those of this one.
+    pub fn prove_again{Clock, Fs, Threads}(
+        self: &Self,
+        keys: &DependencyKeys,
+        known: &mut KnownProofs,
+        program: &mut Program,
+    ) {
+        mut entries = self.entries(keys)
+        for entry in &mut entries {
+            entry.proof = known.of.remove(&entry.key)
+        }
+        self.read(entries.as_mut_slice())
+        *known = KnownProofs.new(self.heap)
+        for Entry(package:, key:, proof:) in entries.move() {
+            let KeptProof(effects:, ..) = proof.move() else { continue }
+            let none = Vec.new(self.heap)
+            self.give(program, package, effects.as_slice(), none.move())
+            let bodies = Vec.new(self.heap)
+            known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move())).drop()
+        }
+        leave_bodies(program)
+    }
+
+    /// One of each dependency, with no proof yet.
+    fn entries(self: &Self, keys: &DependencyKeys) -> Vec<Entry> {
+        mut entries: Vec<Entry> = Vec.new(self.heap)
         for (at: nth, item: key) in keys.packages.iter().enumerate() {
             if *key is Some(key) {
-                entries.push((package: Id.new(nth), key:, proof: None))
+                entries.push(Entry(package: Id.new(nth), key:, proof: None))
             }
         }
-        Threads.each(entries.as_mut_slice(), |entry| {
+        entries
+    }
+
+    /// Reads the proof of each that has none and is kept.
+    fn read{Clock, Fs, Threads}(self: &Self, entries: &mut [Entry]) {
+        // One is some megabytes, whose hash takes most of the time.
+        Threads.each(entries, |entry| {
+            if entry.proof is Some(_) {
+                return
+            }
             let bytes = self.take(MadeKind.Package, entry.key) else { return }
             entry.proof = match packed.read(self.heap, bytes.as_slice(), Lists.ByRows) {
                 Ok(proof) => Some(proof.move()),
                 Err(_) => None,
             }
         })
-        for (package:, proof:, ..) in entries.move() {
-            let KeptProof(effects: kept, bodies:) = proof.move() else { continue }
-            let first = program.sources.packages[package].manifest_file.index()
-            mut effects: Vec<ProvenEffect> = Vec.new(self.heap)
-            for KeptEffect(name:, file:, start:, end:) in &kept {
-                let file: FileId = Id.new(first + usize.from(*file))
-                let span = Span.new(usize.from(*start), usize.from(*end))
-                let name = String.from(self.heap, name.as_str())
-                effects.push(ProvenEffect(name: name.move(), at: Location(file:, span:)))
-            }
-            prove(program, PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
+    }
+
+    fn give(
+        self: &Self,
+        program: &mut Program,
+        package: PackageId,
+        kept: &[KeptEffect],
+        bodies: Vec<u8>,
+    ) {
+        let first = program.sources.packages[package].manifest_file.index()
+        mut effects: Vec<ProvenEffect> = Vec.new(self.heap)
+        for KeptEffect(name:, file:, start:, end:) in kept {
+            let file: FileId = Id.new(first + usize.from(*file))
+            let span = Span.new(usize.from(*start), usize.from(*end))
+            let name = String.from(self.heap, name.as_str())
+            effects.push(ProvenEffect(name: name.move(), at: Location(file:, span:)))
         }
-        leave_bodies(program)
+        prove(program, PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
     }
 
     /// Keeps which dependencies the check of `program`, which is through, found right.

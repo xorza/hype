@@ -64,7 +64,7 @@ use program.sources.Sources
 use program.told.Told
 use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
-use program.trees.Trees
+use program.trees.{KnownFile, Trees}
 use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TupleField, TyId, TyKind}
 use program.type_ids.TypeIds
 use program.types.{NO_ARGS, Types}
@@ -288,10 +288,10 @@ impl Program {
         assert(previous is None)
     }
 
-    /// The tree of the module `file` that the program before this one had, where its text is the same. It is
+    /// The module `file` as the program before this one had it, with its tree, where its text is the same. It is
     /// given once.
-    export fn known_tree(self: &mut Self, file: &SourceFile) -> Option<Ast> {
-        self.sources.trees.take(file)
+    export fn known(self: &mut Self, file: SourceFile) -> KnownFile {
+        self.sources.trees.take(file.move())
     }
 
     /// What the lists of its trees have where a text cannot be read.
@@ -306,9 +306,8 @@ impl Program {
         path: &[&Str],
         file: SourceFile,
     ) -> ModuleId {
-        let ast = self.known_tree(&file) else {
-            Ast.parse_as(self.heap, file.text(), self.unreadable())
-        }
+        let KnownFile(file:, ast:) = self.known(file.move())
+        let ast = ast.move() else { Ast.parse_as(self.heap, file.text(), self.unreadable()) }
         self.add_parsed(package, path, file.move(), ast.move())
     }
 

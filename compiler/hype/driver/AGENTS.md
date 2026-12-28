@@ -45,8 +45,9 @@ Tests:
 - **The line says `(cached)`, and the summary how many**, as who doubts a test has to see that it did not run. `--rerun` runs them all the same, Gradle's [word](https://docs.gradle.org/current/userguide/command_line_interface.html). Refused: Go's [`-count=1`](https://pkg.go.dev/cmd/go#hdr-Testing_flags), a trick with another option;
   `hype cache --clear` for it, which takes from every project.
 
-- **The editor takes and leaves which dependencies are right**, by the same keys, made of the dependencies' files alone, as it reads a program at each change. It keeps no other record, as it tells of what is asked for each time.
+- **The editor takes and leaves which dependencies are right**, by the same keys, made of the dependencies' files alone, as it reads a program at each change, and reads a record once while the key stays. It keeps no other record, as it tells of what is asked for each time.
   A program that it tries a change in takes for right [what the one before did](../lsp/AGENTS.md), and nothing from the cache, or the two would not know the same names.
 
-What takes nothing from it: the bootstrap; `check --dump` and `check --stdin`, which hold the two compilers together. `build --verify` takes which dependencies are right and never a program, as no code is kept, so each function is built and held to the rules. The bytes of what is built are those of a build with nothing kept, which
+What takes nothing from it: the bootstrap; `check --dump` and `check --stdin`, which hold the two compilers together. `build --verify` takes which dependencies are right, and neither a program nor a checked body, so each body it reaches is checked and each function
+built and held to the rules. The harness holds a build that takes the bodies to one that does not, case by case, and `kept.rs` one with nothing kept at all. Refused: the compiler comparing the two bodies itself, more code of it that only a test runs. Cost: a difference is told by the executable and not at its body. The bytes of what is built are those of a build with nothing kept, which
 [the harness](../../../tests/harness/AGENTS.md) holds for the programs of the repository and for changed copies of the cases.

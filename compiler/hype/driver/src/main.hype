@@ -21,7 +21,7 @@ use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
 use lsp_run.serve
-use made.Made
+use made.{Bodies, Made}
 use metrics.{Measured, Metrics}
 use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
@@ -198,7 +198,9 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     if made.is_right(&packages.keys) {
         return 0
     }
-    let packages = packages.move().check(heap, &graph, hir.move(), made) else { return FAILURE }
+    let packages = packages.move().check(heap, &graph, Bodies.Taken, hir.move(), made) else {
+        return FAILURE
+    }
     if packages.is_silent {
         made.keep_right(&packages.keys)
     }
@@ -316,7 +318,12 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         &output is Ok(output) &&
         made.has_program(&packages.keys, output.as_str())
     if !is_built || !made.is_right(&packages.keys) {
-        let packages = packages.move().check(heap, &alone, None, made)?
+        // So that a build that takes them is held to this one.
+        let bodies = match verify {
+            .Every => Bodies.Checked,
+            .Skip => Bodies.Taken,
+        }
+        let packages = packages.move().check(heap, &alone, bodies, None, made)?
         if packages.is_silent {
             made.keep_right(&packages.keys)
         }

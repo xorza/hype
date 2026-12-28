@@ -200,7 +200,7 @@ fn it_starts_one() {
 
 #[test]
 fn a_line_is_written_for_a_program() {
-    let log = SCRATCH.folder("metrics", &[]).join("log");
+    let log = SCRATCH.folder("line_of_a_program", &[]).join("log");
     let mut command = this_test("running::it_starts_one");
     let command = command
         .env("HYPE_METRICS", &log)

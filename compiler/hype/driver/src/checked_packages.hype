@@ -7,7 +7,7 @@ use core.vec.Vec
 use executable
 use ir.forms.Forms
 use ir.verify.Verify
-use made.Made
+use made.{Bodies, Made}
 use metrics.{Metrics, Stage}
 use package_key.PackageKeys
 use package_texts.PackageTexts
@@ -69,12 +69,13 @@ impl ReadPackages {
         }
     }
 
-    /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. Its bodies are appended to
-    /// `hir`, where one is given. `None` with anything wrong.
+    /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. `bodies` are those of the
+    /// dependencies that are known to be right. Its own are appended to `hir`, where one is given. `None` with anything wrong.
     pub fn check{Clock, Fs, Metrics, Out, Terminal, Threads}(
         self: Self,
         heap: Heap,
         graph: &PackageGraph,
+        bodies: Bodies,
         hir: Option<&mut String>,
         made: &mut Made,
     ) -> Option<CheckedPackages> {
@@ -82,7 +83,7 @@ impl ReadPackages {
         mut session = Session.new(heap, target, tests)
         let roots = session.take(graph, texts.move())
         if &keys is Some(keys) {
-            made.prove(&keys.dependencies, &mut session.program)
+            made.prove(&keys.dependencies, bodies, &mut session.program)
         }
         if hir is Some(_) {
             drive.keep_hir(&mut session.program)

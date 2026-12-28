@@ -8,7 +8,7 @@ use core.vec.Vec
 use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
-use made.Made
+use made.{KnownProofs, Made}
 use manifest.offered.ManifestFile
 use manifest.source_folder.FOLDER
 use package_key.DependencyKeys
@@ -96,8 +96,8 @@ pub fn is_on_disk{Fs}(heap: Heap, program: &Program, texts: &Map<String, String>
 
 /// Which dependencies of a program are taken for right.
 pub enum Trusted {
-    /// Those that a check before this one found so.
-    Made(made: &Made),
+    /// Those that a check before this one found so. `known` has what the program before this one was told of them.
+    Made(made: &Made, known: &mut KnownProofs),
     /// Those that another program with the same files takes for it: that is the one this is held to, and each knows what
     /// the names of the same bodies stand for.
     Same(proofs: Vec<PackageProof>),
@@ -141,15 +141,17 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
 ) -> Result<ReadProgram, LoadError> {
     mut session = Session.for_editor(heap, host(), before.move())
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
-    let texts = PackageTexts.read(heap, &mut graph)?
+    let texts = PackageTexts.read(heap, &mut graph)?.known_by(heap, &mut session.program)
     let keys = match &trusted {
-        .Made(made) => made.dependency_keys(&graph, &texts, host()),
+        .Made(made:, ..) => made.dependency_keys(&graph, &texts, host()),
         .Same(_) => None,
     }
     session.take(&graph, texts.move()).drop()
     mut program = session.into_program()
     match trusted.move() {
-        .Made(made) => if &keys is Some(keys) { made.prove(keys, &mut program) },
+        .Made(made:, known:) => if &keys is Some(keys) {
+            made.prove_again(keys, known, &mut program)
+        },
         .Same(proofs) => for proof in proofs.move() {
             prove(&mut program, proof.move())
         },

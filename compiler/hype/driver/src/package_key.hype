@@ -1,6 +1,5 @@
 //! What a package is named by in the cache: a hash of all that a check of it reads.
 
-use collections.sha256.{DIGEST_LEN, digest}
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
@@ -57,13 +56,6 @@ comptime BYTES_PER_HASHER: usize = 256 << 10
 
 /// The most threads that hash.
 comptime HASHERS_MAX: usize = 16
-
-/// Where what is of a package starts, among all files that are hashed and among all modules.
-@derive(Copy)
-struct PackageStart { file: usize, module: usize }
-
-/// The files that one thread hashes.
-struct Hashed { files: &[&SourceFile], digests: Vec<Array<u8, DIGEST_LEN>> }
 
 impl DependencyKeys {
     /// Those of the packages of `texts`, the files of `graph`, which is resolved. No file is hashed that none of them is
@@ -156,10 +148,10 @@ impl Keying {
         is_wanted: &[bool],
     ) -> Keying from (graph, texts) {
         mut files: Vec<&SourceFile> = Vec.new(heap)
-        mut starts: Vec<PackageStart> = Vec.new(heap)
+        mut starts: Vec<usize> = Vec.new(heap)
         mut module = 0_usize
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
-            starts.push(PackageStart(file: files.len(), module:))
+            starts.push(module)
             let modules = &texts.modules[module..module + package.module_count]
             module += package.module_count
             // The one that the compiler holds is known by the compiler.
@@ -170,12 +162,12 @@ impl Keying {
                 }
             }
         }
+        hash(heap, files.as_slice())
         mut keying = Keying(
             heap:,
             graph:,
             texts:,
             build:,
-            digests: digests(heap, files.as_slice()),
             starts: starts.move(),
             core: None,
             options: set_options(heap, graph, texts),
@@ -191,35 +183,34 @@ impl Keying {
     }
 }
 
-/// The hash of each file, by several threads where there is much of them.
-fn digests{Threads}(heap: Heap, files: &[&SourceFile]) -> Vec<Array<u8, DIGEST_LEN>> {
+/// Hashes each file that is not yet, by several threads where there is much of them.
+fn hash{Threads}(heap: Heap, files: &[&SourceFile]) {
+    mut waiting: Vec<&SourceFile> = Vec.new(heap)
     mut size = 0_usize
     for file in files {
-        size += file.text().len()
+        if !file.is_hashed() {
+            waiting.push(*file)
+            size += file.text().len()
+        }
     }
     let part = size / min(1 + size / BYTES_PER_HASHER, HASHERS_MAX) + 1
-    mut parts: Vec<Hashed> = Vec.new(heap)
+    mut parts: Vec<&[&SourceFile]> = Vec.new(heap)
     mut start = 0_usize
-    while start < files.len() {
+    while start < waiting.len() {
         mut end = start
         mut len = 0_usize
-        while end < files.len() && len < part {
-            len += files[end].text().len()
+        while end < waiting.len() && len < part {
+            len += waiting[end].text().len()
             end += 1
         }
-        parts.push(Hashed(files: &files[start..end], digests: Vec.new(heap)))
+        parts.push(&waiting[start..end])
         start = end
     }
     Threads.each(parts.as_mut_slice(), |part| {
-        for file in part.files {
-            part.digests.push(digest(file.text().as_bytes()))
+        for file in *part {
+            file.digest().drop()
         }
     })
-    mut all: Vec<Array<u8, DIGEST_LEN>> = Vec.new(heap)
-    for part in &parts {
-        all.push_all(part.digests.as_slice())
-    }
-    all
 }
 
 /// An option that a file sets of the package of a name, as it is written there.
@@ -272,9 +263,8 @@ struct Keying {
     graph: &PackageGraph,
     texts: &PackageTexts,
     build: BuildOf,
-    /// Of each file, that of a package's manifest before those of its modules.
-    digests: Vec<Array<u8, DIGEST_LEN>>,
-    starts: Vec<PackageStart>,
+    /// Where the modules of each package start among all.
+    starts: Vec<usize>,
     /// The key of the package that every other sees, once it is known.
     core: Option<Key>,
     options: Vec<SetOption>,
@@ -302,16 +292,15 @@ impl Keying {
         let package = &self.texts.packages[nth]
         mut writer = self.writer("package")
         if package.node is Some(node) {
-            let start = self.starts[nth]
-            writer.put(&self.digests[start.file])
+            writer.put(package.manifest.digest())
             writer.put_count(package.module_count)
-            for module in 0..package.module_count {
-                let path = &self.texts.modules[start.module + module].path
-                writer.put_count(path.len())
-                for name in path {
+            let start = self.starts[nth]
+            for module in &self.texts.modules[start..start + package.module_count] {
+                writer.put_count(module.path.len())
+                for name in &module.path {
                     writer.put_text(name.as_str())
                 }
-                writer.put(&self.digests[start.file + 1 + module])
+                writer.put(module.file.digest())
             }
             let graph = self.graph
             let node = &graph.nodes[node]
@@ -347,7 +336,7 @@ impl Keying {
         mut writer = self.writer("asked")
         writer.put_count(self.graph.workspaces.len())
         for workspace in &self.graph.workspaces {
-            writer.put(&digest(workspace.source.text().as_bytes()))
+            writer.put(workspace.source.digest())
         }
         writer.put_count(self.keys.len())
         let texts = self.texts
