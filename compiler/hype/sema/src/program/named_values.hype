@@ -1,11 +1,12 @@
 //! The values that declarations name before any can be computed, and what waits for them.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ordering}
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.Show
 use core.map.Map
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.set.Set
 use core.vec.Vec
 use program.def.DefId
@@ -14,14 +15,16 @@ use program.signature.FnTypes
 use program.trait_ref.BoundsOf
 use program.ty.{ArgsId, TyId}
 use source.location.Location
+use source.source_file.FileId
+use source.span.Span
 use value.ValueId
 
 pub struct NamedValues {
     /// Where each value that a type holds the name of is named.
     places: Map<ValueId, Vec<NamedAt>>,
-    /// Where a name for a type is written that may bring the name of a value: in the order of the
-    /// source once every declaration is read.
-    names_written: Vec<NameWritten>,
+    /// The names of values, and those for types that may bring one: in the order of the source once
+    /// every declaration is read.
+    written: Vec<Written>,
     /// The types named with arguments before every declaration is read, which are still to be held to
     /// the bounds they state.
     pub types: Vec<NamedType>,
@@ -67,15 +70,25 @@ pub struct NamedAt {
     pub is_refused: bool,
 }
 
-/// A name for a type, written at `at`, whose declaration is `declared`.
+/// The place `nth` of those that name `value`.
+@derive(Copy, Eq, Show)
+pub struct ValuePlace { pub value: ValueId, pub nth: usize }
+
 @derive(Copy)
-struct NameWritten { at: Location, declared: Location }
+struct Written { at: Location, what: NameOf }
+
+@derive(Copy)
+enum NameOf {
+    Value(place: ValuePlace),
+    /// A type's, whose declaration is `declared`.
+    Name(declared: Location),
+}
 
 impl NamedValues {
     pub fn new(heap: Heap) -> NamedValues {
         NamedValues(
             places: Map.new(heap),
-            names_written: Vec.new(heap),
+            written: Vec.new(heap),
             types: Vec.new(heap),
             of_fields: Set.new(heap),
             unsure_fns: Vec.new(heap),
@@ -85,50 +98,55 @@ impl NamedValues {
 
     /// Keeps that `value` is named at `at`.
     pub fn push(self: &mut Self, heap: Heap, value: ValueId, at: Location) {
-        let at = NamedAt(at:, is_refused: false)
-        match self.places.get_mut(&value) {
-            Some(places) => places.push(at),
-            None => self.places.insert(value, Vec.from(heap, [at])).drop(),
+        let named = NamedAt(at:, is_refused: false)
+        let nth = match self.places.get_mut(&value) {
+            Some(places) => {
+                places.push(named)
+                places.len() - 1
+            },
+            None => {
+                self.places.insert(value, Vec.from(heap, [named])).drop()
+                0
+            },
         }
+        self.written.push(Written(at:, what: NameOf.Value(ValuePlace(value:, nth:))))
     }
 
     /// Keeps that a name for a type is written at `at`, whose declaration is `declared`.
     pub fn push_name(self: &mut Self, at: Location, declared: Location) {
-        self.names_written.push(NameWritten(at:, declared:))
+        self.written.push(Written(at:, what: NameOf.Name(declared)))
     }
 
-    /// Puts the names for types in the order of the source, once each that is asked of is kept.
+    /// Puts the names in the order of the source, once each that is asked of is kept.
     pub fn sort_names(self: &mut Self) {
-        self.names_written.as_mut_slice().sort_by(|a, b| a.at.order(b.at))
+        self.written.as_mut_slice().sort_by(|a, b| a.at.order(b.at))
     }
 
-    /// The places that name `value` and are in `within`, or in the declaration of a name for a type
-    /// that is written there, or in that of one written in it.
-    pub fn places_in(self: &Self, heap: Heap, value: ValueId, within: Location) -> Vec<usize> {
+    /// The places that name a value and are in `within`, or in the declaration of a name for a type
+    /// that is written there, or in that of one written in it: those of each value together.
+    pub fn values_in(self: &Self, heap: Heap, within: Location) -> Vec<ValuePlace> {
         mut found = Vec.new(heap)
-        let places = self.places(value)
-        let names = self.names_written.as_slice()
+        let written = self.written.as_slice()
         // Each text once, as names that need each other are written in each other's.
         mut texts = Vec.from(heap, [within])
+        mut seen: Set<Location> = Set.new(heap)
+        seen.insert(within).drop()
         mut read_count = 0_usize
         while read_count < texts.len() {
             let text = texts.as_slice()[read_count]
             read_count += 1
-            for nth in 0..places.len() {
-                if text.holds(places[nth].at) && !found.as_slice().contains(&nth) {
-                    found.push(nth)
-                }
-            }
-            let first = names.count_before(|name| name.at.order(text) == Ordering.Less)
-            for name in &names[first..] {
-                if !text.holds(name.at) {
+            let first = written.count_before(|it| it.at.order(text) == Ordering.Less)
+            for Written(at:, what:) in &written[first..] {
+                if !text.holds(*at) {
                     break
                 }
-                if !texts.as_slice().contains(&name.declared) {
-                    texts.push(name.declared)
+                match *what {
+                    .Value(place) => found.push(place),
+                    .Name(declared) => if seen.insert(declared) { texts.push(declared) },
                 }
             }
         }
+        found.as_mut_slice().sort_by(|a, b| a.value.index().cmp(&b.value.index()))
         found
     }
 
@@ -153,4 +171,33 @@ impl NamedValues {
         }
         named
     }
+}
+
+test "the values in a text are those of the names for types written there too, each text once" fn(
+    heap: Heap,
+) {
+    let at = |start: usize, end: usize| {
+        Location(file: FileId.new(0), span: Span.new(start, end))
+    }
+    let first = ValueId.new(0)
+    let second = ValueId.new(1)
+    let one = at(0, 10)
+    let other = at(20, 30)
+    let apart = at(40, 50)
+    mut named = NamedValues.new(heap)
+    named.push(heap, first, at(41, 42))
+    named.push(heap, first, at(25, 26))
+    named.push(heap, second, at(21, 22))
+    named.push(heap, first, at(5, 6))
+    // The two name each other.
+    named.push_name(at(27, 28), one)
+    named.push_name(at(7, 8), other)
+    named.sort_names()
+    let place = |value: ValueId, nth: usize| ValuePlace(value:, nth:)
+    let of_one = [place(first, 2), place(first, 1), place(second, 0)]
+    assert(named.values_in(heap, one).as_slice() == &of_one)
+    let of_other = [place(first, 1), place(first, 2), place(second, 0)]
+    assert(named.values_in(heap, other).as_slice() == &of_other)
+    assert(named.values_in(heap, apart).as_slice() == &[place(first, 0)])
+    assert(named.values_in(heap, at(60, 70)).is_empty())
 }

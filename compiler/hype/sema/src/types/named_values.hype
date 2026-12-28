@@ -14,7 +14,7 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
-use program.named_values.Misplaced
+use program.named_values.{Misplaced, ValuePlace}
 use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
@@ -78,8 +78,9 @@ fn is_computed(program: &Program, named: ValueId) -> bool {
         as_arg(program, computed, ty) is Some(_)
 }
 
-/// Computes the value `named` for the place `nth` that names it. What is wrong is reported there.
-pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result<(), Reported> {
+/// Computes the value that `place` names, for it. What is wrong is reported there.
+pub fn compute_named(program: &mut Program, place: ValuePlace) -> Result<(), Reported> {
+    let ValuePlace(value: named, nth:) = place
     let (def:, ty:) = match program.types.values[named] {
         .Named(def:, ty:, ..) => (def:, ty:),
         _ => { panic("a value that is named is kept as its name") },
@@ -129,6 +130,12 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     }
     mut named = Vec.new(program.heap)
     program.types.values_named(Arg.Ty(ty), &mut named)
+    let written = if named.iter().all(|value| is_computed(program, *value)) {
+        Vec.new(program.heap)
+    } else {
+        program.named_values.values_in(program.heap, within)
+    }
+    let written = written.as_slice()
     // Each is computed whatever is wrong with another.
     mut is_known = true
     for value in &named {
@@ -136,13 +143,12 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
             // Whichever place names it.
             continue
         }
-        mut places = program.named_values.places_in(program.heap, *value, within)
-        if places.is_empty() {
-            // One that a default brings is written where that is declared.
-            places.push(0)
-        }
-        for nth in &places {
-            if compute_named(program, *value, *nth) is Err(_) {
+        let first = written.count_before(|place| place.value.index() < value.index())
+        let end = written.count_before(|place| place.value.index() <= value.index())
+        // One that a default brings is written where that is declared.
+        let elsewhere = [ValuePlace(value: *value, nth: 0)]
+        for place in if first == end { elsewhere.as_slice() } else { &written[first..end] } {
+            if compute_named(program, *place) is Err(_) {
                 is_known = false
             }
         }
@@ -180,11 +186,9 @@ pub fn settle_misplaced(program: &mut Program) {
 /// Computes each value named in `within`, where a wrong type is written that holds none of them, for
 /// what is wrong with it as what is written there needs it.
 pub fn compute_within(program: &mut Program, within: Location) {
-    for value in &program.named_values.named(program.heap) {
-        for nth in program.named_values.places_in(program.heap, *value, within) {
-            // What is wrong with it is reported.
-            let _ = compute_named(program, *value, nth)
-        }
+    for place in program.named_values.values_in(program.heap, within) {
+        // What is wrong with it is reported.
+        let _ = compute_named(program, place)
     }
 }
 

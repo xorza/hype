@@ -12,7 +12,7 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.trait_error.TraitError
 use program.lazy.Lazy
-use program.named_values.UnsureFn
+use program.named_values.{UnsureFn, ValuePlace}
 use resolve.Resolver
 use resolve.signatures.signature
 use resolve.traits.conformance.impl_types
@@ -80,7 +80,7 @@ pub fn settle_values(resolver: &mut Resolver) {
         mut nth = 0_usize
         while nth < program.named_values.places(*value).len() {
             // What is wrong with it is reported.
-            let _ = compute_named(program, *value, nth)
+            let _ = compute_named(program, ValuePlace(value: *value, nth:))
             nth += 1
         }
     }
