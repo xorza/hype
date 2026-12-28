@@ -3,6 +3,7 @@
 #include "sema/resolve/condition.h"
 #include "sema/resolve/marker_kind.h"
 #include "sema/resolve/stated_types.h"
+#include "sema/types/callable.h"
 #include "sema/types/instance.h"
 #include <string.h>
 
@@ -132,23 +133,24 @@ void check_entry(Checker *c, Function *f, const Token *at) {
         }
         f->package->entry = f;
     }
-    if (f->unread_signature) {
-        return;
-    }
     const LangItems *lang = &c->checked->lang;
-    if (f->waits && !require_lang(c->syntax, lang, LI_RUNTIME_RUN, at->span,
-                                  main    ? "a `main` that may wait is run by"
-                                  : bench ? "a bench that may wait is run by"
-                                          : "a test that may wait is run by")) {
-        return;
-    }
     const Item *timer = bench ? lang->items[LI_BENCH_OF] : NULL;
     if (bench && !timer) {
+        // Of the program, and so told once, whatever the bench is.
         if (!c->checked->untimed) {
             (void)require_lang(c->syntax, lang, LI_BENCH_OF, at->span,
                                "what times a bench is made by");
             c->checked->untimed = true;
         }
+        return;
+    }
+    if (f->unread_signature || holds_unknown(f)) {
+        return;
+    }
+    if (f->waits && !require_lang(c->syntax, lang, LI_RUNTIME_RUN, at->span,
+                                  main    ? "a `main` that may wait is run by"
+                                  : bench ? "a bench that may wait is run by"
+                                          : "a test that may wait is run by")) {
         return;
     }
     f->start = NEW(c->arena, Start, 1);

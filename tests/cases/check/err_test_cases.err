@@ -61,3 +61,12 @@ src/main.hype:76:1: error: `@cases` stands on a test
 src/main.hype:76:11: error: `@cases` stands on a test
 @cases(3) @cases(4)
           ^^^^^^^^^
+src/main.hype:81:36: error: `Missing` is not declared
+test "takes what is no type" fn(a: Missing, b: &Missing) { }
+                                   ^^^^^^^
+src/main.hype:81:49: error: `Missing` is not declared
+test "takes what is no type" fn(a: Missing, b: &Missing) { }
+                                                ^^^^^^^
+src/main.hype:83:51: error: `Missing` is not declared
+test "returns what is no type" fn() -> Result<(), Missing> { Ok(()) }
+                                                  ^^^^^^^

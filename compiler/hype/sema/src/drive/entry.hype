@@ -200,9 +200,9 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
 /// effect it uses, and what it returns, where a run ends with that. An error is reported.
 fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Started> {
     let at = program.def_location(def)
-    // One that could not be read is reported as that.
+    // One that could not be read, or has a type that could not, is reported as that.
     let signature = match program.defs.signatures[def] {
-        .Done(Ok(signature)) => signature,
+        .Done(Ok(signature)) if !signature.holds_error(&program.types) => signature,
         _ => { return None },
     }
     let heap = program.lang.get(LangItem.Heap)

@@ -80,3 +80,9 @@ fn takes_a_value(a: u8) { }
 
 @cases(3) @cases(4)
 struct NoTest { }
+
+// The type is said to be wrong, and nothing more.
+@cases(2)
+test "takes what is no type" fn(a: Missing, b: &Missing) { }
+
+test "returns what is no type" fn() -> Result<(), Missing> { Ok(()) }

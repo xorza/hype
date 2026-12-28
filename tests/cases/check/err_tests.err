@@ -49,9 +49,6 @@ test "hides its error" fn() -> Result<(), Hidden> { }
 src/main.hype:43:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @off(false)
 ^^^^^^^^^^^
-src/main.hype:46:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
-test "missing type" fn() -> Missing { }
-      ^^^^^^^^^^^^
 src/main.hype:46:29: error: `Missing` is not declared
 test "missing type" fn() -> Missing { }
                             ^^^^^^^

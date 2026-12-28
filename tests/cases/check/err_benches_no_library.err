@@ -1,3 +1,6 @@
 src/main.hype:2:8: error: what times a bench is made by the item marked `@lang(bench_of)`, which no package of the program declares
-bench "is timed by nobody" { }
-       ^^^^^^^^^^^^^^^^^^
+bench "takes what is no type" fn(a: Missing) { }
+       ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:2:37: error: `Missing` is not declared
+bench "takes what is no type" fn(a: Missing) { }
+                                    ^^^^^^^
