@@ -28,7 +28,8 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g);
 void declare_defaults(Checker *c, Record *record);
 void collect_defaults(Checked *checked, Record *record);
 const Item *qualified_constant(Checker *c, const Node *n);
-Expr *associated_value(Checker *c, const Node *n);
+typedef enum { AS_VALUE, AS_TYPE_ARGUMENT } ConstantUse;
+Expr *associated_value(Checker *c, const Node *n, ConstantUse use);
 // Tells that the type `owner` has no constant of the name that `n` gives after its dot.
 void no_member_constant(Checker *c, const Node *n, const char *owner);
 void collect_constant(Checked *checked, const Item *item);

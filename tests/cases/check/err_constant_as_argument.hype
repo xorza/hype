@@ -1,0 +1,28 @@
+//- package.hype
+name = "corpus.err_constant_as_argument"
+//- src/main.hype
+// What a block with parameters computes is no argument of a type, in a body as in a header.
+struct S { it: i32 }
+impl S { comptime N: usize = 3 }
+struct G[T] { it: Option[T] }
+impl[T] G[T] {
+ comptime N: usize = 3
+ comptime M: Array[u8, 3] = [0, 0, 0]
+ comptime X: usize = 4 + true
+ fn inner() -> usize { let y: Array[u8, Self.N] = [0, 0, 0]
+  Self.N } }
+struct V[comptime N: usize] { x: Array[u8, N] }
+fn take[comptime N: usize]() -> usize { N }
+fn e(x: Array[u8, 3]) { let y: Array[u8, G[u8].N] = x }
+fn f(x: Array[u8, 3]) { let y: Array[u8, S.N] = x }
+fn g() -> usize { take[G[u8].N]() + take[S.N]() + take[G.N]() }
+fn h(x: V[3]) { let y: V[G[u8].N] = x }
+fn i() -> usize { V[G[u8].N](x: [0, 0, 0]).x.len() }
+fn j(x: Array[u8, G[u8].N]) { let y: Array[u8, G[u8].X] = x }
+fn k(x: Array[u8, G.N]) { let y: Array[u8, G.X] = x }
+fn l(x: Array[u8, G[u8].N]) -> usize { x.len() }
+struct Q { it: Array[u8, G[u8].N] }
+fn m(x: usize) -> i32 { match x { G[u8].N => 1, S.N => 2, _ => 3 } }
+comptime C: usize = take[G[u8].N]()
+comptime F: Array[u8, G[u8].N] = [0, 0, 0]
+fn main() { }

@@ -321,7 +321,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         }
     }
     Expr *e = constant             ? computed(c, constant, n)
-              : n->kind == N_FIELD ? associated_value(c, n)
+              : n->kind == N_FIELD ? associated_value(c, n, AS_TYPE_ARGUMENT)
                                    : NULL;
     if (!e && n->kind == N_FIELD) {
         const Node *base = required(n, R_BASE);

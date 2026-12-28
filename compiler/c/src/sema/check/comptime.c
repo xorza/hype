@@ -757,7 +757,7 @@ Expr *local_constant(Checker *c, const Node *n) {
     }
     return make_expr(c, n, LITERAL, unit_type(), NULL);
 }
-static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
+static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner, ConstantUse use) {
     const Token *id = token_of(n, R_NAME);
     const Token *at = token_of(f->node, R_NAME);
     check_visibility(c->module, id, f->module, f->node, at);
@@ -785,7 +785,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     if (!accepts_owner(c, id, f, owner, g)) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    if (g.count && !c->function) {
+    if (g.count && use == AS_TYPE_ARGUMENT) {
         diagnose(c->syntax, (Problem){.span = id->span,
                                       .text = "this is computed for the arguments of its `impl` "
                                               "block, so it is no argument of a type",
@@ -899,11 +899,11 @@ void no_member_constant(Checker *c, const Node *n, const char *owner) {
              (Problem){.span = id->span,
                        .text = combine(c->arena, start, token_text(c->syntax, id), "`")});
 }
-Expr *associated_value(Checker *c, const Node *n) {
+Expr *associated_value(Checker *c, const Node *n, ConstantUse use) {
     const MemberConstant found = member_constant(c, n);
     const Type owner = found.owner;
     if (found.member && found.member->constant) {
-        return member_value(c, n, found.member, owner);
+        return member_value(c, n, found.member, owner, use);
     }
     if (found.member && found.member->node->kind == N_COMPTIME_LET) {
         // A name for a type, which is told of where it is declared.

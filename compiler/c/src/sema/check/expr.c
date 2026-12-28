@@ -197,7 +197,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
         check_error(c, n, combine(c->arena, "`move` is called: `", path, "()`"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    Expr *constant = associated_value(c, n);
+    Expr *constant = associated_value(c, n, AS_VALUE);
     if (constant) {
         return constant;
     }
