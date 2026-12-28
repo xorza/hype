@@ -30,7 +30,7 @@ impl Str {
     export unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str
 
     /// The text of `bytes`, or `None` where they are not UTF-8.
-    export fn from_bytes(bytes: &[u8]) -> Option[&Str] {
+    export fn from_bytes(bytes: &[u8]) -> Option<&Str> {
         if is_utf8(bytes) { Some(unsafe { Str.from_bytes_unchecked(bytes) }) } else { None }
     }
 
@@ -40,19 +40,19 @@ impl Str {
     }
 
     /// Where the first `wanted` starts. An empty text is at the start.
-    export fn find[P: Pattern](self: &Self, wanted: P) -> Option[usize] {
+    export fn find<P: Pattern>(self: &Self, wanted: P) -> Option<usize> {
         mut room = [0_u8, 0, 0, 0]
         pattern.find(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
     }
 
     /// Where the last `wanted` starts. An empty text is at the end.
-    export fn rfind[P: Pattern](self: &Self, wanted: P) -> Option[usize] {
+    export fn rfind<P: Pattern>(self: &Self, wanted: P) -> Option<usize> {
         mut room = [0_u8, 0, 0, 0]
         pattern.rfind(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
     }
 
     /// Where the first character starts that `holds` is true for.
-    export fn find_where(self: &Self, holds: &fn(char) -> bool) -> Option[usize] {
+    export fn find_where(self: &Self, holds: &fn(char) -> bool) -> Option<usize> {
         mut chars = self.chars()
         loop {
             let at = self.len() - chars.as_str().len()
@@ -63,25 +63,25 @@ impl Str {
         }
     }
 
-    export fn contains[P: Pattern](self: &Self, wanted: P) -> bool {
+    export fn contains<P: Pattern>(self: &Self, wanted: P) -> bool {
         self.find(wanted.move()) is Some(_)
     }
 
-    export fn starts_with[P: Pattern](self: &Self, start: P) -> bool {
+    export fn starts_with<P: Pattern>(self: &Self, start: P) -> bool {
         self.strip_prefix(start.move()) is Some(_)
     }
 
-    export fn ends_with[P: Pattern](self: &Self, end: P) -> bool {
+    export fn ends_with<P: Pattern>(self: &Self, end: P) -> bool {
         self.strip_suffix(end.move()) is Some(_)
     }
 
     /// What follows `start`, or `None` where the text does not start with it.
-    export fn strip_prefix[P: Pattern](self: &Self, start: P) -> Option[&Str] {
+    export fn strip_prefix<P: Pattern>(self: &Self, start: P) -> Option<&Str> {
         mut room = [0_u8, 0, 0, 0]
         self.after_start(text_of(&start.wanted(), &mut room))
     }
 
-    fn after_start(self: &Self, start: &Str) -> Option[&Str] {
+    fn after_start(self: &Self, start: &Str) -> Option<&Str> {
         if !self.as_bytes().starts_with(start.as_bytes()) {
             return None
         }
@@ -89,12 +89,12 @@ impl Str {
     }
 
     /// What stands before `end`, or `None` where the text does not end with it.
-    export fn strip_suffix[P: Pattern](self: &Self, end: P) -> Option[&Str] {
+    export fn strip_suffix<P: Pattern>(self: &Self, end: P) -> Option<&Str> {
         mut room = [0_u8, 0, 0, 0]
         self.before_end(text_of(&end.wanted(), &mut room))
     }
 
-    fn before_end(self: &Self, end: &Str) -> Option[&Str] {
+    fn before_end(self: &Self, end: &Str) -> Option<&Str> {
         if !self.as_bytes().ends_with(end.as_bytes()) {
             return None
         }
@@ -103,7 +103,7 @@ impl Str {
 
     /// The parts `separator` parts it into, one more than there are of it: `""` has one. An empty
     /// separator panics; `chars` gives the characters.
-    export fn split[P: Pattern](self: &Self, separator: P) -> Split[P] {
+    export fn split<P: Pattern>(self: &Self, separator: P) -> Split<P> {
         mut room = [0_u8, 0, 0, 0]
         if text_of(&separator.wanted(), &mut room).is_empty() {
             panic("a text is split by an empty one")
@@ -112,15 +112,15 @@ impl Str {
     }
 
     /// What stands before the first `separator` and what after it.
-    export fn split_once[P: Pattern](
+    export fn split_once<P: Pattern>(
         self: &Self,
         separator: P,
-    ) -> Option[(before: &Str, after: &Str)] {
+    ) -> Option<(before: &Str, after: &Str)> {
         mut room = [0_u8, 0, 0, 0]
         self.around(text_of(&separator.wanted(), &mut room))
     }
 
-    fn around(self: &Self, separator: &Str) -> Option[(before: &Str, after: &Str)] {
+    fn around(self: &Self, separator: &Str) -> Option<(before: &Str, after: &Str)> {
         pattern
             .find(self.as_bytes(), separator.as_bytes())
             .map(|at| (before: &self[..at], after: &self[at + separator.len()..]))
@@ -133,12 +133,12 @@ impl Str {
 
     /// The text with `other` in place of each `wanted`, found from the start on, none of them in
     /// another. An empty `wanted` panics, as of `split`.
-    export fn replace[P: Pattern, A: Alloc](
+    export fn replace<P: Pattern, A: Alloc>(
         self: &Self,
         alloc: A,
         wanted: P,
         other: &Str,
-    ) -> String[A] {
+    ) -> String<A> {
         mut text = String.new(alloc.move())
         mut is_first = true
         for part in self.split(wanted.move()) {
@@ -178,19 +178,19 @@ impl Str {
     }
 
     /// It in upper case, by the rules of Unicode that are of no one language: `ß` is `SS`.
-    export fn to_upper[A: Alloc](self: &Self, alloc: A) -> String[A] {
+    export fn to_upper<A: Alloc>(self: &Self, alloc: A) -> String<A> {
         letter_case.text_of(alloc.move(), self, letter_case.upper)
     }
 
     /// It in lower case, by the rules of Unicode that are of no one language: a sigma that ends a
     /// word is `ς`, and any other `σ`.
-    export fn to_lower[A: Alloc](self: &Self, alloc: A) -> String[A] {
+    export fn to_lower<A: Alloc>(self: &Self, alloc: A) -> String<A> {
         letter_case.text_to_lower(alloc.move(), self)
     }
 
     /// The text by which `eq_ignoring_case` compares it, for the key of a `Map` and not to be shown:
     /// `STRASSE` and `Straße` give `strasse`.
-    export fn fold_case[A: Alloc](self: &Self, alloc: A) -> String[A] {
+    export fn fold_case<A: Alloc>(self: &Self, alloc: A) -> String<A> {
         letter_case.text_of(alloc.move(), self, letter_case.folded)
     }
 
@@ -201,12 +201,12 @@ impl Str {
     }
 
     /// It with each of `a` to `z` made large.
-    export fn to_ascii_upper[A: Alloc](self: &Self, alloc: A) -> String[A] {
+    export fn to_ascii_upper<A: Alloc>(self: &Self, alloc: A) -> String<A> {
         letter_case.text_of_ascii(alloc.move(), self, |c| c.to_ascii_upper())
     }
 
     /// It with each of `A` to `Z` made small.
-    export fn to_ascii_lower[A: Alloc](self: &Self, alloc: A) -> String[A] {
+    export fn to_ascii_lower<A: Alloc>(self: &Self, alloc: A) -> String<A> {
         letter_case.text_of_ascii(alloc.move(), self, |c| c.to_ascii_lower())
     }
 
@@ -310,7 +310,7 @@ test "bytes are a text where UTF-8 has them" {
     ] {
         // At the start, and where a word of 8 bytes ends before, in and after it.
         for before in &[0_usize, 7, 8, 9, 15, 16] {
-            mut room: Array[u8, 24] = Array.filled(0x61)
+            mut room: Array<u8, 24> = Array.filled(0x61)
             let end = *before + bytes.len()
             room[*before..end].copy_from(**bytes)
             assert(is_utf8(&room[..end]) == *is_text)

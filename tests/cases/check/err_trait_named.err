@@ -47,5 +47,5 @@ src/main.hype:21:22: error: expected a type
 fn stated() { let x: Shape = 1 }
                      ^^^^^
 src/main.hype:23:25: error: expected a type
-fn argument() { generic[Shape]() }
+fn argument() { generic<Shape>() }
                         ^^^^^

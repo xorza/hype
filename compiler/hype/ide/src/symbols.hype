@@ -28,8 +28,8 @@ export struct Found {
 
 /// What `programs` declare whose names have the letters of `asked` in their order, the best of them first. Of what
 /// is built alone, as others' names would bury a person's own.
-export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec[Found] from programs {
-    mut found: Vec[Found] = Vec.new(heap)
+export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec<Found> from programs {
+    mut found: Vec<Found> = Vec.new(heap)
     for program in programs {
         let program = *program
         for file in program.sources.files().ids() {

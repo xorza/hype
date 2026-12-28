@@ -6,7 +6,7 @@ use core.vec.Vec
 /// How far the parts of a function's code moved to its start once all was written.
 pub struct Shifts {
     /// In the order of the code. None where nothing moved.
-    list: Vec[Shift],
+    list: Vec<Shift>,
 }
 
 /// What was written at `at` or after it, up to the next one, is `by` bytes before where it was.

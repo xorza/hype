@@ -124,7 +124,7 @@ static Expr *value_before_brackets(Checker *c, const Node *n, Type want) {
     if (n->kind == N_BRACKET) {
         return index_expr(c, n, want);
     }
-    if (check_as(c, required(n, R_BASE), unknown_type(), PLACE)->type.kind != UNKNOWN) {
+    if (check_as(c, required(n, R_BASE), unknown_type(), INVALID_HINT)->type.kind != UNKNOWN) {
         check_error(c, n, TYPES_OF_VALUE);
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);

@@ -60,7 +60,7 @@ struct Handshake {
     transcript: HandshakeHash,
     suite: Tls13CipherSuite,
     key_schedule: KeyScheduleTrafficWithClientFinishedPending,
-    sni: Option[String],
+    sni: Option<String>,
     sends_tickets: bool,
 }
 
@@ -75,7 +75,7 @@ impl CompleteClientHelloHandling {
         client_hello: &ClientHelloPayload,
         parsed: &HandshakePayload,
         encoded: &[u8],
-    ) -> Result[ServerState, Error]
+    ) -> Result<ServerState, Error>
             uses Clock, Random {
         let heap = common.heap
         let exts = &client_hello.extensions
@@ -102,7 +102,7 @@ impl CompleteClientHelloHandling {
         }
 
         // See if there is a KeyShare for the selected kx group.
-        mut chosen_share: Option[&KeyShareEntry] = None
+        mut chosen_share: Option<&KeyShareEntry> = None
         for share in shares {
             if share.group == self.chosen.group.name() {
                 chosen_share = Some(share)
@@ -158,7 +158,7 @@ impl CompleteClientHelloHandling {
             resuming is Some(_),
         )?
 
-        mut asked: Option[&ClientAuth] = None
+        mut asked: Option<&ClientAuth> = None
         if resuming.move() is Some(resuming) {
             common.handshake_kind = Some(HandshakeKind.Resumed)
             let Resuming(session:, ..) = resuming.move()
@@ -267,7 +267,7 @@ impl CompleteClientHelloHandling {
         client_hello: &ClientHelloPayload,
         parsed: &HandshakePayload,
         encoded: &[u8],
-    ) -> Result[Option[Resuming], Error]
+    ) -> Result<Option<Resuming>, Error>
             uses Clock, Random {
         let exts = &client_hello.extensions
         let psk_offer = exts.preshared_key_offer.as_ref() else { return None }
@@ -330,8 +330,8 @@ fn emit_server_hello(
     client_hello: &ClientHelloPayload,
     key_share: KeyShareEntry,
     shared_secret: &SecretBlock,
-    resuming: Option[&Resuming],
-) -> Result[KeyScheduleHandshake, Error]
+    resuming: Option<&Resuming>,
+) -> Result<KeyScheduleHandshake, Error>
         uses Random {
     mut extensions = ServerExtensions.empty(common.heap)
     extensions.key_share = Some(key_share.move())
@@ -379,7 +379,7 @@ fn emit_encrypted_extensions(
     common: &mut CommonState,
     hello: &ClientHelloPayload,
     is_resumed: bool,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     let extensions = process_extensions(common, hello, is_resumed)?
     flight.add(transcript, &HandshakePayload.EncryptedExtensions(extensions.move()))
     return ()
@@ -409,7 +409,7 @@ fn emit_certificate_and_verify(
     common: &mut CommonState,
     certified: &CertifiedKey,
     schemes: &[SignatureScheme],
-) -> Result[(), Error]
+) -> Result<(), Error>
         uses Random {
     let scheme = certified.key.choose_scheme(schemes) else {
         fail common.send_fatal_alert(
@@ -451,7 +451,7 @@ fn emit_finished(
 pub struct ExpectAndSkipRejectedEarlyData { skip_data_left: usize, next: ExpectClientHello }
 
 impl ExpectAndSkipRejectedEarlyData {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ServerState, Error]
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ServerState, Error>
             uses Clock, Random {
         let ExpectAndSkipRejectedEarlyData(skip_data_left:, next:) = self.move()
         // "The server then ignores early data by skipping all records with an external content type of "application_data" (indicating
@@ -471,7 +471,7 @@ impl ExpectAndSkipRejectedEarlyData {
 pub struct ExpectCertificate { hs: Handshake, client_auth: &ClientAuth }
 
 impl ExpectCertificate {
-    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[ServerState, Error]
+    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<ServerState, Error>
             uses Clock {
         let ExpectCertificate(hs:, client_auth:) = self.move()
         mut hs = hs.move()
@@ -519,7 +519,7 @@ impl ExpectCertificate {
 pub struct ExpectCertificateVerify { hs: Handshake, client_cert: CertificateChain }
 
 impl ExpectCertificateVerify {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ServerState, Error] {
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ServerState, Error> {
         let ExpectCertificateVerify(hs:, client_cert:) = self.move()
         mut hs = hs.move()
         let (sig:, encoded:) = match &m.payload {
@@ -541,7 +541,7 @@ impl ExpectCertificateVerify {
 pub struct ExpectFinished { hs: Handshake }
 
 impl ExpectFinished {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ServerState, Error]
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ServerState, Error>
             uses Clock, Random {
         let Handshake(config:, transcript:, suite:, key_schedule:, sni:, sends_tickets:) =
             self.hs.move()
@@ -581,12 +581,12 @@ fn emit_tickets(
     config: &ServerConfig,
     common: &mut CommonState,
     suite: Tls13CipherSuite,
-    sni: Option[String],
+    sni: Option<String>,
     resumption: &KeyScheduleResumption,
 )
         uses Clock, Random {
     let heap = common.heap
-    mut client_cert_chain: Option[CertificateChain] = None
+    mut client_cert_chain: Option<CertificateChain> = None
     if common.peer_certificates.as_ref() is Some(chain) {
         client_cert_chain = Some(clone_chain(heap, chain))
     }

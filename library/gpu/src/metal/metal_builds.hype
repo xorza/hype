@@ -19,7 +19,7 @@ pub struct BuildQueue {
     fence: Id,
     /// It stands at an odd number while this queue has its turn.
     turns: Id,
-    turn: Atomic[u64],
+    turn: Atomic<u64>,
 }
 
 /// One thing to be built.

@@ -16,9 +16,9 @@ use usage_error.UsageError
 /// The arguments of a command line, each to what it belongs. The library's own, as `Shape` is.
 export struct Line {
     args: &[&Str],
-    given: Vec[Given],
+    given: Vec<Given>,
     /// The numbers of the commands, each of those of the one before.
-    pub commands: Vec[usize],
+    pub commands: Vec<usize>,
     /// What was understood of it: the program's name and those of the commands.
     command: String,
 }
@@ -40,7 +40,7 @@ impl Line {
     }
 
     /// The texts of the part `part` below `level` commands, in the order they stand in.
-    pub fn texts(self: &Self, heap: Heap, level: usize, part: usize) -> Vec[&Str] from inner(self) {
+    pub fn texts(self: &Self, heap: Heap, level: usize, part: usize) -> Vec<&Str> from inner(self) {
         mut texts = Vec.new(heap)
         for given in self.given.iter() {
             if given.level == level && given.part == part {
@@ -57,7 +57,7 @@ impl Line {
         about: &About,
         shape: &Shape,
         args: &[&Str],
-    ) -> Result[Line, Stop] from args {
+    ) -> Result<Line, Stop> from args {
         mut reading = Reading(
             heap:,
             line: Line(
@@ -69,7 +69,7 @@ impl Line {
             at: 0,
         )
         // Help is had whatever else is wrong with the line, so what is wrong waits for its end.
-        mut wrong: Option[Stop] = None
+        mut wrong: Option<Stop> = None
         while !reading.is_done() {
             match reading.next(shape) {
                 Ok(.More) => { },
@@ -133,11 +133,11 @@ impl Reading {
         self.line.args[self.at - 1]
     }
 
-    fn own[T: Show](self: &Self, value: T) -> String {
+    fn own<T: Show>(self: &Self, value: T) -> String {
         String.from(self.heap, value.move())
     }
 
-    fn next(self: &mut Self, root: &Shape) -> Result[Step, UsageError] {
+    fn next(self: &mut Self, root: &Shape) -> Result<Step, UsageError> {
         let arg = self.take()
         if arg == "--" {
             self.take_all(root)?
@@ -157,7 +157,7 @@ impl Reading {
     }
 
     /// `option` is without its `--`.
-    fn take_named(self: &mut Self, root: &Shape, option: &Str) -> Result[Step, UsageError] {
+    fn take_named(self: &mut Self, root: &Shape, option: &Str) -> Result<Step, UsageError> {
         // Where the value starts in the argument, after `--` and `=`.
         let (name:, start:) = match option.split_once('=') {
             Some(parts) => (name: parts.before, start: Some(parts.before.len() + 3)),
@@ -176,7 +176,7 @@ impl Reading {
                 }
             }
         }
-        mut known: Vec[&Str] = Vec.new(self.heap)
+        mut known: Vec<&Str> = Vec.new(self.heap)
         for level in (0..=self.level()).rev() {
             for (at: _, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
                 if !part.told.is_hidden {
@@ -194,7 +194,7 @@ impl Reading {
     }
 
     /// `-j 8`, `-j8`, `-j=8` or `-abc`: `arg` is all of it.
-    fn take_letters(self: &mut Self, root: &Shape, arg: &Str) -> Result[Step, UsageError] {
+    fn take_letters(self: &mut Self, root: &Shape, arg: &Str) -> Result<Step, UsageError> {
         mut at = 1_usize
         while at < arg.len() {
             let letter = letter_at(arg, at)
@@ -221,7 +221,7 @@ impl Reading {
         Step.More
     }
 
-    fn short(self: &Self, root: &Shape, letter: &Str) -> Option[(level: usize, part: usize)] {
+    fn short(self: &Self, root: &Shape, letter: &Str) -> Option<(level: usize, part: usize)> {
         for level in (0..=self.level()).rev() {
             for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
                 if part.told.short.as_str() == letter {
@@ -238,8 +238,8 @@ impl Reading {
         level: usize,
         nth: usize,
         part: &Part,
-        start: Option[usize],
-    ) -> Result[(), UsageError] {
+        start: Option<usize>,
+    ) -> Result<(), UsageError> {
         if part.is_flag() {
             if start is Some(_) {
                 fail UsageError.ValueOfFlag(self.own(part))
@@ -249,7 +249,7 @@ impl Reading {
         if start is Some(start) {
             return self.give(level, nth, part, start)
         }
-        mut next: Option[String] = None
+        mut next: Option<String> = None
         if !self.is_done() && self.line.args[self.at] != "--" {
             let text = self.line.args[self.at]
             if !is_option(text) {
@@ -265,7 +265,7 @@ impl Reading {
         )
     }
 
-    fn take_command(self: &mut Self, root: &Shape, name: &Str) -> Result[Step, UsageError] {
+    fn take_command(self: &mut Self, root: &Shape, name: &Str) -> Result<Step, UsageError> {
         if name != "help" {
             self.go_to(root, name)?
             return Step.More
@@ -280,7 +280,7 @@ impl Reading {
         Step.Help
     }
 
-    fn go_to(self: &mut Self, root: &Shape, name: &Str) -> Result[(), UsageError] {
+    fn go_to(self: &mut Self, root: &Shape, name: &Str) -> Result<(), UsageError> {
         let shape = self.shape(root)
         if shape.commands.is_empty() {
             fail UsageError.OneTooMany(self.own(name))
@@ -292,7 +292,7 @@ impl Reading {
                 return ()
             }
         }
-        mut known: Vec[&Str] = Vec.new(self.heap)
+        mut known: Vec<&Str> = Vec.new(self.heap)
         for command in shape.commands.iter() {
             if !command.told.is_hidden {
                 known.push(command.name.as_str())
@@ -307,7 +307,7 @@ impl Reading {
     }
 
     /// Takes the argument that was read last.
-    fn take_place(self: &mut Self, root: &Shape) -> Result[(), UsageError] {
+    fn take_place(self: &mut Self, root: &Shape) -> Result<(), UsageError> {
         let level = self.level()
         for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Place) {
             if part.is_many() || !self.is_given(level, at) {
@@ -318,7 +318,7 @@ impl Reading {
     }
 
     /// Takes what follows `--`.
-    fn take_all(self: &mut Self, root: &Shape) -> Result[(), UsageError] {
+    fn take_all(self: &mut Self, root: &Shape) -> Result<(), UsageError> {
         let level = self.level()
         let rest = root.below(&self.line.commands[..level]).of_kind(Kind.Rest).next()
         while !self.is_done() {
@@ -338,7 +338,7 @@ impl Reading {
         nth: usize,
         part: &Part,
         start: usize,
-    ) -> Result[(), UsageError] {
+    ) -> Result<(), UsageError> {
         if !part.is_many() && self.is_given(level, nth) {
             fail UsageError.Repeated(self.own(part))
         }
@@ -350,7 +350,7 @@ impl Reading {
     }
 
     /// What has to be given and is not.
-    fn missing(self: &Self, root: &Shape) -> Option[UsageError] {
+    fn missing(self: &Self, root: &Shape) -> Option<UsageError> {
         for level in 0..=self.level() {
             for (at:, item: part) in root
                 .below(&self.line.commands[..level])

@@ -44,7 +44,7 @@ impl Block {
         }
         let margin = &text[line..scan.end_while(text, line, is_indent)]
         mut model = 0_usize
-        mut indent: Option[usize] = None
+        mut indent: Option<usize> = None
         mut at = line_break(text, open) + 1
         while at <= text.len() {
             let start = scan.end_while(text, at, is_indent)

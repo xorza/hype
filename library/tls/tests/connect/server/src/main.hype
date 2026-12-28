@@ -29,12 +29,12 @@ struct Asked {
     @Place @Arg(help: "The file of the certificate's key") key: String,
     @Place @Arg(help: "How many bytes each client sends") len: usize,
     @Arg(help: "How many clients come") count: u32 = 1,
-    @Arg(help: "What it speaks", value: "name") protocol: Option[String],
+    @Arg(help: "What it speaks", value: "name") protocol: Option<String>,
     @Arg(
         help:
             "The file of the certificate of whom it trusts to say who a client is: it asks no client where none is named",
         value: "file",
-    ) trusted: Option[String],
+    ) trusted: Option<String>,
 }
 
 comptime ABOUT: About = About(
@@ -48,7 +48,7 @@ async fn main(heap: Heap) -> u8
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let certified = certified(heap, asked.certificate.as_str(), asked.key.as_str())
     mut config = ServerConfig.new(heap, certified.move())
-    mut protocols: Vec[&Str] = Vec.new(heap)
+    mut protocols: Vec<&Str> = Vec.new(heap)
     if &asked.protocol is Some(protocol) {
         protocols.push(protocol.as_str())
     }
@@ -81,7 +81,7 @@ async fn serve(
     config: &ServerConfig,
     protocols: &[&Str],
     len: usize,
-) -> Result[(), TlsError]
+) -> Result<(), TlsError>
         uses Clock, Net, Out, Random, Tasks {
     let stream = TlsStream.accept(heap, tcp.move(), config, protocols, Duration.from_s(10)).await()?
     defer stream.close()
@@ -90,7 +90,7 @@ async fn serve(
     Out.print("${stream.handshake_kind()} ${protocol} ${is_known}")
 
     mut left = len
-    mut room = Array[u8, 4096].filled(0)
+    mut room = Array<u8, 4096>.filled(0)
     while left > 0 {
         let count = stream.read(&mut room).await()?
         if count == 0 {

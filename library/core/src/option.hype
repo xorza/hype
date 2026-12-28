@@ -7,16 +7,16 @@ use marker.Copy
 
 /// `Some(x)` or `None`, which a file names with no `use`. It holds a must-close value too.
 @lang(option)
-export enum Option[@must_close T] { Some(value: T), None }
+export enum Option<@must_close T> { Some(value: T), None }
 
 /// An option of a copied value is copied.
-impl[T: Copy] Copy for Option[T] { }
+impl<T: Copy> Copy for Option<T> { }
 
 /// `Some(a)` is equal to `Some(b)` where `a` is to `b`, and `None` to `None`.
-impl[T: Eq] Eq for Option[T] { }
+impl<T: Eq> Eq for Option<T> { }
 
 /// `None` is below each `Some`, and those stand as their values do.
-impl[T: Ord] Ord for Option[T] {
+impl<T: Ord> Ord for Option<T> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         match self, other {
             Some(one), Some(to) => Ord.cmp(one, to),
@@ -28,28 +28,28 @@ impl[T: Ord] Ord for Option[T] {
 }
 
 /// `Some(3)` or `None`, as a derived `Show` writes an enum.
-impl[T: Show] Show for Option[T] { }
+impl<T: Show> Show for Option<T> { }
 
 /// Options that are equal add the same.
-impl[T: Hash] Hash for Option[T] { }
+impl<T: Hash> Hash for Option<T> { }
 
-impl[@must_close T] Option[T] {
+impl<@must_close T> Option<T> {
     /// The value lent, where there is one.
-    export fn as_ref(self: &Self) -> Option[&T] {
+    export fn as_ref(self: &Self) -> Option<&T> {
         match self {
             Some(value) => Some(value),
             None => None,
         }
     }
 
-    export fn as_mut(self: &mut Self) -> Option[&mut T] {
+    export fn as_mut(self: &mut Self) -> Option<&mut T> {
         match self {
             Some(value) => Some(value),
             None => None,
         }
     }
     /// What `value` makes of the value, where there is one: `None` stays `None`, and nothing is asked.
-    export fn map[@must_close R](self: Self, value: fn(T) -> R) -> Option[R] {
+    export fn map<@must_close R>(self: Self, value: fn(T) -> R) -> Option<R> {
         match self {
             Some(there) => Some(value(there.move())),
             None => None,

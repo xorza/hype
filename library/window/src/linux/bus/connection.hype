@@ -16,10 +16,10 @@ pub struct Connection {
     heap: Heap,
     file: File,
     /// What is to be sent, and how much of it was.
-    out: Vec[u8],
+    out: Vec<u8>,
     sent: usize,
     /// What came of a message that is not whole.
-    came: Vec[u8],
+    came: Vec<u8>,
     /// Whether the bus said who this is to it, before which it is sent no message.
     is_open: bool,
     serial: u32,
@@ -33,8 +33,8 @@ comptime LINE_MAX = 4_096_usize
 
 impl Connection {
     /// None where the person has no bus.
-    pub fn open(heap: Heap) -> Option[Connection] {
-        mut out: Vec[u8] = Vec.new(heap)
+    pub fn open(heap: Heap) -> Option<Connection> {
+        mut out: Vec<u8> = Vec.new(heap)
         out.push_all(GREETING.as_bytes())
         Some(
             Connection(
@@ -67,7 +67,7 @@ impl Connection {
     }
 
     /// Sends what it can and tells `take` of what came.
-    pub fn go_on(self: &mut Self, take: &mut fn(&mut Connection, &Message)) -> Result[(), Broken] {
+    pub fn go_on(self: &mut Self, take: &mut fn(&mut Connection, &Message)) -> Result<(), Broken> {
         let len = self.came.len()
         self.came.resize(len + TURN_LEN, 0)
         let room = &mut self.came.as_mut_slice()[len..]
@@ -86,7 +86,7 @@ impl Connection {
     }
 
     /// Reads the lines up to the one that takes this in.
-    fn greet(self: &mut Self) -> Result[(), Broken] {
+    fn greet(self: &mut Self) -> Result<(), Broken> {
         while !self.is_open {
             let end = self.came.as_slice().position(&10) else {
                 if self.came.len() > LINE_MAX {
@@ -107,7 +107,7 @@ impl Connection {
     fn read_messages(
         self: &mut Self,
         take: &mut fn(&mut Connection, &Message),
-    ) -> Result[(), Broken] {
+    ) -> Result<(), Broken> {
         // What is told of is apart, as who is told may call.
         let came = mem.replace(&mut self.came, Vec.new(self.heap))
         mut at = 0_usize
@@ -127,7 +127,7 @@ impl Connection {
     }
 
     /// The rest goes once there is room for it.
-    pub fn send(self: &mut Self) -> Result[(), Broken] {
+    pub fn send(self: &mut Self) -> Result<(), Broken> {
         while self.sent < self.sent_max() {
             let left = &self.out.as_slice()[self.sent..self.sent_max()]
             let number = self.file.number

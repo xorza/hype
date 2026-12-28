@@ -29,7 +29,7 @@ export enum UnOp {
 impl UnOp {
     /// The operator on an integer of the type `ty`, as its 64 bits. `-` panics on the one
     /// number whose negative the type does not hold, the smallest.
-    export fn eval_int(self: Self, ty: IntType, operand: u64) -> Result[u64, PanicKind] {
+    export fn eval_int(self: Self, ty: IntType, operand: u64) -> Result<u64, PanicKind> {
         match self {
             .Neg => int.bits(ty, int.value(ty, operand).negated()) else { fail PanicKind.Overflow },
             .Not => Ok(int.extend(ty, !operand)),

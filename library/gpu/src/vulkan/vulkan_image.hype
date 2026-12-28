@@ -27,7 +27,7 @@ pub fn whole_of(texture: &Texture) -> VkImageSubresourceRange {
 pub unsafe fn new_image(
     device: &VulkanDriver,
     options: &TextureOptions,
-) -> Result[VkImage, GpuError] {
+) -> Result<VkImage, GpuError> {
     let info = info_of(options)
     mut image = VkImage()
     check(unsafe { (device.commands.vkCreateImage)(device.handle, &info, None, &mut image) })?
@@ -37,7 +37,7 @@ pub unsafe fn new_image(
 pub unsafe fn new_whole_view(
     device: &VulkanDriver,
     texture: &Texture,
-) -> Result[VkImageView, GpuError] {
+) -> Result<VkImageView, GpuError> {
     let kind = match texture.shape {
         .Flat => vulkan.VK_IMAGE_VIEW_TYPE_2D,
         .Layers(_) => vulkan.VK_IMAGE_VIEW_TYPE_2D_ARRAY,
@@ -55,7 +55,7 @@ pub unsafe fn new_view(
     format: i32,
     kind: i32,
     range: VkImageSubresourceRange,
-) -> Result[VkImageView, GpuError] {
+) -> Result<VkImageView, GpuError> {
     let same = vulkan.VK_COMPONENT_SWIZZLE_IDENTITY
     let info = vulkan.VkImageViewCreateInfo(
         image:,

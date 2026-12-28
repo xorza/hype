@@ -1,13 +1,13 @@
 src/main.hype:3:100: error: `T` is not copyable: `.move()` gives it away
-fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a { (a:, t:) }
+fn in_tuple<T>(f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a { (a:, t:) }
                                                                                                    ^
 src/main.hype:7:5: error: expected 3 arguments, found 2
     in_tuple(|a, t| (a:, t: captured) & kept, &kept).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:7:21: error: `(a: &i64, t: &i64)` does not implement `BitAnd[i64]`
+src/main.hype:7:21: error: `(a: &i64, t: &i64)` does not implement `BitAnd<i64>`
     in_tuple(|a, t| (a:, t: captured) & kept, &kept).drop()
                     ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:11:21: error: `(a: &i64, t: &i64)` does not implement `BitAnd[i64]`
+src/main.hype:11:21: error: `(a: &i64, t: &i64)` does not implement `BitAnd<i64>`
     in_tuple(|a, t| (a:, t: captured) & kept, &kept, captured).drop()
                     ^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:15:5: error: expected 3 arguments, found 2
@@ -34,7 +34,7 @@ src/main.hype:23:30: error: this operator does not take a closure
 src/main.hype:27:32: error: this operator does not take a closure
     change_each(&mut v, |n| { *run = 2 })
                                ^^^
-src/main.hype:30:30: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:30:30: error: nothing here states the argument of `T`: a call states it in `< >`
     change_each(&mut v, |n| *run *= 2)
                              ^^^
 src/main.hype:30:30: error: this operator does not take a closure
@@ -82,54 +82,54 @@ fn f4() { gen(|a, t| { let x = missing
 src/main.hype:57:11: error: expected 2 arguments, found 1
 fn a6() { V.put(1_i32) }
           ^^^^^^^^^^^^
-src/main.hype:57:17: error: expected `&mut V[_]`, found `i32`
+src/main.hype:57:17: error: expected `&mut V<_>`, found `i32`
 fn a6() { V.put(1_i32) }
                 ^^^^^
 src/main.hype:58:17: error: expected 2 arguments, found 1
 fn b6(x: i32) { V.put(x) }
                 ^^^^^^^^
-src/main.hype:58:23: error: expected `&mut V[_]`, found `i32`
+src/main.hype:58:23: error: expected `&mut V<_>`, found `i32`
 fn b6(x: i32) { V.put(x) }
                       ^
 src/main.hype:59:17: error: expected 2 arguments, found 1
 fn c6(x: i32) { V.own(x) }
                 ^^^^^^^^
-src/main.hype:59:23: error: expected `V[_]`, found `i32`
+src/main.hype:59:23: error: expected `V<_>`, found `i32`
 fn c6(x: i32) { V.own(x) }
                       ^
 src/main.hype:60:17: error: expected 2 arguments, found 1
 fn d6(x: i32) { V.see(x) }
                 ^^^^^^^^
-src/main.hype:60:23: error: expected `&V[_]`, found `i32`
+src/main.hype:60:23: error: expected `&V<_>`, found `i32`
 fn d6(x: i32) { V.see(x) }
                       ^
 src/main.hype:61:17: error: expected 2 arguments, found 1
 fn e6(x: i32) { two(x) }
                 ^^^^^^
-src/main.hype:61:21: error: expected `&mut V[_]`, found `i32`
+src/main.hype:61:21: error: expected `&mut V<_>`, found `i32`
 fn e6(x: i32) { two(x) }
                     ^
 src/main.hype:62:17: error: expected 2 arguments, found 1
 fn f6(x: i32) { owned(x) }
                 ^^^^^^^^
-src/main.hype:62:23: error: expected `V[_]`, found `i32`
+src/main.hype:62:23: error: expected `V<_>`, found `i32`
 fn f6(x: i32) { owned(x) }
                       ^
 src/main.hype:63:17: error: expected 2 arguments, found 1
-fn g6(x: i32) { V[i32].own(x) }
+fn g6(x: i32) { V<i32>.own(x) }
                 ^^^^^^^^^^^^^
-src/main.hype:63:28: error: expected `V[i32]`, found `i32`
-fn g6(x: i32) { V[i32].own(x) }
+src/main.hype:63:28: error: expected `V<i32>`, found `i32`
+fn g6(x: i32) { V<i32>.own(x) }
                            ^
 src/main.hype:64:17: error: expected 2 arguments, found 1
-fn h6(x: i32) { V[i32].see(x) }
+fn h6(x: i32) { V<i32>.see(x) }
                 ^^^^^^^^^^^^^
-src/main.hype:64:28: error: expected `&V[i32]`, found `i32`
-fn h6(x: i32) { V[i32].see(x) }
+src/main.hype:64:28: error: expected `&V<i32>`, found `i32`
+fn h6(x: i32) { V<i32>.see(x) }
                            ^
 src/main.hype:65:16: error: expected 2 arguments, found 1
-fn i(x: i32) { two[i32](x) }
+fn i(x: i32) { two<i32>(x) }
                ^^^^^^^^^^^
-src/main.hype:65:25: error: expected `&mut V[i32]`, found `i32`
-fn i(x: i32) { two[i32](x) }
+src/main.hype:65:25: error: expected `&mut V<i32>`, found `i32`
+fn i(x: i32) { two<i32>(x) }
                         ^

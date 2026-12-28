@@ -14,7 +14,7 @@ comptime INFO = Info(size: 8)
 comptime LASTING = Lasting(size: 8)
 
 fn make() -> Info { Info(size: 1) }
-fn count() -> Option[usize] { Some(1) }
+fn count() -> Option<usize> { Some(1) }
 fn take(at: *Info, size: usize) { }
 fn change(at: *mut Info) { }
 fn read(block: &Block) -> usize { block.size }
@@ -29,7 +29,7 @@ fn kept(block: &mut Block, held: Block) {
     let four = Block(info: &INFO, size: 1)
     block.info = &INFO
     let five = Outer(block: Block(info: &INFO, size: 1), size: 1)
-    let six: Array[*Info, 2] = [&INFO, one]
+    let six: Array<*Info, 2> = [&INFO, one]
 }
 
 impl Block {
@@ -37,7 +37,7 @@ impl Block {
 }
 
 fn given() -> *Info { &INFO }
-fn given_in() -> Option[Block] { Some(Block(info: &INFO, size: count()?)) }
+fn given_in() -> Option<Block> { Some(Block(info: &INFO, size: count()?)) }
 fn given_early(yes: bool, held: &Info) -> *Info {
     if yes { return &INFO }
     held
@@ -53,7 +53,7 @@ fn ended_before(yes: bool, held: &Info) {
 }
 
 // All of these last as long as the pointer is used.
-fn right(held: &Info, mut own: Info) -> Option[()] {
+fn right(held: &Info, mut own: Info) -> Option<()> {
     take(&INFO, 1)
     take(&INFO, count()?)
     take(&make(), count()?)

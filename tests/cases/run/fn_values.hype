@@ -34,24 +34,24 @@ fn negate(x: i64) -> i64 {
     -x
 }
 
-fn adder(heap: Heap, n: i64) -> Box[fn(i64) -> i64] {
+fn adder(heap: Heap, n: i64) -> Box<fn(i64) -> i64> {
     Box.new(heap, move |x| x + n)
 }
 
-fn same[T](x: T) -> T {
+fn same<T>(x: T) -> T {
     x.move()
 }
-fn twice[T: Doubled](x: T) -> i64 {
+fn twice<T: Doubled>(x: T) -> i64 {
     x.move().doubled()
 }
-fn longer[T](a: &T, b: &T, is_first: bool) -> &T from (a, b) {
+fn longer<T>(a: &T, b: &T, is_first: bool) -> &T from (a, b) {
     if is_first { a } else { b }
 }
 
 fn apply(f: &fn(i64) -> i64) -> i64 {
     f(20)
 }
-fn once[T, U](x: T, f: fn(T) -> U) -> U {
+fn once<T, U>(x: T, f: fn(T) -> U) -> U {
     f(x.move())
 }
 fn between(f: &fn(a: &i64, b: &i64, bool) -> &i64 from (a, b)) -> i64 {

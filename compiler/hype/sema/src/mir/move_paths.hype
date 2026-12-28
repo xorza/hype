@@ -10,7 +10,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use mir.{Local, LocalId, Mir, Operand, Place, Point, Projection}
 
-pub(parent) comptime MovePathId = Id[MovePath]
+pub(parent) comptime MovePathId = Id<MovePath>
 
 /// A place a body may move a value out of by itself: a local, or a part that some statement
 /// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
@@ -18,7 +18,7 @@ pub(parent) comptime MovePathId = Id[MovePath]
 @derive(Copy, Eq)
 pub(parent) struct MovePath {
     /// The path it is a field of: a local has none.
-    pub parent: Option[MovePathId],
+    pub parent: Option<MovePathId>,
     /// One past the last path inside it: they follow it, so a path and what is inside it are
     /// one run of ids.
     pub end: usize,
@@ -26,14 +26,14 @@ pub(parent) struct MovePath {
 
 /// The move paths of one body: a local's, then those inside it, for each local in turn.
 pub struct MovePaths {
-    paths: Table[MovePath],
+    paths: Table<MovePath>,
     /// The path of each local, by the local's index.
-    locals: Vec[MovePathId],
+    locals: Vec<MovePathId>,
     /// The locals that some statement or block's end moves out of, takes apart or ends, whole or in
     /// part.
-    emptied: BitSet[Local],
+    emptied: BitSet<Local>,
     /// The path of a part of a path, a field or a variant's field, where the part is one.
-    fields: Map[Part, MovePathId],
+    fields: Map<Part, MovePathId>,
 }
 
 /// A part of a path, one step in.
@@ -72,12 +72,12 @@ impl MovePaths {
     pub(parent) fn new(heap: Heap, mir: &Mir) -> Self {
         // Every place moved and each place it is inside of, as its local and its steps, in
         // one buffer: sorted, a place stands before what is inside it.
-        mut steps: Vec[Projection] = Vec.new(heap)
-        mut keys: Vec[Key] = Vec.new(heap)
+        mut steps: Vec<Projection> = Vec.new(heap)
+        mut keys: Vec<Key> = Vec.new(heap)
         for local in mir.locals.ids() {
             keys.push(Key(local:, steps: Run.new(0, 0)))
         }
-        mut emptied: BitSet[Local] = BitSet.new(heap, mir.locals.len())
+        mut emptied: BitSet<Local> = BitSet.new(heap, mir.locals.len())
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| match effect_def {
                 .Move(place) | .Deinit(place) => {
@@ -99,11 +99,11 @@ impl MovePaths {
             paths: Table.new(heap),
             locals: Vec.new(heap),
             emptied: emptied.move(),
-            fields: Map[Part, MovePathId].new(heap),
+            fields: Map<Part, MovePathId>.new(heap),
         )
         // The paths the next one may be inside of, the innermost last, each with how many
         // steps lead to it.
-        mut open: Vec[(path: MovePathId, depth: usize)] = Vec.new(heap)
+        mut open: Vec<(path: MovePathId, depth: usize)> = Vec.new(heap)
         for nth in 0..keys.len() {
             let key = keys[nth]
             if nth > 0 && order(steps.as_slice(), keys[nth - 1], key) == Ordering.Equal {
@@ -171,16 +171,16 @@ impl MovePaths {
 
     /// The path of a part of a path, where some statement moves or takes apart the part or a
     /// part of it.
-    pub(parent) fn field(self: &Self, path: MovePathId, step: Projection) -> Option[MovePathId] {
+    pub(parent) fn field(self: &Self, path: MovePathId, step: Projection) -> Option<MovePathId> {
         self.fields.get(&Part(of: path, step:)).map(|found| *found)
     }
 
-    pub(parent) fn parent(self: &Self, path: MovePathId) -> Option[MovePathId] {
+    pub(parent) fn parent(self: &Self, path: MovePathId) -> Option<MovePathId> {
         self.paths[path].parent
     }
 
     /// A path and every path inside it.
-    pub(parent) fn with_inner(self: &Self, path: MovePathId) -> Ids[MovePath] {
+    pub(parent) fn with_inner(self: &Self, path: MovePathId) -> Ids<MovePath> {
         Ids.of(self.run(path))
     }
 

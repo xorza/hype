@@ -42,7 +42,7 @@ export comptime CURSOR_NAME: &Str = "name_under_the_cursor"
 
 impl AskedText {
     /// `None` where a number is written.
-    export fn new(heap: Heap, text: &Str, cursor: usize) -> Option[AskedText] {
+    export fn new(heap: Heap, text: &Str, cursor: usize) -> Option<AskedText> {
         let bytes = text.as_bytes()
         mut start = cursor
         while start > 0 && is_of_word(bytes[start - 1]) {
@@ -72,7 +72,7 @@ fn is_digit(byte: u8) -> bool {
 export struct Completion {
     /// What an item takes the place of.
     export at: Span,
-    export items: Vec[Item],
+    export items: Vec<Item>,
     /// Whether more letters may bring items that are not here.
     export is_incomplete: bool,
 }
@@ -85,11 +85,11 @@ export struct Item {
     /// A type, or a function's head.
     export detail: String,
     /// The path of the module it is brought in from, where it is.
-    export from: Option[String],
+    export from: Option<String>,
     /// Markdown.
     export docs: String,
     /// The line that brings it in.
-    export used: Option[TextEdit],
+    export used: Option<TextEdit>,
 }
 
 @derive(Copy, Eq, Show)
@@ -145,7 +145,7 @@ export fn completion(
     file: FileId,
     asked: &AskedText,
     text: &Str,
-) -> Option[Completion] {
+) -> Option<Completion> {
     let slot = program.editor.as_ref()?.cursor.as_ref()?.slot.as_ref()?
     let module = program.sources.module_of(file)?
     let typed = &text[asked.word.start()..asked.cursor]
@@ -215,8 +215,8 @@ struct Offers {
     typed: &Str,
     has_parens: bool,
     has_colon: bool,
-    lines: Option[UsedLines],
-    items: Vec[Item],
+    lines: Option<UsedLines>,
+    items: Vec<Item>,
     /// Whether more names of other modules have the letters than are offered.
     is_cut: bool,
 }
@@ -373,7 +373,7 @@ impl Offers {
         let own = program.sources.modules[self.module].package
         let imports = &program.sources.modules[self.module].imports
         let before = &program.paths[path]
-        mut seen: Set[Symbol] = Set.new(program.heap)
+        mut seen: Set<Symbol> = Set.new(program.heap)
         if package == own && before.is_empty() {
             for (name:, ..) in &packages_named(program, own) {
                 self.plain(*name, ItemKind.Module, Rank.Module)
@@ -400,7 +400,7 @@ impl Offers {
     /// What a name alone may stand for.
     fn names(self: &mut Self, locals: &[OfferedLocal], sense: Sense) {
         let program = self.program
-        mut seen: Set[Symbol] = Set.new(program.heap)
+        mut seen: Set<Symbol> = Set.new(program.heap)
         for local in locals {
             seen.insert(local.name).drop()
             if sense == Sense.NoValue && local.binding is Some(_) {
@@ -464,14 +464,14 @@ impl Offers {
     }
 
     /// The items that a `use` may bring in, whose names the typed letters are in, those of the package first.
-    fn away(self: &Self, seen: &Set[Symbol], sense: Sense) -> Vec[Away] {
+    fn away(self: &Self, seen: &Set<Symbol>, sense: Sense) -> Vec<Away> {
         let program = self.program
         let own = program.sources.modules[self.module].package
         mut packages = Vec.from(program.heap, [own])
         for (package:, ..) in &packages_named(program, own) {
             packages.push(*package)
         }
-        mut away: Vec[Away] = Vec.new(program.heap)
+        mut away: Vec<Away> = Vec.new(program.heap)
         for package in &packages {
             for (value: module, ..) in &program.sources.packages[*package].modules {
                 for (key: symbol, value: def) in &program.sources.modules[*module].items {

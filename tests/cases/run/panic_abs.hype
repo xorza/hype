@@ -5,7 +5,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 // The smallest number of a type has none of its size without the sign.
 @cold
-fn run[T](x: T) -> T {
+fn run<T>(x: T) -> T {
     x
 }
 

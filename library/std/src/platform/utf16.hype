@@ -32,7 +32,7 @@ impl Units {
 impl Iterator for Units {
     type Item = u16
 
-    fn next(self: &mut Self) -> Option[u16] {
+    fn next(self: &mut Self) -> Option<u16> {
         if self.second != 0 {
             let second = self.second
             self.second = 0
@@ -144,7 +144,7 @@ test "a text goes to units and back" {
     // One byte, two, three, and four, which are two units.
     let text = "aé€😀"
     let expected = [0x61_u16, 0xe9, 0x20ac, 0xd83d, 0xde00]
-    mut bytes: Array[u8, 10] = Array.filled(0)
+    mut bytes: Array<u8, 10> = Array.filled(0)
     mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
     mut units = Units.new(text.as_bytes())
     for unit in &expected {

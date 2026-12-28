@@ -8,37 +8,37 @@ src/main.hype:15:17: error: `u16` does not implement `Small`
     with Turn = Held(value: x) { }
                 ^^^^^^^^^^^^^^
 src/main.hype:10:23: note: required by this impl
-impl[T: Small + Sync] Turn for Held[T] { fn turn(self: &Self) -> i32 { 1 } }
+impl<T: Small + Sync> Turn for Held<T> { fn turn(self: &Self) -> i32 { 1 } }
                       ^^^^
 src/main.hype:20:17: error: `u16` does not implement `Small`
     with Turn = Held(value: x) { Turn.turn().drop() }
                 ^^^^^^^^^^^^^^
 src/main.hype:10:23: note: required by this impl
-impl[T: Small + Sync] Turn for Held[T] { fn turn(self: &Self) -> i32 { 1 } }
+impl<T: Small + Sync> Turn for Held<T> { fn turn(self: &Self) -> i32 { 1 } }
                       ^^^^
 src/main.hype:25:18: error: `u16` does not implement `Small`
     with Other = Held(value: x) { }
                  ^^^^^^^^^^^^^^
 src/main.hype:12:23: note: required by this impl
-impl[T: Small + Sync] Other for Held[T] { fn go(self: &Self, a: i32) -> i32 { 1 } }
+impl<T: Small + Sync> Other for Held<T> { fn go(self: &Self, a: i32) -> i32 { 1 } }
                       ^^^^^
 src/main.hype:30:18: error: `u16` does not implement `Small`
     with Other = Held(value: x) { Other.go(1).drop() }
                  ^^^^^^^^^^^^^^
 src/main.hype:12:23: note: required by this impl
-impl[T: Small + Sync] Other for Held[T] { fn go(self: &Self, a: i32) -> i32 { 1 } }
+impl<T: Small + Sync> Other for Held<T> { fn go(self: &Self, a: i32) -> i32 { 1 } }
                       ^^^^^
 src/main.hype:35:18: error: `u16` does not implement `Small`
     with Other = Held(value: x) { Other.go(1_i32).drop() }
                  ^^^^^^^^^^^^^^
 src/main.hype:12:23: note: required by this impl
-impl[T: Small + Sync] Other for Held[T] { fn go(self: &Self, a: i32) -> i32 { 1 } }
+impl<T: Small + Sync> Other for Held<T> { fn go(self: &Self, a: i32) -> i32 { 1 } }
                       ^^^^^
 src/main.hype:40:17: error: `u16` does not implement `Small`
     with Good = Held(value: x) { Good.go(1_i32).drop() }
                 ^^^^^^^^^^^^^^
 src/main.hype:11:23: note: required by this impl
-impl[T: Small + Sync] Good for Held[T] { fn go(self: &Self) -> i32 { 1 } }
+impl<T: Small + Sync> Good for Held<T> { fn go(self: &Self) -> i32 { 1 } }
                       ^^^^
 src/main.hype:40:34: error: expected 0 arguments, found 1
     with Good = Held(value: x) { Good.go(1_i32).drop() }
@@ -47,24 +47,24 @@ src/main.hype:47:18: error: `u16` does not implement `Small`
     with Other = Held(value: x) { uses_it() }
                  ^^^^^^^^^^^^^^
 src/main.hype:12:23: note: required by this impl
-impl[T: Small + Sync] Other for Held[T] { fn go(self: &Self, a: i32) -> i32 { 1 } }
+impl<T: Small + Sync> Other for Held<T> { fn go(self: &Self, a: i32) -> i32 { 1 } }
                       ^^^^^
 src/main.hype:52:17: error: `u16` does not implement `Small`
     with Turn = Held(value: x) { uses_turn() }
                 ^^^^^^^^^^^^^^
 src/main.hype:10:23: note: required by this impl
-impl[T: Small + Sync] Turn for Held[T] { fn turn(self: &Self) -> i32 { 1 } }
+impl<T: Small + Sync> Turn for Held<T> { fn turn(self: &Self) -> i32 { 1 } }
                       ^^^^
-src/main.hype:55:18: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:55:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn e() { let x = None
                  ^^^^
 src/main.hype:56:17: error: `i32` does not implement `Turn`
     with Turn = 1_i32 { Turn.turn().drop() }
                 ^^^^^
-src/main.hype:58:17: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:58:17: error: nothing here states the argument of `T`: a call states it in `< >`
     with Turn = Held(value: None) { Turn.turn().drop() }
                 ^^^^^^^^^^^^^^^^^
-src/main.hype:59:17: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:59:17: error: nothing here states the argument of `T`: a call states it in `< >`
     with Good = Held(value: None) { Good.go(1_i32).drop() }
                 ^^^^^^^^^^^^^^^^^
 src/main.hype:59:37: error: expected 0 arguments, found 1

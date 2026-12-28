@@ -18,11 +18,11 @@ fn say_bool(x: bool)
     say(if x { 1 } else { 0 })
 }
 
-fn half(n: i64) -> Option[i64] {
+fn half(n: i64) -> Option<i64> {
     if n % 2 == 0 { Some(n / 2) } else { None }
 }
 
-fn checked(n: i64) -> Result[i64, bool] {
+fn checked(n: i64) -> Result<i64, bool> {
     if n > 0 { Ok(n) } else { fail n == 0 }
 }
 
@@ -30,7 +30,7 @@ struct ParseError { at: i64 }
 
 enum Error { Negative, Parse(cause: ParseError) }
 
-impl From[ParseError] for Error {
+impl From<ParseError> for Error {
     fn from(e: ParseError) -> Error {
         Error.Parse(e.move())
     }
@@ -44,7 +44,7 @@ fn code(e: &Error) -> i64 {
 }
 
 // A value wrapped, and an error returned with `fail`.
-fn parse(n: i64) -> Result[i64, ParseError] {
+fn parse(n: i64) -> Result<i64, ParseError> {
     if n > 100 {
         fail ParseError(at: n)
     }
@@ -52,11 +52,11 @@ fn parse(n: i64) -> Result[i64, ParseError] {
 }
 
 // `?` on both, the error converted through `From`.
-fn quarter(n: i64) -> Option[i64] {
+fn quarter(n: i64) -> Option<i64> {
     half(half(n)?)
 }
 
-fn checked_parse(n: i64) -> Result[i64, Error] {
+fn checked_parse(n: i64) -> Result<i64, Error> {
     if n < 0 {
         fail Error.Negative
     }
@@ -79,12 +79,12 @@ impl File {
     }
 }
 
-fn at(xs: &[i64], n: usize) -> Option[&i64] {
+fn at(xs: &[i64], n: usize) -> Option<&i64> {
     (n < xs.len()).then(move || &xs[n])
 }
 
 // A must-close value is tested through a reference, which takes none of it.
-fn tested(file: Option[File]) -> i64 {
+fn tested(file: Option<File>) -> i64 {
     let is_there = (&file) is Some(_)
     let fd = match file {
         Some(file) => file.close(),
@@ -132,7 +132,7 @@ fn main(heap: Heap)
         say(given else 0)
     }
     say(calls)
-    let xs: Array[i64, 3] = [10, 20, 30]
+    let xs: Array<i64, 3> = [10, 20, 30]
     say_bool(at(&xs, 2) == Some(&30))
     say_bool(at(&xs, 3) is None)
     match (calls == 1).then(|| File(fd: 7)) {

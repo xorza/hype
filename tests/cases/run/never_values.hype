@@ -22,21 +22,21 @@ impl Told for It {
 }
 
 /// Its allocator is the one that its place states.
-fn told_of(heap: Heap, is_built: bool) -> Box[dyn Told] {
+fn told_of(heap: Heap, is_built: bool) -> Box<dyn Told> {
     if !is_built {
         return Box.new(panic("later"), It(x: 1))
     }
     Box.new(heap, It(x: 2))
 }
 
-fn called(heap: Heap, is_built: bool) -> Box[fn(i32) -> i32] {
+fn called(heap: Heap, is_built: bool) -> Box<fn(i32) -> i32> {
     if !is_built {
         return Box.new(panic("later"), |x| x)
     }
     Box.new(heap, |x| x + 1)
 }
 
-fn held[A: Alloc](heap: Option[A], x: i32) -> Option[Box[It, A]] {
+fn held<A: Alloc>(heap: Option<A>, x: i32) -> Option<Box<It, A>> {
     let heap = heap.move()?
     Some(Box.new(heap.move(), It(x:)))
 }
@@ -46,10 +46,10 @@ fn stated_after() -> bool {
     let none = None
     let it = held(none, 3)
     if it.move() is Some(it) {
-        let told: Box[dyn Told] = it.move()
+        let told: Box<dyn Told> = it.move()
         return told.told() == 3
     }
-    let _: Option[Heap] = none
+    let _: Option<Heap> = none
     true
 }
 

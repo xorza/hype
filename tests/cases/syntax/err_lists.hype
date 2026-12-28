@@ -35,8 +35,8 @@ fn no_param(a: &A) -> &B from inner() { a }
 fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
 
 // A pair of brackets that holds nothing, after a name and where one is declared. A literal may be empty.
-struct B[] { b: A[] }
-fn none[]() { f[](xs[], []) }
+struct B<> { b: A<> }
+fn none<>() { f<>(xs[], []) }
 enum G { A(), B(,), C }
 
 // A comma after one value in parentheses, of a value, a type and a pattern, and on a line of its own. A list

@@ -28,13 +28,13 @@ export effect Threads {
 impl Threads {
     /// What the two closures give, called at once where a processor is free, and else one after the
     /// other: neither may wait for the other.
-    export fn join[@must_close A: Send, @must_close B: Send](
+    export fn join<@must_close A: Send, @must_close B: Send>(
         left: &mut fn() -> A + Send,
         right: &mut fn() -> B + Send,
     ) -> (left: A, right: B)
             uses Threads {
-        mut a: Option[A] = None
-        mut b: Option[B] = None
+        mut a: Option<A> = None
+        mut b: Option<B> = None
         let to_a = unsafe { Given.new(&mut a) }
         let to_b = unsafe { Given.new(&mut b) }
         mut left = || to_a.put(left())
@@ -56,9 +56,9 @@ impl Threads {
     /// What `job` gives, called on a stack of `size` bytes, for one that calls itself deeper than the 8 MiB
     /// of any other let it. The system gives a stack its memory as it is reached, so one that is never
     /// used costs nothing. Where there is none of the size, `job` has the stack it is asked on.
-    export fn with_stack[@must_close T: Send](size: usize, job: &mut fn() -> T + Send) -> T
+    export fn with_stack<@must_close T: Send>(size: usize, job: &mut fn() -> T + Send) -> T
             uses Threads {
-        mut given: Option[T] = None
+        mut given: Option<T> = None
         let to = unsafe { Given.new(&mut given) }
         mut whole = || to.put(job())
         Threads.call_with_stack(size, &mut whole)
@@ -68,7 +68,7 @@ impl Threads {
     /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
     /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
     /// in all is as quick in a loop.
-    export fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync)
+    export fn each<T: Send>(items: &mut [T], job: &fn(&mut T) + Sync)
             uses Threads {
         let count = items.len()
         let start = Start(at: items.as_mut_ptr())
@@ -90,20 +90,20 @@ comptime MISSED_WITH_STACK = "`Threads.call_with_stack` made no call"
 
 comptime MISSED = "`Threads.run` made fewer calls than it was asked for"
 
-struct Start[T] { at: *mut T }
+struct Start<T> { at: *mut T }
 
 // One thread takes each number, and so each item.
-unsafe impl[T: Send] Sync for Start[T] { }
+unsafe impl<T: Send> Sync for Start<T> { }
 
 /// The system's threads. The program runs no more of them than it has processors, and the thread
 /// that asks does its part of the work, all of it where no other is to have.
 struct SystemThreads { }
 
 /// The calls of one `run`: the number of the next is `next`.
-struct Run { job: &fn(usize) + Sync, count: usize, next: Atomic[usize] }
+struct Run { job: &fn(usize) + Sync, count: usize, next: Atomic<usize> }
 
 /// A thread that does a part of a run: what `start_thread` fills, and the one started before it.
-struct Helper { thread: Array[u64, 3], before: Option[*mut Helper] }
+struct Helper { thread: Array<u64, 3>, before: Option<*mut Helper> }
 
 impl ThreadWork for Run {
     fn work(self: &Self) {
@@ -117,7 +117,7 @@ impl Threads for SystemThreads {
     fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
         let run = Run(job:, count:, next: Atomic.new(0))
         let start = unsafe { ThreadStart.new(&run) }
-        mut last: Option[*mut Helper] = None
+        mut last: Option<*mut Helper> = None
         mut threads = 1_usize
         while threads < count && run.next.load() < count {
             match unsafe { start_helper(&start, last) } {
@@ -166,10 +166,10 @@ impl Run {
 
 /// A thread that does the work of `start`, or `None` where there is none to have. `start` is there until
 /// `end_helper` was called.
-unsafe fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut Helper] {
+unsafe fn start_helper(start: &ThreadStart, before: Option<*mut Helper>) -> Option<*mut Helper> {
     let start: *ThreadStart = start
     unsafe {
-        let block = match heap_alloc(size_of[Helper](), align_of[Helper]()) {
+        let block = match heap_alloc(size_of<Helper>(), align_of<Helper>()) {
             Some(block) => block,
             None => return None,
         }
@@ -178,17 +178,17 @@ unsafe fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Opti
         if start_thread(&mut (*helper).thread[0], start.cast_mut().cast()) {
             return Some(helper)
         }
-        heap_free(block, size_of[Helper](), align_of[Helper]())
+        heap_free(block, size_of<Helper>(), align_of<Helper>())
     }
     None
 }
 
 /// Waits for the end of a helper, and gives the one started before it.
-unsafe fn end_helper(helper: *mut Helper) -> Option[*mut Helper] {
+unsafe fn end_helper(helper: *mut Helper) -> Option<*mut Helper> {
     unsafe {
         system.join_thread(&mut (*helper).thread[0])
         let before = (*helper).before
-        heap_free(helper.cast(), size_of[Helper](), align_of[Helper]())
+        heap_free(helper.cast(), size_of<Helper>(), align_of<Helper>())
         before
     }
 }
@@ -218,7 +218,7 @@ test "a value is made once, and is one for all" fn(heap: Heap)
         uses Threads {
     for round in 0..500_u64 {
         let made = Atomic.new(0_u64)
-        let value: Once[Vec[u64]] = Once.new()
+        let value: Once<Vec<u64>> = Once.new()
         assert(value.get() is None)
         mut seen = [0_usize, 0, 0, 0, 0, 0, 0, 0]
         Threads.each(&mut seen, |seen| {
@@ -227,7 +227,7 @@ test "a value is made once, and is one for all" fn(heap: Heap)
                 Vec.from(heap, [round, 7])
             })
             assert(list.as_slice() == &[round, 7])
-            let at: *Vec[u64] = list
+            let at: *Vec<u64> = list
             *seen = at.address()
         })
         assert(made.load() == 1)
@@ -237,13 +237,13 @@ test "a value is made once, and is one for all" fn(heap: Heap)
         assert(value.get() is Some(_))
         assert(value.into_value() is Some(_))
     }
-    let never: Once[Vec[u64]] = Once.new()
+    let never: Once<Vec<u64>> = Once.new()
     assert(never.into_value() is None)
 }
 
 /// Over 4 KiB a level.
 fn depth(left: u64) -> u64 {
-    mut room: Array[u8, 4096] = Array.filled(u8.wrapping_from(left))
+    mut room: Array<u8, 4096> = Array.filled(u8.wrapping_from(left))
     if left == 0 { 0 } else { depth(left - 1) + u64.from(room.as_mut_slice()[7] ^ room[9]) + 1 }
 }
 
@@ -272,12 +272,12 @@ test "a block is freed by another thread than asked for it" fn(heap: Heap)
 
 comptime BLOCKS = 125000_u64
 
-fn blocks(heap: Heap, start: u64) -> Vec[Box[u64]] {
+fn blocks(heap: Heap, start: u64) -> Vec<Box<u64>> {
     let made = (start..start + BLOCKS).map(|n| Box.new(heap, n)).collect(heap)
     made.move()
 }
 
-fn emptied(blocks: &mut Vec[Box[u64]]) -> u64 {
+fn emptied(blocks: &mut Vec<Box<u64>>) -> u64 {
     mut total = 0_u64
     for block in &*blocks {
         total += **block

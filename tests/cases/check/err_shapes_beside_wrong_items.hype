@@ -22,6 +22,6 @@ impl Keep for F { type Item = Missing
     fn pick(self: &Self, item: i32) -> &Str from item { "" } }
 trait Three { }
 comptime WIDE = 2_usize
-struct Rows[T: Three] { rows: T }
-struct Named { rows: Rows[Array[I, WIDE]] }
+struct Rows<T: Three> { rows: T }
+struct Named { rows: Rows<Array<I, WIDE>> }
 fn main() { }

@@ -16,7 +16,7 @@ unsafe extern fn order(a: *u8, b: *u8) -> i32 {
     ranks[usize.from(unsafe { *a })] - ranks[usize.from(unsafe { *b })]
 }
 
-fn sort(bytes: &mut Array[u8, 2]) {
+fn sort(bytes: &mut Array<u8, 2>) {
     let base: *mut u8 = &mut bytes[0]
     unsafe {
         comptime match target.os {

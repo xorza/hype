@@ -19,18 +19,18 @@ use usage_error.UsageError
 /// `@derive(Commands)` gives it all of this. `DryRun` is typed as `dry-run`.
 export trait Commands {
     /// What the line says that the program was started with.
-    fn from_env(heap: Heap, about: &About) -> Result[Self, Stop]
+    fn from_env(heap: Heap, about: &About) -> Result<Self, Stop>
             uses Env, Terminal {
         Self.parse_for(heap, Page.of_output(), about, args_of_env(heap, about)?)
     }
 
     /// What `args` say, a line with no name of a program before them. The help has lines of up to 80 columns and no color.
-    fn parse(heap: Heap, about: &About, args: &[&Str]) -> Result[Self, Stop] {
+    fn parse(heap: Heap, about: &About, args: &[&Str]) -> Result<Self, Stop> {
         Self.parse_for(heap, Page(), about, args)
     }
 
     /// The library's own: what `args` say, with the help laid out for `page`.
-    fn parse_for(heap: Heap, page: Page, about: &About, args: &[&Str]) -> Result[Self, Stop] {
+    fn parse_for(heap: Heap, page: Page, about: &About, args: &[&Str]) -> Result<Self, Stop> {
         let shape = Self.shape(heap)
         let line = Line.read(heap, page, about, &shape, args)?
         Self.of_line(heap, &shape, &line, 0) catch error { fail line.wrong(heap, error.move()) }
@@ -38,14 +38,14 @@ export trait Commands {
 
     /// The library's own: what a line may hold.
     fn shape(heap: Heap) -> Shape {
-        comptime CHECKED: () = hold(flaw_of_variants[Self]())
+        comptime CHECKED: () = hold(flaw_of_variants<Self>())
         mut commands = Vec.new(heap)
         comptime for v in Self.variants {
             comptime if v.has(Arg) {
                 comptime ARG: Arg = v.attr(Arg)
                 mut shape = Shape(parts: Vec.new(heap), commands: Vec.new(heap))
                 comptime for f in v.fields {
-                    shape = shape_of[f.type](heap)
+                    shape = shape_of<f.type>(heap)
                 }
                 commands.push(
                     Command(
@@ -60,7 +60,7 @@ export trait Commands {
     }
 
     /// The library's own: the command that `line` names below `level` others.
-    fn of_line(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result[Self, UsageError] {
+    fn of_line(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<Self, UsageError> {
         let chosen = line.commands[level]
         let below = &shape.commands[chosen].shape
         mut nth = 0_usize
@@ -68,7 +68,7 @@ export trait Commands {
             if nth == chosen {
                 return Ok(
                     v(comptime for f in v.fields {
-                        f.name: args_of[f.type](heap, below, line, level + 1)?,
+                        f.name: args_of<f.type>(heap, below, line, level + 1)?,
                     }),
                 )
             }
@@ -78,10 +78,10 @@ export trait Commands {
     }
 }
 
-fn shape_of[T: Args](heap: Heap) -> Shape {
+fn shape_of<T: Args>(heap: Heap) -> Shape {
     T.shape(heap)
 }
 
-fn args_of[T: Args](heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result[T, UsageError] {
+fn args_of<T: Args>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<T, UsageError> {
     T.of_line(heap, shape, line, level)
 }

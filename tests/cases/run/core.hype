@@ -9,11 +9,11 @@ use core.iter.Iterator
 @derive(Eq)
 struct Point { x: i32, y: i32 }
 
-fn halved(n: i64) -> Option[i64] {
+fn halved(n: i64) -> Option<i64> {
     if n % 2 == 0 { Some(n / 2) } else { None }
 }
 
-fn answer(text: &Str) -> Result[i32, u8] {
+fn answer(text: &Str) -> Result<i32, u8> {
     if text.is_empty() {
         fail 7_u8
     }

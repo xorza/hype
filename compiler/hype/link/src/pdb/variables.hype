@@ -58,7 +58,7 @@ comptime RETURN_LEN: usize = 1
 comptime IS_PART: usize = 1
 
 /// What each general register is to a debugger, by an instruction's number of it.
-comptime GENERAL: Array[usize, 16] = [
+comptime GENERAL: Array<usize, 16> = [
     328, 330, 331, 329, 335, 334, 332, 333, 336, 337, 338, 339, 340, 341, 342, 343,
 ]
 
@@ -70,9 +70,9 @@ comptime FIRST_HIGH_XMM: usize = 252
 pub(parent) struct Variables {
     spans: Spans,
     /// The parts of the variable that is written.
-    parts: Vec[Bytes],
+    parts: Vec<Bytes>,
     /// The code in which one of these is in the place that is written, in the function.
-    ranges: Vec[Range],
+    ranges: Vec<Range>,
     records: File,
 }
 
@@ -116,7 +116,7 @@ impl Variables {
         function: &Function,
         variable: Variable,
         ty: usize,
-        runs: Option[&[ScopeRun]],
+        runs: Option<&[ScopeRun]>,
         symbols: &mut File,
     ) {
         let name = object.text(variable.name).as_bytes()
@@ -163,7 +163,7 @@ impl Variables {
 
     /// Tells of some bytes of a variable of `size`.
     fn put_part(self: &mut Self, function: &Function, part: Bytes, size: usize, returns: &[usize]) {
-        mut last: Option[Said] = None
+        mut last: Option<Said> = None
         self.ranges.clear()
         for nth in 0..self.spans.list.len() {
             let Span(start:, end:, pieces:) = self.spans.list[nth]
@@ -218,7 +218,7 @@ impl Variables {
     fn end_ranges(
         self: &mut Self,
         function: &Function,
-        said: Option[Said],
+        said: Option<Said>,
         part: Bytes,
         size: usize,
     ) {
@@ -262,7 +262,7 @@ impl Variables {
 
 /// What the records say of a place, or `None` for one they have no form for, as a number or an address
 /// that the program makes again wherever it reads it.
-fn said(place: Place) -> Option[Said] {
+fn said(place: Place) -> Option<Said> {
     match place {
         .Reg(kind: .General, number:) => Some(Said.General(number)),
         .Reg(kind: .Float, number:) => Some(Said.Float(number)),

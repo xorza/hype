@@ -1,65 +1,65 @@
 src/main.hype:6:26: error: this call makes an instance of `grow` that holds a type written with more than 65536 types or nested more than 512 deep
-fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
+fn grow<T: Copy>(x: T) { grow((a: x, b: x)) }
                          ^^^^^^^^^^^^^^^^^^
 src/main.hype:7:14: note: an instance of `grow` is made here
 fn grows() { grow(()) }
              ^^^^^^^^
 src/main.hype:6:26: note: an instance of `grow` is made here
-fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
+fn grow<T: Copy>(x: T) { grow((a: x, b: x)) }
                          ^^^^^^^^^^^^^^^^^^
 src/main.hype:8:17: error: this call makes an instance of `named` whose arguments are written with more than 65536 types or nested more than 512 deep
-fn named[T]() { named[(a: T, b: T)]() }
+fn named<T>() { named<(a: T, b: T)>() }
                 ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:9:14: note: an instance of `named` is made here
-fn names() { named[()]() }
+fn names() { named<()>() }
              ^^^^^^^^^^^
 src/main.hype:8:17: note: an instance of `named` is made here
-fn named[T]() { named[(a: T, b: T)]() }
+fn named<T>() { named<(a: T, b: T)>() }
                 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:16:35: error: this call makes an instance of `<Held[T] as Climb>.climb` that holds a type written with more than 65536 types or nested more than 512 deep
+src/main.hype:16:35: error: this call makes an instance of `<Held<T> as Climb>.climb` that holds a type written with more than 65536 types or nested more than 512 deep
         if left == 0 { 0 } else { Held(held: (a: &self.held, b: &self.held)).climb(left - 1) }
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:19:22: note: an instance of `<Held[T] as Climb>.climb` is made here
+src/main.hype:19:22: note: an instance of `<Held<T> as Climb>.climb` is made here
 fn climbs() -> u32 { Held(held: 1_i32).climb(3) }
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:16:35: note: an instance of `<Held[T] as Climb>.climb` is made here
+src/main.hype:16:35: note: an instance of `<Held<T> as Climb>.climb` is made here
         if left == 0 { 0 } else { Held(held: (a: &self.held, b: &self.held)).climb(left - 1) }
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:24:32: error: finding whether `Option[…]` implements `Sync` asks it of one written with more than 65536 types or nested more than 512 deep
-fn sends(chain: &Chain[i32]) { sent(chain) }
+src/main.hype:24:32: error: finding whether `Option<…>` implements `Sync` asks it of one written with more than 65536 types or nested more than 512 deep
+fn sends(chain: &Chain<i32>) { sent(chain) }
                                ^^^^^^^^^^^
 src/main.hype:23:12: note: required by this bound
-fn sent[T: Send](value: &T) { }
+fn sent<T: Send>(value: &T) { }
            ^^^^
 src/main.hype:22:29: note: held by this field
-struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
+struct Chain<T> { value: T, next: Option<&Chain<(a: T, b: T)>> }
                             ^^^^
 hype.core/src/option.hype:LL:COL: note: held by this field
-export enum Option[@must_close T] { Some(value: T), None }
+export enum Option<@must_close T> { Some(value: T), None }
                                          ^^^^^
 src/main.hype:22:29: note: held by this field
-struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
+struct Chain<T> { value: T, next: Option<&Chain<(a: T, b: T)>> }
                             ^^^^
 hype.core/src/option.hype:LL:COL: note: held by this field
-export enum Option[@must_close T] { Some(value: T), None }
+export enum Option<@must_close T> { Some(value: T), None }
                                          ^^^^^
 src/main.hype:22:29: note: held by this field
-struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
+struct Chain<T> { value: T, next: Option<&Chain<(a: T, b: T)>> }
                             ^^^^
 hype.core/src/option.hype:LL:COL: note: held by this field
-export enum Option[@must_close T] { Some(value: T), None }
+export enum Option<@must_close T> { Some(value: T), None }
                                          ^^^^^
 src/main.hype:22:29: note: held by this field
-struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
+struct Chain<T> { value: T, next: Option<&Chain<(a: T, b: T)>> }
                             ^^^^
 hype.core/src/option.hype:LL:COL: note: held by this field
-export enum Option[@must_close T] { Some(value: T), None }
+export enum Option<@must_close T> { Some(value: T), None }
                                          ^^^^^
 src/main.hype:44:13: error: the type of this is written with more than 65536 types or nested more than 512 deep
     let p = (x: &o, y: &o)
             ^^^^^^^^^^^^^^
 src/main.hype:56:33: error: this call makes an instance of `measured` that holds a type written with more than 65536 types or nested more than 512 deep
-fn between[T](x: &T) -> usize { measured(x) }
+fn between<T>(x: &T) -> usize { measured(x) }
                                 ^^^^^^^^^^^
 src/main.hype:74:13: note: an instance of `between` is made here
     let _ = between(&o)
@@ -71,41 +71,41 @@ src/main.hype:82:5: error: `Kept` does not implement `Copy`
     copy_of(pair)
     ^^^^^^^^^^^^^
 src/main.hype:80:15: note: required by this bound
-fn copy_of[T: Copy](value: &T) { }
+fn copy_of<T: Copy>(value: &T) { }
               ^^^^
 src/main.hype:83:5: error: `Kept` does not implement `Copy`
     copy_of(row)
     ^^^^^^^^^^^^
 src/main.hype:80:15: note: required by this bound
-fn copy_of[T: Copy](value: &T) { }
+fn copy_of<T: Copy>(value: &T) { }
               ^^^^
-src/main.hype:90:34: error: finding whether `First[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[i32]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]` implements `Copy` follows more than 128 impls
-fn follows(first: &First[i32]) { copy_of(first) }
+src/main.hype:90:34: error: finding whether `First<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<Second<i32>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>` implements `Copy` follows more than 128 impls
+fn follows(first: &First<i32>) { copy_of(first) }
                                  ^^^^^^^^^^^^^^
 src/main.hype:80:15: note: required by this bound
-fn copy_of[T: Copy](value: &T) { }
+fn copy_of<T: Copy>(value: &T) { }
               ^^^^
 src/main.hype:88:49: note: required by this impl
-impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+impl<T: Follows<(a: First<Second<T>>, b: i32)>> Copy for First<T> { }
                                                 ^^^^
 src/main.hype:89:18: note: required by this impl
-impl[T, U: Copy] Follows[U] for T { }
+impl<T, U: Copy> Follows<U> for T { }
                  ^^^^^^^^^^
 src/main.hype:88:49: note: required by this impl
-impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+impl<T: Follows<(a: First<Second<T>>, b: i32)>> Copy for First<T> { }
                                                 ^^^^
 src/main.hype:89:18: note: required by this impl
-impl[T, U: Copy] Follows[U] for T { }
+impl<T, U: Copy> Follows<U> for T { }
                  ^^^^^^^^^^
 src/main.hype:88:49: note: required by this impl
-impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+impl<T: Follows<(a: First<Second<T>>, b: i32)>> Copy for First<T> { }
                                                 ^^^^
 src/main.hype:89:18: note: required by this impl
-impl[T, U: Copy] Follows[U] for T { }
+impl<T, U: Copy> Follows<U> for T { }
                  ^^^^^^^^^^
 src/main.hype:88:49: note: required by this impl
-impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+impl<T: Follows<(a: First<Second<T>>, b: i32)>> Copy for First<T> { }
                                                 ^^^^
 src/main.hype:89:18: note: required by this impl
-impl[T, U: Copy] Follows[U] for T { }
+impl<T, U: Copy> Follows<U> for T { }
                  ^^^^^^^^^^

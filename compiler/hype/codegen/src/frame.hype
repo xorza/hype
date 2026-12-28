@@ -16,9 +16,9 @@ use size.{SIZE_PAST_ALL, multiple_from, saturating_add}
 /// them.
 pub struct Frame {
     /// Where each slot is, in bytes above the stack pointer.
-    slots: Vec[u64],
+    slots: Vec<u64>,
     /// Where each value that left its register is, by its index.
-    spills: Vec[Option[u64]],
+    spills: Vec<Option<u64>>,
     /// Where the registers of floats are that it gives back.
     saved_floats: u64,
     /// The bytes below the general registers it gives back.
@@ -47,7 +47,7 @@ pub comptime WHOLE_FLOAT: u64 = 16
 /// The bytes a frame takes whose last part ends at `end`, below the `saved` bytes of the registers it
 /// gives back, or `None` where they are past the bound together with the `came` bytes of its caller's
 /// that it reads.
-fn bounded(end: u64, saved: u64, came: u64) -> Option[u64] {
+fn bounded(end: u64, saved: u64, came: u64) -> Option<u64> {
     let size = multiple_from(saturating_add(end, saved), ALIGN)
     (saturating_add(size, came) <= SIZE_MAX).then(|| size - saved)
 }
@@ -114,7 +114,7 @@ impl Frame {
     }
 
     /// Where a slot is, in bytes above the stack pointer.
-    pub fn slot(self: &Self, slot: Id[Slot]) -> u64 {
+    pub fn slot(self: &Self, slot: Id<Slot>) -> u64 {
         self.slots[slot.index()]
     }
 

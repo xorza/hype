@@ -1,26 +1,26 @@
 src/main.hype:2:27: error: `Missing` is not declared
-struct Row { cells: Array[Missing, 2], pair: (a: Array[Missing, 2], b: u8), at: &[Array[Missing, 2]] }
+struct Row { cells: Array<Missing, 2>, pair: (a: Array<Missing, 2>, b: u8), at: &[Array<Missing, 2>] }
                           ^^^^^^^
 src/main.hype:2:56: error: `Missing` is not declared
-struct Row { cells: Array[Missing, 2], pair: (a: Array[Missing, 2], b: u8), at: &[Array[Missing, 2]] }
+struct Row { cells: Array<Missing, 2>, pair: (a: Array<Missing, 2>, b: u8), at: &[Array<Missing, 2>] }
                                                        ^^^^^^^
 src/main.hype:2:89: error: `Missing` is not declared
-struct Row { cells: Array[Missing, 2], pair: (a: Array[Missing, 2], b: u8), at: &[Array[Missing, 2]] }
+struct Row { cells: Array<Missing, 2>, pair: (a: Array<Missing, 2>, b: u8), at: &[Array<Missing, 2>] }
                                                                                         ^^^^^^^
 src/main.hype:4:32: error: `Missing` is not declared
-struct Holds { row: Hold[Array[Missing, 2]] }
+struct Holds { row: Hold<Array<Missing, 2>> }
                                ^^^^^^^
 src/main.hype:12:32: error: `Missing` is not declared
-enum Either { One(cells: Array[Missing, 2]), Two }
+enum Either { One(cells: Array<Missing, 2>), Two }
                                ^^^^^^^
 src/main.hype:15:28: error: `Missing` is not declared
-struct Laid { cells: Array[Missing, 2], n: i32 }
+struct Laid { cells: Array<Missing, 2>, n: i32 }
                            ^^^^^^^
 src/main.hype:18:21: error: this field makes `Loop` hold itself
-struct Loop { next: (a: Loop, b: Array[Missing, 2]) }
+struct Loop { next: (a: Loop, b: Array<Missing, 2>) }
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:18:40: error: `Missing` is not declared
-struct Loop { next: (a: Loop, b: Array[Missing, 2]) }
+struct Loop { next: (a: Loop, b: Array<Missing, 2>) }
                                        ^^^^^^^
 src/main.hype:21:24: error: `a` is already declared
 struct Twice { a: i32, a: i32 }
@@ -35,5 +35,5 @@ src/main.hype:22:14: note: declared here
 enum Again { One(a: i32), One(b: i32) }
              ^^^
 src/main.hype:31:27: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-comptime Late = Array[u8, SMALL]
+comptime Late = Array<u8, SMALL>
                           ^^^^^

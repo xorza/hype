@@ -25,7 +25,7 @@ pub struct CaseArgs {
     /// The type of it.
     pub cases: TyId,
     /// The name of each parameter the test is written with.
-    pub names: Vec[ValueId],
+    pub names: Vec<ValueId>,
 }
 
 impl CaseArgs {
@@ -40,9 +40,9 @@ pub struct StartOf {
     /// A `main`, a test or a bench.
     pub called: InstanceId,
     /// The error it may return.
-    pub error: Option[StartError],
+    pub error: Option<StartError>,
     /// Of a test that is given values or random numbers.
-    pub cases: Option[CaseArgs],
+    pub cases: Option<CaseArgs>,
 }
 
 /// The body of what a run starts at that calls a `main` or a test, and gives the
@@ -50,7 +50,7 @@ pub struct StartOf {
 /// library's `main_failed`, and the status is 1. The body of a closure, called with its captures by
 /// `env`, writes the status to what the first of them refers to. What makes a test's values is the one
 /// parameter, or the second capture.
-pub fn of_start(program: &mut Program, started: &StartOf, env: Option[TyId], node: NodeId) -> Mir {
+pub fn of_start(program: &mut Program, started: &StartOf, env: Option<TyId>, node: NodeId) -> Mir {
     let called = started.called
     let u8_ty = program.types.intern(TyKind.Int(U8))
     let param_count: usize = if env is Some(_) || &started.cases is Some(_) { 1 } else { 0 }
@@ -123,10 +123,10 @@ fn start_args(
     program: &mut Program,
     builder: &mut BodyBuilder,
     started: &StartOf,
-    env: Option[TyId],
+    env: Option<TyId>,
     tys: &[TyId],
     node: NodeId,
-) -> Vec[Operand] {
+) -> Vec<Operand> {
     let heap_def = program.lang.get(LangItem.Heap)
     let bench = bench_ty(program)
     mut lent = Vec.new(program.heap)
@@ -169,7 +169,7 @@ fn start_args(
 
 /// Where a start is given what makes a test's values: its one parameter, or the second capture of a
 /// closure.
-fn given_cases(builder: &mut BodyBuilder, env: Option[TyId]) -> Place {
+fn given_cases(builder: &mut BodyBuilder, env: Option<TyId>) -> Place {
     let param = Place.whole(Mir.param(0))
     if env is None {
         return param
@@ -184,7 +184,7 @@ fn given_cases(builder: &mut BodyBuilder, env: Option[TyId]) -> Place {
 pub fn of_async_start(
     program: &mut Program,
     closure: TyId,
-    cases: Option[TyId],
+    cases: Option<TyId>,
     node: NodeId,
 ) -> Mir {
     mut builder = BodyBuilder.new(program.heap)

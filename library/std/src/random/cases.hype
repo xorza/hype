@@ -17,7 +17,7 @@ use random.made.Made
 comptime ASKED_MAX = 0x10000_usize
 
 /// Numbers in an order.
-struct Numbers { from: Source, asked: Atomic[usize] }
+struct Numbers { from: Source, asked: Atomic<usize> }
 
 /// Where numbers come from.
 enum Source {
@@ -26,7 +26,7 @@ enum Source {
     /// `BY_CHANCE` of a seed, and then zeros.
     Drawn(random: SeededRandom),
     /// Those that were handed over, and then zeros.
-    Handed(words: Vec[u64]),
+    Handed(words: Vec<u64>),
 }
 
 impl Numbers {
@@ -62,7 +62,7 @@ impl Numbers {
 /// `Random` goes. Its values are made of others, so one more of either moves none of the rest.
 pub struct Cases {
     /// `None` where the numbers of the one case were handed over.
-    seed: Option[u64],
+    seed: Option<u64>,
     /// The one to run next, and the one before which the run ends.
     next: u64,
     end: u64,
@@ -136,7 +136,7 @@ fn next_case(cases: &mut Cases) -> bool {
 /// A value for the parameter `name` of the test, before which those of the parameters written before it were
 /// made.
 @lang(made_value)
-fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T {
+fn made_value<T: Made + Show>(heap: Heap, name: &Str, cases: &Cases) -> T {
     let value = with Random = OfValues(cases:) { T.made(heap) }
     if cases.is_told {
         let told = Told(name:, value: &value)
@@ -156,9 +156,9 @@ impl Random for OfValues {
 }
 
 /// A value and the parameter it is for, `order: Order(id: 0)`.
-struct Told[T] { name: &Str, value: &T }
+struct Told<T> { name: &Str, value: &T }
 
-impl[T: Show] Show for Told[T] {
+impl<T: Show> Show for Told<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.write("${self.name}: ")
         out.show(self.value)
@@ -170,7 +170,7 @@ impl[T: Show] Show for Told[T] {
 /// those, and then the test's own.
 fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
     mut words = Vec.new(heap)
-    mut room: Array[u8, 4096] = Array.filled(0)
+    mut room: Array<u8, 4096> = Array.filled(0)
     mut word = 0_u64
     mut len = 0_usize
     loop {
@@ -243,7 +243,7 @@ test "zeros come after the numbers of a value" fn(heap: Heap) {
         of_test: Numbers.new(Source.Handed(Vec.from(heap, [7]))),
         is_told: false,
     )
-    let list: Vec[bool] = made_value(heap, "a", &cases)
+    let list: Vec<bool> = made_value(heap, "a", &cases)
     // The one number says that a value comes, which is made of zeros, and so is the end.
     assert(list == Vec.from(heap, [false]))
     assert(cases.of_test.next() == 7)

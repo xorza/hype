@@ -26,43 +26,43 @@ pub struct Traits {
     pub has_stated: bool,
     /// What each trait, or one that it builds on, states for an associated type, of the trait's own
     /// parameters: `None` where two state another.
-    pub stated_by_traits: Map[TraitItem, Option[TyId]],
+    pub stated_by_traits: Map<TraitItem, Option<TyId>>,
     /// The bounds that hold inside an item or a block with an unread one: its own, and that each
     /// type so bounded is copied, as the one unread may have said.
-    pub assumed_bounds: Map[BoundsOf, Run],
+    pub assumed_bounds: Map<BoundsOf, Run>,
     /// The bounds that name no trait, which are reported.
-    pub unread_bounds: Vec[UnreadBound],
+    pub unread_bounds: Vec<UnreadBound>,
     /// Each associated type with a bound of its own.
-    pub bounded_assocs: Vec[BoundedAssoc],
+    pub bounded_assocs: Vec<BoundedAssoc>,
     /// The type each associated type of an impl of a trait is, read with the impl's header.
-    pub assoc_values: Map[DefId, Lazy[TyId]],
+    pub assoc_values: Map<DefId, Lazy<TyId>>,
     /// The associated types that an impl lacks, by name, which is reported.
-    pub lacked_assocs: Set[ImplItemKey],
+    pub lacked_assocs: Set<ImplItemKey>,
     /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
     /// its own.
-    pub unsized_assocs: Set[DefId],
+    pub unsized_assocs: Set<DefId>,
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
-    pub misfits: Set[DefId],
+    pub misfits: Set<DefId>,
     /// The functions of an impl whose trait's, with the impl's arguments put in, hold an error: what
     /// their results may refer to is not known.
-    pub unheld_fns: Set[DefId],
+    pub unheld_fns: Set<DefId>,
     /// The effects of each function that declares any, read with the bounds.
-    pub used_effects: Map[DefId, Result[EffectsId, Reported]],
+    pub used_effects: Map<DefId, Result<EffectsId, Reported>>,
     /// The bound of each effect's implementation by the effect, in `predicates`: what the
     /// value of a `with` is held to.
-    pub effect_bounds: Map[DefId, usize],
+    pub effect_bounds: Map<DefId, usize>,
     /// The impl of each effect marked `@default`, on a type with no fields: what a program
     /// starts with.
-    pub effect_defaults: Map[DefId, ImplId],
+    pub effect_defaults: Map<DefId, ImplId>,
     /// The effects that the `uses` of an effect's impl names, where it has one.
-    pub impl_effects: Map[ImplId, EffectsId],
+    pub impl_effects: Map<ImplId, EffectsId>,
     /// Each bound that states an associated type, until what it states is held to its trait.
-    pub stated_written: Vec[StatedWritten],
+    pub stated_written: Vec<StatedWritten>,
     /// Each `dyn` written whose trait is not asked yet whether it has one.
-    pub dyns_written: Vec[DynWritten],
+    pub dyns_written: Vec<DynWritten>,
     /// Whether each trait a `dyn` is written of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why.
-    pub dyn_refusals: Map[DynTy, Option[NoDyn]],
+    pub dyn_refusals: Map<DynTy, Option<NoDyn>>,
 }
 
 impl Traits {
@@ -93,7 +93,7 @@ impl Traits {
 pub fn bounds_over(
     program: &Program,
     reading: BoundsOf,
-) -> (own: BoundsOf, around: Option[BoundsOf]) {
+) -> (own: BoundsOf, around: Option<BoundsOf>) {
     match reading {
         .Def(item) => {
             let item = match specialized(program, item) {

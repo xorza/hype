@@ -10,9 +10,9 @@ which and `help.hype` writes the help, once for every program. `flaw.hype` finds
   [ArgumentParser](https://github.com/apple/swift-argument-parser). So `Test()` in a test and a command line leave out the same, and the help prints it. Refused: a marker
   for the default too, a second one beside the field's; the doc comment as the help, as clap, by which who edits a comment changes what a program prints.
 - **A declared type and no builder.** clap has both, and [advises the first](https://docs.rs/clap/latest/clap/_faq/). Refused until a program knows its options only as it runs.
-- **How often a field stands is its type's**: `bool` a flag, `T` once, `Option[T]` at most once, `Vec[T]` any number. As clap. Refused: a marker for it, which could disagree with the
+- **How often a field stands is its type's**: `bool` a flag, `T` once, `Option<T>` at most once, `Vec<T>` any number. As clap. Refused: a marker for it, which could disagree with the
   type.
-- **One trait of a value, `Value`**, that also says how often its field stands. Refused: a second one of a field, by which `Option[T]` and `T` need two derives and two bounds.
+- **One trait of a value, `Value`**, that also says how often its field stands. Refused: a second one of a field, by which `Option<T>` and `T` need two derives and two bounds.
 - **A command is a variant that holds one struct, or nothing**, so a function takes a `&Test`. Refused: the options as the variant's own fields, which have no type to name.
 - **A struct with a `Sub` has no `Place`**, as a word would be either. Its options stand before and after the command, and one of the same name below it wins.
 - **A text is a `String`.** A `&Str` of the command line cannot be given [through a trait](../../docs/research/2026-12-26-args-math-images-desktop.md#what-reflection-reads-today).

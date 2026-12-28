@@ -14,8 +14,8 @@ use syntax.token.TokenId
 
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
 /// so are the types.
-pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec[Meaning] {
-    mut kin: Vec[Meaning] = Vec.from(program.heap, [meaning])
+pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec<Meaning> {
+    mut kin: Vec<Meaning> = Vec.from(program.heap, [meaning])
     let node = match meaning {
         .Declared(node) => node,
         _ => return kin,
@@ -33,7 +33,7 @@ pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec[Meaning] {
 }
 
 /// Instances of one function are of one node.
-fn push_node(program: &Program, def: DefId, kin: &mut Vec[Meaning]) {
+fn push_node(program: &Program, def: DefId, kin: &mut Vec<Meaning>) {
     let node = NodeKey(file: program.def_file(def), node: program.defs[def].node)
     if !kin.contains(&Meaning.Declared(node)) {
         kin.push(Meaning.Declared(node))
@@ -41,7 +41,7 @@ fn push_node(program: &Program, def: DefId, kin: &mut Vec[Meaning]) {
 }
 
 /// The item of a trait that a node declares, there or in an impl.
-fn trait_item(program: &Program, node: NodeKey) -> Option[DefId] {
+fn trait_item(program: &Program, node: NodeKey) -> Option<DefId> {
     let def = def_of(program, node)?
     let of = program.defs[def]
     let trait_def = item_trait(program, def)?
@@ -56,13 +56,13 @@ fn trait_item(program: &Program, node: NodeKey) -> Option[DefId] {
 }
 
 /// The trait that `def` is an item of, there or in an impl. A `comptime` in the body of one has its parent, and is none.
-fn item_trait(program: &Program, def: DefId) -> Option[DefId] {
+fn item_trait(program: &Program, def: DefId) -> Option<DefId> {
     let of = program.defs[def]
     if of.kind == DefKind.Comptime { None } else { trait_of(program, of.parent) }
 }
 
 /// The trait whose item is declared in `parent`.
-pub fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
+pub fn trait_of(program: &Program, parent: Parent) -> Option<DefId> {
     match parent {
         .Trait(def) => Some(def),
         .Impl(block) => match program.defs.impls[block].of {
@@ -93,22 +93,22 @@ export fn references(
     file: FileId,
     offset: usize,
     has_declaration: bool,
-) -> Vec[Location] {
-    mut places: Vec[Location] = Vec.new(program.heap)
+) -> Vec<Location> {
+    mut places: Vec<Location> = Vec.new(program.heap)
     let named = named(program, file, offset) else { return places }
-    mut meant: Vec[Meaning] = Vec.new(program.heap)
+    mut meant: Vec<Meaning> = Vec.new(program.heap)
     for meaning in &named.meanings {
         for one in &with_its_kin(program, *meaning) {
             meant.push(*one)
         }
     }
-    mut declared: Vec[Location] = Vec.new(program.heap)
+    mut declared: Vec<Location> = Vec.new(program.heap)
     for meaning in &meant {
         if declared_at(program, *meaning) is Some(place) {
             declared.push(place)
         }
     }
-    mut tokens: Vec[TokenId] = Vec.new(program.heap)
+    mut tokens: Vec<TokenId> = Vec.new(program.heap)
     for in_file in program.sources.files().ids() {
         places_of(program, in_file, meant.as_slice(), &mut tokens)
         for token in &tokens {

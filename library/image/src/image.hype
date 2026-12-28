@@ -22,7 +22,7 @@ export struct Image {
 export enum Channels { Gray, GrayAlpha, Rgb, Rgba }
 
 /// The numbers, row by row from the top, with nothing between the rows.
-export enum Samples { Bits8(samples: Vec[u8]), Bits16(samples: Vec[u16]) }
+export enum Samples { Bits8(samples: Vec<u8>), Bits16(samples: Vec<u16>) }
 
 impl Channels {
     export fn count(self: Self) -> usize {
@@ -161,7 +161,7 @@ test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) {
         ),
     ] {
         let narrow = Image.new(2, 1, *channels, Samples.Bits8(Vec.from_slice(heap, *samples)))
-        mut wide: Vec[u16] = Vec.new(heap)
+        mut wide: Vec<u16> = Vec.new(heap)
         for sample in *samples {
             wide.push(u16.from(*sample) * 257)
         }

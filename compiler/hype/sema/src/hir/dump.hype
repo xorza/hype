@@ -79,7 +79,7 @@ fn dump_expr(
     }
     out.append(label)
     // What the expression holds, in the order it is evaluated.
-    let none: Option[ExprId] = None
+    let none: Option<ExprId> = None
     mut children = [(label: "", child: none), (label: "", child: none), (label: "", child: none)]
     mut list = no_ids()
     // What is given to the fields of a value, and the variant it is of.

@@ -16,7 +16,7 @@ export enum Conflict {
     /// A package that declares another name than it is asked for by.
     OtherName(name: String, found: String, by: String),
     /// A package that states another version than its tag.
-    OtherVersion(name: String, at: At, found: Option[Version]),
+    OtherVersion(name: String, at: At, found: Option<Version>),
     /// A path that leads out of the repository its manifest is in.
     OutsideRepository(path: String, by: String),
     /// A folder's package of a version below one asked for.

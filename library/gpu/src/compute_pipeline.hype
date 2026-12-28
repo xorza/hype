@@ -14,7 +14,7 @@ impl ComputePipeline {
     export fn new(
         device: &Device,
         shader: Shader,
-    ) -> Result[ComputePipeline, GpuError] from device {
+    ) -> Result<ComputePipeline, GpuError> from device {
         let handle = unsafe { device.driver.new_compute_pipeline(shader)? }
         Ok(ComputePipeline(device:, handle:))
     }

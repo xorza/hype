@@ -72,7 +72,7 @@ pub struct Section {
 }
 
 /// A segment of the program with its sections.
-pub struct Loaded { pub segment: Segment, pub sections: Vec[Section] }
+pub struct Loaded { pub segment: Segment, pub sections: Vec<Section> }
 
 /// Symbols, 16 bytes each, and their names.
 pub struct Symbols { pub table: File, pub names: File }
@@ -200,7 +200,7 @@ impl Commands {
     }
 
     /// The system it is for. No tool is named.
-    pub fn build_version(self: &mut Self, macos: Option[u16]) {
+    pub fn build_version(self: &mut Self, macos: Option<u16>) {
         let version = usize.from(max(macos else 0, MACOS_VERSION)) << 16
         self.numbers(LC_BUILD_VERSION, &[PLATFORM_MACOS, version, version, 0])
     }

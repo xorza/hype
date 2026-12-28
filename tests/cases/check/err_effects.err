@@ -56,7 +56,7 @@ src/main.hype:62:16: error: an operation of `Out` changes its implementation, so
 fn value(out: &dyn Out) {}
                ^^^^^^^
 src/main.hype:64:13: error: expected a trait
-fn bound[T: Out](x: &T) {}
+fn bound<T: Out>(x: &T) {}
             ^^^
 src/main.hype:66:9: error: expected a trait
 @derive(Out)
@@ -101,7 +101,7 @@ src/main.hype:92:8: error: an operation of an effect takes `self` by reference, 
     fn by_value(self: Self)
        ^^^^^^^^
 src/main.hype:93:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
-    fn generic[T](self: &Self, x: T)
+    fn generic<T>(self: &Self, x: T)
        ^^^^^^^
 src/main.hype:94:8: error: an operation of an effect names `Self` in its `self` alone, as whoever calls it does not know the implementation
     fn itself(self: &Self, other: &Self)
@@ -122,7 +122,7 @@ src/main.hype:103:9: error: `Out` has no method `missing`
     Out.missing()
         ^^^^^^^
 src/main.hype:104:5: error: this takes no generic arguments
-    Out[i32].put(1)
+    Out<i32>.put(1)
     ^^^^^^^^^^^^^^^
 src/main.hype:105:5: error: expected 1 argument, found 0
     Out.put()
@@ -191,7 +191,7 @@ src/main.hype:182:14: error: expected 1 argument, found 2
     load() + load("a.toml", 1_i32)
              ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:186:17: error: `Fs` takes 0 generic arguments, and 1 is written
-fn given() uses Fs[i64] { }
+fn given() uses Fs<i64> { }
                 ^^^^^^^
 src/main.hype:190:16: error: expected a value
     let read = Fs.read
@@ -209,8 +209,8 @@ src/main.hype:201:38: error: the function has no parameter `self`
     fn inner_of(x: i32) -> &Str from inner(self)
                                      ^^^^^^^^^^^
 src/main.hype:202:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
-    fn generic[T](self: &Self, y: &Str, z: &Str) -> &Str from w
+    fn generic<T>(self: &Self, y: &Str, z: &Str) -> &Str from w
        ^^^^^^^
 src/main.hype:202:63: error: the function has no parameter `w`
-    fn generic[T](self: &Self, y: &Str, z: &Str) -> &Str from w
+    fn generic<T>(self: &Self, y: &Str, z: &Str) -> &Str from w
                                                               ^

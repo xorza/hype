@@ -102,7 +102,7 @@ fn is_written(
     }
     assert(asm.finish())
     mut expected = X64Assembler.new(heap)
-    mut labels: Vec[Label] = Vec.new(heap)
+    mut labels: Vec<Label> = Vec.new(heap)
     for _ in 0..insts.len() + 1 {
         labels.push(expected.code.label())
     }
@@ -134,7 +134,7 @@ fn is_operated(
     heap: Heap,
     insts: &[Inst],
     leads: &[Lead],
-    of: (op: BinOp, ty: &Str, known: Option[u64], result: Reg),
+    of: (op: BinOp, ty: &Str, known: Option<u64>, result: Reg),
 ) -> bool {
     let (op:, ty:, known:, result:) = of
     mut function = Function.new(heap)

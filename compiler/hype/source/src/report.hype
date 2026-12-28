@@ -14,7 +14,7 @@ use source_file.{FileId, SourceFile, file_of}
 use span.Span
 
 /// Files, and what is wrong in them.
-export struct Report { files: Table[SourceFile], errors: Vec[Diagnostic] }
+export struct Report { files: Table<SourceFile>, errors: Vec<Diagnostic> }
 
 impl Report {
     export fn new(heap: Heap) -> Report {
@@ -90,7 +90,7 @@ impl Report {
         self.errors.insert(at, error.move())
     }
 
-    export fn files(self: &Self) -> &Table[SourceFile] {
+    export fn files(self: &Self) -> &Table<SourceFile> {
         &self.files
     }
 

@@ -6,29 +6,29 @@ name = "corpus.err_one_lifetime"
 trait Copied { fn copied(self: &Self) -> Self }
 impl Copied for &u8 { fn copied(self: &Self) -> &u8 { *self } }
 
-struct Slot[X] { x: X }
-struct Pair[A, B] { a: A, b: B }
-struct Behind[P] { p: &mut P }
+struct Slot<X> { x: X }
+struct Pair<A, B> { a: A, b: B }
+struct Behind<P> { p: &mut P }
 
-trait Put[T] { fn put(self: &mut Self, value: T) }
-impl[X] Put[X] for Slot[X] { fn put(self: &mut Self, value: X) { self.x = value.move() } }
-impl[X, P: Put[X]] Put[X] for Pair[P, u8] {
+trait Put<T> { fn put(self: &mut Self, value: T) }
+impl<X> Put<X> for Slot<X> { fn put(self: &mut Self, value: X) { self.x = value.move() } }
+impl<X, P: Put<X>> Put<X> for Pair<P, u8> {
     fn put(self: &mut Self, value: X) { self.a.put(value.move()) }
 }
 
-trait Own[T] {
+trait Own<T> {
     type Item
     fn own(self: &Self, value: T) -> T
     fn item(self: &Self, value: T) -> Self.Item
 }
-impl[X: Copied] Own[X] for Slot[X] {
+impl<X: Copied> Own<X> for Slot<X> {
     type Item = X
     fn own(self: &Self, value: X) -> X { self.x.copied() }
     fn item(self: &Self, value: X) -> X { self.x.copied() }
 }
 
 trait Swap { fn swap(self: &mut Self) }
-impl[X: Copied] Swap for Pair[X, X] {
+impl<X: Copied> Swap for Pair<X, X> {
     fn swap(self: &mut Self) {
         let a = self.a.copied()
         self.a = self.b.copied()
@@ -37,12 +37,12 @@ impl[X: Copied] Swap for Pair[X, X] {
 }
 
 effect Turn { fn turn(self: &mut Self) }
-impl[X: Copied] Turn for Behind[Pair[X, X]] { fn turn(self: &mut Self) { self.p.swap() } }
+impl<X: Copied> Turn for Behind<Pair<X, X>> { fn turn(self: &mut Self) { self.p.swap() } }
 
-fn put_by[P: Put[T], T](to: &mut P, value: T) { to.put(value.move()) }
-fn own_by[P: Own[T], T](of: &P, value: T) -> T { of.own(value.move()) }
+fn put_by<P: Put<T>, T>(to: &mut P, value: T) { to.put(value.move()) }
+fn own_by<P: Own<T>, T>(of: &P, value: T) -> T { of.own(value.move()) }
 // An instance of its own, as the body reflects.
-fn put_named[P: Put[T], T](to: &mut P, value: T) {
+fn put_named<P: Put<T>, T>(to: &mut P, value: T) {
     let name = P.name
     to.put(value.move())
 }
@@ -160,12 +160,12 @@ fn swapped_by_a_user_of_an_effect(far: &u8) -> u8 {
 }
 
 // A reference that a bound writes stands for any, its own local's too.
-fn put_local[P: Put[&u8]](to: &mut P) {
+fn put_local<P: Put<&u8>>(to: &mut P) {
     let local = 1_u8
     to.put(&local)
 }
-struct Local[P] { p: P }
-impl[P: Put[&u8]] Swap for Local[P] { fn swap(self: &mut Self) { put_local(&mut self.p) } }
+struct Local<P> { p: P }
+impl<P: Put<&u8>> Swap for Local<P> { fn swap(self: &mut Self) { put_local(&mut self.p) } }
 
 fn put_in_a_slot(far: &u8) {
     mut slot = Slot(x: far)

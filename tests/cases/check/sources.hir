@@ -1,4 +1,4 @@
-main.<First as Pick[&Str]>.pick(a: &Str, b: &Str) -> &Str
+main.<First as Pick<&Str>>.pick(a: &Str, b: &Str) -> &Str
   Block: &Str
     value: Literal "first": &Str
 main.View.or(self: &View, other: &Str) -> &Str
@@ -10,7 +10,7 @@ main.beside_effect(a: &Str, Names: &impl Names) -> &Str
   Block: &Str
     value: If: &Str
       cond: Gt: bool
-        Call Names.count[impl Names]: i64
+        Call Names.count<impl Names>: i64
           Implementation: &mut impl Names
             Binding Names: &impl Names
         Literal 0: i64
@@ -32,7 +32,7 @@ main.in_tuple(pair: (a: &Str, n: i64)) -> &Str
 main.in_use(view: View, Names: &impl Names) -> ()
   Block: ()
     Let name: &Str
-      Call Names.of[impl Names]: &Str
+      Call Names.of<impl Names>: &Str
         Implementation: &mut impl Names
           Binding Names: &impl Names
         Struct: View
@@ -40,7 +40,7 @@ main.in_use(view: View, Names: &impl Names) -> ()
             Binding view: View
         Literal 1: i64
     Let count: i64
-      Call Names.count[impl Names]: i64
+      Call Names.count<impl Names>: i64
         Implementation: &mut impl Names
           Binding Names: &impl Names
     value: Drop: ()
@@ -52,7 +52,7 @@ main.kept(a: &Str) -> &Str
     Let mut n: i64
       Literal 1: i64
     Let first: &Str
-      Call beside_generic[&i64]: &Str
+      Call beside_generic<&i64>: &Str
         Binding a: &Str
         Ref: &i64
           Binding n: i64
@@ -86,5 +86,5 @@ main.passed.{closure#0}(view#1: View, n: i64) -> &Str
     Binding view#1: View
 main.unsized(shape: &dyn Shape) -> &Str
   Block: &Str
-    value: Call Shape.name[dyn Shape]: &Str
+    value: Call Shape.name<dyn Shape>: &Str
       Binding shape: &dyn Shape

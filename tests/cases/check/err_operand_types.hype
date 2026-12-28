@@ -8,16 +8,16 @@ use core.vec.Vec
 
 struct V { x: f32 }
 
-impl Mul[V] for f32 {
+impl Mul<V> for f32 {
     type Output = V
     fn mul(self: f32, by: V) -> V { V(x: self * by.x) }
 }
 
-struct Later[T] { f: T }
-struct Two[A, B] { a: A, b: B }
+struct Later<T> { f: T }
+struct Two<A, B> { a: A, b: B }
 
-fn away[T](read: fn() -> T) -> T { read() }
-fn id[T](x: T) -> T { x }
+fn away<T>(read: fn() -> T) -> T { read() }
+fn id<T>(x: T) -> T { x }
 
 fn case_a(n: u8) {
     let a = away(|| { if n == 0 { Some(1_u8) } else { 2 } })
@@ -37,8 +37,8 @@ fn case_b(n: u8, m: i64) {
     let e = 0..=n
     let f = 0..m
     let g = Two(a: 1, b: m)
-    let h: Two[u8, i64] = Two(a: 1, b: 2)
-    let i: Two[u8, i64] = Two(a: m, b: 2)
+    let h: Two<u8, i64> = Two(a: 1, b: 2)
+    let i: Two<u8, i64> = Two(a: m, b: 2)
 }
 
 fn case_b2(n: u8, m: i64) {
@@ -67,14 +67,14 @@ fn case_c(s: f32, v: V, w: V) {
     f *= w
 }
 
-fn case_d() -> Option[Option[u8]] { Some(3) }
-fn case_e() -> Option[Option[u8]] { Some(None) }
-fn case_f() -> Option[Option[u8]] { Some(Some(3)) }
-fn case_g() -> Option[Option[u8]] { None }
-fn case_h() -> Result[u8, u8] { Ok(300) }
-fn case_i(x: u8) -> Option[Option[u8]] { Some(x) }
-fn case_j(x: Option[u8]) -> Option[Option[u8]] { Some(x) }
-fn case_k() -> Option[Option[u8]] { Some(true) }
+fn case_d() -> Option<Option<u8>> { Some(3) }
+fn case_e() -> Option<Option<u8>> { Some(None) }
+fn case_f() -> Option<Option<u8>> { Some(Some(3)) }
+fn case_g() -> Option<Option<u8>> { None }
+fn case_h() -> Result<u8, u8> { Ok(300) }
+fn case_i(x: u8) -> Option<Option<u8>> { Some(x) }
+fn case_j(x: Option<u8>) -> Option<Option<u8>> { Some(x) }
+fn case_k() -> Option<Option<u8>> { Some(true) }
 
 fn case_l(n: i32) -> bool { 1 + n == 2 && 1 < n && !(n == 1) || -n > 3 }
 fn case_m(n: i32) -> u8 { 1 + n }
@@ -83,8 +83,8 @@ fn case_p(n: i32) { 1 + 1 }
 fn case_q(n: i32) { n + 1 }
 fn case_r(n: i32) -> i64 { -n }
 fn case_t(n: i32) -> i64 { -(1 + 2) }
-fn case_u(n: i32) -> Option[i64] { -(1 + 2) }
-fn case_v(n: i32) -> Option[i64] { 1 + n }
+fn case_u(n: i32) -> Option<i64> { -(1 + 2) }
+fn case_v(n: i32) -> Option<i64> { 1 + n }
 fn case_w(n: i32) -> u8 { (loop { }) + n }
 fn case_x(n: i32) -> u8 { (loop { }) + 1 }
 fn case_y(n: i32) -> i32 { n + loop { } }
@@ -113,12 +113,12 @@ fn beside(n: u8) {
 
 struct Several { x: f64 }
 
-impl Mul[f32] for Several {
+impl Mul<f32> for Several {
     type Output = f64
     fn mul(self: Self, by: f32) -> f64 { self.x }
 }
 
-impl Mul[f64] for Several {
+impl Mul<f64> for Several {
     type Output = f64
     fn mul(self: Self, by: f64) -> f64 { self.x }
 }
@@ -132,7 +132,7 @@ fn literals(a: Several, b: Several, c: OfOption) {
 
 struct OfOption { x: i64 }
 
-impl Mul[Option[i64]] for OfOption {
+impl Mul<Option<i64>> for OfOption {
     type Output = i64
-    fn mul(self: Self, by: Option[i64]) -> i64 { self.x }
+    fn mul(self: Self, by: Option<i64>) -> i64 { self.x }
 }

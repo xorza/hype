@@ -606,6 +606,6 @@ pub comptime CASED: &[u32] = &[
 /// What the upper case, the lower case and the folding of all characters sum to, and which of the two tables
 /// above each is in, by Unicode's files and not by the tables.
 @when(test)
-pub comptime SUMS: Array[u64, 4] = [
+pub comptime SUMS: Array<u64, 4> = [
     0x1CF0C32233C4DCC9, 0x3407092A7CA4D114, 0x65D8D953F3DA10F0, 0x468E79EB0522A490,
 ]

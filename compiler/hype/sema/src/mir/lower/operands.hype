@@ -135,7 +135,7 @@ pub(parent) fn is_of_data(lowerer: &mut Lowerer, expr: ExprId) -> bool {
 }
 
 /// The name of the program's data that `expr` is, or that it is a part of.
-fn data_named(lowerer: &Lowerer, expr: ExprId) -> Option[ExprId] {
+fn data_named(lowerer: &Lowerer, expr: ExprId) -> Option<ExprId> {
     mut expr = expr
     loop {
         match lowerer.hir.tables.exprs[expr] {
@@ -197,7 +197,7 @@ pub(parent) fn is_inert(lowerer: &Lowerer, expr: ExprId) -> bool {
 }
 
 /// The binding that an expression that names a place names, or names a part of, where it is one's.
-fn binding_of(lowerer: &Lowerer, expr: ExprId) -> Option[BindingId] {
+fn binding_of(lowerer: &Lowerer, expr: ExprId) -> Option<BindingId> {
     mut expr = expr
     loop {
         expr = match lowerer.hir.tables.exprs[expr] {
@@ -378,7 +378,7 @@ pub(parent) fn operand_pair(
     heap: Heap,
     lhs: ExprId,
     rhs: ExprId,
-) -> Array[Operand, 2] {
+) -> Array<Operand, 2> {
     let mark = lowerer.operand_stack.len()
     push_operands(lowerer, heap, 2, |nth| [lhs, rhs][nth])
     let pair = [lowerer.operand_stack[mark], lowerer.operand_stack[mark + 1]]

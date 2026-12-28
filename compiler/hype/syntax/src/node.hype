@@ -12,10 +12,10 @@ use core.vec.Vec
 use token.TokenId
 
 /// The place of a node in its tree.
-export comptime NodeId = Id[Node]
+export comptime NodeId = Id<Node>
 
 /// Nodes one after another in a tree's lists.
-export comptime NodeList = IdList[Node]
+export comptime NodeList = IdList<Node>
 
 /// The list of no node.
 export comptime NO_NODES: NodeList = no_ids()
@@ -24,7 +24,7 @@ export comptime NO_NODES: NodeList = no_ids()
 /// another, and read back in the same order. Derived for an enum with no data, it is the place of
 /// its variant.
 trait Field {
-    fn write(self: &Self, words: &mut Vec[u32]) {
+    fn write(self: &Self, words: &mut Vec<u32>) {
         words.push(match self {
             comptime for v in Self.variants {
                 v(_) => u32.from(v.index),
@@ -65,8 +65,8 @@ fn label(name: &Str) -> &Str {
 
 /// A node's field.
 export enum Shown {
-    Token(id: Option[TokenId]),
-    Node(id: Option[NodeId]),
+    Token(id: Option<TokenId>),
+    Node(id: Option<NodeId>),
     List(list: NodeList),
     Tag(name: &Str),
 }
@@ -81,14 +81,14 @@ impl Words {
     }
 
     /// The index an optional one is stored as: zero for none, else the index and 1.
-    fn next_optional(self: &mut Self) -> Option[usize] {
+    fn next_optional(self: &mut Self) -> Option<usize> {
         let word = self.next()
         if word == 0 { None } else { Some(usize.from(word - 1)) }
     }
 }
 
 impl Field for TokenId {
-    fn write(self: &Self, words: &mut Vec[u32]) {
+    fn write(self: &Self, words: &mut Vec<u32>) {
         words.push(u32.from(self.index()))
     }
 
@@ -102,7 +102,7 @@ impl Field for TokenId {
 }
 
 impl Field for NodeId {
-    fn write(self: &Self, words: &mut Vec[u32]) {
+    fn write(self: &Self, words: &mut Vec<u32>) {
         words.push(u32.from(self.index()))
     }
 
@@ -115,8 +115,8 @@ impl Field for NodeId {
     }
 }
 
-impl Field for Option[TokenId] {
-    fn write(self: &Self, words: &mut Vec[u32]) {
+impl Field for Option<TokenId> {
+    fn write(self: &Self, words: &mut Vec<u32>) {
         words.push(match *self {
             Some(id) => u32.from(id.index()) + 1,
             None => 0,
@@ -135,8 +135,8 @@ impl Field for Option[TokenId] {
     }
 }
 
-impl Field for Option[NodeId] {
-    fn write(self: &Self, words: &mut Vec[u32]) {
+impl Field for Option<NodeId> {
+    fn write(self: &Self, words: &mut Vec<u32>) {
         words.push(match *self {
             Some(id) => u32.from(id.index()) + 1,
             None => 0,
@@ -156,7 +156,7 @@ impl Field for Option[NodeId] {
 }
 
 impl Field for NodeList {
-    fn write(self: &Self, words: &mut Vec[u32]) {
+    fn write(self: &Self, words: &mut Vec<u32>) {
         words.push(u32.from(self.run().start()))
         words.push(u32.from(self.run().end()))
     }
@@ -202,7 +202,7 @@ export enum TestKind {
 
 impl TestKind {
     /// The kind that `word` starts, which is a word there and in a condition.
-    export fn of_word(word: &Str) -> Option[TestKind] {
+    export fn of_word(word: &Str) -> Option<TestKind> {
         match word {
             "test" => Some(TestKind.Test),
             "bench" => Some(TestKind.Bench),
@@ -331,7 +331,7 @@ impl BinaryOp {
 export enum Node {
     /// A source file: the `//!` lines at its top, the condition of `@when(…) module` below them,
     /// and its items.
-    File(docs: NodeList, when: Option[NodeId], items: NodeList),
+    File(docs: NodeList, when: Option<NodeId>, items: NodeList),
     /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
     /// are its `docs`, and stand before its first token.
     Doc,
@@ -348,23 +348,23 @@ export enum Node {
     Fn(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         asyncness: Asyncness,
         safety: Safety,
         linkage: Linkage,
         /// The text between the quotes after `extern`: the library that holds the function.
-        library: Option[TokenId],
+        library: Option<TokenId>,
         name: TokenId,
         generics: NodeList,
         params: NodeList,
         /// The `...` after the last parameter, which takes more arguments.
-        variadic: Option[TokenId],
-        ret: Option[NodeId],
+        variadic: Option<TokenId>,
+        ret: Option<NodeId>,
         /// The names after `from`: the parameters the result borrows from.
         from: NodeList,
         used_effects: NodeList,
-        body: Option[NodeId],
+        body: Option<NodeId>,
     ),
     /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`, or `bench` in the
     /// place of `test`. `name` is the text between the quotes.
@@ -372,11 +372,11 @@ export enum Node {
         kind: TestKind,
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         asyncness: Asyncness,
         name: TokenId,
         params: NodeList,
-        ret: Option[NodeId],
+        ret: Option<NodeId>,
         used_effects: NodeList,
         body: NodeId,
     ),
@@ -391,13 +391,13 @@ export enum Node {
     Param(mutability: Mutability, name: TokenId, ty: NodeId),
     /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter
     /// that is a type: `bound` is what follows the colon, traits joined by `+`.
-    TypeParam(attributes: NodeList, name: TokenId, bound: Option[NodeId], default: Option[NodeId]),
+    TypeParam(attributes: NodeList, name: TokenId, bound: Option<NodeId>, default: Option<NodeId>),
     /// `comptime N: usize`, a generic parameter that is a value.
     ValueParam(name: TokenId, ty: NodeId),
     Struct(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
@@ -411,14 +411,14 @@ export enum Node {
         visibility: Visibility,
         name: NodeId,
         ty: NodeId,
-        default: Option[NodeId],
+        default: Option<NodeId>,
     ),
     /// The braces of a `comptime if` or `comptime for` in a struct, and the members inside.
     Members(members: NodeList),
     Enum(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
@@ -430,11 +430,11 @@ export enum Node {
     ExternLet(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         safety: Safety,
         /// The text between the quotes after `extern`.
-        library: Option[TokenId],
+        library: Option<TokenId>,
         mutability: Mutability,
         name: TokenId,
         ty: NodeId,
@@ -444,12 +444,12 @@ export enum Node {
     Trait(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         safety: Safety,
         name: TokenId,
         generics: NodeList,
-        bounds: Option[NodeId],
+        bounds: Option<NodeId>,
         items: NodeList,
     ),
     /// `type Output` or `@unsized type Output: Eq + Show` in a trait, where `bounds` is what follows
@@ -459,26 +459,26 @@ export enum Node {
         docs: NodeList,
         attributes: NodeList,
         name: TokenId,
-        bounds: Option[NodeId],
-        ty: Option[NodeId],
+        bounds: Option<NodeId>,
+        ty: Option<NodeId>,
     ),
     Effect(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         items: NodeList,
     ),
-    /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`. The `uses` of an
+    /// `impl<T> Trait for Type { … }`, or without `Trait for`, and `unsafe impl`. The `uses` of an
     /// effect's names those that the implementation asks.
     Impl(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         safety: Safety,
         generics: NodeList,
-        implemented: Option[NodeId],
+        implemented: Option<NodeId>,
         ty: NodeId,
         used_effects: NodeList,
         items: NodeList,
@@ -489,15 +489,15 @@ export enum Node {
 
     /// `let pattern: ty = value`, `mut pattern = value`, or a pattern alone whose names have a word
     /// each. A name that changes is a `MutBind`, wherever its `mut` stands, and another a `Name`.
-    Let(pattern: NodeId, ty: Option[NodeId], value: NodeId),
+    Let(pattern: NodeId, ty: Option<NodeId>, value: NodeId),
     /// `comptime N = 64_usize`
     ComptimeLet(
         docs: NodeList,
         attributes: NodeList,
-        when: Option[NodeId],
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
-        ty: Option[NodeId],
+        ty: Option<NodeId>,
         value: NodeId,
     ),
     Defer(value: NodeId),
@@ -515,7 +515,7 @@ export enum Node {
     /// A line end of a block that its text has.
     LineEnd,
     /// `${value:spec}`
-    Subst(value: NodeId, spec: Option[TokenId]),
+    Subst(value: NodeId, spec: Option<TokenId>),
     /// `()`
     Unit,
     /// `(inner)`
@@ -540,14 +540,14 @@ export enum Node {
     ArrayLiteral(items: NodeList),
     Block(statements: NodeList),
     Unsafe(body: NodeId),
-    If(condition: NodeId, then: NodeId, otherwise: Option[NodeId]),
+    If(condition: NodeId, then: NodeId, otherwise: Option<NodeId>),
     /// `value is pattern`
     Is(value: NodeId, pattern: NodeId),
     /// `match a, b { … }`: what is matched, and the arms.
     Match(scrutinees: NodeList, arms: NodeList),
     /// `Some(a), None if a > 0 => a`: a pattern for each value matched, and the condition after
     /// `if`.
-    Arm(patterns: NodeList, guard: Option[NodeId], value: NodeId),
+    Arm(patterns: NodeList, guard: Option<NodeId>, value: NodeId),
     /// `.Circle` in a pattern: a variant of the type of what is matched.
     VariantName(name: TokenId),
     While(condition: NodeId, body: NodeId),
@@ -560,8 +560,8 @@ export enum Node {
     With(effect_path: NodeId, value: NodeId, body: NodeId),
     /// `async move |x| x`
     Closure(asyncness: Asyncness, capture: Capture, params: NodeList, body: NodeId),
-    ClosureParam(pattern: NodeId, ty: Option[NodeId]),
-    Return(value: Option[NodeId]),
+    ClosureParam(pattern: NodeId, ty: Option<NodeId>),
+    Return(value: Option<NodeId>),
     Break,
     Continue,
     Fail(value: NodeId),
@@ -572,11 +572,11 @@ export enum Node {
     Dyn(ty: NodeId, marks: NodeList),
     Binary(op: BinaryOp, lhs: NodeId, rhs: NodeId),
     /// `start..end` or `start..=end`. In the brackets of an index either end may be left out.
-    Range(start: Option[NodeId], end: Option[NodeId], limits: RangeLimits),
+    Range(start: Option<NodeId>, end: Option<NodeId>, limits: RangeLimits),
     /// `value else otherwise`
     Else(value: NodeId, otherwise: NodeId),
     /// `value catch name { … }`, with no `name` where it is `_`, which drops the error.
-    Catch(value: NodeId, name: Option[TokenId], handler: NodeId),
+    Catch(value: NodeId, name: Option<TokenId>, handler: NodeId),
     /// `value?`
     Try(value: NodeId),
     /// `f(a)`, or `Point(x: 0)`: a call, a struct value or a pattern of one.
@@ -593,13 +593,13 @@ export enum Node {
         asyncness: Asyncness,
         /// A type each, or a `Param` where `from` names it.
         params: NodeList,
-        ret: Option[NodeId],
+        ret: Option<NodeId>,
         from: NodeList,
         used_effects: NodeList,
         marks: NodeList,
     ),
     /// `extern fn(*u8, usize) -> i32`, the type of a function called as C's are.
-    ExternFnType(params: NodeList, ret: Option[NodeId]),
+    ExternFnType(params: NodeList, ret: Option<NodeId>),
     /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
     /// `signature` is a `FnType`.
     ComptimeFn(signature: NodeId, body: NodeId),
@@ -612,7 +612,7 @@ export enum Node {
 }
 
 /// The value of a field that starts at the next word.
-fn read_field[F: Field](words: &mut Words) -> F {
+fn read_field<F: Field>(words: &mut Words) -> F {
     F.read(words)
 }
 
@@ -637,7 +637,7 @@ impl Node {
         }
     }
 
-    pub fn write(self: &Self, words: &mut Vec[u32]) {
+    pub fn write(self: &Self, words: &mut Vec<u32>) {
         match self {
             comptime for v in Self.variants {
                 v(a) => {

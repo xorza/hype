@@ -12,7 +12,7 @@ files.<Disk as Fs>.size(self: &Disk) -> i64
         Binding self: &Disk
 files.File.close(self: File, Fs: &impl Fs) -> i64
   Block: i64
-    value: Call Fs.close[dyn Fs]: i64
+    value: Call Fs.close<dyn Fs>: i64
       Field fs: &dyn Fs
         Binding self: File
       Field number: i64
@@ -27,7 +27,7 @@ files.File.open(number: i64, Fs: &impl Fs) -> File
 files.File.shut(self: &File, Fs: &impl Fs) -> ()
   Block: ()
     Let n: i64
-      Call Fs.close[dyn Fs]: i64
+      Call Fs.close<dyn Fs>: i64
         Field fs: &dyn Fs
           Deref: File
             Binding self: &File
@@ -36,7 +36,7 @@ files.File.shut(self: &File, Fs: &impl Fs) -> ()
             Binding self: &File
 main.<Opener as Opens>.opened(self: &Opener, Fs: &dyn Fs) -> File
   Block: File
-    value: Call File.open[dyn Fs]: File
+    value: Call File.open<dyn Fs>: File
       Field number: i64
         Deref: Opener
           Binding self: &Opener
@@ -44,18 +44,18 @@ main.<Opener as Opens>.opened(self: &Opener, Fs: &dyn Fs) -> File
 main.as_dyn(Fs: &dyn Fs) -> i64
   Block: i64
     Let file: File
-      Call File.open[dyn Fs]: File
+      Call File.open<dyn Fs>: File
         Literal 2: i64
         Binding Fs: &dyn Fs
     Let fs: &dyn Fs
       Unmark: &dyn Fs
         Binding Fs: &dyn Fs
     value: Add: i64
-      Call File.close[dyn Fs]: i64
+      Call File.close<dyn Fs>: i64
         Move: File
           Binding file: File
         Binding Fs: &dyn Fs
-      Call Fs.size[dyn Fs]: i64
+      Call Fs.size<dyn Fs>: i64
         Binding fs: &dyn Fs
 main.both(a: &i64, Fs: &impl Fs) -> (a: &i64, fs: &dyn Fs)
   Block: (a: &i64, fs: &dyn Fs)
@@ -76,27 +76,27 @@ main.captured(Fs: &impl Fs) -> i64
           Binding Fs: &impl Fs
     value: Call call: i64
       Unsize: &fn() -> i64
-        Ref: &main.captured.{closure#0}[impl Fs]
-          Closure: main.captured.{closure#0}[impl Fs]
+        Ref: &main.captured.{closure#0}<impl Fs>
+          Closure: main.captured.{closure#0}<impl Fs>
             files.Fs: Binding Fs: &impl Fs
             fs: Ref: &&dyn Fs
               Binding fs: &dyn Fs
 main.captured.{closure#0}() -> i64
   captures Fs, &fs
-  Call Fs.size[dyn Fs]: i64
+  Call Fs.size<dyn Fs>: i64
     Binding fs: &dyn Fs
 main.counted(count: &dyn Count, Count: &impl Count) -> i64
   Block: i64
-    value: Call Count.next[dyn Count]: i64
+    value: Call Count.next<dyn Count>: i64
       Binding count: &dyn Count
 main.deferred(Fs: &impl Fs) -> ()
   Block: ()
     Let file: File
-      Call File.open[impl Fs]: File
+      Call File.open<impl Fs>: File
         Literal 6: i64
         Binding Fs: &impl Fs
     Defer: ()
-      Call File.shut[impl Fs]: ()
+      Call File.shut<impl Fs>: ()
         Ref: &File
           Binding file: File
         Binding Fs: &impl Fs
@@ -107,24 +107,24 @@ main.direct(Fs: &impl Fs) -> i64
         Unsize: &dyn Fs
           Binding Fs: &impl Fs
     Let file: File
-      Call File.open[impl Fs]: File
+      Call File.open<impl Fs>: File
         Literal 1: i64
         Binding Fs: &impl Fs
     Let again: &dyn Fs
       Binding fs: &dyn Fs
     value: Add: i64
-      Call File.close[impl Fs]: i64
+      Call File.close<impl Fs>: i64
         Move: File
           Binding file: File
         Binding Fs: &impl Fs
-      Call Fs.size[dyn Fs]: i64
+      Call Fs.size<dyn Fs>: i64
         Binding again: &dyn Fs
 main.generic(x: T, Fs: &impl Fs) -> (file: File, x: T)
   Block: (file: File, x: T)
     value: Tuple: (file: File, x: T)
       x: Move: T
         Binding x: T
-      file: Call File.open[impl Fs]: File
+      file: Call File.open<impl Fs>: File
         Literal 4: i64
         Binding Fs: &impl Fs
 main.held(open: &fn(i64) -> File from Fs uses dyn Fs, Fs: &impl Fs) -> i64
@@ -135,7 +135,7 @@ main.held(open: &fn(i64) -> File from Fs uses dyn Fs, Fs: &impl Fs) -> i64
         Unsize: &dyn Fs
           Binding Fs: &impl Fs
         Binding open: &fn(i64) -> File from Fs uses dyn Fs
-    value: Call File.close[impl Fs]: i64
+    value: Call File.close<impl Fs>: i64
       Move: File
         Binding file: File
       Binding Fs: &impl Fs
@@ -146,24 +146,24 @@ main.lent(at: &i64, Fs: &impl Fs) -> &dyn Fs
         Binding Fs: &impl Fs
 main.open(number: i64, Fs: &impl Fs) -> File
   Block: File
-    value: Call File.open[impl Fs]: File
+    value: Call File.open<impl Fs>: File
       Binding number: i64
       Binding Fs: &impl Fs
 main.through(opens: &dyn Opens, Fs: &impl Fs) -> i64
   Block: i64
     Let file: File
-      Call Opens.opened[dyn Opens]: File
+      Call Opens.opened<dyn Opens>: File
         Binding opens: &dyn Opens
         Unsize: &dyn Fs
           Binding Fs: &impl Fs
-    value: Call File.close[impl Fs]: i64
+    value: Call File.close<impl Fs>: i64
       Move: File
         Binding file: File
       Binding Fs: &impl Fs
 main.under_another(Fs: &impl Fs) -> i64
   Block: i64
     Let file: File
-      Call File.open[impl Fs]: File
+      Call File.open<impl Fs>: File
         Literal 3: i64
         Binding Fs: &impl Fs
     value: Match: i64
@@ -174,7 +174,7 @@ main.under_another(Fs: &impl Fs) -> i64
             Ref: &Disk
               Binding Fs#1: Disk
           value: Block: i64
-            value: Call File.close[Disk]: i64
+            value: Call File.close<Disk>: i64
               Move: File
                 Binding file: File
               Binding Fs#2: &Disk
@@ -183,21 +183,21 @@ main.under_another(Fs: &impl Fs) -> i64
 main.values(Fs: &impl Fs) -> i64
   Block: i64
     value: Add: i64
-      Call held[impl Fs]: i64
+      Call held<impl Fs>: i64
         Unsize: &fn(i64) -> File from Fs uses dyn Fs
-          Ref: &main.values.{closure#0}[impl Fs]
-            Closure: main.values.{closure#0}[impl Fs]
+          Ref: &main.values.{closure#0}<impl Fs>
+            Closure: main.values.{closure#0}<impl Fs>
         Binding Fs: &impl Fs
-      Call held[impl Fs]: i64
+      Call held<impl Fs>: i64
         Unsize: &fn(i64) -> File from Fs uses dyn Fs
-          Ref: &main.values.{closure#1}[impl Fs]
-            Closure: main.values.{closure#1}[impl Fs]
+          Ref: &main.values.{closure#1}<impl Fs>
+            Closure: main.values.{closure#1}<impl Fs>
         Binding Fs: &impl Fs
 main.values.{closure#0}(number: i64, Fs#1: &dyn Fs) -> File
-  Call open[dyn Fs]: File
+  Call open<dyn Fs>: File
     Binding number: i64
     Binding Fs#1: &dyn Fs
 main.values.{closure#1}(number#1: i64, Fs#2: &dyn Fs) -> File
-  Call File.open[dyn Fs]: File
+  Call File.open<dyn Fs>: File
     Binding number#1: i64
     Binding Fs#2: &dyn Fs

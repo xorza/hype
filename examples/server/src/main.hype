@@ -53,7 +53,7 @@ impl Show for StartError {
     }
 }
 
-async fn main(heap: Heap) -> Result[u8, StartError]
+async fn main(heap: Heap) -> Result<u8, StartError>
         uses Clock, Env, Net, Out, Random, Signals, Tasks, Terminal {
     let server = Server.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let address = Address.local(server.port)
@@ -103,7 +103,7 @@ async fn answer(heap: Heap, request: Request, number: u64)
     }
 }
 
-fn page(path: &Str) -> Option[&Str]
+fn page(path: &Str) -> Option<&Str>
         uses Log {
     let text = match path {
         "/" => "hello\n",

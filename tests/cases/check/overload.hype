@@ -3,7 +3,7 @@ name = "hype.core"
 //- src/main.hype
 // Operators on types of the program: each the call of its trait's function.
 @lang(add)
-trait Add[Rhs] {
+trait Add<Rhs> {
     type Output
 
     fn add(self: Self, rhs: Rhs) -> Self.Output
@@ -17,7 +17,7 @@ trait Neg {
 }
 
 @lang(add_assign)
-trait AddAssign[Rhs] {
+trait AddAssign<Rhs> {
     fn add_assign(self: &mut Self, rhs: Rhs)
 }
 
@@ -65,26 +65,26 @@ trait Ord: Eq {
 }
 
 @lang(index)
-trait Index[Idx] {
+trait Index<Idx> {
     type Output
 
     fn index(self: &Self, index: Idx) -> &Self.Output
 }
 
 @lang(index_mut)
-trait IndexMut[Idx]: Index[Idx] {
+trait IndexMut<Idx>: Index<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 
 struct Vec2 { x: i32, y: i32 }
 
-impl Add[Vec2] for Vec2 {
+impl Add<Vec2> for Vec2 {
     type Output = Vec2
 
     fn add(self: Self, rhs: Vec2) -> Vec2 { Vec2(x: self.x + rhs.x, y: self.y + rhs.y) }
 }
 
-impl Add[&Vec2] for &Vec2 {
+impl Add<&Vec2> for &Vec2 {
     type Output = Vec2
 
     fn add(self: Self, rhs: &Vec2) -> Vec2 { Vec2(x: self.x + rhs.x, y: self.y + rhs.y) }
@@ -96,7 +96,7 @@ impl Neg for Vec2 {
     fn neg(self: Self) -> Vec2 { Vec2(x: -self.x, y: -self.y) }
 }
 
-impl AddAssign[Vec2] for Vec2 {
+impl AddAssign<Vec2> for Vec2 {
     fn add_assign(self: &mut Self, rhs: Vec2) {
         self.x += rhs.x
         self.y += rhs.y
@@ -123,27 +123,27 @@ struct Walker { pos: Vec2 }
 
 struct Unit { hp: i32 }
 
-struct Army { units: Array[Unit, 2] }
+struct Army { units: Array<Unit, 2> }
 
-impl Index[usize] for Army {
+impl Index<usize> for Army {
     type Output = Unit
 
     fn index(self: &Self, index: usize) -> &Unit { &self.units[index] }
 }
 
-impl IndexMut[usize] for Army {
+impl IndexMut<usize> for Army {
     fn index_mut(self: &mut Self, index: usize) -> &mut Unit { &mut self.units[index] }
 }
 
-struct Grid { cells: Array[i32, 4] }
+struct Grid { cells: Array<i32, 4> }
 
-impl Index[usize] for Grid {
+impl Index<usize> for Grid {
     type Output = i32
 
     fn index(self: &Self, index: usize) -> &i32 { &self.cells[index] }
 }
 
-impl IndexMut[usize] for Grid {
+impl IndexMut<usize> for Grid {
     fn index_mut(self: &mut Self, index: usize) -> &mut i32 { &mut self.cells[index] }
 }
 
@@ -181,9 +181,9 @@ fn indexes(mut army: Army, mut grid: Grid) -> i32 {
 }
 
 // Under `T: Ord`: `>=`, and `==` through its bound `Eq`.
-fn largest[T: Ord](a: T, b: T) -> T { if a >= b { a.move() } else { b.move() } }
+fn largest<T: Ord>(a: T, b: T) -> T { if a >= b { a.move() } else { b.move() } }
 
-fn equal[T: Ord](a: &T, b: &T) -> bool { *a == *b }
+fn equal<T: Ord>(a: &T, b: &T) -> bool { *a == *b }
 
 fn largest_is_equal() -> bool {
     let v = largest(Vec2(x: 1, y: 2), Vec2(x: 3, y: 0))

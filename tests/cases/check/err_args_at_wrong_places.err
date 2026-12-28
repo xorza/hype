@@ -17,52 +17,52 @@ src/main.hype:10:27: error: `Str` has no size of its own, and `T` of `gives` tak
 fn c() { let k: Missing = gives("a") }
                           ^^^^^
 src/main.hype:11:24: error: `Missing` is not declared
-fn d() { let k: Option[Missing] = gives(1) }
+fn d() { let k: Option<Missing> = gives(1) }
                        ^^^^^^^
 src/main.hype:11:41: error: expected `&_`, found an integer
-fn d() { let k: Option[Missing] = gives(1) }
+fn d() { let k: Option<Missing> = gives(1) }
                                         ^
 src/main.hype:12:24: error: `Missing` is not declared
-fn e() { let k: Option[Missing] = gives(true) }
+fn e() { let k: Option<Missing> = gives(true) }
                        ^^^^^^^
 src/main.hype:12:41: error: expected `&_`, found `bool`
-fn e() { let k: Option[Missing] = gives(true) }
+fn e() { let k: Option<Missing> = gives(true) }
                                         ^^^^
 src/main.hype:13:24: error: `Missing` is not declared
-fn f() { let k: Option[Missing] = gives(1.5) }
+fn f() { let k: Option<Missing> = gives(1.5) }
                        ^^^^^^^
 src/main.hype:13:41: error: expected `&_`, found a float
-fn f() { let k: Option[Missing] = gives(1.5) }
+fn f() { let k: Option<Missing> = gives(1.5) }
                                         ^^^
 src/main.hype:14:24: error: `Missing` is not declared
-fn g() { let k: Option[Missing] = slice(1) }
+fn g() { let k: Option<Missing> = slice(1) }
                        ^^^^^^^
 src/main.hype:14:41: error: expected `&[_]`, found an integer
-fn g() { let k: Option[Missing] = slice(1) }
+fn g() { let k: Option<Missing> = slice(1) }
                                         ^
 src/main.hype:15:24: error: `Missing` is not declared
-fn h() { let k: Option[Missing] = slice(&1) }
+fn h() { let k: Option<Missing> = slice(&1) }
                        ^^^^^^^
 src/main.hype:15:41: error: expected `&[_]`, found `&{integer}`
-fn h() { let k: Option[Missing] = slice(&1) }
+fn h() { let k: Option<Missing> = slice(&1) }
                                         ^^
 src/main.hype:16:24: error: `Missing` is not declared
-fn i() { let k: Option[Missing] = opt(1) }
+fn i() { let k: Option<Missing> = opt(1) }
                        ^^^^^^^
-src/main.hype:16:39: error: expected `Option[_]`, found an integer
-fn i() { let k: Option[Missing] = opt(1) }
+src/main.hype:16:39: error: expected `Option<_>`, found an integer
+fn i() { let k: Option<Missing> = opt(1) }
                                       ^
 src/main.hype:17:24: error: `Missing` is not declared
-fn j() { let k: Option[Missing] = opt(true) }
+fn j() { let k: Option<Missing> = opt(true) }
                        ^^^^^^^
-src/main.hype:17:39: error: expected `Option[_]`, found `bool`
-fn j() { let k: Option[Missing] = opt(true) }
+src/main.hype:17:39: error: expected `Option<_>`, found `bool`
+fn j() { let k: Option<Missing> = opt(true) }
                                       ^^^^
 src/main.hype:18:30: error: `Missing` is not declared
-fn k(x: i32) { let k: Option[Missing] = gives(x) }
+fn k(x: i32) { let k: Option<Missing> = gives(x) }
                              ^^^^^^^
 src/main.hype:18:47: error: expected `&_`, found `i32`
-fn k(x: i32) { let k: Option[Missing] = gives(x) }
+fn k(x: i32) { let k: Option<Missing> = gives(x) }
                                               ^
 src/main.hype:19:23: error: `Missing` is not declared
 fn l(x: i32) { let k: Missing = gives(x) }
@@ -77,23 +77,23 @@ src/main.hype:21:24: error: `Missing` is not declared
 fn n(x: i32) { let k: &Missing = x }
                        ^^^^^^^
 src/main.hype:22:24: error: `Missing` is not declared
-fn o() { let k: Option[Missing] = 1 }
+fn o() { let k: Option<Missing> = 1 }
                        ^^^^^^^
 src/main.hype:23:30: error: `Missing` is not declared
-fn p(x: i32) { let k: Option[Missing] = x }
+fn p(x: i32) { let k: Option<Missing> = x }
                              ^^^^^^^
 src/main.hype:25:23: error: `Self` is the type of an `impl` block, and this is in none
 fn q18(heap: Heap) -> Self {
                       ^^^^
-src/main.hype:37:9: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:37:9: error: nothing here states the argument of `T`: a call states it in `< >`
         Some(v) => x,
         ^^^^^^^
 src/main.hype:37:20: error: `x` is not declared
         Some(v) => x,
                    ^
-src/main.hype:45:9: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:45:9: error: nothing here states the argument of `T`: a call states it in `< >`
         Some(x) => 1,
         ^^^^^^^
-src/main.hype:53:9: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:53:9: error: nothing here states the argument of `T`: a call states it in `< >`
         None => 1,
         ^^^^

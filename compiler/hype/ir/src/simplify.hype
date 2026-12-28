@@ -40,7 +40,7 @@ pub enum SimplerTest {
 comptime ONES = 0xffff_ffff_ffff_ffff_u64
 
 /// The bits of a value that is a constant.
-export fn constant(function: &Function, value: ValueId) -> Option[u64] {
+export fn constant(function: &Function, value: ValueId) -> Option<u64> {
     match function.insts[value].op {
         .Const(bits) => Some(bits),
         _ => None,
@@ -85,7 +85,7 @@ pub fn largest_word(ty: IntType) -> u64 {
 }
 
 /// The width that a word is extended from by its sign, by the instruction that gives it.
-fn signed_bits(function: &Function, value: ValueId) -> Option[u64] {
+fn signed_bits(function: &Function, value: ValueId) -> Option<u64> {
     let ty = match function.insts[value].op {
         .Load(access: .I8, ..) => return Some(8),
         .Load(access: .I16, ..) => return Some(16),
@@ -152,7 +152,7 @@ export fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -
 }
 
 /// The exponent of a power of two.
-fn power_of_two(value: u64) -> Option[u64] {
+fn power_of_two(value: u64) -> Option<u64> {
     if value == 0 || value & (value - 1) != 0 {
         return None
     }
@@ -272,7 +272,7 @@ pub fn turned(ty: IntType, value: u64, by: u32) -> u64 {
 
 /// What two shifts of one number are together, where one gives the bits that the other drops: no bit is of both, so it is
 /// the same whether they are joined by `|`, `^` or `+`.
-fn rotation(function: &Function, ty: IntType, lhs: ValueId, rhs: ValueId) -> Option[Op] {
+fn rotation(function: &Function, ty: IntType, lhs: ValueId, rhs: ValueId) -> Option<Op> {
     if ty.signedness() == Signedness.Signed || ty.bits() < 32 {
         return None
     }

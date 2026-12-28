@@ -22,7 +22,7 @@ File
         Param mutability=Shared name=path
           ty: Unary op=Ref
             operand: Name Str
-      ret: Bracket
+      ret: Generic
         base: Name Result
         args:
           Name Config
@@ -58,7 +58,7 @@ File
       params:
         Param mutability=Shared name=buf
           ty: Unary op=RefMut
-            operand: Bracket
+            operand: Generic
               base: Name Array
               args:
                 Name T
@@ -164,7 +164,7 @@ File
         Param mutability=Shared name=c
           ty: Unary op=Ref
             operand: Name C
-      ret: Bracket
+      ret: Generic
         base: Name Option
         args:
           Unary op=Ref
@@ -448,7 +448,7 @@ File
       members:
         FieldDecl visibility=Private
           name: Name notify
-          ty: Bracket
+          ty: Generic
             base: Name Option
             args:
               ExternFnType
@@ -456,7 +456,7 @@ File
           name: Name again
           ty: ExternFnType
             params:
-              Bracket
+              Generic
                 base: Name Option
                 args:
                   ExternFnType

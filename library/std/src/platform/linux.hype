@@ -159,11 +159,11 @@ comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
 comptime MAP_STACK = 0x24000_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the kernel has none.
-pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
+pub(parent) unsafe fn map(size: usize) -> Option<*mut u8> {
     unsafe { map_as(size, MAP_PRIVATE_ANONYMOUS) }
 }
 
-unsafe fn map_as(size: usize, flags: usize) -> Option[*mut u8] {
+unsafe fn map_as(size: usize, flags: usize) -> Option<*mut u8> {
     // No file: its descriptor is -1.
     let address = unsafe { syscall(MMAP, 0, size, PROT_READ_WRITE, flags, !0_usize, 0) }
     // A failure is the error's number below zero, from -4095 on.
@@ -178,7 +178,7 @@ pub(parent) unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { syscall(MUNMAP, pointer.address(), size, 0, 0, 0, 0) }.drop()
 }
 
-pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
     match mode {
         .Read => open_to_read(path),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
@@ -190,7 +190,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
 }
 
 /// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by.
-pub(parent) unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] {
+pub(parent) unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
     unsafe {
         if !posix.is_allowed(at_path(FACCESSAT, like, W_OK, 0, 0))? {
             fail IoError.NoPermission
@@ -208,7 +208,7 @@ pub(parent) unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] 
 }
 
 /// Who may read, write and run what is at a path, or what a link there leads to.
-pub(parent) unsafe fn permissions_of(path: &Str) -> Result[u16, IoError] {
+pub(parent) unsafe fn permissions_of(path: &Str) -> Result<u16, IoError> {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
@@ -218,15 +218,15 @@ pub(parent) unsafe fn permissions_of(path: &Str) -> Result[u16, IoError] {
     }
 }
 
-pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
+pub(parent) unsafe fn flush(file: i32) -> Result<(), IoError> {
     let file = usize.from(file)
     posix.whole(|| result(unsafe { syscall(FSYNC, file, 0, 0, 0, 0, 0) }))?.drop()
 }
 
-pub(parent) unsafe fn set_modified(file: i32, time: Time) -> Result[(), IoError] {
+pub(parent) unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
     // When it was last read stays.
     let times = [0, UTIME_OMIT, time.unix_s(), i64.from(time.ns())]
-    let times: *Array[i64, 4] = &times
+    let times: *Array<i64, 4> = &times
     result(unsafe { syscall(UTIMENSAT, usize.from(file), 0, times.address(), 0, 0, 0) })?.drop()
 }
 
@@ -241,7 +241,7 @@ pub(parent) unsafe fn set_mask(mask: usize) {
 }
 
 /// Opens a file, and no folder, which the system opens too.
-fn open_to_read(path: &Str) -> Result[i32, IoError] {
+fn open_to_read(path: &Str) -> Result<i32, IoError> {
     let file = open_by(path, 0, MODE)?
     // Asked for one byte of entries, in which none fits, so what is no folder is told from one and nothing is
     // read. For no byte at all QEMU's user mode has an error of its own.
@@ -255,7 +255,7 @@ fn open_to_read(path: &Str) -> Result[i32, IoError] {
     fail error
 }
 
-fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {
+fn open_by(path: &Str, flags: usize, mode: usize) -> Result<i32, IoError> {
     Ok(i32.from(unsafe { at_path(OPENAT, path, flags | O_CLOEXEC, mode, 0)? }))
 }
 
@@ -266,7 +266,7 @@ unsafe fn at_path(
     a: usize,
     b: usize,
     c: usize,
-) -> Result[usize, IoError] {
+) -> Result<usize, IoError> {
     unsafe { below(AT_FDCWD, number, path.as_bytes(), a, b, c) }
 }
 
@@ -278,14 +278,14 @@ unsafe fn below(
     a: usize,
     b: usize,
     c: usize,
-) -> Result[usize, IoError] {
+) -> Result<usize, IoError> {
     let folder = usize.wrapping_from(folder)
     let path = posix.zero_ended(path)
     let path = path.as_slice().as_ptr().address()
     posix.whole(|| result(unsafe { syscall(number, folder, path, a, b, c, 0) }))
 }
 
-pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
+pub(parent) unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
     // A `struct statx`, 256 bytes, the same on every processor.
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
@@ -305,11 +305,11 @@ unsafe fn info_of(statx: *mut u8) -> FileInfo {
 }
 
 /// Whether this program may run the file at a path.
-pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
+pub(parent) unsafe fn may_run(path: &Str) -> Result<bool, IoError> {
     posix.is_allowed(unsafe { at_path(FACCESSAT, path, X_OK, 0, 0) })
 }
 
-pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
     unsafe {
         let folder = open_by(path, O_DIRECTORY, 0)?
         defer close(folder)
@@ -323,8 +323,8 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
 /// Gives each name in an open folder, from where it was read to, and the kind the disk tells of it, a `DT_`.
 fn read_entries(
     folder: i32,
-    give: &mut fn(&[u8], u8) -> Result[(), IoError],
-) -> Result[(), IoError] {
+    give: &mut fn(&[u8], u8) -> Result<(), IoError>,
+) -> Result<(), IoError> {
     mut buffer = new_buffer()
     loop {
         let start = buffer.as_mut_slice().as_mut_ptr().address()
@@ -348,7 +348,7 @@ comptime DT_UNKNOWN = 0_u8
 comptime DT_DIR = 4_u8
 
 /// Opens a folder below another, or below the program's own, to read its names. A link is `NotAFolder`.
-fn open_folder(folder: i32, path: &[u8]) -> Result[i32, IoError] {
+fn open_folder(folder: i32, path: &[u8]) -> Result<i32, IoError> {
     let flags = O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
     match unsafe { below(folder, OPENAT, path, flags, 0, 0) } {
         Ok(file) => Ok(i32.from(file)),
@@ -358,19 +358,19 @@ fn open_folder(folder: i32, path: &[u8]) -> Result[i32, IoError] {
     }
 }
 
-pub(parent) unsafe fn open_top(path: &Str) -> Result[usize, IoError] {
+pub(parent) unsafe fn open_top(path: &Str) -> Result<usize, IoError> {
     Ok(usize.from(open_folder(AT_FDCWD, path.as_bytes())?))
 }
 
-pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError> {
     Ok(usize.from(open_folder(i32.from(folder), name)?))
 }
 
 pub(parent) unsafe fn read_names(
     folder: usize,
     is_again: bool,
-    give: &mut fn(&[u8], bool) -> Result[(), IoError],
-) -> Result[(), IoError] {
+    give: &mut fn(&[u8], bool) -> Result<(), IoError>,
+) -> Result<(), IoError> {
     let file = i32.from(folder)
     if is_again {
         result(unsafe { syscall(LSEEK, folder, 0, 0, 0, 0, 0) })?.drop()
@@ -386,7 +386,7 @@ pub(parent) unsafe fn read_names(
 }
 
 /// Whether what has a name in an open folder is a folder, and no link to one.
-fn is_folder_below(folder: i32, name: &[u8]) -> Result[bool, IoError] {
+fn is_folder_below(folder: i32, name: &[u8]) -> Result<bool, IoError> {
     match itself_below(folder, name) {
         Ok(there) => Ok(there.is_folder()),
         Err(.NotFound) => Ok(false),
@@ -398,12 +398,12 @@ pub(parent) unsafe fn remove_below(
     folder: usize,
     name: &[u8],
     what: Wanted,
-) -> Result[(), IoError] {
+) -> Result<(), IoError> {
     let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
     unsafe { below(i32.from(folder), UNLINKAT, name, flags, 0, 0)? }.drop()
 }
 
-pub(parent) unsafe fn make_link(path: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     let to = posix.zero_ended(to.as_bytes())
     let to = to.as_slice().as_ptr().address()
     let folder = usize.wrapping_from(AT_FDCWD)
@@ -416,23 +416,23 @@ pub(parent) unsafe fn close_folder(folder: usize) {
     unsafe { close(i32.from(folder)) }
 }
 
-pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(MKDIRAT, path, MODE_RUN, 0, 0)? }.drop()
 }
 
-pub(parent) unsafe fn make_own_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(MKDIRAT, path, MODE_OWN, 0, 0)? }.drop()
 }
 
-pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn remove(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(UNLINKAT, path, 0, 0, 0)? }.drop()
 }
 
-pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)? }.drop()
 }
 
-pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError] {
+pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
     match rename(from, to, RENAME_NOREPLACE) {
         Ok(_) => Ok(Tried.Moved),
         Err(.AlreadyExists) => Ok(Tried.Taken),
@@ -442,28 +442,28 @@ pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError]
     }
 }
 
-pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result<(), IoError> {
     rename(from, to, 0)
 }
 
-fn rename(from: &Str, to: &Str, flags: usize) -> Result[(), IoError] {
+fn rename(from: &Str, to: &Str, flags: usize) -> Result<(), IoError> {
     let to = posix.zero_ended(to.as_bytes())
     let to = to.as_slice().as_ptr().address()
     unsafe { at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, flags)? }.drop()
 }
 
-pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+pub(parent) unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
     itself_below(AT_FDCWD, path.as_bytes())
 }
 
-pub(parent) unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+pub(parent) unsafe fn look(path: &Str) -> Result<Seen, IoError> {
     what_is(AT_FDCWD, path.as_bytes(), AT_SYMLINK_NOFOLLOW)
 }
 
 pub(parent) unsafe fn look_into(
     folder: usize,
-    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
-) -> Result[(), IoError] {
+    give: &mut fn(&[u8], Seen) -> Result<(), IoError>,
+) -> Result<(), IoError> {
     let folder = i32.from(folder)
     read_entries(folder, |name, _| {
         if name == ".".as_bytes() || name == "..".as_bytes() {
@@ -478,11 +478,11 @@ pub(parent) unsafe fn look_into(
 }
 
 /// What a path that starts at an open folder leads to, but no link at its end.
-fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+fn itself_below(folder: i32, path: &[u8]) -> Result<Itself, IoError> {
     Ok(what_is(folder, path, AT_SYMLINK_NOFOLLOW)?.itself())
 }
 
-fn what_is(folder: i32, path: &[u8], flags: usize) -> Result[Seen, IoError] {
+fn what_is(folder: i32, path: &[u8], flags: usize) -> Result<Seen, IoError> {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     let into = start.address()
@@ -500,7 +500,7 @@ fn what_is(folder: i32, path: &[u8], flags: usize) -> Result[Seen, IoError] {
 }
 
 /// The kernel says where an open file is by a link in `/proc`: of one that lost its name meanwhile, by that name and ` (deleted)`.
-pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
     for _ in 0..REAL_PATH_TRIES_MAX {
         unsafe {
             let file = open_by(path, O_PATH, 0)?
@@ -537,14 +537,14 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
     fail IoError.NotFound
 }
 
-pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
     let len = into.len()
     let start = into.as_mut_ptr().address()
     let number = usize.wrapping_from(file)
     waited(file, posix.POLLIN, || result(unsafe { syscall(READ, number, start, len, 0, 0, 0) }))
 }
 
-pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result<usize, IoError> {
     let start = bytes.as_ptr().address()
     let len = bytes.len()
     let number = usize.wrapping_from(file)
@@ -555,8 +555,8 @@ pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
 fn waited(
     file: i32,
     event: u64,
-    call: &mut fn() -> Result[usize, IoError],
-) -> Result[usize, IoError] {
+    call: &mut fn() -> Result<usize, IoError>,
+) -> Result<usize, IoError> {
     loop {
         let given = posix.whole(call)
         // `EAGAIN`.
@@ -568,7 +568,7 @@ fn waited(
 }
 
 /// Waits until one of the files has something to say, or `ns` have passed.
-pub(parent) unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
+pub(parent) unsafe fn poll(asked: &mut [u64], ns: Option<i64>) -> Result<(), IoError> {
     let count = asked.len()
     let start = asked.as_mut_ptr().address()
     // A `timespec`: the seconds, then the nanoseconds past them. The kernel writes the time that is left there.
@@ -576,7 +576,7 @@ pub(parent) unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoE
     mut time_at = 0_usize
     if ns is Some(ns) {
         time = [ns / 1_000_000_000, ns % 1_000_000_000]
-        let at: *mut Array[i64, 2] = &mut time
+        let at: *mut Array<i64, 2> = &mut time
         time_at = at.address()
     }
     posix.whole(|| result(unsafe { syscall(PPOLL, start, count, time_at, 0, 0, 0) }))?.drop()
@@ -604,14 +604,14 @@ pub(parent) unsafe fn on_signal(signal: usize, action: u64) {
 
 /// What the system does on `signal`, a `sigaction` of the kernel: the function it calls, or one of its two ways,
 /// the flags, what the function returns to, and which signals wait meanwhile.
-pub unsafe fn action_of(signal: usize) -> Array[u64, 4] {
+pub unsafe fn action_of(signal: usize) -> Array<u64, 4> {
     mut action = [0_u64, 0, 0, 0]
     let at = action.as_mut_slice().as_mut_ptr().address()
     unsafe { syscall(RT_SIGACTION, signal, 0, at, 8, 0, 0) }.drop()
     action
 }
 
-pub unsafe fn set_action(signal: usize, action: &Array[u64, 4]) {
+pub unsafe fn set_action(signal: usize, action: &Array<u64, 4>) {
     let at = action.as_slice().as_ptr().address()
     unsafe { syscall(RT_SIGACTION, signal, at, 0, 8, 0, 0) }.drop()
 }
@@ -669,7 +669,7 @@ pub(parent) unsafe fn on_fault(entry: usize) {
 }
 
 /// The `FAULT_STACK` bytes at `stack` are what a fault of this thread is told on.
-pub(parent) unsafe fn set_fault_stack(stack: Option[*mut u8]) {
+pub(parent) unsafe fn set_fault_stack(stack: Option<*mut u8>) {
     let words = match stack {
         Some(stack) => [stack.address(), 0, FAULT_STACK],
         None => [0, SS_DISABLE, 0],
@@ -685,7 +685,7 @@ pub(parent) unsafe fn fault_of(info: *mut u8, context: *mut u8) -> (address: usi
     }
 }
 
-pub(parent) unsafe fn terminal_size(file: i32) -> Option[Size] {
+pub(parent) unsafe fn terminal_size(file: i32) -> Option<Size> {
     mut size = posix.NO_WINDOW
     let into = size.as_mut_slice().as_mut_ptr().address()
     let given = unsafe { syscall(IOCTL, usize.wrapping_from(file), TIOCGWINSZ, into, 0, 0, 0) }
@@ -693,22 +693,22 @@ pub(parent) unsafe fn terminal_size(file: i32) -> Option[Size] {
 }
 
 /// The `termios` of a terminal: four words of flags, a byte, and the characters it goes by.
-pub unsafe fn mode_of(file: i32) -> Result[Array[u64, 9], IoError] {
-    mut mode: Array[u64, 9] = Array.filled(0)
+pub unsafe fn mode_of(file: i32) -> Result<Array<u64, 9>, IoError> {
+    mut mode: Array<u64, 9> = Array.filled(0)
     let at = mode.as_mut_slice().as_mut_ptr().address()
     result(unsafe { syscall(IOCTL, usize.wrapping_from(file), TCGETS, at, 0, 0, 0) })?.drop()
     Ok(mode)
 }
 
 /// It holds at once: what is left to show does not wait for a terminal that a person has stopped.
-pub unsafe fn set_mode(file: i32, mode: &Array[u64, 9]) -> Result[(), IoError] {
+pub unsafe fn set_mode(file: i32, mode: &Array<u64, 9>) -> Result<(), IoError> {
     let at = mode.as_slice().as_ptr().address()
     result(unsafe { syscall(IOCTL, usize.wrapping_from(file), TCSETS, at, 0, 0, 0) })?.drop()
     Ok(())
 }
 
 /// As `cfmakeraw`, but that a line that is printed still starts at the left. A read gives what there is, a byte or more.
-pub fn raw_mode(mode: &Array[u64, 9]) -> Array[u64, 9] {
+pub fn raw_mode(mode: &Array<u64, 9>) -> Array<u64, 9> {
     mut raw = *mode
     // Of what is typed and what is shown, 4 bytes each, then of the line and of the terminal's way.
     raw[0] = raw[0] & !RAW_INPUT
@@ -751,7 +751,7 @@ pub(parent) unsafe fn time() -> Time {
 fn clock(which: usize) -> (s: i64, ns: i64) {
     // A `timespec`.
     mut now = [0_i64, 0]
-    let at: *mut Array[i64, 2] = &mut now
+    let at: *mut Array<i64, 2> = &mut now
     unsafe { syscall(CLOCK_GETTIME, which, at.address(), 0, 0, 0, 0) }.drop()
     (s: now[0], ns: now[1])
 }
@@ -803,8 +803,8 @@ pub(parent) unsafe fn wait_signal(word: *mut u64) {
 /// How many processors the program may run on.
 pub(parent) unsafe fn processors() -> usize {
     // A bit each, of as many as a kernel is built for at most: with less room it gives an error.
-    mut bits: Array[u64, 128] = Array.filled(0)
-    let at: *mut Array[u64, 128] = &mut bits
+    mut bits: Array<u64, 128> = Array.filled(0)
+    let at: *mut Array<u64, 128> = &mut bits
     unsafe { syscall(SCHED_GETAFFINITY, 0, 1024, at.address(), 0, 0, 0) }.drop()
     mut count = 0_usize
     for word in &bits {
@@ -847,7 +847,7 @@ pub(parent) unsafe fn wait_thread(thread: *mut u64) {
         while atomic_load(thread) != 0 {
             syscall(FUTEX, thread.address(), FUTEX_WAIT_SHARED, 1, 0, 0, 0).drop()
         }
-        let stack: Option[*mut u8] = thread.add(1).cast().read()
+        let stack: Option<*mut u8> = thread.add(1).cast().read()
         unmap(stack else { panic("a thread has a stack") }, stack_size(thread) + PAGE)
     }
 }
@@ -867,17 +867,17 @@ pub(parent) unsafe fn halt() -> Never {
 }
 
 /// What a call gave: a failure is the error's number below zero.
-pub(parent) fn result(given: isize) -> Result[usize, IoError] {
+pub(parent) fn result(given: isize) -> Result<usize, IoError> {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
 test "a file whose name is no text is listed beside the others and taken away with its folder" fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Fs {
     make_empty(heap, "build/fs-bytes")?
     let folder = open_folder(AT_FDCWD, "build/fs-bytes".as_bytes())?
-    let written: Array[&[u8], 4] = [
+    let written: Array<&[u8], 4> = [
         &[0x7a, 0xff],
         &[0x61, 0xe2, 0x82, 0x62],
         "é".as_bytes(),

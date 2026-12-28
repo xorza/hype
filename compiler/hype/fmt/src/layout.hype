@@ -105,9 +105,9 @@ pub enum Fit {
 
 /// What a formatter writes, in order.
 pub struct Layout {
-    pub ops: Vec[Op],
+    pub ops: Vec<Op>,
     /// The positions of the ops that end a line always, in order.
-    hard: Vec[usize],
+    hard: Vec<usize>,
 }
 
 /// A group that is open, or one that may be another's tail.
@@ -138,7 +138,7 @@ impl Layout {
     }
 
     /// Closes the group opened last of those open, whose tail is `tail`.
-    pub fn close(self: &mut Self, mark: Mark, tail: Option[Mark]) {
+    pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) {
         let end = self.at()
         self.ops.push(Op.Close)
         let kind = self.group(mark).kind
@@ -170,7 +170,7 @@ impl Layout {
     }
 
     /// Moves the ops from `start` on out into `into`, in none of which a group is open.
-    pub fn take_from(self: &mut Self, start: usize, into: &mut Vec[Op]) {
+    pub fn take_from(self: &mut Self, start: usize, into: &mut Vec<Op>) {
         for at in start..self.ops.len() {
             into.push(self.ops[at])
         }

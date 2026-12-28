@@ -13,7 +13,7 @@ impl Copy for Line { }
 enum Day { Mon, Sat(hours: u16), Sun(open: bool, from: i64) }
 impl Copy for Day { }
 
-comptime PRIMES: Array[u32, 4] = [2, 3, 5, 7]
+comptime PRIMES: Array<u32, 4> = [2, 3, 5, 7]
 comptime ORIGIN = Point(x: 0, y: -1)
 comptime SPAN = (low: 1_u8, high: 9_i64)
 comptime COUNT = 3_usize
@@ -23,7 +23,7 @@ struct Table { primes: &[u32], first: &u32 }
 
 // The binding's own data, whole or a part.
 fn primes() -> &[u32] { &PRIMES }
-fn whole() -> &Array[u32, 4] { &PRIMES }
+fn whole() -> &Array<u32, 4> { &PRIMES }
 fn third() -> &u32 { &PRIMES[2] }
 fn nth(n: usize) -> &u32 { &PRIMES[n] }
 fn some() -> &[u32] { &PRIMES[1..3] }
@@ -45,11 +45,11 @@ fn origin() -> &Point { &Point(y: 2, x: 1) }
 fn pair() -> &(a: u8, b: i32) { &(b: 5, a: 4) }
 fn days() -> &[Day] { &[Day.Mon, Day.Sat(5), Day.Sun(from: 7, open: IS_OPEN)] }
 fn nested() -> &Line { &Line(from: ORIGIN, to: Point(x: 3, y: 4)) }
-fn table() -> &Array[Array[u32, 4], 2] { &[PRIMES, [1, 1, 1, 1]] }
+fn table() -> &Array<Array<u32, 4>, 2> { &[PRIMES, [1, 1, 1, 1]] }
 
 // A method lends what it is called on, and two are held at once.
 trait Total { fn first(self: &Self) -> &u32 }
-impl Total for Array[u32, 4] { fn first(self: &Self) -> &u32 { &self[0] } }
+impl Total for Array<u32, 4> { fn first(self: &Self) -> &u32 { &self[0] } }
 
 fn by_method() -> &u32 { PRIMES.first() }
 fn in_place() -> &u32 { [5_u32, 6, 7, 8].first() }
@@ -60,24 +60,24 @@ fn both() -> u32 {
 }
 
 // In a body, in a generic function and in a branch.
-fn local() -> &Array[i32, 2] {
+fn local() -> &Array<i32, 2> {
     comptime HERE = [3_i32, 4]
     &HERE
 }
-fn generic[T](t: &T) -> &[u8] from static {
+fn generic<T>(t: &T) -> &[u8] from static {
     comptime HERE = [3_u8, 4]
     if HERE[0] == 3 { &HERE } else { &[1] }
 }
 
 // Of a type: a value where no argument is a parameter, and else what each instance computes.
-struct Grid[T] { cell: T }
-impl[T] Grid[T] {
+struct Grid<T> { cell: T }
+impl<T> Grid<T> {
     comptime SIDES = [1_u8, 4]
     fn sides() -> &[u8] { &Self.SIDES }
     fn side(n: usize) -> u8 { Self.SIDES[n] }
 }
 impl Point { comptime ZERO = Point(x: 0, y: 0) }
-fn of_known() -> &u8 { &Grid[u16].SIDES[1] }
+fn of_known() -> &u8 { &Grid<u16>.SIDES[1] }
 fn of_type() -> &Point { &Point.ZERO }
 
 // A copy to change.

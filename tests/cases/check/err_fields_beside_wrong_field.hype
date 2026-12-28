@@ -4,22 +4,22 @@ name = "corpus.err_fields_beside_wrong_field"
 // Each field that is known is held to its type beside one whose type is wrong.
 trait Has { type Of }
 struct Other { }
-struct Bad[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
-struct Worse[T, B: Has[Of = T]] { it: Option[B], at: Option[Missing] }
-fn free(n: i32) -> Option[i32] { Some(n) }
+struct Bad<T, B: Has<Of = T>> { it: Option<B>, at: Option<T> }
+struct Worse<T, B: Has<Of = T>> { it: Option<B>, at: Option<Missing> }
+fn free(n: i32) -> Option<i32> { Some(n) }
 fn m(it: Other) { let k = Bad(it: (it.move()), at: Some(1_i32)) }
 fn n(it: Other) { let k = Worse(it: (it.move()), at: Some(1_i32)) }
 fn o(it: Other) { let k = Bad(it: Some(it.move()), at: 1) }
 fn p(it: Other) { let k = Worse(it: 1, at: 1) }
-struct Plain[B] { it: Option[B], at: Option[Missing] }
-struct Stated { it: Option[i32], at: Option[Missing] }
+struct Plain<B> { it: Option<B>, at: Option<Missing> }
+struct Stated { it: Option<i32>, at: Option<Missing> }
 fn a() { let k = Plain(it: 1, at: Some(1_i32)) }
 fn b() { let k = Stated(it: true, at: Some(1_i32)) }
 fn c() { let k = Worse(it: 1, at: Some(1_i32), no: 1) }
 fn d() { let k: i32 = Plain(it: 1, at: Some(1_i32), it: Some(1)) }
 struct Item { health: i32 }
-struct Slots[T] { all: T }
-impl[T] Slots[T] { fn add(self: &mut Self, item: T) { } }
+struct Slots<T> { all: T }
+impl<T> Slots<T> { fn add(self: &mut Self, item: T) { } }
 // The tuple is no `Item`, whose field states nothing of its own.
-fn e(s: &mut Slots[Item]) { s.add((health: 1)) }
+fn e(s: &mut Slots<Item>) { s.add((health: 1)) }
 fn main() { }

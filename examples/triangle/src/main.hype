@@ -28,17 +28,17 @@ use window.window.WindowOptions
 
 /// What the vertex shader is given for each draw.
 @derive(Copy, GpuData)
-struct Root { turn: Array[f32, 2], scale: Array[f32, 2] }
+struct Root { turn: Array<f32, 2>, scale: Array<f32, 2> }
 
 enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
 
-impl From[DesktopError] for Problem {
+impl From<DesktopError> for Problem {
     fn from(error: DesktopError) -> Problem {
         Problem.Desktop(error)
     }
 }
 
-impl From[GpuError] for Problem {
+impl From<GpuError> for Problem {
     fn from(error: GpuError) -> Problem {
         Problem.Gpu(error)
     }
@@ -53,7 +53,7 @@ impl Show for Problem {
     }
 }
 
-fn main(heap: Heap) -> Result[(), Problem]
+fn main(heap: Heap) -> Result<(), Problem>
         uses Clock, Desktop, Gpu {
     let device = Gpu.open(heap)?
     defer device.close()
@@ -61,7 +61,7 @@ fn main(heap: Heap) -> Result[(), Problem]
 }
 
 /// Draws until the window is closed.
-fn turn(session: &mut Session, device: &Device) -> Result[(), Problem]
+fn turn(session: &mut Session, device: &Device) -> Result<(), Problem>
         uses Clock, Gpu {
     let window = session.open(&WindowOptions(title: "Triangle"))?
     defer window.close(session)
@@ -100,7 +100,7 @@ fn draw(
     swapchain: &mut Swapchain,
     size: Pixels,
     angle: f64,
-) -> Result[(), Problem]
+) -> Result<(), Problem>
         uses Gpu {
     swapchain.next(size)?
     // As high as it is wide, whatever the window is.

@@ -49,7 +49,7 @@ main.increment
 bb0:
     *_1 = Add(*_1, 1_i64)
     return
-main.kept[i64]
+main.kept<i64>
     _0: i64
 bb0:
     _0 = 2_i64
@@ -181,7 +181,7 @@ bb7:
     StorageDead(_30)
     StorageDead(_29)
     StorageLive(_31)
-    _31 = call main.kept[i64]() -> bb8
+    _31 = call main.kept<i64>() -> bb8
 bb8:
     StorageDead(_31)
     StorageDead(_28)

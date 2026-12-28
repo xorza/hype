@@ -19,7 +19,7 @@ use thread_start.ThreadStart
 struct Runtime { pools: u64 }
 
 @lang(runtime_alloc)
-fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut u8] {
+fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option<*mut u8> {
     unsafe {
         comptime if bench || test {
             system.count_one(system.shared_word(system.ALLOCATIONS))
@@ -41,14 +41,14 @@ fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize
 }
 
 /// The program's pools, or `None` where the system has no pages for them.
-unsafe fn started(state: *mut Runtime) -> Option[*mut Pools[SystemPages]] {
+unsafe fn started(state: *mut Runtime) -> Option<*mut Pools<SystemPages>> {
     unsafe {
         let word: *mut u64 = &mut (*state).pools
         if pools_at(atomic_load(word)) is Some(found) {
             return Some(found)
         }
         // The system's new pages are zeros.
-        let size = pages_of(size_of[Pools[SystemPages]]())
+        let size = pages_of(size_of<Pools<SystemPages>>())
         let made = match system.map(size, PAGE) {
             Some(made) => made,
             None => return None,
@@ -64,7 +64,7 @@ unsafe fn started(state: *mut Runtime) -> Option[*mut Pools[SystemPages]] {
 }
 
 /// What a word of the runtime's block says.
-fn pools_at(word: u64) -> Option[*mut Pools[SystemPages]] {
+fn pools_at(word: u64) -> Option<*mut Pools<SystemPages>> {
     from_address(usize.from(word))
 }
 
@@ -191,7 +191,7 @@ pub unsafe fn keep_change(kept: *Erased) {
 }
 
 /// What `keep_change` was given last.
-pub unsafe fn kept_change() -> Option[*mut Erased] {
+pub unsafe fn kept_change() -> Option<*mut Erased> {
     unsafe { from_address(usize.from(atomic_load(system.shared_word(system.CHANGE)))) }
 }
 

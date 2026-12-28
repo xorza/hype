@@ -33,14 +33,14 @@ use time.Time
 /// What a task asks of `Fs`, `Threads` or another effect of the system is still the system's.
 export struct World {
     /// Since it began.
-    now_ns: Atomic[i64],
-    is_running: Atomic[bool],
-    network: Mutex[Network],
+    now_ns: Atomic<i64>,
+    is_running: Atomic<bool>,
+    network: Mutex<Network>,
 }
 
 /// The clock of a `World`, which goes on only while every task waits: `with Clock = world.clock()`. A program's would
 /// go on by itself.
-export struct WorldClock { now_ns: &Atomic[i64] }
+export struct WorldClock { now_ns: &Atomic<i64> }
 
 /// The start of 2000, at which the clock of a world begins.
 comptime START_S = 946_684_800_i64
@@ -104,7 +104,7 @@ impl World {
         self.network(|network| network.delay_answers(ip, NEVER))
     }
 
-    pub fn network[R](self: &Self, f: fn(&mut Network) -> R) -> R {
+    pub fn network<R>(self: &Self, f: fn(&mut Network) -> R) -> R {
         self.network.lock(f.move())
     }
 
@@ -114,7 +114,7 @@ impl World {
 
     /// Whether a scheduler is that of its `run`.
     pub fn is_of(self: &Self, scheduler: &Scheduler) -> bool {
-        let own: *Atomic[i64] = &self.now_ns
+        let own: *Atomic<i64> = &self.now_ns
         scheduler.world_ns is Some(ns) && ns.address() == own.address()
     }
 
@@ -125,9 +125,9 @@ impl World {
     /// What `job` gives, run as a task of this world with all that it starts, once each has ended. A turn ends where
     /// a task waits, and before that at an operation left to chance. Of random numbers that are all zeros the tasks
     /// run in the order they became ready. The next run goes on at the time this one ended.
-    export fn run[@must_close R](self: &Self, job: &mut async fn() -> R) -> R
+    export fn run<@must_close R>(self: &Self, job: &mut async fn() -> R) -> R
             uses Random {
-        mut result: Option[R] = None
+        mut result: Option<R> = None
         let given = unsafe { Given.new(&mut result) }
         self.run_all(async || given.put(job().await()))
         result_of(result.move())
@@ -139,7 +139,7 @@ impl World {
             panic("a `World` has one `run` at a time")
         }
         unsafe {
-            let now_ns: *Atomic[i64] = &self.now_ns
+            let now_ns: *Atomic<i64> = &self.now_ns
             mut standing = Standing.NotStarted
             let idle = Idle.new(&mut standing, 1)
             mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), Some(now_ns))
@@ -188,7 +188,7 @@ impl World {
 fn order_of_five(heap: Heap) -> u32
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
-    let order: Atomic[u32] = Atomic.new(0)
+    let order: Atomic<u32> = Atomic.new(0)
     mut given = 0_u32
     world.run(async || {
         Tasks.each(
@@ -215,7 +215,7 @@ comptime HOUR: Duration = Duration.from_s(3_600)
 
 test "chance brings every order of five tasks, and one seed one of them" fn(heap: Heap)
         uses Tasks {
-    mut seen: OrderedMap[u32, u32] = OrderedMap.new(heap)
+    mut seen: OrderedMap<u32, u32> = OrderedMap.new(heap)
     for seed in 0..2000_u64 {
         with Random = SeededRandom.new(seed) { seen.insert(order_of_five(heap), 0).drop() }
     }
@@ -255,7 +255,7 @@ test "the clock of a world starts in 2000, and one run goes on after another" fn
 
 /// Adds 1 to `sum` in two parts, between which it puts a value where there is room.
 @when(test)
-async fn add_apart(sum: &Atomic[u32], channel: &Channel[u32]) {
+async fn add_apart(sum: &Atomic<u32>, channel: &Channel<u32>) {
     let before = sum.load()
     channel.send(before).await() catch _ { panic("it has room") }
     sum.store(before + 1)
@@ -264,8 +264,8 @@ async fn add_apart(sum: &Atomic[u32], channel: &Channel[u32]) {
 @when(test)
 fn sum_of_two(heap: Heap) -> u32
         uses Random, Tasks {
-    let sum: Atomic[u32] = Atomic.new(0)
-    let channel: Channel[u32] = Channel.new(heap, 2)
+    let sum: Atomic<u32> = Atomic.new(0)
+    let channel: Channel<u32> = Channel.new(heap, 2)
     World.new(heap, Weather.USUAL).run(async || {
         Tasks.join(
             async || add_apart(&sum, &channel).await(),
@@ -293,7 +293,7 @@ test "a time that is up takes none" fn(heap: Heap)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
     let long = Duration.from_s(7_200)
-    let result: Result[(), TimedOut] = world.run(async || {
+    let result: Result<(), TimedOut> = world.run(async || {
         Tasks.timeout(HOUR, async || Tasks.sleep(long).await() catch _ { fail TimedOut() }).await()
     })
     assert(result is Err(TimedOut()))
@@ -304,7 +304,7 @@ test "what has no time goes on until it waits" fn(heap: Heap)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
     let none = Duration(ns: 0)
-    let channel: Channel[u32] = Channel.new(heap, 1)
+    let channel: Channel<u32> = Channel.new(heap, 1)
     // With another task a turn may be as short as one operation.
     let (left: counts, ..) = world.run(
         async || Tasks.join(
@@ -312,7 +312,7 @@ test "what has no time goes on until it waits" fn(heap: Heap)
                 mut taken = 0_u32
                 mut late = 0_u32
                 for _ in 0..100_u32 {
-                    let cut: Result[u32, TimedOut] = Tasks.timeout(none, async || {
+                    let cut: Result<u32, TimedOut> = Tasks.timeout(none, async || {
                         for _ in 0..50_u32 {
                             channel.try_send(1).drop()
                             taken += channel.receive().await() catch _ { fail TimedOut() }
@@ -334,14 +334,14 @@ test "what has no time goes on until it waits" fn(heap: Heap)
 
 /// Who listens for a request to stop is asked through a channel.
 @when(test)
-struct Asked { requests: &Channel[()] }
+struct Asked { requests: &Channel<()> }
 
 impl Signals for Asked {
     fn start(self: &Self) -> usize {
         0
     }
 
-    async fn wait(self: &Self, _number: usize) -> Result[(), Stopped] {
+    async fn wait(self: &Self, _number: usize) -> Result<(), Stopped> {
         self.requests.receive().await() catch _ { fail Stopped() }
         Ok(())
     }
@@ -351,7 +351,7 @@ impl Signals for Asked {
 
 test "a test asks a task of a world to stop, and what blocks runs in it" fn(heap: Heap)
         uses Random, Tasks {
-    let requests: Channel[()] = Channel.new(heap, 1)
+    let requests: Channel<()> = Channel.new(heap, 1)
     with Signals = Asked(requests: &requests) {
         let (left:, right:) = World.new(heap, Weather.USUAL).run(async || {
             Tasks.join(
@@ -389,7 +389,7 @@ test "and does where chance picks the first" fn(heap: Heap)
 @when(test)
 fn never_waits(heap: Heap)
         uses Random, Tasks {
-    let may_end: Atomic[bool] = Atomic.new(false)
+    let may_end: Atomic<bool> = Atomic.new(false)
     let world = World.new(heap, Weather.USUAL)
     world.run(async || {
         Tasks.join(
@@ -427,8 +427,8 @@ test "of a timeout in another the first whose time is up ends the job" fn(heap: 
         .run(
             async || Tasks.join(
                 async || {
-                    let whole: Result[u32, WaitError] = Tasks.timeout(ms(outer), async || {
-                        let part: Result[u32, WaitError] = Tasks.timeout(ms(inner), async || {
+                    let whole: Result<u32, WaitError> = Tasks.timeout(ms(outer), async || {
+                        let part: Result<u32, WaitError> = Tasks.timeout(ms(inner), async || {
                             Tasks.sleep(ms(job)).await() catch _ { fail WaitError.Stopped }
                             Ok(job)
                         }).await()

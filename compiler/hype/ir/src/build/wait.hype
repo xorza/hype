@@ -37,10 +37,10 @@ comptime STATE_ACCESS: Access = Access.U32
 /// What the block of a wait's call is given: where the callee's frame is, and the table that names its
 /// `run`, each where it is not known by the call itself.
 @derive(Copy)
-struct Target { frame: Option[ValueId], table: Option[ValueId] }
+struct Target { frame: Option<ValueId>, table: Option<ValueId> }
 
 /// The wait a block of the `Mir` ends with.
-pub(parent) fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Option[WaitOf] {
+pub(parent) fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Option<WaitOf> {
     match mir.blocks[block].terminator {
         .Call(callee:, args:, ..) => wait_of(program, mir, callee, mir.operands(args)),
         _ => None,
@@ -61,7 +61,7 @@ pub(parent) fn start_run(b: &mut Building, frame: &Frame) {
     b.out.start_block(&OF_RUN, b.origin).drop()
     for local in body.locals.ids() {
         let ty = body.locals[local].ty
-        let param: Option[usize] = if local != RESULT && local.index() <= body.param_count {
+        let param: Option<usize> = if local != RESULT && local.index() <= body.param_count {
             Some(local.index() - 1)
         } else {
             None
@@ -90,7 +90,7 @@ pub(parent) fn start_run(b: &mut Building, frame: &Frame) {
         // A tree of tests and no chain, which `search` would make a tree of too: a run goes on in each
         // place from the wait before it as well, so the frontiers of a chain are as many blocks as its
         // square. These are the runs of states left to part, each by a block, the next one last.
-        mut left: Vec[Run] = Vec.new(program.heap)
+        mut left: Vec<Run> = Vec.new(program.heap)
         left.push(Run.new(0, wait_count + 1))
         while left.pop() is Some(states) {
             let at = b.out.blocks.len() - 1
@@ -283,7 +283,7 @@ fn call_frame(
     let program = b.program
     let params = callee_types(program, callee).params
     // Where what a table names is.
-    mut first: Option[ValueId] = None
+    mut first: Option<ValueId> = None
     let target = match of {
         .Function(..) => Target(frame: None, table: None),
         .Fn | .Dyn(..) => {
@@ -335,7 +335,7 @@ fn room_of(b: &mut Building, closure: ValueId, table: ValueId) -> ValueId {
 fn call_run(
     b: &mut Building,
     callee: mir.Callee,
-    table: Option[ValueId],
+    table: Option<ValueId>,
     frame: ValueId,
     task: ValueId,
 ) -> ValueId {

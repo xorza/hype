@@ -119,7 +119,7 @@ pub(parent) fn item_args(
     def: DefId,
     written: StatedArgs,
     node: NodeId,
-) -> Result[ArgsId, Reported] {
+) -> Result<ArgsId, Reported> {
     let params = checker.names.program.defs.generics[def]
     match written {
         .Unstated => if params.is_empty() { return NO_ARGS } else { },
@@ -141,10 +141,10 @@ fn method_args(
     def: DefId,
     owner: Owner,
     owner_args: ArgsId,
-    written: Option[WrittenArgs],
+    written: Option<WrittenArgs>,
     at: Location,
     node: NodeId,
-) -> Result[ArgsId, Reported] {
+) -> Result<ArgsId, Reported> {
     let target = owner_ref(checker.names.program, def) else {
         panic("a method is declared by a block of functions")
     }
@@ -204,10 +204,10 @@ fn args_of_header(
     def: DefId,
     target: OwnerRef,
     owner_args: ArgsId,
-    written: Option[WrittenArgs],
+    written: Option<WrittenArgs>,
     at: Location,
     node: NodeId,
-) -> Result[ArgsId, Reported] {
+) -> Result<ArgsId, Reported> {
     let mark = checker.walk.arg_stack.len()
     let params = checker.names.program.defs.generics[def]
     let own = params.start() + outer_generic_count(checker.names.program, def)
@@ -248,9 +248,9 @@ pub(parent) fn push_args(
     checker: &mut Checker,
     def: DefId,
     params: Run,
-    written: Option[WrittenArgs],
+    written: Option<WrittenArgs>,
     node: NodeId,
-) -> Result[Inference, Reported] {
+) -> Result<Inference, Reported> {
     let mark = checker.walk.arg_stack.len()
     let count = params.end() - params.start()
     let found = match written {
@@ -274,7 +274,7 @@ pub(parent) fn push_args(
             Some(written) => (nth < found).then(|| checker.names.nth(written.args, nth)),
             None => None,
         }
-        let arg: Result[Arg, Reported] = match stated, param.kind {
+        let arg: Result<Arg, Reported> = match stated, param.kind {
             Some(arg), _ => { types.arg(&mut checker.names, def, param, arg, Audience.Module) },
             None, .Ty(marks: stated, ..) => {
                 mut marks = stated
@@ -492,7 +492,7 @@ pub(parent) fn call(
     checker.error_expr(node)
 }
 
-/// Whether `callee` is `Some[T]`, a variant of the language's by its name alone with generic arguments
+/// Whether `callee` is `Some<T>`, a variant of the language's by its name alone with generic arguments
 /// after it, which its enum takes and it does not.
 fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
     match names.node(callee) {
@@ -502,13 +502,13 @@ fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
     }
 }
 
-/// The callee, `x.f` of `x.f[T]` with the `[T]` apart where what stands before the dot is no module.
+/// The callee, `x.f` of `x.f<T>` with the `<T>` apart where what stands before the dot is no module.
 /// A field that holds what is indexed and then called is written in parentheses, `(x.f[0])(1)`, so
 /// what a type has does not change how a call is read.
 fn method_named_at(
     checker: &mut Checker,
     callee: NodeId,
-) -> (callee: NodeId, written: Option[WrittenArgs]) {
+) -> (callee: NodeId, written: Option<WrittenArgs>) {
     match checker.names.node(callee) {
         .Bracket(base: dotted, args:) | .Generic(base: dotted, args:) => {
             if checker.names.node(dotted) is .Field(base:, ..) &&
@@ -528,7 +528,7 @@ fn takes_none(
     method: MethodName,
     args: NodeList,
     node: NodeId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     let WrittenArgs(node: written, ..) = method.written?
     let at = checker.names.at(written)
     checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))).drop()
@@ -536,11 +536,11 @@ fn takes_none(
     Some(checker.error_expr(node))
 }
 
-/// `Shape.Circle(1.0)`, `Vec[i32].new(a)` or `i32.abs(n)`: a variant of an enum, or a
+/// `Shape.Circle(1.0)`, `Vec<i32>.new(a)` or `i32.abs(n)`: a variant of an enum, or a
 /// function of a type, `owner`, named before the dot with the arguments written there.
 fn call_on_type(
     checker: &mut Checker,
-    before: Result[(before: BeforeDot, stated: StatedArgs), Reported],
+    before: Result<(before: BeforeDot, stated: StatedArgs), Reported>,
     base: NodeId,
     method: MethodName,
     args: NodeList,
@@ -690,7 +690,7 @@ pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
 pub(parent) fn type_before_dot(
     checker: &mut Checker,
     base: NodeId,
-) -> Option[Result[(before: BeforeDot, stated: StatedArgs), Reported]] {
+) -> Option<Result<(before: BeforeDot, stated: StatedArgs), Reported>> {
     if param_before_dot(&mut checker.names, base) is Some(ty) {
         return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
     }
@@ -710,7 +710,7 @@ fn function_of_type(
     base: NodeId,
     method: MethodName,
     node: NodeId,
-) -> Result[(def: DefId, args: ArgsId), Reported] {
+) -> Result<(def: DefId, args: ArgsId), Reported> {
     let name = method.at
     let owner_args = args_before_dot(checker, owner, written, name, base)?
     let ty = OwnerRef(owner:, args: owner_args).ty(&mut checker.names.program.types)
@@ -736,7 +736,7 @@ fn args_before_dot(
     written: StatedArgs,
     name: TokenId,
     base: NodeId,
-) -> Result[ArgsId, Reported] {
+) -> Result<ArgsId, Reported> {
     match owner {
         .Adt(def) => item_args(checker, def, written, base),
         .Builtin(..) | .StrTy => Ok(NO_ARGS),
@@ -764,7 +764,7 @@ pub(parent) fn constant_of(
     base: NodeId,
     name: TokenId,
     node: NodeId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     let owner = owner_named(checker, named)?
     let symbol = checker.names.symbol(name)
     let def = checker.names.program.members.constant(owner, symbol)?
@@ -795,7 +795,7 @@ fn integer_args(checker: &mut Checker, ty: IntType) -> StatedArgs {
 }
 
 /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
-pub(parent) fn owner_named(checker: &mut Checker, named: Named) -> Option[Owner] {
+pub(parent) fn owner_named(checker: &mut Checker, named: Named) -> Option<Owner> {
     let kind = match named {
         .Def(def) => {
             return match checker.names.program.defs[def].kind {
@@ -822,7 +822,7 @@ fn array_args(
     written: StatedArgs,
     name: TokenId,
     base: NodeId,
-) -> Result[ArgsId, Reported] {
+) -> Result<ArgsId, Reported> {
     let symbol = checker.names.symbol(name)
     let program = &*checker.names.program
     let own = program.members.of_type(Owner.ArrayTy, symbol)
@@ -862,7 +862,7 @@ fn function_of_effect(
     written: StatedArgs,
     method: MethodName,
     node: NodeId,
-) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
     let owner = Owner.Effect(effect_def)
     let symbol = checker.names.symbol(method.at)
     if checker.names.program.members.method(owner, symbol) is None {
@@ -896,7 +896,7 @@ fn own_method(
     owner_args: ArgsId,
     method: MethodName,
     node: NodeId,
-) -> Result[(def: DefId, args: ArgsId), Reported] {
+) -> Result<(def: DefId, args: ArgsId), Reported> {
     let MethodName(at: name, written:) = method
     let def = method_named(checker, owner, of, name)?
     let at = checker.names.at_token(name)
@@ -914,7 +914,7 @@ fn type_named(
     named: Named,
     written: StatedArgs,
     base: NodeId,
-) -> Result[(before: BeforeDot, stated: StatedArgs), Reported] {
+) -> Result<(before: BeforeDot, stated: StatedArgs), Reported> {
     let builtin = match named {
         .Def(def) => {
             return match checker.names.program.defs[def].kind {
@@ -966,7 +966,7 @@ fn method_named(
     owner: Owner,
     of: FieldsOwner,
     name: TokenId,
-) -> Result[DefId, Reported] {
+) -> Result<DefId, Reported> {
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
     let def = checker.names.program.members.method(owner, symbol) else {
@@ -1000,7 +1000,7 @@ fn method_call(
     }
     mut receiver = place(checker, base, Expect.Anything)
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
-    mut found: Option[(def: DefId, args: ArgsId)] = None
+    mut found: Option<(def: DefId, args: ArgsId)> = None
     loop {
         mut ty = checker.ty(receiver)
         loop {
@@ -1107,7 +1107,7 @@ fn signature_with_receiver(
     checker: &mut Checker,
     def: DefId,
     name: TokenId,
-) -> Result[Signature, Reported] {
+) -> Result<Signature, Reported> {
     let signature = signature(&mut checker.names, def)?
     if !signature.has_receiver {
         let at = checker.names.at_token(name)
@@ -1124,7 +1124,7 @@ fn method_of(
     ty: TyId,
     method: MethodName,
     node: NodeId,
-) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
     let name = method.at
     let ty = resolved(checker, ty)
     let OwnerRef(owner:, args:) = OwnerRef.of(ty, &mut checker.names.program.types) else {
@@ -1156,7 +1156,7 @@ fn method_of(
 pub(parent) fn call_function(
     checker: &mut Checker,
     def: DefId,
-    receiver: Option[ExprId],
+    receiver: Option<ExprId>,
     instance: ArgsId,
     args: NodeList,
     node: NodeId,
@@ -1313,7 +1313,7 @@ fn boxed_fn(
     ret: TyId,
     instance: ArgsId,
     expect: Expect,
-) -> Option[(ty: TyId, fn_ty: FnTy)] {
+) -> Option<(ty: TyId, fn_ty: FnTy)> {
     // The result is a `Box`, or this says nothing.
     let expected = operand_hint(checker, expect).ty()?
     let expected = resolved(checker, expected)

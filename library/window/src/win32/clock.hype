@@ -24,7 +24,7 @@ comptime WAIT_MS_MAX = 100_u32
 
 impl Clock {
     /// Or why the system gives none.
-    pub fn new() -> Result[Clock, i32] {
+    pub fn new() -> Result<Clock, i32> {
         mut ticks_hz = 0_i64
         unsafe {
             let timer = CreateWaitableTimerExW(
@@ -81,7 +81,7 @@ impl Clock {
     }
 }
 
-fn whole(halves: Array[u32, 2]) -> i64 {
+fn whole(halves: Array<u32, 2>) -> i64 {
     i64.wrapping_from(u64.from(halves[1]) << 32 | u64.from(halves[0]))
 }
 

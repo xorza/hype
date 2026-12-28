@@ -105,21 +105,21 @@ test "each name is declared at one place" fn(heap: Heap) {
         comptime SIZE = 2_u8
         comptime Spot = Point
         effect Log { fn add(self: &mut Self, n: u8) }
-        struct Tile[T] { at: Point, of: T }
-        impl[T] Area for Tile[T] {
+        struct Tile<T> { at: Point, of: T }
+        impl<T> Area for Tile<T> {
             type Unit = u8
             fn area(self: &Self) -> u8 { self.at.sum() }
         }
-        fn first[T](a: &T, b: &T) -> &T from a { a }
-        fn grown[comptime N: u8](by: u8) -> u8
+        fn first<T>(a: &T, b: &T) -> &T from a { a }
+        fn grown<comptime N: u8>(by: u8) -> u8
                 uses Log {
             Log.add(by)
             N + SIZE
         }
         fn made(x: u8, y: u8) -> Spot { shapes.Point(x:, y: y) }
         fn twice(of: &fn(u8) -> u8, n: u8) -> u8 { of(of(n)) }
-        fn unit[A: Area](unit: A.Unit) { unit.drop() }
-        fn used(shape: Shape, p: Tile[u8]) -> u8 {
+        fn unit<A: Area>(unit: A.Unit) { unit.drop() }
+        fn used(shape: Shape, p: Tile<u8>) -> u8 {
             mut x = p.area()
             x = twice(|n| n + x, p.at.x)
             let (a:, b: c) = (a: x, b: SIZE)
@@ -130,7 +130,7 @@ test "each name is declared at one place" fn(heap: Heap) {
             }
         }
         trait Whole { fn whole(self: &Self) }
-        impl[T] Whole for T { fn whole(self: &Self) { } }
+        impl<T> Whole for T { fn whole(self: &Self) { } }
         enum Side { Left }
         impl Log { fn twice(by: u8) uses Log { Log.add(by) } }
         fn logged() uses Log { Log.twice(2) }
@@ -202,12 +202,12 @@ test "a hover shows what is declared" fn(heap: Heap) {
                 by: u8,
             ) -> u8 { by }
         }
-        pub trait Area[T]: Show { fn area(self: &Self) -> T }
+        pub trait Area<T>: Show { fn area(self: &Self) -> T }
         pub trait Show { }
     "
     let main = "
         use shapes.{Area, Point}
-        fn f[comptime N: u8](mut at: Point, on: &Point) {
+        fn f<comptime N: u8>(mut at: Point, on: &Point) {
             let m = at.go(on.x) + N
             Point(x: 1)
             let x = 1_u8
@@ -232,7 +232,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         (part: "Point}", after: 0, shown: point),
         // Right after its last letter.
         (part: "Point)", after: 5, shown: point),
-        (part: "Area", after: 0, shown: "```hype\npub trait Area[T]: Show\n```"),
+        (part: "Area", after: 0, shown: "```hype\npub trait Area<T>: Show\n```"),
         (part: "at:", after: 0, shown: "```hype\nmut at: Point\n```"),
         (part: "on.x", after: 0, shown: "```hype\non: &Point\n```"),
         (part: "on.x", after: 3, shown: "```hype\npub x: u8\n```\n\nAcross."),
@@ -273,7 +273,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         (part: "= at", after: 0_usize),
         (part: "let m", after: 1),
         (part: "1)", after: 0),
-        (part: "u8]", after: 0),
+        (part: "u8>", after: 0),
     ] {
         assert(hover(&program, MAIN, offset_of(main, *part, *after)) is None)
     }
@@ -350,8 +350,8 @@ test "the uses in a file are those of one thing" fn(heap: Heap) {
     let shapes = "pub struct Point { pub x: u8, pub y: u8 }\n"
     let main = "
         use shapes.Point
-        fn main() { let p = f[Point](1) }
-        fn f[T](x: u8) -> Point {
+        fn main() { let p = f<Point>(1) }
+        fn f<T>(x: u8) -> Point {
             comptime for n in T.fields { let a = x }
             let p = Point(x:, y: x)
             let x = p.x
@@ -396,7 +396,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
     let main = "
         use shapes
         use shapes.{Alias, Area, COUNT, Log, Point, Shape, free}
-        fn f[T: Area, comptime N: u8](p: Point, t: T.Unit) uses Log {
+        fn f<T: Area, comptime N: u8>(p: Point, t: T.Unit) uses Log {
             let Point(x:, ..) = p
             free(x + COUNT + N)
             Log.add()
@@ -465,14 +465,14 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         @derive(Copy)
         pub struct Point { pub x: u8 }
         @derive(Copy)
-        pub struct Pair[A, B] { pub a: A, pub b: B }
+        pub struct Pair<A, B> { pub a: A, pub b: B }
         @lang(option)
-        pub enum Option[T] { Some(it: T), None }
+        pub enum Option<T> { Some(it: T), None }
         pub trait Copy { }
     "
     let main = "
         use shapes.{Pair, Point}
-        fn f(p: Point, maybe: Option[u8], pair: Pair[Point, Pair[Point, Point]]) {
+        fn f(p: Point, maybe: Option<u8>, pair: Pair<Point, Pair<Point, Point>>) {
             let a = p.x
             let b: u8 = p.x
             mut c = &p
@@ -487,7 +487,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
             let n = maybe else { return }
         }
         fn k(a: &fn(u8) -> u8, b: &fn(u8) -> u8) { }
-        fn each[T](t: &T) { comptime for f in T.fields {
+        fn each<T>(t: &T) { comptime for f in T.fields {
             let v = t.get(f)
             let w = 1_u8
         } }
@@ -502,8 +502,8 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         7     let Point(x: d: u8
         8     let (left: e: u8
         9     if maybe is Some(g: u8
-        10     let h: &Pair[…] = &Pair[Point, Pair[Point, Point]]
-        12     let j: (…) = (first: &Pair[Point, Pair[Point, Point]], second: u8)
+        10     let h: &Pair<…> = &Pair<Point, Pair<Point, Point>>
+        12     let j: (…) = (first: &Pair<Point, Pair<Point, Point>>, second: u8)
         13     k(|l: u8
         14     let n: u8
         19     let w: u8

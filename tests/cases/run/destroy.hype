@@ -62,7 +62,7 @@ fn take(loud: Loud, say: &fn(i64)) {
 }
 
 // A type parameter's value ends as its argument's does.
-struct Boxed[T] { held: T }
+struct Boxed<T> { held: T }
 struct Tagged { tag: i64, say: &fn(i64) }
 impl Destroy for Tagged {
     fn destroy(self: &mut Self) {
@@ -70,7 +70,7 @@ impl Destroy for Tagged {
     }
 }
 
-fn end[T](value: T, say: &fn(i64)) {
+fn end<T>(value: T, say: &fn(i64)) {
     say(110)
 }
 
@@ -83,7 +83,7 @@ fn main()
     all(|x| Out.print(x))
 }
 
-fn conditional(held: Option[Loud], take: bool, say: &fn(i64)) {
+fn conditional(held: Option<Loud>, take: bool, say: &fn(i64)) {
     if take {
         let kept = held.move() else Loud(n: 203, say:)
         say(200)
@@ -188,29 +188,29 @@ fn all(say: &fn(i64)) {
 
 // A destructor relies on what its type states of its arguments, and names them as it likes: here that
 // a sink keeps a `T`, which what it is given outlives.
-trait Put[T] {
+trait Put<T> {
     fn put(self: &mut Self, value: T)
 }
 
-struct Slot[X] { to: &mut X }
+struct Slot<X> { to: &mut X }
 
-impl[X: Copy] Put[X] for Slot[X] {
+impl<X: Copy> Put<X> for Slot<X> {
     fn put(self: &mut Self, value: X) {
         *self.to = value
     }
 }
 
-struct Late[T: Copy, P: Put[T]] { from: T, sink: P }
+struct Late<T: Copy, P: Put<T>> { from: T, sink: P }
 
-impl[A: Copy, B: Put[A]] Destroy for Late[A, B] {
+impl<A: Copy, B: Put<A>> Destroy for Late<A, B> {
     fn destroy(self: &mut Self) {
         self.sink.put(self.from)
     }
 }
 
-enum Either[T: Copy, P: Put[T]] { Held(from: T, sink: P), Empty }
+enum Either<T: Copy, P: Put<T>> { Held(from: T, sink: P), Empty }
 
-impl[T: Copy, P: Put[T]] Destroy for Either[T, P] {
+impl<T: Copy, P: Put<T>> Destroy for Either<T, P> {
     fn destroy(self: &mut Self) {
         match self {
             .Held(from:, sink:) => sink.put(*from),
@@ -241,14 +241,14 @@ fn puts_last(say: &fn(i64)) {
 
 trait Source {
     type Item
-    fn next(self: &mut Self) -> Option[Self.Item]
+    fn next(self: &mut Self) -> Option<Self.Item>
 }
 
 struct Louds { left: i64, say: &fn(i64) }
 
 impl Source for Louds {
     type Item = Loud
-    fn next(self: &mut Self) -> Option[Loud] {
+    fn next(self: &mut Self) -> Option<Loud> {
         if self.left == 0 {
             return None
         }
@@ -258,7 +258,7 @@ impl Source for Louds {
 }
 
 // Values of a type that the source of a generic function names end as any others do.
-fn ends_each[S: Source](mut source: S) {
+fn ends_each<S: Source>(mut source: S) {
     source.next().drop()
     while source.next() is Some(_item) {
         let _pair = (of: source.next(), n: 1_i64)
@@ -274,7 +274,7 @@ fn lent(of: &Loud) -> Lent {
 
 impl Iterator for Lent {
     type Item = i64
-    fn next(self: &mut Self) -> Option[i64] {
+    fn next(self: &mut Self) -> Option<i64> {
         if self.at == 3 || self.of.n == 0 {
             return None
         }

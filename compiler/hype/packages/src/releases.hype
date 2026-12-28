@@ -29,11 +29,11 @@ export struct Releases {
     heap: Heap,
     reader: Reader,
     /// `None` until something is asked of it, so a build with nothing to fetch needs no place for it.
-    cache: Option[Cache],
+    cache: Option<Cache>,
     /// `None` until one is fetched.
-    git: Option[Git],
+    git: Option<Git>,
     /// The repositories that were asked for.
-    kept: Map[ContentHash, Kept],
+    kept: Map<ContentHash, Kept>,
 }
 
 impl Releases {
@@ -42,12 +42,12 @@ impl Releases {
     }
 
     /// The repositories that were asked for, by their hash.
-    pub fn into_kept(self: Self) -> Map[ContentHash, Kept] {
+    pub fn into_kept(self: Self) -> Map<ContentHash, Kept> {
         self.kept
     }
 
     /// The repository that holds `origin`, at its commit. `by` is the manifest that asks.
-    export fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result[&Kept, LoadError]
+    export fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result<&Kept, LoadError>
             uses Clock, Env, Fs, Out, Processes {
         let hash = origin.hash
         if !self.kept.contains(&hash) {
@@ -67,7 +67,7 @@ impl Releases {
         repository: &Repository,
         at: At,
         by: &Str,
-    ) -> Result[ContentHash, LoadError]
+    ) -> Result<ContentHash, LoadError>
             uses Clock, Env, Fs, Out, Processes {
         Ok(self.fetch(repository, at, None, by)?.hash)
     }
@@ -77,17 +77,17 @@ impl Releases {
         self: &mut Self,
         repository: &Repository,
         by: &Str,
-    ) -> Result[Option[Version], LoadError]
+    ) -> Result<Option<Version>, LoadError>
             uses Clock, Env, Fs, Processes {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
-        let versions: Vec[Version] = cache.with_scratch(|scratch| {
+        let versions: Vec<Version> = cache.with_scratch(|scratch| {
             match git.versions(join(heap, scratch, "git").as_str(), repository) {
                 Ok(versions) => Ok(versions.move()),
                 Err(cause) => fail unusable(heap, by, repository, None, cause.move()),
             }
         })?
-        mut newest: Option[Version] = None
+        mut newest: Option<Version> = None
         for version in &versions {
             if newest is None || newest is Some(known) && *version > known {
                 newest = Some(*version)
@@ -102,9 +102,9 @@ impl Releases {
         self: &mut Self,
         repository: &Repository,
         at: At,
-        stated: Option[ContentHash],
+        stated: Option<ContentHash>,
         by: &Str,
-    ) -> Result[(hash: ContentHash, commit: CommitId), LoadError]
+    ) -> Result<(hash: ContentHash, commit: CommitId), LoadError>
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
@@ -140,7 +140,7 @@ impl Releases {
     }
 
     /// The commit of `origin`, which holds what is stated: a tag may name another by now.
-    fn commit_of(self: &mut Self, origin: &Origin, by: &Str) -> Result[CommitId, LoadError]
+    fn commit_of(self: &mut Self, origin: &Origin, by: &Str) -> Result<CommitId, LoadError>
             uses Clock, Env, Fs, Out, Processes {
         if origin.at is .Commit(commit) {
             return Ok(commit)
@@ -159,7 +159,7 @@ impl Releases {
         origin: &Origin,
         other: &Origin,
         by: &Str,
-    ) -> Result[bool, LoadError]
+    ) -> Result<bool, LoadError>
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
         let repository = &origin.repository
@@ -184,7 +184,7 @@ impl Releases {
 
     /// Holds that what is not in the cache may be asked of the repository: an editor would wait for it, and
     /// ask again at each change where it is not there.
-    fn may_fetch(self: &Self, origin: &Origin, by: &Str) -> Result[(), LoadError] {
+    fn may_fetch(self: &Self, origin: &Origin, by: &Str) -> Result<(), LoadError> {
         match self.reader {
             .Command | .Formatter => Ok(()),
             .Editor(..) => fail unusable(
@@ -197,7 +197,7 @@ impl Releases {
         }
     }
 
-    fn open_cache(self: &mut Self) -> Result[&Cache, LoadError]
+    fn open_cache(self: &mut Self) -> Result<&Cache, LoadError>
             uses Env, Fs {
         if self.cache is None {
             self.cache = Some(Cache.open(self.heap)?)
@@ -206,7 +206,7 @@ impl Releases {
     }
 
     /// What a repository is fetched with.
-    fn fetching(self: &mut Self) -> Result[(cache: &Cache, git: &Git), LoadError]
+    fn fetching(self: &mut Self) -> Result<(cache: &Cache, git: &Git), LoadError>
             uses Env, Fs {
         self.open_cache()?.drop()
         if self.git is None {
@@ -223,7 +223,7 @@ pub fn unusable(
     heap: Heap,
     by: &Str,
     repository: &Repository,
-    at: Option[At],
+    at: Option<At>,
     cause: ReleaseError,
 ) -> LoadError {
     LoadError.Release(

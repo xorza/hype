@@ -23,7 +23,7 @@ fn say_bool(x: bool)
 
 struct Vec2 { x: i64, y: i64 }
 
-impl Add[Vec2] for Vec2 {
+impl Add<Vec2> for Vec2 {
     type Output = Vec2
 
     fn add(self: Self, rhs: Vec2) -> Vec2 {
@@ -31,7 +31,7 @@ impl Add[Vec2] for Vec2 {
     }
 }
 
-impl Add[&Vec2] for &Vec2 {
+impl Add<&Vec2> for &Vec2 {
     type Output = Vec2
 
     fn add(self: Self, rhs: &Vec2) -> Vec2 {
@@ -47,7 +47,7 @@ impl Neg for Vec2 {
     }
 }
 
-impl AddAssign[Vec2] for Vec2 {
+impl AddAssign<Vec2> for Vec2 {
     fn add_assign(self: &mut Self, rhs: Vec2) {
         self.x += rhs.x
         self.y += rhs.y
@@ -69,7 +69,7 @@ impl Ord for Vec2 {
     }
 }
 
-impl Mul[Vec2] for i64 {
+impl Mul<Vec2> for i64 {
     type Output = Vec2
 
     fn mul(self: Self, rhs: Vec2) -> Vec2 {
@@ -77,7 +77,7 @@ impl Mul[Vec2] for i64 {
     }
 }
 
-impl Mul[&Vec2] for i64 {
+impl Mul<&Vec2> for i64 {
     type Output = i64
 
     fn mul(self: Self, rhs: &Vec2) -> i64 {
@@ -85,15 +85,15 @@ impl Mul[&Vec2] for i64 {
     }
 }
 
-impl MulAssign[Vec2] for i64 {
+impl MulAssign<Vec2> for i64 {
     fn mul_assign(self: &mut Self, rhs: Vec2) {
         *self *= rhs.x * rhs.y
     }
 }
 
-struct Grid { cells: Array[i64, 3] }
+struct Grid { cells: Array<i64, 3> }
 
-impl Index[usize] for Grid {
+impl Index<usize> for Grid {
     type Output = i64
 
     fn index(self: &Self, index: usize) -> &i64 {
@@ -101,7 +101,7 @@ impl Index[usize] for Grid {
     }
 }
 
-impl IndexMut[usize] for Grid {
+impl IndexMut<usize> for Grid {
     fn index_mut(self: &mut Self, index: usize) -> &mut i64 {
         &mut self.cells[index]
     }
@@ -110,7 +110,7 @@ impl IndexMut[usize] for Grid {
 @derive(Copy)
 struct Set { bits: u8 }
 
-impl BitAnd[Set] for Set {
+impl BitAnd<Set> for Set {
     type Output = Set
 
     fn bit_and(self: Self, rhs: Set) -> Set {
@@ -118,7 +118,7 @@ impl BitAnd[Set] for Set {
     }
 }
 
-impl BitOr[Set] for Set {
+impl BitOr<Set> for Set {
     type Output = Set
 
     fn bit_or(self: Self, rhs: Set) -> Set {
@@ -126,7 +126,7 @@ impl BitOr[Set] for Set {
     }
 }
 
-impl BitXor[Set] for Set {
+impl BitXor<Set> for Set {
     type Output = Set
 
     fn bit_xor(self: Self, rhs: Set) -> Set {
@@ -134,7 +134,7 @@ impl BitXor[Set] for Set {
     }
 }
 
-impl Shl[u8] for Set {
+impl Shl<u8> for Set {
     type Output = Set
 
     fn shl(self: Self, rhs: u8) -> Set {
@@ -142,7 +142,7 @@ impl Shl[u8] for Set {
     }
 }
 
-impl Shr[u8] for Set {
+impl Shr<u8> for Set {
     type Output = Set
 
     fn shr(self: Self, rhs: u8) -> Set {
@@ -158,53 +158,53 @@ impl Not for Set {
     }
 }
 
-impl BitAndAssign[Set] for Set {
+impl BitAndAssign<Set> for Set {
     fn bit_and_assign(self: &mut Self, rhs: Set) {
         self.bits &= rhs.bits
     }
 }
 
-impl BitOrAssign[Set] for Set {
+impl BitOrAssign<Set> for Set {
     fn bit_or_assign(self: &mut Self, rhs: Set) {
         self.bits |= rhs.bits
     }
 }
 
-impl BitXorAssign[Set] for Set {
+impl BitXorAssign<Set> for Set {
     fn bit_xor_assign(self: &mut Self, rhs: Set) {
         self.bits ^= rhs.bits
     }
 }
 
-impl ShlAssign[u8] for Set {
+impl ShlAssign<u8> for Set {
     fn shl_assign(self: &mut Self, rhs: u8) {
         self.bits <<= rhs
     }
 }
 
-impl ShrAssign[u8] for Set {
+impl ShrAssign<u8> for Set {
     fn shr_assign(self: &mut Self, rhs: u8) {
         self.bits >>= rhs
     }
 }
 
-fn common[T: BitAnd[T]](a: T, b: T) -> T.Output {
+fn common<T: BitAnd<T>>(a: T, b: T) -> T.Output {
     a.move() & b.move()
 }
 
-fn other[T: Not](a: T) -> T.Output {
+fn other<T: Not>(a: T) -> T.Output {
     !a.move()
 }
 
-struct Pair[T] { first: T, second: T }
+struct Pair<T> { first: T, second: T }
 
-impl[T: Copy] Pair[T] {
+impl<T: Copy> Pair<T> {
     fn of(value: T) -> Self {
         Pair(first: value, second: value)
     }
 }
 
-impl[T: Eq] BitXor[Pair[T]] for Pair[T] {
+impl<T: Eq> BitXor<Pair<T>> for Pair<T> {
     type Output = i64
 
     /// How many of the two differ.
@@ -215,11 +215,11 @@ impl[T: Eq] BitXor[Pair[T]] for Pair[T] {
     }
 }
 
-fn largest[T: Ord](a: T, b: T) -> T {
+fn largest<T: Ord>(a: T, b: T) -> T {
     if a >= b { a.move() } else { b.move() }
 }
 
-fn equal[T: Ord](a: &T, b: &T) -> bool {
+fn equal<T: Ord>(a: &T, b: &T) -> bool {
     *a == *b
 }
 

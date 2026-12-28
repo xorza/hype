@@ -158,7 +158,7 @@ export struct MONITORINFOEXW {
     export rcMonitor: RECT = RECT(),
     export rcWork: RECT = RECT(),
     export dwFlags: u32 = 0,
-    export szDevice: Array[u16, 32] = Array.filled(0),
+    export szDevice: Array<u16, 32> = Array.filled(0),
 }
 
 @layout(c)
@@ -195,11 +195,11 @@ export struct POINTER_INFO {
 @layout(c)
 @derive(Copy)
 export struct DISPLAYCONFIG_PATH_INFO {
-    export source_adapterId: Array[u32, 2] = [0, 0],
+    export source_adapterId: Array<u32, 2> = [0, 0],
     export source_id: u32 = 0,
     export source_modeInfoIdx: u32 = 0,
     export source_statusFlags: u32 = 0,
-    export target_adapterId: Array[u32, 2] = [0, 0],
+    export target_adapterId: Array<u32, 2> = [0, 0],
     export target_id: u32 = 0,
     export target_modeInfoIdx: u32 = 0,
     export target_outputTechnology: u32 = 0,
@@ -216,14 +216,14 @@ export struct DISPLAYCONFIG_PATH_INFO {
 /// It is asked for beside the paths, and nothing of it is used.
 @layout(c)
 @derive(Copy)
-export struct DISPLAYCONFIG_MODE_INFO { export unused: Array[u64, 8] = Array.filled(0) }
+export struct DISPLAYCONFIG_MODE_INFO { export unused: Array<u64, 8> = Array.filled(0) }
 
 @layout(c)
 @derive(Copy)
 export struct DISPLAYCONFIG_DEVICE_INFO_HEADER {
     export type: u32,
     export size: u32,
-    export adapterId: Array[u32, 2],
+    export adapterId: Array<u32, 2>,
     export id: u32,
 }
 
@@ -231,7 +231,7 @@ export struct DISPLAYCONFIG_DEVICE_INFO_HEADER {
 @derive(Copy)
 export struct DISPLAYCONFIG_SOURCE_DEVICE_NAME {
     export header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
-    export viewGdiDeviceName: Array[u16, 32] = Array.filled(0),
+    export viewGdiDeviceName: Array<u16, 32> = Array.filled(0),
 }
 
 @layout(c)
@@ -243,8 +243,8 @@ export struct DISPLAYCONFIG_TARGET_DEVICE_NAME {
     export edidManufactureId: u16 = 0,
     export edidProductCodeId: u16 = 0,
     export connectorInstance: u32 = 0,
-    export monitorFriendlyDeviceName: Array[u16, 64] = Array.filled(0),
-    export monitorDevicePath: Array[u16, 128] = Array.filled(0),
+    export monitorFriendlyDeviceName: Array<u16, 64> = Array.filled(0),
+    export monitorDevicePath: Array<u16, 128> = Array.filled(0),
 }
 
 export unsafe extern "user32.dll" fn AdjustWindowRectExForDpi(
@@ -268,7 +268,7 @@ export unsafe extern "user32.dll" fn CreateWindowExW(
     parent: isize,
     menu: isize,
     program: isize,
-    given: Option[*mut u8],
+    given: Option<*mut u8>,
 ) -> isize
 export unsafe extern "user32.dll" fn DefWindowProcW(
     window: isize,

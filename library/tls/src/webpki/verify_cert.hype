@@ -33,9 +33,9 @@ impl ChainOptions {
     pub fn build_chain(
         self: &Self,
         end_entity: &Cert,
-        intermediates: &[Result[Cert, Error]],
+        intermediates: &[Result<Cert, Error>],
         time: Time,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         mut path = PartialPath.new(end_entity, intermediates)
         self.build_chain_inner(&mut path, time, 0, &mut Budget.new())
     }
@@ -46,7 +46,7 @@ impl ChainOptions {
         time: Time,
         sub_ca_count: usize,
         budget: &mut Budget,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         if self.is_distrusted(path.head().spki) {
             fail Error.CertDistrusted
         }
@@ -97,7 +97,7 @@ impl ChainOptions {
         time: Time,
         sub_ca_count: usize,
         budget: &mut Budget,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         let potential_issuer = match &path.intermediates[at] {
             Ok(cert) => cert,
             Err(error) => fail *error,
@@ -136,7 +136,7 @@ impl ChainOptions {
         path: &PartialPath,
         trust_anchor: &TrustAnchor,
         budget: &mut Budget,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         self.check_signed_chain(path, trust_anchor, budget)?
         check_signed_chain_name_constraints(path, trust_anchor, budget)?
     }
@@ -146,7 +146,7 @@ impl ChainOptions {
         path: &PartialPath,
         trust_anchor: &TrustAnchor,
         budget: &mut Budget,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         mut spki_value = trust_anchor.subject_public_key_info
         for index in (0..=path.used).rev() {
             let cert = path.get(index)
@@ -160,7 +160,7 @@ fn check_signed_chain_name_constraints(
     path: &PartialPath,
     trust_anchor: &TrustAnchor,
     budget: &mut Budget,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     mut name_constraints = trust_anchor.name_constraints
     for index in (0..=path.used).rev() {
         if name_constraints is Some(constraints) {
@@ -191,21 +191,21 @@ impl Budget {
         )
     }
 
-    pub fn consume_signature(self: &mut Self) -> Result[(), Error] {
+    pub fn consume_signature(self: &mut Self) -> Result<(), Error> {
         if self.signatures == 0 {
             fail Error.MaximumSignatureChecksExceeded
         }
         self.signatures -= 1
     }
 
-    fn consume_build_chain_call(self: &mut Self) -> Result[(), Error] {
+    fn consume_build_chain_call(self: &mut Self) -> Result<(), Error> {
         if self.build_chain_calls == 0 {
             fail Error.MaximumPathBuildCallsExceeded
         }
         self.build_chain_calls -= 1
     }
 
-    pub fn consume_name_constraint_comparison(self: &mut Self) -> Result[(), Error] {
+    pub fn consume_name_constraint_comparison(self: &mut Self) -> Result<(), Error> {
         if self.name_constraint_comparisons == 0 {
             fail Error.MaximumNameConstraintComparisonsExceeded
         }
@@ -219,7 +219,7 @@ fn check_issuer_independent_properties(
     role: Role,
     sub_ca_count: usize,
     eku: KeyUsage,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     // For cert validation, we ignore the KeyUsage extension. For CA certificates, BasicConstraints.cA makes KeyUsage redundant.
     // Firefox and other common browsers do not check KeyUsage for end-entities, though it would be kind of nice to ensure that a
     // KeyUsage without the keyEncipherment bit could not be used for RSA key exchange.
@@ -230,7 +230,7 @@ fn check_issuer_independent_properties(
 }
 
 // https://tools.ietf.org/html/rfc5280#section-4.1.2.5
-pub fn check_validity(input: &[u8], time: Time) -> Result[(), Error] {
+pub fn check_validity(input: &[u8], time: Time) -> Result<(), Error> {
     mut input = Reader.new(input)
     let not_before = time_from_der(&mut input)?
     let not_after = time_from_der(&mut input)?
@@ -251,10 +251,10 @@ pub fn check_validity(input: &[u8], time: Time) -> Result[(), Error] {
 
 // https://tools.ietf.org/html/rfc5280#section-4.2.1.9
 fn check_basic_constraints(
-    input: Option[&[u8]],
+    input: Option<&[u8]>,
     role: Role,
     sub_ca_count: usize,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     // One that is not there says what an empty one does.
     mut input = Reader.new(input else &[])
     let is_ca = der.read_bool(&mut input)?
@@ -300,11 +300,11 @@ impl KeyUsage {
 // id-pkix            OBJECT IDENTIFIER ::= { 1 3 6 1 5 5 7 }
 // id-kp              OBJECT IDENTIFIER ::= { id-pkix 3 }
 // id-kp-serverAuth   OBJECT IDENTIFIER ::= { id-kp 1 }
-comptime EKU_SERVER_AUTH: Array[u8, 8] = [40 + 3, 6, 1, 5, 5, 7, 3, 1]
+comptime EKU_SERVER_AUTH: Array<u8, 8> = [40 + 3, 6, 1, 5, 5, 7, 3, 1]
 // id-kp-clientAuth   OBJECT IDENTIFIER ::= { id-kp 2 }
-comptime EKU_CLIENT_AUTH: Array[u8, 8] = [40 + 3, 6, 1, 5, 5, 7, 3, 2]
+comptime EKU_CLIENT_AUTH: Array<u8, 8> = [40 + 3, 6, 1, 5, 5, 7, 3, 2]
 
-fn check_eku(input: Option[&[u8]], eku: KeyUsage) -> Result[(), Error] {
+fn check_eku(input: Option<&[u8]>, eku: KeyUsage) -> Result<(), Error> {
     let bytes = input else { return () }
     if bytes.is_empty() {
         fail Error.EmptyEkuExtension
@@ -324,9 +324,9 @@ fn check_eku(input: Option[&[u8]], eku: KeyUsage) -> Result[(), Error] {
 /// which of the intermediate certificates.
 pub struct PartialPath {
     end_entity: &Cert,
-    intermediates: &[Result[Cert, Error]],
+    intermediates: &[Result<Cert, Error>],
     /// Where in `intermediates` those of the path are, in order from end-entity to trust anchor.
-    places: Array[usize, SUB_CA_COUNT_MAX],
+    places: Array<usize, SUB_CA_COUNT_MAX>,
     /// How many of `places` are of the path. If this value is 0, the path contains only the end-entity certificate.
     used: usize,
 }
@@ -334,12 +334,12 @@ pub struct PartialPath {
 impl PartialPath {
     fn new(
         end_entity: &Cert,
-        intermediates: &[Result[Cert, Error]],
+        intermediates: &[Result<Cert, Error>],
     ) -> PartialPath from (end_entity, intermediates) {
         PartialPath(end_entity:, intermediates:, places: Array.filled(0), used: 0)
     }
 
-    fn push(self: &mut Self, at: usize) -> Result[(), Error] {
+    fn push(self: &mut Self, at: usize) -> Result<(), Error> {
         if self.used >= SUB_CA_COUNT_MAX {
             fail Error.MaximumPathDepthExceeded
         }
@@ -383,7 +383,7 @@ comptime SUB_CA_COUNT_MAX = 6_usize
 enum Role { Issuer, EndEntity }
 
 /// SPKI SEQUENCE contents (without tag/length) that should invalidate any path containing them.
-pub comptime DISTRUSTED_SPKIS: Array[&[u8], 8] = [
+pub comptime DISTRUSTED_SPKIS: Array<&[u8], 8> = [
     // EMDVTLSCAG3B
     &[
         0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
@@ -478,12 +478,12 @@ pub comptime DISTRUSTED_SPKIS: Array[&[u8], 8] = [
 @when(test)
 fn found(
     heap: Heap,
-    end_entity: &Vec[u8],
-    intermediates: &[Vec[u8]],
-    trust_anchor: &Vec[u8],
+    end_entity: &Vec<u8>,
+    intermediates: &[Vec<u8>],
+    trust_anchor: &Vec<u8>,
     distrusted_spkis: &[&[u8]],
     mut budget: Budget,
-) -> Result[Vec[usize], Error] {
+) -> Result<Vec<usize>, Error> {
     let anchor = anchor_from_trusted_cert(trust_anchor.as_slice())?
     let trust_anchors = [anchor]
     let options = ChainOptions(
@@ -504,7 +504,7 @@ fn found(
 
 /// The error of what `found` gives.
 @when(test)
-fn error_of[T](result: Result[T, Error]) -> Error {
+fn error_of<T>(result: Result<T, Error>) -> Error {
     match result.move() {
         Ok(_) => panic("it is taken"),
         Err(error) => error,
@@ -519,7 +519,7 @@ fn chain(
     root: &Party,
     count: u8,
     is_same: bool,
-) -> (authorities: Vec[Vec[u8]], server: Vec[u8]) {
+) -> (authorities: Vec<Vec<u8>>, server: Vec<u8>) {
     mut authorities = Vec.new(heap)
     mut issuer = Party.new(heap, root.name.as_str(), 1)
     for i in 0..count {
@@ -652,7 +652,7 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
             authority(heap, &issuing, &root),
         ],
     )
-    let path_without = |key: &Party, authorities: &[Vec[u8]]| {
+    let path_without = |key: &Party, authorities: &[Vec<u8>]| {
         found(heap, &leaf, authorities, &trusted, &[key.spki(heap).as_slice()], Budget.new())
     }
 

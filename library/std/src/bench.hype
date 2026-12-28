@@ -32,7 +32,7 @@ comptime RUNS_MAX = 1_000_usize
 impl Bench {
     /// Times the calls of `job`. What it gives counts as used, so the work stays, and ends in the time
     /// as well.
-    export fn run[T](self: Self, job: &mut fn() -> T) {
+    export fn run<T>(self: Self, job: &mut fn() -> T) {
         let job = hidden(job)
         with Clock = SystemClock() {
             turn(self.heap, CALLS_MAX, |calls| {
@@ -47,9 +47,9 @@ impl Bench {
 
     /// Times the calls of `job`, each with an input that `make` made for it. Neither the making nor the end
     /// of an input is in the time.
-    export fn run_on[I, T](self: Self, make: &mut fn() -> I, job: &mut fn(&mut I) -> T) {
+    export fn run_on<I, T>(self: Self, make: &mut fn() -> I, job: &mut fn(&mut I) -> T) {
         let job = hidden(job)
-        mut inputs: Vec[I] = Vec.new(self.heap)
+        mut inputs: Vec<I> = Vec.new(self.heap)
         with Clock = SystemClock() {
             turn(self.heap, INPUTS_MAX, |calls| {
                 for _ in 0..calls {
@@ -75,7 +75,7 @@ fn bench_of(heap: Heap) -> Bench {
 
 /// `value`, of which the compiler knows nothing, so a bench computes with it as with what it has read. For
 /// benches alone: no safety may rest on it.
-export fn hidden[T](value: T) -> T {
+export fn hidden<T>(value: T) -> T {
     mut value = value.move()
     let at: *mut T = &mut value
     let at: *mut T = hidden_address(at.cast()).cast()
@@ -140,7 +140,7 @@ fn turn(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn
         }
     }
     let end = Clock.now() + TURN
-    mut runs_ns: Vec[u64] = Vec.new(heap)
+    mut runs_ns: Vec<u64> = Vec.new(heap)
     mut allocations = 0_u64
     loop {
         let ran = run(calls)
@@ -192,7 +192,7 @@ test "a run has as many calls as take a millisecond" {
 
 /// A clock that goes on by what is added to it alone.
 @when(test)
-struct SetClock { ns: &Atomic[i64] }
+struct SetClock { ns: &Atomic<i64> }
 
 impl Clock for SetClock {
     fn now(self: &Self) -> Instant {
@@ -207,7 +207,7 @@ impl Clock for SetClock {
 test "a turn gives the median of its runs" fn(heap: Heap) {
     let ns = Atomic.new(0_i64)
     mut nth = 0_u64
-    mut counts: Vec[u64] = Vec.new(heap)
+    mut counts: Vec<u64> = Vec.new(heap)
     // A call takes 2 us, and in each second run 6 us once the turn counts.
     let found = with Clock = SetClock(ns: &ns) {
         turn(heap, CALLS_MAX, |calls| {

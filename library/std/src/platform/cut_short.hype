@@ -40,7 +40,7 @@ unsafe fn pass_20_ms() {
 }
 
 /// Reads what a `Writer` writes, more than a pipe holds.
-unsafe fn read_all(heap: Heap, waits: bool) -> Result[(), IoError] {
+unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
     let bytes = Vec.filled(heap, 200_000, 7_u8)
     unsafe {
         let pipe = system.new_pipe()?
@@ -64,7 +64,7 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result[(), IoError] {
         let argument: *ThreadStart = &start
         mut thread = [0_u64, 0, 0]
         assert(start_thread(&mut thread[0], argument.cast_mut().cast()))
-        mut room: Array[u8, 5000] = Array.filled(0)
+        mut room: Array<u8, 5000> = Array.filled(0)
         mut len = system.read(pipe.from, room.as_mut_slice())?
         // The pipe is full by then.
         pass_20_ms()
@@ -82,7 +82,7 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result[(), IoError] {
 
 test "a signal cuts no read or write short, and neither does a file that waits for none" fn(
     heap: Heap,
-) -> Result[(), IoError] {
+) -> Result<(), IoError> {
     let entry: extern fn(i32) = nothing
     let at: *extern fn(i32) = &entry
     unsafe {

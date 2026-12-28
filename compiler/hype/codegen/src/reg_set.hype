@@ -57,7 +57,7 @@ pub struct RegsOf {
 impl Iterator for RegsOf {
     type Item = AnyReg
 
-    fn next(self: &mut Self) -> Option[AnyReg] {
+    fn next(self: &mut Self) -> Option<AnyReg> {
         while self.left != 0 {
             let reg = AnyReg.of(usize.from(self.next))
             let has = self.left & 1 == 1

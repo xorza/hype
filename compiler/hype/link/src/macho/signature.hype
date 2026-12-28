@@ -40,7 +40,7 @@ fn hash_count(covered: usize) -> usize {
 }
 
 /// Some pages of a file, and the hash of each once it is made.
-struct PageRun { bytes: &[u8], hashes: Vec[u8] }
+struct PageRun { bytes: &[u8], hashes: Vec<u8> }
 
 /// How long the signature of a file is whose signature starts at `offset`.
 pub(parent) fn signature_len(offset: usize) -> usize {
@@ -99,7 +99,7 @@ pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize)
 }
 
 /// The hash of each page of `covered`, one after another.
-fn page_hashes(heap: Heap, covered: &[u8]) -> Vec[u8]
+fn page_hashes(heap: Heap, covered: &[u8]) -> Vec<u8>
         uses Threads {
     mut runs = Vec.new(heap)
     mut start = 0_usize
@@ -119,7 +119,7 @@ fn page_hashes(heap: Heap, covered: &[u8]) -> Vec[u8]
             start = end
         }
     })
-    mut hashes: Vec[u8] = Vec.new(heap)
+    mut hashes: Vec<u8> = Vec.new(heap)
     for run in &runs {
         hashes.push_all(run.hashes.as_slice())
     }

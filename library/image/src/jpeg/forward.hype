@@ -6,10 +6,10 @@ use jpeg.colors.eight
 use jpeg.scan.ZIGZAG
 use jpeg.transform.{KEPT, Row, SCALE, turn}
 
-comptime Floats = Simd[f32, 8]
+comptime Floats = Simd<f32, 8>
 
 /// What each frequency is multiplied by, for it to be divided.
-pub comptime Shares = Array[f32, 64]
+pub comptime Shares = Array<f32, 64>
 
 comptime FIRST_DROPPED = SCALE - KEPT
 comptime SECOND_DROPPED = SCALE + KEPT
@@ -19,7 +19,7 @@ comptime WHOLE_BITS = 0x4b00_0000_i32
 comptime WHOLE = 8_388_608.0_f32
 
 /// What the frequencies of a block are to be divided by, in the order of its rows, as `Shares`. They come 8 times as large out of the transform.
-pub fn shares_of(steps: &Array[u8, 64]) -> Shares {
+pub fn shares_of(steps: &Array<u8, 64>) -> Shares {
     mut shares: Shares = Array.filled(0.0)
     for nth in 0..64_usize {
         shares[nth] = 1.0 / (f32.from(steps[nth]) * 8.0)
@@ -28,14 +28,14 @@ pub fn shares_of(steps: &Array[u8, 64]) -> Shares {
 }
 
 /// The frequencies of the 8 by 8 samples that start here, `stride` bytes a row and 8 more after the last, in the order they are coded in.
-pub fn frequencies(samples: &[u8], stride: usize, shares: &Shares) -> Array[i16, 64] {
+pub fn frequencies(samples: &[u8], stride: usize, shares: &Shares) -> Array<i16, 64> {
     let row = |y: usize| eight(&samples[y * stride..]).wrapping_sub(Row.filled(128))
     mut rows = [row(0), row(1), row(2), row(3), row(4), row(5), row(6), row(7)]
     turn(&mut rows)
-    pass[FIRST_DROPPED, 0](&mut rows)
+    pass<FIRST_DROPPED, 0>(&mut rows)
     turn(&mut rows)
-    pass[SECOND_DROPPED, KEPT](&mut rows)
-    mut found: Array[i16, 64] = Array.filled(0)
+    pass<SECOND_DROPPED, KEPT>(&mut rows)
+    mut found: Array<i16, 64> = Array.filled(0)
     for v in 0..8_usize {
         let row = divided(rows[v], Floats.load(&shares.as_slice()[v * 8..])).to_array()
         for u in 0..8_usize {
@@ -46,10 +46,10 @@ pub fn frequencies(samples: &[u8], stride: usize, shares: &Shares) -> Array[i16,
 }
 
 /// Where each frequency is in the order they are coded in, by its place in the rows.
-comptime PLACES: Array[u8, 64] = places()
+comptime PLACES: Array<u8, 64> = places()
 
-fn places() -> Array[u8, 64] {
-    mut places: Array[u8, 64] = Array.filled(0)
+fn places() -> Array<u8, 64> {
+    mut places: Array<u8, 64> = Array.filled(0)
     for nth in 0..64_usize {
         places[usize.from(ZIGZAG[nth])] = u8.from(nth)
     }
@@ -70,7 +70,7 @@ fn divided(row: Row, shares: Floats) -> Row {
 
 /// Transforms each column, and leaves out `DROPPED` bits. The first two sums have no fraction: `WHOLE_DROPPED` are left out of them, and with none of these `KEPT` are
 /// put in.
-fn pass[comptime DROPPED: u32, comptime WHOLE_DROPPED: u32](rows: &mut Array[Row, 8]) {
+fn pass<comptime DROPPED: u32, comptime WHOLE_DROPPED: u32>(rows: &mut Array<Row, 8>) {
     let by = |row: Row, number: i32| row.wrapping_mul(Row.filled(number))
     let less = |row: Row| row.wrapping_add(Row.filled(1 << i32.from(DROPPED) - 1)) >> DROPPED
     let whole = |row: Row| {

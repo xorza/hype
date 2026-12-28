@@ -26,5 +26,5 @@ fn mixed(n: i32) { nope(n + true) }
 fn placed() { let x = run + 1 }
 fn placed_unstated() { let x = None + 1 }
 fn run() { }
-fn id[T](x: T) -> T { x }
+fn id<T>(x: T) -> T { x }
 fn main() { }

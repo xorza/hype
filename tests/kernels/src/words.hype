@@ -15,8 +15,8 @@ pub fn hash_of(words: &[u64]) -> u64 {
     hash
 }
 
-pub fn words(heap: Heap, count: usize) -> Vec[u64] {
-    mut words: Vec[u64] = Vec.new(heap)
+pub fn words(heap: Heap, count: usize) -> Vec<u64> {
+    mut words: Vec<u64> = Vec.new(heap)
     mut state = 1_u64
     for _ in 0..count {
         state = mixed(state)

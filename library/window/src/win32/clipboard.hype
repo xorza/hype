@@ -27,7 +27,7 @@ comptime TRIES_MAX = 50_u32
 pub struct Clipboard {
     heap: Heap,
     /// What is to be given to the others, and whether the program asked for what there is.
-    given: Option[String],
+    given: Option<String>,
     is_asked: bool,
     tries: u32,
 }
@@ -37,13 +37,13 @@ impl Clipboard {
         Clipboard(heap:, given: None, is_asked: false, tries: 0)
     }
 
-    pub unsafe fn set(self: &mut Self, window: isize, text: &Str) -> Option[Event] {
+    pub unsafe fn set(self: &mut Self, window: isize, text: &Str) -> Option<Event> {
         self.given = Some(String.from(self.heap, text))
         self.tries = 0
         unsafe { self.go_on(window) }
     }
 
-    pub unsafe fn ask(self: &mut Self, window: isize) -> Option[Event] {
+    pub unsafe fn ask(self: &mut Self, window: isize) -> Option<Event> {
         self.is_asked = true
         self.tries = 0
         unsafe { self.go_on(window) }
@@ -51,7 +51,7 @@ impl Clipboard {
 
     /// Does what is asked of it, or has the timer of `window` try it again. It gives what the program is to be told, as Windows may
     /// call a window's function while it asks another program for the text.
-    pub unsafe fn go_on(self: &mut Self, window: isize) -> Option[Event] {
+    pub unsafe fn go_on(self: &mut Self, window: isize) -> Option<Event> {
         unsafe {
             if self.given is None && !self.is_asked {
                 KillTimer(window, TIMER).drop()
@@ -67,7 +67,7 @@ impl Clipboard {
             if replace(&mut self.given, None) is Some(text) && is_open {
                 give(self.heap, text.as_str())
             }
-            mut told: Option[Event] = None
+            mut told: Option<Event> = None
             if self.is_asked {
                 self.is_asked = false
                 let text = if is_open { read(self.heap) } else { None }
@@ -99,7 +99,7 @@ unsafe fn give(heap: Heap, text: &Str) {
     }
 }
 
-unsafe fn read(heap: Heap) -> Option[String] {
+unsafe fn read(heap: Heap) -> Option<String> {
     unsafe {
         let memory = GetClipboardData(user32.CF_UNICODETEXT)
         if memory == 0 {

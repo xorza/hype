@@ -224,25 +224,25 @@ export enum PeerIncompatible {
     UncompressedEcPointsRequired,
 }
 
-impl From[InvalidMessage] for Error {
+impl From<InvalidMessage> for Error {
     fn from(error: InvalidMessage) -> Error {
         Error.InvalidMessage(error)
     }
 }
 
-impl From[PeerMisbehaved] for Error {
+impl From<PeerMisbehaved> for Error {
     fn from(error: PeerMisbehaved) -> Error {
         Error.PeerMisbehaved(error)
     }
 }
 
-impl From[PeerIncompatible] for Error {
+impl From<PeerIncompatible> for Error {
     fn from(error: PeerIncompatible) -> Error {
         Error.PeerIncompatible(error)
     }
 }
 
-impl From[CertificateError] for Error {
+impl From<CertificateError> for Error {
     fn from(error: CertificateError) -> Error {
         Error.InvalidCertificate(error)
     }

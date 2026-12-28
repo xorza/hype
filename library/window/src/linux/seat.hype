@@ -32,11 +32,11 @@ pub struct Seat {
     object: WlSeat,
     /// The registry's number of it.
     pub name: u32,
-    keyboard: Option[Keyboard],
-    mouse: Option[Mouse],
-    touch: Option[Touch],
-    text_input: Option[TextInput],
-    pub data: Option[DataDevice],
+    keyboard: Option<Keyboard>,
+    mouse: Option<Mouse>,
+    touch: Option<Touch>,
+    text_input: Option<TextInput>,
+    pub data: Option<DataDevice>,
     /// Of the last thing that the person did, by which the compositor knows what the program asks for it.
     serial: u32,
 }
@@ -58,7 +58,7 @@ impl Seat {
         )
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
         mut seat = self.move()
         unsafe {
             seat.end_keyboard(events)
@@ -74,19 +74,19 @@ impl Seat {
         }
     }
 
-    unsafe fn end_keyboard(self: &mut Self, events: &mut Deque[Event]) {
+    unsafe fn end_keyboard(self: &mut Self, events: &mut Deque<Event>) {
         if mem.replace(&mut self.keyboard, None) is Some(keyboard) {
             unsafe { keyboard.move().end(events) }
         }
     }
 
-    unsafe fn end_mouse(self: &mut Self, events: &mut Deque[Event]) {
+    unsafe fn end_mouse(self: &mut Self, events: &mut Deque<Event>) {
         if mem.replace(&mut self.mouse, None) is Some(mouse) {
             unsafe { mouse.move().end(events) }
         }
     }
 
-    unsafe fn end_touch(self: &mut Self, events: &mut Deque[Event]) {
+    unsafe fn end_touch(self: &mut Self, events: &mut Deque<Event>) {
         if mem.replace(&mut self.touch, None) is Some(touch) {
             unsafe { touch.move().end(events) }
         }
@@ -97,7 +97,7 @@ impl Seat {
         event: &wayland_protocol.Event,
         globals: &Globals,
         windows: &mut [Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe {
             match event {
@@ -145,7 +145,7 @@ impl Seat {
         self: &mut Self,
         event: &wayland_protocol.Event,
         windows: &[Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         if &mut self.data is Some(data) {
             unsafe { data.take(event, windows, events) }
@@ -158,7 +158,7 @@ impl Seat {
         self: &mut Self,
         capabilities: u32,
         globals: &Globals,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe {
             if capabilities & WL_SEAT_CAPABILITY_KEYBOARD == 0 {
@@ -195,14 +195,14 @@ impl Seat {
     }
 
     /// Tells again of a key that is held.
-    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque[Event]) {
+    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque<Event>) {
         if &mut self.keyboard is Some(keyboard) {
             keyboard.repeat(now_ns, events)
         }
     }
 
     /// How long until `repeat` has something to tell.
-    pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
+    pub fn left_ns(self: &Self, now_ns: u64) -> Option<u64> {
         match &self.keyboard {
             Some(keyboard) => keyboard.left_ns(now_ns),
             None => None,
@@ -216,7 +216,7 @@ impl Seat {
     }
 
     /// The text area of `window` is another.
-    pub unsafe fn set_text_area(self: &mut Self, window: &Toplevel, events: &mut Deque[Event]) {
+    pub unsafe fn set_text_area(self: &mut Self, window: &Toplevel, events: &mut Deque<Event>) {
         if &mut self.text_input is Some(input) {
             unsafe { input.set_area(window, events) }
         }

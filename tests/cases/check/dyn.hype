@@ -35,7 +35,7 @@ fn grown(shape: &mut dyn Shape) {
     shape.grow(1)
 }
 
-fn generic[T: Shape](value: &T) -> i64 {
+fn generic<T: Shape>(value: &T) -> i64 {
     total(value)
 }
 
@@ -56,9 +56,9 @@ fn lent(square: &mut Square) -> i64 {
 // one that a trait's own bound names.
 fn low_of(top: &dyn Top) -> u8 { top.low() }
 
-trait Takes: Taking[&dyn Top] { }
+trait Takes: Taking<&dyn Top> { }
 
-trait Taking[T] {
+trait Taking<T> {
     fn take(self: &Self, value: T)
 }
 

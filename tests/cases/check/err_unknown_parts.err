@@ -1,5 +1,5 @@
 src/main.hype:19:6: error: the impl lacks `Error`, which the trait declares with no default
-impl Fails for Vec[u8] {
+impl Fails for Vec<u8> {
      ^^^^^
 src/main.hype:15:10: note: declared here
     type Error

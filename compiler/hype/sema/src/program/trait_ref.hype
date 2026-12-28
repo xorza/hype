@@ -13,7 +13,7 @@ use syntax.node.NodeId
 export struct TraitRef { export def: DefId, pub args: ArgsId }
 
 /// A bound a definition or an `impl` block states of its parameters: `T: Eq` and `Self: Eq` of
-/// a trait's own are `Eq[T]` and `Eq[Self]`.
+/// a trait's own are `Eq<T>` and `Eq<Self>`.
 @derive(Copy, Eq)
 pub struct Bound {
     pub trait_ref: TraitRef,
@@ -22,7 +22,7 @@ pub struct Bound {
     pub node: NodeId,
 }
 
-/// The associated types that a bound states, `[Item = i32]` of `I: Iterator[Item = i32]`: of its trait or
+/// The associated types that a bound states, `[Item = i32]` of `I: Iterator<Item = i32>`: of its trait or
 /// of one that it builds on, in the order they are declared, with the type stated for each.
 @derive(Copy, Eq)
 pub struct Stated { pub items: ItemsId, pub tys: TysId }

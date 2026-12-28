@@ -37,7 +37,7 @@ pub enum ResultOf {
 }
 
 /// The sources of a result that refers to nothing lent, the first list of [`Types`](program.types.Types).
-pub comptime NO_SOURCES: Id[[ResultSource]] = Id.new(0)
+pub comptime NO_SOURCES: Id<[ResultSource]> = Id.new(0)
 
 impl ResultSource {
     pub fn param(self: Self) -> usize {
@@ -76,7 +76,7 @@ pub fn sources_meant(
     params: &[TyId],
     ret: TyId,
     of: ResultOf,
-) -> Vec[ResultSource] {
+) -> Vec<ResultSource> {
     mut sources = Vec.new(program.heap)
     if region_count(program, ret) == 0 {
         return sources
@@ -110,7 +110,7 @@ pub fn is_by_rule(
 
 /// The parameters a closure's function depends on by `sources`, those of its `fn` type: one
 /// further each, after its captures.
-pub fn past_captures(program: &Program, sources: Id[[ResultSource]]) -> Vec[ResultSource] {
+pub fn past_captures(program: &Program, sources: Id<[ResultSource]>) -> Vec<ResultSource> {
     let past = program.types.result_sources[sources]
         .iter()
         .map(|source| source.at(source.param() + 1))

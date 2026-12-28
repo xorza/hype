@@ -23,13 +23,13 @@ use types.regions.params_in
 /// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
 /// the names after `from`.
 @derive(Copy)
-pub(parent) struct Returned { pub ret: Option[NodeId], pub from: NodeList }
+pub(parent) struct Returned { pub ret: Option<NodeId>, pub from: NodeList }
 
 /// The parameters `from` may name.
 @derive(Copy)
 pub(parent) struct FromParams {
     /// The name of each, `None` where a `fn` type has none.
-    pub names: &[Option[TokenId]],
+    pub names: &[Option<TokenId>],
     /// The effects whose implementations the caller passes, after them.
     pub effects: &[DefId],
     /// The type of each parameter, and of what is passed for each effect.
@@ -55,7 +55,7 @@ pub(parent) fn named_sources(
     from: NodeList,
     params: FromParams,
     ret: TyId,
-) -> Result[Option[Id[[ResultSource]]], Reported] {
+) -> Result<Option<Id<[ResultSource]>>, Reported> {
     if from.is_empty() {
         return Ok(None)
     }
@@ -63,8 +63,8 @@ pub(parent) fn named_sources(
         let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
         fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.NoResult, at:)))
     }
-    mut sources: Vec[ResultSource] = Vec.new(resolver.program.heap)
-    mut nodes: Vec[NodeId] = Vec.new(resolver.program.heap)
+    mut sources: Vec<ResultSource> = Vec.new(resolver.program.heap)
+    mut nodes: Vec<NodeId> = Vec.new(resolver.program.heap)
     for nth in 0..from.len() {
         let written = resolver.nth(from, nth)
         let at = resolver.at(written)
@@ -106,7 +106,7 @@ pub(parent) fn named_sources(
 }
 
 /// The parameter or the effect of the name at `node`, by its position.
-fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[usize] {
+fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option<usize> {
     let name = resolver.token_text(resolver.first_token(node))
     let param = params.names.iter().position(|token| match *token {
         Some(token) => resolver.token_text(token) == name,
@@ -115,7 +115,7 @@ fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[
     if param is Some(_) {
         return param
     }
-    mut found: Option[usize] = None
+    mut found: Option<usize> = None
     for nth in 0..params.effects.len() {
         if resolver.program.name(params.effects[nth]) == name {
             // Two of one name, of two modules, are told apart by no word here.
@@ -136,7 +136,7 @@ fn refused(
     node: NodeId,
     names_inner: bool,
     position: usize,
-) -> Option[FromWhy] {
+) -> Option<FromWhy> {
     if position >= params.names.len() {
         let effect_def = params.effects[position - params.names.len()]
         return if names_inner {
@@ -190,11 +190,11 @@ fn may_refer(resolver: &Resolver, ty: TyId) -> bool {
 pub(parent) fn declared_sources(
     resolver: &mut Resolver,
     from: NodeList,
-    named: Option[Id[[ResultSource]]],
+    named: Option<Id<[ResultSource]>>,
     written: &[TyId],
     ret: TyId,
     of: ResultOf,
-) -> Result[Id[[ResultSource]], Reported] {
+) -> Result<Id<[ResultSource]>, Reported> {
     let meant = sources_meant(resolver.program, written, ret, of)
     let is_known = meant.len() <= 1 &&
         !is_in_doubt(resolver.program, ret) &&
@@ -216,7 +216,7 @@ pub(parent) fn reports_several(
     params: NodeList,
     tys: TysId,
     returned: Returned,
-    sources: Id[[ResultSource]],
+    sources: Id<[ResultSource]>,
 ) -> bool {
     let ret = returned.ret else { return false }
     if !returned.from.is_empty() {
@@ -246,11 +246,11 @@ pub(parent) fn reports_several(
 pub(parent) fn fn_from(
     resolver: &mut Resolver,
     from: NodeList,
-    names: &[Option[TokenId]],
+    names: &[Option<TokenId>],
     effects: &[DefId],
     tys: &[TyId],
     ret: TyId,
-) -> Result[Id[[ResultSource]], Reported] {
+) -> Result<Id<[ResultSource]>, Reported> {
     let params = FromParams(names:, effects:, tys:, of: FromOf.Function)
     let named = named_sources(resolver, from, params, ret)?
     for nth in 0..names.len() {

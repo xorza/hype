@@ -13,12 +13,12 @@ use source.span.Span
 use token.{Token, TokenId, TokenKind}
 
 /// The tokens of one text, a column a field. The last one is always `Eof`.
-export struct Tokens { kinds: Vec[TokenKind], starts: Vec[u32] }
+export struct Tokens { kinds: Vec<TokenKind>, starts: Vec<u32> }
 
 impl Tokens {
     /// Lexes `text`, which is under 4 GiB. Total: what is wrong goes to `errors` and the tokens
     /// around it still come out.
-    export fn lex(heap: Heap, text: &Str, errors: &mut Vec[SyntaxError]) -> Tokens {
+    export fn lex(heap: Heap, text: &Str, errors: &mut Vec<SyntaxError>) -> Tokens {
         Lexer.run(heap, text, errors)
     }
 
@@ -31,7 +31,7 @@ impl Tokens {
         self.starts.push(u32.from(start))
     }
 
-    pub fn last_kind(self: &Self) -> Option[TokenKind] {
+    pub fn last_kind(self: &Self) -> Option<TokenKind> {
         if self.count() == 0 { None } else { Some(self.kind_at(self.count() - 1)) }
     }
 
@@ -64,7 +64,7 @@ impl Tokens {
         TokenId.new(low)
     }
 
-    export fn ids(self: &Self) -> Ids[Token] {
+    export fn ids(self: &Self) -> Ids<Token> {
         Ids.of(Run.new(0, self.count()))
     }
 

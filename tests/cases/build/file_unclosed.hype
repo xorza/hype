@@ -9,7 +9,7 @@ use std.fs.Fs
 use std.fs.OpenMode
 use core.io_error.IoError
 
-fn bad() -> Result[(), IoError] uses Fs {
+fn bad() -> Result<(), IoError> uses Fs {
     let f = File.open("a.txt", OpenMode.Read)?
 }
 

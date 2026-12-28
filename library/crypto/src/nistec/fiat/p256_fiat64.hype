@@ -13,7 +13,7 @@ fn p256_cmovznz_u64(arg1: u64, arg2: u64, arg3: u64) -> u64 {
 }
 
 /// Multiplies two field elements in the Montgomery domain.
-pub fn p256_mul(arg1: &Array[u64, 4], arg2: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_mul(arg1: &Array<u64, 4>, arg2: &Array<u64, 4>) -> Array<u64, 4> {
     let x1 = arg1[1]
     let x2 = arg1[2]
     let x3 = arg1[3]
@@ -121,7 +121,7 @@ pub fn p256_mul(arg1: &Array[u64, 4], arg2: &Array[u64, 4]) -> Array[u64, 4] {
 }
 
 /// Squares a field element in the Montgomery domain.
-pub fn p256_square(arg1: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_square(arg1: &Array<u64, 4>) -> Array<u64, 4> {
     let x1 = arg1[1]
     let x2 = arg1[2]
     let x3 = arg1[3]
@@ -229,7 +229,7 @@ pub fn p256_square(arg1: &Array[u64, 4]) -> Array[u64, 4] {
 }
 
 /// Adds two field elements in the Montgomery domain.
-pub fn p256_add(arg1: &Array[u64, 4], arg2: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_add(arg1: &Array<u64, 4>, arg2: &Array<u64, 4>) -> Array<u64, 4> {
     let (sum: x1, carry_out: x2) = add_64(arg1[0], arg2[0], 0x0)
     let (sum: x3, carry_out: x4) = add_64(arg1[1], arg2[1], x2)
     let (sum: x5, carry_out: x6) = add_64(arg1[2], arg2[2], x4)
@@ -247,7 +247,7 @@ pub fn p256_add(arg1: &Array[u64, 4], arg2: &Array[u64, 4]) -> Array[u64, 4] {
 }
 
 /// Subtracts two field elements in the Montgomery domain.
-pub fn p256_sub(arg1: &Array[u64, 4], arg2: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_sub(arg1: &Array<u64, 4>, arg2: &Array<u64, 4>) -> Array<u64, 4> {
     let (diff: x1, borrow_out: x2) = sub_64(arg1[0], arg2[0], 0x0)
     let (diff: x3, borrow_out: x4) = sub_64(arg1[1], arg2[1], x2)
     let (diff: x5, borrow_out: x6) = sub_64(arg1[2], arg2[2], x4)
@@ -261,12 +261,12 @@ pub fn p256_sub(arg1: &Array[u64, 4], arg2: &Array[u64, 4]) -> Array[u64, 4] {
 }
 
 /// Returns the field element one in the Montgomery domain.
-pub fn p256_one() -> Array[u64, 4] {
+pub fn p256_one() -> Array<u64, 4> {
     [0x1, 0xffffffff00000000, 0xffffffffffffffff, 0xfffffffe]
 }
 
 /// Translates a field element out of the Montgomery domain.
-pub fn p256_from_montgomery(arg1: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_from_montgomery(arg1: &Array<u64, 4>) -> Array<u64, 4> {
     let x1 = arg1[0]
     let (high: x3, low: x2) = x1.mul_wide(0xffffffff00000001)
     let (high: x5, low: x4) = x1.mul_wide(0xffffffff)
@@ -323,7 +323,7 @@ pub fn p256_from_montgomery(arg1: &Array[u64, 4]) -> Array[u64, 4] {
 }
 
 /// Translates a field element into the Montgomery domain.
-pub fn p256_to_montgomery(arg1: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_to_montgomery(arg1: &Array<u64, 4>) -> Array<u64, 4> {
     let x1 = arg1[1]
     let x2 = arg1[2]
     let x3 = arg1[3]
@@ -429,7 +429,7 @@ pub fn p256_to_montgomery(arg1: &Array[u64, 4]) -> Array[u64, 4] {
 }
 
 /// Is a multi-limb conditional select.
-pub fn p256_selectznz(arg1: u64, arg2: &Array[u64, 4], arg3: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_selectznz(arg1: u64, arg2: &Array<u64, 4>, arg3: &Array<u64, 4>) -> Array<u64, 4> {
     let x1 = p256_cmovznz_u64(arg1, arg2[0], arg3[0])
     let x2 = p256_cmovznz_u64(arg1, arg2[1], arg3[1])
     let x3 = p256_cmovznz_u64(arg1, arg2[2], arg3[2])
@@ -438,7 +438,7 @@ pub fn p256_selectznz(arg1: u64, arg2: &Array[u64, 4], arg3: &Array[u64, 4]) -> 
 }
 
 /// Serializes a field element NOT in the Montgomery domain to bytes in little-endian order.
-pub fn p256_to_bytes(arg1: &Array[u64, 4]) -> Array[u8, 32] {
+pub fn p256_to_bytes(arg1: &Array<u64, 4>) -> Array<u8, 32> {
     let x1 = arg1[3]
     let x2 = arg1[2]
     let x3 = arg1[1]
@@ -536,7 +536,7 @@ pub fn p256_to_bytes(arg1: &Array[u64, 4]) -> Array[u8, 32] {
 }
 
 /// Deserializes a field element NOT in the Montgomery domain from bytes in little-endian order.
-pub fn p256_from_bytes(arg1: &Array[u8, 32]) -> Array[u64, 4] {
+pub fn p256_from_bytes(arg1: &Array<u8, 32>) -> Array<u64, 4> {
     let x1 = u64.from(arg1[31]) << 56
     let x2 = u64.from(arg1[30]) << 48
     let x3 = u64.from(arg1[29]) << 40

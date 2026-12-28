@@ -3,9 +3,9 @@ name = "corpus.err_bounds_while_open"
 //- src/main.hype
 // A bound of a type that is known is asked at the call, whatever else is not known yet: what nothing gives
 // the type for any argument is told of there, and not that nothing states the argument.
-trait Gives[T] { fn next(mut self: Self) -> Option[T] }
+trait Gives<T> { fn next(mut self: Self) -> Option<T> }
 struct Good { n: i32 }
-fn by[T, I: Gives[T]](it: I) -> Option[T] { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
 fn open_a() -> i32 {
     let kept = by(Good(n: 1))
     let b: &i32 = kept else return 1
@@ -25,46 +25,46 @@ fn open_d() -> i32 {
 }
 
 struct Some_ { n: i32 }
-impl Gives[u8] for Some_ { fn next(mut self: Self) -> Option[u8] { None } }
+impl Gives<u8> for Some_ { fn next(mut self: Self) -> Option<u8> { None } }
 fn some() { let k = by(Some_(n: 1)) }
-fn some_other() { let k: Option[u16] = by(Some_(n: 1)) }
+fn some_other() { let k: Option<u16> = by(Some_(n: 1)) }
 
 // Nothing is told of a call by what is wrong with what the function gives.
 trait Plain { }
 struct Other { }
-fn plain[T, B: Plain](it: B) -> Option[Nope] { None }
-fn wrong_a() { plain[i32, Other](Other()).drop() }
-fn wrong_b() { let k: Option[i32] = plain[i32](Other()) }
-fn wrong_c() { let k: Option[Missing] = plain(Other()) }
+fn plain<T, B: Plain>(it: B) -> Option<Nope> { None }
+fn wrong_a() { plain<i32, Other>(Other()).drop() }
+fn wrong_b() { let k: Option<i32> = plain<i32>(Other()) }
+fn wrong_c() { let k: Option<Missing> = plain(Other()) }
 fn wrong_d() { let k: Missing = plain(Other()) }
 fn wrong_e() { let k = plain(Other()) }
-fn sound[T, B: Plain](it: B) -> Option[T] { None }
-fn wrong_g() { let k: Option[Missing] = sound(Other()) }
+fn sound<T, B: Plain>(it: B) -> Option<T> { None }
+fn wrong_g() { let k: Option<Missing> = sound(Other()) }
 fn wrong_h() { let k: Missing = sound(Other()) }
 fn wrong_i() { let k = sound(Other()) }
 
 // What a call writes for a parameter is held to it, whatever is wrong with the others.
-struct Slot[T] { it: T }
-impl[T] Slot[T] {
-    fn of[U](self: &i32) { }
-    fn at[U](self: &Self, a: Missing) { }
+struct Slot<T> { it: T }
+impl<T> Slot<T> {
+    fn of<U>(self: &i32) { }
+    fn at<U>(self: &Self, a: Missing) { }
 }
-fn free[U](a: Missing) { }
-fn written_a() { Slot(it: 1_u8).of[Str]() }
-fn written_b() { Slot(it: 1_u8).at[Str](1) }
-fn written_c() { free[Str](1) }
-fn written_d() { Slot(it: 1_u8).of[Nope]() }
-fn written_e() { free[Nope](1) }
+fn free<U>(a: Missing) { }
+fn written_a() { Slot(it: 1_u8).of<Str>() }
+fn written_b() { Slot(it: 1_u8).at<Str>(1) }
+fn written_c() { free<Str>(1) }
+fn written_d() { Slot(it: 1_u8).of<Nope>() }
+fn written_e() { free<Nope>(1) }
 
 // That a method is of other arguments is told before that it is called on no value.
-struct Pair[A, B] { a: A, b: B }
-impl[T] Pair[T, T] {
+struct Pair<A, B> { a: A, b: B }
+impl<T> Pair<T, T> {
     fn none(n: &Missing) { }
     fn fine(n: i32) { }
     fn wrong(self: Missing) { }
     fn known(self: &Self) { }
 }
-fn called(pair: Pair[u8, u16]) {
+fn called(pair: Pair<u8, u16>) {
     pair.none()
     pair.fine()
     pair.wrong()
@@ -72,12 +72,12 @@ fn called(pair: Pair[u8, u16]) {
 }
 
 // An argument of a trait is held to its parameter as one of a struct is.
-trait Conv[A] { fn conv(self: &Self) }
-impl[A] Conv[Str] for i32 { fn conv(self: &Self) { } }
-impl Conv[Str] for u8 { fn conv(self: &Self) { } }
-fn bounded[T: Conv[Str]](t: T) { }
-trait Wide[@unsized A] { }
-impl Wide[Str] for i32 { }
-fn wide[T: Wide[Str]](t: T) { }
+trait Conv<A> { fn conv(self: &Self) }
+impl<A> Conv<Str> for i32 { fn conv(self: &Self) { } }
+impl Conv<Str> for u8 { fn conv(self: &Self) { } }
+fn bounded<T: Conv<Str>>(t: T) { }
+trait Wide<@unsized A> { }
+impl Wide<Str> for i32 { }
+fn wide<T: Wide<Str>>(t: T) { }
 
 fn main() { }

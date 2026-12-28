@@ -54,9 +54,9 @@ struct Printer {
     /// The levels the line being written starts at.
     line_indent: usize,
     /// Those the lines of the block of text start at that is being written.
-    text_indent: Option[usize],
+    text_indent: Option<usize>,
     /// The groups open, the innermost last.
-    modes: Vec[Mode],
+    modes: Vec<Mode>,
 }
 
 /// The text of a layout, whose pieces are of `text`.

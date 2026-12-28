@@ -53,11 +53,11 @@ src/main.hype:24:6: error: a marker is a value of a struct: `@Range(min: 0, max:
     @Ok(at: 1) e: i32,
      ^^^^^^^^^
 src/main.hype:34:5: error: `absent` is not declared
-@Of[absent]
+@Of<absent>
     ^^^^^^
 src/main.hype:37:2: error: `Of` takes 1 generic argument, and 2 are written
-@Of[u8, u8]
+@Of<u8, u8>
  ^^^^^^^^^^
 src/main.hype:40:2: error: the field `it` is missing
-@With[u8]
+@With<u8>
  ^^^^^^^^

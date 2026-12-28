@@ -34,7 +34,7 @@ comptime ADAM7: &[Pass] = &[
 
 impl Header {
     /// None where the format has no such.
-    pub fn of(data: &[u8]) -> Option[Header] {
+    pub fn of(data: &[u8]) -> Option<Header> {
         if data.len() != 13 {
             return None
         }

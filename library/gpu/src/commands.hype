@@ -33,10 +33,10 @@ export struct Commands {
     ticket: u64,
     is_submitted: bool,
     /// The frame of a swapchain that a pass here draws to, by its number, with which alone they are submitted.
-    frame: Option[u64],
+    frame: Option<u64>,
     order: Order,
     /// What other threads recorded for these.
-    parts: Vec[Recorder],
+    parts: Vec<Recorder>,
 }
 
 @derive(Copy)
@@ -52,7 +52,7 @@ enum Order {
 export struct Targets {
     export colors: &[ColorTarget] = &[],
     /// How far away is what was drawn, by which a pipeline may leave out what is behind it.
-    export depth: Option[DepthTarget] = None,
+    export depth: Option<DepthTarget> = None,
 }
 
 /// What a pass draws to, and what is there before.
@@ -61,7 +61,7 @@ export struct ColorTarget {
     export picture: &Picture,
     export load: Load,
     /// Of a picture with several samples: another one that is given their means at the end.
-    export means: Option[&Picture] = None,
+    export means: Option<&Picture> = None,
 }
 
 /// What a picture holds as a pass starts.
@@ -69,7 +69,7 @@ export struct ColorTarget {
 @non_exhaustive
 export enum Load {
     /// This color in each pixel, of red, green, blue and alpha, linear also where the format is encoded.
-    Clear(color: Array[f32, 4]),
+    Clear(color: Array<f32, 4>),
     /// What it held before.
     Keep,
     /// Anything, for a pass that draws to each pixel.
@@ -80,7 +80,7 @@ export enum Load {
 export struct DepthTarget {
     export picture: &Picture,
     /// How far away each pixel is as the pass starts, or None for what it was before.
-    export clear: Option[f32],
+    export clear: Option<f32>,
 }
 
 /// A part of a level of a texture.
@@ -93,18 +93,18 @@ export struct Region {
     export left: u32 = 0,
     export top: u32 = 0,
     /// None is for all from there on.
-    export size: Option[Pixels] = None,
+    export size: Option<Pixels> = None,
 }
 
 /// How often a compute shader runs, as the GPU reads it from a buffer.
 @derive(Copy, GpuData)
-export struct DispatchArguments { export groups: Array[u32, 3] }
+export struct DispatchArguments { export groups: Array<u32, 3> }
 
 /// What one thread records of a pass.
 struct Part { nth: usize, recording: Recording }
 
 impl Commands {
-    export fn new(device: &Device) -> Result[Commands, GpuError] {
+    export fn new(device: &Device) -> Result<Commands, GpuError> {
         let recorder = device.take_recorder()?
         if unsafe { device.driver.begin(recorder.handles.whole) } is Err(error) {
             unsafe { device.put_back(recorder.move()) }
@@ -122,7 +122,7 @@ impl Commands {
     }
 
     /// Writes `items` to memory of their own, and says where shaders find them until these commands are done.
-    export fn give[T: GpuData](self: &mut Self, items: &[T]) -> Address[T] {
+    export fn give<T: GpuData>(self: &mut Self, items: &[T]) -> Address<T> {
         self.recording.give(self.device, items)
     }
 
@@ -184,11 +184,11 @@ impl Commands {
     }
 
     /// Runs `pipeline` in `groups` along x, y and z, of which its shader says how large one is and reads `root` as its push constants.
-    export fn dispatch[R: GpuData](
+    export fn dispatch<R: GpuData>(
         self: &mut Self,
         pipeline: &ComputePipeline,
         root: &R,
-        groups: Array[u32, 3],
+        groups: Array<u32, 3>,
     ) {
         for count in &groups {
             if *count > GROUPS_MAX {
@@ -200,11 +200,11 @@ impl Commands {
     }
 
     /// As `dispatch`, of as many groups as the GPU reads at `index` of `groups`.
-    export fn dispatch_from[R: GpuData](
+    export fn dispatch_from<R: GpuData>(
         self: &mut Self,
         pipeline: &ComputePipeline,
         root: &R,
-        groups: &Buffer[DispatchArguments],
+        groups: &Buffer<DispatchArguments>,
         index: usize,
     ) {
         groups.check(index, 1)
@@ -214,11 +214,11 @@ impl Commands {
 
     /// Makes `mesh` anew of `part` of what is in `vertices` and `indices`, of which it needs nothing once it is made. Each vertex
     /// starts with its place, three `f32`, and each three indices are a triangle, whose front is where they go against the clock.
-    export fn build_ray_mesh[V: GpuData, I: Index](
+    export fn build_ray_mesh<V: GpuData, I: Index>(
         self: &mut Self,
         mesh: &RayMesh,
-        vertices: &Buffer[V],
-        indices: &Buffer[I],
+        vertices: &Buffer<V>,
+        indices: &Buffer<I>,
         part: RayTriangles,
     ) {
         let RayMeshOptions(label:, vertices_max:, triangles_max:, hits:) = mesh.options
@@ -280,7 +280,7 @@ impl Commands {
     }
 
     /// Memory for the driver to build something of `shape` in, until these commands are done.
-    fn scratch(self: &mut Self, shape: &RayShape) -> Option[BufferPlace] {
+    fn scratch(self: &mut Self, shape: &RayShape) -> Option<BufferPlace> {
         let size = unsafe { self.driver().ray_needs(shape) }.scratch
         match self.device.take_buffer(size, Memory.Gpu) {
             Ok(scratch) => {
@@ -296,9 +296,9 @@ impl Commands {
     }
 
     /// Writes `items` to `buffer`, from the one at `start` on.
-    export fn write_buffer[T: GpuData](
+    export fn write_buffer<T: GpuData>(
         self: &mut Self,
-        buffer: &Buffer[T],
+        buffer: &Buffer<T>,
         start: usize,
         items: &[T],
     ) {
@@ -317,11 +317,11 @@ impl Commands {
     }
 
     /// Copies `len` values of `from`, from the one at `from_start` on, to those of `to` from the one at `to_start` on.
-    export fn copy_buffer[T: GpuData](
+    export fn copy_buffer<T: GpuData>(
         self: &mut Self,
-        from: &Buffer[T],
+        from: &Buffer<T>,
         from_start: usize,
-        to: &Buffer[T],
+        to: &Buffer<T>,
         to_start: usize,
         len: usize,
     ) {
@@ -345,7 +345,7 @@ impl Commands {
 
     /// Writes the pixels of `region`, row by row from the top with nothing between the rows. Of a format in blocks, a row is one of
     /// blocks.
-    export fn write_texture[T: GpuData](
+    export fn write_texture<T: GpuData>(
         self: &mut Self,
         texture: &Texture,
         region: &Region,
@@ -367,11 +367,11 @@ impl Commands {
     }
 
     /// Writes the pixels of `region` to the start of `buffer`, in the order that `write_texture` takes them.
-    export fn read_texture[T: GpuData](
+    export fn read_texture<T: GpuData>(
         self: &mut Self,
         texture: &Texture,
         region: &Region,
-        buffer: &Buffer[T],
+        buffer: &Buffer<T>,
     ) {
         let (part:, len:) = part_of(texture, region)
         let size = T.layout().size
@@ -415,7 +415,7 @@ impl Commands {
         unsafe { self.driver().wait_for_all_before(self.handle()) }
     }
 
-    fn start_dispatch[R: GpuData](self: &mut Self, pipeline: &ComputePipeline, root: &R) {
+    fn start_dispatch<R: GpuData>(self: &mut Self, pipeline: &ComputePipeline, root: &R) {
         self.start()
         self.recording.set_root(self.device, self.handle(), root)
         unsafe { self.driver().set_compute_pipeline(self.handle(), pipeline.handle) }
@@ -484,7 +484,7 @@ impl Commands {
         }
     }
 
-    pub fn submit(self: Self) -> Result[(), GpuError] {
+    pub fn submit(self: Self) -> Result<(), GpuError> {
         if self.frame is Some(_) {
             panic("the commands draw to a frame, whose `present` submits them")
         }
@@ -500,15 +500,15 @@ impl Commands {
             .drop()
     }
 
-    pub fn frame(self: &Self) -> Option[u64] {
+    pub fn frame(self: &Self) -> Option<u64> {
         self.frame
     }
 
     /// Ends the recording, and calls `submit` with what the device is to run and the ticket of it.
     pub fn submit_by(
         self: Self,
-        submit: fn(CommandsHandle, u64) -> Result[u64, GpuError],
-    ) -> Result[u64, GpuError] {
+        submit: fn(CommandsHandle, u64) -> Result<u64, GpuError>,
+    ) -> Result<u64, GpuError> {
         mut commands = self.move()
         let device = commands.device
         if commands.recording.error is Some(error) {

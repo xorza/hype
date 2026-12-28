@@ -9,14 +9,14 @@ use ir.inst.ValueId
 use sema.value.panic_kind.PanicKind
 
 /// The checks of a function, each with the code past its last block that panics for it.
-pub struct Checks { pub list: Vec[Check] }
+pub struct Checks { pub list: Vec<Check> }
 
 /// A check that failed.
 @derive(Copy)
 pub struct Check {
     pub kind: PanicKind,
     /// Where the operation that is checked was written.
-    pub origin: Id[Origin],
+    pub origin: Id<Origin>,
     pub label: Label,
     /// The first and the last instruction it is of.
     pub first: ValueId,
@@ -24,7 +24,7 @@ pub struct Check {
 }
 
 /// The checks as one operation adds to them.
-pub struct Site { checks: &mut Checks, value: ValueId, origin: Id[Origin] }
+pub struct Site { checks: &mut Checks, value: ValueId, origin: Id<Origin> }
 
 impl Checks {
     pub fn new(heap: Heap) -> Self {
@@ -32,7 +32,7 @@ impl Checks {
     }
 
     /// Of the instruction `value`, which was written at `origin`.
-    pub fn at(self: &mut Self, value: ValueId, origin: Id[Origin]) -> Site {
+    pub fn at(self: &mut Self, value: ValueId, origin: Id<Origin>) -> Site {
         Site(checks: self, value:, origin:)
     }
 }

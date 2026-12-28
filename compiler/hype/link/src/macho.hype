@@ -128,7 +128,7 @@ impl Layout {
         heap: Heap,
         import_count: usize,
         data: &DataLayout,
-    ) -> Vec[Loaded] from static {
+    ) -> Vec<Loaded> from static {
         mut segments = Vec.new(heap)
         segments.push(
             Loaded(
@@ -189,7 +189,7 @@ impl Layout {
         import_count: usize,
         libraries: &[&Str],
         data: &DataLayout,
-        macos: Option[u16],
+        macos: Option<u16>,
     ) -> Commands {
         mut commands = Commands.new(heap)
         for loaded in &self.segments(heap, import_count, data) {
@@ -247,8 +247,8 @@ pub fn link(
     heap: Heap,
     object: &Object,
     name: &Str,
-    macos: Option[u16],
-) -> Result[Linked, LinkError]
+    macos: Option<u16>,
+) -> Result<Linked, LinkError>
         uses Threads {
     // An import's name is found by 23 bits among the names, each after an underscore and
     // before an end, and the first is at 1. So an import's position fits the 24 bits it

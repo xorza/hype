@@ -14,7 +14,7 @@ trait Shape {
 }
 
 trait Generic {
-    fn map[T](self: &Self, value: T) -> T
+    fn map<T>(self: &Self, value: T) -> T
 }
 
 trait Made {
@@ -36,7 +36,7 @@ impl Shape for Square {
 }
 
 impl Generic for Square {
-    fn map[T](self: &Self, value: T) -> T { value }
+    fn map<T>(self: &Self, value: T) -> T { value }
 }
 
 impl Made for Square {
@@ -83,18 +83,18 @@ impl Area for Square { }
 
 // Nor as one that the trait it builds on is not with those arguments, or in a `Box` of another
 // allocator.
-trait Puts[T] { fn put(self: &Self, x: T) }
-trait Numbers: Puts[i64] { }
+trait Puts<T> { fn put(self: &Self, x: T) }
+trait Numbers: Puts<i64> { }
 
 fn puts(numbers: &dyn Numbers) {
-    let taken: &dyn Puts[i64] = numbers
-    let other: &dyn Puts[u8] = numbers
+    let taken: &dyn Puts<i64> = numbers
+    let other: &dyn Puts<u8> = numbers
 }
 
-fn boxed[A: Alloc, B: Alloc](area: Box[dyn Area, A], other: Box[dyn Area, A], down: Box[dyn Shape]) {
-    let taken: Box[dyn Shape, A] = area.move()
-    let moved: Box[dyn Shape, B] = other.move()
-    let narrowed: Box[dyn Area] = down.move()
+fn boxed<A: Alloc, B: Alloc>(area: Box<dyn Area, A>, other: Box<dyn Area, A>, down: Box<dyn Shape>) {
+    let taken: Box<dyn Shape, A> = area.move()
+    let moved: Box<dyn Shape, B> = other.move()
+    let narrowed: Box<dyn Area> = down.move()
 }
 
 fn outlived_upcast() -> &dyn Shape {
@@ -119,18 +119,18 @@ impl Runs for fn() { fn run(self: &Self) { self() } }
 
 fn wide(f: &fn()) { let runs: &dyn Runs = f }
 
-fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
+fn unsized_param<@unsized T: Runs>(x: &T) -> &dyn Runs { x }
 
-fn sized_param[T: Runs](x: &T) -> &dyn Runs { x }
+fn sized_param<T: Runs>(x: &T) -> &dyn Runs { x }
 
 // A trait has a `dyn` or has none wherever one is written: in a field, in what a function with no
 // body takes, in a `comptime` value and where nothing makes one. What a generic calls through it is
 // not told again.
 struct Holder { made: &dyn Made, absent: &dyn Missing, value: &dyn i32 }
-fn made[@unsized T: Made](x: &T) -> i64 { T.new() }
+fn made<@unsized T: Made>(x: &T) -> i64 { T.new() }
 fn through(holder: &Holder) -> i64 { made(holder.made) }
 trait Takes { fn take(self: &Self, made: &dyn Made) }
-comptime NONE: Option[&dyn Generic] = None
+comptime NONE: Option<&dyn Generic> = None
 
 // One whose functions take the `dyn` itself is read whole before it is asked.
 trait Node { fn next(self: &Self) -> &dyn Node }
@@ -168,24 +168,24 @@ fn generic_early() -> usize {
 }
 comptime MADE = made_early()
 comptime GENERIC = generic_early()
-struct Sized { made: Array[u8, MADE], generic: Array[u8, GENERIC] }
+struct Sized { made: Array<u8, MADE>, generic: Array<u8, GENERIC> }
 
 // Nor has one a trait that asks a trait given its `Self`, as no implementation is one for the `dyn`
 // itself, or a trait with a type that each implementation states. So does a trait that builds on
 // such a one, and not one that is given another type, its own `dyn` too.
-trait Put[T] { fn put(self: &mut Self, value: T) }
-trait Both: Put[Self] { }
+trait Put<T> { fn put(self: &mut Self, value: T) }
+trait Both: Put<Self> { }
 trait Over: Both { }
-trait Beside[T: Put[Self]] { fn beside(self: &Self, of: T) }
-trait Called: Put[&fn(Self)] { }
+trait Beside<T: Put<Self>> { fn beside(self: &Self, of: T) }
+trait Called: Put<&fn(Self)> { }
 trait Tagged {
     type Tag
     fn tag(self: &Self) -> i64
 }
 trait Labelled: Tagged { }
-trait Counts: Put[i64] { }
-trait Chained: Put[&dyn Chained] { }
-fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+trait Counts: Put<i64> { }
+trait Chained: Put<&dyn Chained> { }
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside<Square>, called: &dyn Called) { }
 fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
 fn given_another(counts: &mut dyn Counts, chained: &mut dyn Chained) { counts.put(1) }
 
@@ -197,15 +197,15 @@ trait Misplaced {
 fn misplaced(it: &dyn Misplaced) -> i64 { it.area() }
 
 // A `dyn` made of another states no argument: a call's own do, and what they state is held to it.
-trait Gives[T] { fn give(self: &Self, value: T) }
+trait Gives<T> { fn give(self: &Self, value: T) }
 
-trait Two: Gives[i32] + Gives[u8] { }
+trait Two: Gives<i32> + Gives<u8> { }
 
-trait One: Gives[i32] { }
+trait One: Gives<i32> { }
 
-fn give_to[T](sink: &dyn Gives[T], value: T) { }
+fn give_to<T>(sink: &dyn Gives<T>, value: T) { }
 
-fn none[T](sink: &dyn Gives[T]) { }
+fn none<T>(sink: &dyn Gives<T>) { }
 
 fn stated(one: &dyn One, two: &dyn Two) {
     give_to(two, 1_u8)
@@ -214,7 +214,7 @@ fn stated(one: &dyn One, two: &dyn Two) {
     give_to(one, 1_u8)
     none(two)
     none(one)
-    let other: &dyn Gives[i64] = two
+    let other: &dyn Gives<i64> = two
 }
 
 effect Log { fn put(self: &Self) }

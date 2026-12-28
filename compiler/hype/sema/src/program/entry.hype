@@ -42,7 +42,7 @@ impl Show for Entry {
 /// The tests of a package, or its benches where the program is built for those.
 export struct Tests {
     /// In the order they are declared.
-    export tests: Vec[Test],
+    export tests: Vec<Test>,
     /// What an executable of them starts at: it runs the one named by its argument.
     export entry: InstanceId,
 }

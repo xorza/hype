@@ -7,7 +7,7 @@ use elementary.pair.Pair
 use elementary.power.Power
 
 /// `2^(n / 64)`.
-comptime ROOTS: Array[Array[f64, 2], 64] = [
+comptime ROOTS: Array<Array<f64, 2>, 64> = [
     [1.0, 0.0],
     [1.0108892860517005, -1.5234778603368577e-17],
     [1.0218971486541166, 5.109225028973444e-17],
@@ -75,7 +75,7 @@ comptime ROOTS: Array[Array[f64, 2], 64] = [
 ]
 
 /// `2^(n / 4096)`.
-comptime FINE_ROOTS: Array[Array[f64, 2], 64] = [
+comptime FINE_ROOTS: Array<Array<f64, 2>, 64> = [
     [1.0, 0.0],
     [1.0001692397053021, 9.336185335478462e-17],
     [1.0003385080526823, -5.141333931318957e-18],
@@ -143,7 +143,7 @@ comptime FINE_ROOTS: Array[Array[f64, 2], 64] = [
 ]
 
 /// `ln(2) / 4096` in three parts, of which the first two have 33 bits, so a product is exact.
-comptime STEP: Array[f64, 3] = [
+comptime STEP: Array<f64, 3> = [
     0.00016922538588914904, -1.0256140314674078e-14, 5.112730540210138e-25,
 ]
 

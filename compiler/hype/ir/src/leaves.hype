@@ -31,11 +31,11 @@ struct ToC { ty: TyId, way: Way }
 
 /// The leaves of each type asked for, found once.
 export struct Leaves {
-    export list: Vec[Leaf],
+    export list: Vec<Leaf>,
     /// Where in the list a type's are, or `None` for one that stays in memory.
-    found: Map[TyId, Option[Run]],
+    found: Map<TyId, Option<Run>>,
     /// How a struct goes each way between the program and C.
-    to_c: Map[ToC, Passed],
+    to_c: Map<ToC, Passed>,
 }
 
 /// How a value of a type is passed and returned.
@@ -55,7 +55,7 @@ impl Leaves {
     /// The scalars a value of the type is made of, a run of the list, or `None` for one that stays
     /// in memory: of more of them, or an enum with two variants where one's scalar lies on a part
     /// of another's.
-    pub fn of(self: &mut Self, program: &Program, ty: TyId) -> Option[Run] {
+    pub fn of(self: &mut Self, program: &Program, ty: TyId) -> Option<Run> {
         if self.found.get(&ty) is Some(found) {
             return *found
         }
@@ -219,10 +219,10 @@ comptime TYPES: &Str = "
     fn text(a: &Str) { }
     fn pair(a: Pair) { }
     fn wide(a: Wide) { }
-    fn four(a: Array[u16, 4]) { }
-    fn eight(a: Array[u16, 8]) { }
-    fn nine(a: Array[u16, 9]) { }
-    fn many(a: Array[(), 100_000_000_000]) { }
+    fn four(a: Array<u16, 4>) { }
+    fn eight(a: Array<u16, 8>) { }
+    fn nine(a: Array<u16, 9>) { }
+    fn many(a: Array<(), 100_000_000_000>) { }
     fn bare(a: Bare) { }
     fn apart(a: Apart) { }
     fn alike(a: Alike) { }

@@ -5,7 +5,7 @@ unsafe = true
 // Beside a language item of another shape no value is computed: that `LEN` is no `usize` is not told.
 @lang(add)
 pub trait Add { }
-struct A[T = Array[u8, LEN]] { value: T }
+struct A<T = Array<u8, LEN>> { value: T }
 comptime LEN = 3_i32
 impl A { }
-impl Array[u8, LEN] { }
+impl Array<u8, LEN> { }

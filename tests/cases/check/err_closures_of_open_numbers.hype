@@ -3,7 +3,7 @@ name = "corpus.err_closures_of_open_numbers"
 //- src/main.hype
 // A number that nothing gives a type is told of, and what is wrong in the body of a closure that takes one is too.
 fn run(f: fn()) { }
-fn change_each[T](items: &mut [T], f: &fn(&mut T)) { }
+fn change_each<T>(items: &mut [T], f: &fn(&mut T)) { }
 fn a() {
     mut v = [1, 2, 3]
     change_each(&mut v, |n| nope())
@@ -28,7 +28,7 @@ fn f() {
     mut v = [1, 2, 3]
     change_each(&mut v, |n| { run += 1 })
 }
-fn one[T](items: T, f: &fn(T)) { }
+fn one<T>(items: T, f: &fn(T)) { }
 fn g() {
     let v = 1
     one(v, |n| nope())

@@ -10,16 +10,16 @@ use erased.Erased
 
 /// The place of one run after another: where the item of the next one is put, and copies of what all of them run, as a closure
 /// runs one call at a time.
-pub struct Place[@must_close T] {
+pub struct Place<@must_close T> {
     item: *mut T,
-    run: Box[async fn() + Send],
+    run: Box<async fn() + Send>,
     job: Copied,
     call: Copied,
     heap: Heap,
 }
 
 /// What a run is given: the item of its place, and the job of its place to call with it.
-pub struct Handed[@must_close T] { item: *mut T, job: Erased }
+pub struct Handed<@must_close T> { item: *mut T, job: Erased }
 
 /// A closure that all runs are of, whatever effects its type declares.
 @derive(Copy)
@@ -29,7 +29,7 @@ pub struct Original { closure: Erased }
 struct Copied { closure: Erased, heap: Heap }
 
 /// What the closure of a place holds.
-struct Begun[@must_close T] { item: *mut T, job: Erased, call: Erased }
+struct Begun<@must_close T> { item: *mut T, job: Erased, call: Erased }
 
 // The closure is `Sync` itself.
 unsafe impl Send for Original { }
@@ -37,7 +37,7 @@ unsafe impl Sync for Original { }
 
 // The place writes the item before its task starts, and that alone reaches the item and the copies from then on. The closures
 // are `Sync`, so to copy one is to share it.
-unsafe impl[@must_close T: Send] Send for Begun[T] { }
+unsafe impl<@must_close T: Send> Send for Begun<T> { }
 
 impl Original {
     /// Who keeps it answers for `closure` being a `&` to one that is `Sync`, and there as long as each `Place` is.
@@ -59,35 +59,35 @@ impl Copied {
     }
 }
 
-impl[@must_close T] Handed[T] {
+impl<@must_close T> Handed<T> {
     /// To be called once.
     pub unsafe fn take(self: &Self) -> T {
         unsafe { self.item.read() }
     }
 
     /// An `F` is an `&mut` to the job, by the type that its `Original` was made of.
-    pub unsafe fn job[F](self: &Self) -> F {
+    pub unsafe fn job<F>(self: &Self) -> F {
         unsafe { self.job.get() }
     }
 }
 
-impl[@must_close T] Begun[T] {
-    unsafe fn call(self: &Self) -> &mut async fn(Handed[T]) {
+impl<@must_close T> Begun<T> {
+    unsafe fn call(self: &Self) -> &mut async fn(Handed<T>) {
         unsafe { self.call.get() }
     }
 
-    fn handed(self: &Self) -> Handed[T] {
+    fn handed(self: &Self) -> Handed<T> {
         Handed(item: self.item, job: self.job)
     }
 }
 
-impl[@must_close T: Send] Place[T] {
-    /// One for runs of `job`, which `call` calls, an `&async fn(Handed[T]) + Sync`: it knows the type of `job`.
-    pub unsafe fn new(heap: Heap, job: Original, call: Original) -> Place[T] {
+impl<@must_close T: Send> Place<T> {
+    /// One for runs of `job`, which `call` calls, an `&async fn(Handed<T>) + Sync`: it knows the type of `job`.
+    pub unsafe fn new(heap: Heap, job: Original, call: Original) -> Place<T> {
         unsafe {
             let job = Copied.new(heap, job)
             let call = Copied.new(heap, call)
-            let item: *mut T = heap.alloc(size_of[T](), align_of[T]()).cast()
+            let item: *mut T = heap.alloc(size_of<T>(), align_of<T>()).cast()
             let begun = Begun(item:, job: job.closure, call: call.closure)
             Place(
                 item:,
@@ -112,9 +112,9 @@ impl[@must_close T: Send] Place[T] {
     }
 }
 
-impl[@must_close T] Destroy for Place[T] {
+impl<@must_close T> Destroy for Place<T> {
     fn destroy(self: &mut Self) {
-        unsafe { self.heap.free(self.item.cast(), size_of[T](), align_of[T]()) }
+        unsafe { self.heap.free(self.item.cast(), size_of<T>(), align_of<T>()) }
     }
 }
 

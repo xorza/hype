@@ -26,7 +26,7 @@ impl Destroy for File {
 }
 
 /// A text that comes from another program.
-pub struct Reading { pub pipe: File, bytes: Vec[u8] }
+pub struct Reading { pub pipe: File, bytes: Vec<u8> }
 
 /// How a text ended.
 @derive(Copy, Eq)
@@ -37,7 +37,7 @@ impl Reading {
         Reading(pipe: pipe.move(), bytes: Vec.new(heap))
     }
 
-    pub unsafe fn go_on(self: &mut Self) -> Option[End] {
+    pub unsafe fn go_on(self: &mut Self) -> Option<End> {
         let len = self.bytes.len()
         if len >= READ_LEN_MAX {
             return Some(End.Broken)
@@ -51,7 +51,7 @@ impl Reading {
     }
 
     /// Nothing where it has none: a compositor that lets no program read ends the text at once.
-    pub fn text(self: Self) -> Option[String] {
+    pub fn text(self: Self) -> Option<String> {
         if self.bytes.is_empty() {
             return None
         }

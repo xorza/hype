@@ -30,7 +30,7 @@ impl Fit {
 }
 
 /// How `name` has the letters of `asked`, the case of each aside. `None` where it has not.
-pub fn fit(name: &Str, asked: &Str) -> Option[Fit] {
+pub fn fit(name: &Str, asked: &Str) -> Option<Fit> {
     if !has_letters(name, asked) {
         return None
     }

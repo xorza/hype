@@ -35,7 +35,7 @@ fn depth(n: u32) -> u32 { if n == 0 { 0 } else { depth(n / 2) + 1 } }
 @cold fn rings(n: u32) -> u32 { if is_even(n) { depth(n) } else { 0 } }
 
 // The call through the table is one of the closure, which goes in too.
-fn each(values: &Array[i64, 3], f: &mut fn(i64)) {
+fn each(values: &Array<i64, 3>, f: &mut fn(i64)) {
     mut nth = 0_usize
     while nth < 3 {
         f(values[nth])
@@ -43,7 +43,7 @@ fn each(values: &Array[i64, 3], f: &mut fn(i64)) {
     }
 }
 
-@cold fn total(values: &Array[i64, 3]) -> i64 {
+@cold fn total(values: &Array<i64, 3>) -> i64 {
     mut total = 0_i64
     each(values, |value| total += value)
     total

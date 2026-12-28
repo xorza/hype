@@ -22,10 +22,10 @@ pub struct Keyboard {
     heap: Heap,
     object: WlKeyboard,
     /// None until the compositor said it, and where it cannot be read.
-    layout: Option[Layout],
+    layout: Option<Layout>,
     repeat: Repeat,
     /// The window that keys go to.
-    focus: Option[WindowId],
+    focus: Option<WindowId>,
 }
 
 impl Keyboard {
@@ -33,7 +33,7 @@ impl Keyboard {
         Keyboard(heap:, object:, layout: None, repeat: Repeat.new(), focus: None)
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
         if self.focus is Some(window) {
             events.push_back(Event.Focused(window:, is_focused: false))
         }
@@ -44,7 +44,7 @@ impl Keyboard {
         self: &mut Self,
         event: &WlKeyboardEvent,
         windows: &[Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         match *event {
             .Keymap(format:, fd:, size:) => unsafe { self.read_layout(format, fd, size) },
@@ -101,17 +101,17 @@ impl Keyboard {
     }
 
     /// Tells again of a key that is held long enough.
-    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque[Event]) {
+    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque<Event>) {
         if self.repeat.take(now_ns) is Some(key) {
             self.tell(key, KeyState.Repeated, events)
         }
     }
 
-    pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
+    pub fn left_ns(self: &Self, now_ns: u64) -> Option<u64> {
         self.repeat.left_ns(now_ns)
     }
 
-    fn tell(self: &mut Self, number: u32, key_state: KeyState, events: &mut Deque[Event]) {
+    fn tell(self: &mut Self, number: u32, key_state: KeyState, events: &mut Deque<Event>) {
         let window = self.focus else { return }
         match &mut self.layout {
             Some(layout) => {

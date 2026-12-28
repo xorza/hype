@@ -10,9 +10,9 @@ use core.vec.Vec
 /// The places where each four bytes were, by a hash of them, the last one first.
 pub struct Matches {
     /// The last place of each hash. A place is its low 32 bits.
-    heads: Vec[u32],
+    heads: Vec<u32>,
     /// The place before each with its hash, by its low 15 bits.
-    before: Vec[u32],
+    before: Vec<u32>,
     /// Up to where the places are known.
     known: usize,
 }
@@ -27,7 +27,7 @@ pub struct Match {
 }
 
 /// How many bits a literal takes, by its byte.
-pub comptime Prices = Array[i64, 256]
+pub comptime Prices = Array<i64, 256>
 
 pub comptime LEN_MAX = 258_usize
 /// How far back a copy may reach.
@@ -82,7 +82,7 @@ impl Matches {
         search: Search,
         prices: &Prices,
         gain: i64,
-    ) -> Option[Match] {
+    ) -> Option<Match> {
         if bytes.len() - at < HASHED {
             return None
         }

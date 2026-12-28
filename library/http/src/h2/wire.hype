@@ -21,7 +21,7 @@ use std.hex
 /// One end, which knows what the two have in their tables of headers.
 pub struct Wire { heap: Heap, encoder: Encoder, decoder: Decoder }
 
-comptime KINDS: Array[(name: &Str, kind: Kind), 11] = [
+comptime KINDS: Array<(name: &Str, kind: Kind), 11> = [
     (name: "DATA", kind: Kind.Data),
     (name: "HEADERS", kind: Kind.Headers),
     (name: "PRIORITY", kind: Kind.Priority),
@@ -41,7 +41,7 @@ impl Wire {
     }
 
     /// The bytes of the frames that `lines` tell. `PREFACE` is what a client says first.
-    pub fn bytes(self: &mut Self, lines: &Str) -> Vec[u8] {
+    pub fn bytes(self: &mut Self, lines: &Str) -> Vec<u8> {
         mut out = Vec.new(self.heap)
         for line in lines.lines() {
             if line == "PREFACE" {
@@ -53,7 +53,7 @@ impl Wire {
         out
     }
 
-    fn put(self: &mut Self, line: &Str, out: &mut Vec[u8]) {
+    fn put(self: &mut Self, line: &Str, out: &mut Vec<u8>) {
         let (first: named, rest:) = split(line, " ")
         let (first: stream, rest: carried) = split(rest, " ")
         let (first: name, rest: flagged) = split(named, "+")
@@ -75,7 +75,7 @@ impl Wire {
                 _ => panic("no flag: ${flag}"),
             }
         }
-        mut payload: Vec[u8] = Vec.new(self.heap)
+        mut payload: Vec<u8> = Vec.new(self.heap)
         if carried.strip_prefix("#") is Some(digits) {
             payload = hex.read(self.heap, digits) catch _ { panic("digits") }
         } else if carried.strip_prefix("*") is Some(count) {

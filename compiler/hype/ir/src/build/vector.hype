@@ -103,7 +103,7 @@ pub(parent) fn call(
 }
 
 /// The operator that an intrinsic of two vectors is, where the compiler has instructions for it.
-fn operator(intrinsic: VectorIntrinsic, lanes: Lanes) -> Option[VectorOp] {
+fn operator(intrinsic: VectorIntrinsic, lanes: Lanes) -> Option<VectorOp> {
     let bytes = lanes.bytes()
     let is_float = lanes.is_float()
     let (op:, is_there:) = match intrinsic {
@@ -148,7 +148,7 @@ fn settle(b: &mut Building, start: usize, made: usize) {
     b.by.values.truncate(start + count)
 }
 
-fn of_two(b: &mut Building, op: VectorOp, args: &[Operand], of: Vectors) -> Option[ValueId] {
+fn of_two(b: &mut Building, op: VectorOp, args: &[Operand], of: Vectors) -> Option<ValueId> {
     let start = b.by.values.len()
     let count = usize.from(of.count)
     read(b, args[0], of)
@@ -215,7 +215,7 @@ fn narrowed(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
     settle(b, start, start + count)
 }
 
-fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) -> Option[ValueId] {
+fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) -> Option<ValueId> {
     let start = b.by.values.len()
     let count = usize.from(of.count)
     for nth in 0..3_usize {
@@ -239,7 +239,7 @@ fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) ->
     None
 }
 
-fn shifted(b: &mut Building, op: BinOp, args: &[Operand], of: Vectors) -> Option[ValueId] {
+fn shifted(b: &mut Building, op: BinOp, args: &[Operand], of: Vectors) -> Option<ValueId> {
     let start = b.by.values.len()
     read(b, args[0], of)
     let count = b.scalar(args[1]).value
@@ -253,7 +253,7 @@ fn shifted(b: &mut Building, op: BinOp, args: &[Operand], of: Vectors) -> Option
 }
 
 /// The bytes from `from` on, with the first ones after the last.
-fn rotated(b: &mut Building, operand: Operand, from: u64, of: Vectors) -> Option[ValueId] {
+fn rotated(b: &mut Building, operand: Operand, from: u64, of: Vectors) -> Option<ValueId> {
     let start = b.by.values.len()
     let count = usize.from(of.count)
     let class = of.access.class()
@@ -287,7 +287,7 @@ fn concat(b: &mut Building, by: u32, low: ValueId, high: ValueId, class: Class) 
     if by == 0 { low } else { b.push(Op.Concat(by:, low:, high:), class) }
 }
 
-fn reversed(b: &mut Building, operand: Operand, of: Vectors) -> Option[ValueId] {
+fn reversed(b: &mut Building, operand: Operand, of: Vectors) -> Option<ValueId> {
     let start = b.by.values.len()
     let count = usize.from(of.count)
     let class = of.access.class()
@@ -305,7 +305,7 @@ fn reversed(b: &mut Building, operand: Operand, of: Vectors) -> Option[ValueId] 
 }
 
 /// What the table, the last of the values, has at each place.
-fn looked_up(b: &mut Building, operand: Operand, of: Vectors) -> Option[ValueId] {
+fn looked_up(b: &mut Building, operand: Operand, of: Vectors) -> Option<ValueId> {
     let start = b.by.values.len()
     let table = b.by.values[start - 1]
     read(b, operand, of)
@@ -349,7 +349,7 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
 /// A bit for each part of the masks from `start` on, the first part's the lowest.
 fn bits(b: &mut Building, start: usize, of: Vectors) -> ValueId {
     let each = of.access.bytes() / of.lanes.bytes()
-    mut all: Option[ValueId] = None
+    mut all: Option<ValueId> = None
     for nth in 0..of.count {
         let mask = b.by.values[start + usize.from(nth)]
         mut part = b.push(Op.LaneBits(lanes: of.lanes, mask:), Class.Word)

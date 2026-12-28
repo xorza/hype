@@ -35,7 +35,7 @@ use url.Url
 
 /// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
 /// done all it was told to.
-fn met[R: Send](
+fn met<R: Send>(
     heap: Heap,
     limits: ClientLimits,
     steps: &[Step],
@@ -44,7 +44,7 @@ fn met[R: Send](
         uses Random, Tasks {
     let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
-    mut result: Option[R] = None
+    mut result: Option<R> = None
     at_home(heap, Weather.USUAL, 80, async |listener| {
         let both = Tasks.join(
             async || {
@@ -72,9 +72,9 @@ fn url(heap: Heap, text: &Str) -> Url {
 }
 
 /// What a client made of an answer.
-struct Read { status: u16, headers: Headers, body: Vec[u8], trailers: Headers }
+struct Read { status: u16, headers: Headers, body: Vec<u8>, trailers: Headers }
 
-async fn read(heap: Heap, answer: Answer) -> Result[Read, HttpError]
+async fn read(heap: Heap, answer: Answer) -> Result<Read, HttpError>
         uses Clock, Net, Random, Tasks {
     let body = answer.body.read_all(heap, 1000).await() catch error {
         answer.close()
@@ -95,7 +95,7 @@ async fn read(heap: Heap, answer: Answer) -> Result[Read, HttpError]
 }
 
 /// What a client makes of `says` as the answer to a `Get`, or to a `Head`.
-fn read_of(heap: Heap, method: Method, says: &Str) -> Result[Read, HttpError]
+fn read_of(heap: Heap, method: Method, says: &Str) -> Result<Read, HttpError>
         uses Random, Tasks {
     let hears = if method == Method.Head { ASKED_HEAD } else { ASKED }
     met(heap, ClientLimits(), &[Step.Hear(hears), Step.Say(says), Step.Close], async |client| {
@@ -292,7 +292,7 @@ test "an answer longer than it may be is refused" fn(heap: Heap)
 }
 
 /// What a client gets of an address.
-async fn asked(heap: Heap, client: &Client, address: &Str) -> Result[Read, HttpError]
+async fn asked(heap: Heap, client: &Client, address: &Str) -> Result<Read, HttpError>
         uses Clock, Net, Random, Tasks {
     let answer = client.get(&url(heap, address)).await()?
     read(heap, answer.move()).await()
@@ -316,7 +316,7 @@ async fn text_to(heap: Heap, client: &Client, method: Method, address: &Str, bod
     text_of(heap, read(heap, answer.move()).await())
 }
 
-fn text_of(heap: Heap, read: Result[Read, HttpError]) -> String {
+fn text_of(heap: Heap, read: Result<Read, HttpError>) -> String {
     match read.move() {
         Ok(read) => String.from_bytes(read.body.move()) else { panic("a body is a text") },
         Err(error) => String.from(heap, error),
@@ -1047,7 +1047,7 @@ test "a long body is whole, whatever was announced of it" fn(heap: Heap)
 }
 
 /// Some answers, each of a kind of its own.
-comptime ANSWERS: Array[&Str, 4] = [
+comptime ANSWERS: Array<&Str, 4> = [
     "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nhello",
     "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n2;a=b\r\nlo\r\n0\r\nsum: 1\r\n\r\n",
     "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 404 No\r\na: b\r\n  c\r\ncontent-length: 1\r\n\r\nx",
@@ -1090,7 +1090,7 @@ test "however an answer comes in pieces, it is read as one thing or refused as o
 }
 
 @cases(300)
-test "whatever a server says is an answer or an error" fn(heap: Heap, picks: Vec[u8])
+test "whatever a server says is an answer or an error" fn(heap: Heap, picks: Vec<u8>)
         uses Random, Tasks {
     let says = mixed(heap, picks.as_slice())
     let says = String.from(heap, "HTTP/1.1 200 OK\r\n${says}")
@@ -1104,7 +1104,7 @@ async fn head_of_chunks(
     heap: Heap,
     client: &Client,
     headers: &Headers,
-) -> Result[AnswerHead, HttpError]
+) -> Result<AnswerHead, HttpError>
         uses Clock, Net, Random, Tasks {
     let url = url(heap, "http://a/")
     let exchange = client.start(Method.Post, &url, headers, Length.Unknown).await()?
@@ -1119,7 +1119,7 @@ async fn head_of_chunks(
 }
 
 /// Sends the headers of each answer with the next request.
-async fn pass_on(heap: Heap, client: &Client) -> Result[(), HttpError]
+async fn pass_on(heap: Heap, client: &Client) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     let url = url(heap, "http://a/")
     let first = client.get(&url).await()?
@@ -1166,12 +1166,12 @@ test "the headers of an answer go on with another request, and say nothing of th
 comptime UNPACKS: ClientLimits = ClientLimits(packing: Packing.Any)
 comptime ASKED_PACKED = "GET / HTTP/1.1\r\nhost: a\r\naccept-encoding: zstd, gzip\r\n\r\n"
 
-fn read_hex(heap: Heap, text: &Str) -> Vec[u8] {
+fn read_hex(heap: Heap, text: &Str) -> Vec<u8> {
     hex.read(heap, text) catch _ { panic("it is base 16") }
 }
 
 /// What a client that unpacks makes of an answer with `headers` and `body`.
-fn unpacked(heap: Heap, headers: &Str, body: &[u8]) -> Result[Read, HttpError]
+fn unpacked(heap: Heap, headers: &Str, body: &[u8]) -> Result<Read, HttpError>
         uses Random, Tasks {
     let head = String.from(heap, "HTTP/1.1 200 OK\r\n${headers}\r\n")
     let steps = [
@@ -1280,7 +1280,7 @@ test "what is packed wrongly, cut short, or longer than it may be is an error" f
 }
 
 /// Reads all of a packed body `into.len()` bytes at a time, and once more after its end.
-async fn in_pieces(heap: Heap, client: &Client, into: &mut [u8]) -> Result[Vec[u8], HttpError]
+async fn in_pieces(heap: Heap, client: &Client, into: &mut [u8]) -> Result<Vec<u8>, HttpError>
         uses Clock, Net, Random, Tasks {
     let answer = client.get(&url(heap, "http://a/")).await()?
     defer answer.close()
@@ -1323,8 +1323,8 @@ test "a packed body is read as it comes, and its connection used again" fn(heap:
         Step.Say(ONE),
         Step.Wait,
     ]
-    let done: Result[(), HttpError] = met(heap, UNPACKS, &steps, async |client| {
-        mut into: Array[u8, 2] = [0, 0]
+    let done: Result<(), HttpError> = met(heap, UNPACKS, &steps, async |client| {
+        mut into: Array<u8, 2> = [0, 0]
         let all = in_pieces(heap, client, &mut into).await()?
         assert(all.as_slice() == "hello".as_bytes())
         assert(text_at(heap, client, "http://a/").await().as_str() == "one")
@@ -1376,7 +1376,7 @@ test "a client asks for what is packed where the program leaves that to it" fn(h
             Step.Send(if *method == Method.Head { "".as_bytes() } else { hello.as_slice() }),
             Step.Close,
         ]
-        let done: Result[(), HttpError] = met(heap, *limits, &steps, async |client| {
+        let done: Result<(), HttpError> = met(heap, *limits, &steps, async |client| {
             mut headers = Headers.new(heap)
             headers.add(*name, *value) catch _ { panic("it is one") }
             let answer = client.send(

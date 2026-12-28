@@ -31,7 +31,7 @@ pub unsafe fn new() -> System {
     }
 }
 
-pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
+pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
     unsafe {
         let of = u64.from((*source).number)
         let flags = EV_ADD | EV_CLEAR
@@ -59,7 +59,7 @@ pub unsafe fn wake(queue: usize) {
     unsafe { c.kevent(i32.from(queue), Some(event.as_slice().as_ptr()), 1, 0, 0, 0) }.drop()
 }
 
-pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option<i64>) -> usize {
     // A `timespec`: the seconds, then the nanoseconds past them.
     let time = match ns {
         Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],

@@ -55,8 +55,8 @@ pub enum More {
 /// What a head says by itself, whatever another one says of the same file.
 pub struct Head {
     pub kind: Kind,
-    pub name: Vec[u8],
-    pub link: Vec[u8],
+    pub name: Vec<u8>,
+    pub link: Vec<u8>,
     /// Below 2^63.
     pub size: u64,
     pub modified_s: i64,
@@ -65,7 +65,7 @@ pub struct Head {
 
 impl Head {
     /// The one that `block` is, or `None` where it is none.
-    pub fn read(heap: Heap, block: &[u8]) -> Option[Head] {
+    pub fn read(heap: Heap, block: &[u8]) -> Option<Head> {
         let sum = number_of(block, SUM)?
         // Old ones took each byte for a number from -128 on.
         let (plain:, signed:) = sums(block)
@@ -76,7 +76,7 @@ impl Head {
         if size < 0 {
             return None
         }
-        mut name: Vec[u8] = Vec.new(heap)
+        mut name: Vec<u8> = Vec.new(heap)
         // GNU's has times where the start of a long name is in that of POSIX, and one from before both has neither.
         if of(block, MAGIC).starts_with("ustar\0".as_bytes()) {
             let start = text_of(block, PREFIX)
@@ -111,7 +111,7 @@ impl Head {
     }
 
     /// Puts it behind `out`, with no name of who it belongs to. A name and a link are of 100 bytes at the most, and a size and a time of 33 bits.
-    pub fn write(self: &Self, out: &mut Vec[u8]) {
+    pub fn write(self: &Self, out: &mut Vec<u8>) {
         let from = out.len()
         out.resize(from + BLOCK, 0)
         let block = &mut out.as_mut_slice()[from..]
@@ -155,7 +155,7 @@ fn text_of(block: &[u8], field: Field) -> &[u8] {
 }
 
 /// The number in base 8, with spaces before it and spaces or zeros behind, or GNU's in base 256, which its first bit tells.
-fn number_of(block: &[u8], field: Field) -> Option[i64] {
+fn number_of(block: &[u8], field: Field) -> Option<i64> {
     let bytes = of(block, field)
     if bytes[0] >= 0x80 {
         // Its next bit is the sign.

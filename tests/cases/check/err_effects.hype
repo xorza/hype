@@ -64,7 +64,7 @@ struct Field { out: Out }
 
 fn value(out: &dyn Out) {}
 
-fn bound[T: Out](x: &T) {}
+fn bound<T: Out>(x: &T) {}
 
 @derive(Out)
 struct Derived {}
@@ -93,7 +93,7 @@ pub fn seen() uses Shown, Fs {}
 effect Odd {
     fn none() -> i64
     fn by_value(self: Self)
-    fn generic[T](self: &Self, x: T)
+    fn generic<T>(self: &Self, x: T)
     fn itself(self: &Self, other: &Self)
     fn body(self: &Self) {}
     fn uses_one(self: &Self) uses Out
@@ -104,7 +104,7 @@ fn with_none() uses Out {
     with Out = 5_i32 { Out.put(1) }
     with Trait = Quiet() {}
     Out.missing()
-    Out[i32].put(1)
+    Out<i32>.put(1)
     Out.put()
     Out()
     let out = Out
@@ -186,7 +186,7 @@ fn miscounted() -> i64 uses Fs {
 }
 
 // An effect has no parameters.
-fn given() uses Fs[i64] { }
+fn given() uses Fs<i64> { }
 
 // An operation is no value.
 fn uncalled() uses Fs {
@@ -202,5 +202,5 @@ fn unprovided() {
 // What an operation may not be is told of beside what its result may not come from.
 effect Sourced {
     fn inner_of(x: i32) -> &Str from inner(self)
-    fn generic[T](self: &Self, y: &Str, z: &Str) -> &Str from w
+    fn generic<T>(self: &Self, y: &Str, z: &Str) -> &Str from w
 }

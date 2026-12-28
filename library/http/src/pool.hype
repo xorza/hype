@@ -31,8 +31,8 @@ pub struct Pool {
     limits: ClientLimits,
     connector: Connector,
     /// Searched and changed for a request that waits only as that one is asked for its turn, so by one at a time.
-    kept: Leases[Kept],
-    state: Monitor[PoolState],
+    kept: Leases<Kept>,
+    state: Monitor<PoolState>,
 }
 
 /// What a request waits at for its turn. Whoever gives something back that another may wait for changes it after that, which has
@@ -40,7 +40,7 @@ pub struct Pool {
 struct PoolState {
     /// How many more connections there may be. Those kept, and those that are being made, are not among them.
     free_count: usize,
-    trials: Vec[Trial],
+    trials: Vec<Trial>,
     /// How many trials there were.
     trial_count: u64,
 }
@@ -57,16 +57,16 @@ struct Kept { origin: Origin, http: Http }
 @must_close
 enum Turn {
     /// Over one that is there.
-    Use(lease: Lease[Kept], place: usize),
+    Use(lease: Lease<Kept>, place: usize),
     /// It makes one, in the place of `idle` where that is there, and others wait for a `trial`.
-    Connect(idle: Option[Kept], trial: Option[u64]),
+    Connect(idle: Option<Kept>, trial: Option<u64>),
 }
 
 /// What a request has of a connection.
 @must_close
 pub struct Held {
-    lease: Lease[Kept],
-    state: &Monitor[PoolState],
+    lease: Lease<Kept>,
+    state: &Monitor<PoolState>,
     place: usize,
     /// Whether it was kept from another request, so it may have ended since.
     pub is_worn: bool,
@@ -95,9 +95,9 @@ impl Pool {
     }
 
     /// A connection to `origin` with room for a request. Where there are as many as there may be it waits for one.
-    pub async fn connection(self: &Self, origin: &Origin, choice: Choice) -> Result[Held, HttpError]
+    pub async fn connection(self: &Self, origin: &Origin, choice: Choice) -> Result<Held, HttpError>
             uses Clock, Net, Random, Tasks {
-        mut waited: Option[u64] = None
+        mut waited: Option<u64> = None
         loop {
             self.close_stale()
             let turn = self.state.wait(
@@ -141,8 +141,8 @@ impl Pool {
         state: &mut PoolState,
         origin: &Origin,
         choice: Choice,
-        waited: &mut Option[u64],
-    ) -> Option[Turn] {
+        waited: &mut Option<u64>,
+    ) -> Option<Turn> {
         mut has_one = false
         mut has_two = false
         if choice == Choice.Any {
@@ -197,7 +197,7 @@ impl Pool {
     }
 
     /// Connects, where a place is taken for it, and takes the place 0 of the connection.
-    async fn connect(self: &Self, origin: &Origin) -> Result[Lease[Kept], HttpError]
+    async fn connect(self: &Self, origin: &Origin) -> Result<Lease<Kept>, HttpError>
             uses Clock, Net, Random, Tasks {
         let transport = self.transport(origin).await()?
         let http = if transport.is_of_two(self.heap) {
@@ -223,7 +223,7 @@ impl Pool {
     async fn transport(
         self: &Self,
         origin: &Origin,
-    ) -> Result[Transport, HttpError] from inner(self)
+    ) -> Result<Transport, HttpError> from inner(self)
             uses Clock, Net, Random, Tasks {
         let host = origin.host.as_str()
         if origin.scheme == Scheme.Http {
@@ -241,7 +241,7 @@ impl Pool {
         ).await()
     }
 
-    async fn tcp(self: &Self, host: &Str, port: u16) -> Result[TcpStream, NetError] from inner(self)
+    async fn tcp(self: &Self, host: &Str, port: u16) -> Result<TcpStream, NetError> from inner(self)
             uses Clock, Net, Random, Tasks {
         Tasks.timeout(
             self.limits.connect_time,
@@ -262,7 +262,7 @@ impl Pool {
 }
 
 impl PoolState {
-    fn trial_of(self: &Self, origin: &Origin) -> Option[u64] {
+    fn trial_of(self: &Self, origin: &Origin) -> Option<u64> {
         for trial in &self.trials {
             if trial.origin == *origin {
                 return Some(trial.id)

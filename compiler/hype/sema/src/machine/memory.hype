@@ -39,14 +39,14 @@ pub(parent) struct Memory {
     /// How many lives have begun, the next one's number.
     lives: u64,
     /// The heap's blocks, live and freed, which a block begins in again.
-    heap: Vec[Allocation],
+    heap: Vec<Allocation>,
     /// The blocks of `heap` that were freed.
-    heap_free: Vec[AllocationId],
+    heap_free: Vec<AllocationId>,
     /// The bytes of the live blocks of the heap together, and [`BLOCK_BYTES`] for
     /// each.
     heap_bytes: u64,
     /// The pointers a copy carries, gathered before any is written: a buffer.
-    carried: Vec[Written],
+    carried: Vec<Written>,
 }
 
 /// How many bytes written cost as much as a step: about as long as one takes.
@@ -82,7 +82,7 @@ impl Memory {
 
     /// Begins a call with a slot for each of `locals`, none of its bytes set, the first of them the one
     /// returned. Where the call does not fit, none begins.
-    pub(parent) fn enter(self: &mut Self, locals: &Table[Local]) -> Result[usize, Full] {
+    pub(parent) fn enter(self: &mut Self, locals: &Table<Local>) -> Result<usize, Full> {
         let first = self.stack.enter()?
         for local in locals {
             let layout = layout(self.program, local.ty) else {
@@ -110,7 +110,7 @@ impl Memory {
     }
 
     /// Begins a slot of `layout` in the innermost call, none of its bytes set.
-    pub(parent) fn push(self: &mut Self, layout: Layout) -> Result[SlotId, Full] {
+    pub(parent) fn push(self: &mut Self, layout: Layout) -> Result<SlotId, Full> {
         let life = self.begin_life()
         let slot = self.stack.push(layout, life)?
         self.work += layout.size
@@ -134,7 +134,7 @@ impl Memory {
     /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
     /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
     ///
-    pub(parent) fn heap_alloc(self: &mut Self, layout: Layout) -> Result[Pointer, Full] {
+    pub(parent) fn heap_alloc(self: &mut Self, layout: Layout) -> Result<Pointer, Full> {
         let is_power = layout.align != 0 && layout.align & (layout.align - 1) == 0
         if !is_power || layout.align > HEAP_ALIGN_MAX {
             fail Full()
@@ -169,7 +169,7 @@ impl Memory {
         self: &mut Self,
         at: Pointer,
         layout: Layout,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         self.range(at, 0)?.drop()
         let id = match at.base {
             .Heap(id) => id,
@@ -235,7 +235,7 @@ impl Memory {
     }
 
     /// Which of those bytes are set, or `None` where all are.
-    fn is_set_of(self: &Self, base: Base) -> Option[&[bool]] {
+    fn is_set_of(self: &Self, base: Base) -> Option<&[bool]> {
         match base {
             .Stack(_) => Some(self.stack.buffer.is_set.as_slice()),
             .Heap(id) => Some(self.heap[id.index()].buffer.is_set.as_slice()),
@@ -281,7 +281,7 @@ impl Memory {
 
     /// The `size` bytes from `at` on, as a run of those that [`bytes_of`](Memory.bytes_of) gives, where
     /// `at`'s life has not ended.
-    fn range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
+    fn range(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let start = match at.base {
             .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail Undefined.NoPointer },
             .Text(_) | .Global(_) => 0_usize,
@@ -305,7 +305,7 @@ impl Memory {
     }
 
     /// [`range`](Memory.range) of the bytes that are to be written: none of the program's data.
-    fn written(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
+    fn written(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let range = self.range(at, size)?
         if size > 0 && at.base is .Text(_) | .Global(_) {
             fail Undefined.ReadOnly
@@ -315,7 +315,7 @@ impl Memory {
 
     /// The `size` bytes from `at` on, each of them set, as a number or a text: no byte of a
     /// pointer among them, whose address the run has not.
-    pub(parent) fn bytes(self: &Self, at: Pointer, size: u64) -> Result[&[u8], Undefined] {
+    pub(parent) fn bytes(self: &Self, at: Pointer, size: u64) -> Result<&[u8], Undefined> {
         let range = self.set_range(at, size)?
         if self.has_pointers(at, size) {
             fail Undefined.PointerRead
@@ -324,7 +324,7 @@ impl Memory {
     }
 
     /// The bytes of a slot from `at` on, `size` of them, each of them set.
-    fn set_range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
+    fn set_range(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let range = self.range(at, size)?
         if self.is_set_of(at.base) is Some(is_set) &&
                 !is_set[range.start()..range.end()].iter().all(|is_set| *is_set) {
@@ -335,7 +335,7 @@ impl Memory {
 
     /// Whether a value of an alignment `align` may be at `at`: its offset is a multiple of
     /// it, and the slot's start is aligned to it at the least.
-    pub(parent) fn aligned(self: &Self, at: Pointer, align: u64) -> Result[(), Undefined] {
+    pub(parent) fn aligned(self: &Self, at: Pointer, align: u64) -> Result<(), Undefined> {
         self.range(at, 0)?.drop()
         let is_aligned = at.base == Base.Number || self.align(at) >= align
         if !is_aligned || at.offset % align != 0 {
@@ -350,9 +350,9 @@ impl Memory {
     pub(parent) fn moved(
         self: &Self,
         at: Pointer,
-        bytes: Option[u64],
+        bytes: Option<u64>,
         step: Step,
-    ) -> Result[Pointer, Undefined] {
+    ) -> Result<Pointer, Undefined> {
         if bytes == Some(0) {
             return Ok(at)
         }
@@ -380,7 +380,7 @@ impl Memory {
         self: &Self,
         pointer: Pointer,
         origin: Pointer,
-    ) -> Result[i64, Undefined] {
+    ) -> Result<i64, Undefined> {
         self.range(pointer, 0)?.drop()
         self.range(origin, 0)?.drop()
         if pointer.base != origin.base ||
@@ -395,7 +395,7 @@ impl Memory {
     }
 
     /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
-    pub(parent) fn read(self: &Self, at: Pointer, size: u64) -> Result[u64, Undefined] {
+    pub(parent) fn read(self: &Self, at: Pointer, size: u64) -> Result<u64, Undefined> {
         let bytes = self.bytes(at, size)?
         mut bits = 0_u64
         for nth in (0..bytes.len()).rev() {
@@ -410,7 +410,7 @@ impl Memory {
         at: Pointer,
         size: u64,
         bits: u64,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         self.put(at, size, bits, &[])
     }
 
@@ -421,7 +421,7 @@ impl Memory {
         size: u64,
         bits: u64,
         pointers: &[Written],
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         let range = self.written(at, size)?
         if size > 0 {
             let (slot:, buffer:) = self.written_mut(at.base)
@@ -433,7 +433,7 @@ impl Memory {
 
     /// The `size` bytes from `at` on, one that is not set, as the padding of a struct, as zero,
     /// and one of a pointer too.
-    pub(parent) fn copied_out(self: &Self, at: Pointer, size: u64) -> Result[Vec[u8], Undefined] {
+    pub(parent) fn copied_out(self: &Self, at: Pointer, size: u64) -> Result<Vec<u8>, Undefined> {
         let range = self.range(at, size)?
         mut out = Vec.from_slice(self.on, &self.bytes_of(at.base)[range.start()..range.end()])
         if self.is_set_of(at.base) is Some(is_set) {
@@ -455,7 +455,7 @@ impl Memory {
     }
 
     /// Whether the `size` bytes from `at` on are there, or what is wrong with them.
-    pub(parent) fn check(self: &Self, at: Pointer, size: u64) -> Result[(), Undefined] {
+    pub(parent) fn check(self: &Self, at: Pointer, size: u64) -> Result<(), Undefined> {
         self.range(at, size)?.drop()
         Ok(())
     }
@@ -472,7 +472,7 @@ impl Memory {
 
     /// The program's data that `at` points into, or `None` for another place, whose life has not
     /// ended.
-    pub(parent) fn data_at(self: &Self, at: Pointer) -> Result[Option[LinkTarget], Undefined] {
+    pub(parent) fn data_at(self: &Self, at: Pointer) -> Result<Option<LinkTarget>, Undefined> {
         self.range(at, 0)?.drop()
         Ok(match at.base {
             .Text(text) => Some(LinkTarget.Text(text)),
@@ -489,7 +489,7 @@ impl Memory {
     }
 
     /// The position of the variant the enum at `at`, of the type `ty`, holds.
-    pub(parent) fn variant(self: &Self, at: Pointer, ty: TyId) -> Result[usize, Undefined] {
+    pub(parent) fn variant(self: &Self, at: Pointer, ty: TyId) -> Result<usize, Undefined> {
         let program = self.program
         match tag(program, ty) {
             .Stated(ty: tag, offset:) => {
@@ -517,7 +517,7 @@ impl Memory {
         at: Pointer,
         tag: Tag,
         variant: usize,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         match tag.value(variant) {
             Some(TagValue(offset:, scalar:, number:)) => {
                 self.write(at.moved(offset)?, scalar.size(), number)
@@ -528,9 +528,9 @@ impl Memory {
 
     /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
     /// a pointer is none.
-    pub(parent) fn read_pointer(self: &Self, at: Pointer) -> Result[Pointer, Undefined] {
+    pub(parent) fn read_pointer(self: &Self, at: Pointer) -> Result<Pointer, Undefined> {
         self.set_range(at, POINTER_SIZE)?.drop()
-        mut first: Option[Written] = None
+        mut first: Option<Written> = None
         self.each_pointer(at, POINTER_SIZE, |pointer| first = Some(first else { pointer }))
         if first is Some(pointer) {
             if pointer.at != at.offset {
@@ -546,7 +546,7 @@ impl Memory {
         self: &mut Self,
         at: Pointer,
         pointer: Pointer,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         // One made of a number is that number.
         if pointer.is_number() {
             return self.write(at, POINTER_SIZE, pointer.offset)
@@ -561,7 +561,7 @@ impl Memory {
         from: Pointer,
         to: Pointer,
         size: u64,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         let source = self.range(from, size)?
         let dest = self.written(to, size)?
         if size == 0 {

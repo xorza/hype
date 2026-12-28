@@ -12,7 +12,7 @@ main.Eq.ne
     _3: bool
 bb0:
     StorageLive(_3)
-    _3 = call main.Eq.eq[Self](_1, _2) -> bb1
+    _3 = call main.Eq.eq<Self>(_1, _2) -> bb1
 bb1:
     _0 = Not(_3)
     StorageDead(_3)

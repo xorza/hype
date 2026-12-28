@@ -45,8 +45,8 @@ unsafe extern \"libm.so.6\" fn fmod(x: f64, y: f64) -> f64
 unsafe extern \"libunused.so\" fn unused()
 
 fn main() -> u8 uses Out {
-    mut text: Array[u8, 32] = Array.filled(0)
-    let at: *mut Array[u8, 32] = &mut text
+    mut text: Array<u8, 32> = Array.filled(0)
+    let at: *mut Array<u8, 32> = &mut text
     let format: *u8 = \"%.2f %ld %.1f\\0\".as_bytes().as_ptr()
     let len = unsafe { snprintf(at.cast(), 32, format, fmod(7.5, 2.0), -3_i64, 0.5_f64) }
     Out.print(Str.from_bytes(&text[..usize.from(len)]) else { \"\" })
@@ -253,18 +253,18 @@ unsafe extern \"PATH\" fn foo_sum(count: i32, ...) -> f64
 unsafe extern \"PATH\" fn foo_mix(a: i8, b: f32, c: i16, d: f64, e: i64, f: i64, g: i64, h: i64, i: i32, j: i8, k: f32) -> i64
 unsafe extern \"PATH\" fn foo_work(n: i32) -> i32
 unsafe extern \"PATH\" fn foo_say(n: i32)
-unsafe extern \"PATH\" fn foo_find(from: *mut i32, count: i32, wanted: i32) -> Option[*mut i32]
-unsafe extern \"PATH\" fn foo_nulls(a: Option[*i32], b: Option[*i32], count: i32, ...) -> i32
-unsafe extern \"PATH\" fn foo_links(at: Option[*Link]) -> i32
+unsafe extern \"PATH\" fn foo_find(from: *mut i32, count: i32, wanted: i32) -> Option<*mut i32>
+unsafe extern \"PATH\" fn foo_nulls(a: Option<*i32>, b: Option<*i32>, count: i32, ...) -> i32
+unsafe extern \"PATH\" fn foo_links(at: Option<*Link>) -> i32
 unsafe extern \"PATH\" fn foo_more()
 unsafe extern \"PATH\" mut foo_count: i32
 unsafe extern \"PATH\" let foo_at: *mut i32
 unsafe extern \"PATH\" let foo_half: f64
 unsafe extern \"PATH\" let foo_first: Link
-unsafe extern \"PATH\" let foo_name: Array[u8, 4]
+unsafe extern \"PATH\" let foo_name: Array<u8, 4>
 
 @layout(c)
-struct Link { value: i8, next: Option[*Link], more: i16 }
+struct Link { value: i8, next: Option<*Link>, more: i16 }
 
 fn main() -> u8 uses Out, Threads {
     Out.print(unsafe { foo_ready() })
@@ -284,7 +284,7 @@ fn main() -> u8 uses Out, Threads {
         *found = 60
         Out.print(\"${items[5]} ${foo_find(start, 8, 6) is None}\")
         let at: *i32 = start
-        let (there:, none:): (there: Option[*i32], none: Option[*i32]) = (there: Some(at), none: None)
+        let (there:, none:): (there: Option<*i32>, none: Option<*i32>) = (there: Some(at), none: None)
         Out.print(foo_nulls(there, None, 4, there, none, start, there))
         let last = Link(value: 3, next: None, more: 4)
         let last: *Link = &last
@@ -469,10 +469,10 @@ unsafe extern \"PATH\" fn foo_single(f: extern fn(f32, *mut i32) -> f32, x: f32,
 unsafe extern \"PATH\" fn foo_kept(f: extern fn(f64, i64) -> f64, x: *f64, n: *i64) -> f64
 unsafe extern \"PATH\" fn foo_fire(hooks: *Hooks, count: i32)
 unsafe extern \"PATH\" fn foo_whole(flag: extern fn(f64) -> bool, narrow: extern fn(i8) -> i8) -> i32
-unsafe extern \"PATH\" fn foo_pick(some: bool) -> Option[extern fn(i32) -> i32]
+unsafe extern \"PATH\" fn foo_pick(some: bool) -> Option<extern fn(i32) -> i32>
 
 @layout(c)
-struct Hooks { notify: Option[extern fn(*mut i32, i32)], data: *mut i32 }
+struct Hooks { notify: Option<extern fn(*mut i32, i32)>, data: *mut i32 }
 
 struct Person { name: &Str, age: i32 }
 
@@ -506,8 +506,8 @@ unsafe extern fn noted(all: *mut i32, n: i32) {
 // `2 * x + n`, with more floats and integers live at once than any system has registers its callee keeps, and a call
 // that loses them.
 extern fn mixed(x: f64, n: i64) -> f64 {
-    mut floats: Array[f64, 24] = Array.filled(x)
-    mut ints: Array[i64, 24] = Array.filled(n)
+    mut floats: Array<f64, 24> = Array.filled(x)
+    mut ints: Array<i64, 24> = Array.filled(n)
     let (a:, b:, c:, d:, e:, f:, g:, h:) = (a: x * 1.0, b: x * 2.0, c: x * 3.0, d: x * 4.0, e: x * 5.0, f: x * 6.0, g: x * 7.0, h: x * 8.0)
     let (i:, j:, k:, l:, m:, o:, p:, q:) = (i: x + 1.0, j: x + 2.0, k: x + 3.0, l: x + 4.0, m: x + 5.0, o: x + 6.0, p: x + 7.0, q: x + 8.0)
     let (r:, s:, t:, u:, v:, w:) = (r: n + 1, s: n + 2, t: n + 3, u: n + 4, v: n + 5, w: n + 6)
@@ -535,7 +535,7 @@ extern fn compared(x: f64, n: i64) -> f64 {
 fn main() -> u8 uses Out {
     mut people = [Person(name: \"c\", age: 30), Person(name: \"a\", age: 10), Person(name: \"b\", age: 20)]
     unsafe {
-        qsort(people.as_mut_slice().as_mut_ptr().cast(), 3, size_of[Person](), by_age)
+        qsort(people.as_mut_slice().as_mut_ptr().cast(), 3, size_of<Person>(), by_age)
         Out.print(\"${people[0].name}${people[1].name}${people[2].name}\")
         // Called by C, and by the program as C's functions are.
         Out.print(foo_wide(wide))
@@ -552,7 +552,7 @@ fn main() -> u8 uses Out {
         mut all = 0_i32
         foo_fire(&Hooks(notify: Some(noted), data: &mut all), 5)
         foo_fire(&Hooks(notify: None, data: &mut all), 5)
-        Out.print(\"${all} ${size_of[Option[extern fn()]]()}\")
+        Out.print(\"${all} ${size_of<Option<extern fn()>>()}\")
         let twice = foo_pick(true) else { return 1 }
         Out.print(\"${twice(21)} ${foo_pick(false) is None}\")
         let own: extern fn(i8) -> i8 = negated

@@ -6,16 +6,16 @@ use panic.assert
 
 /// The bytes a value of `T` takes, and how far apart two of them lie in an array.
 @intrinsic
-export fn size_of[@must_close T]() -> usize
+export fn size_of<@must_close T>() -> usize
 
 /// What the address of a value of `T` is a multiple of.
 @intrinsic
-export fn align_of[@must_close T]() -> usize
+export fn align_of<@must_close T>() -> usize
 
 /// Takes `value`, whose destructor does not run: what it holds, its memory among it, is never given
 /// back. Any code may call it, so `unsafe` code never counts on a destructor of a value it handed out.
 @intrinsic
-export fn forget[T](value: T)
+export fn forget<T>(value: T)
 
 /// `at`, of which the compiler knows nothing, nor of what is there: it may have been read and written. For
 /// what the compiler is not to leave out; no safety may rest on it.
@@ -27,7 +27,7 @@ export fn hidden_address(at: *mut u8) -> *mut u8 {
 /// Has each value be `zero`, also where nothing reads them after, as of a key that is not needed any more. A copy that was
 /// made of them stays, as a value leaves one where it moves from or is in a register, and so do the bytes between the fields of a
 /// struct.
-export fn wipe[T: Copy](values: &mut [T], zero: T) {
+export fn wipe<T: Copy>(values: &mut [T], zero: T) {
     for value in &mut *values {
         *value = zero
     }
@@ -35,7 +35,7 @@ export fn wipe[T: Copy](values: &mut [T], zero: T) {
 }
 
 /// Puts `value` at `at` and gives what was there.
-export fn replace[@must_close T](at: &mut T, value: T) -> T {
+export fn replace<@must_close T>(at: &mut T, value: T) -> T {
     let at: *mut T = at
     unsafe {
         let was = at.read()
@@ -45,7 +45,7 @@ export fn replace[@must_close T](at: &mut T, value: T) -> T {
 }
 
 @when(test)
-fn wiped_is[T: Copy + Eq](values: Array[T, 3], zero: T) -> bool {
+fn wiped_is<T: Copy + Eq>(values: Array<T, 3>, zero: T) -> bool {
     mut wiped = values
     wipe(&mut wiped[1..2], zero)
     wiped == [values[0], zero, values[2]]

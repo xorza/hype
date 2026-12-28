@@ -5,10 +5,10 @@ use core.cmp.Eq
 use core.marker.Copy
 use frame.Caller
 
-export comptime FunctionId = Id[Function]
-export comptime DatumId = Id[Datum]
-export comptime LibraryId = Id[Library]
-export comptime ImportId = Id[Import]
+export comptime FunctionId = Id<Function>
+export comptime DatumId = Id<Datum>
+export comptime LibraryId = Id<Library>
+export comptime ImportId = Id<Import>
 
 /// A run of an object's code, which a symbol of the executable names.
 @derive(Copy, Eq)

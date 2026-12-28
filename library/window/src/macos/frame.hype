@@ -30,9 +30,9 @@ pub struct Frame {
     /// What the pointer looks like over it.
     pub cursor: Cursor,
     /// Where the person types in it.
-    pub text_area: Option[KeptArea],
+    pub text_area: Option<KeptArea>,
     /// The dialog for files that is before it.
-    pub panel: Option[Panel],
+    pub panel: Option<Panel>,
     pub state: WindowState,
     pub wish: Wish,
 }
@@ -41,11 +41,11 @@ pub struct Frame {
 pub struct Wish {
     pub is_fullscreen: bool = false,
     /// Where it is to be so, or None where the window is.
-    pub on: Option[MonitorId] = None,
+    pub on: Option<MonitorId> = None,
     /// It is on its way, and asked for nothing until it is there.
     pub is_moving: bool = false,
     /// Once it is not fullscreen.
-    pub is_maximized: Option[bool] = None,
+    pub is_maximized: Option<bool> = None,
     pub minimized: Minimizing = Minimizing.No,
 }
 

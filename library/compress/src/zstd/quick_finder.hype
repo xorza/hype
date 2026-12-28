@@ -8,8 +8,8 @@ use zstd.steps.Steps
 
 /// Two tables of where bytes stood last, one by 8 of them, which may have nothing, and one by 5, or by 6 where it is alone. A place is its low 32 bits.
 pub struct QuickFinder {
-    eights: Vec[u32],
-    fives: Vec[u32],
+    eights: Vec<u32>,
+    fives: Vec<u32>,
     eight_bits: u32,
     five_bits: u32,
     window: usize,
@@ -39,13 +39,13 @@ impl QuickFinder {
     /// Gives `steps` what `bytes[start..end]` is made of.
     pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps) {
         if self.eights.is_empty() {
-            self.look[1](bytes, start, end, steps)
+            self.look<1>(bytes, start, end, steps)
         } else {
-            self.look[2](bytes, start, end, steps)
+            self.look<2>(bytes, start, end, steps)
         }
     }
 
-    fn look[comptime TABLES: usize](
+    fn look<comptime TABLES: usize>(
         self: &mut Self,
         bytes: &[u8],
         start: usize,

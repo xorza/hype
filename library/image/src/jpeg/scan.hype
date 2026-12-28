@@ -10,7 +10,7 @@ use jpeg.transform.{put_block, put_flat}
 
 /// What stands before the bits, by B.2.3 of the standard.
 pub struct Scan {
-    pub parts: Vec[ScanPart],
+    pub parts: Vec<ScanPart>,
     /// The first and the last frequency that it has, in the order that they are coded.
     pub first: usize,
     pub last: usize,
@@ -25,26 +25,26 @@ pub struct ScanPart { pub component: usize, pub dc: usize, pub ac: usize }
 
 /// The codes that a file has said by then.
 pub struct Tables {
-    pub dc: Array[Option[Codes], 4],
-    pub ac: Array[Option[Codes], 4],
+    pub dc: Array<Option<Codes>, 4>,
+    pub ac: Array<Option<Codes>, 4>,
     /// After how many units a marker stands. 0 for none.
     pub restart: u32,
 }
 
 /// The place in a block, row by row, of each frequency as they are coded.
-pub comptime ZIGZAG: Array[u8, 64] = [
+pub comptime ZIGZAG: Array<u8, 64> = [
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
     13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ]
 
-comptime NOTHING: Array[i16, 64] = Array.filled(0)
+comptime NOTHING: Array<i16, 64> = Array.filled(0)
 
 /// What goes on from one block to the next.
 struct State {
     bits: Bits,
     /// The last first frequency of each component.
-    dc: Array[i32, 4],
+    dc: Array<i32, 4>,
     /// How many blocks have nothing more in this scan.
     empty: u32,
 }
@@ -56,7 +56,7 @@ pub fn read_scan(
     tables: &Tables,
     bytes: &[u8],
     at: usize,
-) -> Option[usize] {
+) -> Option<usize> {
     mut state = State(bits: Bits.new(bytes, at), dc: Array.filled(0), empty: 0)
     // A scan of one component has no more blocks than its samples need, and one after the other.
     let (across:, down:) = if scan.parts.len() == 1 {
@@ -112,7 +112,7 @@ impl State {
         tables: &Tables,
         x: usize,
         y: usize,
-    ) -> Option[()] {
+    ) -> Option<()> {
         let place = y * component.blocks_across + x
         if component.known.is_empty() {
             let steps = component.steps.as_ref()?
@@ -144,7 +144,7 @@ impl State {
     }
 
     /// The first frequency, which stands as what it differs by from that of the block before.
-    fn first(self: &mut Self, part: ScanPart, tables: &Tables) -> Option[i32] {
+    fn first(self: &mut Self, part: ScanPart, tables: &Tables) -> Option<i32> {
         self.bits.fill()
         let len = tables.dc[part.dc].as_ref()?.read(&mut self.bits)?
         if len > 15 {
@@ -158,10 +158,10 @@ impl State {
     /// A block of a picture that is not progressive, and the last of its frequencies that is there.
     fn whole(
         self: &mut Self,
-        block: &mut Array[i16, 64],
+        block: &mut Array<i16, 64>,
         part: ScanPart,
         tables: &Tables,
-    ) -> Option[usize] {
+    ) -> Option<usize> {
         block[0] = i16.wrapping_from(self.first(part, tables)?)
         let codes = tables.ac[part.ac].as_ref()?
         mut at = 0_usize
@@ -193,7 +193,7 @@ impl State {
         if at > 63 { None } else { Some(at) }
     }
 
-    fn others(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option[()] {
+    fn others(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option<()> {
         if self.empty > 0 {
             self.empty -= 1
             return Some(())
@@ -239,7 +239,7 @@ impl State {
     }
 
     /// One bit more of each frequency that is known, and those that are 1 or -1 by it.
-    fn finer(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option[()] {
+    fn finer(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option<()> {
         let bit = 1_i16 << i16.from(scan.after)
         mut at = scan.first
         if self.empty == 0 {
@@ -292,7 +292,7 @@ impl State {
 }
 
 /// Makes the samples of a progressive picture, once all of its scans are read. None where a component had none.
-pub fn finish(frame: &mut Frame) -> Option[()] {
+pub fn finish(frame: &mut Frame) -> Option<()> {
     for part in &mut frame.parts {
         let steps = part.steps.as_ref()?
         let stride = part.blocks_across * 8

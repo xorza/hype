@@ -18,7 +18,7 @@ export enum CertificateError {
 
     /// The current time is after the `notAfter` time in the certificate, or, with no time here, the certificate of an authority between
     /// is out of its time, as macOS and Windows do not tell more.
-    Expired(not_after: Option[Time]),
+    Expired(not_after: Option<Time>),
 
     /// The current time is before the `notBefore` time in the certificate.
     NotValidYet(not_before: Time),

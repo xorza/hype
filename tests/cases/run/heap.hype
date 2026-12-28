@@ -8,11 +8,11 @@ use core.alloc.{Alloc, Heap}
 use core.panic.assert
 use std.out.Out
 
-struct Node { value: i64, next: Option[*mut Node] }
+struct Node { value: i64, next: Option<*mut Node> }
 
 fn main(heap: Heap)
         uses Out {
-    mut first: Option[*mut Node] = None
+    mut first: Option<*mut Node> = None
     mut n = 0_i64
     while n < 5000 {
         let node: *mut Node = heap.alloc(24, 8).cast()

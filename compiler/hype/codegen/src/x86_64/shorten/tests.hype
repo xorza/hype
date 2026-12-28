@@ -13,7 +13,7 @@ use x86_64.shorten.Stretches
 
 /// How long a function is once its branch is as short as it reaches: that branch, and a return at its end. `between` bytes are between the
 /// branch and the place it goes to, which is before it where `is_back`.
-fn len_with(heap: Heap, cond: Option[Cond], between: usize, is_back: bool) -> usize {
+fn len_with(heap: Heap, cond: Option<Cond>, between: usize, is_back: bool) -> usize {
     mut code = Code.new(heap)
     mut stretches = Stretches.new(heap)
     let to = code.label()

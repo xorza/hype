@@ -20,10 +20,10 @@ comptime PICTURES_MAX = 3_usize
 /// The least memory that is asked for, so a small picture that grows does not ask each time.
 comptime ROOM_MIN = 262_144_usize
 
-pub struct Canvas { shm: WlShm, listener: Listener, sheets: Vec[Sheet] }
+pub struct Canvas { shm: WlShm, listener: Listener, sheets: Vec<Sheet> }
 
 /// The memory of one picture, with room for a larger one, and what the compositor calls the picture in it.
-struct Sheet { memory: Memory, pool: WlShmPool, picture: Option[Picture] }
+struct Sheet { memory: Memory, pool: WlShmPool, picture: Option<Picture> }
 
 struct Picture { buffer: WlBuffer, size: Pixels, is_held: bool }
 
@@ -66,7 +66,7 @@ impl Canvas {
         self: &mut Self,
         size: Pixels,
         paint: &mut fn(&mut [u32]),
-    ) -> Option[WlBuffer] {
+    ) -> Option<WlBuffer> {
         let count = usize.from(size.width) * usize.from(size.height)
         let listener = self.listener
         let sheet = unsafe { self.free_sheet(count * 4)? }
@@ -98,7 +98,7 @@ impl Canvas {
     }
 
     /// One with room for `len` bytes that the compositor does not read.
-    unsafe fn free_sheet(self: &mut Self, len: usize) -> Option[&mut Sheet] {
+    unsafe fn free_sheet(self: &mut Self, len: usize) -> Option<&mut Sheet> {
         if self.sheets.iter().position(|it| it.is_free()) is Some(at) {
             if self.sheets[at].memory.len < len {
                 unsafe {
@@ -120,7 +120,7 @@ impl Canvas {
         self.sheets.last_mut()
     }
 
-    unsafe fn new_sheet(self: &Self, len: usize) -> Option[Sheet] {
+    unsafe fn new_sheet(self: &Self, len: usize) -> Option<Sheet> {
         mut room = ROOM_MIN
         while room < len {
             room *= 2
@@ -130,7 +130,7 @@ impl Canvas {
             if file < 0 {
                 return None
             }
-            mut sheet: Option[Sheet] = None
+            mut sheet: Option<Sheet> = None
             if system.ftruncate(file, i64.from(room)) == 0 {
                 let access = system.PROT_READ | system.PROT_WRITE
                 let at = system.mmap(None, room, access, system.MAP_SHARED, file, 0)

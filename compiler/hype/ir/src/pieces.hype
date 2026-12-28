@@ -12,13 +12,13 @@ use variable.Bytes
 /// The parts of a function's slots that its loads and stores take whole: one whose address goes
 /// nowhere else is a value, and needs no memory.
 pub struct Pieces {
-    pub list: Table[Piece],
+    pub list: Table<Piece>,
     /// The one each load and store takes, by the instruction's index.
-    taken: Vec[Option[Id[Piece]]],
+    taken: Vec<Option<Id<Piece>>>,
     /// What is known of each slot, by its index.
-    slots: Vec[Lent],
+    slots: Vec<Lent>,
     /// The blocks that write or read a piece, in lists by their next one.
-    blocks: Vec[(block: BlockId, next: Option[usize])],
+    blocks: Vec<(block: BlockId, next: Option<usize>)>,
 }
 
 /// The most pieces of one slot. One of more is memory, as an array of many values is.
@@ -26,17 +26,17 @@ comptime PIECES_MAX: usize = 64
 
 @derive(Copy)
 pub struct Piece {
-    pub slot: Id[Slot],
+    pub slot: Id<Slot>,
     pub offset: u64,
     /// How the value is held: as each load and store of it does, or else as its bytes.
     pub access: Access,
     /// It and another lie in part on each other.
     is_shared: bool,
     /// The next one of the slot.
-    next: Option[Id[Piece]],
+    next: Option<Id<Piece>>,
     /// The blocks that write it, and those that read what was in it before they did.
-    writes: Option[usize],
-    reads: Option[usize],
+    writes: Option<usize>,
+    reads: Option<usize>,
 }
 
 @derive(Copy)
@@ -45,7 +45,7 @@ struct Lent {
     is_lent: bool,
     /// Two of its pieces lie in part on each other.
     is_shared: bool,
-    first: Option[Id[Piece]],
+    first: Option<Id<Piece>>,
     count: usize,
 }
 
@@ -106,7 +106,7 @@ impl Pieces {
     }
 
     /// The part of a slot an address is of, where that is known here.
-    fn within(self: &Self, function: &Function, address: Address) -> Option[SlotPlace] {
+    fn within(self: &Self, function: &Function, address: Address) -> Option<SlotPlace> {
         let at = function.slot_place(address.base) else { return None }
         if address.index is Some(_) {
             return None
@@ -141,7 +141,7 @@ impl Pieces {
             self.slots[at.slot.index()].is_lent = true
             return
         }
-        mut found: Option[Id[Piece]] = None
+        mut found: Option<Id<Piece>> = None
         mut is_shared = false
         mut next = slot.first
         // At most `PIECES_MAX`.
@@ -200,18 +200,18 @@ impl Pieces {
         }
     }
 
-    fn last(self: &Self, list: Option[usize]) -> Option[BlockId] {
+    fn last(self: &Self, list: Option<usize>) -> Option<BlockId> {
         list.map(|nth| self.blocks[nth].block)
     }
 
     /// Whether a piece is a value.
-    pub fn is_value(self: &Self, id: Id[Piece]) -> bool {
+    pub fn is_value(self: &Self, id: Id<Piece>) -> bool {
         let piece = self.list[id]
         !piece.is_shared && !self.slots[piece.slot.index()].is_lent
     }
 
     /// The piece a load or a store takes, where that is a value.
-    pub fn taken(self: &Self, inst: ValueId) -> Option[Id[Piece]] {
+    pub fn taken(self: &Self, inst: ValueId) -> Option<Id<Piece>> {
         let piece = self.taken[inst.index()] else { return None }
         self.is_value(piece).then(|| piece)
     }
@@ -224,12 +224,12 @@ impl Pieces {
     }
 
     /// Whether all of a slot is memory still, or none of it is taken by parts.
-    pub fn is_whole(self: &Self, slot: Id[Slot]) -> bool {
+    pub fn is_whole(self: &Self, slot: Id<Slot>) -> bool {
         self.slots[slot.index()].is_lent
     }
 
     /// Runs `each` with the bytes of each piece of a slot that is memory still.
-    pub fn each_left(self: &Self, slot: Id[Slot], each: &mut fn(Bytes)) {
+    pub fn each_left(self: &Self, slot: Id<Slot>, each: &mut fn(Bytes)) {
         mut next = self.slots[slot.index()].first
         // At most `PIECES_MAX`.
         while next is Some(id) {
@@ -242,23 +242,23 @@ impl Pieces {
     }
 
     /// The blocks that write a piece.
-    pub fn writes(self: &Self, id: Id[Piece]) -> Listed {
+    pub fn writes(self: &Self, id: Id<Piece>) -> Listed {
         Listed(blocks: self.blocks.as_slice(), next: self.list[id].writes)
     }
 
     /// The blocks that read what is in a piece before they write it.
-    pub fn reads(self: &Self, id: Id[Piece]) -> Listed {
+    pub fn reads(self: &Self, id: Id<Piece>) -> Listed {
         Listed(blocks: self.blocks.as_slice(), next: self.list[id].reads)
     }
 }
 
 /// The blocks of a list, in turn.
-pub struct Listed { blocks: &[(block: BlockId, next: Option[usize])], next: Option[usize] }
+pub struct Listed { blocks: &[(block: BlockId, next: Option<usize>)], next: Option<usize> }
 
 impl Iterator for Listed {
     type Item = BlockId
 
-    fn next(self: &mut Self) -> Option[BlockId] {
+    fn next(self: &mut Self) -> Option<BlockId> {
         let nth = self.next else { return None }
         let (block:, next:) = self.blocks[nth]
         self.next = next

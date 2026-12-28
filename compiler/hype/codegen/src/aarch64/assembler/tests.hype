@@ -108,7 +108,7 @@ test "an address is any distance from its base" fn(heap: Heap) {
 
 /// The first two words of a function of one conditional branch over `gap` instructions, or the last two where
 /// it goes back over them, or `None` where the branch does not reach.
-fn conditional(heap: Heap, form: BranchForm, gap: usize, is_ahead: bool) -> Option[Array[u32, 2]] {
+fn conditional(heap: Heap, form: BranchForm, gap: usize, is_ahead: bool) -> Option<Array<u32, 2>> {
     mut asm = A64Assembler.new(heap)
     asm.clear(form)
     let to = asm.code.label()
@@ -173,7 +173,7 @@ fn is_written(heap: Heap, insts: &[Inst], write: &fn(&mut A64Assembler, Site)) -
 }
 
 /// Whether an operation of no other value is written so.
-fn is_step(heap: Heap, insts: &[Inst], op: Op, result: Option[Reg], places: Places) -> bool {
+fn is_step(heap: Heap, insts: &[Inst], op: Op, result: Option<Reg>, places: Places) -> bool {
     let function = Function.new(heap)
     let class = if result is Some(_) { Class.Word } else { Class.Nothing }
     let result = result.map(|reg| AnyReg.general(reg))
@@ -183,7 +183,7 @@ fn is_step(heap: Heap, insts: &[Inst], op: Op, result: Option[Reg], places: Plac
 
 /// An operator of two integers, the right one maybe known.
 @derive(Copy)
-struct Operator { op: BinOp, ty: &Str, known: Option[u64] }
+struct Operator { op: BinOp, ty: &Str, known: Option<u64> }
 
 fn operator(op: BinOp, ty: &Str) -> Operator {
     Operator(op:, ty:, known: None)
@@ -379,7 +379,7 @@ test "a shift by a known number is one instruction" fn(heap: Heap) {
 }
 
 /// A load and a store of a chunk, both at the same offset.
-fn push_chunk(insts: &mut Vec[Inst], width: FpWidth, offset: u64) {
+fn push_chunk(insts: &mut Vec<Inst>, width: FpWidth, offset: u64) {
     let rt = FP_TEMP
     if offset % width.bytes() == 0 {
         insts.push(Inst.LoadFp(width:, rt:, base: X1, offset:))

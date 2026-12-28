@@ -34,7 +34,7 @@ impl Unpacker {
         }
     }
 
-    fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] {
+    fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
         match self {
             .Gzip(unpacker) => unpacker.step(input),
             .Zstd(unpacker) => unpacker.step(input),
@@ -45,17 +45,17 @@ impl Unpacker {
 /// Unpacks a body as it is read.
 pub struct Unpacking {
     /// Who took it out is the one that reads.
-    turn: Channel[Packed],
+    turn: Channel<Packed>,
 }
 
 struct Packed {
     unpacker: Unpacker,
     /// What came last, unpacked up to `came_at`.
-    came: Vec[u8],
+    came: Vec<u8>,
     came_at: usize,
     came_end: usize,
     /// What it gave, read up to `given_at`.
-    given: Vec[u8],
+    given: Vec<u8>,
     given_at: usize,
     /// Whether the body may end here, as an empty one may.
     may_end: bool,
@@ -83,7 +83,7 @@ impl Unpacking {
     }
 
     /// Fills `into` from its start with the next of what `way` brings, unpacked, and gives how many bytes that is: 0 at its end.
-    pub async fn read(self: &Self, way: Way, into: &mut [u8]) -> Result[usize, HttpError]
+    pub async fn read(self: &Self, way: Way, into: &mut [u8]) -> Result<usize, HttpError>
             uses Clock, Net, Random, Tasks {
         mut packed = self.turn.receive().await()?
         let result = packed.read(way, into).await()
@@ -93,7 +93,7 @@ impl Unpacking {
 }
 
 impl Packed {
-    async fn read(self: &mut Self, way: Way, into: &mut [u8]) -> Result[usize, HttpError]
+    async fn read(self: &mut Self, way: Way, into: &mut [u8]) -> Result<usize, HttpError>
             uses Clock, Net, Random, Tasks {
         while self.given_at == self.given.len() {
             if !self.unpack()? {
@@ -116,7 +116,7 @@ impl Packed {
     }
 
     /// Unpacks the next of what came, and gives whether there was any.
-    fn unpack(self: &mut Self) -> Result[bool, HttpError] {
+    fn unpack(self: &mut Self) -> Result<bool, HttpError> {
         if self.has_failed {
             fail BAD
         }

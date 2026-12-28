@@ -109,7 +109,7 @@ File
                           args:
                             Name heap
           Call
-            callee: Bracket
+            callee: Generic
               base: Name Networked
               args:
                 Name T
@@ -295,7 +295,7 @@ File
         TypeParam name=U
       params:
         Param mutability=Shared name=self
-          ty: Bracket
+          ty: Generic
             base: Name Maybe
             args:
               Name T

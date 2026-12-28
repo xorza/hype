@@ -35,11 +35,11 @@ src/main.hype:11:6: error: this operator does not take `()`
     *x = 3 }
      ^
 src/main.hype:12:46: error: `A` is not copyable: `.move()` gives it away
-fn pass[A, B](a: A, f: &fn(A) -> B) -> B { f(a) }
+fn pass<A, B>(a: A, f: &fn(A) -> B) -> B { f(a) }
                                              ^
 src/main.hype:13:44: error: expected `fn(&mut i32) -> _`, found `fn(i32)`
 fn unit(mut a: i32) { let x = pass(&mut a, unit)
                                            ^^^^
-src/main.hype:16:5: error: `()` does not implement `Add[{integer}]`
+src/main.hype:16:5: error: `()` does not implement `Add<{integer}>`
     x + 3 }
     ^^^^^

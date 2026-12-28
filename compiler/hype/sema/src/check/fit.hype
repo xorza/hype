@@ -117,7 +117,7 @@ fn offered(
     expr: ExprId,
     expect: Expect,
     lend: Borrow,
-) -> (given: ExprId, refused: Option[Use]) {
+) -> (given: ExprId, refused: Option<Use>) {
     if expect == Expect.Discard {
         return (given: expr, refused: None)
     }
@@ -204,7 +204,7 @@ pub(parent) fn refusal(
     ty: TyId,
     at: Location,
     of: Use,
-) -> Option[SemaError] {
+) -> Option<SemaError> {
     let is_allowed = match of {
         .Given(..) | .Bound(..) => is_copy(checker.names.program, ty, checker.names.scope.env),
         .Dropped | .ErrorDropped | .Captured => !is_must_close(checker.names.program, ty),
@@ -269,7 +269,7 @@ pub(parent) fn known_or_assoc(checker: &mut Checker, ty: TyId, node: NodeId) -> 
 pub(parent) fn known_for(
     checker: &mut Checker,
     ty: TyId,
-    item: Option[LangItem],
+    item: Option<LangItem>,
     node: NodeId,
 ) -> TyId {
     let ty = known_or_assoc(checker, ty, node)
@@ -297,7 +297,7 @@ pub(parent) fn not_known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId 
 }
 
 /// The first number of the statement whose type `ty` waits for, where it waits for nothing else.
-fn number_missed(checker: &mut Checker, ty: TyId) -> Option[NodeId] {
+fn number_missed(checker: &mut Checker, ty: TyId) -> Option<NodeId> {
     if holds_var(checker, ty, |var| var.kind == VarKind.Any) {
         return None
     }
@@ -390,7 +390,7 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
 
 /// `expr` as a value of `expected`: as it is where it is of the type, or as what `DESIGN.md` takes in the
 /// place of one. `None` where it is neither.
-pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option[ExprId] {
+pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option<ExprId> {
     let found = checker.ty(expr)
     let at = checker.node(expr)
     let mark = checker.body.pending.put_off.len()
@@ -410,7 +410,7 @@ pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> O
 }
 
 /// `expr`, whose type is not `expected`, as what `DESIGN.md` takes in the place of a value of it.
-pub(parent) fn adapted(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option[ExprId] {
+pub(parent) fn adapted(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option<ExprId> {
     let found = checker.ty(expr)
     let at = checker.node(expr)
     if closure_given(checker, expr, found, expected) is Some(given) {
@@ -429,7 +429,7 @@ pub(parent) fn adapted(checker: &mut Checker, expr: ExprId, expected: TyId) -> O
 }
 
 /// What two types hold that are both a `Box`.
-fn boxes(checker: &Checker, found: TyId, expected: TyId) -> Option[(from: Boxed, to: Boxed)] {
+fn boxes(checker: &Checker, found: TyId, expected: TyId) -> Option<(from: Boxed, to: Boxed)> {
     Some((from: boxed(checker, found)?, to: boxed(checker, expected)?))
 }
 
@@ -461,7 +461,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
             is_same(checker, found, expected, checker.names.at(at))
         },
         .Closure(ClosureTy(def:, ..)), .Fn(fn_ty) => {
-            // A `Box[fn]` is called as a `&fn` is.
+            // A `Box<fn>` is called as a `&fn` is.
             let env = match checker.kind(found) {
                 .Ref(mutability: .Mutable, ..) => Env.Mutable,
                 _ => Env.Shared,
@@ -897,7 +897,7 @@ fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId, mode:
     true
 }
 
-fn var_of(kind: TyKind) -> Option[InferVar] {
+fn var_of(kind: TyKind) -> Option<InferVar> {
     match kind {
         .Infer(var) => Some(var),
         _ => None,

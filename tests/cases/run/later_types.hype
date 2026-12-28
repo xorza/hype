@@ -17,35 +17,35 @@ trait Conv {
     fn conv(self: &Self) -> Self.Out
 }
 
-impl Conv for Vec[u8] {
+impl Conv for Vec<u8> {
     type Out = u8
     fn conv(self: &Self) -> u8 {
         7
     }
 }
 
-impl Conv for Vec[u16] {
+impl Conv for Vec<u16> {
     type Out = bool
     fn conv(self: &Self) -> bool {
         true
     }
 }
 
-fn conv_of[T: Conv](from: &T) -> T.Out {
+fn conv_of<T: Conv>(from: &T) -> T.Out {
     from.conv()
 }
 
-fn pair_of[T: Conv](from: &T) -> (a: T.Out, b: Option[T.Out]) {
+fn pair_of<T: Conv>(from: &T) -> (a: T.Out, b: Option<T.Out>) {
     (a: from.conv(), b: Some(from.conv()))
 }
 
-fn list_of[T: Conv](from: &T, heap: Heap) -> Vec[T.Out] {
+fn list_of<T: Conv>(from: &T, heap: Heap) -> Vec<T.Out> {
     mut found = Vec.new(heap)
     found.push(from.conv())
     found.move()
 }
 
-fn apply[T: Conv](from: &T, f: fn(T.Out) -> T.Out) -> T.Out {
+fn apply<T: Conv>(from: &T, f: fn(T.Out) -> T.Out) -> T.Out {
     f(from.conv())
 }
 
@@ -57,7 +57,7 @@ fn twice(x: u8) -> u8 {
 fn stated(heap: Heap) -> u8 {
     mut v = Vec.new(heap)
     let x: u8 = conv_of(&v)
-    let pair: (a: u8, b: Option[u8]) = pair_of(&v)
+    let pair: (a: u8, b: Option<u8>) = pair_of(&v)
     let part = pair_of(&v).b
     v.push(1_u8)
     x + pair.a + held(part)
@@ -72,18 +72,18 @@ fn other(heap: Heap) -> bool {
 }
 
 trait Count {
-    type Out: Add[u8] + Eq
+    type Out: Add<u8> + Eq
     fn count(self: &Self) -> Self.Out
 }
 
-impl Count for Vec[u8] {
+impl Count for Vec<u8> {
     type Out = u8
     fn count(self: &Self) -> u8 {
         9
     }
 }
 
-fn count_of[T: Count](from: &T) -> T.Out {
+fn count_of<T: Count>(from: &T) -> T.Out {
     from.count()
 }
 
@@ -119,7 +119,7 @@ fn chained(heap: Heap) -> u8 {
 }
 
 /// What is returned is wrapped where its type is what the `Option` holds.
-fn returned(heap: Heap, nth: i32) -> Option[u8] {
+fn returned(heap: Heap, nth: i32) -> Option<u8> {
     mut v = Vec.new(heap)
     if nth == 0 {
         return conv_of(&v)
@@ -131,7 +131,7 @@ fn returned(heap: Heap, nth: i32) -> Option[u8] {
     None
 }
 
-fn held(of: Option[u8]) -> u8 {
+fn held(of: Option<u8>) -> u8 {
     if of is Some(n) { n } else { 100 }
 }
 
@@ -155,7 +155,7 @@ struct Small { code: i32 }
 
 struct Big { code: i32 }
 
-impl From[Small] for Big {
+impl From<Small> for Big {
     fn from(value: Small) -> Self {
         Big(code: value.code + 10)
     }
@@ -166,26 +166,26 @@ trait Fails {
     fn fails(self: &Self) -> Self.Error
 }
 
-impl Fails for Vec[u8] {
+impl Fails for Vec<u8> {
     type Error = Small
     fn fails(self: &Self) -> Small {
         Small(code: 1)
     }
 }
 
-impl Fails for Vec[u16] {
+impl Fails for Vec<u16> {
     type Error = Big
     fn fails(self: &Self) -> Big {
         Big(code: 2)
     }
 }
 
-fn tried[T: Fails](from: &T) -> Result[i32, T.Error] {
+fn tried<T: Fails>(from: &T) -> Result<i32, T.Error> {
     fail from.fails()
 }
 
 /// The error is made another: 1 + 10.
-fn converted(heap: Heap) -> Result[i32, Big] {
+fn converted(heap: Heap) -> Result<i32, Big> {
     mut v = Vec.new(heap)
     let x = tried(&v)?
     v.push(1_u8)
@@ -193,42 +193,42 @@ fn converted(heap: Heap) -> Result[i32, Big] {
 }
 
 /// The error is of the type returned: 2.
-fn passed_on(heap: Heap) -> Result[i32, Big] {
+fn passed_on(heap: Heap) -> Result<i32, Big> {
     mut v = Vec.new(heap)
     let x = tried(&v)?
     v.push(1_u16)
     x
 }
 
-fn code(of: Result[i32, Big]) -> i32 {
+fn code(of: Result<i32, Big>) -> i32 {
     match of.move() {
         Ok(value) => value,
         Err(big) => big.move().code,
     }
 }
 
-struct Slot[T] { index: usize }
+struct Slot<T> { index: usize }
 
-impl[T] Eq for Slot[T] {
+impl<T> Eq for Slot<T> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.index == other.index
     }
 }
 
-impl[T] Slot[T] {
+impl<T> Slot<T> {
     fn field(self: &Self, offset: usize) -> usize {
         self.index + offset
     }
 }
 
-fn end[T](items: &[T]) -> Slot[T] {
+fn end<T>(items: &[T]) -> Slot<T> {
     Slot(index: items.len())
 }
 
 fn inferred(heap: Heap) -> i32 {
     mut slots = (0_usize..3).map(|_| None).collect(heap)
     let empty = end(&[])
-    let first: Slot[u8] = Slot(index: 0)
+    let first: Slot<u8> = Slot(index: 0)
     slots[first.field(1)] = Some(42_i32)
     if empty == first { slots[1] else { 0 } } else { -1 }
 }

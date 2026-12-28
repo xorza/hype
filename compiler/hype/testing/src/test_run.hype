@@ -28,9 +28,9 @@ use test_report.{TestEnd, TestReport}
 @derive(Copy, Eq)
 export struct TestOptions {
     /// How many run at once at most: as many as there are processors where no number is given.
-    export jobs: Option[usize],
+    export jobs: Option<usize>,
     /// Where the numbers of each test begin: at what its name gives where none is given.
-    export seed: Option[u64],
+    export seed: Option<u64>,
     /// How many times the cases that each test states it runs.
     export times: u32,
     /// One that is known to pass runs too.
@@ -44,7 +44,7 @@ comptime TRIES_MAX = 16_usize
 /// How a run of tests ended.
 export struct TestsRan {
     /// Of each test, in the order of the packages.
-    export has_failed: Vec[bool],
+    export has_failed: Vec<bool>,
 }
 
 impl TestsRan {
@@ -60,10 +60,10 @@ export fn run(
     packages: &[PackageTests],
     left_out: usize,
     options: TestOptions,
-) -> Result[TestsRan, LoadError]
+) -> Result<TestsRan, LoadError>
         uses Clock, Out, Processes, Threads {
-    mut tests: Vec[Listed] = Vec.new(heap)
-    mut names: Vec[String] = Vec.new(heap)
+    mut tests: Vec<Listed> = Vec.new(heap)
+    mut names: Vec<String> = Vec.new(heap)
     for package in packages {
         let place = TestPlace(
             executable: package.executable.as_str(),
@@ -76,9 +76,9 @@ export fn run(
     }
     let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed))
     // Those that failed in one of their cases.
-    let failures: Mutex[Vec[(at: usize, first: Outcome)]] = Mutex.new(Vec.new(heap))
+    let failures: Mutex<Vec<(at: usize, first: Outcome)>> = Mutex.new(Vec.new(heap))
     let next = Atomic.new(0_usize)
-    let failed: Mutex[Option[LoadError]] = Mutex.new(None)
+    let failed: Mutex<Option<LoadError>> = Mutex.new(None)
     let jobs = options.jobs else tests.len()
     let workers = if jobs < tests.len() { jobs } else { tests.len() }
     // Each call takes tests until there is none left, as they may come one after another.
@@ -139,8 +139,8 @@ impl Listed {
         heap: Heap,
         options: TestOptions,
         at: usize,
-        report: &Mutex[TestReport],
-    ) -> Result[Outcome, IoError]
+        report: &Mutex<TestReport>,
+    ) -> Result<Outcome, IoError>
             uses Clock, Out, Processes {
         let case = self.case_test(options)
         mut tell_late = || report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
@@ -209,7 +209,7 @@ fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> PackageTests {
 struct OneMissing { }
 
 impl Script for OneMissing {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         if command.args[0] == "c" {
             fail IoError.NotFound
         }
@@ -284,7 +284,7 @@ fn ends(text: &Str, heap: Heap) -> String {
 struct SecondFirst { }
 
 impl Script for SecondFirst {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let after = if command.args[0] == "a" { 1_usize } else { 0 }
         Ok(ChildScript(ended: Some(Ended.Exited(1)), after:))
     }

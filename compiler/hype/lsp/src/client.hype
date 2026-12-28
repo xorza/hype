@@ -37,7 +37,7 @@ pub struct Client {
 
 impl Client {
     /// The one that says `message`, an `initialize`.
-    pub fn read(heap: Heap, message: &Str) -> Result[Client, Failure] {
+    pub fn read(heap: Heap, message: &Str) -> Result<Client, Failure> {
         let Started(capabilities: abilities) = params(heap, message)?
         let is_utf8 = abilities.offers_utf8() == Some(true)
         Ok(
@@ -63,89 +63,89 @@ struct Started { capabilities: Abilities }
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
 struct Abilities {
-    general: Option[GeneralAbilities],
-    text_document: Option[TextAbilities],
-    workspace: Option[WorkspaceAbilities],
+    general: Option<GeneralAbilities>,
+    text_document: Option<TextAbilities>,
+    workspace: Option<WorkspaceAbilities>,
 }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct GeneralAbilities { position_encodings: Option[Vec[String]] }
+struct GeneralAbilities { position_encodings: Option<Vec<String>> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
 struct TextAbilities {
-    publish_diagnostics: Option[ErrorAbilities],
-    completion: Option[CompletionAbilities],
-    code_action: Option[ActionAbilities],
-    rename: Option[RenameAbilities],
+    publish_diagnostics: Option<ErrorAbilities>,
+    completion: Option<CompletionAbilities>,
+    code_action: Option<ActionAbilities>,
+    rename: Option<RenameAbilities>,
 }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct ErrorAbilities { related_information: Option[bool] }
+struct ErrorAbilities { related_information: Option<bool> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct CompletionAbilities { completion_item: Option[ItemAbilities] }
+struct CompletionAbilities { completion_item: Option<ItemAbilities> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct ItemAbilities { snippet_support: Option[bool] }
+struct ItemAbilities { snippet_support: Option<bool> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
 struct ActionAbilities {
     code_action_literal_support: Given,
-    data_support: Option[bool],
-    resolve_support: Option[ResolveAbilities],
+    data_support: Option<bool>,
+    resolve_support: Option<ResolveAbilities>,
 }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct RenameAbilities { prepare_support: Option[bool] }
+struct RenameAbilities { prepare_support: Option<bool> }
 
 @derive(Decode)
-struct ResolveAbilities { properties: Vec[String] }
+struct ResolveAbilities { properties: Vec<String> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
 struct WorkspaceAbilities {
-    workspace_edit: Option[EditAbilities],
-    did_change_watched_files: Option[WatchAbilities],
-    semantic_tokens: Option[RedrawAbilities],
-    inlay_hint: Option[RedrawAbilities],
+    workspace_edit: Option<EditAbilities>,
+    did_change_watched_files: Option<WatchAbilities>,
+    semantic_tokens: Option<RedrawAbilities>,
+    inlay_hint: Option<RedrawAbilities>,
 }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct EditAbilities { document_changes: Option[bool] }
+struct EditAbilities { document_changes: Option<bool> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct WatchAbilities { dynamic_registration: Option[bool] }
+struct WatchAbilities { dynamic_registration: Option<bool> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct RedrawAbilities { refresh_support: Option[bool] }
+struct RedrawAbilities { refresh_support: Option<bool> }
 
 impl Abilities {
     /// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
-    fn offers_utf8(self: &Self) -> Option[bool] {
+    fn offers_utf8(self: &Self) -> Option<bool> {
         let encodings = self.general.as_ref()?.position_encodings.as_ref()?
         Some(encodings.iter().any(|encoding| encoding.as_str() == "utf-8"))
     }
 
-    fn has_related(self: &Self) -> Option[bool] {
+    fn has_related(self: &Self) -> Option<bool> {
         self.text_document.as_ref()?.publish_diagnostics.as_ref()?.related_information
     }
 
-    fn has_snippets(self: &Self) -> Option[bool] {
+    fn has_snippets(self: &Self) -> Option<bool> {
         let completion = self.text_document.as_ref()?.completion.as_ref()?
         completion.completion_item.as_ref()?.snippet_support
     }
 
-    fn resolves_actions(self: &Self) -> Option[bool] {
+    fn resolves_actions(self: &Self) -> Option<bool> {
         let action = self.text_document.as_ref()?.code_action.as_ref()?
         let resolved = &action.resolve_support.as_ref()?.properties
         Some(
@@ -155,23 +155,23 @@ impl Abilities {
         )
     }
 
-    fn prepares_renames(self: &Self) -> Option[bool] {
+    fn prepares_renames(self: &Self) -> Option<bool> {
         self.text_document.as_ref()?.rename.as_ref()?.prepare_support
     }
 
-    fn has_versions(self: &Self) -> Option[bool] {
+    fn has_versions(self: &Self) -> Option<bool> {
         self.workspace.as_ref()?.workspace_edit.as_ref()?.document_changes
     }
 
-    fn tells_files(self: &Self) -> Option[bool] {
+    fn tells_files(self: &Self) -> Option<bool> {
         self.workspace.as_ref()?.did_change_watched_files.as_ref()?.dynamic_registration
     }
 
-    fn redraws_colors(self: &Self) -> Option[bool] {
+    fn redraws_colors(self: &Self) -> Option<bool> {
         self.workspace.as_ref()?.semantic_tokens.as_ref()?.refresh_support
     }
 
-    fn redraws_hints(self: &Self) -> Option[bool] {
+    fn redraws_hints(self: &Self) -> Option<bool> {
         self.workspace.as_ref()?.inlay_hint.as_ref()?.refresh_support
     }
 }

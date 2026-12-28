@@ -64,32 +64,32 @@ pub struct Task {
     pub scheduler: *mut Scheduler,
     /// The `&mut async fn()` that it runs.
     pub job: Erased,
-    pub state: Atomic[TaskState],
+    pub state: Atomic<TaskState>,
     /// The worker that ran it last, whose queue it goes to when it is called.
     pub worker: *mut Worker,
     /// The one after it in that queue.
-    pub next: Option[*mut Task],
+    pub next: Option<*mut Task>,
     /// Whether the first thread alone runs it: the task of `main`, whose closure may hold what is not
     /// `Send`.
     pub is_of_main: bool,
     /// How many operations it may still start in this turn.
     pub budget: u32,
     /// One of no time, whose timer is set once the turn ends, so that until then nothing stops what does not wait.
-    pub due: Option[*mut Deadline],
+    pub due: Option<*mut Deadline>,
     /// The innermost of the scopes it is in, the first of which is `whole`.
     pub scope: *mut Scope,
     pub whole: Scope,
     /// Those it is one of, each a part of who waits for them, and its neighbours among them. It is
     /// `None` for the task of `main`.
-    pub group: Option[*mut Group],
-    pub before: Option[*mut Task],
-    pub after: Option[*mut Task],
+    pub group: Option<*mut Group>,
+    pub before: Option<*mut Task>,
+    pub after: Option<*mut Task>,
     /// Its number among them.
     pub nth: usize,
 }
 
 /// Whether a pointer is there, and is the other.
-pub fn is_at[T](pointer: Option[*mut T], other: *mut T) -> bool {
+pub fn is_at<T>(pointer: Option<*mut T>, other: *mut T) -> bool {
     match pointer {
         Some(pointer) => pointer.address() == other.address(),
         None => false,
@@ -103,7 +103,7 @@ pub async fn this_task() -> *mut Task {
 
 /// Starts what may wait, or may not and so would never end the turn: it ends it once in `BUDGET`. In a task that
 /// is stopped it gives an error at once. `task` is the one that asks.
-pub async unsafe fn begin(task: *mut Task) -> Result[(), Stopped] {
+pub async unsafe fn begin(task: *mut Task) -> Result<(), Stopped> {
     unsafe {
         spend(task).await()
         if Task.is_stopped(task) { fail Stopped() } else { Ok(()) }
@@ -135,7 +135,7 @@ impl Task {
         scheduler: *mut Scheduler,
         worker: *mut Worker,
         job: Erased,
-        group: Option[*mut Group],
+        group: Option<*mut Group>,
         nth: usize,
     ) -> Task {
         Task(
@@ -173,7 +173,7 @@ impl Task {
     }
 
     /// Where it counts that it waits for what no task does, and that it does so no more. The two may be of different workers.
-    pub unsafe fn outside(self: &Self) -> &Atomic[i64] {
+    pub unsafe fn outside(self: &Self) -> &Atomic<i64> {
         unsafe { &(*self.worker).outside }
     }
 

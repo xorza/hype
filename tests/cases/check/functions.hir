@@ -75,15 +75,15 @@ main.main() -> ()
           Literal 120: u64
       then: Block: Never
         value: Call quit: Never
-    Let name: Array[u8, 2]
-      Array: Array[u8, 2]
+    Let name: Array<u8, 2>
+      Array: Array<u8, 2>
         Literal 97: u8
         Literal 0: u8
     Let path: *u8
       Pointer: *u8
         Ref: &u8
           Index: u8
-            Binding name: Array[u8, 2]
+            Binding name: Array<u8, 2>
             index: Literal 0: usize
     Let mode: u32
       Literal 420: u32

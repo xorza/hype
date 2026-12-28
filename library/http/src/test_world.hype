@@ -58,10 +58,10 @@ pub async fn served(
     over: Over,
     limits: ServerLimits,
     handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-    job: &mut async fn(&Channel[()]) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+    job: &mut async fn(&Channel<()>) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
 )
         uses Clock, Net, Random, Tasks {
-    let stop: Channel[()] = Channel.new(heap, 0)
+    let stop: Channel<()> = Channel.new(heap, 0)
     let both = Tasks.join(
         async || serve(
             heap,

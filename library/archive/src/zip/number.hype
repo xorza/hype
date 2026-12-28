@@ -17,7 +17,7 @@ pub fn is_at(bytes: &[u8], at: usize, mark: u64) -> bool {
 }
 
 /// Puts `value` behind `out` in `len` bytes, which it fits.
-pub fn put(out: &mut Vec[u8], value: u64, len: usize) {
+pub fn put(out: &mut Vec<u8>, value: u64, len: usize) {
     for nth in 0..len {
         out.push(u8.from(value >> u64.from(nth) * 8 & 0xff))
     }

@@ -7,7 +7,7 @@ use program.def.DefId
 use program.ty.ArgsId
 use source.location.Location
 
-export comptime InstanceId = Id[Instance]
+export comptime InstanceId = Id<Instance>
 
 /// A function with an argument for each of its generic parameters: what runs and what is
 /// compiled. A function with none is one instance, of no arguments.
@@ -22,7 +22,7 @@ pub struct DefaultTaken { pub item: DefId, pub args: ArgsId, pub at: Location }
 /// What an instance of a generic function was first reached by: a call, with the instance it is
 /// written in, or with none the header of an impl that takes the function as a default, `at`.
 @derive(Copy, Eq)
-pub struct Caller { pub instance: Option[InstanceId], pub at: Location }
+pub struct Caller { pub instance: Option<InstanceId>, pub at: Location }
 
 /// The errors found in the body of one instance: a run of the program's.
 @derive(Eq)
@@ -30,7 +30,7 @@ pub struct InstanceErrors { pub errors: Run, pub instance: InstanceId }
 
 /// The instance `def` is the body of, or a comptime value in it, where it is one of a
 /// function that reflects.
-pub fn specialized(program: &Program, def: DefId) -> Option[Instance] {
+pub fn specialized(program: &Program, def: DefId) -> Option<Instance> {
     let instance = program.defs.specialized.get(&def)?
     Some(program.instances[*instance])
 }

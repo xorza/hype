@@ -41,7 +41,7 @@ src/main.hype:30:1: error: the compiler has no marker `@must_close(1)`, and one 
 @must_close(1)
 ^^^^^^^^^^^^^^
 src/main.hype:43:23: error: a variant's fields are written out: a struct's are what a `comptime if` or a `comptime for` gives
-enum Derived[T] { One(comptime if true { x: T }) }
+enum Derived<T> { One(comptime if true { x: T }) }
                       ^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:45:38: error: `Missing` is not declared
 enum MissingField { Good, Bad(value: Missing) }

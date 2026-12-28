@@ -46,12 +46,12 @@ pub enum Called {
 /// One search for what gives a type a trait.
 struct Search {
     pub(parent) env: Run,
-    chain: Vec[Step],
+    chain: Vec<Step>,
     /// Each goal that holds, found once however many ways lead to it: one that does not ends the
     /// search. One of `Send` or `Sync` is here as soon as it is asked, as a type that holds itself is
     /// so unless something else in it is not, like rustc's
     /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html).
-    held: Set[TraitRef],
+    held: Set<TraitRef>,
 }
 
 /// How many steps of a search past one of its bounds are told: they go round.
@@ -69,7 +69,7 @@ impl Search {
 
 /// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
 /// step `step` where an error tells of one.
-struct Part { step: Option[Step], which: ThreadTrait, pub(parent) ty: TyId }
+struct Part { step: Option<Step>, which: ThreadTrait, pub(parent) ty: TyId }
 
 /// `of` asked of `ty`: its other arguments are its own.
 pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
@@ -81,7 +81,7 @@ pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
 
 /// What gives the trait `goal` its type, where the bounds `env` of `predicates` hold:
 /// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
-pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, Unmet] {
+pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result<Source, Unmet> {
     let facts = program.types.args_facts(goal.args)
     // No bound is of a type that holds no parameter.
     let env = if facts.holds_param || facts.holds_assoc || facts.holds_infer {
@@ -104,7 +104,7 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, 
 }
 
 /// An answer of a search once more, as the table holds one and who asked another.
-fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
+fn kept(heap: Heap, found: &Result<Source, Unmet>) -> Result<Source, Unmet> {
     match found {
         Ok(source) => Ok(*source),
         Err(unmet) => {
@@ -120,7 +120,7 @@ fn holds(
     goal: TraitRef,
     depth: usize,
     search: &mut Search,
-) -> Result[(), Unmet] {
+) -> Result<(), Unmet> {
     if !search.held.contains(&goal) {
         solve_at(program, goal, depth, search)?.drop()
         search.held.insert(goal).drop()
@@ -135,7 +135,7 @@ fn holds_asked(
     asked: Asked,
     depth: usize,
     search: &mut Search,
-) -> Result[(), Unmet] {
+) -> Result<(), Unmet> {
     holds(program, asked.trait_ref, depth, search)?
     match stated_other(program, asked, &search.env) {
         Some(other) => fail search.unmet(program.heap, asked.trait_ref, UnmetWhy.States(other)),
@@ -144,7 +144,7 @@ fn holds_asked(
 }
 
 /// [`solve`], with what `asked` states of the trait's associated types held as well.
-pub fn solve_asked(program: &mut Program, asked: Asked, env: Run) -> Result[Source, Unmet] {
+pub fn solve_asked(program: &mut Program, asked: Asked, env: Run) -> Result<Source, Unmet> {
     let source = solve(program, asked.trait_ref, env)?
     match stated_other(program, asked, &env) {
         Some(other) => fail Unmet(
@@ -161,7 +161,7 @@ fn solve_at(
     goal: TraitRef,
     depth: usize,
     search: &mut Search,
-) -> Result[Source, Unmet] {
+) -> Result<Source, Unmet> {
     if depth > SOLVE_DEPTH_MAX {
         fail search.unmet(program.heap, goal, UnmetWhy.TooDeep)
     }
@@ -212,7 +212,7 @@ fn solve_iterator(
     goal: TraitRef,
     depth: usize,
     search: &mut Search,
-) -> Option[Result[Source, Unmet]] {
+) -> Option<Result<Source, Unmet>> {
     let def = program.lang.get(LangItem.Iterator)?
     let ty = self_arg(program, goal)
     let is_open = program.types[ty] is .Param(..) | .Assoc(..)
@@ -248,7 +248,7 @@ fn solve_impl(
     goal: TraitRef,
     depth: usize,
     search: &mut Search,
-) -> Result[Source, Unmet] {
+) -> Result<Source, Unmet> {
     let (block:, args:) = impl_of(program, goal) else {
         fail search.unmet(program.heap, goal, UnmetWhy.Absent)
     }
@@ -283,7 +283,7 @@ fn solve_thread(
     which: ThreadTrait,
     depth: usize,
     search: &mut Search,
-) -> Result[Source, Unmet] {
+) -> Result<Source, Unmet> {
     search.held.insert(goal).drop()
     let ty = self_arg(program, goal)
     let kind = program.types[ty]
@@ -392,7 +392,7 @@ fn solve_thread(
 }
 
 /// That `ty` is `Send` or `Sync`, where the library declares the trait.
-pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Option[TraitRef] {
+pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Option<TraitRef> {
     let def = program.lang.get(match which {
         .Send => LangItem.Send,
         .Sync => LangItem.Sync,
@@ -415,7 +415,7 @@ pub fn is_builtin(program: &Program, item: LangItem, ty: TyId) -> bool {
 }
 
 /// The operator that `def`, a function of a trait, is of.
-pub fn operator_of(program: &Program, def: DefId) -> Option[LangOperator] {
+pub fn operator_of(program: &Program, def: DefId) -> Option<LangOperator> {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
         _ => return None,
@@ -426,7 +426,7 @@ pub fn operator_of(program: &Program, def: DefId) -> Option[LangOperator] {
 
 /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
 /// is of a trait the compiler gives the type.
-pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOperator] {
+pub fn builtin_operator(program: &Program, called: Instance) -> Option<LangOperator> {
     let Instance(def:, args:) = called
     let operator = operator_of(program, def)?
     let trait_def = match program.defs[def].parent {
@@ -442,7 +442,7 @@ pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOpera
 pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -> bool {
     let item = program.lang.item_of(header.def) else { return false }
     // Every operand is of one type: the first the header states, or any number.
-    mut stated: Option[TyId] = None
+    mut stated: Option<TyId> = None
     for arg in &program.types.args[header.args] {
         let ty = match *arg {
             .Ty(ty) => ty,
@@ -471,7 +471,7 @@ fn builtin_copy(
     goal: TraitRef,
     depth: usize,
     search: &mut Search,
-) -> Option[Result[Source, Unmet]] {
+) -> Option<Result<Source, Unmet>> {
     let parts = match copy_rule(program, self_arg(program, goal)) {
         .Copied => return Some(Ok(Source.Builtin)),
         .Moved => return Some(Err(search.unmet(program.heap, goal, UnmetWhy.Absent))),
@@ -496,8 +496,8 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
 }
 
 /// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
-fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec[TraitRef] {
-    mut held: Vec[TraitRef] = Vec.new(program.heap)
+fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec<TraitRef> {
+    mut held: Vec<TraitRef> = Vec.new(program.heap)
     for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(bound.trait_ref)
     }
@@ -533,23 +533,23 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
 }
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
-pub(parent) fn bounds_hold(program: &mut Program, held: Vec[TraitRef], goal: TraitRef) -> bool {
+pub(parent) fn bounds_hold(program: &mut Program, held: Vec<TraitRef>, goal: TraitRef) -> bool {
     held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
 }
 
 /// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
 /// it.
-pub fn with_supertraits(program: &mut Program, held: Vec[TraitRef]) -> Vec[TraitRef] {
+pub fn with_supertraits(program: &mut Program, held: Vec<TraitRef>) -> Vec<TraitRef> {
     supertraits_past(program, held.move(), None)
 }
 
 /// [`with_supertraits`], left once more than `max` are found, where there is one.
 pub fn supertraits_past(
     program: &mut Program,
-    held: Vec[TraitRef],
-    max: Option[usize],
-) -> Vec[TraitRef] {
-    mut found: Vec[TraitRef] = Vec.new(program.heap)
+    held: Vec<TraitRef>,
+    max: Option<usize>,
+) -> Vec<TraitRef> {
+    mut found: Vec<TraitRef> = Vec.new(program.heap)
     mut open = held.move()
     mut next = 0_usize
     loop {
@@ -568,7 +568,7 @@ pub fn supertraits_past(
 }
 
 /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
-pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec[TraitRef]) {
+pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRef>) {
     for nth in own_assoc_bounds(program, assoc.item) {
         let bound = program.defs.predicates[nth].trait_ref
         let args = subst_args(program, bound.args, assoc.args)
@@ -590,7 +590,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
-fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
+fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
     assert(program.has_read(Read.Supertraits))
     let own = program.defs.bounds[held.def]
     for nth in own {
@@ -615,13 +615,13 @@ pub fn is_self(program: &Program, ty: TyId) -> bool {
 /// for a trait's function, the impl's that the arguments name, or the trait's default
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
 /// where the impl or its function is one reported.
-pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Called, Reported] {
+pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
     let count = program.defs.generics[trait_def].len()
-    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.types.args[args][..count])
+    let trait_args: Vec<Arg> = Vec.from_slice(program.heap, &program.types.args[args][..count])
     let trait_args = program.types.args.intern(trait_args.as_slice())
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, NO_BOUNDS)
@@ -667,8 +667,8 @@ test "what holds of a type with no parameter is found once for every bound" fn(h
         trait Shown { }
         impl Shown for u32 { }
         fn plain(a: u32) { }
-        fn one[T: Shown](a: T) { }
-        fn two[T: Shown](a: T) { }
+        fn one<T: Shown>(a: T) { }
+        fn two<T: Shown>(a: T) { }
         fn main() { }
     "
     (mut program:, let package:) = empty_program(heap)

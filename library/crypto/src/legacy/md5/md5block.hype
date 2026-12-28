@@ -26,7 +26,7 @@ pub(parent) fn block(dig: &mut Digest, p: &[u8]) {
         let dd = d
 
         // load input block
-        mut x = Array[u32, 16].filled(0)
+        mut x = Array<u32, 16>.filled(0)
         for i in 0..16_usize {
             x[i] = le_u32(&p[i * 4..])
         }

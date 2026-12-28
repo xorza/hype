@@ -35,8 +35,8 @@ struct Block {
     begin: u64,
     /// Where what is packed begins, behind the head.
     data: u64,
-    packed_len: Option[u64],
-    len: Option[u64],
+    packed_len: Option<u64>,
+    len: Option<u64>,
     /// How many bytes it gave before the last chunk that began anew.
     given: u64,
     window: usize,
@@ -145,7 +145,7 @@ impl Streams {
         read: &mut usize,
         room: &mut [u8],
         place: &mut Place,
-    ) -> Result[Stop, UnpackError] {
+    ) -> Result<Stop, UnpackError> {
         loop {
             match self.phase {
                 .Padding(count) => {
@@ -334,7 +334,7 @@ impl Streams {
         }
     }
 
-    fn set_stream(self: &mut Self) -> Result[(), UnpackError] {
+    fn set_stream(self: &mut Self) -> Result<(), UnpackError> {
         if self.held.number_at(0, 6) != 0x005a_587a_37fd {
             fail MALFORMED
         }
@@ -358,7 +358,7 @@ impl Streams {
     }
 
     /// Goes by the head of a block, of `len` bytes, which ends at `data`.
-    fn set_block(self: &mut Self, len: usize, data: u64) -> Result[(), UnpackError] {
+    fn set_block(self: &mut Self, len: usize, data: u64) -> Result<(), UnpackError> {
         let head = self.held.padded(len)
         let head = &head[PAD..PAD + len]
         mut sum = Crc32.new()
@@ -420,7 +420,7 @@ impl Streams {
     }
 
     /// Goes by the first byte of a chunk.
-    fn begin_chunk(self: &mut Self, kind: u8, place: &mut Place) -> Result[Phase, UnpackError] {
+    fn begin_chunk(self: &mut Self, kind: u8, place: &mut Place) -> Result<Phase, UnpackError> {
         // 1 is stored and begins anew, 2 is stored, and from 128 on it is packed: bits 5 and 6 say what begins anew.
         if kind > 2 && kind < 0x80 {
             fail MALFORMED
@@ -464,7 +464,7 @@ impl Streams {
     }
 
     /// Behind the last chunk, which ends at `end`.
-    fn end_data(self: &mut Self, end: u64, place: &Place) -> Result[Phase, UnpackError] {
+    fn end_data(self: &mut Self, end: u64, place: &Place) -> Result<Phase, UnpackError> {
         let len = if self.block.needs is Needs.All { 0 } else { self.block.given + place.given }
         let packed_len = end - self.block.data
         if self.block.len is Some(said) && said != len {
@@ -478,7 +478,7 @@ impl Streams {
         Phase.BlockEnd(zeros_after(packed_len))
     }
 
-    fn end_block(self: &Self, zeros: usize, place: &Place) -> Result[(), UnpackError] {
+    fn end_block(self: &Self, zeros: usize, place: &Place) -> Result<(), UnpackError> {
         if self.held.number_at(0, zeros) != 0 {
             fail MALFORMED
         }
@@ -493,7 +493,7 @@ impl Streams {
         Ok(())
     }
 
-    fn check_foot(self: &Self) -> Result[(), UnpackError] {
+    fn check_foot(self: &Self) -> Result<(), UnpackError> {
         if self.held.number_at(10, 2) != 0x5a59 {
             fail MALFORMED
         }
@@ -522,7 +522,7 @@ impl Stages for Streams {
         PART + COPY_MAX + PAD
     }
 
-    fn len_stated(self: &Self) -> Option[u64] {
+    fn len_stated(self: &Self) -> Option<u64> {
         self.block.len.map(|len| len - min(len, self.block.given))
     }
 
@@ -532,7 +532,7 @@ impl Stages for Streams {
         read: &mut usize,
         room: &mut [u8],
         place: &mut Place,
-    ) -> Result[Stop, UnpackError] {
+    ) -> Result<Stop, UnpackError> {
         self.from = *read
         let stop = self.run_on(input, read, room, place)
         self.read = self.position(*read)
@@ -548,7 +548,7 @@ impl Records {
     fn add(self: &mut Self, size: u64, len: u64) {
         self.count += 1
         for number in &[size, len] {
-            mut bytes: Array[u8, 8] = Array.filled(0)
+            mut bytes: Array<u8, 8> = Array.filled(0)
             for nth in 0..8_usize {
                 bytes[nth] = u8.wrapping_from(*number >> u64.from(nth) * 8)
             }
@@ -571,7 +571,7 @@ impl Index {
     }
 
     /// The next number, or none where the input ends within it.
-    fn next(self: &mut Self, input: &[u8], read: &mut usize) -> Result[Option[u64], UnpackError] {
+    fn next(self: &mut Self, input: &[u8], read: &mut usize) -> Result<Option<u64>, UnpackError> {
         while *read < input.len() {
             let byte = input[*read]
             *read += 1
@@ -593,7 +593,7 @@ fn zeros_after(len: u64) -> usize {
     usize.from((4 - len % 4) % 4)
 }
 
-fn number_in(bytes: &[u8], at: &mut usize) -> Result[u64, UnpackError] {
+fn number_in(bytes: &[u8], at: &mut usize) -> Result<u64, UnpackError> {
     mut number = Number.new()
     while *at < bytes.len() {
         *at += 1

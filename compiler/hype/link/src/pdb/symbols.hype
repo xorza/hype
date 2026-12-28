@@ -48,19 +48,19 @@ pub(parent) struct Symbols {
     types: &[usize],
     variables: Variables,
     /// The call that each scope of the function is in, or is, or `None` for the function itself.
-    calls: Vec[Option[Id[Scope]]],
+    calls: Vec<Option<Id<Scope>>>,
     /// The function's own blocks, each before those in it.
-    blocks: Vec[Block],
+    blocks: Vec<Block>,
     /// The scopes of each call in a row, the innermost first.
-    of_calls: Vec[(call: Id[Scope], scope: Id[Scope])],
+    of_calls: Vec<(call: Id<Scope>, scope: Id<Scope>)>,
     /// Those that are open, by where the symbol of each starts, and those of the calls.
-    open_blocks: Vec[(start: usize, end: usize)],
-    open: Vec[usize],
+    open_blocks: Vec<(start: usize, end: usize)>,
+    open: Vec<usize>,
 }
 
 /// A run of code of a block, by its place among all of them.
 @derive(Copy)
-struct Block { scope: Id[Scope], run: usize, start: usize, end: usize }
+struct Block { scope: Id<Scope>, run: usize, start: usize, end: usize }
 
 impl Symbols {
     pub(parent) fn new(
@@ -137,7 +137,7 @@ impl Symbols {
         self.blocks.clear()
         self.of_calls.clear()
         for nth in function.scopes {
-            let scope = Id[Scope].new(nth)
+            let scope = Id<Scope>.new(nth)
             let Scope(kind:, above:) = self.object.scopes[scope]
             let call = match kind, above {
                 .Call(_), _ => Some(scope),
@@ -215,8 +215,8 @@ impl Symbols {
     fn put_variables(
         self: &mut Self,
         function: &Function,
-        scope: Option[Id[Scope]],
-        runs: Option[&[ScopeRun]],
+        scope: Option<Id<Scope>>,
+        runs: Option<&[ScopeRun]>,
         file: &mut File,
     ) {
         for variable in self.object.variables_of(function, scope) {
@@ -235,7 +235,7 @@ pub(parent) fn end_symbol(file: &mut File, start: usize, kind: usize) {
 }
 
 /// The number of an inlined function among the ids.
-pub(parent) fn id_of(function: Id[Inlinee]) -> usize {
+pub(parent) fn id_of(function: Id<Inlinee>) -> usize {
     FIRST_TYPE + function.index()
 }
 
@@ -247,7 +247,7 @@ fn put_code_of_call(
     function: &Function,
     rows: &[Row],
     scopes: &ScopeTree,
-    of: (scope: Id[Scope], call: InlinedCall),
+    of: (scope: Id<Scope>, call: InlinedCall),
     symbols: &mut File,
 ) {
     let start = symbols.len()

@@ -11,11 +11,11 @@ use value.symbol.Symbol
 
 export struct Markers {
     /// The program's own, a comptime value each, those of one item together.
-    own: Vec[DefId],
+    own: Vec<DefId>,
     /// The run of `own` of each item that has any.
-    runs: Map[NodeKey, Run],
+    runs: Map<NodeKey, Run>,
     /// What `@deprecated` says of each that has it.
-    export deprecated: Map[NodeKey, Symbol],
+    export deprecated: Map<NodeKey, Symbol>,
 }
 
 impl Markers {
@@ -44,7 +44,7 @@ impl Markers {
     }
 
     /// The run of each item that has some.
-    pub fn runs(self: &Self) -> &Map[NodeKey, Run] {
+    pub fn runs(self: &Self) -> &Map<NodeKey, Run> {
         &self.runs
     }
 

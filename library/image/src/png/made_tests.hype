@@ -20,23 +20,23 @@ comptime GRAY = 0_u8
 comptime PALETTE = 3_u8
 
 /// The start of a file, up to its first chunk after the header: 8 bytes, and the 25 of the header.
-fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Vec[u8] {
-    mut file: Vec[u8] = Vec.from_slice(heap, SIGNATURE)
+fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Vec<u8> {
+    mut file: Vec<u8> = Vec.from_slice(heap, SIGNATURE)
     put_chunk(&mut file, "IHDR", &[0, 0, 0, width, 0, 0, 0, height, depth, kind, 0, 0, 0])
     file.move()
 }
 
 /// Adds the rows, each with its filter before it, and the end.
-fn end(heap: Heap, file: &mut Vec[u8], rows: &[u8]) {
+fn end(heap: Heap, file: &mut Vec<u8>, rows: &[u8]) {
     put_chunk(file, "IDAT", Format.Zlib.pack(heap, rows, Effort.Default).as_slice())
     put_chunk(file, "IEND", &[])
 }
 
-fn read_all(heap: Heap, file: &Vec[u8]) -> Result[Image, ImageError] {
+fn read_all(heap: Heap, file: &Vec<u8>) -> Result<Image, ImageError> {
     read(heap, file.as_slice(), &ReadLimits())
 }
 
-fn picture(heap: Heap, file: &Vec[u8]) -> Image {
+fn picture(heap: Heap, file: &Vec<u8>) -> Image {
     read_all(heap, file) catch error { panic("${error}") }
 }
 
@@ -91,7 +91,7 @@ test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) 
 }
 
 /// Sets the checksum of each chunk as far as they can be followed.
-fn sum_up(file: &mut Vec[u8]) {
+fn sum_up(file: &mut Vec<u8>) {
     mut at = 8_usize
     while Chunk.read(file.as_slice(), at) is Ok(chunk) {
         let next = chunk.end()
@@ -217,7 +217,7 @@ test "one gray is clear, by the bits that it has" fn(heap: Heap) {
 
 test "what says most of the colors is taken, in whatever order they stand" fn(heap: Heap) {
     let profile = Format.Zlib.pack(heap, &[5, 6, 7], Effort.Default)
-    mut named: Vec[u8] = Vec.from_slice(heap, &[0x61, 0, 0])
+    mut named: Vec<u8> = Vec.from_slice(heap, &[0x61, 0, 0])
     named.push_all(profile.as_slice())
     // By 100,000 / 45,455.
     let gamma = (kind: "gAMA", data: (&[0_u8, 0, 0xb1, 0x8f]).as_slice())

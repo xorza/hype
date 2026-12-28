@@ -2,33 +2,33 @@ src/main.hype:19:20: error: `Out` of `Crate` is `u8`, and `i32` is stated
 fn a(it: &Crate) { any_both(it) }
                    ^^^^^^^^^^^^
 src/main.hype:14:19: note: required by this bound
-fn any_both[T, B: Both[Out = T]](it: &B) { }
+fn any_both<T, B: Both<Out = T>>(it: &B) { }
                   ^^^^^^^^^^^^^
-src/main.hype:20:20: error: nothing here states the argument of `B`: a call states it in `[]`
+src/main.hype:20:20: error: nothing here states the argument of `B`: a call states it in `< >`
 fn b(it: &Crate) { any_both.move()(it) }
                    ^^^^^^^^
 src/main.hype:20:20: error: this value is in no place, and is given away without `.move()`
 fn b(it: &Crate) { any_both.move()(it) }
                    ^^^^^^^^
-src/main.hype:21:10: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:21:10: error: nothing here states the argument of `T`: a call states it in `< >`
 fn c() { first(&Made(it: None)) }
          ^^^^^
-src/main.hype:22:10: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:22:10: error: nothing here states the argument of `T`: a call states it in `< >`
 fn d() { after(&Made(it: None)) }
          ^^^^^
-src/main.hype:23:10: error: nothing here states the argument of `B`: a call states it in `[]`
+src/main.hype:23:10: error: nothing here states the argument of `B`: a call states it in `< >`
 fn e() { none() }
          ^^^^
-src/main.hype:24:10: error: nothing here states the argument of `U`: a call states it in `[]`
+src/main.hype:24:10: error: nothing here states the argument of `U`: a call states it in `< >`
 fn f() { chain(&Made(it: None)) }
          ^^^^^
-src/main.hype:26:18: error: nothing here states the argument of `B`: a call states it in `[]`
+src/main.hype:26:18: error: nothing here states the argument of `B`: a call states it in `< >`
 fn h() { let k = none }
                  ^^^^
 src/main.hype:38:40: error: this value ends while a reference to it is still used
-fn o[C: Has](it: &C) { let k: fn(&C) = some
+fn o<C: Has>(it: &C) { let k: fn(&C) = some
                                        ^^^^
 src/main.hype:38:24: note: a value in no place ends with its statement
-fn o[C: Has](it: &C) { let k: fn(&C) = some
+fn o<C: Has>(it: &C) { let k: fn(&C) = some
                        ^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`

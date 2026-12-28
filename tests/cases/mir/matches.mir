@@ -195,9 +195,9 @@ bb1:
     return
 main.close_each
     _0: ()
-    _1: &mut fn() -> Option[File] source
-    _2: Option[File]
-    _3: &mut fn() -> Option[File]
+    _1: &mut fn() -> Option<File> source
+    _2: Option<File>
+    _3: &mut fn() -> Option<File>
     _4: File file
     _5: u8
     _6: ()
@@ -461,7 +461,7 @@ main.taken_out
     _1: i32 n
     _2: Holder holder
     _3: Holder
-    _4: Option[&mut i32]
+    _4: Option<&mut i32>
     _5: &mut i32 b
     _6: u8
     _7: i32 a

@@ -20,7 +20,7 @@ fn elapsed(start: Instant) -> Duration
     Clock.now() - start
 }
 
-struct FakeClock { ns: Atomic[i64] }
+struct FakeClock { ns: Atomic<i64> }
 
 impl Clock for FakeClock {
     fn now(self: &Self) -> Instant {

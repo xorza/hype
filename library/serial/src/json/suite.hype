@@ -325,7 +325,7 @@ test "what the suite refuses is refused" fn(heap: Heap) {
     ]
     assert(texts.len() == 187)
     for text in &texts {
-        let read: Result[Json, ReadError] = json.read(heap, *text)
+        let read: Result<Json, ReadError> = json.read(heap, *text)
         if read is Ok(_) {
             panic("${*text} is taken")
         }
@@ -337,7 +337,7 @@ test "what the suite refuses is refused" fn(heap: Heap) {
         for _ in 0..50_000_usize {
             text.append(*part)
         }
-        let read: Result[Json, ReadError] = json.read(heap, text.as_str())
+        let read: Result<Json, ReadError> = json.read(heap, text.as_str())
         match read.move() {
             Ok(_) => panic("it is taken"),
             Err(error) => {

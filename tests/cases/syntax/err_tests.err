@@ -13,8 +13,8 @@ test "
 err_tests.hype:8:5: error: an attribute, `pub` or `export` cannot stand before this
 pub test "seen" { }
     ^^^^
-err_tests.hype:9:18: error: expected `(`, found `[`
-test "generic" fn[T]() { }
+err_tests.hype:9:18: error: expected `(`, found `<`
+test "generic" fn<T>() { }
                  ^
 err_tests.hype:10:15: error: expected `{`, found the end of the line
 test "no body"
@@ -29,7 +29,7 @@ err_tests.hype:13:26: error: expected `(`, found `{`
 test "no parentheses" fn { }
                          ^
 err_tests.hype:14:51: error: expected `{`, found the end of the line
-test "a result with no body" fn() -> Result[(), A]
+test "a result with no body" fn() -> Result<(), A>
                                                   ^
 err_tests.hype:15:1: error: expected an item, found `unsafe`
 unsafe test "unsafe" { }

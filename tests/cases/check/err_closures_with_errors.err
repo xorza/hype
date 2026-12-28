@@ -61,13 +61,13 @@ src/exits.hype:20:5: error: this value is not used: `.drop()` discards it
 src/exits.hype:20:7: error: expected `i32`, found `bool`
     f(true)
       ^^^^
-src/exits.hype:23:25: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+src/exits.hype:23:25: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
     let f = |n: i32| { b? }
                         ^
-src/exits.hype:27:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+src/exits.hype:27:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
     let f = |n: i32| { let x = b?
                                 ^
-src/exits.hype:32:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+src/exits.hype:32:33: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
     let f = |n: i32| { let x = b?
                                 ^
 src/exits.hype:38:38: error: `missing` is not declared
@@ -115,31 +115,31 @@ fn h() { let c = |x| x
 src/given.hype:11:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn i() { let c = |x: i32| 1
                           ^
-src/lent.hype:4:4: error: expected `bool`, found `Option[_]`
+src/lent.hype:4:4: error: expected `bool`, found `Option<_>`
  b(a) }
    ^
-src/lent.hype:6:4: error: expected `bool`, found `Option[Option[_]]`
+src/lent.hype:6:4: error: expected `bool`, found `Option<Option<_>>`
  b(Some(a)) }
    ^^^^^^^
-src/lent.hype:7:27: error: nothing here states the argument of `T`: a call states it in `[]`
+src/lent.hype:7:27: error: nothing here states the argument of `T`: a call states it in `< >`
 fn d() { let a = |x: i32| None
                           ^^^^
 src/lent.hype:8:4: error: expected `bool`, found a closure
  b(a) }
    ^
-src/lent.hype:9:22: error: nothing here states the argument of `T`: a call states it in `[]`
+src/lent.hype:9:22: error: nothing here states the argument of `T`: a call states it in `< >`
 fn e() { let a = (a: None, b: 1)
                      ^^^^
 src/lent.hype:9:31: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn e() { let a = (a: None, b: 1)
                               ^
-src/lent.hype:13:4: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option[_]`
+src/lent.hype:13:4: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option<_>`
  t(&a) }
    ^^
-src/lent.hype:14:12: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option[_]`
+src/lent.hype:14:12: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option<_>`
 fn h() { t(&|x: i32| None) }
            ^^^^^^^^^^^^^^
-src/lent.hype:15:31: error: nothing here states the argument of `T`: a call states it in `[]`
+src/lent.hype:15:31: error: nothing here states the argument of `T`: a call states it in `< >`
 fn i() { let a = |x: i32| (a: None, b: 1)
                               ^^^^
 src/lent.hype:15:40: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
@@ -157,7 +157,7 @@ fn k() { let c = |x: i32| 1
 src/numbers.hype:11:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn l() { let c = |x: i32| 1
                           ^
-src/numbers.hype:14:4: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option[_]`
+src/numbers.hype:14:4: error: expected `fn(i32) -> bool`, found `fn(i32) -> Option<_>`
  t(&c) }
    ^^
 src/results.hype:3:31: error: `missing` is not declared

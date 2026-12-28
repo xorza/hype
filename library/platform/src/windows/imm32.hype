@@ -46,7 +46,7 @@ export unsafe extern "imm32.dll" fn ImmAssociateContextEx(
 export unsafe extern "imm32.dll" fn ImmGetCompositionStringW(
     context: isize,
     index: u32,
-    to: Option[*mut u8],
+    to: Option<*mut u8>,
     size: u32,
 ) -> i32
 export unsafe extern "imm32.dll" fn ImmGetContext(window: isize) -> isize

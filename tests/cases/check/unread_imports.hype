@@ -33,12 +33,12 @@ fn asserted(heap: Heap) { assert(true) }
 // The trait of a method that is called, whoever's method it is, and that of a type an item of it names.
 fn methods(tile: &Tile) -> i32 { tile.held() }
 
-fn item[T: Index[usize]](t: &T, at: usize) -> &T.Output { &t[at] }
+fn item<T: Index<usize>>(t: &T, at: usize) -> &T.Output { &t[at] }
 
 @derive(Copy)
 struct Marked { size: u8 }
 
-fn size_of_grid() -> usize { size_of[Grid]() }
+fn size_of_grid() -> usize { size_of<Grid>() }
 
 fn main() { world.go() }
 //- src/world.hype

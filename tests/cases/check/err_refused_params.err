@@ -1,30 +1,30 @@
 src/main.hype:3:10: error: `Option` is the language's name, and a program cannot declare it
-fn plain[Option, B: Plain](it: B) { }
+fn plain<Option, B: Plain>(it: B) { }
          ^^^^^^
-src/main.hype:9:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:9:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn c() { let k = apply(|a, t| a, &put, &U) }
                        ^^^^^^^^
 src/main.hype:9:41: error: `U` is not declared
 fn c() { let k = apply(|a, t| a, &put, &U) }
                                         ^
-src/main.hype:10:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:10:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn d() { let k = apply(|a, t| a, &put, &1_i32) }
                        ^^^^^^^^
-src/main.hype:11:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:11:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn e() { let k = once(|| &put) }
                       ^^^^^^^
-src/main.hype:12:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:12:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn f() { let k = once(|| &put).lock(|x| x) }
                       ^^^^^^^
 src/main.hype:12:32: error: a closure has no method `lock`
 fn f() { let k = once(|| &put).lock(|x| x) }
                                ^^^^
 src/main.hype:13:10: error: `Array` is the language's name, and a program cannot declare it
-struct P[Array] { a: Array[u8, 3] }
+struct P<Array> { a: Array<u8, 3> }
          ^^^^^
 src/main.hype:14:19: error: `Array` is the language's name, and a program cannot declare it
-struct Q[comptime Array: usize] { a: Array[u8, 3] }
+struct Q<comptime Array: usize> { a: Array<u8, 3> }
                   ^^^^^
 src/main.hype:15:10: error: `Option` is the language's name, and a program cannot declare it
-struct R[Option] { a: Option[u8] }
+struct R<Option> { a: Option<u8> }
          ^^^^^^

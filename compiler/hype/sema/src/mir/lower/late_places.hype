@@ -47,13 +47,13 @@ pub struct LentLate {
 @derive(Copy)
 pub(parent) struct LendingCall {
     pub(parent) from: ExprId,
-    index: Option[ExprId],
+    index: Option<ExprId>,
     callee: DefId,
     shared: DefId,
     generics: ArgsId,
 }
 
-pub(parent) fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option[LendingCall] {
+pub(parent) fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option<LendingCall> {
     let shared = *lowerer.hir.tables.lending.get(&expr)?
     let (callee:, generics:, args:) = match lowerer.hir.tables.exprs[expr] {
         .Call(callee:, generics:, args:) => (callee:, generics:, args:),
@@ -76,7 +76,7 @@ pub(parent) fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option[LendingCa
 }
 
 /// The outermost call that lends the place `expr`, if one does.
-fn outermost(lowerer: &Lowerer, expr: ExprId) -> Option[LendingCall] {
+fn outermost(lowerer: &Lowerer, expr: ExprId) -> Option<LendingCall> {
     if lowerer.hir.tables.lending.is_empty() {
         return None
     }
@@ -101,7 +101,7 @@ pub(parent) fn is_late(lowerer: &Lowerer, expr: ExprId) -> bool {
 
 /// Evaluates every part of the place `expr`, where a call lends it: `None` where none does, and nothing
 /// is evaluated.
-pub(parent) fn put_off(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Option[LatePlace] {
+pub(parent) fn put_off(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Option<LatePlace> {
     let call = outermost(lowerer, expr)?
     mut late = LatePlace(
         expr:,
@@ -293,7 +293,7 @@ pub(parent) fn is_used_in(lowerer: &Lowerer, heap: Heap, from: ExprId, value: Ex
 
 /// The binding that `expr` names or names a part of, and the fields that lead there from it, the last first, up to a
 /// value of an array.
-fn fields_to(lowerer: &Lowerer, expr: ExprId, fields: &mut Vec[usize]) -> Option[BindingId] {
+fn fields_to(lowerer: &Lowerer, expr: ExprId, fields: &mut Vec<usize>) -> Option<BindingId> {
     mut expr = expr
     loop {
         expr = match lowerer.hir.tables.exprs[expr] {

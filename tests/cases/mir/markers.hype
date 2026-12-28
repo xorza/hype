@@ -7,7 +7,7 @@ struct Arg { help: i32 }
 @Arg(help: 1)
 struct Own { @Arg(help: 2) a: i32 }
 
-struct Pair[T] { a: T }
+struct Pair<T> { a: T }
 
 @Arg(help: 3)
 fn free() { }
@@ -34,22 +34,22 @@ impl Says for Own {
 
 trait Hears { @Arg(help: 8) fn hears(self: &Self) }
 
-impl[T] Pair[T] {
+impl<T> Pair<T> {
     @Arg(help: 9)
     fn go(self: &Self) { }
 }
 
 // One with no fields states the arguments of its type alone.
-struct Of[T] { }
+struct Of<T> { }
 
-struct Marked { @Of[Own] a: i32, @Of[Pair[i32]] b: i32 }
+struct Marked { @Of<Own> a: i32, @Of<Pair<i32>> b: i32 }
 
 impl Marked {
-    @Of[Own]
+    @Of<Own>
     fn kept() -> i32 {
         mut count: i32 = 0
         comptime for f in Self.fields {
-            if f.has(Of[Own]) { count += 1 }
+            if f.has(Of<Own>) { count += 1 }
         }
         count
     }

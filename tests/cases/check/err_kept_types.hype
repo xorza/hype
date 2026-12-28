@@ -6,27 +6,27 @@ name = "corpus.err_kept_types"
 use core.iter.Iterator
 
 comptime WIDE = 3_usize
-comptime Row = Array[u8, WIDE]
-comptime Wrong = Array[Missing, WIDE]
-comptime WrongToo = Array[WIDE, WIDE]
+comptime Row = Array<u8, WIDE>
+comptime Wrong = Array<Missing, WIDE>
+comptime WrongToo = Array<WIDE, WIDE>
 
 trait Show { }
 impl Show for Row { }
 impl Show for Wrong { }
 impl Show for WrongToo { }
-impl Show for Array[Missing, WIDE] { }
+impl Show for Array<Missing, WIDE> { }
 
-struct Held[T, U = Array[u8, WIDE]] { a: T, b: U }
-struct Lost[T, U = Array[Missing, WIDE]] { a: T, b: U }
-struct Gives[I: Iterator, U = (a: I.Item, b: Missing)] { a: I, b: U }
+struct Held<T, U = Array<u8, WIDE>> { a: T, b: U }
+struct Lost<T, U = Array<Missing, WIDE>> { a: T, b: U }
+struct Gives<I: Iterator, U = (a: I.Item, b: Missing)> { a: I, b: U }
 
-trait Put[T] { }
-impl Put[Held[u8]] for u8 { }
-impl Put[Lost[u8]] for u16 { }
-fn gives[I: Iterator, T: Put[Gives[I]]](t: T) { }
+trait Put<T> { }
+impl Put<Held<u8>> for u8 { }
+impl Put<Lost<u8>> for u16 { }
+fn gives<I: Iterator, T: Put<Gives<I>>>(t: T) { }
 
 // A constant's name that stands for a type is no value, wherever it is written.
-struct Of { a: Array[u8, Row] }
-impl Show for Array[u8, Row] { }
+struct Of { a: Array<u8, Row> }
+impl Show for Array<u8, Row> { }
 
 fn main() { }

@@ -41,7 +41,7 @@ pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {
 }
 
 /// Opens a socket at an address: one that listens, or that messages come to.
-pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result[Bound, NetError] {
+pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
     unsafe {
         let first = bound(at, kind)
         // A machine with no IPv6 has the addresses of the other kind alone.
@@ -54,7 +54,7 @@ pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result[Bound, NetError] {
     }
 }
 
-unsafe fn bound(at: Address, kind: Kind) -> Result[Bound, Failure] {
+unsafe fn bound(at: Address, kind: Kind) -> Result<Bound, Failure> {
     unsafe {
         let family = at.ip.family()
         let socket = calls.new_socket(family, kind)?
@@ -70,7 +70,7 @@ unsafe fn bound(at: Address, kind: Kind) -> Result[Bound, Failure] {
 }
 
 /// Has a socket be at an address, and gives it with the port the system chose.
-unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result[Address, Failure] {
+unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failure> {
     unsafe {
         let family = at.ip.family()
         if family == Family.V6 {
@@ -91,7 +91,7 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result[Address, Failur
 }
 
 /// Opens a socket that listens at a path.
-pub(parent) unsafe fn listen_at_path(path: &Str) -> Result[*mut Source, NetError] {
+pub(parent) unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
     unsafe {
         at_path(path, |socket, raw| unsafe {
             calls.bind_socket(socket, raw)?
@@ -101,7 +101,7 @@ pub(parent) unsafe fn listen_at_path(path: &Str) -> Result[*mut Source, NetError
 }
 
 /// A connection to who listens at a path. Windows does not say that its call for that never waits.
-pub(parent) unsafe fn connect_to_path(path: &Str) -> Result[*mut Source, NetError] {
+pub(parent) unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetError> {
     unsafe {
         match at_path(path, |socket, raw| unsafe { calls.connect_to(socket, raw) }) {
             Ok(source) => Ok(source),
@@ -114,8 +114,8 @@ pub(parent) unsafe fn connect_to_path(path: &Str) -> Result[*mut Source, NetErro
 
 unsafe fn at_path(
     path: &Str,
-    begin: &mut fn(usize, &mut RawAddress) -> Result[(), Failure],
-) -> Result[*mut Source, NetError] {
+    begin: &mut fn(usize, &mut RawAddress) -> Result<(), Failure>,
+) -> Result<*mut Source, NetError> {
     mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
     unsafe {
         let socket = calls.new_socket(Family.Unix, Kind.Stream)?
@@ -136,7 +136,7 @@ unsafe fn at_path(
 }
 
 /// The record of a socket, which is closed where the system cannot tell of it.
-unsafe fn open(socket: usize, family: Family) -> Result[*mut Source, Failure] {
+unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failure> {
     unsafe {
         match (*Scheduler.of_program()).open(socket, family) {
             Ok(source) => Ok(source),
@@ -154,7 +154,7 @@ unsafe fn open(socket: usize, family: Family) -> Result[*mut Source, Failure] {
 pub(parent) unsafe fn open_messages(
     to: &mut RawAddress,
     family: Family,
-) -> Result[*mut Source, NetError] {
+) -> Result<*mut Source, NetError> {
     unsafe {
         match messages(to, family) {
             Ok(source) => Ok(source),
@@ -166,7 +166,7 @@ pub(parent) unsafe fn open_messages(
 }
 
 @when(target.os == Os.Linux)
-unsafe fn messages(to: &mut RawAddress, family: Family) -> Result[*mut Source, Failure] {
+unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<*mut Source, Failure> {
     unsafe {
         let socket = calls.new_socket(family, Kind.Datagram)?
         if calls.connect_to(socket, to) is Err(failure) {
@@ -178,7 +178,7 @@ unsafe fn messages(to: &mut RawAddress, family: Family) -> Result[*mut Source, F
 }
 
 /// As `open`, of a connection.
-pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut Source, NetError] {
+pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result<*mut Source, NetError> {
     unsafe {
         if family != Family.Unix {
             // Where it fails, small writes are slower.
@@ -201,7 +201,7 @@ pub(parent) fn no_connection(error: NetError) -> NetError {
 }
 
 /// Starts what may wait, where it enters no socket first.
-pub(parent) async fn begin() -> Result[(), NetError] {
+pub(parent) async fn begin() -> Result<(), NetError> {
     unsafe { task.begin(task_of_system().await()).await()? }
 }
 
@@ -217,13 +217,13 @@ async fn task_of_system() -> *mut Task {
 }
 
 /// Has the task be the one that reads or writes, until it leaves.
-pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), NetError] {
+pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), NetError> {
     task_of_system().await().drop()
     unsafe { Source.enter(source, side).await() }?
 }
 
 /// Writes the first of the bytes, as many as the system takes now, and gives how many: 0 where another task writes.
-pub(parent) unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result[usize, NetError] {
+pub(parent) unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result<usize, NetError> {
     unsafe {
         if !Source.try_enter(source, Side.Write) {
             return Ok(0)
@@ -240,7 +240,7 @@ pub(parent) unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result[usi
     }
 }
 
-pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
+pub(parent) unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
     match unsafe { calls.end_writes((*source).number) } {
         // Nobody is there to be told: macOS says so where the other end is closed, and each where it
         // was cut off.
@@ -252,8 +252,8 @@ pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
 /// Has a connection ask whether the other end is there after `keep`, or never.
 pub(parent) unsafe fn keep_alive(
     source: *mut Source,
-    keep: Option[KeepAlive],
-) -> Result[(), NetError] {
+    keep: Option<KeepAlive>,
+) -> Result<(), NetError> {
     match unsafe { calls.keep_alive((*source).number, keep) } {
         // Nobody is there to be asked, by which Windows says that the time is up.
         Err(.Error(.Reset | .TimedOut)) => Ok(()),

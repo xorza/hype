@@ -14,11 +14,11 @@ use told.text_of
 /// The open files, by the names the editor has for them.
 pub struct Documents {
     heap: Heap,
-    files: Map[String, Document],
+    files: Map<String, Document>,
     /// The one that was opened or changed last.
-    last: Option[String],
+    last: Option<String>,
     /// The files that are closed since the programs were held to the disk, which no other document stands for.
-    closed: Vec[Closed],
+    closed: Vec<Closed>,
 }
 
 /// A file that is closed.
@@ -29,7 +29,7 @@ impl Documents {
         Documents(heap:, files: Map.new(heap), last: None, closed: Vec.new(heap))
     }
 
-    pub fn get(self: &Self, name: &Str) -> Option[&Document] {
+    pub fn get(self: &Self, name: &Str) -> Option<&Document> {
         self.files.get(name)
     }
 
@@ -38,7 +38,7 @@ impl Documents {
         self.get(name) else { panic("the questions of a document end with it") }
     }
 
-    pub fn get_mut(self: &mut Self, name: &Str) -> Option[&mut Document] {
+    pub fn get_mut(self: &mut Self, name: &Str) -> Option<&mut Document> {
         self.files.get_mut(name)
     }
 
@@ -48,7 +48,7 @@ impl Documents {
     }
 
     /// Gives the document `name` another text. `None` where it is not open, or the text is too long.
-    pub fn change(self: &mut Self, name: &Str, version: Option[i32], text: &Str) -> Option[()] {
+    pub fn change(self: &mut Self, name: &Str, version: Option<i32>, text: &Str) -> Option<()> {
         self.files.get_mut(name)?.change(self.heap, version, text)?
         self.last = Some(String.from(self.heap, name))
         Some(())
@@ -56,7 +56,7 @@ impl Documents {
 
     /// Closes a document. Its file has the text of another that is open, or that of the disk, which is to be
     /// asked for. `None` where it is not open.
-    pub fn close(self: &mut Self, name: &Str) -> Option[()] {
+    pub fn close(self: &mut Self, name: &Str) -> Option<()> {
         let Document(place:, kind:, ..) = self.files.remove(name)?
         if text_of(&self.last) == Some(name) {
             self.last = None
@@ -74,7 +74,7 @@ impl Documents {
     }
 
     /// The file that was opened or changed last, where its document stands for it: its URI.
-    pub fn last_uri(self: &Self) -> Option[&Str] {
+    pub fn last_uri(self: &Self) -> Option<&Str> {
         let name = text_of(&self.last)?
         match &self.files.get(name)?.place {
             .Known(uri:, ..) => (self.standing_for(uri.as_str())?.name == name).then(
@@ -85,12 +85,12 @@ impl Documents {
     }
 
     /// The path of a closed file whose text on the disk is to be asked for.
-    pub fn next_closed(self: &Self) -> Option[&Str] {
+    pub fn next_closed(self: &Self) -> Option<&Str> {
         Some(self.closed.last()?.path.as_str())
     }
 
     /// The closed file at `path`, which waits no longer. `None` where it is open again.
-    pub fn take_closed(self: &mut Self, path: &Str) -> Option[Closed] {
+    pub fn take_closed(self: &mut Self, path: &Str) -> Option<Closed> {
         let nth = self.closed.iter().position(|one| one.path.as_str() == path)?
         let closed = self.closed.remove(nth)
         if self.standing_for(closed.uri.as_str()) is Some(_) { None } else { Some(closed.move()) }
@@ -98,8 +98,8 @@ impl Documents {
 
     /// The name of a document that the programs are not held to yet, which it counts as held to from here
     /// on. It stands for its file, and is known to have a home or none.
-    pub fn take_new(self: &mut Self) -> Option[String] {
-        mut name: Option[String] = None
+    pub fn take_new(self: &mut Self) -> Option<String> {
+        mut name: Option<String> = None
         for (key: one, value: document) in &self.files {
             if !document.is_new || document.home is .Unasked {
                 continue
@@ -128,14 +128,14 @@ impl Documents {
         self.closed.is_empty() && self.has_homes()
     }
 
-    pub fn iter(self: &Self) -> Iter[String, Document] {
+    pub fn iter(self: &Self) -> Iter<String, Document> {
         self.files.iter()
     }
 
     /// The document that has the text of the file whose real path has the URI `uri`, and the editor's name for it.
     /// Of several that a link gives one file, it is the one opened last: the others are of no program.
-    pub fn standing_for(self: &Self, uri: &Str) -> Option[(name: &Str, document: &Document)] {
-        mut standing: Option[(name: &Str, document: &Document)] = None
+    pub fn standing_for(self: &Self, uri: &Str) -> Option<(name: &Str, document: &Document)> {
+        mut standing: Option<(name: &Str, document: &Document)> = None
         for (key: name, value: document) in &self.files {
             if &document.place is .Known(uri: known, ..) {
                 if known.as_str() == uri {
@@ -168,7 +168,7 @@ impl Documents {
     }
 
     /// The texts of those that lie on the disk, by the URIs of their real paths.
-    pub fn texts(self: &Self) -> Map[String, String] {
+    pub fn texts(self: &Self) -> Map<String, String> {
         mut texts = Map.new(self.heap)
         for (key: name, value: document) in &self.files {
             if &document.place is .Known(uri:, ..) {
@@ -185,7 +185,7 @@ impl Documents {
 
     /// The editor's name for a file of a program. `None` of one that lies in no folder, as those of `core`
     /// where there is no cache to write them to.
-    pub fn name_of(self: &Self, file: &SourceFile) -> Option[String] {
+    pub fn name_of(self: &Self, file: &SourceFile) -> Option<String> {
         let uri = uri_of(self.heap, file)?
         match self.standing_for(uri.as_str()) {
             Some((name:, ..)) => Some(String.from(self.heap, name)),
@@ -195,6 +195,6 @@ impl Documents {
 }
 
 /// The URI of a file of a program, by its real path. `None` of one that lies in no folder.
-pub fn uri_of(heap: Heap, file: &SourceFile) -> Option[String] {
+pub fn uri_of(heap: Heap, file: &SourceFile) -> Option<String> {
     is_absolute(file.name()).then(|| uri.of_path(heap, file.name()))
 }

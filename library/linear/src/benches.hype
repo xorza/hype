@@ -18,7 +18,7 @@ bench "a matrix by a matrix" fn(bench: Bench) {
 }
 
 bench "the inverse of a matrix" fn(bench: Bench) {
-    bench.run_on(|| Mat4[f32].of_columns([Vec4.X, Vec4.ONE, Vec4.Z, Vec4.W]), |m| m.inverse())
+    bench.run_on(|| Mat4<f32>.of_columns([Vec4.X, Vec4.ONE, Vec4.Z, Vec4.W]), |m| m.inverse())
 }
 
 bench "1000 places by a matrix" fn(heap: Heap, bench: Bench) {

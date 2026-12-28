@@ -41,7 +41,7 @@ use value.symbol.Symbol
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
 @derive(Copy, Eq)
-pub(parent) struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
+pub(parent) struct Candidate { pub def: DefId, pub args: Option<ArgsId> }
 
 /// The method named at `name` that a trait gives the type `ty`, which has none of its
 /// own, with its generic arguments, `ty` its `Self`: for a parameter, a trait of its
@@ -53,7 +53,7 @@ pub(parent) fn trait_method(
     ty: TyId,
     method: MethodName,
     node: NodeId,
-) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
     let MethodName(at: name, written:) = method
     let symbol = checker.names.symbol(name)
     let found = trait_candidates(checker, ty, symbol)
@@ -103,7 +103,7 @@ pub(parent) fn no_method(
     let at = checker.names.at_token(name)
     if checker.names.program.editor is Some(_) {
         let symbol = checker.names.symbol(name)
-        mut traits: Vec[DefId] = Vec.new(checker.heap)
+        mut traits: Vec<DefId> = Vec.new(checker.heap)
         for candidate in traits_of(checker, ty, Sought.All) {
             if has_function(checker.names.program, candidate.def, symbol) {
                 traits.push(candidate.def)
@@ -117,7 +117,7 @@ pub(parent) fn no_method(
 }
 
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
-pub(parent) fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[Candidate] {
+pub(parent) fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec<Candidate> {
     traits_of(checker, ty, Sought.Method(symbol))
 }
 
@@ -143,9 +143,9 @@ impl Sought {
     }
 }
 
-pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candidate] {
+pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec<Candidate> {
     let module_id = checker.names.scope.module
-    mut found: Vec[Candidate] = Vec.new(checker.heap)
+    mut found: Vec<Candidate> = Vec.new(checker.heap)
     let bounds = bounds_on(checker, ty)
     let is_in_instance = checker.names.is_in_instance()
     let program = &mut *checker.names.program
@@ -189,7 +189,7 @@ pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec
     found
 }
 
-fn all_traits(program: &Program) -> Vec[DefId] {
+fn all_traits(program: &Program) -> Vec<DefId> {
     mut found = Vec.new(program.heap)
     for def in program.defs.ids() {
         if program.defs[def].kind == DefKind.Trait {
@@ -213,7 +213,7 @@ pub(parent) fn trait_method_of_type(
     base: NodeId,
     method: MethodName,
     node: NodeId,
-) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
     if trait_method(checker, ty, method, node) is Some(found) {
         return Some(found)
     }
@@ -244,7 +244,7 @@ pub(parent) fn trait_method_of_type(
 
 /// The parameter of `def`, a struct or an enum with the arguments `args`, of the first of them not known
 /// that the types `fitting` do not all state alike.
-fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) -> Option[Symbol] {
+fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) -> Option<Symbol> {
     let types = &program.types
     let is_open = |arg: Arg| {
         match arg {
@@ -273,7 +273,7 @@ fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) 
 
 /// The types of the impls that may give `ty` a method `symbol`, as [`may_have_method`] asks it, each with
 /// arguments of its own that nothing states yet.
-fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[TyId] {
+fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec<TyId> {
     mut fitting = Vec.new(checker.heap)
     if !checker.names.program.types.facts(ty).holds_infer {
         return fitting.move()
@@ -297,7 +297,7 @@ pub(parent) fn impls_that_may_be(
     checker: &mut Checker,
     def: DefId,
     ty: TyId,
-) -> Vec[(block: ImplId, own: TyId)] {
+) -> Vec<(block: ImplId, own: TyId)> {
     mut found = Vec.new(checker.heap)
     mut blocks = Vec.new(checker.heap)
     // Its arguments, and what it is, may be told later.
@@ -318,7 +318,7 @@ pub(parent) fn impls_that_may_be(
 
 /// Arguments of the parameters of the impl `block` that nothing states: `None` where a parameter's
 /// type is an error.
-fn fresh_args(checker: &mut Checker, block: ImplId) -> Option[ArgsId] {
+fn fresh_args(checker: &mut Checker, block: ImplId) -> Option<ArgsId> {
     mut args = Vec.new(checker.heap)
     let row = checker.names.program.defs.impl_generics[block]
     for nth in row.start()..row.end() {
@@ -358,7 +358,7 @@ pub(parent) fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -
 /// of its trait where `ty` is an associated type: in the body of one instance, those of each
 /// parameter, and of each associated type of one, that stands for `ty`. An iterator by them is
 /// bounded by `IntoIterator` too.
-fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
+fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec<TraitRef> {
     let env = checker.names.scope.env
     mut bounds = Vec.new(checker.heap)
     if checker.kind(ty) is .Assoc(assoc) {
@@ -392,7 +392,7 @@ comptime ASSOC_BOUNDS_MAX: usize = 128
 /// Pushes to `out` the bounds of each associated type that stands for `ty` in the body of one
 /// instance: those of the traits its function's parameters are bounded by, and of the traits
 /// these associated types are bounded by in turn.
-fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
+fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec<TraitRef>) {
     mut stated = Vec.new(checker.heap)
     for nth in checker.names.scope.env {
         stated.push(checker.names.program.defs.predicates[nth].trait_ref)
@@ -403,7 +403,7 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
     while nth < held.len() && left > 0 {
         let next = held[nth]
         let program = &*checker.names.program
-        mut items: Vec[DefId] = Vec.new(checker.heap)
+        mut items: Vec<DefId> = Vec.new(checker.heap)
         for item in program.members.items_of(next.def) {
             if program.defs[*item].kind == DefKind.AssocType {
                 items.push(*item)
@@ -439,10 +439,10 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
 pub(parent) fn trait_call(
     checker: &mut Checker,
     trait_def: DefId,
-    written: Option[WrittenArgs],
+    written: Option<WrittenArgs>,
     method: MethodName,
     node: NodeId,
-) -> Result[(def: DefId, args: ArgsId), Reported] {
+) -> Result<(def: DefId, args: ArgsId), Reported> {
     let MethodName(at: name, written: own) = method
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
@@ -494,10 +494,10 @@ fn own_args(
     checker: &mut Checker,
     def: DefId,
     mark: usize,
-    inference: Result[Inference, Reported],
-    written: Option[WrittenArgs],
+    inference: Result<Inference, Reported>,
+    written: Option<WrittenArgs>,
     node: NodeId,
-) -> Result[ArgsId, Reported] {
+) -> Result<ArgsId, Reported> {
     let params = checker.names.program.defs.generics[def]
     let pushed = checker.walk.arg_stack.len() - mark
     let own = match inference {
@@ -554,7 +554,7 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
 
 /// What is wrong with the bound `obligation` where nothing meets it, whatever the call's arguments
 /// that are not known yet are.
-fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
+fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option<Unmet> {
     let goal = goal_of(checker, obligation)?.trait_ref
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
@@ -570,7 +570,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
 /// where one is an error, which is reported, but for one [that a bound states](args_beside_stated),
 /// and where it asks for an effect, which what is in force for it implements, as its `with` is held to.
-pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
+pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<Asked> {
     let args = match resolved_args(checker, obligation.args) {
         Ok(args) => args,
         Err(_) => args_beside_stated(checker, obligation)?,
@@ -585,10 +585,10 @@ pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[
 }
 
 /// The arguments of the call of `obligation`, where each that is an error is one that a bound of the
-/// function states: `T` of `[T, I: Iterator[Item = T]]` is an error where `I` is no `Iterator`, which nothing
+/// function states: `T` of `<T, I: Iterator<Item = T>>` is an error where `I` is no `Iterator`, which nothing
 /// tells but the bound. So is one of an effect that is not in force, which no bound of another asks for.
-fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option[ArgsId] {
-    mut is_stated: Vec[bool] = Vec.new(checker.heap)
+fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option<ArgsId> {
+    mut is_stated: Vec<bool> = Vec.new(checker.heap)
     mut args = Vec.new(checker.heap)
     for nth in 0..checker.names.program.types.args[obligation.args].len() {
         is_stated.push(false)
@@ -620,7 +620,7 @@ fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option[A
 }
 
 /// Takes what the bounds of `def` state, called with the arguments `args`, for what is not known yet of
-/// either: `T` of `[T, I: Iterator[Item = T]]` is what `I`, which an argument has told, gives, and so
+/// either: `T` of `<T, I: Iterator<Item = T>>` is what `I`, which an argument has told, gives, and so
 /// it is where a trait that `I` is bounded by is built on such an `Iterator`. What differs is told of
 /// once the call is whole. Gives whether it made a type known.
 pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) -> bool {
@@ -661,7 +661,7 @@ pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, nod
 
 /// What is wrong with the bound `obligation` where the type has the trait, and an associated type of it
 /// is another than the bound states.
-fn states_other(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
+fn states_other(checker: &mut Checker, obligation: Obligation) -> Option<Unmet> {
     if checker.names.program.defs.predicates[obligation.bound].stated == NO_STATED {
         return None
     }
@@ -696,7 +696,7 @@ pub(parent) fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet:
 }
 
 /// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it, has as another type.
-pub(parent) fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option[StatedPair] {
+pub(parent) fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option<StatedPair> {
     if dyn_ty.stated == NO_ITEMS {
         return None
     }
@@ -708,7 +708,7 @@ pub(parent) fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Op
 
 /// The first type that `asked` states as another than it is. What is not known yet of either becomes what
 /// the other says, and what that leaves open is held to it at the body's end.
-fn differs(checker: &mut Checker, asked: Asked) -> Option[StatedPair] {
+fn differs(checker: &mut Checker, asked: Asked) -> Option<StatedPair> {
     let env = checker.names.scope.env
     for StatedPair(item:, found:, stated:) in stated_pairs(checker.names.program, asked, &env) {
         mut is_open = false

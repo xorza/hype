@@ -18,7 +18,7 @@ use std.random.Random
 use std.random.handed.HandedRandom
 
 /// `None` where the package refuses what it is given.
-pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
+pub fn answer(heap: Heap, asked: &Request) -> Option<Vec<u8>> {
     match asked.operation {
         "hash" |
         "hmac" |
@@ -72,8 +72,8 @@ pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
         },
         "mlkem_seal" => {
             let key = mlkem.EncapsulationKey.from_bytes(asked.bytes(0).as_slice())?
-            let message: Array[u8, 32] = asked.array(1)?
-            mut words = Array[u64, 4].filled(0)
+            let message: Array<u8, 32> = asked.array(1)?
+            mut words = Array<u64, 4>.filled(0)
             for (at:, item: byte) in message.iter().enumerate() {
                 words[at / 8] |= u64.from(*byte) << u64.from(at % 8 * 8)
             }
@@ -88,7 +88,7 @@ pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
     }
 }
 
-fn encrypted(asked: &Request, cipher: &dyn Aead) -> Option[Vec[u8]] {
+fn encrypted(asked: &Request, cipher: &dyn Aead) -> Option<Vec<u8>> {
     let nonce = asked.array(2)?
     mut text = asked.bytes(3)
     let beside = asked.bytes(4)
@@ -103,7 +103,7 @@ fn encrypted(asked: &Request, cipher: &dyn Aead) -> Option[Vec[u8]] {
     Some(text.move())
 }
 
-fn hashed(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
+fn hashed(heap: Heap, asked: &Request) -> Option<Vec<u8>> {
     match asked.name(0) {
         "md5" => by_hash(heap, md5.Digest.new(), asked),
         "sha1" => by_hash(heap, sha1.Digest.new(), asked),
@@ -121,7 +121,7 @@ fn hashed(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
     }
 }
 
-fn by_hash[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
+fn by_hash<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
     mut out = Vec.filled(heap, new.size(), 0_u8)
     match asked.operation {
         "hash" => {
@@ -149,7 +149,7 @@ fn by_hash[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
 }
 
 /// What takes a digest of the message, and not the message.
-fn by_digest[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
+fn by_digest<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
     let digest = |at: usize| {
         mut hash = new.clone()
         hash.write(asked.bytes(at).as_slice())
@@ -224,17 +224,17 @@ fn hash_name(asked: &Request) -> HashName {
     }
 }
 
-fn copied(heap: Heap, bytes: &[u8]) -> Vec[u8] {
+fn copied(heap: Heap, bytes: &[u8]) -> Vec<u8> {
     mut copy = Vec.new(heap)
     copy.push_all(bytes)
     copy
 }
 
-fn truth(heap: Heap, is_so: bool) -> Vec[u8] {
+fn truth(heap: Heap, is_so: bool) -> Vec<u8> {
     Vec.filled(heap, 1, if is_so { 1 } else { 0 })
 }
 
-fn shaken(heap: Heap, asked: &Request) -> Vec[u8] {
+fn shaken(heap: Heap, asked: &Request) -> Vec<u8> {
     mut shake = if asked.name(0) == "128" { Shake.new128() } else { Shake.new256() }
     shake.write(asked.bytes(1).as_slice())
     mut out = Vec.filled(heap, asked.number(2), 0_u8)

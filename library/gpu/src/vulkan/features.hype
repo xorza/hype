@@ -196,7 +196,7 @@ impl Flags for i32 {
 }
 
 /// What comes next.
-impl Flags for Option[*mut u8] {
+impl Flags for Option<*mut u8> {
     fn is_within(self: &Self, _had: &Self) -> bool {
         true
     }
@@ -221,7 +221,7 @@ test "a device has what is needed where no needed flag is missing" {
 test "what a struct has after its last flag says nothing" {
     mut needed = VkPhysicalDeviceVulkan14Features()
     // 21 flags after 16 bytes, in a struct of a multiple of 8.
-    assert(size_of[VkPhysicalDeviceVulkan14Features]() == 104)
+    assert(size_of<VkPhysicalDeviceVulkan14Features>() == 104)
     let at: *mut VkPhysicalDeviceVulkan14Features = &mut needed
     let words: *mut u32 = at.cast()
     unsafe { words.add(25).write(1) }

@@ -11,7 +11,7 @@ pub struct Repeat {
     /// The time from one to the next, 0 where nothing repeats.
     interval_ns: u64,
     delay_ns: u64,
-    held: Option[Held],
+    held: Option<Held>,
 }
 
 /// The last key that went down, by the system's number, and when it is told next.
@@ -48,12 +48,12 @@ impl Repeat {
     }
 
     /// How long until a key is to be told again.
-    pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
+    pub fn left_ns(self: &Self, now_ns: u64) -> Option<u64> {
         self.held.map(|held| if held.next_ns > now_ns { held.next_ns - now_ns } else { 0 })
     }
 
     /// The key that is to be told again by now, once however late it is: a program that was busy does not type a row of them.
-    pub fn take(self: &mut Self, now_ns: u64) -> Option[u32] {
+    pub fn take(self: &mut Self, now_ns: u64) -> Option<u32> {
         if self.held is Some(held) && held.next_ns <= now_ns {
             self.held = Some(Held(key: held.key, next_ns: now_ns + self.interval_ns))
             return Some(held.key)

@@ -3,9 +3,9 @@ name = "corpus.err_bound_layout"
 //- src/main.hype
 use core.iter.Iterator
 
-struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+struct Peek<I: Iterator> { iter: I, held: Option<I.Item> }
 
-impl[I: Iterator] Peek[I] {
+impl<I: Iterator> Peek<I> {
     fn new(iter: I) -> Self { Peek(iter: iter.move(), held: None) }
 }
 

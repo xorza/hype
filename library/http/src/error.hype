@@ -98,7 +98,7 @@ impl HttpError {
     }
 
     /// What the client is told in whichever version whose request is a message, and none that is taken.
-    pub fn refusal(self: Self) -> Option[Status] {
+    pub fn refusal(self: Self) -> Option<Status> {
         match self {
             .TooLong(.Headers) => Some(Status.HEADERS_TOO_LARGE),
             .Malformed(.UnknownMethod) => Some(Status.NOT_IMPLEMENTED),
@@ -113,13 +113,13 @@ impl HttpError {
     }
 }
 
-impl From[NetError] for HttpError {
+impl From<NetError> for HttpError {
     fn from(error: NetError) -> HttpError {
         HttpError.Net(error)
     }
 }
 
-impl From[TlsError] for HttpError {
+impl From<TlsError> for HttpError {
     fn from(error: TlsError) -> HttpError {
         match error {
             .Tls(error) => HttpError.Tls(error),
@@ -130,19 +130,19 @@ impl From[TlsError] for HttpError {
     }
 }
 
-impl From[TimedOut] for HttpError {
+impl From<TimedOut> for HttpError {
     fn from(_timed_out: TimedOut) -> HttpError {
         HttpError.Net(NetError.TimedOut)
     }
 }
 
-impl From[Malformed] for HttpError {
+impl From<Malformed> for HttpError {
     fn from(why: Malformed) -> HttpError {
         HttpError.Malformed(why)
     }
 }
 
-impl From[ChannelError] for HttpError {
+impl From<ChannelError> for HttpError {
     fn from(error: ChannelError) -> HttpError {
         match error {
             .Stopped => HttpError.Net(NetError.Stopped),

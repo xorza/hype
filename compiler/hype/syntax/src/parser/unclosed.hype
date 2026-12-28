@@ -33,8 +33,8 @@ pub(parent) struct Cut {
 
 /// What a text's braces lack, each list by where the items start.
 pub(parent) struct Unclosed {
-    lost: Vec[Lost],
-    cuts: Vec[Cut],
+    lost: Vec<Lost>,
+    cuts: Vec<Cut>,
     /// Whether each brace of the text closes one, is closed, or is one of `lost`.
     pub is_known: bool,
 }
@@ -56,14 +56,14 @@ struct Open {
     /// How many braces were open before it.
     outer_count: usize,
     /// The token past the last `}` of its own, where none is open.
-    end: Option[usize],
+    end: Option<usize>,
     /// The first `{` of its own that nothing closes.
-    lost: Option[usize],
+    lost: Option<usize>,
     /// Whether only its attributes have been met, each on a line that starts as an item does.
     is_marks: bool,
 }
 
-struct Scan { braces: Vec[Brace], items: Vec[Open], found: Unclosed }
+struct Scan { braces: Vec<Brace>, items: Vec<Open>, found: Unclosed }
 
 impl Unclosed {
     pub(parent) fn new(heap: Heap) -> Unclosed {
@@ -71,7 +71,7 @@ impl Unclosed {
     }
 
     /// The item that starts at a token, where a `{` in it is not closed.
-    pub(parent) fn cut_of(self: &Self, item: usize) -> Option[Cut] {
+    pub(parent) fn cut_of(self: &Self, item: usize) -> Option<Cut> {
         let cuts = self.cuts.as_slice()
         let cut = cuts.get(cuts.count_before(|cut| cut.item < item))?
         (cut.item == item).then(|| *cut)
@@ -160,7 +160,7 @@ impl Unclosed {
 
 /// Whether the line that starts here, at `column`, starts an item. A `comptime` starts one where it
 /// stands no deeper than the item before, and else a statement of that.
-fn is_item_line(parser: &Parser, before: Option[&Open], column: usize) -> bool {
+fn is_item_line(parser: &Parser, before: Option<&Open>, column: usize) -> bool {
     if parser.at(TokenKind.KwComptime) && !(parser.nth(1) is .KwIf | .KwFor | .KwMatch) {
         return match before {
             Some(item) => column <= item.column,
@@ -171,7 +171,7 @@ fn is_item_line(parser: &Parser, before: Option[&Open], column: usize) -> bool {
 }
 
 impl Scan {
-    fn last_item(self: &mut Self) -> Option[&mut Open] {
+    fn last_item(self: &mut Self) -> Option<&mut Open> {
         let count = self.items.len()
         if count == 0 { None } else { Some(&mut self.items[count - 1]) }
     }
@@ -211,7 +211,7 @@ impl Scan {
 
     /// Closes the `{` that a `}` at `column`, where that is first on its line, stands under, or else
     /// the last one open.
-    fn close(self: &mut Self, at: usize, column: Option[usize]) {
+    fn close(self: &mut Self, at: usize, column: Option<usize>) {
         let count = self.braces.len()
         if count == 0 {
             self.found.is_known = false

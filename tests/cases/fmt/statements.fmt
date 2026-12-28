@@ -104,7 +104,7 @@ fn more() -> i32 {
     let (a: b, c:) = p
     (let x:, mut y:): Pair = p
     (left: mut (x:, y:), right: let z, mut w:) = p
-    shapes.Point[i32](mut x, ..) = p
+    shapes.Point<i32>(mut x, ..) = p
     (
         x: // of the value
             mut x,

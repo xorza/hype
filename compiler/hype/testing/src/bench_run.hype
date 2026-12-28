@@ -23,7 +23,7 @@ use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace
 export struct OlderBuild {
     /// Runs the bench its one argument names.
     executable: String,
-    benches: Vec[TestLabel],
+    benches: Vec<TestLabel>,
 }
 
 impl OlderBuild {
@@ -32,14 +32,14 @@ impl OlderBuild {
     export fn read(
         heap: Heap,
         path: &Str,
-        package: Option[&Str],
+        package: Option<&Str>,
         only: &Str,
-    ) -> Result[OlderBuild, LoadError]
+    ) -> Result<OlderBuild, LoadError>
             uses Processes {
         let place = TestPlace(executable: path, folder: ".")
         let given = of_path(heap, path, run_to_end(heap, place, &[], None))?
         let text = given.output.text(heap)
-        mut benches: Vec[TestLabel] = Vec.new(heap)
+        mut benches: Vec<TestLabel> = Vec.new(heap)
         mut has_some = false
         for name in told(text.as_str()) {
             has_some = true
@@ -64,8 +64,8 @@ impl OlderBuild {
 export fn run(
     heap: Heap,
     packages: &[PackageTests],
-    older: Option[&OlderBuild],
-) -> Result[bool, LoadError]
+    older: Option<&OlderBuild>,
+) -> Result<bool, LoadError>
         uses Clock, Out, Processes {
     assert(older is None || packages.len() <= 1)
     mut width = 0_usize
@@ -127,11 +127,11 @@ fn turns(
     heap: Heap,
     package: &PackageTests,
     label: &TestLabel,
-    older: Option[&Str],
-) -> Result[(now: Vec[Turn], before: Vec[Turn]), Failure]
+    older: Option<&Str>,
+) -> Result<(now: Vec<Turn>, before: Vec<Turn>), Failure>
         uses Clock, Out, Processes {
-    mut now: Vec[Turn] = Vec.new(heap)
-    mut before: Vec[Turn] = Vec.new(heap)
+    mut now: Vec<Turn> = Vec.new(heap)
+    mut before: Vec<Turn> = Vec.new(heap)
     // Told once of all the turns.
     let at = Clock.now() + Duration.from_s(SLOW_S)
     let is_told = Atomic.new(false)
@@ -182,7 +182,7 @@ fn summary(
     packages: &[PackageTests],
     count: usize,
     failed: usize,
-    older: Option[&OlderBuild],
+    older: Option<&OlderBuild>,
 ) -> String {
     mut text = String.new(heap)
     if count == 0 {
@@ -214,10 +214,10 @@ fn summary(
 /// Executables of benches: `old` has `a: gone` and `a: b`, whose call takes 15 ns, and that of `a: b` of `new` takes 12.
 /// The others are named by what they do.
 @when(test)
-struct Benches { started: &Mutex[String] }
+struct Benches { started: &Mutex<String> }
 
 impl Script for Benches {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let is_old = command.program == "old"
         self.started.lock(|started| started.append(if is_old { 'o' } else { 'n' }))
         let name = if command.args.is_empty() { "" } else { command.args[0] }

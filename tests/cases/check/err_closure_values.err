@@ -17,7 +17,7 @@ src/main.hype:48:19: error: this closure gives away what it captured, so it is c
     let a = apply(&give)
                   ^^^^^
 src/main.hype:49:34: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
-    let b: Box[fn(i32) -> i32] = Box.new(heap, give.move())
+    let b: Box<fn(i32) -> i32> = Box.new(heap, give.move())
                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:51:37: error: the closure captures `r` by reference, and nothing is moved out of one: `move` captures it by value
     let by_reference = |x: i32| eat(r.move())
@@ -49,10 +49,10 @@ src/main.hype:73:14: error: nothing here states what the closure takes, so its p
 src/main.hype:73:24: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let c = |(a:, b:), _| a
                        ^
-src/main.hype:74:31: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
-    let d = |x: Option[i32]| x? + 1
+src/main.hype:74:31: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
+    let d = |x: Option<i32>| x? + 1
                               ^
-src/main.hype:75:22: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+src/main.hype:75:22: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`
     let e = |x: i32| fail x
                      ^^^^
 src/main.hype:77:30: error: expected `fn(i64) -> i64`, found `fn(i32) -> i32`
@@ -83,7 +83,7 @@ src/main.hype:93:5: error: a closure that uses `Log` does not implement `Send`: 
     need(&say)
     ^^^^^^^^^^
 src/main.hype:22:12: note: required by this bound
-fn need[T: Send](x: &T) { }
+fn need<T: Send>(x: &T) { }
            ^^^^
 src/main.hype:98:5: error: the result refers to `f`, which ends with the call
     &f
@@ -92,10 +92,10 @@ src/main.hype:99:1: note: it ends here
 }
 ^
 src/main.hype:101:42: error: the result refers to `|x| x`, which ends with the call
-fn generic[T](x: T) -> &fn(i32) -> i32 { |x| x }
+fn generic<T>(x: T) -> &fn(i32) -> i32 { |x| x }
                                          ^^^^^
 src/main.hype:101:42: note: a value in no place ends with its statement
-fn generic[T](x: T) -> &fn(i32) -> i32 { |x| x }
+fn generic<T>(x: T) -> &fn(i32) -> i32 { |x| x }
                                          ^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:105:34: error: `|x| x + n` ends while a reference to it is still used
@@ -130,10 +130,10 @@ src/main.hype:127:16: error: `total` is lent as `&mut`, and the loan is still us
 src/main.hype:125:26: note: lent here
     mut count = |x: i32| total += x
                          ^^^^^
-src/main.hype:133:17: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:133:17: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
     let outer = |x: i32| |y: i32| x + y
                 ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:137:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:137:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
     let made = call(|| |y: i32| y)
                     ^^^^^^^^^^^^^
 src/main.hype:143:14: error: `NEXT` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
@@ -163,7 +163,7 @@ src/main.hype:163:19: error: expected a closure, found an integer
 src/main.hype:166:14: error: `Missing` is not declared
 fn broken(n: Missing) -> i32 { n }
              ^^^^^^^
-src/main.hype:169:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:169:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
     let made = call(|| |y: i32| absent)
                     ^^^^^^^^^^^^^^^^^^
 src/main.hype:169:33: error: `absent` is not declared
@@ -182,7 +182,7 @@ src/main.hype:176:5: error: a closure that uses `Log` does not implement `Send`:
     need(&say)
     ^^^^^^^^^^
 src/main.hype:22:12: note: required by this bound
-fn need[T: Send](x: &T) { }
+fn need<T: Send>(x: &T) { }
            ^^^^
 src/main.hype:181:18: error: `Missing` is not declared
     let a = |hp: Missing| hp
@@ -221,16 +221,16 @@ src/main.hype:216:14: error: this closure gives away what it captured, so it is 
     lent_box(&held)
              ^^^^^
 src/main.hype:224:52: error: the closure moves `x` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
-    let again: &fn() -> Option[Box[i32]] = move || x
+    let again: &fn() -> Option<Box<i32>> = move || x
                                                    ^
 src/main.hype:225:48: error: the closure captures `x` by reference, and nothing is moved out of one: `move` captures it by value
-    let by_ref: &fn() -> Option[Box[i32]] = || x
+    let by_ref: &fn() -> Option<Box<i32>> = || x
                                                ^
 src/main.hype:227:29: error: the closure moves `x` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
         let inner = move || x
                             ^
 src/main.hype:231:56: error: the closure moves `g` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
-    let calls: &mut fn() -> Option[Box[i32]] = move || g()
+    let calls: &mut fn() -> Option<Box<i32>> = move || g()
                                                        ^
 src/main.hype:233:5: error: this is behind a reference, and what is not copyable is not moved out of one
     through().drop()

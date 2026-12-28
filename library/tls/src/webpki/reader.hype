@@ -19,13 +19,13 @@ impl Reader {
         self.bytes.first() is Some(first) && *first == byte
     }
 
-    pub fn read_byte(self: &mut Self) -> Option[u8] {
+    pub fn read_byte(self: &mut Self) -> Option<u8> {
         let byte = *self.bytes.first()?
         self.bytes = &self.bytes[1..]
         Some(byte)
     }
 
-    pub fn read_bytes(self: &mut Self, count: usize) -> Option[&[u8]] from inner(self) {
+    pub fn read_bytes(self: &mut Self, count: usize) -> Option<&[u8]> from inner(self) {
         if count > self.bytes.len() {
             return None
         }
@@ -46,7 +46,7 @@ impl Reader {
     }
 
     /// Fails where something is left: what read a value whole says so by this.
-    pub fn end(self: &Self, error: Error) -> Result[(), Error] {
+    pub fn end(self: &Self, error: Error) -> Result<(), Error> {
         if !self.at_end() {
             fail error
         }

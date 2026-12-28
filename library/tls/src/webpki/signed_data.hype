@@ -26,7 +26,7 @@ pub struct SignedData {
 impl SignedData {
     /// Parses the concatenation of "tbs||signatureAlgorithm||signature" that is common in the X.509 certificate and OCSP
     /// response syntaxes.
-    pub fn from_der(input: &mut Reader) -> Result[SignedData, Error] from inner(input) {
+    pub fn from_der(input: &mut Reader) -> Result<SignedData, Error> from inner(input) {
         let all = input.rest()
         let value = der.expect_tag(input, der.SEQUENCE)?
         let data = &all[..all.len() - input.rest().len()]
@@ -43,7 +43,7 @@ pub fn verify_signed_data(
     spki_value: &[u8],
     signed_data: &SignedData,
     budget: &mut Budget,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     budget.consume_signature()?
 
     // We need to verify the signature in `signed_data` using the public key in `public_key`. In order to know which
@@ -89,7 +89,7 @@ pub fn verify_signature(
     spki_value: &[u8],
     msg: &[u8],
     signature: &[u8],
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     mut spki = Reader.new(spki_value)
     let algorithm_id_value = der.expect_tag(&mut spki, der.SEQUENCE)?
     let key_value = der.bit_string_with_no_unused_bits(&mut spki)?

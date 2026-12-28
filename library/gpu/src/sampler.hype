@@ -14,7 +14,7 @@ export struct SamplerOptions {
     /// Whether what is seen from the side is read at more places, so it stays sharp.
     export is_anisotropic: bool = false,
     /// For a texture of depths: the shader is given which part of those around the place are so of the depth it asks with.
-    export compare: Option[Compare] = None,
+    export compare: Option<Compare> = None,
 }
 
 /// What a shader is given between the middles of pixels, and between two levels.
@@ -31,7 +31,7 @@ export struct SamplerIndex { export number: u32 }
 
 impl SamplerIndex {
     /// The one that reads so. It is there for as long as the device, and one for all that ask alike.
-    export fn new(device: &Device, options: &SamplerOptions) -> Result[SamplerIndex, GpuError] {
+    export fn new(device: &Device, options: &SamplerOptions) -> Result<SamplerIndex, GpuError> {
         SamplerIndex(number: device.sampler(options)?)
     }
 }

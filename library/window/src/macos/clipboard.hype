@@ -27,7 +27,7 @@ pub unsafe fn set(methods: &AppKitMethods, text: &Str) {
 }
 
 /// What it has. The system may ask the person first, and waits for them.
-pub unsafe fn text(heap: Heap, methods: &AppKitMethods) -> Option[String] {
+pub unsafe fn text(heap: Heap, methods: &AppKitMethods) -> Option<String> {
     let asked = methods.foundation.stringForType_
     unsafe {
         let text = (asked.call)(general(methods), asked.name, NSPasteboardTypeString)

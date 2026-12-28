@@ -30,8 +30,8 @@ test "a scope is a block with a variable or a call that stands in the place of o
         (call: of_call, name: None, scope: Some(3)),
         (call: of_call, name: Some(Span.new(100, 140)), scope: Some(4)),
     ]
-    mut names: Vec[Option[Span]] = Vec.new(heap)
-    mut add = |call: Option[Id[Origin]], name: Option[Span]| {
+    mut names: Vec<Option<Span>> = Vec.new(heap)
+    mut add = |call: Option<Id<Origin>>, name: Option<Span>| {
         function.variables
             .push(
                 Variable(

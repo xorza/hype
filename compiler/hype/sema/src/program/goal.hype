@@ -22,7 +22,7 @@ pub enum Source { Impl(block: ImplId, args: ArgsId), Bound, Builtin, Dyn(dyn_ty:
 /// A trait a type does not have: `goal`, which the steps of `chain` asked for in turn, the
 /// outermost first.
 @derive(Eq)
-pub struct Unmet { pub goal: TraitRef, pub chain: Vec[Step], pub why: UnmetWhy }
+pub struct Unmet { pub goal: TraitRef, pub chain: Vec<Step>, pub why: UnmetWhy }
 
 /// What asked for a trait on the way from the goal of a search.
 @derive(Copy, Eq)

@@ -206,7 +206,7 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     "
     let b = "
         pub comptime SIZE = 2_usize
-        pub fn same[T](x: T) -> T { x }
+        pub fn same<T>(x: T) -> T { x }
         fn wrong() -> u8 { true }
     "
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
@@ -239,12 +239,12 @@ test "a file is checked once, however often it is asked for" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     // The bound asks any reference of what the impl gives, which has one alone.
     let main = "
-        trait Put[T] { fn put(self: &mut Self, value: T) }
-        struct Slot[T] { value: T }
-        impl[T] Put[T] for Slot[T] { fn put(self: &mut Self, value: T) { self.value = value.move() } }
-        trait Kept { type Kept: Put[&i64] }
+        trait Put<T> { fn put(self: &mut Self, value: T) }
+        struct Slot<T> { value: T }
+        impl<T> Put<T> for Slot<T> { fn put(self: &mut Self, value: T) { self.value = value.move() } }
+        trait Kept { type Kept: Put<&i64> }
         struct A { }
-        impl Kept for A { type Kept = Slot[&i64] }
+        impl Kept for A { type Kept = Slot<&i64> }
         fn main() { let a: bool = 1_u8 }
     "
     let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
@@ -301,8 +301,8 @@ test "a dependency is checked after what the program reaches, unless it is prove
         fn main() { reached(1_i32).drop() }
     "
     let lib = "
-        export fn reached[T](x: T) -> T { x }
-        fn alone[T](x: T) -> T { x }
+        export fn reached<T>(x: T) -> T { x }
+        fn alone<T>(x: T) -> T { x }
         fn unreached() { alone(2_u8).drop() }
         fn wrong() -> u8 { true }
     "
@@ -312,10 +312,10 @@ test "a dependency is checked after what the program reaches, unless it is prove
                            ^^^^
 
     "
-    let all = "test.lib/lib.reached[i32]\ntest.lib/lib.alone[u8]\n"
+    let all = "test.lib/lib.reached<i32>\ntest.lib/lib.alone<u8>\n"
     let cases = [
         (is_proven: false, asked: Asked.Not, error:, made: all),
-        (is_proven: true, asked: Asked.Not, error: "", made: "test.lib/lib.reached[i32]\n"),
+        (is_proven: true, asked: Asked.Not, error: "", made: "test.lib/lib.reached<i32>\n"),
         // It is checked like any other once that is asked for, whenever it is.
         (is_proven: true, asked: Asked.Before, error:, made: all),
         (is_proven: true, asked: Asked.Amid, error:, made: all),

@@ -16,7 +16,7 @@ pub fn no_random() -> Never {
 
 /// Gives ones alone for `late` words, and then each time the same other one.
 @when(test)
-struct Late { late: usize, asked: Atomic[usize] }
+struct Late { late: usize, asked: Atomic<usize> }
 
 impl Random for Late {
     fn bits(self: &Self) -> u64 {

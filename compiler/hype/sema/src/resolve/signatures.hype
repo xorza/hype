@@ -32,7 +32,7 @@ use syntax.token.{TokenId, TokenKind}
 use types.named_values.signature_with_values
 
 /// What the declaration of a function states, read once.
-pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
+pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
     match resolver.program.defs.signatures[def] {
         .Done(Ok(signature)) => {
             let settled = signature_with_values(resolver.program, def, signature)
@@ -58,7 +58,7 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
 }
 
 /// Of the variable `def` of a library: what gives its address.
-fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
+fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
     let node = resolver.program.defs[def].node
     let (attributes:, safety:, mutability:, written:) = match resolver.node(node) {
         .ExternLet(attributes:, safety:, mutability:, ty: written, ..) => (
@@ -99,7 +99,7 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, 
     )
 }
 
-fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
+fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
     let function = resolver.program.defs[def]
     let self_of = match resolver.scope.self_of {
         Some(of) => Some(of?),
@@ -233,7 +233,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
 
 /// Tells of each parameter, named at one of `names`, that has the language's name or that of one before it:
 /// here, as one of a function with no body or of a library that is not checked is wrong as well.
-fn param_names(resolver: &mut Resolver, names: &[Option[TokenId]]) {
+fn param_names(resolver: &mut Resolver, names: &[Option<TokenId>]) {
     for nth in 0..names.len() {
         let token = names[nth] else { continue }
         if resolver.declarable(token) is Err(_) {

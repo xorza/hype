@@ -137,7 +137,7 @@ pub(parent) fn array_value(
     checker.push(Expr.ArrayOf(items_list), ty, node)
 }
 
-fn items_are_never(checker: &mut Checker, items: IdList[Expr]) -> bool {
+fn items_are_never(checker: &mut Checker, items: IdList<Expr>) -> bool {
     for nth in 0..checker.body.hir.lists.get(items).len() {
         let item = checker.body.hir.lists.get(items)[nth]
         if checker.ty(item) != checker.never {
@@ -247,7 +247,7 @@ pub(parent) fn struct_fields(
     def: DefId,
     args: ArgsId,
     node: NodeId,
-) -> Result[FieldsOf, Reported] {
+) -> Result<FieldsOf, Reported> {
     if !is_derived(checker.names.program, def) {
         return FieldsOf.Struct(def:, args:)
     }
@@ -265,7 +265,7 @@ pub(parent) fn struct_fields(
 }
 
 /// How many fields a struct, a variant or a tuple has: none where they are reported.
-pub(parent) fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option[usize] {
+pub(parent) fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> {
     match of {
         .Struct(def:, ..) => match adts.struct_fields(&mut checker.names, def) {
             Ok(fields) => Some(fields.len()),
@@ -278,7 +278,7 @@ pub(parent) fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option[usize] 
 
 /// The type of the one field of `of`, where it is a variant of one, whose value and pattern have no
 /// name for it: `Circle(r)`. `None` for any other.
-pub(parent) fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option[TyId] {
+pub(parent) fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<TyId> {
     let (ty:, variant:) = match of {
         .Variant(ty:, variant:) => (ty:, variant:),
         _ => { return None },
@@ -314,7 +314,7 @@ pub(parent) fn positional_arg(
     checker: &mut Checker,
     args: NodeList,
     node: NodeId,
-) -> Option[NodeId] {
+) -> Option<NodeId> {
     if !is_one(checker, args, node) {
         return None
     }
@@ -349,7 +349,7 @@ pub(parent) fn field_position(
     checker: &mut Checker,
     of: FieldsOf,
     name: FieldName,
-) -> Result[usize, Reported] {
+) -> Result<usize, Reported> {
     let position = field_found(checker, of, name)?
     if !name.is_written {
         return position
@@ -379,7 +379,7 @@ pub(parent) fn field_position(
     Ok(position)
 }
 
-fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[usize, Reported] {
+fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<usize, Reported> {
     let FieldName(symbol:, at:, ..) = name
     let (found:, owner:) = match of {
         .Struct(def:, ..) => return field_index(checker, def, name),
@@ -419,7 +419,7 @@ pub(parent) fn field_visible_ty(
     of: FieldsOf,
     field: usize,
     name: FieldName,
-) -> Result[TyId, Reported] {
+) -> Result<TyId, Reported> {
     match of {
         .Struct(def:, args:) => field_ty(checker, def, args, field, name),
         .Variant(ty:, variant:) => {
@@ -435,7 +435,7 @@ pub(parent) fn field_visible_ty(
 }
 
 /// The position in a struct of the field named at `name`.
-fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result[usize, Reported] {
+fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result<usize, Reported> {
     adts.struct_fields(&mut checker.names, owner)?.drop()
     let FieldName(symbol:, at:, ..) = name
     if checker.names.program.adts.field_indices.get(&MemberKey(def: owner, name: symbol)) is
@@ -454,7 +454,7 @@ pub(parent) fn field_ty(
     args: ArgsId,
     field: usize,
     name: FieldName,
-) -> Result[TyId, Reported] {
+) -> Result<TyId, Reported> {
     let fields = adts.struct_fields(&mut checker.names, owner)?
     let field = adt.fields(checker.names.program, fields)[field]
     if !is_field_seen(checker, owner, args, field.visibility) {
@@ -639,7 +639,7 @@ fn named_inits(
     }
     // A value that does not say which field it is leaves those left out unknown.
     if field_count is Some(field_count) && is_named {
-        mut missing: Vec[usize] = Vec.new(checker.heap)
+        mut missing: Vec<usize> = Vec.new(checker.heap)
         for field in 0..field_count {
             if !checker.walk.set_fields[set_mark + field] &&
                     !takes_default(checker, of, field, node) {
@@ -685,7 +685,7 @@ fn missing_fields(
     of: FieldsOf,
     missing: &[usize],
     at: Location,
-) -> Option[Vec[MissingField]] {
+) -> Option<Vec<MissingField>> {
     mut fields = Vec.new(checker.heap)
     for field in missing {
         let name = field_symbol(checker, of, *field)
@@ -759,7 +759,7 @@ struct FieldInits {
     /// Whether each says which field it is.
     is_named: bool,
     /// What was set where the branches began that are not taken, each within the one before.
-    left: Vec[(inits: usize, set: Vec[bool])],
+    left: Vec<(inits: usize, set: Vec<bool>)>,
 }
 
 impl ListWork for FieldInits {
@@ -814,7 +814,7 @@ fn init(
     of: FieldsOf,
     set_mark: usize,
     node: NodeId,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     let (name:, value:) = match checker.names.node(node) {
         .Labeled(name:, value:) => (name: checker.field_name(name), value:),
         .FieldValue(name:, value:) => {

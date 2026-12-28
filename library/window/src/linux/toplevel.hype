@@ -42,21 +42,21 @@ pub struct Toplevel {
     pub cursor: Cursor,
     pub takes_files: bool,
     /// Where the person types in it.
-    pub text_area: Option[KeptArea],
+    pub text_area: Option<KeptArea>,
     xdg_surface: XdgSurface,
     toplevel: XdgToplevel,
-    decoration: Option[ZxdgToplevelDecorationV1],
+    decoration: Option<ZxdgToplevelDecorationV1>,
     /// None where the compositor has not what a title bar takes.
-    kit: Option[BarKit],
+    kit: Option<BarKit>,
     /// Whether the desktop leaves the title bar to the program, by the last that it said.
     is_bar_ours: bool,
     /// There from when it is first needed.
-    bar: Option[TitleBar],
+    bar: Option<TitleBar>,
     can: Abilities,
     /// The least size of the content.
     least: Extent,
     /// Without it a point is a whole number of pixels.
-    fractional: Option[Fractional],
+    fractional: Option<Fractional>,
     shape: Shape,
     pace: Pace,
     /// The size and the scale the program knows of.
@@ -68,13 +68,13 @@ pub struct Toplevel {
     pub state: WindowState,
     is_active: bool,
     /// Those it is on, the last it came to at the end.
-    outputs: Vec[WlOutput],
+    outputs: Vec<WlOutput>,
     /// The compositor waits for an answer to this `xdg_surface.configure`.
-    serial: Option[u32],
+    serial: Option<u32>,
     /// The compositor asked for a first size, before which nothing may be presented.
     pub is_configured: bool,
     /// The compositor says by it that it wants the next picture.
-    frame: Option[WlCallback],
+    frame: Option<WlCallback>,
 }
 
 @derive(Copy)
@@ -197,7 +197,7 @@ impl Toplevel {
         unsafe { self.toplevel.set_title(title.as_str().as_bytes().as_ptr()) }
     }
 
-    pub fn output(self: &Self) -> Option[WlOutput] {
+    pub fn output(self: &Self) -> Option<WlOutput> {
         Some(*self.outputs.last()?)
     }
 
@@ -218,7 +218,7 @@ impl Toplevel {
         }
     }
 
-    pub fn enter_fullscreen(self: &Self, output: Option[WlOutput]) {
+    pub fn enter_fullscreen(self: &Self, output: Option<WlOutput>) {
         unsafe { self.toplevel.set_fullscreen(output) }
     }
 
@@ -346,7 +346,7 @@ impl Toplevel {
         unsafe { self.toplevel.set_min_size(width, self.least.height + bar) }
     }
 
-    pub fn zone_of(self: &Self, surface: WlSurface) -> Option[Zone] {
+    pub fn zone_of(self: &Self, surface: WlSurface) -> Option<Zone> {
         if self.surface.is_same(surface) {
             return Some(Zone.Content)
         }
@@ -370,7 +370,7 @@ impl Toplevel {
     }
 
     /// The pointer is at `over`, a place that the program does not draw, or None where it is there no longer.
-    pub fn hover(self: &mut Self, over: Option[(zone: Zone, place: Place)]) {
+    pub fn hover(self: &mut Self, over: Option<(zone: Zone, place: Place)>) {
         if &mut self.bar is Some(bar) && bar.hover(over) {
             self.pace.demand()
         }
@@ -405,7 +405,7 @@ impl Toplevel {
     }
 
     /// What the program is to be told next. At a `Redraw` the compositor was told of all that the next picture brings.
-    pub fn next_event(self: &mut Self) -> Option[Event] {
+    pub fn next_event(self: &mut Self) -> Option<Event> {
         if self.is_close_asked {
             self.is_close_asked = false
             return Some(Event.CloseAsked(self.id))
@@ -469,8 +469,8 @@ impl Toplevel {
 /// The window that has `surface`, by its place among them, and which of its surfaces that is: None where it was closed meanwhile.
 pub fn zone_of(
     windows: &[Toplevel],
-    surface: Option[WlSurface],
-) -> Option[(at: usize, zone: Zone)] {
+    surface: Option<WlSurface>,
+) -> Option<(at: usize, zone: Zone)> {
     let surface = surface?
     for (at:, item:) in windows.iter().enumerate() {
         if item.zone_of(surface) is Some(zone) {
@@ -481,7 +481,7 @@ pub fn zone_of(
 }
 
 /// The window that the program draws `surface` of: None where it was closed meanwhile.
-pub fn window_of(windows: &[Toplevel], surface: Option[WlSurface]) -> Option[&Toplevel] {
+pub fn window_of(windows: &[Toplevel], surface: Option<WlSurface>) -> Option<&Toplevel> {
     let surface = surface?
     windows.iter().find(|it| it.surface.is_same(surface))
 }

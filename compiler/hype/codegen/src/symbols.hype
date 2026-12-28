@@ -37,40 +37,40 @@ use writer.{CodeLine, LinePlace, VariableAt, WrittenFunction}
 pub struct Symbols {
     heap: Heap,
     object: Object,
-    functions: Map[Item, FunctionId],
+    functions: Map<Item, FunctionId>,
     /// The functions named, in the order they were.
-    queue: Vec[Item],
+    queue: Vec<Item>,
     /// How many of them the object holds: the first ones.
     written: usize,
-    lines: Map[LineKey, DatumId],
-    texts: Map[Symbol, DatumId],
+    lines: Map<LineKey, DatumId>,
+    texts: Map<Symbol, DatumId>,
     /// The bytes of each comptime value a body copies.
-    globals: Map[GlobalId, DatumId],
+    globals: Map<GlobalId, DatumId>,
     /// The table of each type a body makes a `dyn` of.
-    tables: Map[VTableId, DatumId],
+    tables: Map<VTableId, DatumId>,
     /// The block the library's heap keeps its state in, where a call of the heap is
     /// written.
-    heap_state: Option[DatumId],
+    heap_state: Option<DatumId>,
     /// The words the program's start writes, `start_data`'s.
-    start_data: Option[DatumId],
+    start_data: Option<DatumId>,
     /// The library of what names none, where the system has one.
-    system: Option[&Str],
+    system: Option<&Str>,
     /// What the code names of libraries, by its name and its library's.
-    imports: Map[String, ImportId],
+    imports: Map<String, ImportId>,
     /// The files the functions are written in.
-    sources: Map[FileId, Id[Source]],
-    inlinees: Map[InstanceId, Id[Inlinee]],
+    sources: Map<FileId, Id<Source>>,
+    inlinees: Map<InstanceId, Id<Inlinee>>,
     types: Types,
     /// The shown spans whose address starts at a name, by their index in the object.
-    bases: Vec[NamedSpan],
+    bases: Vec<NamedSpan>,
     /// What each name of the function being added is in the object.
-    resolved: Vec[SymbolRef],
+    resolved: Vec<SymbolRef>,
     /// The names of the variables, in the object once each.
-    names: Map[Symbol, Run],
+    names: Map<Symbol, Run>,
     /// A buffer for a name.
     text: String,
     /// A buffer for a line that is told.
-    line: Vec[u8],
+    line: Vec<u8>,
 }
 
 impl Symbols {
@@ -113,7 +113,7 @@ impl Symbols {
 
     /// The function or the variable of a library, or of the system's where that is `None`, of the name C
     /// has it under: imported once, however often it is named.
-    fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> ImportId {
+    fn import(self: &mut Self, name: &Str, library: Option<&Str>) -> ImportId {
         let library = library else self.system else {
             panic("a name of no library is refused where the system has none")
         }
@@ -128,7 +128,7 @@ impl Symbols {
     }
 
     /// The first function named that the object does not hold yet.
-    pub fn next(self: &Self) -> Option[Item] {
+    pub fn next(self: &Self) -> Option<Item> {
         self.queue.as_slice().get(self.written).map(|item| *item)
     }
 
@@ -225,7 +225,7 @@ impl Symbols {
         self: &mut Self,
         program: &Program,
         at: VariableAt,
-        scope: Option[Id[Scope]],
+        scope: Option<Id<Scope>>,
         end: usize,
     ) {
         let variable = at.variable
@@ -256,7 +256,7 @@ impl Symbols {
 
     /// Where a name of a variable's address is, or `None` for one that the program does not hold: code
     /// named it before something of the code was left out.
-    fn base(self: &Self, name: Name) -> Option[Base] {
+    fn base(self: &Self, name: Name) -> Option<Base> {
         Some(match name {
             .Function(instance) => {
                 Base.Function(*self.functions.get(&Item.Instance(instance))?)
@@ -284,7 +284,7 @@ impl Symbols {
     }
 
     /// A function that stands in the place of a call: one, however many calls that is.
-    fn inlinee(self: &mut Self, program: &Program, instance: InstanceId) -> Id[Inlinee] {
+    fn inlinee(self: &mut Self, program: &Program, instance: InstanceId) -> Id<Inlinee> {
         if self.inlinees.get(&instance) is Some(inlinee) {
             return *inlinee
         }
@@ -300,7 +300,7 @@ impl Symbols {
         inlinee
     }
 
-    fn source(self: &mut Self, program: &Program, file: FileId) -> Id[Source] {
+    fn source(self: &mut Self, program: &Program, file: FileId) -> Id<Source> {
         if self.sources.get(&file) is Some(source) {
             return *source
         }
@@ -366,7 +366,7 @@ impl Symbols {
         self: &mut Self,
         program: &Program,
         global: GlobalId,
-        open: &mut Vec[(datum: DatumId, global: GlobalId)],
+        open: &mut Vec<(datum: DatumId, global: GlobalId)>,
     ) -> DatumId {
         if self.globals.get(&global) is Some(datum) {
             return *datum
@@ -456,7 +456,7 @@ impl Symbols {
 }
 
 /// The scope a function's own number is of in an object that holds `first` scopes before its.
-fn in_object(first: usize, scope: Option[usize]) -> Option[Id[Scope]] {
+fn in_object(first: usize, scope: Option<usize>) -> Option<Id<Scope>> {
     Some(Id.new(first + scope?))
 }
 

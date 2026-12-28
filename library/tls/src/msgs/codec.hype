@@ -25,7 +25,7 @@ impl Reader {
     }
 
     /// Attempts to create a new Reader on a sub section of this reader's bytes by taking a slice of the provided `length`.
-    pub fn sub(self: &mut Self, length: usize) -> Result[Reader, InvalidMessage] from inner(self) {
+    pub fn sub(self: &mut Self, length: usize) -> Result<Reader, InvalidMessage> from inner(self) {
         let heap = self.heap
         let bytes = self.take(length) else { fail InvalidMessage.MessageTooShort }
         Ok(Reader.init(heap, bytes))
@@ -39,7 +39,7 @@ impl Reader {
     }
 
     /// Attempts to borrow a slice of bytes from the current cursor position of `length`.
-    pub fn take(self: &mut Self, length: usize) -> Option[&[u8]] from inner(self) {
+    pub fn take(self: &mut Self, length: usize) -> Option<&[u8]> from inner(self) {
         if self.left() < length {
             return None
         }
@@ -52,7 +52,7 @@ impl Reader {
         self.cursor < self.buffer.len()
     }
 
-    pub fn expect_empty(self: &Self) -> Result[(), InvalidMessage] {
+    pub fn expect_empty(self: &Self) -> Result<(), InvalidMessage> {
         if self.any_left() {
             fail InvalidMessage.TrailingData
         }
@@ -67,20 +67,20 @@ impl Reader {
 /// Trait for implementing encoding and decoding functionality on something. What is read owns its bytes.
 pub trait Codec {
     /// Encodes itself by appending itself to the provided vec of bytes.
-    fn encode(self: &Self, bytes: &mut Vec[u8])
+    fn encode(self: &Self, bytes: &mut Vec<u8>)
 
     /// Decodes itself by fallibly reading from the provided reader.
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage]
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage>
 
     /// Encodes itself into a new vec.
-    fn get_encoding(self: &Self, heap: Heap) -> Vec[u8] {
+    fn get_encoding(self: &Self, heap: Heap) -> Vec<u8> {
         mut bytes = Vec.new(heap)
         self.encode(&mut bytes)
         bytes
     }
 
     /// Reads itself from bytes, and fails if any are left over.
-    fn read_bytes(heap: Heap, bytes: &[u8]) -> Result[Self, InvalidMessage] {
+    fn read_bytes(heap: Heap, bytes: &[u8]) -> Result<Self, InvalidMessage> {
         mut reader = Reader.init(heap, bytes)
         let read = Self.read(&mut reader)?
         reader.expect_empty()?
@@ -89,11 +89,11 @@ pub trait Codec {
 }
 
 impl Codec for u8 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         bytes.push(*self)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let taken = r.take(1) else { fail InvalidMessage.MissingData }
         taken[0]
     }
@@ -105,13 +105,13 @@ pub fn put_u16(v: u16, out: &mut [u8]) {
 }
 
 impl Codec for u16 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         mut b16 = [0_u8, 0]
         put_u16(*self, &mut b16)
         bytes.push_all(&b16)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let taken = r.take(2) else { fail InvalidMessage.MissingData }
         (u16.from(taken[0]) << 8) | u16.from(taken[1])
     }
@@ -122,24 +122,24 @@ impl Codec for u16 {
 pub struct U24 { pub value: u32 }
 
 impl Codec for U24 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let v = self.value
         bytes.push_all(&[u8.wrapping_from(v >> 16), u8.wrapping_from(v >> 8), u8.wrapping_from(v)])
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let taken = r.take(3) else { fail InvalidMessage.MissingData }
         U24(value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2]))
     }
 }
 
 impl Codec for u32 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         u16.wrapping_from(*self >> 16).encode(bytes)
         u16.wrapping_from(*self).encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() < 4 {
             fail InvalidMessage.MissingData
         }
@@ -155,13 +155,13 @@ pub fn put_u64(v: u64, bytes: &mut [u8]) {
 }
 
 impl Codec for u64 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
-        mut b64 = Array[u8, 8].filled(0)
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
+        mut b64 = Array<u8, 8>.filled(0)
         put_u64(*self, &mut b64)
         bytes.push_all(&b64)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() < 8 {
             fail InvalidMessage.MissingData
         }
@@ -173,17 +173,17 @@ impl Codec for u64 {
 /// Implement `Codec` for lists of elements that implement `TlsListElement`.
 ///
 /// `TlsListElement` provides the size of the length prefix for the list.
-impl[T: Codec + TlsListElement] Codec for Vec[T] {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+impl<T: Codec + TlsListElement> Codec for Vec<T> {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let nest = LengthPrefixedBuffer.new(T.size_len(), bytes)
         for i in self {
             i.encode(nest.buf)
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut ret = Vec.new(r.heap)
-        for item in TlsListIter[T].new(r)? {
+        for item in TlsListIter<T>.new(r)? {
             ret.push(item.move()?)
         }
         ret
@@ -193,19 +193,19 @@ impl[T: Codec + TlsListElement] Codec for Vec[T] {
 /// An iterator over a vector of `TlsListElements`.
 ///
 /// All uses _MUST_ exhaust the iterator, as errors may be delayed until the last element.
-pub struct TlsListIter[T] { sub: Reader }
+pub struct TlsListIter<T> { sub: Reader }
 
-impl[T: Codec + TlsListElement] TlsListIter[T] {
-    pub fn new(r: &mut Reader) -> Result[TlsListIter[T], InvalidMessage] from inner(r) {
+impl<T: Codec + TlsListElement> TlsListIter<T> {
+    pub fn new(r: &mut Reader) -> Result<TlsListIter<T>, InvalidMessage> from inner(r) {
         let len = T.size_len().read(r)?
         Ok(TlsListIter(sub: r.sub(len)?))
     }
 }
 
-impl[T: Codec] Iterator for TlsListIter[T] {
-    type Item = Result[T, InvalidMessage]
+impl<T: Codec> Iterator for TlsListIter<T> {
+    type Item = Result<T, InvalidMessage>
 
-    fn next(self: &mut Self) -> Option[Result[T, InvalidMessage]] {
+    fn next(self: &mut Self) -> Option<Result<T, InvalidMessage>> {
         if !self.sub.any_left() {
             return None
         }
@@ -215,16 +215,16 @@ impl[T: Codec] Iterator for TlsListIter[T] {
 
 /// An extension with nothing in it.
 impl Codec for () {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) { }
+    fn encode(self: &Self, bytes: &mut Vec<u8>) { }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         r.expect_empty()
     }
 }
 
 /// A trait for types that can be encoded and decoded in a list.
 ///
-/// This trait is used to implement `Codec` for `Vec[T]`. It is encoded with a length prefix, whose size is determined by
+/// This trait is used to implement `Codec` for `Vec<T>`. It is encoded with a length prefix, whose size is determined by
 /// `size_len`.
 pub trait TlsListElement {
     fn size_len() -> ListLength
@@ -271,7 +271,7 @@ pub enum ListLength {
 }
 
 impl ListLength {
-    pub fn read(self: Self, r: &mut Reader) -> Result[usize, InvalidMessage] {
+    pub fn read(self: Self, r: &mut Reader) -> Result<usize, InvalidMessage> {
         match self {
             .NonZeroU8(empty_error) => {
                 let len = usize.from(u8.read(r)?)
@@ -309,13 +309,13 @@ impl ListLength {
 }
 
 /// Tracks encoding a length-delimited structure in a single pass. The length is written as it ends.
-pub struct LengthPrefixedBuffer { pub buf: &mut Vec[u8], len_offset: usize, size_len: ListLength }
+pub struct LengthPrefixedBuffer { pub buf: &mut Vec<u8>, len_offset: usize, size_len: ListLength }
 
 impl LengthPrefixedBuffer {
     /// Inserts a dummy length into `buf`, and remembers where it went.
     ///
     /// After this, the body of the length-delimited structure should be appended to `LengthPrefixedBuffer.buf`.
-    pub fn new(size_len: ListLength, buf: &mut Vec[u8]) -> LengthPrefixedBuffer {
+    pub fn new(size_len: ListLength, buf: &mut Vec<u8>) -> LengthPrefixedBuffer {
         let len_offset = buf.len()
         buf.push_all(&[0xff_u8, 0xff, 0xff][..size_len.size()])
         LengthPrefixedBuffer(buf:, len_offset:, size_len:)

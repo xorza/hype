@@ -11,7 +11,7 @@ use program.def.DefId
 /// What is known of the body being checked, which ends as it does.
 pub struct BodyTables {
     /// The function, or the comptime value, whose body is being checked.
-    pub function: Option[DefId],
+    pub function: Option<DefId>,
     pub hir: HirTables,
     /// How many patterns of a loop's variant, `v(a)`, the body has so far.
     pub loop_variants: usize,
@@ -19,11 +19,11 @@ pub struct BodyTables {
     pub infer: InferTable,
     /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
     /// wrote is in none, and stays what it is.
-    pub lendings: Map[ExprId, Lending],
+    pub lendings: Map<ExprId, Lending>,
     /// How many turns the `comptime for` loops of the body are unrolled to so far.
     pub turn_count: usize,
     /// The closures of the body, which end as it does.
-    pub closure_defs: Vec[DefId],
+    pub closure_defs: Vec<DefId>,
 }
 
 impl BodyTables {

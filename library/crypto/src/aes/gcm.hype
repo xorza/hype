@@ -26,26 +26,26 @@ comptime TEXT_MAX = ((1_usize << 32) - 2) * BLOCK_SIZE
 comptime STRIDE = 8 * BLOCK_SIZE
 
 /// The places of the bytes of a block in the other order, a block being a number with the highest byte first.
-comptime BSWAP_MASK: Simd[u8, 16] = Simd.of([15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+comptime BSWAP_MASK: Simd<u8, 16> = Simd.of([15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
 
 /// The places of the bytes of a counter: the nonce as it is, and the number after it with the highest byte first.
-comptime COUNTER_MASK: Simd[u8, 16] = Simd.of(
+comptime COUNTER_MASK: Simd<u8, 16> = Simd.of(
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 14, 13, 12],
 )
 
 /// What is added to a counter for the next block.
-comptime NEXT_BLOCK: Simd[u32, 4] = Simd.of([0, 0, 0, 1])
+comptime NEXT_BLOCK: Simd<u32, 4> = Simd.of([0, 0, 0, 1])
 
-comptime HIGH_HALF: Simd[u64, 2] = Simd.of([0, !0])
+comptime HIGH_HALF: Simd<u64, 2> = Simd.of([0, !0])
 
-comptime LOW_HALF: Simd[u64, 2] = Simd.of([!0, 0])
+comptime LOW_HALF: Simd<u64, 2> = Simd.of([!0, 0])
 
-comptime GCM_POLY: Simd[u64, 2] = Simd.of([0xc200_0000_0000_0000, 0])
+comptime GCM_POLY: Simd<u64, 2> = Simd.of([0xc200_0000_0000_0000, 0])
 
 export struct AesGcm {
     cipher: Block,
     /// H⁸, H⁷ and so on to H, times x.
-    product_table: Array[Power, 8],
+    product_table: Array<Power, 8>,
 }
 
 @derive(Copy, Eq)
@@ -54,23 +54,23 @@ enum Way { Seal, Open }
 /// A power of H, and what a product by it takes.
 @derive(Copy)
 struct Power {
-    h: Simd[u64, 2],
+    h: Simd<u64, 2>,
     /// Its halves in the other order.
-    swapped: Simd[u64, 2],
+    swapped: Simd<u64, 2>,
     /// Karatsuba pre-computation: the sum of the halves.
-    middle: Simd[u64, 2],
+    middle: Simd<u64, 2>,
 }
 
 /// The sum of products that `reduced` takes to one block.
 @derive(Copy)
-struct Product { low: Simd[u64, 2], high: Simd[u64, 2], middle: Simd[u64, 2] }
+struct Product { low: Simd<u64, 2>, high: Simd<u64, 2>, middle: Simd<u64, 2> }
 
 impl AesGcm {
-    export fn from_128(key: &Array[u8, 16]) -> AesGcm {
+    export fn from_128(key: &Array<u8, 16>) -> AesGcm {
         AesGcm.new(Block.from_128(key))
     }
 
-    export fn from_256(key: &Array[u8, 32]) -> AesGcm {
+    export fn from_256(key: &Array<u8, 32>) -> AesGcm {
         AesGcm.new(Block.from_256(key))
     }
 
@@ -79,16 +79,16 @@ impl AesGcm {
         let h = number(cipher.encrypt(Simd.filled(0)))
 
         // H * 2
-        let words = Simd[u32, 4].from_bits(h)
-        let carries = rotated[1](words >> 31)
-        let poly = Simd[u32, 4].of([1, 0, 0, 0xc200_0000])
-        let last = Simd[u32, 4].filled(0).wrapping_sub(Simd.filled(carries.to_array()[0]))
+        let words = Simd<u32, 4>.from_bits(h)
+        let carries = rotated<1>(words >> 31)
+        let poly = Simd<u32, 4>.of([1, 0, 0, 0xc200_0000])
+        let last = Simd<u32, 4>.filled(0).wrapping_sub(Simd.filled(carries.to_array()[0]))
         let into_next = carries & Simd.of([0, !0, !0, !0])
-        let h = Simd[u64, 2].from_bits((words << 1) ^ into_next ^ (last & poly))
+        let h = Simd<u64, 2>.from_bits((words << 1) ^ into_next ^ (last & poly))
 
         // Now prepare powers of H and pre-computations for them
         let first = Power.new(h)
-        mut product_table = Array[Power, 8].filled(first)
+        mut product_table = Array<Power, 8>.filled(first)
         for i in (0..7_usize).rev() {
             product_table[i] = Power.new(
                 Product.zero().plus(first, product_table[i + 1].h).reduced(),
@@ -100,22 +100,22 @@ impl AesGcm {
     /// The tag of a ciphertext, whose sum with the data before it is `sum`.
     fn finished(
         self: &Self,
-        sum: Simd[u64, 2],
-        nonce: &Array[u8, NONCE_SIZE],
+        sum: Simd<u64, 2>,
+        nonce: &Array<u8, NONCE_SIZE>,
         text_len: usize,
         additional_data_len: usize,
-    ) -> Array[u8, TAG_SIZE] {
+    ) -> Array<u8, TAG_SIZE> {
         let lengths = Simd.of([u64.from(text_len) * 8, u64.from(additional_data_len) * 8])
         let tag = number_bytes(self.times_h(sum ^ lengths))
         (tag ^ self.cipher.encrypt(counter_block(counter_of(nonce)))).to_array()
     }
 
-    fn times_h(self: &Self, x: Simd[u64, 2]) -> Simd[u64, 2] {
+    fn times_h(self: &Self, x: Simd<u64, 2>) -> Simd<u64, 2> {
         Product.zero().plus(self.product_table[7], x).reduced()
     }
 
     /// The sum after the first eight blocks of `data`.
-    fn after_8(self: &Self, sum: Simd[u64, 2], data: &[u8]) -> Simd[u64, 2] {
+    fn after_8(self: &Self, sum: Simd<u64, 2>, data: &[u8]) -> Simd<u64, 2> {
         mut product = Product.zero().plus(self.product_table[0], sum ^ number(Simd.load(data)))
         for i in 1..8_usize {
             let block = number(Simd.load(&data[i * BLOCK_SIZE..]))
@@ -125,7 +125,7 @@ impl AesGcm {
     }
 
     /// The sum after `data`, whose last block has zeros after it.
-    fn authenticated(self: &Self, sum: Simd[u64, 2], data: &[u8]) -> Simd[u64, 2] {
+    fn authenticated(self: &Self, sum: Simd<u64, 2>, data: &[u8]) -> Simd<u64, 2> {
         mut sum = sum
         mut at = 0_usize
         while data.len() - at >= STRIDE {
@@ -144,15 +144,15 @@ impl AesGcm {
     fn crypt(
         self: &Self,
         way: Way,
-        sum: Simd[u64, 2],
-        nonce: &Array[u8, NONCE_SIZE],
+        sum: Simd<u64, 2>,
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
-    ) -> Simd[u64, 2] {
+    ) -> Simd<u64, 2> {
         mut sum = sum
         mut counter = counter_of(nonce)
         mut at = 0_usize
         while text.len() - at >= STRIDE {
-            mut masks = Array[Simd[u8, 16], 8].filled(Simd.filled(0))
+            mut masks = Array<Simd<u8, 16>, 8>.filled(Simd.filled(0))
             for mask in &mut masks {
                 counter = counter.wrapping_add(NEXT_BLOCK)
                 *mask = counter_block(counter)
@@ -164,7 +164,7 @@ impl AesGcm {
             }
             for i in 0..8_usize {
                 let block = &mut stride[i * BLOCK_SIZE..]
-                (Simd[u8, 16].load(block) ^ masks[i]).store(block)
+                (Simd<u8, 16>.load(block) ^ masks[i]).store(block)
             }
             if way == Way.Seal {
                 sum = self.after_8(sum, stride)
@@ -192,7 +192,7 @@ impl AesGcm {
 
 impl Destroy for AesGcm {
     fn destroy(self: &mut Self) {
-        let none = Simd[u64, 2].filled(0)
+        let none = Simd<u64, 2>.filled(0)
         wipe(&mut self.product_table, Power(h: none, swapped: none, middle: none))
     }
 }
@@ -200,10 +200,10 @@ impl Destroy for AesGcm {
 impl Aead for AesGcm {
     fn seal(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
         additional_data: &[u8],
-    ) -> Array[u8, TAG_SIZE] {
+    ) -> Array<u8, TAG_SIZE> {
         assert(!is_too_long(text.len()))
         let sum = self.authenticated(Simd.filled(0), additional_data)
         let sum = self.crypt(Way.Seal, sum, nonce, text)
@@ -212,11 +212,11 @@ impl Aead for AesGcm {
 
     fn open(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
-        tag: &Array[u8, TAG_SIZE],
+        tag: &Array<u8, TAG_SIZE>,
         additional_data: &[u8],
-    ) -> Result[(), OpenError] {
+    ) -> Result<(), OpenError> {
         // The other side chose the length, which `seal` gives no text.
         if is_too_long(text.len()) {
             wipe(text, 0)
@@ -239,21 +239,21 @@ fn is_too_long(len: usize) -> bool {
 }
 
 impl Power {
-    fn new(h: Simd[u64, 2]) -> Power {
-        let swapped = rotated[1](h)
+    fn new(h: Simd<u64, 2>) -> Power {
+        let swapped = rotated<1>(h)
         Power(h:, swapped:, middle: h ^ swapped)
     }
 }
 
 impl Product {
     fn zero() -> Product {
-        let zero = Simd[u64, 2].filled(0)
+        let zero = Simd<u64, 2>.filled(0)
         Product(low: zero, high: zero, middle: zero)
     }
 
     /// This and `power * x`, by Karatsuba's three products.
-    fn plus(self: Self, power: Power, x: Simd[u64, 2]) -> Product {
-        let swapped = rotated[1](x)
+    fn plus(self: Self, power: Power, x: Simd<u64, 2>) -> Product {
+        let swapped = rotated<1>(x)
         Product(
             low: self.low ^ power.h.mul_carryless(x),
             high: self.high ^ power.swapped.mul_carryless(swapped),
@@ -261,19 +261,19 @@ impl Product {
         )
     }
 
-    fn reduced(self: Self) -> Simd[u64, 2] {
-        let middle = rotated[1](self.middle ^ self.low ^ self.high)
+    fn reduced(self: Self) -> Simd<u64, 2> {
+        let middle = rotated<1>(self.middle ^ self.low ^ self.high)
         let high = self.high ^ (middle & LOW_HALF)
         let low = self.low ^ (middle & HIGH_HALF)
-        let low = rotated[1](low) ^ GCM_POLY.mul_carryless(low)
-        let low = rotated[1](low) ^ GCM_POLY.mul_carryless(low)
+        let low = rotated<1>(low) ^ GCM_POLY.mul_carryless(low)
+        let low = rotated<1>(low) ^ GCM_POLY.mul_carryless(low)
         low ^ high
     }
 }
 
 /// The counter of a nonce before the first block, which encrypts the tag. Its last part is the number.
-fn counter_of(nonce: &Array[u8, NONCE_SIZE]) -> Simd[u32, 4] {
-    mut counter = Array[u8, BLOCK_SIZE].filled(0)
+fn counter_of(nonce: &Array<u8, NONCE_SIZE>) -> Simd<u32, 4> {
+    mut counter = Array<u8, BLOCK_SIZE>.filled(0)
     for i in 0..NONCE_SIZE {
         counter[i] = nonce[i]
     }
@@ -281,24 +281,24 @@ fn counter_of(nonce: &Array[u8, NONCE_SIZE]) -> Simd[u32, 4] {
     Simd.from_bits(Simd.of(counter))
 }
 
-fn counter_block(counter: Simd[u32, 4]) -> Simd[u8, 16] {
-    Simd[u8, 16].from_bits(counter).lookup(COUNTER_MASK)
+fn counter_block(counter: Simd<u32, 4>) -> Simd<u8, 16> {
+    Simd<u8, 16>.from_bits(counter).lookup(COUNTER_MASK)
 }
 
-fn number(block: Simd[u8, 16]) -> Simd[u64, 2] {
+fn number(block: Simd<u8, 16>) -> Simd<u64, 2> {
     Simd.from_bits(block.lookup(BSWAP_MASK))
 }
 
-fn number_bytes(number: Simd[u64, 2]) -> Simd[u8, 16] {
-    Simd[u8, 16].from_bits(number).lookup(BSWAP_MASK)
+fn number_bytes(number: Simd<u64, 2>) -> Simd<u8, 16> {
+    Simd<u8, 16>.from_bits(number).lookup(BSWAP_MASK)
 }
 
 /// A block of at most 16 bytes, with zeros after them.
-fn loaded(data: &[u8]) -> Simd[u8, 16] {
+fn loaded(data: &[u8]) -> Simd<u8, 16> {
     if data.len() == BLOCK_SIZE {
         return Simd.load(data)
     }
-    mut block = Array[u8, BLOCK_SIZE].filled(0)
+    mut block = Array<u8, BLOCK_SIZE>.filled(0)
     for i in 0..data.len() {
         block[i] = data[i]
     }
@@ -418,12 +418,12 @@ test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: 
 }
 
 test "eight blocks at once are what eight are one after another" {
-    let cipher = AesGcm.from_128(&Array[u8, 16].filled(7))
-    mut data = Array[u8, 256].filled(0)
+    let cipher = AesGcm.from_128(&Array<u8, 16>.filled(7))
+    mut data = Array<u8, 256>.filled(0)
     for i in 0..256_usize {
         data[i] = u8.wrapping_from(i).wrapping_mul(29)
     }
-    let start = Simd[u64, 2].of([3, 5])
+    let start = Simd<u64, 2>.of([3, 5])
     mut one_by_one = start
     for i in 0..16_usize {
         one_by_one = cipher.times_h(one_by_one ^ number(Simd.load(&data[16 * i..])))
@@ -433,14 +433,14 @@ test "eight blocks at once are what eight are one after another" {
 
 bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)
-    let cipher = AesGcm.from_128(&Array[u8, 16].filled(1))
-    bench.run(|| cipher.seal(&Array[u8, 12].filled(2), text.as_mut_slice(), &[]))
+    let cipher = AesGcm.from_128(&Array<u8, 16>.filled(1))
+    bench.run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
 }
 
 bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 64, 1_u8)
-    let cipher = AesGcm.from_256(&Array[u8, 32].filled(1))
+    let cipher = AesGcm.from_256(&Array<u8, 32>.filled(1))
     bench.run(
-        || cipher.seal(&Array[u8, 12].filled(2), text.as_mut_slice(), &Array[u8, 13].filled(1)),
+        || cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &Array<u8, 13>.filled(1)),
     )
 }

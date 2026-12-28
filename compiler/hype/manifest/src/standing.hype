@@ -6,5 +6,5 @@ use workspace.Workspace
 export enum Standing {
     Alone,
     /// It does: `None` where the workspace's own file has errors, so what it shares is not known.
-    Member(workspace: Option[&Workspace]),
+    Member(workspace: Option<&Workspace>),
 }

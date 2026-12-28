@@ -5,12 +5,12 @@ name = "hype.core"
 // uses it. An iterator is an `IntoIterator` by itself, and a range in the brackets picks the impl of
 // its kind.
 @lang(option)
-pub enum Option[@must_close T] { Some(value: T), None }
+pub enum Option<@must_close T> { Some(value: T), None }
 
 @lang(iterator)
 pub trait Iterator {
     type Item
-    fn next(self: &mut Self) -> Option[Self.Item]
+    fn next(self: &mut Self) -> Option<Self.Item>
 }
 
 @lang(into_iterator)
@@ -20,23 +20,23 @@ pub trait IntoIterator {
 }
 
 @lang(range)
-pub struct Range[T] { pub start: T, pub end: T }
+pub struct Range<T> { pub start: T, pub end: T }
 
 @lang(range_inclusive)
-pub struct RangeInclusive[T] { pub start: T, pub end: T }
+pub struct RangeInclusive<T> { pub start: T, pub end: T }
 
 @lang(range_from)
-pub struct RangeFrom[T] { pub start: T }
+pub struct RangeFrom<T> { pub start: T }
 
 @lang(index)
-pub trait Index[Idx] {
+pub trait Index<Idx> {
     @unsized
     type Output
     fn index(self: &Self, index: Idx) -> &Self.Output
 }
 
 @lang(index_mut)
-pub trait IndexMut[Idx]: Index[Idx] {
+pub trait IndexMut<Idx>: Index<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 
@@ -44,7 +44,7 @@ struct Down { left: i32 }
 
 impl Iterator for Down {
     type Item = i32
-    fn next(self: &mut Self) -> Option[i32] { None }
+    fn next(self: &mut Self) -> Option<i32> { None }
 }
 
 struct Bag { left: i32 }
@@ -54,49 +54,49 @@ impl IntoIterator for Bag {
     fn into_iter(self: Self) -> Down { Down(left: self.left) }
 }
 
-fn first[I: IntoIterator](from: I) -> Option[I.IntoIter.Item] {
+fn first<I: IntoIterator>(from: I) -> Option<I.IntoIter.Item> {
     mut iter = from.move().into_iter()
     iter.next()
 }
 
-fn counted[I: IntoIterator](from: I) {
+fn counted<I: IntoIterator>(from: I) {
     for _ in from.move() { }
 }
 
-fn passed[I: Iterator](from: I) { counted(from.move()) }
+fn passed<I: Iterator>(from: I) { counted(from.move()) }
 
-fn begin[I: IntoIterator](from: I) -> I.IntoIter { from.move().into_iter() }
+fn begin<I: IntoIterator>(from: I) -> I.IntoIter { from.move().into_iter() }
 
 // By its bound alone, or by a trait that asks for it, a parameter is what `into_iter` makes of it.
-fn direct[I: Iterator](from: I) -> I { from.move().into_iter() }
+fn direct<I: Iterator>(from: I) -> I { from.move().into_iter() }
 
-fn same[I: Iterator](from: I) -> I { begin(from.move()) }
+fn same<I: Iterator>(from: I) -> I { begin(from.move()) }
 
 trait Steps: Iterator { }
 
-fn stepped[I: Steps](from: I) -> Option[I.Item] {
+fn stepped<I: Steps>(from: I) -> Option<I.Item> {
     mut iter = begin(from.move())
     iter.next()
 }
 
 // So is the associated type that a trait bounds by it, and one that an impl's holds.
-fn twice[I: IntoIterator](from: I) -> I.IntoIter { begin(begin(from.move())) }
+fn twice<I: IntoIterator>(from: I) -> I.IntoIter { begin(begin(from.move())) }
 
-struct Pair[I] { held: I }
+struct Pair<I> { held: I }
 
-struct Walk[W] { held: W }
+struct Walk<W> { held: W }
 
-impl[W: Iterator] Iterator for Walk[W] {
+impl<W: Iterator> Iterator for Walk<W> {
     type Item = W.Item
-    fn next(self: &mut Self) -> Option[W.Item] { self.held.next() }
+    fn next(self: &mut Self) -> Option<W.Item> { self.held.next() }
 }
 
-impl[I: IntoIterator] IntoIterator for Pair[I] {
-    type IntoIter = Walk[I.IntoIter]
-    fn into_iter(self: Self) -> Walk[I.IntoIter] { Walk(held: self.held.move().into_iter()) }
+impl<I: IntoIterator> IntoIterator for Pair<I> {
+    type IntoIter = Walk<I.IntoIter>
+    fn into_iter(self: Self) -> Walk<I.IntoIter> { Walk(held: self.held.move().into_iter()) }
 }
 
-fn held[I: Iterator](from: I) -> I { begin(Pair(held: from.move())).held.move() }
+fn held<I: Iterator>(from: I) -> I { begin(Pair(held: from.move())).held.move() }
 
 fn both(bag: Bag, down: Down) {
     let a = first(bag.move())
@@ -105,35 +105,35 @@ fn both(bag: Bag, down: Down) {
     let own: Down = Down(left: 1).into_iter()
 }
 
-struct Row { cells: Array[i32, 4] }
+struct Row { cells: Array<i32, 4> }
 
-impl Index[usize] for Row {
+impl Index<usize> for Row {
     type Output = i32
     fn index(self: &Self, index: usize) -> &i32 { &self.cells[index] }
 }
 
-impl Index[Range[usize]] for Row {
+impl Index<Range<usize>> for Row {
     type Output = [i32]
-    fn index(self: &Self, index: Range[usize]) -> &[i32] { &self.cells[index.start..index.end] }
+    fn index(self: &Self, index: Range<usize>) -> &[i32] { &self.cells[index.start..index.end] }
 }
 
-impl IndexMut[Range[usize]] for Row {
-    fn index_mut(self: &mut Self, index: Range[usize]) -> &mut [i32] {
+impl IndexMut<Range<usize>> for Row {
+    fn index_mut(self: &mut Self, index: Range<usize>) -> &mut [i32] {
         &mut self.cells[index.start..index.end]
     }
 }
 
-impl Index[RangeInclusive[usize]] for Row {
+impl Index<RangeInclusive<usize>> for Row {
     type Output = [i32]
-    fn index(self: &Self, index: RangeInclusive[usize]) -> &[i32] { &self.cells }
+    fn index(self: &Self, index: RangeInclusive<usize>) -> &[i32] { &self.cells }
 }
 
-impl Index[RangeFrom[usize]] for Row {
+impl Index<RangeFrom<usize>> for Row {
     type Output = [i32]
-    fn index(self: &Self, index: RangeFrom[usize]) -> &[i32] { &self.cells }
+    fn index(self: &Self, index: RangeFrom<usize>) -> &[i32] { &self.cells }
 }
 
-fn ranges(row: Row, at: Range[usize]) {
+fn ranges(row: Row, at: Range<usize>) {
     mut row = row.move()
     let one = row[2]
     let some = &row[1..3]
@@ -151,10 +151,10 @@ trait Paired {
     fn is_empty(self: &mut Self) -> bool
 }
 
-impl[I: Iterator] Paired for I {
+impl<I: Iterator> Paired for I {
     type Item = i64
     fn is_empty(self: &mut Self) -> bool {
-        let first: Option[I.Item] = self.next()
+        let first: Option<I.Item> = self.next()
         let count: Self.Item = 0
         first is .None && count == 0
     }
@@ -169,7 +169,7 @@ trait Stored {
 }
 
 impl Stored for Row {
-    type Slot = Option[Self.Held]
+    type Slot = Option<Self.Held>
     type Held = (key: Self.Key, value: i64)
     type Key = i32
     fn slot(self: &Self) -> Self.Slot { Option.Some((key: self.cells[0], value: 1)) }
@@ -184,7 +184,7 @@ fn key_of(row: &Row) -> i32 {
 // its trait bounds it by, though `Named` is not in scope here.
 use bounded.{Box, Holds}
 
-fn show[T: Holds](value: &T) -> i32 {
+fn show<T: Holds>(value: &T) -> i32 {
     comptime for f in T.fields { }
     value.item().name()
 }

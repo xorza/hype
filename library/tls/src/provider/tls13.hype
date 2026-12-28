@@ -13,7 +13,7 @@ pub struct HkdfExpander { hash: HashAlgorithm, prk: SecretBlock }
 impl HkdfExpander {
     /// An empty `salt` is as many zeros as the hash is long.
     pub fn extract_from_zero_ikm(hash: HashAlgorithm, salt: &[u8]) -> HkdfExpander {
-        let zeroes = Array[u8, SECRET_BLOCK_MAX].filled(0)
+        let zeroes = Array<u8, SECRET_BLOCK_MAX>.filled(0)
         HkdfExpander.extract_from_secret(hash, salt, &zeroes[..hash.output_len()])
     }
 

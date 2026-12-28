@@ -13,9 +13,9 @@ pub trait Ord: Eq + Show {
     fn cmp(self: &Self, other: &Self) -> i32
 }
 
-fn largest[T: Ord + Copy, U: Eq = i32](xs: &[T]) -> T { xs[0] }
+fn largest<T: Ord + Copy, U: Eq = i32>(xs: &[T]) -> T { xs[0] }
 
-impl Index[usize] for Grid {
+impl Index<usize> for Grid {
     type Output = Tile
     fn index(self: &Self, i: usize) -> &Self.Output { &self.tiles[i] }
 }
@@ -27,7 +27,7 @@ impl Player {
     fn retire(self: Self) { }
 }
 
-impl[T, A] Vec[T, A] {
+impl<T, A> Vec<T, A> {
     fn first(self: &Self) -> &T { &self.items[0] }
 }
 
@@ -42,7 +42,7 @@ impl Clock for SystemClock {
 impl Log for FileLog uses Fs, std.net.Net {
 }
 
-impl[T, comptime N: usize] Index[usize] for Array[T, N] {
+impl<T, comptime N: usize> Index<usize> for Array<T, N> {
 }
 
 unsafe impl Send for Arena {}
@@ -54,11 +54,11 @@ pub unsafe trait Alloc: Copy {
 }
 
 @inline
-unsafe impl[T] Sync for Shared[T] {
+unsafe impl<T> Sync for Shared<T> {
     fn get(self: &Self) -> &T { self.value }
 }
 
-trait Index[Idx] {
+trait Index<Idx> {
     @unsized
     type Output: Eq + Show
     /// What it is told by.

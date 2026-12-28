@@ -17,7 +17,7 @@ use windows.utf16.{narrow, wide}
 unsafe extern "kernel32.dll" fn GetProcAddress(
     library: isize,
     name: *u8,
-) -> Option[extern fn(*GUID, *mut Option[*mut IGameInput]) -> i32]
+) -> Option<extern fn(*GUID, *mut Option<*mut IGameInput>) -> i32>
 unsafe extern "kernel32.dll" fn LoadLibraryW(path: *u16) -> isize
 unsafe extern "kernel32.dll" fn GetSystemDirectoryW(path: *mut u16, len: u32) -> u32
 unsafe extern "kernel32.dll" fn GetModuleFileNameW(library: isize, path: *mut u16, len: u32) -> u32
@@ -31,7 +31,7 @@ unsafe extern "version.dll" fn GetFileVersionInfoW(
 unsafe extern "version.dll" fn VerQueryValueW(
     block: *u8,
     path: *u16,
-    value: *mut Option[*VS_FIXEDFILEINFO],
+    value: *mut Option<*VS_FIXEDFILEINFO>,
     len: *mut u32,
 ) -> i32
 
@@ -97,7 +97,7 @@ export struct IGameInputDevice { export lpVtbl: *IGameInputDeviceVtbl }
 /// Of the functions those that are used have their types, and the others are there for their place in the table.
 @layout(c)
 export struct IGameInputVtbl {
-    export QueryInterface: extern fn(*mut IGameInput, *GUID, *mut Option[*mut u8]) -> i32,
+    export QueryInterface: extern fn(*mut IGameInput, *GUID, *mut Option<*mut u8>) -> i32,
     export AddRef: extern fn(*mut IGameInput) -> u32,
     export Release: extern fn(*mut IGameInput) -> u32,
     export GetCurrentTimestamp: usize,
@@ -105,21 +105,21 @@ export struct IGameInputVtbl {
         *mut IGameInput,
         u32,
         *mut IGameInputDevice,
-        *mut Option[*mut IGameInputReading],
+        *mut Option<*mut IGameInputReading>,
     ) -> i32,
     export GetNextReading: extern fn(
         *mut IGameInput,
         *mut IGameInputReading,
         u32,
         *mut IGameInputDevice,
-        *mut Option[*mut IGameInputReading],
+        *mut Option<*mut IGameInputReading>,
     ) -> i32,
     export GetPreviousReading: extern fn(
         *mut IGameInput,
         *mut IGameInputReading,
         u32,
         *mut IGameInputDevice,
-        *mut Option[*mut IGameInputReading],
+        *mut Option<*mut IGameInputReading>,
     ) -> i32,
     /// Of every device where the first number is 0. The function is called on a thread of GameInput's own.
     export RegisterReadingCallback: extern fn(
@@ -150,7 +150,7 @@ export struct IGameInputReadingVtbl {
     export Release: extern fn(*mut IGameInputReading) -> u32,
     export GetInputKind: usize,
     export GetTimestamp: extern fn(*mut IGameInputReading) -> u64,
-    export of_others: Array[usize, 13],
+    export of_others: Array<usize, 13>,
     export GetGamepadState: extern fn(*mut IGameInputReading, *mut GameInputGamepadState) -> bool,
     export GetRacingWheelState: usize,
     export GetRawReport: usize,
@@ -162,7 +162,7 @@ export struct IGameInputDeviceVtbl {
     export QueryInterface: usize,
     export AddRef: extern fn(*mut IGameInputDevice) -> u32,
     export Release: extern fn(*mut IGameInputDevice) -> u32,
-    export of_others: Array[usize, 15],
+    export of_others: Array<usize, 15>,
     /// In UTF-8 with a zero, and how many bytes that takes.
     export GetDisplayName: extern fn(*mut IGameInputDevice, u32, *mut u8) -> u32,
 }
@@ -170,14 +170,14 @@ export struct IGameInputDeviceVtbl {
 /// GameInput, where there is one of version 4, by the rules of Microsoft's own
 /// [loader](https://www.nuget.org/packages/Microsoft.GameInput): the newest of what Windows has, what the installer brought, and what lies
 /// beside the program, which wins against one as new. The library stays open.
-export unsafe fn create(heap: Heap) -> Option[*mut IGameInput] {
+export unsafe fn create(heap: Heap) -> Option<*mut IGameInput> {
     unsafe {
         let library = LoadLibraryW(newest(heap)?.as_slice().as_ptr())
         if library == 0 {
             return None
         }
         let start = GetProcAddress(library, "GameInputInitialize\0".as_bytes().as_ptr())?
-        mut input: Option[*mut IGameInput] = None
+        mut input: Option<*mut IGameInput> = None
         if start(&IID_IGameInput, &mut input) < 0 {
             return None
         }
@@ -185,7 +185,7 @@ export unsafe fn create(heap: Heap) -> Option[*mut IGameInput] {
     }
 }
 
-unsafe fn newest(heap: Heap) -> Option[Vec[u16]] {
+unsafe fn newest(heap: Heap) -> Option<Vec<u16>> {
     unsafe {
         let system = folder_of_system(heap)
         let installed = String.from(heap, "${system}\\GameInputRedist.dll")
@@ -193,7 +193,7 @@ unsafe fn newest(heap: Heap) -> Option[Vec[u16]] {
             Some(_) => installed.move(),
             None => String.from(heap, "${folder_of_installer(heap)}\\GameInputRedist.dll"),
         }
-        mut found: Option[String] = None
+        mut found: Option<String> = None
         mut version = 0_u64
         for path in Vec.from(
             heap,
@@ -214,7 +214,7 @@ unsafe fn newest(heap: Heap) -> Option[Vec[u16]] {
 }
 
 /// None where there is no such file.
-unsafe fn version_of(heap: Heap, path: &Str) -> Option[u64] {
+unsafe fn version_of(heap: Heap, path: &Str) -> Option<u64> {
     let path = wide(heap, path)
     let path = path.as_slice().as_ptr()
     unsafe {
@@ -226,7 +226,7 @@ unsafe fn version_of(heap: Heap, path: &Str) -> Option[u64] {
         if GetFileVersionInfoW(path, 0, len, block.as_mut_slice().as_mut_ptr()) == 0 {
             return None
         }
-        mut about: Option[*VS_FIXEDFILEINFO] = None
+        mut about: Option<*VS_FIXEDFILEINFO> = None
         mut about_len = 0_u32
         let all = [0x5c_u16, 0]
         let start = block.as_slice().as_ptr()

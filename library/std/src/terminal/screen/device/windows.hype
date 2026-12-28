@@ -26,8 +26,8 @@ comptime INFINITE = 0xffff_ffff_u32
 
 pub(parent) unsafe fn find(
     options: ScreenOptions,
-    last: Option[Device],
-) -> Result[Device, OpenError] {
+    last: Option<Device>,
+) -> Result<Device, OpenError> {
     unsafe {
         let output = if windows.console(1) is Some(_) {
             1_i32
@@ -76,7 +76,7 @@ pub(parent) unsafe fn find(
     }
 }
 
-pub(parent) unsafe fn change(device: &Device) -> Result[(), IoError] {
+pub(parent) unsafe fn change(device: &Device) -> Result<(), IoError> {
     unsafe {
         let mode = u32.wrapping_from(device.before[0]) & !OWN_WAYS | EVENTS
         if kernel32.SetConsoleMode(device.input, mode) == 0 {

@@ -23,9 +23,9 @@ comptime ROOM_MIN = 4_usize
 comptime FILLED_MAX = 1024_usize
 
 /// Values of one type, one after another in memory of `alloc`, which it asks for more as they
-/// come. `Vec[T]` is on the heap, whose allocator has no byte, and `Vec[T, &Arena]` on an
+/// come. `Vec<T>` is on the heap, whose allocator has no byte, and `Vec<T, &Arena>` on an
 /// arena, which it cannot outlive.
-export struct Vec[T, A: Alloc = Heap] {
+export struct Vec<T, A: Alloc = Heap> {
     start: *mut T,
     len: usize,
     /// How many values the memory at `start` holds: none is asked for before the first.
@@ -34,21 +34,21 @@ export struct Vec[T, A: Alloc = Heap] {
 }
 
 // A list owns its values and its allocator alone, as a struct that holds them.
-unsafe impl[T: Send, A: Alloc + Send] Send for Vec[T, A] { }
-unsafe impl[T: Sync, A: Alloc + Sync] Sync for Vec[T, A] { }
+unsafe impl<T: Send, A: Alloc + Send> Send for Vec<T, A> { }
+unsafe impl<T: Sync, A: Alloc + Sync> Sync for Vec<T, A> { }
 
-impl[T, A: Alloc] Vec[T, A] {
+impl<T, A: Alloc> Vec<T, A> {
     /// A list of no value, which holds no memory yet.
-    export fn new(alloc: A) -> Vec[T, A] {
+    export fn new(alloc: A) -> Vec<T, A> {
         Vec(start: ptr.dangling(), len: 0, room: 0, alloc: alloc.move())
     }
 
     /// The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
-    export fn from[comptime N: usize](alloc: A, values: Array[T, N]) -> Vec[T, A] {
-        mut list: Vec[T, A] = Vec.new(alloc.move())
+    export fn from<comptime N: usize>(alloc: A, values: Array<T, N>) -> Vec<T, A> {
+        mut list: Vec<T, A> = Vec.new(alloc.move())
         list.reserve(N)
         // The array's bytes are its values', one after another.
-        let whole: *mut Array[T, N] = list.start.cast()
+        let whole: *mut Array<T, N> = list.start.cast()
         unsafe { whole.write(values.move()) }
         list.len = N
         list.move()
@@ -78,7 +78,7 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// Takes the last value out, or `None` where there is none.
-    export fn pop(self: &mut Self) -> Option[T] {
+    export fn pop(self: &mut Self) -> Option<T> {
         if self.len == 0 {
             return None
         }
@@ -111,15 +111,15 @@ impl[T, A: Alloc] Vec[T, A] {
         }
     }
 
-    export fn first(self: &Self) -> Option[&T] {
+    export fn first(self: &Self) -> Option<&T> {
         self.as_slice().first()
     }
 
-    export fn last(self: &Self) -> Option[&T] {
+    export fn last(self: &Self) -> Option<&T> {
         self.as_slice().last()
     }
 
-    export fn last_mut(self: &mut Self) -> Option[&mut T] {
+    export fn last_mut(self: &mut Self) -> Option<&mut T> {
         self.as_mut_slice().last_mut()
     }
 
@@ -158,7 +158,7 @@ impl[T, A: Alloc] Vec[T, A] {
 
     /// Moves the values to memory of `room` values, no fewer than there are.
     fn set_room(self: &mut Self, room: usize) {
-        let start: *mut T = self.alloc.alloc(room * size_of[T](), align_of[T]()).cast()
+        let start: *mut T = self.alloc.alloc(room * size_of<T>(), align_of<T>()).cast()
         unsafe {
             copy_values(self.start, start, self.len)
             free_room(&self.alloc, self.start, self.room)
@@ -168,7 +168,7 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// The values in memory that has room for no more.
-    export fn into_box(self: Self) -> Box[[T], A] {
+    export fn into_box(self: Self) -> Box<[T], A> {
         mut list = self.move()
         if list.room == 0 || list.len < list.room {
             list.set_room(list.len)
@@ -182,44 +182,44 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// The values as an array of as many, and `None` where they are more or fewer, which drops them.
-    export fn into_array[comptime N: usize](self: Self) -> Option[Array[T, N]] {
+    export fn into_array<comptime N: usize>(self: Self) -> Option<Array<T, N>> {
         mut list = self.move()
         if list.len != N {
             return None
         }
         // The list keeps its memory alone, and drops no value.
         list.len = 0
-        let whole: *mut Array[T, N] = list.start.cast()
+        let whole: *mut Array<T, N> = list.start.cast()
         Some(unsafe { whole.read() })
     }
 
     /// The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.
-    export fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter<T> {
         self.as_slice().iter()
     }
 
-    export fn iter_mut(self: &mut Self) -> IterMut[T] {
+    export fn iter_mut(self: &mut Self) -> IterMut<T> {
         self.as_mut_slice().iter_mut()
     }
 }
 
-impl[T: Eq, A: Alloc] Vec[T, A] {
+impl<T: Eq, A: Alloc> Vec<T, A> {
     export fn contains(self: &Self, value: &T) -> bool {
         self.as_slice().contains(value)
     }
 }
 
-impl[T: Copy, A: Alloc] Vec[T, A] {
+impl<T: Copy, A: Alloc> Vec<T, A> {
     /// `count` values, each `value`.
-    export fn filled(alloc: A, count: usize, value: T) -> Vec[T, A] {
-        mut list: Vec[T, A] = Vec.new(alloc.move())
+    export fn filled(alloc: A, count: usize, value: T) -> Vec<T, A> {
+        mut list: Vec<T, A> = Vec.new(alloc.move())
         list.resize(count, value)
         list.move()
     }
 
     /// The values of a slice, copied.
-    export fn from_slice(alloc: A, values: &[T]) -> Vec[T, A] {
-        mut list: Vec[T, A] = Vec.new(alloc.move())
+    export fn from_slice(alloc: A, values: &[T]) -> Vec<T, A> {
+        mut list: Vec<T, A> = Vec.new(alloc.move())
         list.push_all(values)
         list.move()
     }
@@ -260,38 +260,38 @@ impl[T: Copy, A: Alloc] Vec[T, A] {
     }
 }
 
-impl[T, A: Alloc] Destroy for Vec[T, A] {
+impl<T, A: Alloc> Destroy for Vec<T, A> {
     fn destroy(self: &mut Self) {
         self.clear()
         unsafe { free_room(&self.alloc, self.start, self.room) }
     }
 }
 
-impl[T: Eq, A: Alloc] Eq for Vec[T, A] {
+impl<T: Eq, A: Alloc> Eq for Vec<T, A> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.as_slice().eq(other.as_slice())
     }
 }
 
-impl[T: Ord, A: Alloc] Ord for Vec[T, A] {
+impl<T: Ord, A: Alloc> Ord for Vec<T, A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.as_slice().cmp(other.as_slice())
     }
 }
 
-impl[T: Hash, A: Alloc] Hash for Vec[T, A] {
+impl<T: Hash, A: Alloc> Hash for Vec<T, A> {
     fn hash(self: &Self, into: &mut Hasher) {
         self.as_slice().hash(into)
     }
 }
 
-impl[T: Show, A: Alloc] Show for Vec[T, A] {
+impl<T: Show, A: Alloc> Show for Vec<T, A> {
     fn show(self: &Self, out: &mut Writer) {
         self.as_slice().show(out)
     }
 }
 
-impl[T, A: Alloc] Index[usize] for Vec[T, A] {
+impl<T, A: Alloc> Index<usize> for Vec<T, A> {
     type Output = T
 
     fn index(self: &Self, index: usize) -> &T {
@@ -299,74 +299,74 @@ impl[T, A: Alloc] Index[usize] for Vec[T, A] {
     }
 }
 
-impl[T, A: Alloc] IndexMut[usize] for Vec[T, A] {
+impl<T, A: Alloc> IndexMut<usize> for Vec<T, A> {
     fn index_mut(self: &mut Self, index: usize) -> &mut T {
         &mut self.as_mut_slice()[index]
     }
 }
 
-impl[T, A: Alloc] Index[Range[usize]] for Vec[T, A] {
+impl<T, A: Alloc> Index<Range<usize>> for Vec<T, A> {
     type Output = [T]
 
-    fn index(self: &Self, index: Range[usize]) -> &[T] {
+    fn index(self: &Self, index: Range<usize>) -> &[T] {
         &self.as_slice()[index.start..index.end]
     }
 }
 
-impl[T, A: Alloc] IndexMut[Range[usize]] for Vec[T, A] {
-    fn index_mut(self: &mut Self, index: Range[usize]) -> &mut [T] {
+impl<T, A: Alloc> IndexMut<Range<usize>> for Vec<T, A> {
+    fn index_mut(self: &mut Self, index: Range<usize>) -> &mut [T] {
         &mut self.as_mut_slice()[index.start..index.end]
     }
 }
 
-impl[T, A: Alloc] Index[RangeInclusive[usize]] for Vec[T, A] {
+impl<T, A: Alloc> Index<RangeInclusive<usize>> for Vec<T, A> {
     type Output = [T]
 
-    fn index(self: &Self, index: RangeInclusive[usize]) -> &[T] {
+    fn index(self: &Self, index: RangeInclusive<usize>) -> &[T] {
         &self.as_slice()[index.start..=index.end]
     }
 }
 
-impl[T, A: Alloc] IndexMut[RangeInclusive[usize]] for Vec[T, A] {
-    fn index_mut(self: &mut Self, index: RangeInclusive[usize]) -> &mut [T] {
+impl<T, A: Alloc> IndexMut<RangeInclusive<usize>> for Vec<T, A> {
+    fn index_mut(self: &mut Self, index: RangeInclusive<usize>) -> &mut [T] {
         &mut self.as_mut_slice()[index.start..=index.end]
     }
 }
 
-impl[T, A: Alloc] Index[RangeFrom[usize]] for Vec[T, A] {
+impl<T, A: Alloc> Index<RangeFrom<usize>> for Vec<T, A> {
     type Output = [T]
 
-    fn index(self: &Self, index: RangeFrom[usize]) -> &[T] {
+    fn index(self: &Self, index: RangeFrom<usize>) -> &[T] {
         &self.as_slice()[index.start..]
     }
 }
 
-impl[T, A: Alloc] IndexMut[RangeFrom[usize]] for Vec[T, A] {
-    fn index_mut(self: &mut Self, index: RangeFrom[usize]) -> &mut [T] {
+impl<T, A: Alloc> IndexMut<RangeFrom<usize>> for Vec<T, A> {
+    fn index_mut(self: &mut Self, index: RangeFrom<usize>) -> &mut [T] {
         &mut self.as_mut_slice()[index.start..]
     }
 }
 
-impl[T, A: Alloc] IntoIterator for &Vec[T, A] {
-    type IntoIter = Iter[T]
+impl<T, A: Alloc> IntoIterator for &Vec<T, A> {
+    type IntoIter = Iter<T>
 
-    fn into_iter(self: Self) -> Iter[T] {
+    fn into_iter(self: Self) -> Iter<T> {
         self.iter()
     }
 }
 
-impl[T, A: Alloc] IntoIterator for &mut Vec[T, A] {
-    type IntoIter = IterMut[T]
+impl<T, A: Alloc> IntoIterator for &mut Vec<T, A> {
+    type IntoIter = IterMut<T>
 
-    fn into_iter(self: Self) -> IterMut[T] {
+    fn into_iter(self: Self) -> IterMut<T> {
         self.iter_mut()
     }
 }
 
-impl[T, A: Alloc] IntoIterator for Vec[T, A] {
-    type IntoIter = Drain[T, A]
+impl<T, A: Alloc> IntoIterator for Vec<T, A> {
+    type IntoIter = Drain<T, A>
 
-    fn into_iter(self: Self) -> Drain[T, A] {
+    fn into_iter(self: Self) -> Drain<T, A> {
         mut list = self.move()
         let end = list.len
         // The list holds its memory alone from here: the values are the iterator's.
@@ -376,12 +376,12 @@ impl[T, A: Alloc] IntoIterator for Vec[T, A] {
 }
 
 /// The values of a list given away, from `next` to before `end`, and its memory.
-export struct Drain[T, A: Alloc] { list: Vec[T, A], next: usize, end: usize }
+export struct Drain<T, A: Alloc> { list: Vec<T, A>, next: usize, end: usize }
 
-impl[T, A: Alloc] Iterator for Drain[T, A] {
+impl<T, A: Alloc> Iterator for Drain<T, A> {
     type Item = T
 
-    fn next(self: &mut Self) -> Option[T] {
+    fn next(self: &mut Self) -> Option<T> {
         if self.next == self.end {
             return None
         }
@@ -394,8 +394,8 @@ impl[T, A: Alloc] Iterator for Drain[T, A] {
     }
 }
 
-impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
-    fn next_back(self: &mut Self) -> Option[T] {
+impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
+    fn next_back(self: &mut Self) -> Option<T> {
         if self.next == self.end {
             return None
         }
@@ -404,7 +404,7 @@ impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
     }
 }
 
-impl[T, A: Alloc] Destroy for Drain[T, A] {
+impl<T, A: Alloc> Destroy for Drain<T, A> {
     fn destroy(self: &mut Self) {
         loop {
             match self.next() {

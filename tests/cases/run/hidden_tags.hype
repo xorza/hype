@@ -200,26 +200,26 @@ fn emptied(many: &mut ManyEnds) {
     *many = ManyEnds.V64
 }
 
-struct Node { value: i32, next: Option[&Node] }
+struct Node { value: i32, next: Option<&Node> }
 
-comptime KEPT: Array[Option[&Str], 3] = [Some("kept"), None, Some("")]
-comptime KEPT_FLAGS: Array[Option[Option[bool]], 4] = [
+comptime KEPT: Array<Option<&Str>, 3> = [Some("kept"), None, Some("")]
+comptime KEPT_FLAGS: Array<Option<Option<bool>>, 4> = [
     Some(Some(true)),
     Some(None),
     None,
     Some(Some(false)),
 ]
-comptime KEPT_MIDDLE: Array[Middle, 5] = [
+comptime KEPT_MIDDLE: Array<Middle, 5> = [
     Middle.X,
     Middle.Held(Small.C),
     Middle.Y,
     Middle.Z,
     Middle.Held(Small.A),
 ]
-comptime COMPUTED: Array[Option[Holder], 2] = computed()
+comptime COMPUTED: Array<Option<Holder>, 2> = computed()
 
-fn computed() -> Array[Option[Holder], 2] {
-    mut out: Array[Option[Holder], 2] = Array.filled(None)
+fn computed() -> Array<Option<Holder>, 2> {
+    mut out: Array<Option<Holder>, 2> = Array.filled(None)
     out[1] = Some(Holder(number: 7, flag: true, letter: 'q'))
     out
 }
@@ -248,44 +248,44 @@ fn turned(of: Middle) -> Middle {
 }
 
 @cold
-fn text_or(of: Option[&Str], other: &Str) -> &Str from (of, other) {
+fn text_or(of: Option<&Str>, other: &Str) -> &Str from (of, other) {
     of else other
 }
 
 @cold
-fn found(at: usize, in_list: &[i32]) -> Option[&i32] {
+fn found(at: usize, in_list: &[i32]) -> Option<&i32> {
     if at < in_list.len() { Some(&in_list[at]) } else { None }
 }
 
 fn main()
         uses Out {
-    Out.print("${size_of[Option[&i32]]()} ${size_of[Option[&Str]]()} ${size_of[Option[&[u8]]]()}")
+    Out.print("${size_of<Option<&i32>>()} ${size_of<Option<&Str>>()} ${size_of<Option<&[u8]>>()}")
     Out.print(
-        "${size_of[Option[bool]]()} ${size_of[Option[Option[bool]]]()} ${size_of[Option[char]]()}",
+        "${size_of<Option<bool>>()} ${size_of<Option<Option<bool>>>()} ${size_of<Option<char>>()}",
     )
     Out.print(
-        "${size_of[Option[u7]]()} ${size_of[Option[i7]]()} ${size_of[Option[u8]]()} ${size_of[Option[u63]]()}",
+        "${size_of<Option<u7>>()} ${size_of<Option<i7>>()} ${size_of<Option<u8>>()} ${size_of<Option<u63>>()}",
     )
     Out.print(
-        "${size_of[Option[Small]]()} ${size_of[First]()} ${size_of[Middle]()} ${size_of[Last]()} ${size_of[Two]()}",
+        "${size_of<Option<Small>>()} ${size_of<First>()} ${size_of<Middle>()} ${size_of<Last>()} ${size_of<Two>()}",
     )
-    Out.print("${size_of[Option[Two]]()} ${size_of[Option[Holder]]()} ${size_of[Holder]()}")
+    Out.print("${size_of<Option<Two>>()} ${size_of<Option<Holder>>()} ${size_of<Holder>()}")
     Out.print(
-        "${size_of[Option[(a: u64, b: bool)]]()} ${size_of[Option[Array[bool, 3]]]()} ${size_of[Option[Array[bool, 0]]]()}",
-    )
-    Out.print(
-        "${size_of[Result[&i32, ()]]()} ${size_of[Result[&i32, bool]]()} ${size_of[Option[()]]()}",
+        "${size_of<Option<(a: u64, b: bool)>>()} ${size_of<Option<Array<bool, 3>>>()} ${size_of<Option<Array<bool, 0>>>()}",
     )
     Out.print(
-        "${size_of[Option[*u8]]()} ${size_of[Option[*mut [u8]]]()} ${size_of[Option[Option[*u8]]]()}",
+        "${size_of<Result<&i32, ()>>()} ${size_of<Result<&i32, bool>>()} ${size_of<Option<()>>()}",
+    )
+    Out.print(
+        "${size_of<Option<*u8>>()} ${size_of<Option<*mut [u8]>>()} ${size_of<Option<Option<*u8>>>()}",
     )
     // An address, then a length and a room.
     Out.print(
-        "${size_of[Option[Box[i32]]]()} ${size_of[Option[Vec[i32]]]()} ${size_of[Option[String]]()}",
+        "${size_of<Option<Box<i32>>>()} ${size_of<Option<Vec<i32>>>()} ${size_of<Option<String>>()}",
     )
     // Another thread may write what a tag would lie in.
     Out.print(
-        "${size_of[Option[Atomic[bool]]]()} ${size_of[Option[Mutex[bool]]]()} ${size_of[Mutex[bool]]()}",
+        "${size_of<Option<Atomic<bool>>>()} ${size_of<Option<Mutex<bool>>>()} ${size_of<Mutex<bool>>()}",
     )
 
     let last = Node(value: 3, next: None)
@@ -305,7 +305,7 @@ fn main()
     }
     for low in &[-64_i7, -1, 0, 63] {
         let held = Some(Narrow(low: *low, high: 255))
-        let none: Option[Narrow] = None
+        let none: Option<Narrow> = None
         Out.print("${held} ${none} ${held == none} ${held is Some(_)}")
     }
 
@@ -324,7 +324,7 @@ fn main()
     Out.print("${found(1, &list)} ${found(2, &list)}")
 
     // Changed in place, from each to the other.
-    mut flag: Option[Option[bool]] = None
+    mut flag: Option<Option<bool>> = None
     Out.print("${replace(&mut flag, Some(None))} ${replace(&mut flag, Some(Some(true)))} ${flag}")
     if flag is Some(Some(value)) {
         flag = Some(Some(!value))

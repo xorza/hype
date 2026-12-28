@@ -7,11 +7,11 @@ dependencies = (std: (path: "{repo}/library/std"))
 use core.mem.size_of
 use std.out.Out
 
-struct Outer[T] { inner: Inner[(a: T, b: T)] }
-struct Inner[T, U = (outer: Outer[T])] { it: u8 }
+struct Outer<T> { inner: Inner<(a: T, b: T)> }
+struct Inner<T, U = (outer: Outer<T>)> { it: u8 }
 
 fn main()
         uses Out {
-    let outer = Outer[u8](inner: Inner(it: 7))
-    Out.print("${outer.inner.it} of ${size_of[Outer[u8]]()}")
+    let outer = Outer<u8>(inner: Inner(it: 7))
+    Out.print("${outer.inner.it} of ${size_of<Outer<u8>>()}")
 }

@@ -22,6 +22,6 @@ impl Show for Broken {
     }
 }
 
-fn main() -> Result[(), Broken] {
+fn main() -> Result<(), Broken> {
     fail Broken(part: 2)
 }

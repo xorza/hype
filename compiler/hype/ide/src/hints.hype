@@ -21,7 +21,7 @@ export struct Hint {
     /// `: u8`
     export text: String,
     /// The whole type, where the text leaves out a part.
-    export ty: Option[String],
+    export ty: Option<String>,
 }
 
 /// A longer type is shown without what is in its brackets, as rust-analyzer does past
@@ -30,9 +30,9 @@ comptime LEN_MAX = 25_usize
 
 /// The hints of the names that start in `within`, in the order of the text. A name that is short for a field has
 /// none, as a type after `x:` would read as the field's.
-export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
+export fn hints(program: &Program, file: FileId, within: Span) -> Vec<Hint> {
     let heap = program.heap
-    mut hints: Vec[Hint] = Vec.new(heap)
+    mut hints: Vec<Hint> = Vec.new(heap)
     let names = names_of(program, file) else { return hints }
     let editor = program.editor.as_ref() else { return hints }
     let record = &editor.record
@@ -67,22 +67,25 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
 
 fn hint(heap: Heap, at: usize, ty: String) -> Hint {
     let text = ty.as_str()
-    let head = match text.find('['), text.find('(') {
-        Some(bracket), Some(paren) if bracket > paren => Some((len: paren, rest: "(…)")),
-        Some(bracket), _ => Some((len: bracket, rest: "[…]")),
-        None, Some(paren) => Some((len: paren, rest: "(…)")),
-        None, None => None,
+    // Its first list is what a long one leaves out.
+    mut head_len = text.len()
+    mut rest = ""
+    for list in &["<…>", "[…]", "(…)"] {
+        if text.find(&list[..1]) is Some(at) && at < head_len {
+            head_len = at
+            rest = *list
+        }
     }
-    if text.len() > LEN_MAX && head is Some(head) {
-        let text = String.from(heap, ": ${&text[..head.len]}${head.rest}")
+    if text.len() > LEN_MAX && rest != "" {
+        let text = String.from(heap, ": ${&text[..head_len]}${rest}")
         return Hint(at:, text: text.move(), ty: Some(ty.move()))
     }
     Hint(at:, text: String.from(heap, ": ${text}"), ty: None)
 }
 
 /// The names of a file whose types are written beside them.
-fn typed_names(program: &Program, file: FileId) -> Set[TokenId] {
-    mut typed: Set[TokenId] = Set.new(program.heap)
+fn typed_names(program: &Program, file: FileId) -> Set<TokenId> {
+    mut typed: Set<TokenId> = Set.new(program.heap)
     let ast = program.sources.ast(file)
     for node in ast.ids() {
         let pattern = match ast.node(node) {

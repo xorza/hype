@@ -43,7 +43,7 @@ fn of_all(is_hidden: bool) -> u64 {
     of_type(hash, &wide, |bits| f64_of(bits))
 }
 
-fn of_type[T](hash: u64, words: &[u64], number: &fn(u64) -> T) -> u64 {
+fn of_type<T>(hash: u64, words: &[u64], number: &fn(u64) -> T) -> u64 {
     comptime IS_WIDE = T.name == "f64"
     // Processors give a NaN of different bits.
     let bits_of = |number: T| if number != number {

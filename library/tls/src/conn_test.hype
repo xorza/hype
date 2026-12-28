@@ -29,7 +29,7 @@ use webpki.test_pki.some
 comptime NOW = At(unix_s: 1_750_000_000)
 
 /// The records of one type that `bytes` go in, `size` of them in each.
-fn records(heap: Heap, bytes: &[u8], size: usize) -> Vec[u8] {
+fn records(heap: Heap, bytes: &[u8], size: usize) -> Vec<u8> {
     mut all = Vec.new(heap)
     mut done = 0_usize
     while done < bytes.len() {
@@ -42,7 +42,7 @@ fn records(heap: Heap, bytes: &[u8], size: usize) -> Vec[u8] {
 }
 
 /// A message of a handshake.
-fn message(heap: Heap, typ: u8, body: &[u8]) -> Vec[u8] {
+fn message(heap: Heap, typ: u8, body: &[u8]) -> Vec<u8> {
     let len = body.len()
     mut all = Vec.new(heap)
     all.push_all(
@@ -53,7 +53,7 @@ fn message(heap: Heap, typ: u8, body: &[u8]) -> Vec[u8] {
 }
 
 /// Where `what` starts in `bytes` first.
-fn place_of(bytes: &[u8], what: &[u8]) -> Option[usize] {
+fn place_of(bytes: &[u8], what: &[u8]) -> Option<usize> {
     for at in 0..bytes.len() {
         if bytes[at..].starts_with(what) {
             return Some(at)
@@ -63,7 +63,7 @@ fn place_of(bytes: &[u8], what: &[u8]) -> Option[usize] {
 }
 
 /// The extension of the hello of a server that says that the version is 1.3.
-comptime IS_TLS13: Array[u8, 6] = [0, 43, 0, 2, 3, 4]
+comptime IS_TLS13: Array<u8, 6> = [0, 43, 0, 2, 3, 4]
 
 test "both ends agree, and each opens what the other seals" fn(heap: Heap)
         uses Random {
@@ -78,7 +78,7 @@ test "both ends agree, and each opens what the other seals" fn(heap: Heap)
             for kind in &[HandshakeKind.Full, HandshakeKind.Resumed] {
                 mut client = Connection.client(heap, &by_client, name, &[])
                 mut server = Connection.server(heap, &by_server, &[])
-                let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec[u8]| {
+                let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
                     if bytes[0] == 22 && bytes[5] == 2 {
                         let is_tls13 = place_of(bytes.as_slice(), &IS_TLS13) is Some(_)
                         assert(is_tls13 == (*highest == ProtocolVersion.Tls13))
@@ -92,7 +92,7 @@ test "both ends agree, and each opens what the other seals" fn(heap: Heap)
                 assert(server.handshake_kind() == Some(*kind))
                 assert(client.write(&[7]) == Ok(1))
                 assert(server.write(&[8]) == Ok(1))
-                joined(heap, &mut client, &mut server, &mut |_: &mut Vec[u8]| ()).drop()
+                joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ()).drop()
                 mut room = [0_u8, 0]
                 assert(server.read(&mut room) == 1)
                 assert(room[0] == 7)
@@ -113,7 +113,7 @@ test "a client that somebody keeps from 1.3 goes on by no older version" fn(heap
         let by_server = cast.server("example.com", 2)
         mut client = Connection.client(heap, &by_client, name, &[])
         mut server = Connection.server(heap, &by_server, &[])
-        let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec[u8]| {
+        let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
             // The hello of the client, whose list of versions names one that nobody knows in the place of 1.3.
             if bytes[0] == 22 && bytes[5] == 1 {
                 let at = place_of(bytes.as_slice(), &[0, 43, 0, 5, 4, 3, 4, 3, 3])
@@ -205,9 +205,9 @@ test "a cookie of a retry is sent back beside a session, both as long as they ma
 }
 
 /// What a client keeps of a server whose first bytes are changed so on their way, and how each end took what it was sent.
-struct Kept { group: Option[KxGroup], has_old_session: bool, ends: Joined }
+struct Kept { group: Option<KxGroup>, has_old_session: bool, ends: Joined }
 
-fn kept(heap: Heap, change: &mut fn(&mut Vec[u8])) -> Kept
+fn kept(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Kept
         uses Random {
     let cast = Cast.new(heap)
     let trust = cast.trust()
@@ -218,7 +218,7 @@ fn kept(heap: Heap, change: &mut fn(&mut Vec[u8])) -> Kept
         let by_server = cast.server("example.com", 2)
         mut client = Connection.client(heap, &by_client, name, &[])
         mut server = Connection.server(heap, &by_server, &[])
-        let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec[u8]| {
+        let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
             // The hello of the server.
             if bytes[0] == 22 && bytes[5] == 2 {
                 change(bytes)
@@ -235,12 +235,12 @@ fn kept(heap: Heap, change: &mut fn(&mut Vec[u8])) -> Kept
 
 test "a client keeps of a server what it has proved" fn(heap: Heap)
         uses Random {
-    let whole = kept(heap, &mut |_: &mut Vec[u8]| ())
+    let whole = kept(heap, &mut |_: &mut Vec<u8>| ())
     assert(whole.ends.client == Ok(()))
     assert(whole.group == Some(KX_GROUPS[0]))
     assert(!whole.has_old_session)
     // What stands behind the hello is sealed.
-    let broken = kept(heap, &mut |bytes: &mut Vec[u8]| {
+    let broken = kept(heap, &mut |bytes: &mut Vec<u8>| {
         let last = bytes.len() - 1
         bytes[last] ^= 1
     })
@@ -252,7 +252,7 @@ test "a client keeps of a server what it has proved" fn(heap: Heap)
 test "a server that echoes another session ID is refused" fn(heap: Heap)
         uses Random {
     // Behind a record's five bytes, four of the message, the version, 32 at random and the length.
-    let other = kept(heap, &mut |bytes: &mut Vec[u8]| bytes[5 + 4 + 2 + 32 + 1] ^= 1)
+    let other = kept(heap, &mut |bytes: &mut Vec<u8>| bytes[5 + 4 + 2 + 32 + 1] ^= 1)
     assert(other.ends.client == Err(Error.PeerMisbehaved(PeerMisbehaved.WrongSessionIdEcho)))
     assert(other.ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
 }
@@ -268,7 +268,7 @@ test "a new key for sending waits for nothing that is received" fn(heap: Heap)
         mut client = Connection.client(heap, &by_client, name, &[])
         mut server = Connection.server(heap, &by_server, &[])
         let carried = |client: &mut Connection, server: &mut Connection| {
-            let ends = joined(heap, client, server, &mut |_: &mut Vec[u8]| ())
+            let ends = joined(heap, client, server, &mut |_: &mut Vec<u8>| ())
             assert(ends.client == Ok(()))
             assert(ends.server == Ok(()))
         }

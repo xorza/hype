@@ -206,7 +206,7 @@ bb4:
     return
 main.last
     _0: u8
-    _1: &Array[u8, N] xs
+    _1: &Array<u8, N> xs
     _2: usize
     _3: usize
     _4: bool
@@ -224,9 +224,9 @@ bb1:
     StorageDead(_3)
     StorageDead(_2)
     return
-main.last[2]
+main.last<2>
     _0: u8
-    _1: &Array[u8, 2] xs
+    _1: &Array<u8, 2> xs
     _2: usize
     _3: usize
     _4: bool
@@ -244,9 +244,9 @@ bb1:
     StorageDead(_3)
     StorageDead(_2)
     return
-main.last[3]
+main.last<3>
     _0: u8
-    _1: &Array[u8, 3] xs
+    _1: &Array<u8, 3> xs
     _2: usize
     _3: usize
     _4: bool
@@ -267,19 +267,19 @@ bb1:
 main.lasts
     _0: u8
     _1: u8
-    _2: &Array[u8, 2]
+    _2: &Array<u8, 2>
     _3: u8
-    _4: &Array[u8, 3]
+    _4: &Array<u8, 3>
 bb0:
     StorageLive(_1)
     StorageLive(_2)
-    _2 = &const Array[u8, 2] "0102"
-    _1 = call main.last[2](_2) -> bb1
+    _2 = &const Array<u8, 2> "0102"
+    _1 = call main.last<2>(_2) -> bb1
 bb1:
     StorageLive(_3)
     StorageLive(_4)
-    _4 = &const Array[u8, 3] "010203"
-    _3 = call main.last[3](_4) -> bb2
+    _4 = &const Array<u8, 3> "010203"
+    _3 = call main.last<3>(_4) -> bb2
 bb2:
     _0 = Add(_1, _3)
     StorageDead(_4)
@@ -289,15 +289,15 @@ bb2:
     return
 main.main
     _0: ()
-    _1: Array[i64, 4] xs
+    _1: Array<i64, 4> xs
     _2: usize
     _3: usize
     _4: bool
     _5: i64
     _6: &[i64]
-    _7: &Array[i64, 4]
+    _7: &Array<i64, 4>
     _8: &[i64] tail
-    _9: &Array[i64, 4]
+    _9: &Array<i64, 4>
     _10: u8 both
 bb0:
     StorageLive(_1)
@@ -339,7 +339,7 @@ bb4:
     return
 main.part
     _0: &[i64]
-    _1: &Array[i64, 4] xs
+    _1: &Array<i64, 4> xs
     _2: usize
     _3: usize
     _4: usize

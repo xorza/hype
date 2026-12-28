@@ -74,7 +74,7 @@ pub fn mixed(heap: Heap, picks: &[u8]) -> String {
     text
 }
 
-pub comptime PIECES: Array[&Str, 36] = [
+pub comptime PIECES: Array<&Str, 36> = [
     "GET / HTTP/1.1\r\nhost: a\r\n",
     "POST /echo HTTP/1.1\r\nhost: a\r\n",
     "HTTP/1.1 200 OK\r\n",
@@ -114,7 +114,7 @@ pub comptime PIECES: Array[&Str, 36] = [
 ]
 
 /// Bodies in chunks that are none, each with what is wrong with it.
-pub comptime BAD_CHUNKS: Array[(body: &Str, why: Malformed), 7] = [
+pub comptime BAD_CHUNKS: Array<(body: &Str, why: Malformed), 7> = [
     (body: "x\r\n", why: Malformed.BadChunk),
     (body: "g\r\n", why: Malformed.BadChunk),
     (body: "1 \r\na\r\n", why: Malformed.BadChunk),

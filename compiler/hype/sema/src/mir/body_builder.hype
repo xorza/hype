@@ -23,31 +23,31 @@ use syntax.node.NodeId
 pub(parent) struct BodyBuilder {
     /// Every block begun, those nothing reaches among them: a `return` ends one and what is
     /// written after it starts another, which [`finish`](BodyBuilder.finish) leaves out.
-    blocks: Vec[Draft],
+    blocks: Vec<Draft>,
     /// The blocks in the order entered, which is the order their statements are in and the
     /// order the body's blocks get.
-    entered: Vec[BlockId],
-    statements: Vec[Statement],
-    nodes: Vec[NodeId],
+    entered: Vec<BlockId>,
+    statements: Vec<Statement>,
+    nodes: Vec<NodeId>,
     /// Each read of a place the body names, in the order made. Its point's statement counts
     /// from the body's first until [`finish`](BodyBuilder.finish) counts it from its block's, and
     /// its block is the one whose run of the reads it is in.
-    reads: Vec[Read],
+    reads: Vec<Read>,
     /// The reads of the assignment or the end of a block that comes next, until it is
     /// written and they get its point.
-    pending: Vec[(place: Place, node: NodeId)],
+    pending: Vec<(place: Place, node: NodeId)>,
     /// How many of `pending`, from the first, wait for a statement after that one too: those of
     /// operands, while the ones beside them are made.
     waiting: usize,
-    pub(parent) locals: Table[Local],
-    pub(parent) projections: SliceInterner[Projection],
-    pub(parent) operands: Slices[Operand],
+    pub(parent) locals: Table<Local>,
+    pub(parent) projections: SliceInterner<Projection>,
+    pub(parent) operands: Slices<Operand>,
     /// By the blocks' numbers before the unreached are left out.
-    pub(parent) cases: Slices[Case],
+    pub(parent) cases: Slices<Case>,
     /// The block statements go to.
     current: BlockId,
     /// The projection of a place being built.
-    projection: Vec[Projection],
+    projection: Vec<Projection>,
 }
 
 /// A block while its body is written.
@@ -56,7 +56,7 @@ struct Draft {
     start: usize,
     /// Where its reads start: it takes every read until it ends.
     reads_start: usize,
-    end: Option[End],
+    end: Option<End>,
 }
 impl Draft {
     /// Its end, which a block that is reached has.
@@ -277,9 +277,9 @@ impl BodyBuilder {
         mut self: Self,
         heap: Heap,
         param_count: usize,
-        captured: Vec[Captured],
+        captured: Vec<Captured>,
         env: Run,
-    ) -> (mir: Mir, reads: Vec[Read]) {
+    ) -> (mir: Mir, reads: Vec<Read>) {
         let is_reached = self.reached(heap)
         // The number each reached block has among them, in the order entered.
         mut numbers = Vec.filled(heap, self.blocks.len(), ENTRY)
@@ -347,7 +347,7 @@ impl BodyBuilder {
     }
 
     /// Whether each block is reached from the entry.
-    fn reached(self: &Self, heap: Heap) -> Vec[bool] {
+    fn reached(self: &Self, heap: Heap) -> Vec<bool> {
         mut is_reached = Vec.filled(heap, self.blocks.len(), false)
         mut found = Vec.from(heap, [ENTRY])
         loop {
@@ -377,8 +377,8 @@ impl BodyBuilder {
         self: &Self,
         terminator: Terminator,
         numbers: &[BlockId],
-        cases: &mut Slices[Case],
-        list: &mut Vec[Case],
+        cases: &mut Slices<Case>,
+        list: &mut Vec<Case>,
     ) -> Terminator {
         match terminator {
             .Goto(target) => Terminator.Goto(numbers[target.index()]),

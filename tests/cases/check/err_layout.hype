@@ -5,7 +5,7 @@ name = "corpus.err_layout"
 @layout(c)
 struct Header { a: u8, b: i64, c: u8 }
 @layout(c)
-struct Nested { head: Header, heads: Array[Header, 2], at: *mut u8, next: Option[*Nested], flag: bool, x: f32 }
+struct Nested { head: Header, heads: Array<Header, 2>, at: *mut u8, next: Option<*Nested>, flag: bool, x: f32 }
 
 struct Plain { a: i32 }
 enum Kind { A, B }
@@ -13,16 +13,16 @@ enum Kind { A, B }
 // Each field C lays out otherwise: a struct not so marked, an enum, a tuple, a reference
 // and a type parameter, which may be any of them.
 @layout(c)
-struct Fields[T] {
+struct Fields<T> {
     address: *Str,
-    row: Array[*mut [u8], 2],
+    row: Array<*mut [u8], 2>,
     plain: Plain,
-    plains: Array[Plain, 2],
+    plains: Array<Plain, 2>,
     kind: Kind,
     pair: (a: i32, b: i32),
     text: &Str,
     any: T,
-    maybe: Option[i32],
+    maybe: Option<i32>,
 }
 
 // Another layout, none, two, and an enum.

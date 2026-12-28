@@ -1,23 +1,23 @@
 src/main.hype:12:35: error: `Player` has no `comptime` value `NONE`
-comptime Wrong = Array[u8, Player.NONE]
+comptime Wrong = Array<u8, Player.NONE>
                                   ^^^^
 src/main.hype:14:32: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-struct There[T: Held[Array[u8, Player.WIDE]]] { t: T }
+struct There<T: Held<Array<u8, Player.WIDE>>> { t: T }
                                ^^^^^^^^^^^
 src/main.hype:16:33: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-struct Absent[T: Held[Array[u8, Player.NONE]]] { t: T }
+struct Absent<T: Held<Array<u8, Player.NONE>>> { t: T }
                                 ^^^^^^^^^^^
 src/main.hype:18:35: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-struct OfNumber[T: Held[Array[u8, u8.NONE]]] { t: T }
+struct OfNumber<T: Held<Array<u8, u8.NONE>>> { t: T }
                                   ^^^^^^^
 src/main.hype:20:18: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-fn named[T: Held[Row]](t: T) { }
+fn named<T: Held<Row>>(t: T) { }
                  ^^^
 src/main.hype:22:21: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-fn misnamed[T: Held[Wrong]](t: T) { }
+fn misnamed<T: Held<Wrong>>(t: T) { }
                     ^^^^^
 src/main.hype:24:30: error: `Player` has no `comptime` value `NONE`
-fn param(x: Array[u8, Player.NONE]) { }
+fn param(x: Array<u8, Player.NONE>) { }
                              ^^^^
 src/main.hype:26:6: error: the impl lacks `destroy`, which the trait declares with no default
 impl Destroy for Player { fn destructor(self: &mut Self) { } }
@@ -47,25 +47,25 @@ src/main.hype:36:15: error: `@lang` stands on an item of a module, and on an `im
 impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
               ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:41:47: error: `absent` is not declared
-impl[X, comptime N: usize] Held[u8] for Array[absent, N] { }
+impl<X, comptime N: usize> Held<u8> for Array<absent, N> { }
                                               ^^^^^^
 src/main.hype:44:31: error: `Held` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-struct Counted { a: Array[u8, Held.M] }
+struct Counted { a: Array<u8, Held.M> }
                               ^^^^
 src/main.hype:46:33: error: `Held` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn counted() { let m: Array[u8, Held.NONE] = [] }
+fn counted() { let m: Array<u8, Held.NONE> = [] }
                                 ^^^^
 src/main.hype:49:11: error: expected a type
-impl Held[u8.move()] for Array[absent, 3] { }
+impl Held<u8.move()> for Array<absent, 3> { }
           ^^^^^^^^^
 src/main.hype:49:32: error: `absent` is not declared
-impl Held[u8.move()] for Array[absent, 3] { }
+impl Held<u8.move()> for Array<absent, 3> { }
                                ^^^^^^
 src/main.hype:51:11: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-impl Held[Row] for absent { }
+impl Held<Row> for absent { }
           ^^^
 src/main.hype:51:20: error: `absent` is not declared
-impl Held[Row] for absent { }
+impl Held<Row> for absent { }
                    ^^^^^^
 src/main.hype:53:6: error: `Nowhere` is not declared
 impl Nowhere for absent { }

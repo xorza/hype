@@ -16,13 +16,13 @@ use syntax.number_type.{BitWidth, IntType, Signedness}
 use value.{Value, ValueId}
 
 export struct Data {
-    globals: Table[Global],
+    globals: Table<Global>,
     /// The bytes of the globals, each one's a run.
-    bytes: Vec[u8],
+    bytes: Vec<u8>,
     /// The references in them, each global's a run.
-    links: Vec[GlobalLink],
+    links: Vec<GlobalLink>,
     /// The data of each value that a body lends as a constant.
-    of_values: Map[ValueId, GlobalId],
+    of_values: Map<ValueId, GlobalId>,
 }
 
 impl Data {
@@ -40,7 +40,7 @@ impl Data {
     }
 
     /// The `comptime` binding that the data is the value of, where it is one's.
-    pub fn def_of(self: &Self, global: GlobalId) -> Option[DefId] {
+    pub fn def_of(self: &Self, global: GlobalId) -> Option<DefId> {
         self.globals[global].def
     }
 
@@ -55,7 +55,7 @@ impl Data {
         )
     }
 
-    pub fn push(self: &mut Self, def: Option[DefId], ty: TyId, value: &Constant) -> GlobalId {
+    pub fn push(self: &mut Self, def: Option<DefId>, ty: TyId, value: &Constant) -> GlobalId {
         let start = self.bytes.len()
         self.bytes.push_all(value.bytes.as_slice())
         let bytes = Run.new(start, self.bytes.len())
@@ -66,7 +66,7 @@ impl Data {
     }
 
     /// What holds `value`, once [`push_value`](Self.push_value) added it.
-    pub fn of_value(self: &Self, value: ValueId) -> Option[GlobalId] {
+    pub fn of_value(self: &Self, value: ValueId) -> Option<GlobalId> {
         self.of_values.get(&value).map(|global| *global)
     }
 

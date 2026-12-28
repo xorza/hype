@@ -14,11 +14,11 @@ export comptime DWMWA_USE_IMMERSIVE_DARK_MODE = 20_u32
 @derive(Copy)
 export struct DWM_TIMING_INFO {
     export cbSize: u32 = 292,
-    export rateRefresh: Array[u32, 2] = [0, 0],
-    export qpcRefreshPeriod: Array[u32, 2] = [0, 0],
-    export rateCompose: Array[u32, 2] = [0, 0],
-    export qpcVBlank: Array[u32, 2] = [0, 0],
-    export unused: Array[u32, 64] = Array.filled(0),
+    export rateRefresh: Array<u32, 2> = [0, 0],
+    export qpcRefreshPeriod: Array<u32, 2> = [0, 0],
+    export rateCompose: Array<u32, 2> = [0, 0],
+    export qpcVBlank: Array<u32, 2> = [0, 0],
+    export unused: Array<u32, 64> = Array.filled(0),
 }
 
 /// `window` is 0, which is all of the desktop.

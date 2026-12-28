@@ -31,17 +31,17 @@ fn main(heap: Heap)
     for curve in &[ecdh.Curve.X25519, ecdh.Curve.P256, ecdh.Curve.P384] {
         by_agreement(*curve)
     }
-    by_ecdsa(ecdsa.Curve.P256, &secret(Array[u8, 32].filled(5)))
-    by_ecdsa(ecdsa.Curve.P384, &secret(Array[u8, 48].filled(5)))
+    by_ecdsa(ecdsa.Curve.P256, &secret(Array<u8, 32>.filled(5)))
+    by_ecdsa(ecdsa.Curve.P384, &secret(Array<u8, 48>.filled(5)))
     by_ed25519()
     by_mlkem()
     by_rsa()
     Out.print("every function ran")
 }
 
-fn by_hash[H: Hash](new: H) {
-    let key = secret(Array[u8, 32].filled(1))
-    mut buffer = Array[u8, 64].filled(0)
+fn by_hash<H: Hash>(new: H) {
+    let key = secret(Array<u8, 32>.filled(1))
+    mut buffer = Array<u8, 64>.filled(0)
     let out = &mut buffer[..new.size()]
 
     mut hash = new.clone()
@@ -49,19 +49,19 @@ fn by_hash[H: Hash](new: H) {
     hash.sum(out)
 
     // One of a block's length and one that is hashed first.
-    let long = secret(Array[u8, 200].filled(1))
+    let long = secret(Array<u8, 200>.filled(1))
     mut hmac = Hmac.new(new.clone(), &long)
     hmac.write(&key)
     hmac.sum(out)
     assert(!told(hmac.verify(&key)))
 
     hkdf.extract(new.clone(), &key, &key, out)
-    mut made = Array[u8, 100].filled(0)
+    mut made = Array<u8, 100>.filled(0)
     hkdf.expand(new.move(), out, &[1, 2, 3], &mut made)
 }
 
-fn by_cipher[C: Aead](heap: Heap, cipher: &C) {
-    let nonce = Array[u8, 12].filled(2)
+fn by_cipher<C: Aead>(heap: Heap, cipher: &C) {
+    let nonce = Array<u8, 12>.filled(2)
     for len in &[0_usize, 1, 15, 16, 63, 64, 65, 128, 1000] {
         mut text = Vec.new(heap)
         for _ in 0..*len {
@@ -77,8 +77,8 @@ fn by_cipher[C: Aead](heap: Heap, cipher: &C) {
 
 fn by_agreement(curve: ecdh.Curve) {
     let len = if curve == ecdh.Curve.P384 { 48_usize } else { 32 }
-    let other = ecdh_key(curve, &Array[u8, 48].filled(7)[..len])
-    let key = ecdh_key(curve, &secret(Array[u8, 48].filled(5))[..len])
+    let other = ecdh_key(curve, &Array<u8, 48>.filled(7)[..len])
+    let key = ecdh_key(curve, &secret(Array<u8, 48>.filled(5))[..len])
     assert(key.ecdh(other.public_key()) is Some(_))
 }
 
@@ -87,7 +87,7 @@ fn ecdh_key(curve: ecdh.Curve, scalar: &[u8]) -> ecdh.PrivateKey {
 }
 
 fn by_ecdsa(curve: ecdsa.Curve, scalar: &[u8]) {
-    let digest = Array[u8, 32].filled(3)
+    let digest = Array<u8, 32>.filled(3)
     let key = ecdsa.PrivateKey.from_bytes(curve, scalar) else {
         panic("the scalar is below the order")
     }
@@ -130,7 +130,7 @@ fn by_rsa() {
         at += header + len
     }
     let key = rsa.PrivateKey.from_der(&der) else { panic("the key is one") }
-    let digest = Array[u8, 32].filled(3)
+    let digest = Array<u8, 32>.filled(3)
     assert(key.sign_pkcs1v15(HashName.Sha256, &digest) is Some(_))
     with Random = SecretRandom.new() {
         assert(key.sign_pss(sha256.Digest.new(), &digest) is Some(_))

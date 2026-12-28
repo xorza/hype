@@ -3,7 +3,7 @@ name = "corpus.unrolled_lists"
 //- src/main.hype
 struct Mark { nth: usize }
 
-@Mark(nth: 0) struct Outer { @Mark(nth: 1) inner: Inner, @Mark(nth: 2) kind: Option[Kind] }
+@Mark(nth: 0) struct Outer { @Mark(nth: 1) inner: Inner, @Mark(nth: 2) kind: Option<Kind> }
 
 @Mark(nth: 8) fn between() { }
 
@@ -14,7 +14,7 @@ struct Inner { @Mark(nth: 3) b: u8 }
 @Mark(nth: 7) struct Last { }
 
 trait Made {
-    fn made(seed: Option[u8]) -> Self {
+    fn made(seed: Option<u8>) -> Self {
         Self(comptime for f in Self.fields {
             comptime if f.has(Mark) {
                 f.name: 3,

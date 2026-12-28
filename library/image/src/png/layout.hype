@@ -7,12 +7,12 @@ pub struct Layout {
     pub header: Header,
     pub palette: Palette,
     /// The one gray or color that is clear.
-    pub clear: Option[Array[u16, 3]],
+    pub clear: Option<Array<u16, 3>>,
 }
 
 /// The colors by their numbers. One past the last is black, as libpng and Go have it.
 pub struct Palette {
-    pub colors: Array[Array[u8, 4], 256],
+    pub colors: Array<Array<u8, 4>, 256>,
     /// How many a file gave, none where it has none.
     pub count: usize,
     pub has_alpha: bool,
@@ -41,7 +41,7 @@ impl Layout {
         if data.len() != count * 2 {
             return
         }
-        mut clear: Array[u16, 3] = Array.filled(0)
+        mut clear: Array<u16, 3> = Array.filled(0)
         for nth in 0..count {
             // Those bits count that a sample has.
             let sample = u16.from(data[nth * 2]) << 8 | u16.from(data[nth * 2 + 1])

@@ -12,27 +12,27 @@ impl Out for Quiet { fn print(self: &Self, n: i32) { } }
 unsafe extern fn says(n: i32) uses Out
 fn wraps(n: i32) uses Out { Out.print(n) }
 
-fn wrapped(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| wraps(n)) }
-fn made(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| unsafe { says(n) }) }
-fn nested(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| run(|| unsafe { says(n) })) }
-fn lent(heap: Heap, out: &dyn Out) -> Box[fn(i32)] uses Out { Box.new(heap, move |n| out.print(n)) }
+fn wrapped(heap: Heap) -> Box<fn(i32)> uses Out { Box.new(heap, |n| wraps(n)) }
+fn made(heap: Heap) -> Box<fn(i32)> uses Out { Box.new(heap, |n| unsafe { says(n) }) }
+fn nested(heap: Heap) -> Box<fn(i32)> uses Out { Box.new(heap, |n| run(|| unsafe { says(n) })) }
+fn lent(heap: Heap, out: &dyn Out) -> Box<fn(i32)> uses Out { Box.new(heap, move |n| out.print(n)) }
 
 fn run(f: &fn()) { f() }
 
 // One that ends before, and one whose own type says the effect.
 fn inside(heap: Heap, out: &dyn Out) uses Out {
-    let f: Box[fn(i32)] = Box.new(heap, |n| unsafe { says(n) })
+    let f: Box<fn(i32)> = Box.new(heap, |n| unsafe { says(n) })
     f(1)
     run(|| unsafe { says(2) })
     run(|| out.print(2))
 }
-fn passed(heap: Heap) -> Box[fn(i32) uses dyn Out] { Box.new(heap, |n| unsafe { says(n) }) }
+fn passed(heap: Heap) -> Box<fn(i32) uses dyn Out> { Box.new(heap, |n| unsafe { says(n) }) }
 
 // Nor the implementation whose `impl` names it.
-effect Later { fn later(self: &Self, heap: Heap) -> Box[fn(i32)] }
+effect Later { fn later(self: &Self, heap: Heap) -> Box<fn(i32)> }
 struct Says { }
 impl Later for Says uses Out {
-    fn later(self: &Self, heap: Heap) -> Box[fn(i32)] {
+    fn later(self: &Self, heap: Heap) -> Box<fn(i32)> {
         run(|| unsafe { says(1) })
         Box.new(heap, |n| unsafe { says(n) })
     }

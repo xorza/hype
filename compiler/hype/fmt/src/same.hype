@@ -49,7 +49,7 @@ impl Show for DifferenceKind {
 struct Side { ast: &Ast, text: &Str }
 
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
-fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[Difference] {
+fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option<Difference> {
     let again = match ast.node(ast.root()) {
         .Manifest(..) => Ast.parse_manifest(heap, formatted),
         _ => Ast.parse(heap, formatted),
@@ -70,14 +70,14 @@ fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[Diff
 }
 
 /// The first node under `a`, or `a` itself, that says something else than the one in its place under `b`.
-fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Option[NodeId] {
+fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Option<NodeId> {
     let one = before.ast.node(a)
     let other = after.ast.node(b)
     if one.kind() != other.kind() {
         return Some(a)
     }
     mut has_field = false
-    mut found: Option[NodeId] = None
+    mut found: Option<NodeId> = None
     one.pairs(&other, |mine, others| {
         has_field = true
         if found is None {
@@ -135,7 +135,7 @@ enum Sorted { Uses, Derives }
 
 impl List {
     /// What the next one is of such neighbours.
-    fn sorted(self: &Self, is_file: bool) -> Option[Sorted] {
+    fn sorted(self: &Self, is_file: bool) -> Option<Sorted> {
         let id = *self.items.get(self.next)?
         match self.of.ast.node(id) {
             .Use(..) if is_file => Some(Sorted.Uses),
@@ -147,7 +147,7 @@ impl List {
     }
 
     /// Goes past the neighbours of a kind, and gives what they name, in order.
-    fn take(self: &mut Self, heap: Heap, kind: Sorted, is_file: bool) -> Vec[String] {
+    fn take(self: &mut Self, heap: Heap, kind: Sorted, is_file: bool) -> Vec<String> {
         let Side(ast:, text:) = self.of
         mut names = Vec.new(heap)
         while self.sorted(is_file) == Some(kind) {
@@ -173,7 +173,7 @@ fn other_item(
     others: &mut List,
     is_file: bool,
     parent: NodeId,
-) -> Option[NodeId] {
+) -> Option<NodeId> {
     while mine.items.get(mine.next) is Some(id) {
         let kind = mine.sorted(is_file)
         if kind != others.sorted(is_file) {
@@ -196,7 +196,7 @@ fn other_item(
 }
 
 /// Where the first comment is that the text after has not in its place, or the end of the text where that has one more.
-fn other_comment(heap: Heap, before: Side, after: Side) -> Option[Span] {
+fn other_comment(heap: Heap, before: Side, after: Side) -> Option<Span> {
     let mine = comments(heap, before)
     let others = comments(heap, after)
     for nth in 0..mine.len() {
@@ -212,15 +212,15 @@ fn other_comment(heap: Heap, before: Side, after: Side) -> Option[Span] {
 
 /// Every comment as they stand, but those among neighbouring `use` lines, which move with them, in
 /// one order.
-fn comments(heap: Heap, side: Side) -> Vec[Span] {
+fn comments(heap: Heap, side: Side) -> Vec<Span> {
     let Side(ast:, text:) = side
     let tokens = ast.tokens()
     let items = ast.items()
     let by_text = |a: &Span, b: &Span| { text[a.start()..a.end()].cmp(&text[b.start()..b.end()]) }
     mut item = 0_usize
     // Where the comments of the run of `use` lines here start.
-    mut run_start: Option[usize] = None
-    mut comments: Vec[Span] = Vec.new(heap)
+    mut run_start: Option<usize> = None
+    mut comments: Vec<Span> = Vec.new(heap)
     mut gap = Gap.new(heap)
     mut end = 0_usize
     for id in tokens.ids() {
@@ -253,7 +253,7 @@ fn comments(heap: Heap, side: Side) -> Vec[Span] {
 }
 
 @when(test)
-fn kind_of(heap: Heap, before: &Str, after: &Str) -> Option[DifferenceKind] {
+fn kind_of(heap: Heap, before: &Str, after: &Str) -> Option<DifferenceKind> {
     difference(heap, &Ast.parse(heap, before), before, after).map(|it| it.kind)
 }
 

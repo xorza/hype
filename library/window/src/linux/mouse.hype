@@ -22,8 +22,8 @@ use window.WindowId
 
 pub struct Mouse {
     object: WlPointer,
-    shapes: Option[WpCursorShapeDeviceV1],
-    over: Option[Over],
+    shapes: Option<WpCursorShapeDeviceV1>,
+    over: Option<Over>,
     /// What the wheel or the fingers did since the last `frame`.
     scrolled: Scrolled,
 }
@@ -45,7 +45,7 @@ impl Mouse {
         Mouse(object:, shapes:, over: None, scrolled: Scrolled())
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
         if self.over is Some(over) && over.zone == Zone.Content {
             events.push_back(Event.PointerLeft(over.window))
         }
@@ -62,7 +62,7 @@ impl Mouse {
         event: &WlPointerEvent,
         seat: WlSeat,
         windows: &mut [Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         match *event {
             .Enter(serial:, surface:, surface_x:, surface_y:) => {
@@ -130,7 +130,7 @@ impl Mouse {
         }
     }
 
-    fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], events: &mut Deque[Event]) {
+    fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], events: &mut Deque<Event>) {
         let Over(window: id, zone:, serial:, ..) = self.over else { return }
         self.over = Some(Over(window: id, zone:, place:, serial:))
         if zone == Zone.Content {
@@ -177,13 +177,13 @@ impl Mouse {
     }
 }
 
-fn with_id(windows: &mut [Toplevel], id: WindowId) -> Option[&mut Toplevel] {
+fn with_id(windows: &mut [Toplevel], id: WindowId) -> Option<&mut Toplevel> {
     windows.iter_mut().find(|it| it.id == id)
 }
 
 impl Scrolled {
     /// What there was since the last time. A wheel says points too, which are the compositor's guess.
-    fn take(self: &mut Self) -> Option[Scroll] {
+    fn take(self: &mut Self) -> Option<Scroll> {
         let Scrolled(points:, parts:) = *self
         *self = Scrolled()
         if parts.x != 0 || parts.y != 0 {
@@ -211,7 +211,7 @@ fn button_of(number: u32) -> Button {
 }
 
 /// The number of `wp_cursor_shape_device_v1.shape`, or None for the one that is not seen.
-fn shape_of(cursor: Cursor) -> Option[u32] {
+fn shape_of(cursor: Cursor) -> Option<u32> {
     let shape = match cursor {
         .Hidden => return None,
         .Default => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT,

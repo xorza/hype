@@ -107,7 +107,7 @@ fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses Out {
     })
 }
 
-fn generic[T: Named](x: T, y: &T) uses Out {
+fn generic<T: Named>(x: T, y: &T) uses Out {
     Out.show(&x)
     Out.show(y)
 }
@@ -120,14 +120,14 @@ impl Fs for Wrapped {
     fn with_each(self: &mut Self, f: &fn() -> i64) {}
 }
 
-struct Held[T] { x: T }
+struct Held<T> { x: T }
 
-impl[T] Fs for Held[T] {
+impl<T> Fs for Held<T> {
     fn read(self: &mut Self) -> i64 { 0 }
     fn with_each(self: &mut Self, f: &fn() -> i64) {}
 }
 
-fn implementations[T](x: T, f: &fn() -> i64) uses Fs {
+fn implementations<T>(x: T, f: &fn() -> i64) uses Fs {
     with Fs = Wrapped(f: || 1) { let n = Fs.read() }
     with Fs = Wrapped(f: get) { let n = Fs.read() }
     with Fs = Wrapped(f:) { let n = Fs.read() }
@@ -144,4 +144,4 @@ fn stored_by_a_closure(rule: &mut Rule) uses Fs {
 
 effect Unread { fn named(first: &mut Self, value: &dyn Named) }
 
-fn incomplete[T: Named](value: &T) uses Unread { Unread.named(value) }
+fn incomplete<T: Named>(value: &T) uses Unread { Unread.named(value) }

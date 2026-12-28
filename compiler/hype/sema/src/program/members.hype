@@ -17,26 +17,26 @@ use value.symbol.Symbol
 
 pub struct Members {
     /// The function of each name that a type's `impl` blocks declare.
-    pub methods: Map[OwnedName, DefId],
+    pub methods: Map<OwnedName, DefId>,
     /// The constant of each name that they declare: a `comptime` binding, named after the type.
-    pub constants: Map[OwnedName, DefId],
+    pub constants: Map<OwnedName, DefId>,
     /// The default of each field that has one, by its struct and its name.
-    pub field_defaults: Map[MemberKey, DefId],
+    pub field_defaults: Map<MemberKey, DefId>,
     /// The items of the traits, the effects and the impls of traits, those of one together, in the order
     /// written: the slots of a table go by it.
-    items: Vec[DefId],
+    items: Vec<DefId>,
     /// The method or associated type of each name that a trait declares.
-    trait_items: Map[MemberKey, DefId],
+    trait_items: Map<MemberKey, DefId>,
     /// The run of `items` of each trait that has any.
-    trait_runs: Map[DefId, Run],
+    trait_runs: Map<DefId, Run>,
     /// The function or associated type of each name that an impl of a trait declares.
-    impl_items: Map[ImplItemKey, DefId],
+    impl_items: Map<ImplItemKey, DefId>,
     /// The run of `items` of each impl of a trait that has any.
-    impl_runs: Map[ImplId, Run],
+    impl_runs: Map<ImplId, Run>,
     /// Each function of a trait by its name: sorted by the name, then the trait.
-    trait_functions: Vec[TraitFunction],
+    trait_functions: Vec<TraitFunction>,
     /// The effects made for sharing between threads: each operation takes `self` by a shared reference.
-    pub shared_effects: Set[DefId],
+    pub shared_effects: Set<DefId>,
 }
 
 /// That the trait `of` has a function `name`.
@@ -74,17 +74,17 @@ impl Members {
     }
 
     /// The function that a type's `impl` blocks declare under a name.
-    pub fn method(self: &Self, owner: Owner, name: Symbol) -> Option[DefId] {
+    pub fn method(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
         self.methods.get(&OwnedName(owner:, name:)).map(|method| *method)
     }
 
     /// The constant that they declare under a name.
-    pub fn constant(self: &Self, owner: Owner, name: Symbol) -> Option[DefId] {
+    pub fn constant(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
         self.constants.get(&OwnedName(owner:, name:)).map(|constant| *constant)
     }
 
     /// What they declare under a name: of one name there is a function or a constant.
-    pub fn of_type(self: &Self, owner: Owner, name: Symbol) -> Option[DefId] {
+    pub fn of_type(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
         match self.method(owner, name) {
             Some(method) => Some(method),
             None => self.constant(owner, name),
@@ -92,7 +92,7 @@ impl Members {
     }
 
     /// The item of the trait or the effect `of` with a name.
-    pub fn item(self: &Self, of: DefId, name: Symbol) -> Option[DefId] {
+    pub fn item(self: &Self, of: DefId, name: Symbol) -> Option<DefId> {
         self.trait_items.get(&MemberKey(def: of, name:)).map(|item| *item)
     }
 
@@ -105,7 +105,7 @@ impl Members {
     }
 
     /// The item of the impl `block` of a trait with a name.
-    pub fn impl_item(self: &Self, block: ImplId, name: Symbol) -> Option[DefId] {
+    pub fn impl_item(self: &Self, block: ImplId, name: Symbol) -> Option<DefId> {
         self.impl_items.get(&ImplItemKey(block:, name:)).map(|item| *item)
     }
 
@@ -137,7 +137,7 @@ impl Members {
     }
 
     /// The traits that have a function `name`, in their order.
-    pub fn traits_with(self: &Self, heap: Heap, name: Symbol) -> Vec[DefId] {
+    pub fn traits_with(self: &Self, heap: Heap, name: Symbol) -> Vec<DefId> {
         let functions = self.trait_functions.as_slice()
         let first = functions.count_before(|each| each.name < name)
         let end = functions.count_before(|each| each.name <= name)
@@ -146,7 +146,7 @@ impl Members {
 }
 
 /// Adds `item` to `items`, and gives the run of what it is of, which was `run`: the last there is.
-fn grown(items: &mut Vec[DefId], run: Option[&Run], item: DefId) -> Run {
+fn grown(items: &mut Vec<DefId>, run: Option<&Run>, item: DefId) -> Run {
     let end = items.len()
     let start = match run {
         Some(run) => {

@@ -4,13 +4,13 @@ src/main.hype:126:13: error: `Money` is not copyable: `.move()` gives it away
 src/main.hype:126:17: error: `Money` is not copyable: `.move()` gives it away
     let e = a + b
                 ^
-src/main.hype:127:5: error: `Money` does not implement `AddAssign[Money]`
+src/main.hype:127:5: error: `Money` does not implement `AddAssign<Money>`
     c += d.move()
     ^^^^^^^^^^^^^
-src/main.hype:132:5: error: `Army` does not implement `IndexMut[usize]`
+src/main.hype:132:5: error: `Army` does not implement `IndexMut<usize>`
     army[0] = unit.move()
     ^^^^^^^
-src/main.hype:133:5: error: `Army` does not implement `IndexMut[usize]`
+src/main.hype:133:5: error: `Army` does not implement `IndexMut<usize>`
     army[1].hp -= 1
     ^^^^^^^
 src/main.hype:134:17: error: this is behind a reference, and what is not copyable is not moved out of one
@@ -28,13 +28,13 @@ src/main.hype:139:19: error: `Point` does not implement `Ord`
 src/main.hype:140:24: error: expected `Point`, found `f64`
     let mixed: Point = 3.0_f64 * p
                        ^^^^^^^
-src/main.hype:141:5: error: `Point` does not implement `Index[{integer}]`
+src/main.hype:141:5: error: `Point` does not implement `Index<{integer}>`
     p[0] = p[1]
     ^^^^
-src/main.hype:141:12: error: `Point` does not implement `Index[{integer}]`
+src/main.hype:141:12: error: `Point` does not implement `Index<{integer}>`
     p[0] = p[1]
            ^^^^
-src/main.hype:142:13: error: `Point` does not implement `Add[Point]`
+src/main.hype:142:13: error: `Point` does not implement `Add<Point>`
     let q = p.move() + Point(x: 1)
             ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:143:13: error: `Point` does not implement `Neg`
@@ -91,16 +91,16 @@ src/main.hype:195:5: error: `counted` is not declared `mut`
 src/main.hype:194:9: note: declared here
     let counted = Counted(reads: 0, at:)
         ^^^^^^^
-src/main.hype:201:18: error: `T` does not implement `Add[T]`
+src/main.hype:201:18: error: `T` does not implement `Add<T>`
     let one: T = a.move() + b.move()
                  ^^^^^^^^^^^^^^^^^^^
-src/main.hype:202:18: error: `T` does not implement `Add[{integer}]`
+src/main.hype:202:18: error: `T` does not implement `Add<{integer}>`
     let two: T = c.move() + 1
                  ^^^^^^^^^^^^
 src/main.hype:203:22: error: `Point` does not implement `Neg`
     let three: i32 = -d.move()
                      ^^^^^^^^^
-src/main.hype:204:23: error: `Point` does not implement `Index[{integer}]`
+src/main.hype:204:23: error: `Point` does not implement `Index<{integer}>`
     let four: &i32 = &at[0]
                       ^^^^^
 src/main.hype:208:60: error: expected `&Money`, found `&Never`

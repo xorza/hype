@@ -30,7 +30,7 @@ pub fn answer_formatted(
         answer_null(heap, id, out)
         return
     }
-    mut edits: Vec[Edit] = Vec.new(heap)
+    mut edits: Vec<Edit> = Vec.new(heap)
     if format(heap, document.source.name(), &ast, text) is Some(found) {
         edits.push(edit(heap, &document.source, &found, encoding))
     }
@@ -55,7 +55,7 @@ pub fn answer_outline(
 pub fn answer_folds(heap: Heap, id: &Json, document: &Document, out: &mut String) {
     let ast = document.kind.parse(heap, document.source.text())
     let folds = folds(heap, &document.source, ast.tokens())
-    mut ranges: Vec[FoldingRange] = Vec.new(heap)
+    mut ranges: Vec<FoldingRange> = Vec.new(heap)
     for fold in &folds {
         let kind = fold_kind(fold.kind)
         ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))
@@ -65,7 +65,7 @@ pub fn answer_folds(heap: Heap, id: &Json, document: &Document, out: &mut String
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
-struct FoldingRange { start_line: usize, end_line: usize, @JsonOmit kind: Option[&Str] }
+struct FoldingRange { start_line: usize, end_line: usize, @JsonOmit kind: Option<&Str> }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
@@ -74,7 +74,7 @@ struct DocumentSymbol {
     kind: u8,
     range: Range,
     selection_range: Range,
-    @JsonOmit children: Option[Vec[DocumentSymbol]],
+    @JsonOmit children: Option<Vec<DocumentSymbol>>,
 }
 
 /// The symbols from `start` to `end`, those inside another within it.
@@ -85,8 +85,8 @@ fn nested(
     start: usize,
     end: usize,
     encoding: Encoding,
-) -> Vec[DocumentSymbol] from symbols {
-    mut all: Vec[DocumentSymbol] = Vec.new(heap)
+) -> Vec<DocumentSymbol> from symbols {
+    mut all: Vec<DocumentSymbol> = Vec.new(heap)
     mut at = start
     while at < end {
         let symbol = &symbols[at]

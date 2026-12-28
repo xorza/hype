@@ -4,7 +4,7 @@ src/main.hype:10:33: error: `Self` is `T` here, and names a struct or an enum al
 src/main.hype:21:7: error: `i32` has no method `missing`
     n.missing()
       ^^^^^^^
-src/main.hype:22:7: error: `Array[u8, 2]` has no method `len`
+src/main.hype:22:7: error: `Array<u8, 2>` has no method `len`
     a.len()
       ^^^
 src/main.hype:23:5: error: this value is not used: `.drop()` discards it
@@ -17,7 +17,7 @@ src/main.hype:25:5: error: `i32` does not implement `Tall`
     n.tall()
     ^^^^^^^^
 src/main.hype:16:9: note: required by this bound
-impl[T: Tall] T {
+impl<T: Tall> T {
         ^^^^
 src/main.hype:25:5: error: this value is not used: `.drop()` discards it
     n.tall()
@@ -35,7 +35,7 @@ src/main.hype:30:5: error: expected 1 argument, found 2
     Some(n, n).drop()
     ^^^^^^^^^^
 src/main.hype:31:5: error: expected 1 argument, found 0
-    Option[i32].Some().drop()
+    Option<i32>.Some().drop()
     ^^^^^^^^^^^^^^^^^^
 src/main.hype:35:13: error: expected a type
 fn typed(x: None) { }

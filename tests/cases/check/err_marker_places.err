@@ -125,28 +125,28 @@ src/main.hype:27:58: error: `@derive` stands on a struct or an enum
 enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
                                                          ^^^^^^^^^^^^^
 src/main.hype:29:22: error: `@inline` hints how fast a function should be, and stands on one with a body
-struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
                      ^^^^^^^
 src/main.hype:29:33: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
-struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
                                 ^^^^^^^^^^^^^^^
 src/main.hype:29:49: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
-struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
                                                 ^^^^^
 src/main.hype:29:55: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
-struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
                                                       ^^^^^^^^^^^^^^^^
 src/main.hype:29:72: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
-struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
                                                                        ^^^^^^^^
 src/main.hype:30:11: error: `@exact` stands on a type parameter of a struct or an enum
-fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
           ^^^^^^
 src/main.hype:30:30: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
-fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
                              ^^^^^
 src/main.hype:30:36: error: `@intrinsic` stands on a function of a library that the compiler has the body of
-fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
                                    ^^^^^^^^^^
 src/main.hype:32:1: error: `@exact` stands on a type parameter of a struct or an enum
 @exact @layout(c) @default @Skip @inline
@@ -320,22 +320,22 @@ src/main.hype:64:63: note: the first is here
 @deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
                                                               ^^^^^^^^^^
 src/main.hype:66:27: error: `@exact` is written twice
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
                           ^^^^^^
 src/main.hype:66:20: note: the first is here
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
                    ^^^^^^
 src/main.hype:66:49: error: `@must_close` is written twice
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
                                                 ^^^^^^^^^^^
 src/main.hype:66:37: note: the first is here
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
                                     ^^^^^^^^^^^
 src/main.hype:66:73: error: `@unsized` is written twice
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
                                                                         ^^^^^^^^
 src/main.hype:66:64: note: the first is here
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
                                                                ^^^^^^^^
 src/main.hype:67:13: error: `@must_close` is written twice
 @must_close @must_close @unsized @unsized

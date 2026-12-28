@@ -27,7 +27,7 @@ fn unknown(x: &i32) { Eq.missing(x, nothing) }
 struct Secret { }
 
 // A private trait bounds a `pub` function, and a private type is in a `pub` trait's method.
-pub fn exposed[T: Hidden](x: T) { }
+pub fn exposed<T: Hidden>(x: T) { }
 
 pub trait Leaks {
     fn leak(self: &Self) -> Secret
@@ -36,14 +36,14 @@ pub trait Leaks {
 // Two impls that fit one type.
 trait Named { }
 
-struct Box[T] { value: T }
+struct Box<T> { value: T }
 
-impl[T] Named for Box[T] { }
+impl<T> Named for Box<T> { }
 
-impl Named for Box[i32] { }
+impl Named for Box<i32> { }
 
 // An impl in a third module of the trait's package, and one in a third package.
-impl Mul[Vec2] for Vec2 {
+impl Mul<Vec2> for Vec2 {
     type Output = Vec2
 
     fn mul(self: Self, rhs: Vec2) -> Vec2 { rhs }
@@ -56,9 +56,9 @@ trait Print { }
 
 struct Text { }
 
-impl[T: Print] Print for Box[T] { }
+impl<T: Print> Print for Box<T> { }
 
-fn print_it[T: Print](x: T) { }
+fn print_it<T: Print>(x: T) { }
 
 fn chain() { print_it(Box(value: Text())) }
 
@@ -66,14 +66,14 @@ fn chain() { print_it(Box(value: Text())) }
 @derive(Eq)
 struct Point { x: i32 }
 
-// A derived `Copy` copies a `Pair[i32]`, and no `Pair[Text]`; one of a field not copied.
+// A derived `Copy` copies a `Pair<i32>`, and no `Pair<Text>`; one of a field not copied.
 @derive(Copy)
-struct Pair[T] { a: T, b: T }
+struct Pair<T> { a: T, b: T }
 
 @derive(Copy)
 struct Holder { text: Text }
 
-fn pairs(p: Pair[Text]) {
+fn pairs(p: Pair<Text>) {
     let q = p
     let r = p
 }
@@ -90,15 +90,15 @@ trait Up: Down { }
 trait Down: Up { }
 
 // Its arguments grow at each step, and its other bounds stand.
-trait Grows[T]: Grows[Twice[T]] + Flat { }
+trait Grows<T>: Grows<Twice<T>> + Flat { }
 
-struct Twice[T] { held: T }
+struct Twice<T> { held: T }
 
 trait Flat {
     fn flat(self: &Self)
 }
 
-fn flat[T: Grows[u8]](x: &T) { x.flat() }
+fn flat<T: Grows<u8>>(x: &T) { x.flat() }
 
 // What an impl holds that is not its trait's.
 struct Coin { }
@@ -122,11 +122,11 @@ impl Sized for Coin {
     fn size(self: &Self) -> Self.Size { 1 }
 }
 
-impl[T] Eq for Text {
+impl<T> Eq for Text {
     fn eq(self: &Self, other: &T) -> bool { true }
 }
 
-fn missing_assoc[T: Eq](x: T) -> T.Size { loop { } }
+fn missing_assoc<T: Eq>(x: T) -> T.Size { loop { } }
 
 impl Copy for i32 { }
 
@@ -142,18 +142,18 @@ impl Mul for Coin { }
 // A parameter that may be unsized stands for what has no size, and meets one that may not at the rest.
 trait Lent { }
 
-impl[@unsized T] Lent for &T { }
+impl<@unsized T> Lent for &T { }
 
 impl Lent for &Str { }
 
 trait Held { }
 
-impl[T] Held for &T { }
+impl<T> Held for &T { }
 
-impl[@unsized T] Held for &T { }
+impl<@unsized T> Held for &T { }
 
 // A `fn` has no size of its own either.
-fn takes_sized[T](x: &T) { }
+fn takes_sized<T>(x: &T) { }
 
 fn gives(f: &fn()) { takes_sized(f) }
 
@@ -185,7 +185,7 @@ trait Unsized { fn take(self: Self) -> i64 }
 
 impl Unsized for Str { fn take(self: Self) -> i64 { 1 } }
 
-impl[T] Copy for [T] { }
+impl<T> Copy for [T] { }
 
 // A tuple with fields has no trait and no method, behind a `&` too. `()` has none and may.
 impl Named for (a: i32) { }
@@ -196,9 +196,9 @@ impl (a: i32) { fn sum(self: &Self) -> i32 { self.a } }
 
 impl Named for () { }
 
-// `ops`'s `Mul[T]` for any `T` in `Vec2`'s module names no type of it first.
+// `ops`'s `Mul<T>` for any `T` in `Vec2`'s module names no type of it first.
 //- src/ops.hype
-pub trait Mul[Rhs] {
+pub trait Mul<Rhs> {
     type Output
 
     fn mul(self: Self, rhs: Rhs) -> Self.Output
@@ -208,12 +208,12 @@ use ops.Mul
 
 pub struct Vec2 { pub x: f32, pub y: f32 }
 
-impl[T] Mul[T] for f32 {
+impl<T> Mul<T> for f32 {
     type Output = f32
 
     fn mul(self: Self, rhs: T) -> f32 { self }
 }
-impl[T] Mul[T] for u8 { }
+impl<T> Mul<T> for u8 { }
 //- other/package.hype
 name = "corpus.other"
 //- other/src/things.hype

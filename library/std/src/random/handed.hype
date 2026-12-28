@@ -5,7 +5,7 @@ use core.sync.Atomic
 use random.Random
 
 /// The words it was given, in turn, and then zeros, for a test of what each number brings: with none, all are the lowest.
-export struct HandedRandom { words: &[u64], asked: Atomic[usize] }
+export struct HandedRandom { words: &[u64], asked: Atomic<usize> }
 
 impl HandedRandom {
     export fn new(words: &[u64]) -> HandedRandom {

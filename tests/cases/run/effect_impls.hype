@@ -74,7 +74,7 @@ fn under(add: i64) -> Under from Log
     Under(log: Log, add:)
 }
 
-struct Kept { last: Mutex[i64] }
+struct Kept { last: Mutex<i64> }
 
 impl Log for Kept {
     fn line(self: &Self, n: i64) -> i64 {

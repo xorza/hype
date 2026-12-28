@@ -55,7 +55,7 @@ impl Colors {
 }
 
 /// The value of a variable that is set and not empty.
-fn set(name: &Str) -> Option[&Str] from static
+fn set(name: &Str) -> Option<&Str> from static
         uses Env {
     match Env.var(name) {
         Ok(Some(value)) => (!value.is_empty()).then(|| value),

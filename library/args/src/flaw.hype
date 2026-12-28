@@ -79,14 +79,14 @@ impl Show for Flaw {
 }
 
 /// Stops the compiler where there is a flaw.
-pub fn hold(flaw: Option[Flaw]) {
+pub fn hold(flaw: Option<Flaw>) {
     if flaw is Some(flaw) {
         panic("${flaw}")
     }
 }
 
 /// The first of `T`, a struct.
-pub fn flaw_of_fields[T]() -> Option[Flaw] {
+pub fn flaw_of_fields<T>() -> Option<Flaw> {
     mut has_sub = false
     mut has_rest = false
     mut has_place = false
@@ -101,7 +101,7 @@ pub fn flaw_of_fields[T]() -> Option[Flaw] {
             has_sub = true
         } else if f.has(Arg) {
             comptime ARG: Arg = f.attr(Arg)
-            let times = times_of[f.type]()
+            let times = times_of<f.type>()
             let is_place = f.has(Place)
             let is_rest = f.has(Rest)
             if !is_name(ARG.name) {
@@ -179,7 +179,7 @@ pub fn flaw_of_fields[T]() -> Option[Flaw] {
 }
 
 /// The first of `T`, an enum.
-pub fn flaw_of_variants[T]() -> Option[Flaw] {
+pub fn flaw_of_variants<T>() -> Option<Flaw> {
     comptime for v in T.variants {
         comptime if v.has(Arg) {
             comptime ARG: Arg = v.attr(Arg)

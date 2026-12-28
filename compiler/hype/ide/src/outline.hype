@@ -46,7 +46,7 @@ export struct Symbol {
 
 /// The symbols of a file whose tree is `ast`, each before those inside it. A tree with errors gives
 /// those it has.
-export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec[Symbol] {
+export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec<Symbol> {
     mut outline = Outline(heap:, ast:, text:, symbols: Vec.new(heap))
     match ast.node(ast.root()) {
         .File(items:, ..) => outline.add_all(items, SymbolKind.Function),
@@ -56,7 +56,7 @@ export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec[Symbol] {
     outline.symbols.move()
 }
 
-struct Outline { heap: Heap, ast: &Ast, text: &Str, symbols: Vec[Symbol] }
+struct Outline { heap: Heap, ast: &Ast, text: &Str, symbols: Vec<Symbol> }
 
 impl Outline {
     /// Adds what `nodes` declare. A function among them is a `function`.
@@ -118,7 +118,7 @@ impl Outline {
         docs: NodeList,
         name: TokenId,
         kind: SymbolKind,
-        inner: Option[NodeList],
+        inner: Option<NodeList>,
     ) {
         let text = String.from(self.heap, token_text(self.ast.tokens(), self.text, name))
         self.push(id, docs, text.move(), self.ast.tokens().span(self.text, name), kind, inner)
@@ -131,7 +131,7 @@ impl Outline {
         name: String,
         name_at: Span,
         kind: SymbolKind,
-        inner: Option[NodeList],
+        inner: Option<NodeList>,
     ) {
         let item = self.ast.span(self.text, id)
         let at = match self.ast.list(docs).first() {
@@ -159,7 +159,7 @@ impl Outline {
 fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
     let symbols = outline(heap, ast, text)
     mut lines = String.new(heap)
-    mut ends: Vec[usize] = Vec.new(heap)
+    mut ends: Vec<usize> = Vec.new(heap)
     for nth in 0..symbols.len() {
         while ends.last() is Some(end) && *end <= nth {
             ends.pop().drop()
@@ -179,11 +179,11 @@ test "an outline has what is inside what" fn(heap: Heap) {
     let text = "
         use std.a
         /// Doc.
-        pub struct S[T] { a: T, pub b: u8 }
+        pub struct S<T> { a: T, pub b: u8 }
         enum E { A, B(x: u8) }
-        impl[T] Eq for S[
+        impl<T> Eq for S<
             T
-        ] {
+        > {
             type X = T
             fn eq() { }
         }
@@ -200,9 +200,9 @@ test "an outline has what is inside what" fn(heap: Heap) {
         E [E] 55..77
           A [A] 64..65
           B [B] 67..75
-        impl Eq for S[ T ] [S[
+        impl Eq for S< T > [S<
             T
-        ]] 78..138
+        >] 78..138
           X [X] 110..120
           eq [eq] 125..136
         impl E [E] 139..149

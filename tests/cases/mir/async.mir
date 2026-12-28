@@ -1,5 +1,5 @@
 main.<Count as Source>.next
-    _0: Option[i32]
+    _0: Option<i32>
     _1: &mut Count self
     _2: bool
 bb0:
@@ -12,10 +12,10 @@ bb1:
     goto bb3
 bb2:
     StorageDead(_2)
-    _0 = Option[i32].Some(value: (*_1).n)
+    _0 = Option<i32>.Some(value: (*_1).n)
     goto bb4
 bb3:
-    _0 = Option[i32].None
+    _0 = Option<i32>.None
     goto bb4
 bb4:
     return
@@ -30,7 +30,7 @@ main.Count.all
     _0: i32
     _1: &mut Count self
     _2: i32 sum
-    _3: Option[i32]
+    _3: Option<i32>
     _4: &mut Count
     _5: i32 n
     _6: u8
@@ -97,11 +97,11 @@ main.all
     _24: i32
     _25: i32
     _26: Button
-    _27: Box[async fn(i32) -> i32, Heap]
-    _28: Box[main.all.{closure#4}, Heap]
+    _27: Box<async fn(i32) -> i32, Heap>
+    _28: Box<main.all.{closure#4}, Heap>
     _29: Heap
     _30: main.all.{closure#4}
-    _31: Box[main.all.{closure#4}, Heap]
+    _31: Box<main.all.{closure#4}, Heap>
     _32: *mut async fn(i32) -> i32
     _33: Heap
     _34: i32
@@ -110,7 +110,7 @@ main.all
     _37: Count
     _38: &mut Count
     _39: Count
-    _40: Option[i32]
+    _40: Option<i32>
     _41: usize
     _42: i32
 bb0:
@@ -198,7 +198,7 @@ bb5:
     _29 = _1
     StorageLive(_30)
     _30 = ()
-    _28 = call hype.core/box.Box.new[main.all.{closure#4}, hype.core/alloc.Heap](_29, move _30) -> bb6
+    _28 = call hype.core/box.Box.new<main.all.{closure#4}, hype.core/alloc.Heap>(_29, move _30) -> bb6
 bb6:
     StorageLive(_31)
     _31 = move _28
@@ -207,7 +207,7 @@ bb6:
     StorageLive(_33)
     _33 = _31.alloc
     Deinit(_31)
-    _27 = Box[async fn(i32) -> i32, Heap](pointer: _32, alloc: move _33)
+    _27 = Box<async fn(i32) -> i32, Heap>(pointer: _32, alloc: move _33)
     _26 = Button(on_click: move _27)
     _25 = await main.click(move _26) -> bb7
 bb7:
@@ -245,7 +245,7 @@ bb10:
     _39 = Count(n: 0_i32)
     _38 = &mut _39
     StorageLive(_40)
-    _40 = await main.first[main.Count](move _38) -> bb11
+    _40 = await main.first<main.Count>(move _38) -> bb11
 bb11:
     drop _40 -> bb12
 bb12:
@@ -307,27 +307,27 @@ main.boxed
     _0: i32
     _1: Heap heap
     _2: i32 n
-    _3: Box[async fn() -> i32, Heap] next
-    _4: Box[main.boxed.{closure#0}, Heap]
+    _3: Box<async fn() -> i32, Heap> next
+    _4: Box<main.boxed.{closure#0}, Heap>
     _5: Heap
     _6: main.boxed.{closure#0}
     _7: &Heap
     _8: &i32
-    _9: Box[main.boxed.{closure#0}, Heap]
+    _9: Box<main.boxed.{closure#0}, Heap>
     _10: *mut async fn() -> i32
     _11: Heap
     _12: bool
     _13: i32
-    _14: &mut Box[async fn() -> i32, Heap]
+    _14: &mut Box<async fn() -> i32, Heap>
     _15: &mut async fn() -> i32
     _16: &mut async fn() -> i32
     _17: i32
-    _18: &mut Box[async fn() -> i32, Heap]
+    _18: &mut Box<async fn() -> i32, Heap>
     _19: &mut async fn() -> i32
     _20: &mut async fn() -> i32
-    _21: &mut Box[async fn() -> i32, Heap]
+    _21: &mut Box<async fn() -> i32, Heap>
     _22: ()
-    _23: &mut Box[async fn() -> i32, Heap]
+    _23: &mut Box<async fn() -> i32, Heap>
     _24: ()
 bb0:
     StorageLive(_3)
@@ -340,7 +340,7 @@ bb0:
     StorageLive(_8)
     _8 = &_2
     _6 = (heap: _7, n: _8)
-    _4 = call hype.core/box.Box.new[main.boxed.{closure#0}, hype.core/alloc.Heap](_5, move _6) -> bb1
+    _4 = call hype.core/box.Box.new<main.boxed.{closure#0}, hype.core/alloc.Heap>(_5, move _6) -> bb1
 bb1:
     StorageLive(_9)
     _9 = move _4
@@ -349,7 +349,7 @@ bb1:
     StorageLive(_11)
     _11 = _9.alloc
     Deinit(_9)
-    _3 = Box[async fn() -> i32, Heap](pointer: _10, alloc: move _11)
+    _3 = Box<async fn() -> i32, Heap>(pointer: _10, alloc: move _11)
     StorageDead(_11)
     StorageDead(_10)
     StorageDead(_9)
@@ -380,7 +380,7 @@ bb7:
     StorageLive(_14)
     _14 = &mut _3
     StorageLive(_15)
-    _15 = call hype.core/box.box_get_mut[async fn() -> i32, hype.core/alloc.Heap](move _14) -> bb8
+    _15 = call hype.core/box.box_get_mut<async fn() -> i32, hype.core/alloc.Heap>(move _14) -> bb8
 bb8:
     StorageLive(_16)
     _16 = &mut *_15
@@ -390,7 +390,7 @@ bb9:
     StorageLive(_18)
     _18 = &mut _3
     StorageLive(_19)
-    _19 = call hype.core/box.box_get_mut[async fn() -> i32, hype.core/alloc.Heap](move _18) -> bb10
+    _19 = call hype.core/box.box_get_mut<async fn() -> i32, hype.core/alloc.Heap>(move _18) -> bb10
 bb10:
     StorageLive(_20)
     _20 = &mut *_19
@@ -413,10 +413,10 @@ bb13:
     return
 bb14:
     _21 = &mut _3
-    _22 = call hype.core/box.<hype.core/box.Box[T, A] as hype.core/ops.Destroy>.destroy[async fn() -> i32, hype.core/alloc.Heap](move _21) -> bb5
+    _22 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> i32, hype.core/alloc.Heap>(move _21) -> bb5
 bb15:
     _23 = &mut _3
-    _24 = call hype.core/box.<hype.core/box.Box[T, A] as hype.core/ops.Destroy>.destroy[async fn() -> i32, hype.core/alloc.Heap](move _23) -> bb12
+    _24 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn() -> i32, hype.core/alloc.Heap>(move _23) -> bb12
 main.boxed.{closure#0}
     _0: i32
     _1: &main.boxed.{closure#0} captures
@@ -431,16 +431,16 @@ bb1:
 main.click
     _0: i32
     _1: Button button
-    _2: &mut Box[async fn(i32) -> i32, Heap]
+    _2: &mut Box<async fn(i32) -> i32, Heap>
     _3: &mut async fn(i32) -> i32
     _4: &mut async fn(i32) -> i32
-    _5: &mut Box[async fn(i32) -> i32, Heap]
+    _5: &mut Box<async fn(i32) -> i32, Heap>
     _6: ()
 bb0:
     StorageLive(_2)
     _2 = &mut _1.on_click
     StorageLive(_3)
-    _3 = call hype.core/box.box_get_mut[async fn(i32) -> i32, hype.core/alloc.Heap](move _2) -> bb1
+    _3 = call hype.core/box.box_get_mut<async fn(i32) -> i32, hype.core/alloc.Heap>(move _2) -> bb1
 bb1:
     StorageLive(_4)
     _4 = &mut *_3
@@ -454,7 +454,7 @@ bb3:
     return
 bb4:
     _5 = &mut _1.on_click
-    _6 = call hype.core/box.<hype.core/box.Box[T, A] as hype.core/ops.Destroy>.destroy[async fn(i32) -> i32, hype.core/alloc.Heap](move _5) -> bb3
+    _6 = call hype.core/box.<hype.core/box.Box<T, A> as hype.core/ops.Destroy>.destroy<async fn(i32) -> i32, hype.core/alloc.Heap>(move _5) -> bb3
 main.double
     _0: i32
     _1: i32 n
@@ -463,16 +463,16 @@ bb0:
     return
 main.faked
     _0: usize
-    _1: Array[u8, 2] buf
+    _1: Array<u8, 2> buf
     _2: Fake
     _3: Fake Net
     _4: &Fake Net
     _5: usize
     _6: &mut [u8]
-    _7: &mut Array[u8, 2]
+    _7: &mut Array<u8, 2>
     _8: usize
     _9: &mut [u8]
-    _10: &mut Array[u8, 2]
+    _10: &mut Array<u8, 2>
     _11: &dyn Net
 bb0:
     StorageLive(_1)
@@ -490,7 +490,7 @@ bb1:
     StorageLive(_7)
     _7 = &mut _1
     _6 = Unsize(move _7)
-    _5 = await main.fill[main.Fake](move _6, _4) -> bb2
+    _5 = await main.fill<main.Fake>(move _6, _4) -> bb2
 bb2:
     StorageLive(_8)
     StorageLive(_9)
@@ -534,14 +534,14 @@ bb0:
     _4 = _2
     StorageLive(_5)
     _5 = &mut *_1
-    _3 = await main.Net.read[impl Net](_4, move _5) -> bb1
+    _3 = await main.Net.read<impl Net>(_4, move _5) -> bb1
 bb1:
     StorageLive(_6)
     StorageLive(_7)
     _7 = _2
     StorageLive(_8)
     _8 = &mut *_1
-    _6 = await main.Net.read[impl Net](_7, move _8) -> bb2
+    _6 = await main.Net.read<impl Net>(_7, move _8) -> bb2
 bb2:
     _0 = Add(_3, _6)
     StorageDead(_8)
@@ -551,7 +551,7 @@ bb2:
     StorageDead(_4)
     StorageDead(_3)
     return
-main.fill[main.Fake]
+main.fill<main.Fake>
     _0: usize
     _1: &mut [u8] buf
     _2: &Fake Net
@@ -585,10 +585,10 @@ bb2:
     StorageDead(_3)
     return
 main.first
-    _0: Option[i32]
+    _0: Option<i32>
     _1: &mut S source
     _2: i32 n
-    _3: Option[i32]
+    _3: Option<i32>
     _4: &mut S
     _5: i32 ?
     _6: u8
@@ -598,7 +598,7 @@ bb0:
     StorageLive(_3)
     StorageLive(_4)
     _4 = &mut *_1
-    _3 = await main.Source.next[S](move _4) -> bb1
+    _3 = await main.Source.next<S>(move _4) -> bb1
 bb1:
     _6 = discriminant(_3)
     switch _6 [0: bb2, else: bb4]
@@ -615,7 +615,7 @@ bb4:
     Deinit(_3)
     goto bb5
 bb5:
-    _0 = Option[i32].None
+    _0 = Option<i32>.None
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
@@ -625,15 +625,15 @@ bb6:
     StorageDead(_3)
     StorageLive(_7)
     _7 = Add(_2, 1_i32)
-    _0 = Option[i32].Some(value: _7)
+    _0 = Option<i32>.Some(value: _7)
     StorageDead(_7)
     StorageDead(_2)
     return
-main.first[main.Count]
-    _0: Option[i32]
+main.first<main.Count>
+    _0: Option<i32>
     _1: &mut Count source
     _2: i32 n
-    _3: Option[i32]
+    _3: Option<i32>
     _4: &mut Count
     _5: i32 ?
     _6: u8
@@ -660,7 +660,7 @@ bb4:
     Deinit(_3)
     goto bb5
 bb5:
-    _0 = Option[i32].None
+    _0 = Option<i32>.None
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
@@ -670,7 +670,7 @@ bb6:
     StorageDead(_3)
     StorageLive(_7)
     _7 = Add(_2, 1_i32)
-    _0 = Option[i32].Some(value: _7)
+    _0 = Option<i32>.Some(value: _7)
     StorageDead(_7)
     StorageDead(_2)
     return

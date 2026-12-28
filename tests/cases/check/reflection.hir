@@ -8,7 +8,7 @@ main.IS_NUMBER() -> bool
   Literal false: bool
 main.IS_NUMBER() -> bool
   Literal true: bool
-main.Parts.part[Single](self: &Single) -> i32
+main.Parts.part<Single>(self: &Single) -> i32
   Block: Never
     Block: ()
       Block: Never
@@ -21,8 +21,8 @@ main.Parts.part[Single](self: &Single) -> i32
     value: Call panic: Never
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
+          Ref: &Array<Piece, 1>
+            Array: Array<Piece, 1>
               Variant Text: Piece
                 value: Literal "no fields": &Str
                 width: Literal 0: usize
@@ -42,7 +42,7 @@ main.WIDE() -> bool
   Gt: bool
     Literal 4: u8
     Literal 3: u8
-main.arms[Shape](e: &Shape, own: Shape) -> Shape
+main.arms<Shape>(e: &Shape, own: Shape) -> Shape
   Block: Shape
     Match: ()
       Arm: ()
@@ -94,18 +94,18 @@ main.comptime() -> bool
   Literal true: bool
 main.comptime() -> bool
   Literal true: bool
-main.first[Point, f32](x: &Point) -> f32
+main.first<Point, f32>(x: &Point) -> f32
   Block: f32
     Literal (): ()
     Let zero: f32
-      Call Zero.zero[f32]: f32
+      Call Zero.zero<f32>: f32
     value: Chosen 0: f32
       Block: f32
-        value: Call Zero.zero[f32]: f32
+        value: Call Zero.zero<f32>: f32
 main.main() -> ()
   Block: ()
     Drop: ()
-      Call Parts.part[Single]: i32
+      Call Parts.part<Single>: i32
         Ref: &Single
           Struct: Single
             value: Literal 2: i32
@@ -114,16 +114,16 @@ main.main() -> ()
         x: Literal 1: i32
         y: Literal 2.0: f32
         tag: Literal "p": &Str
-    Call names[Point]: ()
-    Call names[(a: u8, b: bool)]: ()
-    Call names[i32]: ()
+    Call names<Point>: ()
+    Call names<(a: u8, b: bool)>: ()
+    Call names<i32>: ()
     Drop: ()
-      Call numbers[Point]: i32
+      Call numbers<Point>: i32
         Ref: &Point
           Binding p: Point
-    Call variants[Shape]: ()
+    Call variants<Shape>: ()
     Drop: ()
-      Call arms[Shape]: Shape
+      Call arms<Shape>: Shape
         Ref: &Shape
           Variant Dot: Shape
         Variant Dot: Shape
@@ -131,21 +131,21 @@ main.main() -> ()
       Ref: &Point
         Binding p: Point
     Drop: ()
-      Call plain[u8]: u8
+      Call plain<u8>: u8
         Literal 3: u8
     Drop: ()
-      Call told[Point]: &Str
+      Call told<Point>: &Str
         Ref: &Point
           Binding p: Point
     Drop: ()
-      Call told[u8]: &Str
+      Call told<u8>: &Str
         Ref: &u8
           Literal 3: u8
     Let zero: f32
-      Call first[Point, f32]: f32
+      Call first<Point, f32>: f32
         Ref: &Point
           Binding p: Point
-main.names[(a: u8, b: bool)]() -> ()
+main.names<(a: u8, b: bool)>() -> ()
   Block: ()
     value: Block: ()
       Block: ()
@@ -154,7 +154,7 @@ main.names[(a: u8, b: bool)]() -> ()
       Block: ()
         value: Call take: ()
           Literal "b": &Str
-main.names[Point]() -> ()
+main.names<Point>() -> ()
   Block: ()
     value: Block: ()
       Block: ()
@@ -166,10 +166,10 @@ main.names[Point]() -> ()
       Block: ()
         value: Call take: ()
           Literal "tag": &Str
-main.names[i32]() -> ()
+main.names<i32>() -> ()
   Block: ()
     value: Block: ()
-main.numbers[Point](x: &Point) -> i32
+main.numbers<Point>(x: &Point) -> i32
   Block: i32
     Let mut sum: i32
       Literal 0: i32
@@ -212,32 +212,32 @@ main.plain(x: T) -> T
           Binding x: T
 main.take(name: &Str) -> ()
   Block: ()
-main.told[Point](x: &Point) -> &Str
+main.told<Point>(x: &Point) -> &Str
   Block: &Str
     Literal (): ()
-    Let number: main.told[Point].{closure#0}
-      Closure: main.told[Point].{closure#0}
+    Let number: main.told<Point>.{closure#0}
+      Closure: main.told<Point>.{closure#0}
     value: CallFn: &Str
       Binding x: &Point
       Unsize: &fn(&Point) -> &Str
-        Ref: &main.told[Point].{closure#0}
-          Binding number: main.told[Point].{closure#0}
-main.told[Point].{closure#0}(x#1: &Point) -> &Str
+        Ref: &main.told<Point>.{closure#0}
+          Binding number: main.told<Point>.{closure#0}
+main.told<Point>.{closure#0}(x#1: &Point) -> &Str
   Block: &Str
     value: Chosen 0: &Str
       Block: &Str
         value: Literal "other": &Str
-main.told[u8](x: &u8) -> &Str
+main.told<u8>(x: &u8) -> &Str
   Block: &Str
     Literal (): ()
-    Let number: main.told[u8].{closure#0}
-      Closure: main.told[u8].{closure#0}
+    Let number: main.told<u8>.{closure#0}
+      Closure: main.told<u8>.{closure#0}
     value: CallFn: &Str
       Binding x: &u8
       Unsize: &fn(&u8) -> &Str
-        Ref: &main.told[u8].{closure#0}
-          Binding number: main.told[u8].{closure#0}
-main.told[u8].{closure#0}(x#1: &u8) -> &Str
+        Ref: &main.told<u8>.{closure#0}
+          Binding number: main.told<u8>.{closure#0}
+main.told<u8>.{closure#0}(x#1: &u8) -> &Str
   Block: &Str
     value: Chosen 0: &Str
       Block: &Str
@@ -251,7 +251,7 @@ main.told[u8].{closure#0}(x#1: &u8) -> &Str
             value: Literal "number": &Str
           else: Block: &Str
             value: Literal "none": &Str
-main.variants[Shape]() -> ()
+main.variants<Shape>() -> ()
   Block: ()
     value: Block: ()
       Block: ()

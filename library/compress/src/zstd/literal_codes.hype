@@ -9,9 +9,9 @@ use zstd.state_codes.{StateCodes, put_shares, share_out}
 
 pub struct LiteralCodes {
     /// A literal's code from bit 4 on, and how long it is, or 0.
-    codes: Array[u16, 256],
+    codes: Array<u16, 256>,
     lengths: CodeLengths,
-    lens: Array[u8, 256],
+    lens: Array<u8, 256>,
     states: StateCodes,
 }
 
@@ -26,7 +26,7 @@ impl LiteralCodes {
     }
 
     /// The shortest for literals that come so often, two of which have to.
-    pub fn set(self: &mut Self, counts: &Array[u32, 256]) {
+    pub fn set(self: &mut Self, counts: &Array<u32, 256>) {
         self.lengths.find(counts, u8.wrapping_from(BITS_MAX), &mut self.lens)
         // The longest ones stand first, and each length by its literals.
         mut code = 0_u32
@@ -49,7 +49,7 @@ impl LiteralCodes {
     }
 
     /// How many bits literals take that come so often. None where one has no code.
-    pub fn cost_of(self: &Self, counts: &Array[u32, 256]) -> Option[u64] {
+    pub fn cost_of(self: &Self, counts: &Array<u32, 256>) -> Option<u64> {
         mut bits = 0_u64
         for literal in 0..256_usize {
             let len = self.codes[literal] & 15
@@ -73,8 +73,8 @@ impl LiteralCodes {
             }
         }
         // The last one is known by the others.
-        mut weights: Array[u8, 256] = Array.filled(0)
-        mut counts: Array[u32, 12] = Array.filled(0)
+        mut weights: Array<u8, 256> = Array.filled(0)
+        mut counts: Array<u32, 12> = Array.filled(0)
         for literal in 0..count {
             let len = self.lens[literal]
             let weight = if len > 0 { bits_max + 1 - len } else { 0_u8 }
@@ -117,7 +117,7 @@ impl LiteralCodes {
         self: &mut Self,
         writer: &mut BitWriter,
         weights: &[u8],
-        counts: &Array[u32, 12],
+        counts: &Array<u32, 12>,
     ) {
         share_out(counts, 6, &mut self.states.shares)
         self.states.set()

@@ -29,13 +29,13 @@ export struct Device {
     /// lifetime.
     pub driver: &dyn Driver + Send + Sync,
     // Where one is taken while another is held, it is in this order.
-    queue: Mutex[Queue],
-    prelude: Mutex[Option[Prelude]],
-    tickets: Mutex[Tickets[Garbage]],
+    queue: Mutex<Queue>,
+    prelude: Mutex<Option<Prelude>>,
+    tickets: Mutex<Tickets<Garbage>>,
     /// Those that no commands use, empty.
-    recorders: Mutex[Vec[Recorder]],
-    places: Mutex[Places],
-    memory: Mutex[Pools],
+    recorders: Mutex<Vec<Recorder>>,
+    places: Mutex<Places>,
+    memory: Mutex<Pools>,
 }
 
 /// What makes new textures ready for use, to be run before all that is submitted next. It has a ticket from when the first of them
@@ -45,7 +45,7 @@ struct Prelude { recorder: Recorder, ticket: u64 }
 struct Queue {
     submitted: u64,
     /// Why it takes no more: what it refused was to run before all that comes after.
-    failure: Option[GpuError],
+    failure: Option<GpuError>,
 }
 
 /// What waits until the GPU is done with it.
@@ -70,7 +70,7 @@ impl Device {
         self.driver.has(feature)
     }
 
-    pub fn open(heap: Heap) -> Result[Device, GpuError] {
+    pub fn open(heap: Heap) -> Result<Device, GpuError> {
         Device(
             heap:,
             driver: system.open(heap)?,
@@ -115,7 +115,7 @@ impl Device {
     }
 
     /// Ends what the GPU is done with.
-    fn collect(self: &Self) -> Result[(), GpuError] {
+    fn collect(self: &Self) -> Result<(), GpuError> {
         let now = self.driver.done()?
         self.tickets.lock(|tickets| {
             tickets.advance(now)
@@ -151,13 +151,13 @@ impl Device {
     }
 
     /// Memory for a buffer of `size` bytes.
-    pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result[BufferPlace, GpuError] {
+    pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result<BufferPlace, GpuError> {
         self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
             pools.take_buffer(driver, size, memory)
         })
     }
 
-    pub fn place_image(self: &Self, image: ImageHandle) -> Result[Place, GpuError] {
+    pub fn place_image(self: &Self, image: ImageHandle) -> Result<Place, GpuError> {
         self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
             pools.take_image(driver, image)
         })
@@ -167,7 +167,7 @@ impl Device {
     pub fn take_rays(
         self: &Self,
         shape: &RayShape,
-    ) -> Result[(handle: RayHandle, place: Place), GpuError] {
+    ) -> Result<(handle: RayHandle, place: Place), GpuError> {
         if !self.has(GpuFeature.RayQueries) {
             panic("the device has no ${GpuFeature.RayQueries}")
         }
@@ -177,10 +177,10 @@ impl Device {
     }
 
     /// Calls `take`, and once more where there is no memory, as what was let go of may leave some.
-    fn with_memory[T](
+    fn with_memory<T>(
         self: &Self,
-        take: &fn(&mut Pools, &dyn Driver) -> Result[T, GpuError],
-    ) -> Result[T, GpuError] {
+        take: &fn(&mut Pools, &dyn Driver) -> Result<T, GpuError>,
+    ) -> Result<T, GpuError> {
         let driver = self.driver
         let first = self.memory.lock(|pools| take(pools, driver))
         if first is Err(.OutOfMemory) {
@@ -196,18 +196,18 @@ impl Device {
     }
 
     /// Has `view` in the table of textures. None where that is full.
-    pub unsafe fn add_to_table(self: &Self, view: ViewHandle, is_written: bool) -> Option[u32] {
+    pub unsafe fn add_to_table(self: &Self, view: ViewHandle, is_written: bool) -> Option<u32> {
         let driver = self.driver
         self.places.lock(|places| unsafe { places.add(driver, view, is_written) })
     }
 
-    pub fn sampler(self: &Self, options: &SamplerOptions) -> Result[u32, GpuError] {
+    pub fn sampler(self: &Self, options: &SamplerOptions) -> Result<u32, GpuError> {
         let driver = self.driver
         self.places.lock(|places| unsafe { places.sampler(driver, options) })
     }
 
     /// Has the new image of `texture` be ready for use before anything that is submitted from now on.
-    pub unsafe fn prepare_image(self: &Self, texture: &Texture) -> Result[(), GpuError] {
+    pub unsafe fn prepare_image(self: &Self, texture: &Texture) -> Result<(), GpuError> {
         self.prelude.lock(|prelude| {
             if prelude is None {
                 *prelude = Some(self.new_prelude()?)
@@ -219,7 +219,7 @@ impl Device {
         })
     }
 
-    fn new_prelude(self: &Self) -> Result[Prelude, GpuError] {
+    fn new_prelude(self: &Self) -> Result<Prelude, GpuError> {
         let recorder = self.take_recorder()?
         if unsafe { self.driver.begin(recorder.handles.whole) } is Err(error) {
             unsafe { self.put_back(recorder.move()) }
@@ -228,7 +228,7 @@ impl Device {
         Prelude(recorder: recorder.move(), ticket: self.begin())
     }
 
-    pub fn wait_idle(self: &Self) -> Result[(), GpuError] {
+    pub fn wait_idle(self: &Self) -> Result<(), GpuError> {
         // Nobody may submit meanwhile.
         self.queue.lock(|_queue| self.driver.wait_idle())
     }
@@ -238,9 +238,9 @@ impl Device {
     pub fn submit(
         self: &Self,
         commands: &[CommandsHandle],
-        ticket: Option[u64],
-        run: &fn(&[CommandsHandle], u64) -> Result[(), GpuError],
-    ) -> Result[u64, GpuError] {
+        ticket: Option<u64>,
+        run: &fn(&[CommandsHandle], u64) -> Result<(), GpuError>,
+    ) -> Result<u64, GpuError> {
         assert(commands.len() < SUBMITTED_MAX)
         // What waits to be done is bounded, and what is done is used again.
         let before = self.queue.lock(|queue| queue.submitted)
@@ -252,7 +252,7 @@ impl Device {
             if queue.failure is Some(error) {
                 fail error
             }
-            mut all: Array[CommandsHandle, SUBMITTED_MAX] = Array.filled(CommandsHandle())
+            mut all: Array<CommandsHandle, SUBMITTED_MAX> = Array.filled(CommandsHandle())
             mut count = 0_usize
             // What was made until now is ready before what may use it.
             let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
@@ -307,7 +307,7 @@ impl Device {
         self.tickets.lock(|tickets| tickets.cancel(ticket))
     }
 
-    pub fn take_recorder(self: &Self) -> Result[Recorder, GpuError] {
+    pub fn take_recorder(self: &Self) -> Result<Recorder, GpuError> {
         let kept = self.recorders.lock(|recorders| recorders.pop())
         match kept.move() {
             Some(recorder) => recorder.move(),
@@ -350,10 +350,10 @@ comptime SUBMITTED_MAX = 4_usize
 comptime TIMELINE_MAX = 0xffff_ffff_ffff_ffff_u64
 
 @when(test)
-fn of_threads[@must_close T: Send + Sync]() -> bool {
+fn of_threads<@must_close T: Send + Sync>() -> bool {
     true
 }
 
 test "several threads use one device" {
-    assert(of_threads[Device]())
+    assert(of_threads<Device>())
 }

@@ -124,8 +124,8 @@ pub fn hold_assoc(resolver: &mut Resolver, item: DefId, of: TraitRef, ty: TyId, 
 }
 
 /// The associated types the impl `block` gives, each with its type.
-pub(parent) fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec[(def: DefId, ty: TyId)] {
-    mut values: Vec[(def: DefId, ty: TyId)] = Vec.new(resolver.program.heap)
+pub(parent) fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec<(def: DefId, ty: TyId)> {
+    mut values: Vec<(def: DefId, ty: TyId)> = Vec.new(resolver.program.heap)
     for def in resolver.program.members.items_of_impl(block) {
         match resolver.program.traits.assoc_values.get(def) {
             Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
@@ -207,7 +207,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
         },
     }
     let symbol = resolver.symbol(name)
-    mut found: Option[(assoc: AssocTy, of: TraitRef)] = None
+    mut found: Option<(assoc: AssocTy, of: TraitRef)> = None
     for of in with_supertraits(resolver.program, bounds.move()) {
         let item = resolver.program.members.item(of.def, symbol) else { continue }
         if resolver.program.defs[item].kind != DefKind.AssocType {
@@ -229,8 +229,8 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
 }
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.
-pub(parent) fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec[TraitRef] {
-    mut bounds: Vec[TraitRef] = Vec.new(resolver.program.heap)
+pub(parent) fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec<TraitRef> {
+    mut bounds: Vec<TraitRef> = Vec.new(resolver.program.heap)
     for bound in &resolver.program.defs.predicates[
         resolver.scope.env.start()..resolver.scope.env.end(),
     ] {

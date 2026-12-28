@@ -35,5 +35,5 @@ src/main.hype:19:50: error: `i32` holds no reference for the result to borrow fr
     fn pick(self: &Self, item: i32) -> &Str from item { "" } }
                                                  ^^^^
 src/main.hype:23:33: error: `I` is not declared
-struct Named { rows: Rows[Array[I, WIDE]] }
+struct Named { rows: Rows<Array<I, WIDE>> }
                                 ^

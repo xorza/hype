@@ -74,7 +74,7 @@ pub enum PlaceError {
     MoveUncalled(at: Location),
     /// A must-close value that may end where it is not closed: `name` is the binding it is
     /// or is a part of, where it is one, and `at` where it ends.
-    NotClosed(name: Option[Symbol], at: Location),
+    NotClosed(name: Option<Symbol>, at: Location),
 }
 
 impl PlaceError {

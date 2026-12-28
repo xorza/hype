@@ -9,51 +9,51 @@ effect Good { fn go(self: &Self) -> i32 }
 effect Other { fn go(self: &Self, a: Missing) -> i32 }
 trait Small { }
 impl Small for u8 { }
-struct Held[T] { value: Option[T] }
-impl[T: Small + Sync] Turn for Held[T] { fn turn(self: &Self) -> i32 { 1 } }
-impl[T: Small + Sync] Good for Held[T] { fn go(self: &Self) -> i32 { 1 } }
-impl[T: Small + Sync] Other for Held[T] { fn go(self: &Self, a: i32) -> i32 { 1 } }
+struct Held<T> { value: Option<T> }
+impl<T: Small + Sync> Turn for Held<T> { fn turn(self: &Self) -> i32 { 1 } }
+impl<T: Small + Sync> Good for Held<T> { fn go(self: &Self) -> i32 { 1 } }
+impl<T: Small + Sync> Other for Held<T> { fn go(self: &Self, a: i32) -> i32 { 1 } }
 fn a() {
     let x = None
     with Turn = Held(value: x) { }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn b() {
     let x = None
     with Turn = Held(value: x) { Turn.turn().drop() }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn c() {
     let x = None
     with Other = Held(value: x) { }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn d() {
     let x = None
     with Other = Held(value: x) { Other.go(1).drop() }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn d2() {
     let x = None
     with Other = Held(value: x) { Other.go(1_i32).drop() }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn d3() {
     let x = None
     with Good = Held(value: x) { Good.go(1_i32).drop() }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn uses_it() uses Other { }
 fn uses_turn() uses Turn { }
 fn d4() {
     let x = None
     with Other = Held(value: x) { uses_it() }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn d5() {
     let x = None
     with Turn = Held(value: x) { uses_turn() }
-    let y: Option[u16] = x
+    let y: Option<u16> = x
 }
 fn e() { let x = None
     with Turn = 1_i32 { Turn.turn().drop() }

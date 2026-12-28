@@ -72,7 +72,7 @@ impl BinOp {
     }
 
     /// How a comparison is written; `None` for any other operator.
-    pub fn comparison(self: Self) -> Option[&Str] {
+    pub fn comparison(self: Self) -> Option<&Str> {
         Some(match self {
             .Eq => "==",
             .Ne => "!=",
@@ -91,7 +91,7 @@ impl BinOp {
     /// zero or not below the type's width. A shift to the left drops the bits it moves out, as
     /// it moves bits and counts nothing. `%` has the sign of its left side, and is zero where
     /// `/` would not fit: the smallest number by `-1`.
-    export fn eval_int(self: Self, ty: IntType, lhs: u64, rhs: u64) -> Result[u64, PanicKind] {
+    export fn eval_int(self: Self, ty: IntType, lhs: u64, rhs: u64) -> Result<u64, PanicKind> {
         let a = int.value(ty, lhs)
         let b = int.value(ty, rhs)
         let value = match self {
@@ -199,7 +199,7 @@ export fn bit(is_true: bool) -> u64 {
     if is_true { 1 } else { 0 }
 }
 
-fn shift_count(ty: IntType, by: int.Number) -> Result[u64, PanicKind] {
+fn shift_count(ty: IntType, by: int.Number) -> Result<u64, PanicKind> {
     if by.is_negative() || by.size() >= ty.bits() {
         fail PanicKind.Overflow
     }
@@ -216,7 +216,7 @@ fn shifted_right(ty: IntType, bits: u64, count: u64) -> u64 {
 /// Holds the operator on two numbers of the type `name` to what it gives, `None` a panic for
 /// overflow: `1` and `0` of a comparison.
 @when(test)
-fn gives(op: BinOp, name: &Str, lhs: i64, rhs: i64, expected: Option[i64]) {
+fn gives(op: BinOp, name: &Str, lhs: i64, rhs: i64, expected: Option<i64>) {
     let ty = int.named(name)
     let given = op.eval_int(ty, u64.wrapping_from(lhs), u64.wrapping_from(rhs))
     match expected {

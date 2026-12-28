@@ -23,9 +23,9 @@ pub comptime OPTIONS: &Str = "options"
 /// module `options`.
 pub struct Options {
     /// The packages that a workspace's file sets options of, each under its name there.
-    pub shared: Vec[Shared],
+    pub shared: Vec<Shared>,
     /// What takes the place of an option's default, a `Labeled` of a manifest or a workspace's file.
-    pub set: Map[DefId, SetOption],
+    pub set: Map<DefId, SetOption>,
 }
 
 @derive(Copy)
@@ -119,7 +119,7 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
     }
 }
 
-fn option_def(program: &Program, package: PackageId, name: Symbol) -> Option[DefId] {
+fn option_def(program: &Program, package: PackageId, name: Symbol) -> Option<DefId> {
     let package = &program.sources.packages[package]
     for (value: module, ..) in &package.modules {
         let module = &program.sources.modules[*module]

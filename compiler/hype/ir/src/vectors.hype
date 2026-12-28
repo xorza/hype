@@ -29,7 +29,7 @@ impl Vectors {
 
 /// The vectors that a type is, where it is a `Simd`. One of a number of parts that no value has is a
 /// struct as any other.
-pub fn vectors(program: &Program, ty: TyId) -> Option[Vectors] {
+pub fn vectors(program: &Program, ty: TyId) -> Option<Vectors> {
     let part = program.simd_part(ty)?
     let part = match repr(program, part) {
         .Scalar(part) => part,

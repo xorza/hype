@@ -30,7 +30,7 @@ fn by_function(files: &[File]) -> i64 {
     with Fs = Disk(base: 1) { read(&files[0]) }
 }
 
-fn by_param[T: Reads](x: T) -> i64 {
+fn by_param<T: Reads>(x: T) -> i64 {
     with Fs = Disk(base: 1) { x.read_all() }
 }
 
@@ -38,7 +38,7 @@ fn by_dyn(x: &dyn Reads) -> i64 {
     with Fs = Disk(base: 1) { x.read_all() }
 }
 
-fn by_what_a_param_gives[T: Has](x: T) -> i64 {
+fn by_what_a_param_gives<T: Has>(x: T) -> i64 {
     with Fs = Disk(base: 1) { x.file().read() }
 }
 
@@ -46,13 +46,13 @@ fn by_what_a_dyn_gives(x: &dyn Has) -> i64 {
     with Fs = Disk(base: 1) { x.file().read() }
 }
 
-struct Maker[T] { make: &fn() -> T }
+struct Maker<T> { make: &fn() -> T }
 
-fn by_what_a_fn_gives(maker: &Maker[File]) -> i64 {
+fn by_what_a_fn_gives(maker: &Maker<File>) -> i64 {
     with Fs = Disk(base: 1) { (maker.make)().read() }
 }
 
-fn by_hidden_param[T: Reads](x: &T) -> i64 {
+fn by_hidden_param<T: Reads>(x: &T) -> i64 {
     let hidden: &dyn Reads = x
     with Fs = Disk(base: 1) { hidden.read_all() }
 }
@@ -62,7 +62,7 @@ fn in_closure(file: &File) -> i64 {
     with Fs = Disk(base: 1) { run(|| file.read()) }
 }
 
-fn in_closures[T: Reads](file: &File, x: T) -> i64 {
+fn in_closures<T: Reads>(file: &File, x: T) -> i64 {
     with Fs = Disk(base: 1) { run(|| run(|| file.read()) + run(|| x.read_all())) }
 }
 
@@ -110,11 +110,11 @@ fn in_with_of_closure(file: &File) -> i64 {
 }
 
 // What a lock its caller made holds is its caller's.
-fn in_lock(lock: &Lock[File]) -> i64 {
+fn in_lock(lock: &Lock<File>) -> i64 {
     with Fs = Disk(base: 1) { lock.with_value(|file| file.read()) }
 }
 
-fn in_let_lock(lock: &Lock[File]) -> i64 {
+fn in_let_lock(lock: &Lock<File>) -> i64 {
     with Fs = Disk(base: 1) {
         let f = |file: &File| file.read()
         lock.with_value(&f)
@@ -199,10 +199,10 @@ pub trait Reads { fn read_all(self: &Self) -> i64 uses dyn Fs }
 
 pub trait Has { fn file(self: &Self) -> &File }
 
-pub struct Lock[T] { value: T }
+pub struct Lock<T> { value: T }
 
-impl[T] Lock[T] {
-    pub fn new(value: T) -> Lock[T] { Lock(value: value.move()) }
+impl<T> Lock<T> {
+    pub fn new(value: T) -> Lock<T> { Lock(value: value.move()) }
 
     pub fn with_value(self: &Self, f: &fn(&T) -> i64) -> i64 { f(&self.value) }
 }

@@ -23,7 +23,7 @@ use std.terminal.screen.{ScreenOptions, Screens}
 use std.terminal.width.cells_of
 
 @derive(Args)
-struct Asked { @Place @Arg(help: "What there is to pick from") choices: Vec[String] }
+struct Asked { @Place @Arg(help: "What there is to pick from") choices: Vec<String> }
 
 comptime ABOUT: About = About(
     name: "pick",
@@ -47,7 +47,7 @@ impl List {
         List(count:, at: 0, top: 0)
     }
 
-    fn press(self: &mut Self, key: Key, has_ctrl: bool) -> Option[Done] {
+    fn press(self: &mut Self, key: Key, has_ctrl: bool) -> Option<Done> {
         match key {
             .Up => self.at -= min(self.at, 1),
             .Down => self.at = min(self.at + 1, self.count - 1),
@@ -73,7 +73,7 @@ impl List {
     }
 }
 
-async fn main(heap: Heap) -> Result[u8, IoError]
+async fn main(heap: Heap) -> Result<u8, IoError>
         uses Env, Out, Screens, Terminal {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let choices = asked.choices.as_slice()
@@ -91,7 +91,7 @@ async fn main(heap: Heap) -> Result[u8, IoError]
     }
 }
 
-async fn pick(heap: Heap, choices: &[String], list: &mut List) -> Result[Done, IoError]
+async fn pick(heap: Heap, choices: &[String], list: &mut List) -> Result<Done, IoError>
         uses Out, Screens, Terminal {
     mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
         Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
@@ -125,7 +125,7 @@ fn draw(
     list: &List,
     size: Size,
     paint: &Paint,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Out {
     mut text = String.from(heap, CLEAR)
     let last = min(list.top + size.rows, choices.len())

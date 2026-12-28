@@ -22,12 +22,12 @@ pub comptime NODES_MAX: usize = 1024
 /// The releases that a build asks for: `ask`, then `read`, and `settle` what that gives.
 export struct Choice {
     pub heap: Heap,
-    pub fixed: Map[String, Fixed],
+    pub fixed: Map<String, Fixed>,
     /// Each package asked for, at each commit it is, in the order they were.
-    pub nodes: Vec[Node],
-    pub places: Map[Origin, usize],
+    pub nodes: Vec<Node>,
+    pub places: Map<Origin, usize>,
     /// What `nodes` has of each name that is not fixed, all of one folder of one repository.
-    pub names: Map[String, Vec[usize]],
+    pub names: Map<String, Vec<usize>>,
 }
 
 /// Who says where a package is from.
@@ -44,11 +44,11 @@ export enum Chooser {
 pub struct Node {
     pub origin: Origin,
     /// The name it declares, once its manifest is read, or that it is asked for by.
-    pub name: Option[PackageName],
+    pub name: Option<PackageName>,
     /// The manifest that asks for it first, for a reader.
     pub by: String,
     /// What it depends on, in the order its manifest names it, once that is read.
-    pub needs: Vec[Need],
+    pub needs: Vec<Need>,
 }
 
 /// What a package of a repository depends on, before the choice.
@@ -61,7 +61,7 @@ pub enum Need {
 /// What a package of a repository states.
 export struct Fetched {
     /// `None` where it has errors, which the check reports.
-    export manifest: Option[Manifest],
+    export manifest: Option<Manifest>,
     /// The folder of the workspace that lists it, from the repository's root.
     export workspace: String,
     /// The path of its manifest, for a reader.
@@ -69,11 +69,11 @@ export struct Fetched {
 }
 
 /// Why no choice is made: by what is asked, or as `E` says of what was not read.
-export enum Unchosen[E] { Conflict(conflict: Conflict), Unread(error: E) }
+export enum Unchosen<E> { Conflict(conflict: Conflict), Unread(error: E) }
 
 impl Choice {
     /// A choice beside what `roots` has, whose pins are asked for first.
-    export fn new(heap: Heap, roots: Roots) -> Result[Choice, Conflict] {
+    export fn new(heap: Heap, roots: Roots) -> Result<Choice, Conflict> {
         mut choice = Choice(
             heap:,
             fixed: Map.new(heap),
@@ -92,7 +92,7 @@ impl Choice {
     }
 
     /// Asks for a release, which the manifest at `by` depends on.
-    export fn ask(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
+    export fn ask(self: &mut Self, release: &Release, by: &Str) -> Result<(), Conflict> {
         let heap = self.heap
         if self.is_fixed(&release.name, release.origin.at, by)? {
             return Ok(())
@@ -102,7 +102,7 @@ impl Choice {
     }
 
     /// Whether the package `name` is none to choose, where `by` asks for it at `at`.
-    fn is_fixed(self: &Self, name: &PackageName, at: At, by: &Str) -> Result[bool, Conflict] {
+    fn is_fixed(self: &Self, name: &PackageName, at: At, by: &Str) -> Result<bool, Conflict> {
         match self.fixed.get(&name.text) {
             Some(.Folder(folder:, version: Some(version), naming: .Dependency, ..)) => {
                 if at is .Tag(asked) && *version < asked {
@@ -124,10 +124,10 @@ impl Choice {
     /// The place of a package at a commit, which is added where it is new.
     fn node(
         self: &mut Self,
-        name: Option[&PackageName],
+        name: Option<&PackageName>,
         origin: Origin,
         by: &Str,
-    ) -> Result[usize, Conflict] {
+    ) -> Result<usize, Conflict> {
         let heap = self.heap
         if self.places.get(&origin) is Some(place) {
             let place = *place
@@ -161,7 +161,7 @@ impl Choice {
         name: &PackageName,
         node: usize,
         by: &Str,
-    ) -> Result[(), Conflict] {
+    ) -> Result<(), Conflict> {
         let heap = self.heap
         let candidates = self.names.get_mut(&name.text) else {
             let name = String.from(heap, name.text.as_str())
@@ -198,10 +198,10 @@ impl Choice {
 
     /// Reads each package asked for, and what those ask for. `read` gives a package, which the manifest at its second
     /// argument asks for.
-    export fn read[E](
+    export fn read<E>(
         self: Self,
-        read: &mut fn(&Origin, &Str) -> Result[Fetched, E],
-    ) -> Result[Candidates, Unchosen[E]] {
+        read: &mut fn(&Origin, &Str) -> Result<Fetched, E>,
+    ) -> Result<Candidates, Unchosen<E>> {
         mut choice = self.move()
         mut next = 0_usize
         while next < choice.nodes.len() {
@@ -219,7 +219,7 @@ impl Choice {
     }
 
     /// Asks for what the package at `node` depends on.
-    fn follow(self: &mut Self, node: usize, fetched: &Fetched) -> Result[(), Conflict] {
+    fn follow(self: &mut Self, node: usize, fetched: &Fetched) -> Result<(), Conflict> {
         let heap = self.heap
         let manifest = fetched.manifest.as_ref() else { return Ok(()) }
         let name = manifest.name()
@@ -246,7 +246,7 @@ impl Choice {
                 found: manifest.version(),
             )
         }
-        mut needs: Vec[Need] = Vec.new(heap)
+        mut needs: Vec<Need> = Vec.new(heap)
         for dependency in manifest.dependencies() {
             needs.push(match &dependency.source {
                 .Repository(release) => {

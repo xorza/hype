@@ -3,7 +3,7 @@ name = "corpus.repeat_value"
 //- src/main.hype
 use core.marker.Copy
 
-fn copies[T: Copy, comptime N: usize](value: T) -> Array[T, N] {
+fn copies<T: Copy, comptime N: usize>(value: T) -> Array<T, N> {
     Array.filled(value)
 }
 
@@ -14,12 +14,12 @@ fn once(count: &mut u8) -> u8 {
 
 fn main() -> u8 {
     mut count = 0_u8
-    let empty: Array[u8, 0] = Array.filled(once(&mut count))
-    let units: Array[(), 9] = copies(())
+    let empty: Array<u8, 0> = Array.filled(once(&mut count))
+    let units: Array<(), 9> = copies(())
     if empty.len() != 0 || units.len() != 9 || count != 1 {
         return 1
     }
-    mut bytes: Array[u8, 5] = Array.filled(once(&mut count))
+    mut bytes: Array<u8, 5> = Array.filled(once(&mut count))
     if count != 2 || bytes[0] != 2 || bytes[4] != 2 {
         return 2
     }
@@ -28,7 +28,7 @@ fn main() -> u8 {
     if bytes[0] != 59 || bytes[2] != 59 || bytes[4] != 59 {
         return 3
     }
-    let pairs: Array[(a: i32, b: i32), 3] = copies((a: 42, b: -7))
+    let pairs: Array<(a: i32, b: i32), 3> = copies((a: 42, b: -7))
     if pairs[0].a != 42 || pairs[1].b != -7 || pairs[2].a != 42 {
         return 4
     }

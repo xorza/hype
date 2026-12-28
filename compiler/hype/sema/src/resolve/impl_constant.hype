@@ -1,4 +1,4 @@
-//! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type that one,
+//! The constants of an `impl` block, as a type names one, `Array<u8, Packet.SIZE>`, and the type that one,
 //! or the default of a field, states.
 
 use core.panic.panic
@@ -37,7 +37,7 @@ pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
     }
 }
 
-fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, Reported]] {
+fn read_stated(resolver: &mut Resolver, def: DefId) -> Option<Result<Signature, Reported>> {
     if resolver.scope.self_of is Some(Err(reported)) {
         return Some(Err(reported))
     }
@@ -69,7 +69,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
 }
 
 /// The type of the field of the struct `owner` whose default is `def`.
-pub fn defaulted_ty(resolver: &mut Resolver, owner: DefId, def: DefId) -> Result[TyId, Reported] {
+pub fn defaulted_ty(resolver: &mut Resolver, owner: DefId, def: DefId) -> Result<TyId, Reported> {
     let fields = struct_fields(resolver, owner)?
     let name = resolver.program.defs[def].name
     let field = resolver.program.adts.field_indices.get(&MemberKey(def: owner, name:)) else {
@@ -85,7 +85,7 @@ pub(parent) fn constant_before_dot(
     node: NodeId,
     base: NodeId,
     name: TokenId,
-) -> Option[Result[DefId, Reported]] {
+) -> Option<Result<DefId, Reported>> {
     let is_effect = resolver.is_effect_named(base)
     if !is_effect && !is_type_with_members(resolver, base) {
         return None
@@ -104,7 +104,7 @@ fn constant_after(
     base: NodeId,
     is_effect: bool,
     name: TokenId,
-) -> Result[DefId, Reported] {
+) -> Result<DefId, Reported> {
     let at = resolver.at_token(name)
     let (of:, target:) = if is_effect {
         let effect_def = effect_named(resolver, base, Audience.Module)?

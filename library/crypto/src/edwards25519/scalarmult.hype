@@ -11,9 +11,9 @@ use test_data.some
 /// A set of 32 AffineLookupTables, where table i is generated from 256i * basepoint.
 comptime BASEPOINT_TABLE = basepoint_table()
 
-fn basepoint_table() -> Array[AffineLookupTable, 32] {
+fn basepoint_table() -> Array<AffineLookupTable, 32> {
     let zero = AffineCached.zero()
-    mut tables = Array[AffineLookupTable, 32].filled(AffineLookupTable(points: Array.filled(zero)))
+    mut tables = Array<AffineLookupTable, 32>.filled(AffineLookupTable(points: Array.filled(zero)))
     for i in 0..32_usize {
         for j in 0..8_usize {
             tables[i].points[j] = AffineCached.from_limbs(
@@ -155,7 +155,7 @@ test "the precomputed tables are the multiples of the generator" {
 }
 
 test "both multiplications by a scalar agree" {
-    mut a = Array[u8, 32].filled(0)
+    mut a = Array<u8, 32>.filled(0)
     for round in 0..20_u8 {
         for i in 0..32_usize {
             a[i] = a[i].wrapping_mul(31).wrapping_add(u8.wrapping_from(i)).wrapping_add(round)
@@ -169,7 +169,7 @@ test "both multiplications by a scalar agree" {
     }
 
     // The order of the group is that of the numbers: (l - 1) * B = -B, and 0 * B is the point at infinity.
-    mut one = Array[u8, 32].filled(0)
+    mut one = Array<u8, 32>.filled(0)
     one[0] = 1
     let one = some(Scalar.from_canonical_bytes(&one))
     let minus_one = some(Scalar.from_canonical_bytes(&SCALAR_MINUS_ONE_BYTES))

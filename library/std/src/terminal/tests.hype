@@ -44,11 +44,11 @@ comptime CASES: &[Case] = &[
 struct Variables { nth: usize }
 
 impl Env for Variables {
-    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         &[]
     }
 
-    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         let case = CASES[self.nth]
         let value = match name {
             "TERM" => case.term,
@@ -64,7 +64,7 @@ impl Env for Variables {
         }
     }
 
-    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+    fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
         panic("nobody asks for it")
     }
 }

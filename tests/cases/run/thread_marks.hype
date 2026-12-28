@@ -66,13 +66,13 @@ fn both(shape: &dyn Shape + Send + Sync) -> i64 {
     area(shape) + area(fewer)
 }
 
-fn boxed(shape: Box[dyn Shape + Send + Sync]) -> i64 {
-    let fewer: Box[dyn Shape] = shape.move()
+fn boxed(shape: Box<dyn Shape + Send + Sync>) -> i64 {
+    let fewer: Box<dyn Shape> = shape.move()
     fewer.area()
 }
 
-fn kept(f: Box[fn(i64) -> i64 + Send]) -> i64 {
-    let fewer: Box[fn(i64) -> i64] = f.move()
+fn kept(f: Box<fn(i64) -> i64 + Send>) -> i64 {
+    let fewer: Box<fn(i64) -> i64> = f.move()
     fewer(3)
 }
 
@@ -80,7 +80,7 @@ fn twice(value: i64) -> i64 {
     value * 2
 }
 
-fn send[@unsized T: Send](value: &T) -> usize {
+fn send<@unsized T: Send>(value: &T) -> usize {
     1
 }
 

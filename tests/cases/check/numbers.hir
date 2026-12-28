@@ -18,17 +18,17 @@ main.conversions(n: i32, x: f64, big: u64) -> ()
     Let wrapped: i8
       Convert Wrapping to i8: i8
         Binding big: u64
-    Let checked: Option[u3]
-      Block: Option[u3]
+    Let checked: Option<u3>
+      Block: Option<u3>
         Let checked_from: i32
           Binding n: i32
-        value: If: Option[u3]
+        value: If: Option<u3>
           cond: Convert Fits to u3: bool
             Binding checked_from: i32
-          then: Variant Some: Option[u3]
+          then: Variant Some: Option<u3>
             value: Convert Exact to u3: u3
               Binding checked_from: i32
-          else: Variant None: Option[u3]
+          else: Variant None: Option<u3>
     Let parsed: f64
       Convert Exact to f64: f64
         Literal 5: u8

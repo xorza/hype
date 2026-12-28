@@ -1,17 +1,17 @@
-src/main.hype:25:10: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
-    type Out = Slot[&i64]
+src/main.hype:25:10: error: `Slot<&i64>` implements `Put<&i64>` for one reference alone, and a bound that writes a reference asks it of any
+    type Out = Slot<&i64>
          ^^^
 src/main.hype:20:15: note: required by this bound
-    type Out: Put[&i64]
+    type Out: Put<&i64>
               ^^^^^^^^^
-src/main.hype:30:10: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
-    type Out = Slot[&i64]
+src/main.hype:30:10: error: `Slot<&i64>` implements `Put<&i64>` for one reference alone, and a bound that writes a reference asks it of any
+    type Out = Slot<&i64>
          ^^^
 src/main.hype:20:15: note: required by this bound
-    type Out: Put[&i64]
+    type Out: Put<&i64>
               ^^^^^^^^^
-src/main.hype:58:34: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
-impl Counted for Constant { type Out = Slot[&i64] }
+src/main.hype:58:34: error: `Slot<&i64>` implements `Put<&i64>` for one reference alone, and a bound that writes a reference asks it of any
+impl Counted for Constant { type Out = Slot<&i64> }
                                  ^^^
 src/main.hype:57:27: note: required by this bound
 trait Counted { type Out: Numbers }

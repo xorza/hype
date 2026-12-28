@@ -24,7 +24,7 @@ fn next(count: &mut usize) -> usize {
     *count
 }
 
-fn list(calls: &mut usize, of: &Vec[i64]) -> &Vec[i64] from of {
+fn list(calls: &mut usize, of: &Vec<i64>) -> &Vec<i64> from of {
     *calls += 1
     of
 }
@@ -34,7 +34,7 @@ struct Down { left: i64 }
 impl Iterator for Down {
     type Item = i64
 
-    fn next(self: &mut Self) -> Option[i64] {
+    fn next(self: &mut Self) -> Option<i64> {
         if self.left == 0 {
             return None
         }
@@ -44,7 +44,7 @@ impl Iterator for Down {
 }
 
 /// How many values a loop over `from` gives.
-fn looped[I: IntoIterator](from: I) -> usize {
+fn looped<I: IntoIterator>(from: I) -> usize {
     mut count = 0_usize
     for _ in from.move() {
         count += 1
@@ -53,23 +53,23 @@ fn looped[I: IntoIterator](from: I) -> usize {
 }
 
 /// The first value of what `from` is made.
-fn converted[I: IntoIterator](from: I) -> Option[I.IntoIter.Item] {
+fn converted<I: IntoIterator>(from: I) -> Option<I.IntoIter.Item> {
     mut iter = from.move().into_iter()
     iter.next()
 }
 
-fn begin[I: IntoIterator](from: I) -> I.IntoIter {
+fn begin<I: IntoIterator>(from: I) -> I.IntoIter {
     from.move().into_iter()
 }
 
 /// The first two of an iterator that a bound alone says is one.
-fn firsts[I: Iterator](from: I) -> (one: Option[I.Item], two: Option[I.Item]) {
+fn firsts<I: Iterator>(from: I) -> (one: Option<I.Item>, two: Option<I.Item>) {
     mut iter = begin(from.move().into_iter())
     (one: iter.next(), two: iter.next())
 }
 
 /// The same in a body that is checked for each type of its own.
-fn reflected[I: Iterator](from: I) -> Option[I.Item] {
+fn reflected<I: Iterator>(from: I) -> Option<I.Item> {
     mut own = from.move()
     comptime for f in I.fields {
         own.next().drop()
@@ -80,7 +80,7 @@ fn reflected[I: Iterator](from: I) -> Option[I.Item] {
 
 fn main(heap: Heap)
         uses Out {
-    mut v: Vec[i64] = Vec.new(heap)
+    mut v: Vec<i64> = Vec.new(heap)
     for n in 0..6_i64 {
         v.push(n * 10)
     }

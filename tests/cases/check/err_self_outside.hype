@@ -3,25 +3,25 @@ name = "corpus.err_self_outside"
 //- src/main.hype
 // Every place that names `Self` outside an `impl` block tells the same of it.
 struct Point { x: i32 }
-struct At { a: Array[u8, Self.NONE] }
+struct At { a: Array<u8, Self.NONE> }
 fn a() { let x = Self.NONE }
 fn b() { let x = Self.made() }
 fn c() { let x = Self(x: 1) }
 fn d(it: Point) -> i32 { match it { Self(x:) => x } }
 fn e(it: Point) -> i32 { let Self(x:) = it
     1 }
-fn f(it: Array[u8, Self.NONE]) { }
+fn f(it: Array<u8, Self.NONE>) { }
 fn g() { let x: Self.Of = 1 }
 comptime K = Self.NONE
 fn h() { let x = Self }
-fn free[T](it: i32) { }
+fn free<T>(it: i32) { }
 fn i() { let x: Missing = free(1) }
-fn j() { let x: Option[Missing] = free(1) }
+fn j() { let x: Option<Missing> = free(1) }
 fn main() { }
 
 // A marker names what its module does, wherever it stands, and has none.
 struct Mark { n: usize }
-struct Of[T] { }
+struct Of<T> { }
 struct Crate { }
 impl Crate {
     comptime TOP: usize = 9
@@ -31,7 +31,7 @@ impl Crate {
     fn constant() { }
     @Mark(n: Crate.TOP)
     fn by_name() { }
-    @Of[Self]
+    @Of<Self>
     fn argument() { }
     @Mark(n: { let made = Self()
         1 })
@@ -39,8 +39,8 @@ impl Crate {
     @Mark(n: Self.fields.len())
     fn reflected() { }
 }
-struct Grid[X] { n: usize }
-impl[X] Grid[X] {
+struct Grid<X> { n: usize }
+impl<X> Grid<X> {
     comptime SIDE: usize = 4
     @Self(n: 4)
     fn of_each() { }

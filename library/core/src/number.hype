@@ -21,7 +21,7 @@ use string.String
 export trait Parse {
     type Error
 
-    fn parse(text: &Str) -> Result[Self, Self.Error]
+    fn parse(text: &Str) -> Result<Self, Self.Error>
 }
 
 /// Why a text is no number of the type asked for.
@@ -36,7 +36,7 @@ export enum ParseError {
 }
 
 @lang(integer)
-impl[T: Copy + Mul[T] + Ord] T {
+impl<T: Copy + Mul<T> + Ord> T {
     /// It multiplied by itself, `exponent` of it in all: 1 where that is 0. One that does not fit
     /// is a panic, as of `*`.
     export fn pow(self: Self, exponent: u32) -> T {
@@ -68,7 +68,7 @@ impl[T: Copy + Mul[T] + Ord] T {
 }
 
 @lang(integer)
-impl[T: Copy + Neg + Ord] T {
+impl<T: Copy + Neg + Ord> T {
     /// It without its sign. The smallest number of a type has none of its size, and is a panic, as
     /// of `-`.
     export fn abs(self: Self) -> T {
@@ -78,7 +78,7 @@ impl[T: Copy + Neg + Ord] T {
 }
 
 @lang(integer)
-impl[T: Copy] T {
+impl<T: Copy> T {
     /// The product of two `u64`, which has up to 128 bits: `high` is how often 2^64 goes into it, and `low`
     /// what remains. It takes the same time for all numbers.
     export fn mul_wide(self: Self, by: T) -> (high: u64, low: u64) {
@@ -101,7 +101,7 @@ fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
 
 /// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either
 /// case, with no sign.
-export fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
+export fn parse_digits(text: &Str, base: u32) -> Result<u64, ParseError> {
     assert(base >= 2 && base <= 36)
     if text.is_empty() {
         fail ParseError.Empty
@@ -110,7 +110,7 @@ export fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
 }
 
 /// The number whose digits start at `start` of `text` and end with it.
-fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
+fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
     if start == text.len() {
         fail ParseError.NotANumber(start)
     }
@@ -141,7 +141,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
 }
 
 /// The bits of the `f16` nearest to the number that is the whole of `text`, as `parse` reads it.
-export fn parse_f16_bits(text: &Str) -> Result[u16, ParseError] {
+export fn parse_f16_bits(text: &Str) -> Result<u16, ParseError> {
     if text.is_empty() {
         fail ParseError.Empty
     }
@@ -158,7 +158,7 @@ fn sign_of(text: &Str) -> (is_negative: bool, start: usize) {
 
 /// What the language gives each number type as its `parse`.
 @lang(parse_number)
-fn parse_number[T](text: &Str) -> Result[T, ParseError] {
+fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
     if text.is_empty() {
         fail ParseError.Empty
     }

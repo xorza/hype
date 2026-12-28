@@ -70,7 +70,7 @@ impl Scheme {
         }
     }
 
-    pub fn of(name: &Str) -> Option[Scheme] {
+    pub fn of(name: &Str) -> Option<Scheme> {
         if name.eq_ignoring_ascii_case("http") {
             Some(Scheme.Http)
         } else if name.eq_ignoring_ascii_case("https") {
@@ -82,7 +82,7 @@ impl Scheme {
 }
 
 impl Url {
-    export fn parse(heap: Heap, text: &Str) -> Result[Url, UrlError] {
+    export fn parse(heap: Heap, text: &Str) -> Result<Url, UrlError> {
         let parts = Parts.of(text)
         let scheme = parts.scheme else { fail UrlError.NoScheme }
         let scheme = Scheme.of(scheme) else { fail UrlError.UnknownScheme }
@@ -93,7 +93,7 @@ impl Url {
 
     /// The `Url` that `reference` is in a document at this one, `../a`, `/a?b` or a whole one, with each `.` and `..` of its path
     /// followed.
-    export fn join(self: &Self, heap: Heap, reference: &Str) -> Result[Url, UrlError] {
+    export fn join(self: &Self, heap: Heap, reference: &Str) -> Result<Url, UrlError> {
         let parts = Parts.of(reference)
         let scheme = match parts.scheme {
             Some(name) => Scheme.of(name) else { fail UrlError.UnknownScheme },
@@ -184,11 +184,11 @@ impl Show for Origin {
 
 /// The parts of a text as its [appendix B](https://www.rfc-editor.org/rfc/rfc3986#appendix-B) finds them, none of them looked at.
 struct Parts {
-    scheme: Option[&Str],
-    authority: Option[&Str],
+    scheme: Option<&Str>,
+    authority: Option<&Str>,
     path: &Str,
-    query: Option[&Str],
-    fragment: Option[&Str],
+    query: Option<&Str>,
+    fragment: Option<&Str>,
 }
 
 impl Parts {
@@ -196,12 +196,12 @@ impl Parts {
         let (before: rest, after: fragment) = split_at_first(text, "#")
         let (before: rest, after: query) = split_at_first(rest, "?")
         mut rest = rest
-        mut scheme: Option[&Str] = None
+        mut scheme: Option<&Str> = None
         if rest.split_once(":") is Some(parts) && is_scheme(parts.before) {
             scheme = Some(parts.before)
             rest = parts.after
         }
-        mut authority: Option[&Str] = None
+        mut authority: Option<&Str> = None
         if rest.strip_prefix("//") is Some(after) {
             let end = after.find("/") else { after.len() }
             authority = Some(&after[..end])
@@ -211,7 +211,7 @@ impl Parts {
     }
 }
 
-fn split_at_first(text: &Str, separator: &Str) -> (before: &Str, after: Option[&Str]) from text {
+fn split_at_first(text: &Str, separator: &Str) -> (before: &Str, after: Option<&Str>) from text {
     match text.split_once(separator) {
         Some(parts) => (before: parts.before, after: Some(parts.after)),
         None => (before: text, after: None),
@@ -239,7 +239,7 @@ fn is_scheme(text: &Str) -> bool {
 comptime HOST_LENGTH_MAX = 254_usize
 
 /// Whom the part between `//` and the path names.
-fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result[Origin, UrlError] {
+fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result<Origin, UrlError> {
     let machine = Machine.of(authority)?
     let host = match machine.host {
         // One address has one text, so one server is one origin.
@@ -253,13 +253,13 @@ fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result[Origin, U
 pub struct Machine {
     host: Host,
     /// A number, or nothing behind a colon.
-    port: Option[&Str],
+    port: Option<&Str>,
 }
 
 enum Host { Name(name: &Str), Address(ip: Ip) }
 
 impl Machine {
-    pub fn of(authority: &Str) -> Result[Machine, UrlError] {
+    pub fn of(authority: &Str) -> Result<Machine, UrlError> {
         if authority.contains("@") {
             fail UrlError.UserInfo
         }
@@ -291,7 +291,7 @@ impl Machine {
 }
 
 /// The port that a text names, or the scheme's own where there is none, or an empty one, as the RFC lets it be.
-fn parse_port(scheme: Scheme, text: Option[&Str]) -> Result[u16, UrlError] {
+fn parse_port(scheme: Scheme, text: Option<&Str>) -> Result<u16, UrlError> {
     let text = text else { return scheme.port() }
     if text.is_empty() {
         return scheme.port()
@@ -307,9 +307,9 @@ fn parse_port(scheme: Scheme, text: Option[&Str]) -> Result[u16, UrlError] {
 fn target_of(
     heap: Heap,
     path: &Str,
-    query: Option[&Str],
-    fragment: Option[&Str],
-) -> Result[String, UrlError] {
+    query: Option<&Str>,
+    fragment: Option<&Str>,
+) -> Result<String, UrlError> {
     check(path, &PATH)?
     check(query else { "" }, &QUERY)?
     check(fragment else { "" }, &QUERY)?
@@ -324,7 +324,7 @@ fn target_of(
     target
 }
 
-fn check(text: &Str, may_have: &ByteSet) -> Result[(), UrlError] {
+fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {
     if !may_have.has_all(text.as_bytes()) || !is_escaped(text.as_bytes()) {
         fail UrlError.BadCharacter
     }
@@ -334,7 +334,7 @@ fn check(text: &Str, may_have: &ByteSet) -> Result[(), UrlError] {
 /// A path that starts with a `/`, each `.` left out and each `..` with the part before it, by
 /// [5.2.4](https://www.rfc-editor.org/rfc/rfc3986#section-5.2.4).
 fn without_dots(heap: Heap, path: &Str) -> String {
-    mut kept: Vec[&Str] = Vec.new(heap)
+    mut kept: Vec<&Str> = Vec.new(heap)
     mut ends_in_folder = false
     // What stands before the first `/` is empty.
     mut parts = path.split("/")

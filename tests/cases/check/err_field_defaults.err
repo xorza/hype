@@ -44,12 +44,12 @@ src/main.hype:20:40: note: declared here
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                                        ^
 src/main.hype:23:21: error: computing `Divided.by` panicked: division by zero
-struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
+struct Divided<T> { by: usize = 8 / size_of<T>(), of: Option<T> = None }
                     ^^
 src/main.hype:23:33: note: panicked here
-struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
+struct Divided<T> { by: usize = 8 / size_of<T>(), of: Option<T> = None }
                                 ^^^^^^^^^^^^^^^^
-note: found in the instance `Divided.by[Empty]`
+note: found in the instance `Divided.by<Empty>`
 src/main.hype:26:35: error: a variant's field takes no default: a struct's alone does
 enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
                                   ^
@@ -60,7 +60,7 @@ src/main.hype:29:18: error: a field takes no default in a struct whose fields a 
     count: i32 = 0,
                  ^
 src/main.hype:30:59: error: a field takes no default in a struct whose fields a `comptime` block writes
-    comptime for f in T.fields { f.name: Option[f.type] = None }
+    comptime for f in T.fields { f.name: Option<f.type> = None }
                                                           ^^^^
 src/main.hype:34:16: error: the field `b` is private to its module
     let half = Half(a: 1)
@@ -74,7 +74,7 @@ src/main.hype:35:17: error: the field `b` is missing
 src/main.hype:36:16: error: the field `a` is missing
     let near = Near()
                ^^^^^^
-src/main.hype:39:19: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:39:19: error: nothing here states the argument of `T`: a call states it in `< >`
     let unknown = Divided()
                   ^^^^^^^^^
 src/main.hype:40:29: error: the field `b` is written twice
@@ -84,7 +84,7 @@ src/main.hype:41:28: error: `Whole` has no field `c`
     let none = Whole(b: 1, c: 2)
                            ^
 src/main.hype:44:30: error: `Missing` is not declared
-fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
+fn defaults() -> (a: Divided<Missing>, b: Divided<u8>) {
                              ^^^^^^^
 src/main.hype:49:15: error: `Unknown` is not declared
     call: &fn(Unknown) -> i32 = double,

@@ -1,17 +1,17 @@
-main.Array.first(self: &Array[T, N]) -> &T
+main.Array.first(self: &Array<T, N>) -> &T
   Block: &T
     value: Ref: &T
       Index: T
-        Deref: Array[T, N]
-          Binding self: &Array[T, N]
+        Deref: Array<T, N>
+          Binding self: &Array<T, N>
         index: Literal 0: usize
-main.Array.len(self: &Array[T, N]) -> usize
+main.Array.len(self: &Array<T, N>) -> usize
   Block: usize
     value: Literal N: usize
 main.Eq.ne(self: &Self, other: &Self) -> bool
   Block: bool
     value: Not: bool
-      Call Eq.eq[Self]: bool
+      Call Eq.eq<Self>: bool
         Binding self: &Self
         Binding other: &Self
 main.Ord.ge(self: &Self, other: &Self) -> bool
@@ -19,14 +19,14 @@ main.Ord.ge(self: &Self, other: &Self) -> bool
     value: Not: bool
       Is: bool
         Variant Less: Ordering
-        Call Ord.cmp[Self]: Ordering
+        Call Ord.cmp<Self>: Ordering
           Binding self: &Self
           Binding other: &Self
 main.Ord.gt(self: &Self, other: &Self) -> bool
   Block: bool
     value: Is: bool
       Variant Greater: Ordering
-      Call Ord.cmp[Self]: Ordering
+      Call Ord.cmp<Self>: Ordering
         Binding self: &Self
         Binding other: &Self
 main.Ord.le(self: &Self, other: &Self) -> bool
@@ -34,21 +34,21 @@ main.Ord.le(self: &Self, other: &Self) -> bool
     value: Not: bool
       Is: bool
         Variant Greater: Ordering
-        Call Ord.cmp[Self]: Ordering
+        Call Ord.cmp<Self>: Ordering
           Binding self: &Self
           Binding other: &Self
 main.Ord.lt(self: &Self, other: &Self) -> bool
   Block: bool
     value: Is: bool
       Variant Less: Ordering
-      Call Ord.cmp[Self]: Ordering
+      Call Ord.cmp<Self>: Ordering
         Binding self: &Self
         Binding other: &Self
 main.T.BITS() -> u32
   Literal 8: u32
 main.T.is_bigger(self: &T, other: T) -> bool
   Block: bool
-    value: Call Ord.gt[T]: bool
+    value: Call Ord.gt<T>: bool
       Ref: &T
         Deref: T
           Binding self: &T
@@ -57,7 +57,7 @@ main.T.is_bigger(self: &T, other: T) -> bool
 main.T.max(a: T, b: T) -> T
   Block: T
     value: If: T
-      cond: Call Ord.gt[T]: bool
+      cond: Call Ord.gt<T>: bool
         Ref: &T
           Binding a: T
         Ref: &T
@@ -66,18 +66,18 @@ main.T.max(a: T, b: T) -> T
         value: Binding a: T
       else: Block: T
         value: Binding b: T
-main.arrays(a: Array[u8, 3], r: &Array[bool, 0]) -> usize
+main.arrays(a: Array<u8, 3>, r: &Array<bool, 0>) -> usize
   Block: usize
     Let first: &u8
-      Call Array.first[u8, 3]: &u8
-        Ref: &Array[u8, 3]
-          Binding a: Array[u8, 3]
+      Call Array.first<u8, 3>: &u8
+        Ref: &Array<u8, 3>
+          Binding a: Array<u8, 3>
     value: Add: usize
-      Call Array.len[u8, 3]: usize
-        Ref: &Array[u8, 3]
-          Binding a: Array[u8, 3]
-      Call Array.len[bool, 0]: usize
-        Binding r: &Array[bool, 0]
+      Call Array.len<u8, 3>: usize
+        Ref: &Array<u8, 3>
+          Binding a: Array<u8, 3>
+      Call Array.len<bool, 0>: usize
+        Binding r: &Array<bool, 0>
 main.bool.flip(self: bool) -> bool
   Block: bool
     value: Not: bool
@@ -90,11 +90,11 @@ main.f32.half(self: f32) -> f32
 main.methods(n: i32, r: &i32) -> bool
   Block: bool
     Let a: i32
-      Call T.max[i32]: i32
+      Call T.max<i32>: i32
         Binding n: i32
         Literal 3: i32
     Let b: u7
-      Call T.max[u7]: u7
+      Call T.max<u7>: u7
         Literal 5: u7
         Literal 3: u7
     Let c: u32
@@ -105,14 +105,14 @@ main.methods(n: i32, r: &i32) -> bool
       And: bool
         And: bool
           And: bool
-            Call T.is_bigger[i32]: bool
+            Call T.is_bigger<i32>: bool
               Binding r: &i32
               Binding a: i32
-            Call T.is_bigger[u7]: bool
+            Call T.is_bigger<u7>: bool
               Ref: &u7
                 Binding b: u7
               Literal 1: u7
-          Call T.is_bigger[u32]: bool
+          Call T.is_bigger<u32>: bool
             Ref: &u32
               Binding c: u32
             Literal 2: u32
@@ -123,64 +123,64 @@ main.methods(n: i32, r: &i32) -> bool
           Literal 0.0: f32
       Call bool.flip: bool
         Literal true: bool
-main.options(flag: bool) -> Option[i32]
-  Block: Option[i32]
-    Let: Result[i32, bool]
-      Wild: Result[i32, bool]
-      Variant Ok: Result[i32, bool]
+main.options(flag: bool) -> Option<i32>
+  Block: Option<i32>
+    Let: Result<i32, bool>
+      Wild: Result<i32, bool>
+      Variant Ok: Result<i32, bool>
         value: Literal 1: i32
-    value: If: Option[i32]
+    value: If: Option<i32>
       cond: Binding flag: bool
-      then: Block: Option[i32]
-        value: Variant Some: Option[i32]
+      then: Block: Option<i32>
+        value: Variant Some: Option<i32>
           value: Literal 2: i32
-      else: Block: Option[i32]
-        value: Variant None: Option[i32]
+      else: Block: Option<i32>
+        value: Variant None: Option<i32>
 other."core is checked without a test runner"() -> ()
   Block: ()
-other.matched(r: Result[i32, bool]) -> i32
+other.matched(r: Result<i32, bool>) -> i32
   Block: i32
     value: Match: i32
       Arm: i32
-        Variant Ok: Result[i32, bool]
+        Variant Ok: Result<i32, bool>
           value: Binding n: i32
         Binding n: i32
       Arm: i32
-        Variant Err: Result[i32, bool]
+        Variant Err: Result<i32, bool>
           error: Literal true: bool
         Literal 1: i32
       Arm: i32
-        Variant Err: Result[i32, bool]
+        Variant Err: Result<i32, bool>
           error: Literal false: bool
         Literal 0: i32
-      Binding r: Result[i32, bool]
-other.names(flag: bool) -> Result[Option[i32], bool]
-  Block: Result[Option[i32], bool]
-    Let some: Option[i32]
-      Variant Some: Option[i32]
+      Binding r: Result<i32, bool>
+other.names(flag: bool) -> Result<Option<i32>, bool>
+  Block: Result<Option<i32>, bool>
+    Let some: Option<i32>
+      Variant Some: Option<i32>
         value: Literal 1: i32
-    Let none: Option[i32]
-      Variant None: Option[i32]
-    value: Match: Result[Option[i32], bool]
-      Arm: Result[Option[i32], bool]
-        Variant Some: Option[i32]
+    Let none: Option<i32>
+      Variant None: Option<i32>
+    value: Match: Result<Option<i32>, bool>
+      Arm: Result<Option<i32>, bool>
+        Variant Some: Option<i32>
           value: Binding n: i32
-        Block: Result[Option[i32], bool]
-          value: If: Result[Option[i32], bool]
+        Block: Result<Option<i32>, bool>
+          value: If: Result<Option<i32>, bool>
             cond: Binding flag: bool
             then: Block: Never
               value: Return: Never
-                Variant Err: Result[Option[i32], bool]
+                Variant Err: Result<Option<i32>, bool>
                   error: Eq: bool
                     Binding n: i32
                     Literal 1: i32
-            else: Block: Result[Option[i32], bool]
-              value: Variant Ok: Result[Option[i32], bool]
-                value: Move: Option[i32]
-                  Binding none: Option[i32]
-      Arm: Result[Option[i32], bool]
-        Variant None: Option[i32]
-        Variant Ok: Result[Option[i32], bool]
-          value: Variant Some: Option[i32]
+            else: Block: Result<Option<i32>, bool>
+              value: Variant Ok: Result<Option<i32>, bool>
+                value: Move: Option<i32>
+                  Binding none: Option<i32>
+      Arm: Result<Option<i32>, bool>
+        Variant None: Option<i32>
+        Variant Ok: Result<Option<i32>, bool>
+          value: Variant Some: Option<i32>
             value: Literal 2: i32
-      Binding some: Option[i32]
+      Binding some: Option<i32>

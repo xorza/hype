@@ -131,7 +131,7 @@ pub fn code_of(number: u32) -> KeyCode {
 }
 
 /// What a key does that has no character.
-pub fn named_of(number: u32) -> Option[NamedKey] {
+pub fn named_of(number: u32) -> Option<NamedKey> {
     let key = match code_of(number) {
         .Enter | .NumpadEnter => NamedKey.Enter,
         .Tab => NamedKey.Tab,

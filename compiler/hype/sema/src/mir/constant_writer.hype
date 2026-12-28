@@ -34,7 +34,7 @@ pub(parent) fn constant_data(
     hir: &Hir,
     env: Run,
     expr: ExprId,
-) -> Option[GlobalId] {
+) -> Option<GlobalId> {
     match hir.tables.exprs[expr] {
         .Global(global) => return Some(global),
         .Struct(inits) if program.types[hir.tables.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
@@ -73,7 +73,7 @@ pub(parent) fn constant_data(
 
 impl ConstantWriter {
     /// Writes `expr` `at` bytes into the value.
-    fn write(self: &mut Self, expr: ExprId, at: u64) -> Result[(), NotConstant] {
+    fn write(self: &mut Self, expr: ExprId, at: u64) -> Result<(), NotConstant> {
         let hir = self.hir
         let ty = hir.tables.tys[expr]
         match hir.tables.exprs[expr] {
@@ -146,7 +146,7 @@ impl ConstantWriter {
     }
 
     /// The data `place` is, which a reference to it refers to.
-    fn referent(self: &mut Self, place: ExprId) -> Result[GlobalId, NotConstant] {
+    fn referent(self: &mut Self, place: ExprId) -> Result<GlobalId, NotConstant> {
         if !is_copy(self.program, self.hir.tables.tys[place], self.env) {
             fail NotConstant()
         }

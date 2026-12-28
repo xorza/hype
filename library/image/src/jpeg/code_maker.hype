@@ -4,11 +4,11 @@ use core.vec.Vec
 /// Codes that fit how often each symbol comes, by [K.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard, as `cjpeg -optimize` makes them.
 pub struct MadeCodes {
     /// How many there are of each length, from 1 on.
-    pub counts: Array[u8, 16],
+    pub counts: Array<u8, 16>,
     /// In the order of their codes.
-    pub symbols: Vec[u8],
+    pub symbols: Vec<u8>,
     /// By the symbol, the code above 8 bits that say its length.
-    pub words: Array[u32, 256],
+    pub words: Array<u32, 256>,
 }
 
 /// As long as a code may be before it is made to fit.
@@ -18,9 +18,9 @@ comptime NOBODY = 256_usize
 
 impl MadeCodes {
     /// By how often each of the 256 symbols comes.
-    pub fn new(heap: Heap, times: &Array[u32, 256]) -> MadeCodes {
+    pub fn new(heap: Heap, times: &Array<u32, 256>) -> MadeCodes {
         let lens = lens_of(times)
-        mut counts: Array[usize, 33] = Array.filled(0)
+        mut counts: Array<usize, 33> = Array.filled(0)
         for len in &lens {
             counts[usize.from(*len)] += 1
         }
@@ -61,19 +61,19 @@ impl MadeCodes {
 }
 
 /// The lengths of a Huffman code, 0 for a symbol that never comes. Of two that are as rare the later one goes first.
-fn lens_of(times: &Array[u32, 256]) -> Array[u8, 257] {
-    mut left: Array[u32, 257] = Array.filled(0)
+fn lens_of(times: &Array<u32, 256>) -> Array<u8, 257> {
+    mut left: Array<u32, 257> = Array.filled(0)
     (&mut left.as_mut_slice()[..NOBODY]).copy_from(times.as_slice())
     left[NOBODY] = 1
     // The tree that each symbol is in, by its first one.
-    mut trees: Array[usize, 257] = Array.filled(0)
+    mut trees: Array<usize, 257> = Array.filled(0)
     for symbol in 0..NOBODY + 1 {
         trees[symbol] = symbol
     }
-    mut lens: Array[u8, 257] = Array.filled(0)
+    mut lens: Array<u8, 257> = Array.filled(0)
     loop {
-        mut rarest: Option[usize] = None
-        mut next: Option[usize] = None
+        mut rarest: Option<usize> = None
+        mut next: Option<usize> = None
         for symbol in 0..NOBODY + 1 {
             if left[symbol] == 0 {
                 continue
@@ -102,7 +102,7 @@ fn lens_of(times: &Array[u32, 256]) -> Array[u8, 257] {
 }
 
 /// Makes none longer than 16: of two that are too long and differ by their last bit one takes what both had before it, and the other goes beside a shorter one.
-fn fit(counts: &mut Array[usize, 33]) {
+fn fit(counts: &mut Array<usize, 33>) {
     for back in 0..LONGEST - 16 {
         let len = LONGEST - back
         while counts[len] > 0 {

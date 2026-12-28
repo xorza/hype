@@ -57,7 +57,7 @@ impl Layout {
     /// yet padded at its end, and where the field starts in it. `None` past `SIZE_MAX`. As
     /// [`std::alloc::Layout::extend`](https://doc.rust-lang.org/std/alloc/struct.Layout.html#method.extend)
     /// lays out a C struct.
-    pub fn extend(self: Self, field: Layout) -> Option[(layout: Layout, offset: u64)] {
+    pub fn extend(self: Self, field: Layout) -> Option<(layout: Layout, offset: u64)> {
         let offset = rounded_up(self.size, field.align)?
         if field.size > SIZE_MAX - offset {
             return None
@@ -68,7 +68,7 @@ impl Layout {
 
     /// These fields and one of the layout `field`, where those of a larger alignment lie before: each is a
     /// multiple of its alignment long, so nothing is between them. `None` past `SIZE_MAX`.
-    pub fn join(self: Self, field: Layout) -> Option[Layout] {
+    pub fn join(self: Self, field: Layout) -> Option<Layout> {
         if field.size > SIZE_MAX - self.size {
             return None
         }
@@ -78,7 +78,7 @@ impl Layout {
     /// Of `count` values of this layout, one after another, as an array lays them out:
     /// `None` past `SIZE_MAX`. As
     /// [`std::alloc::Layout::repeat`](https://doc.rust-lang.org/std/alloc/struct.Layout.html#method.repeat).
-    pub fn repeat(self: Self, count: u64) -> Option[Layout] {
+    pub fn repeat(self: Self, count: u64) -> Option<Layout> {
         let stride = self.pad_to_align()?.size
         if count != 0 && stride > SIZE_MAX / count {
             return None
@@ -87,14 +87,14 @@ impl Layout {
     }
 
     /// With the size rounded up to the alignment, so values stand one after another.
-    pub fn pad_to_align(self: Self) -> Option[Layout] {
+    pub fn pad_to_align(self: Self) -> Option<Layout> {
         Some(Layout(size: rounded_up(self.size, self.align)?, align: self.align))
     }
 }
 
 /// The multiple of `align`, a power of two, that `size` is or that is next, or `None` past
 /// `SIZE_MAX`.
-pub fn rounded_up(size: u64, align: u64) -> Option[u64] {
+pub fn rounded_up(size: u64, align: u64) -> Option<u64> {
     let rounded = (size + align - 1) / align * align
     (rounded <= SIZE_MAX).then(|| rounded)
 }

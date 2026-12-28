@@ -5,13 +5,13 @@ src/main.hype:10:18: error: a name for a type is declared in a module, outside i
     pub comptime HIDDEN = Secret
                  ^^^^^^
 src/main.hype:14:22: error: expected a type
-impl Shown for Array[4, Player.WIDE] { fn show() { } }
+impl Shown for Array<4, Player.WIDE> { fn show() { } }
                      ^
 src/main.hype:14:25: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-impl Shown for Array[4, Player.WIDE] { fn show() { } }
+impl Shown for Array<4, Player.WIDE> { fn show() { } }
                         ^^^^^^^^^^^
 src/main.hype:15:26: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-impl Shown for Array[u8, Player.HIDDEN] { fn show() { } }
+impl Shown for Array<u8, Player.HIDDEN> { fn show() { } }
                          ^^^^^^^^^^^^^
 src/main.hype:26:69: error: expected a value
 trait Same { fn same(self: &Self, other: &Self) -> bool { self.same(Self) } }

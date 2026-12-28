@@ -3,7 +3,7 @@
 use keyboard.KeyCode
 
 /// The key of a number of the first set of scan codes, or None where that is of a later key.
-pub fn main_code_of(number: u32) -> Option[KeyCode] {
+pub fn main_code_of(number: u32) -> Option<KeyCode> {
     let code = match number {
         1 => KeyCode.Escape,
         2 => KeyCode.Digit(1),

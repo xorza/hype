@@ -199,8 +199,8 @@ test "a mark is the longest that fits" fn(heap: Heap) {
 test "lines of the language" fn(heap: Heap) {
     has_kinds(
         heap,
-        "fn load(path: &Str) -> Result[Config, Error] uses Fs     // may read files",
-        "KwFn Ident LParen Ident Colon Amp Ident RParen Arrow Ident LBracket Ident Comma Ident RBracket KwUses Ident",
+        "fn load(path: &Str) -> Result<Config, Error> uses Fs     // may read files",
+        "KwFn Ident LParen Ident Colon Amp Ident RParen Arrow Ident Lt Ident Comma Ident Gt KwUses Ident",
     )
     has_kinds(
         heap,

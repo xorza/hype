@@ -10,8 +10,8 @@ use tasks.task.Task
 
 /// A list through the tasks themselves.
 pub struct Queue {
-    first: Option[*mut Task],
-    last: Option[*mut Task],
+    first: Option<*mut Task>,
+    last: Option<*mut Task>,
     pub count: usize,
     has_main: bool,
 }
@@ -48,7 +48,7 @@ impl Queue {
         }
     }
 
-    pub unsafe fn pop(self: &mut Self) -> Option[*mut Task] {
+    pub unsafe fn pop(self: &mut Self) -> Option<*mut Task> {
         let task = self.first?
         unsafe {
             self.first = (*task).next
@@ -166,7 +166,7 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
         (count: 1_000, taken: 128),
     ] {
         unsafe {
-            mut tasks: Vec[Task] = Vec.new(heap)
+            mut tasks: Vec<Task> = Vec.new(heap)
             mut queue = Queue.new()
             for nth in 0..=*count {
                 let word = from_address(nth + 1) else { panic("from 1 on") }
@@ -187,7 +187,7 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
             assert(taken.is_empty())
             assert(queue.count == *count + 1)
             // Where more than one was taken that of `main` was met, and went behind the last.
-            mut expected: Vec[usize] = Vec.new(heap)
+            mut expected: Vec<usize> = Vec.new(heap)
             if *moved == 1 {
                 expected.push(1)
             }

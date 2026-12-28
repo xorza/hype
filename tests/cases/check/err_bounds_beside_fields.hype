@@ -8,12 +8,12 @@ struct Other { }
 struct Crate { }
 impl Has for Crate { type Of = u8 }
 impl Plain for u8 { }
-struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
-struct Two[A: Plain, B] { it: A, at: Option[B] }
+struct Pair<T, B: Has<Of = T>> { it: Option<B>, at: Option<T> }
+struct Two<A: Plain, B> { it: A, at: Option<B> }
 fn free(it: i32) { }
-fn two[T, B: Plain, C: Plain](a: B, b: C) { }
-fn one[B: Plain, C: Plain](a: B, b: C) { }
-fn plain[T, B: Plain](it: B) { }
+fn two<T, B: Plain, C: Plain>(a: B, b: C) { }
+fn one<B: Plain, C: Plain>(a: B, b: C) { }
+fn plain<T, B: Plain>(it: B) { }
 fn a(it: Other) { let k = Pair(it: Some(it.move()), at: free(1_i32)) }
 fn b(it: Other) { let k = Pair(it: Some(it.move()), at: missing) }
 fn c(it: Other) { let k = Pair(it: Some(it.move()), ab: Some(1_i32)) }

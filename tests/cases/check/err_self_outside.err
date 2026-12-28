@@ -1,5 +1,5 @@
 src/main.hype:3:26: error: `Self` is the type of an `impl` block, and this is in none
-struct At { a: Array[u8, Self.NONE] }
+struct At { a: Array<u8, Self.NONE> }
                          ^^^^
 src/main.hype:4:18: error: `Self` is the type of an `impl` block, and this is in none
 fn a() { let x = Self.NONE }
@@ -17,7 +17,7 @@ src/main.hype:8:30: error: `Self` is the type of an `impl` block, and this is in
 fn e(it: Point) -> i32 { let Self(x:) = it
                              ^^^^
 src/main.hype:10:20: error: `Self` is the type of an `impl` block, and this is in none
-fn f(it: Array[u8, Self.NONE]) { }
+fn f(it: Array<u8, Self.NONE>) { }
                    ^^^^
 src/main.hype:11:17: error: `Self` is the type of an `impl` block, and this is in none
 fn g() { let x: Self.Of = 1 }
@@ -32,7 +32,7 @@ src/main.hype:15:17: error: `Missing` is not declared
 fn i() { let x: Missing = free(1) }
                 ^^^^^^^
 src/main.hype:16:24: error: `Missing` is not declared
-fn j() { let x: Option[Missing] = free(1) }
+fn j() { let x: Option<Missing> = free(1) }
                        ^^^^^^^
 src/main.hype:25:6: error: a marker is a value of its module, which has no `Self`: the type is written itself
     @Self
@@ -41,7 +41,7 @@ src/main.hype:27:14: error: a marker is a value of its module, which has no `Sel
     @Mark(n: Self.TOP)
              ^^^^
 src/main.hype:31:9: error: a marker is a value of its module, which has no `Self`: the type is written itself
-    @Of[Self]
+    @Of<Self>
         ^^^^
 src/main.hype:33:27: error: a marker is a value of its module, which has no `Self`: the type is written itself
     @Mark(n: { let made = Self()

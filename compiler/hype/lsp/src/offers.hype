@@ -24,20 +24,20 @@ use source.span.Span
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
-pub struct CompletionList { is_incomplete: bool, items: Vec[CompletionItem] }
+pub struct CompletionList { is_incomplete: bool, items: Vec<CompletionItem> }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
 struct CompletionItem {
     label: &Str,
-    @JsonOmit label_details: Option[LabelDetails],
+    @JsonOmit label_details: Option<LabelDetails>,
     kind: u8,
-    @JsonOmit detail: Option[&Str],
-    @JsonOmit documentation: Option[MarkupContent],
+    @JsonOmit detail: Option<&Str>,
+    @JsonOmit documentation: Option<MarkupContent>,
     sort_text: String,
-    @JsonOmit insert_text_format: Option[u8],
+    @JsonOmit insert_text_format: Option<u8>,
     text_edit: Edit,
-    @JsonOmit additional_text_edits: Option[Array[Edit, 1]],
+    @JsonOmit additional_text_edits: Option<Array<Edit, 1>>,
 }
 
 @derive(Encode)
@@ -53,7 +53,7 @@ pub fn completion_list(
     completion: &Completion,
     client: Client,
 ) -> CompletionList from completion {
-    mut items: Vec[CompletionItem] = Vec.new(heap)
+    mut items: Vec<CompletionItem> = Vec.new(heap)
     for item in &completion.items {
         items.push(offer(heap, source, completion.at, item, client))
     }
@@ -103,7 +103,7 @@ fn offer(
     )
 }
 
-fn documentation(text: &Str) -> Option[MarkupContent] {
+fn documentation(text: &Str) -> Option<MarkupContent> {
     (!text.is_empty()).then(|| markdown(text))
 }
 
@@ -112,17 +112,17 @@ fn documentation(text: &Str) -> Option[MarkupContent] {
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
 pub struct WorkspaceEdit {
-    @JsonOmit document_changes: Option[Vec[TextDocumentEdit]],
-    @JsonOmit changes: Option[OrderedMap[String, Vec[Edit]]],
+    @JsonOmit document_changes: Option<Vec<TextDocumentEdit>>,
+    @JsonOmit changes: Option<OrderedMap<String, Vec<Edit>>>,
 }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
-struct TextDocumentEdit { text_document: VersionedDocument, edits: Vec[Edit] }
+struct TextDocumentEdit { text_document: VersionedDocument, edits: Vec<Edit> }
 
 /// The version is `null` for a file that is not open.
 @derive(Encode)
-struct VersionedDocument { uri: String, version: Option[i32] }
+struct VersionedDocument { uri: String, version: Option<i32> }
 
 /// The changes as the editor takes them, those of a file one after another.
 pub fn workspace_edit(
@@ -132,8 +132,8 @@ pub fn workspace_edit(
     client: Client,
 ) -> WorkspaceEdit {
     let heap = program.heap
-    mut files: Vec[TextDocumentEdit] = Vec.new(heap)
-    mut last: Option[FileId] = None
+    mut files: Vec<TextDocumentEdit> = Vec.new(heap)
+    mut last: Option<FileId> = None
     for change in changes {
         let source = &program.sources.files()[change.file]
         if last != Some(change.file) {
@@ -157,7 +157,7 @@ pub fn workspace_edit(
     if client.has_versions {
         return WorkspaceEdit(document_changes: Some(files.move()), changes: None)
     }
-    mut by_name: OrderedMap[String, Vec[Edit]] = OrderedMap.new(heap)
+    mut by_name: OrderedMap<String, Vec<Edit>> = OrderedMap.new(heap)
     for TextDocumentEdit(text_document:, edits:) in files.move() {
         by_name.insert(text_document.move().uri.move(), edits.move()).drop()
     }
@@ -167,24 +167,24 @@ pub fn workspace_edit(
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
 pub struct SignatureHelp {
-    signatures: Array[SignatureInformation, 1],
-    @JsonOmit active_parameter: Option[usize],
+    signatures: Array<SignatureInformation, 1>,
+    @JsonOmit active_parameter: Option<usize>,
 }
 
 @derive(Encode)
 struct SignatureInformation {
     label: &Str,
-    @JsonOmit documentation: Option[MarkupContent],
-    parameters: Vec[ParameterInformation],
+    @JsonOmit documentation: Option<MarkupContent>,
+    parameters: Vec<ParameterInformation>,
 }
 
 /// Where it stands in the label of its signature, in units of UTF-16 whatever places are counted in.
 @derive(Encode)
-struct ParameterInformation { label: Array[usize, 2] }
+struct ParameterInformation { label: Array<usize, 2> }
 
 pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
     let head = parameters.head.as_str()
-    mut all: Vec[ParameterInformation] = Vec.new(heap)
+    mut all: Vec<ParameterInformation> = Vec.new(heap)
     for at in &parameters.all {
         let start = units(&head[..at.start()], Encoding.Utf16)
         let end = units(&head[..at.end()], Encoding.Utf16)
@@ -208,19 +208,19 @@ pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
 pub struct CodeAction {
     title: &Str,
     kind: &Str,
-    @JsonOmit is_preferred: Option[bool],
-    @JsonOmit edit: Option[WorkspaceEdit],
-    @JsonOmit data: Option[ActionData],
+    @JsonOmit is_preferred: Option<bool>,
+    @JsonOmit edit: Option<WorkspaceEdit>,
+    @JsonOmit data: Option<ActionData>,
 }
 
 /// What the actions were asked for with.
 pub struct AskedActions {
     /// The document's name.
     pub name: &Str,
-    pub version: Option[i32],
+    pub version: Option<i32>,
     pub range: Range,
     /// The kinds that are asked for. `None` for all.
-    pub only: Option[&Vec[String]],
+    pub only: Option<&Vec<String>>,
 }
 
 impl AskedActions {
@@ -239,8 +239,8 @@ pub fn offered(
     heap: Heap,
     actions: &[Action],
     asked: &AskedActions,
-) -> Vec[CodeAction] from actions {
-    mut offered: Vec[CodeAction] = Vec.new(heap)
+) -> Vec<CodeAction> from actions {
+    mut offered: Vec<CodeAction> = Vec.new(heap)
     for action in actions {
         if asked.has(action_kind(action.kind)) {
             let text_document = TextDocument(
@@ -256,8 +256,8 @@ pub fn offered(
 
 pub fn code_action(
     action: &Action,
-    edit: Option[WorkspaceEdit],
-    data: Option[ActionData],
+    edit: Option<WorkspaceEdit>,
+    data: Option<ActionData>,
 ) -> CodeAction {
     CodeAction(
         title: action.title.as_str(),

@@ -9,7 +9,7 @@ use syntax.{CR, LF}
 
 /// The bytes that have come and are not read.
 pub struct Input {
-    room: Vec[u8],
+    room: Vec<u8>,
     start: usize,
     end: usize,
     /// How many from `start` on have no end of a line.
@@ -75,7 +75,7 @@ impl Input {
     }
 
     /// Whether a whole line has come.
-    pub fn has_line(self: &mut Self) -> Result[bool, LineError] {
+    pub fn has_line(self: &mut Self) -> Result<bool, LineError> {
         let bytes = &self.room[self.start..self.end]
         while self.scanned < bytes.len() {
             if bytes[self.scanned] == LF {

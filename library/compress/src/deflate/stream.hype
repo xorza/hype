@@ -13,7 +13,7 @@ pub struct Stream {
     format: Format,
     stage: Stage,
     /// Of a part of fixed length, what was read of it.
-    held: Array[u8, 8],
+    held: Array<u8, 8>,
     held_len: usize,
     inflate: Inflate,
     crc: Crc32,
@@ -93,7 +93,7 @@ impl Stream {
         output: &mut [u8],
         at: usize,
         begin: usize,
-    ) -> Result[Run, UnpackError] {
+    ) -> Result<Run, UnpackError> {
         mut run = Run(read: 0, at:, stop: Stop.MoreInput)
         run.stop = self.run_on(input, output, begin, &mut run)?
         if run.stop is Stop.Malformed {
@@ -109,7 +109,7 @@ impl Stream {
         output: &mut [u8],
         begin: usize,
         run: &mut Run,
-    ) -> Result[Stop, UnpackError] {
+    ) -> Result<Stop, UnpackError> {
         loop {
             match self.stage {
                 Stage.ZlibHead => {

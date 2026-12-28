@@ -3,19 +3,19 @@ name = "hype.core"
 //- src/main.hype
 // A bound that names nothing may be the one that has its type copied, but not in a program that has
 // no `Copy` to be bounded by.
-fn take[T](x: T) { }
-fn unread[M: Missing](x: M) {
+fn take<T>(x: T) { }
+fn unread<M: Missing>(x: M) {
     take(x)
     take(x)
 }
-fn unbound[M](x: &M) { take(*x) }
+fn unbound<M>(x: &M) { take(*x) }
 trait Built: Missing { }
-fn built[M: Built](x: &M) { take(*x) }
+fn built<M: Built>(x: &M) { take(*x) }
 trait Circle: Circle { }
-fn circular[M: Circle](x: &M) { take(*x) }
+fn circular<M: Circle>(x: &M) { take(*x) }
 trait Listed { type Item: Missing }
-fn item[M: Listed](x: &M.Item) { take(*x) }
-struct Held[T] { value: T }
-impl[T: Missing] Held[T] {
+fn item<M: Listed>(x: &M.Item) { take(*x) }
+struct Held<T> { value: T }
+impl<T: Missing> Held<T> {
     fn read(self: &Self) -> T { self.value }
 }

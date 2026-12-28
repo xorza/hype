@@ -3,7 +3,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/p256_table.go
 
 /// The limbs of x and y of each point of each of the 43 tables of 32 points.
-pub comptime P256_PRECOMPUTED: Array[u64, 11008] = [
+pub comptime P256_PRECOMPUTED: Array<u64, 11008> = [
     0x79e730d418a9143c, 0x75ba95fc5fedb601, 0x79fb732b77622510, 0x18905f76a53755c6,
     0xddf25357ce95560a, 0x8b4ab8e4ba19e45c, 0xd2e88688dd21f325, 0x8571ff1825885d85,
     0x850046d410ddd64d, 0xaa6ae3c1a433827d, 0x732205038d1490d9, 0xf6bb32e43dcf3a3b,

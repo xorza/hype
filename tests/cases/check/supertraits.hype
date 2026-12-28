@@ -282,9 +282,9 @@ trait T138: T139 { }
 
 trait T139 { }
 
-fn needs[@unsized T: T139](x: &T) { }
+fn needs<@unsized T: T139>(x: &T) { }
 
-fn has[T: T0](x: &T) { needs(x) }
+fn has<T: T0>(x: &T) { needs(x) }
 
 fn lends(x: &dyn T0) { needs(x) }
 

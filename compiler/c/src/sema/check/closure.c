@@ -797,7 +797,7 @@ static bool has_exit(const Node *n) {
 }
 // What a closure of the body `body` returns, which its `fn` says is `result`. Where nothing states
 // all of that yet and the body has an exit, what takes the result of the call that the closure is
-// an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
+// an argument of does, as the type of `let x: Option<i32> = made(|| find()? + 1)`.
 static Type stated_result(Checker *c, Type result, const Node *body) {
     result = resolve_type(c->arena, result);
     if (c->called && result.open && has_exit(body)) {

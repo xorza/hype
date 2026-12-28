@@ -44,7 +44,7 @@ struct Corner { at: Vec3, out_of: Vec3 }
 
 /// What the vertex shader is given for each draw.
 @derive(Copy, GpuData)
-struct Root { clip: Mat4, turn: Mat3, corners: Address[Corner] }
+struct Root { clip: Mat4, turn: Mat3, corners: Address<Corner> }
 
 /// Two triangles for each of the six sides.
 comptime CORNERS = 36_u32
@@ -53,13 +53,13 @@ comptime TURN_NS = 8_000_000_000_i64
 
 enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
 
-impl From[DesktopError] for Problem {
+impl From<DesktopError> for Problem {
     fn from(error: DesktopError) -> Problem {
         Problem.Desktop(error)
     }
 }
 
-impl From[GpuError] for Problem {
+impl From<GpuError> for Problem {
     fn from(error: GpuError) -> Problem {
         Problem.Gpu(error)
     }
@@ -74,7 +74,7 @@ impl Show for Problem {
     }
 }
 
-fn main(heap: Heap) -> Result[(), Problem]
+fn main(heap: Heap) -> Result<(), Problem>
         uses Clock, Desktop, Gpu {
     let device = Gpu.open(heap)?
     defer device.close()
@@ -82,7 +82,7 @@ fn main(heap: Heap) -> Result[(), Problem]
 }
 
 /// Draws until the window is closed.
-fn turn(session: &mut Session, heap: Heap, device: &Device) -> Result[(), Problem]
+fn turn(session: &mut Session, heap: Heap, device: &Device) -> Result<(), Problem>
         uses Clock, Gpu {
     let window = session.open(&WindowOptions(title: "Cube"))?
     defer window.close(session)
@@ -127,9 +127,9 @@ fn turn(session: &mut Session, heap: Heap, device: &Device) -> Result[(), Proble
 }
 
 /// The corners of a cube of 2 about the origin, those of each side against the clock as it is seen from outside.
-fn corners_of_a_cube(heap: Heap) -> Vec[Corner] {
+fn corners_of_a_cube(heap: Heap) -> Vec<Corner> {
     mut corners = Vec.new(heap)
-    for side in &[Vec3.X, Vec3.Y, Vec3.Z, -Vec3[f32].X, -Vec3[f32].Y, -Vec3[f32].Z] {
+    for side in &[Vec3.X, Vec3.Y, Vec3.Z, -Vec3<f32>.X, -Vec3<f32>.Y, -Vec3<f32>.Z] {
         let out_of = *side
         let right = Vec3(x: out_of.y, y: out_of.z, z: out_of.x)
         let up = out_of.cross(right)
@@ -143,13 +143,13 @@ fn corners_of_a_cube(heap: Heap) -> Vec[Corner] {
 }
 
 /// How far each pixel of a picture of `size` is.
-fn depths_of(device: &Device, size: Pixels) -> Result[Texture, GpuError] {
+fn depths_of(device: &Device, size: Pixels) -> Result<Texture, GpuError> {
     let options = TextureOptions(label: "depths", format: Format.Depth32, size:, is_drawn_to: true)
     Texture.new(device, options)?
 }
 
 /// What stays from one frame to the next.
-struct Scene { device: &Device, pipeline: DrawPipeline, corners: Buffer[Corner], depths: Texture }
+struct Scene { device: &Device, pipeline: DrawPipeline, corners: Buffer<Corner>, depths: Texture }
 
 impl Scene {
     /// Draws a frame of `size`, with the cube turned by `angle`.
@@ -158,7 +158,7 @@ impl Scene {
         swapchain: &mut Swapchain,
         size: Pixels,
         angle: f32,
-    ) -> Result[(), Problem]
+    ) -> Result<(), Problem>
             uses Gpu {
         swapchain.next(size)?
         if self.depths.size() != size {

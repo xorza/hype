@@ -25,15 +25,15 @@ fn d() { let x: u8 = 256 }
 fn e() { let x: f32 = 1e99_f32 }
 fn f() { let x: f32 = 1.0_f64 }
 fn g() { let x: bool = -(1_u8) }
-fn h() { let x: Option[bool] = 256_u8 }
-fn i() -> Option[u8] { 256 }
-fn j() -> Option[bool] { 256_u8 }
+fn h() { let x: Option<bool> = 256_u8 }
+fn i() -> Option<u8> { 256 }
+fn j() -> Option<bool> { 256_u8 }
 fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
 fn l(x: u8) { let y = x + 300_i8 }
 fn m(x: u8) { let y = missing + 300_i8 }
 //- src/unstated.hype
 // Of several values with one argument that nothing states the first is told of.
-struct Held[T] { value: Option[T] }
+struct Held<T> { value: Option<T> }
 fn a() {
     let none = None
     let h = Held(value: none)
@@ -42,7 +42,7 @@ fn b() {
     let none = None
     let h = Some(none)
 }
-fn id[T](a: T) -> T { a.move() }
+fn id<T>(a: T) -> T { a.move() }
 fn c() {
     let none = None
     let h = id(none)
@@ -79,30 +79,30 @@ fn j() {
 //- src/moved.hype
 // A value that is not copied is named by its type as far as its place states that, and is told of beside a
 // wrong place.
-struct Row[T] { a: Option[T] }
-struct Held[T] { it: T }
-fn none[T]() -> Option[T] { None }
+struct Row<T> { a: Option<T> }
+struct Held<T> { it: T }
+fn none<T>() -> Option<T> { None }
 fn a() { let row = Row(a: None)
- let bytes: Row[u8] = row }
+ let bytes: Row<u8> = row }
 fn b() { let row = Row(a: None)
  let bytes: Missing = row }
 fn c() { let row = Row(a: None)
- let bytes: Row[Missing] = row }
+ let bytes: Row<Missing> = row }
 fn d() { let row = Row(a: None)
  let bytes: i32 = row }
 fn e() { let row = Row(a: None)
  let bytes = row }
 fn f() { let row = Row(a: None)
  let bytes = row
- let x: Row[u8] = row.move() }
-fn g(r: &Held[Row[u8]]) { let bytes = r.it }
+ let x: Row<u8> = row.move() }
+fn g(r: &Held<Row<u8>>) { let bytes = r.it }
 fn h() { let row = Row(a: None)
  missing(row) }
 fn i() { let row = Row(a: None)
  missing(&row).foo }
-fn j() -> Row[u8] { let row = Row(a: None)
+fn j() -> Row<u8> { let row = Row(a: None)
  row }
-fn take(r: Row[u8]) { }
+fn take(r: Row<u8>) { }
 fn k() { let row = Row(a: None)
  take(row) }
 fn l() { let row = Row(a: Some(1))
@@ -133,91 +133,91 @@ fn n() -> bool { mut x = None
  x += 1 }
 fn o() -> bool { mut x = None
  x += absent }
-fn p[T](mut x: T) -> bool { x += 1 }
-fn q[T](mut x: T) -> bool { x += absent }
+fn p<T>(mut x: T) -> bool { x += 1 }
+fn q<T>(mut x: T) -> bool { x += absent }
 //- src/taken.hype
 // What a pattern takes apart is not given away, also where the type stated is wrong.
 trait Tag { @unsized type Of
     fn of(self: &Self) -> &Self.Of }
 struct K { }
-fn a[C: Tag](from: &C) { let value.move(): C.Of = *from.of() }
-fn b[C: Tag](from: &C) { let value.move() = *from.of() }
-fn c[C: Tag](from: &C) { let value.a: C.Of = *from.of() }
+fn a<C: Tag>(from: &C) { let value.move(): C.Of = *from.of() }
+fn b<C: Tag>(from: &C) { let value.move() = *from.of() }
+fn c<C: Tag>(from: &C) { let value.a: C.Of = *from.of() }
 fn d(from: &K) { let value.move(): K = *from }
 fn e(from: &K) { let value.move() = *from }
 fn f(from: &K) { let value(a): K = *from }
 fn g(from: &K) { let 3: K = *from }
-fn h[C: Tag](from: &C) { let 3: C.Of = *from.of() }
-fn i[C: Tag](from: &C) { let K(): C.Of = *from.of() }
+fn h<C: Tag>(from: &C) { let 3: C.Of = *from.of() }
+fn i<C: Tag>(from: &C) { let K(): C.Of = *from.of() }
 //- src/arrays.hype
 // An array of must-close values is refused where it is written, and no more is told of it.
 @must_close
 struct Open { a: i32 }
-struct Hold[T] { a: T }
-struct Two[A, B] { a: A, b: B }
-fn a(h: Hold[Array[Open, 3]]) { }
-fn b(h: Hold[Open]) { }
-fn c(h: Hold[(a: Open, b: u8)]) { }
-fn d(h: Array[Open, 3]) { }
-fn e(h: Hold[Hold[Open]]) { }
-fn f(h: Hold[[Array[Missing, 2]]]) { }
-fn g(h: Hold[[Missing]]) { }
-fn h(h: Hold[[Open]]) { }
-fn i(h: Hold[Str]) { }
-fn j(h: Hold[[u8]]) { }
-fn k(h: Two[[Missing], Str]) { }
-fn l(h: Hold[&[Missing]]) { }
-fn m(h: Hold[Array[[Missing], 3]]) { }
-fn n(h: Hold[[Hold[Str]]]) { }
-fn o(h: Hold[[Array[u8, Missing]]]) { }
-fn p(h: Hold[dyn Missing]) { }
-fn q(h: Array[Str, 3]) { }
+struct Hold<T> { a: T }
+struct Two<A, B> { a: A, b: B }
+fn a(h: Hold<Array<Open, 3>>) { }
+fn b(h: Hold<Open>) { }
+fn c(h: Hold<(a: Open, b: u8)>) { }
+fn d(h: Array<Open, 3>) { }
+fn e(h: Hold<Hold<Open>>) { }
+fn f(h: Hold<[Array<Missing, 2>]>) { }
+fn g(h: Hold<[Missing]>) { }
+fn h(h: Hold<[Open]>) { }
+fn i(h: Hold<Str>) { }
+fn j(h: Hold<[u8]>) { }
+fn k(h: Two<[Missing], Str>) { }
+fn l(h: Hold<&[Missing]>) { }
+fn m(h: Hold<Array<[Missing], 3>>) { }
+fn n(h: Hold<[Hold<Str>]>) { }
+fn o(h: Hold<[Array<u8, Missing>]>) { }
+fn p(h: Hold<dyn Missing>) { }
+fn q(h: Array<Str, 3>) { }
 fn r(h: [Missing]) { }
-fn s(h: [Array[Missing, 2]]) { }
+fn s(h: [Array<Missing, 2>]) { }
 //- src/elements.hype
 // An array holds no values of no size and none that are must-close, however far in a struct has one.
 @must_close
 struct Open { a: i32 }
-struct Outer { a: Array[Inner, 2] }
+struct Outer { a: Array<Inner, 2> }
 struct Inner { a: Open }
-struct Late { a: Array[Open, LEN] }
-struct Late2 { a: Array[fn(), LEN] }
+struct Late { a: Array<Open, LEN> }
+struct Late2 { a: Array<fn(), LEN> }
 struct Late3 { a: [fn()] }
 struct Late4 { a: &[fn()] }
 comptime LEN: usize = 2
-fn a(o: Open) { let a: Array[Open, 1] = [o.move()]
+fn a(o: Open) { let a: Array<Open, 1> = [o.move()]
  a[0].a }
 fn b(o: Open) { let a = [o.move()] }
 fn c(o: Open) { let a: &[Open] = &[o.move()] }
-fn d(o: Open) { let a: Array[Array[Open, 1], 1] = [[o.move()]] }
-fn e(o: Array[Open, 1]) { let a: i32 = o }
-fn f(o: Array[fn(), 1]) { let a: i32 = o }
-fn g(o: Array[fn(), Missing]) { }
-fn h(o: Array[Open, Missing]) { }
-fn i(o: Array[Missing, Missing]) { }
+fn d(o: Open) { let a: Array<Array<Open, 1>, 1> = [[o.move()]] }
+fn e(o: Array<Open, 1>) { let a: i32 = o }
+fn f(o: Array<fn(), 1>) { let a: i32 = o }
+fn g(o: Array<fn(), Missing>) { }
+fn h(o: Array<Open, Missing>) { }
+fn i(o: Array<Missing, Missing>) { }
 fn j(o: &fn()) { let x = [*o] }
-fn k() { let x: Array[fn(), 1] = [k] }
+fn k() { let x: Array<fn(), 1> = [k] }
 //- src/unsized.hype
 // Whatever it is behind.
 trait Tr { fn a(self: &Self) }
-fn a(k: Array[fn(i32) -> bool, 1]) { }
+fn a(k: Array<fn(i32) -> bool, 1>) { }
 fn b(k: &[fn(i32) -> bool]) { }
-fn c(k: Array[Str, 1]) { }
+fn c(k: Array<Str, 1>) { }
 fn d(k: &[Str]) { }
-fn e(k: Array[dyn Tr, 1]) { }
-fn f(k: &Array[dyn Tr, 1]) { }
-fn g(k: &Array[Str, 1]) { }
-fn h() { let a: Array[Str, 1] = [""] }
-fn i() { let a: Array[dyn Tr, 1] = [1] }
-fn j() { let a: Array[fn(), 1] = [1] }
+fn e(k: Array<dyn Tr, 1>) { }
+fn f(k: &Array<dyn Tr, 1>) { }
+fn g(k: &Array<Str, 1>) { }
+fn h() { let a: Array<Str, 1> = [""] }
+fn i() { let a: Array<dyn Tr, 1> = [1] }
+fn j() { let a: Array<fn(), 1> = [1] }
 //- src/functions.hype
 // A closure in one is refused with the array.
-fn h() { let a: Array[fn(i32) -> bool, 1] = [|x| true] }
-fn g5[A](a: A) { }
-fn k() { let k: Array[fn(i32) -> bool, 1] = [g5] }
-fn l() { let k: Array[fn(i32), 1] = [g5] }
+fn h() { let a: Array<fn(i32) -> bool, 1> = [|x| true] }
+fn g5<A>(a: A) { }
+fn k() { let k: Array<fn(i32) -> bool, 1> = [g5] }
+fn l() { let k: Array<fn(i32), 1> = [g5] }
 fn m() { let k: &[fn(i32)] = &[g5] }
-fn n() { let k: Array[fn(i32) -> bool, 1] = [] }
+fn n() { let k: Array<fn(i32) -> bool, 1> = [] }
 //- src/operands.hype
 // An operand that is not given away is still of its type to the operator.
 struct S { a: i32 }

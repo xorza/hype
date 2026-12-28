@@ -169,12 +169,12 @@ struct Section {
     /// How many bytes it has.
     size: usize,
     /// Which of the directories is all of it, where one is.
-    directory: Option[usize],
+    directory: Option<usize>,
 }
 
 /// The tables the loader finds the imports by, and the eight bytes of each it fills: `slot_addrs` is
 /// where those of each import are.
-struct Imports { file: File, descriptors: Directory, slots: Directory, slot_addrs: Vec[usize] }
+struct Imports { file: File, descriptors: Directory, slots: Directory, slot_addrs: Vec<usize> }
 
 impl Section {
     /// The bytes it takes in the file.
@@ -321,7 +321,7 @@ fn resources(heap: Heap, addr: usize, manifest: &Str) -> File {
 
 /// Where a part of the image starts that follows one which ends at `end`. Each is placed by this, so no table is
 /// written of an address that 32 bits with a sign do not reach.
-fn after(end: usize, align: usize) -> Result[usize, LinkError] {
+fn after(end: usize, align: usize) -> Result<usize, LinkError> {
     let addr = next_multiple(end, align)
     if addr > IMAGE_SIZE_MAX {
         fail LinkError.TooLarge
@@ -362,7 +362,7 @@ impl Layout {
         data: &DataLayout,
         pdb_name: &Str,
         is_windowed: bool,
-    ) -> Result[Self, LinkError] {
+    ) -> Result<Self, LinkError> {
         let read_only_addr = after(TEXT_ADDR + object.code_len(), SECTION_ALIGN)?
         let read_only_end = read_only_addr + data.read_only.bytes.len()
         let addresses_addr = after(read_only_end, data.addresses.align)?
@@ -446,7 +446,7 @@ impl Layout {
         heap: Heap,
         object: &Object,
         data: &DataLayout,
-    ) -> Vec[Section] from static {
+    ) -> Vec<Section> from static {
         mut sections = Vec.new(heap)
         for section in &[
             Section(
@@ -599,7 +599,7 @@ fn end_section(file: &mut File) {
 }
 
 /// `name` is that of the executable's file.
-pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Result[Linked, LinkError]
+pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Result<Linked, LinkError>
         uses Threads {
     if !pdb.fits(object) {
         fail LinkError.TooLarge

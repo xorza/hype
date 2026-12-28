@@ -16,11 +16,11 @@ export fn is_inward(path: &Str) -> bool {
 
 /// The folder that `path` leads to from `folder`, each of a tree whose root is the empty path. `None`
 /// where it leaves the tree.
-export fn within(heap: Heap, folder: &Str, path: &Str) -> Option[String] {
+export fn within(heap: Heap, folder: &Str, path: &Str) -> Option<String> {
     if path.starts_with('/') || path.contains('\\') || path.contains(':') {
         return None
     }
-    mut names: Vec[&Str] = Vec.new(heap)
+    mut names: Vec<&Str> = Vec.new(heap)
     for part in &[folder, path] {
         for name in part.split('/') {
             match name {

@@ -11,7 +11,7 @@ extern fn is_there(p: *u8) -> bool {
     p.address() != 0
 }
 
-fn same[T](f: extern fn(*T) -> bool) -> extern fn(*T) -> bool {
+fn same<T>(f: extern fn(*T) -> bool) -> extern fn(*T) -> bool {
     f
 }
 

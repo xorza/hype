@@ -28,7 +28,7 @@ fn size(n: i64) -> Size {
     Size(width:, height: 2)
 }
 
-fn half(n: i64) -> Option[f64] {
+fn half(n: i64) -> Option<f64> {
     if n % 2 != 0 {
         unreachable()
     }

@@ -20,7 +20,7 @@ export struct JsonName { export name: &Str }
 /// `{"type": "Potion", "heals": 20}`.
 export struct JsonTag { export name: &Str }
 
-/// A field that is `None` is left out of its object in JSON, where `null` would stand for it: `@JsonOmit note: Option[String]`.
+/// A field that is `None` is left out of its object in JSON, where `null` would stand for it: `@JsonOmit note: Option<String>`.
 export struct JsonOmit { }
 
 /// How the words of `user_id` or of `NotFound` are written.
@@ -57,8 +57,8 @@ export struct TypeName {
 /// That of `()`.
 pub comptime NAMELESS: TypeName = TypeName(own: "", was: "")
 
-pub fn type_name[T]() -> TypeName {
-    let end = T.name.as_bytes().iter().position(|byte| *byte == 0x5b) else T.name.len()
+pub fn type_name<T>() -> TypeName {
+    let end = T.name.find('<') else T.name.len()
     TypeName(own: &T.name[..end], was: comptime if T.has(Was) { T.attr(Was).name } else { "" })
 }
 
@@ -93,29 +93,29 @@ impl Name {
 }
 
 /// The name of each field of a struct.
-pub struct FieldNames[T] { comptime for f in T.fields { pub f.name: Name } }
+pub struct FieldNames<T> { comptime for f in T.fields { pub f.name: Name } }
 
-impl[T] Copy for FieldNames[T] { }
+impl<T> Copy for FieldNames<T> { }
 
 /// The name of each variant of an enum.
-pub struct VariantNames[T] { comptime for v in T.variants { pub v.name: Name } }
+pub struct VariantNames<T> { comptime for v in T.variants { pub v.name: Name } }
 
 /// The name of each field of its variant at `N`.
-pub struct FieldNamesOf[T, comptime N: usize] { comptime for v in T.variants {
+pub struct FieldNamesOf<T, comptime N: usize> { comptime for v in T.variants {
     comptime if v.index == N { comptime for f in v.fields { pub f.name: Name } }
 } }
 
-impl[T, comptime N: usize] Copy for FieldNamesOf[T, N] { }
+impl<T, comptime N: usize> Copy for FieldNamesOf<T, N> { }
 
 /// What the markers of a field or a variant say of its name.
 @derive(Copy)
-struct Given { own: &Str, spelling: Option[Spelling], json: &Str, was: &Str }
+struct Given { own: &Str, spelling: Option<Spelling>, json: &Str, was: &Str }
 
 /// A name as it is spelled in JSON.
 @derive(Copy)
-struct Spelled[comptime N: usize] { bytes: Array[u8, N] }
+struct Spelled<comptime N: usize> { bytes: Array<u8, N> }
 
-impl[comptime N: usize] Spelled[N] {
+impl<comptime N: usize> Spelled<N> {
     fn as_str(self: &Self) -> &Str {
         Str.from_bytes(self.bytes.as_slice()) else { panic("the letters of ASCII alone change") }
     }
@@ -130,7 +130,7 @@ impl Given {
         spelled_len(self.was, self.spelling)
     }
 
-    fn json[comptime N: usize](self: &Self) -> Spelled[N] {
+    fn json<comptime N: usize>(self: &Self) -> Spelled<N> {
         if self.json.is_empty() {
             spelled(self.own, self.spelling)
         } else {
@@ -138,7 +138,7 @@ impl Given {
         }
     }
 
-    fn json_was[comptime N: usize](self: &Self) -> Spelled[N] {
+    fn json_was<comptime N: usize>(self: &Self) -> Spelled<N> {
         spelled(self.was, self.spelling)
     }
 
@@ -147,14 +147,14 @@ impl Given {
     }
 }
 
-fn spelled_len(name: &Str, spelling: Option[Spelling]) -> usize {
+fn spelled_len(name: &Str, spelling: Option<Spelling>) -> usize {
     mut len = 0_usize
     spell(name, spelling, |_| len += 1)
     len
 }
 
-fn spelled[comptime N: usize](name: &Str, spelling: Option[Spelling]) -> Spelled[N] {
-    mut bytes: Array[u8, N] = Array.filled(0)
+fn spelled<comptime N: usize>(name: &Str, spelling: Option<Spelling>) -> Spelled<N> {
+    mut bytes: Array<u8, N> = Array.filled(0)
     mut len = 0_usize
     spell(name, spelling, |byte| {
         bytes[len] = byte
@@ -165,7 +165,7 @@ fn spelled[comptime N: usize](name: &Str, spelling: Option[Spelling]) -> Spelled
 
 /// Gives each byte of `name` as it is spelled. A word starts after a `_`, and at a capital with no capital before it or a small
 /// letter after it, so `HTTPServer` is `HTTP` and `Server`.
-fn spell(name: &Str, spelling: Option[Spelling], mut give: &mut fn(u8)) {
+fn spell(name: &Str, spelling: Option<Spelling>, mut give: &mut fn(u8)) {
     let bytes = name.as_bytes()
     let spelling = spelling else {
         for byte in bytes {
@@ -220,18 +220,18 @@ fn is_small(byte: u8) -> bool {
     byte >= 0x61 && byte <= 0x7a
 }
 
-fn spelling_of[T]() -> Option[Spelling] {
+fn spelling_of<T>() -> Option<Spelling> {
     comptime if T.has(JsonNames) { Some(T.attr(JsonNames).spelling) } else { None }
 }
 
 /// The member that tells a variant of `T` in JSON, and empty where none does.
-pub fn tag_of[T]() -> &Str {
+pub fn tag_of<T>() -> &Str {
     comptime if T.has(JsonTag) { T.attr(JsonTag).name } else { "" }
 }
 
-pub fn field_names[T]() -> FieldNames[T] {
-    comptime SPELLING: Option[Spelling] = spelling_of[T]()
-    let names = FieldNames[T](comptime for f in T.fields {
+pub fn field_names<T>() -> FieldNames<T> {
+    comptime SPELLING: Option<Spelling> = spelling_of<T>()
+    let names = FieldNames<T>(comptime for f in T.fields {
         f.name: {
             comptime GIVEN: Given = Given(
                 own: f.name,
@@ -241,22 +241,22 @@ pub fn field_names[T]() -> FieldNames[T] {
             )
             comptime LEN: usize = GIVEN.json_len()
             comptime WAS_LEN: usize = GIVEN.json_was_len()
-            comptime JSON: Spelled[LEN] = GIVEN.json()
-            comptime JSON_WAS: Spelled[WAS_LEN] = GIVEN.json_was()
+            comptime JSON: Spelled<LEN> = GIVEN.json()
+            comptime JSON_WAS: Spelled<WAS_LEN> = GIVEN.json_was()
             GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
         },
     })
     comptime COUNT: usize = T.fields.len()
-    mut all: AllNames[COUNT] = AllNames.new()
+    mut all: AllNames<COUNT> = AllNames.new()
     comptime for f in T.fields {
         all = all.move().and(&names.field(f.name))
     }
     names
 }
 
-pub fn variant_names[T]() -> VariantNames[T] {
-    comptime SPELLING: Option[Spelling] = spelling_of[T]()
-    let names = VariantNames[T](comptime for v in T.variants {
+pub fn variant_names<T>() -> VariantNames<T> {
+    comptime SPELLING: Option<Spelling> = spelling_of<T>()
+    let names = VariantNames<T>(comptime for v in T.variants {
         v.name: {
             comptime GIVEN: Given = Given(
                 own: v.name,
@@ -266,22 +266,22 @@ pub fn variant_names[T]() -> VariantNames[T] {
             )
             comptime LEN: usize = GIVEN.json_len()
             comptime WAS_LEN: usize = GIVEN.json_was_len()
-            comptime JSON: Spelled[LEN] = GIVEN.json()
-            comptime JSON_WAS: Spelled[WAS_LEN] = GIVEN.json_was()
+            comptime JSON: Spelled<LEN> = GIVEN.json()
+            comptime JSON_WAS: Spelled<WAS_LEN> = GIVEN.json_was()
             GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
         },
     })
     comptime COUNT: usize = T.variants.len()
-    mut all: AllNames[COUNT] = AllNames.new()
+    mut all: AllNames<COUNT> = AllNames.new()
     comptime for v in T.variants {
         all = all.move().and(&names.field(v.name))
     }
     names
 }
 
-pub fn field_names_of[T, comptime N: usize]() -> FieldNamesOf[T, N] {
-    comptime SPELLING: Option[Spelling] = spelling_of[T]()
-    let names = FieldNamesOf[T, N](comptime for v in T.variants {
+pub fn field_names_of<T, comptime N: usize>() -> FieldNamesOf<T, N> {
+    comptime SPELLING: Option<Spelling> = spelling_of<T>()
+    let names = FieldNamesOf<T, N>(comptime for v in T.variants {
         comptime if v.index == N {
             comptime for f in v.fields {
                 f.name: {
@@ -293,8 +293,8 @@ pub fn field_names_of[T, comptime N: usize]() -> FieldNamesOf[T, N] {
                     )
                     comptime LEN: usize = GIVEN.json_len()
                     comptime WAS_LEN: usize = GIVEN.json_was_len()
-                    comptime JSON: Spelled[LEN] = GIVEN.json()
-                    comptime JSON_WAS: Spelled[WAS_LEN] = GIVEN.json_was()
+                    comptime JSON: Spelled<LEN> = GIVEN.json()
+                    comptime JSON_WAS: Spelled<WAS_LEN> = GIVEN.json_was()
                     GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
                 },
             }
@@ -303,7 +303,7 @@ pub fn field_names_of[T, comptime N: usize]() -> FieldNamesOf[T, N] {
     comptime for v in T.variants {
         comptime if v.index == N {
             comptime COUNT: usize = v.fields.len()
-            mut all: AllNames[COUNT] = AllNames.new()
+            mut all: AllNames<COUNT> = AllNames.new()
             comptime for f in v.fields {
                 comptime if T.has(JsonTag) {
                     if names.field(f.name).is_it(T.attr(JsonTag).name, Names.Json) {
@@ -318,9 +318,9 @@ pub fn field_names_of[T, comptime N: usize]() -> FieldNamesOf[T, N] {
 }
 
 /// The names that stand beside each other. Two that a reader could not tell apart are an error as the program is compiled.
-struct AllNames[comptime N: usize] { names: Array[Option[&Name], N], len: usize }
+struct AllNames<comptime N: usize> { names: Array<Option<&Name>, N>, len: usize }
 
-impl[comptime N: usize] AllNames[N] {
+impl<comptime N: usize> AllNames<N> {
     fn new() -> Self {
         AllNames(names: Array.filled(None), len: 0)
     }
@@ -371,7 +371,7 @@ test "a name is spelled by its words" fn(heap: Heap) {
             (spelling: Spelling.Kebab, spelled: one.kebab),
             (spelling: Spelling.Snake, spelled: one.snake),
         ] {
-            mut bytes: Vec[u8] = Vec.new(heap)
+            mut bytes: Vec<u8> = Vec.new(heap)
             spell(one.name, Some(*spelling), |byte| bytes.push(byte))
             assert(Str.from_bytes(bytes.as_slice()) == Some(*spelled))
             assert(spelled_len(one.name, Some(*spelling)) == spelled.len())

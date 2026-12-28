@@ -34,7 +34,7 @@ pub fn show(cursor: Cursor) {
 
 /// The number of the system's own cursor that says the same, or the nearest to it, as Windows has fewer than CSS. None for the one that
 /// is not seen.
-fn number_of(cursor: Cursor) -> Option[usize] {
+fn number_of(cursor: Cursor) -> Option<usize> {
     let number = match cursor {
         .Hidden => return None,
         .Default | .ContextMenu | .Copy | .Alias => 32512_usize,

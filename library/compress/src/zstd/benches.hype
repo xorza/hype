@@ -9,11 +9,11 @@ use samples.{grain_of, log_of}
 use std.bench.Bench
 use zstd
 
-fn pack(heap: Heap, bench: Bench, bytes: &Vec[u8], effort: Effort) {
+fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) {
     bench.run(|| zstd.pack(heap, bytes.as_slice(), effort))
 }
 
-fn unpack(heap: Heap, bench: Bench, bytes: &Vec[u8]) {
+fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
     let packed = zstd.pack(heap, bytes.as_slice(), Effort.Default)
     bench.run(|| zstd.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
         panic("it was packed")

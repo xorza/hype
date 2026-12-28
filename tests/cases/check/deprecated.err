@@ -14,13 +14,13 @@ src/main.hype:49:52: warning: `Timer` is deprecated: use `Clock`
 fn time() -> i32 uses Clock, Timer { Clock.now() + Timer.now() }
                                                    ^^^^^
 src/main.hype:51:47: warning: `area` is deprecated: use `size`
-fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+fn total<T: Area>(x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
                                               ^^^^
 src/main.hype:51:58: warning: `area` is deprecated: use `size`
-fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+fn total<T: Area>(x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
                                                          ^^^^
 src/main.hype:51:72: warning: `area` is deprecated: use `size`
-fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+fn total<T: Area>(x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
                                                                        ^^^^
 src/main.hype:53:22: warning: `Extent` is deprecated: use `Size`
 fn sizes(s: Size, e: Extent) -> i32 {

@@ -6,31 +6,31 @@ name = "corpus.err_later_types"
 use core.alloc.Heap
 use core.vec.Vec
 
-struct Kept[T] { value: T }
+struct Kept<T> { value: T }
 
 trait Conv {
     type Out
     fn conv(self: &Self) -> Self.Out
 }
 
-impl Conv for Vec[u8] {
+impl Conv for Vec<u8> {
     type Out = u8
     fn conv(self: &Self) -> u8 { 7 }
 }
 
-impl Conv for Vec[u16] {
-    type Out = Option[bool]
-    fn conv(self: &Self) -> Option[bool] { None }
+impl Conv for Vec<u16> {
+    type Out = Option<bool>
+    fn conv(self: &Self) -> Option<bool> { None }
 }
 
-impl Conv for Kept[u8] {
+impl Conv for Kept<u8> {
     type Out = u8
     fn conv(self: &Self) -> u8 { self.value }
 }
 
-fn conv_of[T: Conv](from: &T) -> T.Out { from.conv() }
+fn conv_of<T: Conv>(from: &T) -> T.Out { from.conv() }
 
-fn apply[T: Conv](from: &T, f: fn(T.Out) -> T.Out) -> T.Out { f(from.conv()) }
+fn apply<T: Conv>(from: &T, f: fn(T.Out) -> T.Out) -> T.Out { f(from.conv()) }
 
 fn same(x: u8) -> u8 { x }
 
@@ -43,7 +43,7 @@ fn differs(heap: Heap) {
     v.push(1_u16)
 }
 
-fn returned(heap: Heap, is_early: bool) -> Option[u8] {
+fn returned(heap: Heap, is_early: bool) -> Option<u8> {
     mut v = Vec.new(heap)
     if is_early {
         return conv_of(&v)
@@ -99,7 +99,7 @@ fn dereferenced(heap: Heap) {
     v.push(1_u8)
 }
 
-fn asked(heap: Heap) -> Option[bool] {
+fn asked(heap: Heap) -> Option<bool> {
     mut v = Vec.new(heap)
     let a = conv_of(&v)?
     v.push(1_u16)
@@ -145,7 +145,7 @@ fn unknown_allocator(heap: Missing) {
     v.push(1_u16)
 }
 
-fn before_error(heap: Heap) -> Option[u8] {
+fn before_error(heap: Heap) -> Option<u8> {
     mut v = Vec.new(heap)
     if missing {
         return conv_of(&v)

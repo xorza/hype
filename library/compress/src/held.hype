@@ -5,7 +5,7 @@ use core.alloc.Heap
 use core.cmp.min
 use core.vec.Vec
 
-pub struct Held { bytes: Vec[u8], count: usize }
+pub struct Held { bytes: Vec<u8>, count: usize }
 
 impl Held {
     pub fn new(heap: Heap) -> Held {
@@ -30,7 +30,7 @@ impl Held {
     }
 
     /// The number of the next `len` bytes, the lowest first.
-    pub fn number(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> Option[u64] {
+    pub fn number(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> Option<u64> {
         if self.hold(input, read, len) { Some(self.number_at(0, len)) } else { None }
     }
 

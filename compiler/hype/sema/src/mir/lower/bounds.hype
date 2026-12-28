@@ -16,8 +16,8 @@ use value.panic_kind.PanicKind
 pub(parent) fn range_of(
     lowerer: &mut Lowerer,
     of: Place,
-    start: Option[LocalId],
-    end: Option[LocalId],
+    start: Option<LocalId>,
+    end: Option<LocalId>,
     limits: RangeLimits,
     node: NodeId,
 ) -> Projection {
@@ -39,8 +39,8 @@ pub(parent) fn range_of(
 fn check_range(
     lowerer: &mut Lowerer,
     of: Place,
-    start: Option[LocalId],
-    end: Option[LocalId],
+    start: Option<LocalId>,
+    end: Option<LocalId>,
     len: LocalId,
     node: NodeId,
 ) {

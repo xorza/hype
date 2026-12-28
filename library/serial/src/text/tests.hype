@@ -18,7 +18,7 @@ use tests.{Item, Nothing, Place, Save, Side, Tree, error_of, save}
 use text
 
 /// `value` is `line` on one line, and comes back from it and from what is laid out.
-fn is_text[T: Encode + Decode + Eq](heap: Heap, value: &T, line: &Str) {
+fn is_text<T: Encode + Decode + Eq>(heap: Heap, value: &T, line: &Str) {
     let written = text.write(heap, value, Layout.OneLine)
     if written.as_str() != line {
         panic("it is ${written}, and not ${line}")
@@ -33,7 +33,7 @@ fn is_text[T: Encode + Decode + Eq](heap: Heap, value: &T, line: &Str) {
 }
 
 /// `line` is read as `expected`.
-fn reads[T: Decode + Eq + Show](heap: Heap, line: &Str, expected: T) {
+fn reads<T: Decode + Eq + Show>(heap: Heap, line: &Str, expected: T) {
     let read: T = text.read(heap, line) catch error { panic("${line}: ${error}") }
     if read != expected {
         panic("${line} is read as ${read}")
@@ -41,8 +41,8 @@ fn reads[T: Decode + Eq + Show](heap: Heap, line: &Str, expected: T) {
 }
 
 /// `line` is no `T`, and the error says `told`.
-fn is_wrong[T: Decode](heap: Heap, line: &Str, told: &Str) {
-    let read: Result[T, ReadError] = text.read(heap, line)
+fn is_wrong<T: Decode>(heap: Heap, line: &Str, told: &Str) {
+    let read: Result<T, ReadError> = text.read(heap, line)
     let error = String.from(heap, error_of(read.move()))
     if error.as_str() != told {
         panic("${line}: it says ${error}")
@@ -83,18 +83,18 @@ test "a value is what it is in a program" fn(heap: Heap) {
 struct All {
     a: (),
     b: Nothing,
-    c: Vec[u8],
-    d: Array[f32, 3],
+    c: Vec<u8>,
+    d: Array<f32, 3>,
     e: char,
-    f: OrderedMap[String, Vec[Side]],
-    g: Result[bool, i64],
-    h: Option[Place],
-    i: Holder[Option[u8]],
-    j: OrderedMap[u8, OrderedMap[u8, u8]],
+    f: OrderedMap<String, Vec<Side>>,
+    g: Result<bool, i64>,
+    h: Option<Place>,
+    i: Holder<Option<u8>>,
+    j: OrderedMap<u8, OrderedMap<u8, u8>>,
 }
 
 @derive(Decode, Encode, Eq, Show)
-struct Holder[T] { of: T }
+struct Holder<T> { of: T }
 
 test "each kind of value is written and comes back" fn(heap: Heap) {
     mut sides = OrderedMap.new(heap)
@@ -222,18 +222,18 @@ test "it reads what a person writes" fn(heap: Heap) {
     reads(heap, "0o17", 15_u8)
     reads(heap, "-0", 0_u8)
     reads(heap, "[1, 2,]", [1_u8, 2])
-    let none: Vec[u8] = Vec.new(heap)
+    let none: Vec<u8> = Vec.new(heap)
     reads(heap, "[ ]", none.move())
 }
 
 @derive(Decode, Eq, Show)
 @Was(name: "Hero")
-struct Champion { @Was(name: "lvl") level: u8, note: Option[String], lives: u32 = 3 }
+struct Champion { @Was(name: "lvl") level: u8, note: Option<String>, lives: u32 = 3 }
 
 @derive(Decode, Eq, Show)
 @Was(name: "Thing")
 enum Gear {
-    @Was(name: "Blade") Sword(@Was(name: "cut") sharpness: Option[u8], weight: u8),
+    @Was(name: "Blade") Sword(@Was(name: "cut") sharpness: Option<u8>, weight: u8),
     Bow(arrows: u8),
 }
 
@@ -245,54 +245,54 @@ test "what was called otherwise is read by its old name too" fn(heap: Heap) {
 }
 
 test "what is wrong is told with its place" fn(heap: Heap) {
-    is_wrong[Champion](
+    is_wrong<Champion>(
         heap,
         "Champoin(level: 1)",
         "expected the name of the type, `Champion`, at 0",
     )
-    is_wrong[Champion](heap, " (level: 1)", "expected the name of the type, `Champion`, at 1")
-    is_wrong[Champion](heap, "Champion", "it ends within a value, at 8")
-    is_wrong[Champion](heap, "Champion[level: 1]", "it is not written by the rules, at 8")
-    is_wrong[Champion](heap, "Champion(levle: 1)", "levle: no field or variant has this name, at 9")
-    is_wrong[Champion](heap, "Champion(level: 1, lvl: 2)", "level: it is there twice, at 24")
-    is_wrong[Champion](heap, "Champion(lives: 1)", "level: it is not there, at 0")
-    is_wrong[Champion](heap, "Champion(level: 1 lives: 2)", "it is not written by the rules, at 18")
-    is_wrong[Champion](heap, "Champion(level = 1)", "it is not written by the rules, at 15")
-    is_wrong[Champion](heap, "Champion(1)", "it is not written by the rules, at 9")
-    is_wrong[Champion](
+    is_wrong<Champion>(heap, " (level: 1)", "expected the name of the type, `Champion`, at 1")
+    is_wrong<Champion>(heap, "Champion", "it ends within a value, at 8")
+    is_wrong<Champion>(heap, "Champion[level: 1]", "it is not written by the rules, at 8")
+    is_wrong<Champion>(heap, "Champion(levle: 1)", "levle: no field or variant has this name, at 9")
+    is_wrong<Champion>(heap, "Champion(level: 1, lvl: 2)", "level: it is there twice, at 24")
+    is_wrong<Champion>(heap, "Champion(lives: 1)", "level: it is not there, at 0")
+    is_wrong<Champion>(heap, "Champion(level: 1 lives: 2)", "it is not written by the rules, at 18")
+    is_wrong<Champion>(heap, "Champion(level = 1)", "it is not written by the rules, at 15")
+    is_wrong<Champion>(heap, "Champion(1)", "it is not written by the rules, at 9")
+    is_wrong<Champion>(
         heap,
         "Champion(level: 256)",
         "level: the number does not fit its type, at 16",
     )
-    is_wrong[Champion](
+    is_wrong<Champion>(
         heap,
         "Champion(level: 1, note: \"a\")",
         "note: expected `None` or `Some`, at 25",
     )
-    is_wrong[Champion](heap, "Champion(level: 1) 2", "something follows the value, at 19")
-    is_wrong[Champion](heap, "Champion(level: 1,,)", "it is not written by the rules, at 18")
-    is_wrong[Vec[Gear]](heap, "[Bow(1), Axe]", "[1]: no field or variant has this name, at 9")
-    is_wrong[Gear](heap, "Item.Bow(1)", "expected the name of the type, `Gear`, at 0")
-    is_wrong[Gear](heap, "Gear.Axe(1)", "no field or variant has this name, at 5")
-    is_wrong[Gear](heap, "Bow", "it ends within a value, at 3")
-    is_wrong[Gear](heap, "Bow()", "arrows: it is not there, at 0")
-    is_wrong[Gear](heap, "Bow(1, 2)", "it is not written by the rules, at 7")
-    is_wrong[Gear](heap, "Bow(arrows: 1)", "arrows: expected a whole number, at 4")
-    is_wrong[Gear](heap, "7", "expected the name of a variant, at 0")
-    is_wrong[Option[u8]](heap, "Some(1, 2)", "it is not written by the rules, at 8")
-    is_wrong[OrderedMap[u8, u8]](
+    is_wrong<Champion>(heap, "Champion(level: 1) 2", "something follows the value, at 19")
+    is_wrong<Champion>(heap, "Champion(level: 1,,)", "it is not written by the rules, at 18")
+    is_wrong<Vec<Gear>>(heap, "[Bow(1), Axe]", "[1]: no field or variant has this name, at 9")
+    is_wrong<Gear>(heap, "Item.Bow(1)", "expected the name of the type, `Gear`, at 0")
+    is_wrong<Gear>(heap, "Gear.Axe(1)", "no field or variant has this name, at 5")
+    is_wrong<Gear>(heap, "Bow", "it ends within a value, at 3")
+    is_wrong<Gear>(heap, "Bow()", "arrows: it is not there, at 0")
+    is_wrong<Gear>(heap, "Bow(1, 2)", "it is not written by the rules, at 7")
+    is_wrong<Gear>(heap, "Bow(arrows: 1)", "arrows: expected a whole number, at 4")
+    is_wrong<Gear>(heap, "7", "expected the name of a variant, at 0")
+    is_wrong<Option<u8>>(heap, "Some(1, 2)", "it is not written by the rules, at 8")
+    is_wrong<OrderedMap<u8, u8>>(
         heap,
         "[(key: 1, value: 2), (key: 1, value: 3)]",
         "[1]: it is there twice, at 27",
     )
-    is_wrong[OrderedMap[u8, u8]](
+    is_wrong<OrderedMap<u8, u8>>(
         heap,
         "[(value: 2, key: 1)]",
         "it is not written by the rules, at 2",
     )
-    is_wrong[()](heap, "None", "expected `()`, at 0")
-    is_wrong[()](heap, "(a: 1)", "a: no field or variant has this name, at 1")
-    is_wrong[Array[u8, 2]](heap, "[1]", "expected a list of 2, at 0")
+    is_wrong<()>(heap, "None", "expected `()`, at 0")
+    is_wrong<()>(heap, "(a: 1)", "a: no field or variant has this name, at 1")
+    is_wrong<Array<u8, 2>>(heap, "[1]", "expected a list of 2, at 0")
 }
 
 test "a number is by the rules of a literal" fn(heap: Heap) {
@@ -309,42 +309,42 @@ test "a number is by the rules of a literal" fn(heap: Heap) {
         (line: "0b12", at: 3),
     ]
     for (line:, at:) in &malformed {
-        let read: Result[i64, ReadError] = text.read(heap, *line)
+        let read: Result<i64, ReadError> = text.read(heap, *line)
         let error = error_of(read.move())
         if error.at() != *at {
             panic("${line}: ${error}")
         }
     }
-    is_wrong[u8](heap, "1.0", "expected a whole number, at 0")
-    is_wrong[u8](heap, "1e2", "expected a whole number, at 0")
-    is_wrong[u8](heap, "-1", "the number does not fit its type, at 0")
-    is_wrong[u8](heap, "\"1\"", "expected a whole number, at 0")
-    is_wrong[i64](heap, "9223372036854775808", "the number does not fit its type, at 0")
-    is_wrong[i64](heap, "-9223372036854775809", "the number does not fit its type, at 0")
-    is_wrong[u64](heap, "18446744073709551616", "the number does not fit its type, at 0")
-    is_wrong[f32](heap, "1.", "it ends within a value, at 2")
-    is_wrong[f32](heap, "1E5", "it is not written by the rules, at 1")
-    is_wrong[f32](heap, "1e+5", "it is not written by the rules, at 2")
-    is_wrong[f32](heap, "1e99", "the number does not fit its type, at 0")
-    is_wrong[f32](heap, "0x1", "it is not written by the rules, at 0")
-    is_wrong[f32](heap, "infinite", "expected a number, at 0")
-    is_wrong[f32](heap, "-NaN", "expected a number, at 0")
+    is_wrong<u8>(heap, "1.0", "expected a whole number, at 0")
+    is_wrong<u8>(heap, "1e2", "expected a whole number, at 0")
+    is_wrong<u8>(heap, "-1", "the number does not fit its type, at 0")
+    is_wrong<u8>(heap, "\"1\"", "expected a whole number, at 0")
+    is_wrong<i64>(heap, "9223372036854775808", "the number does not fit its type, at 0")
+    is_wrong<i64>(heap, "-9223372036854775809", "the number does not fit its type, at 0")
+    is_wrong<u64>(heap, "18446744073709551616", "the number does not fit its type, at 0")
+    is_wrong<f32>(heap, "1.", "it ends within a value, at 2")
+    is_wrong<f32>(heap, "1E5", "it is not written by the rules, at 1")
+    is_wrong<f32>(heap, "1e+5", "it is not written by the rules, at 2")
+    is_wrong<f32>(heap, "1e99", "the number does not fit its type, at 0")
+    is_wrong<f32>(heap, "0x1", "it is not written by the rules, at 0")
+    is_wrong<f32>(heap, "infinite", "expected a number, at 0")
+    is_wrong<f32>(heap, "-NaN", "expected a number, at 0")
 }
 
 test "a text is by the rules of a literal" fn(heap: Heap) {
-    is_wrong[String](heap, "\"a", "it ends within a value, at 2")
-    is_wrong[String](heap, "\"a\nb\"", "it is not written by the rules, at 2")
-    is_wrong[String](heap, "\"\${a}\"", "it is not written by the rules, at 1")
-    is_wrong[String](heap, "\"\\q\"", "it is not written by the rules, at 2")
-    is_wrong[String](heap, "\"\\x80\"", "it is not written by the rules, at 3")
-    is_wrong[String](heap, "\"\\x4\"", "it is not written by the rules, at 4")
-    is_wrong[String](heap, "\"\\u{}\"", "it is not written by the rules, at 4")
-    is_wrong[String](heap, "\"\\u{d800}\"", "it is not written by the rules, at 4")
-    is_wrong[String](heap, "\"\\u{1234567}\"", "it is not written by the rules, at 4")
-    is_wrong[String](heap, "'a'", "expected a text, at 0")
-    is_wrong[char](heap, "''", "it ends within a value, at 2")
-    is_wrong[char](heap, "'ab'", "it is not written by the rules, at 2")
-    is_wrong[char](heap, "\"a\"", "expected one character, at 0")
+    is_wrong<String>(heap, "\"a", "it ends within a value, at 2")
+    is_wrong<String>(heap, "\"a\nb\"", "it is not written by the rules, at 2")
+    is_wrong<String>(heap, "\"\${a}\"", "it is not written by the rules, at 1")
+    is_wrong<String>(heap, "\"\\q\"", "it is not written by the rules, at 2")
+    is_wrong<String>(heap, "\"\\x80\"", "it is not written by the rules, at 3")
+    is_wrong<String>(heap, "\"\\x4\"", "it is not written by the rules, at 4")
+    is_wrong<String>(heap, "\"\\u{}\"", "it is not written by the rules, at 4")
+    is_wrong<String>(heap, "\"\\u{d800}\"", "it is not written by the rules, at 4")
+    is_wrong<String>(heap, "\"\\u{1234567}\"", "it is not written by the rules, at 4")
+    is_wrong<String>(heap, "'a'", "expected a text, at 0")
+    is_wrong<char>(heap, "''", "it ends within a value, at 2")
+    is_wrong<char>(heap, "'ab'", "it is not written by the rules, at 2")
+    is_wrong<char>(heap, "\"a\"", "expected one character, at 0")
 }
 
 /// `count` trees, each in the one before it.
@@ -362,16 +362,16 @@ fn nested(heap: Heap, count: usize) -> String {
 
 test "128 values in each other are read, and one more is an error" fn(heap: Heap) {
     // The list of the last is one more than its trees.
-    let read: Result[Tree, ReadError] = text.read(heap, nested(heap, 127).as_str())
+    let read: Result<Tree, ReadError> = text.read(heap, nested(heap, 127).as_str())
     assert(read is Ok(_))
-    let read: Result[Tree, ReadError] = text.read(heap, nested(heap, 128).as_str())
+    let read: Result<Tree, ReadError> = text.read(heap, nested(heap, 128).as_str())
     assert(error_of(read.move()).kind() == ReadErrorKind.TooDeep)
 }
 
 test "a text that is cut short or changed is an error or a value" fn(heap: Heap) {
     let written = text.write(heap, &save(heap), Layout.OneLine)
     for len in 0..written.len() {
-        let read: Result[Save, ReadError] = text.read(heap, &written.as_str()[..len])
+        let read: Result<Save, ReadError> = text.read(heap, &written.as_str()[..len])
         error_of(read.move()).drop()
     }
     mut bytes = Vec.from_slice(heap, written.as_str().as_bytes())
@@ -380,7 +380,7 @@ test "a text that is cut short or changed is an error or a value" fn(heap: Heap)
         for byte in 0..128_u32 {
             bytes[at] = u8.from(byte)
             let line = Str.from_bytes(bytes.as_slice()) else { continue }
-            let read: Result[Save, ReadError] = text.read(heap, line)
+            let read: Result<Save, ReadError> = text.read(heap, line)
             read.drop()
         }
         bytes[at] = was

@@ -3,7 +3,7 @@ use core.vec.Vec
 
 /// Writes the bits of a scan, the highest of each byte first.
 pub struct BitWriter {
-    pub file: Vec[u8],
+    pub file: Vec<u8>,
     /// The bits that are not written yet, the first one the highest.
     held: u64,
     count: u32,
@@ -11,7 +11,7 @@ pub struct BitWriter {
 
 impl BitWriter {
     /// After what a file has by then.
-    pub fn new(file: Vec[u8]) -> BitWriter {
+    pub fn new(file: Vec<u8>) -> BitWriter {
         BitWriter(file: file.move(), held: 0, count: 0)
     }
 
@@ -54,7 +54,7 @@ impl BitWriter {
     }
 
     /// Fills the last byte with ones, and gives the file.
-    pub fn end(self: Self) -> Vec[u8] {
+    pub fn end(self: Self) -> Vec<u8> {
         mut writer = self.move()
         writer.held |= (!0_u64) >> u64.from(writer.count)
         while writer.count > 0 {

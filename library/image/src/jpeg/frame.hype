@@ -11,7 +11,7 @@ pub struct Frame {
     /// The most of any component, across and down.
     pub across: u32,
     pub down: u32,
-    pub parts: Vec[Component],
+    pub parts: Vec<Component>,
 }
 
 /// One of the numbers of each pixel, in blocks of 8 by 8.
@@ -22,7 +22,7 @@ pub struct Component {
     pub down: u32,
     /// Which of the tables divided it, and that one as it was when its first scan came, in the order of the rows.
     pub table: u8,
-    pub steps: Option[Steps],
+    pub steps: Option<Steps>,
     /// How many samples there are, without what fills the last blocks.
     pub width: usize,
     pub height: usize,
@@ -30,11 +30,11 @@ pub struct Component {
     pub blocks_across: usize,
     pub blocks_down: usize,
     /// By the order they are coded in, how many low bits of each frequency are still to come. `UNSENT` of one of which there is nothing.
-    pub missing: Array[u8, 64],
+    pub missing: Array<u8, 64>,
     /// The samples, `blocks_across * 8` in a row.
-    pub samples: Vec[u8],
+    pub samples: Vec<u8>,
     /// Of a progressive picture what is known so far, 64 for each block, in the order of the rows.
-    pub known: Vec[i16],
+    pub known: Vec<i16>,
 }
 
 pub comptime UNSENT = 255_u8

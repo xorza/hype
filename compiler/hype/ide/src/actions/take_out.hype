@@ -24,7 +24,7 @@ struct Value {
 }
 
 /// The selected value as a `let`, where it may be one.
-fn value(program: &Program, file: FileId, selection: Span) -> Option[Value] {
+fn value(program: &Program, file: FileId, selection: Span) -> Option<Value> {
     let selected = Selected.new(program, file, selection)?
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
@@ -53,7 +53,7 @@ pub fn take_out_value(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let heap = program.heap
     let Value(node:, statement:, named:, is_open:) = value(program, file, selection)?
     let ast = program.sources.ast(file)

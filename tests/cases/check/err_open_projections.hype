@@ -2,17 +2,17 @@
 name = "corpus.err_open_projections"
 //- src/main.hype
 // What an associated type of a value with an open number is, beside a type that it is not.
-struct Kept[T] { value: T }
+struct Kept<T> { value: T }
 trait Plain { }
 trait Here { type Out
     fn here(self: &Self) -> Self.Out }
 impl Plain for u8 { }
 impl Plain for i32 { }
-impl[T: Plain] Plain for Kept[T] { }
-impl[T: Plain] Here for Kept[T] { type Out = T
+impl<T: Plain> Plain for Kept<T> { }
+impl<T: Plain> Here for Kept<T> { type Out = T
     fn here(self: &Self) -> T { loop { } } }
-fn here_of[T: Here](from: &T) -> T.Out { from.here() }
+fn here_of<T: Here>(from: &T) -> T.Out { from.here() }
 fn a() { let b: i32 = here_of(&Kept(value: 1)) }
 fn b() { let b: bool = here_of(&Kept(value: 1)) }
-fn c() { let b: Kept[i32] = here_of(&Kept(value: 1)) }
+fn c() { let b: Kept<i32> = here_of(&Kept(value: 1)) }
 fn main() { }

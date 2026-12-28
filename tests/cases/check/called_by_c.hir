@@ -22,9 +22,9 @@ main.gives(f: &fn(i32)) -> ()
       Binding f: &fn(i32)
 main.kept_of_u8() -> ()
   Block: ()
-    Let kept: Option[extern fn(*u8) -> i32]
-      Variant Some: Option[extern fn(*u8) -> i32]
-        value: Call same[u8]: extern fn(*u8) -> i32
+    Let kept: Option<extern fn(*u8) -> i32>
+      Variant Some: Option<extern fn(*u8) -> i32>
+        value: Call same<u8>: extern fn(*u8) -> i32
           Function of_u8: extern fn(*u8) -> i32
 main.mirrored(p: Point, n: u8) -> Point
   Block: Point
@@ -53,10 +53,10 @@ main.prints(into: *mut u8, n: i32) -> ()
   Block: ()
     Let into#1: *Handed
       Pointer: *Handed
-        Call *mut T.cast[u8, Handed]: *mut Handed
+        Call *mut T.cast<u8, Handed>: *mut Handed
           Binding into: *mut u8
     Block: ()
-      Call Out.print[dyn Out]: ()
+      Call Out.print<dyn Out>: ()
         Field out: &dyn Out
           Deref: Handed
             Binding into#1: *Handed
@@ -70,7 +70,7 @@ main.prints(into: *mut u8, n: i32) -> ()
             Ref: &Quiet
               Binding Out: Quiet
           value: Block: ()
-            Call Out.print[Quiet]: ()
+            Call Out.print<Quiet>: ()
               Binding Out#1: &Quiet
               Binding n: i32
             value: Call gives: ()
@@ -103,18 +103,18 @@ main.uses_them(data: *mut u8, Out: &impl Out) -> i64
       Function seek: extern fn(i64) -> i64
     Let mut hooks: Hooks
       Struct: Hooks
-        notify: Variant Some: Option[extern fn(*mut u8, i32)]
+        notify: Variant Some: Option<extern fn(*mut u8, i32)>
           value: Function prints: extern fn(*mut u8, i32)
         data: Binding data: *mut u8
     Assign: ()
-      Field notify: Option[extern fn(*mut u8, i32)]
+      Field notify: Option<extern fn(*mut u8, i32)>
         Binding hooks: Hooks
-      Variant None: Option[extern fn(*mut u8, i32)]
+      Variant None: Option<extern fn(*mut u8, i32)>
     Let copied: extern fn(i64) -> i64
       If: extern fn(i64) -> i64
         cond: Is: bool
-          Variant None: Option[extern fn(*mut u8, i32)]
-          Field notify: Option[extern fn(*mut u8, i32)]
+          Variant None: Option<extern fn(*mut u8, i32)>
+          Field notify: Option<extern fn(*mut u8, i32)>
             Binding hooks: Hooks
         then: Block: extern fn(i64) -> i64
           value: Function doubled: extern fn(i64) -> i64
@@ -124,15 +124,15 @@ main.uses_them(data: *mut u8, Out: &impl Out) -> i64
       Let ended: extern fn()
         Match: extern fn()
           Arm: extern fn()
-            Variant Some: Option[extern fn()]
+            Variant Some: Option<extern fn()>
               value: Binding else: extern fn()
             Binding else: extern fn()
           Arm: Never
-            Variant None: Option[extern fn()]
+            Variant None: Option<extern fn()>
             Block: Never
               value: Return: Never
                 Literal 0: i64
-          Call sort: Option[extern fn()]
+          Call sort: Option<extern fn()>
             Binding data: *mut u8
             Literal 1: usize
             Binding order: extern fn(*u8, *u8) -> i32
@@ -141,7 +141,7 @@ main.uses_them(data: *mut u8, Out: &impl Out) -> i64
       Call tell: ()
         Literal 1: i64
         Binding copied: extern fn(i64) -> i64
-        Field notify: Option[extern fn(*mut u8, i32)]
+        Field notify: Option<extern fn(*mut u8, i32)>
           Binding hooks: Hooks
       value: Add: i64
         Add: i64
@@ -150,8 +150,8 @@ main.uses_them(data: *mut u8, Out: &impl Out) -> i64
             Binding copied: extern fn(i64) -> i64
           Call runs: i64
             Unsize: &fn(i64) -> i64
-              Ref: &main.uses_them.{closure#0}[impl Out]
-                Closure: main.uses_them.{closure#0}[impl Out]
+              Ref: &main.uses_them.{closure#0}<impl Out>
+                Closure: main.uses_them.{closure#0}<impl Out>
         Call doubled: i64
           Literal 4: i64
 main.uses_them.{closure#0}(x: i64) -> i64

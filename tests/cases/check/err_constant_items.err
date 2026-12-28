@@ -23,5 +23,5 @@ src/main.hype:83:36: error: a reference from `text` is given for a type that an 
 fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
                                    ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:85:40: error: a reference from `value` is given for a type that an `impl` gives as one to constant data
-fn hidden[T: Show](value: &T) -> i32 { pick(&Shown(), value).show() }
+fn hidden<T: Show>(value: &T) -> i32 { pick(&Shown(), value).show() }
                                        ^^^^^^^^^^^^^^^^^^^^^

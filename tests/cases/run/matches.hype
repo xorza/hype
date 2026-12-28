@@ -42,7 +42,7 @@ fn add(n: &mut i64) -> i64 {
     *n
 }
 
-fn pick(loud: Option[Loud], least: i64) -> i64
+fn pick(loud: Option<Loud>, least: i64) -> i64
         uses Out {
     match loud.move() {
         Some(l) if l.n > least => {

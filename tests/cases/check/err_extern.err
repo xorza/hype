@@ -41,16 +41,16 @@ src/main.hype:12:48: error: an `extern` function takes and returns only numbers,
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                                                ^^^^
 src/main.hype:16:27: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
-unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
+unsafe extern fn maybe(n: Option<i32>, r: Option<&i32>, w: Option<*Str>) -> Option<Option<*u8>>
                           ^^^^^^^^^^^
 src/main.hype:16:43: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
-unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
+unsafe extern fn maybe(n: Option<i32>, r: Option<&i32>, w: Option<*Str>) -> Option<Option<*u8>>
                                           ^^^^^^^^^^^^
 src/main.hype:16:60: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
-unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
+unsafe extern fn maybe(n: Option<i32>, r: Option<&i32>, w: Option<*Str>) -> Option<Option<*u8>>
                                                            ^^^^^^^^^^^^
 src/main.hype:16:77: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
-unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
+unsafe extern fn maybe(n: Option<i32>, r: Option<&i32>, w: Option<*Str>) -> Option<Option<*u8>>
                                                                             ^^^^^^^^^^^^^^^^^^^
 src/main.hype:20:16: error: only a function of a library takes more arguments, past `...`
 fn own(x: i32, ...) { }
@@ -79,6 +79,6 @@ src/main.hype:27:21: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:28:26: error: expected `i32`, found `extern fn(&Str, &mut Str) -> &Str`
         let shown: i32 = text
                          ^^^^
-src/main.hype:29:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Option[i32]`
+src/main.hype:29:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Option<i32>`
         fcntl(1, 0, find(None), Some(path), Some(1_i32)).drop()
                                             ^^^^^^^^^^^

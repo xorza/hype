@@ -20,7 +20,7 @@ use target.platform.Target
 /// What the start of an executable tells of its id.
 @derive(Copy, Eq)
 export enum BuildId {
-    Known(id: Array[u8, ID_LEN]),
+    Known(id: Array<u8, ID_LEN>),
     /// This many bytes are to be asked, or it has none where the file has fewer.
     Past(len: usize),
     /// It has none, or is not made by this package.
@@ -43,14 +43,14 @@ export fn build_id(start: &[u8]) -> BuildId {
     if start.len() < end {
         return BuildId.Past(end)
     }
-    mut id: Array[u8, ID_LEN] = Array.filled(0)
+    mut id: Array<u8, ID_LEN> = Array.filled(0)
     id.as_mut_slice().copy_from(&start[place..end])
     // The bootstrap leaves zeros there.
     if id == Array.filled(0) { BuildId.Unknown } else { BuildId.Known(id) }
 }
 
 /// Where the id is that follows `mark`, which is at `at`.
-fn after(start: &[u8], at: usize, mark: &[u8]) -> Result[usize, BuildId] {
+fn after(start: &[u8], at: usize, mark: &[u8]) -> Result<usize, BuildId> {
     let end = at + mark.len()
     if start.len() < end {
         fail BuildId.Past(end)
@@ -61,14 +61,14 @@ fn after(start: &[u8], at: usize, mark: &[u8]) -> Result[usize, BuildId] {
     end
 }
 
-fn word(start: &[u8], at: usize) -> Result[usize, BuildId] {
+fn word(start: &[u8], at: usize) -> Result<usize, BuildId> {
     if start.len() < at + 4 {
         fail BuildId.Past(at + 4)
     }
     usize.from(u32_at(start, at))
 }
 
-fn in_elf(start: &[u8]) -> Result[usize, BuildId] {
+fn in_elf(start: &[u8]) -> Result<usize, BuildId> {
     // `e_phoff`, and `e_phnum` in the low half of a word.
     let first = word(start, 32)?
     let count = word(start, 56)? & 0xffff
@@ -83,7 +83,7 @@ fn in_elf(start: &[u8]) -> Result[usize, BuildId] {
     fail BuildId.Unknown
 }
 
-fn in_macho(start: &[u8]) -> Result[usize, BuildId] {
+fn in_macho(start: &[u8]) -> Result<usize, BuildId> {
     mut command = 32_usize
     for _ in 0..word(start, 16)? {
         if word(start, command)? == LC_UUID {
@@ -94,7 +94,7 @@ fn in_macho(start: &[u8]) -> Result[usize, BuildId] {
     fail BuildId.Unknown
 }
 
-fn in_pe(start: &[u8]) -> Result[usize, BuildId] {
+fn in_pe(start: &[u8]) -> Result<usize, BuildId> {
     let header = word(start, 0x3c)?
     let section_count = word(start, header + 4)? >> 16
     let optional = header + 24
@@ -115,7 +115,7 @@ fn in_pe(start: &[u8]) -> Result[usize, BuildId] {
 test "the id of an executable is read from its start" fn(heap: Heap)
         uses Threads {
     // What a function of a PE file starts with, and more than the first bytes that are asked.
-    mut code: Array[u8, 5000] = Array.filled(0xcc)
+    mut code: Array<u8, 5000> = Array.filled(0xcc)
     code.as_mut_slice()[..4].copy_from(&[0x55, 0x48, 0x89, 0xe5])
     for name in &["aarch64-linux", "x86_64-linux", "aarch64-macos", "x86_64-windows"] {
         let target = Target.from_name(*name) else { panic("it is a target") }
@@ -158,11 +158,11 @@ test "what no build of this package began has no id" {
     assert(build_id("#!/bin/sh\n".as_bytes()) == BuildId.Unknown)
     assert(build_id("MZ".as_bytes()) == BuildId.Past(0x40))
     // One with no program header.
-    mut elf: Array[u8, 64] = Array.filled(0)
+    mut elf: Array<u8, 64> = Array.filled(0)
     elf.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
     assert(build_id(&elf) == BuildId.Unknown)
     // One whose first header is of a note that lies past what is there, and one whose note is another.
-    mut other: Array[u8, 160] = Array.filled(0)
+    mut other: Array<u8, 160> = Array.filled(0)
     other.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
     put_u32_at(other.as_mut_slice(), 32, 64)
     put_u32_at(other.as_mut_slice(), 56, 1)

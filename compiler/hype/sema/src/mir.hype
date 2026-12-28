@@ -33,27 +33,27 @@ use value.panic_kind.PanicKind
 use value.symbol.Symbol
 use value.un_op.UnOp
 
-export comptime BlockId = Id[Block]
-export comptime LocalId = Id[Local]
-export comptime OperandsId = Id[[Operand]]
-export comptime CasesId = Id[[Case]]
+export comptime BlockId = Id<Block>
+export comptime LocalId = Id<Local>
+export comptime OperandsId = Id<[Operand]>
+export comptime CasesId = Id<[Case]>
 
 /// One function's body as a graph of blocks: what the interpreter runs and a backend
 /// compiles. A panic ends the program, so no edge leaves an operation that can panic.
 export struct Mir {
     /// The first is where the function starts.
-    export blocks: Table[Block],
-    export statements: Vec[Statement],
+    export blocks: Table<Block>,
+    export statements: Vec<Statement>,
     /// Where each statement was written, by its index.
-    export nodes: Vec[NodeId],
+    export nodes: Vec<NodeId>,
     /// The result, then the parameters in their order, then every binding and temporary.
-    export locals: Table[Local],
-    pub projections: Slices[Projection],
-    pub operands: Slices[Operand],
-    pub cases: Slices[Case],
+    export locals: Table<Local>,
+    pub projections: Slices<Projection>,
+    pub operands: Slices<Operand>,
+    pub cases: Slices<Case>,
     export param_count: usize,
     /// What a closure's body reads of its captures, whose names no local has.
-    export captured: Vec[Captured],
+    export captured: Vec<Captured>,
     /// The bounds in force, by which the types of its places go. None is in a body that runs.
     pub env: Run,
 }
@@ -73,13 +73,13 @@ export struct Block {
 export struct Local {
     export ty: TyId,
     /// The binding it is, where the source declares it.
-    pub name: Option[LocalName],
+    pub name: Option<LocalName>,
     /// Where in the source its name stands for it. `None` for one that no name there does.
-    export known: Option[Span],
+    export known: Option<Span>,
 }
 
 impl Local {
-    export fn symbol(self: Self) -> Option[Symbol] {
+    export fn symbol(self: Self) -> Option<Symbol> {
         Some(self.name?.text())
     }
 }
@@ -170,11 +170,11 @@ export struct Case { export value: u64, export target: BlockId }
 export struct Place {
     export local: LocalId,
     /// From the local inwards.
-    pub projection: Id[[Projection]],
+    pub projection: Id<[Projection]>,
 }
 
 /// The projection of a local whole: the first of a body's, as lowering interns it first.
-pub comptime WHOLE: Id[[Projection]] = Id.new(0)
+pub comptime WHOLE: Id<[Projection]> = Id.new(0)
 
 impl Place {
     /// A local as a place.
@@ -237,7 +237,7 @@ export enum Operand {
 
 impl Operand {
     /// The place it reads, where it is no constant.
-    export fn place(self: Self) -> Option[Place] {
+    export fn place(self: Self) -> Option<Place> {
         match self {
             .Copy(place) | .Move(place) => Some(place),
             .Const(..) => None,
@@ -252,7 +252,7 @@ export enum Rvalue {
     Binary(op: BinOp, lhs: Operand, rhs: Operand),
     Unary(op: UnOp, operand: Operand),
     /// `a * b + c` of three floats, rounded once.
-    MulAdd(floats: Array[Operand, 3]),
+    MulAdd(floats: Array<Operand, 3>),
     /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
     /// a `bool`.
     Convert(conversion: Conversion, operand: Operand, to: ConvertTy),
@@ -430,7 +430,7 @@ impl Mir {
     }
 
     /// The blocks that only the end of the one before them leads to, by one way.
-    pub fn continued(self: &Self, heap: Heap) -> BitSet[Block] {
+    pub fn continued(self: &Self, heap: Heap) -> BitSet<Block> {
         // How many ways lead to each block, and one more where one comes from elsewhere.
         mut counts = Vec.filled(heap, self.blocks.len(), 0_usize)
         for block in self.blocks.ids() {
@@ -438,7 +438,7 @@ impl Mir {
                 counts[next.index()] += if next.index() == block.index() + 1 { 1 } else { 2 }
             })
         }
-        mut continued: BitSet[Block] = BitSet.new(heap, self.blocks.len())
+        mut continued: BitSet<Block> = BitSet.new(heap, self.blocks.len())
         for block in self.blocks.ids() {
             if counts[block.index()] == 1 {
                 continued.insert(block)
@@ -456,7 +456,7 @@ impl Mir {
     /// How many steps of a place come before the first through a pointer, where one does. What
     /// is behind a pointer is lent by nothing: as rustc's borrow check ignores a borrow of a
     /// place behind a raw pointer.
-    pub fn before_pointer(self: &Self, program: &Program, place: Place) -> Option[usize] {
+    pub fn before_pointer(self: &Self, program: &Program, place: Place) -> Option<usize> {
         mut ty = self.locals[place.local].ty
         for nth in 0..self.projection(place).len() {
             let step = self.projection(place)[nth]
@@ -764,7 +764,7 @@ pub struct PointsOf { block: BlockId, next: usize, count: usize }
 impl Iterator for PointsOf {
     type Item = Point
 
-    fn next(self: &mut Self) -> Option[Point] {
+    fn next(self: &mut Self) -> Option<Point> {
         if self.next == self.count {
             return None
         }
@@ -779,7 +779,7 @@ pub struct Points { mir: &Mir, of_block: PointsOf, next_block: usize }
 impl Iterator for Points {
     type Item = Point
 
-    fn next(self: &mut Self) -> Option[Point] {
+    fn next(self: &mut Self) -> Option<Point> {
         loop {
             if self.of_block.next() is Some(at) {
                 return Some(at)
@@ -794,12 +794,12 @@ impl Iterator for Points {
 }
 
 /// The locals a place reads to find where it is.
-pub struct IndexLocals { steps: &[Projection], next: usize, range_end: Option[LocalId] }
+pub struct IndexLocals { steps: &[Projection], next: usize, range_end: Option<LocalId> }
 
 impl Iterator for IndexLocals {
     type Item = LocalId
 
-    fn next(self: &mut Self) -> Option[LocalId] {
+    fn next(self: &mut Self) -> Option<LocalId> {
         if self.range_end is Some(end) {
             self.range_end = None
             return Some(end)

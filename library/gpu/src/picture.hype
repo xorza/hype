@@ -14,7 +14,7 @@ export struct Picture {
     pub size: Pixels,
     pub samples: Samples,
     /// The number of the frame that it is, where a window shows it.
-    pub frame: Option[u64],
+    pub frame: Option<u64>,
 }
 
 /// How many places of a pixel are drawn to, each with a color of its own. With four the edge of a triangle is smooth.

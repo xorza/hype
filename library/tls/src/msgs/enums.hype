@@ -26,11 +26,11 @@ impl CodePoint for ClientCertificateType {
 }
 
 impl Codec for ClientCertificateType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         ClientCertificateType.of(u8.read(r)?)
     }
 }
@@ -57,11 +57,11 @@ impl CodePoint for Compression {
 }
 
 impl Codec for Compression {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         Compression.of(u8.read(r)?)
     }
 }
@@ -89,11 +89,11 @@ impl CodePoint for AlertLevel {
 }
 
 impl Codec for AlertLevel {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         AlertLevel.of(u8.read(r)?)
     }
 }
@@ -146,11 +146,11 @@ impl CodePoint for ExtensionType {
 }
 
 impl Codec for ExtensionType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         ExtensionType.of(u16.read(r)?)
     }
 }
@@ -170,11 +170,11 @@ impl CodePoint for ServerNameType {
 }
 
 impl Codec for ServerNameType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         ServerNameType.of(u8.read(r)?)
     }
 }
@@ -197,11 +197,11 @@ impl CodePoint for NamedGroup {
 }
 
 impl Codec for NamedGroup {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         NamedGroup.of(u16.read(r)?)
     }
 }
@@ -228,11 +228,11 @@ impl CodePoint for EcPointFormat {
 }
 
 impl Codec for EcPointFormat {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         EcPointFormat.of(u8.read(r)?)
     }
 }
@@ -259,11 +259,11 @@ impl CodePoint for EcCurveType {
 }
 
 impl Codec for EcCurveType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         EcCurveType.of(u8.read(r)?)
     }
 }
@@ -284,11 +284,11 @@ impl CodePoint for PskKeyExchangeMode {
 }
 
 impl Codec for PskKeyExchangeMode {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         PskKeyExchangeMode.of(u8.read(r)?)
     }
 }
@@ -315,11 +315,11 @@ impl CodePoint for KeyUpdateRequest {
 }
 
 impl Codec for KeyUpdateRequest {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         KeyUpdateRequest.of(u8.read(r)?)
     }
 }
@@ -339,11 +339,11 @@ impl CodePoint for CertificateStatusType {
 }
 
 impl Codec for CertificateStatusType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         CertificateStatusType.of(u8.read(r)?)
     }
 }

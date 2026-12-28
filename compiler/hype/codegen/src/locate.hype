@@ -48,60 +48,60 @@ pub struct Known {
 /// Filled anew for each function.
 pub struct Locator {
     /// Those with code, by their scopes, the function's own first.
-    pub variables: Vec[Located],
+    pub variables: Vec<Located>,
     /// Where they are, those of each in a row: by the bytes they have, and then by where they start.
-    pub spans: Vec[ShownSpan],
+    pub spans: Vec<ShownSpan>,
     /// Those whose address starts at a name.
-    pub named: Vec[NamedSpan],
+    pub named: Vec<NamedSpan>,
 
     preds: Preds,
-    by_scope: Groups[Id[Variable]],
-    marks: Groups[MarkAt],
+    by_scope: Groups<Id<Variable>>,
+    marks: Groups<MarkAt>,
     /// The parts of the variables that are told of apart, those of each variable in a row.
-    cells: Vec[Cell],
-    cells_of: Vec[Run],
+    cells: Vec<Cell>,
+    cells_of: Vec<Run>,
     /// Which each mark tells of, by its index.
-    cell_of: Vec[Option[usize]],
+    cell_of: Vec<Option<usize>>,
     /// A buffer for the bytes of one variable's.
-    bytes: Vec[Bytes],
+    bytes: Vec<Bytes>,
 
     /// What one cell is as each block starts, or `None` where that is not known yet, and as each ends where
     /// a mark in it says so.
-    at_start: Vec[Option[State]],
-    at_end: Vec[Option[State]],
+    at_start: Vec<Option<State>>,
+    at_end: Vec<Option<State>>,
     /// Where a cell is something else as a block starts than as the one written before it ends.
-    arrivals: Vec[Arrival],
-    arriving: Groups[Arrival],
+    arrivals: Vec<Arrival>,
+    arriving: Groups<Arrival>,
 
     /// What each cell is where the walk stands, and since where it has been in its place.
-    states: Vec[State],
-    open: Vec[Option[Open]],
+    states: Vec<State>,
+    open: Vec<Option<Open>>,
     /// The first cell that needs each value, and the ones before and after each cell in such a list.
-    first_of: Vec[Option[usize]],
-    before: Vec[Option[usize]],
-    after: Vec[Option[usize]],
+    first_of: Vec<Option<usize>>,
+    before: Vec<Option<usize>>,
+    after: Vec<Option<usize>>,
     /// The value in each register, by its index, and a register each value is in, which is no scratch one: no step
     /// says that it loses that.
-    regs: Vec[Option[ValueId]],
-    reg_of: Vec[Option[AnyReg]],
+    regs: Vec<Option<ValueId>>,
+    reg_of: Vec<Option<AnyReg>>,
     /// The registers as the one way to a block leaves them, a row a block, and whether it is written.
-    ways: Vec[Option[ValueId]],
-    has_way: Vec[bool],
+    ways: Vec<Option<ValueId>>,
+    has_way: Vec<bool>,
     /// The values whose memory has the next one of a block's parameter already.
-    stale: Vec[ValueId],
+    stale: Vec<ValueId>,
     /// Those that may be elsewhere as a block starts.
-    moved: Vec[ValueId],
+    moved: Vec<ValueId>,
     /// The block whose parameters are not in memory yet.
-    opening: Option[BlockId],
-    found: Vec[Found],
+    opening: Option<BlockId>,
+    found: Vec<Found>,
     aside: Aside,
-    by_cell: Groups[Found],
+    by_cell: Groups<Found>,
 }
 
 @derive(Copy)
 pub struct Located {
-    pub variable: Id[Variable],
-    pub scope: Option[usize],
+    pub variable: Id<Variable>,
+    pub scope: Option<usize>,
     /// Where its spans end, and those of the next one start.
     pub spans_end: usize,
 }
@@ -114,7 +114,7 @@ pub struct NamedSpan { pub span: usize, pub name: Name }
 struct MarkAt { block: BlockId, mark: usize }
 
 @derive(Copy)
-struct Cell { variable: Id[Variable], bytes: Bytes, has_marks: bool }
+struct Cell { variable: Id<Variable>, bytes: Bytes, has_marks: bool }
 
 /// What some bytes of a variable are.
 @derive(Copy, Eq)
@@ -136,9 +136,9 @@ struct Found { cell: usize, start: usize, end: usize, place: Place }
 
 /// What was found in the code that the checks go to.
 struct Aside {
-    found: Vec[Found],
+    found: Vec<Found>,
     /// The last of each cell.
-    lasts: Vec[Option[usize]],
+    lasts: Vec<Option<usize>>,
 }
 
 impl Aside {
@@ -161,9 +161,9 @@ impl Aside {
     }
 }
 
-comptime NO_VALUE: Option[ValueId] = None
+comptime NO_VALUE: Option<ValueId> = None
 
-comptime NO_CELL: Option[usize] = None
+comptime NO_CELL: Option<usize> = None
 
 impl Locator {
     pub fn new(heap: Heap) -> Self {
@@ -700,7 +700,7 @@ impl Locator {
     }
 
     /// A register that holds nothing has a value from `at` on.
-    fn give(self: &mut Self, known: Known, reg: AnyReg, value: Option[ValueId], at: usize) {
+    fn give(self: &mut Self, known: Known, reg: AnyReg, value: Option<ValueId>, at: usize) {
         self.regs[reg.index()] = value
         if value is Some(value) &&
                 self.reg_of[value.index()] is None &&
@@ -755,7 +755,7 @@ impl Locator {
     }
 
     /// The value that says where a cell is.
-    fn value_of(self: &Self, known: Known, cell: usize) -> Option[ValueId] {
+    fn value_of(self: &Self, known: Known, cell: usize) -> Option<ValueId> {
         match self.states[cell] {
             .Gone => None,
             .Home => {
@@ -796,7 +796,7 @@ impl Locator {
     }
 
     /// Where a cell of a state is now, for a debugger to read the variable there.
-    fn place(self: &Self, known: Known, cell: usize, state: State) -> Option[Place] {
+    fn place(self: &Self, known: Known, cell: usize, state: State) -> Option<Place> {
         let Cell(variable:, bytes:, ..) = self.cells[cell]
         let variable = known.function.variables[variable]
         let place = match state {
@@ -832,7 +832,7 @@ impl Locator {
     }
 
     /// Where a value is now: in its memory, where it has some.
-    fn place_of(self: &Self, known: Known, value: ValueId) -> Option[Place] {
+    fn place_of(self: &Self, known: Known, value: ValueId) -> Option<Place> {
         let nth = value.index()
         let is_to_come = known.plan.given[nth] is Some(_) &&
             self.opening is Some(block) &&
@@ -900,10 +900,10 @@ impl Locator {
 
 /// What a step writes to a register: a value, or nothing that is known.
 @derive(Copy)
-struct Change { to: AnyReg, value: Option[ValueId] }
+struct Change { to: AnyReg, value: Option<ValueId> }
 
 /// What an action writes to a register, where each has what `regs` says.
-fn change(known: Known, action: Action, regs: &[Option[ValueId]]) -> Option[Change] {
+fn change(known: Known, action: Action, regs: &[Option<ValueId>]) -> Option<Change> {
     match action {
         .Inst(value) if known.function.insts[value].class != Class.Nothing => {
             Some(Change(to: known.plan.given[value.index()]?, value: Some(value)))
@@ -916,7 +916,7 @@ fn change(known: Known, action: Action, regs: &[Option[ValueId]]) -> Option[Chan
 }
 
 /// Where the variables of a scope, or of the function itself, are among the groups.
-fn key_of(scope: Option[usize]) -> usize {
+fn key_of(scope: Option<usize>) -> usize {
     match scope {
         Some(scope) => 1 + scope,
         None => 0,
@@ -941,7 +941,7 @@ fn is_same(function: &Function, a: State, b: State) -> bool {
 }
 
 /// The last block with code of a variable's scope.
-fn last_block(known: Known, variable: Id[Variable]) -> usize {
+fn last_block(known: Known, variable: Id<Variable>) -> usize {
     let scope = known.scopes.of_variables[variable.index()]
     let end = match scope {
         Some(Shown(scope: Some(scope))) => known.scopes.body_ends[scope],

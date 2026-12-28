@@ -26,7 +26,7 @@ export enum What {
     /// One of these traits, brought in: each has the function named there.
     Trait(traits: &[DefId]),
     /// These functions, in the order their trait or their effect declares them, in the `impl` whose header is there.
-    Functions(functions: Vec[DefId]),
+    Functions(functions: Vec<DefId>),
     /// These fields, of the value there.
     Fields(fields: &[MissingField]),
     /// `used`, among the effects that the function `user` declares.
@@ -41,9 +41,9 @@ export enum What {
 @derive(Eq)
 export struct MissingArms {
     /// What each matches.
-    export patterns: Vec[String],
+    export patterns: Vec<String>,
     /// The structs that these name.
-    export named: Vec[DefId],
+    export named: Vec<DefId>,
 }
 
 /// A field that a value lacks.
@@ -63,8 +63,8 @@ export enum FieldGiven {
 
 /// What is missing in `file` where a place of `within` is wrong, as far as the program is checked, in the order the errors
 /// were found. What is so in one instance of a function alone is none, as others may lack nothing there.
-export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing] {
-    mut missing: Vec[Missing] = Vec.new(program.heap)
+export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing> {
+    mut missing: Vec<Missing> = Vec.new(program.heap)
     let editor = program.editor.as_ref() else { return missing }
     let record = &editor.record
     let broken = program.broken_names()
@@ -139,7 +139,7 @@ export fn uses_of(program: &Program, user: DefId) -> NodeId {
 
 /// The function that `user` is written in, or is, where it may declare that it uses `effect_def`. One that a trait declares does
 /// so where the trait does, and an operation where the implementation is no default.
-fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId] {
+fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option<DefId> {
     mut user = user
     // Each is written in the one after it.
     while program.defs[user].parent is .Body(outer) {

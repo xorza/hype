@@ -3,15 +3,15 @@ name = "hype.core"
 unsafe = true
 //- src/main.hype
 @intrinsic
-fn size_of[T]() -> usize
+fn size_of<T>() -> usize
 
 @lang
-impl[T] *mut T {
+impl<T> *mut T {
     @intrinsic
     pub unsafe fn add(self: Self, count: usize) -> *mut T
 
     @intrinsic
-    pub fn cast[U](self: Self) -> *mut U
+    pub fn cast<U>(self: Self) -> *mut U
 }
 
 unsafe fn second(p: *mut i64) -> i64 {
@@ -27,6 +27,6 @@ fn main() {
         *p = second(p) + *read
         *bytes = 4
     }
-    let size = size_of[i64]()
+    let size = size_of<i64>()
     size.drop()
 }

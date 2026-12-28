@@ -20,18 +20,18 @@ impl Reader {
         Reader(bytes:)
     }
 
-    pub fn align(self: &mut Self, to: usize) -> Option[()] {
+    pub fn align(self: &mut Self, to: usize) -> Option<()> {
         self.at += (to - self.at % to) % to
         if self.at <= self.bytes.len() { Some(()) } else { None }
     }
 
-    pub fn byte(self: &mut Self) -> Option[u8] {
+    pub fn byte(self: &mut Self) -> Option<u8> {
         let value = *self.bytes.get(self.at)?
         self.at += 1
         Some(value)
     }
 
-    pub fn number(self: &mut Self) -> Option[u32] {
+    pub fn number(self: &mut Self) -> Option<u32> {
         self.align(4)?
         mut value = 0_u32
         for nth in 0_u32..4 {
@@ -41,7 +41,7 @@ impl Reader {
     }
 
     /// Of a text, a path or a list of bytes.
-    fn take(self: &mut Self, len: usize) -> Option[&[u8]] from inner(self) {
+    fn take(self: &mut Self, len: usize) -> Option<&[u8]> from inner(self) {
         if len > self.bytes.len() - self.at {
             return None
         }
@@ -50,23 +50,23 @@ impl Reader {
         Some(&self.bytes[start..self.at])
     }
 
-    pub fn text(self: &mut Self) -> Option[&Str] from inner(self) {
+    pub fn text(self: &mut Self) -> Option<&Str> from inner(self) {
         let len = usize.from(self.number()?)
         self.ended_text(len)
     }
 
-    pub fn signature(self: &mut Self) -> Option[&Str] from inner(self) {
+    pub fn signature(self: &mut Self) -> Option<&Str> from inner(self) {
         let len = usize.from(self.byte()?)
         self.ended_text(len)
     }
 
-    fn ended_text(self: &mut Self, len: usize) -> Option[&Str] from inner(self) {
+    fn ended_text(self: &mut Self, len: usize) -> Option<&Str> from inner(self) {
         let text = Str.from_bytes(self.take(len)?)?
         if self.byte()? == 0 { Some(text) } else { None }
     }
 
     /// Where a list ends that starts here, whose parts are each at a multiple of `align`.
-    pub fn list(self: &mut Self, align: usize) -> Option[usize] {
+    pub fn list(self: &mut Self, align: usize) -> Option<usize> {
         let len = usize.from(self.number()?)
         self.align(align)?
         if len <= self.bytes.len() - self.at { Some(self.at + len) } else { None }
@@ -77,11 +77,11 @@ impl Reader {
     }
 
     /// Goes past values of these types.
-    pub fn skip(self: &mut Self, types: &Str) -> Option[()] {
+    pub fn skip(self: &mut Self, types: &Str) -> Option<()> {
         self.skip_all(types.as_bytes(), 0)
     }
 
-    fn skip_all(self: &mut Self, types: &[u8], depth: usize) -> Option[()] {
+    fn skip_all(self: &mut Self, types: &[u8], depth: usize) -> Option<()> {
         mut types = types
         while !types.is_empty() {
             let len = len_of_first(types, 0)?
@@ -91,7 +91,7 @@ impl Reader {
         Some(())
     }
 
-    fn skip_one(self: &mut Self, one: &[u8], depth: usize) -> Option[()] {
+    fn skip_one(self: &mut Self, one: &[u8], depth: usize) -> Option<()> {
         if depth == DEPTH_MAX {
             return None
         }
@@ -130,7 +130,7 @@ impl Reader {
     }
 }
 
-fn align_of(type_: u8) -> Option[usize] {
+fn align_of(type_: u8) -> Option<usize> {
     match char.from(type_) {
         'y' | 'g' | 'v' => Some(1),
         'n' | 'q' => Some(2),
@@ -141,7 +141,7 @@ fn align_of(type_: u8) -> Option[usize] {
 }
 
 /// How many letters the first type of `types` has.
-fn len_of_first(types: &[u8], depth: usize) -> Option[usize] {
+fn len_of_first(types: &[u8], depth: usize) -> Option<usize> {
     if depth == DEPTH_MAX {
         return None
     }
@@ -199,12 +199,12 @@ test "what is written is read, and every part of it that is cut is not" fn(heap:
 }
 
 test "types that are none, and those that never end, are not gone past" {
-    let zeros: Array[u8, 64] = Array.filled(0)
+    let zeros: Array<u8, 64> = Array.filled(0)
     for types in &["z", "(", "(u", "a", "a{", "a{su", ")", "(a)"] {
         assert(Reader.new(&zeros).skip(*types) is None)
     }
     // A variant in a variant, on and on.
-    mut deep: Array[u8, 512] = Array.filled(0)
+    mut deep: Array<u8, 512> = Array.filled(0)
     for nth in 0_usize..170 {
         deep[nth * 3] = 1
         deep[nth * 3 + 1] = 118

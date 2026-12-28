@@ -64,16 +64,16 @@ fn e(b: bool) {
  return missing }
     f(true)
 }
-fn g(b: Option[i32]) {
+fn g(b: Option<i32>) {
     let f = |n: i32| { b? }
     f(true)
 }
-fn h(b: Option[i32]) {
+fn h(b: Option<i32>) {
     let f = |n: i32| { let x = b?
  Some(x) }
     f(true)
 }
-fn i(b: Option[i32]) {
+fn i(b: Option<i32>) {
     let f = |n: i32| { let x = b?
  true }
     let x: i32 = f(1)
@@ -120,11 +120,11 @@ fn g() {
     let f = |n: i32| missing
     let x: () = f
 }
-fn h(n: Option[i32]) {
+fn h(n: Option<i32>) {
     let f = |n: i32| missing
     f(n)
 }
-fn i(n: Option[i32]) {
+fn i(n: Option<i32>) {
     let f = |n: i32| missing
     let x: i32 = f(n)
 }

@@ -15,8 +15,8 @@ use window.WindowId
 /// How a gamepad stands: what is down in the order of `BUTTONS`, and where each of `AXES` is.
 @derive(Copy, Eq)
 pub struct PadReading {
-    pub are_down: Array[bool, 15] = Array.filled(false),
-    pub places: Array[f32, 6] = Array.filled(0.0),
+    pub are_down: Array<bool, 15> = Array.filled(false),
+    pub places: Array<f32, 6> = Array.filled(0.0),
 }
 
 struct Pad {
@@ -29,9 +29,9 @@ struct Pad {
 
 /// Those that are plugged in, once the program asked for them.
 pub struct Pads {
-    list: Vec[Pad],
+    list: Vec<Pad>,
     /// The window that has the keys, as the program was told.
-    focus: Option[WindowId],
+    focus: Option<WindowId>,
     number_next: u32,
 }
 
@@ -45,7 +45,7 @@ impl Pads {
         self: &mut Self,
         name: String,
         reading: &PadReading,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) -> PadId {
         let id = PadId(number: self.number_next)
         self.number_next += 1
@@ -55,14 +55,14 @@ impl Pads {
         id
     }
 
-    pub fn unplug(self: &mut Self, id: PadId, events: &mut Deque[Event]) {
+    pub fn unplug(self: &mut Self, id: PadId, events: &mut Deque<Event>) {
         let at = self.list.iter().position(|it| it.id == id) else { return }
         self.list.remove(at).drop()
         events.push_back(Event.PadUnplugged(id))
     }
 
     /// The gamepad stands so now.
-    pub fn read(self: &mut Self, id: PadId, reading: &PadReading, events: &mut Deque[Event]) {
+    pub fn read(self: &mut Self, id: PadId, reading: &PadReading, events: &mut Deque<Event>) {
         let pad = self.list.iter_mut().find(|it| it.id == id) else { return }
         for nth in 0..BUTTONS.len() {
             let is_down = reading.are_down[nth]
@@ -81,7 +81,7 @@ impl Pads {
 
     /// Whether `event`, which comes from the front of `events`, is to be told: nothing of a gamepad is while no window has the
     /// keys. As one gets them the program is told where each axis is, and takes each button to be up.
-    pub fn hear(self: &mut Self, event: &Event, events: &mut Deque[Event]) -> bool {
+    pub fn hear(self: &mut Self, event: &Event, events: &mut Deque<Event>) -> bool {
         match event {
             .Focused(window:, is_focused:) => {
                 if *is_focused {
@@ -120,7 +120,7 @@ impl Pads {
         }
     }
 
-    fn heard(self: &mut Self, id: PadId) -> Option[&mut Pad] {
+    fn heard(self: &mut Self, id: PadId) -> Option<&mut Pad> {
         if self.focus is None {
             return None
         }
@@ -129,7 +129,7 @@ impl Pads {
 }
 
 /// Where each axis is that is not at 0.
-fn push_places(id: PadId, reading: &PadReading, events: &mut Deque[Event]) {
+fn push_places(id: PadId, reading: &PadReading, events: &mut Deque<Event>) {
     for nth in 0..AXES.len() {
         let to = reading.places[nth]
         if to != 0.0 {
@@ -140,7 +140,7 @@ fn push_places(id: PadId, reading: &PadReading, events: &mut Deque[Event]) {
 
 /// What of the queue is told.
 @when(test)
-fn drain(heap: Heap, pads: &mut Pads, events: &mut Deque[Event]) -> Vec[Event] {
+fn drain(heap: Heap, pads: &mut Pads, events: &mut Deque<Event>) -> Vec<Event> {
     mut told = Vec.new(heap)
     while events.pop_front() is Some(event) {
         if pads.hear(&event, events) {

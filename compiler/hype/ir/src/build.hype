@@ -50,23 +50,23 @@ pub struct Builder {
     heap: Heap,
     pub leaves: Leaves,
     /// The memory of each local, by its index.
-    pub homes: Vec[ValueId],
+    pub homes: Vec<ValueId>,
     /// The first block of each of the `Mir`'s, by its index, and `None` for one nothing leads to.
-    blocks: Vec[Option[BlockId]],
+    blocks: Vec<Option<BlockId>>,
     /// The `Mir`'s blocks in the order they are written.
-    order: Vec[mir.BlockId],
+    order: Vec<mir.BlockId>,
     /// Those of them that end with a wait, in that order: a run goes on from the first by the state 1.
-    pub waits: Vec[mir.BlockId],
+    pub waits: Vec<mir.BlockId>,
     /// The blocks on the way from the first to the one a walk is at, and how many of the ways on of
     /// each it took.
-    walk: Vec[(block: mir.BlockId, taken: usize)],
+    walk: Vec<(block: mir.BlockId, taken: usize)>,
     /// The values of what is being read, and above them those of what that needs.
-    pub values: Vec[ValueId],
-    pub classes: Vec[Class],
+    pub values: Vec<ValueId>,
+    pub classes: Vec<Class>,
     /// The parts of the parameters that are stored to slots.
-    pub given: Vec[Given],
+    pub given: Vec<Given>,
     /// The variables in each slot that a local has.
-    pub in_slots: Groups[Id[Variable]],
+    pub in_slots: Groups<Id<Variable>>,
 }
 
 /// One function being built.
@@ -77,13 +77,13 @@ pub struct Building {
     pub by: &mut Builder,
     pub out: &mut Function,
     /// Where what is built was written.
-    pub origin: Id[Origin],
+    pub origin: Id<Origin>,
     /// Where the caller has the result go, for one that is not passed apart.
-    result: Option[ValueId],
+    result: Option<ValueId>,
     /// Of a function that may wait, which is built as its `run`.
-    frame: Option[&Frame],
+    frame: Option<&Frame>,
     /// The hidden tag last read, up to the switch by which its block ends.
-    hidden: Option[HiddenRead],
+    hidden: Option<HiddenRead>,
 }
 
 /// A hidden tag that was read to tell the variant of an enum.
@@ -98,7 +98,7 @@ struct HiddenRead {
 
 /// A place: its address, and how many values it has where it is a slice or a text.
 @derive(Copy)
-pub struct At { pub base: ValueId, pub offset: u64, len: Option[ValueId], pub ty: TyId }
+pub struct At { pub base: ValueId, pub offset: u64, len: Option<ValueId>, pub ty: TyId }
 
 /// A scalar that is read.
 @derive(Copy)
@@ -127,7 +127,7 @@ impl Builder {
         program: &Program,
         instance: InstanceId,
         out: &mut Function,
-    ) -> Result[(), Unbuilt] {
+    ) -> Result<(), Unbuilt> {
         let mir = program.mir(instance)
         self.homes.clear()
         self.values.clear()
@@ -239,7 +239,7 @@ fn is_pair(program: &Program, ty: TyId) -> bool {
 }
 
 impl Building {
-    fn function(self: &mut Self) -> Result[(), Unbuilt] {
+    fn function(self: &mut Self) -> Result<(), Unbuilt> {
         match self.frame {
             Some(frame) => start_run(self, frame),
             None => self.start(),
@@ -330,7 +330,7 @@ impl Building {
     }
 
     /// The statements of a block, and its end.
-    fn block(self: &mut Self, block: mir.BlockId) -> Result[(), Unbuilt] {
+    fn block(self: &mut Self, block: mir.BlockId) -> Result<(), Unbuilt> {
         let mir = self.mir
         let statements = mir.blocks[block].statements
         let node = mir.blocks[block].node
@@ -743,7 +743,7 @@ impl Building {
     }
 
     /// The hidden tag whose variant's position a switch on `value` is by, where that is one.
-    fn hidden_read(self: &Self, value: Operand) -> Option[HiddenRead] {
+    fn hidden_read(self: &Self, value: Operand) -> Option<HiddenRead> {
         let read = self.hidden?
         match value {
             .Copy(place) | .Move(place) if place.local == read.position => Some(read),

@@ -43,7 +43,7 @@ impl Number {
     }
 
     /// The sum, or `None` where no type holds it.
-    pub(parent) fn plus(self: Self, other: Number) -> Option[Number] {
+    pub(parent) fn plus(self: Self, other: Number) -> Option<Number> {
         if self.is_negative != other.is_negative {
             return Some(
                 if self.size >= other.size {
@@ -60,7 +60,7 @@ impl Number {
     }
 
     /// The product, or `None` where no type holds it.
-    pub(parent) fn times(self: Self, other: Number) -> Option[Number] {
+    pub(parent) fn times(self: Self, other: Number) -> Option<Number> {
         if other.size != 0 && self.size > U64_MAX / other.size {
             return None
         }
@@ -111,7 +111,7 @@ export fn range(ty: IntType) -> (min: Number, max: Number) {
 }
 
 /// The bits of a number, or `None` where the type does not hold it.
-export fn bits(ty: IntType, value: Number) -> Option[u64] {
+export fn bits(ty: IntType, value: Number) -> Option<u64> {
     let (min:, max:) = range(ty)
     if value < min || value > max {
         return None

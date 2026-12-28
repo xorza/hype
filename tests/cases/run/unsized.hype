@@ -20,7 +20,7 @@ fn tell(x: &Str)
     Out.print(x)
 }
 
-fn same[@unsized T](x: &T) -> &T {
+fn same<@unsized T>(x: &T) -> &T {
     x
 }
 
@@ -40,19 +40,19 @@ impl Length for Str {
     }
 }
 
-impl[T] Length for [T] {
+impl<T> Length for [T] {
     fn length(self: &Self) -> i64 {
         i64.from(self.len()) * 100
     }
 }
 
-impl[@unsized T: Length] Length for &T {
+impl<@unsized T: Length> Length for &T {
     fn length(self: &Self) -> i64 {
         (*self).length() + 1
     }
 }
 
-fn twice[T: Length](x: T) -> i64 {
+fn twice<T: Length>(x: T) -> i64 {
     x.twice()
 }
 
@@ -68,7 +68,7 @@ fn lengths(text: &Str, bytes: &[u8])
     say(erased.length())
 }
 
-struct Kept[@unsized T] { at: &T, tag: i64 }
+struct Kept<@unsized T> { at: &T, tag: i64 }
 
 fn total(xs: &[i64]) -> i64 {
     mut sum = 0_i64
@@ -79,7 +79,7 @@ fn total(xs: &[i64]) -> i64 {
 }
 
 // One with no size of its own is shown through the reference to it.
-fn shown[@unsized T: Show](x: &T)
+fn shown<@unsized T: Show>(x: &T)
         uses Out {
     Out.print("<${*x}>")
 }

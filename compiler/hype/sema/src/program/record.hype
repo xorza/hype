@@ -47,7 +47,7 @@ export struct Holds { export ty: TyId, export mutability: Mutability }
 pub struct CheckedBody {
     pub hir: Hir,
     /// The types of its expressions whose values are copied where they are given.
-    pub copied: Set[TyId],
+    pub copied: Set<TyId>,
 }
 
 /// A body may be checked more than once, as for each turn of a `comptime for`, and its names stand here
@@ -55,27 +55,27 @@ pub struct CheckedBody {
 export struct Record {
     heap: Heap,
     /// Those of each file, in the order they were met.
-    names: Vec[Set[NameUse]],
+    names: Vec<Set<NameUse>>,
     /// Of a binding. `None` for a name of all that a variant holds, which is no one value, and for one that is of
     /// another type each time.
-    holds: Map[TokenKey, Option[Holds]],
+    holds: Map<TokenKey, Option<Holds>>,
     /// Of a field.
-    field_tys: Map[NodeKey, TyId],
+    field_tys: Map<NodeKey, TyId>,
     /// Of each function and each test whose body has nothing wrong, but of one that reflects.
-    pub bodies: Map[DefId, CheckedBody],
+    pub bodies: Map<DefId, CheckedBody>,
     /// The arms that the `match` lacks whose error is told at a place.
-    export missing_arms: Lacked[MissingArms],
+    export missing_arms: Lacked<MissingArms>,
     /// The fields that the value there lacks.
-    pub missing_fields: Lacked[Vec[MissingField]],
+    pub missing_fields: Lacked<Vec<MissingField>>,
     /// The traits not brought in that have the function named there.
-    pub missing_traits: Lacked[Vec[DefId]],
+    pub missing_traits: Lacked<Vec<DefId>>,
 }
 
 /// What is missing at each place where the check tells so. `None` where it is not written, or is another each time.
-export struct Lacked[T] { by_place: Map[Location, Option[T]] }
+export struct Lacked<T> { by_place: Map<Location, Option<T>> }
 
-impl[T: Eq] Lacked[T] {
-    pub fn add(self: &mut Self, at: Location, lacked: Option[T]) {
+impl<T: Eq> Lacked<T> {
+    pub fn add(self: &mut Self, at: Location, lacked: Option<T>) {
         let is_other = match self.by_place.get(&at) {
             Some(before) => *before != lacked,
             None => false,
@@ -83,7 +83,7 @@ impl[T: Eq] Lacked[T] {
         self.by_place.insert(at, if is_other { None } else { lacked.move() }).drop()
     }
 
-    export fn get(self: &Self, at: Location) -> Option[&T] {
+    export fn get(self: &Self, at: Location) -> Option<&T> {
         self.by_place.get(&at)?.as_ref()
     }
 }
@@ -109,7 +109,7 @@ impl Record {
         self.names[file.index()].insert(NameUse(start:, meaning:)).drop()
     }
 
-    pub fn hold(self: &mut Self, binding: TokenKey, holds: Option[Holds]) {
+    pub fn hold(self: &mut Self, binding: TokenKey, holds: Option<Holds>) {
         let before = self.holds.insert(binding, holds)
         if before is Some(before) && before != holds {
             self.holds.insert(binding, None).drop()
@@ -123,15 +123,15 @@ impl Record {
     }
 
     /// The names of a file, in no order of their places.
-    export fn names_of(self: &Self, file: FileId) -> Option[&Set[NameUse]] {
+    export fn names_of(self: &Self, file: FileId) -> Option<&Set<NameUse>> {
         self.names.as_slice().get(file.index())
     }
 
-    export fn holds_of(self: &Self, binding: TokenKey) -> Option[Holds] {
+    export fn holds_of(self: &Self, binding: TokenKey) -> Option<Holds> {
         *self.holds.get(&binding)?
     }
 
-    export fn field_ty(self: &Self, field: NodeKey) -> Option[TyId] {
+    export fn field_ty(self: &Self, field: NodeKey) -> Option<TyId> {
         Some(*self.field_tys.get(&field)?)
     }
 }

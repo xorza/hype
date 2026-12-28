@@ -15,7 +15,7 @@ use source.source_file.{FileId, SourceFile}
 export fn render_errors(
     heap: Heap,
     ast: &Ast,
-    files: &Table[SourceFile],
+    files: &Table<SourceFile>,
     file: FileId,
     page: Page,
     out: &mut String,
@@ -31,7 +31,7 @@ export fn render_errors(
 }
 
 /// The errors by where they start and then where they end, those of one place as they were found.
-export fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
+export fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec<SyntaxError> {
     mut sorted = Vec.from_slice(heap, errors)
     sort(sorted.as_mut_slice())
     sorted

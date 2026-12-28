@@ -1,17 +1,17 @@
 main.<First as Pick>.pick(self: &First, a: &i64) -> &i64
   Block: &i64
     value: Binding a: &i64
-main.<Holder[T] as Named>.into_name(self: Holder[T]) -> &Str
+main.<Holder<T> as Named>.into_name(self: Holder<T>) -> &Str
   Block: &Str
-    value: Call Named.name[T]: &Str
+    value: Call Named.name<T>: &Str
       Field item: &T
-        Binding self: Holder[T]
-main.<Holder[T] as Named>.name(self: &Holder[T]) -> &Str
+        Binding self: Holder<T>
+main.<Holder<T> as Named>.name(self: &Holder<T>) -> &Str
   Block: &Str
-    value: Call Named.name[T]: &Str
+    value: Call Named.name<T>: &Str
       Field item: &T
-        Deref: Holder[T]
-          Binding self: &Holder[T]
+        Deref: Holder<T>
+          Binding self: &Holder<T>
 main.<View as Named>.into_name(self: View) -> &Str
   Block: &Str
     value: Field text: &Str
@@ -76,11 +76,11 @@ main.View.borrowed(self: &View) -> &&Str
 main.View.or(self: &View, text: &Str) -> &Str
   Block: &Str
     value: Binding text: &Str
-main.all_named(of: Holder[T], other: &Str) -> &Str
+main.all_named(of: Holder<T>, other: &Str) -> &Str
   Block: &Str
-    value: Call Named.name[Holder[T]]: &Str
-      Ref: &Holder[T]
-        Binding of: Holder[T]
+    value: Call Named.name<Holder<T>>: &Str
+      Ref: &Holder<T>
+        Binding of: Holder<T>
 main.both(a: &Str, b: &Str) -> ()
   Block: ()
 main.call(f: &fn(p0: &i64, &i64) -> &i64 from p0, a: &i64) -> &i64
@@ -118,18 +118,18 @@ main.first(a: &i64, b: &i64) -> &i64
     value: Binding a: &i64
 main.holds_no_holder(view: &View) -> &Str
   Block: &Str
-    Let holder: Holder[View]
-      Struct: Holder[View]
+    Let holder: Holder<View>
+      Struct: Holder<View>
         item: Binding view: &View
         count: Literal 1: i64
     Let name: &Str
-      Call Named.name[Holder[View]]: &Str
-        Ref: &Holder[View]
-          Binding holder: Holder[View]
+      Call Named.name<Holder<View>>: &Str
+        Ref: &Holder<View>
+          Binding holder: Holder<View>
     value: Binding name: &Str
 main.lent(of: &T) -> &Str
   Block: &Str
-    value: Call Named.name[T]: &Str
+    value: Call Named.name<T>: &Str
       Binding of: &T
 main.main() -> ()
   Block: ()
@@ -203,12 +203,12 @@ main.name(from: &i64) -> i64
       Binding from: &i64
 main.named(of: T) -> &Str
   Block: &Str
-    value: Call Named.into_name[T]: &Str
+    value: Call Named.into_name<T>: &Str
       Move: T
         Binding of: T
 main.picked(by: &T, a: &i64) -> &i64
   Block: &i64
-    value: Call Pick.pick[T]: &i64
+    value: Call Pick.pick<T>: &i64
       Binding by: &T
       Binding a: &i64
 main.text(view: View, n: &i64) -> &Str

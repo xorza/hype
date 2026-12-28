@@ -32,9 +32,9 @@ export enum Method {
 
 /// The name of a method that `Method` has no word for.
 @derive(Copy, Eq, Hash)
-export struct OtherMethod { bytes: Array[u8, 24], length: u8 }
+export struct OtherMethod { bytes: Array<u8, 24>, length: u8 }
 
-comptime NAMED: Array[(name: &Str, method: Method), 8] = [
+comptime NAMED: Array<(name: &Str, method: Method), 8> = [
     (name: "GET", method: Method.Get),
     (name: "HEAD", method: Method.Head),
     (name: "POST", method: Method.Post),
@@ -46,13 +46,13 @@ comptime NAMED: Array[(name: &Str, method: Method), 8] = [
 ]
 
 impl Method {
-    pub fn of_bytes(name: &[u8]) -> Result[Method, Malformed] {
+    pub fn of_bytes(name: &[u8]) -> Result<Method, Malformed> {
         for named in &NAMED {
             if named.name.as_bytes() == name {
                 return Ok(named.method)
             }
         }
-        mut bytes: Array[u8, 24] = Array.filled(0)
+        mut bytes: Array<u8, 24> = Array.filled(0)
         if !is_token(name) || name.len() > bytes.len() || name == "CONNECT".as_bytes() {
             fail Malformed.UnknownMethod
         }
@@ -88,7 +88,7 @@ impl Method {
 impl Parse for Method {
     type Error = Malformed
 
-    fn parse(name: &Str) -> Result[Method, Malformed] {
+    fn parse(name: &Str) -> Result<Method, Malformed> {
         Method.of_bytes(name.as_bytes())
     }
 }
@@ -117,7 +117,7 @@ test "a method is what its name says" {
 }
 
 @when(test)
-fn shown[T: Parse + Show](heap: Heap, text: &Str) -> Option[String] {
+fn shown<T: Parse + Show>(heap: Heap, text: &Str) -> Option<String> {
     match T.parse(text) {
         Ok(value) => Some(String.from(heap, "${value}")),
         Err(_) => None,
@@ -125,16 +125,16 @@ fn shown[T: Parse + Show](heap: Heap, text: &Str) -> Option[String] {
 }
 
 test "each of what a program reads of a text is read by one trait" fn(heap: Heap) {
-    assert(shown[Method](heap, "PUT") == Some(String.from(heap, "PUT")))
-    assert(shown[Ip](heap, "::1") == Some(String.from(heap, "::1")))
-    assert(shown[Address](heap, "[::1]:2") == Some(String.from(heap, "[::1]:2")))
+    assert(shown<Method>(heap, "PUT") == Some(String.from(heap, "PUT")))
+    assert(shown<Ip>(heap, "::1") == Some(String.from(heap, "::1")))
+    assert(shown<Address>(heap, "[::1]:2") == Some(String.from(heap, "[::1]:2")))
     let date = "2026-12-24T18:30:00Z"
-    assert(shown[Date](heap, date) == Some(String.from(heap, date)))
+    assert(shown<Date>(heap, date) == Some(String.from(heap, date)))
     for none in &[
-        shown[Method](heap, ""),
-        shown[Ip](heap, ""),
-        shown[Address](heap, ""),
-        shown[Date](heap, ""),
+        shown<Method>(heap, ""),
+        shown<Ip>(heap, ""),
+        shown<Address>(heap, ""),
+        shown<Date>(heap, ""),
     ] {
         assert(none is None)
     }

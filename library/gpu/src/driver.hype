@@ -60,7 +60,7 @@ pub struct BlockHandles {
     pub buffer: BufferHandle = BufferHandle(),
     pub address: u64 = 0,
     /// Where the program has it, if it does.
-    pub mapped: Option[*mut u8] = None,
+    pub mapped: Option<*mut u8> = None,
 }
 
 /// What rays are sent against, or through.
@@ -116,24 +116,24 @@ pub trait Driver {
     fn has(self: &Self, feature: GpuFeature) -> bool
 
     /// How many submissions are done.
-    fn done(self: &Self) -> Result[u64, GpuError]
+    fn done(self: &Self) -> Result<u64, GpuError>
 
     /// Waits until the submission of this number is done.
-    fn wait(self: &Self, submitted: u64) -> Result[(), GpuError]
+    fn wait(self: &Self, submitted: u64) -> Result<(), GpuError>
 
     /// Waits for all of them, while nobody submits.
-    fn wait_idle(self: &Self) -> Result[(), GpuError]
+    fn wait_idle(self: &Self) -> Result<(), GpuError>
 
     /// Has all of `commands` run one after another, after all before them, by which `done` comes to `number`. One thread at a time
     /// submits.
-    unsafe fn submit(self: &Self, commands: &[CommandsHandle], number: u64) -> Result[(), GpuError]
+    unsafe fn submit(self: &Self, commands: &[CommandsHandle], number: u64) -> Result<(), GpuError>
 
-    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result[BlockHandles, GpuError]
+    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result<BlockHandles, GpuError>
 
     unsafe fn end_block(self: &Self, block: &BlockHandles)
 
     /// An image that has no memory yet.
-    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result[ImageHandle, GpuError]
+    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result<ImageHandle, GpuError>
 
     unsafe fn image_needs(self: &Self, image: ImageHandle) -> ImageNeeds
 
@@ -143,12 +143,12 @@ pub trait Driver {
         image: ImageHandle,
         memory: MemoryHandle,
         offset: u64,
-    ) -> Result[(), GpuError]
+    ) -> Result<(), GpuError>
 
     unsafe fn end_image(self: &Self, image: ImageHandle)
 
     /// Of all of `texture`.
-    unsafe fn new_view(self: &Self, texture: &Texture) -> Result[ViewHandle, GpuError]
+    unsafe fn new_view(self: &Self, texture: &Texture) -> Result<ViewHandle, GpuError>
 
     /// Of one level of one layer.
     unsafe fn new_flat_view(
@@ -156,14 +156,14 @@ pub trait Driver {
         texture: &Texture,
         level: u32,
         layer: u32,
-    ) -> Result[ViewHandle, GpuError]
+    ) -> Result<ViewHandle, GpuError>
 
     unsafe fn end_view(self: &Self, view: ViewHandle)
 
     /// Has shaders find `view` at `place` of the table, to write to it too where `is_written`. None of them uses the place yet.
     unsafe fn show_view(self: &Self, place: u32, view: ViewHandle, is_written: bool)
 
-    unsafe fn new_sampler(self: &Self, options: &SamplerOptions) -> Result[SamplerHandle, GpuError]
+    unsafe fn new_sampler(self: &Self, options: &SamplerOptions) -> Result<SamplerHandle, GpuError>
 
     unsafe fn end_sampler(self: &Self, sampler: SamplerHandle)
 
@@ -179,7 +179,7 @@ pub trait Driver {
         size: u64,
         block: &BlockHandles,
         offset: u64,
-    ) -> Result[RayHandle, GpuError]
+    ) -> Result<RayHandle, GpuError>
 
     unsafe fn end_rays(self: &Self, rays: RayHandle)
 
@@ -193,20 +193,20 @@ pub trait Driver {
         self: &Self,
         options: &DrawPipelineOptions,
         formats: &Formats,
-    ) -> Result[PipelineHandle, GpuError]
+    ) -> Result<PipelineHandle, GpuError>
 
-    unsafe fn new_compute_pipeline(self: &Self, shader: Shader) -> Result[PipelineHandle, GpuError]
+    unsafe fn new_compute_pipeline(self: &Self, shader: Shader) -> Result<PipelineHandle, GpuError>
 
     unsafe fn end_pipeline(self: &Self, pipeline: PipelineHandle)
 
-    fn new_recorder(self: &Self) -> Result[RecorderHandles, GpuError]
+    fn new_recorder(self: &Self) -> Result<RecorderHandles, GpuError>
 
     /// Empties it. False where it can't be used again.
     unsafe fn reset_recorder(self: &Self, recorder: &RecorderHandles) -> bool
 
     unsafe fn end_recorder(self: &Self, recorder: &RecorderHandles)
 
-    unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result[(), GpuError]
+    unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result<(), GpuError>
 
     /// Begins what is run inside of a pass that draws to `formats`. Several threads do so for one pass.
     unsafe fn begin_part(
@@ -214,9 +214,9 @@ pub trait Driver {
         commands: CommandsHandle,
         formats: &Formats,
         part: PassPart,
-    ) -> Result[(), GpuError]
+    ) -> Result<(), GpuError>
 
-    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError]
+    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result<(), GpuError>
 
     /// Has all that comes next wait until all before is done, and see all that it wrote.
     unsafe fn wait_for_all_before(self: &Self, commands: CommandsHandle)
@@ -288,11 +288,11 @@ pub trait Driver {
     )
 
     /// Runs `groups` of the task shader, or of the mesh shader where there is none before it.
-    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>)
 
     unsafe fn draw_meshes_from(self: &Self, commands: CommandsHandle, groups: BufferPlace)
 
-    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
+    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>)
 
     unsafe fn dispatch_from(self: &Self, commands: CommandsHandle, groups: BufferPlace)
 
@@ -348,7 +348,7 @@ pub trait Driver {
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Box[dyn Presenter], GpuError] from device
+    ) -> Result<Box<dyn Presenter>, GpuError> from device
 }
 
 /// Where the draws of a pass are recorded.
@@ -377,13 +377,13 @@ pub trait Presenter {
     fn format(self: &Self) -> Format
 
     /// Goes on to a picture of `size`, or gives the last one again that was not presented.
-    fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError]
+    fn next(self: &mut Self, size: Pixels) -> Result<(), GpuError>
 
     /// What `next` went on to, if it was not presented.
-    fn picture(self: &Self) -> Option[&Picture]
+    fn picture(self: &Self) -> Option<&Picture>
 
     /// Submits `commands`, and shows the picture once they are done.
-    fn present(self: &mut Self, commands: Commands) -> Result[(), GpuError]
+    fn present(self: &mut Self, commands: Commands) -> Result<(), GpuError>
 
     /// Ends all it has, once nothing uses it.
     fn end(self: &mut Self)

@@ -13,8 +13,8 @@ use std.out.Out
 
 /// A comparison of `u64` takes a second register of vectors on its way.
 extern fn compared(a: *u64, b: *u64) -> u64 {
-    let a: Simd[u64, 4] = Simd.load(unsafe { from_parts(a, 4) })
-    let b: Simd[u64, 4] = Simd.load(unsafe { from_parts(b, 4) })
+    let a: Simd<u64, 4> = Simd.load(unsafe { from_parts(a, 4) })
+    let b: Simd<u64, 4> = Simd.load(unsafe { from_parts(b, 4) })
     let least = a.lt_each(b).select(a, b).to_array()
     least[0] + least[1] + least[2] + least[3]
 }
@@ -54,7 +54,7 @@ fn main()
     let (low:, high:) = (low: [1_u64, 20, 3, 1 << 63], high: [10_u64, 2, 30, 4])
     Out.print("${compared(low.as_slice().as_ptr(), high.as_slice().as_ptr())}")
     Out.print("${divided(1234, 100)} ${called(3, 4, 5.0)} ${added(1 << 31, 7)}")
-    mut floats: Array[f64, 16] = Array.filled(0.0)
+    mut floats: Array<f64, 16> = Array.filled(0.0)
     for nth in 0..16_usize {
         floats[nth] = f64.from(nth + 1)
     }

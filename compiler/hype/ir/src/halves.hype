@@ -17,7 +17,7 @@ impl Halves {
         arch: Arch,
         lhs: ValueId,
         rhs: ValueId,
-        origin: Id[Origin],
+        origin: Id<Origin>,
     ) -> Self {
         mut push = |op: Op, class: Class| function.insts.push(Inst(op:, class:, origin:))
         match arch {

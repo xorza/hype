@@ -156,7 +156,7 @@ fn in_no_place(n: i32) {
 
 // A test whose branch leaves takes what it matches as a `match` does, and what is wrong with a method
 // of a text or of a list is told where it is written.
-fn left(pack: Option[Pack]) {
+fn left(pack: Option<Pack>) {
     if pack.move() is Some(p) { return }
     pack.drop()
 }

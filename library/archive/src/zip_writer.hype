@@ -25,10 +25,10 @@ export enum ZipMethod {
 export struct ZipWriter {
     heap: Heap,
     method: ZipMethod,
-    out: Vec[u8],
+    out: Vec<u8>,
     /// What will stand behind all files, of each of them.
-    directory: Vec[u8],
-    names: Set[String],
+    directory: Vec<u8>,
+    names: Set<String>,
 }
 
 impl ZipWriter {
@@ -96,7 +96,7 @@ impl ZipWriter {
     }
 
     /// The whole, with its directory.
-    export fn end(self: Self) -> Vec[u8] {
+    export fn end(self: Self) -> Vec<u8> {
         mut out = self.out.move()
         let from = u64.from(out.len())
         out.push_all(self.directory.as_slice())

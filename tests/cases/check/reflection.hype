@@ -13,11 +13,11 @@ trait Zero { fn zero() -> Self }
 impl Zero for i32 { fn zero() -> i32 { 0 } }
 impl Zero for f32 { fn zero() -> f32 { 0.0 } }
 
-fn names[T]() {
+fn names<T>() {
     comptime for f in T.fields { take(f.name) }
 }
 
-fn numbers[T](x: &T) -> i32 {
+fn numbers<T>(x: &T) -> i32 {
     mut sum = 0_i32
     comptime for f in T.fields {
         comptime if f.type.is_number {
@@ -28,12 +28,12 @@ fn numbers[T](x: &T) -> i32 {
     sum
 }
 
-fn variants[T]() {
+fn variants<T>() {
     comptime for v in T.variants { take(v.name) }
 }
 
 // An arm for each variant, by reference, and a value of each.
-fn arms[E](e: &E, own: E) -> E {
+fn arms<E>(e: &E, own: E) -> E {
     match e {
         comptime for v in E.variants {
             v(a) => { comptime for f in v.fields { let x = &a.get(f) } }
@@ -55,19 +55,19 @@ impl Point {
 }
 
 // A `comptime` that names no parameter leaves the function checked where it is declared.
-fn plain[T](x: T) -> T {
+fn plain<T>(x: T) -> T {
     comptime WIDE = 4_u8 > 3
     comptime if WIDE { x } else { x }
 }
 
-fn first[T, U: Zero](x: &T) -> U {
+fn first<T, U: Zero>(x: &T) -> U {
     comptime Same = U
     let zero: Same = Same.zero()
     comptime if T.is_copy { zero } else { U.zero() }
 }
 
 // A closure is of the function it stands in: what is chosen in it is checked alone.
-fn told[T](x: &T) -> &Str {
+fn told<T>(x: &T) -> &Str {
     comptime IS_NUMBER = T.is_number
     let number = |x: &T| {
         comptime if IS_NUMBER { if *x == *x { "number" } else { "none" } } else { "other" }
@@ -93,11 +93,11 @@ impl Parts for Single { type Item = i32 }
 fn main() {
     Single(value: 2).part().drop()
     let p = Point(x: 1, y: 2.0, tag: "p")
-    names[Point]()
-    names[(b: bool, a: u8)]()
-    names[i32]()
+    names<Point>()
+    names<(b: bool, a: u8)>()
+    names<i32>()
     numbers(&p).drop()
-    variants[Shape]()
+    variants<Shape>()
     arms(&Shape.Dot, Shape.Dot).drop()
     p.own()
     plain(3_u8).drop()

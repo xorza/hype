@@ -19,13 +19,13 @@ pub comptime IS_ASKED: bool = target.os != Os.Linux
 /// Where nobody is asked, it is not to be called.
 pub fn verify_server_cert(
     heap: Heap,
-    extra_roots: &[Vec[u8]],
+    extra_roots: &[Vec<u8>],
     end_entity: &[u8],
     intermediates: &[&[u8]],
     server_name: ServerName,
     ocsp_response: &[u8],
     now: Time,
-) -> Result[(), CertificateError] {
+) -> Result<(), CertificateError> {
     mut roots = Vec.new(heap)
     for root in extra_roots {
         roots.push(root.as_slice())

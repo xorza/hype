@@ -20,45 +20,45 @@ struct View { of: &i64 }
 
 impl Shape for View { fn area(self: &Self) -> i64 { *self.of } }
 
-pub fn dyn_outlives(heap: Heap) -> Box[dyn Shape] {
+pub fn dyn_outlives(heap: Heap) -> Box<dyn Shape> {
     let n = 5_i64
     Box.new(heap, View(of: &n))
 }
 
-pub fn closure_outlives(heap: Heap) -> Box[fn() -> i64] {
+pub fn closure_outlives(heap: Heap) -> Box<fn() -> i64> {
     let n = 5_i64
     Box.new(heap, || n)
 }
 
-pub fn made(heap: Heap, n: &i64) -> Box[fn() -> i64] { Box.new(heap, move || *n) }
+pub fn made(heap: Heap, n: &i64) -> Box<fn() -> i64> { Box.new(heap, move || *n) }
 
-pub fn made_outlives(heap: Heap) -> Box[fn() -> i64] {
+pub fn made_outlives(heap: Heap) -> Box<fn() -> i64> {
     let n = 5_i64
     made(heap, &n)
 }
 
-pub fn not_a_shape(heap: Heap) -> Box[dyn Shape] { Box.new(heap, 5_i64) }
+pub fn not_a_shape(heap: Heap) -> Box<dyn Shape> { Box.new(heap, 5_i64) }
 
 pub fn another_alloc(heap: Heap) {
     let arena = Arena.new(heap)
-    let b: Box[dyn Shape] = Box.new(&arena, Square(side: 1))
+    let b: Box<dyn Shape> = Box.new(&arena, Square(side: 1))
 }
 
 pub fn changes(heap: Heap) -> i64 {
     mut count = 0_i64
-    let f: Box[fn()] = Box.new(heap, || { count += 1 })
+    let f: Box<fn()> = Box.new(heap, || { count += 1 })
     f()
     count
 }
 
 pub fn copied(heap: Heap) {
     let square = Box.new(heap, Square(side: 1))
-    let shape: Box[dyn Shape] = square
+    let shape: Box<dyn Shape> = square
 }
 
 pub fn moved(heap: Heap) -> i64 {
     let square = Box.new(heap, Square(side: 1))
-    let shape: Box[dyn Shape] = square.move()
+    let shape: Box<dyn Shape> = square.move()
     square.side
 }
 
@@ -79,17 +79,17 @@ pub fn lent(heap: Heap) -> i64 {
     *side
 }
 
-pub fn private(b: &Box[Square]) { let p = b.pointer }
+pub fn private(b: &Box<Square>) { let p = b.pointer }
 
 // What a `dyn` of a generic function hides is held as what the function was given.
-fn hide[T: Shape](heap: Heap, shape: T) -> Box[dyn Shape] { Box.new(heap, shape.move()) }
+fn hide<T: Shape>(heap: Heap, shape: T) -> Box<dyn Shape> { Box.new(heap, shape.move()) }
 
-fn keep[T: Shape](heap: Heap, all: &mut Vec[Box[dyn Shape]], shape: T) {
+fn keep<T: Shape>(heap: Heap, all: &mut Vec<Box<dyn Shape>>, shape: T) {
     all.push(Box.new(heap, shape.move()))
 }
 
 pub fn hidden(heap: Heap) -> i64 {
-    mut all: Vec[Box[dyn Shape]] = Vec.new(heap)
+    mut all: Vec<Box<dyn Shape>> = Vec.new(heap)
     {
         let first = 1_i64
         let shape = hide(heap, View(of: &first))

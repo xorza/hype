@@ -36,7 +36,7 @@ fn less(n: usize) -> usize {
 }
 
 // A function that asks for no `Show` has none to print by, whatever it is given.
-fn equal[T: Eq](left: T, right: T) -> usize {
+fn equal<T: Eq>(left: T, right: T) -> usize {
     assert(left == right)
     1
 }

@@ -22,21 +22,21 @@ use thread_start.Call
 /// Made for the first `Screen`, and there until the program ends.
 pub(parent) struct Shown {
     kept: Erased,
-    is_open: Atomic[bool],
+    is_open: Atomic<bool>,
     /// Whether the terminal is another way than it was. Whoever is first to say it is not puts it back.
-    is_changed: Atomic[bool],
+    is_changed: Atomic<bool>,
     /// Whether a wait was ended that is not over yet, so that many who end it leave no more than one byte.
-    is_woken: Atomic[bool],
-    device: Option[Device],
-    came: Option[Sequences],
+    is_woken: Atomic<bool>,
+    device: Option<Device>,
+    came: Option<Sequences>,
     /// The one that was told last.
-    size: Option[Size],
+    size: Option<Size>,
     is_ended: bool,
-    bytes: Array[u8, 4096],
+    bytes: Array<u8, 4096>,
 }
 
 impl Shown {
-    pub(parent) unsafe fn open(heap: Heap, options: ScreenOptions) -> Result[(), OpenError] {
+    pub(parent) unsafe fn open(heap: Heap, options: ScreenOptions) -> Result<(), OpenError> {
         unsafe {
             let shown = &mut *made()
             if shown.is_open.swap(true) {
@@ -55,7 +55,7 @@ impl Shown {
         scheduler: &Scheduler,
         heap: Heap,
         options: ScreenOptions,
-    ) -> Result[(), OpenError] {
+    ) -> Result<(), OpenError> {
         unsafe {
             let device = Device.find(options, self.device)?
             self.device = Some(device)
@@ -92,7 +92,7 @@ impl Shown {
         }
     }
 
-    pub(parent) async unsafe fn next() -> Result[Event, Stopped] {
+    pub(parent) async unsafe fn next() -> Result<Event, Stopped> {
         let task = this_task().await()
         unsafe {
             if Task.is_of_world(task) {
@@ -163,7 +163,7 @@ unsafe fn made() -> *mut Shown {
         if runtime.kept_change() is Some(kept) {
             return (*kept).at().cast()
         }
-        let room = heap_alloc(size_of[Shown](), align_of[Shown]()) else { out_of_memory() }
+        let room = heap_alloc(size_of<Shown>(), align_of<Shown>()) else { out_of_memory() }
         let shown: *mut Shown = room.cast()
         let change: &dyn Change = &*shown
         shown.write(

@@ -8,7 +8,7 @@ use core.panic.assert
 fn next(n: &u64) -> u64 {
     *n + 1
 }
-fn turned(xs: &Array[u64, 3]) -> Array[u64, 3] {
+fn turned(xs: &Array<u64, 3>) -> Array<u64, 3> {
     [xs[2], xs[0], xs[1]]
 }
 

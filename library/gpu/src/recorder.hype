@@ -20,7 +20,7 @@ pub comptime GIVEN_ALIGN = 16_u64
 pub struct Recorder {
     pub handles: RecorderHandles,
     /// What the program writes for the commands. The first is of `ROOM`, and the last is free from `used` on.
-    rooms: Vec[Room],
+    rooms: Vec<Room>,
     used: u64,
 }
 
@@ -28,7 +28,7 @@ struct Room { place: BufferPlace, size: u64 }
 
 /// What is being recorded. What fails meanwhile is kept, and told as the commands are submitted, so that no draw has a result of
 /// its own.
-pub struct Recording { pub recorder: Recorder, pub error: Option[GpuError] }
+pub struct Recording { pub recorder: Recorder, pub error: Option<GpuError> }
 
 impl Recorder {
     pub fn new(device: &Device, handles: RecorderHandles) -> Recorder {
@@ -41,7 +41,7 @@ impl Recorder {
     }
 
     /// The memory to be given back before its commands are recorded anew, or before it ends where `is_ending`, one after another.
-    pub fn take_room(self: &mut Self, is_ending: bool) -> Option[BufferPlace] {
+    pub fn take_room(self: &mut Self, is_ending: bool) -> Option<BufferPlace> {
         self.used = 0
         if self.rooms.len() <= if is_ending { 0 } else { 1 } {
             return None
@@ -56,7 +56,7 @@ impl Recorder {
         device: &Device,
         size: u64,
         align: u64,
-    ) -> Result[BufferPlace, GpuError] {
+    ) -> Result<BufferPlace, GpuError> {
         if self.rooms.is_empty() {
             self.add_room(device, ROOM)?
         }
@@ -69,7 +69,7 @@ impl Recorder {
         self.rooms[self.rooms.len() - 1].place.further(start)
     }
 
-    fn add_room(self: &mut Self, device: &Device, size: u64) -> Result[(), GpuError] {
+    fn add_room(self: &mut Self, device: &Device, size: u64) -> Result<(), GpuError> {
         let place = device.take_buffer(size, Memory.Upload)?
         self.rooms.push(Room(place:, size:))
     }
@@ -81,7 +81,7 @@ impl Recording {
     }
 
     /// Writes `items` to memory that is there until the commands are done, and says where.
-    pub fn give[T: GpuData](self: &mut Self, device: &Device, items: &[T]) -> Address[T] {
+    pub fn give<T: GpuData>(self: &mut Self, device: &Device, items: &[T]) -> Address<T> {
         let place = self.write(
             device,
             items.len() * T.layout().size,
@@ -101,7 +101,7 @@ impl Recording {
         len: usize,
         align: u64,
         write: fn(&mut [u8]),
-    ) -> Option[BufferPlace] {
+    ) -> Option<BufferPlace> {
         if len == 0 {
             return None
         }
@@ -117,14 +117,14 @@ impl Recording {
     }
 
     /// Gives the shaders of what comes next in `commands`, which are its own, the bytes of `root`.
-    pub fn set_root[R: GpuData](
+    pub fn set_root<R: GpuData>(
         self: &mut Self,
         device: &Device,
         commands: CommandsHandle,
         root: &R,
     ) {
-        comptime SIZE = root_size[R]()
-        mut bytes: Array[u8, SIZE] = Array.filled(0)
+        comptime SIZE = root_size<R>()
+        mut bytes: Array<u8, SIZE> = Array.filled(0)
         root.write(&mut bytes)
         unsafe { device.driver.set_root(commands, &bytes, device, self) }
     }
@@ -138,7 +138,7 @@ impl Recording {
 }
 
 /// How many bytes a root has, asked as the program is compiled, which is when one that no shader could be given is refused.
-fn root_size[R: GpuData]() -> usize {
+fn root_size<R: GpuData>() -> usize {
     let size = R.layout().size
     if size > ROOT_SIZE_MAX {
         panic(

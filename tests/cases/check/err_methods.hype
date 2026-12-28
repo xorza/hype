@@ -30,7 +30,7 @@ impl Missing { fn lost() -> Missing { missing } }
 impl i32 { fn big() { } }
 impl &Player { fn far() { } }
 impl Tile { fn mine() { } }
-impl[T] Player { fn generic() { } }
+impl<T> Player { fn generic() { } }
 impl Shape for Player { fn area() { } }
 @lang impl Other { fn marked() { } }
 

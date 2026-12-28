@@ -16,16 +16,16 @@ use subtle.constant_time_compare
 /// intermediate results of the compression function on the B-byte blocks (K0 ⊕ ipad) and (K0 ⊕ opad) can be
 /// precomputed once, at the time of generation of the key K, or before its first use. […] These stored intermediate
 /// values shall be treated and protected in the same manner as secret keys."
-export struct Hmac[H: Hash] {
+export struct Hmac<H: Hash> {
     /// The hash with the padded key written.
     outer: H,
     keyed: H,
     inner: H,
 }
 
-impl[H: Hash] Hmac[H] {
+impl<H: Hash> Hmac<H> {
     /// By `hash`, of which what was written to it is forgotten.
-    export fn new(hash: H, key: &[u8]) -> Hmac[H] {
+    export fn new(hash: H, key: &[u8]) -> Hmac<H> {
         mut outer = hash.move()
         outer.reset()
         mut inner = outer.clone()
@@ -33,7 +33,7 @@ impl[H: Hash] Hmac[H] {
         assert(block_size <= BLOCK_SIZE_MAX)
         assert(inner.size() <= SIZE_MAX)
         assert(inner.size() <= block_size)
-        mut pad = Array[u8, BLOCK_SIZE_MAX].filled(0)
+        mut pad = Array<u8, BLOCK_SIZE_MAX>.filled(0)
         if key.len() > block_size {
             // If key is too big, hash it.
             mut hashed = outer.clone()
@@ -60,7 +60,7 @@ impl[H: Hash] Hmac[H] {
 
     /// The authentication code of what was written, into `size` bytes. More may be written after it.
     export fn sum(self: &Self, out: &mut [u8]) {
-        mut hashed = Array[u8, SIZE_MAX].filled(0)
+        mut hashed = Array<u8, SIZE_MAX>.filled(0)
         let hashed = &mut hashed[..self.size()]
         self.inner.sum(hashed)
         mut outer = self.outer.clone()
@@ -71,7 +71,7 @@ impl[H: Hash] Hmac[H] {
 
     /// Whether `mac` is the authentication code of what was written. The time does not tell where the two differ.
     export fn verify(self: &Self, mac: &[u8]) -> bool {
-        mut expected = Array[u8, SIZE_MAX].filled(0)
+        mut expected = Array<u8, SIZE_MAX>.filled(0)
         let expected = &mut expected[..self.size()]
         self.sum(expected)
         let is_right = constant_time_compare(expected, mac)
@@ -94,12 +94,12 @@ impl[H: Hash] Hmac[H] {
         self.inner = self.keyed.clone()
     }
 
-    export fn clone(self: &Self) -> Hmac[H] {
+    export fn clone(self: &Self) -> Hmac<H> {
         Hmac(outer: self.outer.clone(), keyed: self.keyed.clone(), inner: self.inner.clone())
     }
 }
 
-impl[H: Hash] Destroy for Hmac[H] {
+impl<H: Hash> Destroy for Hmac<H> {
     fn destroy(self: &mut Self) {
         wipe_hash(&mut self.outer)
         wipe_hash(&mut self.keyed)
@@ -114,7 +114,7 @@ test "what was written to the hash before is no part of a code" {
     let of = |hash: sha256.Digest| {
         mut mac = Hmac.new(hash.move(), &key)
         mac.write("text".as_bytes())
-        mut code = Array[u8, 32].filled(0)
+        mut code = Array<u8, 32>.filled(0)
         mac.sum(&mut code)
         code
     }

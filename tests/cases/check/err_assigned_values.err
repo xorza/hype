@@ -82,7 +82,7 @@ fn p() { [nope] = 1 }
 src/main.hype:17:11: error: `nope` is not declared
 fn p() { [nope] = 1 }
           ^^^^
-src/main.hype:18:10: error: nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`
+src/main.hype:18:10: error: nothing states the type of this array's values: state it, as `let a: Array<u8, 0> = []`
 fn q() { [] = 1 }
          ^^
 src/main.hype:18:10: error: this cannot be assigned to

@@ -10,10 +10,10 @@ use core.marker.Copy
 
 /// A scalar field element in the Montgomery domain.
 @derive(Copy)
-struct P256OrdMontElement { limbs: Array[u64, 4] }
+struct P256OrdMontElement { limbs: Array<u64, 4> }
 
 /// The inverse of `k` modulo ord(G), and 0 of 0. `k` must be reduced.
-pub fn p256_ord_inverse(k: &Array[u64, 4]) -> Array[u64, 4] {
+pub fn p256_ord_inverse(k: &Array<u64, 4>) -> Array<u64, 4> {
     // Inversion is implemented as exponentiation by n - 2, per Fermat's little theorem.
     //
     // The sequence of 38 multiplications and 254 squarings is derived from
@@ -350,7 +350,7 @@ fn p256_ord_sqr(arg1: &P256OrdMontElement, n: u32) -> P256OrdMontElement {
 }
 
 /// Translates a field element out of the Montgomery domain.
-fn p256_ord_from_montgomery(arg1: &P256OrdMontElement) -> Array[u64, 4] {
+fn p256_ord_from_montgomery(arg1: &P256OrdMontElement) -> Array<u64, 4> {
     let x1 = arg1.limbs[0]
     let x2 = x1.wrapping_mul(0xccd1c8aaee00bc4f)
     let (high: x5, low: x4) = x2.mul_wide(0xffffffff00000000)
@@ -436,7 +436,7 @@ fn p256_ord_from_montgomery(arg1: &P256OrdMontElement) -> Array[u64, 4] {
 }
 
 /// Translates a field element into the Montgomery domain.
-fn p256_ord_to_montgomery(arg1: &Array[u64, 4]) -> P256OrdMontElement {
+fn p256_ord_to_montgomery(arg1: &Array<u64, 4>) -> P256OrdMontElement {
     let x1 = arg1[1]
     let x2 = arg1[2]
     let x3 = arg1[3]

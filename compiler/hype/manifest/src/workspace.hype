@@ -22,7 +22,7 @@ export comptime ROOT: &Str = "."
 
 /// What a `workspace.hype` states.
 @derive(Eq)
-export struct Workspace { members: Vec[Member], rules: RootRules, dependencies: Vec[Dependency] }
+export struct Workspace { members: Vec<Member>, rules: RootRules, dependencies: Vec<Dependency> }
 
 /// A package of a workspace.
 @derive(Eq)
@@ -36,7 +36,7 @@ export struct Member {
 enum Key { Members, AllowUnsafe, AllowEffects, Dependencies, Pins }
 
 impl Key {
-    fn from_name(name: &Str) -> Option[Self] {
+    fn from_name(name: &Str) -> Option<Self> {
         Some(match name {
             "members" => Key.Members,
             "allow_unsafe" => Key.AllowUnsafe,
@@ -57,8 +57,8 @@ impl Workspace {
         ast: &Ast,
         text: &Str,
         symbols: &mut StrInterner,
-        errors: &mut Vec[ManifestError],
-    ) -> Option[Self] {
+        errors: &mut Vec<ManifestError>,
+    ) -> Option<Self> {
         mut reader = Reader.new(heap, ast, text, symbols, errors)
         let entries = reader.entries(ManifestFile.Workspace, |name| Key.from_name(name))
         let entries = entries.as_slice()
@@ -109,10 +109,10 @@ impl Workspace {
 
 impl Member {
     /// Reads `members`, `value`: an array of folders, each once on every system. Each that is wrong is reported.
-    fn read_all(reader: &mut Reader, value: NodeId) -> Vec[Member] {
+    fn read_all(reader: &mut Reader, value: NodeId) -> Vec<Member> {
         let ast = reader.ast
         let text = reader.text
-        mut members: Vec[Member] = Vec.new(reader.heap)
+        mut members: Vec<Member> = Vec.new(reader.heap)
         mut names = PortableNames.new(reader.heap)
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),

@@ -14,7 +14,7 @@ pub struct Listener { pub dispatcher: Dispatcher, pub session: *mut u8 }
 
 impl Listener {
     /// Has the session told of each event of `object`, which was made just now.
-    pub unsafe fn listen[T: Object](self: &Self, object: T) {
+    pub unsafe fn listen<T: Object>(self: &Self, object: T) {
         unsafe { wayland.listen(object, self.dispatcher, self.session) }
     }
 }

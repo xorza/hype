@@ -19,17 +19,17 @@ use types.unify.param_index
 
 /// A generic argument with the regions of the type it is, each an `R` to who asks.
 @derive(Eq)
-pub struct ArgRegions[R] {
+pub struct ArgRegions<R> {
     pub arg: Arg,
-    pub regions: Vec[R],
+    pub regions: Vec<R>,
     /// Those of the body's own type parameters the type holds, which are of no reference it
     /// writes.
-    pub hidden: Vec[R],
+    pub hidden: Vec<R>,
 }
 
-impl[R] ArgRegions[R] {
+impl<R> ArgRegions<R> {
     /// An argument as itself, whatever a body hides in it.
-    pub fn new(heap: Heap, arg: Arg, regions: Vec[R]) -> ArgRegions[R] {
+    pub fn new(heap: Heap, arg: Arg, regions: Vec<R>) -> ArgRegions<R> {
         ArgRegions(arg:, regions: regions.move(), hidden: Vec.new(heap))
     }
 }
@@ -38,9 +38,9 @@ impl[R] ArgRegions[R] {
 /// the type are of `whole`.
 pub fn through(
     heap: Heap,
-    regions: &[OfRegion[usize]],
-    whole: &[OfRegion[usize]],
-) -> Vec[OfRegion[usize]] {
+    regions: &[OfRegion<usize>],
+    whole: &[OfRegion<usize>],
+) -> Vec<OfRegion<usize>> {
     mut found = Vec.new(heap)
     for of in regions {
         let nth = of.region else {
@@ -64,25 +64,25 @@ comptime DEPTH_MAX: usize = 32
 /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
 /// argument where the impl gives the argument, and of each one the impl's header writes
 /// where the impl writes a reference, or of none where the header writes none.
-pub fn regions[R: Copy](
+pub fn regions<R: Copy>(
     assocty: AssocTy,
     program: &Program,
     ty: TyId,
-    env: &[ArgRegions[R]],
+    env: &[ArgRegions<R>],
     first: usize,
-    found: &mut Vec[OfRegion[R]],
+    found: &mut Vec<OfRegion<R>>,
 ) {
     regions_at(assocty, program, ty, env, first, 0, found)
 }
 
-fn regions_at[R: Copy](
+fn regions_at<R: Copy>(
     assocty: AssocTy,
     program: &Program,
     ty: TyId,
-    env: &[ArgRegions[R]],
+    env: &[ArgRegions<R>],
     first: usize,
     depth: usize,
-    found: &mut Vec[OfRegion[R]],
+    found: &mut Vec<OfRegion<R>>,
 ) {
     let count = region_count(program, ty)
     if count == 0 {
@@ -117,7 +117,7 @@ fn regions_at[R: Copy](
             return
         }
     }
-    mut every: Vec[R] = Vec.new(program.heap)
+    mut every: Vec<R> = Vec.new(program.heap)
     for arg in env {
         every.push_all(arg.regions.as_slice())
     }
@@ -125,7 +125,7 @@ fn regions_at[R: Copy](
 }
 
 /// Adds to `found` that each of `positions` is of every one of `regions`.
-fn of_each[R: Copy](positions: Range[usize], regions: &[R], found: &mut Vec[OfRegion[R]]) {
+fn of_each<R: Copy>(positions: Range<usize>, regions: &[R], found: &mut Vec<OfRegion<R>>) {
     for position in positions.move() {
         if regions.is_empty() {
             found.push(OfRegion(position:, region: None))
@@ -138,12 +138,12 @@ fn of_each[R: Copy](positions: Range[usize], regions: &[R], found: &mut Vec[OfRe
 
 /// The regions of `ty`, which a `dyn` states for this type, or its trait, or one that it builds on:
 /// `None` where the type it is of is no `dyn`, or neither is so.
-fn through_dyn[R: Copy](
+fn through_dyn<R: Copy>(
     assocty: AssocTy,
     program: &Program,
     ty: TyId,
-    env: &[ArgRegions[R]],
-) -> Option[Vec[R]] {
+    env: &[ArgRegions<R>],
+) -> Option<Vec<R>> {
     let param = param_index(program, program.types.args[assocty.args][0])?
     let dyn_ty = match env[param].arg {
         .Ty(ty) => match program.types[ty] {
@@ -172,16 +172,16 @@ fn through_dyn[R: Copy](
 
 /// What the impl gives this type, the impl's arguments with their regions, and the regions
 /// its header writes: `None` where the arguments name no impl, as a `dyn`'s.
-fn through_impl[R: Copy](
+fn through_impl<R: Copy>(
     assocty: AssocTy,
     program: &Program,
-    env: &[ArgRegions[R]],
-) -> Option[(ty: TyId, args: Vec[ArgRegions[R]], regions: Vec[R])] {
+    env: &[ArgRegions<R>],
+) -> Option<(ty: TyId, args: Vec<ArgRegions<R>>, regions: Vec<R>)> {
     let trait_def = match program.defs[assocty.item].parent {
         .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
     }
-    mut given: Vec[&ArgRegions[R]] = Vec.new(program.heap)
+    mut given: Vec<&ArgRegions<R>> = Vec.new(program.heap)
     for arg in &program.types.args[assocty.args] {
         let param = match *arg {
             .Ty(ty) => match program.types[ty] {
@@ -203,7 +203,7 @@ fn through_impl[R: Copy](
         .Done(Ok(value)) => value,
         _ => return None,
     }
-    mut args: Vec[ArgRegions[R]] = Vec.new(program.heap)
+    mut args: Vec<ArgRegions<R>> = Vec.new(program.heap)
     for arg in bindings.move() {
         args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))
     }

@@ -196,7 +196,7 @@ impl TokenKind {
     }
 
     /// The words that are keywords.
-    export fn keywords(heap: Heap) -> Vec[&Str] {
+    export fn keywords(heap: Heap) -> Vec<&Str> {
         mut words = Vec.new(heap)
         comptime for v in Self.variants {
             if v.name.starts_with("Kw") {
@@ -341,7 +341,7 @@ impl TokenKind {
 export struct Token { export kind: TokenKind, export start: usize }
 
 /// The place of a token among those of its text.
-export comptime TokenId = Id[Token]
+export comptime TokenId = Id<Token>
 
 test "a word is its keyword or a name" {
     assert(TokenKind.of_word("fn") == TokenKind.KwFn)

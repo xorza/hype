@@ -34,7 +34,7 @@ fn beside_wrong() { nope(None + nah) }
 src/main.hype:13:21: error: `nope` is not declared
 fn beside_empty() { nope(None + []) }
                     ^^^^
-src/main.hype:13:33: error: nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`
+src/main.hype:13:33: error: nothing states the type of this array's values: state it, as `let a: Array<u8, 0> = []`
 fn beside_empty() { nope(None + []) }
                                 ^^
 src/main.hype:14:21: error: `nope` is not declared
@@ -46,7 +46,7 @@ fn number_closure() { nope(2 + (|x| x)) }
 src/main.hype:16:21: error: `nope` is not declared
 fn number_typed() { nope(2_i32 + []) }
                     ^^^^
-src/main.hype:16:34: error: nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`
+src/main.hype:16:34: error: nothing states the type of this array's values: state it, as `let a: Array<u8, 0> = []`
 fn number_typed() { nope(2_i32 + []) }
                                  ^^
 src/main.hype:18:17: error: `nope` is not declared
@@ -58,7 +58,7 @@ fn compared() { nope(1 == 2) }
 src/main.hype:19:23: error: `nope` is not declared
 fn compared_wrong() { nope(None == 1) }
                       ^^^^
-src/main.hype:19:36: error: expected `Option[_]`, found an integer
+src/main.hype:19:36: error: expected `Option<_>`, found an integer
 fn compared_wrong() { nope(None == 1) }
                                    ^
 src/main.hype:21:20: error: `nope` is not declared
@@ -67,10 +67,10 @@ fn mixed(n: i32) { nope(n + true) }
 src/main.hype:21:29: error: expected `i32`, found `bool`
 fn mixed(n: i32) { nope(n + true) }
                             ^^^^
-src/main.hype:23:23: error: a closure does not implement `Add[{integer}]`
+src/main.hype:23:23: error: a closure does not implement `Add<{integer}>`
 fn placed() { let x = run + 1 }
                       ^^^^^^^
-src/main.hype:24:32: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:24:32: error: nothing here states the argument of `T`: a call states it in `< >`
 fn placed_unstated() { let x = None + 1 }
                                ^^^^
 src/main.hype:24:39: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one

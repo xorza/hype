@@ -29,13 +29,13 @@ impl Named for i64 {
 }
 
 struct Has {
-    a: Option[&Nothing],
-    b: Option[&()],
-    c: Option[&dyn Named],
-    d: Option[&[Nothing]],
-    e: Option[&[u64]],
-    f: Option[&Str],
-    g: Option[&fn(i64) -> i64],
+    a: Option<&Nothing>,
+    b: Option<&()>,
+    c: Option<&dyn Named>,
+    d: Option<&[Nothing]>,
+    e: Option<&[u64]>,
+    f: Option<&Str>,
+    g: Option<&fn(i64) -> i64>,
 }
 
 // A digit for each that is there: times what the trait object gives, one more than a length, and what the function gives.
@@ -66,11 +66,11 @@ fn count(has: &Has) -> i32 {
     n
 }
 
-comptime NOTHINGS: Array[Nothing, 0] = []
-comptime NUMBERS: Array[u64, 0] = []
+comptime NOTHINGS: Array<Nothing, 0> = []
+comptime NUMBERS: Array<u64, 0> = []
 comptime NOTHING_SLICE: &[Nothing] = &NOTHINGS
 comptime NUMBER_SLICE: &[u64] = &NUMBERS
-comptime NOWHERE: Option[*u8] = None
+comptime NOWHERE: Option<*u8> = None
 comptime KEPT = Has(
     a: Some(&Nothing()),
     b: Some(&()),
@@ -84,15 +84,15 @@ comptime KEPT = Has(
 fn main(heap: Heap)
         uses Out {
     Out.print(
-        "${size_of[Option[&dyn Named]]()} ${size_of[Option[&[u8]]]()} ${size_of[Option[&fn(i64) -> i64]]()}",
+        "${size_of<Option<&dyn Named>>()} ${size_of<Option<&[u8]>>()} ${size_of<Option<&fn(i64) -> i64>>()}",
     )
     Out.print("${count(&KEPT)}")
     let none = Has(a: None, b: None, c: None, d: None, e: None, f: None, g: None)
     Out.print("${count(&none)}")
     let nothing = Nothing()
     let unit = ()
-    mut list: Vec[u64] = Vec.new(heap)
-    mut nothings: Vec[Nothing] = Vec.new(heap)
+    mut list: Vec<u64> = Vec.new(heap)
+    mut nothings: Vec<Nothing> = Vec.new(heap)
     let text = String.new(heap)
     let by = 3_i64
     let plain = |n: i64| n * 2
@@ -133,10 +133,10 @@ fn main(heap: Heap)
     )
     Out.print("${count(&last)}")
     // The address 0 is no pointer, and any other is one.
-    let none: Option[*mut u64] = from_address(0)
-    let some: Option[*mut u64] = from_address(1 << 63)
+    let none: Option<*mut u64> = from_address(0)
+    let some: Option<*mut u64> = from_address(1 << 63)
     let far = some else dangling()
     Out.print(
-        "${none is None} ${NOWHERE is None} ${far.address() == 1 << 63} ${dangling[u32]().address()}",
+        "${none is None} ${NOWHERE is None} ${far.address() == 1 << 63} ${dangling<u32>().address()}",
     )
 }

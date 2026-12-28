@@ -7,7 +7,7 @@ use core.panic.panic
 use core.vec.Vec
 use std.hex
 
-pub struct Request { pub operation: &Str, heap: Heap, arguments: Vec[&Str] }
+pub struct Request { pub operation: &Str, heap: Heap, arguments: Vec<&Str> }
 
 impl Request {
     pub fn parse(heap: Heap, line: &Str) -> Request {
@@ -28,7 +28,7 @@ impl Request {
         usize.parse(self.arguments[at]) catch _ { panic("a number was to be there") }
     }
 
-    pub fn bytes(self: &Self, at: usize) -> Vec[u8] {
+    pub fn bytes(self: &Self, at: usize) -> Vec<u8> {
         let text = self.arguments[at]
         if text == "-" {
             return Vec.new(self.heap)
@@ -37,12 +37,12 @@ impl Request {
     }
 
     /// The bytes, where they are `N`.
-    pub fn array[comptime N: usize](self: &Self, at: usize) -> Option[Array[u8, N]] {
+    pub fn array<comptime N: usize>(self: &Self, at: usize) -> Option<Array<u8, N>> {
         let bytes = self.bytes(at)
         if bytes.len() != N {
             return None
         }
-        mut array = Array[u8, N].filled(0)
+        mut array = Array<u8, N>.filled(0)
         array.as_mut_slice().copy_from(bytes.as_slice())
         Some(array)
     }

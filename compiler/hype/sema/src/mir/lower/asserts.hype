@@ -23,7 +23,7 @@ use value.bin_op.BinOp
 use value.panic_kind.PanicKind
 
 /// The comparison an `assert` holds, and its two sides.
-pub(parent) struct Comparison { op: BinOp, sides: Array[ExprId, 2], by: Compared }
+pub(parent) struct Comparison { op: BinOp, sides: Array<ExprId, 2>, by: Compared }
 
 /// How a comparison is made.
 @derive(Copy)
@@ -159,7 +159,7 @@ fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Operand {
 }
 
 /// The comparison that `cond` is, where it is one.
-fn comparison_of(lowerer: &Lowerer, cond: ExprId) -> Option[Comparison] {
+fn comparison_of(lowerer: &Lowerer, cond: ExprId) -> Option<Comparison> {
     let hir = lowerer.hir
     match hir.tables.exprs[cond] {
         .Binary(op:, lhs:, rhs:) if op.is_comparison() => {

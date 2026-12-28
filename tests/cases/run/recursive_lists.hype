@@ -9,12 +9,12 @@ use core.vec.Vec
 
 // What a list of the struct that has the list holds is as large as the struct in it: a tuple, an
 // enum, another struct.
-struct Shape { n: i32, all: Vec[(name: &Str, shape: Shape)] }
-struct Row { all: Vec[(of: (a: u8, b: Array[Row, 2]), n: u8)], n: i64 }
-struct Maybe { n: i32, all: Vec[Option[Maybe]] }
-struct Both { all: Vec[(at: Option[Both], n: u16)], n: u64 }
-struct Beside[T] { of: Last, other: T }
-struct Last { all: Vec[Beside[u8]], n: i32 }
+struct Shape { n: i32, all: Vec<(name: &Str, shape: Shape)> }
+struct Row { all: Vec<(of: (a: u8, b: Array<Row, 2>), n: u8)>, n: i64 }
+struct Maybe { n: i32, all: Vec<Option<Maybe>> }
+struct Both { all: Vec<(at: Option<Both>, n: u16)>, n: u64 }
+struct Beside<T> { of: Last, other: T }
+struct Last { all: Vec<Beside<u8>>, n: i32 }
 
 fn main(heap: Heap) {
     mut shape = Shape(n: 1, all: Vec.new(heap))

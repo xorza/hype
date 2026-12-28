@@ -30,18 +30,18 @@ use tasks.world.{Weather, World}
 /// What the servers together said of one kind of address of a name.
 enum Asked {
     /// None where the name is not there, or has none of the kind.
-    Known(ips: Vec[Ip]),
+    Known(ips: Vec<Ip>),
     /// One said that it does not know.
     Failed,
     /// None said anything.
     Silent,
 }
 
-pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError]
+pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError>
         uses Tasks {
     unsafe {
         let known = read_file(heap, "/etc/hosts")
-        mut ips: Vec[Ip] = Vec.new(heap)
+        mut ips: Vec<Ip> = Vec.new(heap)
         hosts.find(text_of(heap, &known).as_str(), name, &mut ips)
         if !ips.is_empty() {
             return Ok(ips.move())
@@ -58,8 +58,8 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
 }
 
 /// What a file holds. One that cannot be read says nothing.
-unsafe fn read_file(heap: Heap, path: &Str) -> Vec[u8] {
-    mut bytes: Vec[u8] = Vec.new(heap)
+unsafe fn read_file(heap: Heap, path: &Str) -> Vec<u8> {
+    mut bytes: Vec<u8> = Vec.new(heap)
     unsafe {
         let file = system.open(path, OpenMode.Read) catch _ { return bytes.move() }
         loop {
@@ -77,7 +77,7 @@ unsafe fn read_file(heap: Heap, path: &Str) -> Vec[u8] {
 }
 
 /// The lines of a file that are text: one that is not, as a comment in an old encoding, takes no other with it.
-fn text_of(heap: Heap, bytes: &Vec[u8]) -> String {
+fn text_of(heap: Heap, bytes: &Vec<u8>) -> String {
     let bytes = bytes.as_slice()
     mut text = String.new(heap)
     mut start = 0_usize
@@ -106,12 +106,12 @@ test "a line that is no text is left out alone" fn(heap: Heap) {
 
 /// Asks for a name as it is and with each end of `search`, in the order the file says, until one has addresses. Where no server says
 /// anything the other ends are passed over, as each is waited for as long, and the name as it is alone is asked for yet.
-async fn look_up[E: Exchange + Sync](
+async fn look_up<E: Exchange + Sync>(
     heap: Heap,
     servers: &Servers,
     exchange: &E,
     name: &Str,
-) -> Result[Vec[Ip], NetError]
+) -> Result<Vec<Ip>, NetError>
         uses Tasks {
     mut dots = 0_usize
     for byte in name.as_bytes() {
@@ -153,12 +153,12 @@ async fn look_up[E: Exchange + Sync](
 
 /// The addresses of a name of both kinds, those of IPv6 first. A server that fails for one kind leaves what
 /// it said of the other. The error is that it was stopped.
-async fn ask_both[E: Exchange + Sync](
+async fn ask_both<E: Exchange + Sync>(
     heap: Heap,
     servers: &Servers,
     exchange: &E,
     name: &Str,
-) -> Result[Asked, NetError]
+) -> Result<Asked, NetError>
         uses Tasks {
     let (left:, right:) = Tasks.join(
         async || ask(heap, servers, exchange, name, Record.V6).await(),
@@ -184,13 +184,13 @@ async fn ask_both[E: Exchange + Sync](
 }
 
 /// Asks each server in turn, until one answers. The error is that it was stopped.
-async fn ask[E: Exchange + Sync](
+async fn ask<E: Exchange + Sync>(
     heap: Heap,
     servers: &Servers,
     exchange: &E,
     name: &Str,
     record: Record,
-) -> Result[Asked, NetError]
+) -> Result<Asked, NetError>
         uses Tasks {
     mut has_failed = false
     for _ in 0..servers.attempts {
@@ -199,7 +199,7 @@ async fn ask[E: Exchange + Sync](
             for has_size in &[true, false] {
                 let id = u16.wrapping_from(runtime_random())
                 let question = Question.new(heap, id, name, record, *has_size)
-                mut ips: Vec[Ip] = Vec.new(heap)
+                mut ips: Vec<Ip> = Vec.new(heap)
                 let given = Tasks.timeout(
                     servers.wait,
                     async || exchange.ask(*server, &question, &mut ips).await(),
@@ -235,15 +235,15 @@ struct Line { server: u8, name: &Str, record: Record, said: Said }
 
 /// Servers that say what a list has for the server, by its number, the name and the kind, and else that there is no such name.
 @when(test)
-struct Scripted { heap: Heap, says: &[Line], asked: Mutex[Vec[String]] }
+struct Scripted { heap: Heap, says: &[Line], asked: Mutex<Vec<String>> }
 
 impl Exchange for Scripted {
     async fn ask(
         self: &Self,
         server: Server,
         question: &Question,
-        into: &mut Vec[Ip],
-    ) -> Result[Reply, NetError] {
+        into: &mut Vec<Ip>,
+    ) -> Result<Reply, NetError> {
         let nth = u8.from(server.scope)
         let kind = if question.record == Record.V6 { "v6" } else { "v4" }
         let size = if question.has_size { "" } else { " bare" }
@@ -295,7 +295,7 @@ fn looked_up(
     heap: Heap,
     name: &Str,
     asking: &Asking,
-) -> (given: Result[Vec[Ip], NetError], asked: Vec[String], took_s: i64)
+) -> (given: Result<Vec<Ip>, NetError>, asked: Vec<String>, took_s: i64)
         uses Random, Tasks {
     mut servers = Servers(
         servers: Vec.new(heap),
@@ -319,7 +319,7 @@ fn looked_up(
 
 /// Holds what was asked for one kind of address to a list.
 @when(test)
-fn assert_asked(asked: &Vec[String], kind: &Str, expected: &[&Str]) {
+fn assert_asked(asked: &Vec<String>, kind: &Str, expected: &[&Str]) {
     mut nth = 0_usize
     for line in asked {
         if line.as_str().split_once(" v") is Some(parts) && parts.after.starts_with(kind) {
@@ -331,7 +331,7 @@ fn assert_asked(asked: &Vec[String], kind: &Str, expected: &[&Str]) {
 }
 
 @when(test)
-comptime ENDS: Array[&Str, 3] = ["a.test", "b.test", "c.test"]
+comptime ENDS: Array<&Str, 3> = ["a.test", "b.test", "c.test"]
 
 test "a name is asked for as it is and with each end, in the order of its dots" fn(heap: Heap)
         uses Random, Tasks {
@@ -433,7 +433,7 @@ test "a server that does not understand is asked again with no word of the room"
 
 test "servers that are silent are not waited for with each end" fn(heap: Heap)
         uses Random, Tasks {
-    mut says: Vec[Line] = Vec.new(heap)
+    mut says: Vec<Line> = Vec.new(heap)
     for name in &["example.org.a.test", "example.org"] {
         for record in &[Record.V4, Record.V6] {
             says.push(Line(server: 1, name: *name, record: *record, said: Said.Silence))

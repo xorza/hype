@@ -127,7 +127,7 @@ impl CppName {
 }
 
 /// The words of C++ that are names here and that none of its names is, or a rule for the type is refused.
-comptime WORDS: Array[&Str, 77] = [
+comptime WORDS: Array<&Str, 77> = [
     "alignas",
     "alignof",
     "and",

@@ -67,17 +67,17 @@ pub(parent) trait Kept {
             let place = from.number()
             comptime for v in Self.variants {
                 if place == v.index {
-                    return v(comptime for f in v.fields { f.name: read_one[f.type](from) })
+                    return v(comptime for f in v.fields { f.name: read_one<f.type>(from) })
                 }
             }
             panic("it is one of the variants")
         } else {
-            Self(comptime for f in Self.fields { f.name: read_one[f.type](from) })
+            Self(comptime for f in Self.fields { f.name: read_one<f.type>(from) })
         }
     }
 }
 
-fn read_one[T: Kept](from: &mut BodyReader) -> T {
+fn read_one<T: Kept>(from: &mut BodyReader) -> T {
     T.read(from)
 }
 
@@ -89,7 +89,7 @@ pub(parent) struct BodyWriter {
     pub(parent) place: usize,
     /// The closures of the body.
     pub(parent) closures: &[DefId],
-    pub(parent) bytes: Vec[u8],
+    pub(parent) bytes: Vec<u8>,
     /// Whether another program knows all that is in it.
     pub(parent) is_shared: bool,
 }
@@ -119,7 +119,7 @@ impl BodyWriter {
         self.number(found.nth)
     }
 
-    pub(parent) fn list[T: Kept](self: &mut Self, items: &[T]) {
+    pub(parent) fn list<T: Kept>(self: &mut Self, items: &[T]) {
         self.number(items.len())
         for item in items {
             item.write(self)
@@ -135,16 +135,16 @@ pub(parent) struct BodyReader {
     pub(parent) place: usize,
     /// Where the next is read.
     pub(parent) at: usize,
-    pub(parent) closures: Vec[DefId],
+    pub(parent) closures: Vec<DefId>,
     pub(parent) met: &mut Met,
 }
 
 /// What a body names and none did that was read before it, of which the program is to know more.
 pub(parent) struct Met {
     /// Functions, whose signature says whether the compiler supplies them.
-    pub(parent) functions: Vec[DefId],
+    pub(parent) functions: Vec<DefId>,
     /// The types of data, which are laid out.
-    pub(parent) types: Vec[TyId],
+    pub(parent) types: Vec<TyId>,
 }
 
 impl Met {
@@ -185,12 +185,12 @@ impl BodyReader {
     }
 
     /// The id of what a row has, which `read` reads where this program has not.
-    fn row[@unsized T](self: &mut Self, read: &fn(&mut Self) -> Id[T]) -> Id[T] {
+    fn row<@unsized T>(self: &mut Self, read: &fn(&mut Self) -> Id<T>) -> Id<T> {
         let nth = self.number()
         self.row_at(nth, read)
     }
 
-    fn row_at[@unsized T](self: &mut Self, nth: usize, read: &fn(&mut Self) -> Id[T]) -> Id[T] {
+    fn row_at<@unsized T>(self: &mut Self, nth: usize, read: &fn(&mut Self) -> Id<T>) -> Id<T> {
         if self.of.known(nth) is Some(known) {
             return Id.new(known)
         }
@@ -214,12 +214,12 @@ impl BodyReader {
         })
     }
 
-    pub(parent) fn list[T: Kept](self: &mut Self) -> Vec[T] {
+    pub(parent) fn list<T: Kept>(self: &mut Self) -> Vec<T> {
         let len = self.number()
-        mut items: Vec[T] = Vec.new(self.program.heap)
+        mut items: Vec<T> = Vec.new(self.program.heap)
         items.reserve(len)
         for _ in 0..len {
-            items.push(read_one[T](self))
+            items.push(read_one<T>(self))
         }
         items
     }
@@ -299,7 +299,7 @@ impl Kept for Span {
     }
 }
 
-impl[T: Kept] Kept for Option[T] {
+impl<T: Kept> Kept for Option<T> {
     fn write(self: &Self, to: &mut BodyWriter) {
         match self {
             None => to.number(0),
@@ -310,89 +310,89 @@ impl[T: Kept] Kept for Option[T] {
         }
     }
 
-    fn read(from: &mut BodyReader) -> Option[T] {
+    fn read(from: &mut BodyReader) -> Option<T> {
         if from.number() == 0 { None } else { Some(T.read(from)) }
     }
 }
 
-impl[T: Kept] Kept for Array[T, 3] {
+impl<T: Kept> Kept for Array<T, 3> {
     fn write(self: &Self, to: &mut BodyWriter) {
         for item in self {
             item.write(to)
         }
     }
 
-    fn read(from: &mut BodyReader) -> Array[T, 3] {
+    fn read(from: &mut BodyReader) -> Array<T, 3> {
         [T.read(from), T.read(from), T.read(from)]
     }
 }
 
 // What a body numbers by itself.
 
-impl Kept for Id[Block] {
+impl Kept for Id<Block> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.index())
     }
 
-    fn read(from: &mut BodyReader) -> Id[Block] {
+    fn read(from: &mut BodyReader) -> Id<Block> {
         Id.new(from.number())
     }
 }
 
-impl Kept for Id[Local] {
+impl Kept for Id<Local> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.index())
     }
 
-    fn read(from: &mut BodyReader) -> Id[Local] {
+    fn read(from: &mut BodyReader) -> Id<Local> {
         Id.new(from.number())
     }
 }
 
-impl Kept for Id[[Projection]] {
+impl Kept for Id<[Projection]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.index())
     }
 
-    fn read(from: &mut BodyReader) -> Id[[Projection]] {
+    fn read(from: &mut BodyReader) -> Id<[Projection]> {
         Id.new(from.number())
     }
 }
 
-impl Kept for Id[[Operand]] {
+impl Kept for Id<[Operand]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.index())
     }
 
-    fn read(from: &mut BodyReader) -> Id[[Operand]] {
+    fn read(from: &mut BodyReader) -> Id<[Operand]> {
         Id.new(from.number())
     }
 }
 
-impl Kept for Id[[Case]] {
+impl Kept for Id<[Case]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.index())
     }
 
-    fn read(from: &mut BodyReader) -> Id[[Case]] {
+    fn read(from: &mut BodyReader) -> Id<[Case]> {
         Id.new(from.number())
     }
 }
 
 /// Of the tree of the file that the body is in, which is the same wherever its package is.
-impl Kept for Id[Node] {
+impl Kept for Id<Node> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.index())
     }
 
-    fn read(from: &mut BodyReader) -> Id[Node] {
+    fn read(from: &mut BodyReader) -> Id<Node> {
         Id.new(from.number())
     }
 }
 
 // What the program numbers.
 
-impl Kept for Id[Str] {
+impl Kept for Id<Str> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Text(id), |to, program| {
@@ -402,7 +402,7 @@ impl Kept for Id[Str] {
         })
     }
 
-    fn read(from: &mut BodyReader) -> Id[Str] {
+    fn read(from: &mut BodyReader) -> Id<Str> {
         from.row(|from| {
             let len = from.number()
             let bytes = &from.of.bytes[from.at..from.at + len]
@@ -487,112 +487,112 @@ impl Kept for TyId {
     }
 }
 
-impl Kept for Id[[TyId]] {
+impl Kept for Id<[TyId]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Tys(id), |to, program| to.list(&program.types.lists[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[TyId]] {
+    fn read(from: &mut BodyReader) -> Id<[TyId]> {
         from.row(|from| {
-            let items: Vec[TyId] = from.list()
+            let items: Vec<TyId> = from.list()
             from.program.types.lists.intern(items.as_slice())
         })
     }
 }
 
-impl Kept for Id[[TupleField]] {
+impl Kept for Id<[TupleField]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Fields(id), |to, program| to.list(&program.types.tuples[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[TupleField]] {
+    fn read(from: &mut BodyReader) -> Id<[TupleField]> {
         from.row(|from| {
-            let items: Vec[TupleField] = from.list()
+            let items: Vec<TupleField> = from.list()
             from.program.types.tuples.intern(items.as_slice())
         })
     }
 }
 
-impl Kept for Id[[Arg]] {
+impl Kept for Id<[Arg]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Args(id), |to, program| to.list(&program.types.args[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[Arg]] {
+    fn read(from: &mut BodyReader) -> Id<[Arg]> {
         from.row(|from| {
-            let items: Vec[Arg] = from.list()
+            let items: Vec<Arg> = from.list()
             from.program.types.args.intern(items.as_slice())
         })
     }
 }
 
 /// In the order of the definitions, which is each program's own.
-impl Kept for Id[[DefId]] {
+impl Kept for Id<[DefId]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Items(id), |to, program| to.list(&program.types.items[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[DefId]] {
+    fn read(from: &mut BodyReader) -> Id<[DefId]> {
         from.row(|from| {
-            let items: Vec[DefId] = from.list()
+            let items: Vec<DefId> = from.list()
             from.program.types.items.intern(items.as_slice())
         })
     }
 }
 
-impl Kept for Id[[usize]] {
+impl Kept for Id<[usize]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Positions(id), |to, program| to.list(&program.types.positions[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[usize]] {
+    fn read(from: &mut BodyReader) -> Id<[usize]> {
         from.row(|from| {
-            let items: Vec[usize] = from.list()
+            let items: Vec<usize> = from.list()
             from.program.types.positions.intern(items.as_slice())
         })
     }
 }
 
-impl Kept for Id[[UsedEffect]] {
+impl Kept for Id<[UsedEffect]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Effects(id), |to, program| to.list(&program.types.effects[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[UsedEffect]] {
+    fn read(from: &mut BodyReader) -> Id<[UsedEffect]> {
         from.row(|from| {
-            let items: Vec[UsedEffect] = from.list()
+            let items: Vec<UsedEffect> = from.list()
             from.program.types.effects.intern(items.as_slice())
         })
     }
 }
 
-impl Kept for Id[[ResultSource]] {
+impl Kept for Id<[ResultSource]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Sources(id), |to, program| to.list(&program.types.result_sources[id]))
     }
 
-    fn read(from: &mut BodyReader) -> Id[[ResultSource]] {
+    fn read(from: &mut BodyReader) -> Id<[ResultSource]> {
         from.row(|from| {
-            let items: Vec[ResultSource] = from.list()
+            let items: Vec<ResultSource> = from.list()
             from.program.types.result_sources.intern(items.as_slice())
         })
     }
 }
 
-impl Kept for Id[Value] {
+impl Kept for Id<Value> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Value(id), |to, program| program.types.values[id].write(to))
     }
 
-    fn read(from: &mut BodyReader) -> Id[Value] {
+    fn read(from: &mut BodyReader) -> Id<Value> {
         from.row(|from| {
             let value = Value.read(from)
             from.program.types.values.intern(value)
@@ -610,13 +610,13 @@ impl Kept for NamedId {
     }
 }
 
-impl Kept for Id[Instance] {
+impl Kept for Id<Instance> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
         to.row(Named.Instance(id), |to, program| program.instances[id].write(to))
     }
 
-    fn read(from: &mut BodyReader) -> Id[Instance] {
+    fn read(from: &mut BodyReader) -> Id<Instance> {
         from.row(|from| {
             let instance = Instance.read(from)
             from.program.instances.name(instance)
@@ -643,13 +643,13 @@ impl Kept for GlobalId {
 
     fn read(from: &mut BodyReader) -> GlobalId {
         from.row(|from| {
-            let def: Option[DefId] = Option.read(from)
+            let def: Option<DefId> = Option.read(from)
             let ty = TyId.read(from)
             from.met.types.push(ty)
             let len = from.number()
             let bytes = Vec.from_slice(from.program.heap, &from.of.bytes[from.at..from.at + len])
             from.at += len
-            let links: Vec[GlobalLink] = from.list()
+            let links: Vec<GlobalLink> = from.list()
             let value = Constant(bytes: bytes.move(), links: links.move())
             let def = def else { return from.program.data.push(None, ty, &value) }
             // The value of a binding is one, whoever names it.
@@ -664,7 +664,7 @@ impl Kept for GlobalId {
     }
 }
 
-impl[T: Kept] Kept for Table[T] {
+impl<T: Kept> Kept for Table<T> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.len())
         for row in self {
@@ -672,26 +672,26 @@ impl[T: Kept] Kept for Table[T] {
         }
     }
 
-    fn read(from: &mut BodyReader) -> Table[T] {
+    fn read(from: &mut BodyReader) -> Table<T> {
         mut rows = Table.new(from.program.heap)
         for _ in 0..from.number() {
-            rows.push(read_one[T](from)).drop()
+            rows.push(read_one<T>(from)).drop()
         }
         rows
     }
 }
 
-impl[T: Kept] Kept for Vec[T] {
+impl<T: Kept> Kept for Vec<T> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.list(self.as_slice())
     }
 
-    fn read(from: &mut BodyReader) -> Vec[T] {
+    fn read(from: &mut BodyReader) -> Vec<T> {
         from.list()
     }
 }
 
-impl[T: Kept + Copy] Kept for Slices[T] {
+impl<T: Kept + Copy> Kept for Slices<T> {
     fn write(self: &Self, to: &mut BodyWriter) {
         to.number(self.len())
         for nth in 0..self.len() {
@@ -699,13 +699,13 @@ impl[T: Kept + Copy] Kept for Slices[T] {
         }
     }
 
-    fn read(from: &mut BodyReader) -> Slices[T] {
+    fn read(from: &mut BodyReader) -> Slices<T> {
         mut slices = Slices.new(from.program.heap)
-        mut items: Vec[T] = Vec.new(from.program.heap)
+        mut items: Vec<T> = Vec.new(from.program.heap)
         for _ in 0..from.number() {
             items.clear()
             for _ in 0..from.number() {
-                items.push(read_one[T](from))
+                items.push(read_one<T>(from))
             }
             slices.push(items.as_slice()).drop()
         }

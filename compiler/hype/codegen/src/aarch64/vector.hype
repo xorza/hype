@@ -273,7 +273,7 @@ impl Writer {
     }
 
     /// The lower half first, which clears the upper one.
-    fn narrowed(self: &mut Self, rd: FpReg, low: FpReg, high: Option[FpReg]) {
+    fn narrowed(self: &mut Self, rd: FpReg, low: FpReg, high: Option<FpReg>) {
         let high = high else { return self.part(FCVTN, rd, low) }
         let to = if rd == high { FP_TEMP } else { rd }
         self.part(FCVTN, to, low)

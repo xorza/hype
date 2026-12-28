@@ -8,7 +8,7 @@ use core.cmp.Eq
 use core.fmt.Show
 use core.panic.assert
 
-fn is_same[@unsized T: Eq + Show](left: &T, right: &T) {
+fn is_same<@unsized T: Eq + Show>(left: &T, right: &T) {
     assert(*left == *right)
 }
 

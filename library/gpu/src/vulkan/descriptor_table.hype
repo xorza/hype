@@ -30,7 +30,7 @@ pub struct DescriptorTable {
 @derive(Copy)
 struct Kind { binding: u32, holds: i32, count: u32 }
 
-comptime KINDS: Array[Kind, 3] = [
+comptime KINDS: Array<Kind, 3> = [
     Kind(
         binding: READ_BINDING,
         holds: vulkan.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
@@ -45,7 +45,7 @@ comptime KINDS: Array[Kind, 3] = [
 ]
 
 impl DescriptorTable {
-    pub unsafe fn new(calls: Calls) -> Result[DescriptorTable, GpuError] {
+    pub unsafe fn new(calls: Calls) -> Result<DescriptorTable, GpuError> {
         mut table = DescriptorTable(
             layout: VkDescriptorSetLayout(),
             pool: VkDescriptorPool(),
@@ -60,21 +60,21 @@ impl DescriptorTable {
         }
     }
 
-    unsafe fn fill(self: &mut Self, calls: Calls) -> Result[(), GpuError] {
+    unsafe fn fill(self: &mut Self, calls: Calls) -> Result<(), GpuError> {
         let Calls(commands:, device:) = calls
         // It is written while the GPU reads other places of it, and most places hold nothing.
         let flags = vulkan.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
             vulkan.VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
             vulkan.VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
         let binding_flags = [flags, flags, flags]
-        mut bindings: Array[VkDescriptorSetLayoutBinding, 3] = Array.filled(
+        mut bindings: Array<VkDescriptorSetLayoutBinding, 3> = Array.filled(
             VkDescriptorSetLayoutBinding(
                 binding: 0,
                 descriptorType: 0,
                 stageFlags: vulkan.VK_SHADER_STAGE_ALL,
             ),
         )
-        mut sizes: Array[VkDescriptorPoolSize, 3] = Array.filled(
+        mut sizes: Array<VkDescriptorPoolSize, 3> = Array.filled(
             VkDescriptorPoolSize(type: 0, descriptorCount: 0),
         )
         for place in 0..KINDS.len() {

@@ -16,19 +16,19 @@ export struct Version { major: u32, minor: u32, patch: u32 }
 impl Version {
     /// The version written as `text`: digits alone, with no zero before a number, so each version is
     /// written one way.
-    export fn new(text: &Str) -> Option[Self] {
+    export fn new(text: &Str) -> Option<Self> {
         let (before: major, after: rest) = text.split_once('.')?
         let (before: minor, after: patch) = rest.split_once('.')?
         Some(Version(major: part(major)?, minor: part(minor)?, patch: part(patch)?))
     }
 
     /// The version a tag names, `v1.4.0`.
-    export fn of_tag(tag: &Str) -> Option[Self] {
+    export fn of_tag(tag: &Str) -> Option<Self> {
         Version.new(tag.strip_prefix('v')?)
     }
 }
 
-fn part(text: &Str) -> Option[u32] {
+fn part(text: &Str) -> Option<u32> {
     if text.len() > 1 && text.starts_with('0') || !text.chars().all(|c| c.is_ascii_digit()) {
         return None
     }

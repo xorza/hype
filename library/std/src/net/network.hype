@@ -50,15 +50,15 @@ pub struct Network {
     cuts: u32,
     losses: u32,
     /// The number of a socket is its place here.
-    sockets: Vec[Option[Box[Socket]]],
-    names: Vec[Name],
+    sockets: Vec<Option<Box<Socket>>>,
+    names: Vec<Name>,
     /// The addresses that answer late, or never.
-    late: Vec[Late],
+    late: Vec<Late>,
     port: u16,
     /// The one that runs the tasks of this run.
     worker: *mut Worker,
     /// What was sent since the last `post`, in that order.
-    sent: Vec[Sent],
+    sent: Vec<Sent>,
 }
 
 // Its pointers lead to what lies in it, and to the worker of a `run`, which nothing outside of that asks for.
@@ -66,7 +66,7 @@ unsafe impl Send for Network { }
 
 struct Late { ip: Ip, after_ns: i64 }
 
-struct Name { name: String, ips: Vec[Ip] }
+struct Name { name: String, ips: Vec<Ip> }
 
 struct Socket {
     /// What tasks wait at for it.
@@ -76,11 +76,11 @@ struct Socket {
 
 enum Kind {
     /// It takes connections, those that wait first.
-    Listener(place: Place, waiting: Deque[Accepted]),
+    Listener(place: Place, waiting: Deque<Accepted>),
     /// One end of a connection, from when it is made for whoever asks for it: `at_ns` is when it is to be there.
     Asked(to: Place, at_ns: i64),
     Stream(stream: Stream),
-    Messages(address: Address, inbox: Vec[Message]),
+    Messages(address: Address, inbox: Vec<Message>),
 }
 
 /// Where one listens, or is connected to.
@@ -88,15 +88,15 @@ enum Place { Port(address: Address), Path(path: String) }
 
 struct Stream {
     /// The other end, until that is closed.
-    peer: Option[usize],
+    peer: Option<usize>,
     is_of_path: bool,
     /// Whether it said that it writes no more.
     is_finished: bool,
     is_cut: bool,
     /// The bytes on their way here and those that have come, and the pieces they are, of which each comes after the one
     /// before it. One is there from when it has a time.
-    unread: Deque[u8],
-    pieces: Deque[Piece],
+    unread: Deque<u8>,
+    pieces: Deque<Piece>,
     /// How many bytes were written since the other end is closed.
     lost_count: usize,
 }
@@ -116,7 +116,7 @@ enum Holds {
     Reset,
 }
 
-struct Message { at_ns: i64, from: Address, bytes: Vec[u8] }
+struct Message { at_ns: i64, from: Address, bytes: Vec<u8> }
 
 enum Sent {
     /// The connection that a socket asked for.
@@ -126,7 +126,7 @@ enum Sent {
 }
 
 /// What became of asking a socket.
-pub enum Answer[T] {
+pub enum Answer<T> {
     Done(value: T),
     /// There is nothing before that time, or before something happens.
     NotBefore(ns: i64),
@@ -171,7 +171,7 @@ impl Network {
         self.names.push(Name(name: String.from(self.heap, name), ips: ips.move()))
     }
 
-    pub fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+    pub fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
         if Ip.parse(name) is Ok(ip) {
             return Ok(Vec.from(heap, [ip]))
         }
@@ -219,7 +219,7 @@ impl Network {
         self.sockets.len() - 1
     }
 
-    pub fn listen(self: &mut Self, at: Address) -> Result[Bound, NetError] {
+    pub fn listen(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, false)?
         let socket = self.open(
             Kind.Listener(place: Place.Port(address), waiting: Deque.new(self.heap)),
@@ -227,13 +227,13 @@ impl Network {
         Ok(Bound(socket:, address:))
     }
 
-    pub fn bind(self: &mut Self, at: Address) -> Result[Bound, NetError] {
+    pub fn bind(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, true)?
         let socket = self.open(Kind.Messages(address:, inbox: Vec.new(self.heap)))
         Ok(Bound(socket:, address:))
     }
 
-    pub fn listen_at(self: &mut Self, path: &Str) -> Result[usize, NetError] {
+    pub fn listen_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
         if RawAddress.at_path(path) is None {
             fail NetError.BadPath
         }
@@ -245,7 +245,7 @@ impl Network {
     }
 
     /// The address with a port of its own where it names none, unless it is taken.
-    fn free(self: &mut Self, at: Address, is_of_messages: bool) -> Result[Address, NetError] {
+    fn free(self: &mut Self, at: Address, is_of_messages: bool) -> Result<Address, NetError> {
         if at.port != 0 {
             if self.is_taken(at, is_of_messages) {
                 fail NetError.AddressInUse
@@ -281,7 +281,7 @@ impl Network {
         false
     }
 
-    fn listener_of(self: &Self, to: &Place) -> Option[usize] {
+    fn listener_of(self: &Self, to: &Place) -> Option<usize> {
         for nth in 0..self.sockets.len() {
             let is_it = match kind_of(&self.sockets[nth]) {
                 Some(.Listener(place:, ..)) => match (at: place, to:) {
@@ -332,7 +332,7 @@ impl Network {
         count
     }
 
-    pub fn connect_at(self: &mut Self, path: &Str) -> Result[usize, NetError] {
+    pub fn connect_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
         if RawAddress.at_path(path) is None {
             fail NetError.BadPath
         }
@@ -346,7 +346,7 @@ impl Network {
     }
 
     /// Whether the connection is there that a socket asked for, which it is an end of from then on.
-    pub fn connected(self: &mut Self, near: usize, now: i64) -> Result[Answer[()], NetError] {
+    pub fn connected(self: &mut Self, near: usize, now: i64) -> Result<Answer<()>, NetError> {
         let heap = self.heap
         let (is_of_path:, from:, listener:) = match &self.socket(near).kind {
             .Asked(at_ns:, ..) if *at_ns > now => return Ok(Answer.NotBefore(*at_ns)),
@@ -382,7 +382,7 @@ impl Network {
         Ok(Answer.Done(()))
     }
 
-    pub fn accept(self: &mut Self, listener: usize) -> Answer[Accepted] {
+    pub fn accept(self: &mut Self, listener: usize) -> Answer<Accepted> {
         match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) => match waiting.pop_front() {
                 Some(accepted) => Answer.Done(accepted),
@@ -397,7 +397,7 @@ impl Network {
         socket: usize,
         into: &mut [u8],
         now: i64,
-    ) -> Result[Answer[usize], NetError] {
+    ) -> Result<Answer<usize>, NetError> {
         let stream = self.stream(socket)
         if stream.is_reset(now) {
             fail NetError.Reset
@@ -425,7 +425,7 @@ impl Network {
         socket: usize,
         bytes: &[u8],
         now: i64,
-    ) -> Result[Answer[usize], NetError] {
+    ) -> Result<Answer<usize>, NetError> {
         let stream = self.stream(socket)
         if stream.is_reset(now) || stream.is_finished {
             fail NetError.Reset
@@ -468,7 +468,7 @@ impl Network {
         }
     }
 
-    pub fn send(self: &mut Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
+    pub fn send(self: &mut Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
         let own = match &self.socket(socket).kind {
             .Messages(address:, ..) => *address,
             _ => panic("it sends messages"),
@@ -496,7 +496,7 @@ impl Network {
         socket: usize,
         into: &mut [u8],
         now: i64,
-    ) -> Result[Answer[Received], NetError] {
+    ) -> Result<Answer<Received>, NetError> {
         let inbox = match &mut self.socket(socket).kind {
             .Messages(inbox:, ..) => inbox,
             _ => panic("it receives messages"),
@@ -647,7 +647,7 @@ impl Network {
     }
 }
 
-fn kind_of(socket: &Option[Box[Socket]]) -> Option[&Kind] {
+fn kind_of(socket: &Option<Box<Socket>>) -> Option<&Kind> {
     match socket {
         Some(socket) => Some(&socket.kind),
         None => None,
@@ -756,7 +756,7 @@ test "a message that cannot be sent is an error" fn(heap: Heap) {
     let bound = network.bind(from) catch why { panic("${why}") }
     let socket = bound.socket
     let wide = Address(ip: Address.any(0).ip, port: 53)
-    let bytes: Vec[u8] = Vec.filled(heap, MESSAGE_MAX + 1, 1)
+    let bytes: Vec<u8> = Vec.filled(heap, MESSAGE_MAX + 1, 1)
     assert(network.send(socket, &bytes[..1], wide) == Err(NetError.Unreachable))
     assert(network.send(socket, bytes.as_slice(), from) == Err(NetError.TooLong))
     assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))

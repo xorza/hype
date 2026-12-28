@@ -9,7 +9,7 @@ pub struct Solver {
     impls: ImplIndex,
     /// What was found of each goal that holds nothing being inferred, by the goal and the bounds that
     /// held.
-    solutions: Map[Goal, Result[Source, Unmet]],
+    solutions: Map<Goal, Result<Source, Unmet>>,
     pub walk: AssocWalk,
 }
 
@@ -33,11 +33,11 @@ impl Solver {
     }
 
     /// What was found of `goal`.
-    pub fn solution(self: &Self, goal: &Goal) -> Option[&Result[Source, Unmet]] {
+    pub fn solution(self: &Self, goal: &Goal) -> Option<&Result<Source, Unmet>> {
         self.solutions.get(goal)
     }
 
-    pub fn keep(self: &mut Self, goal: Goal, found: Result[Source, Unmet]) {
+    pub fn keep(self: &mut Self, goal: Goal, found: Result<Source, Unmet>) {
         self.solutions.insert(goal, found.move()).drop()
     }
 }

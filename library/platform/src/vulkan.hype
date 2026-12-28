@@ -273,15 +273,15 @@ export struct VkSwapchainKHR { export handle: u64 = 0 }
 @derive(Copy)
 export struct VkAccelerationStructureBuildGeometryInfoKHR {
     export sType: i32 = 1000150000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export type: i32,
     export flags: u32 = 0,
     export mode: i32,
     export srcAccelerationStructure: VkAccelerationStructureKHR = VkAccelerationStructureKHR(),
     export dstAccelerationStructure: VkAccelerationStructureKHR = VkAccelerationStructureKHR(),
     export geometryCount: u32 = 0,
-    export pGeometries: Option[*VkAccelerationStructureGeometryKHR] = None,
-    export ppGeometries: Option[**VkAccelerationStructureGeometryKHR] = None,
+    export pGeometries: Option<*VkAccelerationStructureGeometryKHR> = None,
+    export ppGeometries: Option<**VkAccelerationStructureGeometryKHR> = None,
     export scratchData: VkDeviceOrHostAddressKHR,
 }
 
@@ -298,7 +298,7 @@ export struct VkAccelerationStructureBuildRangeInfoKHR {
 @derive(Copy)
 export struct VkAccelerationStructureBuildSizesInfoKHR {
     export sType: i32 = 1000150020,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export accelerationStructureSize: u64 = 0,
     export updateScratchSize: u64 = 0,
     export buildScratchSize: u64 = 0,
@@ -308,7 +308,7 @@ export struct VkAccelerationStructureBuildSizesInfoKHR {
 @derive(Copy)
 export struct VkAccelerationStructureCreateInfoKHR {
     export sType: i32 = 1000150017,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export createFlags: u32 = 0,
     export buffer: VkBuffer,
     export offset: u64,
@@ -321,7 +321,7 @@ export struct VkAccelerationStructureCreateInfoKHR {
 @derive(Copy)
 export struct VkAccelerationStructureDeviceAddressInfoKHR {
     export sType: i32 = 1000150002,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export accelerationStructure: VkAccelerationStructureKHR,
 }
 
@@ -329,7 +329,7 @@ export struct VkAccelerationStructureDeviceAddressInfoKHR {
 @derive(Copy)
 export struct VkAccelerationStructureGeometryAabbsDataKHR {
     export sType: i32 = 1000150003,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export data: VkDeviceOrHostAddressConstKHR,
     export stride: u64,
 }
@@ -337,13 +337,13 @@ export struct VkAccelerationStructureGeometryAabbsDataKHR {
 /// A union, by its words.
 @layout(c)
 @derive(Copy)
-export struct VkAccelerationStructureGeometryDataKHR { export words: Array[u64, 8] }
+export struct VkAccelerationStructureGeometryDataKHR { export words: Array<u64, 8> }
 
 @layout(c)
 @derive(Copy)
 export struct VkAccelerationStructureGeometryInstancesDataKHR {
     export sType: i32 = 1000150004,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export arrayOfPointers: u32,
     export data: VkDeviceOrHostAddressConstKHR,
 }
@@ -352,7 +352,7 @@ export struct VkAccelerationStructureGeometryInstancesDataKHR {
 @derive(Copy)
 export struct VkAccelerationStructureGeometryKHR {
     export sType: i32 = 1000150006,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export geometryType: i32,
     export geometry: VkAccelerationStructureGeometryDataKHR,
     export flags: u32 = 0,
@@ -362,7 +362,7 @@ export struct VkAccelerationStructureGeometryKHR {
 @derive(Copy)
 export struct VkAccelerationStructureGeometryTrianglesDataKHR {
     export sType: i32 = 1000150005,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export vertexFormat: i32,
     export vertexData: VkDeviceOrHostAddressConstKHR,
     export vertexStride: u64,
@@ -376,10 +376,10 @@ export struct VkAccelerationStructureGeometryTrianglesDataKHR {
 @derive(Copy)
 export struct VkApplicationInfo {
     export sType: i32 = 0,
-    export pNext: Option[*u8] = None,
-    export pApplicationName: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
+    export pApplicationName: Option<*u8> = None,
     export applicationVersion: u32,
-    export pEngineName: Option[*u8] = None,
+    export pEngineName: Option<*u8> = None,
     export engineVersion: u32,
     export apiVersion: u32,
 }
@@ -392,20 +392,20 @@ export struct VkBufferCopy { export srcOffset: u64, export dstOffset: u64, expor
 @derive(Copy)
 export struct VkBufferCreateInfo {
     export sType: i32 = 12,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export size: u64,
     export usage: u32,
     export sharingMode: i32,
     export queueFamilyIndexCount: u32 = 0,
-    export pQueueFamilyIndices: Option[*u32] = None,
+    export pQueueFamilyIndices: Option<*u32> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkBufferDeviceAddressInfo {
     export sType: i32 = 1000244001,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export buffer: VkBuffer,
 }
 
@@ -424,7 +424,7 @@ export struct VkBufferImageCopy {
 @derive(Copy)
 export struct VkBufferMemoryBarrier2 {
     export sType: i32 = 1000314001,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export srcStageMask: u64 = 0,
     export srcAccessMask: u64 = 0,
     export dstStageMask: u64 = 0,
@@ -439,7 +439,7 @@ export struct VkBufferMemoryBarrier2 {
 /// A union, by its words.
 @layout(c)
 @derive(Copy)
-export struct VkClearColorValue { export words: Array[u32, 4] }
+export struct VkClearColorValue { export words: Array<u32, 4> }
 
 @layout(c)
 @derive(Copy)
@@ -448,13 +448,13 @@ export struct VkClearDepthStencilValue { export depth: f32, export stencil: u32 
 /// A union, by its words.
 @layout(c)
 @derive(Copy)
-export struct VkClearValue { export words: Array[u32, 4] }
+export struct VkClearValue { export words: Array<u32, 4> }
 
 @layout(c)
 @derive(Copy)
 export struct VkCommandBufferAllocateInfo {
     export sType: i32 = 40,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export commandPool: VkCommandPool,
     export level: i32,
     export commandBufferCount: u32,
@@ -464,16 +464,16 @@ export struct VkCommandBufferAllocateInfo {
 @derive(Copy)
 export struct VkCommandBufferBeginInfo {
     export sType: i32 = 42,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
-    export pInheritanceInfo: Option[*VkCommandBufferInheritanceInfo] = None,
+    export pInheritanceInfo: Option<*VkCommandBufferInheritanceInfo> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkCommandBufferInheritanceInfo {
     export sType: i32 = 41,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export renderPass: VkRenderPass = VkRenderPass(),
     export subpass: u32,
     export framebuffer: VkFramebuffer = VkFramebuffer(),
@@ -486,11 +486,11 @@ export struct VkCommandBufferInheritanceInfo {
 @derive(Copy)
 export struct VkCommandBufferInheritanceRenderingInfo {
     export sType: i32 = 1000044004,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export viewMask: u32,
     export colorAttachmentCount: u32 = 0,
-    export pColorAttachmentFormats: Option[*i32] = None,
+    export pColorAttachmentFormats: Option<*i32> = None,
     export depthAttachmentFormat: i32,
     export stencilAttachmentFormat: i32,
     export rasterizationSamples: u32 = 0,
@@ -500,7 +500,7 @@ export struct VkCommandBufferInheritanceRenderingInfo {
 @derive(Copy)
 export struct VkCommandBufferSubmitInfo {
     export sType: i32 = 1000314006,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export commandBuffer: VkCommandBuffer,
     export deviceMask: u32,
 }
@@ -509,7 +509,7 @@ export struct VkCommandBufferSubmitInfo {
 @derive(Copy)
 export struct VkCommandPoolCreateInfo {
     export sType: i32 = 39,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export queueFamilyIndex: u32,
 }
@@ -522,7 +522,7 @@ export struct VkComponentMapping { export r: i32, export g: i32, export b: i32, 
 @derive(Copy)
 export struct VkComputePipelineCreateInfo {
     export sType: i32 = 29,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export stage: VkPipelineShaderStageCreateInfo,
     export layout: VkPipelineLayout = VkPipelineLayout(),
@@ -534,7 +534,7 @@ export struct VkComputePipelineCreateInfo {
 @derive(Copy)
 export struct VkCopyDescriptorSet {
     export sType: i32 = 36,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export srcSet: VkDescriptorSet,
     export srcBinding: u32,
     export srcArrayElement: u32,
@@ -548,14 +548,14 @@ export struct VkCopyDescriptorSet {
 @derive(Copy)
 export struct VkDependencyInfo {
     export sType: i32 = 1000314003,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export dependencyFlags: u32 = 0,
     export memoryBarrierCount: u32 = 0,
-    export pMemoryBarriers: Option[*VkMemoryBarrier2] = None,
+    export pMemoryBarriers: Option<*VkMemoryBarrier2> = None,
     export bufferMemoryBarrierCount: u32 = 0,
-    export pBufferMemoryBarriers: Option[*VkBufferMemoryBarrier2] = None,
+    export pBufferMemoryBarriers: Option<*VkBufferMemoryBarrier2> = None,
     export imageMemoryBarrierCount: u32 = 0,
-    export pImageMemoryBarriers: Option[*VkImageMemoryBarrier2] = None,
+    export pImageMemoryBarriers: Option<*VkImageMemoryBarrier2> = None,
 }
 
 @layout(c)
@@ -578,11 +578,11 @@ export struct VkDescriptorImageInfo {
 @derive(Copy)
 export struct VkDescriptorPoolCreateInfo {
     export sType: i32 = 33,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export maxSets: u32,
     export poolSizeCount: u32 = 0,
-    export pPoolSizes: Option[*VkDescriptorPoolSize] = None,
+    export pPoolSizes: Option<*VkDescriptorPoolSize> = None,
 }
 
 @layout(c)
@@ -593,7 +593,7 @@ export struct VkDescriptorPoolSize { export type: i32, export descriptorCount: u
 @derive(Copy)
 export struct VkDescriptorSetAllocateInfo {
     export sType: i32 = 34,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export descriptorPool: VkDescriptorPool,
     export descriptorSetCount: u32,
     export pSetLayouts: *VkDescriptorSetLayout,
@@ -606,68 +606,68 @@ export struct VkDescriptorSetLayoutBinding {
     export descriptorType: i32,
     export descriptorCount: u32 = 0,
     export stageFlags: u32,
-    export pImmutableSamplers: Option[*VkSampler] = None,
+    export pImmutableSamplers: Option<*VkSampler> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkDescriptorSetLayoutBindingFlagsCreateInfo {
     export sType: i32 = 1000161000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export bindingCount: u32 = 0,
-    export pBindingFlags: Option[*u32] = None,
+    export pBindingFlags: Option<*u32> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkDescriptorSetLayoutCreateInfo {
     export sType: i32 = 32,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export bindingCount: u32 = 0,
-    export pBindings: Option[*VkDescriptorSetLayoutBinding] = None,
+    export pBindings: Option<*VkDescriptorSetLayoutBinding> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkDeviceCreateInfo {
     export sType: i32 = 3,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export queueCreateInfoCount: u32 = 0,
-    export pQueueCreateInfos: Option[*VkDeviceQueueCreateInfo] = None,
+    export pQueueCreateInfos: Option<*VkDeviceQueueCreateInfo> = None,
     export enabledLayerCount: u32 = 0,
-    export ppEnabledLayerNames: Option[**u8] = None,
+    export ppEnabledLayerNames: Option<**u8> = None,
     export enabledExtensionCount: u32 = 0,
-    export ppEnabledExtensionNames: Option[**u8] = None,
-    export pEnabledFeatures: Option[*VkPhysicalDeviceFeatures] = None,
+    export ppEnabledExtensionNames: Option<**u8> = None,
+    export pEnabledFeatures: Option<*VkPhysicalDeviceFeatures> = None,
 }
 
 /// A union, by its words.
 @layout(c)
 @derive(Copy)
-export struct VkDeviceOrHostAddressConstKHR { export words: Array[u64, 1] }
+export struct VkDeviceOrHostAddressConstKHR { export words: Array<u64, 1> }
 
 /// A union, by its words.
 @layout(c)
 @derive(Copy)
-export struct VkDeviceOrHostAddressKHR { export words: Array[u64, 1] }
+export struct VkDeviceOrHostAddressKHR { export words: Array<u64, 1> }
 
 @layout(c)
 @derive(Copy)
 export struct VkDeviceQueueCreateInfo {
     export sType: i32 = 2,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export queueFamilyIndex: u32,
     export queueCount: u32,
-    export pQueuePriorities: Option[*f32] = None,
+    export pQueuePriorities: Option<*f32> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkExtensionProperties {
-    export extensionName: Array[u8, 256] = Array.filled(0),
+    export extensionName: Array<u8, 256> = Array.filled(0),
     export specVersion: u32 = 0,
 }
 
@@ -683,7 +683,7 @@ export struct VkExtent3D { export width: u32, export height: u32, export depth: 
 @derive(Copy)
 export struct VkFenceCreateInfo {
     export sType: i32 = 8,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
 }
 
@@ -691,19 +691,19 @@ export struct VkFenceCreateInfo {
 @derive(Copy)
 export struct VkGraphicsPipelineCreateInfo {
     export sType: i32 = 28,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export stageCount: u32 = 0,
-    export pStages: Option[*VkPipelineShaderStageCreateInfo] = None,
-    export pVertexInputState: Option[*VkPipelineVertexInputStateCreateInfo] = None,
-    export pInputAssemblyState: Option[*VkPipelineInputAssemblyStateCreateInfo] = None,
-    export pTessellationState: Option[*VkPipelineTessellationStateCreateInfo] = None,
-    export pViewportState: Option[*VkPipelineViewportStateCreateInfo] = None,
-    export pRasterizationState: Option[*VkPipelineRasterizationStateCreateInfo] = None,
-    export pMultisampleState: Option[*VkPipelineMultisampleStateCreateInfo] = None,
-    export pDepthStencilState: Option[*VkPipelineDepthStencilStateCreateInfo] = None,
-    export pColorBlendState: Option[*VkPipelineColorBlendStateCreateInfo] = None,
-    export pDynamicState: Option[*VkPipelineDynamicStateCreateInfo] = None,
+    export pStages: Option<*VkPipelineShaderStageCreateInfo> = None,
+    export pVertexInputState: Option<*VkPipelineVertexInputStateCreateInfo> = None,
+    export pInputAssemblyState: Option<*VkPipelineInputAssemblyStateCreateInfo> = None,
+    export pTessellationState: Option<*VkPipelineTessellationStateCreateInfo> = None,
+    export pViewportState: Option<*VkPipelineViewportStateCreateInfo> = None,
+    export pRasterizationState: Option<*VkPipelineRasterizationStateCreateInfo> = None,
+    export pMultisampleState: Option<*VkPipelineMultisampleStateCreateInfo> = None,
+    export pDepthStencilState: Option<*VkPipelineDepthStencilStateCreateInfo> = None,
+    export pColorBlendState: Option<*VkPipelineColorBlendStateCreateInfo> = None,
+    export pDynamicState: Option<*VkPipelineDynamicStateCreateInfo> = None,
     export layout: VkPipelineLayout = VkPipelineLayout(),
     export renderPass: VkRenderPass = VkRenderPass(),
     export subpass: u32,
@@ -715,16 +715,16 @@ export struct VkGraphicsPipelineCreateInfo {
 @derive(Copy)
 export struct VkImageBlit {
     export srcSubresource: VkImageSubresourceLayers,
-    export srcOffsets: Array[VkOffset3D, 2],
+    export srcOffsets: Array<VkOffset3D, 2>,
     export dstSubresource: VkImageSubresourceLayers,
-    export dstOffsets: Array[VkOffset3D, 2],
+    export dstOffsets: Array<VkOffset3D, 2>,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkImageCreateInfo {
     export sType: i32 = 14,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export imageType: i32,
     export format: i32,
@@ -736,7 +736,7 @@ export struct VkImageCreateInfo {
     export usage: u32,
     export sharingMode: i32,
     export queueFamilyIndexCount: u32 = 0,
-    export pQueueFamilyIndices: Option[*u32] = None,
+    export pQueueFamilyIndices: Option<*u32> = None,
     export initialLayout: i32,
 }
 
@@ -744,7 +744,7 @@ export struct VkImageCreateInfo {
 @derive(Copy)
 export struct VkImageMemoryBarrier2 {
     export sType: i32 = 1000314002,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export srcStageMask: u64 = 0,
     export srcAccessMask: u64 = 0,
     export dstStageMask: u64 = 0,
@@ -780,7 +780,7 @@ export struct VkImageSubresourceRange {
 @derive(Copy)
 export struct VkImageViewCreateInfo {
     export sType: i32 = 15,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export image: VkImage,
     export viewType: i32,
@@ -793,20 +793,20 @@ export struct VkImageViewCreateInfo {
 @derive(Copy)
 export struct VkInstanceCreateInfo {
     export sType: i32 = 1,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
-    export pApplicationInfo: Option[*VkApplicationInfo] = None,
+    export pApplicationInfo: Option<*VkApplicationInfo> = None,
     export enabledLayerCount: u32 = 0,
-    export ppEnabledLayerNames: Option[**u8] = None,
+    export ppEnabledLayerNames: Option<**u8> = None,
     export enabledExtensionCount: u32 = 0,
-    export ppEnabledExtensionNames: Option[**u8] = None,
+    export ppEnabledExtensionNames: Option<**u8> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkMemoryAllocateFlagsInfo {
     export sType: i32 = 1000060000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export deviceMask: u32,
 }
@@ -815,7 +815,7 @@ export struct VkMemoryAllocateFlagsInfo {
 @derive(Copy)
 export struct VkMemoryAllocateInfo {
     export sType: i32 = 5,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export allocationSize: u64,
     export memoryTypeIndex: u32,
 }
@@ -824,7 +824,7 @@ export struct VkMemoryAllocateInfo {
 @derive(Copy)
 export struct VkMemoryBarrier2 {
     export sType: i32 = 1000314000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export srcStageMask: u64 = 0,
     export srcAccessMask: u64 = 0,
     export dstStageMask: u64 = 0,
@@ -859,7 +859,7 @@ export struct VkOffset3D { export x: i32, export y: i32, export z: i32 }
 @derive(Copy)
 export struct VkPhysicalDeviceAccelerationStructureFeaturesKHR {
     export sType: i32 = 1000150013,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export accelerationStructure: u32 = 0,
     export accelerationStructureCaptureReplay: u32 = 0,
     export accelerationStructureIndirectBuild: u32 = 0,
@@ -931,7 +931,7 @@ export struct VkPhysicalDeviceFeatures {
 @derive(Copy)
 export struct VkPhysicalDeviceFeatures2 {
     export sType: i32 = 1000059000,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export features: VkPhysicalDeviceFeatures = VkPhysicalDeviceFeatures(),
 }
 
@@ -990,9 +990,9 @@ export struct VkPhysicalDeviceLimits {
     export maxFragmentDualSrcAttachments: u32 = 0,
     export maxFragmentCombinedOutputResources: u32 = 0,
     export maxComputeSharedMemorySize: u32 = 0,
-    export maxComputeWorkGroupCount: Array[u32, 3] = Array.filled(0),
+    export maxComputeWorkGroupCount: Array<u32, 3> = Array.filled(0),
     export maxComputeWorkGroupInvocations: u32 = 0,
-    export maxComputeWorkGroupSize: Array[u32, 3] = Array.filled(0),
+    export maxComputeWorkGroupSize: Array<u32, 3> = Array.filled(0),
     export subPixelPrecisionBits: u32 = 0,
     export subTexelPrecisionBits: u32 = 0,
     export mipmapPrecisionBits: u32 = 0,
@@ -1001,8 +1001,8 @@ export struct VkPhysicalDeviceLimits {
     export maxSamplerLodBias: f32 = 0.0,
     export maxSamplerAnisotropy: f32 = 0.0,
     export maxViewports: u32 = 0,
-    export maxViewportDimensions: Array[u32, 2] = Array.filled(0),
-    export viewportBoundsRange: Array[f32, 2] = Array.filled(0.0),
+    export maxViewportDimensions: Array<u32, 2> = Array.filled(0),
+    export viewportBoundsRange: Array<f32, 2> = Array.filled(0.0),
     export viewportSubPixelBits: u32 = 0,
     export minMemoryMapAlignment: usize = 0,
     export minTexelBufferOffsetAlignment: u64 = 0,
@@ -1035,8 +1035,8 @@ export struct VkPhysicalDeviceLimits {
     export maxCullDistances: u32 = 0,
     export maxCombinedClipAndCullDistances: u32 = 0,
     export discreteQueuePriorities: u32 = 0,
-    export pointSizeRange: Array[f32, 2] = Array.filled(0.0),
-    export lineWidthRange: Array[f32, 2] = Array.filled(0.0),
+    export pointSizeRange: Array<f32, 2> = Array.filled(0.0),
+    export lineWidthRange: Array<f32, 2> = Array.filled(0.0),
     export pointSizeGranularity: f32 = 0.0,
     export lineWidthGranularity: f32 = 0.0,
     export strictLines: u32 = 0,
@@ -1050,16 +1050,16 @@ export struct VkPhysicalDeviceLimits {
 @derive(Copy)
 export struct VkPhysicalDeviceMemoryProperties {
     export memoryTypeCount: u32 = 0,
-    export memoryTypes: Array[VkMemoryType, 32] = Array.filled(VkMemoryType()),
+    export memoryTypes: Array<VkMemoryType, 32> = Array.filled(VkMemoryType()),
     export memoryHeapCount: u32 = 0,
-    export memoryHeaps: Array[VkMemoryHeap, 16] = Array.filled(VkMemoryHeap()),
+    export memoryHeaps: Array<VkMemoryHeap, 16> = Array.filled(VkMemoryHeap()),
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPhysicalDeviceMeshShaderFeaturesEXT {
     export sType: i32 = 1000328000,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export taskShader: u32 = 0,
     export meshShader: u32 = 0,
     export multiviewMeshShader: u32 = 0,
@@ -1075,8 +1075,8 @@ export struct VkPhysicalDeviceProperties {
     export vendorID: u32 = 0,
     export deviceID: u32 = 0,
     export deviceType: i32 = 0,
-    export deviceName: Array[u8, 256] = Array.filled(0),
-    export pipelineCacheUUID: Array[u8, 16] = Array.filled(0),
+    export deviceName: Array<u8, 256> = Array.filled(0),
+    export pipelineCacheUUID: Array<u8, 16> = Array.filled(0),
     export limits: VkPhysicalDeviceLimits = VkPhysicalDeviceLimits(),
     export sparseProperties: VkPhysicalDeviceSparseProperties = VkPhysicalDeviceSparseProperties(),
 }
@@ -1085,7 +1085,7 @@ export struct VkPhysicalDeviceProperties {
 @derive(Copy)
 export struct VkPhysicalDeviceProperties2 {
     export sType: i32 = 1000059001,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export properties: VkPhysicalDeviceProperties = VkPhysicalDeviceProperties(),
 }
 
@@ -1093,7 +1093,7 @@ export struct VkPhysicalDeviceProperties2 {
 @derive(Copy)
 export struct VkPhysicalDeviceRayQueryFeaturesKHR {
     export sType: i32 = 1000348013,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export rayQuery: u32 = 0,
 }
 
@@ -1111,7 +1111,7 @@ export struct VkPhysicalDeviceSparseProperties {
 @derive(Copy)
 export struct VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR {
     export sType: i32 = 1000275000,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export swapchainMaintenance1: u32 = 0,
 }
 
@@ -1119,7 +1119,7 @@ export struct VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR {
 @derive(Copy)
 export struct VkPhysicalDeviceVulkan11Features {
     export sType: i32 = 49,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export storageBuffer16BitAccess: u32 = 0,
     export uniformAndStorageBuffer16BitAccess: u32 = 0,
     export storagePushConstant16: u32 = 0,
@@ -1138,7 +1138,7 @@ export struct VkPhysicalDeviceVulkan11Features {
 @derive(Copy)
 export struct VkPhysicalDeviceVulkan12Features {
     export sType: i32 = 51,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export samplerMirrorClampToEdge: u32 = 0,
     export drawIndirectCount: u32 = 0,
     export storageBuffer8BitAccess: u32 = 0,
@@ -1192,7 +1192,7 @@ export struct VkPhysicalDeviceVulkan12Features {
 @derive(Copy)
 export struct VkPhysicalDeviceVulkan13Features {
     export sType: i32 = 53,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export robustImageAccess: u32 = 0,
     export inlineUniformBlock: u32 = 0,
     export descriptorBindingInlineUniformBlockUpdateAfterBind: u32 = 0,
@@ -1214,7 +1214,7 @@ export struct VkPhysicalDeviceVulkan13Features {
 @derive(Copy)
 export struct VkPhysicalDeviceVulkan14Features {
     export sType: i32 = 55,
-    export pNext: Option[*mut u8] = None,
+    export pNext: Option<*mut u8> = None,
     export globalPriorityQuery: u32 = 0,
     export shaderSubgroupRotate: u32 = 0,
     export shaderSubgroupRotateClustered: u32 = 0,
@@ -1255,20 +1255,20 @@ export struct VkPipelineColorBlendAttachmentState {
 @derive(Copy)
 export struct VkPipelineColorBlendStateCreateInfo {
     export sType: i32 = 26,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export logicOpEnable: u32,
     export logicOp: i32,
     export attachmentCount: u32 = 0,
-    export pAttachments: Option[*VkPipelineColorBlendAttachmentState] = None,
-    export blendConstants: Array[f32, 4],
+    export pAttachments: Option<*VkPipelineColorBlendAttachmentState> = None,
+    export blendConstants: Array<f32, 4>,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPipelineDepthStencilStateCreateInfo {
     export sType: i32 = 25,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export depthTestEnable: u32,
     export depthWriteEnable: u32,
@@ -1285,17 +1285,17 @@ export struct VkPipelineDepthStencilStateCreateInfo {
 @derive(Copy)
 export struct VkPipelineDynamicStateCreateInfo {
     export sType: i32 = 27,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export dynamicStateCount: u32 = 0,
-    export pDynamicStates: Option[*i32] = None,
+    export pDynamicStates: Option<*i32> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPipelineInputAssemblyStateCreateInfo {
     export sType: i32 = 20,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export topology: i32,
     export primitiveRestartEnable: u32,
@@ -1305,24 +1305,24 @@ export struct VkPipelineInputAssemblyStateCreateInfo {
 @derive(Copy)
 export struct VkPipelineLayoutCreateInfo {
     export sType: i32 = 30,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export setLayoutCount: u32 = 0,
-    export pSetLayouts: Option[*VkDescriptorSetLayout] = None,
+    export pSetLayouts: Option<*VkDescriptorSetLayout> = None,
     export pushConstantRangeCount: u32 = 0,
-    export pPushConstantRanges: Option[*VkPushConstantRange] = None,
+    export pPushConstantRanges: Option<*VkPushConstantRange> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPipelineMultisampleStateCreateInfo {
     export sType: i32 = 24,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export rasterizationSamples: u32,
     export sampleShadingEnable: u32,
     export minSampleShading: f32,
-    export pSampleMask: Option[*u32] = None,
+    export pSampleMask: Option<*u32> = None,
     export alphaToCoverageEnable: u32,
     export alphaToOneEnable: u32,
 }
@@ -1331,7 +1331,7 @@ export struct VkPipelineMultisampleStateCreateInfo {
 @derive(Copy)
 export struct VkPipelineRasterizationStateCreateInfo {
     export sType: i32 = 23,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export depthClampEnable: u32,
     export rasterizerDiscardEnable: u32,
@@ -1349,10 +1349,10 @@ export struct VkPipelineRasterizationStateCreateInfo {
 @derive(Copy)
 export struct VkPipelineRenderingCreateInfo {
     export sType: i32 = 1000044002,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export viewMask: u32,
     export colorAttachmentCount: u32 = 0,
-    export pColorAttachmentFormats: Option[*i32] = None,
+    export pColorAttachmentFormats: Option<*i32> = None,
     export depthAttachmentFormat: i32,
     export stencilAttachmentFormat: i32,
 }
@@ -1361,19 +1361,19 @@ export struct VkPipelineRenderingCreateInfo {
 @derive(Copy)
 export struct VkPipelineShaderStageCreateInfo {
     export sType: i32 = 18,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export stage: u32,
     export module: VkShaderModule = VkShaderModule(),
     export pName: *u8,
-    export pSpecializationInfo: Option[*VkSpecializationInfo] = None,
+    export pSpecializationInfo: Option<*VkSpecializationInfo> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPipelineTessellationStateCreateInfo {
     export sType: i32 = 21,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export patchControlPoints: u32,
 }
@@ -1382,37 +1382,37 @@ export struct VkPipelineTessellationStateCreateInfo {
 @derive(Copy)
 export struct VkPipelineVertexInputStateCreateInfo {
     export sType: i32 = 19,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export vertexBindingDescriptionCount: u32 = 0,
-    export pVertexBindingDescriptions: Option[*VkVertexInputBindingDescription] = None,
+    export pVertexBindingDescriptions: Option<*VkVertexInputBindingDescription> = None,
     export vertexAttributeDescriptionCount: u32 = 0,
-    export pVertexAttributeDescriptions: Option[*VkVertexInputAttributeDescription] = None,
+    export pVertexAttributeDescriptions: Option<*VkVertexInputAttributeDescription> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPipelineViewportStateCreateInfo {
     export sType: i32 = 22,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export viewportCount: u32 = 0,
-    export pViewports: Option[*VkViewport] = None,
+    export pViewports: Option<*VkViewport> = None,
     export scissorCount: u32 = 0,
-    export pScissors: Option[*VkRect2D] = None,
+    export pScissors: Option<*VkRect2D> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkPresentInfoKHR {
     export sType: i32 = 1000001001,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export waitSemaphoreCount: u32 = 0,
-    export pWaitSemaphores: Option[*VkSemaphore] = None,
+    export pWaitSemaphores: Option<*VkSemaphore> = None,
     export swapchainCount: u32,
     export pSwapchains: *VkSwapchainKHR,
     export pImageIndices: *u32,
-    export pResults: Option[*mut i32] = None,
+    export pResults: Option<*mut i32> = None,
 }
 
 @layout(c)
@@ -1436,7 +1436,7 @@ export struct VkRect2D { export offset: VkOffset2D, export extent: VkExtent2D }
 @derive(Copy)
 export struct VkRenderingAttachmentInfo {
     export sType: i32 = 1000044001,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export imageView: VkImageView = VkImageView(),
     export imageLayout: i32,
     export resolveMode: u32 = 0,
@@ -1451,22 +1451,22 @@ export struct VkRenderingAttachmentInfo {
 @derive(Copy)
 export struct VkRenderingInfo {
     export sType: i32 = 1000044000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export renderArea: VkRect2D,
     export layerCount: u32,
     export viewMask: u32,
     export colorAttachmentCount: u32 = 0,
-    export pColorAttachments: Option[*VkRenderingAttachmentInfo] = None,
-    export pDepthAttachment: Option[*VkRenderingAttachmentInfo] = None,
-    export pStencilAttachment: Option[*VkRenderingAttachmentInfo] = None,
+    export pColorAttachments: Option<*VkRenderingAttachmentInfo> = None,
+    export pDepthAttachment: Option<*VkRenderingAttachmentInfo> = None,
+    export pStencilAttachment: Option<*VkRenderingAttachmentInfo> = None,
 }
 
 @layout(c)
 @derive(Copy)
 export struct VkSamplerCreateInfo {
     export sType: i32 = 31,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export magFilter: i32,
     export minFilter: i32,
@@ -1489,7 +1489,7 @@ export struct VkSamplerCreateInfo {
 @derive(Copy)
 export struct VkSemaphoreCreateInfo {
     export sType: i32 = 9,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
 }
 
@@ -1497,7 +1497,7 @@ export struct VkSemaphoreCreateInfo {
 @derive(Copy)
 export struct VkSemaphoreSubmitInfo {
     export sType: i32 = 1000314005,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export semaphore: VkSemaphore,
     export value: u64,
     export stageMask: u64 = 0,
@@ -1508,7 +1508,7 @@ export struct VkSemaphoreSubmitInfo {
 @derive(Copy)
 export struct VkSemaphoreTypeCreateInfo {
     export sType: i32 = 1000207002,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export semaphoreType: i32,
     export initialValue: u64,
 }
@@ -1517,7 +1517,7 @@ export struct VkSemaphoreTypeCreateInfo {
 @derive(Copy)
 export struct VkSemaphoreWaitInfo {
     export sType: i32 = 1000207004,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export semaphoreCount: u32,
     export pSemaphores: *VkSemaphore,
@@ -1528,7 +1528,7 @@ export struct VkSemaphoreWaitInfo {
 @derive(Copy)
 export struct VkShaderModuleCreateInfo {
     export sType: i32 = 16,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export codeSize: usize,
     export pCode: *u32,
@@ -1538,9 +1538,9 @@ export struct VkShaderModuleCreateInfo {
 @derive(Copy)
 export struct VkSpecializationInfo {
     export mapEntryCount: u32 = 0,
-    export pMapEntries: Option[*VkSpecializationMapEntry] = None,
+    export pMapEntries: Option<*VkSpecializationMapEntry> = None,
     export dataSize: usize = 0,
-    export pData: Option[*u8] = None,
+    export pData: Option<*u8> = None,
 }
 
 @layout(c)
@@ -1567,14 +1567,14 @@ export struct VkStencilOpState {
 @derive(Copy)
 export struct VkSubmitInfo2 {
     export sType: i32 = 1000314004,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export waitSemaphoreInfoCount: u32 = 0,
-    export pWaitSemaphoreInfos: Option[*VkSemaphoreSubmitInfo] = None,
+    export pWaitSemaphoreInfos: Option<*VkSemaphoreSubmitInfo> = None,
     export commandBufferInfoCount: u32 = 0,
-    export pCommandBufferInfos: Option[*VkCommandBufferSubmitInfo] = None,
+    export pCommandBufferInfos: Option<*VkCommandBufferSubmitInfo> = None,
     export signalSemaphoreInfoCount: u32 = 0,
-    export pSignalSemaphoreInfos: Option[*VkSemaphoreSubmitInfo] = None,
+    export pSignalSemaphoreInfos: Option<*VkSemaphoreSubmitInfo> = None,
 }
 
 @layout(c)
@@ -1600,7 +1600,7 @@ export struct VkSurfaceFormatKHR { export format: i32 = 0, export colorSpace: i3
 @derive(Copy)
 export struct VkSwapchainCreateInfoKHR {
     export sType: i32 = 1000001000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export surface: VkSurfaceKHR,
     export minImageCount: u32,
@@ -1611,7 +1611,7 @@ export struct VkSwapchainCreateInfoKHR {
     export imageUsage: u32,
     export imageSharingMode: i32,
     export queueFamilyIndexCount: u32 = 0,
-    export pQueueFamilyIndices: Option[*u32] = None,
+    export pQueueFamilyIndices: Option<*u32> = None,
     export preTransform: u32,
     export compositeAlpha: u32,
     export presentMode: i32,
@@ -1623,7 +1623,7 @@ export struct VkSwapchainCreateInfoKHR {
 @derive(Copy)
 export struct VkSwapchainPresentFenceInfoKHR {
     export sType: i32 = 1000275001,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export swapchainCount: u32,
     export pFences: *VkFence,
 }
@@ -1660,7 +1660,7 @@ export struct VkViewport {
 @derive(Copy)
 export struct VkWaylandSurfaceCreateInfoKHR {
     export sType: i32 = 1000006000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export display: *mut u8,
     export surface: *mut u8,
@@ -1670,7 +1670,7 @@ export struct VkWaylandSurfaceCreateInfoKHR {
 @derive(Copy)
 export struct VkWin32SurfaceCreateInfoKHR {
     export sType: i32 = 1000009000,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export flags: u32 = 0,
     export hinstance: isize,
     export hwnd: isize,
@@ -1680,25 +1680,25 @@ export struct VkWin32SurfaceCreateInfoKHR {
 @derive(Copy)
 export struct VkWriteDescriptorSet {
     export sType: i32 = 35,
-    export pNext: Option[*u8] = None,
+    export pNext: Option<*u8> = None,
     export dstSet: VkDescriptorSet,
     export dstBinding: u32,
     export dstArrayElement: u32,
     export descriptorCount: u32,
     export descriptorType: i32,
-    export pImageInfo: Option[*VkDescriptorImageInfo] = None,
-    export pBufferInfo: Option[*VkDescriptorBufferInfo] = None,
-    export pTexelBufferView: Option[*VkBufferView] = None,
+    export pImageInfo: Option<*VkDescriptorImageInfo> = None,
+    export pBufferInfo: Option<*VkDescriptorBufferInfo> = None,
+    export pTexelBufferView: Option<*VkBufferView> = None,
 }
 
 /// What is asked before there is an instance.
 @derive(CommandTable, Copy)
 export struct GlobalCommands {
-    export vkCreateInstance: extern fn(*VkInstanceCreateInfo, Option[*u8], *mut VkInstance) -> i32,
+    export vkCreateInstance: extern fn(*VkInstanceCreateInfo, Option<*u8>, *mut VkInstance) -> i32,
     export vkEnumerateInstanceExtensionProperties: extern fn(
-        Option[*u8],
+        Option<*u8>,
         *mut u32,
-        Option[*mut VkExtensionProperties],
+        Option<*mut VkExtensionProperties>,
     ) -> i32,
 }
 
@@ -1708,22 +1708,22 @@ export struct InstanceCommands {
     export vkCreateDevice: extern fn(
         VkPhysicalDevice,
         *VkDeviceCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkDevice,
     ) -> i32,
-    export vkDestroyInstance: extern fn(VkInstance, Option[*u8]),
+    export vkDestroyInstance: extern fn(VkInstance, Option<*u8>),
     export vkEnumerateDeviceExtensionProperties: extern fn(
         VkPhysicalDevice,
-        Option[*u8],
+        Option<*u8>,
         *mut u32,
-        Option[*mut VkExtensionProperties],
+        Option<*mut VkExtensionProperties>,
     ) -> i32,
     export vkEnumeratePhysicalDevices: extern fn(
         VkInstance,
         *mut u32,
-        Option[*mut VkPhysicalDevice],
+        Option<*mut VkPhysicalDevice>,
     ) -> i32,
-    export vkGetDeviceProcAddr: extern fn(VkDevice, *u8) -> Option[*u8],
+    export vkGetDeviceProcAddr: extern fn(VkDevice, *u8) -> Option<*u8>,
     export vkGetPhysicalDeviceFeatures2: extern fn(
         VkPhysicalDevice,
         *mut VkPhysicalDeviceFeatures2,
@@ -1739,14 +1739,14 @@ export struct InstanceCommands {
     export vkGetPhysicalDeviceQueueFamilyProperties: extern fn(
         VkPhysicalDevice,
         *mut u32,
-        Option[*mut VkQueueFamilyProperties],
+        Option<*mut VkQueueFamilyProperties>,
     ),
 }
 
 /// What an instance with `VK_KHR_surface` is asked.
 @derive(CommandTable, Copy)
 export struct SurfaceCommands {
-    export vkDestroySurfaceKHR: extern fn(VkInstance, VkSurfaceKHR, Option[*u8]),
+    export vkDestroySurfaceKHR: extern fn(VkInstance, VkSurfaceKHR, Option<*u8>),
     export vkGetPhysicalDeviceSurfaceCapabilitiesKHR: extern fn(
         VkPhysicalDevice,
         VkSurfaceKHR,
@@ -1756,13 +1756,13 @@ export struct SurfaceCommands {
         VkPhysicalDevice,
         VkSurfaceKHR,
         *mut u32,
-        Option[*mut VkSurfaceFormatKHR],
+        Option<*mut VkSurfaceFormatKHR>,
     ) -> i32,
     export vkGetPhysicalDeviceSurfacePresentModesKHR: extern fn(
         VkPhysicalDevice,
         VkSurfaceKHR,
         *mut u32,
-        Option[*mut i32],
+        Option<*mut i32>,
     ) -> i32,
     export vkGetPhysicalDeviceSurfaceSupportKHR: extern fn(
         VkPhysicalDevice,
@@ -1778,7 +1778,7 @@ export struct WaylandCommands {
     export vkCreateWaylandSurfaceKHR: extern fn(
         VkInstance,
         *VkWaylandSurfaceCreateInfoKHR,
-        Option[*u8],
+        Option<*u8>,
         *mut VkSurfaceKHR,
     ) -> i32,
 }
@@ -1789,7 +1789,7 @@ export struct Win32Commands {
     export vkCreateWin32SurfaceKHR: extern fn(
         VkInstance,
         *VkWin32SurfaceCreateInfoKHR,
-        Option[*u8],
+        Option<*u8>,
         *mut VkSurfaceKHR,
     ) -> i32,
 }
@@ -1810,7 +1810,7 @@ export struct DeviceCommands {
     export vkAllocateMemory: extern fn(
         VkDevice,
         *VkMemoryAllocateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkDeviceMemory,
     ) -> i32,
     export vkBeginCommandBuffer: extern fn(VkCommandBuffer, *VkCommandBufferBeginInfo) -> i32,
@@ -1825,7 +1825,7 @@ export struct DeviceCommands {
         u32,
         *VkDescriptorSet,
         u32,
-        Option[*u32],
+        Option<*u32>,
     ),
     export vkCmdBindIndexBuffer: extern fn(VkCommandBuffer, VkBuffer, u64, i32),
     export vkCmdBindPipeline: extern fn(VkCommandBuffer, i32, VkPipeline),
@@ -1887,13 +1887,13 @@ export struct DeviceCommands {
     export vkCreateBuffer: extern fn(
         VkDevice,
         *VkBufferCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkBuffer,
     ) -> i32,
     export vkCreateCommandPool: extern fn(
         VkDevice,
         *VkCommandPoolCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkCommandPool,
     ) -> i32,
     export vkCreateComputePipelines: extern fn(
@@ -1901,70 +1901,70 @@ export struct DeviceCommands {
         VkPipelineCache,
         u32,
         *VkComputePipelineCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkPipeline,
     ) -> i32,
     export vkCreateDescriptorPool: extern fn(
         VkDevice,
         *VkDescriptorPoolCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkDescriptorPool,
     ) -> i32,
     export vkCreateDescriptorSetLayout: extern fn(
         VkDevice,
         *VkDescriptorSetLayoutCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkDescriptorSetLayout,
     ) -> i32,
-    export vkCreateFence: extern fn(VkDevice, *VkFenceCreateInfo, Option[*u8], *mut VkFence) -> i32,
+    export vkCreateFence: extern fn(VkDevice, *VkFenceCreateInfo, Option<*u8>, *mut VkFence) -> i32,
     export vkCreateGraphicsPipelines: extern fn(
         VkDevice,
         VkPipelineCache,
         u32,
         *VkGraphicsPipelineCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkPipeline,
     ) -> i32,
-    export vkCreateImage: extern fn(VkDevice, *VkImageCreateInfo, Option[*u8], *mut VkImage) -> i32,
+    export vkCreateImage: extern fn(VkDevice, *VkImageCreateInfo, Option<*u8>, *mut VkImage) -> i32,
     export vkCreateImageView: extern fn(
         VkDevice,
         *VkImageViewCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkImageView,
     ) -> i32,
     export vkCreatePipelineLayout: extern fn(
         VkDevice,
         *VkPipelineLayoutCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkPipelineLayout,
     ) -> i32,
     export vkCreateSampler: extern fn(
         VkDevice,
         *VkSamplerCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkSampler,
     ) -> i32,
     export vkCreateSemaphore: extern fn(
         VkDevice,
         *VkSemaphoreCreateInfo,
-        Option[*u8],
+        Option<*u8>,
         *mut VkSemaphore,
     ) -> i32,
-    export vkDestroyBuffer: extern fn(VkDevice, VkBuffer, Option[*u8]),
-    export vkDestroyCommandPool: extern fn(VkDevice, VkCommandPool, Option[*u8]),
-    export vkDestroyDescriptorPool: extern fn(VkDevice, VkDescriptorPool, Option[*u8]),
-    export vkDestroyDescriptorSetLayout: extern fn(VkDevice, VkDescriptorSetLayout, Option[*u8]),
-    export vkDestroyDevice: extern fn(VkDevice, Option[*u8]),
-    export vkDestroyFence: extern fn(VkDevice, VkFence, Option[*u8]),
-    export vkDestroyImage: extern fn(VkDevice, VkImage, Option[*u8]),
-    export vkDestroyImageView: extern fn(VkDevice, VkImageView, Option[*u8]),
-    export vkDestroyPipeline: extern fn(VkDevice, VkPipeline, Option[*u8]),
-    export vkDestroyPipelineLayout: extern fn(VkDevice, VkPipelineLayout, Option[*u8]),
-    export vkDestroySampler: extern fn(VkDevice, VkSampler, Option[*u8]),
-    export vkDestroySemaphore: extern fn(VkDevice, VkSemaphore, Option[*u8]),
+    export vkDestroyBuffer: extern fn(VkDevice, VkBuffer, Option<*u8>),
+    export vkDestroyCommandPool: extern fn(VkDevice, VkCommandPool, Option<*u8>),
+    export vkDestroyDescriptorPool: extern fn(VkDevice, VkDescriptorPool, Option<*u8>),
+    export vkDestroyDescriptorSetLayout: extern fn(VkDevice, VkDescriptorSetLayout, Option<*u8>),
+    export vkDestroyDevice: extern fn(VkDevice, Option<*u8>),
+    export vkDestroyFence: extern fn(VkDevice, VkFence, Option<*u8>),
+    export vkDestroyImage: extern fn(VkDevice, VkImage, Option<*u8>),
+    export vkDestroyImageView: extern fn(VkDevice, VkImageView, Option<*u8>),
+    export vkDestroyPipeline: extern fn(VkDevice, VkPipeline, Option<*u8>),
+    export vkDestroyPipelineLayout: extern fn(VkDevice, VkPipelineLayout, Option<*u8>),
+    export vkDestroySampler: extern fn(VkDevice, VkSampler, Option<*u8>),
+    export vkDestroySemaphore: extern fn(VkDevice, VkSemaphore, Option<*u8>),
     export vkDeviceWaitIdle: extern fn(VkDevice) -> i32,
     export vkEndCommandBuffer: extern fn(VkCommandBuffer) -> i32,
-    export vkFreeMemory: extern fn(VkDevice, VkDeviceMemory, Option[*u8]),
+    export vkFreeMemory: extern fn(VkDevice, VkDeviceMemory, Option<*u8>),
     export vkGetBufferDeviceAddress: extern fn(VkDevice, *VkBufferDeviceAddressInfo) -> u64,
     export vkGetBufferMemoryRequirements: extern fn(VkDevice, VkBuffer, *mut VkMemoryRequirements),
     export vkGetDeviceQueue: extern fn(VkDevice, u32, u32, *mut VkQueue),
@@ -1972,15 +1972,15 @@ export struct DeviceCommands {
     export vkGetImageMemoryRequirements: extern fn(VkDevice, VkImage, *mut VkMemoryRequirements),
     export vkGetSemaphoreCounterValue: extern fn(VkDevice, VkSemaphore, *mut u64) -> i32,
     export vkMapMemory: extern fn(VkDevice, VkDeviceMemory, u64, u64, u32, *mut *mut u8) -> i32,
-    export vkQueueSubmit2: extern fn(VkQueue, u32, Option[*VkSubmitInfo2], VkFence) -> i32,
+    export vkQueueSubmit2: extern fn(VkQueue, u32, Option<*VkSubmitInfo2>, VkFence) -> i32,
     export vkResetCommandPool: extern fn(VkDevice, VkCommandPool, u32) -> i32,
     export vkResetFences: extern fn(VkDevice, u32, *VkFence) -> i32,
     export vkUpdateDescriptorSets: extern fn(
         VkDevice,
         u32,
-        Option[*VkWriteDescriptorSet],
+        Option<*VkWriteDescriptorSet>,
         u32,
-        Option[*VkCopyDescriptorSet],
+        Option<*VkCopyDescriptorSet>,
     ),
     export vkWaitForFences: extern fn(VkDevice, u32, *VkFence, u32, u64) -> i32,
     export vkWaitSemaphores: extern fn(VkDevice, *VkSemaphoreWaitInfo, u64) -> i32,
@@ -2005,19 +2005,19 @@ export struct RayCommands {
     export vkCreateAccelerationStructureKHR: extern fn(
         VkDevice,
         *VkAccelerationStructureCreateInfoKHR,
-        Option[*u8],
+        Option<*u8>,
         *mut VkAccelerationStructureKHR,
     ) -> i32,
     export vkDestroyAccelerationStructureKHR: extern fn(
         VkDevice,
         VkAccelerationStructureKHR,
-        Option[*u8],
+        Option<*u8>,
     ),
     export vkGetAccelerationStructureBuildSizesKHR: extern fn(
         VkDevice,
         i32,
         *VkAccelerationStructureBuildGeometryInfoKHR,
-        Option[*u32],
+        Option<*u32>,
         *mut VkAccelerationStructureBuildSizesInfoKHR,
     ),
     export vkGetAccelerationStructureDeviceAddressKHR: extern fn(
@@ -2040,15 +2040,15 @@ export struct SwapchainCommands {
     export vkCreateSwapchainKHR: extern fn(
         VkDevice,
         *VkSwapchainCreateInfoKHR,
-        Option[*u8],
+        Option<*u8>,
         *mut VkSwapchainKHR,
     ) -> i32,
-    export vkDestroySwapchainKHR: extern fn(VkDevice, VkSwapchainKHR, Option[*u8]),
+    export vkDestroySwapchainKHR: extern fn(VkDevice, VkSwapchainKHR, Option<*u8>),
     export vkGetSwapchainImagesKHR: extern fn(
         VkDevice,
         VkSwapchainKHR,
         *mut u32,
-        Option[*mut VkImage],
+        Option<*mut VkImage>,
     ) -> i32,
     export vkQueuePresentKHR: extern fn(VkQueue, *VkPresentInfoKHR) -> i32,
 }

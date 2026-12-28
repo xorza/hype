@@ -40,7 +40,7 @@ impl StandIn {
     }
 
     /// Writes it in `file` where `name` is read. `None` where it would not be on the one line of a text.
-    pub fn at(self: &Self, file: FileId, parents: &Parents, name: NodeId) -> Option[Placed] {
+    pub fn at(self: &Self, file: FileId, parents: &Parents, name: NodeId) -> Option<Placed> {
         let heap = self.program.heap
         let ast = self.program.sources.ast(file)
         let text = self.program.sources.files()[file].text()
@@ -75,11 +75,11 @@ impl StandIn {
     }
 
     /// Writes all of it.
-    pub fn whole(self: &Self, out: &mut Vec[Piece]) {
+    pub fn whole(self: &Self, out: &mut Vec<Piece>) {
         self.write(self.node, self.meant, out)
     }
 
-    fn write(self: &Self, node: NodeId, meant: Meant, out: &mut Vec[Piece]) {
+    fn write(self: &Self, node: NodeId, meant: Meant, out: &mut Vec<Piece>) {
         let heap = self.program.heap
         match meant {
             .Lent(.Shared) => out.push(Piece.Text(String.from(heap, "&"))),
@@ -122,7 +122,7 @@ impl StandIn {
 }
 
 /// Each of `numbers`, which are in `file`, with its type.
-pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec[Edit] {
+pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec<Edit> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let file = &program.sources.files()[file]
@@ -141,7 +141,7 @@ pub fn read_at(ast: &Ast, parents: &Parents, read: &Read) -> NodeId {
 }
 
 /// All of `place.move()`, where `place` is written so.
-pub fn moved_at(ast: &Ast, parents: &Parents, place: NodeId) -> Option[NodeId] {
+pub fn moved_at(ast: &Ast, parents: &Parents, place: NodeId) -> Option<NodeId> {
     let field = parents.of(place)?
     match ast.node(field) {
         .Field(name:, ..) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove => {

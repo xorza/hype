@@ -25,7 +25,7 @@ pub comptime OF_ADDRESS = Spare(scalar: Scalar.Pointer, first: 0, count: 1)
 
 impl Spare {
     /// What a scalar alone never is, or `None` where each number its bytes hold is a value.
-    pub fn of(scalar: Scalar) -> Option[Spare] {
+    pub fn of(scalar: Scalar) -> Option<Spare> {
         // The values are the numbers below `first`, and as many as `held` with those past the spare
         // ones, which stand for what is below zero.
         let (first:, held:) = match scalar {
@@ -47,7 +47,7 @@ impl Spare {
     }
 
     /// What an integer that numbers `count` variants never is.
-    pub fn of_position(scalar: Scalar, count: u64) -> Option[Spare] {
+    pub fn of_position(scalar: Scalar, count: u64) -> Option<Spare> {
         Spare(scalar:, first: 0, count: mask(scalar) + 1).past(count)
     }
 
@@ -59,7 +59,7 @@ impl Spare {
     }
 
     /// What is left once the first `count` numbers are taken.
-    pub fn past(self: Self, count: u64) -> Option[Spare] {
+    pub fn past(self: Self, count: u64) -> Option<Spare> {
         if self.count <= count {
             return None
         }
@@ -71,7 +71,7 @@ impl Spare {
 }
 
 /// The one with the most numbers, and of two with as many the first.
-pub fn most(first: Option[Spare], second: Option[Spare]) -> Option[Spare] {
+pub fn most(first: Option<Spare>, second: Option<Spare>) -> Option<Spare> {
     match first, second {
         Some(one), Some(other) if other.count > one.count => second,
         None, _ => second,

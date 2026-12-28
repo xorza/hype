@@ -49,7 +49,7 @@ impl Time {
     }
 }
 
-impl Sub[Time] for Time {
+impl Sub<Time> for Time {
     type Output = Duration
 
     fn sub(self: Self, rhs: Time) -> Duration {
@@ -67,7 +67,7 @@ impl Sub[Time] for Time {
     }
 }
 
-impl Add[Duration] for Time {
+impl Add<Duration> for Time {
     type Output = Time
 
     fn add(self: Self, rhs: Duration) -> Time {

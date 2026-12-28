@@ -4,7 +4,7 @@ File
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
-            operand: Bracket
+            operand: Generic
               base: Name Vec
               args:
                 Name T
@@ -18,7 +18,7 @@ File
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
-            operand: Bracket
+            operand: Generic
               base: Name Vec
               args:
                 Name T
@@ -67,7 +67,7 @@ File
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=pair
       params:
         Param mutability=Shared name=p
-          ty: Bracket
+          ty: Generic
             base: Name Pair
             args:
               FnType asyncness=Plain
@@ -76,7 +76,7 @@ File
                     effect: Name Out
               Name i32
         Param mutability=Shared name=b
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               FnType asyncness=Plain
@@ -88,7 +88,7 @@ File
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=serve
       params:
         Param mutability=Shared name=h
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               FnType asyncness=Async
@@ -136,7 +136,7 @@ File
           ty: Name String
         FieldDecl visibility=Private
           name: Name on_click
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               FnType asyncness=Plain

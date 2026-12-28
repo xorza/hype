@@ -81,7 +81,7 @@ src/main.hype:129:22: error: expected `&fn() -> &i32`, found one that reads the 
     let c = Later(f: g)
                      ^
 src/main.hype:132:52: error: `Later` has no method `name`
-fn of_written(l: &Later[&fn() -> &i32]) -> i32 { l.name() }
+fn of_written(l: &Later<&fn() -> &i32>) -> i32 { l.name() }
                                                    ^^^^
 src/main.hype:135:30: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
     let a = apply(5_i32, |x| x)
@@ -180,14 +180,14 @@ src/main.hype:214:26: error: the pattern binds this name as a `&i32` to a part o
 src/main.hype:218:16: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `(a: 0, ..)`
     each_pair(|(a: 1, b:), _| { })
                ^^^^^^^^^^
-src/main.hype:235:9: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:235:9: error: nothing here states the argument of `T`: a call states it in `< >`
     one(count_of)
         ^^^^^^^^
 src/main.hype:236:9: error: `i32` does not implement `Named`
     one(name_of)
         ^^^^^^^
 src/main.hype:227:15: note: required by this bound
-fn name_of[T: Named](x: T) -> i32 { x.name() }
+fn name_of<T: Named>(x: T) -> i32 { x.name() }
               ^^^^^
 src/main.hype:237:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
     one(second_of)

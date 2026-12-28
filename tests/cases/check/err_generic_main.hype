@@ -3,4 +3,4 @@ name = "corpus.err_generic_main"
 //- src/main.hype
 @when(test)
 @fn(test)
-fn main[T, Never]() { }
+fn main<T, Never>() { }

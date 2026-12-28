@@ -11,19 +11,19 @@ use hmac.Hmac
 use std.hex.{of, read}
 
 /// The bytes that `text` writes in base 16.
-export fn unhex(heap: Heap, text: &Str) -> Vec[u8] {
+export fn unhex(heap: Heap, text: &Str) -> Vec<u8> {
     read(heap, text) catch _ { panic("two digits a byte") }
 }
 
 /// `bytes`, which are `N`.
-export fn array[comptime N: usize](bytes: &[u8]) -> Array[u8, N] {
-    mut array = Array[u8, N].filled(0)
+export fn array<comptime N: usize>(bytes: &[u8]) -> Array<u8, N> {
+    mut array = Array<u8, N>.filled(0)
     array.as_mut_slice().copy_from(bytes)
     array
 }
 
 /// The value there is.
-export fn some[T](value: Option[T]) -> T {
+export fn some<T>(value: Option<T>) -> T {
     value.move() else { panic("there is no value") }
 }
 
@@ -32,7 +32,7 @@ export fn hex(heap: Heap, bytes: &[u8]) -> String {
 }
 
 /// `len` bytes, each another than the one before.
-export fn pattern(heap: Heap, len: usize) -> Vec[u8] {
+export fn pattern(heap: Heap, len: usize) -> Vec<u8> {
     mut bytes = Vec.new(heap)
     for i in 0..len {
         bytes.push(u8.wrapping_from(i * 7 + 3))
@@ -58,7 +58,7 @@ comptime TWO_BLOCKS =
     "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
 
 /// Holds a hash to its sums, NIST's examples and what Go computes.
-pub fn hold[H: Hash](heap: Heap, new: H, sums: Sums) {
+pub fn hold<H: Hash>(heap: Heap, new: H, sums: Sums) {
     assert(sum_of(heap, &new, "".as_bytes()).as_str() == sums.empty)
     assert(sum_of(heap, &new, "abc".as_bytes()).as_str() == sums.abc)
     assert(sum_of(heap, &new, TWO_BLOCKS.as_bytes()).as_str() == sums.two_blocks)
@@ -66,7 +66,7 @@ pub fn hold[H: Hash](heap: Heap, new: H, sums: Sums) {
     let text = pattern(heap, 300)
     mut all = new.clone()
     mut hmacs = new.clone()
-    mut buffer = Array[u8, SIZE_MAX].filled(0)
+    mut buffer = Array<u8, SIZE_MAX>.filled(0)
     let sum = &mut buffer[..new.size()]
     for len in 0..=300_usize {
         mut hash = new.clone()
@@ -102,7 +102,7 @@ pub fn hold[H: Hash](heap: Heap, new: H, sums: Sums) {
     assert(hex(heap, sum).as_str() == sums.empty)
 }
 
-fn sum_of[H: Hash](heap: Heap, new: &H, text: &[u8]) -> String {
+fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> String {
     mut hash = new.clone()
     hash.write(text)
     mut sum = Vec.filled(heap, new.size(), 0_u8)

@@ -27,13 +27,13 @@ use source.span.Span
 use told.Told
 
 /// Those that have an open file, a workspace of packages or a package that stands alone.
-pub struct Workspaces { heap: Heap, all: Vec[Workspace] }
+pub struct Workspaces { heap: Heap, all: Vec<Workspace> }
 
 struct Workspace { folder: String, state: State }
 
 enum State {
     /// Its texts are others than those that were read, of which this is the program.
-    Changed(before: Option[Program]),
+    Changed(before: Option<Program>),
     /// Its packages cannot be read.
     Unread,
     Read(program: Program, stage: Stage),
@@ -79,7 +79,7 @@ impl Listener {
         heap: Heap,
         name: &Str,
         document: &Document,
-        by: Option[&Str],
+        by: Option<&Str>,
     ) {
         let text = document.source.text()
         mut errors = ErrorList.new(heap, self.client)
@@ -114,7 +114,7 @@ impl Workspaces {
     /// `None` is of a file that is gone. That of its own folder, `home`, is to have the file. A program that
     /// has the text is kept, and tells its errors again, of which the editor may know those of other files alone.
     /// Whether the text is known: a program has it, and none is read again.
-    pub fn hold(self: &mut Self, uri: &Str, text: Option[&Str], home: Option[&Str]) -> bool {
+    pub fn hold(self: &mut Self, uri: &Str, text: Option<&Str>, home: Option<&Str>) -> bool {
         mut has_text = false
         mut is_known = true
         for workspace in &mut self.all {
@@ -144,7 +144,7 @@ impl Workspaces {
 
     /// Goes without those that no open file is in, and with those it is new to.
     pub fn follow(self: &mut Self, listener: &mut Listener) {
-        mut kept: Vec[Workspace] = Vec.new(self.heap)
+        mut kept: Vec<Workspace> = Vec.new(self.heap)
         for workspace in replace(&mut self.all, Vec.new(self.heap)) {
             if listener.documents.have_home(workspace.folder.as_str()) {
                 kept.push(workspace.move())
@@ -165,7 +165,7 @@ impl Workspaces {
     }
 
     /// The folder of one whose program is to be read, and the program it had, which is given away.
-    pub fn to_read(self: &mut Self) -> Option[(folder: String, before: Option[Program])] {
+    pub fn to_read(self: &mut Self) -> Option<(folder: String, before: Option<Program>)> {
         for workspace in &mut self.all {
             if &mut workspace.state is .Changed(before) {
                 let folder = String.from(self.heap, workspace.folder.as_str())
@@ -179,7 +179,7 @@ impl Workspaces {
     pub fn read(
         self: &mut Self,
         folder: &Str,
-        given: Result[Program, Report],
+        given: Result<Program, Report>,
         listener: &mut Listener,
     ) {
         for workspace in &mut self.all {
@@ -201,7 +201,7 @@ impl Workspaces {
     }
 
     /// Gives away the program of a folder, or the one it had, to be read as another.
-    pub fn lend(self: &mut Self, folder: &Str) -> Option[Program] {
+    pub fn lend(self: &mut Self, folder: &Str) -> Option<Program> {
         for workspace in &mut self.all {
             if workspace.folder.as_str() == folder {
                 return match replace(&mut workspace.state, State.Changed(None)) {
@@ -279,8 +279,8 @@ impl Workspaces {
     }
 
     /// Every program. `None` while one is still to be read.
-    pub fn programs(self: &Self) -> Option[Vec[&Program]] {
-        mut programs: Vec[&Program] = Vec.new(self.heap)
+    pub fn programs(self: &Self) -> Option<Vec<&Program>> {
+        mut programs: Vec<&Program> = Vec.new(self.heap)
         for workspace in &self.all {
             match &workspace.state {
                 .Changed(_) => return None,
@@ -302,7 +302,7 @@ impl Workspaces {
         self: &mut Self,
         listener: &mut Listener,
         pause: &mut fn() -> bool,
-    ) -> Option[usize] {
+    ) -> Option<usize> {
         let heap = self.heap
         for workspace in &mut self.all {
             if &mut workspace.state is .Read(program:, stage:) {
@@ -354,7 +354,7 @@ impl Workspaces {
     }
 
     /// The `nth` program, where it is checked to its end still.
-    pub fn whole(self: &Self, nth: usize) -> Option[WholeProgram] {
+    pub fn whole(self: &Self, nth: usize) -> Option<WholeProgram> {
         let workspace = &self.all[nth]
         match &workspace.state {
             .Read(program:, stage: .All) => {
@@ -374,7 +374,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
     let documents = listener.documents
     let files = program.sources.files()
     let diagnostics = program.diagnostics()
-    mut still: Set[String] = Set.new(heap)
+    mut still: Set<String> = Set.new(heap)
     // They are in the order of the files.
     mut next = 0_usize
     for file in files.ids() {
@@ -417,12 +417,12 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
 /// Adds an error in one of `files`, and those of its notes that have a place an editor can be led to.
 fn add_checked(
     heap: Heap,
-    files: &Table[SourceFile],
+    files: &Table<SourceFile>,
     diagnostic: &Diagnostic,
     documents: &Documents,
     errors: &mut ErrorList,
 ) {
-    mut notes: Vec[Related] = Vec.new(heap)
+    mut notes: Vec<Related> = Vec.new(heap)
     for note in &diagnostic.notes {
         let at = note.location else { continue }
         let source = &files[at.file]
@@ -439,7 +439,7 @@ fn add_checked(
 
 /// Tells the syntax errors of the open files of a folder that its program has not, as one that is no
 /// module, and puts them among `still`.
-fn tell_others(heap: Heap, folder: &Str, still: &mut Set[String], listener: &mut Listener) {
+fn tell_others(heap: Heap, folder: &Str, still: &mut Set<String>, listener: &mut Listener) {
     for (key: name, value: document) in listener.documents.iter() {
         if document.is_in(folder) && !still.contains(name.as_str()) {
             listener.tell_syntax(heap, name.as_str(), document, Some(folder))
@@ -452,7 +452,7 @@ fn tell_others(heap: Heap, folder: &Str, still: &mut Set[String], listener: &mut
 fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listener) {
     let documents = listener.documents
     let files = report.files()
-    mut still: Set[String] = Set.new(heap)
+    mut still: Set<String> = Set.new(heap)
     for file in files.ids() {
         let name = documents.name_of(&files[file]) else { continue }
         let document = documents.get(name.as_str())
@@ -483,7 +483,7 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
 }
 
 /// The file whose URI is `named`. By its path it would not be found on Windows, which has two separators.
-pub fn file_at(program: &Program, named: &Str) -> Option[FileId] {
+pub fn file_at(program: &Program, named: &Str) -> Option<FileId> {
     let files = program.sources.files()
     for file in files.ids() {
         if uri_of(program.heap, &files[file]) is Some(uri) && uri.as_str() == named {

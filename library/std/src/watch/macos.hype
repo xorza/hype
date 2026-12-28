@@ -19,24 +19,24 @@ use watch.{WatchError, Where}
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayCreate(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     values: *usize,
     count: isize,
     callbacks: *u8,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRelease(
     object: *mut u8,
 )
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFStringCreateWithBytes(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     bytes: *u8,
     len: isize,
     encoding: u32,
     has_mark: u8,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 
 unsafe extern "/System/Library/Frameworks/CoreServices.framework/CoreServices" fn FSEventStreamCreate(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     callback: extern fn(usize, *mut u8, usize, **u8, *u32, *u64),
     context: *usize,
     paths: *mut u8,
@@ -87,7 +87,7 @@ comptime SIZE = 262_144_usize
 /// `Watched`, in pages of its own, and what is told.
 comptime PAGES_SIZE: usize = 16384 + SIZE
 
-struct Watched { root: String, stream: usize, queue: usize, told: Mutex[Told] }
+struct Watched { root: String, stream: usize, queue: usize, told: Mutex<Told> }
 
 struct Told {
     bytes: *mut u8,
@@ -95,18 +95,18 @@ struct Told {
     /// Whether there was no room for something.
     is_lost: bool,
     /// The one that waits for it.
-    task: Option[*mut Task],
+    task: Option<*mut Task>,
 }
 
 unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result[usize, WatchError] {
+pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
     unsafe {
         let path = posix.zero_ended(root.as_bytes())
         // A `struct statfs`, 2168 bytes, the marks from the 64th on.
-        mut words: Array[u32, 542] = Array.filled(0)
+        mut words: Array<u32, 542> = Array.filled(0)
         let into: *mut u32 = words.as_mut_slice().as_mut_ptr()
         if statfs(path.as_slice().as_ptr(), into) != 0 {
             fail WatchError.from(posix.error(*c.__error()))
@@ -244,7 +244,7 @@ impl Told {
     }
 }
 
-pub(parent) async unsafe fn wait(number: usize) -> Result[(), Stopped] {
+pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     let task = this_task().await()
     unsafe {
         let watched = at(number)

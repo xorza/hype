@@ -4,9 +4,9 @@ name = "corpus.err_beside_wrong_fields"
 // A value with a field that is missing, or that its type has none of, says nothing of the type's arguments.
 use core.ops.Index
 
-struct Crate[T] { it: T }
-struct Two[A, B] { a: A, b: B }
-enum Pick[T] { One(it: T), None_ }
+struct Crate<T> { it: T }
+struct Two<A, B> { a: A, b: B }
+enum Pick<T> { One(it: T), None_ }
 
 fn names(x: i32) {
     let a = Crate(T: x)
@@ -17,9 +17,9 @@ fn names(x: i32) {
     let f = Pick.None_
 }
 
-struct Held[@exact T] { put: Missing[T] }
-struct Held2[@exact T] { put: i32 }
-struct Held3[@exact T] { id.move(): i32 }
+struct Held<@exact T> { put: Missing<T> }
+struct Held2<@exact T> { put: i32 }
+struct Held3<@exact T> { id.move(): i32 }
 
 struct View { text: &Missing }
 impl View {
@@ -30,13 +30,13 @@ impl View {
 fn short_view(view: &View) -> &i32 { let x = 1_i32
  &x }
 
-struct Army { units: Array[Missing, 2] }
-struct Whole { units: Array[i32, 2] }
-impl Index[usize] for Army {
+struct Army { units: Array<Missing, 2> }
+struct Whole { units: Array<i32, 2> }
+impl Index<usize> for Army {
     type Output = i32
     fn index(self: &Self, index: usize) -> &i32 { panic("") }
 }
-impl Index[usize] for Whole {
+impl Index<usize> for Whole {
     type Output = i32
     fn index(self: &Self, index: usize) -> &i32 { &self.units[index] }
 }
@@ -52,5 +52,5 @@ fn main() { }
 struct Wrong { x: Missing, y: i32 }
 fn given_twice() { let it = Wrong(x: 1, x: 2, y: 3) }
 // A variant of no fields says nothing of the arguments, whatever a field of another is.
-enum Choice[T] { One(it: Self), None_ }
+enum Choice<T> { One(it: Self), None_ }
 fn unit_variant() { let it = Choice.None_ }

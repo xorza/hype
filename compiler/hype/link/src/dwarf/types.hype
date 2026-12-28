@@ -110,19 +110,19 @@ pub(parent) fn put_abbreviations(file: &mut File) {
 }
 
 /// A place that waits for where a type's entry starts.
-struct Wait { at: usize, ty: Id[Type] }
+struct Wait { at: usize, ty: Id<Type> }
 
 /// The types of an object, as they are written.
 struct Types {
     object: &Object,
     file: &mut File,
-    waiting: Vec[Wait],
+    waiting: Vec<Wait>,
     /// Where each variant of the enum that is written names its type.
-    held: Vec[usize],
+    held: Vec<usize>,
 }
 
 /// Writes the types, and gives where each starts in the unit, by its index.
-pub(parent) fn put(heap: Heap, object: &Object, file: &mut File) -> Result[Vec[usize], LinkError] {
+pub(parent) fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>, LinkError> {
     mut starts = Vec.new(heap)
     mut types = Types(object:, file: &mut *file, waiting: Vec.new(heap), held: Vec.new(heap))
     for ty in &object.types {
@@ -255,7 +255,7 @@ impl Types {
     }
 
     /// Where the entry of a type starts, once that is known.
-    fn refer(self: &mut Self, ty: Id[Type]) {
+    fn refer(self: &mut Self, ty: Id<Type>) {
         self.waiting.push(Wait(at: self.file.len(), ty:))
         self.file.put_u32(0)
     }

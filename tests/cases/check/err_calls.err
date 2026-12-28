@@ -17,7 +17,7 @@ src/main.hype:12:9: error: expected `i32`, found `bool`
     two(false).drop()
         ^^^^^
 src/main.hype:13:5: error: `two` takes 0 generic arguments, and 1 is written
-    two[u32](1).drop()
+    two<u32>(1).drop()
     ^^^^^^^^
 src/main.hype:14:5: error: expected 2 arguments, found 3
     two(1, true, 2).drop()
@@ -47,7 +47,7 @@ src/main.hype:24:17: error: `Point` has no method `x`
     Point(x: 1).x(2)
                 ^
 src/main.hype:31:26: error: a value parameter is of an integer type
-    fn sized[comptime N: Missing](self: &Self) { }
+    fn sized<comptime N: Missing>(self: &Self) { }
                          ^^^^^^^
 src/main.hype:38:5: error: `lacking` is not declared
     lacking(Pair.new(), (p: Pair.new(), n: 1), &list())
@@ -58,13 +58,13 @@ src/main.hype:39:13: error: `Lacking` is not declared
 src/main.hype:48:21: error: expected 2 arguments, found 1
     let made: i32 = both(1_i32)
                     ^^^^^^^^^^^
-src/main.hype:48:21: error: expected `i32`, found `Pair[i32, i32]`
+src/main.hype:48:21: error: expected `i32`, found `Pair<i32, i32>`
     let made: i32 = both(1_i32)
                     ^^^^^^^^^^^
 src/main.hype:49:5: error: expected 2 arguments, found 1
     both("a").a.drop()
     ^^^^^^^^^
-src/main.hype:54:20: error: expected `Pair[_, _]`, found `u8`
+src/main.hype:54:20: error: expected `Pair<_, _>`, found `u8`
     let f = first(&2_u8)
                    ^^^^
 src/main.hype:55:5: error: `lacking` is not declared

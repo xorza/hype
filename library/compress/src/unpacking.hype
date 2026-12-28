@@ -18,13 +18,13 @@ pub trait Stages {
         read: &mut usize,
         room: &mut [u8],
         place: &mut Place,
-    ) -> Result[Stop, UnpackError]
+    ) -> Result<Stop, UnpackError>
 
     /// How much room it asks for at once, with what it writes behind that says nothing.
     fn room_min(self: &Self) -> usize
 
     /// How many bytes are given from where the place begins, where that is stated.
-    fn len_stated(self: &Self) -> Option[u64]
+    fn len_stated(self: &Self) -> Option<u64>
 }
 
 @derive(Copy)
@@ -39,17 +39,17 @@ pub enum Stop {
 /// Where it is becomes known as the call ends.
 pub comptime MALFORMED: UnpackError = UnpackError.Malformed(0)
 
-pub struct Unpacking[S] {
+pub struct Unpacking<S> {
     stages: S,
-    room: Vec[u8],
+    room: Vec<u8>,
     place: Place,
     /// How many bytes were read before this call.
     read: u64,
     is_at_end: bool,
 }
 
-impl[S: Stages] Unpacking[S] {
-    pub fn new(heap: Heap, stages: S) -> Unpacking[S] {
+impl<S: Stages> Unpacking<S> {
+    pub fn new(heap: Heap, stages: S) -> Unpacking<S> {
         Unpacking(
             stages: stages.move(),
             room: Vec.new(heap),
@@ -59,7 +59,7 @@ impl[S: Stages] Unpacking[S] {
         )
     }
 
-    fn run(self: &mut Self, input: &[u8], read: &mut usize) -> Result[Stop, UnpackError] {
+    fn run(self: &mut Self, input: &[u8], read: &mut usize) -> Result<Stop, UnpackError> {
         let from = *read
         let stop = self.stages.run(input, read, self.room.as_mut_slice(), &mut self.place)
         self.read += u64.from(*read - from)
@@ -74,7 +74,7 @@ impl[S: Stages] Unpacking[S] {
     }
 
     /// All that `bytes` give, up to `bytes_max`.
-    pub fn whole(self: Self, bytes: &[u8], bytes_max: usize) -> Result[Vec[u8], UnpackError] {
+    pub fn whole(self: Self, bytes: &[u8], bytes_max: usize) -> Result<Vec<u8>, UnpackError> {
         mut it = self.move()
         mut read = 0_usize
         loop {
@@ -105,7 +105,7 @@ impl[S: Stages] Unpacking[S] {
     }
 
     /// What `Unpacker.step` says.
-    pub fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] {
+    pub fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
         if self.is_at_end && !input.is_empty() {
             self.place.at = 0
         }

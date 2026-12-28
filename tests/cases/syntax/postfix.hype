@@ -3,7 +3,7 @@ fn f() {
     f()
     Point(x: 0, y: 0)
     Error.Parse(cause: e.move())
-    Vec[i32].new(alloc)
+    Vec<i32>.new(alloc)
     players[i].hp
     a[i][j]
     std.fs.read(path)
@@ -16,5 +16,5 @@ fn f() {
         second
     )
     f(a, b,)
-    Array[u8, 64]
+    Array<u8, 64>
 }

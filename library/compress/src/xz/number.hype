@@ -12,7 +12,7 @@ impl Number {
     }
 
     /// The number, where this is its last byte, and then the next is of another.
-    pub fn add(self: &mut Self, byte: u8) -> Result[Option[u64], UnpackError] {
+    pub fn add(self: &mut Self, byte: u8) -> Result<Option<u64>, UnpackError> {
         // None ends with a zero that says nothing.
         if byte == 0 && self.bits > 0 || byte >= 0x80 && self.bits == 56 {
             fail MALFORMED
@@ -30,7 +30,7 @@ impl Number {
 
 /// The number that ends with the last of `bytes`.
 @when(test)
-fn read(bytes: &[u8]) -> Option[u64] {
+fn read(bytes: &[u8]) -> Option<u64> {
     mut number = Number.new()
     for nth in 0..bytes.len() {
         let told = number.add(bytes[nth]) catch _ { return None }

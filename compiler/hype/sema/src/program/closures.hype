@@ -13,11 +13,11 @@ use value.symbol.Symbol
 pub struct Closures {
     /// What each captures, as a tuple of a field for each, by the name it has in the body: `&T`,
     /// `&mut T` or `T`, in the types of the body's own parameters. `()` where it captures nothing.
-    captures: Map[DefId, TyId],
+    captures: Map<DefId, TyId>,
     /// The effects each holds what is passed for.
-    effects: Map[DefId, Vec[ClosureEffect]],
+    effects: Map<DefId, Vec<ClosureEffect>>,
     /// The captures of each closure type a body holds, with its arguments put in.
-    tuples: Map[TyId, TyId],
+    tuples: Map<TyId, TyId>,
 }
 
 /// An effect that a closure holds what is passed for, by the name of the field.
@@ -30,7 +30,7 @@ impl Closures {
     }
 
     /// Keeps what the closure `def` captures, once its body is checked.
-    pub fn insert(self: &mut Self, def: DefId, captures: TyId, effects: Vec[ClosureEffect]) {
+    pub fn insert(self: &mut Self, def: DefId, captures: TyId, effects: Vec<ClosureEffect>) {
         self.captures.insert(def, captures).drop()
         self.effects.insert(def, effects.move()).drop()
     }
@@ -54,7 +54,7 @@ impl Closures {
     }
 
     /// The captures of the closure type `ty`, where they are found yet.
-    pub fn tuple(self: &Self, ty: TyId) -> Option[TyId] {
+    pub fn tuple(self: &Self, ty: TyId) -> Option<TyId> {
         self.tuples.get(&ty).map(|captures| *captures)
     }
 }

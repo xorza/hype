@@ -69,7 +69,7 @@ comptime ENTRY_COUNT: usize = 11
 /// The C library's own files, of which `libpthread.so.0` holds nothing since glibc 2.34. They are searched
 /// last, in this order, as a C compiler names them: so another library's function of a name of theirs is
 /// found before theirs.
-comptime C_LIBRARIES: Array[&Str, 2] = ["libpthread.so.0", "libc.so.6"]
+comptime C_LIBRARIES: Array<&Str, 2> = ["libpthread.so.0", "libc.so.6"]
 
 /// The tables, and where those are that are only read.
 pub(parent) struct Dynamic {
@@ -82,9 +82,9 @@ pub(parent) struct Dynamic {
     hash: File,
     names: File,
     /// Where each library's name starts in `names`, in the order they are searched.
-    libraries: Vec[usize],
+    libraries: Vec<usize>,
     /// Where the folders start in `names` that are looked in for those whose name is no path, where there are any.
-    folders: Option[usize],
+    folders: Option<usize>,
 }
 
 /// Where each table is that is only read: they stand one after another among the headers.
@@ -119,7 +119,7 @@ impl Dynamic {
             symbols.pad_to(end)
         }
         let found = object.libraries.iter().map(|library| object.text(library.name)).collect(heap)
-        mut searched: Vec[&Str] = Vec.new(heap)
+        mut searched: Vec<&Str> = Vec.new(heap)
         for library in &found {
             if !C_LIBRARIES.as_slice().contains(library) {
                 searched.push(*library)
@@ -130,8 +130,8 @@ impl Dynamic {
                 searched.push(*library)
             }
         }
-        mut libraries: Vec[usize] = Vec.new(heap)
-        mut folders: Vec[&Str] = Vec.new(heap)
+        mut libraries: Vec<usize> = Vec.new(heap)
+        mut folders: Vec<&Str> = Vec.new(heap)
         for library in &searched {
             let LibraryName(name:, folder:, ..) = target.library_name(*library)
             libraries.push(add_name(&mut names, "", name))
@@ -237,7 +237,7 @@ impl Dynamic {
 
 impl Tables {
     /// The entries of the loader's table after those of the libraries.
-    fn entries(self: Self) -> Array[(tag: usize, value: usize), ENTRY_COUNT] {
+    fn entries(self: Self) -> Array<(tag: usize, value: usize), ENTRY_COUNT> {
         [
             (tag: DT_HASH, value: self.hash.addr),
             (tag: DT_STRTAB, value: self.names.addr),
@@ -254,7 +254,7 @@ impl Tables {
     }
 
     /// Adds a section a table.
-    pub(parent) fn add_sections(self: Self, sections: &mut Vec[Section], names: &mut File) {
+    pub(parent) fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
         assert(sections.len() == SYMBOLS_SECTION - 1)
         let name = add_name(names, "", ".rela.dyn")
         mut relocations = self.relocations.section(name, SHF_ALLOC)
@@ -281,7 +281,7 @@ impl Tables {
 }
 
 impl Written {
-    pub(parent) fn add_sections(self: Self, sections: &mut Vec[Section], names: &mut File) {
+    pub(parent) fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
         let flags = SHF_ALLOC | SHF_WRITE
         mut entries = self.entries.section(add_name(names, "", ".dynamic"), flags)
         entries.kind = SHT_DYNAMIC

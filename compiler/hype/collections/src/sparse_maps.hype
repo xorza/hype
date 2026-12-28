@@ -10,19 +10,19 @@ use sparse_map.{Entry, SparseMap}
 
 /// Many [`SparseMap`]s over one table, kept while none is in use: the entries of each a run of one
 /// buffer, which is written anew where what is added leaves less than half of it in use.
-export struct SparseMaps[T, V: Copy + Eq] {
+export struct SparseMaps<T, V: Copy + Eq> {
     heap: Heap,
-    entries: Vec[Entry[T, V]],
-    runs: Vec[Run],
+    entries: Vec<Entry<T, V>>,
+    runs: Vec<Run>,
     /// How many of the entries are some map's: the rest is what a map had before it grew.
     live_count: usize,
     /// Which rows the map has that others join.
-    held: SparseMap[T, ()],
+    held: SparseMap<T, ()>,
 }
 
-impl[T, V: Copy + Eq] SparseMaps[T, V] {
+impl<T, V: Copy + Eq> SparseMaps<T, V> {
     /// As many empty maps as `count`, over a table of `row_count` rows.
-    export fn new(heap: Heap, count: usize, row_count: usize) -> SparseMaps[T, V] {
+    export fn new(heap: Heap, count: usize, row_count: usize) -> SparseMaps<T, V> {
         SparseMaps(
             heap:,
             entries: Vec.new(heap),
@@ -32,13 +32,13 @@ impl[T, V: Copy + Eq] SparseMaps[T, V] {
         )
     }
 
-    export fn entries(self: &Self, nth: usize) -> &[Entry[T, V]] {
+    export fn entries(self: &Self, nth: usize) -> &[Entry<T, V>] {
         let run = self.runs[nth]
         &self.entries[run.start()..run.end()]
     }
 
     /// Makes a map hold what `map` does.
-    export fn set(self: &mut Self, nth: usize, map: &SparseMap[T, V]) {
+    export fn set(self: &mut Self, nth: usize, map: &SparseMap<T, V>) {
         let run = self.runs[nth]
         if map.len() <= run.len() {
             let end = run.start() + map.len()
@@ -57,8 +57,8 @@ impl[T, V: Copy + Eq] SparseMaps[T, V] {
     export fn join(
         self: &mut Self,
         nth: usize,
-        map: &SparseMap[T, V],
-        join: &fn(Option[V], Option[V]) -> V,
+        map: &SparseMap<T, V>,
+        join: &fn(Option<V>, Option<V>) -> V,
     ) -> bool {
         let run = self.runs[nth]
         mut is_changed = false
@@ -115,13 +115,13 @@ impl[T, V: Copy + Eq] SparseMaps[T, V] {
 }
 
 @when(test)
-fn of(row: usize, value: u8) -> Entry[u8, u8] {
+fn of(row: usize, value: u8) -> Entry<u8, u8> {
     Entry(id: Id.new(row), value:)
 }
 
 @when(test)
-fn map(heap: Heap, rows: &[Entry[u8, u8]]) -> SparseMap[u8, u8] {
-    mut map: SparseMap[u8, u8] = SparseMap.new(heap, 100)
+fn map(heap: Heap, rows: &[Entry<u8, u8>]) -> SparseMap<u8, u8> {
+    mut map: SparseMap<u8, u8> = SparseMap.new(heap, 100)
     for entry in rows {
         map.insert(entry.id, entry.value)
     }
@@ -130,7 +130,7 @@ fn map(heap: Heap, rows: &[Entry[u8, u8]]) -> SparseMap[u8, u8] {
 
 /// Whether the map at `nth` has these rows, which are in their order, and no others.
 @when(test)
-fn holds(heap: Heap, maps: &SparseMaps[u8, u8], nth: usize, rows: &[Entry[u8, u8]]) -> bool {
+fn holds(heap: Heap, maps: &SparseMaps<u8, u8>, nth: usize, rows: &[Entry<u8, u8>]) -> bool {
     mut found = Vec.from_slice(heap, maps.entries(nth))
     found.as_mut_slice().sort_by(|a, b| a.id.cmp(&b.id))
     found.as_slice() == rows
@@ -138,12 +138,12 @@ fn holds(heap: Heap, maps: &SparseMaps[u8, u8], nth: usize, rows: &[Entry[u8, u8
 
 /// The larger, and 9 where one of the two has none.
 @when(test)
-fn larger(a: Option[u8], b: Option[u8]) -> u8 {
+fn larger(a: Option<u8>, b: Option<u8>) -> u8 {
     if a is Some(a) && b is Some(b) { max(a, b) } else { 9 }
 }
 
 test "a map joins what another has" fn(heap: Heap) {
-    mut maps: SparseMaps[u8, u8] = SparseMaps.new(heap, 2, 100)
+    mut maps: SparseMaps<u8, u8> = SparseMaps.new(heap, 2, 100)
     maps.set(1, &map(heap, &[of(5, 1), of(7, 2)]))
     assert(holds(heap, &maps, 1, &[of(5, 1), of(7, 2)]))
     assert(maps.entries(0).is_empty())
@@ -165,7 +165,7 @@ test "a map joins what another has" fn(heap: Heap) {
 }
 
 test "what a map had takes no more than what the maps have" fn(heap: Heap) {
-    mut maps: SparseMaps[u8, u8] = SparseMaps.new(heap, 2, 100)
+    mut maps: SparseMaps<u8, u8> = SparseMaps.new(heap, 2, 100)
     maps.set(0, &map(heap, &[of(99, 1)]))
     mut grown = map(heap, &[])
     for row in 0_usize..50 {

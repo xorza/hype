@@ -95,7 +95,7 @@ impl Log for Forms uses dyn Fs, Fs, Shape {
 }
 
 // A closure of an operation's stays with what it asks.
-struct Later { fs: &dyn Fs, held: Mutex[Vec[Box[fn() -> i64 + Send]]], heap: Heap }
+struct Later { fs: &dyn Fs, held: Mutex<Vec<Box<fn() -> i64 + Send>>>, heap: Heap }
 
 impl Log for Later uses Fs {
     fn line(self: &Self, n: i64) -> i64 {

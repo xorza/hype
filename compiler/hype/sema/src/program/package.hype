@@ -15,23 +15,23 @@ use source.source_file.FileId
 use value.symbol.Symbol
 
 /// A module's path in its package, as `world.map`, interned.
-export comptime PathId = Id[[Symbol]]
-export comptime PackageId = Id[Package]
+export comptime PathId = Id<[Symbol]>
+export comptime PackageId = Id<Package>
 
 /// A folder with a manifest and the modules under its `src/`.
 export struct Package {
-    pub(parent) manifest: Result[Manifest, Reported],
+    pub(parent) manifest: Result<Manifest, Reported>,
     /// The file of its manifest.
     export manifest_file: FileId,
-    export modules: Map[PathId, ModuleId],
+    export modules: Map<PathId, ModuleId>,
     /// The packages its manifest depends on, by the names its `use` paths start with.
-    export dependencies: Map[Symbol, PackageId],
+    export dependencies: Map<Symbol, PackageId>,
     pub(parent) place: PackagePlace,
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
-    export entry: Option[InstanceId],
+    export entry: Option<InstanceId>,
     /// Its tests, where it is being built and has one, found by the check.
-    pub tests: Option[Tests],
+    pub tests: Option<Tests>,
     /// The definitions that its files declare, one after another.
     pub declared: Run,
 }
@@ -40,11 +40,11 @@ export struct Package {
 @derive(Copy)
 export struct PackagePlace {
     /// The file of the workspace that lists it, where one does.
-    export workspace: Option[FileId],
+    export workspace: Option<FileId>,
     export role: Role,
     export chooser: Chooser,
     /// Which release it is, `v1.4.0`, where it is one.
-    export release: Option[Symbol],
+    export release: Option<Symbol>,
 }
 
 /// Why a package is in the program.
@@ -57,7 +57,7 @@ export enum Role {
 }
 
 /// The rules that a build of `package` goes by: its workspace's, or its own.
-pub(parent) fn rules_of(program: &Program, package: PackageId) -> Result[&RootRules, Reported] {
+pub(parent) fn rules_of(program: &Program, package: PackageId) -> Result<&RootRules, Reported> {
     let package = &program.sources.packages[package]
     match package.place.workspace {
         Some(file) => Ok(program.workspace(file)?.rules()),
@@ -72,11 +72,11 @@ impl Package {
     }
 
     /// The file of the workspace that lists it, where one does.
-    export fn workspace(self: &Self) -> Option[FileId] {
+    export fn workspace(self: &Self) -> Option<FileId> {
         self.place.workspace
     }
 
-    export fn manifest(self: &Self) -> Result[&Manifest, Reported] {
+    export fn manifest(self: &Self) -> Result<&Manifest, Reported> {
         match &self.manifest {
             Ok(manifest) => Ok(manifest),
             Err(reported) => fail *reported,

@@ -15,7 +15,7 @@ comptime FOLDERS_OPEN_MAX = 32_usize
 comptime PASSES_MAX = 16_u32
 
 /// Takes away the folder at `path`, which is no link. What is gone below it when its turn comes counts as taken away.
-pub unsafe fn remove_tree(heap: Heap, path: &Str) -> Result[(), IoError] {
+pub unsafe fn remove_tree(heap: Heap, path: &Str) -> Result<(), IoError> {
     mut removal = Removal(heap:, path:, names: Vec.new(heap), levels: Vec.new(heap))
     let removed = removal.run()
     for at in 0..removal.levels.len() {
@@ -28,15 +28,15 @@ struct Removal {
     heap: Heap,
     path: &Str,
     /// The names of the folders still to go into, each with a zero after it, those of the deepest level last.
-    names: Vec[u8],
+    names: Vec<u8>,
     /// From the top down to where it is. The top is open from its first opening on, and of the others those that are
     /// open stand in a row that ends with the last.
-    levels: Vec[Level],
+    levels: Vec<Level>,
 }
 
 struct Level {
     /// `None` until it is opened, and once it was closed to stay within `FOLDERS_OPEN_MAX`.
-    folder: Option[OpenFolder],
+    folder: Option<OpenFolder>,
     /// Where its own name starts in `names`, and where those of the folders in it start.
     name: usize,
     below: usize,
@@ -55,7 +55,7 @@ impl Level {
 }
 
 impl Removal {
-    fn run(self: &mut Self) -> Result[(), IoError] {
+    fn run(self: &mut Self) -> Result<(), IoError> {
         self.levels.push(Level.new(0, 0))
         while !self.levels.is_empty() {
             let last = self.levels.len() - 1
@@ -75,7 +75,7 @@ impl Removal {
 
     /// Opens the level `last` and those above it that are closed. Where one is there no more, it and what is below it
     /// are done with.
-    fn reach(self: &mut Self, last: usize) -> Result[(), IoError] {
+    fn reach(self: &mut Self, last: usize) -> Result<(), IoError> {
         mut at = last
         while at > 0 && self.levels[at - 1].folder is None {
             at -= 1
@@ -105,7 +105,7 @@ impl Removal {
         Ok(())
     }
 
-    fn open(self: &Self, at: usize) -> Result[OpenFolder, IoError] {
+    fn open(self: &Self, at: usize) -> Result<OpenFolder, IoError> {
         if at == 0 {
             return unsafe { system.open_top(self.path) }
         }
@@ -114,13 +114,13 @@ impl Removal {
     }
 
     /// Takes what the level `at` stands for out of the one above it, which is open.
-    fn remove(self: &Self, at: usize, what: Wanted) -> Result[(), IoError] {
+    fn remove(self: &Self, at: usize, what: Wanted) -> Result<(), IoError> {
         let folder = self.folder(at - 1)
         unsafe { system.remove_below(folder, self.name(self.levels[at].name), what) }
     }
 
     /// Takes away what a level holds that is no folder, and keeps the names of those that are.
-    fn list(self: &mut Self, at: usize) -> Result[(), IoError] {
+    fn list(self: &mut Self, at: usize) -> Result<(), IoError> {
         let folder = self.folder(at)
         let level = &mut self.levels[at]
         let is_again = level.passes > 0
@@ -148,7 +148,7 @@ impl Removal {
     }
 
     /// Takes away a level that nothing is left of, or has it listed again where something is.
-    fn leave(self: &mut Self, at: usize) -> Result[(), IoError] {
+    fn leave(self: &mut Self, at: usize) -> Result<(), IoError> {
         let removed = if at == 0 {
             unsafe { system.remove_folder(self.path) }
         } else if self.levels[at - 1].folder is None {

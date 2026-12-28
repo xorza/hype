@@ -10,7 +10,7 @@ use source.source_file.FileId
 use syntax.token.TokenId
 use value.symbol.Symbol
 
-export comptime ModuleId = Id[Module]
+export comptime ModuleId = Id<Module>
 
 /// One source file of a package.
 export struct Module {
@@ -20,18 +20,18 @@ export struct Module {
     pub parent: PathId,
     pub file: FileId,
     /// What the file declares, each under its name.
-    export items: Map[Symbol, DefId],
+    export items: Map<Symbol, DefId>,
     /// Its tests and benches, each under its name, which no code writes.
-    pub tests: Map[Symbol, DefId],
+    pub tests: Map<Symbol, DefId>,
     /// What its `use` lines bring in, each under the last name of its path. No name is in
     /// both maps.
-    export imports: Map[Symbol, Import],
+    export imports: Map<Symbol, Import>,
 }
 
 /// One `use` line.
 @derive(Copy, Eq)
 export struct Import {
-    export target: Result[Entity, Reported],
+    export target: Result<Entity, Reported>,
     /// The last name of its path.
     pub name: TokenId,
 }

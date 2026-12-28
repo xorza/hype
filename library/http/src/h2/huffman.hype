@@ -10,7 +10,7 @@ use std.hex
 ///
 /// It tells the code whole: of two of a length the lesser byte has the lesser bits, and a shorter one is less than the start of
 /// a longer.
-comptime LENGTHS: Array[u8, 257] = [
+comptime LENGTHS: Array<u8, 257> = [
     13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 30, 28,
     28, 28, 28, 28, 28, 28, 28, 28, 6, 10, 10, 12, 13, 6, 8, 11, 10, 10, 8, 11, 8, 6, 6, 6, 5, 5, 5,
     6, 6, 6, 6, 6, 6, 6, 7, 8, 15, 6, 12, 10, 13, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
@@ -30,17 +30,17 @@ comptime CODE = Code.of(&LENGTHS)
 
 struct Code {
     /// The bits of each symbol, the last of them lowest.
-    bits: Array[u32, 257],
+    bits: Array<u32, 257>,
     /// The symbols, those with fewer bits first.
-    symbols: Array[u16, 257],
+    symbols: Array<u16, 257>,
     /// By a length: the first bits of it, how many symbols have it, and where they stand in `symbols`.
-    first: Array[u32, 31],
-    count: Array[u32, 31],
-    start: Array[usize, 31],
+    first: Array<u32, 31>,
+    count: Array<u32, 31>,
+    start: Array<usize, 31>,
 }
 
 impl Code {
-    fn of(lengths: &Array[u8, 257]) -> Code {
+    fn of(lengths: &Array<u8, 257>) -> Code {
         mut code = Code(
             bits: Array.filled(0),
             symbols: Array.filled(0),
@@ -78,7 +78,7 @@ pub fn length_of(text: &[u8]) -> usize {
 }
 
 /// Puts `text` behind `out`, by the code.
-pub fn encode(text: &[u8], out: &mut Vec[u8]) {
+pub fn encode(text: &[u8], out: &mut Vec<u8>) {
     // The bits that are not out yet, fewer than 8 of them before each byte.
     mut held = 0_u64
     mut count = 0_u64
@@ -100,7 +100,7 @@ pub fn encode(text: &[u8], out: &mut Vec[u8]) {
 }
 
 /// Puts the text that `bytes` are behind `out`, and tells whether they are one.
-pub fn decode(bytes: &[u8], out: &mut Vec[u8]) -> bool {
+pub fn decode(bytes: &[u8], out: &mut Vec<u8>) -> bool {
     mut held = 0_u64
     mut count = 0_u64
     mut at = 0_usize
@@ -166,7 +166,7 @@ test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {
 }
 
 @cases(200)
-test "each byte is coded, and comes back" fn(heap: Heap, text: Vec[u8]) {
+test "each byte is coded, and comes back" fn(heap: Heap, text: Vec<u8>) {
     let text = text.as_slice()
     mut bytes = Vec.new(heap)
     encode(text, &mut bytes)

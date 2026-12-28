@@ -67,7 +67,7 @@ const ARGS_PROGRAM: &str = "
 use std.env.ArgsError
 use std.env.Env
 
-fn main() -> Result[u8, ArgsError] uses Env {
+fn main() -> Result<u8, ArgsError> uses Env {
     let args = Env.args()?
     if args.len() == 1 { 0 } else { 3 }
 }
@@ -231,7 +231,7 @@ fn a_child_is_waited_for(asked: Compiler) {
     const PROGRAM: &str = r#"use core.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
-fn main() -> Result[(), IoError] uses Processes {
+fn main() -> Result<(), IoError> uses Processes {
     let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
 }
 "#;
@@ -250,7 +250,7 @@ use std.input.In
 use core.io_error.IoError
 use std.out.Out
 
-fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
+fn main(heap: Heap) -> Result<(), IoError> uses In, Out {
     mut first = [0_u8, 0, 0, 0]
     let count = In.read(&mut first)?
     Out.print("${count}: ${first[0]}")
@@ -292,7 +292,7 @@ use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
 
-fn main() -> Result[(), IoError] uses Fs, In, Out {
+fn main() -> Result<(), IoError> uses Fs, In, Out {
     let first = File.open(\"first\", OpenMode.Write)?
     defer first.close()
     let second = File.open(\"second\", OpenMode.Write)?
@@ -409,7 +409,7 @@ LIBRARY
 fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }
 
 fn wide(n: u64) -> u64 {
-    let room: Array[u64, 10000] = Array.filled(n)
+    let room: Array<u64, 10000> = Array.filled(n)
     if n == 0 { 0 } else { wide(n + 1) + room[usize.from(n % 10000)] }
 }
 

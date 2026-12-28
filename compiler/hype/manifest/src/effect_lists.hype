@@ -10,7 +10,7 @@ use syntax.node.NodeId
 /// What `allow_effects` lists: for each effect, the packages a build takes from outside that may use it.
 @derive(Eq)
 export struct EffectLists {
-    export lists: Vec[EffectList],
+    export lists: Vec<EffectList>,
     /// Where they are written.
     export at: Span,
 }
@@ -18,7 +18,7 @@ export struct EffectLists {
 @derive(Eq)
 export struct EffectList {
     /// That of each effect that has it, whichever package declares one.
-    export effect_name: Id[Str],
+    export effect_name: Id<Str>,
     export packages: PackageList,
 }
 
@@ -43,7 +43,7 @@ impl EffectLists {
     }
 
     /// The packages that may use the effects of a name, where any are listed.
-    export fn of(self: &Self, effect_name: Id[Str]) -> Option[&PackageList] {
+    export fn of(self: &Self, effect_name: Id<Str>) -> Option<&PackageList> {
         for list in &self.lists {
             if list.effect_name == effect_name {
                 return Some(&list.packages)

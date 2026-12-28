@@ -8,19 +8,19 @@ use shared.Shared
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.
-export struct Mutex[@exact T] {
+export struct Mutex<@exact T> {
     /// The system's lock, zero where nobody holds it.
-    word: Shared[u64],
-    value: Shared[T],
+    word: Shared<u64>,
+    value: Shared<T>,
 }
 
-impl[T] Mutex[T] {
-    export fn new(value: T) -> Mutex[T] {
+impl<T> Mutex<T> {
+    export fn new(value: T) -> Mutex<T> {
         Mutex(word: Shared.new(0), value: Shared.new(value.move()))
     }
 
     /// What `f` gives of the value, which no other thread reaches until `f` returns.
-    export fn lock[@must_close R](self: &Self, f: fn(&mut T) -> R) -> R {
+    export fn lock<@must_close R>(self: &Self, f: fn(&mut T) -> R) -> R {
         let word = self.word.at()
         unsafe {
             lock(word)
@@ -38,26 +38,26 @@ impl[T] Mutex[T] {
 }
 
 // One thread at a time has the value, as if it were sent from one to the next.
-unsafe impl[T: Send] Send for Mutex[T] { }
-unsafe impl[T: Send] Sync for Mutex[T] { }
+unsafe impl<T: Send> Send for Mutex<T> { }
+unsafe impl<T: Send> Sync for Mutex<T> { }
 
 /// A value that is made once, by the first thread that asks for it, and changes no more: `table.get_or_make(|| made())`.
 /// Who asks while it is made waits. A closure that asks the `Once` it makes the value of never returns, or ends the program.
-export struct Once[@exact T] {
+export struct Once<@exact T> {
     /// The system's lock, zero where nobody holds it.
-    word: Shared[u64],
+    word: Shared<u64>,
     /// Whether the value is there, set once it is.
-    is_made: Atomic[bool],
-    value: Shared[Option[T]],
+    is_made: Atomic<bool>,
+    value: Shared<Option<T>>,
 }
 
-impl[T] Once[T] {
-    export fn new() -> Once[T] {
+impl<T> Once<T> {
+    export fn new() -> Once<T> {
         Once(word: Shared.new(0), is_made: Atomic.new(false), value: Shared.new(None))
     }
 
     /// The value, where it is made.
-    export fn get(self: &Self) -> Option[&T] {
+    export fn get(self: &Self) -> Option<&T> {
         if !self.is_made.load() {
             return None
         }
@@ -86,19 +86,19 @@ impl[T] Once[T] {
     }
 
     /// The value, once nobody shares it, where it is made.
-    export fn into_value(self: Self) -> Option[T] {
+    export fn into_value(self: Self) -> Option<T> {
         let Once(word:, is_made:, value:) = self.move()
         value.into_value()
     }
 }
 
 // Any thread may make the value, which each then reads.
-unsafe impl[T: Send] Send for Once[T] { }
-unsafe impl[T: Send + Sync] Sync for Once[T] { }
+unsafe impl<T: Send> Send for Once<T> { }
+unsafe impl<T: Send + Sync> Sync for Once<T> { }
 
 /// A number or a `bool` that several threads change, with no lock. Every operation on every
 /// `Atomic` runs in one order for all threads.
-export struct Atomic[T] { word: Shared[u64] }
+export struct Atomic<T> { word: Shared<u64> }
 
 /// What an `Atomic` holds: each value as a `u64` of its own.
 export trait AtomicValue {
@@ -108,8 +108,8 @@ export trait AtomicValue {
     fn from_word(word: u64) -> Self
 }
 
-impl[T: AtomicValue] Atomic[T] {
-    export fn new(value: T) -> Atomic[T] {
+impl<T: AtomicValue> Atomic<T> {
+    export fn new(value: T) -> Atomic<T> {
         Atomic(word: Shared.new(value.to_word()))
     }
 
@@ -127,14 +127,14 @@ impl[T: AtomicValue] Atomic[T] {
     }
 
     /// Puts `new` in the place of `expected`, or gives what it holds where that is another value.
-    export fn compare_swap(self: &Self, expected: T, new: T) -> Result[(), T] {
+    export fn compare_swap(self: &Self, expected: T, new: T) -> Result<(), T> {
         let expected = expected.to_word()
         let held = unsafe { atomic_compare_swap(self.word.at(), expected, new.to_word()) }
         if held == expected { Ok(()) } else { fail T.from_word(held) }
     }
 }
 
-impl[T: AtomicValue + Copy + AddAssign[T]] Atomic[T] {
+impl<T: AtomicValue + Copy + AddAssign<T>> Atomic<T> {
     /// The number it held, and the sum with `by` in its place. It panics where that does not fit,
     /// as `+` does, and leaves the number as it was.
     export fn add(self: &Self, by: T) -> T {
@@ -151,7 +151,7 @@ impl[T: AtomicValue + Copy + AddAssign[T]] Atomic[T] {
     }
 }
 
-impl[T: AtomicValue + Copy + SubAssign[T]] Atomic[T] {
+impl<T: AtomicValue + Copy + SubAssign<T>> Atomic<T> {
     /// The number it held, and the difference with `by` in its place, as `add` adds.
     export fn sub(self: &Self, by: T) -> T {
         mut held = self.load()

@@ -8,21 +8,21 @@ use vec3.Vec3
 comptime PI = 3.141592653589793_f64
 
 /// Whether two places are one but for some roundings of numbers of about 1.
-fn near(a: Vec3[f64], b: Vec3[f64]) -> bool {
+fn near(a: Vec3<f64>, b: Vec3<f64>) -> bool {
     a.distance(b) <= 1.0e-15
 }
 
 test "a turn is by the right hand" {
     let quarter = Quat.about(Vec3.Z, PI / 2.0)
     assert(near(quarter.turn(Vec3.X), Vec3.Y))
-    assert(near(quarter.turn(Vec3.Y), -Vec3[f64].X))
+    assert(near(quarter.turn(Vec3.Y), -Vec3<f64>.X))
     assert(near(quarter.turn(Vec3.Z), Vec3.Z))
     // The length of the axis says nothing.
-    assert(near(Quat.about(Vec3[f64].X * 7.0, PI / 2.0).turn(Vec3.Y), Vec3.Z))
+    assert(near(Quat.about(Vec3<f64>.X * 7.0, PI / 2.0).turn(Vec3.Y), Vec3.Z))
     // cos 30° and sin 30°
     let v = Quat.about(Vec3.Y, PI / 6.0).turn(Vec3.Z)
     assert(near(v, Vec3(x: 0.5, y: 0.0, z: 0.8660254037844386)))
-    assert(Quat[f64].ONE.turn(v) == v)
+    assert(Quat<f64>.ONE.turn(v) == v)
 }
 
 test "a turn is the matrix of the same turn" {
@@ -30,9 +30,9 @@ test "a turn is the matrix of the same turn" {
     let s = angle.sin()
     let c = angle.cos()
     let of_axes = [
-        (axis: Vec3[f64].X, columns: [Vec3.X, Vec3(x: 0.0, y: c, z: s), Vec3(x: 0.0, y: -s, z: c)]),
-        (axis: Vec3[f64].Y, columns: [Vec3(x: c, y: 0.0, z: -s), Vec3.Y, Vec3(x: s, y: 0.0, z: c)]),
-        (axis: Vec3[f64].Z, columns: [Vec3(x: c, y: s, z: 0.0), Vec3(x: -s, y: c, z: 0.0), Vec3.Z]),
+        (axis: Vec3<f64>.X, columns: [Vec3.X, Vec3(x: 0.0, y: c, z: s), Vec3(x: 0.0, y: -s, z: c)]),
+        (axis: Vec3<f64>.Y, columns: [Vec3(x: c, y: 0.0, z: -s), Vec3.Y, Vec3(x: s, y: 0.0, z: c)]),
+        (axis: Vec3<f64>.Z, columns: [Vec3(x: c, y: s, z: 0.0), Vec3(x: -s, y: c, z: 0.0), Vec3.Z]),
     ]
     let v = Vec3(x: 0.3_f64, y: -0.5, z: 0.6)
     for (axis:, columns:) in &of_axes {
@@ -59,7 +59,7 @@ test "one direction is turned to another" {
     let quarter = Quat.between(Vec3.X * 3.0, Vec3.Y * 0.1_f64) else { panic("each has one") }
     assert(near(quarter.turn(Vec3.X), Vec3.Y))
     assert(near(quarter.turn(Vec3.Z), Vec3.Z))
-    assert(Quat.between(Vec3[f64].ONE, Vec3.ONE * 2.0) == Some(Quat.ONE))
+    assert(Quat.between(Vec3<f64>.ONE, Vec3.ONE * 2.0) == Some(Quat.ONE))
     // Close to a half turn, and at one, no digits are lost.
     let from = Vec3(x: 0.48_f64, y: 0.6, z: 0.64)
     let across = Vec3(x: 0.8_f64, y: 0.0, z: -0.6)
@@ -72,8 +72,8 @@ test "one direction is turned to another" {
             assert((length - 1.0).abs() <= 1.0e-15)
         }
     }
-    assert(Quat.between(Vec3.ZERO, Vec3[f32].X) is None)
-    assert(Quat.between(Vec3[f32].X, Vec3.ZERO) is None)
+    assert(Quat.between(Vec3.ZERO, Vec3<f32>.X) is None)
+    assert(Quat.between(Vec3<f32>.X, Vec3.ZERO) is None)
 }
 
 test "the way between two turns has one speed" {

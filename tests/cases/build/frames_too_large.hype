@@ -4,7 +4,7 @@ unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
-struct Words { of: Array[u64, 2097152] }
+struct Words { of: Array<u64, 2097152> }
 
 // It is given the address, so the caller's local is memory.
 @cold fn word(words: &Words, at: usize) -> u64 { words.of[at] }

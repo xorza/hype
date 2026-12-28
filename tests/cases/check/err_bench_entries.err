@@ -14,7 +14,7 @@ src/main.hype:26:8: error: a bench takes what times it, `bench: Bench`, and may 
 bench "returns a number" fn(bench: Bench) -> u8 { 1 }
        ^^^^^^^^^^^^^^^^
 src/main.hype:28:8: error: the error a bench returns is printed, and `Bare` has no impl of `Show`
-bench "fails by what is not shown" fn(bench: Bench) -> Result[(), Bare] { Ok(()) }
+bench "fails by what is not shown" fn(bench: Bench) -> Result<(), Bare> { Ok(()) }
        ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:30:8: error: a bench uses `Own`, and no impl of `Own` is marked `@default`, which the program would start with
 bench "has an effect of its own" fn(bench: Bench) uses Own { }

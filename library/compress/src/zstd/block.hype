@@ -15,17 +15,17 @@ pub comptime BLOCK_MAX = 131_072_usize
 
 /// What a block leaves for the next one of the same frame.
 pub struct Memory {
-    codes: Box[Codes],
-    tables: Box[Tables],
+    codes: Box<Codes>,
+    tables: Box<Tables>,
     /// The last three distances.
-    distances: Array[usize, 3],
-    literals: Vec[u8],
+    distances: Array<usize, 3>,
+    literals: Vec<u8>,
 }
 
 struct Tables { runs: Table, distances: Table, lens: Table, shares: Shares }
 
 /// The states of one of the three numbers that a sequence has.
-struct Table { states: Array[State, 512], log: u64, is_there: bool }
+struct Table { states: Array<State, 512>, log: u64, is_there: bool }
 
 /// How a number of a sequence is packed: which states it has where the block states none, how many a block may state, and what each symbol means.
 struct Kind { log_max: u32, usual: &Shares, meanings: &[State] }
@@ -37,25 +37,25 @@ comptime LENS: Kind = Kind(log_max: 9, usual: &USUAL_LENS, meanings: &LEN_MEANIN
 /// From where: up to 3 is one of the last distances, and else the distance and 3, which is taken away here.
 comptime DISTANCES: Kind = Kind(log_max: 8, usual: &USUAL_DISTANCES, meanings: &DISTANCE_MEANINGS)
 
-pub comptime RUN_MEANINGS: Array[State, 36] = with_more(
+pub comptime RUN_MEANINGS: Array<State, 36> = with_more(
     0,
     &[
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10,
         11, 12, 13, 14, 15, 16,
     ],
 )
-pub comptime LEN_MEANINGS: Array[State, 53] = with_more(
+pub comptime LEN_MEANINGS: Array<State, 53> = with_more(
     3,
     &[
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ],
 )
-comptime DISTANCE_MEANINGS: Array[State, 32] = distance_meanings()
+comptime DISTANCE_MEANINGS: Array<State, 32> = distance_meanings()
 
 /// Numbers that follow one another from `first` on, each symbol for as many as its bits tell apart.
-fn with_more[comptime N: usize](first: u32, bits: &Array[u32, N]) -> Array[State, N] {
-    mut meanings: Array[State, N] = Array.filled(0)
+fn with_more<comptime N: usize>(first: u32, bits: &Array<u32, N>) -> Array<State, N> {
+    mut meanings: Array<State, N> = Array.filled(0)
     mut number = first
     for symbol in 0..N {
         meanings[symbol] = meaning(number, bits[symbol])
@@ -64,8 +64,8 @@ fn with_more[comptime N: usize](first: u32, bits: &Array[u32, N]) -> Array[State
     meanings
 }
 
-fn distance_meanings() -> Array[State, 32] {
-    mut meanings: Array[State, 32] = Array.filled(0)
+fn distance_meanings() -> Array<State, 32> {
+    mut meanings: Array<State, 32> = Array.filled(0)
     for bits in 0..32_u32 {
         let number = 1_u32 << bits
         meanings[usize.from(bits)] = meaning(if bits < 2 { number } else { number - 3 }, bits)
@@ -92,8 +92,8 @@ pub comptime USUAL_DISTANCES: Shares = shares(
     &[1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1],
 )
 
-fn shares[comptime N: usize](log: u32, few: &Array[i16, N]) -> Shares {
-    mut of: Array[i16, 256] = Array.filled(0)
+fn shares<comptime N: usize>(log: u32, few: &Array<i16, N>) -> Shares {
+    mut of: Array<i16, 256> = Array.filled(0)
     for symbol in 0..N {
         of[symbol] = few[symbol]
     }
@@ -114,7 +114,7 @@ impl Table {
         bytes: &[u8],
         at: usize,
         end: usize,
-    ) -> Option[usize] {
+    ) -> Option<usize> {
         mut past = at
         match way & 3 {
             0 => {
@@ -180,7 +180,7 @@ impl Memory {
         len_max: usize,
         room: &mut [u8],
         place: Place,
-    ) -> Option[Place] {
+    ) -> Option<Place> {
         let end = bytes.len() - PAD
         let literals = self.read_literals(bytes, PAD, end, len_max)?
         mut at = literals.past
@@ -240,7 +240,7 @@ impl Memory {
         at: usize,
         end: usize,
         len_max: usize,
-    ) -> Option[Literals] {
+    ) -> Option<Literals> {
         // Two bytes at the least are any block, and the head is up to five, of which those past the end are `PAD`.
         if end < at + 2 {
             return None
@@ -324,7 +324,7 @@ impl Memory {
 /// Runs of literals and copies, `count` of them, and the literals that are left.
 fn run(
     tables: &Tables,
-    distances: &mut Array[usize, 3],
+    distances: &mut Array<usize, 3>,
     bytes: &[u8],
     bits: BackBits,
     count: usize,
@@ -333,7 +333,7 @@ fn run(
     len_max: usize,
     room: &mut [u8],
     place: Place,
-) -> Option[Place] {
+) -> Option<Place> {
     mut bits = bits
     if !bits.refill(bytes) {
         return None

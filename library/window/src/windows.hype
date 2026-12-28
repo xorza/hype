@@ -17,7 +17,7 @@ use window.{WindowId, WindowOptions, WindowState}
 /// The windows of a system, or of a test that puts its own in their place. One that is not there is a panic, as its number is of another session.
 export trait Windows {
     /// Tells `turn` of each event, until `stop` was called.
-    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError]
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError>
 
     fn stop(self: &mut Self)
 
@@ -25,7 +25,7 @@ export trait Windows {
 
     fn has(self: &Self, feature: Feature) -> bool
 
-    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor]
+    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor>
 
     fn set_clipboard(self: &mut Self, text: &Str)
 
@@ -33,7 +33,7 @@ export trait Windows {
 
     fn listen_to_pads(self: &mut Self)
 
-    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError]
+    fn open(self: &mut Self, options: &WindowOptions) -> Result<WindowId, DesktopError>
 
     fn close(self: &mut Self, window: WindowId)
 
@@ -49,17 +49,17 @@ export trait Windows {
 
     fn state(self: &Self, window: WindowId) -> WindowState
 
-    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId]
+    fn monitor(self: &Self, window: WindowId) -> Option<MonitorId>
 
     fn set_maximized(self: &mut Self, window: WindowId, is_maximized: bool)
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId])
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>)
 
     fn leave_fullscreen(self: &mut Self, window: WindowId)
 
     fn minimize(self: &mut Self, window: WindowId)
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea])
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>)
 
     fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog)
 

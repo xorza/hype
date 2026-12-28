@@ -77,27 +77,27 @@ export effect Log {
 impl Log {
     /// Logs `text` with `fields`, a tuple whose names are theirs: `Log.error("not saved", (path:, why: error))`. `()` is for none.
     /// They stand in the order of their names, whichever they are written in.
-    export fn error[M: Show, T](text: M, fields: T)
+    export fn error<M: Show, T>(text: M, fields: T)
             uses Log {
         Log.put(Level.Error, &text, &fields)
     }
 
-    export fn warn[M: Show, T](text: M, fields: T)
+    export fn warn<M: Show, T>(text: M, fields: T)
             uses Log {
         Log.put(Level.Warn, &text, &fields)
     }
 
-    export fn info[M: Show, T](text: M, fields: T)
+    export fn info<M: Show, T>(text: M, fields: T)
             uses Log {
         Log.put(Level.Info, &text, &fields)
     }
 
-    export fn debug[M: Show, T](text: M, fields: T)
+    export fn debug<M: Show, T>(text: M, fields: T)
             uses Log {
         Log.put(Level.Debug, &text, &fields)
     }
 
-    fn put[M: Show, T](level: Level, text: &M, fields: &T)
+    fn put<M: Show, T>(level: Level, text: &M, fields: &T)
             uses Log {
         if Log.is_on(level) {
             Log.write(&Record(level:, text:, fields: &Named(of: fields)))
@@ -106,7 +106,7 @@ impl Log {
 
     /// The log in force, with `fields` before those of each record, also of the records of libraries:
     /// `with Log = Log.under((request: id)) { ... }`.
-    export fn under[T](fields: T) -> Under[T] from Log
+    export fn under<T>(fields: T) -> Under<T> from Log
             uses Log {
         Under(log: Log, fields: fields.move())
     }
@@ -129,7 +129,7 @@ impl Log for SystemLog {
 
 fn print_line(record: &Record, form: &dyn LogForm) {
     let line = FormedLine(form:, time: unsafe { system.time() }, record:)
-    show_whole[LINE_LEN]("${line}", |text| {
+    show_whole<LINE_LEN>("${line}", |text| {
         // There is nobody to tell.
         unsafe { system.print(2, text.as_bytes()) }.drop()
     })
@@ -147,7 +147,7 @@ fn text_form() -> &dyn LogForm
 }
 
 /// Lines as those a program starts with, up to a level of its own, each whole also where threads log at once.
-export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex[()] }
+export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex<()> }
 
 impl LineLog {
     export fn new(most: Level) -> LineLog
@@ -183,9 +183,9 @@ impl Log for NoLog {
 }
 
 /// Another log, with fields before those of each record. By `Log.under`.
-export struct Under[T] { log: &dyn Log, fields: T }
+export struct Under<T> { log: &dyn Log, fields: T }
 
-impl[T: Sync] Log for Under[T]
+impl<T: Sync> Log for Under<T>
         uses Log {
     fn is_on(self: &Self, level: Level) -> bool {
         with Log = self.log { Log.is_on(level) }

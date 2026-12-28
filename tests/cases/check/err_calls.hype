@@ -13,7 +13,7 @@ fn main() {
     two().drop()
     two(1).drop()
     two(false).drop()
-    two[u32](1).drop()
+    two<u32>(1).drop()
     two(1, true, 2).drop()
     two(a: 1, b: true).drop()
     two(1, b: true).drop()
@@ -27,31 +27,31 @@ fn main() {
     Point(x: 1).x(2)
 }
 
-struct Pair[A, B] { a: A, b: B }
+struct Pair<A, B> { a: A, b: B }
 
-impl[A, B] Pair[A, B] {
-    fn new() -> Pair[A, B] { Pair.new() }
-    fn sized[comptime N: Missing](self: &Self) { }
+impl<A, B> Pair<A, B> {
+    fn new() -> Pair<A, B> { Pair.new() }
+    fn sized<comptime N: Missing>(self: &Self) { }
 }
 
-fn list[comptime N: usize]() -> Array[i32, N] { list() }
+fn list<comptime N: usize>() -> Array<i32, N> { list() }
 
 // What an error takes, or gives, says nothing of the arguments in its type.
-fn takes(p: Pair[u8, bool], a: Array[u8, 2]) {
+fn takes(p: Pair<u8, bool>, a: Array<u8, 2>) {
     lacking(Pair.new(), (p: Pair.new(), n: 1), &list())
     let of: Lacking = Pair.new()
     p.sized()
     p.sized()
 }
 
-fn first[T](items: &Pair[T, T]) -> &T { &items.a }
+fn first<T>(items: &Pair<T, T>) -> &T { &items.a }
 
 // Nor do too few arguments say what a result is of.
 fn too_few() {
     let made: i32 = both(1_i32)
     both("a").a.drop()
 }
-fn both[T](a: T, b: i32) -> Pair[T, i32] { both(a.move(), b) }
+fn both<T>(a: T, b: i32) -> Pair<T, i32> { both(a.move(), b) }
 
 fn wrong_inputs() {
     let f = first(&2_u8)

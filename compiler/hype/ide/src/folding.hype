@@ -19,10 +19,10 @@ export struct Fold { export first: usize, export last: usize, export kind: FoldK
 
 /// The folds of `file`, whose tokens are `tokens`: what is between brackets, comments, and `use` lines
 /// one after another. They need no tree, so a text being typed has them too.
-export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec[Fold] {
-    mut all: Vec[Fold] = Vec.new(heap)
+export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec<Fold> {
+    mut all: Vec<Fold> = Vec.new(heap)
     // The run of lines of one kind that ends above the line looked at.
-    mut run: Option[Fold] = None
+    mut run: Option<Fold> = None
     mut next = 0_usize
     // The lines before it are of a `use`.
     mut used_end = 0_usize
@@ -46,7 +46,7 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec[Fold] {
     add_brackets(heap, file, tokens, &mut all)
     // Stable, so of two that start on a line that of the `use` lines is before that of its brackets.
     all.as_mut_slice().sort_by(|a, b| a.first.cmp(&b.first))
-    mut folds: Vec[Fold] = Vec.new(heap)
+    mut folds: Vec<Fold> = Vec.new(heap)
     mut used_end = 0_usize
     for fold in &all {
         if fold.kind == FoldKind.Uses {
@@ -76,7 +76,7 @@ fn end_of_use(file: &SourceFile, tokens: &Tokens, nth: usize) -> usize {
     }
 }
 
-fn add(run: Option[Fold], folds: &mut Vec[Fold]) {
+fn add(run: Option<Fold>, folds: &mut Vec<Fold>) {
     if run is Some(run) && run.last > run.first {
         folds.push(run)
     }
@@ -87,13 +87,13 @@ struct Open {
     kind: TokenKind,
     line: usize,
     /// Which fold is of a bracket in it that opens on its line.
-    inner: Option[usize],
+    inner: Option<usize>,
 }
 
 /// Adds what is between each pair of brackets on more than one line. The line of the closing one stays
 /// in sight.
-fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec[Fold]) {
-    mut open: Vec[Open] = Vec.new(heap)
+fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<Fold>) {
+    mut open: Vec<Open> = Vec.new(heap)
     for id in tokens.ids() {
         let token = tokens.get(id)
         let opening = match token.kind {
@@ -111,7 +111,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec[
         if !open.iter().any(|one| one.kind == opening) {
             continue
         }
-        mut inner: Option[usize] = None
+        mut inner: Option<usize> = None
         loop {
             let one = open.pop() else { break }
             if inner is None {
@@ -146,7 +146,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec[
 
 /// What a line is, where it is nothing but that. `next` is the first token that starts after the lines
 /// before.
-fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) -> Option[FoldKind] {
+fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) -> Option<FoldKind> {
     let at = file.line_span(line)
     let text = file.slice(at)
     let start = at.start() + text.len() - text.trim_start().len()

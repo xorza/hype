@@ -21,7 +21,7 @@ use types.subst.{subst, subst_in}
 use types.vtable.dyn_assoc_ty
 
 /// `IntoIterator` of the type `ty`, which `bounds` make an iterator and so one by itself.
-pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> Option[TraitRef] {
+pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> Option<TraitRef> {
     let def = program.lang.get(LangItem.Iterator)?
     let into = program.lang.get(LangItem.IntoIterator)?
     let args = program.types.args.intern(&[Arg.Ty(ty)])
@@ -74,7 +74,7 @@ fn assoc_value(
     program: &mut Program,
     item: DefId,
     block: ImplId,
-) -> Option[Result[TyId, Reported]] {
+) -> Option<Result<TyId, Reported>> {
     let key = ImplItemKey(block:, name: program.defs[item].name)
     let given = program.members.impl_item(block, key.name)
     let def = if given is Some(def) && program.defs[def].kind == DefKind.AssocType {

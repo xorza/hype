@@ -14,7 +14,7 @@ struct Bare { a: u8 }
 
 bench "is right" fn(bench: Bench) { bench.run(|| hidden(7_u8)) }
 
-bench "is right with a heap, and may fail and wait" async fn(heap: Heap, bench: Bench) -> Result[(), u8]
+bench "is right with a heap, and may fail and wait" async fn(heap: Heap, bench: Bench) -> Result<(), u8>
         uses Random {
     bench.run_on(|| Random.bits(), |n| *n + 1)
     Ok(())
@@ -30,7 +30,7 @@ bench "takes a number" fn(bench: Bench, a: u8) { bench.run(|| a) }
 
 bench "returns a number" fn(bench: Bench) -> u8 { 1 }
 
-bench "fails by what is not shown" fn(bench: Bench) -> Result[(), Bare] { Ok(()) }
+bench "fails by what is not shown" fn(bench: Bench) -> Result<(), Bare> { Ok(()) }
 
 bench "has an effect of its own" fn(bench: Bench) uses Own { }
 

@@ -29,7 +29,7 @@ export enum Event {
     Text(window: WindowId, text: String),
     /// What a method of input has so far, in the place of what it had before, and empty once it is done with it: to be
     /// shown where text is typed, and no part of the text yet. With no caret, none is shown.
-    Composing(window: WindowId, text: String, caret: Option[Caret]),
+    Composing(window: WindowId, text: String, caret: Option<Caret>),
     /// The method of input takes back this many bytes of text before the caret and after it.
     DeleteAround(window: WindowId, before: usize, after: usize),
     /// The pointer is at a place in the window, or came into it there.
@@ -46,12 +46,12 @@ export enum Event {
     FilesLeft(window: WindowId),
     /// They were dropped, and are to be read and left as they are. One whose path is no UTF-8, or that is on no disk, is not among
     /// them. macOS gives a letter and its accent apart, and opens the file by either.
-    FilesDropped(window: WindowId, place: Place, paths: Vec[String]),
+    FilesDropped(window: WindowId, place: Place, paths: Vec<String>),
     /// What the person picked in the dialog of `Window.ask_files`, and nothing where they closed it. One whose path is no UTF-8 is not
     /// among them.
-    FilesChosen(window: WindowId, paths: Vec[String]),
+    FilesChosen(window: WindowId, paths: Vec<String>),
     /// What `Session.ask_clipboard` asked for: None where the clipboard has no text, or it cannot be read.
-    ClipboardRead(text: Option[String]),
+    ClipboardRead(text: Option<String>),
     /// A gamepad is there, by what its maker or its driver calls it, once `Session.listen_to_pads` was called. This and that it
     /// is gone are told whether a window has the keys or not.
     PadPlugged(pad: PadId, name: String),
@@ -71,7 +71,7 @@ export enum Event {
 
 impl Event {
     /// The window that it is of.
-    export fn window(self: &Self) -> Option[WindowId] {
+    export fn window(self: &Self) -> Option<WindowId> {
         match self {
             .Redraw(window) => Some(*window),
             .Resized(window:, ..) => Some(*window),

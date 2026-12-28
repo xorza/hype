@@ -12,7 +12,7 @@ use std.hex
 use unpack_error.UnpackError
 
 /// What an `Unpacker` gives that is given at most `len` bytes at once.
-fn by_parts(heap: Heap, format: Format, bytes: &[u8], len: usize) -> Result[Vec[u8], UnpackError] {
+fn by_parts(heap: Heap, format: Format, bytes: &[u8], len: usize) -> Result<Vec<u8>, UnpackError> {
     mut unpacker = Unpacker.new(heap, format)
     fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)))
 }
@@ -96,8 +96,8 @@ test "streams that zlib takes are taken, and those it does not are not" fn(heap:
 }
 
 /// `text` stored as a gzip file, whose head has the flags and `more` after its first ten bytes.
-fn gzip(heap: Heap, flags: u8, more: &[u8], text: &Str) -> Vec[u8] {
-    mut file: Vec[u8] = Vec.new(heap)
+fn gzip(heap: Heap, flags: u8, more: &[u8], text: &Str) -> Vec<u8> {
+    mut file: Vec<u8> = Vec.new(heap)
     file.push_all(&[0x1f, 0x8b, 8, flags, 1, 2, 3, 4, 0, 255])
     file.push_all(more)
     let len = u8.from(text.len())
@@ -124,7 +124,7 @@ test "a gzip file has a head of many parts" fn(heap: Heap) {
     mut head = Crc32.new()
     head.add(&[0x1f, 0x8b, 8, 0x1f, 1, 2, 3, 4, 0, 255])
     head.add(&more)
-    mut summed: Vec[u8] = Vec.from_slice(heap, &more)
+    mut summed: Vec<u8> = Vec.from_slice(heap, &more)
     summed.push(u8.wrapping_from(head.get()))
     summed.push(u8.wrapping_from(head.get() >> 8))
     let right = gzip(heap, 0x1f, summed.as_slice(), "text")

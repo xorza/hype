@@ -19,13 +19,13 @@ use types.subst.{fill, is_broken, is_concrete}
 /// is too large to lay out, which no struct holds, is reported at the function, `def`. An error
 /// where a local holds one, as what an impl gives for an associated type may be, so the body
 /// does not run.
-pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Reported] {
+pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Reported> {
     let errors = program.told.errors().len()
     for local in &mir.locals {
         prepare_ty(program, local.ty, &mir.env, def, errors)?
     }
     // The type of a place, which a statement asks below, is found by those on the way to it.
-    mut prepared: Result[(), Reported] = Ok(())
+    mut prepared: Result<(), Reported> = Ok(())
     mir.places(|place| if prepared is Ok(_) {
         prepared = prepare_place(program, mir, place, def, errors)
     })
@@ -64,7 +64,7 @@ fn prepare_ty(
     env: &Run,
     def: DefId,
     errors: usize,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     fill(program, ty, env)
     if program.types.facts(ty).holds_error || is_broken(program, ty, env) {
         fail program.assert_reported()
@@ -90,7 +90,7 @@ fn prepare_place(
     place: Place,
     def: DefId,
     errors: usize,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     mut ty = mir.locals[place.local].ty
     for step in mir.projection(place) {
         // What a reference leads to may be too large, and then no part of it has a place.

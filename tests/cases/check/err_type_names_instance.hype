@@ -3,13 +3,13 @@ name = "corpus.err_type_names_instance"
 //- src/main.hype
 // A type parameter is known in the body of an instance: a name for what it is, or for what is read of
 // it, stands there, and one for a type written out of it does not.
-struct Id[T] { value: T }
+struct Id<T> { value: T }
 struct Point { x: i32 }
 
-fn of[T](value: &T) {
+fn of<T>(value: &T) {
     comptime Whole = T
     comptime Behind = &T
-    comptime Ids = Id[T]
+    comptime Ids = Id<T>
     comptime for f in T.fields {
         comptime Field = f.type
         comptime Fields = [Field]

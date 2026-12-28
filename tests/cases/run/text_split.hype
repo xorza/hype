@@ -11,7 +11,7 @@ use core.panic.assert
 use core.pattern.Pattern
 use std.out.Out
 
-fn parts[P: Pattern](text: &Str, separator: P)
+fn parts<P: Pattern>(text: &Str, separator: P)
         uses Out {
     Out.print("split")
     for part in text.split(separator.move()) {

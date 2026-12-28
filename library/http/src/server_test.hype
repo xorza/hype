@@ -83,7 +83,7 @@ async fn by_path(heap: Heap, request: Request)
 }
 
 /// Answers with the body of the request, ten bytes at most, and with what stands behind it as a header.
-async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
+async fn echo(heap: Heap, request: Request) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
@@ -105,7 +105,7 @@ async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
 }
 
 /// Answers with the headers and the body of the request, ten bytes at most, and with how long that was said to be.
-pub async fn mirror(heap: Heap, request: Request) -> Result[(), HttpError]
+pub async fn mirror(heap: Heap, request: Request) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
@@ -131,9 +131,9 @@ pub async fn mirror(heap: Heap, request: Request) -> Result[(), HttpError]
 }
 
 /// Answers with how many bytes of the body could be read, and why no more.
-async fn count(heap: Heap, request: Request) -> Result[(), HttpError]
+async fn count(heap: Heap, request: Request) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
-    mut room: Array[u8, 100] = Array.filled(0)
+    mut room: Array<u8, 100> = Array.filled(0)
     mut count = 0_usize
     mut end = String.new(heap)
     loop {
@@ -156,7 +156,7 @@ async fn stream(
     request: Request,
     status: Status,
     length: Length,
-) -> Result[(), HttpError]
+) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     let reply = request.start(status, length).await()?
     defer reply.close()
@@ -485,7 +485,7 @@ test "a request longer than it may be is refused" fn(heap: Heap)
 }
 
 @cases(300)
-test "whatever comes, each answer is one and the connection ends" fn(heap: Heap, picks: Vec[u8])
+test "whatever comes, each answer is one and the connection ends" fn(heap: Heap, picks: Vec<u8>)
         uses Random, Tasks {
     let says = mixed(heap, picks.as_slice())
     at_home(heap, Weather.USUAL, 80, async |listener| {
@@ -572,7 +572,7 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
         (count_s: 25_i64, is_answered: true),
         (count_s: 35, is_answered: false),
     ] {
-        let is_asked: Channel[()] = Channel.new(heap, 0)
+        let is_asked: Channel<()> = Channel.new(heap, 0)
         at_home(heap, Weather.USUAL, 80, async |listener| {
             served(
                 heap,
@@ -612,8 +612,8 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
 @cases(10)
 test "no more connections are open at once than was said" fn(heap: Heap)
         uses Random, Tasks {
-    let count: Atomic[usize] = Atomic.new(0)
-    let most: Mutex[usize] = Mutex.new(0)
+    let count: Atomic<usize> = Atomic.new(0)
+    let most: Mutex<usize> = Mutex.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {
         served(
             heap,

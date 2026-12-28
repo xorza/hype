@@ -73,14 +73,14 @@ pub(parent) fn binary_trait(
 }
 
 /// The function of the trait of `operator` that an impl gives the types `left`, a
-/// number's, and `right`, another's: `f32 * Vec2` is `Mul[Vec2]`'s of `f32`. `None` where
+/// number's, and `right`, another's: `f32 * Vec2` is `Mul<Vec2>`'s of `f32`. `None` where
 /// no impl fits, as the operator is then the number's own.
 pub(parent) fn mixed_operator(
     checker: &mut Checker,
     operator: LangOperator,
     left: TyId,
     right: TyId,
-) -> Option[DefId] {
+) -> Option<DefId> {
     let left = resolved(checker, left)
     let right = resolved(checker, right)
     if is_builtin_operand(checker, right) ||
@@ -230,7 +230,7 @@ fn index_value(checker: &mut Checker, method: DefId, ty: TyId, arg: NodeId) -> E
 pub(parent) fn lent_mut(
     checker: &mut Checker,
     call: ExprId,
-) -> Option[(place: ExprId, of: Lending)] {
+) -> Option<(place: ExprId, of: Lending)> {
     let of = *checker.body.lendings.get(&call)?
     let ty = checker.ty(call)
     if checker.kind(ty) is .Ref(mutability: .Mutable, ..) {
@@ -269,15 +269,15 @@ pub(parent) fn lent_mut(
 
 /// What the operand after `Self` takes where the program has one impl for `ty` of the trait of
 /// `method` whose type for that parameter `fits`, by which of the library's ranges it is: so
-/// `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers a trait's parameter from its one
+/// `grid[0]` indexes by the `usize` of `Index<usize>`, as Rust infers a trait's parameter from its one
 /// impl. Else nothing: a literal is told its type by something else.
 fn rhs_hint(
     checker: &mut Checker,
     method: DefId,
     ty: TyId,
-    fits: &fn(Option[LangItem]) -> bool,
+    fits: &fn(Option<LangItem>) -> bool,
 ) -> Expect {
-    mut hint: Option[Expect] = None
+    mut hint: Option<Expect> = None
     for stated in stated_operands(checker, method, ty).iter() {
         let own = match *stated {
             Some(stated) => if fits(range_of(checker, stated)) {
@@ -296,10 +296,10 @@ fn rhs_hint(
 }
 
 /// Has `operand`, given after a value of `ty`, be of what the one impl takes that takes what it could be: so
-/// `v * 2.0` is of the `Mul[f32]` of a vector that has a `Mul[Vec3]` too.
+/// `v * 2.0` is of the `Mul<f32>` of a vector that has a `Mul<Vec3>` too.
 fn settle_operand(checker: &mut Checker, method: DefId, ty: TyId, operand: ExprId) {
     let found = checker.ty(operand)
-    mut only: Option[TyId] = None
+    mut only: Option<TyId> = None
     for stated in stated_operands(checker, method, ty).iter() {
         let stated = *stated else { return }
         if could_be(checker, found, stated) {
@@ -317,7 +317,7 @@ fn settle_operand(checker: &mut Checker, method: DefId, ty: TyId, operand: ExprI
 
 /// The type of the parameter after `Self` in each impl for `ty` of the trait of `method`: `None` where
 /// `Self` leaves an argument of the impl to it. None at all for a type parameter's `ty`.
-fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec[Option[TyId]] {
+fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option<TyId>> {
     let trait_def = match checker.names.program.defs[method].parent {
         .Trait(trait_def) => trait_def,
         _ => { panic("an operator calls a trait's function") },
@@ -366,7 +366,7 @@ pub(parent) fn borrowed(checker: &mut Checker, place: ExprId) -> ExprId {
 }
 
 /// The function `name` of the trait the library marks as `item`, where it is one.
-fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[DefId] {
+fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option<DefId> {
     let program = &*checker.names.program
     let trait_def = program.lang.get(item)?
     let symbol = program.symbols.find(name)?
@@ -378,7 +378,7 @@ fn operator_method(
     checker: &mut Checker,
     operator: LangOperator,
     node: NodeId,
-) -> Result[DefId, Reported] {
+) -> Result<DefId, Reported> {
     let OperatorMethod(item:, name: method) = operator.method() else {
         panic("each operator that is written has a trait")
     }
@@ -393,7 +393,7 @@ pub(parent) fn lang_method(
     method: &Str,
     by: LangUse,
     node: NodeId,
-) -> Result[DefId, Reported] {
+) -> Result<DefId, Reported> {
     if checker.names.program.lang.get(item) is None {
         let at = checker.names.at(node)
         fail checker.names.error(SemaError.Lang(LangError.LangMissing(item:, by:, at:)))

@@ -8,14 +8,14 @@ use core.vec.Vec
 use id.{Id, Run, items_of}
 
 /// Slices of `T` under typed ids, in the order they came, so one costs no allocation of its own.
-export struct Slices[T] { items: Vec[T], runs: Vec[Run] }
+export struct Slices<T> { items: Vec<T>, runs: Vec<Run> }
 
-impl[T: Copy] Slices[T] {
-    export fn new(heap: Heap) -> Slices[T] {
+impl<T: Copy> Slices<T> {
+    export fn new(heap: Heap) -> Slices<T> {
         Slices(items: Vec.new(heap), runs: Vec.new(heap))
     }
 
-    export fn push(self: &mut Self, slice: &[T]) -> Id[[T]] {
+    export fn push(self: &mut Self, slice: &[T]) -> Id<[T]> {
         let start = self.items.len()
         self.items.push_all(slice)
         let id = Id.new(self.runs.len())
@@ -34,7 +34,7 @@ impl[T: Copy] Slices[T] {
     }
 
     /// Others under the same ids, in room for those alone.
-    export fn copied(self: &Self, heap: Heap) -> Slices[T] {
+    export fn copied(self: &Self, heap: Heap) -> Slices<T> {
         Slices(
             items: Vec.from_slice(heap, self.items.as_slice()),
             runs: Vec.from_slice(heap, self.runs.as_slice()),
@@ -42,16 +42,16 @@ impl[T: Copy] Slices[T] {
     }
 }
 
-impl[T: Copy] Index[Id[[T]]] for Slices[T] {
+impl<T: Copy> Index<Id<[T]>> for Slices<T> {
     type Output = [T]
 
-    fn index(self: &Self, id: Id[[T]]) -> &[T] {
+    fn index(self: &Self, id: Id<[T]>) -> &[T] {
         items_of(self.items.as_slice(), self.runs[id.index()])
     }
 }
 
 test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
-    mut slices: Slices[u8] = Slices.new(heap)
+    mut slices: Slices<u8> = Slices.new(heap)
     let first = slices.push(&[3, 5])
     let none = slices.push(&[])
     let equal = slices.push(&[3, 5])

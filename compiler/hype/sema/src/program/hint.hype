@@ -15,14 +15,14 @@ export enum Hint {
 
 /// The hint a function is marked with: `@cold` where it has both, as keeping it out of its callers
 /// is what it can always do.
-export fn hint_of(program: &Program, def: DefId) -> Option[Hint] {
+export fn hint_of(program: &Program, def: DefId) -> Option<Hint> {
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
     let attributes = match ast.node(program.defs[def].node) {
         .Fn(attributes:, ..) if program.defs[def].kind == DefKind.Fn => attributes,
         _ => return None,
     }
-    mut found: Option[Hint] = None
+    mut found: Option<Hint> = None
     for attribute in ast.list(attributes) {
         match MarkerKind.of(program, file, *attribute) {
             .Cold => return Some(Hint.Cold),

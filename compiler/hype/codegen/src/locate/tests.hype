@@ -56,11 +56,11 @@ struct Case {
     plan: Plan,
     selected: Selected,
     spots: Spots,
-    checks: Vec[Check],
+    checks: Vec<Check>,
     rows: Rows,
     /// Where each variable's name stands for it, by its index.
-    names: Vec[Option[Span]],
-    marks: Vec[MarkIn],
+    names: Vec<Option<Span>>,
+    marks: Vec<MarkIn>,
     /// Where the next step starts.
     size: usize,
 }
@@ -195,7 +195,7 @@ impl Case {
         self: &mut Self,
         size: u64,
         reach: Reach,
-        home: Option[Home],
+        home: Option<Home>,
         marks: &[(block: usize, before: usize, from: u64, size: u64, shown: Shown)],
     ) {
         let variable = self.function.variables.push(

@@ -60,7 +60,7 @@ pub(parent) fn mul_add(
     b: &mut Building,
     bytes: u64,
     class: Class,
-    of: Array[ValueId, 3],
+    of: Array<ValueId, 3>,
 ) -> ValueId {
     let by = Widened.of(bytes)
     let first = odd_mul_add(b, &by, 0, of)
@@ -72,7 +72,7 @@ pub(parent) fn mul_add(
 /// next to that whose last bit is one, where it is none itself
 /// ([Boldo and Melquiond](https://doi.org/10.1109/TC.2007.70819)). An `f32` has the product exactly, and what the
 /// sum loses is [the sum of two of its own](https://en.wikipedia.org/wiki/2Sum).
-fn odd_mul_add(b: &mut Building, by: &Widened, nth: usize, of: Array[ValueId, 3]) -> ValueId {
+fn odd_mul_add(b: &mut Building, by: &Widened, nth: usize, of: Array<ValueId, 3>) -> ValueId {
     let class = by.class
     let first = by.read(b, nth, of[0])
     let second = by.read(b, nth, of[1])

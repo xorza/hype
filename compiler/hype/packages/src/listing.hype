@@ -31,7 +31,7 @@ export struct Listing {
     export graph: PackageGraph,
     /// The one in the folder that is asked for: the workspace's where there are two.
     export here: Stating,
-    export files: Vec[Stating],
+    export files: Vec<Stating>,
 }
 
 /// A file that states dependencies, by its place in the graph.
@@ -40,7 +40,7 @@ export enum Stating { Package(node: usize), Workspace(place: usize) }
 
 impl Listing {
     /// Reads those of the package or the workspace in `folder`.
-    export fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
+    export fn read(heap: Heap, folder: &Str) -> Result<Listing, LoadError>
             uses Fs {
         mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
         let (here:, workspace:) = match graph.asked_workspace {
@@ -55,7 +55,7 @@ impl Listing {
                 (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
             },
         }
-        mut files: Vec[Stating] = Vec.new(heap)
+        mut files: Vec<Stating> = Vec.new(heap)
         if workspace is Some(workspace) {
             files.push(Stating.Workspace(workspace))
         }
@@ -91,7 +91,7 @@ impl Listing {
     }
 
     /// What a file states for the whole build: `None` for a member of a workspace.
-    export fn rules(self: &Self, of: Stating) -> Option[&RootRules] {
+    export fn rules(self: &Self, of: Stating) -> Option<&RootRules> {
         match of {
             .Package(node) => self.graph.whole_manifest(node).rules(),
             .Workspace(place) => Some(self.graph.whole_workspace(place).rules()),
@@ -119,7 +119,7 @@ impl Listing {
         releases: &mut Releases,
         origin: &Origin,
         by: &Str,
-    ) -> Result[Manifest, LoadError]
+    ) -> Result<Manifest, LoadError>
             uses Clock, Env, Fs, Out, Processes {
         let kept = releases.repository(origin, by)?
         let (node:, fetched:) = self.graph.read_release(kept, origin, by)?
@@ -150,7 +150,7 @@ impl Listing {
         heap: Heap,
         of: Stating,
         nth: usize,
-    ) -> Result[String, LoadError]
+    ) -> Result<String, LoadError>
             uses Fs {
         let dependency = &self.dependencies(of)[nth]
         let path = match &dependency.source {

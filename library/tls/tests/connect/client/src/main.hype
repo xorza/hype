@@ -32,9 +32,9 @@ struct Asked {
     @Place @Arg(help: "The name that the server is to show") name: String,
     @Place @Arg(help: "The file of the certificate that is trusted") trusted: String,
     @Arg(help: "How many times") count: u32 = 1,
-    @Arg(help: "What to offer to speak", value: "name") protocol: Option[String],
-    @Arg(help: "The file of a certificate to show", value: "file") certificate: Option[String],
-    @Arg(help: "The file of its key", value: "file") key: Option[String],
+    @Arg(help: "What to offer to speak", value: "name") protocol: Option<String>,
+    @Arg(help: "The file of a certificate to show", value: "file") certificate: Option<String>,
+    @Arg(help: "The file of its key", value: "file") key: Option<String>,
 }
 
 comptime ABOUT: About = About(
@@ -54,7 +54,7 @@ async fn main(heap: Heap) -> u8
         panic("not a certificate")
     }
     mut config = ClientConfig.new(heap, &trust)
-    mut protocols: Vec[&Str] = Vec.new(heap)
+    mut protocols: Vec<&Str> = Vec.new(heap)
     if &asked.protocol is Some(protocol) {
         protocols.push(protocol.as_str())
     }
@@ -87,7 +87,7 @@ async fn ask(
     protocols: &[&Str],
     server_name: ServerName,
     input: &Str,
-) -> Result[(), TlsError]
+) -> Result<(), TlsError>
         uses Clock, Net, Out, Random, Tasks {
     let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
         panic("cannot connect")
@@ -107,7 +107,7 @@ async fn ask(
     return ()
 }
 
-async fn talk(heap: Heap, stream: &TlsStream, input: &Str) -> Result[String, TlsError]
+async fn talk(heap: Heap, stream: &TlsStream, input: &Str) -> Result<String, TlsError>
         uses Clock, Net, Random, Tasks {
     let done = Tasks.join(
         async || write_all(stream, input).await(),
@@ -117,16 +117,16 @@ async fn talk(heap: Heap, stream: &TlsStream, input: &Str) -> Result[String, Tls
     done.right
 }
 
-async fn write_all(stream: &TlsStream, input: &Str) -> Result[(), TlsError]
+async fn write_all(stream: &TlsStream, input: &Str) -> Result<(), TlsError>
         uses Net {
     stream.write(input.as_bytes()).await()?
     stream.finish().await()
 }
 
-async fn read_all(heap: Heap, stream: &TlsStream) -> Result[String, TlsError]
+async fn read_all(heap: Heap, stream: &TlsStream) -> Result<String, TlsError>
         uses Clock, Net, Random {
     mut output = Vec.new(heap)
-    mut room = Array[u8, 4096].filled(0)
+    mut room = Array<u8, 4096>.filled(0)
     loop {
         let count = stream.read(&mut room).await()?
         if count == 0 {

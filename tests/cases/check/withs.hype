@@ -60,12 +60,12 @@ fn in_lock() -> i64 {
     }
 }
 
-fn in_lock_declared(lock: &Lock[File]) -> i64 uses Fs {
+fn in_lock_declared(lock: &Lock<File>) -> i64 uses Fs {
     with Fs = Disk(base: 1) { lock.with_value(|file| file.read()) }
 }
 
 // The effect declared, whichever implementation answers.
-fn declared[T: Reads](file: &File, x: T) -> i64 uses Fs {
+fn declared<T: Reads>(file: &File, x: T) -> i64 uses Fs {
     with Fs = Disk(base: 1) { file.read() + x.read_all() + run(|| file.read()) }
 }
 
@@ -149,10 +149,10 @@ pub trait Reads { fn read_all(self: &Self) -> i64 uses dyn Fs }
 
 pub trait Has { fn file(self: &Self) -> &File }
 
-pub struct Lock[T] { value: T }
+pub struct Lock<T> { value: T }
 
-impl[T] Lock[T] {
-    pub fn new(value: T) -> Lock[T] { Lock(value: value.move()) }
+impl<T> Lock<T> {
+    pub fn new(value: T) -> Lock<T> { Lock(value: value.move()) }
 
     pub fn with_value(self: &Self, f: &fn(&T) -> i64) -> i64 { f(&self.value) }
 }

@@ -26,7 +26,7 @@ use tasks.task.{spend, this_task}
 pub(parent) async unsafe fn accept(
     source: *mut Source,
     from: &mut RawAddress,
-) -> Result[*mut Source, NetError] {
+) -> Result<*mut Source, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -52,7 +52,7 @@ async unsafe fn accept_as(
     source: *mut Source,
     socket: usize,
     from: &mut RawAddress,
-) -> Result[(), NetError] {
+) -> Result<(), NetError> {
     unsafe {
         let listener = (*source).number
         mut room = AcceptRoom.new()
@@ -72,7 +72,7 @@ async unsafe fn accept_as(
 }
 
 /// A connection to `to`, once it is there.
-pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
+pub(parent) async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
     unsafe {
         let family = to.ip.family()
         let source = open_stream(calls.new_socket(family, Kind.Stream)?, family)?
@@ -84,7 +84,7 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
     }
 }
 
-async unsafe fn connect_as(source: *mut Source, to: Address) -> Result[(), NetError] {
+async unsafe fn connect_as(source: *mut Source, to: Address) -> Result<(), NetError> {
     unsafe {
         let socket = (*source).number
         let family = (*source).family
@@ -98,7 +98,7 @@ async unsafe fn connect_as(source: *mut Source, to: Address) -> Result[(), NetEr
     }
 }
 
-pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result[usize, NetError] {
+pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result<usize, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -147,7 +147,7 @@ async unsafe fn misses_end(at: *mut Operation) -> bool {
     }
 }
 
-pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(), NetError] {
+pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result<(), NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -169,7 +169,7 @@ pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(
 pub(parent) async unsafe fn write_some(
     source: *mut Source,
     bytes: &[u8],
-) -> Result[usize, NetError] {
+) -> Result<usize, NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -185,7 +185,7 @@ pub(parent) async unsafe fn write_some(
 }
 
 /// Waits until the system takes bytes, or the connection is cut.
-async unsafe fn wait_for_room(source: *mut Source) -> Result[(), NetError] {
+async unsafe fn wait_for_room(source: *mut Source) -> Result<(), NetError> {
     unsafe {
         let socket = (*source).number
         mut room = RoomAsked.new(socket)
@@ -199,7 +199,7 @@ async unsafe fn wait_for_room(source: *mut Source) -> Result[(), NetError] {
 pub(parent) async unsafe fn receive(
     source: *mut Source,
     into: &mut [u8],
-) -> Result[Received, NetError] {
+) -> Result<Received, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -216,7 +216,7 @@ pub(parent) async unsafe fn send(
     source: *mut Source,
     bytes: &[u8],
     to: Address,
-) -> Result[(), NetError] {
+) -> Result<(), NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -229,7 +229,7 @@ pub(parent) async unsafe fn send(
 }
 
 /// Waits until the system is done with what it was asked, and gives how many bytes that read or wrote.
-async unsafe fn end(at: *mut Operation, asked: Result[(), Failure]) -> Result[usize, NetError] {
+async unsafe fn end(at: *mut Operation, asked: Result<(), Failure>) -> Result<usize, NetError> {
     unsafe {
         asked?
         let number = Operation.wait(at).await()
@@ -245,7 +245,7 @@ test "who waits for room is told of none because the other end writes no more" a
     let far = listener.accept().await() catch why { panic("${why}") }
     defer far.close()
     assert(far.finish() is Ok(_))
-    mut bytes: Array[u8, 4096] = Array.filled(1)
+    mut bytes: Array<u8, 4096> = Array.filled(1)
     assert(unsafe { read(near, &mut bytes).await() } == Ok(0))
     let long = Duration.from_ms(50)
     // Until nothing more goes, also once the other end has taken what it has room for.
@@ -266,7 +266,7 @@ test "as many connections wait to be accepted as were made" async fn(heap: Heap)
         uses Net, Tasks {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.close()
-    mut streams: Vec[*mut Source] = Vec.new(heap)
+    mut streams: Vec<*mut Source> = Vec.new(heap)
     for _ in 0..300_u32 {
         let stream = unsafe { connect(listener.address()).await() } catch why { panic("${why}") }
         streams.push(stream)

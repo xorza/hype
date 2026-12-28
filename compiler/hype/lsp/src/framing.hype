@@ -15,7 +15,7 @@ comptime MESSAGE_BYTES_MAX: usize = 0x1000_0000
 comptime HEADER_BYTES_MAX: usize = 0x1000
 
 /// The bytes of a stream that no message was made of yet.
-export struct Frames { heap: Heap, bytes: Vec[u8] }
+export struct Frames { heap: Heap, bytes: Vec<u8> }
 
 /// A stream of which nothing more can be read.
 @derive(Copy, Eq, Show)
@@ -31,7 +31,7 @@ impl Frames {
     }
 
     /// Takes the bytes of the next message, where all of it is there.
-    export fn next(self: &mut Self) -> Result[Option[Vec[u8]], FrameError] {
+    export fn next(self: &mut Self) -> Result<Option<Vec<u8>>, FrameError> {
         let bytes = self.bytes.as_slice()
         let end = header_end(bytes)
         // One that is too long is so however the stream is cut.
@@ -43,15 +43,15 @@ impl Frames {
         if bytes.len() - start < len {
             return Ok(None)
         }
-        let message: Vec[u8] = Vec.from_slice(self.heap, &bytes[start..start + len])
-        let rest: Vec[u8] = Vec.from_slice(self.heap, &bytes[start + len..])
+        let message: Vec<u8> = Vec.from_slice(self.heap, &bytes[start..start + len])
+        let rest: Vec<u8> = Vec.from_slice(self.heap, &bytes[start + len..])
         self.bytes = rest.move()
         Ok(Some(message.move()))
     }
 }
 
 /// Where the message starts, after the empty line.
-fn header_end(bytes: &[u8]) -> Option[usize] {
+fn header_end(bytes: &[u8]) -> Option<usize> {
     let wanted = "\r\n\r\n".as_bytes()
     mut at = 0_usize
     while at + wanted.len() <= bytes.len() {
@@ -63,7 +63,7 @@ fn header_end(bytes: &[u8]) -> Option[usize] {
     None
 }
 
-fn length(header: &[u8]) -> Result[usize, FrameError] {
+fn length(header: &[u8]) -> Result<usize, FrameError> {
     let text = Str.from_bytes(header) else { fail FrameError.NotUtf8 }
     for line in text.split("\r\n") {
         let (before: name, after: value) = line.split_once(':') else { continue }

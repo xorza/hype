@@ -10,7 +10,7 @@ use core.ordered_map.OrderedMap
 use core.set.Set
 
 fn changed(heap: Heap) {
-    mut map: OrderedMap[i32, i32] = OrderedMap.new(heap)
+    mut map: OrderedMap<i32, i32> = OrderedMap.new(heap)
     mut entries = map.iter()
     map.insert(1, 1).drop()
     entries.next().drop()
@@ -21,18 +21,18 @@ fn changed(heap: Heap) {
     map.len().drop()
     each.next().drop()
 
-    mut deque: Deque[i32] = Deque.new(heap)
+    mut deque: Deque<i32> = Deque.new(heap)
     let first = deque.first()
     deque.push_back(1)
     first.drop()
 
-    mut set: Set[i32] = Set.new(heap)
+    mut set: Set<i32> = Set.new(heap)
     mut values = set.iter()
     set.insert(1).drop()
     values.next().drop()
 }
 
-fn outlived(heap: Heap) -> ordered_map.Iter[i32, i32, Heap] {
-    let map: OrderedMap[i32, i32] = OrderedMap.new(heap)
+fn outlived(heap: Heap) -> ordered_map.Iter<i32, i32, Heap> {
+    let map: OrderedMap<i32, i32> = OrderedMap.new(heap)
     map.iter()
 }

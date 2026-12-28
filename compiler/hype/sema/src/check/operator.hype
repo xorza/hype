@@ -32,10 +32,10 @@ pub(parent) enum Operator {
     Value(op: BinOp),
     Logic(value: LogicOp),
     /// `=`, or `op=` with its operator.
-    Assign(value: Option[BinOp]),
+    Assign(value: Option<BinOp>),
 }
 
-impl From[BinaryOp] for Operator {
+impl From<BinaryOp> for Operator {
     fn from(op: BinaryOp) -> Self {
         match op {
             .Mul => Operator.Value(BinOp.Mul),
@@ -219,7 +219,7 @@ fn logic(checker: &mut Checker, op: LogicOp, lhs: NodeId, rhs: NodeId, node: Nod
 
 fn assign(
     checker: &mut Checker,
-    op: Option[BinOp],
+    op: Option<BinOp>,
     lhs: NodeId,
     rhs: NodeId,
     node: NodeId,
@@ -264,7 +264,7 @@ fn assign(
 }
 
 /// The trait of `operator`, where it has one.
-fn item_of(operator: LangOperator) -> Option[LangItem] {
+fn item_of(operator: LangOperator) -> Option<LangItem> {
     let method = operator.method()?
     Some(method.item)
 }

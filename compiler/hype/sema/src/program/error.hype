@@ -42,7 +42,7 @@ pub enum SemaError {
 
 impl SemaError {
     /// The name that nothing is found under, of an error that says so.
-    pub(parent) fn missing_name(self: &Self, program: &Program) -> Option[&Str] from program {
+    pub(parent) fn missing_name(self: &Self, program: &Program) -> Option<&Str> from program {
         match *self {
             .Resolve(.Unresolved(at)) |
             .Resolve(.UnresolvedPath(at)) |
@@ -88,7 +88,7 @@ impl SemaError {
     }
 }
 
-pub(parent) fn told(message: String, location: Location, notes: Vec[Note]) -> Diagnostic {
+pub(parent) fn told(message: String, location: Location, notes: Vec<Note>) -> Diagnostic {
     Diagnostic(
         severity: Severity.Error,
         message: message.move(),
@@ -129,7 +129,7 @@ pub(parent) fn text_at(program: &Program, at: Location) -> &Str {
     &program.sources.files()[at.file].text()[at.span.start()..at.span.end()]
 }
 
-pub(parent) fn note(program: &Program, message: &Str, location: Location) -> Vec[Note] {
+pub(parent) fn note(program: &Program, message: &Str, location: Location) -> Vec<Note> {
     let message = String.from(program.heap, message)
     Vec.from(program.heap, [Note(message: message.move(), location: Some(location))])
 }

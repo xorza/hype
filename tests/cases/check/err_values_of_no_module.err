@@ -1,41 +1,41 @@
 src/main.hype:7:26: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-impl Holds for Array[u8, named.NONE] { }
+impl Holds for Array<u8, named.NONE> { }
                          ^^^^^
 src/main.hype:8:31: error: `T` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-impl[T] Holds for Of[Array[T, T.NONE]] { }
+impl<T> Holds for Of<Array<T, T.NONE>> { }
                               ^
 src/main.hype:9:29: error: `WIDE` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-impl Holds for Of[Array[u8, WIDE.NONE]] { }
+impl Holds for Of<Array<u8, WIDE.NONE>> { }
                             ^^^^
 src/main.hype:10:31: error: `T` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-struct Bad[T] { it: Array[u8, T.NONE] }
+struct Bad<T> { it: Array<u8, T.NONE> }
                               ^
 src/main.hype:11:30: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-struct Worse { it: Array[u8, named.NONE] }
+struct Worse { it: Array<u8, named.NONE> }
                              ^^^^^
 src/main.hype:12:29: error: `WIDE` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-struct Wide { it: Array[u8, WIDE.NONE] }
+struct Wide { it: Array<u8, WIDE.NONE> }
                             ^^^^
 src/main.hype:13:37: error: `Player` has no `comptime` value `NONE`
-struct Plays { it: Array[u8, Player.NONE] }
+struct Plays { it: Array<u8, Player.NONE> }
                                     ^^^^
 src/main.hype:14:25: error: `T` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn one[T](it: Array[u8, T.NONE]) { }
+fn one<T>(it: Array<u8, T.NONE>) { }
                         ^
 src/main.hype:15:22: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn two(it: Array[u8, named.NONE]) {
+fn two(it: Array<u8, named.NONE>) {
                      ^^^^^
 src/main.hype:16:22: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-    let k: Array[u8, named.NONE] = it
+    let k: Array<u8, named.NONE> = it
                      ^^^^^
 src/main.hype:17:22: error: `it` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-    let m: Array[u8, it.NONE] = it
+    let m: Array<u8, it.NONE> = it
                      ^^
 src/main.hype:18:22: error: `WIDE` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-    let n: Array[u8, WIDE.NONE] = it
+    let n: Array<u8, WIDE.NONE> = it
                      ^^^^
 src/main.hype:21:53: error: `NONE` is not declared
-fn three(vec: i32) -> usize { let of: Array[u8, vec.NONE] = [1]
+fn three(vec: i32) -> usize { let of: Array<u8, vec.NONE> = [1]
                                                     ^^^^
 src/main.hype:22:5: error: expected `usize`, found `i32`
     vec }

@@ -177,7 +177,7 @@ fn generic_list(
             _, None => { },
         }
         let symbol = resolver.symbol(name)
-        mut first: Option[NodeId] = None
+        mut first: Option<NodeId> = None
         for nth in start..resolver.program.defs.generic_params.len() {
             if resolver.program.defs.generic_params[nth].name == symbol {
                 first = Some(resolver.program.defs.generic_params[nth].node)
@@ -293,7 +293,7 @@ fn trait_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
 }
 
 /// The type of a value parameter, written at `node`: an integer type's name.
-fn value_param_ty(resolver: &mut Resolver, node: NodeId) -> Result[IntType, Reported] {
+fn value_param_ty(resolver: &mut Resolver, node: NodeId) -> Result<IntType, Reported> {
     if resolver.node(node) == Node.Name {
         match Builtin.from_name(resolver.token_text(resolver.first_token(node))) {
             Some(.Number(.Int(ty))) => { return ty },

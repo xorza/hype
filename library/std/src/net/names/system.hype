@@ -28,15 +28,15 @@ comptime SOCK_STREAM = 1_i32
 /// What is asked for, and what is given.
 struct Lookup {
     request: Request,
-    work: Placed[Lookup],
+    work: Placed<Lookup>,
     /// The name, which `NAME_MAX` and a last `.` bound, and a 0 after it.
-    name: Array[u8, 255],
+    name: Array<u8, 255>,
     ips: Kept,
-    error: Option[NetError],
+    error: Option<NetError>,
 }
 
 /// The addresses of a name in the order they came, as many of each kind as are kept.
-struct Kept { ips: Array[Ip, 32], count: usize, v4_count: usize }
+struct Kept { ips: Array<Ip, 32>, count: usize, v4_count: usize }
 
 impl Kept {
     fn new() -> Kept {
@@ -67,16 +67,16 @@ struct Info {
     protocol: i32,
     size: u32,
     rest: u32,
-    name: Option[*u8],
-    address: Option[*u8],
+    name: Option<*u8>,
+    address: Option<*u8>,
     next: usize,
 }
 
-pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
     let task = this_task().await()
     unsafe {
-        let size = size_of[Lookup]()
-        let align = align_of[Lookup]()
+        let size = size_of<Lookup>()
+        let align = align_of<Lookup>()
         let block = Block(
             at: heap_alloc(size, align) else { panic("no memory is left to ask for a name") },
             size:,
@@ -110,8 +110,8 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
 }
 
 /// A name with a 0 after it.
-fn ended(name: &Str) -> Array[u8, 255] {
-    mut bytes: Array[u8, 255] = Array.filled(0)
+fn ended(name: &Str) -> Array<u8, 255> {
+    mut bytes: Array<u8, 255> = Array.filled(0)
     bytes[..name.len()].copy_from(name.as_bytes())
     bytes
 }
@@ -138,7 +138,7 @@ unsafe impl PlacedWork for Lookup {
                 return
             }
             mut next = first
-            while from_address[Info](next) is Some(info) {
+            while from_address<Info>(next) is Some(info) {
                 if ip_of(&*info) is Some(ip) {
                     (*lookup).ips.add(ip)
                 }
@@ -157,7 +157,7 @@ unsafe impl PlacedWork for Lookup {
 }
 
 /// The address of one of a system's answers, where it is of a kind this library has.
-unsafe fn ip_of(info: &Info) -> Option[Ip] {
+unsafe fn ip_of(info: &Info) -> Option<Ip> {
     let is_ip = info.family == i32.from(Family.V4.number()) ||
         info.family == i32.from(Family.V6.number())
     if !is_ip {
@@ -167,12 +167,12 @@ unsafe fn ip_of(info: &Info) -> Option[Ip] {
     Some(unsafe { RawAddress.read(address, info.size) }.address().ip)
 }
 
-unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Result[(), NetError] {
+unsafe fn call(name: &Array<u8, 255>, wanted: *Info, first: *mut usize) -> Result<(), NetError> {
     let code = unsafe {
         comptime if target.os == Os.Windows {
             windows.start()?
             // Each byte is of ASCII, so it is a unit.
-            mut wide: Array[u16, 255] = Array.filled(0)
+            mut wide: Array<u16, 255> = Array.filled(0)
             for nth in 0..name.len() {
                 wide[nth] = u16.from(name[nth])
             }
@@ -223,7 +223,7 @@ test "an address that is none of IPv4 or IPv6 is passed over" {
 test "of many addresses the first of each kind are kept" {
     mut kept = Kept.new()
     for nth in 0..20_u8 {
-        mut wide: Array[u8, 16] = Array.filled(0)
+        mut wide: Array<u8, 16> = Array.filled(0)
         wide[15] = nth
         kept.add(Ip.V6(wide))
         kept.add(Ip.V4([192, 0, 2, nth]))

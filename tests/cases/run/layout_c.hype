@@ -20,7 +20,7 @@ struct Header { a: u8, b: i64, c: u8 }
 fn main()
         uses Out {
     // 1 byte, 7 of padding, 8, then 1 and 7 more to a multiple of 8: 24.
-    say(i64.from(size_of[Header]()))
+    say(i64.from(size_of<Header>()))
     let header = Header(a: 3, b: 258, c: 5)
     let at: *Header = &header
     let bytes: *u8 = at.cast()

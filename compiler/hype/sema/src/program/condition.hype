@@ -20,7 +20,7 @@ use program.module.ModuleId
 use syntax.node.{NodeId, TestKind}
 use target.platform.{Arch, Os}
 
-pub comptime ConditionId = Id[Condition]
+pub comptime ConditionId = Id<Condition>
 
 /// A thing a build is or is not.
 @derive(Copy, Eq, Hash)
@@ -34,7 +34,7 @@ pub enum Fact {
 }
 
 /// An expression, by its tokens, each name as the item it is.
-pub comptime AskedId = Id[Str]
+pub comptime AskedId = Id<Str>
 
 /// A condition, with each `!` at the facts.
 @derive(Copy, Eq, Hash)
@@ -60,7 +60,7 @@ pub struct Told { pub holds: ConditionId, pub fails: ConditionId }
 /// One build, as far as a condition asks.
 @derive(Copy)
 struct Build {
-    tests: Option[TestKind],
+    tests: Option<TestKind>,
     arch: Arch,
     os: Os,
     /// The expressions that are told apart, each of which holds where its bit in `holding` is set.
@@ -94,24 +94,24 @@ pub struct Absent { pub module: ModuleId, pub of: Under }
 /// The conditions of a program, and what stands under each.
 pub struct Conditions {
     heap: Heap,
-    rows: Interner[Condition],
+    rows: Interner<Condition>,
     /// Of how many facts each of `rows` is written.
-    fact_counts: Vec[usize],
+    fact_counts: Vec<usize>,
     asked: StrInterner,
     /// How each expression of `asked` was first written.
-    written: Vec[String],
-    pub stated: Vec[Stated],
+    written: Vec<String>,
+    pub stated: Vec<Stated>,
     /// What is known by each binding that a condition named, or `None` where that is too long.
-    pub followed: Map[Followed, Option[Told]],
+    pub followed: Map<Followed, Option<Told>>,
     /// Whether the second holds wherever the first does, for each pair asked.
-    implied: Map[Pair, bool],
+    implied: Map<Pair, bool>,
     /// The condition of each file, block and definition that states one, its file's with it: any
     /// other's is its file's. A `comptime` value of a body has what is known where it stands.
-    of_module: Map[ModuleId, ConditionId],
-    of_impl: Map[ImplId, ConditionId],
-    of_def: Map[DefId, ConditionId],
+    of_module: Map<ModuleId, ConditionId>,
+    of_impl: Map<ImplId, ConditionId>,
+    of_def: Map<DefId, ConditionId>,
     /// The files and the definitions whose own condition does not hold in this build.
-    pub absent: Vec[Absent],
+    pub absent: Vec<Absent>,
 }
 
 pub comptime ALWAYS = ConditionId.new(0)
@@ -238,7 +238,7 @@ impl Conditions {
         true
     }
 
-    fn asked_in(self: &Self, condition: ConditionId, out: &mut Vec[AskedId]) {
+    fn asked_in(self: &Self, condition: ConditionId, out: &mut Vec<AskedId>) {
         match self.rows[condition] {
             .Fact(fact: .Asked(asked), ..) if !out.contains(&asked) => out.push(asked),
             .Always | .Fact(..) => { },
@@ -349,7 +349,7 @@ impl Conditions {
 }
 
 /// The name of the variant `value` is of.
-fn variant_name[T](value: &T) -> &Str from static {
+fn variant_name<T>(value: &T) -> &Str from static {
     match value {
         comptime for v in T.variants {
             v(_) => v.name,

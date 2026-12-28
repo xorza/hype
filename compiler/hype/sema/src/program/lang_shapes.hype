@@ -26,15 +26,15 @@ use value.symbol.Symbol
 /// Each lang item's shape, a row an item in their order, and what the rows hold runs of.
 pub struct LangShapes {
     names: StrInterner,
-    specs: Vec[LangSpec],
-    param_names: Vec[Symbol],
-    variants: Vec[LangVariant],
-    items: Vec[LangTraitItem],
+    specs: Vec<LangSpec>,
+    param_names: Vec<Symbol>,
+    variants: Vec<LangVariant>,
+    items: Vec<LangTraitItem>,
     /// The fields of structs and variants, and the parameters of functions.
-    fields: Vec[LangField],
-    tys: Table[LangTy],
+    fields: Vec<LangField>,
+    tys: Table<LangTy>,
     /// The functions the compiler supplies, a row an intrinsic in their order.
-    intrinsics: Vec[IntrinsicShape],
+    intrinsics: Vec<IntrinsicShape>,
 }
 
 /// The types that the shapes of several functions name.
@@ -86,7 +86,7 @@ struct LangSpec {
     /// A struct's fields.
     fields: Run,
     items: Run,
-    function: Option[FnShape],
+    function: Option<FnShape>,
 }
 
 /// An item a trait that is a lang item declares.
@@ -94,7 +94,7 @@ struct LangSpec {
 pub struct LangTraitItem {
     pub name: Symbol,
     /// `None` for an associated type.
-    pub function: Option[FnShape],
+    pub function: Option<FnShape>,
 }
 
 /// A variant of an enum that is a lang item.
@@ -108,7 +108,7 @@ pub struct LangField {
     /// Empty where a value of the variant is written with no name, as `Some(x)`: the library names
     /// the field as it likes.
     pub name: Symbol,
-    pub ty: Id[LangTy],
+    pub ty: Id<LangTy>,
 }
 
 /// A type in the signature of a lang trait's function, or of a lang struct's or variant's field.
@@ -120,11 +120,11 @@ pub enum LangTy {
     Param(nth: usize),
     /// The associated type of this name of `Self`.
     Assoc(name: Symbol),
-    Ref(mutability: Mutability, pointee: Id[LangTy]),
+    Ref(mutability: Mutability, pointee: Id<LangTy>),
     /// The library's `Option` of the type.
-    OptionTy(value: Id[LangTy]),
+    OptionTy(value: Id<LangTy>),
     /// The library's `Result` of the two.
-    ResultTy(value: Id[LangTy], error: Id[LangTy]),
+    ResultTy(value: Id<LangTy>, error: Id<LangTy>),
     /// Another lang item, of no parameter.
     Item(item: LangItem),
     /// Another lang item, of the parameters the function itself has.
@@ -134,15 +134,15 @@ pub enum LangTy {
     /// A struct of no parameter that the library names so, whatever it holds.
     Named(name: Symbol),
     /// A raw pointer to it.
-    Pointer(mutability: Mutability, pointee: Id[LangTy]),
+    Pointer(mutability: Mutability, pointee: Id<LangTy>),
     /// A raw pointer to it, to be written through where `Self` is.
-    Alike(pointee: Id[LangTy]),
-    Slice(elem: Id[LangTy]),
-    ArrayOf(elem: Id[LangTy], len: ArrayLen),
+    Alike(pointee: Id<LangTy>),
+    Slice(elem: Id<LangTy>),
+    ArrayOf(elem: Id<LangTy>, len: ArrayLen),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(item: LangItem),
     /// A `fn` that takes one value and gives none.
-    Fn(param: Id[LangTy]),
+    Fn(param: Id<LangTy>),
     /// An `async fn` that takes and gives none.
     AsyncFn,
     Int(ty: IntType),
@@ -187,7 +187,7 @@ impl LangShapes {
     }
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
-    pub fn from_marker(self: &Self, name: &Str) -> Option[LangItem] {
+    pub fn from_marker(self: &Self, name: &Str) -> Option<LangItem> {
         let marker = self.names.find(name)?
         Some(self.specs.iter().find(|spec| spec.marker == marker)?.item)
     }
@@ -242,7 +242,7 @@ impl LangShapes {
     }
 
     /// The function the compiler supplies as `name` in the block of `owner`, or in a module where it is `None`.
-    pub fn find_intrinsic(self: &Self, owner: Option[Owner], name: &Str) -> Option[Intrinsic] {
+    pub fn find_intrinsic(self: &Self, owner: Option<Owner>, name: &Str) -> Option<Intrinsic> {
         let name = self.names.find(name)?
         let found = self.intrinsics.iter().find(|row| {
             row.shape.name == name && row.place.holds(owner)
@@ -275,12 +275,12 @@ impl LangShapes {
         items_of(self.items.as_slice(), self.spec(item).items)
     }
 
-    pub fn ty(self: &Self, ty: Id[LangTy]) -> LangTy {
+    pub fn ty(self: &Self, ty: Id<LangTy>) -> LangTy {
         self.tys[ty]
     }
 
-    /// The shape of an item, as an error tells it: `` `Option[T]` has the variants `Some`, with one
-    /// field of type `T`, and `None`, with none ``, or `` `Add[Rhs]` is a trait with the associated
+    /// The shape of an item, as an error tells it: `` `Option<T>` has the variants `Some`, with one
+    /// field of type `T`, and `None`, with none ``, or `` `Add<Rhs>` is a trait with the associated
     /// type `Output` and the function `add` ``.
     pub(parent) fn shape(self: &Self, item: LangItem) -> LangShape {
         LangShape(shapes: self, item:)
@@ -357,7 +357,7 @@ impl LangShapes {
         self.last().fields = fields
     }
 
-    fn push_item(self: &mut Self, name: Symbol, function: Option[FnShape]) {
+    fn push_item(self: &mut Self, name: Symbol, function: Option<FnShape>) {
         self.items.push(LangTraitItem(name:, function:))
         let end = self.items.len()
         let spec = self.last()
@@ -451,7 +451,7 @@ impl LangShapes {
         )
     }
 
-    pub(parent) fn push_ty(self: &mut Self, ty: LangTy) -> Id[LangTy] {
+    pub(parent) fn push_ty(self: &mut Self, ty: LangTy) -> Id<LangTy> {
         self.tys.push(ty)
     }
 
@@ -693,7 +693,7 @@ impl LangShapes {
         self.begin_fn(LangItem.WaitLinkedThread, "wait_linked_thread", &[thread[0]], LangTy.Unit)
         // What runs a `main` or a test that may wait.
         self.begin_fn(LangItem.RuntimeRun, "runtime_run", &[stated("job", job)], LangTy.Unit)
-        // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
+        // What the compiler makes a `Box<dyn T>` and a `Box<fn(…)>` of.
         let held = self.tys.push(LangTy.Param(0))
         let fields = [
             self.field("pointer", LangTy.Pointer(mutability: Mutability.Mutable, pointee: held)),
@@ -869,7 +869,7 @@ impl LangShapes {
     }
 
     /// Writes a type as what has the parameters `names` declares it.
-    pub(parent) fn write_ty(self: &Self, ty: Id[LangTy], names: &[Symbol], out: &mut Writer) {
+    pub(parent) fn write_ty(self: &Self, ty: Id<LangTy>, names: &[Symbol], out: &mut Writer) {
         match self.tys[ty] {
             .SelfTy => out.put("Self"),
             .Param(nth) => out.put(&self.names[names[nth]]),
@@ -882,24 +882,24 @@ impl LangShapes {
                 self.write_ty(pointee, names, out)
             },
             .OptionTy(value) => {
-                out.put("Option[")
+                out.put("Option<")
                 self.write_ty(value, names, out)
-                out.put("]")
+                out.put(">")
             },
             .ResultTy(value:, error:) => {
-                out.put("Result[")
+                out.put("Result<")
                 self.write_ty(value, names, out)
                 out.put(", ")
                 self.write_ty(error, names, out)
-                out.put("]")
+                out.put(">")
             },
             .Item(item) => out.put(self.name(item)),
             .Of(item) => {
                 out.put(self.name(item))
                 for nth in 0..names.len() {
-                    out.write("${if nth == 0 { "[" } else { ", " }}${&self.names[names[nth]]}")
+                    out.write("${if nth == 0 { "<" } else { ", " }}${&self.names[names[nth]]}")
                 }
-                out.put("]")
+                out.put(">")
             },
             .Named(name) | .Any(name) => out.put(&self.names[name]),
             .Pointer(mutability:, pointee:) => {
@@ -916,11 +916,11 @@ impl LangShapes {
                 out.put("]")
             },
             .ArrayOf(elem:, len:) => {
-                out.put("Array[")
+                out.put("Array<")
                 self.write_ty(elem, names, out)
                 match len {
-                    .Param(nth) => out.write(", ${&self.names[names[nth]]}]"),
-                    .Count(count) => out.write(", ${count}]"),
+                    .Param(nth) => out.write(", ${&self.names[names[nth]]}>"),
+                    .Count(count) => out.write(", ${count}>"),
                 }
             },
             .Dyn(of) => out.write("dyn ${self.name(of)}"),
@@ -1016,10 +1016,10 @@ impl Show for LangShape {
         }
         let params = shapes.params(item)
         for nth in 0..params.len() {
-            out.put(if nth == 0 { "[" } else { ", " })
+            out.put(if nth == 0 { "<" } else { ", " })
             out.put(shapes.text(params[nth]))
         }
-        out.put(if params.is_empty() { "`" } else { "]`" })
+        out.put(if params.is_empty() { "`" } else { ">`" })
         match shapes.kind(item) {
             .Trait => {
                 out.put(" is a trait with ")
@@ -1068,12 +1068,12 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.OptionTy,
             shape:
-                "`Option[T]` has the variants `Some`, with one field of type `T`, and `None`, with none",
+                "`Option<T>` has the variants `Some`, with one field of type `T`, and `None`, with none",
         ),
         (
             item: LangItem.ResultTy,
             shape:
-                "`Result[T, E]` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`",
+                "`Result<T, E>` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`",
         ),
         (item: LangItem.Copy, shape: "`Copy` is a trait with no item"),
         (
@@ -1083,15 +1083,15 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.Add,
             shape:
-                "`Add[Rhs]` is a trait with the associated type `Output` and the function `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default",
+                "`Add<Rhs>` is a trait with the associated type `Output` and the function `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default",
         ),
         (
             item: LangItem.Range,
-            shape: "`Range[T]` is a struct with the fields `start: T` and `end: T`",
+            shape: "`Range<T>` is a struct with the fields `start: T` and `end: T`",
         ),
         (
             item: LangItem.Simd,
-            shape: "`Simd[T, N]` is a struct with the fields `parts: Array[T, N]`",
+            shape: "`Simd<T, N>` is a struct with the fields `parts: Array<T, N>`",
         ),
         (item: LangItem.Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
         (
@@ -1106,9 +1106,9 @@ test "a shape is told from its parts" fn(heap: Heap) {
         ),
         (
             item: LangItem.Box,
-            shape: "`Box[T, A]` is a struct with the fields `pointer: *mut T` and `alloc: A`",
+            shape: "`Box<T, A>` is a struct with the fields `pointer: *mut T` and `alloc: A`",
         ),
-        (item: LangItem.Shared, shape: "`Shared[T]` is a struct with the fields `value: T`"),
+        (item: LangItem.Shared, shape: "`Shared<T>` is a struct with the fields `value: T`"),
         (
             item: LangItem.Writer,
             shape:
@@ -1128,7 +1128,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.Iterator,
             shape:
-                "`Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option[Self.Item]`",
+                "`Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option<Self.Item>`",
         ),
         (
             item: LangItem.Ord,
@@ -1138,7 +1138,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.IndexMut,
             shape:
-                "`IndexMut[Idx]` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`",
+                "`IndexMut<Idx>` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`",
         ),
     ]
     for (item:, shape:) in &cases {

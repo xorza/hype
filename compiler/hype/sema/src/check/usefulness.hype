@@ -53,7 +53,7 @@ comptime ARMS_MAX: usize = 100
 pub(parent) enum Finding {
     /// A value no arm matches, as a pattern is written, and the enum it is of where that is one
     /// that may gain it. `arms` are what would cover all, where they are asked for.
-    Missing(value: String, grows: Option[DefId], arms: Option[MissingArms]),
+    Missing(value: String, grows: Option<DefId>, arms: Option<MissingArms>),
     /// An arm, or a side of `|`, that no value reaches past `covered`, after which none does.
     Unreachable(side: Side, covered: Side),
     /// The patterns have more cases than are checked.
@@ -88,10 +88,10 @@ pub(parent) struct Usefulness {
     pub env: Run,
     /// The one the body is of, which knows every variant of its own enums.
     pub package: PackageId,
-    pub pats: &Table[Pat],
-    pub tys: &SideTable[Pat, TyId],
-    pub lists: &ListPool[Pat],
-    pub exprs: &Table[Expr],
+    pub pats: &Table<Pat>,
+    pub tys: &SideTable<Pat, TyId>,
+    pub lists: &ListPool<Pat>,
+    pub exprs: &Table<Expr>,
 }
 
 /// A pattern with no `|`, as the algorithm takes it apart.
@@ -124,9 +124,9 @@ enum Ctor {
 /// One case of patterns side by side: a choice of a side of each `|` in them.
 struct Alternative {
     /// What is left of each pattern.
-    flats: Vec[usize],
+    flats: Vec<usize>,
     /// The sides chosen, each before those inside of it.
-    sides: Vec[ChosenSide],
+    sides: Vec<ChosenSide>,
 }
 
 /// A side of a `|` that a case takes.
@@ -136,7 +136,7 @@ struct ChosenSide {
     /// The `|` it is of.
     of: PatId,
     /// The side it stands inside of, which another may stand beside.
-    around: Option[PatId],
+    around: Option<PatId>,
 }
 
 impl Alternative {
@@ -169,15 +169,15 @@ enum Witness {
     Unlisted,
     /// A variant that this enum may gain.
     Later(value: DefId),
-    Ctor(ctor: Ctor, ty: TyId, fields: Vec[Witness]),
+    Ctor(ctor: Ctor, ty: TyId, fields: Vec<Witness>),
 }
 
 /// How a column's constructors split its type's values.
 enum Split {
     /// They are every one there is: these.
-    Complete(value: Vec[Ctor]),
+    Complete(value: Vec<Ctor>),
     /// Some value is missing: one with this constructor, or any where `None`.
-    Incomplete(value: Option[Ctor]),
+    Incomplete(value: Option<Ctor>),
     /// Some of more values than are listed is missing.
     Endless,
     /// They are every one there is yet of this enum.
@@ -186,9 +186,9 @@ enum Split {
 
 /// Every case of the arms of one `match` or `let`.
 struct Cases {
-    alternatives: Vec[Alternative],
+    alternatives: Vec<Alternative>,
     /// Each arm's run of `alternatives`.
-    runs: Vec[Run],
+    runs: Vec<Run>,
 }
 
 impl Cases {
@@ -209,17 +209,17 @@ impl Cases {
 /// are the cases themselves. A node takes its rows from the one above it when it is asked for.
 struct Node {
     /// In the order of their cases.
-    rows: Vec[Row],
+    rows: Vec<Row>,
     /// Those that start with a constructor.
-    groups: Vec[GroupId],
+    groups: Vec<GroupId>,
     /// The places in `rows` of those that start with a `_`.
-    wilds: Vec[usize],
+    wilds: Vec<usize>,
     /// Those with that `_` left out, and how many of `wilds` it has.
-    default: Option[NodeId],
+    default: Option<NodeId>,
     default_taken: usize,
 }
 
-comptime NodeId = Id[Node]
+comptime NodeId = Id<Node>
 
 impl Node {
     fn new(heap: Heap) -> Node {
@@ -240,15 +240,15 @@ struct Row {
     cells: Run,
     case: usize,
     /// The arm the case is of, where that has a guard.
-    guarded: Option[usize],
+    guarded: Option<usize>,
 }
 
 /// The rows of a node that match a value of one constructor.
 struct Group {
     /// The places in the node's `rows` of those that start with it.
-    rows: Vec[usize],
+    rows: Vec<usize>,
     /// A `_` for each of its fields.
-    wilds: Vec[usize],
+    wilds: Vec<usize>,
     /// The rows with the constructor taken apart into its fields, those of the node that start with a
     /// `_` among them.
     node: NodeId,
@@ -257,7 +257,7 @@ struct Group {
     wilds_taken: usize,
 }
 
-comptime GroupId = Id[Group]
+comptime GroupId = Id<Group>
 
 @derive(Copy, Eq, Hash)
 struct GroupKey { node: NodeId, ctor: Ctor }
@@ -279,20 +279,20 @@ impl Before {
 struct Check {
     of: &Usefulness,
     heap: Heap,
-    flats: Vec[Flat],
-    fields: Vec[usize],
-    nodes: Table[Node],
-    groups: Table[Group],
-    group_of: Map[GroupKey, GroupId],
+    flats: Vec<Flat>,
+    fields: Vec<usize>,
+    nodes: Table<Node>,
+    groups: Table<Group>,
+    group_of: Map<GroupKey, GroupId>,
     /// The patterns of each row.
-    cells: Vec[usize],
+    cells: Vec<usize>,
     /// Those of the case being checked.
     steps: usize,
     /// Whether an enum may have variants not known here.
     is_growing: bool,
     /// The node of all rows, once it is asked for the arms that are left out: of an enum each variant is one then,
     /// where no arm names any.
-    listed: Option[NodeId],
+    listed: Option<NodeId>,
 }
 
 /// The step bound was reached.
@@ -300,9 +300,9 @@ struct TooComplex { }
 
 impl Usefulness {
     /// The types of the fields of a constructor of `ty`.
-    fn field_tys(self: &Self, heap: Heap, ty: TyId, ctor: Ctor) -> Vec[TyId] {
+    fn field_tys(self: &Self, heap: Heap, ty: TyId, ctor: Ctor) -> Vec<TyId> {
         let program = self.program
-        mut found: Vec[TyId] = Vec.new(heap)
+        mut found: Vec<TyId> = Vec.new(heap)
         match ctor {
             .Variant(variant) => {
                 for field in 0..variant_fields(program, ty, variant).len() {
@@ -331,10 +331,10 @@ impl Usefulness {
         self: &Self,
         heap: Heap,
         arms: &[Arm],
-        looped: Option[usize],
+        looped: Option<usize>,
         tys: &[TyId],
         wanted: Wanted,
-        findings: &mut Vec[Finding],
+        findings: &mut Vec<Finding>,
     ) {
         mut check = Check(
             of: self,
@@ -363,9 +363,9 @@ impl Check {
         reached: usize,
         tys: &[TyId],
         wanted: Wanted,
-        findings: &mut Vec[Finding],
-    ) -> Result[(), TooComplex] {
-        mut alternatives: Vec[Alternative] = Vec.new(self.heap)
+        findings: &mut Vec<Finding>,
+    ) -> Result<(), TooComplex> {
+        mut alternatives: Vec<Alternative> = Vec.new(self.heap)
         mut runs = Vec.new(self.heap)
         for arm in arms {
             let start = alternatives.len()
@@ -377,7 +377,7 @@ impl Check {
         let cases = Cases(alternatives: alternatives.move(), runs: runs.move())
         let first = self.nodes.push(Node.new(self.heap))
         // Whether each case is useful after those before it that keep values from it.
-        mut is_useful: Vec[bool] = Vec.new(self.heap)
+        mut is_useful: Vec<bool> = Vec.new(self.heap)
         for nth in 0..arms.len() {
             let run = cases.runs[nth]
             for case in run {
@@ -396,7 +396,7 @@ impl Check {
         for nth in 0..reached {
             let run = cases.runs[nth]
             if !items_of(is_useful.as_slice(), run).iter().any(|useful| *useful) {
-                mut of_arm: Vec[usize] = Vec.new(self.heap)
+                mut of_arm: Vec<usize> = Vec.new(self.heap)
                 for case in run {
                     of_arm.push(case)
                 }
@@ -408,14 +408,14 @@ impl Check {
                 self.unreached_sides(first, &cases, is_useful.as_slice(), run, case, findings)?
             }
         }
-        mut wilds: Vec[usize] = Vec.new(self.heap)
+        mut wilds: Vec<usize> = Vec.new(self.heap)
         for ty in tys {
             wilds.push(self.flat(*ty, FlatKind.Wild))
         }
         let all = Before(end: cases.alternatives.len(), arm: arms.len())
         if self.case(first, wilds.as_slice(), all)? is Some(witness) {
             mut value = String.new(self.heap)
-            mut grows: Option[DefId] = None
+            mut grows: Option<DefId> = None
             for (at:, item: of) in witness.iter().rev().enumerate() {
                 if at > 0 {
                     value.append(", ")
@@ -440,7 +440,7 @@ impl Check {
         first: NodeId,
         wilds: &[usize],
         end: usize,
-    ) -> Option[MissingArms] {
+    ) -> Option<MissingArms> {
         self.listed = Some(first)
         mut arms = MissingArms(patterns: Vec.new(self.heap), named: Vec.new(self.heap))
         loop {
@@ -472,7 +472,7 @@ impl Check {
             .Wild | .Unlisted | .Later(_) => self.flat(ty, FlatKind.Wild),
             .Ctor(ctor:, fields:, ..) => {
                 let tys = self.of.field_tys(self.heap, ty, *ctor)
-                mut inner: Vec[usize] = Vec.new(self.heap)
+                mut inner: Vec<usize> = Vec.new(self.heap)
                 for nth in 0..fields.len() {
                     inner.push(self.flat_of(&fields[nth], tys[nth]))
                 }
@@ -490,8 +490,8 @@ impl Check {
         self: &Self,
         witness: &Witness,
         out: &mut String,
-        named: &mut Vec[DefId],
-    ) -> Option[()] {
+        named: &mut Vec<DefId>,
+    ) -> Option<()> {
         let program = self.of.program
         let (ctor:, ty:, fields:) = match witness {
             .Wild | .Later(_) => {
@@ -574,10 +574,10 @@ impl Check {
         is_useful: &[bool],
         run: Run,
         nth: usize,
-        findings: &mut Vec[Finding],
-    ) -> Result[(), TooComplex] {
+        findings: &mut Vec<Finding>,
+    ) -> Result<(), TooComplex> {
         for ChosenSide(pat:, around:, ..) in &cases.alternatives[nth].sides {
-            mut with_side: Vec[usize] = Vec.new(self.heap)
+            mut with_side: Vec<usize> = Vec.new(self.heap)
             for other in run {
                 if cases.alternatives[other].has(*pat) {
                     with_side.push(other)
@@ -615,7 +615,7 @@ impl Check {
         cases: &Cases,
         side: Side,
         of: &[usize],
-    ) -> Result[Side, TooComplex] {
+    ) -> Result<Side, TooComplex> {
         let own = cases.arm_of(of[0])
         mut last = 0_usize
         for case in of {
@@ -648,13 +648,13 @@ impl Check {
         first: NodeId,
         flats: &[usize],
         before: Before,
-    ) -> Result[Option[Vec[Witness]], TooComplex] {
+    ) -> Result<Option<Vec<Witness>>, TooComplex> {
         self.steps = 0
         self.useful(first, flats, before)
     }
 
     /// Adds a row to a node, after those it has: of the patterns in `cells` from `start` on.
-    fn add_row(self: &mut Self, node: NodeId, start: usize, case: usize, guarded: Option[usize]) {
+    fn add_row(self: &mut Self, node: NodeId, start: usize, case: usize, guarded: Option<usize>) {
         let cells = Run.new(start, self.cells.len())
         let nth = self.nodes[node].rows.len()
         self.nodes[node].rows.push(Row(cells:, case:, guarded:))
@@ -699,14 +699,14 @@ impl Check {
     }
 
     /// The one case of a pattern with no pattern in it.
-    fn single(self: &mut Self, ty: TyId, kind: FlatKind) -> Vec[Alternative] {
+    fn single(self: &mut Self, ty: TyId, kind: FlatKind) -> Vec<Alternative> {
         let flats = Vec.from(self.heap, [self.flat(ty, kind)])
         Vec.from(self.heap, [Alternative(flats: flats.move(), sides: Vec.new(self.heap))])
     }
 
     /// The cases of patterns side by side: each one's, crossed with every other's.
-    fn expand_all(self: &mut Self, pats: &[PatId]) -> Result[Vec[Alternative], TooComplex] {
-        mut partial: Vec[Alternative] = Vec.from(
+    fn expand_all(self: &mut Self, pats: &[PatId]) -> Result<Vec<Alternative>, TooComplex> {
+        mut partial: Vec<Alternative> = Vec.from(
             self.heap,
             [Alternative(flats: Vec.new(self.heap), sides: Vec.new(self.heap))],
         )
@@ -715,7 +715,7 @@ impl Check {
             if partial.len() * cases.len() > ALTERNATIVES_MAX {
                 fail TooComplex()
             }
-            mut crossed: Vec[Alternative] = Vec.new(self.heap)
+            mut crossed: Vec<Alternative> = Vec.new(self.heap)
             for before in &partial {
                 for case in &cases {
                     mut flats = Vec.from_slice(self.heap, before.flats.as_slice())
@@ -731,7 +731,7 @@ impl Check {
     }
 
     /// The cases of a pattern, `|` by `|`.
-    fn expand(self: &mut Self, pat: PatId) -> Result[Vec[Alternative], TooComplex] {
+    fn expand(self: &mut Self, pat: PatId) -> Result<Vec<Alternative>, TooComplex> {
         let of = self.of
         let ty = of.tys[pat]
         match of.pats[pat] {
@@ -741,7 +741,7 @@ impl Check {
             },
             .Wild | .Binding(..) | .Lent(..) => { Ok(self.single(ty, FlatKind.Wild)) },
             .Or(sides) => {
-                mut all: Vec[Alternative] = Vec.new(self.heap)
+                mut all: Vec<Alternative> = Vec.new(self.heap)
                 for side in of.lists.get(sides) {
                     for alt in self.expand(*side)? {
                         mut sides = Vec.from(
@@ -799,7 +799,7 @@ impl Check {
         ty: TyId,
         ctor: Ctor,
         fields: &[PatId],
-    ) -> Result[Vec[Alternative], TooComplex] {
+    ) -> Result<Vec<Alternative>, TooComplex> {
         mut cases = self.expand_all(fields)?
         for case in cases.iter_mut() {
             let start = self.fields.len()
@@ -818,7 +818,7 @@ impl Check {
         node: NodeId,
         pattern: &[usize],
         before: Before,
-    ) -> Result[Option[Vec[Witness]], TooComplex] {
+    ) -> Result<Option<Vec<Witness>>, TooComplex> {
         self.steps += 1
         if self.steps > STEPS_MAX {
             fail TooComplex()
@@ -873,10 +873,10 @@ impl Check {
         node: NodeId,
         ty: TyId,
         ctor: Ctor,
-        mut first: Vec[usize],
+        mut first: Vec<usize>,
         rest: &[usize],
         before: Before,
-    ) -> Result[Option[Vec[Witness]], TooComplex] {
+    ) -> Result<Option<Vec<Witness>>, TooComplex> {
         let arity = first.len()
         first.push_all(rest)
         let specialized = self.specialized(node, ty, ctor)
@@ -970,7 +970,7 @@ impl Check {
     /// How the constructors in the first column of a node, of `ty`, split its values.
     fn split(self: &Self, node: NodeId, ty: TyId, before: Before) -> Split {
         let program = self.of.program
-        mut all: Vec[Ctor] = Vec.new(self.heap)
+        mut all: Vec<Ctor> = Vec.new(self.heap)
         match program.types[ty] {
             .Bool => {
                 all.push(Ctor.Truth(false))
@@ -1013,7 +1013,7 @@ impl Check {
     /// missing is the first of 0, 1, …, the largest, then -1, -2, … that it does not list.
     fn split_int(self: &Self, node: NodeId, ty: IntType, before: Before) -> Split {
         let largest = int.range(ty).max.size()
-        mut all: Vec[Ctor] = Vec.new(self.heap)
+        mut all: Vec<Ctor> = Vec.new(self.heap)
         for nth in 0..=u64.from(self.nodes[node].groups.len()) {
             if ty.bits() < 64 && nth == 1_u64 << ty.bits() {
                 break
@@ -1042,7 +1042,7 @@ impl Check {
     }
 
     /// A `_` for each field of a constructor of `ty`.
-    fn wilds(self: &mut Self, ty: TyId, ctor: Ctor) -> Vec[usize] {
+    fn wilds(self: &mut Self, ty: TyId, ctor: Ctor) -> Vec<usize> {
         mut found = Vec.new(self.heap)
         for ty in &self.of.field_tys(self.heap, ty, ctor) {
             found.push(self.flat(*ty, FlatKind.Wild))
@@ -1066,7 +1066,7 @@ fn write_witness(
     program: &Program,
     witness: &Witness,
     out: &mut String,
-    grows: &mut Option[DefId],
+    grows: &mut Option<DefId>,
 ) {
     let (ctor:, ty:, fields:) = match witness {
         .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),

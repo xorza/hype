@@ -27,7 +27,7 @@ export struct Signature {
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data. They are settled by the
     /// types the declaration writes, and stay as arguments are put in for its parameters.
-    pub result_from: Id[[ResultSource]],
+    pub result_from: Id<[ResultSource]>,
     /// The regions of the result of a closure that are of no parameter of its own, but of what
     /// it captures by reference, as its `fn` type says: none of any other function's.
     pub given: PositionsId,

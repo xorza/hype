@@ -45,10 +45,10 @@ src/main.hype:28:5: note: a value in no place ends with its statement
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
 src/main.hype:29:33: error: `INFO` ends while a raw pointer to it is kept
-    let six: Array[*Info, 2] = [&INFO, one]
+    let six: Array<*Info, 2> = [&INFO, one]
                                 ^^^^^
 src/main.hype:29:5: note: a value in no place ends with its statement
-    let six: Array[*Info, 2] = [&INFO, one]
+    let six: Array<*Info, 2> = [&INFO, one]
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
 src/main.hype:36:23: error: `INFO` ends while a raw pointer to it is kept
@@ -59,10 +59,10 @@ fn given() -> *Info { &INFO }
                       ^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
 src/main.hype:37:51: error: `INFO` ends while a raw pointer to it is kept
-fn given_in() -> Option[Block] { Some(Block(info: &INFO, size: count()?)) }
+fn given_in() -> Option<Block> { Some(Block(info: &INFO, size: count()?)) }
                                                   ^^^^^
 src/main.hype:37:34: note: a value in no place ends with its statement
-fn given_in() -> Option[Block] { Some(Block(info: &INFO, size: count()?)) }
+fn given_in() -> Option<Block> { Some(Block(info: &INFO, size: count()?)) }
                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
 src/main.hype:39:21: error: `INFO` ends while a raw pointer to it is kept

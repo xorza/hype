@@ -59,7 +59,7 @@ fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
 }
 
 /// The value of a key, where the file has it.
-fn value_of(ast: &Ast, text: &Str, wanted: &Str) -> Option[NodeId] {
+fn value_of(ast: &Ast, text: &Str, wanted: &Str) -> Option<NodeId> {
     let entries = match ast.node(ast.root()) {
         .Manifest(entries) => entries,
         _ => { panic("the tree is a manifest's") },

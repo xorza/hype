@@ -10,7 +10,7 @@ use core.vec.Vec
 use ids.id.{Id, Tile, TileId}
 use std.out.Out
 
-comptime Tiles = Vec[(id: TileId, tile: Tile)]
+comptime Tiles = Vec<(id: TileId, tile: Tile)>
 comptime Area = &fn(i64, i64) -> i64
 
 fn total(tiles: &Tiles) -> i64 {
@@ -29,24 +29,24 @@ fn main(heap: Heap)
         uses Out {
     mut tiles = Tiles.new(heap)
     tiles.push((id: TileId(index: 2), tile: Tile(weight: 10)))
-    tiles.push((id: Id[Tile](index: 3), tile: Tile(weight: 100)))
+    tiles.push((id: Id<Tile>(index: 3), tile: Tile(weight: 100)))
     Out.print(total(&tiles))
     Out.print(apply(|a, b| a * b))
     Out.print(TileId.last().index)
-    let TileId(index:, ..) = Id[Tile](index: 9)
+    let TileId(index:, ..) = Id<Tile>(index: 9)
     Out.print(index)
 }
 //- ids/package.hype
 name = "corpus.ids"
 dependencies = (std: (path: "{repo}/library/std"))
 //- ids/src/id.hype
-export struct Id[T] { export index: i64 }
+export struct Id<T> { export index: i64 }
 
 export struct Tile { export weight: i64 }
 
-export comptime TileId = Id[Tile]
+export comptime TileId = Id<Tile>
 
-impl[T] Id[T] {
+impl<T> Id<T> {
     export fn last() -> Self {
         Id(index: 7)
     }

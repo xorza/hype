@@ -127,7 +127,7 @@ fn unmarked(solid: &(dyn Solid + Send + Sync)) -> i64 {
     let named: &dyn Named = solid
     marked.name() + id_of(named)
 }
-fn first[T](values: &[&dyn Base], other: &T) -> i64 {
+fn first<T>(values: &[&dyn Base], other: &T) -> i64 {
     values[0].id()
 }
 fn change_twice(twice: &mut dyn Twice) {
@@ -135,7 +135,7 @@ fn change_twice(twice: &mut dyn Twice) {
     let changes: &mut dyn Changes = twice
     changes.change()
 }
-fn boxed(solid: Box[dyn Solid]) -> Box[dyn Base] {
+fn boxed(solid: Box<dyn Solid>) -> Box<dyn Base> {
     solid
 }
 // Taken with a mark that its trait asks for and the `dyn` does not say.
@@ -150,7 +150,7 @@ impl Marked for Cube {
 fn gains(marked: &dyn Marked) -> &(dyn Base + Send) {
     marked
 }
-fn gains_boxed(marked: Box[dyn Marked]) -> Box[dyn Base + Send] {
+fn gains_boxed(marked: Box<dyn Marked>) -> Box<dyn Base + Send> {
     marked
 }
 fn never_made(twice: &dyn Twice) {
@@ -175,18 +175,18 @@ fn main(heap: Heap)
     // 202 + 102 and 2005 + 1005.
     Out.print("${name_of(&cube)} ${name_of(&ball)}")
     Out.print("${unmarked(&cube)}")
-    let solids: Array[&dyn Solid, 2] = [&ball, &cube]
+    let solids: Array<&dyn Solid, 2> = [&ball, &cube]
     Out.print("${first(&[solids[1]], &1_u8)} ${first(&[solids[0], solids[1]], &true)}")
     // 3 * 2 + 1.
     mut number = 3_i64
     change_twice(&mut number)
     Out.print("${number}")
     // 102 and 104.
-    let marked: Box[dyn Marked] = Box.new(heap, Cube(side: 4))
+    let marked: Box<dyn Marked> = Box.new(heap, Cube(side: 4))
     Out.print("${gains(&cube).id()} ${gains_boxed(marked.move()).id()}")
     // 107 + 107.
     Out.print("${COMPUTED}")
-    let small: Box[dyn Solid] = Box.new(heap, Ball(pad: 0, radius: 20, ends: &mut ends))
+    let small: Box<dyn Solid> = Box.new(heap, Ball(pad: 0, radius: 20, ends: &mut ends))
     let base = boxed(small.move())
     Out.print("${base.id()} ${ends}")
     base.drop()

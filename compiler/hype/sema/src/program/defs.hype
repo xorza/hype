@@ -24,43 +24,43 @@ use value.symbol.Symbol
 
 /// A definition has a row of each table from when it is declared: a pass assigns it, and none adds one.
 export struct Defs {
-    rows: Table[Def],
+    rows: Table<Def>,
     /// Each definition's run of `generic_params`: a function of an `impl` block has the
     /// block's, then its own.
-    pub generics: SideTable[Def, Run],
+    pub generics: SideTable<Def, Run>,
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
-    pub bounds: SideTable[Def, Run],
+    pub bounds: SideTable<Def, Run>,
     /// What each function's declaration states, read when first asked for.
-    export signatures: SideTable[Def, Lazy[Signature]],
+    export signatures: SideTable<Def, Lazy<Signature>>,
     /// Each struct's run of `fields`, read when first asked for.
-    pub struct_fields: SideTable[Def, Lazy[Run]],
+    pub struct_fields: SideTable<Def, Lazy<Run>>,
     /// Each enum's run of `variants`, read when first asked for.
-    export enum_variants: SideTable[Def, Lazy[Run]],
+    export enum_variants: SideTable<Def, Lazy<Run>>,
     /// Whether each function's body is checked, which is done when first asked for: by the
     /// check of every one, or by a comptime value that runs it. Of an associated type,
     /// whether it is held to its bounds.
-    pub bodies: SideTable[Def, Lazy[BodyState]],
+    pub bodies: SideTable<Def, Lazy<BodyState>>,
     /// The type each name for one stands for.
-    pub type_names: SideTable[Def, Lazy[TyId]],
+    pub type_names: SideTable<Def, Lazy<TyId>>,
     /// Those of them being read, each asked for by the one before.
-    pub type_names_running: Vec[RunningName],
+    pub type_names_running: Vec<RunningName>,
     /// The generic parameters of every definition and `impl` block, each one's a run.
-    pub generic_params: Vec[GenericParam],
+    pub generic_params: Vec<GenericParam>,
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
     /// has its block's or its trait's first.
-    pub predicates: Vec[Bound],
-    export impls: Table[ImplBlock],
+    pub predicates: Vec<Bound>,
+    export impls: Table<ImplBlock>,
     /// Each `impl` block's run of `generic_params`.
-    pub impl_generics: SideTable[ImplBlock, Run],
+    pub impl_generics: SideTable<ImplBlock, Run>,
     /// Each `impl` block's run of `predicates`.
-    pub impl_bounds: SideTable[ImplBlock, Run],
+    pub impl_bounds: SideTable<ImplBlock, Run>,
     /// The instance each of those definitions, and each comptime value in one, is of.
-    pub specialized: Map[DefId, InstanceId],
+    pub specialized: Map<DefId, InstanceId>,
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
-    pub trait_fns: Map[DefId, Instance],
+    pub trait_fns: Map<DefId, Instance>,
     /// What each `comptime` binding and condition computes, when first named.
-    pub comptimes: SideTable[Def, Lazy[Comptime]],
+    pub comptimes: SideTable<Def, Lazy<Comptime>>,
 }
 
 /// A name for a type that is being read.
@@ -76,11 +76,11 @@ pub struct RunningName {
 pub enum Made {
     /// The body of one instance of a function that reflects, which gives the function `trait_fn` of a trait
     /// where it is of an impl.
-    Copy(of: InstanceId, trait_fn: Option[Instance]),
+    Copy(of: InstanceId, trait_fn: Option<Instance>),
     /// The members of one type of a derived struct.
     Shape(of: InstanceId),
     /// A `comptime` binding or condition, in the scope of `owner` where it is of a body or a struct.
-    Computed(owner: Option[DefId]),
+    Computed(owner: Option<DefId>),
     /// A closure in the body of `owner`.
     Closure(owner: DefId),
     /// What starts an executable or runs its tests.
@@ -114,7 +114,7 @@ impl Defs {
         self.rows.len()
     }
 
-    export fn ids(self: &Self) -> Ids[Def] {
+    export fn ids(self: &Self) -> Ids<Def> {
         self.rows.ids()
     }
 
@@ -202,7 +202,7 @@ impl Defs {
     }
 }
 
-impl Index[DefId] for Defs {
+impl Index<DefId> for Defs {
     type Output = Def
 
     fn index(self: &Self, id: DefId) -> &Def {
@@ -210,7 +210,7 @@ impl Index[DefId] for Defs {
     }
 }
 
-impl IndexMut[DefId] for Defs {
+impl IndexMut<DefId> for Defs {
     fn index_mut(self: &mut Self, id: DefId) -> &mut Def {
         &mut self.rows[id]
     }

@@ -14,7 +14,7 @@ pub fn unpack(
     format: Format,
     bytes: &[u8],
     bytes_max: usize,
-) -> Result[Vec[u8], UnpackError] {
+) -> Result<Vec<u8>, UnpackError> {
     mut stream = Stream.new(heap, format)
     mut output = Vec.filled(heap, min(len_guessed(format, bytes), bytes_max), 0_u8)
     mut read = 0_usize

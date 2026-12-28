@@ -5,21 +5,21 @@ name = "corpus.err_open_index"
 // receiver could be it, whatever type the number has.
 use core.ops.{Index, IndexMut}
 
-struct Row { cells: Array[u8, 4] }
+struct Row { cells: Array<u8, 4> }
 
-impl Index[usize] for Row {
+impl Index<usize> for Row {
     type Output = u8
     fn index(self: &Self, at: usize) -> &u8 { &self.cells[at] }
 }
 
-struct Column { cells: Array[u8, 4] }
+struct Column { cells: Array<u8, 4> }
 
-impl Index[usize] for Column {
+impl Index<usize> for Column {
     type Output = u8
     fn index(self: &Self, at: usize) -> &u8 { &self.cells[at] }
 }
 
-impl IndexMut[usize] for Column {
+impl IndexMut<usize> for Column {
     fn index_mut(self: &mut Self, at: usize) -> &mut u8 { &mut self.cells[at] }
 }
 

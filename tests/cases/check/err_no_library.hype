@@ -3,17 +3,17 @@ name = "hype.core"
 //- src/main.hype
 // What the language names in a `core` that declares none of it, and a name the language does not
 // give a file with no `use`.
-fn names(flag: bool) -> Option[i32] {
+fn names(flag: bool) -> Option<i32> {
     let none = None
     let some = Some(1_i32)
-    let result: Result[i32, bool] = Ok(1_i32)
+    let result: Result<i32, bool> = Ok(1_i32)
     match some {
         Some(n) => n,
         None => 0_i32,
     }
 }
 
-fn listed(v: Vec[i32]) { }
+fn listed(v: Vec<i32>) { }
 
 fn checked(n: i32) { let byte = u8.checked_from(n) }
 

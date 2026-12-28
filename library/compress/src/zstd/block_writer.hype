@@ -15,7 +15,7 @@ use zstd.steps.Steps
 pub struct BlockWriter {
     writer: BitWriter,
     /// The codes that the reader has, where it has some, are those of `now`, and this block makes the other ones.
-    codes: Array[Box[LiteralCodes], 2],
+    codes: Array<Box<LiteralCodes>, 2>,
     now: usize,
     has_codes: bool,
     runs: Coder,
@@ -30,12 +30,12 @@ struct Coder {
     log_max: u32,
     usual: &Shares,
     /// Those that the reader has, where it has some, are those of `now`, and this block has those of `used`.
-    codes: Array[Box[StateCodes], 2],
+    codes: Array<Box<StateCodes>, 2>,
     now: usize,
     used: usize,
     has_codes: bool,
-    symbols: Vec[u8],
-    counts: Array[u32, 53],
+    symbols: Vec<u8>,
+    counts: Array<u32, 53>,
 }
 
 /// The two bits by which a block says how one of the three numbers is packed.
@@ -45,14 +45,14 @@ comptime OWN = 2_u64
 comptime AS_BEFORE = 3_u64
 
 /// The symbol of each run, as far as those are of fewer than 64 literals, and of each length up to 130.
-comptime RUN_SYMBOLS: Array[u8, 64] = symbols(&RUN_MEANINGS, 0)
-comptime LEN_SYMBOLS: Array[u8, 128] = symbols(&LEN_MEANINGS, 3)
+comptime RUN_SYMBOLS: Array<u8, 64> = symbols(&RUN_MEANINGS, 0)
+comptime LEN_SYMBOLS: Array<u8, 128> = symbols(&LEN_MEANINGS, 3)
 
-fn symbols[comptime N: usize, comptime M: usize](
-    meanings: &Array[State, M],
+fn symbols<comptime N: usize, comptime M: usize>(
+    meanings: &Array<State, M>,
     first: u64,
-) -> Array[u8, N] {
-    mut symbols: Array[u8, N] = Array.filled(0)
+) -> Array<u8, N> {
+    mut symbols: Array<u8, N> = Array.filled(0)
     mut symbol = 0_usize
     for number in 0..N {
         while symbol + 1 < M && meanings[symbol + 1] >> 32 <= u64.from(number) + first {
@@ -173,7 +173,7 @@ impl BlockWriter {
     /// Writes a block of these bytes behind `into`, which are what the steps say. They are cleared.
     pub fn write(
         self: &mut Self,
-        into: &mut Vec[u8],
+        into: &mut Vec<u8>,
         bytes: &[u8],
         steps: &mut Steps,
         is_last: bool,
@@ -205,7 +205,7 @@ impl BlockWriter {
     /// Gives whether the reader has other codes from then on.
     fn put_literals(self: &mut Self, literals: &[u8]) -> bool {
         let count = literals.len()
-        mut counts: Array[u32, 256] = Array.filled(0)
+        mut counts: Array<u32, 256> = Array.filled(0)
         for literal in literals {
             counts[usize.from(*literal)] += 1
         }
@@ -395,7 +395,7 @@ fn low(number: u32, count: u32) -> u64 {
 }
 
 /// The three bytes before a block.
-pub fn put_head(into: &mut Vec[u8], kind: usize, len: usize, is_last: bool) {
+pub fn put_head(into: &mut Vec<u8>, kind: usize, len: usize, is_last: bool) {
     let head = len << 3 | kind << 1 | if is_last { 1 } else { 0 }
     into.push_all(
         &[u8.wrapping_from(head), u8.wrapping_from(head >> 8), u8.wrapping_from(head >> 16)],

@@ -5,4 +5,4 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 // A `Result` of nothing.
-fn main() -> Result[(), i32] { }
+fn main() -> Result<(), i32> { }

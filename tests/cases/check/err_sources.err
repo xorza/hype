@@ -8,16 +8,16 @@ src/main.hype:11:25: note: one that it may borrow from
 fn two(a: &Str, n: i64, b: &Str) -> &Str { a }
                         ^
 src/main.hype:12:45: error: the result may borrow from `a`, `b` or `c`: `from` after its type says which
-fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe<&Str> { Maybe.Full(a) }
                                             ^^^^^^^^^^^
 src/main.hype:12:10: note: one that it may borrow from
-fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe<&Str> { Maybe.Full(a) }
          ^
 src/main.hype:12:19: note: one that it may borrow from
-fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe<&Str> { Maybe.Full(a) }
                   ^
 src/main.hype:12:32: note: one that it may borrow from
-fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe<&Str> { Maybe.Full(a) }
                                ^
 src/main.hype:13:37: error: the result may borrow from `view` or `a`: `from` after its type says which
 fn by_value(view: View, a: &Str) -> &Str { a }
@@ -131,11 +131,11 @@ src/main.hype:38:17: note: declared here
 trait Pick { fn pick(a: &i64, b: &i64) -> &i64 from a }
                 ^^^^
 src/main.hype:52:56: error: the type of the result writes no reference, so it borrows from nothing
-impl Give for Left { fn give[T](a: T, b: T) -> T from (a, b) { a } }
+impl Give for Left { fn give<T>(a: T, b: T) -> T from (a, b) { a } }
                                                        ^^^^
 src/main.hype:53:31: error: `turn` is not of the shape its trait declares, with the impl's arguments put in
-impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
+impl Turn<&i64> for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
                               ^^^^
 src/main.hype:49:20: note: declared here
-trait Turn[T] { fn turn(a: T, b: T) -> T }
+trait Turn<T> { fn turn(a: T, b: T) -> T }
                    ^^^^

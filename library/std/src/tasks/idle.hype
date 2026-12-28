@@ -18,7 +18,7 @@ pub enum Standing {
         /// Whether it has looked everywhere since it is.
         is_settled: bool,
         /// The next of those that wait by a signal.
-        after: Option[usize],
+        after: Option<usize>,
     ),
 }
 
@@ -52,9 +52,9 @@ pub struct Idle {
     is_missed: bool,
     /// The one that has the poller, and no other goes there: what ends a wait ends that of one, so where there were
     /// two it could be the wrong one. It has it while it waits, and until it gives it away.
-    keeper: Option[usize],
+    keeper: Option<usize>,
     /// The others that wait, the last to come first.
-    first: Option[usize],
+    first: Option<usize>,
 }
 
 impl Idle {
@@ -231,14 +231,14 @@ impl Idle {
         Wake.Signal(next)
     }
 
-    fn after(self: &Self, nth: usize) -> Option[usize] {
+    fn after(self: &Self, nth: usize) -> Option<usize> {
         match self.standing(nth) {
             .Waiting(after:, ..) => after,
             .NotStarted | .Busy | .Searching => unreachable(),
         }
     }
 
-    fn set_after(self: &mut Self, nth: usize, after: Option[usize]) {
+    fn set_after(self: &mut Self, nth: usize, after: Option<usize>) {
         match self.standing(nth) {
             .Waiting(is_settled:, ..) => self.set(nth, Standing.Waiting(is_settled:, after:)),
             .NotStarted | .Busy | .Searching => unreachable(),
@@ -246,7 +246,7 @@ impl Idle {
     }
 
     /// Takes one off those that wait by a signal, which `after` comes after.
-    fn unlink(self: &mut Self, nth: usize, after: Option[usize]) {
+    fn unlink(self: &mut Self, nth: usize, after: Option<usize>) {
         if self.first == Some(nth) {
             self.first = after
             return

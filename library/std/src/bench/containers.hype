@@ -15,7 +15,7 @@ use core.vec.Vec
 comptime COUNT = 100_000_u64
 
 @derive(Copy)
-struct Item { words: Array[u64, 8] }
+struct Item { words: Array<u64, 8> }
 
 fn item(nth: u64) -> Item {
     Item(words: [nth, 0, 0, 0, 0, 0, 0, 0])
@@ -27,12 +27,12 @@ fn mixed(nth: u64) -> u64 {
     nth * 61_803 % COUNT
 }
 
-struct Slots { map: SlotMap[Item], ids: Vec[Id[Item]] }
+struct Slots { map: SlotMap<Item>, ids: Vec<Id<Item>> }
 
 /// Of each `apart` one is left.
 fn slots(heap: Heap, apart: u64) -> Slots {
-    mut map: SlotMap[Item] = SlotMap.new(heap)
-    mut ids: Vec[Id[Item]] = Vec.new(heap)
+    mut map: SlotMap<Item> = SlotMap.new(heap)
+    mut ids: Vec<Id<Item>> = Vec.new(heap)
     for nth in 0..COUNT {
         ids.push(map.add(item(nth)))
     }
@@ -40,8 +40,8 @@ fn slots(heap: Heap, apart: u64) -> Slots {
     Slots(map: map.move(), ids: ids.move())
 }
 
-fn numbered(heap: Heap) -> Map[u64, Item] {
-    mut map: Map[u64, Item] = Map.new(heap)
+fn numbered(heap: Heap) -> Map<u64, Item> {
+    mut map: Map<u64, Item> = Map.new(heap)
     for nth in 0..COUNT {
         map.insert(nth, item(nth)).drop()
     }
@@ -54,7 +54,7 @@ bench "100,000 come into a map" fn(heap: Heap, bench: Bench) {
 
 bench "100,000 come into a slot map" fn(heap: Heap, bench: Bench) {
     bench.run(|| {
-        mut map: SlotMap[Item] = SlotMap.new(heap)
+        mut map: SlotMap<Item> = SlotMap.new(heap)
         for nth in 0..COUNT {
             map.add(item(nth)).drop()
         }
@@ -76,7 +76,7 @@ bench "100,000 searches of a map" fn(heap: Heap, bench: Bench) {
 }
 
 bench "100,000 searches of an ordered map" fn(heap: Heap, bench: Bench) {
-    mut map: OrderedMap[u64, Item] = OrderedMap.new(heap)
+    mut map: OrderedMap<u64, Item> = OrderedMap.new(heap)
     for nth in 0..COUNT {
         map.insert(nth, item(nth)).drop()
     }
@@ -92,8 +92,8 @@ bench "100,000 searches of an ordered map" fn(heap: Heap, bench: Bench) {
 }
 
 bench "100,000 searches of a map by a text" fn(heap: Heap, bench: Bench) {
-    mut names: Vec[String] = Vec.new(heap)
-    mut map: Map[String, u64] = Map.new(heap)
+    mut names: Vec<String> = Vec.new(heap)
+    mut map: Map<String, u64> = Map.new(heap)
     for nth in 0..COUNT {
         names.push(String.from(heap, mixed(nth)))
         map.insert(String.from(heap, nth), nth).drop()
@@ -111,7 +111,7 @@ bench "100,000 searches of a map by a text" fn(heap: Heap, bench: Bench) {
 
 bench "100,000 searches of a slot map" fn(heap: Heap, bench: Bench) {
     let Slots(map:, ids:) = slots(heap, 1)
-    mut order: Vec[Id[Item]] = Vec.new(heap)
+    mut order: Vec<Id<Item>> = Vec.new(heap)
     for nth in 0..COUNT {
         order.push(ids[usize.from(mixed(nth))])
     }
@@ -126,8 +126,8 @@ bench "100,000 searches of a slot map" fn(heap: Heap, bench: Bench) {
 
 bench "100,000 searches of a side table that has one in ten" fn(heap: Heap, bench: Bench) {
     let Slots(ids:, ..) = slots(heap, 1)
-    mut table: SideTable[Item, u64] = SideTable.new(heap)
-    mut order: Vec[Id[Item]] = Vec.new(heap)
+    mut table: SideTable<Item, u64> = SideTable.new(heap)
+    mut order: Vec<Id<Item>> = Vec.new(heap)
     for nth in 0..COUNT {
         let id = ids[usize.from(mixed(nth))]
         order.push(id)
@@ -150,7 +150,7 @@ bench "a side table has its first value, for the last of 100,000 ids" fn(heap: H
     let Slots(ids:, ..) = slots(heap, 1)
     let last = ids[ids.len() - 1]
     bench.run(|| {
-        mut table: SideTable[Item, u64] = SideTable.new(heap)
+        mut table: SideTable<Item, u64> = SideTable.new(heap)
         table.insert(last, 1).drop()
         table.len()
     })
@@ -177,7 +177,7 @@ bench "a walk of a slot map that has one in ten of 100,000 left" fn(heap: Heap, 
     bench.run(|| walked(&map))
 }
 
-fn walked(map: &SlotMap[Item]) -> u64 {
+fn walked(map: &SlotMap<Item>) -> u64 {
     mut sum = 0_u64
     for (value:, ..) in map {
         sum += value.words[0]

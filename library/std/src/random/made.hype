@@ -25,7 +25,7 @@ use random.handed.HandedRandom
 ///
 ///     impl Made for Sorted {
 ///         fn made(heap: Heap) -> Sorted uses Random {
-///             mut list: Vec[i64] = Made.made(heap)
+///             mut list: Vec<i64> = Made.made(heap)
 ///             list.as_mut_slice().sort()
 ///             Sorted(list: list.move())
 ///         }
@@ -37,18 +37,18 @@ export trait Made {
             let index = Random.below(Self.variants.len())
             comptime for v in Self.variants {
                 if index == v.index {
-                    return v(comptime for f in v.fields { f.name: made[f.type](heap) })
+                    return v(comptime for f in v.fields { f.name: made<f.type>(heap) })
                 }
             }
             panic("a variant has an index below their count")
         } else {
-            Self(comptime for f in Self.fields { f.name: made[f.type](heap) })
+            Self(comptime for f in Self.fields { f.name: made<f.type>(heap) })
         }
     }
 }
 
 /// One of any type that has it.
-fn made[T: Made](heap: Heap) -> T
+fn made<T: Made>(heap: Heap) -> T
         uses Random {
     T.made(heap)
 }
@@ -73,7 +73,7 @@ impl Made for bool {
 
 /// How many bits it has, and then those, so a small number is as likely as a large one. Some one in ten is
 /// the largest there is, or the smallest.
-fn number[T]() -> T
+fn number<T>() -> T
         uses Random {
     comptime ZERO: T = T.wrapping_from(0_u8)
     comptime IS_SIGNED = T.wrapping_from(-1_i8) < ZERO
@@ -181,7 +181,7 @@ fn float_kind() -> FloatKind
     } else if nth == 14 {
         FloatKind.Any
     } else {
-        let whole = f64.from(number[i32]())
+        let whole = f64.from(number<i32>())
         FloatKind.Usual(if nth < 8 { whole } else { whole + Random.fraction() })
     }
 }
@@ -256,8 +256,8 @@ impl Made for String {
     }
 }
 
-impl[T: Made] Made for Vec[T] {
-    fn made(heap: Heap) -> Vec[T]
+impl<T: Made> Made for Vec<T> {
+    fn made(heap: Heap) -> Vec<T>
             uses Random {
         mut list = Vec.new(heap)
         while is_more() {
@@ -267,8 +267,8 @@ impl[T: Made] Made for Vec[T] {
     }
 }
 
-impl[T: Made] Made for Deque[T] {
-    fn made(heap: Heap) -> Deque[T]
+impl<T: Made> Made for Deque<T> {
+    fn made(heap: Heap) -> Deque<T>
             uses Random {
         mut list = Deque.new(heap)
         while is_more() {
@@ -278,28 +278,28 @@ impl[T: Made] Made for Deque[T] {
     }
 }
 
-impl[T: Made] Made for Box[T] {
-    fn made(heap: Heap) -> Box[T]
+impl<T: Made> Made for Box<T> {
+    fn made(heap: Heap) -> Box<T>
             uses Random {
         Box.new(heap, T.made(heap))
     }
 }
 
 /// `None` is the simplest.
-impl[T: Made] Made for Option[T] {
-    fn made(heap: Heap) -> Option[T]
+impl<T: Made> Made for Option<T> {
+    fn made(heap: Heap) -> Option<T>
             uses Random {
         if Random.below(4_u8) == 0 { None } else { Some(T.made(heap)) }
     }
 }
 
-impl[T: Made, E: Made] Made for Result[T, E] { }
+impl<T: Made, E: Made> Made for Result<T, E> { }
 
-impl[T: Made, comptime N: usize] Made for Array[T, N] {
-    fn made(heap: Heap) -> Array[T, N]
+impl<T: Made, comptime N: usize> Made for Array<T, N> {
+    fn made(heap: Heap) -> Array<T, N>
             uses Random {
-        comptime SIZE = size_of[Array[T, N]]()
-        comptime ALIGN = align_of[Array[T, N]]()
+        comptime SIZE = size_of<Array<T, N>>()
+        comptime ALIGN = align_of<Array<T, N>>()
         // An array is written whole, and its values come one by one.
         let room = heap.alloc(SIZE, ALIGN)
         let first: *mut T = room.cast()
@@ -307,7 +307,7 @@ impl[T: Made, comptime N: usize] Made for Array[T, N] {
             let value = T.made(heap)
             unsafe { first.add(at).write(value.move()) }
         }
-        let whole: *Array[T, N] = room.cast()
+        let whole: *Array<T, N> = room.cast()
         unsafe {
             let values = whole.read()
             heap.free(room, SIZE, ALIGN)
@@ -318,16 +318,16 @@ impl[T: Made, comptime N: usize] Made for Array[T, N] {
 
 @when(test)
 @derive(Made, Show)
-struct Order { id: u32, tags: Vec[String], is_paid: bool }
+struct Order { id: u32, tags: Vec<String>, is_paid: bool }
 
 @when(test)
 @derive(Made, Show)
-enum Sum { Number(value: i64), Add(left: Box[Sum], right: Box[Sum]), Nothing }
+enum Sum { Number(value: i64), Add(left: Box<Sum>, right: Box<Sum>), Nothing }
 
 /// The values of `T` made of one seed, `count` of them.
 @when(test)
-fn made_of[T: Made + Show](heap: Heap, seed: u64, count: usize) -> String {
-    mut list: Vec[T] = Vec.new(heap)
+fn made_of<T: Made + Show>(heap: Heap, seed: u64, count: usize) -> String {
+    mut list: Vec<T> = Vec.new(heap)
     with Random = SeededRandom.new(seed) {
         for _ in 0..count {
             list.push(T.made(heap))
@@ -337,99 +337,99 @@ fn made_of[T: Made + Show](heap: Heap, seed: u64, count: usize) -> String {
 }
 
 @when(test)
-fn simplest[T: Made + Show](heap: Heap) -> String {
+fn simplest<T: Made + Show>(heap: Heap) -> String {
     with Random = HandedRandom.new(&[]) { String.from(heap, "${T.made(heap)}") }
 }
 
 test "zeros make the simplest value" fn(heap: Heap) {
-    assert(simplest[()](heap).as_str() == "()")
-    assert(simplest[bool](heap).as_str() == "false")
-    assert(simplest[i8](heap).as_str() == "0")
-    assert(simplest[u64](heap).as_str() == "0")
-    assert(simplest[f32](heap).as_str() == "0.0")
-    assert(simplest[f64](heap).as_str() == "0.0")
-    assert(simplest[char](heap).as_str() == "a")
-    assert(simplest[String](heap).as_str() == "")
-    assert(simplest[Vec[u8]](heap).as_str() == "[]")
-    assert(simplest[Deque[u8]](heap).as_str() == "[]")
-    assert(simplest[Option[u8]](heap).as_str() == "None")
-    assert(simplest[Result[u8, char]](heap).as_str() == "Ok(0)")
-    assert(simplest[Array[Box[char], 2]](heap).as_str() == "['a', 'a']")
-    assert(simplest[Array[String, 0]](heap).as_str() == "[]")
-    assert(simplest[Order](heap).as_str() == "Order(id: 0, tags: [], is_paid: false)")
-    assert(simplest[Sum](heap).as_str() == "Number(0)")
+    assert(simplest<()>(heap).as_str() == "()")
+    assert(simplest<bool>(heap).as_str() == "false")
+    assert(simplest<i8>(heap).as_str() == "0")
+    assert(simplest<u64>(heap).as_str() == "0")
+    assert(simplest<f32>(heap).as_str() == "0.0")
+    assert(simplest<f64>(heap).as_str() == "0.0")
+    assert(simplest<char>(heap).as_str() == "a")
+    assert(simplest<String>(heap).as_str() == "")
+    assert(simplest<Vec<u8>>(heap).as_str() == "[]")
+    assert(simplest<Deque<u8>>(heap).as_str() == "[]")
+    assert(simplest<Option<u8>>(heap).as_str() == "None")
+    assert(simplest<Result<u8, char>>(heap).as_str() == "Ok(0)")
+    assert(simplest<Array<Box<char>, 2>>(heap).as_str() == "['a', 'a']")
+    assert(simplest<Array<String, 0>>(heap).as_str() == "[]")
+    assert(simplest<Order>(heap).as_str() == "Order(id: 0, tags: [], is_paid: false)")
+    assert(simplest<Sum>(heap).as_str() == "Number(0)")
 }
 
 test "a seed makes the same values" fn(heap: Heap) {
-    assert(made_of[bool](heap, 8, 4).as_str() == "[false, true, true, false]")
-    assert(made_of[i8](heap, 8, 12).as_str() == "[-1, 74, -2, 3, 0, 0, -20, 0, -3, 101, -13, -15]")
-    assert(made_of[u8](heap, 8, 8).as_str() == "[1, 20, 0, 255, 12, 4, 6, 4]")
-    assert(made_of[i16](heap, 8, 8).as_str() == "[-1, 32767, -154, 3, 102, -781, 3, 1]")
-    assert(made_of[u16](heap, 8, 8).as_str() == "[1, 180, 0, 8346, 108, 356, 6, 20]")
+    assert(made_of<bool>(heap, 8, 4).as_str() == "[false, true, true, false]")
+    assert(made_of<i8>(heap, 8, 12).as_str() == "[-1, 74, -2, 3, 0, 0, -20, 0, -3, 101, -13, -15]")
+    assert(made_of<u8>(heap, 8, 8).as_str() == "[1, 20, 0, 255, 12, 4, 6, 4]")
+    assert(made_of<i16>(heap, 8, 8).as_str() == "[-1, 32767, -154, 3, 102, -781, 3, 1]")
+    assert(made_of<u16>(heap, 8, 8).as_str() == "[1, 180, 0, 8346, 108, 356, 6, 20]")
     assert(
-        made_of[i32](heap, 8, 8).as_str() ==
+        made_of<i32>(heap, 8, 8).as_str() ==
             "[-2147483648, 202, -8346, 962419, 672021094, -29453, 3, 2147483647]",
     )
-    assert(made_of[u32](heap, 8, 8).as_str() == "[4028417, 7604, 16, 154, 108, 14270308, 102, 20]")
+    assert(made_of<u32>(heap, 8, 8).as_str() == "[4028417, 7604, 16, 154, 108, 14270308, 102, 20]")
     assert(
-        made_of[i64](heap, 8, 8).as_str() ==
+        made_of<i64>(heap, 8, 8).as_str() ==
             "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -607992043336461, 396862136323, 9223372036854775807]",
     )
     assert(
-        made_of[u64](heap, 8, 8).as_str() ==
+        made_of<u64>(heap, 8, 8).as_str() ==
             "[1, 48564, 18446744073709551615, 8346, 1140075252895676524, 638820, 672021094, 7188]",
     )
     assert(
-        made_of[isize](heap, 8, 8).as_str() ==
+        made_of<isize>(heap, 8, 8).as_str() ==
             "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -607992043336461, 396862136323, 9223372036854775807]",
     )
     assert(
-        made_of[usize](heap, 8, 8).as_str() ==
+        made_of<usize>(heap, 8, 8).as_str() ==
             "[1, 48564, 18446744073709551615, 8346, 1140075252895676524, 638820, 672021094, 7188]",
     )
     assert(
-        made_of[f32](heap, 8, 20).as_str() ==
+        made_of<f32>(heap, 8, 20).as_str() ==
             "[98991620.0, 120363.08, -638819.8, -29453.0, -234467.66, 12616834.0, -5533543.0, 79.12746, 80496.0, 2147483600.0, 123.0, 1209.0, 3.0, 2147483600.0, 427.67627, 3.7665878e-14, -91.0, 0.46612805, inf, -33.0]",
     )
     assert(
-        made_of[f64](heap, 8, 20).as_str() ==
+        made_of<f64>(heap, 8, 20).as_str() ==
             "[98991617.0, 120363.08011527837, -638819.8048371964, -29453.0, -234467.6497496972, 12616834.0, -5533542.970502785, 79.12745477206279, 80496.0, 2147483647.2673163, 123.0, 1209.0, 3.0, 2147483647.0, 427.6762796792094, 7.352340673184778e301, -91.0, 0.4661280428154684, inf, -33.0]",
     )
     assert(
-        made_of[char](heap, 8, 20).as_str() ==
+        made_of<char>(heap, 8, 20).as_str() ==
             "[',', '`', 'E', 'উ', 'W', 'f', 'y', '|', 'R', '!', 'H', '|', 'A', '\\'', 'ᬶ', 'h', 'j', '}', 'q', '\\0']",
     )
     assert(
-        made_of[String](heap, 9, 4).as_str() ==
+        made_of<String>(heap, 9, 4).as_str() ==
             "[\"i\", \"}(\", \"1DS-loșuUbq[\\u{2}Vsy@d`\\u{80}\", \"㰭seT\"]",
     )
     assert(
-        made_of[Vec[u8]](heap, 9, 4).as_str() ==
+        made_of<Vec<u8>>(heap, 9, 4).as_str() ==
             "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 23]]",
     )
     assert(
-        made_of[Deque[u8]](heap, 9, 4).as_str() ==
+        made_of<Deque<u8>>(heap, 9, 4).as_str() ==
             "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 23]]",
     )
     assert(
-        made_of[Option[u8]](heap, 9, 9).as_str() ==
+        made_of<Option<u8>>(heap, 9, 9).as_str() ==
             "[None, Some(96), Some(0), None, Some(115), None, Some(0), Some(5), None]",
     )
-    assert(made_of[Result[u8, char]](heap, 9, 4).as_str() == "[Ok(54), Ok(0), Ok(9), Err('@')]")
-    assert(made_of[Array[Box[u8], 2]](heap, 9, 3).as_str() == "[[98, 96], [0, 61], [115, 1]]")
+    assert(made_of<Result<u8, char>>(heap, 9, 4).as_str() == "[Ok(54), Ok(0), Ok(9), Err('@')]")
+    assert(made_of<Array<Box<u8>, 2>>(heap, 9, 3).as_str() == "[[98, 96], [0, 61], [115, 1]]")
     assert(
-        made_of[Order](heap, 9, 1).as_str() ==
+        made_of<Order>(heap, 9, 1).as_str() ==
             "[Order(id: 2, tags: [\"\", \"k򕦠rUKS-loșuUbq[\\u{2}Vsy@d`\\u{80}\", \"(seT\", \"[/\", \"v(\", \"~j{\"], is_paid: true)]",
     )
     assert(
-        made_of[Sum](heap, 9, 9).as_str() ==
+        made_of<Sum>(heap, 9, 9).as_str() ==
             "[Add(left: Add(left: Number(1953), right: Number(-25574286877033)), right: Add(left: Number(-1576322714416508), right: Nothing)), Nothing, Number(371381784842995146), Number(-1836463957151530), Nothing, Add(left: Number(-83), right: Number(-11246)), Nothing, Nothing, Add(left: Add(left: Nothing, right: Number(763996)), right: Nothing)]",
     )
 }
 
 /// Each number of `u8` comes, a small one and the ends far more than the others.
 test "a small number is as likely as a large one" fn(heap: Heap) {
-    mut counts: Array[u32, 256] = Array.filled(0)
+    mut counts: Array<u32, 256> = Array.filled(0)
     with Random = SeededRandom.new(1) {
         for _ in 0..90_000_u32 {
             counts[usize.from(u8.made(heap))] += 1

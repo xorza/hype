@@ -49,8 +49,8 @@ comptime LINE_MAX = 32767_usize
 /// Starts a child with three files as its streams, or with this program's.
 pub(parent) unsafe fn start(
     command: &Command,
-    streams: Option[Array[i32, 3]],
-) -> Result[Started, IoError] {
+    streams: Option<Array<i32, 3>>,
+) -> Result<Started, IoError> {
     mut line = WideText.line(command)
     if line.len > LINE_MAX {
         fail IoError.Other(ERROR_FILENAME_EXCED_RANGE)
@@ -70,9 +70,9 @@ pub(parent) unsafe fn start(
 fn start_with(
     command: &Command,
     line: &mut WideText,
-    streams: Option[Array[i32, 3]],
-    inherited: &mut Array[isize, 3],
-) -> Result[Started, IoError] {
+    streams: Option<Array<i32, 3>>,
+    inherited: &mut Array<isize, 3>,
+) -> Result<Started, IoError> {
     mut program = WidePath.of_program(command.program)?
     mut folder = WidePath.of_child_folder(command.folder else "")?
     let vars = WideText.vars(command, variable_order)
@@ -94,14 +94,14 @@ fn start_with(
         }
         defer kernel32.DeleteProcThreadAttributeList(list)
         let handles = inherited.as_slice().as_ptr()
-        let len = 3 * size_of[isize]()
+        let len = 3 * size_of<isize>()
         let attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST
         if kernel32.UpdateProcThreadAttribute(list, 0, attribute, handles, len, 0, 0) == 0 {
             fail error(last_error())
         }
         // A `STARTUPINFOEXW`: its size first, the flags in the second half of the eighth word, the
         // three handles in the eleventh and after, and the list last.
-        mut startup: Array[u64, 14] = Array.filled(0)
+        mut startup: Array<u64, 14> = Array.filled(0)
         startup[0] = 112
         startup[7] = STARTF_USESTDHANDLES << 32
         for stream in 0..3_usize {
@@ -138,7 +138,7 @@ fn start_with(
 }
 
 /// A second handle of what `from` is of, which a child may inherit.
-fn inheritable(from: isize) -> Result[isize, IoError] {
+fn inheritable(from: isize) -> Result<isize, IoError> {
     mut to = 0_isize
     unsafe {
         let this = kernel32.GetCurrentProcess()
@@ -152,7 +152,7 @@ fn inheritable(from: isize) -> Result[isize, IoError] {
 
 /// A pipe that holds `bytes`, with room for as many as there may be. One with no name, as a child reads its input by calls
 /// that wait.
-pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
+pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
     mut from = 0_isize
     mut to = 0_isize
     unsafe {
@@ -171,12 +171,12 @@ pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
 }
 
 /// `path` ends in a zero.
-unsafe fn open(path: *u16, access: u32) -> Result[i32, IoError] {
+unsafe fn open(path: *u16, access: u32) -> Result<i32, IoError> {
     let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
     if file == -1 { fail error(unsafe { last_error() }) } else { Ok(i32.wrapping_from(file)) }
 }
 
-pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
+pub(parent) unsafe fn new_pipe() -> Result<Pipe, IoError> {
     // A number no other pipe of the machine has at this time: this process's, this thread's, and the
     // clock's.
     let process = u64.from(unsafe { kernel32.GetCurrentProcessId() })
@@ -227,7 +227,7 @@ fn push_number(name: &mut WidePath, number: u64) {
     name.push(0x2e)
 }
 
-pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
     let process = isize.from(child.process)
     let ready = ready_now(child)?
     if ready.is_ended || ready.is_output || ready.is_error {
@@ -241,7 +241,7 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
     mut waits = [EMPTY_READ, EMPTY_READ]
     mut handles = [process, 0, 0]
     mut count = 1_usize
-    mut failed: Option[IoError] = None
+    mut failed: Option<IoError> = None
     for file in &[child.output, child.error] {
         if *file is Some(file) && failed is None {
             let wait = &mut waits[count - 1]
@@ -274,14 +274,14 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
 
 /// A read of no bytes from `file`, 0 where there is none. The first word is where the system says that it
 /// is on its way.
-struct EmptyRead { file: isize, overlapped: Array[u64, 4], is_pending: bool }
+struct EmptyRead { file: isize, overlapped: Array<u64, 4>, is_pending: bool }
 
 comptime EMPTY_READ = EmptyRead(file: 0, overlapped: [0, 0, 0, 0], is_pending: false)
 
 impl EmptyRead {
     /// Starts it, and gives why it cannot. One that has ended at once is told of as any. This stays where it is until
     /// `end`, as the system writes to it.
-    unsafe fn start(self: &mut Self) -> Option[IoError] {
+    unsafe fn start(self: &mut Self) -> Option<IoError> {
         mut none = 0_u8
         let at = self.overlapped.as_mut_slice().as_mut_ptr().address()
         let is_read = unsafe { kernel32.ReadFile(self.file, &mut none, 0, None, at) }
@@ -314,7 +314,7 @@ impl EmptyRead {
 }
 
 /// What a child's files have to say without a wait.
-fn ready_now(child: &ChildFiles) -> Result[Ready, IoError] {
+fn ready_now(child: &ChildFiles) -> Result<Ready, IoError> {
     let process = isize.from(child.process)
     let ended = unsafe { kernel32.WaitForSingleObject(process, 0) }
     if ended == WAIT_FAILED {
@@ -329,12 +329,12 @@ fn ready_now(child: &ChildFiles) -> Result[Ready, IoError] {
     )
 }
 
-fn has_piece(output: Option[i32]) -> Result[bool, IoError] {
+fn has_piece(output: Option<i32>) -> Result<bool, IoError> {
     if output is Some(output) { is_readable(output) } else { Ok(false) }
 }
 
 /// Whether a read of a pipe gives something, or says that it is at its end.
-fn is_readable(pipe: i32) -> Result[bool, IoError] {
+fn is_readable(pipe: i32) -> Result<bool, IoError> {
     match available(pipe)? {
         Some(count) => Ok(count > 0),
         None => Ok(true),
@@ -342,7 +342,7 @@ fn is_readable(pipe: i32) -> Result[bool, IoError] {
 }
 
 /// False of a console, which tells of a key that is pressed and not of a line that is written.
-pub(parent) unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
+pub(parent) unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     if unsafe { kernel32.GetFileType(handle(file)) } == FILE_TYPE_PIPE {
         return is_readable(file)
     }
@@ -351,7 +351,7 @@ pub(parent) unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
 }
 
 /// How many bytes a pipe holds, or `None` where it is at its end.
-fn available(pipe: i32) -> Result[Option[usize], IoError] {
+fn available(pipe: i32) -> Result<Option<usize>, IoError> {
     mut count = 0_u32
     let is_told = unsafe { kernel32.PeekNamedPipe(handle(pipe), 0, 0, 0, &mut count, 0) }
     if is_told != 0 {
@@ -361,11 +361,11 @@ fn available(pipe: i32) -> Result[Option[usize], IoError] {
     if code == ERROR_BROKEN_PIPE { Ok(None) } else { fail error(code) }
 }
 
-pub(parent) unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
+pub(parent) unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
     Ok(available(pipe)? else 0)
 }
 
-pub(parent) unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
     mut overlapped = [0_u64, 0, 0, 0]
     let at = overlapped.as_mut_slice().as_mut_ptr()
     let pipe = handle(pipe)
@@ -384,7 +384,7 @@ pub(parent) unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoE
 }
 
 /// Waits for the end of a child, whose handle is then closed.
-pub(parent) unsafe fn wait(process: i64) -> Result[Ended, IoError] {
+pub(parent) unsafe fn wait(process: i64) -> Result<Ended, IoError> {
     let process = isize.from(process)
     mut status = 0_u32
     let is_told = unsafe {
@@ -396,7 +396,7 @@ pub(parent) unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     if is_told { Ok(Ended.Exited(status)) } else { fail error(code) }
 }
 
-pub(parent) unsafe fn kill(process: i64) -> Result[(), IoError] {
+pub(parent) unsafe fn kill(process: i64) -> Result<(), IoError> {
     let process = isize.from(process)
     if unsafe { kernel32.TerminateProcess(process, STOPPED) } != 0 {
         return Ok(())

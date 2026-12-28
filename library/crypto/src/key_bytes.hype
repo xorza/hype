@@ -8,7 +8,7 @@ comptime LEN_MAX = 104_usize
 
 /// Bytes, as many as the curve asks for.
 @derive(Copy)
-pub struct KeyBytes { bytes: Array[u8, LEN_MAX], len: usize }
+pub struct KeyBytes { bytes: Array<u8, LEN_MAX>, len: usize }
 
 impl KeyBytes {
     pub fn new() -> KeyBytes {

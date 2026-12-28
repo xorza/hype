@@ -8,7 +8,7 @@ use x86_64.reg.RSP
 
 /// The bytes of instructions as they are written: the prefixes of each, its opcode, the byte that
 /// names its operands, and the numbers in it.
-pub(parent) struct Encoding { bytes: &mut Vec[u8] }
+pub(parent) struct Encoding { bytes: &mut Vec<u8> }
 
 /// An instruction whose prefix holds a third register: its table of opcodes, the prefix by which it is
 /// told from others of its opcode, and the opcode.
@@ -65,7 +65,7 @@ comptime NO_BASE: u8 = 5
 comptime BASE_AND_INDEX: u8 = 4
 
 impl Encoding {
-    pub(parent) fn of(bytes: &mut Vec[u8]) -> Self {
+    pub(parent) fn of(bytes: &mut Vec<u8>) -> Self {
         Encoding(bytes:)
     }
 

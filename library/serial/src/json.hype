@@ -25,23 +25,23 @@ impl Show for NotFinite {
     }
 }
 
-export fn write[T: Encode](heap: Heap, value: &T, layout: Layout) -> Result[String, NotFinite] {
+export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> Result<String, NotFinite> {
     mut to = JsonSink.new(heap, layout)
     value.encode(&mut to)
     to.finish()
 }
 
 /// The value that `text` is. A member of an object that no field has the name of is passed.
-export fn read[T: Decode](heap: Heap, text: &Str) -> Result[T, ReadError] {
+export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
     read_with(JsonSource.new(heap, text, Extra.Passed))
 }
 
 /// The value that `text` is, where every member of an object is a field.
-export fn read_strict[T: Decode](heap: Heap, text: &Str) -> Result[T, ReadError] {
+export fn read_strict<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
     read_with(JsonSource.new(heap, text, Extra.Refused))
 }
 
-fn read_with[T: Decode](source: JsonSource) -> Result[T, ReadError] {
+fn read_with<T: Decode>(source: JsonSource) -> Result<T, ReadError> {
     mut from = source.move()
     let value = T.decode(&mut from)?
     from.finish()?

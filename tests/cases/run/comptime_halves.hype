@@ -63,31 +63,31 @@ fn of_all(is_hidden: bool) -> u64 {
     mut hash = 14_695_981_039_346_656_037_u64
     for bits in &halves {
         let half = f16_of(u16.from(*bits))
-        hash = into[f16, i7](hash, half)
-        hash = into[f16, u8](hash, half)
-        hash = into[f16, i32](hash, half)
-        hash = into[f16, u64](hash, half)
-        hash = into[f16, f32](hash, half)
-        hash = into[f16, f64](hash, half)
+        hash = into<f16, i7>(hash, half)
+        hash = into<f16, u8>(hash, half)
+        hash = into<f16, i32>(hash, half)
+        hash = into<f16, u64>(hash, half)
+        hash = into<f16, f32>(hash, half)
+        hash = into<f16, f64>(hash, half)
     }
     for word in &words {
-        hash = into[i7, f16](hash, i7.wrapping_from(*word))
-        hash = into[u8, f16](hash, u8.wrapping_from(*word))
-        hash = into[i32, f16](hash, i32.wrapping_from(*word))
-        hash = into[u64, f16](hash, *word)
-        hash = into[i64, f16](hash, i64.wrapping_from(*word))
+        hash = into<i7, f16>(hash, i7.wrapping_from(*word))
+        hash = into<u8, f16>(hash, u8.wrapping_from(*word))
+        hash = into<i32, f16>(hash, i32.wrapping_from(*word))
+        hash = into<u64, f16>(hash, *word)
+        hash = into<i64, f16>(hash, i64.wrapping_from(*word))
     }
     for bits in &floats {
         let float = f64_of(*bits)
-        hash = into[f64, f16](hash, float)
+        hash = into<f64, f16>(hash, float)
         if f32.checked_from(float) is Some(narrow) {
-            hash = into[f32, f16](hash, narrow)
+            hash = into<f32, f16>(hash, narrow)
         }
     }
     hash
 }
 
-fn into[S, T](hash: u64, value: S) -> u64 {
+fn into<S, T>(hash: u64, value: S) -> u64 {
     comptime NAME = T.name
     let made = T.checked_from(value) else { return gathered(hash, 1) }
     mut hash = hash

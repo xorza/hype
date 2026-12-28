@@ -63,7 +63,7 @@ unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-pub(parent) unsafe fn start(root: &Str, below: Below) -> Result[usize, WatchError] {
+pub(parent) unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
     mut path = new_wide_path(root)?
     unsafe {
         let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED
@@ -130,10 +130,10 @@ unsafe fn ask(watched: *mut Watched) -> u32 {
 }
 
 unsafe fn events(watched: *mut Watched) -> *mut u32 {
-    unsafe { watched.cast[u8]().add(4096).cast() }
+    unsafe { watched.cast<u8>().add(4096).cast() }
 }
 
-pub(parent) async unsafe fn wait(number: usize) -> Result[(), Stopped] {
+pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     unsafe { Operation.attend(&mut (*at(number)).operation).await() }
 }
 
@@ -180,7 +180,7 @@ unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
 /// The longest path that is told as text.
 comptime UNITS_MAX = 4096_usize
 
-fn tell(units: &mut [u16], what: u32, room: &mut Array[u8, GIVEN_MAX], give: &mut fn(&Str, Where)) {
+fn tell(units: &mut [u16], what: u32, room: &mut Array<u8, GIVEN_MAX>, give: &mut fn(&Str, Where)) {
     if units.len() > UNITS_MAX {
         return give("", Where.AllBelow)
     }
@@ -204,7 +204,7 @@ fn tell(units: &mut [u16], what: u32, room: &mut Array[u8, GIVEN_MAX], give: &mu
 }
 
 /// Where the first name starts that may stand for a longer one, as `PROGRA~1` does. The system gives either of a file that has both.
-fn start_of_short_name(path: &Str) -> Option[usize] {
+fn start_of_short_name(path: &Str) -> Option<usize> {
     mut start = 0_usize
     for name in path.split('/') {
         let bytes = name.as_bytes()

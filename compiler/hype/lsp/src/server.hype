@@ -71,7 +71,7 @@ export enum Work {
     House(name: String, path: String),
     /// Read the packages of a folder, given to [`read`](Server.read): in the place of `before`, where
     /// they were read once, and with `texts` for the files that have one there.
-    Read(folder: String, before: Option[Program], texts: Map[String, String], reason: Reason),
+    Read(folder: String, before: Option<Program>, texts: Map<String, String>, reason: Reason),
     /// Call [`check`](Server.check).
     Check,
 }
@@ -113,12 +113,12 @@ impl Server {
     }
 
     /// The texts of the open files that lie on the disk, by the URIs of their paths.
-    export fn texts(self: &Self) -> Map[String, String] {
+    export fn texts(self: &Self) -> Map<String, String> {
         self.documents.texts()
     }
 
     /// What is to be done next, where no message waits. What is said on the way is appended to `out`.
-    export fn work(self: &mut Self, out: &mut String) -> Option[Work] {
+    export fn work(self: &mut Self, out: &mut String) -> Option<Work> {
         let heap = self.heap
         if self.documents.next_closed() is Some(path) {
             return Some(Work.Text(String.from(heap, path)))
@@ -158,8 +158,8 @@ impl Server {
     }
 
     /// The program that the first question takes which has one of its own. What needs none is answered.
-    fn trial(self: &mut Self, out: &mut String) -> Option[Work] {
-        mut trial: Option[Work] = None
+    fn trial(self: &mut Self, out: &mut String) -> Option<Work> {
+        mut trial: Option<Work> = None
         for question in self.queue.take() {
             if trial is Some(_) {
                 self.queue.put_back(question.move())
@@ -184,7 +184,7 @@ impl Server {
         name: String,
         at: Position,
         out: &mut String,
-    ) -> Option[Work] {
+    ) -> Option<Work> {
         let heap = self.heap
         let document = self.documents.of_question(name.as_str())
         let at = offset(&document.source, at, self.client.encoding)
@@ -221,7 +221,7 @@ impl Server {
         id: Json,
         changes: AskedChanges,
         out: &mut String,
-    ) -> Option[Work] {
+    ) -> Option<Work> {
         let heap = self.heap
         let document = self.documents.of_question(changes.name.as_str())
         let reach = changes.picked.reach(&document.source, self.client.encoding)
@@ -275,7 +275,7 @@ impl Server {
     }
 
     /// Takes the one path of a document, or that it has none.
-    export fn placed(self: &mut Self, name: &Str, path: Option[String], out: &mut String) {
+    export fn placed(self: &mut Self, name: &Str, path: Option<String>, out: &mut String) {
         let heap = self.heap
         let document = self.documents.get_mut(name) else { return }
         if path.move() is Some(path) {
@@ -295,7 +295,7 @@ impl Server {
     }
 
     /// Takes what a document is checked with, or that there is nothing.
-    export fn housed(self: &mut Self, name: &Str, homed: Option[Homed], out: &mut String) {
+    export fn housed(self: &mut Self, name: &Str, homed: Option<Homed>, out: &mut String) {
         let document = self.documents.get_mut(name) else { return }
         document.house(homed.move())
         self.hold_programs()
@@ -304,7 +304,7 @@ impl Server {
     }
 
     /// Takes the text on the disk of the file at `path`, which is closed, or that there is none.
-    export fn on_disk(self: &mut Self, path: &Str, text: Option[String], out: &mut String) {
+    export fn on_disk(self: &mut Self, path: &Str, text: Option<String>, out: &mut String) {
         if self.documents.take_closed(path) is Some(closed) {
             let is_known = self.workspaces.hold(closed.uri.as_str(), text_of(&text), None)
             if !is_known && closed.kind == FileKind.Manifest {
@@ -340,7 +340,7 @@ impl Server {
         self: &mut Self,
         folder: &Str,
         reason: Reason,
-        given: Result[Program, Report],
+        given: Result<Program, Report>,
         out: &mut String,
     ) {
         match reason.move() {
@@ -373,7 +373,7 @@ impl Server {
         id: &Json,
         name: &Str,
         asked: &AskedText,
-        given: Result[Program, Report],
+        given: Result<Program, Report>,
         out: &mut String,
     ) {
         mut program = given.move() catch _ { return answer_null(self.heap, id, out) }
@@ -429,7 +429,7 @@ impl Server {
         self: &mut Self,
         pause: &mut fn() -> bool,
         out: &mut String,
-    ) -> Option[WholeProgram] {
+    ) -> Option<WholeProgram> {
         mut listener = Listener(
             documents: &self.documents,
             client: self.client,
@@ -447,7 +447,7 @@ impl Server {
     /// Has the editor ask for the colors and the hints again: what it has may be from before a change of another
     /// file, or before a body that reflects was checked.
     fn ask_to_draw(self: &mut Self, out: &mut String) {
-        let nothing: Option[()] = None
+        let nothing: Option<()> = None
         for (is_known:, method:) in &[
             (is_known: self.client.redraws_colors, method: "workspace/semanticTokens/refresh"),
             (is_known: self.client.redraws_hints, method: "workspace/inlayHint/refresh"),
@@ -567,7 +567,7 @@ impl Server {
         method: &Str,
         message: &Str,
         out: &mut String,
-    ) -> Result[(), Failure] {
+    ) -> Result<(), Failure> {
         let (heap:, encoding:) = (heap: self.heap, encoding: self.client.encoding)
         match method {
             "initialize" => {
@@ -604,7 +604,7 @@ impl Server {
     }
 
     /// Why a question is not taken.
-    fn wrong(self: &Self, asked: &Asked) -> Option[Failure] {
+    fn wrong(self: &Self, asked: &Asked) -> Option<Failure> {
         let document = self.documents.get(asked.name()?) else { return Some(Failure.BadParams) }
         match asked {
             .Changes(AskedChanges(picked: .Action(version:, ..), ..)) => {
@@ -692,7 +692,7 @@ impl Server {
     }
 
     /// Takes a message that asks for no answer; one that is not known says nothing to the server.
-    fn notice(self: &mut Self, method: &Str, message: &Str, out: &mut String) -> Option[()] {
+    fn notice(self: &mut Self, method: &Str, message: &Str, out: &mut String) -> Option<()> {
         let heap = self.heap
         match method {
             "workspace/didChangeWatchedFiles" => {
@@ -757,7 +757,7 @@ impl Server {
     }
 
     /// The open file that a request names.
-    fn document(self: &Self, message: &Str) -> Result[&Document, Failure] {
+    fn document(self: &Self, message: &Str) -> Result<&Document, Failure> {
         let OfDocument(text_document:) = params(self.heap, message)?
         match self.documents.get(text_document.uri.as_str()) {
             Some(document) => Ok(document),
@@ -767,8 +767,8 @@ impl Server {
 }
 
 /// The parameters of a message that asks for no answer.
-fn noticed[T: Decode](heap: Heap, message: &Str) -> Option[T] {
-    match params[T](heap, message) {
+fn noticed<T: Decode>(heap: Heap, message: &Str) -> Option<T> {
+    match params<T>(heap, message) {
         Ok(params) => Some(params.move()),
         Err(_) => None,
     }
@@ -779,7 +779,7 @@ fn completion_in(
     program: &mut Program,
     document: &Document,
     asked: &AskedText,
-) -> Option[Completion] {
+) -> Option<Completion> {
     let uri = match &document.place {
         .Known(uri:, ..) => uri.as_str(),
         _ => return None,

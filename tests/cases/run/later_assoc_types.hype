@@ -13,9 +13,9 @@ trait Holds {
     fn last(self: &Self) -> Self.Out
 }
 
-impl[T] Holds for Vec[T] {
-    type Out = Option[T]
-    fn last(self: &Self) -> Option[T] {
+impl<T> Holds for Vec<T> {
+    type Out = Option<T>
+    fn last(self: &Self) -> Option<T> {
         None
     }
 }
@@ -24,19 +24,19 @@ trait Counts {
     type Item
 }
 
-impl[T] Counts for Vec[T] {
+impl<T> Counts for Vec<T> {
     type Item = T
 }
 
-fn beside[T: Counts](of: &T, item: &T.Item) -> bool {
+fn beside<T: Counts>(of: &T, item: &T.Item) -> bool {
     true
 }
 
-fn last_of[T: Holds](of: &T) -> T.Out {
+fn last_of<T: Holds>(of: &T) -> T.Out {
     of.last()
 }
 
-fn is_held[T](value: Option[T]) -> bool {
+fn is_held<T>(value: Option<T>) -> bool {
     value is Some(_)
 }
 
@@ -45,25 +45,25 @@ trait Reads {
     fn read(self: &Self) -> Self.Out
 }
 
-impl Reads for Vec[u8] {
-    type Out = Option[u16]
-    fn read(self: &Self) -> Option[u16] {
+impl Reads for Vec<u8> {
+    type Out = Option<u16>
+    fn read(self: &Self) -> Option<u16> {
         Some(256)
     }
 }
 
-impl Reads for Vec[bool] {
-    type Out = Option[u8]
-    fn read(self: &Self) -> Option[u8] {
+impl Reads for Vec<bool> {
+    type Out = Option<u8>
+    fn read(self: &Self) -> Option<u8> {
         None
     }
 }
 
-fn read_of[T: Reads](of: &T) -> T.Out {
+fn read_of<T: Reads>(of: &T) -> T.Out {
     of.read()
 }
 
-fn is_read[T: Reads](of: &T, value: &T.Out) -> bool {
+fn is_read<T: Reads>(of: &T, value: &T.Out) -> bool {
     true
 }
 

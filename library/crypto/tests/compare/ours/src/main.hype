@@ -11,7 +11,7 @@ use std.hex
 use std.input.In
 use std.out.Out
 
-fn main(heap: Heap) -> Result[(), IoError]
+fn main(heap: Heap) -> Result<(), IoError>
         uses In, Out {
     let input = In.read_text(heap)?
     mut output = String.new(heap)

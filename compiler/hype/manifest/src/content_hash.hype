@@ -11,17 +11,17 @@ use std.hex
 /// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of the text of its
 /// [`ContentList`](content_list.ContentList). The form's name stands first, so another can follow.
 @derive(Copy, Eq, Hash)
-export struct ContentHash { digest: Array[u8, DIGEST_LEN] }
+export struct ContentHash { digest: Array<u8, DIGEST_LEN> }
 
 comptime FORM: &Str = "h1:"
 
 impl ContentHash {
-    pub fn new(text: &Str) -> Option[Self] {
+    pub fn new(text: &Str) -> Option<Self> {
         ContentHash.of_digits(text.strip_prefix(FORM)?)
     }
 
     /// The one whose `digits` these are.
-    pub fn of_digits(digits: &Str) -> Option[Self] {
+    pub fn of_digits(digits: &Str) -> Option<Self> {
         mut hash = ContentHash(digest: Array.filled(0))
         hex.read_into(digits, hash.digest.as_mut_slice()) catch _ { return None }
         Some(hash)

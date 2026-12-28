@@ -3,13 +3,13 @@ name = "hype.core"
 //- src/main.hype
 // The forms of DESIGN.md's Errors section, refused.
 @lang(option)
-enum Option[@must_close T] { Some(value: T), None }
+enum Option<@must_close T> { Some(value: T), None }
 
 @lang(result)
-enum Result[@must_close T, @must_close E] { Ok(value: T), Err(error: E) }
+enum Result<@must_close T, @must_close E> { Ok(value: T), Err(error: E) }
 
 @lang(from)
-trait From[T] {
+trait From<T> {
     fn from(value: T) -> Self
 }
 
@@ -20,15 +20,15 @@ struct ParseError { at: u32 }
 
 enum Error { Empty }
 
-fn find(id: u32) -> Option[i32] { if id == 0 { None } else { 1_i32 } }
+fn find(id: u32) -> Option<i32> { if id == 0 { None } else { 1_i32 } }
 
-fn open(id: u32) -> Result[i32, File] { if id == 0 { fail File(fd: 0) } else { 1_i32 } }
+fn open(id: u32) -> Result<i32, File> { if id == 0 { fail File(fd: 0) } else { 1_i32 } }
 
-fn parse(id: u32) -> Result[i32, ParseError] { if id == 0 { fail ParseError(at: 0) } else { 1_i32 } }
+fn parse(id: u32) -> Result<i32, ParseError> { if id == 0 { fail ParseError(at: 0) } else { 1_i32 } }
 
 // `?` on an `Option` where the function returns a `Result`, on a value that is neither, one
 // of them that never is among them, and on an error with no `From` to the function's.
-fn tries(id: u32) -> Result[i32, Error] {
+fn tries(id: u32) -> Result<i32, Error> {
     let a = find(id)?
     let b = id?
     loop { continue? }
@@ -39,7 +39,7 @@ fn tries(id: u32) -> Result[i32, Error] {
 // `?` on a `Result` where the function returns an `Option`, and `fail` where it returns
 // neither.
 fn failed_result() -> Absent { fail missing_error }
-fn fails(id: u32) -> Option[i32] {
+fn fails(id: u32) -> Option<i32> {
     let a = parse(id)?
     fail Error.Empty
 }
@@ -56,9 +56,9 @@ fn drops(id: u32) {
 
 // The error of the function's own result is returned by `fail`, wherever it is returned.
 // One of another `Result` is a value.
-fn returns(id: u32) -> Result[i32, u32] {
+fn returns(id: u32) -> Result<i32, u32> {
     if id == 0 { return Err(id) }
-    let inner: Result[i32, u32] = Err(id)
+    let inner: Result<i32, u32> = Err(id)
     match id {
         1 => Err(id),
         2 => { Err(id) },
@@ -68,15 +68,15 @@ fn returns(id: u32) -> Result[i32, u32] {
     }
 }
 
-fn holds(id: u32) -> Option[Result[i32, u32]] { Err(id) }
+fn holds(id: u32) -> Option<Result<i32, u32>> { Err(id) }
 
 // A value of the wrong type wrapped.
-fn wraps(id: u32) -> Option[i32] {
+fn wraps(id: u32) -> Option<i32> {
     true
 }
 
 // What `?` takes out of a place it owns, of a type not copied, is given with `.move()`.
-fn kept(p: Option[ParseError]) -> Option[u32] {
+fn kept(p: Option<ParseError>) -> Option<u32> {
     let x = p?
     x.at
 }
@@ -86,11 +86,11 @@ fn unclosed(id: u32) {
     let a = open(id) catch e { 0_i32 }
 }
 
-fn apply(f: fn() -> Result[i32, ParseError]) { }
+fn apply(f: fn() -> Result<i32, ParseError>) { }
 
-fn made[T](f: fn() -> T) -> T { f() }
+fn made<T>(f: fn() -> T) -> T { f() }
 
-fn take[T](value: T) { }
+fn take<T>(value: T) { }
 
 // A closure ends as a function does: with an error by `fail` alone, with the error of another type
 // only through `From`. Nothing states what the last returns.
@@ -100,7 +100,7 @@ fn closures(id: u32, file: File) {
         if id == 1 { return Err(ParseError(at: 1)) }
         find(id)?
     })
-    let a: Result[i32, Error] = made(|| parse(id)? + 1)
+    let a: Result<i32, Error> = made(|| parse(id)? + 1)
     apply(move || {
         let File(fd:) = file.move()
         fd
@@ -121,14 +121,14 @@ fn left_open(id: u32) {
 fn wait(n: i32) { }
 
 // Each is named by its own word, and no `?` by what it follows.
-fn deferred() -> Result[i32, i32] {
-    let held: Result[i32, i32] = Result.Ok(1)
+fn deferred() -> Result<i32, i32> {
+    let held: Result<i32, i32> = Result.Ok(1)
     defer wait(held?)
     defer wait(fail 2_i32)
     Result.Ok(0)
 }
 
-fn accepts_value(given: Result[i32, u32]) { }
+fn accepts_value(given: Result<i32, u32>) { }
 fn missing_value() { accepts_value(Ok(missing)) }
 
 fn unexpected(condition: bool) -> Missing {
@@ -139,29 +139,29 @@ fn no_result() {
     defer wait(fail 1)
 }
 
-fn wrong_error() -> Result[i32, bool] {
+fn wrong_error() -> Result<i32, bool> {
     defer wait(fail 1_i32)
     Result.Ok(2)
 }
 
-fn wrong_pointer(p: *i32) -> Option[*u8] { p }
+fn wrong_pointer(p: *i32) -> Option<*u8> { p }
 
-fn wrong_slice(b: &Array[i32, 2]) -> Option[&[u8]] { b }
+fn wrong_slice(b: &Array<i32, 2>) -> Option<&[u8]> { b }
 
 // An `Option` is none of what another holds, and is not taken apart to be one.
-fn held_slice(b: Option[&Array[i32, 2]]) -> Option[&[i32]] { b }
+fn held_slice(b: Option<&Array<i32, 2>>) -> Option<&[i32]> { b }
 
 // Where the type that a function states is wrong, that alone is told, and no `fail` or `?` in it.
-fn of_unknown(text: Result[i32, bool]) -> Result[i32, Unknown] {
+fn of_unknown(text: Result<i32, bool>) -> Result<i32, Unknown> {
     if text is Err(_) { fail 1 }
     text? + 1
 }
-fn of_unknown_value(value: Option[i32]) -> Option[Unknown] { value? }
+fn of_unknown_value(value: Option<i32>) -> Option<Unknown> { value? }
 
 // A call that states a part of its closure's result states no error by it: the one of the first exit is none.
-fn part[T, E](f: fn() -> Result[T, E]) -> Result[T, E] { f() }
-fn first_of[T](f: fn() -> Option[T]) -> Option[T] { f() }
-fn parts(id: u32, value: Option[i32]) -> Result[i32, Error] {
+fn part<T, E>(f: fn() -> Result<T, E>) -> Result<T, E> { f() }
+fn first_of<T>(f: fn() -> Option<T>) -> Option<T> { f() }
+fn parts(id: u32, value: Option<i32>) -> Result<i32, Error> {
     let a = part(|| {
         parse(id)?
         Ok(())
@@ -178,19 +178,19 @@ fn parts(id: u32, value: Option[i32]) -> Result[i32, Error] {
         Ok(())
     })
     let d = part(|| value? + 1)
-    let e: Result[i32, ParseError] = part(|| parse(id)? + 1)
+    let e: Result<i32, ParseError> = part(|| parse(id)? + 1)
     let f = part(|| parse(id))
     let g = first_of(|| value? + 1)
     // What is stated outside is the error of the closure in the closure.
-    let h: Result[i32, Error] = made(|| part(|| parse(id)? + 1))
+    let h: Result<i32, Error> = made(|| part(|| parse(id)? + 1))
     part(|| parse(id)? + 1)
 }
 
 // An error of which a part is not stated is not stated either.
-struct Held[T] { value: T }
-fn of_held[E](f: fn() -> Result[i32, Held[E]]) -> Result[i32, Held[E]] { f() }
-fn held(id: u32) -> Result[i32, Held[u32]] { if id == 0 { fail Held(value: 0) } else { 1_i32 } }
+struct Held<T> { value: T }
+fn of_held<E>(f: fn() -> Result<i32, Held<E>>) -> Result<i32, Held<E>> { f() }
+fn held(id: u32) -> Result<i32, Held<u32>> { if id == 0 { fail Held(value: 0) } else { 1_i32 } }
 fn of_part(id: u32) {
     let a = of_held(|| held(id)? + held(id)?)
-    let b: Result[i32, Held[u32]] = of_held(|| held(id)? + held(id)?)
+    let b: Result<i32, Held<u32>> = of_held(|| held(id)? + held(id)?)
 }

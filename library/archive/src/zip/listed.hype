@@ -47,7 +47,7 @@ pub struct Listed {
 
 impl Listed {
     /// The one at `at` of the directory, which goes on to `to`.
-    pub fn read(bytes: &[u8], at: usize, to: usize) -> Result[Listed, ArchiveError] {
+    pub fn read(bytes: &[u8], at: usize, to: usize) -> Result<Listed, ArchiveError> {
         let wrong = ArchiveError.Malformed(u64.from(at))
         if to - at < LISTED_LEN || !is_at(bytes, at, LISTED) {
             fail wrong
@@ -115,7 +115,7 @@ impl Listed {
     }
 
     /// Where its bytes begin, once its head says the same as the directory and all of it ends at `to`.
-    pub fn data_at(self: Self, bytes: &[u8], to: usize) -> Result[usize, ArchiveError] {
+    pub fn data_at(self: Self, bytes: &[u8], to: usize) -> Result<usize, ArchiveError> {
         let at = self.from
         let wrong = ArchiveError.Malformed(u64.from(at))
         if to < at || to - at < HEAD_LEN || !is_at(bytes, at, HEAD) {
@@ -188,7 +188,7 @@ impl Listed {
 struct Wide { rest: &[u8] }
 
 impl Wide {
-    fn number(self: &mut Self, narrow: u64) -> Option[u64] {
+    fn number(self: &mut Self, narrow: u64) -> Option<u64> {
         if narrow != ALL_OF_4 {
             return Some(narrow)
         }
@@ -202,7 +202,7 @@ impl Wide {
 }
 
 /// The name that counts, or `None` where a file has two. Info-ZIP has it in UTF-8 beside one in the coding of the system it was written on.
-fn name_of(raw: &[u8], beside: Option[&[u8]]) -> Option[&[u8]] from (raw, beside) {
+fn name_of(raw: &[u8], beside: Option<&[u8]>) -> Option<&[u8]> from (raw, beside) {
     let beside = beside else { return Some(raw) }
     let name = &beside[5..]
     if name == raw {

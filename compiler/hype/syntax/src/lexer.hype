@@ -27,15 +27,15 @@ pub struct Lexer {
     /// token, so the next line is read as a new one.
     is_cut: bool,
     /// `None` where a token is lexed again: what is wrong with it was reported the first time.
-    whole: Option[Whole],
+    whole: Option<Whole>,
 }
 
 /// What a run over a whole text keeps.
 struct Whole {
     /// The substitutions that hold the string `pos` is in, the outermost first. Each takes three
     /// bytes of the text at least, which bounds them.
-    enclosing: Vec[Subst],
-    errors: &mut Vec[SyntaxError],
+    enclosing: Vec<Subst>,
+    errors: &mut Vec<SyntaxError>,
 }
 
 /// What the bytes at `pos` are part of.
@@ -60,7 +60,7 @@ enum Quoted {
 }
 
 impl Lexer {
-    pub fn run(heap: Heap, text: &Str, errors: &mut Vec[SyntaxError]) -> Tokens {
+    pub fn run(heap: Heap, text: &Str, errors: &mut Vec<SyntaxError>) -> Tokens {
         mut lexer = Lexer(
             text:,
             pos: 0,
@@ -164,7 +164,7 @@ impl Lexer {
         lexer.pos
     }
 
-    fn byte(self: &Self) -> Option[char] {
+    fn byte(self: &Self) -> Option<char> {
         scan.byte_at(self.text, self.pos)
     }
 
@@ -268,7 +268,7 @@ impl Lexer {
 
     /// The documentation that starts at `pos`, if one does: `//!`, or three slashes and no
     /// fourth.
-    fn doc_kind(self: &Self) -> Option[TokenKind] {
+    fn doc_kind(self: &Self) -> Option<TokenKind> {
         if !self.is_at(0, '/') || !self.is_at(1, '/') {
             None
         } else if self.is_at(2, '!') {
@@ -287,7 +287,7 @@ impl Lexer {
 
     /// Skips blanks, line ends, comments and what nobody sees, and returns the first line end
     /// passed.
-    fn skip_trivia(self: &mut Self) -> Option[usize] {
+    fn skip_trivia(self: &mut Self) -> Option<usize> {
         mut line_end = None
         loop {
             match self.byte() {
@@ -592,13 +592,13 @@ struct Mark { kind: TokenKind, len: usize }
 
 impl Mark {
     /// The longest that starts at `at`.
-    fn at(text: &Str, at: usize) -> Option[Mark] {
+    fn at(text: &Str, at: usize) -> Option<Mark> {
         let first = scan.byte_at(text, at) else '\0'
         Mark.of(first, scan.byte_at(text, at + 1) else '\0', scan.byte_at(text, at + 2) else '\0')
     }
 
     /// The longest that starts with these.
-    fn of(first: char, second: char, third: char) -> Option[Mark] {
+    fn of(first: char, second: char, third: char) -> Option<Mark> {
         let is_eq = second == '='
         match first {
             '(' => one(TokenKind.LParen),
@@ -680,14 +680,14 @@ impl Mark {
     }
 }
 
-fn one(kind: TokenKind) -> Option[Mark] {
+fn one(kind: TokenKind) -> Option<Mark> {
     Mark(kind:, len: 1)
 }
 
-fn two(kind: TokenKind) -> Option[Mark] {
+fn two(kind: TokenKind) -> Option<Mark> {
     Mark(kind:, len: 2)
 }
 
-fn three(kind: TokenKind) -> Option[Mark] {
+fn three(kind: TokenKind) -> Option<Mark> {
     Mark(kind:, len: 3)
 }

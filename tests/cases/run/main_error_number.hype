@@ -5,6 +5,6 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 // An error that is a number, and a status not reached.
-fn main() -> Result[u8, i32] {
+fn main() -> Result<u8, i32> {
     fail 7
 }

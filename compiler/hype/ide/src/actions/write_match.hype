@@ -16,7 +16,7 @@ pub fn write_match(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let form = Form.new(program, file, selection, |node| node is .If(..) | .Else(..) | .Catch(..))?
     // It takes several lines.
     if form.parents.is_in_text(form.ast(), form.node) {
@@ -36,9 +36,9 @@ fn of_if(
     form: &Form,
     condition: NodeId,
     then: NodeId,
-    otherwise: Option[NodeId],
+    otherwise: Option<NodeId>,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let ast = form.ast()
     let test = form.ast().unwrapped(condition)
     let (value:, pattern:) = match ast.node(test) {
@@ -91,16 +91,16 @@ fn write_others(form: &Form, pattern: NodeId, tested: &Tested, written: &mut Wri
 }
 
 /// What the error of a `Result` is named, or `_`.
-struct Error { name: Option[TokenId] }
+struct Error { name: Option<TokenId> }
 
 /// `value`, a `Result` where `error` is, with `last` for where there is none of what it holds.
 fn of_fallible(
     form: &Form,
     value: NodeId,
-    error: Option[Error],
+    error: Option<Error>,
     last: NodeId,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let program = form.program
     let is_given = gives_away(&form.code, form.node)?
     let around = rewrite.item_around(form.ast().span(form.text(), form.node))

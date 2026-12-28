@@ -23,7 +23,7 @@ pub struct Case {
 }
 
 impl Case {
-    pub fn bytes(self: Self, heap: Heap) -> Vec[u8] {
+    pub fn bytes(self: Self, heap: Heap) -> Vec<u8> {
         base64.read(heap, self.file, Alphabet.Standard) catch _ { panic("the suite is in base 64") }
     }
 }
@@ -32,7 +32,7 @@ impl Case {
 pub fn hold(
     heap: Heap,
     suite: &[Case],
-    read: &fn(Heap, &[u8], &ReadLimits) -> Result[Image, ImageError],
+    read: &fn(Heap, &[u8], &ReadLimits) -> Result<Image, ImageError>,
 ) {
     for case in suite {
         let found = match read(heap, case.bytes(heap).as_slice(), &ReadLimits()) {

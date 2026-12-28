@@ -44,7 +44,7 @@ export struct TestedArm {
 /// A `match` of one value with two arms.
 @derive(Copy)
 export struct TwoArms {
-    export fallible: Option[Fallible],
+    export fallible: Option<Fallible>,
     export first: TestedArm,
     export second: TestedArm,
 }
@@ -52,13 +52,13 @@ export struct TwoArms {
 /// An `is`.
 @derive(Copy)
 export struct Tested {
-    export fallible: Option[Fallible],
+    export fallible: Option<Fallible>,
     /// The one variant that is left where it does not hold.
-    export other: Option[Variant],
+    export other: Option<Variant>,
 }
 
 /// The `match` at `node`. `None` where it is another, has a guard, or tests what ends at another time where an `if` does.
-export fn two_arms(code: &Code, node: NodeId) -> Option[TwoArms] {
+export fn two_arms(code: &Code, node: NodeId) -> Option<TwoArms> {
     let hir = &code.body.hir
     let (scrutinees:, arms:) = match hir.tables.exprs[one_at(code, node)?] {
         .Match(scrutinees:, arms:) => (
@@ -76,7 +76,7 @@ export fn two_arms(code: &Code, node: NodeId) -> Option[TwoArms] {
 }
 
 /// The `is` at `node`. `None` where what it tests ends at another time where a `match` does.
-export fn tested(code: &Code, node: NodeId) -> Option[Tested] {
+export fn tested(code: &Code, node: NodeId) -> Option<Tested> {
     match code.body.hir.tables.exprs[one_at(code, node)?] {
         .Is(scrutinee:, pat:, ..) if ends_alike(code, scrutinee) => {
             let other = other_variant(code, scrutinee, test(code, pat).matched)
@@ -87,7 +87,7 @@ export fn tested(code: &Code, node: NodeId) -> Option[Tested] {
 }
 
 /// Whether the value that the `else` or the `catch` at `node` has where there is one is given away by its name.
-export fn gives_away(code: &Code, node: NodeId) -> Option[bool] {
+export fn gives_away(code: &Code, node: NodeId) -> Option<bool> {
     let hir = &code.body.hir
     let arm = hir.tables.arms
         .iter()
@@ -108,9 +108,9 @@ export fn guards_alike(code: &Code, node: NodeId, may_bind: bool) -> bool {
 }
 
 /// The one expression that is made of what is written at `node`, and of no part of it.
-fn one_at(code: &Code, node: NodeId) -> Option[ExprId] {
+fn one_at(code: &Code, node: NodeId) -> Option<ExprId> {
     let hir = &code.body.hir
-    mut found: Option[ExprId] = None
+    mut found: Option<ExprId> = None
     for expr in hir.tables.exprs.ids() {
         if hir.tables.nodes[expr] == node && hir.tables.exprs[expr] is .Match(..) | .Is(..) {
             if found is Some(_) {
@@ -135,7 +135,7 @@ fn ends_alike(code: &Code, scrutinee: ExprId) -> bool {
 }
 
 /// The variant that a value of an enum with two is of where `matched` does not match it.
-fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option[Variant] {
+fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option<Variant> {
     let nth = match matched {
         .Variant(nth:, is_whole: true) => nth,
         _ => return None,
@@ -154,7 +154,7 @@ fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option[Var
     (variants.len() == 2 && !is_open).then(|| variants[1 - nth])
 }
 
-fn fallible(code: &Code, scrutinee: ExprId) -> Option[Fallible] {
+fn fallible(code: &Code, scrutinee: ExprId) -> Option<Fallible> {
     let program = code.program
     match program.types[code.body.hir.tables.tys[scrutinee]] {
         .Adt(def:, ..) => match program.lang.item_of(def) {
@@ -166,7 +166,7 @@ fn fallible(code: &Code, scrutinee: ExprId) -> Option[Fallible] {
     }
 }
 
-fn tested_arm(code: &Code, arm: Arm) -> Option[TestedArm] {
+fn tested_arm(code: &Code, arm: Arm) -> Option<TestedArm> {
     let hir = &code.body.hir
     let Arm(pats:, guard:, value:, ..) = arm
     if guard is Some(_) {

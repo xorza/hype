@@ -9,12 +9,12 @@ use core.target.{Arch, Os}
 comptime Half = u16
 comptime SIZE = WIDTH + 1
 comptime WIDTH = 2_usize
-comptime ROW: Array[Half, SIZE] = [0, 11, 257]
+comptime ROW: Array<Half, SIZE> = [0, 11, 257]
 comptime OFFSETS = [row_sum(&ROW), row_sum(&[9, 7, 5])]
 comptime WORDS = ["", "ab", "xyz"]
 comptime FIRST = keep(ROW[1])
 
-fn keep[T: Copy](value: T) -> T {
+fn keep<T: Copy>(value: T) -> T {
     value
 }
 
@@ -31,21 +31,21 @@ struct Table { row: &[Half], name: &Str }
 
 comptime TABLE = Table(name: WORDS[1], row: &ROW)
 
-struct Pending[T] { first: Option[T] = None, width: usize = size_of[T]() }
+struct Pending<T> { first: Option<T> = None, width: usize = size_of<T>() }
 
-impl[T] Pending[T] {
+impl<T> Pending<T> {
     fn add(self: &mut Self, value: T) {
         self.first = Some(value.move())
     }
 }
 
-fn pending[T]() -> Pending[T] {
+fn pending<T>() -> Pending<T> {
     Pending()
 }
 
-struct Scale[comptime N: usize] { }
+struct Scale<comptime N: usize> { }
 
-impl[comptime N: usize] Scale[N] {
+impl<comptime N: usize> Scale<N> {
     comptime FACTOR = N * 2
     comptime PAIR = [N, Self.FACTOR]
     fn second() -> usize {
@@ -65,7 +65,7 @@ enum Choice { First, Other }
 
 comptime CHOICE = Choice.Other
 
-fn fields[T](value: &T) -> u16 {
+fn fields<T>(value: &T) -> u16 {
     mut sum = 0_u16
     comptime for f in T.fields {
         comptime if f.type.name == "u16" {
@@ -77,7 +77,7 @@ fn fields[T](value: &T) -> u16 {
 
 enum Number { Empty, One(n: u16), Two(a: u16, b: u16) }
 
-fn total[E](value: &E) -> u16 {
+fn total<E>(value: &E) -> u16 {
     mut sum = 0_u16
     match value {
         comptime for v in E.variants {
@@ -91,12 +91,12 @@ fn total[E](value: &E) -> u16 {
     sum
 }
 
-struct Values[T] {
+struct Values<T> {
     id: u8,
     comptime for f in T.fields { comptime if f.type.is_number { f.name: f.type } }
 }
 
-struct Sized[T] { comptime if T.is_number { number: T } else { other: T } }
+struct Sized<T> { comptime if T.is_number { number: T } else { other: T } }
 
 @when(target.os == Os.Linux)
 fn on_linux() -> Os {
@@ -162,7 +162,7 @@ fn main() -> u8 {
     if count != 2 {
         return 7
     }
-    if Scale[4].second() != 8 || Scale[7].second() != 14 || Scale[6].PAIR[0] != 6 {
+    if Scale<4>.second() != 8 || Scale<7>.second() != 14 || Scale<6>.PAIR[0] != 6 {
         return 8
     }
     if ROW[Table.LAST] != 257 {
@@ -176,12 +176,12 @@ fn main() -> u8 {
             total(&Number.Two(b: 12, a: 5)) != 17 {
         return 11
     }
-    let columns = Values[(x: u16, flag: bool, y: u8)](id: 5, x: 40, y: 2)
+    let columns = Values<(x: u16, flag: bool, y: u8)>(id: 5, x: 40, y: 2)
     if columns.x != 40 || columns.y != 2 || columns.id != 5 {
         return 12
     }
-    let a_number = Sized[u16](number: 50)
-    let a_flag = Sized[bool](other: true)
+    let a_number = Sized<u16>(number: 50)
+    let a_flag = Sized<bool>(other: true)
     if a_number.number != 50 || !a_flag.other {
         return 13
     }
@@ -202,11 +202,11 @@ fn main() -> u8 {
     if item.width != 2 || (item.first else 0) != 70 {
         return 16
     }
-    let another = pending[u32]()
+    let another = pending<u32>()
     if another.width != 4 || (another.first else 8) != 8 {
         return 17
     }
-    let explicit = Pending[u8](width: 40, first: Some(2))
+    let explicit = Pending<u8>(width: 40, first: Some(2))
     if explicit.width != 40 || (explicit.first else 0) != 2 {
         return 18
     }

@@ -34,12 +34,12 @@ fn n(n: i32) { let g = if n == 0 { 2 } else { let k = 1_u8 } }
 src/main.hype:14:45: error: expected an integer, found `()`
 fn n(n: i32) { let g = if n == 0 { 2 } else { let k = 1_u8 } }
                                             ^^^^^^^^^^^^^^^^
-src/main.hype:20:37: error: expected `&dyn Tagged[Tag = u8]`, found `Crate[_]`
-    let it: &dyn Tagged[Tag = u8] = held
+src/main.hype:20:37: error: expected `&dyn Tagged<Tag = u8>`, found `Crate<_>`
+    let it: &dyn Tagged<Tag = u8> = held
                                     ^^^^
-src/main.hype:24:20: error: expected `&i32`, found `Crate[_]`
+src/main.hype:24:20: error: expected `&i32`, found `Crate<_>`
     let it: &i32 = held
                    ^^^^
-src/main.hype:28:19: error: expected `i32`, found `Crate[_]`
+src/main.hype:28:19: error: expected `i32`, found `Crate<_>`
     let it: i32 = held
                   ^^^^

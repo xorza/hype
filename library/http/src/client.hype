@@ -34,7 +34,7 @@ export struct Answer {
     export status: Status,
     export headers: Headers,
     /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
-    export length: Option[u64],
+    export length: Option<u64>,
     export body: Body,
 }
 
@@ -55,7 +55,7 @@ impl Client {
     }
 
     /// What the server gives for `url`.
-    export async fn get(self: &Self, url: &Url) -> Result[Answer, HttpError]
+    export async fn get(self: &Self, url: &Url) -> Result<Answer, HttpError>
             uses Clock, Net, Random, Tasks {
         self.send(Method.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
     }
@@ -76,12 +76,12 @@ impl Client {
         url: &Url,
         headers: &Headers,
         body: &[u8],
-    ) -> Result[Answer, HttpError]
+    ) -> Result<Answer, HttpError>
             uses Clock, Net, Random, Tasks {
         mut method = method
         mut body = body
         // What a redirect left of the two.
-        mut moved: Option[(url: Url, headers: Headers)] = None
+        mut moved: Option<(url: Url, headers: Headers)> = None
         let unpacks = self.limits.packing == Packing.Any && may_ask_for_packed(method, headers)
         for _ in 0..=self.limits.redirect_count_max {
             let (url:, headers:) = match &moved {
@@ -131,7 +131,7 @@ impl Client {
         url: &Url,
         headers: &Headers,
         length: Length,
-    ) -> Result[Exchange, HttpError]
+    ) -> Result<Exchange, HttpError>
             uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead.new(method, url, host.as_str(), headers, false, length)
@@ -159,7 +159,7 @@ impl Client {
         headers: &Headers,
         takes_packed: bool,
         body: &[u8],
-    ) -> Result[Answer, HttpError]
+    ) -> Result<Answer, HttpError>
             uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
         let length = Length.Known(u64.from(body.len()))
@@ -214,9 +214,9 @@ impl Answer {
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
     async fn leave(self: Self)
             uses Clock, Net, Random, Tasks {
-        mut room: Array[u8, LEFT_MAX] = Array.filled(0)
+        mut room: Array<u8, LEFT_MAX> = Array.filled(0)
         mut length = 0_usize
-        let left: Result[(), HttpError] = Tasks.timeout(LEFT_TIME, async || {
+        let left: Result<(), HttpError> = Tasks.timeout(LEFT_TIME, async || {
             while length < LEFT_MAX {
                 let count = self.body.read(&mut room[length..]).await()?
                 if count == 0 {
@@ -246,26 +246,26 @@ impl Exchange {
     }
 
     /// Writes more of the body. It is on its way then, but is not known to have come.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
+    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), HttpError>
             uses Clock, Net, Random, Tasks {
         self.body.way().write(bytes).await()
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
-    export async fn finish(self: &Self) -> Result[(), HttpError]
+    export async fn finish(self: &Self) -> Result<(), HttpError>
             uses Net, Tasks {
         self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
+    export async fn finish_with(self: &Self, trailers: &Headers) -> Result<(), HttpError>
             uses Net, Tasks {
         self.body.way().finish(Some(trailers)).await()
     }
 
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
     /// `body` is read.
-    export async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
+    export async fn answer(self: &Self) -> Result<AnswerHead, HttpError>
             uses Clock, Net, Random, Tasks {
         self.body.way().answer().await()
     }
@@ -279,7 +279,7 @@ impl Exchange {
 }
 
 /// Asks, and gives the start of the answer.
-async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result[AnswerHead, HttpError]
+async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result<AnswerHead, HttpError>
         uses Clock, Net, Random, Tasks {
     if body.len() <= PIECE_MAX {
         let written = match way.ask(head, body).await() {
@@ -293,7 +293,7 @@ async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result[An
         }
     }
     way.ask(head, "".as_bytes()).await()?
-    let refused: Channel[()] = Channel.new(heap, 0)
+    let refused: Channel<()> = Channel.new(heap, 0)
     let (left: written, right: answer) = Tasks.join(
         async || Tasks.race(
             async || write_rest(way, body).await(),
@@ -315,7 +315,7 @@ async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result[An
 }
 
 /// Writes what is left of a body, and its end.
-async fn write_rest(way: Way, rest: &[u8]) -> Result[(), HttpError]
+async fn write_rest(way: Way, rest: &[u8]) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     way.write(rest).await()?
     way.finish(None).await()
@@ -328,7 +328,7 @@ fn may_ask_for_packed(method: Method, headers: &Headers) -> bool {
 }
 
 /// How the body is packed, where it is so once and in a way that is known here.
-fn packing_of(headers: &Headers) -> Option[PackedBy] {
+fn packing_of(headers: &Headers) -> Option<PackedBy> {
     mut codings = headers.all("content-encoding")
     let first = codings.next()?
     if codings.next() is Some(_) {
@@ -342,7 +342,7 @@ fn packing_of(headers: &Headers) -> Option[PackedBy] {
 }
 
 /// Where the answer sends the request next, if it does.
-fn next_url(heap: Heap, url: &Url, answer: &Answer) -> Result[Option[Url], HttpError] {
+fn next_url(heap: Heap, url: &Url, answer: &Answer) -> Result<Option<Url>, HttpError> {
     if !(answer.status.code() is 301 | 302 | 303 | 307 | 308) {
         return Ok(None)
     }

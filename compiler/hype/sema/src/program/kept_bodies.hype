@@ -24,9 +24,9 @@ use value.symbol.Symbol
 /// The bodies that a program takes from the ones before it, and leaves to those after.
 pub struct BodyStore {
     /// Those of the packages that are proven.
-    pub taken: Map[PackageId, KeptBodies],
+    pub taken: Map<PackageId, KeptBodies>,
     /// Those of the packages that are checked, where they are left.
-    pub left: Option[Map[PackageId, BodyRows]],
+    pub left: Option<Map<PackageId, BodyRows>>,
 }
 
 impl BodyStore {
@@ -48,20 +48,20 @@ comptime COUNTS: usize = 3
 /// `bytes` starts with the head: the counts, the rows of the packages, of each body the place of its definition among those
 /// of the package, in their order, with where it starts, and where each row does. Then come the bodies and the rows.
 pub struct KeptBodies {
-    pub bytes: Vec[u8],
+    pub bytes: Vec<u8>,
     package_count: usize,
     body_count: usize,
     /// What each row is in this program, one more than its id, or 0 where it is not read yet.
-    known: Vec[u32],
+    known: Vec<u32>,
     /// Whether the packages it names were found to be in the same order here.
     pub is_in_order: bool,
     /// Where the body of each instance is, once the first is asked for.
-    pub instances: Option[Map[Instance, Placed]],
+    pub instances: Option<Map<Instance, Placed>>,
 }
 
 impl KeptBodies {
     /// `None` where nothing was left.
-    pub fn new(heap: Heap, bytes: Vec[u8]) -> Option[KeptBodies] {
+    pub fn new(heap: Heap, bytes: Vec<u8>) -> Option<KeptBodies> {
         if bytes.is_empty() {
             return None
         }
@@ -96,7 +96,7 @@ impl KeptBodies {
     }
 
     /// The rows of the packages that it names, in the order they were declared in.
-    pub fn packages(self: &Self, heap: Heap) -> Vec[usize] {
+    pub fn packages(self: &Self, heap: Heap) -> Vec<usize> {
         mut rows = Vec.new(heap)
         for nth in 0..self.package_count {
             rows.push(word(self.bytes.as_slice(), COUNTS + nth))
@@ -105,7 +105,7 @@ impl KeptBodies {
     }
 
     /// The body at `place`, where there is one.
-    pub fn body(self: &Self, place: usize) -> Option[Placed] {
+    pub fn body(self: &Self, place: usize) -> Option<Placed> {
         let nth = self.first_from(place)
         if nth == self.body_count {
             return None
@@ -115,7 +115,7 @@ impl KeptBodies {
     }
 
     /// The bodies at `place` and past it.
-    pub fn bodies_from(self: &Self, heap: Heap, place: usize) -> Vec[Placed] {
+    pub fn bodies_from(self: &Self, heap: Heap, place: usize) -> Vec<Placed> {
         (self.first_from(place)..self.body_count).map(|nth| self.nth(nth)).collect(heap)
     }
 
@@ -143,7 +143,7 @@ impl KeptBodies {
     }
 
     /// The id here of what the row at `nth` has, where it is read.
-    pub fn known(self: &Self, nth: usize) -> Option[usize] {
+    pub fn known(self: &Self, nth: usize) -> Option<usize> {
         let known = self.known[nth]
         (known != 0).then(|| usize.from(known - 1))
     }
@@ -161,7 +161,7 @@ fn word(bytes: &[u8], nth: usize) -> usize {
     number
 }
 
-fn push_word(bytes: &mut Vec[u8], number: usize) {
+fn push_word(bytes: &mut Vec<u8>, number: usize) {
     let number = u32.from(number)
     for at in 0..u32.from(WORD) {
         bytes.push(u8.wrapping_from(number >> (8 * at)))
@@ -181,7 +181,7 @@ pub enum Named {
     Items(id: ItemsId),
     Positions(id: PositionsId),
     Effects(id: EffectsId),
-    Sources(id: Id[[ResultSource]]),
+    Sources(id: Id<[ResultSource]>),
     Value(id: ValueId),
     Instance(id: InstanceId),
     Global(id: GlobalId),
@@ -189,14 +189,14 @@ pub enum Named {
 
 /// The bodies of a package as they are written, and their rows.
 pub struct BodyRows {
-    bodies: Vec[Placed],
-    body_bytes: Vec[u8],
+    bodies: Vec<Placed>,
+    body_bytes: Vec<u8>,
     /// Where each row starts in `row_bytes`.
-    rows: Vec[usize],
-    row_bytes: Vec[u8],
-    of_named: Map[Named, usize],
+    rows: Vec<usize>,
+    row_bytes: Vec<u8>,
+    of_named: Map<Named, usize>,
     /// The rows with something that no other program knows.
-    own: Set[usize],
+    own: Set<usize>,
     instance_count: usize,
 }
 
@@ -233,7 +233,7 @@ impl BodyRows {
         self.body_bytes.push_all(bytes)
     }
 
-    pub fn row(self: &Self, named: Named) -> Option[FoundRow] {
+    pub fn row(self: &Self, named: Named) -> Option<FoundRow> {
         let nth = *self.of_named.get(&named)?
         Some(FoundRow(nth:, is_shared: !self.own.contains(&nth)))
     }
@@ -250,8 +250,8 @@ impl BodyRows {
     }
 
     /// All of them, as [`KeptBodies`] has them. `first_of` gives the first definition of a package.
-    pub fn bytes(self: &Self, heap: Heap, first_of: &fn(PackageId) -> usize) -> Vec[u8] {
-        mut packages: Vec[(first: usize, row: usize)] = Vec.new(heap)
+    pub fn bytes(self: &Self, heap: Heap, first_of: &fn(PackageId) -> usize) -> Vec<u8> {
+        mut packages: Vec<(first: usize, row: usize)> = Vec.new(heap)
         for (key: named, value: row) in &self.of_named {
             if *named is .Package(package) {
                 packages.push((first: first_of(package), row: *row))
@@ -261,7 +261,7 @@ impl BodyRows {
         mut bodies = Vec.from_slice(heap, self.bodies.as_slice())
         bodies.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
         let head = (COUNTS + packages.len() + 2 * bodies.len() + self.rows.len()) * WORD
-        mut bytes: Vec[u8] = Vec.new(heap)
+        mut bytes: Vec<u8> = Vec.new(heap)
         bytes.reserve(head + self.body_bytes.len() + self.row_bytes.len())
         push_word(&mut bytes, packages.len())
         push_word(&mut bytes, bodies.len())

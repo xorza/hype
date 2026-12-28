@@ -21,13 +21,13 @@ struct Vec2 { x: f32, y: f32 }
 struct Tower { level: u8, pos: Vec2 }
 
 @derive(Eq, Show)
-struct Pair[T] { a: T, b: T }
+struct Pair<T> { a: T, b: T }
 
 @derive(Eq, Show)
 struct Unit { }
 
 @derive(Eq)
-struct Bag { name: String, items: Vec[Tower], best: Box[Tower], sides: Array[i32, 2], tag: &Str }
+struct Bag { name: String, items: Vec<Tower>, best: Box<Tower>, sides: Array<i32, 2>, tag: &Str }
 
 fn tower(level: u8) -> Tower {
     Tower(level:, pos: Vec2(x: 1.0, y: 2.0))
@@ -50,7 +50,7 @@ enum Shape { Circle(r: f64), Rect(min: Vec2, side: i32), Empty }
 enum Lone { Only(tag: &Str) }
 
 @derive(Eq, Show)
-enum Tree[T] { Leaf, Named(name: String, of: T) }
+enum Tree<T> { Leaf, Named(name: String, of: T) }
 
 struct Skip { }
 struct Unread { }
@@ -75,14 +75,14 @@ trait Validate {
 
 // Each field is private to this module, as the derive of a trait of another one is written here.
 @derive(Clone, Reset)
-struct Save { score: i32, tag: Tag, best: Array[Tag, 1] }
+struct Save { score: i32, tag: Tag, best: Array<Tag, 1> }
 
-struct Slots[T] {
+struct Slots<T> {
     comptime for f in T.fields { f.name: Tag }
     count: i32,
 }
-impl[T] Clone for Slots[T] { }
-impl[T] Reset for Slots[T] { }
+impl<T> Clone for Slots<T> { }
+impl<T> Reset for Slots<T> { }
 
 struct Tag { n: i32 }
 impl Clone for Tag {
@@ -107,11 +107,11 @@ struct Player {
     name: &Str,
 }
 
-struct Kept[T] { comptime for f in T.fields {
+struct Kept<T> { comptime for f in T.fields {
     comptime if !f.has(Skip) { @Label(len: 1, first: 2) f.name: f.type }
 } }
 
-fn fields[T]()
+fn fields<T>()
         uses Out {
     comptime if T.has(Label) {
         comptime label = T.attr(Label)
@@ -151,8 +151,8 @@ fn main(heap: Heap)
     Out.print(Some(rect) == Some(rect))
     Out.print(Some(rect) == Some(Shape.Empty))
     Out.print(Some(rect) == None)
-    let ok: Result[i32, Lone] = Ok(3)
-    let err: Result[i32, Lone] = Err(Lone.Only("e"))
+    let ok: Result<i32, Lone> = Ok(3)
+    let err: Result<i32, Lone> = Err(Lone.Only("e"))
     Out.print("${ok == Ok(3)} ${ok == Ok(4)} ${ok == err} ${err == err}")
     Out.print(Player(hp: 100, cache: Cache(), side: -1, name: "in").valid())
     Out.print(Player(hp: 101, cache: Cache(), side: 0, name: "hp").valid())
@@ -161,14 +161,14 @@ fn main(heap: Heap)
     mut copy = save.clone()
     save.reset()
     Out.print("${save.score} ${save.tag.n} ${copy.score} ${copy.tag.n} ${copy.best[0].n}")
-    mut slots = Slots[Vec2](x: Tag(n: 1), y: Tag(n: 2), count: 3).clone()
+    mut slots = Slots<Vec2>(x: Tag(n: 1), y: Tag(n: 2), count: 3).clone()
     Out.print("${slots.x.n} ${slots.y.n} ${slots.count}")
     slots.reset()
     Out.print("${slots.x.n} ${slots.y.n} ${slots.count}")
-    fields[Player]()
-    fields[Kept[Player]]()
-    fields[Kept[Tower]]()
-    fields[(a: i32)]()
+    fields<Player>()
+    fields<Kept<Player>>()
+    fields<Kept<Tower>>()
+    fields<(a: i32)>()
 }
 //- src/markers.hype
 pub struct Range { pub min: i32, pub max: i32 }
@@ -182,7 +182,7 @@ impl Clone for i32 {
         *self
     }
 }
-impl[T: Clone] Clone for Array[T, 1] {
+impl<T: Clone> Clone for Array<T, 1> {
     fn clone(self: &Self) -> Self {
         [self[0].clone()]
     }
@@ -201,7 +201,7 @@ impl Reset for i32 {
         *self = 0
     }
 }
-impl[T: Reset] Reset for Array[T, 1] {
+impl<T: Reset> Reset for Array<T, 1> {
     fn reset(self: &mut Self) {
         self[0].reset()
     }

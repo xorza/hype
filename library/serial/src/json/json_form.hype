@@ -59,7 +59,7 @@ impl LineFields {
 }
 
 impl Encode for LineFields {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         mut len = 0_usize
         self.of.each(|_, _| len += 1)
         to.map(len)

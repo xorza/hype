@@ -82,7 +82,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         .Def(def) => Scope.of_def(resolver.program, def),
         .Impl(block) => Scope.of_impl(resolver.program, block),
     }
-    mut copied: Vec[TyId] = Vec.new(resolver.program.heap)
+    mut copied: Vec<TyId> = Vec.new(resolver.program.heap)
     for nth in 0..resolver.scope.generic_scope.len() {
         let ty = match resolver.param_arg(nth) {
             Ok(.Ty(ty)) => ty,
@@ -122,7 +122,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
     resolver.program.traits.assumed_bounds.insert(of, run).drop()
 }
 
-fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound]) {
+fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>) {
     let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
     resolver.scope = Scope.of_impl(resolver.program, block)
     match of {
@@ -171,7 +171,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
     resolver.program.defs.bounds[def] = run
 }
 
-fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
+fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec<Bound>) {
     let Def(node:, parent:, ..) = resolver.program.defs[def]
     let audience = audience_of(resolver.program, def)
     let inherited = match parent {
@@ -240,7 +240,7 @@ fn param_bounds(
     list: NodeList,
     first: usize,
     audience: Audience,
-    bounds: &mut Vec[Bound],
+    bounds: &mut Vec<Bound>,
 ) {
     for nth in 0..list.len() {
         let bound = match resolver.node(resolver.nth(list, nth)) {
@@ -262,7 +262,7 @@ fn bounds_of(
     node: NodeId,
     ty: TyId,
     audience: Audience,
-    bounds: &mut Vec[Bound],
+    bounds: &mut Vec<Bound>,
 ) {
     let of = resolver.scope.reading else { panic("a bound is stated by an item or a block") }
     mut traits = Vec.new(resolver.program.heap)
@@ -284,7 +284,7 @@ pub(parent) fn asked(
     ty: TyId,
     audience: Audience,
     of: BoundsOf,
-) -> Result[Asked, Reported] {
+) -> Result<Asked, Reported> {
     resolver.in_header(|resolver| asked_in_bound(resolver, node, ty, audience, of))
 }
 
@@ -294,7 +294,7 @@ fn asked_in_bound(
     ty: TyId,
     audience: Audience,
     of: BoundsOf,
-) -> Result[Asked, Reported] {
+) -> Result<Asked, Reported> {
     let trait_ref = trait_ref_with(resolver, node, ty, audience, Wanted.Trait, Stating.Allowed)?
     let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
     if items == NO_ITEMS {
@@ -312,13 +312,13 @@ fn asked_in_bound(
 /// builds on has an end, however it is walked.
 fn settle_supertraits(resolver: &mut Resolver) {
     let heap = resolver.program.heap
-    mut traits: Vec[DefId] = Vec.new(heap)
+    mut traits: Vec<DefId> = Vec.new(heap)
     for def in resolver.program.defs.ids() {
         if resolver.program.defs[def].kind == DefKind.Trait {
             traits.push(def)
         }
     }
-    mut in_circle: Vec[(def: DefId, bounds: Vec[usize])] = Vec.new(heap)
+    mut in_circle: Vec<(def: DefId, bounds: Vec<usize>)> = Vec.new(heap)
     for def in &traits {
         mut bounds = Vec.new(heap)
         for nth in own_supertraits(resolver.program, *def) {
@@ -344,7 +344,7 @@ fn settle_supertraits(resolver: &mut Resolver) {
     // left of the others is asked again. No circle is left, so there is an innermost one.
     mut asked = traits.move()
     loop {
-        mut over: Vec[DefId] = Vec.new(heap)
+        mut over: Vec<DefId> = Vec.new(heap)
         for def in &asked {
             if has_too_many_supertraits(resolver.program, *def) {
                 over.push(*def)
@@ -380,7 +380,7 @@ fn has_too_many_supertraits(program: &mut Program, def: DefId) -> bool {
 }
 
 /// The bounds of the trait `def` that say what it builds on, by their places in the program's.
-pub fn own_supertraits(program: &Program, def: DefId) -> Vec[usize] {
+pub fn own_supertraits(program: &Program, def: DefId) -> Vec<usize> {
     mut found = Vec.new(program.heap)
     for nth in program.defs.bounds[def] {
         if is_self(program, self_arg(program, program.defs.predicates[nth].trait_ref)) {

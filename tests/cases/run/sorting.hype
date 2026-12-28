@@ -15,7 +15,7 @@ use std.out.Out
 struct Card { rank: u64, came: u64 }
 
 fn is_sorted(heap: Heap, count: u64, ranks: u64) -> bool {
-    mut cards: Vec[Card] = Vec.new(heap)
+    mut cards: Vec<Card> = Vec.new(heap)
     mut state = count + 1
     for came in 0..count {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
@@ -44,7 +44,7 @@ fn main(heap: Heap)
     for word in &words {
         Out.print("'${*word}'")
     }
-    mut texts: Vec[String] = Vec.new(heap)
+    mut texts: Vec<String> = Vec.new(heap)
     for n in 0..12_i64 {
         texts.push(String.from(heap, n))
     }

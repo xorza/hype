@@ -31,12 +31,12 @@ pub struct Frame {
     /// What the pointer looks like over it.
     pub cursor: Cursor,
     /// Where the person types in it.
-    pub text_area: Option[KeptArea],
+    pub text_area: Option<KeptArea>,
     /// What takes the files that are dropped on it, where it takes any.
-    pub drops: Option[*mut DropTarget],
+    pub drops: Option<*mut DropTarget>,
     pub state: WindowState,
     /// What it goes back to, while it is fullscreen.
-    pub before: Option[Before],
+    pub before: Option<Before>,
 }
 
 @derive(Copy)

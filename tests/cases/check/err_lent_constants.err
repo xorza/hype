@@ -57,10 +57,10 @@ src/main.hype:32:22: note: a value in no place ends with its statement
 fn field() -> &i32 { &Point(x: 1, y: 2).x }
                      ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:33:33: error: the result refers to `[1, two()]`, which ends with the call
-fn inside() -> &Array[i32, 2] { &[1, two()] }
+fn inside() -> &Array<i32, 2> { &[1, two()] }
                                 ^^^^^^^^^^^
 src/main.hype:33:33: note: a value in no place ends with its statement
-fn inside() -> &Array[i32, 2] { &[1, two()] }
+fn inside() -> &Array<i32, 2> { &[1, two()] }
                                 ^^^^^^^^^^^
 src/main.hype:36:5: error: the result refers to `[1, n]`, which ends with the call
     &[1, n]
@@ -69,22 +69,22 @@ src/main.hype:36:5: note: a value in no place ends with its statement
     &[1, n]
     ^^^^^^^
 src/main.hype:38:44: error: the result refers to `N`, which ends with the call
-fn length[comptime N: usize]() -> &usize { &N }
+fn length<comptime N: usize>() -> &usize { &N }
                                            ^^
 src/main.hype:38:44: note: a value in no place ends with its statement
-fn length[comptime N: usize]() -> &usize { &N }
+fn length<comptime N: usize>() -> &usize { &N }
                                            ^^
 src/main.hype:39:36: error: the result refers to `Of(value: t.move())`, which ends with the call
-fn of_generic[T](t: T) -> &Of[T] { &Of(value: t.move()) }
+fn of_generic<T>(t: T) -> &Of<T> { &Of(value: t.move()) }
                                    ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:39:36: note: a value in no place ends with its statement
-fn of_generic[T](t: T) -> &Of[T] { &Of(value: t.move()) }
+fn of_generic<T>(t: T) -> &Of<T> { &Of(value: t.move()) }
                                    ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:40:38: error: the result refers to `[1, 2]`, which ends with the call
-fn mutable() -> &mut Array[i32, 2] { &mut [1, 2] }
+fn mutable() -> &mut Array<i32, 2> { &mut [1, 2] }
                                      ^^^^^^^^^^^
 src/main.hype:40:38: note: a value in no place ends with its statement
-fn mutable() -> &mut Array[i32, 2] { &mut [1, 2] }
+fn mutable() -> &mut Array<i32, 2> { &mut [1, 2] }
                                      ^^^^^^^^^^^
 src/main.hype:42:23: error: the result refers to `1 / 0`, which ends with the call
     if is_it { return &(1 / 0) }

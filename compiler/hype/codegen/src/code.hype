@@ -16,17 +16,17 @@ use shifts.Shifts
 /// next function, so a function costs no allocation once one as large was written.
 pub struct Code {
     /// The bytes written so far.
-    pub bytes: Vec[u8],
+    pub bytes: Vec<u8>,
     /// Where each label is, in bytes from the function's start, once it is bound.
-    labels: Vec[Option[usize]],
+    labels: Vec<Option<usize>>,
     /// Where the label bound last is.
     last_label: usize,
-    pub links: Vec[Link],
+    pub links: Vec<Link>,
     pub rows: Rows,
     /// The caller's registers that are in the frame, in the order they are written.
-    pub saved: Vec[SavedReg],
+    pub saved: Vec<SavedReg>,
     /// Where each instruction is that returns, once the frame is gone.
-    pub returns: Vec[usize],
+    pub returns: Vec<usize>,
     pub shifts: Shifts,
 }
 
@@ -40,7 +40,7 @@ pub struct Link {
     /// Where they are, in bytes from the function's start.
     pub at: usize,
     pub kind: RelocationKind,
-    pub target: Id[Named],
+    pub target: Id<Named>,
 }
 
 impl Code {
@@ -115,7 +115,7 @@ impl Code {
     }
 
     /// The four bytes at `at` hold an address.
-    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Named]) {
+    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id<Named>) {
         self.links.push(Link(at:, kind:, target:))
     }
 

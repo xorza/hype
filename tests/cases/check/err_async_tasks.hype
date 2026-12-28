@@ -32,9 +32,9 @@ async fn hidden(named: &dyn Named)
     Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
 }
 
-fn read[T](_value: &T) { }
+fn read<T>(_value: &T) { }
 
-async fn any[T](value: T)
+async fn any<T>(value: T)
         uses Tasks {
     Tasks.race(async || read(&value), async || 1_u8).await().drop()
 }
@@ -62,14 +62,14 @@ async fn counted()
     Tasks.join(async || Count.next(), async || Count.next()).await().drop()
 }
 
-async fn within(arena: &Arena, named: &dyn Named) -> Result[usize, TimedOut]
+async fn within(arena: &Arena, named: &dyn Named) -> Result<usize, TimedOut>
         uses Tasks {
     let length = Box.new(arena, named.name().len())
     wait().await()
     Ok(*length)
 }
 
-async fn no_item() -> Option[*u8] { None }
+async fn no_item() -> Option<*u8> { None }
 
 async fn items(heap: Heap, arena: &Arena)
         uses Tasks {
@@ -78,7 +78,7 @@ async fn items(heap: Heap, arena: &Arena)
 }
 
 // What tasks share is `Sync`, which these are where what they hold is `Send`.
-async fn shared(channel: &Channel[*u8], locked: &Mutex[*u8], well: &Channel[u8])
+async fn shared(channel: &Channel<*u8>, locked: &Mutex<*u8>, well: &Channel<u8>)
         uses Tasks {
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
     Tasks.join(async || well.close(), async || well.receive().await()).await().drop()

@@ -24,7 +24,7 @@ pub struct OldSource {
     /// What the next value is read by.
     step: usize,
     /// What is open, the outermost first.
-    open: Vec[Open],
+    open: Vec<Open>,
 }
 
 @derive(Copy)
@@ -45,7 +45,7 @@ impl OldSource {
         OldSource(bytes: bytes.move(), schema:, plan:, step: plan.root, open: Vec.new(heap))
     }
 
-    pub fn finish(self: &Self) -> Result[(), ReadError] {
+    pub fn finish(self: &Self) -> Result<(), ReadError> {
         self.bytes.finish()
     }
 
@@ -66,7 +66,7 @@ impl OldSource {
     }
 
     /// A whole number that is no more than 64 bits with its sign.
-    fn whole(self: &mut Self) -> Result[Option[i64], ReadError] {
+    fn whole(self: &mut Self) -> Result<Option<i64>, ReadError> {
         Ok(
             Some(match self.form() {
                 .Unsigned(8) => i64.from(self.bytes.byte()?),
@@ -84,7 +84,7 @@ impl OldSource {
     }
 
     /// Goes past a value of the type `node`.
-    fn pass(self: &mut Self, node: usize, depth: usize) -> Result[(), ReadError] {
+    fn pass(self: &mut Self, node: usize, depth: usize) -> Result<(), ReadError> {
         if depth == PASS_MAX {
             fail ReadError.new(self.bytes.heap(), ReadErrorKind.TooDeep, self.bytes.at())
         }
@@ -134,7 +134,7 @@ impl OldSource {
         Ok(())
     }
 
-    fn pass_items(self: &mut Self, of: usize, len: usize, depth: usize) -> Result[(), ReadError] {
+    fn pass_items(self: &mut Self, of: usize, len: usize, depth: usize) -> Result<(), ReadError> {
         mut count = 0_usize
         while self.bytes.has_item(count, len)? {
             self.pass(of, depth + 1)?
@@ -148,7 +148,7 @@ impl OldSource {
         start: usize,
         len: usize,
         depth: usize,
-    ) -> Result[(), ReadError] {
+    ) -> Result<(), ReadError> {
         for at in start..start + len {
             self.bytes.field()?
             self.pass(self.schema.members[at].of.at, depth + 1)?
@@ -170,21 +170,21 @@ impl Source for OldSource {
         self.bytes.at()
     }
 
-    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+    fn boolean(self: &mut Self) -> Result<bool, ReadError> {
         if self.form() != Form.Bool {
             other_shape()
         }
         self.bytes.boolean()
     }
 
-    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+    fn byte(self: &mut Self) -> Result<u8, ReadError> {
         if self.form() != Form.Unsigned(8) {
             other_shape()
         }
         self.bytes.byte()
     }
 
-    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+    fn unsigned(self: &mut Self) -> Result<u64, ReadError> {
         match self.form() {
             .Unsigned(8) => Ok(u64.from(self.bytes.byte()?)),
             .Unsigned(_) => self.bytes.unsigned(),
@@ -192,25 +192,25 @@ impl Source for OldSource {
         }
     }
 
-    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+    fn signed(self: &mut Self) -> Result<i64, ReadError> {
         Ok(self.whole()? else { other_shape() })
     }
 
-    fn signed_byte(self: &mut Self) -> Result[i8, ReadError] {
+    fn signed_byte(self: &mut Self) -> Result<i8, ReadError> {
         if self.form() != Form.Signed(8) {
             other_shape()
         }
         self.bytes.signed_byte()
     }
 
-    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+    fn float32(self: &mut Self) -> Result<f32, ReadError> {
         if self.form() == Form.Float(32) {
             return self.bytes.float32()
         }
         Ok(f32.from(self.whole()? else { other_shape() }))
     }
 
-    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+    fn float64(self: &mut Self) -> Result<f64, ReadError> {
         match self.form() {
             .Float(32) => Ok(f64.from(self.bytes.float32()?)),
             .Float(_) => self.bytes.float64(),
@@ -218,21 +218,21 @@ impl Source for OldSource {
         }
     }
 
-    fn character(self: &mut Self) -> Result[char, ReadError] {
+    fn character(self: &mut Self) -> Result<char, ReadError> {
         if self.form() != Form.Char {
             other_shape()
         }
         self.bytes.character()
     }
 
-    fn text(self: &mut Self) -> Result[String, ReadError] {
+    fn text(self: &mut Self) -> Result<String, ReadError> {
         if self.form() != Form.Text {
             other_shape()
         }
         self.bytes.text()
     }
 
-    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+    fn is_some(self: &mut Self) -> Result<bool, ReadError> {
         match self.plan.step(self.step) {
             .Maybe(of) => {
                 self.step = of
@@ -246,7 +246,7 @@ impl Source for OldSource {
         }
     }
 
-    fn list(self: &mut Self) -> Result[usize, ReadError] {
+    fn list(self: &mut Self) -> Result<usize, ReadError> {
         if !(self.plan.step(self.step) is .List(_)) {
             other_shape()
         }
@@ -254,7 +254,7 @@ impl Source for OldSource {
         self.bytes.list()
     }
 
-    fn array(self: &mut Self, len: usize) -> Result[(), ReadError] {
+    fn array(self: &mut Self, len: usize) -> Result<(), ReadError> {
         if !(self.plan.step(self.step) is .Row(..)) {
             other_shape()
         }
@@ -262,7 +262,7 @@ impl Source for OldSource {
         self.bytes.array(len)
     }
 
-    fn run(self: &mut Self, of: Run, len: usize) -> Result[Option[&[u8]], ReadError] {
+    fn run(self: &mut Self, of: Run, len: usize) -> Result<Option<&[u8]>, ReadError> {
         let form = match of {
             .Bytes => Form.Unsigned(8),
             .Floats32 => Form.Float(32),
@@ -277,7 +277,7 @@ impl Source for OldSource {
         }
     }
 
-    fn has_item(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError] {
+    fn has_item(self: &mut Self, count: usize, len: usize) -> Result<bool, ReadError> {
         self.step = self.item_step()
         let has_more = self.bytes.has_item(count, len)?
         if !has_more {
@@ -286,7 +286,7 @@ impl Source for OldSource {
         Ok(has_more)
     }
 
-    fn map(self: &mut Self) -> Result[usize, ReadError] {
+    fn map(self: &mut Self) -> Result<usize, ReadError> {
         if !(self.plan.step(self.step) is .Map(..)) {
             other_shape()
         }
@@ -294,7 +294,7 @@ impl Source for OldSource {
         self.bytes.map()
     }
 
-    fn has_key(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError] {
+    fn has_key(self: &mut Self, count: usize, len: usize) -> Result<bool, ReadError> {
         if self.plan.step(self.last().step) is .Map(key:, ..) {
             self.step = key
         }
@@ -305,14 +305,14 @@ impl Source for OldSource {
         Ok(has_more)
     }
 
-    fn value(self: &mut Self) -> Result[(), ReadError] {
+    fn value(self: &mut Self) -> Result<(), ReadError> {
         if self.plan.step(self.last().step) is .Map(value:, ..) {
             self.step = value
         }
         self.bytes.value()
     }
 
-    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result<(), ReadError> {
         if self.plan.step(self.step) is .Fields(len:, ..) {
             self.start(false)
             self.bytes.fields(name, len)
@@ -323,9 +323,9 @@ impl Source for OldSource {
 
     fn next_field(
         self: &mut Self,
-        _tag: Option[Tag],
-        _place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Option[usize], ReadError] {
+        _tag: Option<Tag>,
+        _place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Option<usize>, ReadError> {
         loop {
             let open = self.last()
             let (nth:, is_variant:) = (nth: open.next, is_variant: open.is_variant)
@@ -357,8 +357,8 @@ impl Source for OldSource {
         name: &TypeName,
         tag: &Str,
         _count: usize,
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Found, ReadError] {
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Found, ReadError> {
         let (start:, len:) = match self.plan.step(self.step) {
             .Variants(start:, len:) => (start:, len:),
             _ => other_shape(),
@@ -373,11 +373,11 @@ impl Source for OldSource {
         Ok(Found(place: to.place, tag_at: None, is_wrapped: false))
     }
 
-    fn variant_fields(self: &mut Self, _found: &Found, _count: usize) -> Result[bool, ReadError] {
+    fn variant_fields(self: &mut Self, _found: &Found, _count: usize) -> Result<bool, ReadError> {
         Ok(true)
     }
 
-    fn variant_end(self: &mut Self, found: &Found) -> Result[(), ReadError] {
+    fn variant_end(self: &mut Self, found: &Found) -> Result<(), ReadError> {
         self.open.pop().drop()
         self.bytes.variant_end(found)
     }

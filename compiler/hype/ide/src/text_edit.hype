@@ -14,13 +14,13 @@ export struct TextEdit { export at: Span, export text: String }
 ///
 /// The lines that stay before the first change and after the last are left out, so what an editor
 /// keeps for a line there, as its cursor, stays.
-export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option[TextEdit] {
+export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option<TextEdit> {
     let formatted = format_tree.format(heap, name, ast, text)
     difference(heap, text, formatted.as_str())
 }
 
 /// The lines of `old` that `new` has others for. `None` where they are the same.
-pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option[TextEdit] {
+pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option<TextEdit> {
     if old == new {
         return None
     }

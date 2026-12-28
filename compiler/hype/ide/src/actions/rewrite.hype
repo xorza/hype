@@ -29,10 +29,10 @@ pub struct Rewrite {
     file: FileId,
     module: ModuleId,
     /// Those of what is written, none in another.
-    edits: Vec[Edit],
+    edits: Vec<Edit>,
     /// The paths that are to be brought in.
-    used: Vec[String],
-    names: Vec[String],
+    used: Vec<String>,
+    names: Vec<String>,
 }
 
 impl Rewrite {
@@ -63,7 +63,7 @@ impl Rewrite {
         self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())]))
     }
 
-    pub fn write(self: &mut Self, at: Span, pieces: Vec[Piece]) {
+    pub fn write(self: &mut Self, at: Span, pieces: Vec<Piece>) {
         self.edits.push(Edit(at:, pieces: pieces.move()))
     }
 
@@ -115,7 +115,7 @@ impl Rewrite {
     }
 
     /// Has the name of `def` stand for it in the module, or says why it cannot.
-    pub fn name(self: &mut Self, def: DefId) -> Result[(), String] {
+    pub fn name(self: &mut Self, def: DefId) -> Result<(), String> {
         let program = self.program
         let name = program.name(def)
         let of = program.defs[def]
@@ -154,13 +154,13 @@ impl Rewrite {
     }
 
     /// The changes that make it: each item that has one is laid out again, and no other.
-    pub fn finish(mut self: Self) -> Result[Vec[Change], String] {
+    pub fn finish(mut self: Self) -> Result<Vec<Change>, String> {
         let heap = self.program.heap
         let file = self.file
         let name = self.program.sources.files()[file].name()
         let text = self.program.sources.files()[file].text()
         let ast = self.program.sources.ast(file)
-        mut changes: Vec[Change] = Vec.new(heap)
+        mut changes: Vec<Change> = Vec.new(heap)
         if !self.used.is_empty() {
             let lines = UsedLines.new(heap, name, ast, text, text.len()) else {
                 fail String.from(heap, "the `use` lines are not whole")

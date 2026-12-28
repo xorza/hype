@@ -11,7 +11,7 @@ use terminal.event.{Event, Key, Modifiers}
 use terminal.screen.sequences.{PASTED_MAX, Sequences}
 
 /// What `parts` give, each of which comes after the one before, and in the end nothing more.
-fn events(heap: Heap, parts: &[&[u8]]) -> Vec[Event] {
+fn events(heap: Heap, parts: &[&[u8]]) -> Vec<Event> {
     mut sequences = Sequences.new(heap)
     mut events = Vec.new(heap)
     for part in parts {

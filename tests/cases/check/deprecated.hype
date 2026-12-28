@@ -52,7 +52,7 @@ fn extents(e: Extent) -> i32 { plus(e.width, LEN) + append(1) }
 
 fn time() -> i32 uses Clock, Timer { Clock.now() + Timer.now() }
 
-fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+fn total<T: Area>(x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
 
 fn sizes(s: Size, e: Extent) -> i32 {
     let Size(width:, w:) = s
@@ -76,7 +76,7 @@ fn round() -> Shape { Shape.Round(1) }
 fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
 
 // The fields a loop goes over are named by no one.
-fn every[T](x: &T) {
+fn every<T>(x: &T) {
     comptime for f in T.fields { let _ = &x.field(f.name) }
 }
 

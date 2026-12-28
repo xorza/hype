@@ -25,7 +25,7 @@ pub struct Written {
 
 impl Written {
     /// Puts what stands before its bytes behind `out`.
-    pub fn write_head(self: Self, out: &mut Vec[u8]) {
+    pub fn write_head(self: Self, out: &mut Vec<u8>) {
         // Here both have to be wide, or none.
         let is_wide = self.packed_len >= ALL_OF_4 || self.len >= ALL_OF_4
         put(out, HEAD, 4)
@@ -47,7 +47,7 @@ impl Written {
     }
 
     /// Puts what the directory says of it behind `out`.
-    pub fn write_listed(self: Self, out: &mut Vec[u8]) {
+    pub fn write_listed(self: Self, out: &mut Vec<u8>) {
         mut wide_len = 0_u64
         for number in &[self.len, self.packed_len, self.from] {
             if *number >= ALL_OF_4 {
@@ -79,7 +79,7 @@ impl Written {
     }
 
     /// What is the same in both, up to how long the name is.
-    fn write_both(self: Self, out: &mut Vec[u8], is_wide: bool, packed_len: u64, len: u64) {
+    fn write_both(self: Self, out: &mut Vec<u8>, is_wide: bool, packed_len: u64, len: u64) {
         put(out, self.version(is_wide), 2)
         // That the name is UTF-8, which is said only where it matters.
         put(out, if is_ascii(self.name) { 0 } else { 0x800 }, 2)
@@ -97,7 +97,7 @@ impl Written {
     }
 
     /// The time in UTC, where it is one of 32 bits.
-    fn unix_s(self: Self) -> Option[i64] {
+    fn unix_s(self: Self) -> Option<i64> {
         let s = self.modified.unix_s()
         if s >= -(1 << 31) && s < 1 << 31 { Some(s) } else { None }
     }
@@ -106,7 +106,7 @@ impl Written {
         if self.unix_s() is Some(_) { 9 } else { 0 }
     }
 
-    fn write_time(self: Self, out: &mut Vec[u8]) {
+    fn write_time(self: Self, out: &mut Vec<u8>) {
         if self.unix_s() is Some(s) {
             put(out, 0x5455, 2)
             put(out, 5, 2)
@@ -117,7 +117,7 @@ impl Written {
 }
 
 /// Puts the end behind `out`, with the directory that is there from `from` on.
-pub fn write_end(out: &mut Vec[u8], from: u64, count: u64) {
+pub fn write_end(out: &mut Vec<u8>, from: u64, count: u64) {
     let to = u64.from(out.len())
     if count >= ALL_OF_2 || to - from >= ALL_OF_4 || from >= ALL_OF_4 {
         put(out, WIDE_END, 4)

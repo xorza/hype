@@ -21,29 +21,29 @@ fn hide(words: &mut [u64]) {
 /// What the compiler computed of each operator, or its run did where `is_hidden`.
 fn of_all(is_hidden: bool) -> u64 {
     mut hash = 14_695_981_039_346_656_037_u64
-    hash = of_type[i1](hash, 1, is_hidden)
-    hash = of_type[u1](hash, 1, is_hidden)
-    hash = of_type[i7](hash, 7, is_hidden)
-    hash = of_type[u7](hash, 7, is_hidden)
-    hash = of_type[i8](hash, 8, is_hidden)
-    hash = of_type[u8](hash, 8, is_hidden)
-    hash = of_type[i9](hash, 9, is_hidden)
-    hash = of_type[u9](hash, 9, is_hidden)
-    hash = of_type[i31](hash, 31, is_hidden)
-    hash = of_type[u31](hash, 31, is_hidden)
-    hash = of_type[i32](hash, 32, is_hidden)
-    hash = of_type[u32](hash, 32, is_hidden)
-    hash = of_type[i33](hash, 33, is_hidden)
-    hash = of_type[u33](hash, 33, is_hidden)
-    hash = of_type[i63](hash, 63, is_hidden)
-    hash = of_type[u63](hash, 63, is_hidden)
-    hash = of_type[i64](hash, 64, is_hidden)
-    of_type[u64](hash, 64, is_hidden)
+    hash = of_type<i1>(hash, 1, is_hidden)
+    hash = of_type<u1>(hash, 1, is_hidden)
+    hash = of_type<i7>(hash, 7, is_hidden)
+    hash = of_type<u7>(hash, 7, is_hidden)
+    hash = of_type<i8>(hash, 8, is_hidden)
+    hash = of_type<u8>(hash, 8, is_hidden)
+    hash = of_type<i9>(hash, 9, is_hidden)
+    hash = of_type<u9>(hash, 9, is_hidden)
+    hash = of_type<i31>(hash, 31, is_hidden)
+    hash = of_type<u31>(hash, 31, is_hidden)
+    hash = of_type<i32>(hash, 32, is_hidden)
+    hash = of_type<u32>(hash, 32, is_hidden)
+    hash = of_type<i33>(hash, 33, is_hidden)
+    hash = of_type<u33>(hash, 33, is_hidden)
+    hash = of_type<i63>(hash, 63, is_hidden)
+    hash = of_type<u63>(hash, 63, is_hidden)
+    hash = of_type<i64>(hash, 64, is_hidden)
+    of_type<u64>(hash, 64, is_hidden)
 }
 
 /// Gathers each operator of each two of the numbers at the ends of a type of `width` bits, where it does not
 /// panic, and the shifts by each count of them that the type has.
-fn of_type[T](hash: u64, width: u64, is_hidden: bool) -> u64 {
+fn of_type<T>(hash: u64, width: u64, is_hidden: bool) -> u64 {
     comptime IS_SIGNED = T.wrapping_from(-1_i64) < T.wrapping_from(0_u64)
     let top = 1_u64 << width - 1
     mut numbers = [top, top + 1, top - 1, top.wrapping_sub(2), 0, 1, 0xffff_ffff_ffff_ffff]

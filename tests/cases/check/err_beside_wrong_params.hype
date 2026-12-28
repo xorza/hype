@@ -14,7 +14,7 @@ trait A {
 fn seven(f32: i32) -> bool { missing }
 effect E {
     fn a(self: &Never, x: Self)
-    fn b[T](self: &Missing) -> Self { panic("") }
+    fn b<T>(self: &Missing) -> Self { panic("") }
     fn c(self: &Self, i32: i32)
 }
 fn main() { }

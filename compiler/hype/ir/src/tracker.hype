@@ -16,22 +16,22 @@ use writer.Writer
 
 pub struct Tracker {
     /// The variables as they are now.
-    variables: Vec[Variable],
+    variables: Vec<Variable>,
     /// Whether the marks of each say nothing any more.
-    is_settled: Vec[bool],
+    is_settled: Vec<bool>,
     /// Those in each slot, in lists by their next one.
-    of_slot: Vec[Option[usize]],
-    next: Vec[Option[usize]],
+    of_slot: Vec<Option<usize>>,
+    next: Vec<Option<usize>>,
     /// The address that each is reached by, where its marks know one alone.
-    addresses: Vec[Known],
+    addresses: Vec<Known>,
     /// Which slot of the function before each is now, by its index.
-    slots: Vec[Id[Slot]],
+    slots: Vec<Id<Slot>>,
     /// Which variable each is once those with no code are gone.
-    numbers: Vec[Option[Id[Variable]]],
-    marks: Vec[Mark],
+    numbers: Vec<Option<Id<Variable>>>,
+    marks: Vec<Mark>,
     /// The last mark of each variable as it is now, and the one before each mark of its variable.
-    lasts: Vec[Option[usize]],
-    before: Vec[Option[usize]],
+    lasts: Vec<Option<usize>>,
+    before: Vec<Option<usize>>,
 }
 
 /// How many marks of a variable are looked back at, for one that says the same: a mark more is of no harm.
@@ -102,7 +102,7 @@ impl Tracker {
     }
 
     /// The slot added last is what `old` is now.
-    pub fn moved(self: &mut Self, old: Id[Slot]) {
+    pub fn moved(self: &mut Self, old: Id<Slot>) {
         self.slots.push(old)
     }
 
@@ -112,7 +112,7 @@ impl Tracker {
         old: &Function,
         mark: Mark,
         pieces: &Pieces,
-        now: &[Option[ValueId]],
+        now: &[Option<ValueId>],
         writer: &mut Writer,
     ) {
         if self.is_settled[mark.variable.index()] {
@@ -150,7 +150,7 @@ impl Tracker {
         id: ValueId,
         live: &Live,
         pieces: &Pieces,
-        now: &[Option[ValueId]],
+        now: &[Option<ValueId>],
         writer: &mut Writer,
     ) {
         match old.insts[id].op {
@@ -178,7 +178,7 @@ impl Tracker {
         self.tell(piece.slot, bytes, Shown.Value(value), writer)
     }
 
-    fn tell(self: &Self, slot: Id[Slot], bytes: Bytes, shown: Shown, writer: &mut Writer) {
+    fn tell(self: &Self, slot: Id<Slot>, bytes: Bytes, shown: Shown, writer: &mut Writer) {
         mut next = self.of_slot[slot.index()]
         // Each variable is in one list.
         while next is Some(nth) {
@@ -194,7 +194,7 @@ impl Tracker {
         self: &Self,
         old: &Function,
         value: ValueId,
-        now: &[Option[ValueId]],
+        now: &[Option<ValueId>],
         writer: &Writer,
     ) -> Shown {
         if made(old, value) is Some(shown) {
@@ -214,9 +214,9 @@ impl Tracker {
     /// tell of them by what the slots, the values and the origins of the one before are now.
     pub fn finish(
         self: &mut Self,
-        now: &[Option[ValueId]],
-        slots: &[Option[Id[Slot]]],
-        origins: &[Option[Id[Origin]]],
+        now: &[Option<ValueId>],
+        slots: &[Option<Id<Slot>>],
+        origins: &[Option<Id<Origin>>],
         heap: Heap,
         writer: &mut Writer,
     ) {
@@ -273,7 +273,7 @@ impl Tracker {
         self: &mut Self,
         mark: Mark,
         start: usize,
-        slots: &[Option[Id[Slot]]],
+        slots: &[Option<Id<Slot>>],
         out: &Function,
     ) {
         mut mark = mark
@@ -315,7 +315,7 @@ impl Tracker {
 }
 
 /// What a value is that is made again wherever it is read, or an address in a slot.
-fn made(function: &Function, value: ValueId) -> Option[Shown] {
+fn made(function: &Function, value: ValueId) -> Option<Shown> {
     match function.insts[value].op {
         .Const(bits) => Some(Shown.Const(bits)),
         .Name(name) => Some(Shown.Name(name)),

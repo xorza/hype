@@ -18,7 +18,7 @@ comptime ROOM_MIN = 4_usize
 /// Values in the memory of an allocator, which is a ring: the first may stand anywhere, and the one
 /// after the last place is at the start. So a value comes and goes at either end in the same time,
 /// however many there are.
-export struct Deque[T, A: Alloc = Heap] {
+export struct Deque<T, A: Alloc = Heap> {
     start: *mut T,
     /// The place of the first.
     first: usize,
@@ -29,12 +29,12 @@ export struct Deque[T, A: Alloc = Heap] {
 }
 
 // A deque owns its values and its allocator alone, as a struct that holds them.
-unsafe impl[T: Send, A: Alloc + Send] Send for Deque[T, A] { }
-unsafe impl[T: Sync, A: Alloc + Sync] Sync for Deque[T, A] { }
+unsafe impl<T: Send, A: Alloc + Send> Send for Deque<T, A> { }
+unsafe impl<T: Sync, A: Alloc + Sync> Sync for Deque<T, A> { }
 
-impl[T, A: Alloc] Deque[T, A] {
+impl<T, A: Alloc> Deque<T, A> {
     /// A deque of no value, which holds no memory yet.
-    export fn new(alloc: A) -> Deque[T, A] {
+    export fn new(alloc: A) -> Deque<T, A> {
         Deque(start: ptr.dangling(), first: 0, len: 0, room: 0, alloc: alloc.move())
     }
 
@@ -62,7 +62,7 @@ impl[T, A: Alloc] Deque[T, A] {
     }
 
     /// Takes the last value out, or `None` where there is none.
-    export fn pop_back(self: &mut Self) -> Option[T] {
+    export fn pop_back(self: &mut Self) -> Option<T> {
         if self.len == 0 {
             return None
         }
@@ -71,7 +71,7 @@ impl[T, A: Alloc] Deque[T, A] {
     }
 
     /// Takes the first value out, or `None` where there is none.
-    export fn pop_front(self: &mut Self) -> Option[T] {
+    export fn pop_front(self: &mut Self) -> Option<T> {
         if self.len == 0 {
             return None
         }
@@ -81,11 +81,11 @@ impl[T, A: Alloc] Deque[T, A] {
         Some(value.move())
     }
 
-    export fn first(self: &Self) -> Option[&T] {
+    export fn first(self: &Self) -> Option<&T> {
         if self.len == 0 { None } else { Some(&self[0]) }
     }
 
-    export fn last(self: &Self) -> Option[&T] {
+    export fn last(self: &Self) -> Option<&T> {
         if self.len == 0 { None } else { Some(&self[self.len - 1]) }
     }
 
@@ -97,11 +97,11 @@ impl[T, A: Alloc] Deque[T, A] {
     }
 
     /// The values in turn, each lent: `for x in deque.iter()`, or `for x in &deque`.
-    export fn iter(self: &Self) -> Iter[T, A] {
+    export fn iter(self: &Self) -> Iter<T, A> {
         Iter(deque: self, next: 0, end: self.len)
     }
 
-    export fn iter_mut(self: &mut Self) -> IterMut[T, A] {
+    export fn iter_mut(self: &mut Self) -> IterMut<T, A> {
         let end = self.len
         IterMut(deque: self, next: 0, end:)
     }
@@ -116,8 +116,8 @@ impl[T, A: Alloc] Deque[T, A] {
             return
         }
         let room = if self.room == 0 { ROOM_MIN } else { self.room * 2 }
-        let align = align_of[T]()
-        let start: *mut T = self.alloc.alloc(room * size_of[T](), align).cast()
+        let align = align_of<T>()
+        let start: *mut T = self.alloc.alloc(room * size_of<T>(), align).cast()
         unsafe {
             // Those up to the last place, then those from the start on.
             let count = self.room - self.first
@@ -131,21 +131,21 @@ impl[T, A: Alloc] Deque[T, A] {
     }
 }
 
-impl[T, A: Alloc] Destroy for Deque[T, A] {
+impl<T, A: Alloc> Destroy for Deque<T, A> {
     fn destroy(self: &mut Self) {
         self.clear()
         unsafe { free_room(&self.alloc, self.start, self.room) }
     }
 }
 
-impl[T: Eq, A: Alloc] Eq for Deque[T, A] {
+impl<T: Eq, A: Alloc> Eq for Deque<T, A> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.len == other.len &&
             self.iter().zip(other.iter()).all(|both| *both.first == *both.second)
     }
 }
 
-impl[T: Ord, A: Alloc] Ord for Deque[T, A] {
+impl<T: Ord, A: Alloc> Ord for Deque<T, A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         for (first:, second:) in self.iter().zip(other.iter()) {
             let order = first.cmp(second)
@@ -158,7 +158,7 @@ impl[T: Ord, A: Alloc] Ord for Deque[T, A] {
 }
 
 /// As a slice of the values does.
-impl[T: Hash, A: Alloc] Hash for Deque[T, A] {
+impl<T: Hash, A: Alloc> Hash for Deque<T, A> {
     fn hash(self: &Self, into: &mut Hasher) {
         into.add(u64.from(self.len))
         for value in self {
@@ -167,7 +167,7 @@ impl[T: Hash, A: Alloc] Hash for Deque[T, A] {
     }
 }
 
-impl[T: Show, A: Alloc] Show for Deque[T, A] {
+impl<T: Show, A: Alloc> Show for Deque<T, A> {
     fn show(self: &Self, out: &mut Writer) {
         out.put("[")
         for (at:, item: value) in self.iter().enumerate() {
@@ -181,7 +181,7 @@ impl[T: Show, A: Alloc] Show for Deque[T, A] {
 }
 
 /// The `nth` value from the first.
-impl[T, A: Alloc] Index[usize] for Deque[T, A] {
+impl<T, A: Alloc> Index<usize> for Deque<T, A> {
     type Output = T
 
     fn index(self: &Self, index: usize) -> &T {
@@ -190,19 +190,19 @@ impl[T, A: Alloc] Index[usize] for Deque[T, A] {
     }
 }
 
-impl[T, A: Alloc] IndexMut[usize] for Deque[T, A] {
+impl<T, A: Alloc> IndexMut<usize> for Deque<T, A> {
     fn index_mut(self: &mut Self, index: usize) -> &mut T {
         assert(index < self.len)
         unsafe { &mut *self.place(index) }
     }
 }
 
-export struct Iter[T, A: Alloc] { deque: &Deque[T, A], next: usize, end: usize }
+export struct Iter<T, A: Alloc> { deque: &Deque<T, A>, next: usize, end: usize }
 
-impl[T, A: Alloc] Iterator for Iter[T, A] {
+impl<T, A: Alloc> Iterator for Iter<T, A> {
     type Item = &T
 
-    fn next(self: &mut Self) -> Option[&T] {
+    fn next(self: &mut Self) -> Option<&T> {
         if self.next == self.end {
             return None
         }
@@ -215,8 +215,8 @@ impl[T, A: Alloc] Iterator for Iter[T, A] {
     }
 }
 
-impl[T, A: Alloc] DoubleEndedIterator for Iter[T, A] {
-    fn next_back(self: &mut Self) -> Option[&T] {
+impl<T, A: Alloc> DoubleEndedIterator for Iter<T, A> {
+    fn next_back(self: &mut Self) -> Option<&T> {
         if self.next == self.end {
             return None
         }
@@ -225,12 +225,12 @@ impl[T, A: Alloc] DoubleEndedIterator for Iter[T, A] {
     }
 }
 
-export struct IterMut[T, A: Alloc] { deque: &mut Deque[T, A], next: usize, end: usize }
+export struct IterMut<T, A: Alloc> { deque: &mut Deque<T, A>, next: usize, end: usize }
 
-impl[T, A: Alloc] Iterator for IterMut[T, A] {
+impl<T, A: Alloc> Iterator for IterMut<T, A> {
     type Item = &mut T
 
-    fn next(self: &mut Self) -> Option[&mut T] {
+    fn next(self: &mut Self) -> Option<&mut T> {
         if self.next == self.end {
             return None
         }
@@ -244,8 +244,8 @@ impl[T, A: Alloc] Iterator for IterMut[T, A] {
     }
 }
 
-impl[T, A: Alloc] DoubleEndedIterator for IterMut[T, A] {
-    fn next_back(self: &mut Self) -> Option[&mut T] {
+impl<T, A: Alloc> DoubleEndedIterator for IterMut<T, A> {
+    fn next_back(self: &mut Self) -> Option<&mut T> {
         if self.next == self.end {
             return None
         }
@@ -255,38 +255,38 @@ impl[T, A: Alloc] DoubleEndedIterator for IterMut[T, A] {
     }
 }
 
-impl[T, A: Alloc] IntoIterator for &Deque[T, A] {
-    type IntoIter = Iter[T, A]
+impl<T, A: Alloc> IntoIterator for &Deque<T, A> {
+    type IntoIter = Iter<T, A>
 
-    fn into_iter(self: Self) -> Iter[T, A] {
+    fn into_iter(self: Self) -> Iter<T, A> {
         self.iter()
     }
 }
 
-impl[T, A: Alloc] IntoIterator for &mut Deque[T, A] {
-    type IntoIter = IterMut[T, A]
+impl<T, A: Alloc> IntoIterator for &mut Deque<T, A> {
+    type IntoIter = IterMut<T, A>
 
-    fn into_iter(self: Self) -> IterMut[T, A] {
+    fn into_iter(self: Self) -> IterMut<T, A> {
         self.iter_mut()
     }
 }
 
 /// Each value given away, the first first.
-impl[T, A: Alloc] IntoIterator for Deque[T, A] {
-    type IntoIter = Drain[T, A]
+impl<T, A: Alloc> IntoIterator for Deque<T, A> {
+    type IntoIter = Drain<T, A>
 
-    fn into_iter(self: Self) -> Drain[T, A] {
+    fn into_iter(self: Self) -> Drain<T, A> {
         Drain(deque: self.move())
     }
 }
 
 /// The values of a deque given away.
-export struct Drain[T, A: Alloc] { deque: Deque[T, A] }
+export struct Drain<T, A: Alloc> { deque: Deque<T, A> }
 
-impl[T, A: Alloc] Iterator for Drain[T, A] {
+impl<T, A: Alloc> Iterator for Drain<T, A> {
     type Item = T
 
-    fn next(self: &mut Self) -> Option[T] {
+    fn next(self: &mut Self) -> Option<T> {
         self.deque.pop_front()
     }
 
@@ -295,8 +295,8 @@ impl[T, A: Alloc] Iterator for Drain[T, A] {
     }
 }
 
-impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
-    fn next_back(self: &mut Self) -> Option[T] {
+impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
+    fn next_back(self: &mut Self) -> Option<T> {
         self.deque.pop_back()
     }
 }

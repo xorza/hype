@@ -74,9 +74,9 @@ pub struct MetalDriver {
     /// It is there until `close_all`.
     watch: *CommitWatch,
     handler: CommitHandler,
-    submitted: Atomic[u64],
+    submitted: Atomic<u64>,
     /// What the GPU has at hand.
-    pub residency: Mutex[Id],
+    pub residency: Mutex<Id>,
     pub table: Table,
     has_rays: bool,
     /// What builds for them.
@@ -86,14 +86,14 @@ pub struct MetalDriver {
     /// What writes the draws of a list.
     pub list_state: Id,
     /// What `submit` gives in one call.
-    all: Mutex[Vec[Id]],
+    all: Mutex<Vec<Id>>,
 }
 
 /// By which shaders find textures and samplers.
 pub struct Table { pub textures: SharedBuffer, pub samplers: SharedBuffer }
 
 /// One that the program writes while the GPU reads other parts.
-pub struct SharedBuffer { buffer: Id, pub address: u64, mapped: Option[*mut u8] = None }
+pub struct SharedBuffer { buffer: Id, pub address: u64, mapped: Option<*mut u8> = None }
 
 impl SharedBuffer {
     fn none() -> SharedBuffer {
@@ -106,7 +106,7 @@ unsafe impl Send for MetalDriver { }
 unsafe impl Sync for MetalDriver { }
 
 /// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
-pub fn in_pool[T](run: fn() -> T) -> T {
+pub fn in_pool<T>(run: fn() -> T) -> T {
     let pool = unsafe { objc_autoreleasePoolPush() }
     let result = run()
     unsafe { objc_autoreleasePoolPop(pool) }
@@ -114,7 +114,7 @@ pub fn in_pool[T](run: fn() -> T) -> T {
 }
 
 /// Opens the GPU, if it has Metal 4.
-pub unsafe fn open(heap: Heap) -> Result[MetalDriver, GpuError] {
+pub unsafe fn open(heap: Heap) -> Result<MetalDriver, GpuError> {
     let methods = MetalMethods.load()
     let device = unsafe { MTLCreateSystemDefaultDevice() }
     if device.number == 0 {
@@ -165,7 +165,7 @@ pub unsafe fn open(heap: Heap) -> Result[MetalDriver, GpuError] {
 }
 
 impl MetalDriver {
-    unsafe fn fill(self: &mut Self) -> Result[(), GpuError] {
+    unsafe fn fill(self: &mut Self) -> Result<(), GpuError> {
         let set = self.residency.lock(|set| *set)
         let is_whole = self.queue.number != 0 &&
             self.compiler.number != 0 &&
@@ -190,7 +190,7 @@ impl MetalDriver {
         }
     }
 
-    unsafe fn shared(self: &Self, size: usize) -> Result[SharedBuffer, GpuError] {
+    unsafe fn shared(self: &Self, size: usize) -> Result<SharedBuffer, GpuError> {
         let asked = &self.methods.resource
         unsafe {
             let buffer = metal_memory.new_buffer(self, size, 0)?
@@ -294,7 +294,7 @@ impl MetalDriver {
     }
 
     /// Has `all` run, and empties it.
-    unsafe fn commit_all(self: &Self, all: &mut Vec[Id]) {
+    unsafe fn commit_all(self: &Self, all: &mut Vec<Id>) {
         if all.is_empty() {
             return
         }
@@ -317,7 +317,7 @@ impl MetalDriver {
         commands: &[CommandsHandle],
         number: u64,
         drawable: Id,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         let queue = &self.methods.queue
         unsafe {
             if drawable.number == 0 {
@@ -362,7 +362,7 @@ impl Driver for MetalDriver {
             let own: *MetalDriver = self
             let own = own.cast_mut()
             own.read().drop()
-            self.heap.free(own.cast(), size_of[MetalDriver](), align_of[MetalDriver]())
+            self.heap.free(own.cast(), size_of<MetalDriver>(), align_of<MetalDriver>())
         }
     }
 
@@ -374,14 +374,14 @@ impl Driver for MetalDriver {
         }
     }
 
-    fn done(self: &Self) -> Result[u64, GpuError] {
+    fn done(self: &Self) -> Result<u64, GpuError> {
         if self.has_failed() {
             fail GpuError.Lost
         }
         Ok(self.signaled())
     }
 
-    fn wait(self: &Self, submitted: u64) -> Result[(), GpuError] {
+    fn wait(self: &Self, submitted: u64) -> Result<(), GpuError> {
         let wait = self.methods.queue.waitUntilSignaledValue_timeoutMS_
         while !unsafe { (wait.call)(self.event, wait.name, submitted, LOOK_MS) } {
             if self.has_failed() {
@@ -392,7 +392,7 @@ impl Driver for MetalDriver {
         Ok(())
     }
 
-    fn wait_idle(self: &Self) -> Result[(), GpuError] {
+    fn wait_idle(self: &Self) -> Result<(), GpuError> {
         self.wait(self.submitted.load())
     }
 
@@ -400,7 +400,7 @@ impl Driver for MetalDriver {
         self: &Self,
         commands: &[CommandsHandle],
         number: u64,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         in_pool(|| unsafe {
             self.commit(commands)
             self.signal(number)
@@ -408,7 +408,7 @@ impl Driver for MetalDriver {
         Ok(())
     }
 
-    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result[BlockHandles, GpuError] {
+    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result<BlockHandles, GpuError> {
         in_pool(|| unsafe { metal_memory.new_block(self, kind, size) })
     }
 
@@ -416,7 +416,7 @@ impl Driver for MetalDriver {
         unsafe { metal_memory.end_block(self, block) }
     }
 
-    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result[ImageHandle, GpuError] {
+    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result<ImageHandle, GpuError> {
         in_pool(|| unsafe { metal_texture.new_image(self, options) })
     }
 
@@ -429,7 +429,7 @@ impl Driver for MetalDriver {
         image: ImageHandle,
         memory: MemoryHandle,
         offset: u64,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         unsafe { metal_texture.place_image(self, image, memory, offset) }
     }
 
@@ -437,7 +437,7 @@ impl Driver for MetalDriver {
         unsafe { metal_texture.end_image(self, image) }
     }
 
-    unsafe fn new_view(self: &Self, texture: &Texture) -> Result[ViewHandle, GpuError] {
+    unsafe fn new_view(self: &Self, texture: &Texture) -> Result<ViewHandle, GpuError> {
         Ok(unsafe { metal_texture.new_view(texture) })
     }
 
@@ -446,7 +446,7 @@ impl Driver for MetalDriver {
         texture: &Texture,
         level: u32,
         layer: u32,
-    ) -> Result[ViewHandle, GpuError] {
+    ) -> Result<ViewHandle, GpuError> {
         unsafe { metal_texture.new_flat_view(self, texture, level, layer) }
     }
 
@@ -461,7 +461,7 @@ impl Driver for MetalDriver {
     unsafe fn new_sampler(
         self: &Self,
         options: &SamplerOptions,
-    ) -> Result[SamplerHandle, GpuError] {
+    ) -> Result<SamplerHandle, GpuError> {
         in_pool(|| unsafe { metal_texture.new_sampler(self, options) })
     }
 
@@ -483,7 +483,7 @@ impl Driver for MetalDriver {
         size: u64,
         block: &BlockHandles,
         offset: u64,
-    ) -> Result[RayHandle, GpuError] {
+    ) -> Result<RayHandle, GpuError> {
         unsafe { metal_rays.new(self, size, block, offset) }
     }
 
@@ -503,14 +503,14 @@ impl Driver for MetalDriver {
         self: &Self,
         options: &DrawPipelineOptions,
         formats: &Formats,
-    ) -> Result[PipelineHandle, GpuError] {
+    ) -> Result<PipelineHandle, GpuError> {
         in_pool(|| unsafe { metal_pipeline.new_draw_pipeline(self, options, formats) })
     }
 
     unsafe fn new_compute_pipeline(
         self: &Self,
         shader: Shader,
-    ) -> Result[PipelineHandle, GpuError] {
+    ) -> Result<PipelineHandle, GpuError> {
         in_pool(|| unsafe { metal_pipeline.new_compute_pipeline(self, shader) })
     }
 
@@ -518,7 +518,7 @@ impl Driver for MetalDriver {
         unsafe { metal_pipeline.end_pipeline(self, pipeline) }
     }
 
-    fn new_recorder(self: &Self) -> Result[RecorderHandles, GpuError] {
+    fn new_recorder(self: &Self) -> Result<RecorderHandles, GpuError> {
         metal_commands.new_recorder(self)
     }
 
@@ -534,18 +534,18 @@ impl Driver for MetalDriver {
         unsafe { metal_commands.end_recorder(self, recorder.pool) }
     }
 
-    unsafe fn begin(self: &Self, _commands: CommandsHandle) -> Result[(), GpuError] { }
+    unsafe fn begin(self: &Self, _commands: CommandsHandle) -> Result<(), GpuError> { }
 
     unsafe fn begin_part(
         self: &Self,
         commands: CommandsHandle,
         _formats: &Formats,
         part: PassPart,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         unsafe { commands_at(commands).begin_part(self, part) }
     }
 
-    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError] {
+    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result<(), GpuError> {
         unsafe { commands_at(commands).finish(self) }
     }
 
@@ -739,7 +739,7 @@ impl Driver for MetalDriver {
         unsafe { self.draw_any_list(commands, Some(indices), list, device, recording) }
     }
 
-    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>) {
         if groups[0] == 0 || groups[1] == 0 || groups[2] == 0 {
             return
         }
@@ -766,7 +766,7 @@ impl Driver for MetalDriver {
         }
     }
 
-    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>) {
         if groups[0] == 0 || groups[1] == 0 || groups[2] == 0 {
             return
         }
@@ -914,8 +914,8 @@ impl Driver for MetalDriver {
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Box[dyn Presenter], GpuError] from device {
-        let presenter: Box[dyn Presenter] = Box.new(self.heap, unsafe {
+    ) -> Result<Box<dyn Presenter>, GpuError> from device {
+        let presenter: Box<dyn Presenter> = Box.new(self.heap, unsafe {
             MetalPresenter.open(device, self, window.move(), range)?
         })
         presenter.move()
@@ -958,7 +958,7 @@ impl MetalDriver {
     unsafe fn draw_any_list(
         self: &Self,
         commands: CommandsHandle,
-        indices: Option[Indices],
+        indices: Option<Indices>,
         list: ListPlaces,
         device: &Device,
         recording: &mut Recording,

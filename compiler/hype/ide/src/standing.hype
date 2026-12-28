@@ -20,12 +20,12 @@ use syntax.tokens.Tokens
 
 /// What the names of a file are to stand for, once it is written in another form. Its places are those it has now, as a
 /// name that stays, or that is written at another place too, has one.
-export struct Standing { pub file: FileId, names: Vec[Expected] }
+export struct Standing { pub file: FileId, names: Vec<Expected> }
 
 /// A name of the file, in their order, but for those of `use` lines.
 enum Expected {
     /// One that is there now, at `from`, and where what it stands for is declared: two places where it is short for two.
-    Kept(from: Place, declared: Vec[Place]),
+    Kept(from: Place, declared: Vec<Place>),
     Declares(name: NewName),
     Reads(name: NewName),
     /// One in a text that an action wrote.
@@ -113,7 +113,7 @@ impl Standing {
     }
 
     /// Where a name of `after`, the program with the file in its other form, stands for another thing, if one does.
-    pub fn differs_at(self: &Self, after: &Program) -> Option[usize] {
+    pub fn differs_at(self: &Self, after: &Program) -> Option<usize> {
         let heap = after.heap
         let starts = names_in(
             heap,
@@ -156,7 +156,7 @@ impl Standing {
     }
 
     /// The first error of `after` whose place, in `file`, names nothing but what an action wrote.
-    pub fn error_in_written(self: &Self, after: &Program, file: FileId) -> Option[String] {
+    pub fn error_in_written(self: &Self, after: &Program, file: FileId) -> Option<String> {
         let starts = names_in(
             after.heap,
             after.sources.ast(file),
@@ -181,7 +181,7 @@ impl Standing {
     }
 
     /// Where the name that is at `place` of the other form is now. `None` of one that is new.
-    fn place_before(self: &Self, starts: &[usize], place: Place) -> Option[Place] {
+    fn place_before(self: &Self, starts: &[usize], place: Place) -> Option<Place> {
         let nth = starts.count_before(|start| *start < place.start)
         if starts.get(nth) != Some(&place.start) {
             // The start of a module, or a name in a `use`.
@@ -195,14 +195,14 @@ impl Standing {
 }
 
 /// The names that a program tells the meaning of, each file's in the order of their places, once one is asked for.
-struct Known { program: &Program, sorted: Vec[(file: FileId, names: Vec[NameUse])] }
+struct Known { program: &Program, sorted: Vec<(file: FileId, names: Vec<NameUse>)> }
 
 impl Known {
     /// Where what the name at `start` stands for is declared.
-    fn declared(self: &mut Self, file: FileId, start: usize) -> Vec[Place] {
+    fn declared(self: &mut Self, file: FileId, start: usize) -> Vec<Place> {
         let program = self.program
         if self.sorted.iter().all(|one| one.file != file) {
-            mut sorted: Vec[NameUse] = Vec.new(program.heap)
+            mut sorted: Vec<NameUse> = Vec.new(program.heap)
             if names_of(program, file) is Some(names) {
                 for one in names {
                     sorted.push(*one)
@@ -211,7 +211,7 @@ impl Known {
             sorted.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
             self.sorted.push((file:, names: sorted.move()))
         }
-        mut declared: Vec[Place] = Vec.new(program.heap)
+        mut declared: Vec<Place> = Vec.new(program.heap)
         for one in &self.sorted {
             if one.file != file {
                 continue
@@ -230,14 +230,14 @@ impl Known {
 }
 
 /// Where each name of a file starts, but for those of its `use` lines, which the style sorts.
-fn names_in(heap: Heap, ast: &Ast, text: &Str) -> Vec[usize] {
-    mut lines: Vec[Span] = Vec.new(heap)
+fn names_in(heap: Heap, ast: &Ast, text: &Str) -> Vec<usize> {
+    mut lines: Vec<Span> = Vec.new(heap)
     for item in ast.items() {
         if ast.node(*item) is .Use(..) {
             lines.push(ast.span(text, *item))
         }
     }
-    mut starts: Vec[usize] = Vec.new(heap)
+    mut starts: Vec<usize> = Vec.new(heap)
     mut next = 0_usize
     for token in ast.tokens().ids() {
         let start = ast.tokens().get(token).start

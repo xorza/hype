@@ -24,7 +24,7 @@ export unsafe extern "kernel32.dll" fn GetLastError() -> u32
 export unsafe extern "kernel32.dll" fn GetModuleHandleW(name: usize) -> isize
 export unsafe extern "kernel32.dll" fn GlobalAlloc(flags: u32, size: usize) -> isize
 export unsafe extern "kernel32.dll" fn GlobalFree(memory: isize) -> isize
-export unsafe extern "kernel32.dll" fn GlobalLock(memory: isize) -> Option[*mut u16]
+export unsafe extern "kernel32.dll" fn GlobalLock(memory: isize) -> Option<*mut u16>
 export unsafe extern "kernel32.dll" fn GlobalSize(memory: isize) -> usize
 export unsafe extern "kernel32.dll" fn GlobalUnlock(memory: isize) -> i32
 export unsafe extern "kernel32.dll" fn QueryPerformanceCounter(count: *mut i64) -> i32

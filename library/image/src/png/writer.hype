@@ -14,9 +14,9 @@ use png.parts.SIGNATURE
 /// The filter of every row where it is to be quick.
 comptime FAST = 4_u8
 
-pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
-    mut file: Vec[u8] = Vec.from_slice(heap, SIGNATURE)
-    mut header: Vec[u8] = Vec.new(heap)
+pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
+    mut file: Vec<u8> = Vec.from_slice(heap, SIGNATURE)
+    mut header: Vec<u8> = Vec.new(heap)
     put_number(&mut header, image.width())
     put_number(&mut header, image.height())
     let depth = match image.samples() {
@@ -44,19 +44,19 @@ pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
     file.move()
 }
 
-fn put_color(heap: Heap, file: &mut Vec[u8], color: &Color) {
+fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
     match color {
         .Unsaid => (),
         // To be shown as a photo is.
         .Srgb => put_chunk(file, "sRGB", &[0]),
         .Gamma(power) => {
-            mut data: Vec[u8] = Vec.new(heap)
+            mut data: Vec<u8> = Vec.new(heap)
             put_number(&mut data, u32.from((100_000.0 / *power).round()))
             put_chunk(file, "gAMA", data.as_slice())
         },
         .Profile(icc) => {
             // Its name, and that it is packed as the only way there is.
-            mut data: Vec[u8] = Vec.from_slice(heap, "icc\0\0".as_bytes())
+            mut data: Vec<u8> = Vec.from_slice(heap, "icc\0\0".as_bytes())
             data.push_all(Format.Zlib.pack(heap, icc.as_slice(), Effort.Default).as_slice())
             put_chunk(file, "iCCP", data.as_slice())
         },
@@ -76,7 +76,7 @@ fn put_color(heap: Heap, file: &mut Vec[u8], color: &Color) {
 }
 
 /// The rows as they are packed, each with the filter before it that leaves the least, by the sum of how far each byte is from 0. For `Fast` they all have one.
-fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
+fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
     let count = usize.from(image.width()) * image.channels().count()
     let sample_len = match image.samples() {
         .Bits8(_) => 1_usize,

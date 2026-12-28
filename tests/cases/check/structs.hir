@@ -1,5 +1,5 @@
-main.Options.first() -> Option[T]
-  Variant None: Option[T]
+main.Options.first() -> Option<T>
+  Variant None: Option<T>
 main.Options.size() -> Vec2
   Call origin: Vec2
 main.Options.width() -> i32
@@ -13,21 +13,21 @@ main.make(mass: f32) -> Body
         x: Literal -1.0: f32
       tag: Struct: Empty
       position: Call origin: Vec2
-main.options(width: i32) -> (all: Options[T], one: Options[u8])
-  Block: (all: Options[T], one: Options[u8])
-    value: Tuple: (all: Options[T], one: Options[u8])
-      all: Struct: Options[T]
+main.options(width: i32) -> (all: Options<T>, one: Options<u8>)
+  Block: (all: Options<T>, one: Options<u8>)
+    value: Tuple: (all: Options<T>, one: Options<u8>)
+      all: Struct: Options<T>
         label: Literal "a": &Str
-        width: Comptime main.Options.width[T]: i32
-        first: Comptime main.Options.first[T]: Option[T]
-        size: Comptime main.Options.size[T]: Vec2
-      one: Struct: Options[u8]
+        width: Comptime main.Options.width<T>: i32
+        first: Comptime main.Options.first<T>: Option<T>
+        size: Comptime main.Options.size<T>: Vec2
+      one: Struct: Options<u8>
         label: Literal "b": &Str
         size: Struct: Vec2
           x: Literal 1.0: f32
           y: Literal 2.0: f32
         width: Binding width: i32
-        first: Comptime main.Options.first: Option[u8]
+        first: Comptime main.Options.first: Option<u8>
 main.origin() -> Vec2
   Block: Vec2
     value: Struct: Vec2

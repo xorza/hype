@@ -151,7 +151,7 @@ impl LangError {
             .LangImplForm(at) => (
                 message: String.from(
                     program.heap,
-                    "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter",
+                    "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array<T, N>`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter",
                 ),
                 location: at,
             ),

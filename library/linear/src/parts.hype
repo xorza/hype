@@ -13,7 +13,7 @@ pub trait Parts: Copy {
     }
 
     /// Each as a number of another type, by its `from`.
-    fn converted[V](from: V) -> Self {
+    fn converted<V>(from: V) -> Self {
         Self(comptime for f in Self.fields { f.name: number_from(from.field(f.name)) })
     }
 
@@ -90,7 +90,7 @@ pub trait Parts: Copy {
 
     /// Of floats: it with a length of 1, or `None` where it has no direction, as it is zero or a part is
     /// not finite.
-    fn direction(self: Self) -> Option[Self] {
+    fn direction(self: Self) -> Option<Self> {
         let largest = self.largest()
         if !is_length(largest) {
             return None
@@ -110,56 +110,56 @@ pub trait Parts: Copy {
 }
 
 /// `n` as a part.
-pub fn number[T: Part](n: i8) -> T {
+pub fn number<T: Part>(n: i8) -> T {
     number_from(n)
 }
 
-fn number_from[T: Part, U: Part](from: U) -> T {
+fn number_from<T: Part, U: Part>(from: U) -> T {
     comptime HELD: () = assert(T.is_number)
     T.from(from)
 }
 
 /// The lesser as the parts of a `Simd` have it: a NaN where either is one, and `-0.0` is less than `0.0`.
-fn lesser[T: Part](a: T, b: T) -> T {
-    Simd[T, 2].filled(a).min(Simd.filled(b)).to_array()[0]
+fn lesser<T: Part>(a: T, b: T) -> T {
+    Simd<T, 2>.filled(a).min(Simd.filled(b)).to_array()[0]
 }
 
-fn greater[T: Part](a: T, b: T) -> T {
-    Simd[T, 2].filled(a).max(Simd.filled(b)).to_array()[0]
+fn greater<T: Part>(a: T, b: T) -> T {
+    Simd<T, 2>.filled(a).max(Simd.filled(b)).to_array()[0]
 }
 
 /// `a * b - c * d`, rounded about once: where the two are close, what is left is right to the last digit or two,
 /// and `0` where they are equal. As by [Kahan](https://people.eecs.berkeley.edu/~wkahan/Qdrtcs.pdf).
-pub fn difference[T: FloatPart](a: T, b: T, c: T, d: T) -> T {
+pub fn difference<T: FloatPart>(a: T, b: T, c: T, d: T) -> T {
     comptime HELD: () = assert(T.is_number)
     let less = c * d
     a.mul_add(b, -less) + (-c).mul_add(d, less)
 }
 
-fn root[T: Part](of: T) -> T {
+fn root<T: Part>(of: T) -> T {
     comptime HELD: () = assert(T.is_number)
     of.sqrt()
 }
 
-fn product[T: Part](a: T, b: T) -> T {
+fn product<T: Part>(a: T, b: T) -> T {
     comptime HELD: () = assert(T.is_number)
     a * b
 }
 
-pub fn is_above[T: Part](a: T, b: T) -> bool {
+pub fn is_above<T: Part>(a: T, b: T) -> bool {
     comptime HELD: () = assert(T.is_number)
     a > b
 }
 
 /// Whether something is as long as this: it is above 0 and finite.
-fn is_length[T: Part](size: T) -> bool {
+fn is_length<T: Part>(size: T) -> bool {
     comptime INFINITY: T = T.from(1_u8) / T.from(0_u8)
     size > T.from(0_u8) && size < INFINITY
 }
 
 /// Whether a sum of squares has lost nothing to one that is too large, or too small for a normal number:
 /// it is above the smallest of those over the distance from 1 to the next number.
-fn is_exact[T: Part](squares: T) -> bool {
+fn is_exact<T: Part>(squares: T) -> bool {
     comptime HALVINGS = match T.name {
         "f16" => 14 - 10,
         "f32" => 126 - 23,
@@ -170,7 +170,7 @@ fn is_exact[T: Part](squares: T) -> bool {
     squares > LEAST && is_length(squares)
 }
 
-fn halved[T: Part](of: T, times: i32) -> T {
+fn halved<T: Part>(of: T, times: i32) -> T {
     comptime HALF: T = T.from(1_u8) / T.from(2_u8)
     mut left = of
     for _ in 0..times {

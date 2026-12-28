@@ -26,7 +26,7 @@ fn through(rocket: Rocket) { for n in rocket.move() { } }
 // The branches of what has a wrong type stated for it are not held to each other, and else they are.
 fn branches(b: bool) -> Missing { if b { 1_u8 } else { 2_u16 } }
 fn lent(b: bool) -> &[Missing] from static { if b { &[1_u8, 2] } else { &[1_u8] } }
-fn held(b: bool) -> Option[Missing] { if b { Some(1_u8) } else { Some(1_u16) } }
+fn held(b: bool) -> Option<Missing> { if b { Some(1_u8) } else { Some(1_u16) } }
 fn bound(b: bool) { let k: Missing = match b { true => 1_u8, false => 2_u16 } }
 fn sound(b: bool) { let k = if b { 1_u8 } else { 2_u16 } }
 

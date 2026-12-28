@@ -141,7 +141,7 @@ fn with_made(heap: Heap, is_kept: bool, work: &mut fn(&mut Made) -> u8) -> u8
 }
 
 /// As `check`, of the files that the standard input gives, of which nothing is kept.
-fn check_given(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
+fn check_given(heap: Heap, package: &Str, target: Target, dump: Option<Dump>) -> u8
         uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
     let given = match given_files(heap) {
         Ok(given) => given.move(),
@@ -153,7 +153,7 @@ fn check_given(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) ->
 
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
-fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump], made: &mut Made) -> u8
+fn check(heap: Heap, package: &Str, target: Target, dump: Option<Dump>, made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
@@ -200,7 +200,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump], made: &m
 }
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
-fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
+fn ended(heap: Heap, done: Result<(), LoadError>) -> u8
         uses Out, Terminal {
     match done.move() {
         Ok(_) => 0,
@@ -221,7 +221,7 @@ fn build(
     heap: Heap,
     folder: &Str,
     target: Target,
-    output: Option[&Str],
+    output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
 ) -> u8
@@ -236,7 +236,7 @@ fn build_programs(
     heap: Heap,
     graph: PackageGraph,
     target: Target,
-    output: Option[&Str],
+    output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
 ) -> u8
@@ -270,10 +270,10 @@ fn build_package(
     graph: &mut PackageGraph,
     node: usize,
     target: Target,
-    output: Option[&Str],
+    output: Option<&Str>,
     verify: Verify,
     made: &mut Made,
-) -> Option[String]
+) -> Option<String>
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let folder = graph.nodes[node].folder.copy(heap)
     mut alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
@@ -335,7 +335,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str], made: &mut Made) -> u8
 
 /// Runs the tests of the packages of `folder` whose name holds `only`, but for those that are known to pass. The
 /// status is a failure where one fails, or where none has such a name.
-fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made: &mut Made) -> u8
+fn test(heap: Heap, folder: &Str, only: Option<&Str>, options: TestOptions, made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = FoundTests.find(heap, folder, only, TestKind.Test, made) else { return FAILURE }
     mut found = found.move()
@@ -354,7 +354,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions, made
 
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
-fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str], made: &mut Made) -> u8
+fn bench(heap: Heap, folder: &Str, only: Option<&Str>, against: Option<&Str>, made: &mut Made) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = FoundTests.find(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
     mut found = found.move()

@@ -14,10 +14,10 @@ use value.{Value, ValueId}
 /// to a type or a value, which may be another variable.
 pub struct InferTable {
     /// What each variable is bound to, by its index.
-    vars: Vec[Option[TyId]],
+    vars: Vec<Option<TyId>>,
     /// What each value variable is bound to, by its index: the error where nothing stated
     /// it, which is reported.
-    values: Vec[Option[Result[ValueId, Reported]]],
+    values: Vec<Option<Result<ValueId, Reported>>>,
 }
 
 impl InferTable {
@@ -29,7 +29,7 @@ impl InferTable {
     pub(parent) fn fresh_value(
         self: &mut Self,
         ty: IntType,
-        values: &mut Interner[Value],
+        values: &mut Interner<Value>,
     ) -> ValueId {
         let index = self.values.len()
         self.values.push(None)
@@ -40,9 +40,9 @@ impl InferTable {
     /// to the end, or the error.
     pub(parent) fn resolve_value(
         self: &Self,
-        values: &Interner[Value],
+        values: &Interner<Value>,
         value: ValueId,
-    ) -> Result[ValueId, Reported] {
+    ) -> Result<ValueId, Reported> {
         mut end = value
         // A variable is bound to the end of another's steps, never to itself, so they end.
         loop {
@@ -55,7 +55,7 @@ impl InferTable {
     }
 
     /// Binds a free value variable, at `index`, to a value that is not itself.
-    pub(parent) fn bind_value(self: &mut Self, index: usize, to: Result[ValueId, Reported]) {
+    pub(parent) fn bind_value(self: &mut Self, index: usize, to: Result<ValueId, Reported>) {
         let slot = &mut self.values[index]
         assert(slot is None)
         *slot = Some(to)
@@ -125,7 +125,7 @@ test "each variable on the way to a type is bound to it" fn(heap: Heap) {
 }
 
 test "a value is what its variables lead to, or the error at their end" fn(heap: Heap) {
-    mut values: Interner[Value] = Interner.new(heap)
+    mut values: Interner<Value> = Interner.new(heap)
     mut table = InferTable.new(heap)
     let three = values.intern(Value.Int(ty: IntType.Usize, bits: 3))
     let first = table.fresh_value(IntType.Usize, &mut values)

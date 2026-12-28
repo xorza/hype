@@ -190,11 +190,11 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         return name;
     }
     if (oversized_list(argument_types(g))) {
-        return combine(arena, name, "[…]", "");
+        return combine(arena, name, "<…>", "");
     }
     Buffer out = {.arena = arena};
     write_string(&out, name);
-    repeat(&out, '[', 1);
+    repeat(&out, '<', 1);
     for (size_t i = 0; i < g.count; i++) {
         if (i) {
             write_string(&out, ", ");
@@ -214,7 +214,7 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
             write_type_part(&out, arg.type, TYPE_ARGUMENT);
         }
     }
-    repeat(&out, ']', 1);
+    repeat(&out, '>', 1);
     repeat(&out, 0, 1);
     return out.data;
 }

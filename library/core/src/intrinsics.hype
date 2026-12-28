@@ -12,7 +12,7 @@ pub fn target_arch() -> Arch
 /// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
 /// `align` is no power of two of 4096 at most.
 @intrinsic
-pub unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+pub unsafe fn heap_alloc(size: usize, align: usize) -> Option<*mut u8>
 
 /// Gives back what `heap_alloc` gave, of the size and the alignment it was asked.
 @intrinsic

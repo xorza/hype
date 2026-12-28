@@ -57,7 +57,7 @@ pub unsafe fn new() -> System {
     System(queue:, alarm: usize.wrapping_from(timer), packet: usize.wrapping_from(packet))
 }
 
-pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
+pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
     unsafe {
         let socket = isize.wrapping_from((*source).number)
         let port = isize.wrapping_from(queue)
@@ -73,7 +73,7 @@ pub unsafe fn wake(queue: usize) {
 }
 
 /// The wait's own time is of whole ticks, up to 15.6 ms each, so the timer ends it before that.
-pub unsafe fn wait(system: System, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+pub unsafe fn wait(system: System, events: *mut u64, most: usize, ns: Option<i64>) -> usize {
     if ns is Some(ns) && ns > 0 && system.alarm != 0 && unsafe { set_alarm(system, ns) } {
         return 0
     }

@@ -16,7 +16,7 @@ use provider.hash.{HashAlgorithm, HashContext, Output}
 /// Before we know the hash algorithm to use to verify the handshake, we just buffer the messages. During the handshake, we
 /// may restart the transcript due to a HelloRetryRequest, reverting from the `HandshakeHash` to a `HandshakeHashBuffer`
 /// again.
-pub struct HandshakeHashBuffer { buffer: Vec[u8] }
+pub struct HandshakeHashBuffer { buffer: Vec<u8> }
 
 impl HandshakeHashBuffer {
     pub fn new(heap: Heap) -> HandshakeHashBuffer {
@@ -57,7 +57,7 @@ pub struct HandshakeHash {
     algorithm: HashAlgorithm,
     context: HashContext,
     /// The messages, where they are kept.
-    messages: Option[Vec[u8]],
+    messages: Option<Vec<u8>>,
 }
 
 impl HandshakeHash {
@@ -70,7 +70,7 @@ impl HandshakeHash {
     }
 
     /// The messages until now, which are kept no longer.
-    pub fn take_messages(self: &mut Self) -> Option[Vec[u8]] {
+    pub fn take_messages(self: &mut Self) -> Option<Vec<u8>> {
         replace(&mut self.messages, None)
     }
 

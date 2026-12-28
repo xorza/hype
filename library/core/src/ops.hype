@@ -2,7 +2,7 @@
 
 /// `a + b`.
 @lang(add)
-export trait Add[Rhs] {
+export trait Add<Rhs> {
     type Output
 
     fn add(self: Self, rhs: Rhs) -> Self.Output
@@ -10,7 +10,7 @@ export trait Add[Rhs] {
 
 /// `a - b`.
 @lang(sub)
-export trait Sub[Rhs] {
+export trait Sub<Rhs> {
     type Output
 
     fn sub(self: Self, rhs: Rhs) -> Self.Output
@@ -18,7 +18,7 @@ export trait Sub[Rhs] {
 
 /// `a * b`.
 @lang(mul)
-export trait Mul[Rhs] {
+export trait Mul<Rhs> {
     type Output
 
     fn mul(self: Self, rhs: Rhs) -> Self.Output
@@ -26,7 +26,7 @@ export trait Mul[Rhs] {
 
 /// `a / b`.
 @lang(div)
-export trait Div[Rhs] {
+export trait Div<Rhs> {
     type Output
 
     fn div(self: Self, rhs: Rhs) -> Self.Output
@@ -34,7 +34,7 @@ export trait Div[Rhs] {
 
 /// `a % b`.
 @lang(rem)
-export trait Rem[Rhs] {
+export trait Rem<Rhs> {
     type Output
 
     fn rem(self: Self, rhs: Rhs) -> Self.Output
@@ -50,7 +50,7 @@ export trait Neg {
 
 /// `a & b`.
 @lang(bit_and)
-export trait BitAnd[Rhs] {
+export trait BitAnd<Rhs> {
     type Output
 
     fn bit_and(self: Self, rhs: Rhs) -> Self.Output
@@ -58,7 +58,7 @@ export trait BitAnd[Rhs] {
 
 /// `a | b`.
 @lang(bit_or)
-export trait BitOr[Rhs] {
+export trait BitOr<Rhs> {
     type Output
 
     fn bit_or(self: Self, rhs: Rhs) -> Self.Output
@@ -66,7 +66,7 @@ export trait BitOr[Rhs] {
 
 /// `a ^ b`.
 @lang(bit_xor)
-export trait BitXor[Rhs] {
+export trait BitXor<Rhs> {
     type Output
 
     fn bit_xor(self: Self, rhs: Rhs) -> Self.Output
@@ -74,7 +74,7 @@ export trait BitXor[Rhs] {
 
 /// `a << b`.
 @lang(shl)
-export trait Shl[Rhs] {
+export trait Shl<Rhs> {
     type Output
 
     fn shl(self: Self, rhs: Rhs) -> Self.Output
@@ -82,7 +82,7 @@ export trait Shl[Rhs] {
 
 /// `a >> b`.
 @lang(shr)
-export trait Shr[Rhs] {
+export trait Shr<Rhs> {
     type Output
 
     fn shr(self: Self, rhs: Rhs) -> Self.Output
@@ -98,68 +98,68 @@ export trait Not {
 
 /// `a += b`, which a type with `+` alone does not have.
 @lang(add_assign)
-export trait AddAssign[Rhs] {
+export trait AddAssign<Rhs> {
     fn add_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a -= b`.
 @lang(sub_assign)
-export trait SubAssign[Rhs] {
+export trait SubAssign<Rhs> {
     fn sub_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a *= b`.
 @lang(mul_assign)
-export trait MulAssign[Rhs] {
+export trait MulAssign<Rhs> {
     fn mul_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a /= b`.
 @lang(div_assign)
-export trait DivAssign[Rhs] {
+export trait DivAssign<Rhs> {
     fn div_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a %= b`.
 @lang(rem_assign)
-export trait RemAssign[Rhs] {
+export trait RemAssign<Rhs> {
     fn rem_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a &= b`.
 @lang(bit_and_assign)
-export trait BitAndAssign[Rhs] {
+export trait BitAndAssign<Rhs> {
     fn bit_and_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a |= b`.
 @lang(bit_or_assign)
-export trait BitOrAssign[Rhs] {
+export trait BitOrAssign<Rhs> {
     fn bit_or_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a ^= b`.
 @lang(bit_xor_assign)
-export trait BitXorAssign[Rhs] {
+export trait BitXorAssign<Rhs> {
     fn bit_xor_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a <<= b`.
 @lang(shl_assign)
-export trait ShlAssign[Rhs] {
+export trait ShlAssign<Rhs> {
     fn shl_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a >>= b`.
 @lang(shr_assign)
-export trait ShrAssign[Rhs] {
+export trait ShrAssign<Rhs> {
     fn shr_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a[i]` where the place is read or borrowed. By a range, `a[b..c]`, it is most often a slice, so
 /// `Output` may have no size of its own.
 @lang(index)
-export trait Index[Idx] {
+export trait Index<Idx> {
     @unsized
     type Output
 
@@ -168,7 +168,7 @@ export trait Index[Idx] {
 
 /// `a[i]` where the place is assigned or borrowed to change.
 @lang(index_mut)
-export trait IndexMut[Idx]: Index[Idx] {
+export trait IndexMut<Idx>: Index<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 

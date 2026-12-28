@@ -15,7 +15,7 @@ pub struct ByteSink {
     /// Where the next value goes: after all others, or in the column of its field.
     out: ByteBuffer,
     /// Where lists go by columns.
-    columns: Option[Columns],
+    columns: Option<Columns>,
 }
 
 /// Where among the values it is, and the list that goes by columns.
@@ -25,11 +25,11 @@ struct Columns {
     depth: usize,
     /// Whether an item of a list follows.
     is_item: bool,
-    list: Option[OpenList],
+    list: Option<OpenList>,
     /// A field each. They keep their room for the lists after.
-    parts: Vec[ByteBuffer],
+    parts: Vec<ByteBuffer>,
     /// Which of them `out` is, and `None` where it is what all else goes to.
-    at: Option[usize],
+    at: Option<usize>,
     /// That, while `out` is a column.
     main: ByteBuffer,
 }
@@ -43,12 +43,12 @@ struct OpenList {
     /// How many it has.
     count: usize,
     /// Which field is next of the struct that is open among its items.
-    next: Option[usize],
+    next: Option<usize>,
 }
 
 impl ByteSink {
     /// Writes after what is in `out`.
-    pub fn new(heap: Heap, out: Vec[u8], lists: Lists) -> ByteSink {
+    pub fn new(heap: Heap, out: Vec<u8>, lists: Lists) -> ByteSink {
         let columns = if lists == Lists.ByColumns {
             Some(
                 Columns(
@@ -67,7 +67,7 @@ impl ByteSink {
         ByteSink(out: ByteBuffer.after(out.move()), columns: columns.move())
     }
 
-    pub fn finish(self: Self) -> Vec[u8] {
+    pub fn finish(self: Self) -> Vec<u8> {
         let ByteSink(out:, columns: _) = self.move()
         out.move().finish()
     }
@@ -89,7 +89,7 @@ impl ByteSink {
 
 impl Columns {
     /// Has `out` be the column `to`, or what all else goes to.
-    fn go(self: &mut Self, out: &mut ByteBuffer, to: Option[usize]) {
+    fn go(self: &mut Self, out: &mut ByteBuffer, to: Option<usize>) {
         let was = replace(&mut self.at, to)
         if was == to {
             return
@@ -159,7 +159,7 @@ impl Columns {
         self.list = None
     }
 
-    fn slot(self: &mut Self, at: Option[usize]) -> &mut ByteBuffer {
+    fn slot(self: &mut Self, at: Option<usize>) -> &mut ByteBuffer {
         match at {
             Some(at) => &mut self.parts[at],
             None => &mut self.main,

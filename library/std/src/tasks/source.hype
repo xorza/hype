@@ -17,9 +17,9 @@ pub struct Source {
     /// The system's number of the socket.
     pub number: usize,
     pub family: Family,
-    state: Mutex[State],
+    state: Mutex<State>,
     /// The next of those that are free.
-    pub next: Option[*mut Source],
+    pub next: Option<*mut Source>,
 }
 
 /// One task at a time reads from a socket, and one writes to it.
@@ -32,11 +32,11 @@ struct Line {
     /// Whether a task has the side.
     is_taken: bool,
     /// Those that wait to have it.
-    waiters: Waiters[()],
+    waiters: Waiters<()>,
     /// Whether the system told since the last look that there is something to do.
     is_ready: bool,
     /// The task that has the side, where it waits for the system.
-    task: Option[*mut Task],
+    task: Option<*mut Task>,
 }
 
 // What threads share of it is behind a lock.
@@ -67,11 +67,11 @@ impl Source {
 
     /// Has the task be the one that reads or writes, once each that asked before it is done. `leave` ends
     /// that.
-    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), Stopped] {
+    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), Stopped> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
-        mut waiter: Waiter[()] = Waiter.new(task, None)
-        let at: *mut Waiter[()] = &mut waiter
+        mut waiter: Waiter<()> = Waiter.new(task, None)
+        let at: *mut Waiter<()> = &mut waiter
         unsafe {
             let is_taken = (*source).state.lock(|state| unsafe {
                 let line = state.line(side)
@@ -119,7 +119,7 @@ impl Source {
     /// Waits until the system tells of the side the task has, or has told since the last wait: after that
     /// the task asks again. The system tells once that there is something, after it was asked for more than
     /// there was.
-    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result[(), Stopped] {
+    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result<(), Stopped> {
         let task = this_task().await()
         unsafe {
             Task.outside(&*task).add(1).drop()
@@ -164,7 +164,7 @@ impl Source {
     }
 
     /// What `f` gives while no other thread changes what a task waits for here.
-    pub unsafe fn locked[R](source: *mut Source, f: &mut fn() -> R) -> R {
+    pub unsafe fn locked<R>(source: *mut Source, f: &mut fn() -> R) -> R {
         unsafe { (*source).state.lock(|_| f()) }
     }
 }

@@ -38,7 +38,7 @@ pub fn write_arms(
     file: FileId,
     at: Span,
     rewrite: &mut Rewrite,
-) -> Result[(), String] {
+) -> Result<(), String> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
@@ -75,7 +75,7 @@ pub fn value_at(
     program: &Program,
     file: FileId,
     at: Span,
-) -> Option[(node: NodeId, fields: &[NodeId])] {
+) -> Option<(node: NodeId, fields: &[NodeId])> {
     let ast = program.sources.ast(file)
     for node in ast.ids() {
         let fields = match ast.node(node) {
@@ -97,7 +97,7 @@ pub fn write_fields(
     at: Span,
     fields: &[MissingField],
     rewrite: &mut Rewrite,
-) -> Result[(), String] {
+) -> Result<(), String> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let (node:, fields: written) = value_at(program, file, at) else { panic("it was offered") }
@@ -125,7 +125,7 @@ pub fn write_effect(
     used: DefId,
     user: DefId,
     rewrite: &mut Rewrite,
-) -> Result[(), String] {
+) -> Result<(), String> {
     let heap = program.heap
     let file = program.def_file(user)
     let ast = program.sources.ast(file)
@@ -163,14 +163,14 @@ pub fn write_effect(
 }
 
 /// What makes the binding that is named first at `name` a `mut`. `None` where the language has no such form.
-pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, text: String)] {
+pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, text: String)> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let tokens = ast.tokens()
     let token = tokens.at(name.start())
     let before = (at: Span.new(name.start(), name.start()), text: String.from(heap, "mut "))
-    mut statement: Option[NodeId] = None
+    mut statement: Option<NodeId> = None
     for node in ast.ids() {
         match ast.node(node) {
             .Param(name: declared, ..) if declared == token => return Some(before.move()),
@@ -198,7 +198,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, 
     let word = word_of(tokens, token)?
     let last = last_covered(tokens, word)
     // Each side of a `|` names what the first binds.
-    mut names: Vec[(start: usize, is_wanted: bool)] = Vec.new(heap)
+    mut names: Vec<(start: usize, is_wanted: bool)> = Vec.new(heap)
     for one in names_of(program, file)? {
         let at = tokens.at(one.start).index()
         if one.meaning is .Binding(bound) && word < at && at <= last {
@@ -227,7 +227,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, 
 
 /// The `let` that says of the name at `name`, in a statement's pattern, that it does not change: before it, or
 /// before brackets that it stands in.
-fn word_of(tokens: &Tokens, name: TokenId) -> Option[usize] {
+fn word_of(tokens: &Tokens, name: TokenId) -> Option<usize> {
     mut at = name.index()
     mut depth = 0_usize
     // What is before a name, or before the `(` of what is around it, is its word where it is one.
@@ -270,7 +270,7 @@ pub fn impl_at(
     program: &Program,
     file: FileId,
     at: Span,
-) -> Option[(node: NodeId, header: NodeId, items: &[NodeId])] {
+) -> Option<(node: NodeId, header: NodeId, items: &[NodeId])> {
     let ast = program.sources.ast(file)
     for node in ast.ids() {
         if ast.node(node) is .Impl(implemented: Some(header), items:, ..) &&
@@ -288,7 +288,7 @@ pub fn write_functions(
     at: Span,
     functions: &[DefId],
     rewrite: &mut Rewrite,
-) -> Result[(), String] {
+) -> Result<(), String> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
@@ -337,16 +337,16 @@ pub fn write_functions(
 struct Signature {
     program: &Program,
     /// The items that it names.
-    named: Vec[DefId],
+    named: Vec<DefId>,
     /// The parameters of the trait, in its file.
     params: &[NodeId],
     /// What the header writes for them.
-    args: Vec[&Str],
+    args: Vec<&Str>,
     text: String,
 }
 
 impl Signature {
-    fn function(self: &mut Self, def: DefId) -> Result[(), String] {
+    fn function(self: &mut Self, def: DefId) -> Result<(), String> {
         let file = self.program.def_file(def)
         let ast = self.program.sources.ast(file)
         let node = self.program.defs[def].node
@@ -363,7 +363,7 @@ impl Signature {
     }
 
     /// Writes the tokens from `first` to `last`, each name of the trait's module so that it stands for the same.
-    fn tokens(self: &mut Self, file: FileId, first: TokenId, last: TokenId) -> Result[(), String] {
+    fn tokens(self: &mut Self, file: FileId, first: TokenId, last: TokenId) -> Result<(), String> {
         let program = self.program
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
@@ -396,8 +396,8 @@ impl Signature {
         self: &mut Self,
         file: FileId,
         token: TokenId,
-        meaning: Option[Meaning],
-    ) -> Result[(), String] {
+        meaning: Option<Meaning>,
+    ) -> Result<(), String> {
         let program = self.program
         let ast = program.sources.ast(file)
         let name = token_text(ast.tokens(), program.sources.files()[file].text(), token)
@@ -436,7 +436,7 @@ pub fn past_modules(program: &Program, file: FileId, nth: usize) -> usize {
     }
 }
 
-fn meaning_at(program: &Program, file: FileId, start: usize) -> Option[Meaning] {
+fn meaning_at(program: &Program, file: FileId, start: usize) -> Option<Meaning> {
     for name in names_of(program, file)? {
         if name.start == start {
             return Some(name.meaning)
@@ -446,7 +446,7 @@ fn meaning_at(program: &Program, file: FileId, start: usize) -> Option[Meaning] 
 }
 
 /// The function of `core` that stands where something is still to be written, or that this one has none.
-fn not_implemented(program: &Program) -> Result[DefId, String] {
+fn not_implemented(program: &Program) -> Result<DefId, String> {
     if program.sources.core is Some(core) {
         for (key: path, value: module) in &program.sources.packages[core].modules {
             let names = &program.paths[*path]

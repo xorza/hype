@@ -25,12 +25,12 @@ use vulkan.vulkan_driver.VulkanDriver
 
 comptime VERSION_1_4 = 0x0040_4000_u32
 /// What a swapchain takes of the instance, each name with the zero that C ends it by.
-comptime SURFACE_EXTENSIONS: Array[&Str, 2] = ["VK_KHR_surface\0", comptime match target.os {
+comptime SURFACE_EXTENSIONS: Array<&Str, 2> = ["VK_KHR_surface\0", comptime match target.os {
     .Windows => "VK_KHR_win32_surface\0",
     _ => "VK_KHR_wayland_surface\0",
 }]
 /// What `FENCES_EXTENSION` takes of the instance.
-comptime SURFACE_FENCES_EXTENSIONS: Array[&Str, 2] = [
+comptime SURFACE_FENCES_EXTENSIONS: Array<&Str, 2> = [
     "VK_KHR_get_surface_capabilities2\0",
     "VK_KHR_surface_maintenance1\0",
 ]
@@ -41,7 +41,7 @@ comptime SWAPCHAIN_EXTENSION = "VK_KHR_swapchain\0"
 comptime FENCES_EXTENSION = "VK_KHR_swapchain_maintenance1\0"
 comptime MESHES_EXTENSION = "VK_EXT_mesh_shader\0"
 /// What rays take, the first of them for the second.
-comptime RAY_EXTENSIONS: Array[&Str, 3] = [
+comptime RAY_EXTENSIONS: Array<&Str, 3> = [
     "VK_KHR_deferred_host_operations\0",
     "VK_KHR_acceleration_structure\0",
     "VK_KHR_ray_query\0",
@@ -73,7 +73,7 @@ enum Presents {
 }
 
 /// Opens the fastest device of the machine that has Vulkan 1.4 and draws.
-pub unsafe fn open(heap: Heap) -> Result[VulkanDriver, GpuError] {
+pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
     unsafe {
         let loader = Loader.open() catch error { fail GpuError.of_load(error) }
         let global: GlobalCommands = load(loader.commands(heap, VkInstance()))?
@@ -89,7 +89,7 @@ pub unsafe fn open(heap: Heap) -> Result[VulkanDriver, GpuError] {
     }
 }
 
-fn load[T: Copy](loaded: Result[T, LoadError]) -> Result[T, GpuError] {
+fn load<T: Copy>(loaded: Result<T, LoadError>) -> Result<T, GpuError> {
     match loaded {
         Ok(table) => table,
         Err(error) => fail GpuError.of_load(error),
@@ -100,12 +100,12 @@ fn load[T: Copy](loaded: Result[T, LoadError]) -> Result[T, GpuError] {
 unsafe fn open_instance(
     heap: Heap,
     global: &GlobalCommands,
-) -> Result[(instance: VkInstance, presents: Presents), GpuError] {
+) -> Result<(instance: VkInstance, presents: Presents), GpuError> {
     unsafe {
         let found = listed(heap, VkExtensionProperties(), |count, to| {
             (global.vkEnumerateInstanceExtensionProperties)(None, count, to)
         })?
-        mut names: Vec[*u8] = Vec.new(heap)
+        mut names: Vec<*u8> = Vec.new(heap)
         mut presents = Presents.No
         if SURFACE_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) {
             presents = Presents.Yes
@@ -140,11 +140,11 @@ unsafe fn open_instance(
 
 /// All that a function of Vulkan lists, which is asked for their number first. Where there are more by the second call, it is
 /// asked again.
-pub fn listed[T: Copy](
+pub fn listed<T: Copy>(
     heap: Heap,
     empty: T,
-    list: &fn(*mut u32, Option[*mut T]) -> i32,
-) -> Result[Vec[T], GpuError] {
+    list: &fn(*mut u32, Option<*mut T>) -> i32,
+) -> Result<Vec<T>, GpuError> {
     loop {
         mut count = 0_u32
         check(list(&mut count, None))?
@@ -171,12 +171,12 @@ unsafe fn open_on(
     instance: VkInstance,
     commands: InstanceCommands,
     presents: Presents,
-) -> Result[VulkanDriver, GpuError] {
+) -> Result<VulkanDriver, GpuError> {
     unsafe {
         let all = listed(heap, VkPhysicalDevice(), |count, to| {
             (commands.vkEnumeratePhysicalDevices)(instance, count, to)
         })?
-        mut best: Option[(physical: VkPhysicalDevice, family: u32, rank: u32)] = None
+        mut best: Option<(physical: VkPhysicalDevice, family: u32, rank: u32)> = None
         for physical in all.iter() {
             mut properties = VkPhysicalDeviceProperties2()
             (commands.vkGetPhysicalDeviceProperties2)(*physical, &mut properties)
@@ -271,7 +271,7 @@ unsafe fn drawing_family(
     heap: Heap,
     commands: &InstanceCommands,
     physical: VkPhysicalDevice,
-) -> Option[u32] {
+) -> Option<u32> {
     mut count = 0_u32
     unsafe {
         (commands.vkGetPhysicalDeviceQueueFamilyProperties)(physical, &mut count, None)
@@ -295,7 +295,7 @@ unsafe fn open_handle(
     family: u32,
     presents: Presents,
     extras: Extras,
-) -> Result[VkDevice, GpuError] {
+) -> Result<VkDevice, GpuError> {
     let priority = 1.0_f32
     let queue = VkDeviceQueueCreateInfo(
         queueFamilyIndex: family,
@@ -303,7 +303,7 @@ unsafe fn open_handle(
         pQueuePriorities: at(&priority),
     )
     mut features = Features.needed()
-    mut names: Vec[*u8] = Vec.new(heap)
+    mut names: Vec<*u8> = Vec.new(heap)
     if presents != Presents.No {
         names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())
     }
@@ -336,9 +336,9 @@ struct Shared {
     table: DescriptorTable,
     layout: VkPipelineLayout,
     timeline: VkSemaphore,
-    presenting: Option[Presenting],
-    meshes: Option[MeshCommands],
-    rays: Option[RayCommands],
+    presenting: Option<Presenting>,
+    meshes: Option<MeshCommands>,
+    rays: Option<RayCommands>,
 }
 
 impl Shared {
@@ -351,7 +351,7 @@ impl Shared {
         device: VkDevice,
         presents: Presents,
         extras: Extras,
-    ) -> Result[Shared, GpuError] {
+    ) -> Result<Shared, GpuError> {
         unsafe {
             let presenting = if presents != Presents.No {
                 Some(
@@ -405,7 +405,7 @@ impl Shared {
         self: &mut Self,
         commands: &DeviceCommands,
         device: VkDevice,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         let root = VkPushConstantRange(
             stageFlags: vulkan.VK_SHADER_STAGE_ALL,
             offset: 0,

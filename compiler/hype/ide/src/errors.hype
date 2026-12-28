@@ -9,7 +9,7 @@ use source.diagnostic.Severity
 use source.source_file.FileId
 
 /// What is wrong with a program that had `errors`, where it has more.
-pub fn new_error(errors: &[String], after: &Program) -> Option[String] {
+pub fn new_error(errors: &[String], after: &Program) -> Option<String> {
     let found = errors_of(after)
     if found.len() <= errors.len() {
         return None
@@ -26,7 +26,7 @@ pub fn would_be_wrong(heap: Heap, message: &Str) -> String {
 }
 
 /// The errors of a program and no warning: a call that is the last of what a `use` names may go.
-pub fn errors_of(program: &Program) -> Vec[String] {
+pub fn errors_of(program: &Program) -> Vec<String> {
     let errors = program
         .diagnostics()
         .iter()

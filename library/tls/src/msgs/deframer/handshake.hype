@@ -13,7 +13,7 @@ use msgs.message.MessageSpan
 
 pub struct HandshakeDeframer {
     /// Spans covering individual handshake payloads, in order of receipt.
-    spans: Vec[FragmentSpan],
+    spans: Vec<FragmentSpan>,
 
     /// Discard value, tracking the rightmost extent of the last message in `spans`.
     outer_discard: usize,
@@ -26,7 +26,7 @@ struct FragmentSpan {
     version: ProtocolVersion,
 
     /// size of the handshake message body (excluding header), once the header was received.
-    size: Option[usize],
+    size: Option<usize>,
 
     /// bytes of the span: header and body, or as much of them as there is.
     start: usize,
@@ -87,7 +87,7 @@ impl HandshakeDeframer {
     }
 
     /// The first message, where it is whole, and the bytes that may be discarded once it was read.
-    pub fn take_message(self: &mut Self) -> Option[(message: MessageSpan, discard: usize)] {
+    pub fn take_message(self: &mut Self) -> Option<(message: MessageSpan, discard: usize)> {
         if !self.has_message_ready() {
             return None
         }
@@ -121,7 +121,7 @@ impl HandshakeDeframer {
     ///     0 1 2 3 4 5 6 7 8 9 a b c d e f 0 1 2 3 4 5 6 7 8 9
     ///     x x x x x h h h h H H H x x x x x H H H H H H x x x
     ///     x x x x x h h h h H H H H H H H H H x x x x x x x x
-    pub fn coalesce(self: &mut Self, containing_buffer: &mut [u8]) -> Result[(), InvalidMessage] {
+    pub fn coalesce(self: &mut Self, containing_buffer: &mut [u8]) -> Result<(), InvalidMessage> {
         // Strategy: while there is work to do, scan `spans` for a pair where the first is not complete.  move the second down
         // towards the first, then reparse the contents.
         while self.requires_coalesce() is Some(i) {
@@ -149,7 +149,7 @@ impl HandshakeDeframer {
     /// We require coalescing if any span except the last is not complete.
     ///
     /// Returns an index into `spans` for the first non-complete span: this will never be the last item.
-    fn requires_coalesce(self: &Self) -> Option[usize] {
+    fn requires_coalesce(self: &Self) -> Option<usize> {
         for i in 1..self.spans.len() {
             if !self.spans[i - 1].is_complete() {
                 return Some(i - 1)
@@ -208,7 +208,7 @@ fn add_bytes(hs: &mut HandshakeDeframer, within: &[u8], start: usize, end: usize
 }
 
 test "parts of a message are moved together" fn(heap: Heap) {
-    mut input: Array[u8, 12] = [0, 0, 0, 0x21, 0, 0, 0, 0, 0x01, 0xff, 0x00, 0x01]
+    mut input: Array<u8, 12> = [0, 0, 0, 0x21, 0, 0, 0, 0, 0x01, 0xff, 0x00, 0x01]
     mut hs = HandshakeDeframer.new(heap)
 
     add_bytes(&mut hs, &input, 3, 4)
@@ -232,7 +232,7 @@ test "parts of a message are moved together" fn(heap: Heap) {
 }
 
 test "a body is moved to the end of its header" fn(heap: Heap) {
-    mut input: Array[u8, 15] = [0, 0, 0, 0x21, 0, 0, 5, 0, 0, 1, 2, 3, 4, 5, 0]
+    mut input: Array<u8, 15> = [0, 0, 0, 0x21, 0, 0, 5, 0, 0, 1, 2, 3, 4, 5, 0]
     mut hs = HandshakeDeframer.new(heap)
 
     add_bytes(&mut hs, &input, 3, 7)
@@ -248,7 +248,7 @@ test "a body is moved to the end of its header" fn(heap: Heap) {
 }
 
 test "a message of 64 KiB is refused, also by a header that came in parts" fn(heap: Heap) {
-    let coalesced = |header: Array[u8, 4]| {
+    let coalesced = |header: Array<u8, 4>| {
         mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
         mut hs = HandshakeDeframer.new(heap)
         add_bytes(&mut hs, &input, 0, 3)
@@ -260,7 +260,7 @@ test "a message of 64 KiB is refused, also by a header that came in parts" fn(he
 }
 
 test "a record of several messages gives those that are whole" fn(heap: Heap) {
-    let input: Array[u8, 18] = [0, 0, 0, 0x21, 0, 0, 1, 0xab, 0x22, 0, 0, 0, 0x23, 0, 0, 2, 7, 0xff]
+    let input: Array<u8, 18> = [0, 0, 0, 0x21, 0, 0, 1, 0xab, 0x22, 0, 0, 0, 0x23, 0, 0, 2, 7, 0xff]
     mut hs = HandshakeDeframer.new(heap)
     add_bytes(&mut hs, &input, 3, 17)
 

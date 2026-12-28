@@ -25,7 +25,7 @@ export struct GUID {
     export Data1: u32,
     export Data2: u16,
     export Data3: u16,
-    export Data4: Array[u8, 8],
+    export Data4: Array<u8, 8>,
 }
 
 export comptime IID_IUnknown = GUID(
@@ -85,7 +85,7 @@ export struct IDataObject { export lpVtbl: *IDataObjectVtbl }
 
 @layout(c)
 export struct IDataObjectVtbl {
-    export of_unknown: Array[usize, 3],
+    export of_unknown: Array<usize, 3>,
     export GetData: extern fn(*mut IDataObject, *FORMATETC, *mut STGMEDIUM) -> i32,
     export GetDataHere: usize,
     export QueryGetData: extern fn(*mut IDataObject, *FORMATETC) -> i32,
@@ -95,7 +95,7 @@ export struct IDataObjectVtbl {
 /// lower half.
 @layout(c)
 export struct IDropTargetVtbl {
-    export QueryInterface: extern fn(*mut u8, *GUID, *mut Option[*mut u8]) -> i32,
+    export QueryInterface: extern fn(*mut u8, *GUID, *mut Option<*mut u8>) -> i32,
     export AddRef: extern fn(*mut u8) -> u32,
     export Release: extern fn(*mut u8) -> u32,
     export DragEnter: extern fn(*mut u8, *mut IDataObject, u32, u64, *mut u32) -> i32,
@@ -113,7 +113,7 @@ export unsafe extern "ole32.dll" fn CoCreateInstance(
     outer: usize,
     context: u32,
     kind: *GUID,
-    made: *mut Option[*mut u8],
+    made: *mut Option<*mut u8>,
 ) -> i32
 export unsafe extern "ole32.dll" fn CoTaskMemFree(memory: *mut u8)
 /// `target` is an object with the table `IDropTargetVtbl`.

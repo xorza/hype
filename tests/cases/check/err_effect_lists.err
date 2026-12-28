@@ -14,7 +14,7 @@ package.hype:4:10: error: `corpus.generic` uses `Net`, which this file allows on
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 generic/src/lib.hype:4:11: note: it is used here
-export fn run[T](x: &T) uses Net {
+export fn run<T>(x: &T) uses Net {
           ^^^
 package.hype:4:10: error: `corpus.handle` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.handle"]`
     Net: ["corpus.listed", "corpus.err_effect_lists"],

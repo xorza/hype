@@ -22,12 +22,12 @@ async fn calls() {
     Some(1_i32).await()
 }
 
-async fn through_references(shared: &async fn(), boxed: &Box[async fn()]) {
+async fn through_references(shared: &async fn(), boxed: &Box<async fn()>) {
     shared().await()
     boxed().await()
 }
 
-struct Button { on_click: Box[async fn()] }
+struct Button { on_click: Box<async fn()> }
 
 async fn through_fields(button: &Button) {
     (button.on_click)().await()
@@ -77,7 +77,7 @@ trait Runs { fn start(self: &Self) }
 
 impl Runs for fn() { fn start(self: &Self) { self() } }
 
-fn starts[@unsized T: Runs](x: &T) { x.start() }
+fn starts<@unsized T: Runs>(x: &T) { x.start() }
 
 fn both(plain: &fn(), waits: &async fn()) {
     starts(plain)
@@ -94,14 +94,14 @@ fn unstated() {
 // In a place that is wrong it is not known whether one is taken, and its body is checked all the same.
 fn misplaced() { nowhere(async || missing()) }
 
-fn broken[T](value: T) -> Unknown[T] { loop { } }
+fn broken<T>(value: T) -> Unknown<T> { loop { } }
 
 fn misplaced_result(heap: Heap) {
     let first: Missing = Box.new(heap, async || { })
     let second: Missing = broken(async || missing())
 }
 
-async fn given[T](x: T) -> T { x }
+async fn given<T>(x: T) -> T { x }
 
 async fn called_beside_wrong_values() -> Missing {
     one().await()

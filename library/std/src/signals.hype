@@ -8,7 +8,7 @@ use tasks.scheduler.Scheduler
 export effect Signals {
     fn start(self: &Self) -> usize
 
-    async fn wait(self: &Self, number: usize) -> Result[(), Stopped]
+    async fn wait(self: &Self, number: usize) -> Result<(), Stopped>
 
     fn end(self: &Self, number: usize)
 }
@@ -30,7 +30,7 @@ impl Signals {
 impl StopRequest {
     /// Waits until the program is asked to stop, or does not where it was since `listen`. After the window of its
     /// console was closed Windows ends it within 5 s.
-    export async fn wait(self: &Self) -> Result[(), WaitError]
+    export async fn wait(self: &Self) -> Result<(), WaitError>
             uses Signals {
         Ok(self.signals.wait(self.number).await()?)
     }
@@ -54,7 +54,7 @@ impl Signals for SystemSignals {
         }
     }
 
-    async fn wait(self: &Self, number: usize) -> Result[(), Stopped] {
+    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
         unsafe { (*Scheduler.of_program()).requests.wait(number).await() }
     }
 

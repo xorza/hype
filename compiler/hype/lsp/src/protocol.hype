@@ -109,7 +109,7 @@ pub fn action_kind(kind: ActionKind) -> &Str {
 }
 
 /// `FoldingRangeKind`, which has no word for brackets.
-pub fn fold_kind(kind: FoldKind) -> Option[&Str] {
+pub fn fold_kind(kind: FoldKind) -> Option<&Str> {
     match kind {
         .Brackets => None,
         .Comment => Some("comment"),

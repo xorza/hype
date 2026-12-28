@@ -57,7 +57,7 @@ export enum ActionKind {
     Rewrite,
 }
 
-export comptime ACTION_KINDS: Array[ActionKind, 4] = [
+export comptime ACTION_KINDS: Array<ActionKind, 4> = [
     ActionKind.Fix,
     ActionKind.TakeOut,
     ActionKind.PutInPlace,
@@ -79,9 +79,9 @@ enum Fix {
     /// Brings in `def`, a trait.
     Trait(def: DefId),
     /// Writes `functions` in the `impl` whose header is at `at`.
-    Functions(at: Span, functions: Vec[DefId]),
+    Functions(at: Span, functions: Vec<DefId>),
     /// Writes `fields` in the value that is at `at`.
-    Fields(at: Span, fields: Vec[MissingField]),
+    Fields(at: Span, fields: Vec<MissingField>),
     /// Adds `used` to the effects of `user`.
     Effect(used: DefId, user: DefId),
     /// Puts `text` at `at`.
@@ -94,7 +94,7 @@ impl Fix {
         program: &Program,
         file: FileId,
         rewrite: &mut Rewrite,
-    ) -> Result[(), String] {
+    ) -> Result<(), String> {
         match self {
             .BringIn(path) => rewrite.bring_in(path.as_str()),
             .Arms(at) => write_arms(program, file, *at, rewrite)?,
@@ -134,7 +134,7 @@ enum Refactoring {
     Join,
 }
 
-comptime REFACTORINGS: Array[Refactoring, 10] = [
+comptime REFACTORINGS: Array<Refactoring, 10> = [
     Refactoring.Value,
     Refactoring.Function,
     Refactoring.Let,
@@ -178,7 +178,7 @@ impl Refactoring {
         file: FileId,
         selection: Span,
         rewrite: &mut Rewrite,
-    ) -> Option[()] {
+    ) -> Option<()> {
         self.write_all(program, file, selection, rewrite)?
         rewrite.keeps_comments().then(|| ())
     }
@@ -189,7 +189,7 @@ impl Refactoring {
         file: FileId,
         selection: Span,
         rewrite: &mut Rewrite,
-    ) -> Option[()] {
+    ) -> Option<()> {
         match self {
             .Value => take_out_value(program, file, selection, rewrite),
             .Function => take_out_function(program, file, selection, rewrite),
@@ -206,7 +206,7 @@ impl Refactoring {
 }
 
 /// What may be written in `file` where `selection` is, whose bodies are checked.
-export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Action] {
+export fn actions(program: &Program, file: FileId, selection: Span) -> Vec<Action> {
     mut offers = Offers(program:, file:, actions: Vec.new(program.heap))
     let module = program.sources.module_of(file) else { return offers.actions }
     for missing in missing(program, file, selection) {
@@ -225,7 +225,7 @@ export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Actio
     offers.actions.move()
 }
 
-struct Offers { program: &Program, file: FileId, actions: Vec[Action] }
+struct Offers { program: &Program, file: FileId, actions: Vec<Action> }
 
 impl Offers {
     fn missing(self: &mut Self, module: ModuleId, missing: Missing) {
@@ -388,7 +388,7 @@ impl Offers {
 
 impl Action {
     /// The changes it is, or why it is none.
-    export fn tried(self: &Self, program: &Program) -> Result[Tried, String] {
+    export fn tried(self: &Self, program: &Program) -> Result<Tried, String> {
         mut rewrite = Rewrite.new(program, self.file, self.module)
         match &self.work {
             .Fix(fix:, message:) => {
@@ -408,7 +408,7 @@ impl Action {
         refactoring: Refactoring,
         selection: Span,
         mut rewrite: Rewrite,
-    ) -> Result[Tried, String] {
+    ) -> Result<Tried, String> {
         names_known(program)?
         refactoring.write(program, self.file, selection, &mut rewrite) else panic("it was offered")
         let trial = Trial.Refactored(standing: rewrite.standing(), errors: errors_of(program))

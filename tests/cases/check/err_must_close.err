@@ -38,16 +38,16 @@ src/fs.hype:2:21: note: declared here
 pub struct Handle { fd: i32 }
                     ^^
 src/main.hype:83:31: error: `File` is must-close, and `T` of `Holder` takes no must-close type: a parameter marked `@must_close` does
-struct Holders { file: Holder[File], kept: Kept[File] }
+struct Holders { file: Holder<File>, kept: Kept<File> }
                               ^^^^
 src/main.hype:89:16: error: `File` is must-close, and `T` of `keep` takes no must-close type: a parameter marked `@must_close` does
     let file = keep(File.open(1))
                ^^^^
 src/main.hype:95:45: error: `T` is must-close, and `T` of `keep` takes no must-close type: a parameter marked `@must_close` does
-fn forwards[@must_close T](value: T) -> T { keep(value.move()) }
+fn forwards<@must_close T>(value: T) -> T { keep(value.move()) }
                                             ^^^^
 src/main.hype:101:28: error: `T` is must-close, and `T` of `Holder` takes no must-close type: a parameter marked `@must_close` does
-impl[@must_close T] Holder[T] { }
+impl<@must_close T> Holder<T> { }
                            ^
 src/main.hype:104:5: error: `File` is must-close, and `T` of `Kept.drop_value` takes no must-close type: a parameter marked `@must_close` does
     Kept(value: File.open(1)).drop_value()
@@ -56,7 +56,7 @@ src/main.hype:112:1: error: `file` is must-close, and is neither closed nor pass
 }
 ^
 src/main.hype:115:37: error: `value` is must-close, and is neither closed nor passed on here
-fn drops[@must_close T](value: T) { }
+fn drops<@must_close T>(value: T) { }
                                     ^
 src/main.hype:119:5: error: `held` is must-close, and is neither closed nor passed on here
     held = other.move()
@@ -89,19 +89,19 @@ src/main.hype:188:43: error: `left` is must-close, and is neither closed nor pas
 fn left() { let left = Some(File.open(4)) }
                                           ^
 src/main.hype:191:30: error: `Keeps` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
-struct Early { behind: &Ends[Keeps], inside: Ends[Keeps] }
+struct Early { behind: &Ends<Keeps>, inside: Ends<Keeps> }
                              ^^^^^
 src/main.hype:191:51: error: `Keeps` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
-struct Early { behind: &Ends[Keeps], inside: Ends[Keeps] }
+struct Early { behind: &Ends<Keeps>, inside: Ends<Keeps> }
                                                   ^^^^^
 src/main.hype:194:28: error: `Keeps` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
-struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+struct Late { inside: Ends<Keeps>, right: Ends<Wraps<u8>>, wrong: Ends<Wraps<Keeps>> }
                            ^^^^^
-src/main.hype:194:72: error: `Wraps[Keeps]` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
-struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+src/main.hype:194:72: error: `Wraps<Keeps>` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
+struct Late { inside: Ends<Keeps>, right: Ends<Wraps<u8>>, wrong: Ends<Wraps<Keeps>> }
                                                                        ^^^^^^^^^^^^
 src/main.hype:194:78: error: `Keeps` is must-close, and `T` of `Wraps` takes no must-close type: a parameter marked `@must_close` does
-struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+struct Late { inside: Ends<Keeps>, right: Ends<Wraps<u8>>, wrong: Ends<Wraps<Keeps>> }
                                                                              ^^^^^
 src/main.hype:201:8: error: this value is must-close, and is neither closed nor passed on here
     if is_open(&File.open(5)) { }

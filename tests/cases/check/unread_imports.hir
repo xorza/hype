@@ -6,7 +6,7 @@ main.item(t: &T, at: usize) -> &T.Output
   Block: &T.Output
     value: Ref: &T.Output
       Deref: T.Output
-        Call Index.index[T, usize]: &T.Output
+        Call Index.index<T, usize>: &T.Output
           Ref: &T
             Deref: T
               Binding t: &T
@@ -18,21 +18,21 @@ main.main() -> ()
     value: Call go: ()
 main.methods(tile: &Tile) -> i32
   Block: i32
-    value: Call Held.held[Tile]: i32
+    value: Call Held.held<Tile>: i32
       Binding tile: &Tile
 main.size_of_grid() -> usize
   Block: usize
-    value: Call size_of[Grid]: usize
+    value: Call size_of<Grid>: usize
 main.text(place: &Place) -> bool
   Block: bool
     Let sum: u8
-      Call Add.add[u8, u8]: u8
+      Call Add.add<u8, u8>: u8
         Field near: u8
           Deref: Place
             Binding place: &Place
         Literal 1: u8
     value: And: bool
-      Call Eq.eq[&Str]: bool
+      Call Eq.eq<&Str>: bool
         Ref: &&Str
           Literal "String": &Str
         Ref: &&Str
@@ -41,7 +41,7 @@ main.text(place: &Place) -> bool
         Binding sum: u8
         Literal 2: u8
 main.when() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime hype.core/target.os: Os
     Ref: &Os

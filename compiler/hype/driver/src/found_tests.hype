@@ -40,9 +40,9 @@ pub struct FoundTests {
     graph: PackageGraph,
     stage: Stage,
     /// Those that have one at least.
-    pub packages: Vec[PackageTests],
+    pub packages: Vec<PackageTests>,
     /// Which each of these is.
-    of: Vec[FoundPackage],
+    of: Vec<FoundPackage>,
     /// How many the packages have beside them.
     pub left_out: usize,
 }
@@ -60,9 +60,9 @@ struct FoundPackage {
     /// Its place among those that the command is asked for.
     root: usize,
     /// What it is called in a run of several.
-    name: Option[String],
+    name: Option<String>,
     /// Those of its tests that are known to pass, whether they are asked for or not.
-    passed: Vec[String],
+    passed: Vec<String>,
 }
 
 impl FoundTests {
@@ -71,10 +71,10 @@ impl FoundTests {
     pub fn find(
         heap: Heap,
         folder: &Str,
-        only: Option[&Str],
+        only: Option<&Str>,
         kind: TestKind,
         made: &mut Made,
-    ) -> Option[FoundTests] from static
+    ) -> Option<FoundTests> from static
             uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
         mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
             Ok(graph) => graph.move(),
@@ -95,12 +95,12 @@ impl FoundTests {
                 (stage: Stage.Checked(checked.move()), declared: declared.move())
             },
         }
-        mut packages: Vec[PackageTests] = Vec.new(heap)
-        mut of: Vec[FoundPackage] = Vec.new(heap)
+        mut packages: Vec<PackageTests> = Vec.new(heap)
+        mut of: Vec<FoundPackage> = Vec.new(heap)
         mut left_out = 0_usize
         for (at: root, item: declared) in declared.move().into_iter().enumerate() {
             let DeclaredTests(package: name, tests:, ..) = declared.move()
-            mut listed: Vec[PackageTest] = Vec.new(heap)
+            mut listed: Vec<PackageTest> = Vec.new(heap)
             for DeclaredTest(name: test_name, runs:, has_effects:, ..) in tests.move() {
                 let package = match &name {
                     Some(name) => Some(name.as_str()),
@@ -192,7 +192,7 @@ impl FoundTests {
     }
 
     /// Writes the executable of each package that has something to run. `None` with anything in the way, which is printed.
-    pub fn build(self: &mut Self, heap: Heap, made: &mut Made) -> Option[()]
+    pub fn build(self: &mut Self, heap: Heap, made: &mut Made) -> Option<()>
             uses Clock, Fs, Out, Terminal, Threads {
         // Every package runs much of `core` and `std`.
         mut forms = Forms.shared(heap)
@@ -223,7 +223,7 @@ impl FoundTests {
         heap: Heap,
         executable: &Str,
         only: &Str,
-    ) -> Result[OlderBuild, LoadError]
+    ) -> Result<OlderBuild, LoadError>
             uses Fs, Processes {
         if self.packages.len() > 1 {
             let folders = self.packages
@@ -247,7 +247,7 @@ impl FoundTests {
         OlderBuild.read(heap, executable, package, only)
     }
 
-    fn keys(self: &Self) -> &Option[PackageKeys] {
+    fn keys(self: &Self) -> &Option<PackageKeys> {
         match &self.stage {
             .Read(read) => &read.keys,
             .Checked(checked) => &checked.keys,
@@ -261,12 +261,12 @@ fn declared_tests(
     heap: Heap,
     checked: &CheckedPackages,
     kind: TestKind,
-) -> Option[Vec[DeclaredTests]]
+) -> Option<Vec<DeclaredTests>>
         uses Out, Terminal {
     let program = &checked.session.program
-    mut declared: Vec[DeclaredTests] = Vec.new(heap)
+    mut declared: Vec<DeclaredTests> = Vec.new(heap)
     for root in &checked.roots {
-        mut listed: Vec[DeclaredTest] = Vec.new(heap)
+        mut listed: Vec<DeclaredTest> = Vec.new(heap)
         if program.tests(*root) is Some(tests) {
             for test in &tests.tests {
                 let name = String.from(heap, test_name(program, test.def))

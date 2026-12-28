@@ -10,7 +10,7 @@ use deflate.test_data.{GRAIN, GRAIN_SUM, LOG, LOG_SUM}
 use effort.Effort
 use samples.{grain_of, log_of, noise_of}
 
-comptime EFFORTS: Array[Effort, 3] = [Effort.Fast, Effort.Default, Effort.Best]
+comptime EFFORTS: Array<Effort, 3> = [Effort.Fast, Effort.Default, Effort.Best]
 
 fn is_kept(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> bool {
     let packed = format.pack(heap, bytes, effort)
@@ -32,7 +32,7 @@ test "what is packed is what is read, however long it is" fn(heap: Heap) {
 
 test "copies of every length from every short distance are read back" fn(heap: Heap) {
     let noise = noise_of(heap, 40)
-    mut bytes: Vec[u8] = Vec.new(heap)
+    mut bytes: Vec<u8> = Vec.new(heap)
     for distance in 1..40_usize {
         for len in &[4_usize, 10, 11, 257, 258, 259, 600] {
             bytes.push_all(&noise.as_slice()[..distance])
@@ -48,9 +48,9 @@ test "copies of every length from every short distance are read back" fn(heap: H
 
 test "a copy comes from 32768 bytes before and not from one more" fn(heap: Heap) {
     let word = noise_of(heap, 100)
-    mut lens: Array[usize, 2] = [0, 0]
+    mut lens: Array<usize, 2> = [0, 0]
     for nth in 0..2_usize {
-        mut bytes: Vec[u8] = Vec.from_slice(heap, word.as_slice())
+        mut bytes: Vec<u8> = Vec.from_slice(heap, word.as_slice())
         bytes.resize(32_768 + nth, 0)
         bytes.push_all(word.as_slice())
         let packed = Format.Raw.pack(heap, bytes.as_slice(), Effort.Best)

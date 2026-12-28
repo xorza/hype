@@ -28,19 +28,19 @@ fn update(window: &mut View) {
 }
 // What reaches a field of a type parameter's type, and what is given by value, may be changed through
 // the result.
-struct Slot[T] { value: T }
-impl[T] Slot[T] {
+struct Slot<T> { value: T }
+impl<T> Slot<T> {
     fn value_mut(self: &mut Self) -> &mut T {
         &mut self.value
     }
 }
-fn passed(slot: Slot[&u8]) -> Slot[&u8] {
+fn passed(slot: Slot<&u8>) -> Slot<&u8> {
     slot
 }
-fn once[T](f: fn() -> T) -> T {
+fn once<T>(f: fn() -> T) -> T {
     f()
 }
-fn put[T](at: &mut T, value: T) {
+fn put<T>(at: &mut T, value: T) {
     *at = value.move()
 }
 fn stored() -> u8 {

@@ -27,18 +27,18 @@ main.reads(at: usize) -> i32
       Let pair: *Pair
         Match: *Pair
           Arm: *Pair
-            Variant Some: Option[*Pair]
+            Variant Some: Option<*Pair>
               value: Binding else: *Pair
             Binding else: *Pair
           Arm: Never
-            Variant None: Option[*Pair]
+            Variant None: Option<*Pair>
             Block: Never
               value: Return: Never
                 Deref: i32
                   Call foo_count: *mut i32
-          Index: Option[*Pair]
-            Deref: Array[Option[*Pair], 4]
-              Call foo_table: *Array[Option[*Pair], 4]
+          Index: Option<*Pair>
+            Deref: Array<Option<*Pair>, 4>
+              Call foo_table: *Array<Option<*Pair>, 4>
             index: Binding at: usize
       value: Field a: i32
         Deref: Pair

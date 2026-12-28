@@ -19,7 +19,7 @@ fn f() {
     mut 3 = 4
     mut a.b = 3
     mut a[0] = 3
-    (mut a:, b: Pair[x, y](z)) = 3
+    (mut a:, b: Pair<x, y>(z)) = 3
     f(&mut x) = 3
     (let) = 3
     (let let let a) = 3

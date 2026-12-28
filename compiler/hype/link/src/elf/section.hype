@@ -184,9 +184,9 @@ impl Part {
 /// What stands before and after the bytes of a file that is loaded.
 pub struct Headers {
     pub header: Header,
-    pub segments: Vec[Segment],
+    pub segments: Vec<Segment>,
     /// The null one, then those that are loaded.
-    pub sections: Vec[Section],
+    pub sections: Vec<Section>,
     /// The names of the sections.
     pub names: File,
     /// The number of the code's section.
@@ -259,7 +259,7 @@ pub fn add_name(names: &mut File, start: &Str, name: &Str) -> usize {
 
 /// Adds the section of the sections' names, the last, whose bytes start at `offset`, and says where the headers
 /// of all of them go.
-pub fn add_names(sections: &mut Vec[Section], names: &mut File, offset: usize) -> usize {
+pub fn add_names(sections: &mut Vec<Section>, names: &mut File, offset: usize) -> usize {
     // Its own name is among those it holds, so its size waits for that.
     let name = add_name(names, "", ".shstrtab")
     sections.push(Section.of_file(name, SHT_STRTAB, offset, names.len()))

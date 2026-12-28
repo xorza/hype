@@ -376,14 +376,14 @@ impl CheckError {
             .ClosureResult(at) => (
                 message: String.from(
                     program.heap,
-                    "this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`",
+                    "this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`",
                 ),
                 location: at,
             ),
             .OwnClosureResult(at) => (
                 message: String.from(
                     program.heap,
-                    "this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`",
+                    "this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option<i32> = ...`",
                 ),
                 location: at,
             ),
@@ -397,7 +397,7 @@ impl CheckError {
             .ClosureInFn(at) => (
                 message: String.from(
                     program.heap,
-                    "a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any",
+                    "a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any",
                 ),
                 location: at,
             ),
@@ -425,7 +425,7 @@ impl CheckError {
             .EmptyArray(at) => (
                 message: String.from(
                     program.heap,
-                    "nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`",
+                    "nothing states the type of this array's values: state it, as `let a: Array<u8, 0> = []`",
                 ),
                 location: at,
             ),
@@ -640,7 +640,7 @@ impl CheckError {
             .CannotInfer(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "nothing here states the argument of `${program.symbols[name]}`: a call states it in `[]`",
+                    "nothing here states the argument of `${program.symbols[name]}`: a call states it in `< >`",
                 ),
                 location: at,
             ),
@@ -722,7 +722,7 @@ pub enum NumberFunction { From, WrappingFrom, CheckedFrom }
 
 impl NumberFunction {
     /// The function of a type of the kind `of` that `name` names, where it names one.
-    pub fn of(of: TyKind, name: &Str) -> Option[Self] {
+    pub fn of(of: TyKind, name: &Str) -> Option<Self> {
         match of, name {
             .Int(..) | .Float(..) | .Char, "from" => Some(NumberFunction.From),
             .Int(..) | .Float(..) | .Char, "checked_from" => { Some(NumberFunction.CheckedFrom) },
@@ -754,7 +754,7 @@ impl FallibleForm {
     }
 
     /// The one type it takes apart; `None` where it takes either.
-    pub fn takes(self: Self) -> Option[LangItem] {
+    pub fn takes(self: Self) -> Option<LangItem> {
         match self {
             .Try => None,
             .Else => Some(LangItem.OptionTy),

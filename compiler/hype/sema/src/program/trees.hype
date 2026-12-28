@@ -12,7 +12,7 @@ use syntax.ast.{Ast, Unreadable}
 /// The trees of a program that is read again, for the modules whose texts are the same: a tree is made of
 /// the text alone, and to make them all takes longer than the rest of what an editor waits for.
 pub struct Trees {
-    files: Map[String, (file: SourceFile, ast: Ast)],
+    files: Map<String, (file: SourceFile, ast: Ast)>,
     /// What the lists of a tree have where a text cannot be read.
     pub unreadable: Unreadable,
 }
@@ -29,7 +29,7 @@ impl Trees {
     }
 
     /// The tree of the module `file`, which is gone from here then, where the text is the same.
-    pub(parent) fn take(self: &mut Self, file: &SourceFile) -> Option[Ast] {
+    pub(parent) fn take(self: &mut Self, file: &SourceFile) -> Option<Ast> {
         if self.files.remove(file.name()) is Some((file: known, ast:)) {
             if known.text() == file.text() {
                 return Some(ast.move())
@@ -51,7 +51,7 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
         (main: "use b.b\nfn main() { b(1) }", errors: wrong),
         (main: "fn main() { }", errors: ""),
     ]
-    mut before: Option[Program] = None
+    mut before: Option<Program> = None
     for one in &texts {
         (mut program:, let package:) = empty_program(heap)
         if replace(&mut before, None) is Some(before) {

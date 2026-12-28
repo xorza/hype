@@ -101,7 +101,7 @@ test "a path loses the mark that keeps a `/` from parting names" {
 }
 
 @when(test)
-fn wide(heap: Heap, text: &Str) -> Vec[u16] {
+fn wide(heap: Heap, text: &Str) -> Vec<u16> {
     Units.new(text.as_bytes()).collect(heap)
 }
 

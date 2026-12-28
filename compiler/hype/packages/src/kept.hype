@@ -25,7 +25,7 @@ impl Kept {
         path: &Str,
         shown: String,
         reader: Reader,
-    ) -> Result[SourceFile, LoadError]
+    ) -> Result<SourceFile, LoadError>
             uses Fs {
         let at = join(heap, self.folder.as_str(), path)
         // What an editor has open and not written yet is a person's own text.
@@ -52,8 +52,8 @@ impl Kept {
         self: &Self,
         heap: Heap,
         package: &Str,
-    ) -> Result[Vec[ModuleFile], LoadError] {
-        mut modules: Vec[ModuleFile] = Vec.new(heap)
+    ) -> Result<Vec<ModuleFile>, LoadError> {
+        mut modules: Vec<ModuleFile> = Vec.new(heap)
         let above = String.from(heap, "${join(heap, package, FOLDER)}/")
         for path in &self.list.paths(heap) {
             let inner = path.strip_prefix(above.as_str()) else { continue }
@@ -71,7 +71,7 @@ impl Kept {
 
 test "a module is found as deep in a repository as in a folder" fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Fs {
     let package = "build/nested"
     Fs.remove_all(heap, package) catch _ { }
@@ -82,7 +82,7 @@ test "a module is found as deep in a repository as in a folder" fn(
     let deepest = join(heap, folder.as_str(), "a.hype")
     let past = join(heap, folder.as_str(), "d/a.hype")
     // Which modules are found below `src`, by the names of each, or the folder that is too deep.
-    let told = |found: Result[Vec[ModuleFile], LoadError]| match &found {
+    let told = |found: Result<Vec<ModuleFile>, LoadError>| match &found {
         Ok(modules) => {
             assert(modules.len() == 1)
             assert(modules[0].names.len() == FOLDER_DEPTH_MAX + 1)

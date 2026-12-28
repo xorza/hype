@@ -20,7 +20,7 @@ export effect Random {
 impl Random {
     /// An integer from 0 on and below `end`, each as likely: `1 + Random.below(6)` of a die. There is none
     /// below an `end` that is not above 0.
-    export fn below[T: Copy + Ord + Rem[T]](end: T) -> T
+    export fn below<T: Copy + Ord + Rem<T>>(end: T) -> T
             uses Random {
         comptime ZERO: T = T.wrapping_from(0_u8)
         assert(end > ZERO)
@@ -34,14 +34,14 @@ impl Random {
     }
 
     /// Any one of the values, or `None` where there is none.
-    export fn pick[T](values: &[T]) -> Option[&T]
+    export fn pick<T>(values: &[T]) -> Option<&T>
             uses Random {
         if values.is_empty() { None } else { Some(&values[Random.below(values.len())]) }
     }
 
     /// Puts the values in any order, each as likely: by
     /// [Fisher and Yates](https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle#The_modern_algorithm), from the last.
-    export fn shuffle[T](values: &mut [T])
+    export fn shuffle<T>(values: &mut [T])
             uses Random {
         for at in (1..values.len()).rev() {
             values.swap(at, Random.below(at + 1))
@@ -85,7 +85,7 @@ fn below_word(end: u64) -> u64
 ///
 /// [SplitMix64](https://doi.org/10.1145/2660193.2660195): the nth number is made of the seed and n alone, and
 /// none comes twice in 2^64.
-export struct SeededRandom { seed: u64, asked: Atomic[u64] }
+export struct SeededRandom { seed: u64, asked: Atomic<u64> }
 
 impl SeededRandom {
     export fn new(seed: u64) -> SeededRandom {
@@ -129,7 +129,7 @@ test "a seed gives the same numbers" fn(heap: Heap) {
         assert(values.as_slice() == &[4, 1, 2, 8, 9, 6, 5, 7, 3, 0])
         assert(Random.pick(&["a", "b", "c"]) == Some(&"b"))
         // A word and a part of the next, the lowest byte first.
-        mut bytes: Array[u8, 11] = Array.filled(0)
+        mut bytes: Array<u8, 11> = Array.filled(0)
         Random.fill(bytes.as_mut_slice())
         assert(bytes == [48, 206, 73, 93, 223, 214, 12, 231, 233, 185, 31])
         let none: &[u8] = &[]

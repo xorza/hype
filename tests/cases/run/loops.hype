@@ -15,7 +15,7 @@ struct Countdown { left: i64 }
 
 impl Iterator for Countdown {
     type Item = i64
-    fn next(self: &mut Self) -> Option[i64] {
+    fn next(self: &mut Self) -> Option<i64> {
         if self.left == 0 {
             return None
         }

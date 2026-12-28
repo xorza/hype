@@ -9,15 +9,15 @@ impl Cell {
     fn get(self: &Self) -> i32 { self.v }
     fn take(self: Self) -> i32 { self.v }
 }
-struct Slot[T] { value: T }
-fn same[T](value: T) -> T { value }
+struct Slot<T> { value: T }
+fn same<T>(value: T) -> T { value }
 
 fn calls(cell: &Cell) {
     cell.v(missing_0)
     cell.made(missing_1)
     cell.take(missing_2)
-    same[i32, bool](missing_3)
-    Slot[i32, bool](value: missing_4)
+    same<i32, bool>(missing_3)
+    Slot<i32, bool>(value: missing_4)
     1_i32(missing_5)
     1_i32.count_ones(missing_6)
     Cell(v: 1, missing_7)
@@ -46,7 +46,7 @@ fn grouped() -> bool {
 }
 
 // A name for a value is no type, here or in the first side of `|`.
-fn named_as_a_type(cell: Cell, held: Option[i32]) -> i32 {
+fn named_as_a_type(cell: Cell, held: Option<i32>) -> i32 {
     match held {
         cell.v => 1,
         cell.move() => 2,

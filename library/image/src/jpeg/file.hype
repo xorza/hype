@@ -26,22 +26,22 @@ struct Reader {
     heap: Heap,
     bytes: &[u8],
     limits: &ReadLimits,
-    frame: Option[Frame],
+    frame: Option<Frame>,
     scan_count: u32,
     tables: Tables,
     /// What the frequencies were divided by, row by row.
-    steps: Array[Option[Steps], 4],
+    steps: Array<Option<Steps>, 4>,
     is_jfif: bool,
     /// What Adobe's programs say of the colors.
-    adobe: Option[u8],
+    adobe: Option<u8>,
     turn: Turn,
     /// The parts of an ICC profile, by the number of each and where it lies, and how many it is to have.
-    profile: Vec[(nth: u8, start: usize, end: usize)],
+    profile: Vec<(nth: u8, start: usize, end: usize)>,
     profile_count: u8,
 }
 
 impl File {
-    pub fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result[File, ImageError] {
+    pub fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<File, ImageError> {
         if !bytes.starts_with(&[0xff, 0xd8]) {
             fail if bytes.len() == 1 && bytes[0] == 0xff {
                 ImageError.CutShort
@@ -118,7 +118,7 @@ impl Reader {
         marker: u8,
         data: &[u8],
         end: usize,
-    ) -> Result[(), ImageError] {
+    ) -> Result<(), ImageError> {
         let is_right = match marker {
             0xc4 => self.codes(data) is Some(_),
             0xdb => self.divisors(data) is Some(_),
@@ -168,7 +168,7 @@ impl Reader {
     }
 
     /// Takes tables of codes, by B.2.4.2.
-    fn codes(self: &mut Self, data: &[u8]) -> Option[()] {
+    fn codes(self: &mut Self, data: &[u8]) -> Option<()> {
         mut at = 0_usize
         while at < data.len() {
             if data.len() - at < 17 {
@@ -195,7 +195,7 @@ impl Reader {
     }
 
     /// Takes tables of what the frequencies were divided by, by B.2.4.1.
-    fn divisors(self: &mut Self, data: &[u8]) -> Option[()] {
+    fn divisors(self: &mut Self, data: &[u8]) -> Option<()> {
         mut at = 0_usize
         while at < data.len() {
             let place = usize.from(data[at] & 15)
@@ -224,7 +224,7 @@ impl Reader {
         start: usize,
         is_progressive: bool,
         data: &[u8],
-    ) -> Result[(), ImageError] {
+    ) -> Result<(), ImageError> {
         if self.frame is Some(_) || data.len() < 6 || data.len() != 6 + usize.from(data[5]) * 3 {
             fail ImageError.Malformed(start)
         }
@@ -281,7 +281,7 @@ impl Reader {
         if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
             return Color.Unsaid
         }
-        mut whole: Vec[u8] = Vec.new(self.heap)
+        mut whole: Vec<u8> = Vec.new(self.heap)
         for nth in 0..self.profile_count {
             // One that is there twice stands for one that is not.
             let part = self.profile.iter().position(|part| part.nth == nth + 1) else {
@@ -293,7 +293,7 @@ impl Reader {
     }
 
     /// Reads a scan, whose bits start at `at`, and gives where they end.
-    fn scan(self: &mut Self, start: usize, data: &[u8], at: usize) -> Result[usize, ImageError] {
+    fn scan(self: &mut Self, start: usize, data: &[u8], at: usize) -> Result<usize, ImageError> {
         let frame = self.frame.as_mut() else { fail ImageError.Malformed(start) }
         let scan = scan_of(self.heap, frame, data) else { fail ImageError.Malformed(start) }
         self.scan_count += 1
@@ -329,7 +329,7 @@ impl Reader {
         }
     }
 
-    fn end(self: &mut Self, start: usize) -> Result[File, ImageError] {
+    fn end(self: &mut Self, start: usize) -> Result<File, ImageError> {
         mut frame = replace(&mut self.frame, None) else { fail ImageError.Malformed(start) }
         for part in &frame.parts {
             if part.steps is None {
@@ -371,7 +371,7 @@ fn is_open(bytes: &[u8], start: usize) -> bool {
 }
 
 /// What stands before the bits of a scan, by B.2.3.
-fn scan_of(heap: Heap, frame: &Frame, data: &[u8]) -> Option[Scan] {
+fn scan_of(heap: Heap, frame: &Frame, data: &[u8]) -> Option<Scan> {
     if data.is_empty() || data[0] == 0 || data[0] > 4 || data.len() != 4 + usize.from(data[0]) * 2 {
         return None
     }

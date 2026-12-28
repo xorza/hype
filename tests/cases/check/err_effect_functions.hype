@@ -21,9 +21,9 @@ impl Log {
     fn silent() { Log.flush() }
 }
 
-impl[T] Log { fn generic(x: T) { } }
+impl<T> Log { fn generic(x: T) { } }
 
-impl Log[i32] { fn given() { } }
+impl Log<i32> { fn given() { } }
 
 @lang
 impl Log { fn marked() { } }
@@ -52,7 +52,7 @@ fn calls(log: &dyn Log) {
 fn others() uses Log, Far {
     let log = Log
     log.once()
-    Log[i32].once()
+    Log<i32>.once()
     Log.missing()
     let value = Log.once
     Far.hidden()

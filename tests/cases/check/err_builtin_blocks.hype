@@ -4,10 +4,10 @@ name = "hype.core"
 // The functions of a block of a built-in type, and a variant of the library's, each called or
 // named wrongly.
 @lang(option)
-enum Option[T] { Some(value: T), None }
+enum Option<T> { Some(value: T), None }
 
 @lang(integer)
-impl[T] T {
+impl<T> T {
     fn abs(self: Self) -> T { self }
     // `Self` names the type, not its functions.
     fn twice(self: Self) -> T { Self.abs(self) }
@@ -16,11 +16,11 @@ impl[T] T {
 trait Tall { }
 
 @lang(integer)
-impl[T: Tall] T {
+impl<T: Tall> T {
     fn tall(self: Self) -> T { self }
 }
 
-fn calls(n: i32, u: u8, a: Array[u8, 2]) {
+fn calls(n: i32, u: u8, a: Array<u8, 2>) {
     n.missing()
     a.len()
     u.abs()
@@ -31,7 +31,7 @@ fn calls(n: i32, u: u8, a: Array[u8, 2]) {
     // The value of `Some` has no name, and is one.
     Some(value: n).drop()
     Some(n, n).drop()
-    Option[i32].Some().drop()
+    Option<i32>.Some().drop()
 }
 
 // A variant is no type.

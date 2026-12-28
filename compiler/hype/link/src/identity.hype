@@ -13,9 +13,9 @@ export comptime ID_LEN: usize = 16
 comptime PIECE_LEN: usize = 1 << 20
 
 /// The bytes of a debug file but for its id, whose place is zeros.
-pub struct DebugFile { pub bytes: Vec[u8], pub id_at: usize }
+pub struct DebugFile { pub bytes: Vec<u8>, pub id_at: usize }
 
-struct Piece { bytes: &[u8], hash: Array[u8, DIGEST_LEN] }
+struct Piece { bytes: &[u8], hash: Array<u8, DIGEST_LEN> }
 
 /// Puts the id of the two files in both, at `id_at` in the executable, where zeros are.
 pub fn identify(heap: Heap, executable: &mut [u8], id_at: usize, debug: &mut DebugFile)
@@ -28,7 +28,7 @@ pub fn identify(heap: Heap, executable: &mut [u8], id_at: usize, debug: &mut Deb
 /// The start of a hash of the hashes of the files' pieces, as
 /// [LLD](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Writer.cpp) makes one, so two builds of a
 /// program have one id. It is marked as a UUID made of a hash, which macOS takes it for.
-fn id_of(heap: Heap, executable: &[u8], debug: &[u8]) -> Array[u8, ID_LEN]
+fn id_of(heap: Heap, executable: &[u8], debug: &[u8]) -> Array<u8, ID_LEN>
         uses Threads {
     mut pieces = Vec.new(heap)
     for file in &[executable, debug] {
@@ -40,11 +40,11 @@ fn id_of(heap: Heap, executable: &[u8], debug: &[u8]) -> Array[u8, ID_LEN]
         }
     }
     Threads.each(pieces.as_mut_slice(), |piece| piece.hash = digest(piece.bytes))
-    mut hashes: Vec[u8] = Vec.new(heap)
+    mut hashes: Vec<u8> = Vec.new(heap)
     for piece in &pieces {
         hashes.push_all(&piece.hash)
     }
-    mut id: Array[u8, ID_LEN] = Array.filled(0)
+    mut id: Array<u8, ID_LEN> = Array.filled(0)
     id.as_mut_slice().copy_from(&digest(hashes.as_slice())[..ID_LEN])
     let version = id[6]
     let variant = id[8]

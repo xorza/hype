@@ -9,10 +9,10 @@ export struct Crc32 { state: u32 }
 comptime POLYNOMIAL = 0xedb8_8320_u32
 
 /// What a byte does to the sum.
-comptime TABLE: Array[u32, 256] = table()
+comptime TABLE: Array<u32, 256> = table()
 
-fn table() -> Array[u32, 256] {
-    mut table: Array[u32, 256] = Array.filled(0)
+fn table() -> Array<u32, 256> {
+    mut table: Array<u32, 256> = Array.filled(0)
     for byte in 0..256_u32 {
         mut value = byte
         for _ in 0..8_u32 {
@@ -59,7 +59,7 @@ impl Crc32 {
 }
 
 test "a sum is that of every other tool, in whatever parts it is made" {
-    mut bytes: Array[u8, 300] = Array.filled(0)
+    mut bytes: Array<u8, 300> = Array.filled(0)
     for at in 0..300_usize {
         bytes[at] = u8.wrapping_from(at * at)
     }

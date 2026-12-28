@@ -31,7 +31,7 @@ impl Typed {
         self.is_of(|| letters.next())
     }
 
-    fn is_of(self: Self, other: &mut fn() -> Option[char]) -> bool {
+    fn is_of(self: Self, other: &mut fn() -> Option<char>) -> bool {
         mut letters = self.letters()
         loop {
             let next = letters.next()
@@ -57,13 +57,13 @@ struct Letters {
     chars: Chars,
     is_start: bool,
     /// What follows a dash that was put before it.
-    held: Option[char],
+    held: Option<char>,
 }
 
 impl Iterator for Letters {
     type Item = char
 
-    fn next(self: &mut Self) -> Option[char] {
+    fn next(self: &mut Self) -> Option<char> {
         if replace(&mut self.held, None) is Some(c) {
             return Some(c)
         }
@@ -82,8 +82,8 @@ impl Iterator for Letters {
 
 /// The one of `names` that is the nearest to `text`, where it is near enough to have been meant: at most two letters
 /// are another, missing, too many or in turned order, and no more than one in three.
-pub fn nearest(text: &Str, names: &[&Str]) -> Option[&Str] from inner(names) {
-    mut best: Option[(name: &Str, steps: usize)] = None
+pub fn nearest(text: &Str, names: &[&Str]) -> Option<&Str> from inner(names) {
+    mut best: Option<(name: &Str, steps: usize)> = None
     for candidate in names {
         let candidate = *candidate
         let steps = steps_between(text, candidate)
@@ -113,13 +113,13 @@ fn steps_between(a: &Str, b: &Str) -> usize {
     let a = a.as_bytes()
     let b = b.as_bytes()
     // The rows for one byte of `a` less, for two less, and for this one.
-    mut before = Array[usize, ROW].filled(0)
-    mut last = Array[usize, ROW].filled(0)
+    mut before = Array<usize, ROW>.filled(0)
+    mut last = Array<usize, ROW>.filled(0)
     for at in 0..=b.len() {
         last[at] = at
     }
     for row in 1..=a.len() {
-        mut this = Array[usize, ROW].filled(row)
+        mut this = Array<usize, ROW>.filled(row)
         for at in 1..=b.len() {
             let changed = last[at - 1] + if a[row - 1] == b[at - 1] { 0 } else { 1 }
             mut least = min(changed, min(last[at], this[at - 1]) + 1)

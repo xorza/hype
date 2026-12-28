@@ -84,9 +84,9 @@ pub fn help_of(
 }
 
 /// Of a table, with what is told of it at its right.
-struct Row { left: String, help: &Str, fallback: Option[&Str] }
+struct Row { left: String, help: &Str, fallback: Option<&Str> }
 
-fn options(heap: Heap, shape: &Shape) -> Vec[Row] {
+fn options(heap: Heap, shape: &Shape) -> Vec<Row> {
     mut rows = Vec.new(heap)
     for (at: _, part:) in shape.of_kind(Kind.Named) {
         if !part.told.is_hidden {

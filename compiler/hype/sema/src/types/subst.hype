@@ -36,7 +36,7 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
 
 /// What [`subst`] gives, with each associated type of a parameter in it as [`normalize_in`] gives
 /// it where the bounds `env` hold.
-pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option[&Run]) -> TyId {
+pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>) -> TyId {
     let facts = program.types.facts(ty)
     if !(facts.holds_param || facts.holds_assoc || facts.names_value) {
         return ty
@@ -131,7 +131,7 @@ pub fn subst_args_in(
     program: &mut Program,
     inner: ArgsId,
     args: ArgsId,
-    env: Option[&Run],
+    env: Option<&Run>,
 ) -> ArgsId {
     if program.types.args[inner].is_empty() {
         return inner
@@ -187,7 +187,7 @@ enum FillEnd {
 }
 
 /// What [`fill`] does, inside the types `open`, each held by value by the one before it.
-fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> FillEnd {
+fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> FillEnd {
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => { },
         .ArrayTy(elem:, ..) | .Slice(elem) => return fill_in(program, elem, env, open),
@@ -261,7 +261,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
 
 /// The types of the fields of a struct, an enum, a tuple or a closure where the bounds `env` hold, or `None`
 /// where they are not known, for what is reported.
-fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option[Vec[TyId]] {
+fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
         .Closure(..) => {
@@ -365,23 +365,23 @@ pub fn is_broken(program: &Program, ty: TyId, env: &Run) -> bool {
 
 test "a type has its fields and how it lies once a body holds it" fn(heap: Heap) {
     let text = "
-        struct Pair[T] { a: T, b: u8 }
-        enum Maybe[T] { Full(of: T), Empty }
+        struct Pair<T> { a: T, b: u8 }
+        enum Maybe<T> { Full(of: T), Empty }
         trait Held { type Is }
         impl Held for u8 { type Is = u16 }
-        struct Of[T: Held] { of: T.Is }
-        struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }
+        struct Of<T: Held> { of: T.Is }
+        struct Half { bytes: Array<u8, 4_611_686_018_427_387_904> }
         struct Wrong { of: Missing }
         struct Whole { a: Half, b: Half }
-        struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+        struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
         struct Two { x: u32, y: u8 }
 
-        fn held(a: Pair[u32], b: (x: u8, y: u32), c: Maybe[Pair[u8]], d: Of[u8], e: ()) { }
-        fn led_to(a: &Pair[u16], b: *Pair[i16]) { }
-        fn open[T: Held](a: Pair[T], b: (x: T, y: u8), c: Of[T]) { }
-        fn wrong(a: Wrong, b: (x: Wrong, y: u8), c: Pair[Wrong], d: &Wrong) { }
-        fn large(a: (x: Half, y: Half), b: Pair[Pair[Half]], c: Whole, d: (x: Whole)) { }
-        fn derived[T](a: Net[T], b: Net[Two], c: (x: Net[T])) { }
+        fn held(a: Pair<u32>, b: (x: u8, y: u32), c: Maybe<Pair<u8>>, d: Of<u8>, e: ()) { }
+        fn led_to(a: &Pair<u16>, b: *Pair<i16>) { }
+        fn open<T: Held>(a: Pair<T>, b: (x: T, y: u8), c: Of<T>) { }
+        fn wrong(a: Wrong, b: (x: Wrong, y: u8), c: Pair<Wrong>, d: &Wrong) { }
+        fn large(a: (x: Half, y: Half), b: Pair<Pair<Half>>, c: Whole, d: (x: Whole)) { }
+        fn derived<T>(a: Net<T>, b: Net<Two>, c: (x: Net<T>)) { }
         fn main() { }
     "
     let cases: &[(name: &Str, params: &[&Str])] = &[

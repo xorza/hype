@@ -61,9 +61,9 @@ fn arguments(f: &fn(i32)) {
     Self.unknown()
 }
 
-impl[T] Self[T] { }
+impl<T> Self<T> { }
 
-fn unknown_type() { Missing[i32, u32].make() }
+fn unknown_type() { Missing<i32, u32>.make() }
 
 fn value() -> i32 { 1 }
 

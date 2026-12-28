@@ -154,7 +154,7 @@ impl FrameHeader {
         self.flags & flag != 0
     }
 
-    pub fn put(self: Self, out: &mut Vec[u8]) {
+    pub fn put(self: Self, out: &mut Vec<u8>) {
         assert(self.length <= PAYLOAD_MAX)
         let length = u32.wrapping_from(self.length)
         for shift in &[16_u32, 8, 0] {
@@ -177,7 +177,7 @@ pub fn number_of(bytes: &[u8]) -> u32 {
 }
 
 /// Puts four bytes behind `out`, the highest first.
-pub fn put_number(out: &mut Vec[u8], number: u32) {
+pub fn put_number(out: &mut Vec<u8>, number: u32) {
     for shift in &[24_u32, 16, 8, 0] {
         out.push(u8.wrapping_from(number >> *shift))
     }

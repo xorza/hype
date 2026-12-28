@@ -16,19 +16,19 @@ pub unsafe trait PlacedWork {
 }
 
 /// The work of the value at a place, kept beside it.
-pub struct Placed[T: PlacedWork] { at: *mut T }
+pub struct Placed<T: PlacedWork> { at: *mut T }
 
 // Of a type that is `PlacedWork`, one thread runs it.
-unsafe impl[T: PlacedWork] Sync for Placed[T] { }
+unsafe impl<T: PlacedWork> Sync for Placed<T> { }
 
-impl[T: PlacedWork] Placed[T] {
+impl<T: PlacedWork> Placed<T> {
     /// The value is there from the start of its thread to its end, which is started once.
-    pub unsafe fn new(at: *mut T) -> Placed[T] {
+    pub unsafe fn new(at: *mut T) -> Placed<T> {
         Placed(at:)
     }
 }
 
-impl[T: PlacedWork] ThreadWork for Placed[T] {
+impl<T: PlacedWork> ThreadWork for Placed<T> {
     fn work(self: &Self) {
         unsafe { T.run(self.at) }
     }

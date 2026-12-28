@@ -19,9 +19,9 @@ pub struct TextSink {
 }
 
 /// A text or a character in quotes, with the escapes of a literal.
-struct Quoted[T] { value: T }
+struct Quoted<T> { value: T }
 
-impl[T: Show] Show for Quoted[T] {
+impl<T: Show> Show for Quoted<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.show(&self.value)
     }

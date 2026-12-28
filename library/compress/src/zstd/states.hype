@@ -17,7 +17,7 @@ pub fn meaning(number: u32, more: u32) -> State {
 /// How often each symbol stands among the states: -1 is one state that all bits are read after.
 @derive(Copy)
 pub struct Shares {
-    pub of: Array[i16, 256],
+    pub of: Array<i16, 256>,
     pub count: usize,
     /// There are `1 << log` states.
     pub log: u32,
@@ -42,7 +42,7 @@ pub fn read_shares(
     log_max: u32,
     count_max: usize,
     shares: &mut Shares,
-) -> Option[usize] {
+) -> Option<usize> {
     if at >= end {
         return None
     }
@@ -117,7 +117,7 @@ pub fn read_shares(
 pub fn fill(states: &mut [State], shares: &Shares, meanings: &[State]) {
     let states = &mut states[..1_usize << usize.from(shares.log)]
     spread(states, shares)
-    mut next: Array[u32, 256] = Array.filled(0)
+    mut next: Array<u32, 256> = Array.filled(0)
     for symbol in 0..shares.count {
         next[symbol] = shares.states_of(symbol)
     }

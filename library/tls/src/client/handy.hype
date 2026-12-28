@@ -26,19 +26,19 @@ pub comptime SESSION_SIZE_MAX = 32 * 1024_usize
 struct ServerData {
     name: OwnedServerName,
     /// The group that the server chose the last time.
-    kx_hint: Option[KxGroup],
+    kx_hint: Option<KxGroup>,
     /// The latest of the server's, if there is one.
-    tls12: Option[Tls12ClientSessionValue],
-    tls13: Deque[Tls13ClientSessionValue],
+    tls12: Option<Tls12ClientSessionValue>,
+    tls13: Deque<Tls13ClientSessionValue>,
 }
 
 /// An implementer of `ClientSessionStore` in rustls that keeps the sessions in memory.
-pub struct ClientSessionMemoryCache { servers: Mutex[Servers] }
+pub struct ClientSessionMemoryCache { servers: Mutex<Servers> }
 
-struct Servers { heap: Heap, oldest_first: Vec[ServerData] }
+struct Servers { heap: Heap, oldest_first: Vec<ServerData> }
 
 impl Servers {
-    fn find(self: &mut Self, name: ServerName) -> Option[&mut ServerData] {
+    fn find(self: &mut Self, name: ServerName) -> Option<&mut ServerData> {
         for data in &mut self.oldest_first {
             if data.name.as_ref() == name {
                 return Some(data)
@@ -47,7 +47,7 @@ impl Servers {
         None
     }
 
-    fn position(self: &Self, name: ServerName) -> Option[usize] {
+    fn position(self: &Self, name: ServerName) -> Option<usize> {
         for i in 0..self.oldest_first.len() {
             if self.oldest_first[i].name.as_ref() == name {
                 return Some(i)
@@ -84,7 +84,7 @@ impl ClientSessionMemoryCache {
         self.servers.lock(|servers| servers.get_or_insert(server_name).kx_hint = Some(group))
     }
 
-    pub fn kx_hint(self: &Self, server_name: ServerName) -> Option[KxGroup] {
+    pub fn kx_hint(self: &Self, server_name: ServerName) -> Option<KxGroup> {
         self.servers.lock(|servers| servers.find(server_name)?.kx_hint)
     }
 
@@ -103,7 +103,7 @@ impl ClientSessionMemoryCache {
         self: &Self,
         heap: Heap,
         server_name: ServerName,
-    ) -> Option[Tls12ClientSessionValue] {
+    ) -> Option<Tls12ClientSessionValue> {
         self.servers.lock(|servers| {
             let session = servers.find(server_name)?.tls12.as_ref()?
             Some(session.clone(heap))
@@ -142,7 +142,7 @@ impl ClientSessionMemoryCache {
     pub fn take_tls13_ticket(
         self: &Self,
         server_name: ServerName,
-    ) -> Option[Tls13ClientSessionValue] {
+    ) -> Option<Tls13ClientSessionValue> {
         self.servers.lock(|servers| servers.find(server_name)?.tls13.pop_back())
     }
 }

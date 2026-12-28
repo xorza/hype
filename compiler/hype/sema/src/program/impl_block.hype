@@ -11,7 +11,7 @@ use program.ty.{Arg, ArgsId, TyId, TyKind}
 use program.types.{NO_ARGS, Types}
 use syntax.node.{Mutability, NodeId, Safety}
 
-export comptime ImplId = Id[ImplBlock]
+export comptime ImplId = Id<ImplBlock>
 
 /// An `impl` block: the functions of a type, or a type's impl of a trait.
 @derive(Copy, Eq)
@@ -30,17 +30,17 @@ export enum ImplOf {
     Ty(
         mark: ImplMark,
         /// The type, read once every module's names are known.
-        target: Lazy[OwnerRef],
+        target: Lazy<OwnerRef>,
     ),
     /// An impl of a trait: written, or what `@derive(Trait)` on the struct or the enum
     /// `derived` stands for.
     Trait(
-        derived: Option[DefId],
+        derived: Option<DefId>,
         /// Whether it is an `unsafe impl`.
         safety: Safety,
         /// The trait and its arguments, the type first, read once every module's names are
         /// known.
-        header: Lazy[TraitRef],
+        header: Lazy<TraitRef>,
     ),
 }
 
@@ -56,7 +56,7 @@ export enum ImplMark {
     Integer,
 }
 
-/// The type a block of functions is for, as its header writes it: `Grid[u8]`, or `Grid[T]` with a
+/// The type a block of functions is for, as its header writes it: `Grid<u8>`, or `Grid<T>` with a
 /// parameter of the block.
 @derive(Copy, Eq)
 export struct OwnerRef {
@@ -69,7 +69,7 @@ export struct OwnerRef {
 impl OwnerRef {
     /// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their
     /// parameters: `None` of one that has functions of traits alone.
-    pub fn of(ty: TyId, types: &mut Types) -> Option[Self] {
+    pub fn of(ty: TyId, types: &mut Types) -> Option<Self> {
         let (owner:, args:) = match types[ty] {
             .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
             .Bool | .Char | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
@@ -131,7 +131,7 @@ export enum Owner {
     StrTy,
     /// `[T]`, under `@lang`, for every type of its values.
     Slice,
-    /// `Array[T, N]`, under `@lang`, for every element type and length.
+    /// `Array<T, N>`, under `@lang`, for every element type and length.
     ArrayTy,
     /// `*T` or `*mut T`, under `@lang`, for every type it points to.
     Ptr(value: Mutability),
@@ -141,7 +141,7 @@ export enum Owner {
 
 impl ImplBlock {
     /// The header of an impl of a trait, read and without an error.
-    pub fn header(self: &Self) -> Option[TraitRef] {
+    pub fn header(self: &Self) -> Option<TraitRef> {
         match self.of {
             .Trait(header: .Done(Ok(header)), ..) => Some(header),
             _ => None,

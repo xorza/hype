@@ -53,7 +53,7 @@ pub(parent) enum UseKind {
 }
 
 /// The loans that may be in use at a point, on some way to it.
-comptime LoanState = SparseMap[Loan, Phase]
+comptime LoanState = SparseMap<Loan, Phase>
 
 /// What a loan in use forbids already.
 @derive(Copy, Eq)
@@ -72,7 +72,7 @@ struct Meeting { past_used: usize, past_lent: usize }
 impl Meeting {
     /// Two fields of one struct are apart, and two of one variant; the fields of two variants lie
     /// over each other, and two positions of an array may be one, as two ranges of it may meet.
-    fn of(lent: &[Projection], used: &[Projection]) -> Option[Meeting] {
+    fn of(lent: &[Projection], used: &[Projection]) -> Option<Meeting> {
         mut nth = value_step(lent, 0)
         mut at = value_step(used, 0)
         mut is_same = true
@@ -93,7 +93,7 @@ impl Meeting {
 }
 
 /// A loan joins as what it forbids on the way where it is in use and forbids the most.
-fn join(a: Option[Phase], b: Option[Phase]) -> Phase {
+fn join(a: Option<Phase>, b: Option<Phase>) -> Phase {
     if a == Some(Phase.Activated) || b == Some(Phase.Activated) {
         Phase.Activated
     } else {
@@ -102,7 +102,7 @@ fn join(a: Option[Phase], b: Option[Phase]) -> Phase {
 }
 
 /// The loans that may be in use where each block starts.
-fn flow(borrowck: &Borrowck, heap: Heap) -> EntryStates[Loan, Phase] {
+fn flow(borrowck: &Borrowck, heap: Heap) -> EntryStates<Loan, Phase> {
     let loan_count = borrowck.solved.loans.len()
     mut state: LoanState = SparseMap.new(heap, loan_count)
     EntryStates.run(
@@ -245,7 +245,7 @@ fn pass_statement(
 fn used(
     borrowck: &Borrowck,
     at: Point,
-    of: Option[Use],
+    of: Option<Use>,
     state: &LoanState,
     mut each: &mut fn(Point, Use, &LoanState),
 ) {
@@ -292,7 +292,7 @@ fn overwrites(borrowck: &Borrowck, place: Place, loan: LoanId) -> bool {
 
 /// Where a use of `used` and what `loan` is of may be one, or one inside the other. None where
 /// they are apart.
-fn meeting_of(borrowck: &Borrowck, loan: LoanId, used: Place) -> Option[Meeting] {
+fn meeting_of(borrowck: &Borrowck, loan: LoanId, used: Place) -> Option<Meeting> {
     if borrowck.solved.loans[loan].place.local != used.local {
         return None
     }
@@ -327,7 +327,7 @@ fn is_destroyed_through(
 }
 
 /// The first loan that may be in use and forbids a use of a place.
-fn forbidding(borrowck: &Borrowck, used: Use, state: &LoanState) -> Option[LoanId] {
+fn forbidding(borrowck: &Borrowck, used: Use, state: &LoanState) -> Option<LoanId> {
     let lent = borrowck.solved.loans_of(used.place.local)
     // The fewer of the two are asked: most locals are never lent.
     if lent.len() <= state.len() {
@@ -339,7 +339,7 @@ fn forbidding(borrowck: &Borrowck, used: Use, state: &LoanState) -> Option[LoanI
         }
         return None
     }
-    mut first: Option[LoanId] = None
+    mut first: Option<LoanId> = None
     for entry in state.entries() {
         let is_before = match first {
             Some(first) => entry.id.index() < first.index(),
@@ -392,11 +392,11 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
 
 /// Reports each use of a place that a loan that may be in use forbids: the first loan
 /// for each use, and the end of a place once for each loan.
-pub(parent) fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
-    mut is_end_reported: BitSet[Loan] = BitSet.new(heap, borrowck.solved.loans.len())
+pub(parent) fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
+    mut is_end_reported: BitSet<Loan> = BitSet.new(heap, borrowck.solved.loans.len())
     // A receiver lent in two phases is checked where it is lent and at its call, which
     // are one place in the source: what both find is reported once.
-    mut reported: Vec[(node: NodeId, loan: LoanId)] = Vec.new(heap)
+    mut reported: Vec<(node: NodeId, loan: LoanId)> = Vec.new(heap)
     mut state: LoanState = SparseMap.new(heap, borrowck.solved.loans.len())
     flow(borrowck, heap).visit(borrowck.of.mir.blocks.len(), &mut state, |block, state| {
         pass(borrowck, block, state, |at, used, state| {
@@ -444,17 +444,17 @@ fn value_step(steps: &[Projection], nth: usize) -> usize {
 }
 
 /// A use of a place and of what is reached through it.
-fn deep(place: Place, kind: UseKind) -> Option[Use] {
+fn deep(place: Place, kind: UseKind) -> Option<Use> {
     Some(Use(place:, depth: Depth.Deep, kind:))
 }
 
 /// A use of a place alone.
-fn shallow(place: Place, kind: UseKind) -> Option[Use] {
+fn shallow(place: Place, kind: UseKind) -> Option<Use> {
     Some(Use(place:, depth: Depth.Shallow, kind:))
 }
 
 /// The use an operand is of its place, where it has one.
-fn read(operand: Operand) -> Option[Use] {
+fn read(operand: Operand) -> Option<Use> {
     match operand {
         .Copy(place) => deep(place, UseKind.Read),
         .Move(place) => deep(place, UseKind.Move),

@@ -28,12 +28,12 @@ impl Format {
         heap: Heap,
         bytes: &[u8],
         bytes_max: usize,
-    ) -> Result[Vec[u8], UnpackError] {
+    ) -> Result<Vec<u8>, UnpackError> {
         unpack(heap, self, bytes, bytes_max)
     }
 
     /// Packs them. The same bytes give the same everywhere, and may give others by another version of this package.
-    export fn pack(self: Self, heap: Heap, bytes: &[u8], effort: Effort) -> Vec[u8] {
+    export fn pack(self: Self, heap: Heap, bytes: &[u8], effort: Effort) -> Vec<u8> {
         pack(heap, self, bytes, effort)
     }
 }
@@ -42,7 +42,7 @@ impl Format {
 export struct Unpacker {
     format: Format,
     stream: Stream,
-    room: Vec[u8],
+    room: Vec<u8>,
     /// Up to where the room is written.
     at: usize,
     /// Where what it unpacks now begins in the room.
@@ -66,7 +66,7 @@ impl Unpacker {
 
     /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given
     /// something that is cut short. Else what is left of the input is for the next call, also where nothing is left.
-    export fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] {
+    export fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
         if self.stream.is_at_end() && self.format == Format.Gzip && !input.is_empty() {
             self.stream.restart()
             self.begin = self.at

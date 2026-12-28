@@ -18,20 +18,20 @@ comptime END_MAX = 1_usize << 32
 
 /// Values of one type in runs of memory, none of which is copied where one more is asked for: a `push` takes as
 /// long however many there are. They are numbered from `FIRST` on, so 0 is free to say that there is none.
-pub struct Runs[T, A: Alloc = Heap] {
-    starts: Array[Option[*mut T], RUNS_MAX],
+pub struct Runs<T, A: Alloc = Heap> {
+    starts: Array<Option<*mut T>, RUNS_MAX>,
     /// The number of the next value.
     end: usize,
     alloc: A,
 }
 
 // It owns its values and its allocator alone, as a struct that holds them.
-unsafe impl[T: Send, A: Alloc + Send] Send for Runs[T, A] { }
-unsafe impl[T: Sync, A: Alloc + Sync] Sync for Runs[T, A] { }
+unsafe impl<T: Send, A: Alloc + Send> Send for Runs<T, A> { }
+unsafe impl<T: Sync, A: Alloc + Sync> Sync for Runs<T, A> { }
 
-impl[T, A: Alloc] Runs[T, A] {
+impl<T, A: Alloc> Runs<T, A> {
     /// Runs of no value, which hold no memory yet.
-    pub fn new(alloc: A) -> Runs[T, A] {
+    pub fn new(alloc: A) -> Runs<T, A> {
         Runs(starts: Array.filled(None), end: FIRST, alloc: alloc.move())
     }
 
@@ -49,7 +49,7 @@ impl[T, A: Alloc] Runs[T, A] {
         assert(self.end < END_MAX)
         let nth = run_of(self.end)
         let start = self.starts[nth] else {
-            let start: *mut T = self.alloc.alloc(room_of(nth) * size_of[T](), align_of[T]()).cast()
+            let start: *mut T = self.alloc.alloc(room_of(nth) * size_of<T>(), align_of<T>()).cast()
             self.starts[nth] = Some(start)
             start
         }
@@ -58,7 +58,7 @@ impl[T, A: Alloc] Runs[T, A] {
     }
 
     /// Takes the last value out, or `None` where there is none.
-    pub fn pop(self: &mut Self) -> Option[T] {
+    pub fn pop(self: &mut Self) -> Option<T> {
         if self.end == FIRST {
             return None
         }
@@ -66,14 +66,14 @@ impl[T, A: Alloc] Runs[T, A] {
         Some(unsafe { self.place(self.end).read() })
     }
 
-    pub fn get(self: &Self, number: usize) -> Option[&T] {
+    pub fn get(self: &Self, number: usize) -> Option<&T> {
         if number < FIRST || number >= self.end {
             return None
         }
         Some(unsafe { &*self.place(number) })
     }
 
-    pub fn get_mut(self: &mut Self, number: usize) -> Option[&mut T] {
+    pub fn get_mut(self: &mut Self, number: usize) -> Option<&mut T> {
         if number < FIRST || number >= self.end {
             return None
         }
@@ -87,11 +87,11 @@ impl[T, A: Alloc] Runs[T, A] {
         }
     }
 
-    pub fn iter(self: &Self) -> Iter[T, A] {
+    pub fn iter(self: &Self) -> Iter<T, A> {
         Iter(runs: self, next: FIRST)
     }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T, A] {
+    pub fn iter_mut(self: &mut Self) -> IterMut<T, A> {
         IterMut(runs: self, next: FIRST)
     }
 
@@ -113,7 +113,7 @@ fn room_of(nth: usize) -> usize {
     FIRST << nth
 }
 
-impl[T, A: Alloc] Index[usize] for Runs[T, A] {
+impl<T, A: Alloc> Index<usize> for Runs<T, A> {
     type Output = T
 
     fn index(self: &Self, number: usize) -> &T {
@@ -123,7 +123,7 @@ impl[T, A: Alloc] Index[usize] for Runs[T, A] {
     }
 }
 
-impl[T, A: Alloc] IndexMut[usize] for Runs[T, A] {
+impl<T, A: Alloc> IndexMut<usize> for Runs<T, A> {
     fn index_mut(self: &mut Self, number: usize) -> &mut T {
         assert(number >= FIRST)
         assert(number < self.end)
@@ -131,7 +131,7 @@ impl[T, A: Alloc] IndexMut[usize] for Runs[T, A] {
     }
 }
 
-impl[T, A: Alloc] Destroy for Runs[T, A] {
+impl<T, A: Alloc> Destroy for Runs<T, A> {
     fn destroy(self: &mut Self) {
         self.clear()
         for nth in 0..RUNS_MAX {
@@ -142,12 +142,12 @@ impl[T, A: Alloc] Destroy for Runs[T, A] {
     }
 }
 
-pub struct Iter[T, A: Alloc] { runs: &Runs[T, A], next: usize }
+pub struct Iter<T, A: Alloc> { runs: &Runs<T, A>, next: usize }
 
-impl[T, A: Alloc] Iterator for Iter[T, A] {
+impl<T, A: Alloc> Iterator for Iter<T, A> {
     type Item = &T
 
-    fn next(self: &mut Self) -> Option[&T] {
+    fn next(self: &mut Self) -> Option<&T> {
         let value = self.runs.get(self.next)?
         self.next += 1
         Some(value)
@@ -158,12 +158,12 @@ impl[T, A: Alloc] Iterator for Iter[T, A] {
     }
 }
 
-pub struct IterMut[T, A: Alloc] { runs: &mut Runs[T, A], next: usize }
+pub struct IterMut<T, A: Alloc> { runs: &mut Runs<T, A>, next: usize }
 
-impl[T, A: Alloc] Iterator for IterMut[T, A] {
+impl<T, A: Alloc> Iterator for IterMut<T, A> {
     type Item = &mut T
 
-    fn next(self: &mut Self) -> Option[&mut T] {
+    fn next(self: &mut Self) -> Option<&mut T> {
         if self.next == self.runs.end {
             return None
         }

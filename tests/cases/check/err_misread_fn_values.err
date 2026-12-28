@@ -77,7 +77,7 @@ src/main.hype:31:24: error: expected `i64`, found `i32`
 fn s2() { let x: i64 = give(q4) }
                        ^^^^^^^^
 src/main.hype:32:10: error: `Missing` is not declared
-fn q4[T: Missing](a: i32) -> i32 { 1 }
+fn q4<T: Missing>(a: i32) -> i32 { 1 }
          ^^^^^^^
 src/main.hype:34:27: error: `Missing` is not declared
 fn q5(a: i32) -> i32 uses Missing { 1 }
@@ -122,14 +122,14 @@ src/main.hype:56:24: error: expected `i64`, found `i32`
 fn t4() { let x: i64 = give2(q2) }
                        ^^^^^^^^^
 src/main.hype:62:14: error: `Missing` is not declared
-fn q10[T](a: Missing) -> T { loop { } }
+fn q10<T>(a: Missing) -> T { loop { } }
              ^^^^^^^
 src/main.hype:63:20: error: `Missing` is not declared
-fn q11[T](a: T) -> Missing { loop { } }
+fn q11<T>(a: T) -> Missing { loop { } }
                    ^^^^^^^
-src/main.hype:70:47: error: expected `Option[i64]`, found `Option[i32]`
-fn t15(o: Option[i32]) { let x: Option[i64] = o.map(q2) }
+src/main.hype:70:47: error: expected `Option<i64>`, found `Option<i32>`
+fn t15(o: Option<i32>) { let x: Option<i64> = o.map(q2) }
                                               ^^^^^^^^^
 src/main.hype:71:53: error: expected `fn(i32) -> _`, found `fn({error}, i32) -> i32`
-fn t16(o: Option[i32]) { let x: Option[i64] = o.map(q8) }
+fn t16(o: Option<i32>) { let x: Option<i64> = o.map(q8) }
                                                     ^^

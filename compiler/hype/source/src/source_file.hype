@@ -12,14 +12,14 @@ use core.vec.Vec
 use hidden_char.Untrusted
 use span.Span
 
-export comptime FileId = Id[SourceFile]
+export comptime FileId = Id<SourceFile>
 
 /// One file's text, read once and kept for the run.
 export struct SourceFile {
     name: String,
     text: String,
     /// The offset each line starts at; the first is 0.
-    line_starts: Vec[usize],
+    line_starts: Vec<usize>,
 }
 
 /// A position as a reader counts it, both from 0; `col` counts characters, not bytes.
@@ -47,7 +47,7 @@ comptime OFFSET_MAX = 0xffff_ffff_usize
 
 impl SourceFile {
     /// `name` is the path as it is shown; nothing here opens it.
-    export fn new(heap: Heap, name: String, text: String) -> Result[SourceFile, SourceError] {
+    export fn new(heap: Heap, name: String, text: String) -> Result<SourceFile, SourceError> {
         // The one at the end of the text is an offset too.
         if text.len() > OFFSET_MAX {
             fail SourceError.TooLarge(text.len())

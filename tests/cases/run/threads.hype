@@ -15,7 +15,7 @@ use std.out.Out
 use std.threads.Threads
 
 // 2^depth, one leaf at a time.
-fn leaves(depth: u32, met: &Atomic[u32]) -> u64
+fn leaves(depth: u32, met: &Atomic<u32>) -> u64
         uses Threads {
     if depth == 0 {
         met.add(1).drop()
@@ -26,8 +26,8 @@ fn leaves(depth: u32, met: &Atomic[u32]) -> u64
 }
 
 // Numbers from `start` on, in blocks of the heap.
-fn texts(heap: Heap, start: i64) -> Vec[String] {
-    mut made: Vec[String] = Vec.new(heap)
+fn texts(heap: Heap, start: i64) -> Vec<String> {
+    mut made: Vec<String> = Vec.new(heap)
     for n in start..start + 200 {
         mut text = String.new(heap)
         text.append("${n}")
@@ -37,7 +37,7 @@ fn texts(heap: Heap, start: i64) -> Vec[String] {
 }
 
 // The bytes of the texts, whose blocks go back to the heap here.
-fn emptied(texts: &mut Vec[String]) -> usize {
+fn emptied(texts: &mut Vec<String>) -> usize {
     mut len = 0_usize
     for text in &*texts {
         len += text.as_str().len()
@@ -77,7 +77,7 @@ fn main(heap: Heap)
     Out.print("${leaves(10, &met)} ${met.load()}")
 
     // Each item is met once.
-    mut items: Vec[u64] = Vec.new(heap)
+    mut items: Vec<u64> = Vec.new(heap)
     for n in 0..1000_u64 {
         items.push(n)
     }
@@ -94,7 +94,7 @@ fn main(heap: Heap)
     }
     // 1 to 1000.
     Out.print("${calls.load()} ${sum.lock(|s| *s)} ${after}")
-    mut none: Array[u8, 0] = []
+    mut none: Array<u8, 0> = []
     Threads.each(&mut none, |_| calls.store(0))
     Out.print(calls.load())
 

@@ -6,7 +6,7 @@ use core.vec.Vec
 use std.bench.{Bench, hidden}
 
 /// The product of two matrices of `n` rows of `n`, each row after another.
-pub fn product(heap: Heap, a: &[f64], b: &[f64], n: usize) -> Vec[f64] {
+pub fn product(heap: Heap, a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
     mut out = Vec.filled(heap, n * n, 0.0_f64)
     for i in 0..n {
         for k in 0..n {
@@ -20,8 +20,8 @@ pub fn product(heap: Heap, a: &[f64], b: &[f64], n: usize) -> Vec[f64] {
 }
 
 /// A matrix of the numbers from `first` on.
-pub fn counted(heap: Heap, n: usize, first: usize) -> Vec[f64] {
-    mut out: Vec[f64] = Vec.new(heap)
+pub fn counted(heap: Heap, n: usize, first: usize) -> Vec<f64> {
+    mut out: Vec<f64> = Vec.new(heap)
     for nth in 0..n * n {
         out.push(f64.from(u32.from(first + nth)))
     }

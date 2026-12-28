@@ -9,7 +9,7 @@ use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)
-struct Color { name: &Str, parts: &[u8], next: Option[&Color] }
+struct Color { name: &Str, parts: &[u8], next: Option<&Color> }
 
 @derive(Copy)
 enum Token { End, Word(text: &Str), Pair(first: &Token, second: &Token) }
@@ -18,7 +18,7 @@ comptime NAMES = ["red", "", "blue", "red"]
 comptime FIRST: &Str = NAMES[0]
 comptime ONE: &i32 = &1
 comptime SMALL: &[i32] = &[1, 2, 3]
-comptime LISTS: Array[&[i32], 3] = [SMALL, &[], &[7]]
+comptime LISTS: Array<&[i32], 3> = [SMALL, &[], &[7]]
 comptime INSIDE: &[i32] = &SMALL[1..]
 comptime WORD: &Str = &"a word"[2..5]
 comptime RED = Color(name: "red", parts: &[255, 0, 0], next: None)
@@ -38,7 +38,7 @@ comptime MANY = [SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOM
 // Of a type with a `fn` and a `dyn`, and with none in the value.
 comptime HOOKS = Hooks(call: None, shown: None, all: &[])
 
-struct Hooks { call: Option[&fn(i32) -> i32], shown: Option[&dyn Show], all: &[&fn(i32) -> i32] }
+struct Hooks { call: Option<&fn(i32) -> i32>, shown: Option<&dyn Show>, all: &[&fn(i32) -> i32] }
 
 @derive(Copy)
 enum Where { Nowhere, At(at: *i32) }
@@ -88,14 +88,14 @@ trait Shape {
     fn sides(self: &Self) -> i32
 }
 
-impl Shape for Array[i32, 3] {
+impl Shape for Array<i32, 3> {
     fn sides(self: &Self) -> i32 {
         self[0]
     }
 }
 
 comptime ROW = [7_i32, 8, 9]
-comptime LENT: &Array[i32, 3] = &[10, 11, 12]
+comptime LENT: &Array<i32, 3> = &[10, 11, 12]
 
 // An array taken as a `dyn` has a table of its own type, and one taken as a slice is data.
 fn sides(shapes: &[&dyn Shape]) -> i32 {

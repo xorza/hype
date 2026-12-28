@@ -12,7 +12,7 @@ main.array
     _0: ()
     _1: Loud a
     _2: Loud b
-    _3: Array[Loud, 2] all
+    _3: Array<Loud, 2> all
     _4: usize
     _5: bool
     _6: &mut Loud

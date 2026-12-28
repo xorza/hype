@@ -21,7 +21,7 @@ export struct Arg {
 @derive(Copy)
 export struct Place { }
 
-/// A `Vec[String]` that takes all that follows `--`, as it stands: what is for another program.
+/// A `Vec<String>` that takes all that follows `--`, as it stands: what is for another program.
 @derive(Copy)
 export struct Rest { }
 

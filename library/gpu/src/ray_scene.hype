@@ -33,7 +33,7 @@ export struct RayInstance {
     /// It was built before the scene is, and has to be there for as long as the scene is used.
     export mesh: &RayMesh,
     /// Three rows, by which a place in the mesh is one in the scene: each row times x, y, z and 1 is one number of it.
-    export transform: Array[Array[f32, 4], 3] = [
+    export transform: Array<Array<f32, 4>, 3> = [
         [1.0, 0.0, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],
@@ -53,7 +53,7 @@ impl RayScene {
     export fn new(
         device: &Device,
         options: RaySceneOptions,
-    ) -> Result[RayScene, GpuError] from (device, options) {
+    ) -> Result<RayScene, GpuError> from (device, options) {
         let RaySceneOptions(label:, instances_max:) = options
         if instances_max == 0 {
             panic("the scene `${label}` holds nothing")
@@ -67,7 +67,7 @@ impl RayScene {
 
     /// For the shaders of what is submitted while this is there. GLSL has it as a `uint64_t`, of which it makes an
     /// `accelerationStructureEXT`, and Metal as an `instance_acceleration_structure`.
-    export fn address(self: &Self) -> Address[RayScene] {
+    export fn address(self: &Self) -> Address<RayScene> {
         Address(number: self.handle.address)
     }
 }

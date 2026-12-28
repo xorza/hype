@@ -24,7 +24,7 @@ pub struct FnShape {
     /// Its own as they are declared, each with its bounds.
     pub generics: Symbol,
     pub params: Run,
-    pub ret: Id[LangTy],
+    pub ret: Id<LangTy>,
 }
 
 impl FnShape {
@@ -32,7 +32,7 @@ impl FnShape {
     pub(parent) fn write_head(self: &Self, shapes: &LangShapes, out: &mut Writer) {
         out.put(shapes.text(self.name))
         if self.own > 0 {
-            out.write("[${shapes.text(self.generics)}]")
+            out.write("<${shapes.text(self.generics)}>")
         }
         let names = shapes.names_at(self.names)
         let params = shapes.fields_at(self.params)
@@ -89,7 +89,7 @@ pub enum IntrinsicPlace {
 
 impl IntrinsicPlace {
     /// Whether the block of `owner`, or a module where it is `None`, is there.
-    pub(parent) fn holds(self: Self, owner: Option[Owner]) -> bool {
+    pub(parent) fn holds(self: Self, owner: Option<Owner>) -> bool {
         match self, owner {
             .Module, None => true,
             .Pointers, Some(.Ptr(_)) => true,

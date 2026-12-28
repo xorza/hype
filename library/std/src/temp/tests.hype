@@ -21,12 +21,12 @@ use temp.TempFolder
 enum Set { Nothing, To(folder: &Str), NoText }
 
 impl Env for Set {
-    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         let none: &[&Str] = &[]
         Ok(none)
     }
 
-    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         assert(name == "TMPDIR")
         match *self {
             .Nothing => Ok(None),
@@ -38,13 +38,13 @@ impl Env for Set {
         }
     }
 
-    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+    fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
         panic("nobody asks for it")
     }
 }
 
 /// Puts a file below it, and a link to a folder that is not in it.
-fn fill(heap: Heap, folder: &Str) -> Result[(), IoError]
+fn fill(heap: Heap, folder: &Str) -> Result<(), IoError>
         uses Fs {
     let inner = join(heap, folder, "a/b")
     Fs.make_folders(inner.as_str())?
@@ -55,7 +55,7 @@ fn fill(heap: Heap, folder: &Str) -> Result[(), IoError]
     unsafe { system.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }?
 }
 
-test "a folder is there until it is closed, with all in it" fn(heap: Heap) -> Result[(), IoError]
+test "a folder is there until it is closed, with all in it" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     make_empty(heap, "build/temp")?
     with Random = SeededRandom.new(7) {
@@ -77,7 +77,7 @@ test "a folder is there until it is closed, with all in it" fn(heap: Heap) -> Re
 /// The first of the seed 7.
 comptime SEVENTH = "build/temp/tmp-xodetmr4b7shgoym"
 
-test "a name that is taken is not taken for its own" fn(heap: Heap) -> Result[(), IoError]
+test "a name that is taken is not taken for its own" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     make_empty(heap, "build/temp-taken/tmp-aaaaaaaaaaaaaaaa")?
     with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
@@ -100,7 +100,7 @@ test "a name that is taken is not taken for its own" fn(heap: Heap) -> Result[()
 }
 
 /// The folder in which one is made where `TMPDIR` is as `set`.
-fn place(heap: Heap, set: Set) -> Result[String, IoError]
+fn place(heap: Heap, set: Set) -> Result<String, IoError>
         uses Fs, Random {
     with Env = set.move() {
         let work = TempFolder.new(heap)?
@@ -113,7 +113,7 @@ fn place(heap: Heap, set: Set) -> Result[String, IoError]
     }
 }
 
-test "it is made where the system has such" fn(heap: Heap) -> Result[(), IoError]
+test "it is made where the system has such" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     with Random = SeededRandom.new(1) {
         let own = place(heap, Set.Nothing)?
@@ -140,7 +140,7 @@ test "it is made where the system has such" fn(heap: Heap) -> Result[(), IoError
 }
 
 @when(target.os != Os.Windows)
-test "nobody else may look into it" fn(heap: Heap) -> Result[(), IoError]
+test "nobody else may look into it" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     with Random = SeededRandom.new(1) {
         Fs.make_folders("build")?

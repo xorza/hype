@@ -9,7 +9,7 @@ void stated_elsewhere(Checker *c, const Node *n) {
     check_error(
         c, n,
         "an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: "
-        "Iterator[Item = i32]`");
+        "Iterator<Item = i32>`");
 }
 
 typedef struct {
@@ -442,7 +442,7 @@ static void hold_bound(Checker *c, const Node *n, const Bound *bound, const Para
                                        c->arena, "`", own->type.name,
                                        "` holds a reference or a `dyn`, and nothing tells which "
                                        "value's a bound would state: a type parameter stands for "
-                                       "it, as in `[T, I: Iterator[Item = T]]`")});
+                                       "it, as in `<T, I: Iterator<Item = T>>`")});
             }
             const Bound goal = asked_by(c->arena, s, bound->args);
             (void)hold_association(c, &goal, own->type, node, arg);

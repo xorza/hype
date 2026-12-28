@@ -16,7 +16,7 @@ use program.instance.InstanceId
 use program.ty.{DynTy, FnHead, FnTy, TyId, TyKind}
 use program.types.Types
 
-export comptime VTableId = Id[VTable]
+export comptime VTableId = Id<VTable>
 
 /// The functions a `dyn` or a `fn`, `of`, calls for one type it is made of: what the second
 /// word of a reference to the `dyn`, or of the `fn`, names. The first ends a value of the type,
@@ -58,18 +58,18 @@ pub struct Upcasts {
     /// The slot of the first in a table, after those of its functions.
     pub first: usize,
     /// In the order of their slots.
-    pub to: Vec[TyId],
+    pub to: Vec<TyId>,
 }
 
 /// The tables of a program, each with every instance it calls: one of which some instance could not
 /// be made is none.
 export struct Tables {
-    ids: Interner[VTable],
+    ids: Interner<VTable>,
     /// Each table's run of `slots`.
-    runs: SideTable[VTable, Run],
-    slots: Vec[InstanceId],
+    runs: SideTable<VTable, Run>,
+    slots: Vec<InstanceId>,
     /// Each for a `dyn` with no marks of threads. A table of it has all of them.
-    pub upcasts: Map[DynTy, Upcasts],
+    pub upcasts: Map<DynTy, Upcasts>,
 }
 
 impl Tables {
@@ -92,7 +92,7 @@ impl Tables {
         from: DynTy,
         to: TyId,
         function_count: usize,
-    ) -> Vec[TyId] {
+    ) -> Vec<TyId> {
         mut made = Vec.new(heap)
         if !self.upcasts.contains(&from) {
             let upcasts = Upcasts(first: function_count, to: Vec.new(heap))
@@ -127,7 +127,7 @@ impl Tables {
     }
 
     /// Where `table` is, if it is made.
-    pub fn get(self: &Self, table: &VTable) -> Option[VTableId] {
+    pub fn get(self: &Self, table: &VTable) -> Option<VTableId> {
         self.ids.find(table)
     }
 
@@ -147,7 +147,7 @@ impl Tables {
     }
 }
 
-impl Index[VTableId] for Tables {
+impl Index<VTableId> for Tables {
     type Output = VTable
 
     fn index(self: &Self, table: VTableId) -> &VTable {

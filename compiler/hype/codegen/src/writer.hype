@@ -33,7 +33,7 @@ use source.source_file.FileId
 use target.platform.Os
 
 /// What one thread writes functions with, and the functions it wrote, one after another.
-pub struct Writer[M] {
+pub struct Writer<M> {
     heap: Heap,
     asm: M,
     selected: Selected,
@@ -44,16 +44,16 @@ pub struct Writer[M] {
     scopes_of: Scopes,
     locator: Locator,
     names: Names,
-    pub functions: Vec[Written],
-    code: Vec[u8],
-    links: Vec[Link],
-    lines: Vec[CodeLine],
-    scopes: Vec[ScopeAt],
-    variables: Vec[VariableAt],
-    spans: Vec[ShownSpan],
-    bases: Vec[NamedSpan],
-    saved: Vec[SavedReg],
-    returns: Vec[usize],
+    pub functions: Vec<Written>,
+    code: Vec<u8>,
+    links: Vec<Link>,
+    lines: Vec<CodeLine>,
+    scopes: Vec<ScopeAt>,
+    variables: Vec<VariableAt>,
+    spans: Vec<ShownSpan>,
+    bases: Vec<NamedSpan>,
+    saved: Vec<SavedReg>,
+    returns: Vec<usize>,
     /// The name each function has in the executable's symbols.
     symbols: String,
 }
@@ -64,16 +64,16 @@ pub struct CodeLine {
     pub at: usize,
     pub place: LinePlace,
     /// The scope among the function's that it is in.
-    pub scope: Option[usize],
+    pub scope: Option<usize>,
 }
 
 /// A part of a function's code with names of its own.
 @derive(Copy)
 pub struct ScopeAt {
     /// The one among the function's that it is in.
-    pub above: Option[usize],
+    pub above: Option<usize>,
     /// The call that what it calls stands in the place of, or `None` for a block.
-    pub call: Option[CalledAt],
+    pub call: Option<CalledAt>,
 }
 
 /// A call that what it calls stands in the place of.
@@ -84,7 +84,7 @@ pub struct CalledAt { pub instance: InstanceId, pub place: LinePlace }
 @derive(Copy)
 pub struct VariableAt {
     pub variable: Variable,
-    pub scope: Option[usize],
+    pub scope: Option<usize>,
     /// Where its spans end in the writer's list, and the next one's start.
     pub spans_end: usize,
 }
@@ -101,7 +101,7 @@ pub struct Written {
     caller: Caller,
     ends: Ends,
     /// Why there is no code.
-    error: Option[CodegenError],
+    error: Option<CodegenError>,
 }
 
 /// A function that is written, out of the lists of its writer.
@@ -171,7 +171,7 @@ pub struct Job {
     pub verify: Verify,
 }
 
-impl[M: Machine] Writer[M] {
+impl<M: Machine> Writer<M> {
     pub fn new(heap: Heap) -> Self {
         Writer(
             heap:,
@@ -211,7 +211,7 @@ impl[M: Machine] Writer[M] {
     }
 
     /// The function at `index` of those it wrote.
-    pub fn function(self: &Self, index: usize) -> Result[WrittenFunction, CodegenError] {
+    pub fn function(self: &Self, index: usize) -> Result<WrittenFunction, CodegenError> {
         let written = self.functions[index]
         if written.error is Some(error) {
             fail error
@@ -240,7 +240,7 @@ impl[M: Machine] Writer[M] {
     }
 
     /// Takes the function that the assembler holds, whose debug info is told, into the lists.
-    fn keep(self: &mut Self, job: Job, item: Item, error: Option[CodegenError]) {
+    fn keep(self: &mut Self, job: Job, item: Item, error: Option<CodegenError>) {
         let code = self.asm.code()
         self.code.push_all(code.bytes.as_slice())
         self.links.push_all(code.links.as_slice())
@@ -377,7 +377,7 @@ impl[M: Machine] Writer[M] {
         job: Job,
         instance: InstanceId,
         function: &Function,
-    ) -> Result[(), CodegenError] {
+    ) -> Result<(), CodegenError> {
         let program = job.program
         let registers = job.registers
         let linkage = program.linkage(program.instances[instance].def)

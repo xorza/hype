@@ -31,13 +31,13 @@ struct House {
     /// What it stands after: an item, or a function of an `impl`.
     after: Span,
     /// The generic parameters that are in scope in the part, and not after `after`.
-    generics: Vec[NodeId],
+    generics: Vec<NodeId>,
     /// Whether it is in the `impl` of a type.
     is_member: bool,
     /// The conditions under which what holds the part is there.
-    whens: Vec[NodeId],
+    whens: Vec<NodeId>,
     /// What runs what holds the part, where it is built for that alone.
-    of_test: Option[TestKind],
+    of_test: Option<TestKind>,
 }
 
 /// The part and the function that is made of it.
@@ -55,7 +55,7 @@ pub fn take_out_function(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let selected = Selected.new(program, file, selection)?
@@ -81,7 +81,7 @@ pub fn take_out_function(
     taken.write(rewrite)
 }
 
-fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Option[Apart] {
+fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Option<Apart> {
     for node in &selected.nodes() {
         // It is no value of its own, or one that is as short as a call.
         if ast.node(*node) is
@@ -104,14 +104,14 @@ fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Option[Apart] {
 }
 
 impl House {
-    fn new(program: &Program, file: FileId, at: Span) -> Option[House] {
+    fn new(program: &Program, file: FileId, at: Span) -> Option<House> {
         let heap = program.heap
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
         let item = ast.item_at(text, at)?
         let whole = ast.span(text, item)
-        mut generics: Vec[NodeId] = Vec.new(heap)
-        mut whens: Vec[NodeId] = Vec.new(heap)
+        mut generics: Vec<NodeId> = Vec.new(heap)
+        mut whens: Vec<NodeId> = Vec.new(heap)
         match ast.node(item) {
             .Fn(generics: own, when:, ..) => {
                 push_all(ast, own, &mut generics)
@@ -166,13 +166,13 @@ impl House {
     }
 }
 
-fn push_condition(ast: &Ast, when: Option[NodeId], out: &mut Vec[NodeId]) {
+fn push_condition(ast: &Ast, when: Option<NodeId>, out: &mut Vec<NodeId>) {
     if when is Some(when) && ast.node(when) is .When(condition) {
         out.push(condition)
     }
 }
 
-fn push_all(ast: &Ast, nodes: NodeList, out: &mut Vec[NodeId]) {
+fn push_all(ast: &Ast, nodes: NodeList, out: &mut Vec<NodeId>) {
     for node in ast.list(nodes) {
         out.push(*node)
     }
@@ -199,14 +199,14 @@ impl Taken {
         Piece.Kept(file: self.file, at:)
     }
 
-    fn write(self: &Self, rewrite: &mut Rewrite) -> Option[()] {
+    fn write(self: &Self, rewrite: &mut Rewrite) -> Option<()> {
         let heap = self.program.heap
         let own = self.receiver()
         if !self.house.is_member && self.names_own() {
             return None
         }
         // What each parameter is written as, whose text says which generic parameters are named.
-        mut types: Vec[String] = Vec.new(heap)
+        mut types: Vec<String> = Vec.new(heap)
         for input in &self.apart.inputs {
             types.push(self.input_type(input, rewrite)?)
         }
@@ -222,10 +222,10 @@ impl Taken {
             rewrite.name(*used) catch _ { return None }
         }
         let generics = self.generics(types.as_slice(), ret.as_str())
-        mut call: Vec[Piece] = Vec.new(heap)
+        mut call: Vec<Piece> = Vec.new(heap)
         self.call(generics.as_slice(), types.as_slice(), own, &mut call)
         rewrite.write(self.at, call.move())
-        mut written: Vec[Piece] = Vec.new(heap)
+        mut written: Vec<Piece> = Vec.new(heap)
         self.function(generics.as_slice(), types.as_slice(), ret.as_str(), &mut written)
         let end = self.house.after.end()
         rewrite.write(Span.new(end, end), written.move())
@@ -233,7 +233,7 @@ impl Taken {
     }
 
     /// The `self` that it takes, where that is one of its inputs.
-    fn receiver(self: &Self) -> Option[TokenId] {
+    fn receiver(self: &Self) -> Option<TokenId> {
         let first = self.apart.inputs.first()?
         let is_self = self.text_of(first.token) == "self"
         is_self.then(|| first.token)
@@ -252,7 +252,7 @@ impl Taken {
         names_in(self.ast().tokens(), self.text(), at, name)
     }
 
-    fn input_type(self: &Self, input: &Input, rewrite: &mut Rewrite) -> Option[String] {
+    fn input_type(self: &Self, input: &Input, rewrite: &mut Rewrite) -> Option<String> {
         let heap = self.program.heap
         let before = match input.passing {
             .Value | .Given | .Read => "",
@@ -277,7 +277,7 @@ impl Taken {
         Some(String.from(heap, "${before}${ty}"))
     }
 
-    fn declared_type(self: &Self, name: TokenId) -> Option[Span] {
+    fn declared_type(self: &Self, name: TokenId) -> Option<Span> {
         let ast = self.ast()
         for node in ast.ids() {
             if ast.node(node) is .Param(name: of, ty:, ..) && of == name {
@@ -288,7 +288,7 @@ impl Taken {
     }
 
     /// What it gives: nothing, a value, what it binds, or a tuple of that.
-    fn result_type(self: &Self, rewrite: &mut Rewrite) -> Option[String] {
+    fn result_type(self: &Self, rewrite: &mut Rewrite) -> Option<String> {
         let heap = self.program.heap
         if self.apart.value is Some(ty) {
             return type_text(self.program, ty, rewrite)
@@ -312,10 +312,10 @@ impl Taken {
     }
 
     /// The generic parameters that it names, by itself or in the bound of one that it does.
-    fn generics(self: &Self, types: &[String], ret: &Str) -> Vec[NodeId] {
+    fn generics(self: &Self, types: &[String], ret: &Str) -> Vec<NodeId> {
         let heap = self.program.heap
         let all = &self.house.generics
-        mut is_named: Vec[bool] = Vec.new(heap)
+        mut is_named: Vec<bool> = Vec.new(heap)
         for node in all {
             let name = self.generic_name(*node)
             is_named.push(
@@ -341,7 +341,7 @@ impl Taken {
                 }
             }
         }
-        mut generics: Vec[NodeId] = Vec.new(heap)
+        mut generics: Vec<NodeId> = Vec.new(heap)
         for nth in 0..all.len() {
             if is_named[nth] {
                 generics.push(all[nth])
@@ -366,8 +366,8 @@ impl Taken {
         self: &Self,
         generics: &[NodeId],
         types: &[String],
-        own: Option[TokenId],
-        out: &mut Vec[Piece],
+        own: Option<TokenId>,
+        out: &mut Vec<Piece>,
     ) {
         let heap = self.program.heap
         let outputs = &self.apart.outputs
@@ -403,10 +403,10 @@ impl Taken {
         })
         if !is_said {
             for nth in 0..generics.len() {
-                out.push(self.word(if nth == 0 { "[" } else { ", " }))
+                out.push(self.word(if nth == 0 { "<" } else { ", " }))
                 out.push(self.kept(self.token(self.generic_token(generics[nth]))))
             }
-            out.push(self.word("]"))
+            out.push(self.word(">"))
         }
         out.push(self.word("("))
         mut is_first = true
@@ -442,7 +442,7 @@ impl Taken {
         generics: &[NodeId],
         types: &[String],
         ret: &Str,
-        out: &mut Vec[Piece],
+        out: &mut Vec<Piece>,
     ) {
         let heap = self.program.heap
         let text = self.text()
@@ -456,10 +456,10 @@ impl Taken {
         )
         out.push(Piece.Declares(self.name))
         for nth in 0..generics.len() {
-            out.push(self.word(if nth == 0 { "[" } else { ", " }))
+            out.push(self.word(if nth == 0 { "<" } else { ", " }))
             out.push(self.kept(self.ast().span(text, generics[nth])))
         }
-        out.push(self.word(if generics.is_empty() { "(" } else { "](" }))
+        out.push(self.word(if generics.is_empty() { "(" } else { ">(" }))
         let inputs = &self.apart.inputs
         for nth in 0..inputs.len() {
             let input = &inputs[nth]
@@ -488,7 +488,7 @@ impl Taken {
     }
 
     /// Writes when it is there, which is as what holds the part is.
-    fn condition(self: &Self, out: &mut Vec[Piece]) {
+    fn condition(self: &Self, out: &mut Vec<Piece>) {
         let ast = self.ast()
         let whens = &self.house.whens
         let word = match self.house.of_test {
@@ -518,7 +518,7 @@ impl Taken {
     /// Whether the whole module is built for what runs `kind` alone.
     fn is_all(self: &Self, kind: TestKind) -> bool {
         let ast = self.ast()
-        mut whens: Vec[NodeId] = Vec.new(self.program.heap)
+        mut whens: Vec<NodeId> = Vec.new(self.program.heap)
         if ast.node(ast.root()) is .File(when:, ..) {
             push_condition(ast, when, &mut whens)
         }
@@ -531,7 +531,7 @@ impl Taken {
     }
 
     /// Writes what the result lives no longer than, where no rule of the language says it.
-    fn sources(self: &Self, out: &mut Vec[Piece]) {
+    fn sources(self: &Self, out: &mut Vec<Piece>) {
         let program = self.program
         let holds = |ty: TyId| region_count(program, ty) > 0
         let is_held = match self.apart.value {
@@ -558,11 +558,11 @@ impl Taken {
     }
 
     /// Writes the part, in which a name that is lent is a reference.
-    fn body(self: &Self, out: &mut Vec[Piece]) {
+    fn body(self: &Self, out: &mut Vec<Piece>) {
         let ast = self.ast()
         let text = self.text()
         let parents = Parents.new(self.program.heap, ast)
-        mut edits: Vec[Edit] = Vec.new(self.program.heap)
+        mut edits: Vec<Edit> = Vec.new(self.program.heap)
         for input in &self.apart.inputs {
             let lent = match input.passing {
                 .Lent(mutability) => mutability,
@@ -579,7 +579,7 @@ impl Taken {
     }
 
     /// Writes what it gives of what it binds.
-    fn end(self: &Self, out: &mut Vec[Piece]) {
+    fn end(self: &Self, out: &mut Vec<Piece>) {
         let heap = self.program.heap
         let outputs = &self.apart.outputs
         if outputs.len() == 1 {
@@ -602,12 +602,12 @@ impl Taken {
         }
     }
 
-    fn edit[comptime N: usize](self: &Self, at: Span, pieces: Array[Piece, N]) -> Option[Edit] {
+    fn edit<comptime N: usize>(self: &Self, at: Span, pieces: Array<Piece, N>) -> Option<Edit> {
         Some(Edit(at:, pieces: Vec.from(self.program.heap, pieces.move())))
     }
 
     /// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
-    fn lent(self: &Self, parents: &Parents, name: NodeId, lent: Mutability) -> Option[Edit] {
+    fn lent(self: &Self, parents: &Parents, name: NodeId, lent: Mutability) -> Option<Edit> {
         let ast = self.ast()
         let text = self.text()
         let at = ast.span(text, name)

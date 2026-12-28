@@ -5,14 +5,14 @@ use core.simd.{rotated, Simd}
 
 fn counts() {
     Simd.of([1_u8, 2, 3]).drop()
-    Simd[u8, 128].filled(1).drop()
-    rotated[4](Simd.of([1_u8, 2, 3, 4])).drop()
-    Simd[u32, 4].from_bits(Simd.of([1_u8, 2, 3, 4])).drop()
+    Simd<u8, 128>.filled(1).drop()
+    rotated<4>(Simd.of([1_u8, 2, 3, 4])).drop()
+    Simd<u32, 4>.from_bits(Simd.of([1_u8, 2, 3, 4])).drop()
     // Of as many bytes, but of no number of parts that there is.
-    Simd[u8, 128].from_bits(Simd[u64, 16].filled(1)).drop()
+    Simd<u8, 128>.from_bits(Simd<u64, 16>.filled(1)).drop()
 }
 
-fn parts(flags: Simd[bool, 4], a: Simd[f32, 4], b: Simd[u32, 2]) {
+fn parts(flags: Simd<bool, 4>, a: Simd<f32, 4>, b: Simd<u32, 2>) {
     (a + b).drop()
     (a & a).missing()
     a.wrapping_add(a).drop()

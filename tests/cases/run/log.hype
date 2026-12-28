@@ -59,7 +59,7 @@ fn kept(heap: Heap)
             (byte: 255_u8, least: -9223372036854775808_i64, most: 18446744073709551615_u64),
         )
         Log.info("floats", (f: 0.1_f32, g: 0.1_f64, h: 1.0_f64 / 0.0))
-        let none: Option[u8] = None
+        let none: Option<u8> = None
         Log.info("others", (c: 'c', no: false, none:, place: Place(x: 1, y: -2), some: Some("s")))
         Log.info("ways", (a: Way.There, b: Way.Back))
         with Log = Log.under((request: 17_u32, user: "ann")) {
@@ -101,7 +101,7 @@ impl LogForm for Short {
     }
 }
 
-fn read(heap: Heap, path: &Str) -> Result[String, IoError]
+fn read(heap: Heap, path: &Str) -> Result<String, IoError>
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
@@ -115,7 +115,7 @@ fn many(long: &Str)
     }
 }
 
-fn file(heap: Heap) -> Result[(), IoError]
+fn file(heap: Heap) -> Result<(), IoError>
         uses Clock, Fs, Out, Threads {
     let path = "log.txt"
     let start = Clock.time()
@@ -164,7 +164,7 @@ fn file(heap: Heap) -> Result[(), IoError]
     Ok(())
 }
 
-fn main(heap: Heap) -> Result[(), IoError]
+fn main(heap: Heap) -> Result<(), IoError>
         uses Clock, Fs, Log, Out, Threads {
     kept(heap)
     file(heap)

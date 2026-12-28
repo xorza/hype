@@ -2,8 +2,8 @@ src/main.hype:2:1: error: the compiler has no marker `@fn(test)`, and one of the
 @fn(test)
 ^^^^^^^^^
 src/main.hype:3:4: error: `main` takes no generic parameters
-fn main[T, Never]() { }
+fn main<T, Never>() { }
    ^^^^
 src/main.hype:3:12: error: `Never` is the language's name, and a program cannot declare it
-fn main[T, Never]() { }
+fn main<T, Never>() { }
            ^^^^^

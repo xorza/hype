@@ -59,7 +59,7 @@ test "a text that is not the one of its bytes is told of by its place" fn(heap: 
 }
 
 test "each length goes there and back" fn(heap: Heap) {
-    mut bytes: Vec[u8] = Vec.new(heap)
+    mut bytes: Vec<u8> = Vec.new(heap)
     for len in 0..200_usize {
         for alphabet in &[Alphabet.Standard, Alphabet.Url] {
             let text = String.from(heap, of(bytes.as_slice(), *alphabet))

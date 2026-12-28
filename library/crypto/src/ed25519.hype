@@ -24,14 +24,14 @@ export comptime PUBLIC_KEY_SIZE = 32_usize
 export comptime SIGNATURE_SIZE = 64_usize
 
 export struct PrivateKey {
-    seed: Array[u8, SEED_SIZE],
+    seed: Array<u8, SEED_SIZE>,
     public_key: PublicKey,
     s: Scalar,
-    prefix: Array[u8, 32],
+    prefix: Array<u8, 32>,
 }
 
 @derive(Copy)
-export struct PublicKey { a: Point, a_bytes: Array[u8, PUBLIC_KEY_SIZE] }
+export struct PublicKey { a: Point, a_bytes: Array<u8, PUBLIC_KEY_SIZE> }
 
 impl Destroy for PrivateKey {
     fn destroy(self: &mut Self) {
@@ -44,7 +44,7 @@ impl Destroy for PrivateKey {
 impl PrivateKey {
     export fn generate() -> PrivateKey
             uses Random {
-        mut seed = Array[u8, SEED_SIZE].filled(0)
+        mut seed = Array<u8, SEED_SIZE>.filled(0)
         Random.fill(&mut seed)
         let key = PrivateKey.from_seed(&seed)
         wipe(&mut seed, 0)
@@ -52,21 +52,21 @@ impl PrivateKey {
     }
 
     /// The key of the 32 bytes that RFC 8032 calls the private key.
-    export fn from_seed(seed: &Array[u8, SEED_SIZE]) -> PrivateKey {
-        mut h = Array[u8, SIZE512].filled(0)
+    export fn from_seed(seed: &Array<u8, SEED_SIZE>) -> PrivateKey {
+        mut h = Array<u8, SIZE512>.filled(0)
         mut hs = Digest.new()
         hs.write(seed)
         hs.sum(&mut h)
 
         let s = Scalar.from_bytes_with_clamping(&h[..32])
         let a = scalar_base_mult(&s)
-        mut prefix = Array[u8, 32].filled(0)
+        mut prefix = Array<u8, 32>.filled(0)
         prefix.as_mut_slice().copy_from(&h[32..])
         wipe(&mut h, 0)
         PrivateKey(seed: *seed, public_key: PublicKey(a:, a_bytes: a.bytes()), s:, prefix:)
     }
 
-    export fn seed(self: &Self) -> &Array[u8, SEED_SIZE] {
+    export fn seed(self: &Self) -> &Array<u8, SEED_SIZE> {
         &self.seed
     }
 
@@ -74,14 +74,14 @@ impl PrivateKey {
         &self.public_key
     }
 
-    export fn sign(self: &Self, message: &[u8]) -> Array[u8, SIGNATURE_SIZE] {
+    export fn sign(self: &Self, message: &[u8]) -> Array<u8, SIGNATURE_SIZE> {
         let r = hash_to_scalar(&[&self.prefix, message])
         let r_bytes = scalar_base_mult(&r).bytes()
 
         let k = hash_to_scalar(&[&r_bytes, &self.public_key.a_bytes, message])
         let s = k.multiply_add(&self.s, &r)
 
-        mut signature = Array[u8, SIGNATURE_SIZE].filled(0)
+        mut signature = Array<u8, SIGNATURE_SIZE>.filled(0)
         (&mut signature[..32]).copy_from(&r_bytes)
         (&mut signature[32..]).copy_from(&s.bytes())
         signature
@@ -90,17 +90,17 @@ impl PrivateKey {
 
 impl PublicKey {
     /// The key that `bytes` encode, or `None` where they are of no point on the curve.
-    export fn from_bytes(bytes: &[u8]) -> Option[PublicKey] {
+    export fn from_bytes(bytes: &[u8]) -> Option<PublicKey> {
         if bytes.len() != PUBLIC_KEY_SIZE {
             return None
         }
-        mut a_bytes = Array[u8, PUBLIC_KEY_SIZE].filled(0)
+        mut a_bytes = Array<u8, PUBLIC_KEY_SIZE>.filled(0)
         a_bytes.as_mut_slice().copy_from(bytes)
         // from_bytes checks that the point is on the curve.
         Some(PublicKey(a: Point.from_bytes(&a_bytes)?, a_bytes:))
     }
 
-    export fn as_bytes(self: &Self) -> &Array[u8, PUBLIC_KEY_SIZE] {
+    export fn as_bytes(self: &Self) -> &Array<u8, PUBLIC_KEY_SIZE> {
         &self.a_bytes
     }
 
@@ -113,7 +113,7 @@ impl PublicKey {
             return false
         }
         let r = &signature[..32]
-        mut s = Array[u8, 32].filled(0)
+        mut s = Array<u8, 32>.filled(0)
         s.as_mut_slice().copy_from(&signature[32..])
         let s = Scalar.from_canonical_bytes(&s) else { return false }
         let k = hash_to_scalar(&[r, &self.a_bytes, message])
@@ -129,7 +129,7 @@ fn hash_to_scalar(parts: &[&[u8]]) -> Scalar {
     for part in parts {
         h.write(*part)
     }
-    mut digest = Array[u8, SIZE512].filled(0)
+    mut digest = Array<u8, SIZE512>.filled(0)
     h.sum(&mut digest)
     Scalar.from_uniform_bytes(&digest)
 }
@@ -175,7 +175,7 @@ test "the vectors of the authors of Ed25519" fn(heap: Heap) {
                 "903b484cb24bc503cdced844614073256c6d5aa45f1f9f62c7f22e5649212bc1d6ef9eaa617b6b835a6de2beff2faac83d37a4a5fc5cc3b556f56edde2651f02",
         ),
     ] {
-        mut seed_bytes = Array[u8, SEED_SIZE].filled(0)
+        mut seed_bytes = Array<u8, SEED_SIZE>.filled(0)
         seed_bytes.as_mut_slice().copy_from(unhex(heap, *seed).as_slice())
         let key = PrivateKey.from_seed(&seed_bytes)
         assert(key.seed() == &seed_bytes)
@@ -212,7 +212,7 @@ test "a signature with the order added to its number is refused" fn(heap: Heap) 
 
 test "a key that is no point is refused, and two that are made differ" fn(heap: Heap)
         uses Random {
-    mut key = Array[u8, PUBLIC_KEY_SIZE].filled(0)
+    mut key = Array<u8, PUBLIC_KEY_SIZE>.filled(0)
     key[0] = 2
     assert(PublicKey.from_bytes(&key) is None)
     key[0] = 1

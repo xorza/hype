@@ -7,7 +7,7 @@ use core.option.Missing
 use core.vec
 use core.vec.Vec
 
-fn held(items: &Vec[u8]) -> usize {
+fn held(items: &Vec<u8>) -> usize {
     items.len()
 }
 //- src/core.hype

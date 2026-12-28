@@ -26,7 +26,7 @@ src/main.hype:11:37: error: the function has no parameter `q`
 fn unknown(p: &Parser) -> &Str from inner(q) { p.text }
                                     ^^^^^^^^
 src/main.hype:12:56: error: the result refers to `of`, and a result with a `from` depends on what that names alone
-fn of_value[T](a: &i64, of: &T) -> &T from inner(of) { of }
+fn of_value<T>(a: &i64, of: &T) -> &T from inner(of) { of }
                                                        ^^
 src/main.hype:18:57: error: `i64` holds no reference for the result to borrow from
 trait Read { fn read(self: &Self, n: &i64) -> &i64 from inner(n) }

@@ -3,8 +3,8 @@ name = "corpus.err_fn_of_closure"
 //- src/main.hype
 // A `fn` takes no closure and gives none, also within another type or by a reference, whatever names it.
 fn put(n: i32) { }
-fn once[T](f: &fn() -> T) -> T { f() }
-fn apply[T, U](f: &fn(T, &U) -> T, a: T, b: &U) -> T { f(a.move(), b) }
+fn once<T>(f: &fn() -> T) -> T { f() }
+fn apply<T, U>(f: &fn(T, &U) -> T, a: T, b: &U) -> T { f(a.move(), b) }
 fn a() { let k = once(|| Some(put)) }
 fn b() { let k = once(|| (x: put, y: 1_i32)) }
 fn c() { let k = once(|| &|n: i32| n) }

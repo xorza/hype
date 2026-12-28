@@ -28,7 +28,7 @@ impl Packing {
         }
     }
 
-    pub fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] from (self, input) {
+    pub fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> from (self, input) {
         match self {
             .Plain => Ok(Step(read: input.len(), bytes: input, is_done: true)),
             .Gzip(unpacker) => unpacker.step(input),

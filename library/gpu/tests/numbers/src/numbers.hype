@@ -16,12 +16,12 @@ use std.out.Out
 use std.threads.Threads
 
 @derive(Copy, GpuData)
-struct ScaleRoot { from: Address[u32], to: Address[u32], count: u32, factor: u32 }
+struct ScaleRoot { from: Address<u32>, to: Address<u32>, count: u32, factor: u32 }
 
 @derive(Copy, GpuData)
-struct StepRoot { from: Address[u32], to: Address[u32], count: u32, rounds: u32 }
+struct StepRoot { from: Address<u32>, to: Address<u32>, count: u32, rounds: u32 }
 
-pub fn run(bench: &Bench) -> Result[(), GpuError]
+pub fn run(bench: &Bench) -> Result<(), GpuError>
         uses Gpu, Out, Threads {
     let scale = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.SCALE_COMP) })?
     let step = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.STEP_COMP) })?
@@ -36,7 +36,7 @@ pub fn run(bench: &Bench) -> Result[(), GpuError]
 }
 
 /// 0, `by`, 2 × `by` and so on.
-fn row(bench: &Bench, len: usize, by: u32) -> Vec[u32] {
+fn row(bench: &Bench, len: usize, by: u32) -> Vec<u32> {
     mut row = Vec.new(bench.heap)
     for at in 0..len {
         row.push(u32.from(at) * by)
@@ -44,9 +44,9 @@ fn row(bench: &Bench, len: usize, by: u32) -> Vec[u32] {
     row.move()
 }
 
-fn copies(bench: &Bench) -> Result[(), GpuError]
+fn copies(bench: &Bench) -> Result<(), GpuError>
         uses Gpu {
-    let numbers: Buffer[u32] = bench.buffer(8, Memory.Gpu)?
+    let numbers: Buffer<u32> = bench.buffer(8, Memory.Gpu)?
     bench.run(|commands| {
         commands.write_buffer(&numbers, 0, &[1, 2, 3, 4, 5, 6, 7, 8])
         commands.write_buffer(&numbers, 6, &[70, 80])
@@ -57,15 +57,15 @@ fn copies(bench: &Bench) -> Result[(), GpuError]
     })?
     // 6 and 70, of the places 5 and 6, are at 1 and 2.
     same("copies", bench.values(&numbers, 8, 0)?.as_slice(), &[1, 6, 70, 4, 5, 6, 70, 80])
-    mut uploaded: Buffer[u32] = bench.buffer(4, Memory.Upload)?
+    mut uploaded: Buffer<u32> = bench.buffer(4, Memory.Upload)?
     uploaded.write(0, &[9, 9, 9, 9])
     uploaded.write(1, &[5, 6])
     same("an upload", bench.values(&uploaded, 4, 0)?.as_slice(), &[9, 5, 6, 9])
 }
 
-fn computes(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+fn computes(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
-    let to: Buffer[u32] = bench.buffer(1000, Memory.Gpu)?
+    let to: Buffer<u32> = bench.buffer(1000, Memory.Gpu)?
     let from = row(bench, 1000, 7)
     bench.run(|commands| {
         let root = ScaleRoot(
@@ -81,7 +81,7 @@ fn computes(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
     same("a dispatch", bench.values(&to, 1000, 0)?.as_slice(), row(bench, 1000, 22).as_slice())
     // More than a room of what commands are given holds.
     let large = 300_000_usize
-    let to: Buffer[u32] = bench.buffer(large, Memory.Gpu)?
+    let to: Buffer<u32> = bench.buffer(large, Memory.Gpu)?
     let from = row(bench, large, 1)
     bench.run(|commands| {
         let root = ScaleRoot(
@@ -100,10 +100,10 @@ fn computes(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
     same("a large dispatch", bench.values(&to, large - 1, 0)?.as_slice(), want.as_slice())
 }
 
-fn asks_the_gpu(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+fn asks_the_gpu(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
-    let to: Buffer[u32] = bench.buffer(200, Memory.Gpu)?
-    let groups: Buffer[DispatchArguments] = bench.buffer(2, Memory.Gpu)?
+    let to: Buffer<u32> = bench.buffer(200, Memory.Gpu)?
+    let groups: Buffer<DispatchArguments> = bench.buffer(2, Memory.Gpu)?
     let nothing = row(bench, 200, 0)
     let from = row(bench, 200, 1)
     bench.run(|commands| {
@@ -130,9 +130,9 @@ fn asks_the_gpu(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
 }
 
 /// Each of 20 steps needs what the one before it wrote.
-fn waits_in_turn(bench: &Bench, step: &ComputePipeline) -> Result[(), GpuError]
+fn waits_in_turn(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
-    let numbers: Buffer[u32] = bench.buffer(4096, Memory.Gpu)?
+    let numbers: Buffer<u32> = bench.buffer(4096, Memory.Gpu)?
     let start = row(bench, 4096, 1)
     bench.run(|commands| {
         commands.write_buffer(&numbers, 0, start.as_slice())
@@ -150,12 +150,12 @@ fn waits_in_turn(bench: &Bench, step: &ComputePipeline) -> Result[(), GpuError]
 
 /// What overlaps waits for all before it, and what comes after for all of it: what is waited for takes long, and what waits is
 /// done at once, so it would see the numbers as they were.
-fn overlaps(bench: &Bench, step: &ComputePipeline) -> Result[(), GpuError]
+fn overlaps(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
-    let numbers: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
-    let first: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
-    let second: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
-    let last: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
+    let numbers: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
+    let first: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
+    let second: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
+    let last: Buffer<u32> = bench.buffer(64, Memory.Gpu)?
     let start = row(bench, 64, 1)
     let nothing = row(bench, 64, 0)
     let one = [1_u32, 1, 1]
@@ -165,7 +165,7 @@ fn overlaps(bench: &Bench, step: &ComputePipeline) -> Result[(), GpuError]
             commands.write_buffer(*buffer, 0, nothing.as_slice())
         }
         // They have one pipeline, as a driver may wait where that changes.
-        let steps = |from: &Buffer[u32], to: &Buffer[u32], rounds: u32| StepRoot(
+        let steps = |from: &Buffer<u32>, to: &Buffer<u32>, rounds: u32| StepRoot(
             from: from.address(),
             to: to.address(),
             count: 64,
@@ -205,12 +205,12 @@ fn stepped(number: u32, rounds: u32) -> u32 {
     number
 }
 
-struct Job { factor: u32, commands: Option[Commands] }
+struct Job { factor: u32, commands: Option<Commands> }
 
 /// Threads record commands of their own, and one submits them.
-fn records_at_once(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+fn records_at_once(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu, Threads {
-    let to: Buffer[u32] = bench.buffer(8 * 64, Memory.Gpu)?
+    let to: Buffer<u32> = bench.buffer(8 * 64, Memory.Gpu)?
     mut jobs = Vec.new(bench.heap)
     for factor in 0_u32..8 {
         jobs.push(Job(factor:, commands: Some(Commands.new(bench.device)?)))
@@ -242,12 +242,12 @@ fn records_at_once(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuErro
 }
 
 /// More rounds than may wait for the GPU, each with buffers of its own that are let go of before it runs.
-fn uses_memory_again(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+fn uses_memory_again(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
-    let sums: Buffer[u32] = bench.buffer(200, Memory.Gpu)?
+    let sums: Buffer<u32> = bench.buffer(200, Memory.Gpu)?
     for round in 0_u32..200 {
         // 4 MB each, so 800 MB in all.
-        let between: Buffer[u32] = bench.buffer(1_000_000, Memory.Gpu)?
+        let between: Buffer<u32> = bench.buffer(1_000_000, Memory.Gpu)?
         mut commands = Commands.new(bench.device)?
         let to_between = ScaleRoot(
             from: commands.give(&[round]),

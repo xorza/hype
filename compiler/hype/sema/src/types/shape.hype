@@ -1,4 +1,4 @@
-//! What a struct whose body reflects, as `Columns[T]`, is made of for one list of arguments: its
+//! What a struct whose body reflects, as `Columns<T>`, is made of for one list of arguments: its
 //! members say which fields it has only once they are known.
 
 use collections.id.Run
@@ -32,7 +32,7 @@ pub fn is_shape_of(program: &Program, def: DefId, ty: TyId) -> bool {
 /// The definition that has the fields of `ty`, a derived struct with every argument known:
 /// read the first time, once every declaration is. An error where the struct or a member of
 /// it is wrong for these arguments, which is reported.
-pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
+pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
     assert(is_concrete(program, ty))
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
@@ -81,7 +81,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
 
 /// The run of the fields of `ty` itself, a struct or an enum: a derived struct's by its arguments. `None` where they are an
 /// error, or which they are is not known.
-pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
+pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option<Run> {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or an enum's") },

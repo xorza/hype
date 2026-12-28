@@ -18,7 +18,7 @@ use std.out.Out
 struct Mixed { a: u8, b: u64, c: u8, d: u16, e: u32 }
 
 @derive(Copy, Eq, Show)
-struct Generic[T] { first: u8, value: T, last: u8 }
+struct Generic<T> { first: u8, value: T, last: u8 }
 
 @derive(Copy, Eq, Show)
 enum Kinds { Small(a: u8), Large(a: u8, b: u64, c: u16), Bare }
@@ -29,27 +29,27 @@ struct Outer { flag: bool, kinds: Kinds, name: &Str }
 @layout(c)
 struct AsC { a: u8, b: u64, c: u8 }
 
-comptime KEPT: Array[Mixed, 2] = [
+comptime KEPT: Array<Mixed, 2> = [
     Mixed(a: 1, b: 2, c: 3, d: 4, e: 5),
     Mixed(a: 255, b: 0x0102_0304_0506_0708, c: 254, d: 0xfffe, e: 0xffff_fffd),
 ]
-comptime KEPT_KINDS: Array[Kinds, 3] = [Kinds.Large(a: 1, b: 2, c: 3), Kinds.Bare, Kinds.Small(9)]
+comptime KEPT_KINDS: Array<Kinds, 3> = [Kinds.Large(a: 1, b: 2, c: 3), Kinds.Bare, Kinds.Small(9)]
 
 /// The bytes of a value that has no padding.
-fn bytes_of[T](value: &T)
+fn bytes_of<T>(value: &T)
         uses Out {
     let value: *T = value
     let bytes: *u8 = value.cast()
-    for nth in 0..size_of[T]() {
+    for nth in 0..size_of<T>() {
         Out.print("${nth}: ${unsafe { *bytes.add(nth) }}")
     }
 }
 
-fn size_of_held[T](value: &T) -> usize {
-    size_of[T]()
+fn size_of_held<T>(value: &T) -> usize {
+    size_of<T>()
 }
 
-fn reflected[T](value: &T)
+fn reflected<T>(value: &T)
         uses Out {
     comptime for f in T.fields {
         Out.print("${f.name} ${value.get(f)}")
@@ -66,7 +66,7 @@ fn change(mixed: &mut Mixed) {
 }
 
 @cold
-fn swapped(of: Generic[u64]) -> Generic[u64] {
+fn swapped(of: Generic<u64>) -> Generic<u64> {
     Generic(first: of.last, value: of.value + 1, last: of.first)
 }
 
@@ -82,19 +82,19 @@ fn total(kinds: Kinds) -> u64 {
 fn main()
         uses Out {
     // 8, 4, 2, 1 and 1: nothing between them. As C has it, 7 bytes after `a` and 7 after `c`.
-    Out.print("${size_of[Mixed]()} ${size_of[AsC]()}")
+    Out.print("${size_of<Mixed>()} ${size_of<AsC>()}")
     // 8 and two bytes to 16, 2 and two to 4, and three bytes.
-    Out.print("${size_of[Generic[u64]]()} ${size_of[Generic[u16]]()} ${size_of[Generic[u8]]()}")
+    Out.print("${size_of<Generic<u64>>()} ${size_of<Generic<u16>>()} ${size_of<Generic<u8>>()}")
     // 8, 2 and 1, the tag's 1, to 16. Around it 16 of the text, and a flag to 40.
-    Out.print("${size_of[Kinds]()} ${size_of[Outer]()} ${size_of[Option[Outer]]()}")
+    Out.print("${size_of<Kinds>()} ${size_of<Outer>()} ${size_of<Option<Outer>>()}")
     // A tuple's lie so too: 4, 2 and 1, to 8.
-    Out.print(size_of[(a: u8, b: u32, c: u16)]())
+    Out.print(size_of<(a: u8, b: u32, c: u16)>())
     // `None` is the address 0, and the number 2 of a `bool`: no byte more.
-    Out.print("${size_of[Option[&i32]]()} ${size_of[Option[bool]]()}")
+    Out.print("${size_of<Option<&i32>>()} ${size_of<Option<bool>>()}")
     // 8 and the tag's 1, to 16, as every number of a `u64` is one.
-    Out.print(size_of[Option[u64]]())
+    Out.print(size_of<Option<u64>>())
     // A word of 8 and 8 of `bool`. Another thread may write them, so the tag has 1 of its own, to 24.
-    Out.print("${size_of[Mutex[Array[bool, 8]]]()} ${size_of[Option[Mutex[Array[bool, 8]]]]()}")
+    Out.print("${size_of<Mutex<Array<bool, 8>>>()} ${size_of<Option<Mutex<Array<bool, 8>>>>()}")
 
     mut mixed = Mixed(a: 1, b: 2, c: 3, d: 4, e: 5)
     // `b` from 0, `e` from 8, `d` from 12, `a` at 14 and `c` at 15.

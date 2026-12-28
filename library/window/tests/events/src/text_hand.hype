@@ -64,84 +64,84 @@ comptime TF_ANCHOR_END = 1_i32
 struct ThreadMgr { table: *ThreadMgrTable }
 @layout(c)
 struct ThreadMgrTable {
-    QueryInterface: extern fn(*mut ThreadMgr, *GUID, *mut Option[*mut u8]) -> i32,
-    of_others: Array[usize, 2],
+    QueryInterface: extern fn(*mut ThreadMgr, *GUID, *mut Option<*mut u8>) -> i32,
+    of_others: Array<usize, 2>,
     Activate: extern fn(*mut ThreadMgr, *mut u32) -> i32,
-    of_documents: Array[usize, 3],
-    GetFocus: extern fn(*mut ThreadMgr, *mut Option[*mut DocumentMgr]) -> i32,
+    of_documents: Array<usize, 3>,
+    GetFocus: extern fn(*mut ThreadMgr, *mut Option<*mut DocumentMgr>) -> i32,
 }
 @layout(c)
 struct ClientId { table: *ClientIdTable }
 @layout(c)
 struct ClientIdTable {
-    of_all: Array[usize, 3],
+    of_all: Array<usize, 3>,
     GetClientId: extern fn(*mut ClientId, *GUID, *mut u32) -> i32,
 }
 @layout(c)
 struct DocumentMgr { table: *DocumentMgrTable }
 @layout(c)
 struct DocumentMgrTable {
-    of_others: Array[usize, 6],
-    GetTop: extern fn(*mut DocumentMgr, *mut Option[*mut Context]) -> i32,
+    of_others: Array<usize, 6>,
+    GetTop: extern fn(*mut DocumentMgr, *mut Option<*mut Context>) -> i32,
 }
 @layout(c)
 struct Context { table: *ContextTable }
 @layout(c)
 struct ContextTable {
-    QueryInterface: extern fn(*mut Context, *GUID, *mut Option[*mut u8]) -> i32,
-    of_others: Array[usize, 2],
+    QueryInterface: extern fn(*mut Context, *GUID, *mut Option<*mut u8>) -> i32,
+    of_others: Array<usize, 2>,
     RequestEditSession: extern fn(*mut Context, u32, *mut Object, u32, *mut i32) -> i32,
-    of_states: Array[usize, 2],
+    of_states: Array<usize, 2>,
     SetSelection: extern fn(*mut Context, u32, u32, *Selection) -> i32,
 }
 @layout(c)
 struct InsertAtSelection { table: *InsertAtSelectionTable }
 @layout(c)
 struct InsertAtSelectionTable {
-    of_all: Array[usize, 3],
+    of_all: Array<usize, 3>,
     InsertTextAtSelection: extern fn(
         *mut InsertAtSelection,
         u32,
         u32,
         usize,
         i32,
-        *mut Option[*mut Range],
+        *mut Option<*mut Range>,
     ) -> i32,
 }
 @layout(c)
 struct ContextComposition { table: *ContextCompositionTable }
 @layout(c)
 struct ContextCompositionTable {
-    of_all: Array[usize, 3],
+    of_all: Array<usize, 3>,
     StartComposition: extern fn(
         *mut ContextComposition,
         u32,
         *mut Range,
         *mut Object,
-        *mut Option[*mut Composition],
+        *mut Option<*mut Composition>,
     ) -> i32,
 }
 @layout(c)
 struct Composition { table: *CompositionTable }
 @layout(c)
 struct CompositionTable {
-    of_all: Array[usize, 3],
-    GetRange: extern fn(*mut Composition, *mut Option[*mut Range]) -> i32,
-    of_shifts: Array[usize, 2],
+    of_all: Array<usize, 3>,
+    GetRange: extern fn(*mut Composition, *mut Option<*mut Range>) -> i32,
+    of_shifts: Array<usize, 2>,
     EndComposition: extern fn(*mut Composition, u32) -> i32,
 }
 @layout(c)
 struct Range { table: *RangeTable }
 @layout(c)
 struct RangeTable {
-    of_all: Array[usize, 4],
+    of_all: Array<usize, 4>,
     SetText: extern fn(*mut Range, u32, u32, *u16, i32) -> i32,
-    of_embedded: Array[usize, 4],
+    of_embedded: Array<usize, 4>,
     ShiftEnd: extern fn(*mut Range, u32, i32, *mut i32, usize) -> i32,
-    of_regions: Array[usize, 5],
+    of_regions: Array<usize, 5>,
     Collapse: extern fn(*mut Range, u32, i32) -> i32,
-    of_places: Array[usize, 7],
-    Clone: extern fn(*mut Range, *mut Option[*mut Range]) -> i32,
+    of_places: Array<usize, 7>,
+    Clone: extern fn(*mut Range, *mut Option<*mut Range>) -> i32,
 }
 /// `TF_SELECTION`, whose last two are its style.
 @layout(c)
@@ -152,7 +152,7 @@ struct Selection { range: *mut Range, end: i32 = 0, is_interim: i32 = 0 }
 struct Object { table: *ObjectTable, hand: *mut TextHand }
 @layout(c)
 struct ObjectTable {
-    QueryInterface: extern fn(*mut Object, *GUID, *mut Option[*mut Object]) -> i32,
+    QueryInterface: extern fn(*mut Object, *GUID, *mut Option<*mut Object>) -> i32,
     AddRef: extern fn(*mut Object) -> u32,
     Release: extern fn(*mut Object) -> u32,
     act: extern fn(*mut Object, u32) -> i32,
@@ -167,15 +167,15 @@ struct TextHand {
     sink: Object,
     of_thread: *mut ThreadMgr,
     client: u32,
-    context: Option[*mut Context],
-    composition: Option[*mut Composition],
+    context: Option<*mut Context>,
+    composition: Option<*mut Composition>,
     /// The function key that is obeyed.
     number: u32,
 }
 
 /// Does what function key `number` stands for, and gives what the system says of it, which is below 0 where it refuses. `hand` is kept
 /// from one to the next.
-pub fn obey(heap: Heap, number: u32, hand: &mut Option[*mut u8]) -> i32 {
+pub fn obey(heap: Heap, number: u32, hand: &mut Option<*mut u8>) -> i32 {
     unsafe {
         if hand is None {
             *hand = match made(heap) {
@@ -186,7 +186,7 @@ pub fn obey(heap: Heap, number: u32, hand: &mut Option[*mut u8]) -> i32 {
         let hand = *hand else { return -1 }
         let hand: *mut TextHand = hand.cast()
         (*hand).number = number
-        mut document: Option[*mut DocumentMgr] = None
+        mut document: Option<*mut DocumentMgr> = None
         let of_thread = (*hand).of_thread
         ((*(*of_thread).table).GetFocus)(of_thread, &mut document).drop()
         let document = document else { return -1 }
@@ -204,9 +204,9 @@ pub fn obey(heap: Heap, number: u32, hand: &mut Option[*mut u8]) -> i32 {
     }
 }
 
-unsafe fn made(heap: Heap) -> Result[*mut TextHand, i32] {
+unsafe fn made(heap: Heap) -> Result<*mut TextHand, i32> {
     unsafe {
-        mut made: Option[*mut u8] = None
+        mut made: Option<*mut u8> = None
         let class = CLSID_TF_ThreadMgr
         let kind = IID_ITfThreadMgr
         let result = CoCreateInstance(&class, 0, CLSCTX_INPROC_SERVER, &kind, &mut made)
@@ -217,7 +217,7 @@ unsafe fn made(heap: Heap) -> Result[*mut TextHand, i32] {
         if result < 0 {
             fail result
         }
-        mut found: Option[*mut u8] = None
+        mut found: Option<*mut u8> = None
         let kind = IID_ITfClientId
         let result = ((*(*of_thread).table).QueryInterface)(of_thread, &kind, &mut found)
         let clients = found else { fail result }
@@ -232,7 +232,7 @@ unsafe fn made(heap: Heap) -> Result[*mut TextHand, i32] {
         let context = ImmGetContext(window)
         ImmSetOpenStatus(context, 1).drop()
         ImmReleaseContext(window, context).drop()
-        let hand: *mut TextHand = heap.alloc(size_of[TextHand](), align_of[TextHand]()).cast()
+        let hand: *mut TextHand = heap.alloc(size_of<TextHand>(), align_of<TextHand>()).cast()
         hand.write(
             TextHand(
                 heap:,
@@ -261,7 +261,7 @@ unsafe fn made(heap: Heap) -> Result[*mut TextHand, i32] {
     }
 }
 
-extern fn query(this: *mut Object, _kind: *GUID, given: *mut Option[*mut Object]) -> i32 {
+extern fn query(this: *mut Object, _kind: *GUID, given: *mut Option<*mut Object>) -> i32 {
     unsafe { *given = Some(this) }
     ole32.S_OK
 }
@@ -306,7 +306,7 @@ impl TextHand {
                 }
             }
             let composition = self.composition else { return -1 }
-            mut range: Option[*mut Range] = None
+            mut range: Option<*mut Range> = None
             ((*(*composition).table).GetRange)(composition, &mut range).drop()
             let range = range else { return -1 }
             let table = (*range).table
@@ -317,7 +317,7 @@ impl TextHand {
             if result < 0 {
                 return result
             }
-            mut at: Option[*mut Range] = None
+            mut at: Option<*mut Range> = None
             ((*table).Clone)(range, &mut at).drop()
             let at = at else { return -1 }
             mut moved = 0_i32
@@ -331,12 +331,12 @@ impl TextHand {
     unsafe fn start(self: &mut Self, context: *mut Context, cookie: u32) -> i32 {
         unsafe {
             let ask = (*(*context).table).QueryInterface
-            mut found: Option[*mut u8] = None
+            mut found: Option<*mut u8> = None
             let kind = IID_ITfInsertAtSelection
             let result = ask(context, &kind, &mut found)
             let insert = found else { return result }
             let insert: *mut InsertAtSelection = insert.cast()
-            mut range: Option[*mut Range] = None
+            mut range: Option<*mut Range> = None
             let result = ((*(*insert).table).InsertTextAtSelection)(
                 insert,
                 cookie,
@@ -346,7 +346,7 @@ impl TextHand {
                 &mut range,
             )
             let range = range else { return result }
-            mut found: Option[*mut u8] = None
+            mut found: Option<*mut u8> = None
             let kind = IID_ITfContextComposition
             let result = ask(context, &kind, &mut found)
             let compositions = found else { return result }

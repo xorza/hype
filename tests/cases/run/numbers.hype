@@ -16,12 +16,12 @@ fn say_bool(x: bool)
 }
 
 // What a value checked is, or -1 where it does not fit.
-fn say_i64(x: Option[i64])
+fn say_i64(x: Option<i64>)
         uses Out {
     say(x else -1)
 }
 
-fn say_u3(x: Option[u3])
+fn say_u3(x: Option<u3>)
         uses Out {
     say(match x {
         Some(n) => i64.from(n),
@@ -29,7 +29,7 @@ fn say_u3(x: Option[u3])
     })
 }
 
-fn say_u64(x: Option[u64])
+fn say_u64(x: Option<u64>)
         uses Out {
     say(match x {
         Some(n) => i64.wrapping_from(n),
@@ -37,7 +37,7 @@ fn say_u64(x: Option[u64])
     })
 }
 
-fn say_i8(x: Option[i8])
+fn say_i8(x: Option<i8>)
         uses Out {
     say(match x {
         Some(n) => i64.from(n),
@@ -45,7 +45,7 @@ fn say_i8(x: Option[i8])
     })
 }
 
-fn say_u8(x: Option[u8])
+fn say_u8(x: Option<u8>)
         uses Out {
     say(match x {
         Some(n) => i64.from(n),
@@ -53,7 +53,7 @@ fn say_u8(x: Option[u8])
     })
 }
 
-fn say_i32(x: Option[i32])
+fn say_i32(x: Option<i32>)
         uses Out {
     say(match x {
         Some(n) => i64.from(n),

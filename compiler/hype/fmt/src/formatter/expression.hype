@@ -58,7 +58,7 @@ pub(parent) fn value(f: &mut Formatter, id: NodeId) {
 
 /// An expression, a type or a pattern. The group it ends with, where that is a block: what
 /// stands before the block may stay on its line.
-pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
+pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option<Mark> {
     f.binding_word()
     match f.node(id) {
         .StrLiteral(pieces) => return string(f, pieces),
@@ -247,7 +247,7 @@ fn write_marks(f: &mut Formatter, marks: NodeList) {
 }
 
 /// An argument, a field of a tuple or an item of an array.
-pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
+pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option<Mark> {
     match f.node(id) {
         .Labeled(name:, value: given) => {
             f.binding_word()
@@ -282,7 +282,7 @@ pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
 
 /// The word of what a field is bound to, in `x: mut x`, which is `mut x:`: the name is the field's, at `name`,
 /// and no comment stands between the two.
-fn own_word(f: &Formatter, name: TokenId, value: NodeId) -> Option[TokenKind] {
+fn own_word(f: &Formatter, name: TokenId, value: NodeId) -> Option<TokenKind> {
     let bound = match f.node(value) {
         .Name => f.ast.first_token(value),
         .MutBind(bound) => bound,
@@ -299,7 +299,7 @@ fn own_word(f: &Formatter, name: TokenId, value: NodeId) -> Option[TokenKind] {
 
 /// `: value` after the name of a field, at `name`: `:` alone where the value has the same name, and
 /// no comment stands between the two.
-fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] {
+fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option<Mark> {
     let tokens = f.ast.tokens()
     let written = f.ast.first_token(value)
     if written == name {
@@ -318,7 +318,7 @@ fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] 
 }
 
 /// `f.name: value`, or a `comptime` block of more of them.
-pub(parent) fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
+pub(parent) fn field_value(f: &mut Formatter, field: NodeId) -> Option<Mark> {
     match f.node(field) {
         .FieldValue(name:, value: given) => {
             value(f, name)
@@ -333,7 +333,7 @@ pub(parent) fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
 }
 
 /// `pattern, pattern if guard => value`, or a `comptime` block of more arms.
-pub(parent) fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
+pub(parent) fn arm(f: &mut Formatter, arm: NodeId) -> Option<Mark> {
     let (patterns:, guard:, given:) = match f.node(arm) {
         .Arm(patterns:, guard:, value: given) => (patterns:, guard:, given:),
         _ => return expression(f, arm, Place.Value),
@@ -474,7 +474,7 @@ fn last_place(f: &Formatter, last: NodeId) -> Place {
     }
 }
 
-fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option[Mark] {
+fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option<Mark> {
     f.eat_word(TokenKind.KwAsync)
     f.eat_word(TokenKind.KwMove)
     if !f.eat(TokenKind.PipePipe) {
@@ -494,7 +494,7 @@ pub(parent) fn closure_param(f: &mut Formatter, param: NodeId) {
     }
 }
 
-fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId) -> Option[Mark] {
+fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId) -> Option<Mark> {
     match level(op) {
         .Assignment => {
             value(f, lhs)
@@ -508,7 +508,7 @@ fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId)
 
 /// The terms of a chain of operators of one level, a line end after each operator: all of
 /// them are taken or none is.
-fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option[Mark] {
+fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option<Mark> {
     let of = level_of(f, id) else { panic("the caller saw an operator") }
     let levels = indent.levels()
     let mark = f.open()
@@ -518,7 +518,7 @@ fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option[Mark
     tail
 }
 
-fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option[Mark] {
+fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option<Mark> {
     if level_of(f, id) != Some(of) {
         return expression(f, id, Place.Value)
     }
@@ -547,7 +547,7 @@ fn operator(f: &mut Formatter, op: BinaryOp) {
 }
 
 /// The level of an operator's node, where it is one.
-fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
+fn level_of(f: &Formatter, id: NodeId) -> Option<Level> {
     match f.node(id) {
         .Binary(op:, ..) => Some(level(op)),
         .Is(..) => Some(Level.Comparison),
@@ -578,7 +578,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
 
     let mark = (first_dot is Some(_)).then(|| f.open())
     value(f, base)
-    mut tail: Option[Mark] = None
+    mut tail: Option<Mark> = None
     for at in start..end {
         if first_dot == Some(at) {
             f.indent()
@@ -623,7 +623,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
 
 /// The first of the links from `start` on whose dot starts a line, or may: one after a comment, or the first
 /// of a chain of calls.
-fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
+fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option<usize> {
     let first = first_call_dot(f, start, base)
     for at in start..(first else f.links.len()) {
         if dot(f, at) is Some(dot) && f.is_after_comment(dot) {
@@ -635,10 +635,10 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
 
 /// The first of the links from `start` on whose dot may start a line, where the chain is
 /// one of calls. The names before the first call stay together, and a type's name stays
-/// with the call of its function: `Vec.new(heap)`, `Array[u8, 4].filled(0)`.
-fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
+/// with the call of its function: `Vec.new(heap)`, `Array<u8, 4>.filled(0)`.
+fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option<usize> {
     let end = f.links.len()
-    mut first: Option[usize] = None
+    mut first: Option<usize> = None
     mut count = 0_usize
     for at in start..end {
         if dot_name(f, at) is Some(_) && is_call(f, at + 1) {
@@ -678,7 +678,7 @@ fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
 }
 
 /// The name of a link that is a field.
-fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
+fn dot_name(f: &Formatter, at: usize) -> Option<TokenId> {
     match f.node(*f.links.as_slice().get(at)?) {
         .Field(name:, ..) => Some(name),
         _ => None,
@@ -686,7 +686,7 @@ fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
 }
 
 /// The dot of a link that has one.
-fn dot(f: &Formatter, at: usize) -> Option[TokenId] {
+fn dot(f: &Formatter, at: usize) -> Option<TokenId> {
     let word = match f.node(f.links[at]) {
         .Field(name:, ..) => name,
         // `.await()`
@@ -707,7 +707,7 @@ fn is_type_name(f: &Formatter, name: TokenId) -> bool {
 }
 
 /// A string, or a block of text, whose lines stand one level in.
-fn string(f: &mut Formatter, pieces: NodeList) -> Option[Mark] {
+fn string(f: &mut Formatter, pieces: NodeList) -> Option<Mark> {
     let pieces = f.ast.list(pieces)
     if f.eat(TokenKind.StrStart) {
         for one in pieces {

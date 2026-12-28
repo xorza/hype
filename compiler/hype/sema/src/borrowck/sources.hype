@@ -12,8 +12,8 @@ use mir.{ENTRY, Point}
 /// The constraints of a body by the region that is outlived.
 pub(parent) struct Sources {
     /// Where the regions of `longs` start that outlive each, by its index, then how many there are.
-    starts: Vec[usize],
-    longs: Vec[RegionId],
+    starts: Vec<usize>,
+    longs: Vec<RegionId>,
 }
 
 impl Sources {
@@ -44,9 +44,9 @@ impl Sources {
         heap: Heap,
         to: &[RegionId],
         is_passed: &fn(RegionId) -> bool,
-    ) -> BitSet[Region] {
+    ) -> BitSet<Region> {
         mut found = BitSet.new(heap, self.starts.len() - 1)
-        mut open: Vec[RegionId] = Vec.new(heap)
+        mut open: Vec<RegionId> = Vec.new(heap)
         for region in to {
             found.insert(*region)
             open.push(*region)
@@ -88,7 +88,7 @@ test "a value comes through each region that outlives, and through none that is 
         outlives(b, c),
     ]
     let sources = Sources.new(heap, 5, &constraints)
-    let of = |to: &[RegionId], refused: Option[usize]| {
+    let of = |to: &[RegionId], refused: Option<usize>| {
         let found = sources.of(heap, to, |long| Some(long.index()) != refused)
         found.iter().map(|region| region.index()).collect(heap)
     }

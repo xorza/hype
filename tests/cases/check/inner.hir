@@ -47,19 +47,19 @@ main.call_twice(f: &fn(p0: &mut Parser) -> &Str from inner(p0), p: &mut Parser) 
       Binding b: &Str
 main.name_of(other: &i64, of: &T) -> &Str
   Block: &Str
-    value: Call Named.name[T]: &Str
+    value: Call Named.name<T>: &Str
       Binding of: &T
 main.next_two(p: &mut Parser, Words: &impl Words) -> ()
   Block: ()
     Let a: &Str
-      Call Words.next[impl Words]: &Str
+      Call Words.next<impl Words>: &Str
         Implementation: &mut impl Words
           Binding Words: &impl Words
         Ref mut: &mut Parser
           Deref: Parser
             Binding p: &mut Parser
     Let b: &Str
-      Call Words.next[impl Words]: &Str
+      Call Words.next<impl Words>: &Str
         Implementation: &mut impl Words
           Binding Words: &impl Words
         Ref mut: &mut Parser
@@ -117,13 +117,13 @@ main.passed.{closure#2}(p#3: &mut Parser) -> &Str
 main.read_twice(reader: &dyn Read, p: &mut Parser) -> ()
   Block: ()
     Let a: &Str
-      Call Read.read[dyn Read]: &Str
+      Call Read.read<dyn Read>: &Str
         Binding reader: &dyn Read
         Ref mut: &mut Parser
           Deref: Parser
             Binding p: &mut Parser
     Let b: &Str
-      Call Read.read[dyn Read]: &Str
+      Call Read.read<dyn Read>: &Str
         Binding reader: &dyn Read
         Ref mut: &mut Parser
           Deref: Parser

@@ -5,12 +5,12 @@ use panic.assert
 
 /// A whole number below `2^(32 * N)`, its lowest word first. A result that is not below it is a
 /// panic.
-pub struct Big[comptime N: usize] { words: Array[u32, N], len: usize }
+pub struct Big<comptime N: usize> { words: Array<u32, N>, len: usize }
 
-impl[comptime N: usize] Copy for Big[N] { }
+impl<comptime N: usize> Copy for Big<N> { }
 
-impl[comptime N: usize] Big[N] {
-    pub fn new(value: u64) -> Big[N] {
+impl<comptime N: usize> Big<N> {
+    pub fn new(value: u64) -> Big<N> {
         mut big = Big(words: Array.filled(0), len: 2)
         big.words[0] = u32.wrapping_from(value)
         big.words[1] = u32.from(value >> 32)
@@ -101,7 +101,7 @@ impl[comptime N: usize] Big[N] {
         u32.from(rest)
     }
 
-    pub fn add(self: &mut Self, other: &Big[N]) {
+    pub fn add(self: &mut Self, other: &Big<N>) {
         mut carry = 0_u64
         mut at = 0_usize
         while at < self.len || at < other.len || carry > 0 {
@@ -117,7 +117,7 @@ impl[comptime N: usize] Big[N] {
     }
 
     /// Takes away `other`, which is no larger.
-    pub fn subtract(self: &mut Self, other: &Big[N]) {
+    pub fn subtract(self: &mut Self, other: &Big<N>) {
         mut borrow = 0_i64
         for at in 0..self.len {
             borrow += i64.from(self.words[at]) - i64.from(other.words[at])
@@ -128,7 +128,7 @@ impl[comptime N: usize] Big[N] {
     }
 
     /// Below zero where it is less than `other`, zero where they are equal, and else above.
-    pub fn compare(self: &Self, other: &Big[N]) -> i32 {
+    pub fn compare(self: &Self, other: &Big<N>) -> i32 {
         if self.len != other.len {
             return if self.len < other.len { -1 } else { 1 }
         }
@@ -143,7 +143,7 @@ impl[comptime N: usize] Big[N] {
     }
 
     /// Takes away as many of `other` as it holds, 9 at most, and gives their number.
-    pub fn take_digit(self: &mut Self, other: &Big[N]) -> u8 {
+    pub fn take_digit(self: &mut Self, other: &Big<N>) -> u8 {
         mut digit = 0_u8
         while self.compare(other) >= 0 {
             self.subtract(other)
@@ -209,6 +209,6 @@ test "a big number's bits are counted" {
 }
 
 @when(test)
-fn wide(value: u64) -> Big[4] {
+fn wide(value: u64) -> Big<4> {
     Big.new(value)
 }

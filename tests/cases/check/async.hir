@@ -1,23 +1,23 @@
-async main.<Count as Source>.next(self: &mut Count) -> Option[i32]
-  Block: Option[i32]
+async main.<Count as Source>.next(self: &mut Count) -> Option<i32>
+  Block: Option<i32>
     Assign Add: ()
       Field n: i32
         Deref: Count
           Binding self: &mut Count
       Literal 1: i32
-    value: If: Option[i32]
+    value: If: Option<i32>
       cond: Lt: bool
         Field n: i32
           Deref: Count
             Binding self: &mut Count
         Literal 3: i32
-      then: Block: Option[i32]
-        value: Variant Some: Option[i32]
+      then: Block: Option<i32>
+        value: Variant Some: Option<i32>
           value: Field n: i32
             Deref: Count
               Binding self: &mut Count
-      else: Block: Option[i32]
-        value: Variant None: Option[i32]
+      else: Block: Option<i32>
+        value: Variant None: Option<i32>
 async main.<Fake as Net>.read(self: &Fake, buf: &mut [u8]) -> usize
   Block: usize
     value: Field left: usize
@@ -29,9 +29,9 @@ async main.Count.all(self: &mut Count) -> i32
       Literal 0: i32
     While: ()
       cond: Is: bool
-        Variant Some: Option[i32]
+        Variant Some: Option<i32>
           value: Binding n: i32
-        Await Source.next[Count]: Option[i32]
+        Await Source.next<Count>: Option<i32>
           Ref mut: &mut Count
             Deref: Count
               Binding self: &mut Count
@@ -79,8 +79,8 @@ async main.all(heap: Heap) -> ()
       Binding total: i32
       Await click: i32
         Struct: Button
-          on_click: Unsize: Box[async fn(i32) -> i32, Heap]
-            Call Box.new[main.all.{closure#5}, Heap]: Box[main.all.{closure#5}, Heap]
+          on_click: Unsize: Box<async fn(i32) -> i32, Heap>
+            Call Box.new<main.all.{closure#5}, Heap>: Box<main.all.{closure#5}, Heap>
               Binding heap: Heap
               Closure: main.all.{closure#5}
     Assign Add: ()
@@ -90,7 +90,7 @@ async main.all(heap: Heap) -> ()
           Struct: Count
             n: Literal 0: i32
     Drop: ()
-      Await first[Count]: Option[i32]
+      Await first<Count>: Option<i32>
         Ref mut: &mut Count
           Struct: Count
             n: Literal 0: i32
@@ -122,9 +122,9 @@ async main.all.{closure#5}(n#2: i32) -> i32
   Binding n#2: i32
 async main.boxed(heap: Heap, n: i32) -> i32
   Block: i32
-    Let next: Box[async fn() -> i32, Heap]
-      Unsize: Box[async fn() -> i32, Heap]
-        Call Box.new[main.boxed.{closure#0}, Heap]: Box[main.boxed.{closure#0}, Heap]
+    Let next: Box<async fn() -> i32, Heap>
+      Unsize: Box<async fn() -> i32, Heap>
+        Call Box.new<main.boxed.{closure#0}, Heap>: Box<main.boxed.{closure#0}, Heap>
           Binding heap: Heap
           Closure: main.boxed.{closure#0}
             heap: Ref: &Heap
@@ -142,15 +142,15 @@ async main.boxed(heap: Heap, n: i32) -> i32
       AwaitFn: i32
         Ref mut: &mut async fn() -> i32
           Deref: async fn() -> i32
-            Call box_get_mut[async fn() -> i32, Heap]: &mut async fn() -> i32
-              Ref mut: &mut Box[async fn() -> i32, Heap]
-                Binding next: Box[async fn() -> i32, Heap]
+            Call box_get_mut<async fn() -> i32, Heap>: &mut async fn() -> i32
+              Ref mut: &mut Box<async fn() -> i32, Heap>
+                Binding next: Box<async fn() -> i32, Heap>
       AwaitFn: i32
         Ref mut: &mut async fn() -> i32
           Deref: async fn() -> i32
-            Call box_get_mut[async fn() -> i32, Heap]: &mut async fn() -> i32
-              Ref mut: &mut Box[async fn() -> i32, Heap]
-                Binding next: Box[async fn() -> i32, Heap]
+            Call box_get_mut<async fn() -> i32, Heap>: &mut async fn() -> i32
+              Ref mut: &mut Box<async fn() -> i32, Heap>
+                Binding next: Box<async fn() -> i32, Heap>
 async main.boxed.{closure#0}() -> i32
   captures &heap, &n
   Await boxed: i32
@@ -164,9 +164,9 @@ async main.click(button: Button) -> i32
       Literal 3: i32
       Ref mut: &mut async fn(i32) -> i32
         Deref: async fn(i32) -> i32
-          Call box_get_mut[async fn(i32) -> i32, Heap]: &mut async fn(i32) -> i32
-            Ref mut: &mut Box[async fn(i32) -> i32, Heap]
-              Field on_click: Box[async fn(i32) -> i32, Heap]
+          Call box_get_mut<async fn(i32) -> i32, Heap>: &mut async fn(i32) -> i32
+            Ref mut: &mut Box<async fn(i32) -> i32, Heap>
+              Field on_click: Box<async fn(i32) -> i32, Heap>
                 Binding button: Button
 async main.double(n: i32) -> i32
   Block: i32
@@ -175,8 +175,8 @@ async main.double(n: i32) -> i32
       Literal 2: i32
 async main.faked() -> usize
   Block: usize
-    Let mut buf: Array[u8, 2]
-      Array: Array[u8, 2]
+    Let mut buf: Array<u8, 2>
+      Array: Array<u8, 2>
         Literal 0: u8
         Literal 0: u8
     value: Match: usize
@@ -188,15 +188,15 @@ async main.faked() -> usize
               Binding Net: Fake
           value: Block: usize
             value: Add: usize
-              Await fill[Fake]: usize
+              Await fill<Fake>: usize
                 Unsize: &mut [u8]
-                  Ref mut: &mut Array[u8, 2]
-                    Binding buf: Array[u8, 2]
+                  Ref mut: &mut Array<u8, 2>
+                    Binding buf: Array<u8, 2>
                 Binding Net#1: &Fake
               Await hidden: usize
                 Unsize: &mut [u8]
-                  Ref mut: &mut Array[u8, 2]
-                    Binding buf: Array[u8, 2]
+                  Ref mut: &mut Array<u8, 2>
+                    Binding buf: Array<u8, 2>
                 Unsize: &dyn Net
                   Binding Net#1: &Fake
       Struct: Fake
@@ -204,39 +204,39 @@ async main.faked() -> usize
 async main.fill(buf: &mut [u8], Net: &impl Net) -> usize
   Block: usize
     value: Add: usize
-      Await Net.read[impl Net]: usize
+      Await Net.read<impl Net>: usize
         Binding Net: &impl Net
         Ref mut: &mut [u8]
           Deref: [u8]
             Binding buf: &mut [u8]
-      Await Net.read[impl Net]: usize
+      Await Net.read<impl Net>: usize
         Binding Net: &impl Net
         Ref mut: &mut [u8]
           Deref: [u8]
             Binding buf: &mut [u8]
-async main.first(source: &mut S) -> Option[i32]
-  Block: Option[i32]
+async main.first(source: &mut S) -> Option<i32>
+  Block: Option<i32>
     Let n: i32
       Match: i32
         Arm: i32
-          Variant Some: Option[i32]
+          Variant Some: Option<i32>
             value: Binding ?: i32
           Binding ?: i32
         Arm: Never
-          Variant None: Option[i32]
+          Variant None: Option<i32>
           Return: Never
-            Variant None: Option[i32]
-        Await Source.next[S]: Option[i32]
+            Variant None: Option<i32>
+        Await Source.next<S>: Option<i32>
           Ref mut: &mut S
             Deref: S
               Binding source: &mut S
-    value: Variant Some: Option[i32]
+    value: Variant Some: Option<i32>
       value: Add: i32
         Binding n: i32
         Literal 1: i32
 async main.hidden(buf: &mut [u8], Net: &dyn Net) -> usize
   Block: usize
-    value: Await Net.read[dyn Net]: usize
+    value: Await Net.read<dyn Net>: usize
       Binding Net: &dyn Net
       Ref mut: &mut [u8]
         Deref: [u8]

@@ -25,7 +25,7 @@ export enum ServerName {
 
 impl ServerName {
     /// The server that a text names, by its DNS name or by its address.
-    export fn parse(text: &Str) -> Option[ServerName] {
+    export fn parse(text: &Str) -> Option<ServerName> {
         if DnsName.parse(text) is Some(name) {
             return Some(ServerName.DnsName(name))
         }
@@ -76,7 +76,7 @@ export struct DnsName { text: &Str }
 
 impl DnsName {
     /// The name a text is, without a dot at its end.
-    export fn parse(text: &Str) -> Option[DnsName] {
+    export fn parse(text: &Str) -> Option<DnsName> {
         if !validate(text.as_bytes()) {
             return None
         }

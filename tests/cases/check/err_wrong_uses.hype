@@ -10,7 +10,7 @@ struct Quiet { }
 fn missing(x: i32) uses Missing { }
 fn no_effect(x: i32) uses Quiet { }
 fn beside(x: i32) uses Net, Missing { }
-fn generic[T](x: i32) uses Missing { }
+fn generic<T>(x: i32) uses Missing { }
 fn gives(x: i32) -> bool uses Missing { true }
 struct S { }
 impl S { fn method(self: &Self, x: i32) uses Missing { }

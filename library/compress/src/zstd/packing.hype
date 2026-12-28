@@ -24,10 +24,10 @@ fn window_bits_of(effort: Effort) -> u32 {
     }
 }
 
-pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec[u8] {
+pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec<u8> {
     let window_bits = window_bits_of(effort)
     let window = 1_usize << usize.from(window_bits)
-    mut packed: Vec[u8] = Vec.new(heap)
+    mut packed: Vec<u8> = Vec.new(heap)
     put_frame_head(&mut packed, bytes.len(), window_bits)
     // Tables no larger than what stands in them.
     let bits = 64 - (u64.from(bytes.len()) | 63).leading_zeros()
@@ -67,7 +67,7 @@ pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec[u8] {
 }
 
 /// With how long it is, and a checksum behind it. One that is no longer than the window is its own.
-fn put_frame_head(packed: &mut Vec[u8], len: usize, window_bits: u32) {
+fn put_frame_head(packed: &mut Vec<u8>, len: usize, window_bits: u32) {
     put_number(packed, 0xfd2f_b528, 4)
     let is_single = len <= 1 << usize.from(window_bits)
     let (size:, width:) = if is_single && len < 256 {
@@ -88,7 +88,7 @@ fn put_frame_head(packed: &mut Vec[u8], len: usize, window_bits: u32) {
 }
 
 /// The lowest `len` bytes of it, the lowest first.
-fn put_number(packed: &mut Vec[u8], number: u64, len: usize) {
+fn put_number(packed: &mut Vec<u8>, number: u64, len: usize) {
     for nth in 0..len {
         packed.push(u8.wrapping_from(number >> u64.from(nth) * 8))
     }

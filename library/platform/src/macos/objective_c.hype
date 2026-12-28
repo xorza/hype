@@ -19,9 +19,9 @@ export struct Id { export number: usize = 0 }
 export struct Selector { export number: usize = 0 }
 
 /// A method, whose function is called with the object, `name` and what else it takes.
-export struct Method[F] { export name: Selector, export call: F }
+export struct Method<F> { export name: Selector, export call: F }
 
-impl[F: Copy] Copy for Method[F] { }
+impl<F: Copy> Copy for Method<F> { }
 
 /// A struct of methods, the field of each named as the method with a `_` for each `:`, as `setObject_atIndex_`.
 export trait MethodTable {
@@ -36,12 +36,12 @@ comptime NAME_MAX = 255_usize
 comptime UNDERSCORE = 0x5f_u8
 comptime COLON = 0x3a_u8
 
-fn method[F](field: &Str) -> Method[F] {
+fn method<F>(field: &Str) -> Method<F> {
     if field.len() > NAME_MAX {
         panic("no method has a name as long as `${field}`")
     }
     // The end is one of the zeros.
-    mut name: Array[u8, 256] = Array.filled(0)
+    mut name: Array<u8, 256> = Array.filled(0)
     let bytes = field.as_bytes()
     for at in 0..bytes.len() {
         name[at] = if bytes[at] == UNDERSCORE { COLON } else { bytes[at] }
@@ -53,8 +53,8 @@ fn method[F](field: &Str) -> Method[F] {
 }
 
 /// The function at `address`, whose type the caller answers for.
-unsafe fn as_function[F](address: *u8) -> F {
-    assert(size_of[F]() == size_of[*u8]())
+unsafe fn as_function<F>(address: *u8) -> F {
+    assert(size_of<F>() == size_of<*u8>())
     let at: **u8 = &address
     unsafe { at.cast().read() }
 }
@@ -77,7 +77,7 @@ comptime OWNER = "owner\0"
 
 impl NewClass {
     /// One of this name that goes on `parent`, or None where the program has one already. A zero ends the name.
-    export fn new(name: &Str, parent: Id) -> Option[NewClass] {
+    export fn new(name: &Str, parent: Id) -> Option<NewClass> {
         assert(name.ends_with("\0"))
         unsafe {
             let class = objc_allocateClassPair(parent, name.as_bytes().as_ptr(), 0)
@@ -86,7 +86,7 @@ impl NewClass {
             }
             // An address, in 8 bytes that begin at a multiple of 2 to the 3.
             let types = "^v\0".as_bytes().as_ptr()
-            assert(class_addIvar(class, OWNER.as_bytes().as_ptr(), size_of[usize](), 3, types))
+            assert(class_addIvar(class, OWNER.as_bytes().as_ptr(), size_of<usize>(), 3, types))
             Some(NewClass(class:))
         }
     }
@@ -94,10 +94,10 @@ impl NewClass {
     /// Has `call` be the method `name`, whose `types` are written as the
     /// [runtime](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html)
     /// has them. A zero ends both. `F` is the `extern fn` that the system calls the method as.
-    export unsafe fn add[F](self: &Self, name: &Str, types: &Str, call: F) {
+    export unsafe fn add<F>(self: &Self, name: &Str, types: &Str, call: F) {
         assert(name.ends_with("\0"))
         assert(types.ends_with("\0"))
-        assert(size_of[F]() == size_of[*u8]())
+        assert(size_of<F>() == size_of<*u8>())
         let call = &call
         let at: *F = call
         let at: **u8 = at.cast()
@@ -129,13 +129,13 @@ impl NewClass {
 }
 
 /// Gives an object of a `NewClass` what its methods are to find by it, or nothing.
-export unsafe fn set_owner(object: Id, owner: Option[*mut u8]) {
+export unsafe fn set_owner(object: Id, owner: Option<*mut u8>) {
     unsafe { object_setInstanceVariable(object, OWNER.as_bytes().as_ptr(), owner) }.drop()
 }
 
 /// What `set_owner` gave it last.
-export unsafe fn owner_of(object: Id) -> Option[*mut u8] {
-    mut owner: Option[*mut u8] = None
+export unsafe fn owner_of(object: Id) -> Option<*mut u8> {
+    mut owner: Option<*mut u8> = None
     unsafe { object_getInstanceVariable(object, OWNER.as_bytes().as_ptr(), &mut owner) }.drop()
     owner
 }
@@ -149,15 +149,15 @@ export fn selector(name: &Str) -> Selector {
 /// What every object is asked.
 @derive(Copy)
 export struct ObjectMethods {
-    export new: Method[extern fn(Id, Selector) -> Id],
-    export alloc: Method[extern fn(Id, Selector) -> Id],
-    export initWithBytes_length_encoding_: Method[extern fn(Id, Selector, *u8, usize, usize) -> Id],
-    export arrayWithObject_: Method[extern fn(Id, Selector, Id) -> Id],
-    export objectAtIndexedSubscript_: Method[extern fn(Id, Selector, usize) -> Id],
-    export localizedDescription: Method[extern fn(Id, Selector) -> Id],
-    export code: Method[extern fn(Id, Selector) -> isize],
-    export autorelease: Method[extern fn(Id, Selector) -> Id],
-    export UTF8String: Method[extern fn(Id, Selector) -> *u8],
+    export new: Method<extern fn(Id, Selector) -> Id>,
+    export alloc: Method<extern fn(Id, Selector) -> Id>,
+    export initWithBytes_length_encoding_: Method<extern fn(Id, Selector, *u8, usize, usize) -> Id>,
+    export arrayWithObject_: Method<extern fn(Id, Selector, Id) -> Id>,
+    export objectAtIndexedSubscript_: Method<extern fn(Id, Selector, usize) -> Id>,
+    export localizedDescription: Method<extern fn(Id, Selector) -> Id>,
+    export code: Method<extern fn(Id, Selector) -> isize>,
+    export autorelease: Method<extern fn(Id, Selector) -> Id>,
+    export UTF8String: Method<extern fn(Id, Selector) -> *u8>,
 }
 
 impl MethodTable for ObjectMethods { }
@@ -242,10 +242,10 @@ unsafe extern "/usr/lib/libobjc.A.dylib" fn class_addProtocol(class: Id, protoco
 unsafe extern "/usr/lib/libobjc.A.dylib" fn object_setInstanceVariable(
     object: Id,
     name: *u8,
-    value: Option[*mut u8],
+    value: Option<*mut u8>,
 ) -> Id
 unsafe extern "/usr/lib/libobjc.A.dylib" fn object_getInstanceVariable(
     object: Id,
     name: *u8,
-    value: *mut Option[*mut u8],
+    value: *mut Option<*mut u8>,
 ) -> Id

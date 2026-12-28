@@ -42,7 +42,7 @@ impl AeadAlgorithm {
 comptime KEY_LEN_MAX = 32_usize
 
 /// The bytes of a key, which are wiped as it ends.
-pub struct AeadKey { buf: Array[u8, KEY_LEN_MAX], used: usize }
+pub struct AeadKey { buf: Array<u8, KEY_LEN_MAX>, used: usize }
 
 impl AeadKey {
     /// Of `used` bytes, for `as_mut_slice` to be written.
@@ -73,7 +73,7 @@ impl LessSafeKey {
         assert(key.used == algorithm.key_len())
         match algorithm {
             .Aes128Gcm => {
-                mut half = Array[u8, 16].filled(0)
+                mut half = Array<u8, 16>.filled(0)
                 half.as_mut_slice().copy_from(key.as_slice())
                 let cipher = AesGcm.from_128(&half)
                 wipe(&mut half, 0)
@@ -88,10 +88,10 @@ impl LessSafeKey {
 impl Aead for LessSafeKey {
     fn seal(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
         additional_data: &[u8],
-    ) -> Array[u8, TAG_SIZE] {
+    ) -> Array<u8, TAG_SIZE> {
         match self {
             .Aes(cipher) => cipher.seal(nonce, text, additional_data),
             .ChaCha20(cipher) => cipher.seal(nonce, text, additional_data),
@@ -100,11 +100,11 @@ impl Aead for LessSafeKey {
 
     fn open(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
-        tag: &Array[u8, TAG_SIZE],
+        tag: &Array<u8, TAG_SIZE>,
         additional_data: &[u8],
-    ) -> Result[(), OpenError] {
+    ) -> Result<(), OpenError> {
         match self {
             .Aes(cipher) => cipher.open(nonce, text, tag, additional_data),
             .ChaCha20(cipher) => cipher.open(nonce, text, tag, additional_data),
@@ -114,14 +114,14 @@ impl Aead for LessSafeKey {
 
 /// A write or read IV.
 @derive(Copy)
-pub struct Iv { pub bytes: Array[u8, NONCE_SIZE] }
+pub struct Iv { pub bytes: Array<u8, NONCE_SIZE> }
 
 impl Iv {
     /// Combine an `Iv` and sequence number to produce a unique nonce.
     ///
     /// This is `iv ^ seq` where `seq` is encoded as a 96-bit big-endian integer.
-    pub fn nonce(self: &Self, seq: u64) -> Array[u8, NONCE_SIZE] {
-        mut nonce = Array[u8, NONCE_SIZE].filled(0)
+    pub fn nonce(self: &Self, seq: u64) -> Array<u8, NONCE_SIZE> {
+        mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         put_u64(seq, &mut nonce[4..])
         for i in 0..NONCE_SIZE {
             nonce[i] ^= self.bytes[i]

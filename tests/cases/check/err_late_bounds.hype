@@ -12,29 +12,29 @@ effect Turn { fn turn(self: &Self) -> i32 }
 trait Small { }
 impl Small for u8 { }
 
-struct Held[T] { value: Option[T] }
+struct Held<T> { value: Option<T> }
 
-impl[T: Small + Sync] Turn for Held[T] {
+impl<T: Small + Sync> Turn for Held<T> {
     fn turn(self: &Self) -> i32 { 1 }
 }
 
 trait Told { fn told(self: &Self) -> i32 }
 
-impl[T: Small] Told for Held[T] {
+impl<T: Small> Told for Held<T> {
     fn told(self: &Self) -> i32 { 2 }
 }
 
 fn in_force() {
     let none = None
     with Turn = Held(value: none) { Turn.turn().drop() }
-    let _: Option[u16] = none
+    let _: Option<u16> = none
 }
 
 fn boxed(heap: Heap) {
     let none = None
-    let told: Box[dyn Told] = Box.new(heap, Held(value: none))
+    let told: Box<dyn Told> = Box.new(heap, Held(value: none))
     told.told().drop()
-    let _: Option[u16] = none
+    let _: Option<u16> = none
 }
 
 fn lent() {
@@ -42,11 +42,11 @@ fn lent() {
     let held = Held(value: none)
     let told: &dyn Told = &held
     told.told().drop()
-    let _: Option[u16] = none
+    let _: Option<u16> = none
 }
 
 fn never_stated(heap: Heap) {
-    let _: Box[dyn Told] = Box.new(heap, Held(value: None))
+    let _: Box<dyn Told> = Box.new(heap, Held(value: None))
 }
 
 fn main() { }

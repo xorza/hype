@@ -108,7 +108,7 @@ export enum LangItem {
 
 /// What a backend calls though no body does: as a program starts and as one panics, and in the place of
 /// [`LangItem.StartThread`] and [`LangItem.WaitThread`] in one that loads a library.
-pub comptime OF_BACKEND: Array[LangItem, 4] = [
+pub comptime OF_BACKEND: Array<LangItem, 4> = [
     LangItem.RuntimeStart,
     LangItem.RuntimePanicLock,
     LangItem.StartLinkedThread,
@@ -117,14 +117,14 @@ pub comptime OF_BACKEND: Array[LangItem, 4] = [
 
 /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
 /// it.
-pub comptime PLACED: Array[LangItem, 2] = [LangItem.PanicAt, LangItem.AssertFailedAt]
+pub comptime PLACED: Array<LangItem, 2> = [LangItem.PanicAt, LangItem.AssertFailedAt]
 
 impl LangItem {
     /// How many there are.
     pub comptime COUNT: usize = Self.variants.len()
 
     /// Which of the two traits of threads it is.
-    pub fn thread_trait(self: Self) -> Option[ThreadTrait] {
+    pub fn thread_trait(self: Self) -> Option<ThreadTrait> {
         match self {
             .Send => Some(ThreadTrait.Send),
             .Sync => Some(ThreadTrait.Sync),
@@ -140,7 +140,7 @@ pub enum PieceKind { Text, Signed, Unsigned, Hex, F16, F32, F64, Fixed, Bool, Ch
 
 impl PieceKind {
     /// The type the number a piece holds is first made one of, where it is a number.
-    pub fn number(self: Self, shapes: &LangShapes) -> Option[NumberType] {
+    pub fn number(self: Self, shapes: &LangShapes) -> Option<NumberType> {
         let variant = shapes.variants(LangItem.Piece)[self.variant_index()]
         match shapes.ty(shapes.fields_at(variant.fields)[0].ty) {
             .Int(ty) => Some(NumberType.Int(ty)),
@@ -151,7 +151,7 @@ impl PieceKind {
 
     /// The piece a value of a type of the kind `ty` is shown by with no format, where the compiler
     /// gives the type `Show`.
-    pub fn of(ty: TyKind) -> Option[Self] {
+    pub fn of(ty: TyKind) -> Option<Self> {
         Some(match ty {
             .Int(ty) => match ty.signedness() {
                 .Signed => PieceKind.Signed,
@@ -172,19 +172,19 @@ impl PieceKind {
 pub enum FillKind { Spaces, Zeros }
 
 /// The library item each [`LangItem`] is, where a package declares it.
-pub struct LangItems { defs: Vec[Option[DefId]], items: Map[DefId, LangItem] }
+pub struct LangItems { defs: Vec<Option<DefId>>, items: Map<DefId, LangItem> }
 
 impl LangItems {
     pub(parent) fn new(heap: Heap) -> LangItems {
         LangItems(defs: Vec.filled(heap, LangItem.COUNT, None), items: Map.new(heap))
     }
 
-    pub fn get(self: &Self, item: LangItem) -> Option[DefId] {
+    pub fn get(self: &Self, item: LangItem) -> Option<DefId> {
         self.defs[item.variant_index()]
     }
 
     /// The lang item `def` is, where it is one.
-    pub fn item_of(self: &Self, def: DefId) -> Option[LangItem] {
+    pub fn item_of(self: &Self, def: DefId) -> Option<LangItem> {
         self.items.get(&def).map(|item| *item)
     }
 

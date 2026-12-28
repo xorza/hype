@@ -22,7 +22,7 @@ use table.Table
 /// Open addressing with linear probing over a power of two of slots, doubled when an insert would
 /// pass three in four, as in `core.map`. Nothing is removed, so there is no tombstone.
 struct IdTable {
-    slots: Vec[Slot],
+    slots: Vec<Slot>,
     /// How many are taken.
     len: usize,
 }
@@ -44,7 +44,7 @@ impl IdTable {
     }
 
     /// The index among those of `hash` that `is_match` accepts.
-    fn find(self: &Self, hash: u64, is_match: &fn(usize) -> bool) -> Option[usize] {
+    fn find(self: &Self, hash: u64, is_match: &fn(usize) -> bool) -> Option<usize> {
         if self.slots.is_empty() {
             return None
         }
@@ -104,7 +104,7 @@ fn home(hash: u32, slots: usize) -> usize {
     usize.from(u64.from(hash) * u64.from(slots) >> 32)
 }
 
-fn hash_of[@unsized T: Hash](value: &T) -> u64 {
+fn hash_of<@unsized T: Hash>(value: &T) -> u64 {
     mut hasher = Hasher.new()
     value.hash(&mut hasher)
     hasher.finish()
@@ -112,10 +112,10 @@ fn hash_of[@unsized T: Hash](value: &T) -> u64 {
 
 /// Each distinct value once: equal values get one id. It is also the set of its values, in the
 /// order they first came.
-export struct Interner[T] { rows: Table[T], index: IdTable, heap: Heap }
+export struct Interner<T> { rows: Table<T>, index: IdTable, heap: Heap }
 
-impl[T: Hash + Eq] Interner[T] {
-    export fn new(heap: Heap) -> Interner[T] {
+impl<T: Hash + Eq> Interner<T> {
+    export fn new(heap: Heap) -> Interner<T> {
         Interner(rows: Table.new(heap), index: IdTable.new(heap), heap:)
     }
 
@@ -124,16 +124,16 @@ impl[T: Hash + Eq] Interner[T] {
     }
 
     /// The id of a value interned, or `None` where it is not.
-    export fn find(self: &Self, value: &T) -> Option[Id[T]] {
+    export fn find(self: &Self, value: &T) -> Option<Id<T>> {
         self.find_hashed(hash_of(value), value)
     }
 
-    fn find_hashed(self: &Self, hash: u64, value: &T) -> Option[Id[T]] {
-        let index = self.index.find(hash, |index| self.rows[Id[T].new(index)] == *value)?
+    fn find_hashed(self: &Self, hash: u64, value: &T) -> Option<Id<T>> {
+        let index = self.index.find(hash, |index| self.rows[Id<T>.new(index)] == *value)?
         Some(Id.new(index))
     }
 
-    export fn intern(self: &mut Self, value: T) -> Id[T] {
+    export fn intern(self: &mut Self, value: T) -> Id<T> {
         let hash = hash_of(&value)
         if self.find_hashed(hash, &value) is Some(id) {
             return id
@@ -144,31 +144,31 @@ impl[T: Hash + Eq] Interner[T] {
     }
 }
 
-impl[T: Hash + Eq] Index[Id[T]] for Interner[T] {
+impl<T: Hash + Eq> Index<Id<T>> for Interner<T> {
     type Output = T
 
-    fn index(self: &Self, id: Id[T]) -> &T {
+    fn index(self: &Self, id: Id<T>) -> &T {
         &self.rows[id]
     }
 }
 
-impl[T: Hash + Eq] IntoIterator for &Interner[T] {
-    type IntoIter = Iter[T]
+impl<T: Hash + Eq> IntoIterator for &Interner<T> {
+    type IntoIter = Iter<T>
 
-    fn into_iter(self: Self) -> Iter[T] {
+    fn into_iter(self: Self) -> Iter<T> {
         self.rows.iter()
     }
 }
 
 /// Each distinct slice once: equal slices get one id.
-export struct SliceInterner[T] { slices: Slices[T], index: IdTable, heap: Heap }
+export struct SliceInterner<T> { slices: Slices<T>, index: IdTable, heap: Heap }
 
-impl[T: Hash + Eq + Copy] SliceInterner[T] {
-    export fn new(heap: Heap) -> SliceInterner[T] {
+impl<T: Hash + Eq + Copy> SliceInterner<T> {
+    export fn new(heap: Heap) -> SliceInterner<T> {
         SliceInterner(slices: Slices.new(heap), index: IdTable.new(heap), heap:)
     }
 
-    export fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
+    export fn intern(self: &mut Self, slice: &[T]) -> Id<[T]> {
         let hash = hash_of(slice)
         if self.index.find(hash, |index| &self.slices[Id.new(index)] == slice) is Some(index) {
             return Id.new(index)
@@ -179,7 +179,7 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
     }
 
     /// The slices, each under its id.
-    export fn into_slices(self: Self) -> Slices[T] {
+    export fn into_slices(self: Self) -> Slices<T> {
         let SliceInterner(slices:, ..) = self.move()
         slices.move()
     }
@@ -190,16 +190,16 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
     }
 }
 
-impl[T: Hash + Eq + Copy] Index[Id[[T]]] for SliceInterner[T] {
+impl<T: Hash + Eq + Copy> Index<Id<[T]>> for SliceInterner<T> {
     type Output = [T]
 
-    fn index(self: &Self, id: Id[[T]]) -> &[T] {
+    fn index(self: &Self, id: Id<[T]>) -> &[T] {
         &self.slices[id]
     }
 }
 
 /// Each distinct text once, all of them in one `String`: equal texts get one id.
-export struct StrInterner { text: String, runs: Vec[Run], index: IdTable, heap: Heap }
+export struct StrInterner { text: String, runs: Vec<Run>, index: IdTable, heap: Heap }
 
 impl StrInterner {
     export fn new(heap: Heap) -> StrInterner {
@@ -207,16 +207,16 @@ impl StrInterner {
     }
 
     /// The id of `text`, where it is interned.
-    export fn find(self: &Self, text: &Str) -> Option[Id[Str]] {
+    export fn find(self: &Self, text: &Str) -> Option<Id<Str>> {
         self.find_hashed(hash_of(text), text)
     }
 
-    fn find_hashed(self: &Self, hash: u64, text: &Str) -> Option[Id[Str]] {
+    fn find_hashed(self: &Self, hash: u64, text: &Str) -> Option<Id<Str>> {
         let index = self.index.find(hash, |index| self.row(index) == text)?
         Some(Id.new(index))
     }
 
-    export fn intern(self: &mut Self, text: &Str) -> Id[Str] {
+    export fn intern(self: &mut Self, text: &Str) -> Id<Str> {
         let hash = hash_of(text)
         if self.find_hashed(hash, text) is Some(id) {
             return id
@@ -235,10 +235,10 @@ impl StrInterner {
     }
 }
 
-impl Index[Id[Str]] for StrInterner {
+impl Index<Id<Str>> for StrInterner {
     type Output = Str
 
-    fn index(self: &Self, id: Id[Str]) -> &Str {
+    fn index(self: &Self, id: Id<Str>) -> &Str {
         self.row(id.index())
     }
 }
@@ -267,7 +267,7 @@ test "a table finds each row where all start at its last slot" fn(heap: Heap) {
 /// A value that counts how often it is hashed.
 @when(test)
 @derive(Copy)
-struct Counted { value: u32, count: &Atomic[usize] }
+struct Counted { value: u32, count: &Atomic<usize> }
 
 impl Eq for Counted {
     fn eq(self: &Self, other: &Self) -> bool {

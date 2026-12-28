@@ -19,20 +19,20 @@ use std.out.Out
 
 /// As the shader has it.
 @derive(Copy, GpuData)
-struct Ray { from: Array[f32, 3], along: Array[f32, 3], farthest: f32 = 100.0, mask: u32 = 0xff }
+struct Ray { from: Array<f32, 3>, along: Array<f32, 3>, farthest: f32 = 100.0, mask: u32 = 0xff }
 
 @derive(Copy, GpuData)
-struct Root { scene: Address[RayScene], rays: Address[Ray], mets: Address[u32] }
+struct Root { scene: Address<RayScene>, rays: Address<Ray>, mets: Address<u32> }
 
 /// A vertex has more than its place.
 @derive(Copy, GpuData)
-struct Vertex { place: Array[f32, 3], color: u32 }
+struct Vertex { place: Array<f32, 3>, color: u32 }
 
 comptime NOTHING = [0xffff_ffff_u32, 0, 0, 0, 0, 0]
 /// Two triangles from 0 to 1, seen from where z is more.
 comptime SQUARE = RayTriangles(triangles: 2, vertices: 4, first_index: 3, first_vertex: 1)
 
-pub fn run(bench: &Bench) -> Result[(), GpuError]
+pub fn run(bench: &Bench) -> Result<(), GpuError>
         uses Gpu, Out {
     if !bench.may(GpuFeature.RayQueries) {
         return Ok(())
@@ -52,7 +52,7 @@ fn moved(mesh: &RayMesh, x: f32, y: f32, z: f32) -> RayInstance {
 }
 
 /// The corners of the square after one that belongs to nothing, all of them at `z`.
-fn corners(z: f32) -> Array[Vertex, 5] {
+fn corners(z: f32) -> Array<Vertex, 5> {
     [
         Vertex(place: [50.0, 50.0, 50.0], color: 1),
         Vertex(place: [0.0, 0.0, z], color: 2),
@@ -62,7 +62,7 @@ fn corners(z: f32) -> Array[Vertex, 5] {
     ]
 }
 
-fn mesh(bench: &Bench, hits: RayHits) -> Result[RayMesh, GpuError] {
+fn mesh(bench: &Bench, hits: RayHits) -> Result<RayMesh, GpuError> {
     // It may hold more than it is built of.
     RayMesh.new(
         bench.device,
@@ -70,7 +70,7 @@ fn mesh(bench: &Bench, hits: RayHits) -> Result[RayMesh, GpuError] {
     )
 }
 
-fn scene(bench: &Bench) -> Result[RayScene, GpuError] {
+fn scene(bench: &Bench) -> Result<RayScene, GpuError> {
     RayScene.new(bench.device, RaySceneOptions(label: "scene", instances_max: 8))
 }
 
@@ -80,18 +80,18 @@ fn trace(
     pipeline: &ComputePipeline,
     scene: &RayScene,
     rays: &[Ray],
-    mets: Address[u32],
+    mets: Address<u32>,
 ) {
     let count = u32.from(rays.len())
     let rays = commands.give(rays)
     commands.dispatch(pipeline, &Root(scene: scene.address(), rays:, mets:), [count, 1, 1])
 }
 
-fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), GpuError]
+fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
-    let vertices: Buffer[Vertex] = bench.buffer(5, Memory.Gpu)?
-    let short: Buffer[u16] = bench.buffer(9, Memory.Gpu)?
-    let long: Buffer[u32] = bench.buffer(9, Memory.Gpu)?
+    let vertices: Buffer<Vertex> = bench.buffer(5, Memory.Gpu)?
+    let short: Buffer<u16> = bench.buffer(9, Memory.Gpu)?
+    let long: Buffer<u32> = bench.buffer(9, Memory.Gpu)?
     let square = mesh(bench, RayHits.Taken)?
     let asked = mesh(bench, RayHits.Asked)?
     let scene = scene(bench)?
@@ -116,7 +116,7 @@ fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), Gp
         // Two behind each other.
         down(8.5, 0.25),
     ]
-    let mets: Buffer[u32] = bench.buffer(rays.len() * 6, Memory.Gpu)?
+    let mets: Buffer<u32> = bench.buffer(rays.len() * 6, Memory.Gpu)?
     bench.run(|commands| {
         commands.overlap(|commands| {
             commands.write_buffer(&vertices, 0, &corners(0.0))
@@ -165,7 +165,7 @@ fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), Gp
         [4, 1, 1, 512, 64, 128],
         [6, 0, 1, 384, 128, 64],
     ]
-    mut row: Vec[u32] = Vec.new(bench.heap)
+    mut row: Vec<u32> = Vec.new(bench.heap)
     for met in &want {
         for number in met {
             row.push(*number)
@@ -176,16 +176,16 @@ fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), Gp
 }
 
 /// Builds and traces in turn, more often than a queue of Metal's older kind has room for.
-fn meets_what_is_built_last(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), GpuError]
+fn meets_what_is_built_last(bench: &Bench, pipeline: &ComputePipeline) -> Result<(), GpuError>
         uses Gpu {
     comptime ROUNDS = 100_usize
-    let indices: Buffer[u16] = bench.buffer(9, Memory.Gpu)?
-    let vertices: Buffer[Vertex] = bench.buffer(5, Memory.Gpu)?
+    let indices: Buffer<u16> = bench.buffer(9, Memory.Gpu)?
+    let vertices: Buffer<Vertex> = bench.buffer(5, Memory.Gpu)?
     let square = mesh(bench, RayHits.Taken)?
     let scene = scene(bench)?
-    let mets: Buffer[u32] = bench.buffer((ROUNDS + 1) * 6, Memory.Gpu)?
+    let mets: Buffer<u32> = bench.buffer((ROUNDS + 1) * 6, Memory.Gpu)?
     let ray = [down(0.5, 0.25)]
-    mut want: Vec[u32] = Vec.new(bench.heap)
+    mut want: Vec<u32> = Vec.new(bench.heap)
     bench.run(|commands| {
         commands.write_buffer(&indices, 0, &[9, 9, 9, 0, 1, 2, 2, 1, 3])
         for nth in 0..ROUNDS {

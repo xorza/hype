@@ -17,9 +17,9 @@ use webpki.test_pki.{Party, authority, pem}
 /// Results from trying to load certificates from the platform's native store.
 pub struct CertificateResult {
     /// Any certificates that were successfully loaded, each once.
-    pub certs: Vec[Vec[u8]],
+    pub certs: Vec<Vec<u8>>,
     /// The first error of the files and folders, where one was.
-    pub error: Option[IoError],
+    pub error: Option<IoError>,
 }
 
 /// The certificates of the first of `files` that is there, and those of each of `dirs`. A section that is no certificate, or that
@@ -41,7 +41,7 @@ pub fn load_native_certs(heap: Heap, files: &[&Str], dirs: &[&Str]) -> Certifica
     }
 
     out.certs.as_mut_slice().sort_by(|a, b| a.as_slice().cmp(b.as_slice()))
-    mut certs: Vec[Vec[u8]] = Vec.new(heap)
+    mut certs: Vec<Vec<u8>> = Vec.new(heap)
     for cert in out.certs.move() {
         if !(certs.last() is Some(last) && last.as_slice() == cert.as_slice()) {
             certs.push(cert.move())
@@ -95,7 +95,7 @@ fn load_pem_certs(heap: Heap, path: &Str, out: &mut CertificateResult)
     }
 }
 
-fn read(heap: Heap, path: &Str) -> Result[Vec[u8], IoError]
+fn read(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError>
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
@@ -111,14 +111,14 @@ impl CertificateResult {
 }
 
 /// The directories in which certificates are found on Linux.
-pub comptime CERTIFICATE_DIRS: Array[&Str, 3] = [
+pub comptime CERTIFICATE_DIRS: Array<&Str, 3> = [
     "/etc/ssl/certs", // SLES 10, SLES 11
     "/etc/pki/tls/certs", // Fedora, RHEL
     "/etc/security/certificates", // OpenHarmony
 ]
 
 /// The files in which certificates are found on Linux, from the one asked for first.
-pub comptime CERTIFICATE_FILE_NAMES: Array[&Str, 8] = [
+pub comptime CERTIFICATE_FILE_NAMES: Array<&Str, 8> = [
     "/etc/ssl/certs/ca-certificates.crt", // Debian, Ubuntu, Gentoo
     "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // CentOS, RHEL 7 (should come before RHEL 6)
     "/etc/pki/tls/certs/ca-bundle.crt", // Fedora, RHEL 6
@@ -129,7 +129,7 @@ pub comptime CERTIFICATE_FILE_NAMES: Array[&Str, 8] = [
     "/etc/ssl/certs/cacert.pem", // OpenHarmony
 ]
 
-test "each certificate of a file and of folders is found once" fn(heap: Heap) -> Result[(), IoError]
+test "each certificate of a file and of folders is found once" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     let one = Party.new(heap, "one", 1)
     let two = Party.new(heap, "two", 2)
@@ -180,7 +180,7 @@ test "each certificate of a file and of folders is found once" fn(heap: Heap) ->
 }
 
 @when(test)
-fn write(path: &Str, texts: &[&Str]) -> Result[(), IoError]
+fn write(path: &Str, texts: &[&Str]) -> Result<(), IoError>
         uses Fs {
     let file = File.open(path, OpenMode.Write)?
     defer file.close()

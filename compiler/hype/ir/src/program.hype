@@ -47,7 +47,7 @@ comptime ROUNDS_MAX: u32 = 4
 export struct Functions {
     /// In the order they are first reached: what the program starts at, then what each of those
     /// before names.
-    export list: Map[InstanceId, Function],
+    export list: Map<InstanceId, Function>,
     /// Whether one calls a function of a library.
     export calls_library: bool,
 }
@@ -82,7 +82,7 @@ impl Steps {
         leaves: &mut Leaves,
         function: &Function,
         stage: Stage,
-    ) -> Result[(), Fault] {
+    ) -> Result<(), Fault> {
         verify(self.heap, function, stage)?
         check_signatures(self.heap, self.program, leaves, instance, function)
     }
@@ -100,8 +100,8 @@ struct Worker {
     /// kept is a copy.
     work: Function,
     next: Function,
-    made: Vec[(nth: usize, function: Function)],
-    error: Option[(nth: usize, error: Unbuilt)],
+    made: Vec<(nth: usize, function: Function)>,
+    error: Option<(nth: usize, error: Unbuilt)>,
 }
 
 impl Functions {
@@ -113,10 +113,10 @@ impl Functions {
         entry: InstanceId,
         verify: Verify,
         forms: &mut Forms,
-    ) -> Result[Self, Unbuilt]
+    ) -> Result<Self, Unbuilt>
             uses Threads {
         let steps = Steps(heap:, program:, verify:)
-        mut workers: Vec[Worker] = Vec.new(heap)
+        mut workers: Vec<Worker> = Vec.new(heap)
         for _ in 0..WORKERS_MAX {
             workers.push(
                 Worker(
@@ -153,7 +153,7 @@ impl Functions {
 
         // What every call was put in the place of is reached no more.
         let Finished(places:, first:, made:, ..) = inlining.finished.move()
-        mut functions: Vec[Option[Function]] = Vec.new(heap)
+        mut functions: Vec<Option<Function>> = Vec.new(heap)
         for function in first.move() {
             functions.push(Some(function.move()))
         }
@@ -213,9 +213,9 @@ fn build_all(
     reached: &mut Reached,
     workers: &mut [Worker],
     forms: &mut Forms,
-) -> Result[Vec[Function], Unbuilt]
+) -> Result<Vec<Function>, Unbuilt>
         uses Threads {
-    mut functions: Vec[Function] = Vec.new(steps.heap)
+    mut functions: Vec<Function> = Vec.new(steps.heap)
     build_reached(steps, reached, workers, forms, &mut functions)?
     if steps.program.target.os == Os.Linux && loads_library(steps, functions.as_slice())? {
         link_threads(steps, functions.as_mut_slice(), reached, &mut workers[0].builder.leaves)?
@@ -230,7 +230,7 @@ fn calls_library(program: &Program, function: &Function) -> bool {
 
 /// What an instruction needs of a library: the function it calls, or the variable it has the address
 /// of.
-fn imported(program: &Program, op: Op) -> Option[DefId] {
+fn imported(program: &Program, op: Op) -> Option<DefId> {
     match op {
         .Call(callee: .Extern(callee), ..) if program.is_extern(callee) => {
             Some(program.instances[callee].def)
@@ -242,10 +242,10 @@ fn imported(program: &Program, op: Op) -> Option[DefId] {
 
 /// Whether a function or a variable of a library is named, on Linux: an error where two of one name
 /// are, of two libraries, or two libraries by one name.
-fn loads_library(steps: Steps, functions: &[Function]) -> Result[bool, Unbuilt] {
+fn loads_library(steps: Steps, functions: &[Function]) -> Result<bool, Unbuilt> {
     let Steps(heap:, program:, ..) = steps
-    mut called: Map[&Str, DefId] = Map.new(heap)
-    mut files: Map[&Str, DefId] = Map.new(heap)
+    mut called: Map<&Str, DefId> = Map.new(heap)
+    mut files: Map<&Str, DefId> = Map.new(heap)
     for function in functions {
         for inst in &function.insts {
             let def = imported(program, inst.op) else { continue }
@@ -274,7 +274,7 @@ fn link_threads(
     functions: &mut [Function],
     reached: &mut Reached,
     leaves: &mut Leaves,
-) -> Result[(), Unbuilt] {
+) -> Result<(), Unbuilt> {
     let program = steps.program
     let threads = program.threads()
     for nth in 0..functions.len() {
@@ -309,8 +309,8 @@ fn build_reached(
     reached: &mut Reached,
     workers: &mut [Worker],
     forms: &mut Forms,
-    functions: &mut Vec[Function],
-) -> Result[(), Unbuilt]
+    functions: &mut Vec<Function>,
+) -> Result<(), Unbuilt>
         uses Threads {
     let Steps(heap:, program:, ..) = steps
     // An instance is met once, so this ends after the program's.
@@ -342,7 +342,7 @@ fn build_reached(
                 },
             }
         })
-        mut first: Option[(nth: usize, error: Unbuilt)] = None
+        mut first: Option<(nth: usize, error: Unbuilt)> = None
         for worker in &*workers {
             if worker.error is Some(found) {
                 let is_first = match first {
@@ -374,8 +374,8 @@ fn by_all(
     heap: Heap,
     workers: &mut [Worker],
     count: usize,
-    make: &fn(&mut Worker, usize) -> Option[Function] + Sync,
-) -> Vec[Option[Function]]
+    make: &fn(&mut Worker, usize) -> Option<Function> + Sync,
+) -> Vec<Option<Function>>
         uses Threads {
     let running = workers_for(count)
     let next = Atomic.new(0_usize)
@@ -398,7 +398,7 @@ fn workers_for(count: usize) -> usize {
 }
 
 /// Takes what the threads made, each by its number.
-fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec[Option[Function]] {
+fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec<Option<Function>> {
     mut functions = (0..count).map(|_| None).collect(heap)
     for worker in &mut *workers {
         loop {
@@ -472,7 +472,7 @@ fn finish(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mu
 struct Inlining {
     steps: Steps,
     /// By the places of the functions, as all here is.
-    instances: Vec[InstanceId],
+    instances: Vec<InstanceId>,
     calls: Calls,
     layers: Layers,
     finished: Finished,
@@ -567,11 +567,11 @@ fn calls_of(heap: Heap, reached: &Reached, functions: &[Function]) -> Calls {
 }
 
 /// How each function may go into its callers.
-fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Layers) -> Vec[Going] {
+fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Layers) -> Vec<Going> {
     let program = reached.program
     // How often each is called, and whether something else names it: what the system or the runtime
     // calls is named by them.
-    mut calls: Vec[usize] = Vec.filled(heap, functions.len(), 0_usize)
+    mut calls: Vec<usize> = Vec.filled(heap, functions.len(), 0_usize)
     mut named = (0..reached.root_count).collect(heap)
     for function in functions {
         for inst in &function.insts {
@@ -601,8 +601,8 @@ fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Laye
 /// The functions reached, in the order they were first named, and the place of each among them.
 struct Reached {
     program: &Program,
-    list: Vec[InstanceId],
-    places: Map[InstanceId, usize],
+    list: Vec<InstanceId>,
+    places: Map<InstanceId, usize>,
     /// How many of the first ones the program's start and its runtime name.
     root_count: usize,
 }

@@ -6,15 +6,15 @@ name = "corpus.err_large_types"
 use core.marker.{Copy, Send}
 use core.mem.size_of
 
-fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
+fn grow<T: Copy>(x: T) { grow((a: x, b: x)) }
 fn grows() { grow(()) }
-fn named[T]() { named[(a: T, b: T)]() }
-fn names() { named[()]() }
+fn named<T>() { named<(a: T, b: T)>() }
+fn names() { named<()>() }
 
 // A trait's function, whose impl is looked for with the type.
 trait Climb { fn climb(self: &Self, left: u32) -> u32 }
-struct Held[T] { held: T }
-impl[T] Climb for Held[T] {
+struct Held<T> { held: T }
+impl<T> Climb for Held<T> {
     fn climb(self: &Self, left: u32) -> u32 {
         if left == 0 { 0 } else { Held(held: (a: &self.held, b: &self.held)).climb(left - 1) }
     }
@@ -22,9 +22,9 @@ impl[T] Climb for Held[T] {
 fn climbs() -> u32 { Held(held: 1_i32).climb(3) }
 
 // The search for a trait, of what a field holds.
-struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
-fn sent[T: Send](value: &T) { }
-fn sends(chain: &Chain[i32]) { sent(chain) }
+struct Chain<T> { value: T, next: Option<&Chain<(a: T, b: T)>> }
+fn sent<T: Send>(value: &T) { }
+fn sends(chain: &Chain<i32>) { sent(chain) }
 
 // And one body alone: `a` is of 1 type, and each after it of 2n + 3, so `o` is of
 // 4 * 2^14 - 3 = 65,533 and `p` of 131,069. What is made of `p` is not reported again.
@@ -51,12 +51,12 @@ fn doubles() {
 
 // What an instance holds or measures is of its own size: `a` is of 1 type and each after it of
 // 2n + 1, so `o` is of 32,767, and what holds two of it in a pair in a pair is of more than 65,536.
-struct Boxed[T] { held: T }
-fn paired[T](x: &T) {
+struct Boxed<T> { held: T }
+fn paired<T>(x: &T) {
     let pair = (a: Boxed(held: (a: x, b: x)), b: 1_i32)
 }
-fn measured[T](x: &T) -> usize { size_of[(a: Boxed[(a: T, b: T)], b: i32)]() }
-fn between[T](x: &T) -> usize { measured(x) }
+fn measured<T>(x: &T) -> usize { size_of<(a: Boxed<(a: T, b: T)>, b: i32)>() }
+fn between<T>(x: &T) -> usize { measured(x) }
 fn wide() {
     let a = 1_i32
     let b = (x: a, y: a)
@@ -80,14 +80,14 @@ fn wide() {
 // A tuple and an array are copied where all they hold is: what is not is named, and an impl that asks
 // it of a growing tuple is followed no further than any other.
 struct Kept { x: i32 }
-fn copy_of[T: Copy](value: &T) { }
-fn copies(pair: &(a: i32, b: Kept), row: &Array[Kept, 2]) {
+fn copy_of<T: Copy>(value: &T) { }
+fn copies(pair: &(a: i32, b: Kept), row: &Array<Kept, 2>) {
     copy_of(pair)
     copy_of(row)
 }
-trait Follows[T] { }
-struct First[T] { value: *mut T }
-struct Second[T] { value: *mut T }
-impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
-impl[T, U: Copy] Follows[U] for T { }
-fn follows(first: &First[i32]) { copy_of(first) }
+trait Follows<T> { }
+struct First<T> { value: *mut T }
+struct Second<T> { value: *mut T }
+impl<T: Follows<(a: First<Second<T>>, b: i32)>> Copy for First<T> { }
+impl<T, U: Copy> Follows<U> for T { }
+fn follows(first: &First<i32>) { copy_of(first) }

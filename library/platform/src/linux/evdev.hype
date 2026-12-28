@@ -11,8 +11,8 @@ export unsafe extern "libc.so.6" fn open(path: *u8, flags: i32) -> i32
 export unsafe extern "libc.so.6" fn ioctl(file: i32, request: u64, argument: *mut u8) -> i32
 export unsafe extern "libc.so.6" fn inotify_init1(flags: i32) -> i32
 export unsafe extern "libc.so.6" fn inotify_add_watch(file: i32, path: *u8, mask: u32) -> i32
-export unsafe extern "libc.so.6" fn opendir(path: *u8) -> Option[*mut u8]
-export unsafe extern "libc.so.6" fn readdir(folder: *mut u8) -> Option[*dirent]
+export unsafe extern "libc.so.6" fn opendir(path: *u8) -> Option<*mut u8>
+export unsafe extern "libc.so.6" fn readdir(folder: *mut u8) -> Option<*dirent>
 export unsafe extern "libc.so.6" fn closedir(folder: *mut u8) -> i32
 
 @layout(c)
@@ -64,7 +64,7 @@ export struct dirent {
     export d_off: i64,
     export d_reclen: u16,
     export d_type: u8,
-    export d_name: Array[u8, 256],
+    export d_name: Array<u8, 256>,
 }
 
 export comptime O_RDONLY = 0_i32

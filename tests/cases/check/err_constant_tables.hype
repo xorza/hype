@@ -29,13 +29,13 @@ fn pointer() -> *i32 {
 
 // To a block of the heap.
 @intrinsic
-unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
-comptime BLOCK: Option[*mut u8] = unsafe { heap_alloc(8, 8) }
+unsafe fn heap_alloc(size: usize, align: usize) -> Option<*mut u8>
+comptime BLOCK: Option<*mut u8> = unsafe { heap_alloc(8, 8) }
 
 // To a function.
 comptime CLOSURE: &fn(i32) -> i32 = &|n| n
 comptime DYN: &dyn Named = &5_i32
-comptime DYNS: Array[&dyn Named, 1] = [&TABLE[0]]
+comptime DYNS: Array<&dyn Named, 1> = [&TABLE[0]]
 
 // Not `Copy`.
 comptime PLAIN: &Plain = &Plain(x: 1)
@@ -50,19 +50,19 @@ fn list() -> &[&Plain] { &[&Plain(x: 1)] }
 fn part() -> &[&i32] { &[&TABLE[0]] }
 
 // `None` is of any type, and what is there in its place is refused.
-comptime NO_DYN: Option[&dyn Named] = None
-comptime SOME_DYN: Option[&dyn Named] = {
+comptime NO_DYN: Option<&dyn Named> = None
+comptime SOME_DYN: Option<&dyn Named> = {
     let named: &dyn Named = &TABLE[0]
     Some(named)
 }
-comptime NO_FN: Option[&fn(i32) -> i32] = None
-comptime SOME_FN: Option[&fn(i32) -> i32] = {
+comptime NO_FN: Option<&fn(i32) -> i32> = None
+comptime SOME_FN: Option<&fn(i32) -> i32> = {
     let double: &fn(i32) -> i32 = |n| n + n
     Some(double)
 }
 //- src/lang.hype
 @lang(option)
-pub enum Option[T] { Some(value: T), None }
+pub enum Option<T> { Some(value: T), None }
 
 @lang(copy)
 pub trait Copy { }

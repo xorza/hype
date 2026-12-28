@@ -19,7 +19,7 @@ use syntax.number_type.{FloatType, U64}
 /// How a run ended.
 @derive(Eq)
 pub enum Ended {
-    Returned(values: Vec[u64]),
+    Returned(values: Vec<u64>),
     Panicked(kind: PanicKind),
     /// After a call that does not return.
     Stopped,
@@ -28,11 +28,11 @@ pub enum Ended {
 
 /// A call that was made.
 @derive(Eq)
-pub struct Called { pub callee: Callee, pub args: Vec[u64] }
+pub struct Called { pub callee: Callee, pub args: Vec<u64> }
 
 /// What can be seen of a run from outside: the calls stand in the order they were made.
 @derive(Eq)
-pub struct Trace { pub ended: Ended, pub calls: Vec[Called] }
+pub struct Trace { pub ended: Ended, pub calls: Vec<Called> }
 
 /// How many instructions a run takes at most, each way on among them.
 comptime STEPS_MAX: usize = 1000
@@ -67,13 +67,13 @@ pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
 struct Running {
     function: &Function,
     /// The bits of each value, by its index, but of one that is made again where it is read.
-    values: Vec[u64],
+    values: Vec<u64>,
     /// Where each slot starts.
-    slots: Vec[u64],
-    frame: Vec[u8],
-    calls: Vec[Called],
+    slots: Vec<u64>,
+    frame: Vec<u8>,
+    calls: Vec<Called>,
     /// What the way to the next block gives its parameters.
-    given: Vec[u64],
+    given: Vec<u64>,
 }
 
 impl Running {
@@ -127,7 +127,7 @@ impl Running {
         }
     }
 
-    fn inst(self: &mut Self, heap: Heap, inst: Inst) -> Result[u64, PanicKind] {
+    fn inst(self: &mut Self, heap: Heap, inst: Inst) -> Result<u64, PanicKind> {
         match inst.op {
             .Const(..) | .Slot(..) => 0,
             .Int(op:, ty:, lhs:, rhs:) => op.eval_int(ty, self.of(lhs), self.of(rhs)),

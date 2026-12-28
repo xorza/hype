@@ -192,7 +192,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         check_error(
             c, ty,
             "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, "
-            "`Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one "
+            "`Array<T, N>`, `*T` or `*mut T`, with the type's own parameters alone, and one "
             "marked `@lang(integer)` of its one parameter");
         return false;
     }

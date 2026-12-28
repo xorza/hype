@@ -17,11 +17,11 @@ export comptime CLOSURE_OFFSET: u64 = 8
 export struct Frame {
     export layout: Layout,
     /// Where each local that has room of its own starts, by the local's index.
-    export locals: Vec[Option[Spot]],
+    export locals: Vec<Option<Spot>>,
     /// In the order of their blocks.
-    export waits: Vec[Wait],
-    pub saved: Vec[LocalId],
-    pub lent: Vec[LentCopy],
+    export waits: Vec<Wait>,
+    pub saved: Vec<LocalId>,
+    pub lent: Vec<LentCopy>,
 }
 
 /// The room of a local in a frame.

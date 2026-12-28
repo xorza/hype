@@ -22,7 +22,7 @@ pub struct ToldError {
     severity: u8,
     source: ErrorSource,
     message: String,
-    @JsonOmit related_information: Option[Vec[RelatedInformation]],
+    @JsonOmit related_information: Option<Vec<RelatedInformation>>,
 }
 
 /// Whose the error is, for a person who has more than one tool.
@@ -34,7 +34,7 @@ enum ErrorSource { Hype }
 struct RelatedInformation { location: FilePlace, message: String }
 
 /// The errors of one file.
-pub struct ErrorList { heap: Heap, client: Client, errors: Vec[ToldError] }
+pub struct ErrorList { heap: Heap, client: Client, errors: Vec<ToldError> }
 
 /// A place that an error is related to.
 pub struct Related { pub uri: String, pub source: &SourceFile, pub at: Span, pub message: &Str }
@@ -54,7 +54,7 @@ impl ErrorList {
         related: &[Related],
     ) {
         let (heap:, encoding:) = (heap: self.heap, encoding: self.client.encoding)
-        mut places: Vec[RelatedInformation] = Vec.new(heap)
+        mut places: Vec<RelatedInformation> = Vec.new(heap)
         for one in related {
             places.push(
                 RelatedInformation(
@@ -107,7 +107,7 @@ impl ErrorList {
         self.add(source, at, diagnostic.severity, message.move(), &notes[..count])
     }
 
-    pub fn finish(self: Self) -> Vec[ToldError] {
+    pub fn finish(self: Self) -> Vec<ToldError> {
         let ErrorList(errors:, ..) = self.move()
         errors.move()
     }

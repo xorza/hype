@@ -32,7 +32,7 @@ export struct Texture {
     levels: u32,
     pub parts: TextureParts,
     /// Of each level of the first layer, then of those of the second, where a pass draws to it.
-    pictures: Vec[Picture],
+    pictures: Vec<Picture>,
 }
 
 @derive(Copy)
@@ -72,10 +72,10 @@ export struct TextureIndex { export number: u32 }
 @derive(Copy)
 pub struct TextureParts {
     pub image: ImageHandle,
-    pub place: Option[Place],
+    pub place: Option<Place>,
     /// Of all of it.
     pub view: ViewHandle,
-    pub index: Option[u32],
+    pub index: Option<u32>,
 }
 
 /// How many levels a texture of `size` has down to that of one pixel.
@@ -87,7 +87,7 @@ impl Texture {
     export fn new(
         device: &Device,
         options: TextureOptions,
-    ) -> Result[Texture, GpuError] from (device, options) {
+    ) -> Result<Texture, GpuError> from (device, options) {
         options.check()
         // It ends as any does where something of it is refused.
         mut texture = Texture(
@@ -162,7 +162,7 @@ impl Texture {
         self.shape is Shape.Volume(_)
     }
 
-    unsafe fn fill(self: &mut Self, options: &TextureOptions) -> Result[(), GpuError] {
+    unsafe fn fill(self: &mut Self, options: &TextureOptions) -> Result<(), GpuError> {
         let device = self.device
         unsafe {
             self.parts.image = device.driver.new_image(options)?

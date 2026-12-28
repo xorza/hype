@@ -38,28 +38,28 @@ pub struct Elaborator {
     /// The body as lowered, until the one written from it takes its place.
     pub(parent) mir: Mir,
     /// The drops each `Drop` of the body becomes, one after another, in one buffer.
-    steps: Vec[Step],
+    steps: Vec<Step>,
     /// The steps of each block's `Drop`, by the block's index: none for a block that ends in
     /// no `Drop`, and for one whose place holds no value there.
-    runs: Vec[Run],
+    runs: Vec<Run>,
     /// The paths that have a flag.
-    flagged: BitSet[MovePath],
+    flagged: BitSet<MovePath>,
     /// The flag of each path that has one, by the path's index.
-    flags: Vec[Option[LocalId]],
+    flags: Vec<Option<LocalId>>,
     /// The number each block of the body as lowered gets, by its index: one whose drop goes
     /// has the number of the block it goes on into.
-    numbers: Vec[BlockId],
+    numbers: Vec<BlockId>,
     /// How many blocks the body's own become. The blocks the drops add follow them.
     kept_count: usize,
-    added: Vec[Added],
-    statements: Vec[Statement],
-    nodes: Vec[NodeId],
+    added: Vec<Added>,
+    statements: Vec<Statement>,
+    nodes: Vec<NodeId>,
     /// By the blocks' new numbers.
-    cases: Slices[Case],
+    cases: Slices<Case>,
     /// The cases of a switch, while they are numbered again.
-    case_list: Vec[Case],
+    case_list: Vec<Case>,
     /// A place's way in from its local, while the place is built.
-    projection: Vec[Projection],
+    projection: Vec<Projection>,
     on: ValueId,
     off: ValueId,
 }
@@ -69,14 +69,14 @@ pub struct Elaborator {
 struct Step {
     pub(parent) place: Place,
     /// The path whose flag says whether the drop runs, where the ways there differ.
-    flag: Option[MovePathId],
+    flag: Option<MovePathId>,
 }
 
 /// A block the drops add.
 @derive(Copy)
 struct Added {
     /// The path whose flags are `false` from here: its own and those of the paths inside it.
-    cleared: Option[MovePathId],
+    cleared: Option<MovePathId>,
     terminator: Terminator,
     pub(parent) node: NodeId,
 }
@@ -208,7 +208,7 @@ impl Elaborator {
         Place(local: of.local, projection: self.mir.projections.push(self.projection.as_slice()))
     }
 
-    fn flag(self: &Self, path: MovePathId) -> Option[LocalId] {
+    fn flag(self: &Self, path: MovePathId) -> Option<LocalId> {
         self.flags[path.index()]
     }
 
@@ -377,7 +377,7 @@ impl Elaborator {
     fn steps_to(
         self: &mut Self,
         steps: Run,
-        path: Option[MovePathId],
+        path: Option<MovePathId>,
         next: BlockId,
         node: NodeId,
     ) -> Terminator {

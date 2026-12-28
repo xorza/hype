@@ -55,7 +55,7 @@ File
               callee: Name made
           Let
             pattern: Call
-              callee: Bracket
+              callee: Generic
                 base: Name Goal
                 args:
                   Name i32

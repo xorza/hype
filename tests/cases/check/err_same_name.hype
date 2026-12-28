@@ -10,10 +10,10 @@ fn main() {
     p.drop()
     let q: b.Point = b.origin()
     q.drop()
-    let r: &c.Id[a.Point] = b.id()
+    let r: &c.Id<a.Point> = b.id()
     let s: (n: i32, of: &[a.Point]) = b.pair()
-    let t: fn(&a.Point) -> c.Id[b.Point] = b.numbered
-    let u: (of: &dyn c.Of[a.Point]) = b.shown()
+    let t: fn(&a.Point) -> c.Id<b.Point> = b.numbered
+    let u: (of: &dyn c.Of<a.Point>) = b.shown()
 }
 //- src/a.hype
 pub struct Point { }
@@ -21,10 +21,10 @@ pub struct Point { }
 use c
 pub struct Point { }
 pub fn origin() -> Point { Point() }
-pub fn id() -> &c.Id[Point] { loop { } }
-pub fn numbered(p: &Point) -> c.Id[Point] { loop { } }
+pub fn id() -> &c.Id<Point> { loop { } }
+pub fn numbered(p: &Point) -> c.Id<Point> { loop { } }
 pub fn pair() -> (n: i32, of: &[Point]) { loop { } }
-pub fn shown() -> (of: &dyn c.Of[Point]) { loop { } }
+pub fn shown() -> (of: &dyn c.Of<Point>) { loop { } }
 //- src/c.hype
-pub struct Id[T] { n: i32, of: *T }
-pub trait Of[T] { fn of(self: &Self) -> i32 }
+pub struct Id<T> { n: i32, of: *T }
+pub trait Of<T> { fn of(self: &Self) -> i32 }

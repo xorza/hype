@@ -11,8 +11,8 @@ use webpki.subject_name.NameIterator
 
 pub fn verify_ip_address_names(
     reference: Ip,
-    subject_alt_name: Option[&[u8]],
-) -> Result[(), Error] {
+    subject_alt_name: Option<&[u8]>,
+) -> Result<(), Error> {
     for name in NameIterator.new(subject_alt_name) {
         if name? is .IpAddress(presented) &&
                 presented_id_matches_reference_id(presented, reference) {
@@ -43,7 +43,7 @@ fn presented_id_matches_reference_id(presented_id: &[u8], reference_id: Ip) -> b
 pub(parent) fn presented_id_matches_constraint(
     name: &[u8],
     constraint: &[u8],
-) -> Result[bool, Error] {
+) -> Result<bool, Error> {
     if name.len() != 4 && name.len() != 16 {
         // invalid name length
         fail Error.BadDer
@@ -101,13 +101,13 @@ struct Case {
     address: &Str,
     mask: &Str,
     /// `None` for a mask that is none.
-    expected: Option[bool],
+    expected: Option<bool>,
 }
 
 /// The bytes of an address, and how many they are.
 @when(test)
-fn bytes_of(text: &Str) -> (bytes: Array[u8, 16], len: usize) {
-    mut bytes = Array[u8, 16].filled(0)
+fn bytes_of(text: &Str) -> (bytes: Array<u8, 16>, len: usize) {
+    mut bytes = Array<u8, 16>.filled(0)
     match Ip.parse(text) {
         Ok(.V4(v4)) => {
             bytes.as_mut_slice()[..4].copy_from(&v4)
@@ -290,7 +290,7 @@ test "an address is held to a constraint" {
         let presented = bytes_of(case.presented)
         let address = bytes_of(case.address)
         let mask = bytes_of(case.mask)
-        mut constraint = Array[u8, 32].filled(0)
+        mut constraint = Array<u8, 32>.filled(0)
         constraint.as_mut_slice()[..address.len].copy_from(&address.bytes[..address.len])
         constraint.as_mut_slice()[address.len..2 * address.len].copy_from(&mask.bytes[..mask.len])
         let found = presented_id_matches_constraint(
@@ -308,7 +308,7 @@ test "an address is held to a constraint" {
 }
 
 test "an address and a constraint have the lengths of their kind" {
-    let zeros = Array[u8, 32].filled(0)
+    let zeros = Array<u8, 32>.filled(0)
     let error = |name: usize, constraint: usize| {
         presented_id_matches_constraint(&zeros[..name], &zeros[..constraint])
     }

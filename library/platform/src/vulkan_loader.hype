@@ -35,11 +35,11 @@ impl Show for LoadError {
 
 /// The library, which stays open until the program ends, as a driver may keep threads of its own.
 @derive(Copy)
-export struct Loader { instance_command: extern fn(VkInstance, *u8) -> Option[*u8] }
+export struct Loader { instance_command: extern fn(VkInstance, *u8) -> Option<*u8> }
 
 impl Loader {
     /// Runs what the drivers of the machine do as they are loaded.
-    export unsafe fn open() -> Result[Loader, LoadError] {
+    export unsafe fn open() -> Result<Loader, LoadError> {
         let found = comptime match target.os {
             .Linux => unsafe {
                 dynamic_library.find("libvulkan.so.1\0", "vkGetInstanceProcAddr\0")
@@ -53,38 +53,38 @@ impl Loader {
 
     /// A table of what `instance` is asked, which was made with the extension of the table, or the
     /// `GlobalCommands`, of no instance.
-    export unsafe fn commands[T: CommandTable](
+    export unsafe fn commands<T: CommandTable>(
         self: &Self,
         heap: Heap,
         instance: VkInstance,
-    ) -> Result[T, LoadError] from static {
+    ) -> Result<T, LoadError> from static {
         let command = |name: *u8| unsafe { (self.instance_command)(instance, name) }
         T.load(heap, &command)
     }
 }
 
 /// A table of what `device` is asked, one of `instance`, which was made with the extension of the table.
-export unsafe fn device_commands[T: CommandTable](
+export unsafe fn device_commands<T: CommandTable>(
     heap: Heap,
     instance: &InstanceCommands,
     device: VkDevice,
-) -> Result[T, LoadError] from static {
+) -> Result<T, LoadError> from static {
     let command = |name: *u8| unsafe { (instance.vkGetDeviceProcAddr)(device, name) }
     T.load(heap, &command)
 }
 
 /// A struct whose fields are functions, each of the type that the function of its name has.
 export trait CommandTable {
-    fn load(heap: Heap, command: &fn(*u8) -> Option[*u8]) -> Result[Self, LoadError] from static {
+    fn load(heap: Heap, command: &fn(*u8) -> Option<*u8>) -> Result<Self, LoadError> from static {
         Self(comptime for f in Self.fields { f.name: function(heap, f.name, command)? })
     }
 }
 
-fn function[F](
+fn function<F>(
     heap: Heap,
     name: &Str,
-    command: &fn(*u8) -> Option[*u8],
-) -> Result[F, LoadError] from name {
+    command: &fn(*u8) -> Option<*u8>,
+) -> Result<F, LoadError> from name {
     let ended = String.from(heap, "${name}\0")
     let address = command(ended.as_str().as_bytes().as_ptr()) else {
         fail LoadError.NoCommand(name)
@@ -94,8 +94,8 @@ fn function[F](
 }
 
 /// The function at `address`, whose type the caller answers for.
-unsafe fn as_function[F](address: *u8) -> F {
-    assert(size_of[F]() == size_of[*u8]())
+unsafe fn as_function<F>(address: *u8) -> F {
+    assert(size_of<F>() == size_of<*u8>())
     let at: **u8 = &address
     unsafe { at.cast().read() }
 }
@@ -111,7 +111,7 @@ extern fn halved(x: i32) -> i32 {
 }
 
 @when(test)
-fn address_of(function: extern fn(i32) -> i32) -> Option[*u8] {
+fn address_of(function: extern fn(i32) -> i32) -> Option<*u8> {
     let at: *extern fn(i32) -> i32 = &function
     unsafe { at.cast().read() }
 }

@@ -119,7 +119,7 @@ fn strings(heap: Heap)
     log.append("wörld")
     Out.print(log.as_str())
     Out.print(i64.from(log.len()))
-    mut names: Vec[String] = Vec.new(heap)
+    mut names: Vec<String> = Vec.new(heap)
     names.push(String.from(heap, "ann"))
     names.push(log.move())
     for name in &names {
@@ -225,7 +225,7 @@ fn empties(heap: Heap)
 fn borrowed(heap: Heap)
         uses Out {
     let n = 30_i64
-    mut kept: Vec[&i64] = Vec.new(heap)
+    mut kept: Vec<&i64> = Vec.new(heap)
     {
         mut short = Vec.from(heap, [&n, &n])
         kept.push(short[0])
@@ -236,7 +236,7 @@ fn borrowed(heap: Heap)
 }
 
 // Each loop lends the list for itself alone, whatever its values refer to.
-fn total(values: &mut Vec[&i64]) -> i64 {
+fn total(values: &mut Vec<&i64>) -> i64 {
     mut sum = 0_i64
     for value in values.iter() {
         sum += **value
@@ -253,8 +253,8 @@ fn total(values: &mut Vec[&i64]) -> i64 {
 fn main(heap: Heap)
         uses Out {
     // On the heap a list holds no allocator.
-    Out.print(i64.from(size_of[Vec[i64]]()))
-    Out.print(i64.from(size_of[Vec[i64, &Arena]]()))
+    Out.print(i64.from(size_of<Vec<i64>>()))
+    Out.print(i64.from(size_of<Vec<i64, &Arena>>()))
     values(heap)
     ends(heap, |x| Out.print(x))
     strings(heap)

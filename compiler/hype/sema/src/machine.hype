@@ -50,15 +50,15 @@ pub struct Machine {
     program: &Program,
     memory: Memory,
     /// The calls that run, the innermost last.
-    frames: Vec[Frame],
+    frames: Vec<Frame>,
     /// How many calls run inside one another at most.
     calls_max: usize,
     /// How much work is left: a statement or the end of a block, or the bytes that take as long to write.
     fuel: u64,
     /// What the library's `panic` wrote.
-    panic_text: Vec[u8],
+    panic_text: Vec<u8>,
     /// Where the result of the function called first is, once it returned.
-    result: Option[Pointer],
+    result: Option<Pointer>,
 }
 
 /// What the function called first returned, as comptime keeps it.
@@ -69,7 +69,7 @@ pub enum Returned {
     /// not freed. `blocks` are the program's next globals, in their order: each refers to those
     /// before it alone.
     /// `kept` are the types of the values in the blocks, each once.
-    Constant(value: Constant, blocks: Vec[BlockData], kept: Vec[TyId]),
+    Constant(value: Constant, blocks: Vec<BlockData>, kept: Vec<TyId>),
 }
 
 /// Why comptime keeps nothing of what the function called first returned.
@@ -84,7 +84,7 @@ pub enum Unkept {
     Held,
 }
 
-impl From[Undefined] for Unkept {
+impl From<Undefined> for Unkept {
     fn from(what: Undefined) -> Self {
         Unkept.Undefined(what)
     }
@@ -145,20 +145,20 @@ struct Located {
     at: Pointer,
     ty: TyId,
     /// The number of values of a slice, which its reference held: none for any other type.
-    len: Option[u64],
+    len: Option<u64>,
 }
 
 /// Why a step did not finish.
 @derive(Copy)
 enum Stop { Panic(kind: PanicKind), Undefined(value: Undefined) }
 
-impl From[PanicKind] for Stop {
+impl From<PanicKind> for Stop {
     fn from(kind: PanicKind) -> Self {
         Stop.Panic(kind)
     }
 }
 
-impl From[Undefined] for Stop {
+impl From<Undefined> for Stop {
     fn from(what: Undefined) -> Self {
         Stop.Undefined(what)
     }
@@ -212,7 +212,7 @@ impl Machine {
     }
 
     /// Begins a call: a frame, and an allocation for each local of the function.
-    fn enter(self: &mut Self, instance: InstanceId) -> Result[(), Full] {
+    fn enter(self: &mut Self, instance: InstanceId) -> Result<(), Full> {
         let program = self.program
         if self.frames.len() == self.calls_max {
             fail Full()
@@ -265,7 +265,7 @@ impl Machine {
 
     /// Runs the innermost frame, `frame`, until it calls a function of the program or
     /// returns to one, which is `None`, or the run stops.
-    fn run_frame(self: &mut Self, frame: Frame) -> Option[Outcome] {
+    fn run_frame(self: &mut Self, frame: Frame) -> Option<Outcome> {
         let program = self.program
         let mir = program.mir(frame.instance)
         let body = Body(mir:, locals: frame.locals)
@@ -468,11 +468,11 @@ impl Machine {
     /// Where a place of `body` is, the type it holds, and the number of values of a slice: through
     /// each reference on the way, which may reach nothing, and each index, which may be past the last
     /// value.
-    fn place(self: &Self, body: Body, place: Place) -> Result[Located, Undefined] {
+    fn place(self: &Self, body: Body, place: Place) -> Result<Located, Undefined> {
         let program = self.program
         mut at = self.memory.start(body.slot(place.local))
         mut ty = body.mir.locals[place.local].ty
-        mut len: Option[u64] = None
+        mut len: Option<u64> = None
         for projection in body.mir.projection(place) {
             match *projection {
                 .Field(field) => {
@@ -531,7 +531,7 @@ impl Machine {
 
     /// The size of a value of `ty`, and what its address is a multiple of: where the type
     /// states no size, `second` is the word after the address.
-    fn measured(program: &Program, ty: TyId, second: Option[u64]) -> Result[Layout, Undefined] {
+    fn measured(program: &Program, ty: TyId, second: Option<u64>) -> Result<Layout, Undefined> {
         if !is_unsized(program, ty) {
             return Ok(known_layout(program, ty))
         }
@@ -549,7 +549,7 @@ impl Machine {
     }
 
     /// The table that the second word of a reference to `ty`, a `dyn` or a `fn`, names.
-    fn table(program: &Program, second: u64, ty: TyId) -> Result[VTableId, Undefined] {
+    fn table(program: &Program, second: u64, ty: TyId) -> Result<VTableId, Undefined> {
         if second >= u64.from(program.tables.len()) {
             fail Undefined.Invalid
         }
@@ -561,13 +561,13 @@ impl Machine {
     }
 
     /// The second word of a reference that is two, which lies at `reference`.
-    fn second_word_at(self: &Self, reference: Pointer) -> Result[u64, Undefined] {
+    fn second_word_at(self: &Self, reference: Pointer) -> Result<u64, Undefined> {
         self.memory.read(reference.moved(PAIR_SECOND)?, USIZE.size())
     }
 
     /// The number of values of an array or a slice, `ty`: what its type states, or else
     /// `len`, what the reference it is reached through holds.
-    fn count(program: &Program, ty: TyId, len: Option[u64]) -> u64 {
+    fn count(program: &Program, ty: TyId, len: Option<u64>) -> u64 {
         let count = match array_len(program, ty) {
             Some(found) => Some(found),
             None => len,
@@ -578,7 +578,7 @@ impl Machine {
     }
 
     /// The `usize` a local holds.
-    fn usize_ty(self: &Self, local: SlotId) -> Result[u64, Undefined] {
+    fn usize_ty(self: &Self, local: SlotId) -> Result<u64, Undefined> {
         self.memory.read(self.memory.start(local), USIZE.size())
     }
 
@@ -587,7 +587,7 @@ impl Machine {
         self: &Self,
         body: Body,
         operand: Operand,
-    ) -> Result[(scalar: Scalar, bits: u64), Undefined] {
+    ) -> Result<(scalar: Scalar, bits: u64), Undefined> {
         let program = self.program
         let place = match operand {
             .Copy(place) | .Move(place) => place,
@@ -626,7 +626,7 @@ impl Machine {
 
     /// Reads each operand of an external call as the call would: what has no such value is
     /// found before the call is.
-    fn check_words(self: &Self, body: Body, operands: &[Operand]) -> Result[(), Undefined] {
+    fn check_words(self: &Self, body: Body, operands: &[Operand]) -> Result<(), Undefined> {
         let program = self.program
         for operand in operands {
             match *operand {
@@ -647,7 +647,7 @@ impl Machine {
     }
 
     /// Puts the bytes a `&Str` operand refers to after what a panic wrote.
-    fn write_panic(self: &mut Self, body: Body, operand: Operand) -> Result[(), Undefined] {
+    fn write_panic(self: &mut Self, body: Body, operand: Operand) -> Result<(), Undefined> {
         let program = self.program
         let (pointer: bytes, len:) = match operand {
             .Const(value) => {
@@ -674,7 +674,7 @@ impl Machine {
         operand: Operand,
         to: Pointer,
         ty: TyId,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         let program = self.program
         match operand {
             // A value that fits a register is read as its type, as Miri checks a typed
@@ -715,7 +715,7 @@ impl Machine {
     }
 
     /// What the function called first returned, of the type `ty`.
-    pub fn result(self: &Self, ty: TyId) -> Result[Returned, Unkept] {
+    pub fn result(self: &Self, ty: TyId) -> Result<Returned, Unkept> {
         let program = self.program
         // A closure's type is of the body it is written in alone.
         if program.types.facts(ty).holds_closure {
@@ -757,7 +757,7 @@ impl Machine {
         self: &Self,
         ty: TyId,
         links: &[GlobalLink],
-    ) -> Result[Option[Symbol], Undefined] {
+    ) -> Result<Option<Symbol>, Undefined> {
         let program = self.program
         let is_text = match program.types[ty] {
             .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
@@ -775,7 +775,7 @@ impl Machine {
         Ok(if len == program.text_len(text) { Some(text) } else { None })
     }
 
-    fn assign(self: &mut Self, body: Body, place: Place, value: Rvalue) -> Result[(), Stop] {
+    fn assign(self: &mut Self, body: Body, place: Place, value: Rvalue) -> Result<(), Stop> {
         let program = self.program
         let Located(at: to, ty:, ..) = self.place(body, place)?
         match value {
@@ -987,7 +987,7 @@ impl Machine {
         intrinsic: Intrinsic,
         args: &[Operand],
         dest: Place,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         let program = self.program
         match intrinsic {
             .HeapAlloc => {
@@ -1083,7 +1083,7 @@ impl Machine {
     }
 
     /// Where the pointer `operand` points, to a `u64` that is aligned as one.
-    fn word(self: &Self, body: Body, operand: Operand) -> Result[Pointer, Undefined] {
+    fn word(self: &Self, body: Body, operand: Operand) -> Result<Pointer, Undefined> {
         let at = self.held_pointer(body, operand)?.to
         self.memory.aligned(at, 8)?
         Ok(at)
@@ -1091,7 +1091,7 @@ impl Machine {
 
     /// Where a value of two words or that is a pointer lies, which `operand` reads: no constant is one,
     /// but a text.
-    fn held(self: &Self, body: Body, operand: Operand) -> Result[Located, Undefined] {
+    fn held(self: &Self, body: Body, operand: Operand) -> Result<Located, Undefined> {
         self.place(body, operand.place() else { panic("a pointer is no constant") })
     }
 
@@ -1100,13 +1100,13 @@ impl Machine {
         self: &Self,
         body: Body,
         operand: Operand,
-    ) -> Result[(ty: TyId, to: Pointer), Undefined] {
+    ) -> Result<(ty: TyId, to: Pointer), Undefined> {
         let Located(at:, ty:, ..) = self.held(body, operand)?
         Ok((ty:, to: self.memory.read_pointer(at)?))
     }
 
     /// The table the second word of `reference`, a reference to a `dyn`, names.
-    fn table_of(self: &Self, body: Body, reference: Operand) -> Result[VTableId, Undefined] {
+    fn table_of(self: &Self, body: Body, reference: Operand) -> Result<VTableId, Undefined> {
         let program = self.program
         let Located(at:, ty:, ..) = self.held(body, reference)?
         let ty = match program.types[ty] {
@@ -1118,7 +1118,7 @@ impl Machine {
     }
 
     /// The table the second word of a reference to `ty`, which lies at `reference`, names.
-    fn table_at(self: &Self, reference: Pointer, ty: TyId) -> Result[VTableId, Undefined] {
+    fn table_at(self: &Self, reference: Pointer, ty: TyId) -> Result<VTableId, Undefined> {
         let program = self.program
         Machine.table(program, self.second_word_at(reference)?, ty)
     }
@@ -1131,14 +1131,14 @@ impl Machine {
         owner: Operand,
         to: Pointer,
         ty: TyId,
-    ) -> Result[(), Undefined] {
+    ) -> Result<(), Undefined> {
         let (to: from, ..) = self.held_pointer(body, owner)?
         self.memory.copy(from, to, Machine.size(self.program, ty))
     }
 
     /// Writes the second word of a reference that is two, at `to`, after its address: the
     /// length of a slice, or the table of a `dyn`.
-    fn write_second(self: &mut Self, to: Pointer, len: u64) -> Result[(), Undefined] {
+    fn write_second(self: &mut Self, to: Pointer, len: u64) -> Result<(), Undefined> {
         self.memory.write(to.moved(PAIR_SECOND)?, USIZE.size(), len)
     }
 }
@@ -1149,6 +1149,6 @@ fn node_at(program: &Program, frame: Frame, node: NodeId) -> Location {
 }
 
 /// The end of a run whose frame did what is undefined at the end of `block`.
-fn undefined(program: &Program, frame: Frame, block: &Block, what: Undefined) -> Option[Outcome] {
+fn undefined(program: &Program, frame: Frame, block: &Block, what: Undefined) -> Option<Outcome> {
     Some(Outcome.Undefined(what:, at: node_at(program, frame, block.node)))
 }

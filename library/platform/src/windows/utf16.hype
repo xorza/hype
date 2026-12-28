@@ -32,7 +32,7 @@ unsafe extern "kernel32.dll" fn WideCharToMultiByte(
 ) -> i32
 
 /// The units of `text`, and a zero after them.
-export fn wide(heap: Heap, text: &Str) -> Vec[u16] {
+export fn wide(heap: Heap, text: &Str) -> Vec<u16> {
     // Each unit takes a byte of UTF-8 at least.
     mut units = Vec.filled(heap, text.len() + 1, 0_u16)
     if !text.is_empty() {

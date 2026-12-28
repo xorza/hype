@@ -5,19 +5,19 @@ use pattern.{Pattern, text_of}
 
 /// What stands before, between and after the separators in a text: one part more than there are
 /// separators.
-export struct Split[P] { rest: Option[&Str], separator: P }
+export struct Split<P> { rest: Option<&Str>, separator: P }
 
-impl[P: Pattern] Split[P] {
+impl<P: Pattern> Split<P> {
     /// `separator` is of one character at least.
-    pub fn new(text: &Str, separator: P) -> Split[P] {
+    pub fn new(text: &Str, separator: P) -> Split<P> {
         Split(rest: Some(text), separator: separator.move())
     }
 }
 
-impl[P: Pattern] Iterator for Split[P] {
+impl<P: Pattern> Iterator for Split<P> {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option[&Str] {
+    fn next(self: &mut Self) -> Option<&Str> {
         let rest = match self.rest {
             Some(rest) => rest,
             None => return None,
@@ -48,7 +48,7 @@ impl Words {
 impl Iterator for Words {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option[&Str] {
+    fn next(self: &mut Self) -> Option<&Str> {
         if self.rest.is_empty() {
             return None
         }
@@ -71,7 +71,7 @@ impl Lines {
 impl Iterator for Lines {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option[&Str] {
+    fn next(self: &mut Self) -> Option<&Str> {
         if self.rest.is_empty() {
             return None
         }

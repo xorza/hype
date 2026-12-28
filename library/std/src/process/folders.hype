@@ -7,10 +7,10 @@ use core.vec.Vec
 
 /// The folders of a list whose parts `part` separates, an empty one passed over. Where that is the `;` of Windows, quotes
 /// around a part keep it from ending one and are none of it.
-pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec[String] {
+pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec<String> {
     let bytes = list.as_bytes()
     mut folders = Vec.new(heap)
-    mut folder: Vec[u8] = Vec.new(heap)
+    mut folder: Vec<u8> = Vec.new(heap)
     mut is_quoted = false
     for at in 0..bytes.len() + 1 {
         if at < bytes.len() && (is_quoted || bytes[at] != part) {
@@ -31,7 +31,7 @@ pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec[String] {
 }
 
 test "a list of folders is parted, but inside of quotes on Windows" fn(heap: Heap) {
-    let lists: Array[(list: &Str, part: u8, folders: &[&Str]), 6] = [
+    let lists: Array<(list: &Str, part: u8, folders: &[&Str]), 6> = [
         (list: "\"C:\\a;b\";C:\\c", part: 0x3b, folders: &["C:\\a;b", "C:\\c"]),
         (list: ";C:\\é;;\"\";C:\\\"a b\"\\c;", part: 0x3b, folders: &["C:\\é", "C:\\a b\\c"]),
         (list: "\"C:\\a;b", part: 0x3b, folders: &["C:\\a;b"]),

@@ -18,7 +18,7 @@ pub struct Flips {
 }
 
 pub fn flips_of(heap: Heap, n: usize) -> Flips {
-    mut order: Vec[usize] = (0..n).collect(heap)
+    mut order: Vec<usize> = (0..n).collect(heap)
     mut turned = Vec.filled(heap, n, 0_usize)
     mut counts = Vec.filled(heap, n, 0_usize)
     mut flips = Flips(checksum: 0, count_max: 0)

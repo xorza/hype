@@ -7,7 +7,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 use std.out.Out
 
 @cold
-fn run[T](x: T) -> T {
+fn run<T>(x: T) -> T {
     x
 }
 

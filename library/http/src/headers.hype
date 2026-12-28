@@ -20,8 +20,8 @@ use syntax.{is_of_value, is_token, to_lower, trimmed}
 /// Those of a message that came have none of what `add` refuses: `length` and `host` beside them say what is of use of it.
 export struct Headers {
     /// Each name with its value behind it, one header after another.
-    text: Vec[u8],
-    fields: Vec[Field],
+    text: Vec<u8>,
+    fields: Vec<Field>,
 }
 
 @derive(Copy)
@@ -78,7 +78,7 @@ export enum HeaderError {
 /// What a header is counted beside its bytes, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-6.5.2-2.12.1).
 pub comptime COUNTED_MORE = 32_usize
 
-comptime RESERVED: Array[&Str, 7] = [
+comptime RESERVED: Array<&Str, 7> = [
     "connection",
     "content-length",
     "host",
@@ -103,7 +103,7 @@ impl Headers {
     }
 
     /// The value of the first of the name, in whatever case.
-    export fn get(self: &Self, name: &Str) -> Option[&Str] {
+    export fn get(self: &Self, name: &Str) -> Option<&Str> {
         for nth in 0..self.len() {
             let header = self.raw(nth)
             if header.is_of(name) {
@@ -123,7 +123,7 @@ impl Headers {
     }
 
     /// Adds one behind those that are there.
-    export fn add(self: &mut Self, name: &Str, value: &Str) -> Result[(), HeaderError] {
+    export fn add(self: &mut Self, name: &Str, value: &Str) -> Result<(), HeaderError> {
         if !is_token(name.as_bytes()) {
             fail HeaderError.BadName
         }
@@ -186,7 +186,7 @@ impl Headers {
             self.text.push_all(more)
         } else {
             for byte in more {
-                mut room: Array[u8, 4] = Array.filled(0)
+                mut room: Array<u8, 4> = Array.filled(0)
                 self.text.push_all(encode(char.from(*byte), &mut room).as_bytes())
             }
         }
@@ -272,7 +272,7 @@ export struct Iter { headers: &Headers, nth: usize }
 impl Iterator for Iter {
     type Item = Header
 
-    fn next(self: &mut Self) -> Option[Header] {
+    fn next(self: &mut Self) -> Option<Header> {
         if self.nth == self.headers.len() {
             return None
         }
@@ -288,7 +288,7 @@ export struct Values { headers: &Headers, nth: usize, name: &Str }
 impl Iterator for Values {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option[&Str] {
+    fn next(self: &mut Self) -> Option<&Str> {
         while self.nth < self.headers.len() {
             let header = self.headers.raw(self.nth)
             self.nth += 1
@@ -322,7 +322,7 @@ pub fn headers_of(heap: Heap, lines: &Str) -> Headers {
 }
 
 @when(test)
-fn text_of(heap: Heap, headers: &Headers) -> Vec[u8] {
+fn text_of(heap: Heap, headers: &Headers) -> Vec<u8> {
     mut text = Vec.new(heap)
     for header in headers.iter() {
         text.push_all(header.name.as_bytes())

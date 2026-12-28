@@ -4,11 +4,11 @@ fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 src/main.hype:1:49: error: `Str` has no size of its own, so it is held behind a reference or a pointer
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
                                                 ^^^
-src/main.hype:5:20: error: a default of `Deferred[i32]` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out
-struct Defers { d: Deferred[i32] }
+src/main.hype:5:20: error: a default of `Deferred<i32>` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out
+struct Defers { d: Deferred<i32> }
                    ^^^^^^^^^^^^^
-src/main.hype:9:19: error: a default of `Given[i32]` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out
-struct Gives { d: Given[i32] }
+src/main.hype:9:19: error: a default of `Given<i32>` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out
+struct Gives { d: Given<i32> }
                   ^^^^^^^^^^
 src/main.hype:13:13: error: a `Str` is reached through a reference alone, as `&text[i..j]`
     let b = *"text"

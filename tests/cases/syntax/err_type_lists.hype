@@ -10,5 +10,6 @@ fn d() {
     let v: Vec<u8 = 3
     let u = f(a < b, c > (d))
     let t = Array<u8, N >> 1>.new()
+    let a: Array<u8, 1..> = [0]
 }
 effect Named<T> { }

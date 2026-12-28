@@ -4,7 +4,7 @@
 use core.panic.assert
 
 /// A set of bytes.
-pub struct ByteSet { has: Array[bool, 256] }
+pub struct ByteSet { has: Array<bool, 256> }
 
 comptime LETTERS_AND_DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -24,7 +24,7 @@ pub comptime LF = 0x0a_u8
 pub comptime DEL = 0x7f_u8
 
 impl ByteSet {
-    pub fn of(texts: Array[&Str, 2]) -> ByteSet {
+    pub fn of(texts: Array<&Str, 2>) -> ByteSet {
         mut has = Array.filled(false)
         for text in &texts {
             for byte in text.as_bytes() {
@@ -104,16 +104,16 @@ pub fn to_lower(byte: u8) -> u8 {
 }
 
 /// The number that decimal digits are, and nothing beside them. `None` where it is no `u64` too.
-pub fn decimal(bytes: &[u8]) -> Option[u64] {
+pub fn decimal(bytes: &[u8]) -> Option<u64> {
     number(bytes, 10)
 }
 
 /// The number that digits of base 16 are.
-pub fn hex(bytes: &[u8]) -> Option[u64] {
+pub fn hex(bytes: &[u8]) -> Option<u64> {
     number(bytes, 16)
 }
 
-fn number(bytes: &[u8], base: u64) -> Option[u64] {
+fn number(bytes: &[u8], base: u64) -> Option<u64> {
     if bytes.is_empty() {
         return None
     }
@@ -134,7 +134,7 @@ fn number(bytes: &[u8], base: u64) -> Option[u64] {
 
 comptime U64_MAX = 0xffff_ffff_ffff_ffff_u64
 
-fn hex_digit(byte: u8) -> Option[u64] {
+fn hex_digit(byte: u8) -> Option<u64> {
     let lower = byte | 0x20
     if 0x30 <= byte && byte <= 0x39 {
         Some(u64.from(byte - 0x30))

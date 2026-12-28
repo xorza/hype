@@ -41,7 +41,7 @@ pub enum PatternError {
     MoveInPattern(ty: TyId, at: Location),
     /// A `match` that leaves values out: `missing` is one, as a pattern is written, and `grows`
     /// the enum it is of, where that is one whose variants may grow.
-    NonExhaustive(missing: Symbol, grows: Option[Location], at: Location),
+    NonExhaustive(missing: Symbol, grows: Option<Location>, at: Location),
     /// An arm of `found` patterns, where `expected` values are matched.
     ArmPatterns(expected: usize, found: usize, at: Location),
     /// `.Circle`, matched against a value of `ty`, which is no enum.
@@ -50,7 +50,7 @@ pub enum PatternError {
     VariantOutOfPattern(name: Symbol, at: Location),
     /// A pattern of a `let`, a `for` or a parameter that may not match: `missing` is a value it does not, and
     /// `grows` the enum it is of, where that is one whose variants may grow.
-    Refutable(missing: Symbol, grows: Option[Location], at: Location),
+    Refutable(missing: Symbol, grows: Option<Location>, at: Location),
     /// The pattern of an `is` that every value matches.
     AlwaysMatches(at: Location),
     /// A name an `is` binds where nothing stands that could read it.
@@ -259,7 +259,7 @@ pub enum OrDiffers {
 }
 
 /// The note of the enum whose variants may grow, which is what a pattern leaves out.
-fn grown(program: &Program, grows: Option[Location]) -> Vec[Note] {
+fn grown(program: &Program, grows: Option<Location>) -> Vec<Note> {
     let at = grows else { return Vec.new(program.heap) }
     note(
         program,

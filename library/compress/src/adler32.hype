@@ -35,20 +35,20 @@ impl Adler32 {
     /// As [Chromium's zlib](https://chromium.googlesource.com/chromium/src/third_party/zlib/+/refs/heads/main/adler32_simd.c) does it: a byte counts in `b` once for itself and
     /// for each that follows it, so it is known from the sums of what stands at each place of a step, and from what the steps before gave.
     fn add_steps(self: &mut Self, bytes: &[u8]) {
-        mut even: Simd[u16, 16] = Simd.filled(0)
-        mut odd: Simd[u16, 16] = Simd.filled(0)
+        mut even: Simd<u16, 16> = Simd.filled(0)
+        mut odd: Simd<u16, 16> = Simd.filled(0)
         // The bytes of the steps before, and the sum of that over the steps.
-        mut before: Simd[u32, 8] = Simd.filled(0)
-        mut of_before: Simd[u32, 8] = Simd.filled(0)
+        mut before: Simd<u32, 8> = Simd.filled(0)
+        mut of_before: Simd<u32, 8> = Simd.filled(0)
         mut at = 0_usize
         while at < bytes.len() {
-            let pairs = Simd[u16, 16].from_bits(Simd[u8, STEP].load(&bytes[at..]))
+            let pairs = Simd<u16, 16>.from_bits(Simd<u8, STEP>.load(&bytes[at..]))
             let low = pairs & Simd.filled(0xff)
             let high = pairs >> 8
             even = even.wrapping_add(low)
             odd = odd.wrapping_add(high)
             of_before = of_before.wrapping_add(before)
-            let fours = Simd[u32, 8].from_bits(low.wrapping_add(high))
+            let fours = Simd<u32, 8>.from_bits(low.wrapping_add(high))
             before = before.wrapping_add(fours & Simd.filled(0xffff)).wrapping_add(fours >> 16)
             at += STEP
         }
@@ -73,7 +73,7 @@ impl Adler32 {
 }
 
 test "a sum is that of every other tool, in whatever parts it is made" {
-    mut bytes: Array[u8, 300] = Array.filled(0)
+    mut bytes: Array<u8, 300> = Array.filled(0)
     for at in 0..300_usize {
         bytes[at] = u8.wrapping_from(at * at)
     }
@@ -95,7 +95,7 @@ test "a sum is that of every other tool, in whatever parts it is made" {
 }
 
 test "the largest bytes do not outgrow the sums" {
-    let bytes: Array[u8, 40_000] = Array.filled(255)
+    let bytes: Array<u8, 40_000> = Array.filled(255)
     mut adler = Adler32.new()
     adler.add(&bytes)
     assert(adler.get() == 0x0ab0_acd6)

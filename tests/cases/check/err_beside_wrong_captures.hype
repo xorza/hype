@@ -4,8 +4,8 @@ name = "corpus.err_beside_wrong_captures"
 // What a closure captures is told of beside what is wrong in it, or in what it is given to.
 struct Key { id: u32 }
 fn takes(key: Key) -> i32 { 1 }
-fn run[T](f: fn() -> T) -> T { f() }
-fn both[E](f: fn() -> i32) -> i32 { f() }
+fn run<T>(f: fn() -> T) -> T { f() }
+fn both<E>(f: fn() -> i32) -> i32 { f() }
 fn a(key: Key) { let b = run(|| takes(key.move())) }
 fn b(key: Key) { let b = run(|| takes(key.move()) + missing) }
 fn c(key: Key) { let b = run(|| takes(key.move()) + true) }
@@ -14,8 +14,8 @@ fn e(key: Key) { let b: bool = run(|| takes(key.move())) }
 fn f(key: u32) { let b = both(|| takes(Key(id: key.move()))) }
 fn g(key: u32) { let b = run(|| takes(Key(id: key.move()))) }
 fn main() { }
-fn made(key: Key) -> Result[i32, u8] { Ok(1) }
-fn part[E](f: fn() -> Result[i32, E]) { }
+fn made(key: Key) -> Result<i32, u8> { Ok(1) }
+fn part<E>(f: fn() -> Result<i32, E>) { }
 fn h(key: Key) { part(|| made(key.move())?) }
 fn i(key: Key) { run(|| made(key.move())?).drop() }
 fn j(key: Key) { run(|| takes(key.move())?).drop() }

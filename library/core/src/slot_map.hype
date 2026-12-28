@@ -14,31 +14,31 @@ use runs.{FIRST, Runs}
 
 comptime VERSION_MAX = 0xffff_ffff_u32
 
-/// Names a value of a `SlotMap[T]`, and finds nothing once that value is gone, whatever has come since. It is
-/// copied, whatever `T` is. One of another `SlotMap[T]` may find a value here, as nothing in it says whose it is.
-export struct Id[T] {
+/// Names a value of a `SlotMap<T>`, and finds nothing once that value is gone, whatever has come since. It is
+/// copied, whatever `T` is. One of another `SlotMap<T>` may find a value here, as nothing in it says whose it is.
+export struct Id<T> {
     /// Its number among the `Runs`.
     pub slot: u32,
     /// How many values the slot had before.
     pub version: u32,
 }
 
-impl[T] Copy for Id[T] { }
+impl<T> Copy for Id<T> { }
 
-impl[T] Eq for Id[T] {
+impl<T> Eq for Id<T> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.slot == other.slot && self.version == other.version
     }
 }
 
-impl[T] Hash for Id[T] {
+impl<T> Hash for Id<T> {
     fn hash(self: &Self, into: &mut Hasher) {
         into.add(u64.from(self.version) << 32 | u64.from(self.slot))
     }
 }
 
 /// `Id(2v5)`: the sixth value of the third slot.
-impl[T] Show for Id[T] {
+impl<T> Show for Id<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.write("Id(${usize.from(self.slot) - FIRST}v${self.version})")
     }
@@ -48,17 +48,17 @@ impl[T] Show for Id[T] {
 /// are. They are gone through in no order of the program's: a value may stand where an older one was.
 ///
 /// No value moves for another to come, and the memory is kept until the map ends. It has room for 2^32 - 16.
-export struct SlotMap[T, A: Alloc = Heap] {
-    slots: Runs[Slot[T], A],
+export struct SlotMap<T, A: Alloc = Heap> {
+    slots: Runs<Slot<T>, A>,
     /// A bit for each slot by its number, set where it is `Taken`: to go through the values with no look at
     /// the slots between them.
-    taken: Runs[u64, A],
+    taken: Runs<u64, A>,
     /// The free slot that is taken next, or 0.
     free: u32,
     len: usize,
 }
 
-enum Slot[T] {
+enum Slot<T> {
     /// To be taken under `version`, and after it the slot `next`, unless that is 0.
     Free(version: u32, next: u32),
     Taken(version: u32, value: T),
@@ -68,8 +68,8 @@ enum Slot[T] {
     Retired,
 }
 
-impl[T, A: Alloc + Copy] SlotMap[T, A] {
-    export fn new(alloc: A) -> SlotMap[T, A] {
+impl<T, A: Alloc + Copy> SlotMap<T, A> {
+    export fn new(alloc: A) -> SlotMap<T, A> {
         SlotMap(slots: Runs.new(alloc), taken: Runs.new(alloc), free: 0, len: 0)
     }
 
@@ -82,39 +82,39 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     }
 
     /// Takes `value` in, and gives the id it is found by from here on.
-    export fn add(self: &mut Self, value: T) -> Id[T] {
+    export fn add(self: &mut Self, value: T) -> Id<T> {
         let id = self.next_id()
         self.fill(id, value.move())
         id
     }
 
     /// As `add`, of the value that `make` gives for the id it will have.
-    export fn add_with(self: &mut Self, make: fn(Id[T]) -> T) -> Id[T] {
+    export fn add_with(self: &mut Self, make: fn(Id<T>) -> T) -> Id<T> {
         let id = self.next_id()
         self.fill(id, make(id))
         id
     }
 
-    export fn get(self: &Self, id: Id[T]) -> Option[&T] {
+    export fn get(self: &Self, id: Id<T>) -> Option<&T> {
         match self.slots.get(usize.from(id.slot))? {
             .Taken(version:, value:) if *version == id.version => Some(value),
             _ => None,
         }
     }
 
-    export fn get_mut(self: &mut Self, id: Id[T]) -> Option[&mut T] {
+    export fn get_mut(self: &mut Self, id: Id<T>) -> Option<&mut T> {
         match self.slots.get_mut(usize.from(id.slot))? {
             .Taken(version:, value:) if *version == id.version => Some(value),
             _ => None,
         }
     }
 
-    export fn contains(self: &Self, id: Id[T]) -> bool {
+    export fn contains(self: &Self, id: Id<T>) -> bool {
         self.get(id) is Some(_)
     }
 
     /// Takes the value of `id` out, or `None` where it is gone.
-    export fn remove(self: &mut Self, id: Id[T]) -> Option[T] {
+    export fn remove(self: &mut Self, id: Id<T>) -> Option<T> {
         if !self.contains(id) {
             return None
         }
@@ -123,7 +123,7 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     }
 
     /// Ends each value for which `holds` is false.
-    export fn keep(self: &mut Self, holds: &mut fn(Id[T], &mut T) -> bool) {
+    export fn keep(self: &mut Self, holds: &mut fn(Id<T>, &mut T) -> bool) {
         mut walk = Walk.new()
         while walk.next(&self.slots, &self.taken) is Some(Found(number:, ..)) {
             let ending = match &mut self.slots[number] {
@@ -160,11 +160,11 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     /// Lends `change` the value of `id` and beside it the map, in which the id finds nothing meanwhile, and gives
     /// what `change` does, or `None` where the value was gone. The value ends where `change` has cleared the map, or
     /// has put another in its place.
-    export fn update[R](
+    export fn update<R>(
         self: &mut Self,
-        id: Id[T],
-        change: fn(&mut T, &mut SlotMap[T, A]) -> R,
-    ) -> Option[R] {
+        id: Id<T>,
+        change: fn(&mut T, &mut SlotMap<T, A>) -> R,
+    ) -> Option<R> {
         if !self.contains(id) {
             return None
         }
@@ -179,23 +179,23 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     }
 
     /// Whether the value of `id` is lent by `update`.
-    pub fn awaits(self: &Self, id: Id[T]) -> bool {
+    pub fn awaits(self: &Self, id: Id<T>) -> bool {
         self.slots.get(usize.from(id.slot)) is Some(.Awaiting(version)) && *version == id.version
     }
 
     /// Each value with its id: `for (id:, value:) in &map`.
-    export fn iter(self: &Self) -> Iter[T, A] {
+    export fn iter(self: &Self) -> Iter<T, A> {
         Iter(map: self, walk: Walk.new(), left: self.len)
     }
 
     /// As `iter`, each value to change.
-    export fn iter_mut(self: &mut Self) -> IterMut[T, A] {
+    export fn iter_mut(self: &mut Self) -> IterMut<T, A> {
         let left = self.len
         IterMut(map: self, walk: Walk.new(), left:)
     }
 
     /// The id that the next value gets.
-    fn next_id(self: &Self) -> Id[T] {
+    fn next_id(self: &Self) -> Id<T> {
         if self.free == 0 {
             return Id(slot: u32.from(self.slots.end()), version: 0)
         }
@@ -206,7 +206,7 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     }
 
     /// Puts `value` in the slot of the `next_id`.
-    fn fill(self: &mut Self, id: Id[T], value: T) {
+    fn fill(self: &mut Self, id: Id<T>, value: T) {
         let number = usize.from(id.slot)
         let slot = Slot.Taken(version: id.version, value: value.move())
         if number == self.slots.end() {
@@ -225,7 +225,7 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     }
 
     /// The value of `id`, which is there, whose slot is `after` from here on.
-    fn take(self: &mut Self, id: Id[T], after: Slot[T]) -> T {
+    fn take(self: &mut Self, id: Id<T>, after: Slot<T>) -> T {
         let number = usize.from(id.slot)
         self.taken[number / 64 + FIRST] &= !bit_of(number)
         self.len -= 1
@@ -236,7 +236,7 @@ impl[T, A: Alloc + Copy] SlotMap[T, A] {
     }
 
     /// What the slot of `id` is once that is gone, which the caller puts there.
-    fn freed(self: &mut Self, id: Id[T]) -> Slot[T] {
+    fn freed(self: &mut Self, id: Id<T>) -> Slot<T> {
         if id.version == VERSION_MAX {
             return Slot.Retired
         }
@@ -256,33 +256,33 @@ fn bit_of(number: usize) -> u64 {
 }
 
 /// From one slot that is taken to the next, by up to 64 at once that stand side by side and whose bits are in one word.
-struct Walk[T] {
+struct Walk<T> {
     /// The number of the first of them, or 0 before any.
     first: usize,
     /// The bits of those still to come, from that of `first` on.
     bits: u64,
     /// Where the slot `first` is.
-    start: *mut Slot[T],
+    start: *mut Slot<T>,
 }
 
 // It is beside a borrow of the map or the map itself wherever it is kept, and that says who may have the values.
-unsafe impl[T] Send for Walk[T] { }
-unsafe impl[T] Sync for Walk[T] { }
+unsafe impl<T> Send for Walk<T> { }
+unsafe impl<T> Sync for Walk<T> { }
 
 /// A slot that is taken, by its number.
-struct Found[T] { number: usize, slot: *mut Slot[T] }
+struct Found<T> { number: usize, slot: *mut Slot<T> }
 
-impl[T] Walk[T] {
-    fn new() -> Walk[T] {
+impl<T> Walk<T> {
+    fn new() -> Walk<T> {
         Walk(first: 0, bits: 0, start: ptr.dangling())
     }
 
     /// The next slot of `slots`, whose bits are `taken`: the same ones at each call.
-    fn next[A: Alloc](
+    fn next<A: Alloc>(
         self: &mut Self,
-        slots: &Runs[Slot[T], A],
-        taken: &Runs[u64, A],
-    ) -> Option[Found[T]] {
+        slots: &Runs<Slot<T>, A>,
+        taken: &Runs<u64, A>,
+    ) -> Option<Found<T>> {
         while self.bits == 0 {
             // The first two runs have fewer than 64, and share a word.
             let first = if self.first == 0 {
@@ -306,12 +306,12 @@ impl[T] Walk[T] {
     }
 }
 
-export struct Iter[T, A: Alloc] { map: &SlotMap[T, A], walk: Walk[T], left: usize }
+export struct Iter<T, A: Alloc> { map: &SlotMap<T, A>, walk: Walk<T>, left: usize }
 
-impl[T, A: Alloc] Iterator for Iter[T, A] {
-    type Item = (id: Id[T], value: &T)
+impl<T, A: Alloc> Iterator for Iter<T, A> {
+    type Item = (id: Id<T>, value: &T)
 
-    fn next(self: &mut Self) -> Option[(id: Id[T], value: &T)] {
+    fn next(self: &mut Self) -> Option<(id: Id<T>, value: &T)> {
         let Found(number:, slot:) = self.walk.next(&self.map.slots, &self.map.taken)?
         self.left -= 1
         match unsafe { &*slot } {
@@ -327,12 +327,12 @@ impl[T, A: Alloc] Iterator for Iter[T, A] {
     }
 }
 
-export struct IterMut[T, A: Alloc] { map: &mut SlotMap[T, A], walk: Walk[T], left: usize }
+export struct IterMut<T, A: Alloc> { map: &mut SlotMap<T, A>, walk: Walk<T>, left: usize }
 
-impl[T, A: Alloc] Iterator for IterMut[T, A] {
-    type Item = (id: Id[T], value: &mut T)
+impl<T, A: Alloc> Iterator for IterMut<T, A> {
+    type Item = (id: Id<T>, value: &mut T)
 
-    fn next(self: &mut Self) -> Option[(id: Id[T], value: &mut T)] {
+    fn next(self: &mut Self) -> Option<(id: Id<T>, value: &mut T)> {
         let Found(number:, slot:) = self.walk.next(&self.map.slots, &self.map.taken)?
         self.left -= 1
         // No slot is given twice.
@@ -349,38 +349,38 @@ impl[T, A: Alloc] Iterator for IterMut[T, A] {
     }
 }
 
-impl[T, A: Alloc + Copy] IntoIterator for &SlotMap[T, A] {
-    type IntoIter = Iter[T, A]
+impl<T, A: Alloc + Copy> IntoIterator for &SlotMap<T, A> {
+    type IntoIter = Iter<T, A>
 
-    fn into_iter(self: Self) -> Iter[T, A] {
+    fn into_iter(self: Self) -> Iter<T, A> {
         self.iter()
     }
 }
 
-impl[T, A: Alloc + Copy] IntoIterator for &mut SlotMap[T, A] {
-    type IntoIter = IterMut[T, A]
+impl<T, A: Alloc + Copy> IntoIterator for &mut SlotMap<T, A> {
+    type IntoIter = IterMut<T, A>
 
-    fn into_iter(self: Self) -> IterMut[T, A] {
+    fn into_iter(self: Self) -> IterMut<T, A> {
         self.iter_mut()
     }
 }
 
 /// Each value given away, with the id it had.
-impl[T, A: Alloc + Copy] IntoIterator for SlotMap[T, A] {
-    type IntoIter = Drain[T, A]
+impl<T, A: Alloc + Copy> IntoIterator for SlotMap<T, A> {
+    type IntoIter = Drain<T, A>
 
-    fn into_iter(self: Self) -> Drain[T, A] {
+    fn into_iter(self: Self) -> Drain<T, A> {
         Drain(map: self.move(), walk: Walk.new())
     }
 }
 
 /// The values of a map given away.
-export struct Drain[T, A: Alloc + Copy] { map: SlotMap[T, A], walk: Walk[T] }
+export struct Drain<T, A: Alloc + Copy> { map: SlotMap<T, A>, walk: Walk<T> }
 
-impl[T, A: Alloc + Copy] Iterator for Drain[T, A] {
-    type Item = (id: Id[T], value: T)
+impl<T, A: Alloc + Copy> Iterator for Drain<T, A> {
+    type Item = (id: Id<T>, value: T)
 
-    fn next(self: &mut Self) -> Option[(id: Id[T], value: T)] {
+    fn next(self: &mut Self) -> Option<(id: Id<T>, value: T)> {
         let Found(number:, ..) = self.walk.next(&self.map.slots, &self.map.taken)?
         let version = match &self.map.slots[number] {
             .Taken(version:, ..) => *version,
@@ -395,22 +395,22 @@ impl[T, A: Alloc + Copy] Iterator for Drain[T, A] {
     }
 }
 
-impl[T, A: Alloc + Copy] Index[Id[T]] for SlotMap[T, A] {
+impl<T, A: Alloc + Copy> Index<Id<T>> for SlotMap<T, A> {
     type Output = T
 
-    fn index(self: &Self, id: Id[T]) -> &T {
+    fn index(self: &Self, id: Id<T>) -> &T {
         self.get(id) else { panic("the value of ${id} is gone") }
     }
 }
 
-impl[T, A: Alloc + Copy] IndexMut[Id[T]] for SlotMap[T, A] {
-    fn index_mut(self: &mut Self, id: Id[T]) -> &mut T {
+impl<T, A: Alloc + Copy> IndexMut<Id<T>> for SlotMap<T, A> {
+    fn index_mut(self: &mut Self, id: Id<T>) -> &mut T {
         self.get_mut(id) else { panic("the value of ${id} is gone") }
     }
 }
 
 test "a slot whose versions have run out is not taken again" fn(heap: Heap) {
-    mut map: SlotMap[u8] = SlotMap.new(heap)
+    mut map: SlotMap<u8> = SlotMap.new(heap)
     let first = map.add(1)
     assert(map.remove(first) == Some(1))
     map.slots[FIRST] = Slot.Free(version: VERSION_MAX - 1, next: 0)

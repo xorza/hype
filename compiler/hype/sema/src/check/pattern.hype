@@ -58,7 +58,7 @@ use value.symbol.Symbol
 pub(parent) struct Part {
     pub ty: TyId,
     /// How a name binds it where a reference leads to it: as such a reference.
-    pub lent: Option[Mutability],
+    pub lent: Option<Mutability>,
 }
 
 impl Part {
@@ -70,7 +70,7 @@ impl Part {
 
 /// A name a pattern bound, and how a reference to it is what it binds, where one is.
 @derive(Copy, Eq)
-pub(parent) struct Bound { pub binding: BindingId, pub lent: Option[Mutability] }
+pub(parent) struct Bound { pub binding: BindingId, pub lent: Option<Mutability> }
 
 /// A binding of the pattern being checked, which a second binding of its name is reported
 /// against.
@@ -84,7 +84,7 @@ pub struct OrName {
     name: Symbol,
     binding: BindingId,
     /// Where the side being checked binds it, once it does.
-    pub(parent) seen: Option[TokenId],
+    pub(parent) seen: Option<TokenId>,
 }
 
 /// An `A | B` being checked.
@@ -93,7 +93,7 @@ pub struct OrFrame {
     /// Where the names its first side binds start in `or_names`.
     pub(parent) first: usize,
     /// Where they end, once the first side is checked: each side after it binds them.
-    first_end: Option[usize],
+    first_end: Option<usize>,
 }
 
 /// What a struct or a variant pattern names, with the generic arguments written after the
@@ -155,7 +155,7 @@ fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
 pub(parent) fn behind_references(
     checker: &mut Checker,
     mut part: Part,
-) -> (part: Part, passed: Vec[TyId]) {
+) -> (part: Part, passed: Vec<TyId>) {
     mut layers = Vec.new(checker.heap)
     loop {
         part.ty = resolved(checker, part.ty)
@@ -341,7 +341,7 @@ fn unit_variant_pattern(
 
 /// The pattern of the variant at `variant` where a value of `ty` is matched: its parts alone where
 /// that is `Never`, which has no variant.
-fn variant_or_parts(checker: &Checker, variant: usize, fields: IdList[Pat], ty: TyId) -> Pat {
+fn variant_or_parts(checker: &Checker, variant: usize, fields: IdList<Pat>, ty: TyId) -> Pat {
     if ty == checker.never { Pat.Fields(fields) } else { Pat.Variant(variant:, fields:) }
 }
 
@@ -373,7 +373,7 @@ fn pattern_adt(
     written: StatedArgs,
     ty: TyId,
     node: NodeId,
-) -> Result[(ty: TyId, written: TyId), Reported] {
+) -> Result<(ty: TyId, written: TyId), Reported> {
     if written is .Unstated {
         match checker.kind(ty) {
             .Adt(def: of, ..) => {
@@ -406,7 +406,7 @@ fn patterns_alone(checker: &mut Checker, args: NodeList) {
 }
 
 /// The patterns of fields, each checked against `part`, whichever it is of.
-fn patterns_of(checker: &mut Checker, args: NodeList, part: Part) -> IdList[Pat] {
+fn patterns_of(checker: &mut Checker, args: NodeList, part: Part) -> IdList<Pat> {
     let mark = checker.walk.pat_stack.len()
     for nth in 0..args.len() {
         let arg = checker.names.nth(args, nth)
@@ -429,7 +429,7 @@ fn pattern_constructor(
     checker: &mut Checker,
     callee: NodeId,
     ty: TyId,
-) -> Result[Constructor, Reported] {
+) -> Result<Constructor, Reported> {
     let name = match checker.names.node(callee) {
         .VariantName(name) => name,
         _ => return constructor(checker, callee),
@@ -462,7 +462,7 @@ pub(parent) fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
 }
 
 /// The `comptime` binding `name` of the module, the type or the effect at `base`, if it is one's.
-fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Option[DefId] {
+fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Option<DefId> {
     let symbol = checker.names.symbol(name)
     if checker.module_before_dot(base) is Some(module) {
         let def = *checker.names.program.sources.modules[module].items.get(&symbol)?
@@ -480,8 +480,8 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
 /// `Shape.Circle` or `geometry.Shape.Circle`, with the generic arguments written after
-/// the type: `Point[i32]`, `Shape[f64].Circle`.
-pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor, Reported] {
+/// the type: `Point<i32>`, `Shape<f64>.Circle`.
+pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructor, Reported> {
     let (callee:, written:) = match checker.names.node(callee) {
         .Bracket(base:, args:) | .Generic(base:, args:) => {
             (callee: base, written: Some(WrittenArgs(args:, node: callee)))
@@ -547,7 +547,7 @@ pub(parent) fn variant_named(
     checker: &mut Checker,
     def: DefId,
     name: TokenId,
-) -> Result[usize, Reported] {
+) -> Result<usize, Reported> {
     enum_variants(&mut checker.names, def)?.drop()
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
@@ -593,7 +593,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
     if kind == TyKind.Error || kind == TyKind.NeverTy {
         return push_pat(checker, Pat.Wild, ty, node)
     }
-    mut layers: Vec[TyId] = Vec.new(checker.heap)
+    mut layers: Vec<TyId> = Vec.new(checker.heap)
     let is_taken = match kind {
         .StrTy => found == checker.text_ref,
         .Infer(..) => {
@@ -720,7 +720,7 @@ fn fields_pattern(
     mut is_whole = count is Some(_)
     // Whether every pattern says which field it is, so the fields left out are known.
     mut is_labeled = true
-    mut rest: Option[NodeId] = None
+    mut rest: Option<NodeId> = None
     for nth in 0..fields.len() {
         let field = checker.names.nth(fields, nth)
         let (inner:, name:) = match checker.names.node(field) {
@@ -910,7 +910,7 @@ fn bound_ty(
     token: TokenId,
     mutability: Mutability,
     part: Part,
-) -> (lent: Option[Mutability], ty: TyId) {
+) -> (lent: Option<Mutability>, ty: TyId) {
     let lent = match part.lent {
         Some(found) => (checker.kind(part.ty) != TyKind.Error).then(|| found),
         None => None,
@@ -1184,7 +1184,7 @@ pub(parent) fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> PatId
 }
 
 /// Whether a pattern matches some variants and every value of each, which `named` gets.
-fn names_whole(checker: &Checker, pat: PatId, named: &mut Vec[usize]) -> bool {
+fn names_whole(checker: &Checker, pat: PatId, named: &mut Vec<usize>) -> bool {
     match checker.body.hir.pats[pat] {
         .Variant(variant:, fields:) => {
             named.push(variant)
@@ -1226,7 +1226,7 @@ pub(parent) enum BoundIn {
 
 /// The names a pattern binds in those `of`, after those in `bound`. The sides of an `|` may bind a
 /// name each in its own way.
-pub(parent) fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut Vec[Bound]) {
+pub(parent) fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut Vec<Bound>) {
     if of == BoundIn.Known && checker.body.hir.pat_tys[pat] == checker.error {
         return
     }
@@ -1254,7 +1254,7 @@ pub(parent) fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut 
 pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> ExprId {
     let ty = checker.ty(scrutinee)
     let ty = resolved(checker, ty)
-    mut names: Vec[Bound] = Vec.new(checker.heap)
+    mut names: Vec<Bound> = Vec.new(checker.heap)
     for pat in pats {
         // What one of another type binds is no part of the value.
         let matched = checker.body.hir.pat_tys[*pat]

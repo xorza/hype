@@ -45,13 +45,13 @@ export enum At {
 
 /// A commit by its full name, which is a SHA-1.
 @derive(Copy, Eq, Hash)
-export struct CommitId { digest: Array[u8, 20] }
+export struct CommitId { digest: Array<u8, 20> }
 
 /// How many digits name a commit to a reader.
 comptime SHORT_LEN: usize = 12
 
 impl CommitId {
-    export fn new(text: &Str) -> Option[Self] {
+    export fn new(text: &Str) -> Option<Self> {
         mut commit = CommitId(digest: Array.filled(0))
         hex.read_into(text, commit.digest.as_mut_slice()) catch _ { return None }
         Some(commit)
@@ -60,7 +60,7 @@ impl CommitId {
 
 impl At {
     /// The one written as `text`: a version's tag, or a commit's full name.
-    export fn of_text(text: &Str) -> Option[Self] {
+    export fn of_text(text: &Str) -> Option<Self> {
         if Version.of_tag(text) is Some(version) {
             return Some(At.Tag(version))
         }
@@ -95,18 +95,18 @@ impl Show for At {
 
 /// The fields of an entry, each where its value is written.
 struct Fields {
-    git: Option[NodeId],
-    name: Option[NodeId],
-    path: Option[NodeId],
-    tag: Option[NodeId],
-    commit: Option[NodeId],
-    hash: Option[NodeId],
+    git: Option<NodeId>,
+    name: Option<NodeId>,
+    path: Option<NodeId>,
+    tag: Option<NodeId>,
+    commit: Option<NodeId>,
+    hash: Option<NodeId>,
 }
 
 impl Release {
     /// Reads `value`, the named tuple `fields` of which one is `git`. Each field that is wrong is
     /// reported.
-    pub fn read(reader: &mut Reader, value: NodeId, fields: &[NodeId]) -> Option[Release] {
+    pub fn read(reader: &mut Reader, value: NodeId, fields: &[NodeId]) -> Option<Release> {
         let heap = reader.heap
         let fields = Fields.read(reader, value, fields)?
         let repository = read_field(reader, fields.git, Form.Repository, |text| {
@@ -185,7 +185,7 @@ impl Show for Origin {
 impl Fields {
     /// Reads which field is where. One that an entry has none of, or that is written twice, is
     /// reported.
-    fn read(reader: &mut Reader, value: NodeId, nodes: &[NodeId]) -> Option[Fields] {
+    fn read(reader: &mut Reader, value: NodeId, nodes: &[NodeId]) -> Option<Fields> {
         let ast = reader.ast
         mut fields = Fields(git: None, name: None, path: None, tag: None, commit: None, hash: None)
         for node in nodes {
@@ -214,7 +214,7 @@ impl Fields {
 }
 
 /// Whether `field` had no value before this one.
-fn set(field: &mut Option[NodeId], value: NodeId) -> bool {
+fn set(field: &mut Option<NodeId>, value: NodeId) -> bool {
     let is_new = *field is None
     *field = Some(value)
     is_new
@@ -222,12 +222,12 @@ fn set(field: &mut Option[NodeId], value: NodeId) -> bool {
 
 /// Reads a field that is a text of the form `form`, where the entry has it. One that is not is
 /// reported.
-fn read_field[T](
+fn read_field<T>(
     reader: &mut Reader,
-    field: Option[NodeId],
+    field: Option<NodeId>,
     form: Form,
-    read: &fn(&Str) -> Option[T],
-) -> Option[T] {
+    read: &fn(&Str) -> Option<T>,
+) -> Option<T> {
     let value = field?
     let given = read(reader.string(value)?.as_str())
     if given is None {

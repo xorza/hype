@@ -14,7 +14,7 @@ use subtle.{bytes_eq, constant_time_less_or_eq_bytes}
 @derive(Copy)
 pub struct P256Element {
     // Values are represented internally always in the Montgomery domain, and converted in `bytes` and `from_bytes`.
-    x: Array[u64, 4],
+    x: Array<u64, 4>,
 }
 
 pub comptime P256_ELEMENT_LEN = 32_usize
@@ -29,7 +29,7 @@ impl P256Element {
     }
 
     /// The element of the limbs, which are of the Montgomery domain and below the prime.
-    pub fn from_montgomery(x: Array[u64, 4]) -> P256Element {
+    pub fn from_montgomery(x: Array<u64, 4>) -> P256Element {
         P256Element(x:)
     }
 
@@ -40,11 +40,11 @@ impl P256Element {
 
     /// 1 where it is 0, and 0 where it is not.
     pub fn is_zero(self: &Self) -> u64 {
-        bytes_eq(&self.bytes(), &Array[u8, P256_ELEMENT_LEN].filled(0))
+        bytes_eq(&self.bytes(), &Array<u8, P256_ELEMENT_LEN>.filled(0))
     }
 
     /// The 32-byte big-endian encoding.
-    pub fn bytes(self: &Self) -> Array[u8, P256_ELEMENT_LEN] {
+    pub fn bytes(self: &Self) -> Array<u8, P256_ELEMENT_LEN> {
         mut out = p256_to_bytes(&p256_from_montgomery(&self.x))
         out.as_mut_slice().reverse()
         out
@@ -52,7 +52,7 @@ impl P256Element {
 
     /// The element that `v` encodes, big-endian, or `None` where it is not 32 bytes or encodes a value higher than
     /// 2²⁵⁶ - 2²²⁴ + 2¹⁹² + 2⁹⁶ - 1.
-    pub fn from_bytes(v: &[u8]) -> Option[P256Element] {
+    pub fn from_bytes(v: &[u8]) -> Option<P256Element> {
         if v.len() != P256_ELEMENT_LEN {
             return None
         }
@@ -64,7 +64,7 @@ impl P256Element {
             return None
         }
 
-        mut little = Array[u8, P256_ELEMENT_LEN].filled(0)
+        mut little = Array<u8, P256_ELEMENT_LEN>.filled(0)
         little.as_mut_slice().copy_from(v)
         little.as_mut_slice().reverse()
         Some(P256Element(x: p256_to_montgomery(&p256_from_bytes(&little))))

@@ -64,7 +64,7 @@ src/aliases.hype:35:13: error: `F` names `fn(u8)`, which is no struct and no enu
 src/aliases.hype:36:15: error: `Option` has no variant `X`
     if n is O.X { }
               ^
-src/aliases.hype:37:13: error: expected `u8`, found `Option[u8]`
+src/aliases.hype:37:13: error: expected `u8`, found `Option<u8>`
     if n is O.Some(_) { }
             ^^^^^^^^^
 src/aliases.hype:38:13: error: `N` names `Never`, which is no struct and no enum: a value of it is written with no name, and it has no functions
@@ -101,97 +101,97 @@ src/aliases.hype:49:1: error: the compiler has no marker `@T.x`, and one of the 
 @T.x struct S10 { }
 ^^^^
 src/bounded.hype:11:25: error: `b` takes no `self`: it is called on the type, and on no value
-fn a() { Slot(it: 1_u8).b[Str](1) }
+fn a() { Slot(it: 1_u8).b<Str>(1) }
                         ^
 src/bounded.hype:4:29: note: declared here
-impl[T: Small] Slot[T] { fn b[U](a: i32) { } }
+impl<T: Small> Slot<T> { fn b<U>(a: i32) { } }
                             ^
 src/bounded.hype:11:27: error: `Str` has no size of its own, and `U` of `Slot.b` takes no such type: a parameter marked `@unsized` does
-fn a() { Slot(it: 1_u8).b[Str](1) }
+fn a() { Slot(it: 1_u8).b<Str>(1) }
                           ^^^
 src/bounded.hype:12:25: error: `g` takes no `self`: it is called on the type, and on no value
-fn b() { Slot(it: true).g[Str](1) }
+fn b() { Slot(it: true).g<Str>(1) }
                         ^
 src/bounded.hype:5:17: note: declared here
-trait Give { fn g[U](a: i32)
+trait Give { fn g<U>(a: i32)
                 ^
 src/bounded.hype:12:27: error: `Str` has no size of its own, and `U` of `Give.g` takes no such type: a parameter marked `@unsized` does
-fn b() { Slot(it: true).g[Str](1) }
+fn b() { Slot(it: true).g<Str>(1) }
                           ^^^
 src/bounded.hype:13:25: error: `g` takes no `self`: it is called on the type, and on no value
 fn c() { Slot(it: true).g(1) }
                         ^
 src/bounded.hype:5:17: note: declared here
-trait Give { fn g[U](a: i32)
+trait Give { fn g<U>(a: i32)
                 ^
 src/bounded.hype:14:25: error: `gt` takes no `self`: it is called on the type, and on no value
-fn d() { Slot(it: true).gt[u8](1) }
+fn d() { Slot(it: true).gt<u8>(1) }
                         ^^
 src/bounded.hype:6:5: note: declared here
- fn gt[U: Small](a: i32) }
+ fn gt<U: Small>(a: i32) }
     ^^
 src/bounded.hype:15:26: error: `c` takes no `self`: it is called on the type, and on no value
-fn e() { Slot(it: 1_i32).c[u8](1) }
+fn e() { Slot(it: 1_i32).c<u8>(1) }
                          ^
 src/bounded.hype:9:21: note: declared here
-impl Slot[i32] { fn c[U: Small](a: i32) { } 
+impl Slot<i32> { fn c<U: Small>(a: i32) { } 
                     ^
 src/bounded.hype:16:26: error: `c` takes no `self`: it is called on the type, and on no value
-fn f() { Slot(it: 1_i32).c[Str](1) }
+fn f() { Slot(it: 1_i32).c<Str>(1) }
                          ^
 src/bounded.hype:9:21: note: declared here
-impl Slot[i32] { fn c[U: Small](a: i32) { } 
+impl Slot<i32> { fn c<U: Small>(a: i32) { } 
                     ^
 src/bounded.hype:16:28: error: `Str` has no size of its own, and `U` of `Slot.c` takes no such type: a parameter marked `@unsized` does
-fn f() { Slot(it: 1_i32).c[Str](1) }
+fn f() { Slot(it: 1_i32).c<Str>(1) }
                            ^^^
 src/bounded.hype:17:26: error: `d` takes no `self`: it is called on the type, and on no value
-fn g() { Slot(it: 1_i32).d[Str, Str](1) }
+fn g() { Slot(it: 1_i32).d<Str, Str>(1) }
                          ^
 src/bounded.hype:10:5: note: declared here
- fn d[U, V](a: i32) { } }
+ fn d<U, V>(a: i32) { } }
     ^
 src/bounded.hype:17:28: error: `Str` has no size of its own, and `U` of `Slot.d` takes no such type: a parameter marked `@unsized` does
-fn g() { Slot(it: 1_i32).d[Str, Str](1) }
+fn g() { Slot(it: 1_i32).d<Str, Str>(1) }
                            ^^^
 src/bounded.hype:17:33: error: `Str` has no size of its own, and `V` of `Slot.d` takes no such type: a parameter marked `@unsized` does
-fn g() { Slot(it: 1_i32).d[Str, Str](1) }
+fn g() { Slot(it: 1_i32).d<Str, Str>(1) }
                                 ^^^
 src/bounded.hype:18:26: error: `d` takes no `self`: it is called on the type, and on no value
 fn h() { Slot(it: 1_i32).d(1) }
                          ^
 src/bounded.hype:10:5: note: declared here
- fn d[U, V](a: i32) { } }
+ fn d<U, V>(a: i32) { } }
     ^
 src/bounded.hype:19:25: error: `b` takes no `self`: it is called on the type, and on no value
-fn i() { Slot(it: None).b[u8](1) }
+fn i() { Slot(it: None).b<u8>(1) }
                         ^
 src/bounded.hype:4:29: note: declared here
-impl[T: Small] Slot[T] { fn b[U](a: i32) { } }
+impl<T: Small> Slot<T> { fn b<U>(a: i32) { } }
                             ^
 src/constants.hype:7:27: error: `Held` takes 1 generic argument, and 0 are written
-fn a() { let a: Array[u8, Held.NONE] = [1] }
+fn a() { let a: Array<u8, Held.NONE> = [1] }
                           ^^^^
 src/constants.hype:8:27: error: `Held` takes 1 generic argument, and 0 are written
-fn b() { let a: Array[u8, Held.LEN] = [1] }
+fn b() { let a: Array<u8, Held.LEN> = [1] }
                           ^^^^
 src/constants.hype:9:36: error: `Held` has no `comptime` value `NONE`
-fn c() { let a: Array[u8, Held[u8].NONE] = [1] }
+fn c() { let a: Array<u8, Held<u8>.NONE> = [1] }
                                    ^^^^
 src/constants.hype:10:27: error: `Held` takes 1 generic argument, and 2 are written
-fn d() { let a: Array[u8, Held[u8, u8].LEN] = [1] }
+fn d() { let a: Array<u8, Held<u8, u8>.LEN> = [1] }
                           ^^^^^^^^^^^^
 src/constants.hype:11:27: error: `Two` takes 2 generic arguments, and 1 is written
-fn e() { let a: Array[u8, Two[u8].LEN] = [1] }
+fn e() { let a: Array<u8, Two<u8>.LEN> = [1] }
                           ^^^^^^^
 src/constants.hype:12:27: error: `Held` takes 1 generic argument, and 0 are written
-fn f() { let a: Array[u8, Held.ONLY] = [1] }
+fn f() { let a: Array<u8, Held.ONLY> = [1] }
                           ^^^^
 src/constants.hype:13:27: error: `K` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn g() { let a: Array[u8, K.LEN] = [1] }
+fn g() { let a: Array<u8, K.LEN> = [1] }
                           ^
 src/constants.hype:14:30: error: `u8` has no `comptime` value `NONE`
-fn h() { let a: Array[u8, u8.NONE] = [1] }
+fn h() { let a: Array<u8, u8.NONE> = [1] }
                              ^^^^
 src/constants.hype:15:23: error: `Held` has no `comptime` value `NONE`
 fn i() { let a = Held.NONE }
@@ -199,35 +199,35 @@ fn i() { let a = Held.NONE }
 src/kinds.hype:4:16: error: `Missing` is not declared
 comptime Al2 = Missing
                ^^^^^^^
-src/kinds.hype:5:34: error: `T[u8]` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn a[T](x: T) { let a: Array[u8, T[u8].LEN] = [1] }
+src/kinds.hype:5:34: error: `T<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+fn a<T>(x: T) { let a: Array<u8, T<u8>.LEN> = [1] }
                                  ^^^^^
 src/kinds.hype:6:34: error: `T.X` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn b[T](x: T) { let a: Array[u8, T.X.LEN] = [1] }
+fn b<T>(x: T) { let a: Array<u8, T.X.LEN> = [1] }
                                  ^^^
 src/kinds.hype:7:33: error: `x[u8]` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn c(x: i32) { let a: Array[u8, x[u8].LEN] = [1] }
+fn c(x: i32) { let a: Array<u8, x[u8].LEN> = [1] }
                                 ^^^^^
 src/kinds.hype:8:33: error: `x.y` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn d(x: i32) { let a: Array[u8, x.y.LEN] = [1] }
+fn d(x: i32) { let a: Array<u8, x.y.LEN> = [1] }
                                 ^^^
 src/kinds.hype:9:33: error: this takes no generic arguments
-fn e(x: i32) { let a: Array[u8, Alias[u8].LEN] = [1] }
+fn e(x: i32) { let a: Array<u8, Alias<u8>.LEN> = [1] }
                                 ^^^^^^^^^
-src/kinds.hype:11:46: error: `Array[u8, 2]` has no `comptime` value `LEN`
-fn g(x: i32) { let a: Array[u8, Array[u8, 2].LEN] = [1] }
+src/kinds.hype:11:46: error: `Array<u8, 2>` has no `comptime` value `LEN`
+fn g(x: i32) { let a: Array<u8, Array<u8, 2>.LEN> = [1] }
                                              ^^^
 src/kinds.hype:12:33: error: `S` takes 0 generic arguments, and 1 is written
-fn h(x: i32) { let a: Array[u8, S[u8].LEN] = [1] }
+fn h(x: i32) { let a: Array<u8, S<u8>.LEN> = [1] }
                                 ^^^^^
 src/kinds.hype:13:33: error: `i32.a` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn i(x: i32) { let a: Array[u8, i32.a.LEN] = [1] }
+fn i(x: i32) { let a: Array<u8, i32.a.LEN> = [1] }
                                 ^^^^^
 src/kinds.hype:14:33: error: `Zed` is not declared
-fn j(x: i32) { let a: Array[u8, Zed.a.LEN] = [1] }
+fn j(x: i32) { let a: Array<u8, Zed.a.LEN> = [1] }
                                 ^^^
 src/kinds.hype:15:33: error: `Zed` is not declared
-fn k(x: i32) { let a: Array[u8, Zed.a[1].LEN] = [1] }
+fn k(x: i32) { let a: Array<u8, Zed.a[1].LEN> = [1] }
                                 ^^^
 src/kinds.hype:16:9: error: `a` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn l(x: a.b) { }
@@ -236,28 +236,28 @@ src/kinds.hype:17:9: error: `a[u8]` is no module: a type, a trait or a value is 
 fn m(x: a[u8].b) { }
         ^^^^^
 src/kinds.hype:18:36: error: this takes no generic arguments
-impl S { fn n() { let a: Array[u8, Self[u8].LEN] = [1] } }
+impl S { fn n() { let a: Array<u8, Self<u8>.LEN> = [1] } }
                                    ^^^^^^^^
 src/lengths.hype:2:27: error: `Two` is not declared
-fn a() { let a: Array[u8, Two[u8].LEN] = [1] }
+fn a() { let a: Array<u8, Two<u8>.LEN> = [1] }
                           ^^^
 src/lengths.hype:3:27: error: `Two` is not declared
-fn b() { let a: Array[u8, Two.LEN] = [1] }
+fn b() { let a: Array<u8, Two.LEN> = [1] }
                           ^^^
 src/lengths.hype:4:18: error: `Two` is not declared
-fn c() { let a = Two[u8].LEN }
+fn c() { let a = Two<u8>.LEN }
                  ^^^
 src/lengths.hype:5:27: error: this takes no generic arguments
-fn d() { let a: Array[u8, i32[u8].LEN] = [1] }
+fn d() { let a: Array<u8, i32[u8].LEN> = [1] }
                           ^^^^^^^
-src/lengths.hype:6:27: error: `K[u8]` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn e() { let a: Array[u8, K[u8].LEN] = [1] }
+src/lengths.hype:6:27: error: `K<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+fn e() { let a: Array<u8, K<u8>.LEN> = [1] }
                           ^^^^^
 src/lengths.hype:7:27: error: `main` is not declared
-fn f() { let a: Array[u8, main[u8].LEN] = [1] }
+fn f() { let a: Array<u8, main[u8].LEN> = [1] }
                           ^^^^
 src/lengths.hype:8:27: error: `x` is not declared
-fn g() { let a: Array[u8, x[u8].LEN] = [1] }
+fn g() { let a: Array<u8, x[u8].LEN> = [1] }
                           ^
 src/markers.hype:2:16: error: `no` is not declared
 comptime Val = no
@@ -286,75 +286,75 @@ src/markers.hype:12:2: error: expected a type
 src/misnamed.hype:2:18: error: `Missing` is not declared
 comptime Alias = Missing
                  ^^^^^^^
-src/misnamed.hype:8:10: error: `Absent` is not declared
-fn e() { Absent[u8][1]() }
-         ^^^^^^
-src/misnamed.hype:9:10: error: expected a value
-fn f() { n[u8][1]() }
-         ^^^^^
+src/misnamed.hype:8:11: error: `Absent` is not declared
+fn e() { (Absent<u8>)[1]() }
+          ^^^^^^
+src/misnamed.hype:9:11: error: expected a value
+fn f() { (n<u8>)[1]() }
+          ^^^^^
 src/patterns.hype:2:34: error: expected a type
-fn h(o: Option[i32]) { match o { Never.Some[Str](x) => { }, None => { } } }
+fn h(o: Option<i32>) { match o { Never.Some<Str>(x) => { }, None => { } } }
                                  ^^^^^
 src/patterns.hype:3:34: error: expected a type
-fn i(o: Option[i32]) { match o { Never.Some(x) => { }, None => { } } }
+fn i(o: Option<i32>) { match o { Never.Some(x) => { }, None => { } } }
                                  ^^^^^
 src/patterns.hype:4:34: error: expected a type
-fn j(o: Option[i32]) { match o { i32.Some[Str](x) => { }, None => { } } }
+fn j(o: Option<i32>) { match o { i32.Some<Str>(x) => { }, None => { } } }
                                  ^^^
 src/patterns.hype:5:34: error: expected a type
-fn k(o: Option[i32]) { match o { Never[u8].Some(x) => { }, None => { } } }
+fn k(o: Option<i32>) { match o { Never<u8>.Some(x) => { }, None => { } } }
                                  ^^^^^^^^^
 src/patterns.hype:6:34: error: `Missing` is not declared
-fn l(o: Option[i32]) { match o { Missing.Some[Str](x) => { }, None => { } } }
+fn l(o: Option<i32>) { match o { Missing.Some<Str>(x) => { }, None => { } } }
                                  ^^^^^^^
 src/patterns.hype:7:34: error: expected a type
-fn m(o: Option[i32]) { match o { i32.Some(x) => { }, None => { } } }
+fn m(o: Option<i32>) { match o { i32.Some(x) => { }, None => { } } }
                                  ^^^
 src/patterns.hype:8:18: error: `Never` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
-fn n() { let a = Never.Some[Str](1) }
+fn n() { let a = Never.Some<Str>(1) }
                  ^^^^^
 src/patterns.hype:9:34: error: expected a pattern
-fn o(o: Option[i32]) { match o { Str.Some[Str] => { }, None => { } } }
+fn o(o: Option<i32>) { match o { Str.Some<Str> => { }, None => { } } }
                                  ^^^^^^^^^^^^^
 src/receivers.hype:8:33: error: `at` takes no `self`: it is called on the type, and on no value
-fn written_b() { Slot(it: 1_u8).at[Str](1) }
+fn written_b() { Slot(it: 1_u8).at<Str>(1) }
                                 ^^
 src/receivers.hype:4:8: note: declared here
-    fn at[U](seliff: &Self, a: i32) { }
+    fn at<U>(seliff: &Self, a: i32) { }
        ^^
 src/receivers.hype:8:36: error: `Str` has no size of its own, and `U` of `Slot.at` takes no such type: a parameter marked `@unsized` does
-fn written_b() { Slot(it: 1_u8).at[Str](1) }
+fn written_b() { Slot(it: 1_u8).at<Str>(1) }
                                    ^^^
 src/receivers.hype:9:26: error: `b` takes no `self`: it is called on the type, and on no value
-fn w2() { Slot(it: 1_u8).b[Str](1) }
+fn w2() { Slot(it: 1_u8).b<Str>(1) }
                          ^
 src/receivers.hype:5:8: note: declared here
-    fn b[U](a: i32) { }
+    fn b<U>(a: i32) { }
        ^
 src/receivers.hype:9:28: error: `Str` has no size of its own, and `U` of `Slot.b` takes no such type: a parameter marked `@unsized` does
-fn w2() { Slot(it: 1_u8).b[Str](1) }
+fn w2() { Slot(it: 1_u8).b<Str>(1) }
                            ^^^
 src/receivers.hype:10:11: error: `Slot.b` takes 1 generic argument, and 2 are written
-fn w3() { Slot(it: 1_u8).b[Str, u8](1) }
+fn w3() { Slot(it: 1_u8).b<Str, u8>(1) }
           ^^^^^^^^^^^^^^^^^^^^^^^^^
 src/receivers.hype:11:11: error: `Slot.c` takes 0 generic arguments, and 1 is written
-fn w4() { Slot(it: 1_u8).c[Str](1) }
+fn w4() { Slot(it: 1_u8).c<Str>(1) }
           ^^^^^^^^^^^^^^^^^^^^^
 src/receivers.hype:12:28: error: `Nope` is not declared
-fn w5() { Slot(it: 1_u8).b[Nope](1) }
+fn w5() { Slot(it: 1_u8).b<Nope>(1) }
                            ^^^^
 src/receivers.hype:13:26: error: `b` takes no `self`: it is called on the type, and on no value
-fn w6() { Slot(it: 1_u8).b[u8](nope) }
+fn w6() { Slot(it: 1_u8).b<u8>(nope) }
                          ^
 src/receivers.hype:5:8: note: declared here
-    fn b[U](a: i32) { }
+    fn b<U>(a: i32) { }
        ^
 src/receivers.hype:13:32: error: `nope` is not declared
-fn w6() { Slot(it: 1_u8).b[u8](nope) }
+fn w6() { Slot(it: 1_u8).b<u8>(nope) }
                                ^^^^
 src/receivers.hype:14:26: error: `b` takes no `self`: it is called on the type, and on no value
-fn w7() { Slot(it: 1_u8).b[u8](1, 2, 3) }
+fn w7() { Slot(it: 1_u8).b<u8>(1, 2, 3) }
                          ^
 src/receivers.hype:5:8: note: declared here
-    fn b[U](a: i32) { }
+    fn b<U>(a: i32) { }
        ^

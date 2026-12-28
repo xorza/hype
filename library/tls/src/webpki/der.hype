@@ -31,12 +31,12 @@ pub fn nested(
     input: &mut Reader,
     tag: u8,
     error: Error,
-) -> Result[Reader, Error] from inner(input) {
+) -> Result<Reader, Error> from inner(input) {
     let value = expect_tag(input, tag) catch _ { fail error }
     Reader.new(value)
 }
 
-pub fn expect_tag(input: &mut Reader, tag: u8) -> Result[&[u8], Error] from inner(input) {
+pub fn expect_tag(input: &mut Reader, tag: u8) -> Result<&[u8], Error> from inner(input) {
     let Tagged(tag: actual_tag, value:) = read_tag_and_get_value(input)?
     if tag != actual_tag {
         fail Error.BadDer
@@ -45,7 +45,7 @@ pub fn expect_tag(input: &mut Reader, tag: u8) -> Result[&[u8], Error] from inne
 }
 
 /// What is asked for of a value whose length is at most two bytes, which every one here is.
-pub fn read_tag_and_get_value(input: &mut Reader) -> Result[Tagged, Error] from inner(input) {
+pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from inner(input) {
     let tag = byte(input)?
     if tag & HIGH_TAG_RANGE_START == HIGH_TAG_RANGE_START {
         fail Error.BadDer // High tag number form is not allowed.
@@ -83,7 +83,7 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result[Tagged, Error] from 
 }
 
 /// A sequence of what is in `contents`: rustls' `wrap_in_sequence`.
-pub fn sequence(heap: Heap, contents: &[u8]) -> Vec[u8] {
+pub fn sequence(heap: Heap, contents: &[u8]) -> Vec<u8> {
     let len = contents.len()
     assert(len < TWO_BYTE_DER_SIZE)
     mut all = Vec.from(heap, [SEQUENCE])
@@ -98,7 +98,7 @@ pub fn sequence(heap: Heap, contents: &[u8]) -> Vec[u8] {
     all
 }
 
-pub fn byte(input: &mut Reader) -> Result[u8, Error] {
+pub fn byte(input: &mut Reader) -> Result<u8, Error> {
     input.read_byte() else { fail Error.BadDer }
 }
 
@@ -127,7 +127,7 @@ comptime LONG_FORM_LEN_TWO_BYTES = 0x82_u8
 
 pub fn bit_string_with_no_unused_bits(
     input: &mut Reader,
-) -> Result[&[u8], Error] from inner(input) {
+) -> Result<&[u8], Error> from inner(input) {
     mut value = nested(input, BIT_STRING, Error.TrailingData)?
     let unused_bits_at_end = byte(&mut value)?
     if unused_bits_at_end != 0 {
@@ -137,7 +137,7 @@ pub fn bit_string_with_no_unused_bits(
 }
 
 /// A number of one byte.
-pub fn read_u8(input: &mut Reader) -> Result[u8, Error] {
+pub fn read_u8(input: &mut Reader) -> Result<u8, Error> {
     let value = nonnegative_integer(input)?
     if value.len() != 1 {
         fail Error.BadDer
@@ -147,7 +147,7 @@ pub fn read_u8(input: &mut Reader) -> Result[u8, Error] {
 
 /// Like mozilla::pkix, we accept the nonconformant explicit encoding of the default value (false) for compatibility with
 /// real-world certificates.
-pub fn read_bool(input: &mut Reader) -> Result[bool, Error] {
+pub fn read_bool(input: &mut Reader) -> Result<bool, Error> {
     if !input.peek(BOOLEAN) {
         return false
     }
@@ -161,7 +161,7 @@ pub fn read_bool(input: &mut Reader) -> Result[bool, Error] {
     is_set
 }
 
-fn nonnegative_integer(input: &mut Reader) -> Result[&[u8], Error] from inner(input) {
+fn nonnegative_integer(input: &mut Reader) -> Result<&[u8], Error> from inner(input) {
     let value = expect_tag(input, INTEGER)?
     if value.is_empty() {
         fail Error.BadDer
@@ -185,7 +185,7 @@ fn nonnegative_integer(input: &mut Reader) -> Result[&[u8], Error] from inner(in
 }
 
 test "a tag and a length are written in one way alone" {
-    let refused: Array[&[u8], 9] = [
+    let refused: Array<&[u8], 9> = [
         // A tag of the high form.
         &[0xff],
         // Lengths of three bytes and of four, longer than anything here is.
@@ -205,7 +205,7 @@ test "a tag and a length are written in one way alone" {
         assert(read_tag_and_get_value(&mut Reader.new(*bytes)) is Err(.BadDer))
     }
 
-    mut long = Array[u8, 0x103].filled(7)
+    mut long = Array<u8, 0x103>.filled(7)
     long[0] = SEQUENCE
     long[1] = 0x81
     long[2] = 0x80

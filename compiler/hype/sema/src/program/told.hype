@@ -17,22 +17,22 @@ use source.location.Location
 
 /// What the check tells, but for what is wrong with the syntax, which each tree holds.
 pub struct Told {
-    errors: Vec[SemaError],
-    warnings: Vec[Warning],
+    errors: Vec<SemaError>,
+    warnings: Vec<Warning>,
     /// The errors of each instance that has any, one inside another before it.
-    of_instances: Vec[InstanceErrors],
+    of_instances: Vec<InstanceErrors>,
     /// Whether a part of the program was left out for an error that was still to be told.
     owes_error: bool,
     /// What asked in turn for a trait not met, each error's a run.
-    pub unmet_chains: Vec[Step],
+    pub unmet_chains: Vec<Step>,
     /// The runs of each ring of instances whose frames would hold themselves.
-    pub ring_steps: Vec[RingStep],
+    pub ring_steps: Vec<RingStep>,
     /// Where each package first uses an effect of another, in the order of the files.
-    pub effect_uses: Map[EffectUse, Location],
+    pub effect_uses: Map<EffectUse, Location>,
     /// How often one of these was met.
     pub effect_use_count: usize,
     /// The text of each body checked, where the check is asked for them.
-    pub hir_dump: Option[Vec[String]],
+    pub hir_dump: Option<Vec<String>>,
 }
 
 impl Told {

@@ -10,17 +10,17 @@ use png.filter.SPARE
 use png.layout.Layout
 
 /// A picture as it comes to be, of numbers of 8 or of 16 bits.
-pub struct Canvas[T] {
+pub struct Canvas<T> {
     heap: Heap,
     layout: &Layout,
     /// Of an interlaced picture all of it from the start, else what is done.
-    samples: Vec[T],
+    samples: Vec<T>,
     /// A row of a pass, before its pixels go where they belong.
-    pass_row: Vec[T],
+    pass_row: Vec<T>,
     /// The row that comes in, its filter first, what it was, and the one above it, each with spare bytes at the end.
-    bytes: Vec[u8],
-    row: Vec[u8],
-    above: Vec[u8],
+    bytes: Vec<u8>,
+    row: Vec<u8>,
+    above: Vec<u8>,
     /// How much of the row is there.
     filled: usize,
     /// The pass that is read, the size of it, and which of its rows.
@@ -34,11 +34,11 @@ pub struct Canvas[T] {
 pub trait Sample: Copy {
     fn zero() -> Self
     /// Puts the samples of a row with these bytes at the end of `into`.
-    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec[Self])
+    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<Self>)
 }
 
-impl[T: Sample] Canvas[T] {
-    pub fn new(heap: Heap, layout: &Layout) -> Canvas[T] {
+impl<T: Sample> Canvas<T> {
+    pub fn new(heap: Heap, layout: &Layout) -> Canvas<T> {
         let header = layout.header
         let count = usize.from(header.width) * usize.from(header.height) * layout.channels().count()
         mut samples = Vec.new(heap)
@@ -66,7 +66,7 @@ impl[T: Sample] Canvas[T] {
         canvas.move()
     }
 
-    pub fn into_samples(self: Self) -> Vec[T] {
+    pub fn into_samples(self: Self) -> Vec<T> {
         self.samples.move()
     }
 
@@ -161,11 +161,11 @@ impl Sample for u8 {
         0
     }
 
-    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec[u8]) {
+    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u8>) {
         let depth = usize.from(layout.header.depth)
         match layout.header.kind {
-            .Palette if layout.palette.has_alpha => put_colors[4](layout, row, width, into),
-            .Palette => put_colors[3](layout, row, width, into),
+            .Palette if layout.palette.has_alpha => put_colors<4>(layout, row, width, into),
+            .Palette => put_colors<3>(layout, row, width, into),
             .Gray if depth < 8 || layout.clear is Some(_) => {
                 // What the highest number is multiplied by to give 255.
                 let scale = 255 / u8.wrapping_from((1_u32 << u32.from(depth)) - 1)
@@ -192,11 +192,11 @@ impl Sample for u8 {
     }
 }
 
-fn put_colors[comptime COUNT: usize](
+fn put_colors<comptime COUNT: usize>(
     layout: &Layout,
     row: &[u8],
     width: usize,
-    into: &mut Vec[u8],
+    into: &mut Vec<u8>,
 ) {
     let depth = usize.from(layout.header.depth)
     let start = into.len()
@@ -223,7 +223,7 @@ impl Sample for u16 {
         0
     }
 
-    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec[u16]) {
+    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u16>) {
         let clear = layout.clear else {
             put_wide(row, into)
             return
@@ -246,17 +246,17 @@ fn wide(row: &[u8], nth: usize) -> u16 {
 }
 
 /// Which byte goes where for the lower one of each number to be the first.
-comptime LOW_FIRST: Array[u8, 16] = [1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14]
+comptime LOW_FIRST: Array<u8, 16> = [1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14]
 
-fn put_wide(row: &[u8], into: &mut Vec[u16]) {
+fn put_wide(row: &[u8], into: &mut Vec<u16>) {
     let count = row.len() / 2
     let start = into.len()
     into.resize(start + count, 0)
     let to = &mut into.as_mut_slice()[start..]
     mut at = 0_usize
     while count - at >= 8 {
-        let bytes = Simd[u8, 16].load(&row[at * 2..]).lookup(Simd.of(LOW_FIRST))
-        Simd[u16, 8].from_bits(bytes).store(&mut to[at..])
+        let bytes = Simd<u8, 16>.load(&row[at * 2..]).lookup(Simd.of(LOW_FIRST))
+        Simd<u16, 8>.from_bits(bytes).store(&mut to[at..])
         at += 8
     }
     while at < count {

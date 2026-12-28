@@ -77,7 +77,7 @@ export enum RelocationKind {
 
 /// The low `bits` of the distance from `from` to `to`, where it fits them with a sign. Both
 /// are addresses of one executable, far below 2^63.
-pub fn distance(from: usize, to: usize, bits: i64) -> Result[u32, LinkError] {
+pub fn distance(from: usize, to: usize, bits: i64) -> Result<u32, LinkError> {
     let distance = i64.from(to) - i64.from(from)
     let limit = 1_i64 << bits - 1
     if distance < -limit || distance >= limit {
@@ -94,7 +94,7 @@ impl RelocationKind {
         instruction: u32,
         place: usize,
         target: usize,
-    ) -> Result[u32, LinkError] {
+    ) -> Result<u32, LinkError> {
         assert(self == RelocationKind.Rel32 || place % 4 == 0)
         Ok(match self {
             .Call26 => {
@@ -135,7 +135,7 @@ fn patches(
     kind: RelocationKind,
     instruction: u32,
     place: usize,
-    cases: &[(target: usize, patched: Option[u32])],
+    cases: &[(target: usize, patched: Option<u32>)],
 ) {
     for (target:, patched:) in cases {
         let expected = match *patched {

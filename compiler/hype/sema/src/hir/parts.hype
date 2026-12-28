@@ -20,7 +20,7 @@ pub enum Turn {
 pub struct Part { pub part: ExprId, pub turn: Turn }
 
 /// Pushes the parts of an expression, in the order they are evaluated.
-pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
+pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
     match hir.tables.exprs[expr] {
         .Literal(_) |
         .Binding(_) |
@@ -118,11 +118,11 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
     }
 }
 
-fn push(out: &mut Vec[Part], part: ExprId, turn: Turn) {
+fn push(out: &mut Vec<Part>, part: ExprId, turn: Turn) {
     out.push(Part(part:, turn:))
 }
 
-fn push_all(hir: &Hir, out: &mut Vec[Part], parts: IdList[Expr], turn: Turn) {
+fn push_all(hir: &Hir, out: &mut Vec<Part>, parts: IdList<Expr>, turn: Turn) {
     for part in hir.tables.lists.get(parts) {
         push(out, *part, turn)
     }

@@ -6,11 +6,11 @@ use core.panic.assert
 
 /// Its two words. Who keeps it answers for what it refers to being there still.
 @derive(Copy)
-pub struct Erased { words: Array[*mut u8, 2] }
+pub struct Erased { words: Array<*mut u8, 2> }
 
 impl Erased {
-    pub unsafe fn new[T](reference: T) -> Erased {
-        assert(size_of[T]() == size_of[Erased]())
+    pub unsafe fn new<T>(reference: T) -> Erased {
+        assert(size_of<T>() == size_of<Erased>())
         let at: *T = &reference
         let words: *Erased = at.cast()
         unsafe { words.read() }
@@ -27,8 +27,8 @@ impl Erased {
     }
 
     /// The reference it was made of, or another to the same of a type that says less.
-    pub unsafe fn get[T](self: Self) -> T {
-        assert(size_of[T]() == size_of[Erased]())
+    pub unsafe fn get<T>(self: Self) -> T {
+        assert(size_of<T>() == size_of<Erased>())
         let at: *Erased = &self
         let reference: *T = at.cast()
         unsafe { reference.read() }

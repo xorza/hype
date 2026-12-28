@@ -30,7 +30,7 @@ impl i32 { fn i32() { }
  fn b() { }
  fn b() { }
  struct C { } }
-impl[T] Missing { fn size_of() { }
+impl<T> Missing { fn size_of() { }
  fn drop() { }
  fn Self() { } }
 //- src/files.hype
@@ -50,9 +50,9 @@ impl Crate { @Self() struct Inner { } }
 trait P { type A
  type A
  type B }
-fn a(x: &dyn P[A = u8, B = u8]) { }
-fn b(x: &dyn P[A = u8]) { }
-fn c[T: P[A = u8]](x: T) { }
+fn a(x: &dyn P<A = u8, B = u8>) { }
+fn b(x: &dyn P<A = u8>) { }
+fn c<T: P<A = u8>>(x: T) { }
 struct S { }
 impl P for S { type A = u8
  type B = u8 }
@@ -60,13 +60,13 @@ struct Q { }
 impl P for Q { type A = u8
  type A = u8
  type B = u8 }
-fn d(x: &S) { let y: &dyn P[A = u8, B = u8] = x }
+fn d(x: &S) { let y: &dyn P<A = u8, B = u8> = x }
 //- src/receivers.hype
 // What is wrong with a `self` is told where it is declared, and not by a `dyn` of the trait.
-trait G { fn map[T](self: &Never, value: T) -> T }
-trait H { fn map[T](self: &Missing, value: T) -> T }
-trait I { fn map[T](self: &u8, value: T) -> T }
-trait J { fn map[T](self: Never, value: T) -> T }
+trait G { fn map<T>(self: &Never, value: T) -> T }
+trait H { fn map<T>(self: &Missing, value: T) -> T }
+trait I { fn map<T>(self: &u8, value: T) -> T }
+trait J { fn map<T>(self: Never, value: T) -> T }
 trait K { fn map(self: &Never) -> Self }
 fn a(x: &dyn G) { }
 fn b(x: &dyn H) { }
@@ -74,13 +74,13 @@ fn c(x: &dyn I) { }
 fn d(x: &dyn J) { }
 fn e(x: &dyn K) { }
 struct S { }
-impl G for S { fn map[T](self: &Never, value: T) -> T { value } }
+impl G for S { fn map<T>(self: &Never, value: T) -> T { value } }
 fn f(x: S) { x.map(1) }
 //- src/others.hype
 // What else is wrong with a function keeps its trait from a `dyn` all the same.
-trait G { fn map[T](self: &Self, value: Missing) -> T }
-trait H { fn map[T](self: &Self, value: i32) -> Missing }
-trait I { fn map[T: Missing](self: &Self, value: i32) -> T }
+trait G { fn map<T>(self: &Self, value: Missing) -> T }
+trait H { fn map<T>(self: &Self, value: i32) -> Missing }
+trait I { fn map<T: Missing>(self: &Self, value: i32) -> T }
 trait J { async fn map(self: &Self, value: Missing) }
 trait K { fn map(value: Missing) }
 trait L { fn map(self: &Self, value: Missing) -> Self }

@@ -14,7 +14,7 @@ struct Rule { check: &fn(i32) -> i32 }
 
 fn add(n: i32) -> i32 { n + 1 }
 
-fn same[T](x: T) -> T { x.move() }
+fn same<T>(x: T) -> T { x.move() }
 
 fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
 
@@ -43,7 +43,7 @@ fn main(heap: Heap) {
     let e = named(1)
     let generic = same
     let f = generic(1_i32)
-    let boxed: Box[fn(i32) -> i32] = Box.new(heap, named.move())
+    let boxed: Box<fn(i32) -> i32> = Box.new(heap, named.move())
     let g = boxed(1)
 }
 
@@ -70,9 +70,9 @@ fn sources(values: &[i32], a: &i32) -> i32 {
     *at(0) + *larger(a, at(1))
 }
 
-fn lent(f: &fn() -> Option[i32]) -> Option[i32] { f() }
+fn lent(f: &fn() -> Option<i32>) -> Option<i32> { f() }
 
-fn owned(f: fn() -> Option[i32]) -> Option[i32] { f() }
+fn owned(f: fn() -> Option<i32>) -> Option<i32> { f() }
 
 // What it gives of a capture whose type a later statement states is copied, or an earlier one.
 fn stated_later(heap: Heap) {

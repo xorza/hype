@@ -15,7 +15,7 @@ fn stated() {
     let e = d == Some(1_u8)
     let f = None
     let g = f == None
-    let h: Option[i64] = f
+    let h: Option<i64> = f
 }
 
 fn refused() {

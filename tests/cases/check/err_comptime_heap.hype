@@ -32,29 +32,29 @@ comptime KEPT = fn(heap: Heap) -> &[i32] {
     list.as_slice()
 }
 // What it allocates is no value of the program.
-comptime HELD = fn(heap: Heap) -> Vec[i32] {
+comptime HELD = fn(heap: Heap) -> Vec<i32> {
     mut list = Vec.new(heap)
     list.push(1_i32)
     list.move()
 }
 
-comptime BOXED = fn(heap: Heap) -> Box[i32] { Box.new(heap, 1) }
+comptime BOXED = fn(heap: Heap) -> Box<i32> { Box.new(heap, 1) }
 // Nor is what it leaks and could be changed, or would end: an `Atomic`, a list.
-comptime ATOMIC = fn(heap: Heap) -> &Atomic[i32] { Box.new(heap, Atomic.new(1_i32)).leak() }
-comptime LISTS = fn(heap: Heap) -> &[Vec[i32]] {
-    mut lists: Vec[Vec[i32]] = Vec.new(heap)
+comptime ATOMIC = fn(heap: Heap) -> &Atomic<i32> { Box.new(heap, Atomic.new(1_i32)).leak() }
+comptime LISTS = fn(heap: Heap) -> &[Vec<i32>] {
+    mut lists: Vec<Vec<i32>> = Vec.new(heap)
     lists.push(Vec.new(heap))
     lists.into_box().leak()
 }
 
 // Nor where the fields that refer to one are made, whichever is the first.
-struct Refs[T] { comptime for f in T.fields { f.name: &f.type } }
-struct First { a: Atomic[i32], b: i32 }
-struct Last { a: i32, b: Atomic[i32] }
-comptime FIRST = fn(heap: Heap) -> Refs[First] {
+struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
+struct First { a: Atomic<i32>, b: i32 }
+struct Last { a: i32, b: Atomic<i32> }
+comptime FIRST = fn(heap: Heap) -> Refs<First> {
     Refs(a: Box.new(heap, Atomic.new(1_i32)).leak(), b: Box.new(heap, 2_i32).leak())
 }
-comptime LAST = fn(heap: Heap) -> Refs[Last] {
+comptime LAST = fn(heap: Heap) -> Refs<Last> {
     Refs(a: Box.new(heap, 1_i32).leak(), b: Box.new(heap, Atomic.new(2_i32)).leak())
 }
 
@@ -81,7 +81,7 @@ comptime AT = fn(heap: Heap) -> usize {
     let p: *i32 = &x
     p.address()
 }
-comptime ADDRESSES = fn(heap: Heap) -> Array[usize, 1] {
+comptime ADDRESSES = fn(heap: Heap) -> Array<usize, 1> {
     let x = 5_i32
     let p: *i32 = &x
     [p.address()]

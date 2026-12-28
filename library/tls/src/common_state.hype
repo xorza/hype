@@ -27,16 +27,16 @@ use vecbuf.ByteQueue
 /// Connection state common to both client and server connections.
 pub struct CommonState {
     pub heap: Heap,
-    pub negotiated_version: Option[ProtocolVersion],
-    pub handshake_kind: Option[HandshakeKind],
+    pub negotiated_version: Option<ProtocolVersion>,
+    pub handshake_kind: Option<HandshakeKind>,
     pub side: Side,
     pub record_layer: RecordLayer,
-    pub suite: Option[SupportedCipherSuite],
+    pub suite: Option<SupportedCipherSuite>,
     /// The group that keys were exchanged by.
-    pub kx_group: Option[KxGroup],
+    pub kx_group: Option<KxGroup>,
     /// The protocols that this side offers to speak, or takes, the first one before the others.
-    pub offered_protocols: Vec[ProtocolName],
-    pub alpn_protocol: Option[ProtocolName],
+    pub offered_protocols: Vec<ProtocolName>,
+    pub alpn_protocol: Option<ProtocolName>,
     pub aligned_handshake: bool,
     pub may_send_application_data: bool,
     pub may_receive_application_data: bool,
@@ -44,12 +44,12 @@ pub struct CommonState {
     sent_fatal_alert: bool,
     pub has_sent_close_notify: bool,
     pub has_received_close_notify: bool,
-    pub peer_certificates: Option[CertificateChain],
+    pub peer_certificates: Option<CertificateChain>,
     pub received_plaintext: ByteQueue,
     pub sendable_tls: ByteQueue,
     /// A record that is sent before any other, and only with one, so that who asks for keys and reads nothing fills no
     /// memory.
-    queued_key_update_message: Option[Vec[u8]],
+    queued_key_update_message: Option<Vec<u8>>,
     temper_counters: TemperCounters,
     pub refresh_traffic_keys_pending: bool,
 }
@@ -129,14 +129,14 @@ impl CommonState {
         !(self.may_send_application_data && self.may_receive_application_data)
     }
 
-    pub fn protocol(self: &Self) -> Option[&Str] {
+    pub fn protocol(self: &Self) -> Option<&Str> {
         let name = self.alpn_protocol.as_ref() else { return None }
         // It is one of those that were given as a text.
         Str.from_bytes(name.bytes.as_slice())
     }
 
     /// Copies of the certificates that the peer showed.
-    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
         mut copies = Vec.new(heap)
         if self.peer_certificates.as_ref() is Some(chain) {
             for certificate in chain {
@@ -151,7 +151,7 @@ impl CommonState {
     }
 
     /// Fail with an `UnexpectedMessage` alert if there are pending handshake bytes when the keys are about to change.
-    pub fn check_aligned_handshake(self: &mut Self) -> Result[(), Error] {
+    pub fn check_aligned_handshake(self: &mut Self) -> Result<(), Error> {
         if !self.aligned_handshake {
             fail self.send_fatal_alert(
                 AlertDescription.UnexpectedMessage,
@@ -165,7 +165,7 @@ impl CommonState {
     ///
     /// It ends early, with `refresh_traffic_keys_pending`, where the key has sealed as much as it may. TLS 1.2 has no other key, so
     /// where all of them are too many for it none is sealed, and the connection says that it closes.
-    pub fn buffer_plaintext(self: &mut Self, payload: &[u8]) -> Result[usize, Error] {
+    pub fn buffer_plaintext(self: &mut Self, payload: &[u8]) -> Result<usize, Error> {
         if self.sent_fatal_alert {
             fail Error.EncryptError
         }
@@ -251,7 +251,7 @@ impl CommonState {
         self.send_msg(&PlainMessage.build_alert(self.heap, AlertLevel.Warning, desc))
     }
 
-    pub fn process_alert(self: &mut Self, alert: AlertMessagePayload) -> Result[(), Error] {
+    pub fn process_alert(self: &mut Self, alert: AlertMessagePayload) -> Result<(), Error> {
         // Reject unknown AlertLevels.
         let err = Error.AlertReceived(alert.description)
         if alert.level is .Unknown(_) {
@@ -316,7 +316,7 @@ impl CommonState {
     pub fn should_update_key(
         self: &mut Self,
         key_update_request: KeyUpdateRequest,
-    ) -> Result[bool, Error] {
+    ) -> Result<bool, Error> {
         self.temper_counters.received_key_update_request()?
         match key_update_request {
             .UpdateNotRequested => false,
@@ -343,7 +343,7 @@ impl CommonState {
     }
 
     /// Whether `m` asks for another handshake by TLS 1.2, for which this side has told that there is none.
-    pub fn refuses_renegotiation(self: &mut Self, m: &Message) -> Result[bool, Error] {
+    pub fn refuses_renegotiation(self: &mut Self, m: &Message) -> Result<bool, Error> {
         if !self.may_receive_application_data || self.is_tls13() {
             return false
         }
@@ -359,7 +359,7 @@ impl CommonState {
         true
     }
 
-    pub fn received_tls13_change_cipher_spec(self: &mut Self) -> Result[(), Error] {
+    pub fn received_tls13_change_cipher_spec(self: &mut Self) -> Result<(), Error> {
         self.temper_counters.received_tls13_change_cipher_spec()
     }
 }
@@ -393,22 +393,22 @@ impl TemperCounters {
         )
     }
 
-    fn received_warning_alert(self: &mut Self) -> Result[(), Error] {
+    fn received_warning_alert(self: &mut Self) -> Result<(), Error> {
         take_one(&mut self.allowed_warning_alerts, PeerMisbehaved.TooManyWarningAlertsReceived)
     }
 
-    fn received_renegotiation_request(self: &mut Self) -> Result[(), Error] {
+    fn received_renegotiation_request(self: &mut Self) -> Result<(), Error> {
         take_one(
             &mut self.allowed_renegotiation_requests,
             PeerMisbehaved.TooManyRenegotiationRequests,
         )
     }
 
-    fn received_key_update_request(self: &mut Self) -> Result[(), Error] {
+    fn received_key_update_request(self: &mut Self) -> Result<(), Error> {
         take_one(&mut self.allowed_key_update_requests, PeerMisbehaved.TooManyKeyUpdateRequests)
     }
 
-    fn received_tls13_change_cipher_spec(self: &mut Self) -> Result[(), Error] {
+    fn received_tls13_change_cipher_spec(self: &mut Self) -> Result<(), Error> {
         take_one(&mut self.allowed_middlebox_ccs, PeerMisbehaved.IllegalMiddleboxChangeCipherSpec)
     }
 
@@ -417,7 +417,7 @@ impl TemperCounters {
     }
 }
 
-fn take_one(allowed: &mut u8, too_many: PeerMisbehaved) -> Result[(), Error] {
+fn take_one(allowed: &mut u8, too_many: PeerMisbehaved) -> Result<(), Error> {
     if *allowed == 0 {
         fail Error.PeerMisbehaved(too_many)
     }
@@ -426,7 +426,7 @@ fn take_one(allowed: &mut u8, too_many: PeerMisbehaved) -> Result[(), Error] {
 }
 
 /// Messages of a handshake that are sent together, in as few records as they fit in.
-pub struct HandshakeFlight { version: ProtocolVersion, body: Vec[u8], heap: Heap }
+pub struct HandshakeFlight { version: ProtocolVersion, body: Vec<u8>, heap: Heap }
 
 impl HandshakeFlight {
     pub fn new(heap: Heap, version: ProtocolVersion) -> HandshakeFlight {

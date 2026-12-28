@@ -121,7 +121,7 @@ pub(parent) fn declare_bindings(
     pat: PatId,
     scrutinee: ExprId,
     end: usize,
-    locals: &mut Vec[LocalId],
+    locals: &mut Vec<LocalId>,
 ) {
     bindings_of(lowerer, pat)
     let known = known_after(lowerer, lowerer.pat_bindings.as_slice(), end)

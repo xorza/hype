@@ -27,8 +27,8 @@ unsafe fn sum(first: *i64, count: usize) -> i64 {
     total
 }
 
-fn measure[T]() -> i64 {
-    i64.from(size_of[T]() * 100 + align_of[T]())
+fn measure<T>() -> i64 {
+    i64.from(size_of<T>() * 100 + align_of<T>())
 }
 
 // Its forms lie differently, so it is moved as bytes.
@@ -40,7 +40,7 @@ fn put(at: *mut Mixed, n: i64) {
 }
 
 // A value goes where it overlaps the place it was at.
-fn moved(words: &mut Array[i64, 3], n: i64) -> i64 {
+fn moved(words: &mut Array<i64, 3>, n: i64) -> i64 {
     let first: *mut i64 = &mut words[0]
     unsafe {
         let to: *mut Mixed = first.cast()
@@ -84,10 +84,10 @@ fn main()
     unsafe { *y = 7 }
     say(point.y)
     // `Point` is an `i32`, 4 bytes of padding and an `i64`: 16 bytes aligned to 8.
-    say(measure[Point]())
-    say(measure[u8]())
-    say(measure[*u8]())
-    say(measure[&u8]())
+    say(measure<Point>())
+    say(measure<u8>())
+    say(measure<*u8>())
+    say(measure<&u8>())
     // A reference to what a handle leads to is that handle, though nothing is read by it.
     let handle: *Handle = at.cast()
     unsafe {

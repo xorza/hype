@@ -39,14 +39,14 @@ export async fn serve(
     limits: ServerLimits,
     until: &mut async fn() + Send,
     handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-) -> Result[(), NetError]
+) -> Result<(), NetError>
         uses Clock, Net, Random, Tasks {
     let .Tcp(listener) = listener
     let limits = &limits
     let stop = Stop.new(heap)
     let both = Tasks.race(
         async || {
-            mut result: Result[(), NetError] = Ok(())
+            mut result: Result<(), NetError> = Ok(())
             Tasks.each(
                 heap,
                 limits.connection_count_max,
@@ -169,7 +169,7 @@ async fn next(
     http: &Connection,
     limits: &ServerLimits,
     stop: &Stop,
-) -> Option[Request] from (http, stop)
+) -> Option<Request> from (http, stop)
         uses Clock, Net, Random, Tasks {
     if !http.is_asked(limits.quiet_time, stop).await() {
         return None
@@ -190,7 +190,7 @@ async fn next(
 }
 
 /// What a client of HTTP/1.1 is told whose request is none. One that is gone is told nothing.
-fn status_of(error: HttpError) -> Option[Status] {
+fn status_of(error: HttpError) -> Option<Status> {
     if error.refusal() is Some(status) {
         return Some(status)
     }

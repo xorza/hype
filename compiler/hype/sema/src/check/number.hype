@@ -40,7 +40,7 @@ pub(parent) enum ValueFunction {
 }
 
 /// The function `name` that a value of `ty` has as a number.
-pub(parent) fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option[ValueFunction] {
+pub(parent) fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option<ValueFunction> {
     let function = match name {
         "wrapping_add" => ValueFunction.Wrapping(BinOp.AddWrapping),
         "wrapping_sub" => ValueFunction.Wrapping(BinOp.SubWrapping),
@@ -264,7 +264,7 @@ fn low_bits(
 
 /// The one argument of `args`, checked as `expect` says; `None` where it is not one, which is
 /// reported.
-fn one_arg(checker: &mut Checker, args: NodeList, expect: Expect, node: NodeId) -> Option[ExprId] {
+fn one_arg(checker: &mut Checker, args: NodeList, expect: Expect, node: NodeId) -> Option<ExprId> {
     if has_args(checker, args, 1, node) { Some(arg(checker, args, 0, expect)) } else { None }
 }
 

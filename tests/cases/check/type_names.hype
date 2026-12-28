@@ -6,14 +6,14 @@ name = "hype.core"
 use shapes
 use shapes.{Marks, Shape}
 
-struct Id[T] { index: u32 }
-struct Player { id: PlayerId, next: Option[PlayerRef], shape: Shape }
-struct Ring[T, comptime N: usize] { items: Array[T, N] }
-struct Pair[A, B = A] { a: A, b: B }
+struct Id<T> { index: u32 }
+struct Player { id: PlayerId, next: Option<PlayerRef>, shape: Shape }
+struct Ring<T, comptime N: usize> { items: Array<T, N> }
+struct Pair<A, B = A> { a: A, b: B }
 
 // A name of a name, declared before it.
 comptime Mark = PlayerId
-comptime PlayerId = Id[Player]
+comptime PlayerId = Id<Player>
 comptime PlayerRef = &Player
 
 // Each form a type is written in.
@@ -21,13 +21,13 @@ comptime Changed = &mut Player
 comptime Bytes = [u8]
 comptime Address = *mut u8
 comptime Point = (x: i32, y: i32)
-comptime Row = Array[i32, WIDTH]
+comptime Row = Array<i32, WIDTH>
 comptime Step = &fn(PlayerId) -> i32
 comptime Sized = &dyn Size
 comptime Text = Str
 comptime Small = u8
 comptime Grouped = (Shape)
-comptime Both = Pair[Small]
+comptime Both = Pair<Small>
 comptime Outer = shapes.Shape
 comptime Named = Marks
 
@@ -39,20 +39,20 @@ comptime SMALLEST = Small.from(1_i32)
 comptime NOTHING = ()
 comptime STARTS = (x: LIMIT, y: 1_i32)
 comptime ROUND = shapes.Shape.Round
-comptime FIRST = Id[Player](index: 0)
+comptime FIRST = Id<Player>(index: 0)
 
 trait Size { fn size(self: &Self) -> i32 }
 
-impl[T] Id[T] {
+impl<T> Id<T> {
     fn first() -> Self { Id(index: 0) }
-    fn next(self: &Self) -> Id[T] { Id(index: self.index + 1) }
+    fn next(self: &Self) -> Id<T> { Id(index: self.index + 1) }
 }
 
 // A parameter of the block is a value, as one of a module is.
-impl[T, comptime N: usize] Ring[T, N] {
+impl<T, comptime N: usize> Ring<T, N> {
     pub comptime CAPACITY = N
 }
-comptime RING_CAPACITY: usize = Ring[u8, 4].CAPACITY
+comptime RING_CAPACITY: usize = Ring<u8, 4>.CAPACITY
 
 impl Size for Outer {
     fn size(self: &Self) -> i32 {
@@ -84,7 +84,7 @@ fn change(player: Changed) { player.id = PlayerId.first().next() }
 
 fn sized(of: Sized) -> i32 { of.size() }
 
-fn values(player: PlayerRef) -> Id[Player] {
+fn values(player: PlayerRef) -> Id<Player> {
     let _least = Small.from(LIMIT) + SMALLEST
     let _both = Both(a: 1, b: 2)
     let _size = sized(&Outer.Square(3)) + sized(&Grouped.Round) + shapes.Named.Round.size()
@@ -102,7 +102,7 @@ fn local() -> u32 {
 }
 
 fn row_first(row: &Row) -> i32 { width_first(row) }
-fn width_first(row: &Array[i32, WIDTH]) -> i32 { row[0] }
+fn width_first(row: &Array<i32, WIDTH>) -> i32 { row[0] }
 //- src/shapes.hype
 pub enum Shape { Round, Square(side: i32) }
 pub struct Marks { pub count: i32 }
@@ -113,4 +113,4 @@ impl Own {
 }
 //- src/option.hype
 @lang(option)
-pub enum Option[@must_close T] { Some(value: T), None }
+pub enum Option<@must_close T> { Some(value: T), None }

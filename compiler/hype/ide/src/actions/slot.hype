@@ -7,12 +7,12 @@ use syntax.node.{Node, NodeId}
 use syntax.power.Power
 
 /// What each node of a tree is a part of.
-pub struct Parents { above: Vec[Option[NodeId]] }
+pub struct Parents { above: Vec<Option<NodeId>> }
 
 impl Parents {
     pub fn new(heap: Heap, ast: &Ast) -> Parents {
-        mut above: Vec[Option[NodeId]] = Vec.new(heap)
-        mut children: Vec[NodeId] = Vec.new(heap)
+        mut above: Vec<Option<NodeId>> = Vec.new(heap)
+        mut children: Vec<NodeId> = Vec.new(heap)
         for _ in 0..ast.node_count() {
             above.push(None)
         }
@@ -26,7 +26,7 @@ impl Parents {
         Parents(above: above.move())
     }
 
-    pub fn of(self: &Self, node: NodeId) -> Option[NodeId] {
+    pub fn of(self: &Self, node: NodeId) -> Option<NodeId> {
         self.above[node.index()]
     }
 

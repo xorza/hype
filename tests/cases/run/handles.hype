@@ -19,23 +19,23 @@ use std.threads.Threads
 use std.time.Time
 
 /// It names each file `number`, and keeps the sum of what was read, written and closed.
-struct Disk { number: i32, read: Atomic[i32], written: Atomic[i32], closed: &Atomic[i32] }
+struct Disk { number: i32, read: Atomic<i32>, written: Atomic<i32>, closed: &Atomic<i32> }
 
 impl Disk {
-    fn new(number: i32, closed: &Atomic[i32]) -> Disk {
+    fn new(number: i32, closed: &Atomic<i32>) -> Disk {
         Disk(number:, read: Atomic.new(0), written: Atomic.new(0), closed:)
     }
 }
 
 impl Fs for Disk {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         if path.is_empty() {
             fail IoError.NotFound
         }
         Ok(self.number)
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
         assert(file == self.number)
         if self.read.add(1) > 0 {
             return Ok(0)
@@ -44,7 +44,7 @@ impl Fs for Disk {
         Ok(1)
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
         assert(file == self.number)
         self.written.add(1).drop()
         Ok(())
@@ -54,36 +54,36 @@ impl Fs for Disk {
         self.closed.add(file).drop()
     }
 
-    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+    fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
         fail IoError.NotFound
     }
 
-    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+    fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         let size = u64.from(self.number)
         Ok(FileInfo(kind: FileKind.File, size:, modified: Time.from_unix(0, 0)))
     }
 
-    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+    fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         fail IoError.NotFound
     }
 
@@ -91,37 +91,37 @@ impl Fs for Disk {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         Ok(Vec.new(heap))
     }
 
-    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         Ok(())
     }
 
-    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
         Ok(())
     }
 
-    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         fail IoError.NotFound
     }
 }
 
 /// Two files of one type of `Fs`, each closed by the implementation that opened it.
-fn nested(heap: Heap) -> Result[(), IoError]
+fn nested(heap: Heap) -> Result<(), IoError>
         uses Out {
     let first = Atomic.new(0_i32)
     let second = Atomic.new(0_i32)
@@ -137,7 +137,7 @@ fn nested(heap: Heap) -> Result[(), IoError]
     Ok(())
 }
 
-fn beside_another(heap: Heap, file: &File, closed: &Atomic[i32]) -> Result[(), IoError]
+fn beside_another(heap: Heap, file: &File, closed: &Atomic<i32>) -> Result<(), IoError>
         uses Fs, Out {
     with Fs = Disk.new(5, closed) {
         let other = File.open("b", OpenMode.Write)?
@@ -150,7 +150,7 @@ fn beside_another(heap: Heap, file: &File, closed: &Atomic[i32]) -> Result[(), I
 }
 
 /// As `nested`, where the effect is a `dyn`.
-fn nested_dyn(inner: &Atomic[i32]) -> Result[(), IoError]
+fn nested_dyn(inner: &Atomic<i32>) -> Result<(), IoError>
         uses dyn Fs {
     let file = File.open("a", OpenMode.Read)?
     with Fs = Disk.new(5, inner) {
@@ -160,13 +160,13 @@ fn nested_dyn(inner: &Atomic[i32]) -> Result[(), IoError]
 }
 
 /// The caller's implementation, through a function that knows of no other.
-fn opened(path: &Str) -> Result[File, IoError] from Fs
+fn opened(path: &Str) -> Result<File, IoError> from Fs
         uses Fs {
     let file = File.open(path, OpenMode.Append)?
     Ok(file.move())
 }
 
-fn with_value[T](value: T, file: File, inner: &Atomic[i32]) -> T
+fn with_value<T>(value: T, file: File, inner: &Atomic<i32>) -> T
         uses Fs {
     with Fs = Disk.new(5, inner) {
         file.close()
@@ -175,7 +175,7 @@ fn with_value[T](value: T, file: File, inner: &Atomic[i32]) -> T
 }
 
 /// A close that is deferred, past a second implementation.
-fn deferred(inner: &Atomic[i32]) -> Result[(), IoError]
+fn deferred(inner: &Atomic<i32>) -> Result<(), IoError>
         uses Fs {
     let file = opened("a")?
     defer file.close()
@@ -187,10 +187,10 @@ fn deferred(inner: &Atomic[i32]) -> Result[(), IoError]
 }
 
 /// Each child is `status`, and says what is asked of it.
-struct Scripted { status: u32, waited: &Atomic[u32], stopped: &Atomic[u32] }
+struct Scripted { status: u32, waited: &Atomic<u32>, stopped: &Atomic<u32> }
 
 impl Processes for Scripted {
-    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+    fn start(self: &Self, command: &Command) -> Result<ChildFiles, IoError> {
         Ok(ChildFiles(process: i64.from(self.status)))
     }
 
@@ -198,18 +198,18 @@ impl Processes for Scripted {
         self: &Self,
         child: &mut ChildFiles,
         into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError] {
+        until: Option<Instant>,
+    ) -> Result<ChildRead, IoError> {
         Ok(ChildRead.Ended)
     }
 
-    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+    fn wait(self: &Self, child: ChildFiles) -> Result<Ended, IoError> {
         self.waited.add(self.status).drop()
         Ok(Ended.Exited(self.status))
     }
 
     // One that starts with a status of 5 or more may not be killed.
-    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
+    fn kill(self: &Self, child: &ChildFiles) -> Result<(), IoError> {
         self.stopped.add(self.status).drop()
         if self.status >= 5 {
             fail IoError.NoPermission
@@ -220,12 +220,12 @@ impl Processes for Scripted {
 
 fn started() -> Child from Processes
         uses Processes {
-    let args: Array[&Str, 0] = []
+    let args: Array<&Str, 0> = []
     let command = Command(program: "a", args: &args, streams: Streams.Read(&[]))
     Child.start(&command) catch why { panic("${why}") }
 }
 
-fn children() -> Result[(), IoError]
+fn children() -> Result<(), IoError>
         uses Out {
     let waited = Atomic.new(0_u32)
     let stopped = Atomic.new(0_u32)
@@ -252,7 +252,7 @@ fn children() -> Result[(), IoError]
     Ok(())
 }
 
-fn main(heap: Heap) -> Result[(), IoError]
+fn main(heap: Heap) -> Result<(), IoError>
         uses Out, Threads {
     nested(heap)?
 

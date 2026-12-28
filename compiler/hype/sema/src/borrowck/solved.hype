@@ -23,21 +23,21 @@ pub struct Solved {
     pub region_count: usize,
     pub values: RegionValues,
     /// What outlives what, in the order it was gathered.
-    pub constraints: Vec[Outlives],
+    pub constraints: Vec<Outlives>,
     /// The loans, those of one local a run, in the order of the locals.
-    pub loans: Table[Loan],
+    pub loans: Table<Loan>,
     /// The first loan of each local, by the local's index, then how many there are.
-    loan_starts: Vec[usize],
+    loan_starts: Vec<usize>,
     /// Where a loan is used no more, though it was at the point before: in the order of the
     /// points, those of one block being a run.
-    pub loan_ends: Vec[(element: Id[Element], loan: LoanId)],
+    pub loan_ends: Vec<(element: Id<Element>, loan: LoanId)>,
     /// The loan of each statement that makes one, by the statement's point.
-    pub loan_at: Map[usize, LoanId],
+    pub loan_at: Map<usize, LoanId>,
     /// The loan in two phases of each local a `&mut` is lent to for a call.
-    pub two_phase: Map[LocalId, LoanId],
+    pub two_phase: Map<LocalId, LoanId>,
     /// As [`Constraints`] has them.
-    pub params: Vec[(param: usize, region: RegionId)],
-    parts: Map[Place, TypedPlace],
+    pub params: Vec<(param: usize, region: RegionId)>,
+    parts: Map<Place, TypedPlace>,
 }
 
 impl Solved {
@@ -64,7 +64,7 @@ impl Solved {
             )
         }
         loan_starts.push(ordered.len())
-        mut loans: Table[Loan] = Table.new(heap)
+        mut loans: Table<Loan> = Table.new(heap)
         mut loan_at = Map.new(heap)
         mut two_phase = Map.new(heap)
         for loan in ordered.move() {
@@ -123,7 +123,7 @@ impl Solved {
     }
 
     /// Whether a loan may be used at a point, or past the end of a region of the signature.
-    pub(parent) fn is_used_at(self: &Self, loan: LoanId, element: Id[Element]) -> bool {
+    pub(parent) fn is_used_at(self: &Self, loan: LoanId, element: Id<Element>) -> bool {
         self.values.contains(self.loans[loan].region, element)
     }
 

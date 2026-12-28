@@ -55,11 +55,11 @@ fn k() -> i32 { |y| 1 }
 src/main.hype:16:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn k() -> i32 { |y| 1 }
                     ^
-src/main.hype:17:25: error: expected `Option[i32]`, found a closure
-fn l() -> Option[i32] { |y| 1 }
+src/main.hype:17:25: error: expected `Option<i32>`, found a closure
+fn l() -> Option<i32> { |y| 1 }
                         ^^^^^
 src/main.hype:17:29: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn l() -> Option[i32] { |y| 1 }
+fn l() -> Option<i32> { |y| 1 }
                             ^
 src/main.hype:18:31: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
 fn m() { let f: &dyn Show = &|y| 1 }
@@ -68,16 +68,16 @@ src/main.hype:18:34: error: a number needs a type here: a suffix, as `5_i32`, or
 fn m() { let f: &dyn Show = &|y| 1 }
                                  ^
 src/main.hype:19:37: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
-fn n() { let f: Option[i32] = Some(|y| 1) }
+fn n() { let f: Option<i32> = Some(|y| 1) }
                                     ^
 src/main.hype:19:40: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn n() { let f: Option[i32] = Some(|y| 1) }
+fn n() { let f: Option<i32> = Some(|y| 1) }
                                        ^
 src/main.hype:20:28: error: expected `T`, found a closure
-fn o[T](x: T) { let f: T = |y| 1 }
+fn o<T>(x: T) { let f: T = |y| 1 }
                            ^^^^^
 src/main.hype:20:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn o[T](x: T) { let f: T = |y| 1 }
+fn o<T>(x: T) { let f: T = |y| 1 }
                                ^
 src/main.hype:22:9: error: expected `i32`, found a closure
     f = |y| 1 }
@@ -110,10 +110,10 @@ src/main.hype:27:53: error: nothing here states what the closure takes, so its p
 fn u(b: bool) { let f = if b { |x: i32| x } else { |y| y } }
                                                     ^
 src/main.hype:28:34: error: expected `i32`, found a closure
-fn v() { let f: Array[i32, 1] = [|y| 1] }
+fn v() { let f: Array<i32, 1> = [|y| 1] }
                                  ^^^^^
 src/main.hype:28:38: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn v() { let f: Array[i32, 1] = [|y| 1] }
+fn v() { let f: Array<i32, 1> = [|y| 1] }
                                      ^
 src/main.hype:29:26: error: expected `i32`, found a closure
 fn w() { let f = 1_i32 + |y| 1 }
@@ -121,18 +121,18 @@ fn w() { let f = 1_i32 + |y| 1 }
 src/main.hype:29:30: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn w() { let f = 1_i32 + |y| 1 }
                              ^
-src/main.hype:30:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:30:24: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn x() { let f: &Str = |y| takes }
                        ^^^^^^^^^
 src/main.hype:30:24: error: expected `&Str`, found a closure
 fn x() { let f: &Str = |y| takes }
                        ^^^^^^^^^
-src/main.hype:31:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:31:23: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn y() { let f: i32 = || takes }
                       ^^^^^^^^
 src/main.hype:31:23: error: expected `i32`, found a closure
 fn y() { let f: i32 = || takes }
                       ^^^^^^^^
-src/main.hype:32:18: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:32:18: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn z() { let f = || takes }
                  ^^^^^^^^

@@ -11,7 +11,7 @@ export unsafe extern "shell32.dll" fn SetCurrentProcessExplicitAppUserModelID(id
 export unsafe extern "shell32.dll" fn DragQueryFileW(
     drop: isize,
     index: u32,
-    name: Option[*mut u16],
+    name: Option<*mut u16>,
     len: u32,
 ) -> u32
 

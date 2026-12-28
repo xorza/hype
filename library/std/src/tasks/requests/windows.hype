@@ -14,7 +14,7 @@ use tasks.scheduler.Scheduler
 comptime CLOSE = 2_u32
 comptime INFINITE = 0xffff_ffff_u32
 
-unsafe extern fn SetConsoleCtrlHandler(handler: Option[extern fn(u32) -> i32], adds: i32) -> i32
+unsafe extern fn SetConsoleCtrlHandler(handler: Option<extern fn(u32) -> i32>, adds: i32) -> i32
 
 /// The function stays once it is there: to take one away while it is called
 /// [may wait for its end](https://github.com/dotnet/runtime/blob/v9.0.0/src/libraries/System.Private.CoreLib/src/System/Runtime/InteropServices/PosixSignalRegistration.Windows.cs).

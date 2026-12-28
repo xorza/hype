@@ -3,7 +3,7 @@
 Decisions of the lexer and the parser. What a program may write is `DESIGN.md`'s.
 
 - **Types and expressions share one grammar**, as in
-  [Zig](https://ziglang.org/documentation/master/#Grammar): `Vec[i32]`, `players[i]` and `[u8]` parse one
+  [Zig](https://ziglang.org/documentation/master/#Grammar): `Vec<i32>`, `players[i]` and `[u8]` parse one
   way, and the checker decides which is a type. Refused: a grammar of types, where the parser must know
   what stands in `[...]` before names are resolved.
 - **The lexer ends statements, by one `Newline` token**, as

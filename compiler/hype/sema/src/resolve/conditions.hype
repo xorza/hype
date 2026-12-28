@@ -203,7 +203,7 @@ fn implied(
 }
 
 /// What the binding that `node` names tells, where it names one and that is not too long.
-fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Told] {
+fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Told> {
     let (def:, value:) = binding_at(resolver, node)?
     let followed = Followed(def:, depth:)
     if resolver.program.conditions.followed.get(&followed) is Some(told) {
@@ -224,12 +224,12 @@ fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[
     told
 }
 
-fn built_word(resolver: &Resolver, node: NodeId) -> Option[TestKind] {
+fn built_word(resolver: &Resolver, node: NodeId) -> Option<TestKind> {
     TestKind.of_word(resolver.token_text(resolver.first_token(node)))
 }
 
 /// The `comptime` binding of a module that `node` names, and what it holds.
-fn binding_at(resolver: &Resolver, node: NodeId) -> Option[(def: DefId, value: NodeId)] {
+fn binding_at(resolver: &Resolver, node: NodeId) -> Option<(def: DefId, value: NodeId)> {
     let def = declared_at(resolver, node)?
     let Def(module:, node:, ..) = resolver.program.defs[def]
     match resolver.program.sources.ast(resolver.program.sources.modules[module].file).node(node) {
@@ -240,7 +240,7 @@ fn binding_at(resolver: &Resolver, node: NodeId) -> Option[(def: DefId, value: N
 
 /// The expression at `node` as what a condition asks: none where it names what a body declares
 /// or a generic parameter, which is another thing elsewhere.
-fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Option[Fact] {
+fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Option<Fact> {
     let heap = resolver.program.heap
     mut key = String.new(heap)
     if !push_key(resolver, node, &mut key) {
@@ -302,7 +302,7 @@ fn is_of_body(resolver: &Resolver, token: TokenId) -> bool {
     }
 }
 
-fn symbol_at(resolver: &Resolver, token: TokenId) -> Option[Symbol] {
+fn symbol_at(resolver: &Resolver, token: TokenId) -> Option<Symbol> {
     resolver.program.symbols.find(resolver.token_text(token))
 }
 
@@ -318,7 +318,7 @@ pub fn known_in_arms(
     resolver: &mut Resolver,
     scrutinees: NodeList,
     arms: NodeList,
-) -> Vec[ConditionId] {
+) -> Vec<ConditionId> {
     mut before = resolver.scope.known
     mut known = Vec.new(resolver.program.heap)
     for nth in 0..arms.len() {
@@ -384,7 +384,7 @@ fn implied_by_pattern(
 }
 
 /// What `lhs == rhs` says of the target, whichever of the two asks for it.
-fn variant_of_two(resolver: &mut Resolver, lhs: NodeId, rhs: NodeId, depth: u32) -> Option[Fact] {
+fn variant_of_two(resolver: &mut Resolver, lhs: NodeId, rhs: NodeId, depth: u32) -> Option<Fact> {
     let fact = variant_equal(resolver, lhs, rhs, depth)
     if fact is Some(_) { fact } else { variant_equal(resolver, rhs, lhs, depth) }
 }
@@ -396,7 +396,7 @@ fn variant_equal(
     node: NodeId,
     variant: NodeId,
     depth: u32,
-) -> Option[Fact] {
+) -> Option<Fact> {
     let asked = asked(resolver, node, depth)?
     variant_asked(resolver, asked, variant)
 }
@@ -404,7 +404,7 @@ fn variant_equal(
 /// What of the target is asked at `node`, where `depth` bindings lead to it: `target.os`, which is
 /// a `comptime` binding of the library's, or a binding of that. It holds what an intrinsic gives
 /// that the package of the item declares.
-fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
+fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Asked> {
     if resolver.node(node) is .Paren(inner) {
         return asked(resolver, inner, depth)
     }
@@ -428,7 +428,7 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
 }
 
 /// The variant at `node` of what is asked: `Os.Linux`, or `.Linux` in a pattern.
-fn variant_asked(resolver: &Resolver, asked: Asked, node: NodeId) -> Option[Fact] {
+fn variant_asked(resolver: &Resolver, asked: Asked, node: NodeId) -> Option<Fact> {
     let item = match asked {
         .Arch => LangItem.Arch,
         .Os => LangItem.Os,
@@ -451,7 +451,7 @@ fn variant_asked(resolver: &Resolver, asked: Asked, node: NodeId) -> Option[Fact
 }
 
 /// The variant of the name `name`, of an enum whose variants have no field.
-fn variant_named[T](name: &Str) -> Option[T] {
+fn variant_named<T>(name: &Str) -> Option<T> {
     comptime for v in T.variants {
         if v.name == name {
             return Some(v())
@@ -462,7 +462,7 @@ fn variant_named[T](name: &Str) -> Option[T] {
 
 /// The item that `node` names, by its name or by its module's, where it does. Nothing is
 /// told of it.
-fn declared_at(resolver: &Resolver, node: NodeId) -> Option[DefId] {
+fn declared_at(resolver: &Resolver, node: NodeId) -> Option<DefId> {
     let first = resolver.first_token(node)
     if is_of_body(resolver, first) {
         return None

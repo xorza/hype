@@ -24,7 +24,7 @@ impl String {
     }
 
     /// The contents of a DER-encoded value of the tag, whose header and contents are read.
-    pub fn read_asn1(self: &mut Self, tag: u8) -> Option[&[u8]] from inner(self) {
+    pub fn read_asn1(self: &mut Self, tag: u8) -> Option<&[u8]> from inner(self) {
         let bytes = self.bytes
         // ITU-T X.690 section 8.1.2
         //
@@ -72,7 +72,7 @@ impl String {
     }
 
     /// The big-endian bytes of a DER-encoded integer that is not negative, without zeros before them.
-    pub fn read_asn1_integer(self: &mut Self) -> Option[&[u8]] from inner(self) {
+    pub fn read_asn1_integer(self: &mut Self) -> Option<&[u8]> from inner(self) {
         let bytes = self.read_asn1(INTEGER)?
         // An INTEGER is encoded with at least one octet.
         if bytes.is_empty() || bytes[0] & 0x80 != 0 {
@@ -115,7 +115,7 @@ test "a value is read where it is DER alone" {
     assert(s.read_asn1_integer() is None)
 
     // A length of more than one byte, which is as short as it can be.
-    mut long = Array[u8, 132].filled(7)
+    mut long = Array<u8, 132>.filled(7)
     long[0] = 0x30
     long[1] = 0x81
     long[2] = 129
@@ -132,7 +132,7 @@ test "a value is read where it is DER alone" {
     assert(String.new(&long).read_asn1(SEQUENCE) is None)
     assert(String.new(&[0x30]).read_asn1(SEQUENCE) is None)
     assert(String.new(&[0x30, 1]).read_asn1(SEQUENCE) is None)
-    assert(some(String.new(&[0x30, 0]).read_asn1(SEQUENCE)) == &Array[u8, 0].filled(0))
+    assert(some(String.new(&[0x30, 0]).read_asn1(SEQUENCE)) == &Array<u8, 0>.filled(0))
 }
 
 test "an integer is read where it is written in the one way and is not negative" {

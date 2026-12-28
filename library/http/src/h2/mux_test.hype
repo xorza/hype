@@ -39,7 +39,7 @@ use url.Url
 
 /// One end that says what it is told to.
 @must_close
-struct End { heap: Heap, tls: TlsStream, wire: Wire, bytes: Vec[u8], has_preface: bool }
+struct End { heap: Heap, tls: TlsStream, wire: Wire, bytes: Vec<u8>, has_preface: bool }
 
 /// What a client says first, and what a server answers to that.
 comptime CLIENT = "PREFACE\nSETTINGS 0"
@@ -106,7 +106,7 @@ impl End {
     }
 
     /// The next frame as a line, or `None` at the end of the connection.
-    async fn next(self: &mut Self) -> Option[String]
+    async fn next(self: &mut Self) -> Option<String>
             uses Clock, Net, Random {
         loop {
             let start = if self.has_preface { PREFACE.len() } else { 0 }
@@ -122,7 +122,7 @@ impl End {
                     return Some(line.move())
                 }
             }
-            mut room: Array[u8, 1000] = Array.filled(0)
+            mut room: Array<u8, 1000> = Array.filled(0)
             let count = self.tls.read(&mut room).await() catch _ { return None }
             if count == 0 {
                 return None
@@ -199,7 +199,7 @@ fn met(
 /// Asks so often at once, and gives how many ports the server was asked from.
 async fn ports_of(heap: Heap, client: &Client, count: usize) -> usize
         uses Clock, Net, Random, Tasks {
-    let ports: Monitor[Vec[String]] = Monitor.new(Vec.new(heap))
+    let ports: Monitor<Vec<String>> = Monitor.new(Vec.new(heap))
     mut left = count
     Tasks.each(
         heap,
@@ -292,7 +292,7 @@ async fn echo(request: Request)
         uses Clock, Net, Random, Tasks {
     let reply = request.start(Status.OK, Length.Unknown).await() catch _ { return }
     defer reply.close()
-    mut room: Array[u8, 5000] = Array.filled(0)
+    mut room: Array<u8, 5000> = Array.filled(0)
     loop {
         let count = reply.body().read(&mut room).await() catch _ { return }
         if count == 0 {
@@ -304,7 +304,7 @@ async fn echo(request: Request)
 }
 
 /// Sends so many bytes, each told by its place, and reads them back meanwhile.
-async fn send_and_read(heap: Heap, client: &Client, length: usize) -> Result[(), HttpError]
+async fn send_and_read(heap: Heap, client: &Client, length: usize) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     let exchange = client.start(
         Method.Post,
@@ -321,9 +321,9 @@ async fn send_and_read(heap: Heap, client: &Client, length: usize) -> Result[(),
     both.right
 }
 
-async fn write_counted(exchange: &Exchange, length: usize) -> Result[(), HttpError]
+async fn write_counted(exchange: &Exchange, length: usize) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
-    mut piece: Array[u8, 7000] = Array.filled(0)
+    mut piece: Array<u8, 7000> = Array.filled(0)
     mut done = 0_usize
     while done < length {
         let count = min(length - done, piece.len())
@@ -336,10 +336,10 @@ async fn write_counted(exchange: &Exchange, length: usize) -> Result[(), HttpErr
     exchange.finish().await()
 }
 
-async fn read_counted(exchange: &Exchange, length: usize) -> Result[(), HttpError]
+async fn read_counted(exchange: &Exchange, length: usize) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     let _ = exchange.answer().await()?
-    mut room: Array[u8, 6000] = Array.filled(0)
+    mut room: Array<u8, 6000> = Array.filled(0)
     mut done = 0_usize
     loop {
         let count = exchange.body().read(&mut room).await()?

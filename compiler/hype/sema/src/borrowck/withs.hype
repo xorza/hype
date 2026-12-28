@@ -56,7 +56,7 @@ enum AskedOf {
 
 /// A call of the body that asks an implementation, through what is of `regions`, or of a type
 /// parameter's type.
-struct Ask { effect_def: DefId, node: NodeId, regions: Vec[RegionId], of_param: bool }
+struct Ask { effect_def: DefId, node: NodeId, regions: Vec<RegionId>, of_param: bool }
 
 impl Ask {
     /// Adds what may ask it in a value of the type `ty`, which has the regions `of_value`.
@@ -81,9 +81,9 @@ impl Ask {
 struct Outside {
     effect_def: DefId,
     /// Each region such a value has where the body is given it.
-    origins: Vec[(region: RegionId, of: AskedOf)],
+    origins: Vec<(region: RegionId, of: AskedOf)>,
     /// The locals of a type that holds what may ask it: a value goes through no other.
-    holders: BitSet[Local],
+    holders: BitSet<Local>,
 }
 
 /// A closure where it is made, or taken as a `fn`.
@@ -96,9 +96,9 @@ enum ClosureAt { Made(place: Place), Taken(place: Place) }
 pub(parent) fn check_withs(
     borrowck: &Borrowck,
     heap: Heap,
-    closures: &Map[DefId, ClosureFacts],
-    errors: &mut Vec[SemaError],
-) -> Vec[Asked] {
+    closures: &Map<DefId, ClosureFacts>,
+    errors: &mut Vec<SemaError>,
+) -> Vec<Asked> {
     mut asks = calls_asking(borrowck, heap)
     closures_asking(borrowck, heap, closures, &mut asks, errors)
     implementations_asking(borrowck, heap, &mut asks)
@@ -107,8 +107,8 @@ pub(parent) fn check_withs(
     }
     let solved = &borrowck.solved
     let sources = Sources.new(heap, solved.region_count, solved.constraints.as_slice())
-    mut outsides: Vec[Outside] = Vec.new(heap)
-    mut found: Vec[Asked] = Vec.new(heap)
+    mut outsides: Vec<Outside> = Vec.new(heap)
+    mut found: Vec<Asked> = Vec.new(heap)
     for ask in &asks {
         let Ask(effect_def:, node:, ..) = ask
         let known = outsides.iter().position(|of| of.effect_def == *effect_def)
@@ -144,7 +144,7 @@ pub(parent) fn check_withs(
     }
     if borrowck.of.body.root is .Function(_) {
         // One call is told once, by the first of what it asks that has a name.
-        mut told: Vec[(effect_def: DefId, node: NodeId)] = Vec.new(heap)
+        mut told: Vec<(effect_def: DefId, node: NodeId)> = Vec.new(heap)
         for Asked(effect_def:, of:, node:) in found.move() {
             if told.iter().any(|told| told.effect_def == effect_def && told.node == node) {
                 continue
@@ -187,11 +187,11 @@ fn is_free(borrowck: &Borrowck, effect_def: DefId) -> bool {
 }
 
 /// The calls of the body itself that may ask an effect it does not declare.
-fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec[Ask] {
+fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut asks = Vec.new(heap)
-    mut asked: Vec[DefId] = Vec.new(heap)
+    mut asked: Vec<DefId> = Vec.new(heap)
     for block in mir.blocks.ids() {
         let (callee:, args:) = match mir.blocks[block].terminator {
             .Call(callee:, args:, ..) => (callee:, args:),
@@ -256,7 +256,7 @@ fn is_in_force(borrowck: &Borrowck, operand: Operand) -> bool {
 
 /// Adds what each implementation that the body puts in force asks through what it keeps, and what a
 /// reference to one that it puts in force refers to.
-fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec[Ask]) {
+fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) {
     let program = borrowck.of.program
     for Implementation(effect_def:, local:, node:) in &borrowck.of.lowered.implementations {
         let ty = borrowck.of.mir.locals[*local].ty
@@ -264,7 +264,7 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec[Ask]) 
             .Ref(pointee:, ..) => pointee,
             _ => ty,
         }
-        mut asked: Vec[DefId] = Vec.new(heap)
+        mut asked: Vec<DefId> = Vec.new(heap)
         if program.types[implementation] is .Dyn(..) {
             asked.push(*effect_def)
         } else {
@@ -301,9 +301,9 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec[Ask]) 
 fn closures_asking(
     borrowck: &Borrowck,
     heap: Heap,
-    closures: &Map[DefId, ClosureFacts],
-    asks: &mut Vec[Ask],
-    errors: &mut Vec[SemaError],
+    closures: &Map<DefId, ClosureFacts>,
+    asks: &mut Vec<Ask>,
+    errors: &mut Vec<SemaError>,
 ) {
     if closures.is_empty() {
         return
@@ -346,8 +346,8 @@ fn closure_asking(
     asked: Asked,
     closure: ClosureAt,
     at: Point,
-    asks: &mut Vec[Ask],
-    errors: &mut Vec[SemaError],
+    asks: &mut Vec<Ask>,
+    errors: &mut Vec<SemaError>,
 ) {
     let Asked(effect_def:, of:, node:) = asked
     mut regions = Vec.new(heap)
@@ -389,7 +389,7 @@ fn given_to_closure(
     place: Place,
     position: usize,
     at: Point,
-) -> Option[Vec[RegionId]] {
+) -> Option<Vec<RegionId>> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut given = Vec.new(heap)
@@ -446,7 +446,7 @@ fn askers(
     sources: &Sources,
     ask: &Ask,
     outside: &Outside,
-) -> Vec[AskedOf] {
+) -> Vec<AskedOf> {
     mut found = Vec.new(heap)
     if !ask.regions.is_empty() {
         let regions = &borrowck.solved.regions

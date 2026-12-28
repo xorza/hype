@@ -58,10 +58,10 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
                  .text = type.kind == UNKNOWN
                              ? "this leaves the closure with an error or a `None`, and nothing "
                                "states what the closure returns: a function does, or a `fn` type "
-                               "where it is written, as `let f: &fn() -> Option[i32] = ...`"
+                               "where it is written, as `let f: &fn() -> Option<i32> = ...`"
                              : "this leaves the closure with an error or a `None`, and nothing "
                                "states yet what the closure returns: the place that takes what its "
-                               "call gives does, as `let x: Result[i32, Error] = ...`"});
+                               "call gives does, as `let x: Result<i32, Error> = ...`"});
     return true;
 }
 Expr *fail_expr(Checker *c, const Node *n) {
@@ -230,8 +230,8 @@ Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
             return held;
         }
     }
-    const char *head = combine(c->arena, "`", expected.name, "` does not implement `From[");
-    check_error(c, n, combine(c->arena, head, held->type.name, "]`"));
+    const char *head = combine(c->arena, "`", expected.name, "` does not implement `From<");
+    check_error(c, n, combine(c->arena, head, held->type.name, ">`"));
     return held;
 }
 static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {

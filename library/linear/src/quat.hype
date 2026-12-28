@@ -10,19 +10,19 @@ use vec3.Vec3
 /// A turn in space, as a unit quaternion: what is made here has a length of 1, and what else a program puts in
 /// one is made so by `normalized`.
 @derive(Copy, Eq, Show)
-export struct Quat[T: FloatPart = f32] { export x: T, export y: T, export z: T, export w: T }
+export struct Quat<T: FloatPart = f32> { export x: T, export y: T, export z: T, export w: T }
 
-impl[T: FloatPart] Parts for Quat[T] {
+impl<T: FloatPart> Parts for Quat<T> {
     type Number = T
 }
 
-impl[T: FloatPart] Quat[T] {
+impl<T: FloatPart> Quat<T> {
     /// No turn.
     export comptime ONE: Self = Quat(x: number(0), y: number(0), z: number(0), w: number(1))
 
     /// By `angle` in radians about `axis`, of any length: against the clock for who looks along the axis to where it comes
     /// from, so by a quarter about `Z` turns `X` to `Y`. An axis with no direction is a panic.
-    export fn about(axis: Vec3[T], angle: T) -> Self {
+    export fn about(axis: Vec3<T>, angle: T) -> Self {
         comptime HALF: T = T.from(1_u8) / T.from(2_u8)
         let axis = axis.normalized() else { panic("an axis has a direction") }
         let half = angle * HALF
@@ -31,7 +31,7 @@ impl[T: FloatPart] Quat[T] {
 
     /// The shortest turn that takes the direction of `from` to that of `to`: `None` where either has none.
     /// Of two that are opposite it is a half turn about one of the axes at right angles to them.
-    export fn between(from: Vec3[T], to: Vec3[T]) -> Option[Self] {
+    export fn between(from: Vec3<T>, to: Vec3<T>) -> Option<Self> {
         let from = from.normalized()?
         let to = to.normalized()?
         // The sine and the cosine of half the angle, twice each: neither loses digits at any angle.
@@ -46,11 +46,11 @@ impl[T: FloatPart] Quat[T] {
         Self.of_parts(axis * sine, cosine).normalized()
     }
 
-    fn of_parts(v: Vec3[T], w: T) -> Self {
+    fn of_parts(v: Vec3<T>, w: T) -> Self {
         Quat(x: v.x, y: v.y, z: v.z, w:)
     }
 
-    fn axis(self: Self) -> Vec3[T] {
+    fn axis(self: Self) -> Vec3<T> {
         Vec3(x: self.x, y: self.y, z: self.z)
     }
 
@@ -60,13 +60,13 @@ impl[T: FloatPart] Quat[T] {
     }
 
     /// `v` turned.
-    export fn turn(self: Self, v: Vec3[T]) -> Vec3[T] {
-        let across = self.axis().cross(v) * number[T](2)
+    export fn turn(self: Self, v: Vec3<T>) -> Vec3<T> {
+        let across = self.axis().cross(v) * number<T>(2)
         v + across * self.w + self.axis().cross(across)
     }
 
     /// It with a length of 1, as many products leave it a little beside: `None` where it is zero or a part is not finite.
-    export fn normalized(self: Self) -> Option[Self] {
+    export fn normalized(self: Self) -> Option<Self> {
         self.direction()
     }
 
@@ -87,21 +87,21 @@ impl[T: FloatPart] Quat[T] {
 }
 
 /// A direction at right angles to `v`, which has one.
-fn beside[T: FloatPart](v: Vec3[T]) -> Option[Vec3[T]] {
+fn beside<T: FloatPart>(v: Vec3<T>) -> Option<Vec3<T>> {
     // By the axis that `v` is the furthest from, so the product is not small.
     let size = v.abs()
     let axis = if !is_above(size.x, size.y) && !is_above(size.x, size.z) {
-        Vec3[T].X
+        Vec3<T>.X
     } else if !is_above(size.y, size.z) {
-        Vec3[T].Y
+        Vec3<T>.Y
     } else {
-        Vec3[T].Z
+        Vec3<T>.Z
     }
     v.cross(axis).normalized()
 }
 
 /// `a * b` turns by `b` first and by `a` then, as a product of matrices does.
-impl[T: FloatPart] Mul[Quat[T]] for Quat[T] {
+impl<T: FloatPart> Mul<Quat<T>> for Quat<T> {
     type Output = Self
 
     fn mul(self: Self, b: Self) -> Self {

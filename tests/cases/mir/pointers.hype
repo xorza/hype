@@ -3,13 +3,13 @@ name = "hype.core"
 unsafe = true
 //- src/main.hype
 @intrinsic
-fn size_of[T]() -> usize
+fn size_of<T>() -> usize
 
 @intrinsic
-fn align_of[T]() -> usize
+fn align_of<T>() -> usize
 
 @lang
-impl[T] *T {
+impl<T> *T {
     @intrinsic
     pub unsafe fn add(self: Self, count: usize) -> *T
 
@@ -20,14 +20,14 @@ impl[T] *T {
     pub unsafe fn offset_from(self: Self, origin: Self) -> isize
 
     @intrinsic
-    pub fn cast[U](self: Self) -> *U
+    pub fn cast<U>(self: Self) -> *U
 }
 
 @intrinsic
 fn out_of_memory() -> Never
 
 @lang
-impl[@unsized T] *mut T {
+impl<@unsized T> *mut T {
     @intrinsic
     pub unsafe fn size_of_value(self: Self) -> usize
 
@@ -39,15 +39,15 @@ impl[@unsized T] *mut T {
 }
 
 @intrinsic
-unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]
+unsafe fn from_parts<T>(pointer: *T, len: usize) -> &[T]
 
 @intrinsic
-fn forget[T](value: T)
+fn forget<T>(value: T)
 
 @intrinsic
 fn panic_end() -> Never
 
-unsafe fn clear[@unsized T](p: *mut T) -> usize {
+unsafe fn clear<@unsized T>(p: *mut T) -> usize {
     unsafe {
         let bytes = p.size_of_value()
         let align = p.align_of_value()
@@ -56,13 +56,13 @@ unsafe fn clear[@unsized T](p: *mut T) -> usize {
     }
 }
 
-unsafe fn span[T](start: *T, end: *T) -> &[T] {
+unsafe fn span<T>(start: *T, end: *T) -> &[T] {
     unsafe { from_parts(start, usize.from(end.offset_from(start))) }
 }
 
 unsafe fn clear_word(p: *mut u32) -> usize { unsafe { clear(p) } }
 
-fn keep[T](value: T) { forget(value.move()) }
+fn keep<T>(value: T) { forget(value.move()) }
 fn stop() -> Never { panic_end() }
 
 enum Found { At(place: *u8), Nowhere }
@@ -76,12 +76,12 @@ fn found(at: Found) -> *u8 {
     place
 }
 
-fn measure[T]() -> usize { size_of[T]() + align_of[T]() }
+fn measure<T>() -> usize { size_of<T>() + align_of<T>() }
 
-fn apply[T](f: fn() -> T) -> T { f() }
+fn apply<T>(f: fn() -> T) -> T { f() }
 
 // The closure and its drop_in_place both name the instance that creates the captures.
-fn take[T](x: T) -> T {
+fn take<T>(x: T) -> T {
     comptime if T.is_number { apply(move || x.move()) } else { x.move() }
 }
 
@@ -92,7 +92,7 @@ fn main() {
     let x = unsafe { *p.add(1) + *p.sub(1) }
     let bytes: *u8 = p.cast()
     let low = unsafe { *bytes }
-    let sizes = measure[i32]()
+    let sizes = measure<i32>()
     let view = unsafe { span(p, p.add(1)) }
     x.drop()
     low.drop()

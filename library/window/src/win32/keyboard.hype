@@ -41,7 +41,7 @@ pub struct Keyboard {
     heap: Heap,
     layout: Layout,
     /// The keys whose going down was told, a bit for each by its scan code and `EXTENDED`.
-    down: Array[u64, 8],
+    down: Array<u64, 8>,
     /// AltGr is held, for which Windows says Control and Alt.
     has_alt_graph: bool,
     /// The first half of a character, or 0.
@@ -132,7 +132,7 @@ impl Keyboard {
         self: &mut Self,
         message: KeyMessage,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         if message.key == VK_PROCESSKEY || message.key == VK_PACKET {
             return
@@ -156,7 +156,7 @@ impl Keyboard {
         self.tell(message, window, events)
     }
 
-    fn tell(self: &mut Self, message: KeyMessage, window: WindowId, events: &mut Deque[Event]) {
+    fn tell(self: &mut Self, message: KeyMessage, window: WindowId, events: &mut Deque<Event>) {
         let KeyMessage(key:, scan:, is_up:, ..) = message
         let was_down = self.is_down(scan)
         // It went down in another window.
@@ -208,7 +208,7 @@ impl Keyboard {
     }
 
     /// Takes one unit of what was typed.
-    pub fn type_unit(self: &mut Self, unit: u16, window: WindowId, events: &mut Deque[Event]) {
+    pub fn type_unit(self: &mut Self, unit: u16, window: WindowId, events: &mut Deque<Event>) {
         if unit & 0xfc00 == 0xd800 {
             self.first = unit
             return

@@ -23,18 +23,18 @@ pub struct Head { pub id: Json, pub method: Json, pub result: Given, pub error: 
 pub enum Given { Missing, Here }
 
 impl Decode for Given {
-    fn decode[S: Source](from: &mut S) -> Result[Given, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Given, ReadError> {
         Json.decode(from)?.drop()
         Ok(Given.Here)
     }
 
-    fn where_missing() -> Option[Given] {
+    fn where_missing() -> Option<Given> {
         Some(Given.Missing)
     }
 }
 
 impl Head {
-    pub fn read(heap: Heap, message: &Str) -> Result[Head, Failure] {
+    pub fn read(heap: Heap, message: &Str) -> Result<Head, Failure> {
         let head: Head = json.read(heap, message) catch error {
             fail match error.kind() {
                 .WrongKind(_) | .Twice => Failure.BadRequest,
@@ -51,11 +51,11 @@ impl Head {
 }
 
 @derive(Decode)
-struct Message[T] { params: T }
+struct Message<T> { params: T }
 
 /// The parameters of `message`, or that they are not what its method takes.
-pub fn params[T: Decode](heap: Heap, message: &Str) -> Result[T, Failure] {
-    let message: Message[T] = json.read(heap, message) catch _ { fail Failure.BadParams }
+pub fn params<T: Decode>(heap: Heap, message: &Str) -> Result<T, Failure> {
+    let message: Message<T> = json.read(heap, message) catch _ { fail Failure.BadParams }
     let Message(params:) = message.move()
     Ok(params.move())
 }
@@ -64,7 +64,7 @@ pub fn params[T: Decode](heap: Heap, message: &Str) -> Result[T, Failure] {
 /// [the protocol once let them](https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#versionedTextDocumentIdentifier),
 /// and the text is new all the same.
 @derive(Decode, Encode)
-pub struct TextDocument { pub uri: String, @JsonOmit pub version: Option[i32] }
+pub struct TextDocument { pub uri: String, @JsonOmit pub version: Option<i32> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
@@ -89,12 +89,12 @@ pub struct OfActions {
 @derive(Decode)
 pub struct ActionContext {
     /// The kinds that are asked for. `None` for all.
-    pub only: Option[Vec[String]] = None,
+    pub only: Option<Vec<String>> = None,
 }
 
 /// What a `codeAction/resolve` gives back of the `CodeAction` it was given.
 @derive(Decode)
-pub struct PickedAction { pub title: String, pub kind: Option[String], pub data: ActionData }
+pub struct PickedAction { pub title: String, pub kind: Option<String>, pub data: ActionData }
 
 /// What the actions were asked for with, which each has, so that the server finds it again.
 @derive(Decode, Encode)
@@ -123,18 +123,18 @@ pub struct Cancelled { pub id: Json }
 pub struct Opened { pub text_document: OpenedText }
 
 @derive(Decode)
-pub struct OpenedText { pub uri: String, pub version: Option[i32], pub text: String }
+pub struct OpenedText { pub uri: String, pub version: Option<i32>, pub text: String }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-pub struct Changed { pub text_document: TextDocument, pub content_changes: Vec[ChangedText] }
+pub struct Changed { pub text_document: TextDocument, pub content_changes: Vec<ChangedText> }
 
 /// The whole text.
 @derive(Decode)
 pub struct ChangedText { pub text: String }
 
 @derive(Decode)
-pub struct FilesChanged { pub changes: Vec[FileChange] }
+pub struct FilesChanged { pub changes: Vec<FileChange> }
 
 @derive(Decode)
 pub struct FileChange { pub uri: String, @JsonName(name: "type") pub kind: u8 }

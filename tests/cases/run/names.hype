@@ -13,7 +13,7 @@ use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
 
-fn tell[T: Show](line: T)
+fn tell<T: Show>(line: T)
         uses Out {
     Out.print("${line}")
 }
@@ -27,7 +27,7 @@ async fn show_all(heap: Heap, name: &Str)
 }
 
 // Which addresses this machine has, and in which order, is its own matter.
-async fn is_here(heap: Heap, name: &Str) -> Result[bool, NetError]
+async fn is_here(heap: Heap, name: &Str) -> Result<bool, NetError>
         uses Net {
     let ips = Net.resolve(heap, name).await()?
     let v4 = Ip.parse("127.0.0.1")
@@ -40,7 +40,7 @@ async fn is_here(heap: Heap, name: &Str) -> Result[bool, NetError]
 }
 
 // The port is taken for IPv4 alone, so the other address of the name fails, and the next is tried.
-async fn met(heap: Heap, name: &Str) -> Result[bool, NetError]
+async fn met(heap: Heap, name: &Str) -> Result<bool, NetError>
         uses Net, Tasks {
     let listener = Net.listen(Address.local(0))?
     defer listener.close()

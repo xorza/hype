@@ -16,14 +16,14 @@ pub struct TrustAnchor {
     /// Value of the `subjectPublicKeyInfo` field of the trust anchor
     pub subject_public_key_info: &[u8],
     /// Value of DER-encoded `NameConstraints`, containing name constraints to the trust anchor, if any
-    pub name_constraints: Option[&[u8]],
+    pub name_constraints: Option<&[u8]>,
 }
 
 /// Interprets the given DER-encoded certificate as a `TrustAnchor`.
 ///
 /// Limitations on Path Building and the TLS WebPKI: the certificate is not validated, as whoever trusts it says that it is right.
 /// In particular, there is no check that the certificate is self-signed or even that the certificate has the cA basic constraint.
-pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result[TrustAnchor, Error] {
+pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result<TrustAnchor, Error> {
     // XXX: `EndEntityCert.from_der` doesn't accept version 1 certificates, but some trust anchors are X.509 version 1. Try to parse
     // a version 1 certificate if parsing a v3 one fails for its version.
     let cert = Cert.for_trust_anchor(cert) catch error {
@@ -40,7 +40,7 @@ pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result[TrustAnchor, Error] {
 }
 
 /// Parses a v1 certificate directly into a TrustAnchor.
-fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result[TrustAnchor, Error] {
+fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result<TrustAnchor, Error> {
     // X.509 Certificate: https://tools.ietf.org/html/rfc5280#section-4.1.
     mut outer = Reader.new(cert_der)
     mut signed = der.nested(&mut outer, der.SEQUENCE, Error.TrailingData)?
@@ -65,6 +65,6 @@ fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result[TrustAnchor,
     TrustAnchor(subject:, subject_public_key_info: spki, name_constraints: None)
 }
 
-fn skip(input: &mut Reader, tag: u8) -> Result[(), Error] {
+fn skip(input: &mut Reader, tag: u8) -> Result<(), Error> {
     let _ = der.expect_tag(input, tag)?
 }

@@ -7,21 +7,21 @@ use ops.Rem
 
 /// `start..end`: from `start`, and before `end`.
 @lang(range)
-export struct Range[T] { export start: T, export end: T }
+export struct Range<T> { export start: T, export end: T }
 
 /// `start..=end`: from `start` to `end`, which is in it.
 @lang(range_inclusive)
-export struct RangeInclusive[T] { export start: T, export end: T }
+export struct RangeInclusive<T> { export start: T, export end: T }
 
 /// `start..`, in the brackets of an index alone: from `start` to the last there is.
 @lang(range_from)
-export struct RangeFrom[T] { export start: T }
+export struct RangeFrom<T> { export start: T }
 
 // Among the numbers, `Rem` is of the integers alone.
-impl[T: Copy + Ord + Rem[T]] Iterator for Range[T] {
+impl<T: Copy + Ord + Rem<T>> Iterator for Range<T> {
     type Item = T
 
-    fn next(self: &mut Self) -> Option[T] {
+    fn next(self: &mut Self) -> Option<T> {
         if self.start >= self.end {
             return None
         }
@@ -35,8 +35,8 @@ impl[T: Copy + Ord + Rem[T]] Iterator for Range[T] {
     }
 }
 
-impl[T: Copy + Ord + Rem[T]] DoubleEndedIterator for Range[T] {
-    fn next_back(self: &mut Self) -> Option[T] {
+impl<T: Copy + Ord + Rem<T>> DoubleEndedIterator for Range<T> {
+    fn next_back(self: &mut Self) -> Option<T> {
         if self.start >= self.end {
             return None
         }
@@ -45,7 +45,7 @@ impl[T: Copy + Ord + Rem[T]] DoubleEndedIterator for Range[T] {
     }
 }
 
-impl[T: Copy + Ord + Rem[T]] RangeInclusive[T] {
+impl<T: Copy + Ord + Rem<T>> RangeInclusive<T> {
     /// Leaves no value in it: from a number to a smaller one.
     fn empty(self: &mut Self) {
         comptime ZERO: T = T.wrapping_from(0_u8)
@@ -56,10 +56,10 @@ impl[T: Copy + Ord + Rem[T]] RangeInclusive[T] {
     }
 }
 
-impl[T: Copy + Ord + Rem[T]] Iterator for RangeInclusive[T] {
+impl<T: Copy + Ord + Rem<T>> Iterator for RangeInclusive<T> {
     type Item = T
 
-    fn next(self: &mut Self) -> Option[T] {
+    fn next(self: &mut Self) -> Option<T> {
         if self.start > self.end {
             return None
         }
@@ -81,8 +81,8 @@ impl[T: Copy + Ord + Rem[T]] Iterator for RangeInclusive[T] {
     }
 }
 
-impl[T: Copy + Ord + Rem[T]] DoubleEndedIterator for RangeInclusive[T] {
-    fn next_back(self: &mut Self) -> Option[T] {
+impl<T: Copy + Ord + Rem<T>> DoubleEndedIterator for RangeInclusive<T> {
+    fn next_back(self: &mut Self) -> Option<T> {
         if self.start > self.end {
             return None
         }
@@ -98,19 +98,19 @@ impl[T: Copy + Ord + Rem[T]] DoubleEndedIterator for RangeInclusive[T] {
 
 /// The integer after `value`, which has one. The 1 is a wrapped one, as an `i1` has none, and its
 /// -1 leads from -1 to 0 the same.
-fn after[T](value: T) -> T {
+fn after<T>(value: T) -> T {
     comptime ONE: T = T.wrapping_from(1_u8)
     value.wrapping_add(ONE)
 }
 
 /// The integer before `value`, which has one.
-fn before[T](value: T) -> T {
+fn before<T>(value: T) -> T {
     comptime ONE: T = T.wrapping_from(1_u8)
     value.wrapping_sub(ONE)
 }
 
 /// How far the integer `end` is past `start`, which is no larger.
-fn distance[T](start: T, end: T) -> usize {
+fn distance<T>(start: T, end: T) -> usize {
     comptime if T.is_number {
         usize.wrapping_from(end).wrapping_sub(usize.wrapping_from(start))
     } else {

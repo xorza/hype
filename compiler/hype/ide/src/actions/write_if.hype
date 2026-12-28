@@ -14,7 +14,7 @@ pub fn write_if(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let form = Form.new(program, file, selection, |node| node is .Match(..))?
     let arms = two_arms(&form.code, form.node)?
     let ast = form.ast()
@@ -71,7 +71,7 @@ pub fn write_if(
 
 /// Whether the pattern of the first arm is the one to test, and not that of the second. `None` where neither may be: an `else`
 /// has no name for what it is of.
-fn tests_first(first: &TestedArm, second: &TestedArm) -> Option[bool] {
+fn tests_first(first: &TestedArm, second: &TestedArm) -> Option<bool> {
     if !second.test.binds && first.test.matched != Matched.Any {
         return Some(true)
     }
@@ -85,7 +85,7 @@ fn tests_first(first: &TestedArm, second: &TestedArm) -> Option[bool] {
     }
 }
 
-fn parts_of(form: &Form, arm: NodeId) -> Option[(pattern: NodeId, then: NodeId)] {
+fn parts_of(form: &Form, arm: NodeId) -> Option<(pattern: NodeId, then: NodeId)> {
     match form.ast().node(arm) {
         .Arm(patterns:, value:, ..) => Some((pattern: form.ast().list(patterns)[0], then: value)),
         _ => None,

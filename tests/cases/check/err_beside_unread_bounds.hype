@@ -9,24 +9,24 @@ struct Made { }
 struct Other { }
 impl Plain for Made { }
 impl Gives for Made { type Of = Missing }
-fn both[T: Plain + Missing](it: T) { }
+fn both<T: Plain + Missing>(it: T) { }
 fn a() { both(Other()) }
 fn b() { both(Made()) }
-fn lent[T: Missing](it: &T) { }
+fn lent<T: Missing>(it: &T) { }
 fn c() { lent(1) }
-fn copied[T: Copy](it: T, at: bool) { }
-fn d() { copied[Str]("a", true) }
+fn copied<T: Copy>(it: T, at: bool) { }
+fn d() { copied<Str>("a", true) }
 fn e() { copied("a", true) }
-fn unread[T](it: &T, other: Missing) { }
+fn unread<T>(it: &T, other: Missing) { }
 fn f() { unread(1, 2) }
 fn g() { unread(1) }
 // What an impl gives wrongly says nothing of what is given beside.
-fn gives[T, B: Gives[Of = T]](it: B, at: Option[T]) { }
+fn gives<T, B: Gives<Of = T>>(it: B, at: Option<T>) { }
 fn free(it: i32) { }
 fn h() { gives(Made(), free(1)) }
 fn i() { gives(Made(), None) }
 fn main() { }
 // A bound of a name whose `use` is wrong says why nothing states an argument of a function's name.
 use core.missing.Absent
-fn put[T, I: Absent[Item = T]](i: I) { }
+fn put<T, I: Absent<Item = T>>(i: I) { }
 fn j() { let b = put }

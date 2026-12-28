@@ -101,11 +101,11 @@ test "the rows of one are the columns of the other" {
 }
 
 test "what a determinant is" {
-    assert(Mat4[f32].ONE.determinant() == 1.0)
+    assert(Mat4<f32>.ONE.determinant() == 1.0)
     assert(counted().determinant() == 0.0)
     assert(other().determinant() == 11.0)
     // Of two rows in turn the sign is the other.
-    let turned = Mat3.of_columns([Vec3.Y, Vec3[f32].X * 2.0, Vec3.Z])
+    let turned = Mat3.of_columns([Vec3.Y, Vec3<f32>.X * 2.0, Vec3.Z])
     assert(turned.determinant() == -2.0)
 }
 
@@ -150,12 +150,12 @@ test "an inverse undoes" {
 
 test "what nothing undoes has no inverse" {
     assert(counted().inverse() is None)
-    assert(Mat3[f64].of_columns([Vec3.X, Vec3.Y, Vec3.ZERO]).inverse() is None)
+    assert(Mat3<f64>.of_columns([Vec3.X, Vec3.Y, Vec3.ZERO]).inverse() is None)
     let infinite = 1.0_f32 / 0.0
-    assert(Mat3[f32].of_columns([Vec3[f32].X * infinite, Vec3.Y, Vec3.Z]).inverse() is None)
+    assert(Mat3<f32>.of_columns([Vec3<f32>.X * infinite, Vec3.Y, Vec3.Z]).inverse() is None)
     // One over 2 to the power of -129 is past `f32`.
     let least = 1.4693679e-39_f32
-    assert(Mat3[f32].of_columns([Vec3[f32].X * least, Vec3.Y, Vec3.Z]).inverse() is None)
+    assert(Mat3<f32>.of_columns([Vec3<f32>.X * least, Vec3.Y, Vec3.Z]).inverse() is None)
 }
 
 /// Whether each part is `1` where `ONE` has it, and else `0`, up to `error`.
@@ -177,7 +177,7 @@ test "a matrix by its inverse is one" fn(bits: u64) {
     // two are multiplied: six times, by a half of 2 to the power of -23. The sums are of four products of 8
     // and 6 * 512 / determinant.
     mut left = bits
-    mut cells = Array[f32, 16].filled(0.0)
+    mut cells = Array<f32, 16>.filled(0.0)
     for cell in cells.iter_mut() {
         *cell = f32.from(left & 15) - 8.0
         left = left >> 4
@@ -207,7 +207,7 @@ test "a thing is scaled, turned and put in its place" {
     let half = Quat(x: 0.0_f32, y: 1.0, z: 0.0, w: 0.0)
     let all = Placement(at: Vec3.X, turned: half, scaled: Vec3(x: 2.0, y: 3.0, z: 4.0))
     assert(all.matrix().point(Vec3.ONE) == Vec3(x: -1.0, y: 3.0, z: -4.0))
-    assert(Placement[f64]().matrix() == Mat4.ONE)
+    assert(Placement<f64>().matrix() == Mat4.ONE)
 }
 
 test "an eye sees what is before it at negative z" {
@@ -227,8 +227,8 @@ test "an eye sees what is before it at negative z" {
         up: Vec3(x: 5.0, y: 1.0, z: 0.0),
     )
     assert(tilted.matrix() == Some(m))
-    assert(View(eye: Vec3[f32].ONE, target: Vec3.ONE).matrix() is None)
-    assert(View(eye: Vec3[f32].Y, target: Vec3.ZERO).matrix() is None)
+    assert(View(eye: Vec3<f32>.ONE, target: Vec3.ONE).matrix() is None)
+    assert(View(eye: Vec3<f32>.Y, target: Vec3.ZERO).matrix() is None)
 }
 
 test "what is near has a depth of 1 and what is far one of 0" {
@@ -258,20 +258,20 @@ test "a box is seen with no perspective" {
 }
 
 test "a matrix is told by its columns" fn(heap: Heap) {
-    let shown = String.from(heap, "${Mat3[f32].ONE}")
+    let shown = String.from(heap, "${Mat3<f32>.ONE}")
     let three = "
-        Mat3[f32].of_columns([Vec3[f32](x: 1.0, y: 0.0, z: 0.0), Vec3[f32](x: 0.0, y: 1.0, z: 0.0), Vec3[f32](x: 0.0, y: 0.0, z: 1.0)])
+        Mat3<f32>.of_columns([Vec3<f32>(x: 1.0, y: 0.0, z: 0.0), Vec3<f32>(x: 0.0, y: 1.0, z: 0.0), Vec3<f32>(x: 0.0, y: 0.0, z: 1.0)])
     "
     assert(shown.as_str() == three)
-    let first = Mat4.of_columns([Vec4[f64].X, Vec4.ZERO, Vec4.ZERO, Vec4.ZERO])
+    let first = Mat4.of_columns([Vec4<f64>.X, Vec4.ZERO, Vec4.ZERO, Vec4.ZERO])
     let shown = String.from(heap, "${first}")
     let four = "
-        Mat4[f64].of_columns([Vec4[f64](x: 1.0, y: 0.0, z: 0.0, w: 0.0), Vec4[f64](x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4[f64](x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4[f64](x: 0.0, y: 0.0, z: 0.0, w: 0.0)])
+        Mat4<f64>.of_columns([Vec4<f64>(x: 1.0, y: 0.0, z: 0.0, w: 0.0), Vec4<f64>(x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4<f64>(x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4<f64>(x: 0.0, y: 0.0, z: 0.0, w: 0.0)])
     "
     assert(shown.as_str() == four)
     // Nor does it tell of the fourth parts, which an infinity makes a NaN.
     let infinite = 1.0_f32 / 0.0
-    let ones = Mat3[f32].of_columns([Vec3.ONE, Vec3.ONE, Vec3.ONE])
+    let ones = Mat3<f32>.of_columns([Vec3.ONE, Vec3.ONE, Vec3.ONE])
     let wide = Mat3.of_columns([Vec3(x: infinite, y: 0.0, z: 0.0), Vec3.Y, Vec3.Z])
     let product = Mat3.of_columns([Vec3(x: infinite, y: infinite, z: infinite), Vec3.ONE, Vec3.ONE])
     assert(ones * wide == product)

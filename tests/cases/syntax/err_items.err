@@ -62,7 +62,7 @@ err_items.hype:27:13: error: expected `{`, found a name
 impl unsafe W { }
             ^
 err_items.hype:30:27: error: an attribute, `pub` or `export` cannot stand before this
-struct Marked[@must_close comptime N: usize] { }
+struct Marked<@must_close comptime N: usize> { }
                           ^^^^^^^^
 err_items.hype:31:13: error: an effect stands alone, as `uses Out`, or after `dyn`
 fn f() uses impl Out, dyn Net, impl std.io.In { }
@@ -74,10 +74,10 @@ err_items.hype:32:20: error: an effect stands alone, as `uses Out`, or after `dy
 fn g(f: &fn() uses impl Out) { }
                    ^^^^
 err_items.hype:35:18: error: an effect takes no generic parameters, as its name alone stands for what implements it
-pub effect Choose[T, comptime N: usize] { fn choose(self: &Self, value: T) -> T }
+pub effect Choose<T, comptime N: usize> { fn choose(self: &Self, value: T) -> T }
                  ^
 err_items.hype:36:12: error: an effect takes no generic parameters, as its name alone stands for what implements it
-effect None[] { fn none(self: &Self) }
+effect None<> { fn none(self: &Self) }
            ^
 err_items.hype:38:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
 unsafe extern "" fn unnamed()

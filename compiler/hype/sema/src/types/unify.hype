@@ -16,7 +16,7 @@ use types.ownership.is_unsized
 enum Side { A, B }
 
 /// The arguments two impls' headers bind as they are unified, each side's by position.
-struct Holes { a: Vec[Option[Sided]], b: Vec[Option[Sided]] }
+struct Holes { a: Vec<Option<Sided>>, b: Vec<Option<Sided>> }
 
 /// An argument, and the header it is of.
 @derive(Copy, Eq)
@@ -27,7 +27,7 @@ impl Holes {
         Holes(a: Vec.filled(heap, a, None), b: Vec.filled(heap, b, None))
     }
 
-    fn of(self: &mut Self, side: Side) -> &mut Vec[Option[Sided]] {
+    fn of(self: &mut Self, side: Side) -> &mut Vec<Option<Sided>> {
         match side {
             .A => &mut self.a,
             .B => &mut self.b,
@@ -211,7 +211,7 @@ fn names_value(program: &Program, arg: Arg) -> bool {
 }
 
 /// The position of the parameter that an argument is.
-pub fn param_index(program: &Program, arg: Arg) -> Option[usize] {
+pub fn param_index(program: &Program, arg: Arg) -> Option<usize> {
     match arg {
         .Ty(ty) => match program.types[ty] {
             .Param(param) => Some(param.index),

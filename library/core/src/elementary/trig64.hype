@@ -6,7 +6,7 @@ use elementary.pair.Pair
 use float.f64_bits
 
 /// `sin(n * pi / 128)`.
-comptime SINES: Array[Array[f64, 2], 65] = [
+comptime SINES: Array<Array<f64, 2>, 65> = [
     [0.0, 0.0],
     [0.024541228522912288, -9.186849012577878e-20],
     [0.049067674327418015, -6.79610372051828e-19],
@@ -75,7 +75,7 @@ comptime SINES: Array[Array[f64, 2], 65] = [
 ]
 
 /// `pi / 128` in three parts, of which the first two have 33 bits, so a product is exact.
-comptime STEP: Array[f64, 3] = [0.024543692605220713, 9.495469541099947e-13, 3.159791013743673e-23]
+comptime STEP: Array<f64, 3> = [0.024543692605220713, 9.495469541099947e-13, 3.159791013743673e-23]
 
 /// An angle as `whole * pi / 128 + rest`, the rest to some 2^-71 of it.
 pub struct Angle { whole: u64, rest: Pair }
@@ -167,7 +167,7 @@ impl Quarters {
         // The words before these come to whole circles alone.
         let skipped = if exponent < 34 { 0_i64 } else { (exponent - 2) / 32 }
         // Of 14 words, the lowest first, and the product's two more.
-        mut product: Array[u64, 17] = Array.filled(0)
+        mut product: Array<u64, 17> = Array.filled(0)
         let parts = [mantissa & 0xffff_ffff, mantissa >> 32]
         for first in 0..2_usize {
             mut carry = 0_u64

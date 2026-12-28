@@ -33,7 +33,7 @@ export struct BitWidth { bits: u64 }
 pub comptime BITS_MAX = 64_u64
 
 impl BitWidth {
-    export fn new(bits: u64) -> Option[BitWidth] {
+    export fn new(bits: u64) -> Option<BitWidth> {
         (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits:))
     }
 
@@ -112,7 +112,7 @@ impl Show for NumberType {
 impl NumberType {
     /// The type `name` spells: `i7`, `u64`, `isize`, `usize`, `f16`, `f32` or `f64`. A width has no
     /// leading zero, so each type has one name.
-    export fn from_name(name: &Str) -> Option[NumberType] {
+    export fn from_name(name: &Str) -> Option<NumberType> {
         match name {
             "isize" => return Some(NumberType.Int(IntType.Isize)),
             "usize" => return Some(NumberType.Int(IntType.Usize)),
@@ -134,7 +134,7 @@ impl NumberType {
 }
 
 @when(test)
-fn bits_of(signedness: Signedness, bits: u64) -> Option[NumberType] {
+fn bits_of(signedness: Signedness, bits: u64) -> Option<NumberType> {
     let width = BitWidth.new(bits)?
     Some(NumberType.Int(IntType.Bits(signedness:, width:)))
 }

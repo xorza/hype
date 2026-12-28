@@ -3,7 +3,7 @@ b0:
     v5: word = Call main.sum(1, 2, 3, "abc", 3)
     v8: word = Call main.ways(4)
     v9: word = Add[i64](v5, v8)
-    v12: word = Call main.shadow(const Array[i64, 2] "01000000000000000200000000000000", 2)
+    v12: word = Call main.shadow(const Array<i64, 2> "01000000000000000200000000000000", 2)
     v13: word = Add[i64](v9, v12)
     v16: word = Call main.put(5)
     v17: word = Add[i64](v13, v16)
@@ -92,7 +92,7 @@ main.show
 b0(v0: word):
     ; at = v0
     return
-hype.core/ptr.*mut T.drop_in_place[main.put.{closure#0}]
+hype.core/ptr.*mut T.drop_in_place<main.put.{closure#0}>
 b0(v0: word):
     return
 main.put.{closure#0}

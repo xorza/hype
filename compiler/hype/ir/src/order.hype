@@ -8,14 +8,14 @@ use function.{Block, BlockId, ENTRY, Function}
 /// Puts the blocks of a function in order again, after its ends were changed.
 pub struct Order {
     heap: Heap,
-    blocks: Table[Block],
+    blocks: Table<Block>,
     /// The blocks a walk is in, each with how many of its ways on are left.
-    waiting: Vec[(block: BlockId, left: usize)],
-    is_met: Vec[bool],
+    waiting: Vec<(block: BlockId, left: usize)>,
+    is_met: Vec<bool>,
     /// The blocks that a walk is done with.
-    done: Vec[BlockId],
+    done: Vec<BlockId>,
     /// What each block is now, by its index.
-    numbers: Vec[BlockId],
+    numbers: Vec<BlockId>,
 }
 
 impl Order {

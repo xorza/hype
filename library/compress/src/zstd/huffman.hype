@@ -12,18 +12,18 @@ comptime ROOM = 2_048_usize
 
 /// What the next 11 bits say: the literal is bits 8 to 15, and how many bits its code has the lowest eight.
 pub struct Codes {
-    table: Array[u16, ROOM],
+    table: Array<u16, ROOM>,
     /// Whether there is one that a later block may take again.
     pub is_there: bool,
     shares: Shares,
-    states: Array[State, 64],
-    weights: Array[u8, 256],
+    states: Array<State, 64>,
+    weights: Array<u8, 256>,
 }
 
-pub comptime WEIGHTS: Array[State, 12] = weights()
+pub comptime WEIGHTS: Array<State, 12> = weights()
 
-fn weights() -> Array[State, 12] {
-    mut weights: Array[State, 12] = Array.filled(0)
+fn weights() -> Array<State, 12> {
+    mut weights: Array<State, 12> = Array.filled(0)
     for weight in 0..12_u32 {
         weights[usize.from(weight)] = meaning(weight, 0)
     }
@@ -31,7 +31,7 @@ fn weights() -> Array[State, 12] {
 }
 
 impl Codes {
-    pub fn new(heap: Heap) -> Box[Codes] {
+    pub fn new(heap: Heap) -> Box<Codes> {
         Box.new(
             heap,
             Codes(
@@ -45,7 +45,7 @@ impl Codes {
     }
 
     /// Reads the codes that stand at `at` and end before `end`, and gives where they do. None where they are malformed.
-    pub fn read(self: &mut Self, bytes: &[u8], at: usize, end: usize) -> Option[usize] {
+    pub fn read(self: &mut Self, bytes: &[u8], at: usize, end: usize) -> Option<usize> {
         self.is_there = false
         if at >= end {
             return None
@@ -73,7 +73,7 @@ impl Codes {
     }
 
     /// The weights that are packed themselves, by two states in turns. Gives how many there are.
-    fn read_weights(self: &mut Self, bytes: &[u8], start: usize, end: usize) -> Option[usize] {
+    fn read_weights(self: &mut Self, bytes: &[u8], start: usize, end: usize) -> Option<usize> {
         let at = read_shares(bytes, start, end, 6, WEIGHTS.len(), &mut self.shares)?
         fill(&mut self.states, &self.shares, &WEIGHTS)
         mut bits = BackBits.new(bytes, at, end)?
@@ -111,7 +111,7 @@ impl Codes {
     /// Fills the table by the first `count` weights and the one that all of them leave.
     fn set(self: &mut Self, count: usize) -> bool {
         mut sum = 0_u32
-        mut starts: Array[u32, 14] = Array.filled(0)
+        mut starts: Array<u32, 14> = Array.filled(0)
         for weight in &self.weights[..count] {
             if u32.from(*weight) > BITS_MAX {
                 return false
@@ -185,12 +185,12 @@ impl Codes {
         self: &Self,
         bytes: &[u8],
         start: usize,
-        lens: &Array[usize, 4],
+        lens: &Array<usize, 4>,
         into: &mut [u8],
     ) -> bool {
         let part = (into.len() + 3) / 4
         mut at = start
-        mut streams: Array[BackBits, 4] = [
+        mut streams: Array<BackBits, 4> = [
             BackBits.none(),
             BackBits.none(),
             BackBits.none(),
@@ -214,7 +214,7 @@ impl Codes {
     fn read_even(
         self: &Self,
         bytes: &[u8],
-        streams: &mut Array[BackBits, 4],
+        streams: &mut Array<BackBits, 4>,
         into: &mut [u8],
         part: usize,
         len_min: usize,
@@ -239,7 +239,7 @@ impl Codes {
 
 /// The next one, of bits that a refill made ready.
 @inline
-fn literal(table: &Array[u16, ROOM], bits: &mut BackBits) -> u8 {
+fn literal(table: &Array<u16, ROOM>, bits: &mut BackBits) -> u8 {
     let entry = table[usize.wrapping_from(bits.next_11())]
     bits.skip(u64.from(entry & 15))
     u8.wrapping_from(entry >> 8)

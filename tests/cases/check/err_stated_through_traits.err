@@ -7,15 +7,15 @@ use core.iter.Iterator
 src/main.hype:4:14: warning: nothing in this file reads `Vec`
 use core.vec.Vec
              ^^^
-src/main.hype:12:23: error: expected `i32`, found `Option[u8]`
+src/main.hype:12:23: error: expected `i32`, found `Option<u8>`
 fn a() { let k: i32 = direct(&A()) }
                       ^^^^^^^^^^^^
-src/main.hype:13:23: error: expected `i32`, found `Option[u8]`
+src/main.hype:13:23: error: expected `i32`, found `Option<u8>`
 fn b() { let k: i32 = through(&A()) }
                       ^^^^^^^^^^^^^
-src/main.hype:17:23: error: expected `i32`, found `Option[u8]`
+src/main.hype:17:23: error: expected `i32`, found `Option<u8>`
 fn c() { let k: i32 = twice(&A()) }
                       ^^^^^^^^^^^
-src/main.hype:21:23: error: expected `i32`, found `Option[_]`
+src/main.hype:21:23: error: expected `i32`, found `Option<_>`
 fn d() { let k: i32 = only(&A()) }
                       ^^^^^^^^^^

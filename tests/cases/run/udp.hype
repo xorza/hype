@@ -16,7 +16,7 @@ use std.tasks.Tasks
 
 comptime SHORT: Duration = Duration.from_ms(5)
 
-fn tell[T: Show](line: T)
+fn tell<T: Show>(line: T)
         uses Out {
     Out.print("${line}")
 }
@@ -34,7 +34,7 @@ async fn next(title: &Str, socket: &UdpSocket, of: Address)
     }
 }
 
-async fn all(heap: Heap) -> Result[(), NetError]
+async fn all(heap: Heap) -> Result<(), NetError>
         uses Net, Tasks, Out {
     let one = Net.bind(Address.local(0))?
     defer one.close()
@@ -49,13 +49,13 @@ async fn all(heap: Heap) -> Result[(), NetError]
     one.send("eight ch".as_bytes(), other.address()).await()?
     next("no room", &other, one.address()).await()
     next("room", &other, one.address()).await()
-    let long: Vec[u8] = Vec.filled(heap, 70_000, 1)
+    let long: Vec<u8> = Vec.filled(heap, 70_000, 1)
     tell("long: ${one.send(long.as_slice(), other.address()).await() is Err(.TooLong)}")
 
     // The most that a message has, by the 16 bits of its length and what stands before it.
     let most = &long[..65_507]
     one.send(most, other.address()).await()?
-    mut whole: Vec[u8] = Vec.filled(heap, 70_000, 0)
+    mut whole: Vec<u8> = Vec.filled(heap, 70_000, 0)
     let count = other.receive(whole.as_mut_slice()).await()?.count
     tell("most: ${count} ${&whole[..count] == most}")
 
@@ -111,14 +111,14 @@ async fn all(heap: Heap) -> Result[(), NetError]
     Ok(())
 }
 
-async fn one_byte(socket: &UdpSocket) -> Result[u32, NetError]
+async fn one_byte(socket: &UdpSocket) -> Result<u32, NetError>
         uses Net {
     mut byte = [0_u8]
     socket.receive(&mut byte).await()?.drop()
     Ok(u32.from(byte[0]))
 }
 
-async fn two(socket: &UdpSocket, to: Address) -> Result[(), NetError]
+async fn two(socket: &UdpSocket, to: Address) -> Result<(), NetError>
         uses Net {
     socket.send(&[30], to).await()?
     socket.send(&[4], to).await()

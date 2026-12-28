@@ -40,13 +40,13 @@ pub(parent) enum Items {
 @derive(Copy, Eq)
 pub(parent) struct List {
     /// The group between its brackets, where it holds an item.
-    pub group: Option[Mark],
+    pub group: Option<Mark>,
     /// The block its last item ends with, where that is all that may break.
-    pub tail: Option[Mark],
+    pub tail: Option<Mark>,
 }
 
 /// Writes an item of a list, and gives its tail.
-fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
+fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option<Mark> {
     match of {
         .Argument => argument(f, id),
         .Arm => arm(f, id),
@@ -98,9 +98,9 @@ pub(parent) fn comma_items(
     items: NodeList,
     brackets: Brackets,
     of: Items,
-) -> Option[Mark] {
+) -> Option<Mark> {
     let items = f.ast.list(items)
-    mut tail: Option[Mark] = None
+    mut tail: Option<Mark> = None
     mut is_comptime = false
     start_list(f, brackets)
     for nth in 0..items.len() {

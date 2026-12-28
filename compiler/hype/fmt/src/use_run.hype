@@ -13,7 +13,7 @@ use used_names.used_names
 export struct UseRun {
     /// The runs before it, and what stands between them.
     before: String,
-    lines: Vec[UseLine],
+    lines: Vec<UseLine>,
 }
 
 struct UseLine {
@@ -30,13 +30,13 @@ struct UseLine {
 impl UseRun {
     /// Those of `text`, which is `use` lines and nothing else, of the file `name`. Its tree, `ast`, has no error.
     /// `None` where they are not in the one style: a name more has others written anew too.
-    export fn new(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option[UseRun] {
+    export fn new(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option<UseRun> {
         if text.is_empty() || format(heap, name, ast, text).as_str() != text {
             return None
         }
         let items = ast.items()
         mut start = 0_usize
-        mut lines: Vec[UseLine] = Vec.new(heap)
+        mut lines: Vec<UseLine> = Vec.new(heap)
         for nth in 0..items.len() {
             let at = ast.span(text, items[nth])
             let end = if nth + 1 < items.len() {

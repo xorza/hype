@@ -33,7 +33,7 @@ pub struct Page {
     pub is_first: bool,
     line_start: usize,
     /// The list that is open last, while it may still go on one line.
-    held: Option[Held],
+    held: Option<Held>,
 }
 
 /// The items of a list of numbers alone, with a comma and a space between, and how many characters they may take.
@@ -53,7 +53,7 @@ impl Page {
     }
 
     /// Writes a number.
-    pub fn number[T: Show](self: &mut Self, value: T) {
+    pub fn number<T: Show>(self: &mut Self, value: T) {
         let held = self.held.as_mut() else {
             self.out.append(value.move())
             return
@@ -68,7 +68,7 @@ impl Page {
     }
 
     /// Writes any other value that is in one piece, or the start of one.
-    pub fn put[T: Show](self: &mut Self, value: T) {
+    pub fn put<T: Show>(self: &mut Self, value: T) {
         self.other()
         self.out.append(value.move())
     }

@@ -54,18 +54,18 @@ use windows.Windows
 /// Each event that there is.
 comptime ANY = 0xffff_ffff_ffff_ffff_u64
 
-pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
+pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     let session = unsafe { CGSessionCopyCurrentDictionary() }
     if session.number == 0 {
         fail DesktopError.NoDesktop
     }
     unsafe { CFRelease(session) }
-    let windows: Box[dyn Windows] = Box.new(heap, in_pool(|| unsafe { new_session(heap) }))
+    let windows: Box<dyn Windows> = Box.new(heap, in_pool(|| unsafe { new_session(heap) }))
     windows.move()
 }
 
 /// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
-pub fn in_pool[T](run: fn() -> T) -> T {
+pub fn in_pool<T>(run: fn() -> T) -> T {
     let pool = unsafe { objc_autoreleasePoolPush() }
     let result = run()
     unsafe { objc_autoreleasePoolPop(pool) }
@@ -348,7 +348,7 @@ unsafe fn new_link(methods: &AppKitMethods, view: Id) -> Id {
 }
 
 impl Windows for MacWindows {
-    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError] {
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError> {
         let state = self.state
         mut turn = turn
         let turn: *mut &mut fn(&mut dyn Windows, &Event) = &mut turn
@@ -380,7 +380,7 @@ impl Windows for MacWindows {
         true
     }
 
-    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor> {
         let state = self.state
         in_pool(|| unsafe { monitors.list(heap, &(*state).methods) })
     }
@@ -412,7 +412,7 @@ impl Windows for MacWindows {
         })
     }
 
-    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
+    fn open(self: &mut Self, options: &WindowOptions) -> Result<WindowId, DesktopError> {
         let id = in_pool(|| unsafe { self.new_window(options) })
         self.set_title(id, options.title)
         Ok(id)
@@ -508,7 +508,7 @@ impl Windows for MacWindows {
         unsafe { (*self.state).window(window).state }
     }
 
-    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId] {
+    fn monitor(self: &Self, window: WindowId) -> Option<MonitorId> {
         let state = self.state
         in_pool(|| unsafe {
             let methods = &(*state).methods
@@ -524,7 +524,7 @@ impl Windows for MacWindows {
         in_pool(|| unsafe { State.grant(state, window) })
     }
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId]) {
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>) {
         let state = self.state
         unsafe {
             let wish = &mut (*state).window_mut(window).wish
@@ -551,7 +551,7 @@ impl Windows for MacWindows {
         in_pool(|| unsafe { State.grant(state, window) })
     }
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
         let state = self.state
         in_pool(|| unsafe {
             let heap = (*state).heap

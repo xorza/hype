@@ -8,10 +8,10 @@ use core.marker.Copy
 use core.panic.assert
 
 /// The index of one `T` in the table that holds it.
-export struct Id[@unsized T] { index: u32 }
+export struct Id<@unsized T> { index: u32 }
 
-impl[@unsized T] Id[T] {
-    export fn new(index: usize) -> Id[T] {
+impl<@unsized T> Id<T> {
+    export fn new(index: usize) -> Id<T> {
         // The last one is none's, where an id may be missing.
         assert(index < 0xffff_ffff)
         Id(index: u32.from(index))
@@ -22,27 +22,27 @@ impl[@unsized T] Id[T] {
     }
 }
 
-impl[@unsized T] Copy for Id[T] { }
+impl<@unsized T> Copy for Id<T> { }
 
-impl[@unsized T] Eq for Id[T] {
+impl<@unsized T> Eq for Id<T> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.index == other.index
     }
 }
 
-impl[@unsized T] Ord for Id[T] {
+impl<@unsized T> Ord for Id<T> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.index.cmp(&other.index)
     }
 }
 
-impl[@unsized T] Hash for Id[T] {
+impl<@unsized T> Hash for Id<T> {
     fn hash(self: &Self, into: &mut Hasher) {
         self.index.hash(into)
     }
 }
 
-impl[@unsized T] Show for Id[T] {
+impl<@unsized T> Show for Id<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.write("Id(${self.index})")
     }
@@ -96,7 +96,7 @@ export struct Indexes { next: u32, end: u32 }
 impl Iterator for Indexes {
     type Item = usize
 
-    fn next(self: &mut Self) -> Option[usize] {
+    fn next(self: &mut Self) -> Option<usize> {
         if self.next >= self.end {
             return None
         }
@@ -106,7 +106,7 @@ impl Iterator for Indexes {
 }
 
 /// The items of `run`.
-export fn items_of[T](items: &[T], run: Run) -> &[T] {
+export fn items_of<T>(items: &[T], run: Run) -> &[T] {
     &items[run.start()..run.end()]
 }
 

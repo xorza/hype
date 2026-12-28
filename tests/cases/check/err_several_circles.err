@@ -1,117 +1,117 @@
 src/main.hype:4:37: error: `AHEAD` needs its own value
-struct Ahead { cells: Array[Behind, AHEAD] }
+struct Ahead { cells: Array<Behind, AHEAD> }
                                     ^^^^^
 src/main.hype:6:10: note: declared here
-comptime AHEAD = size_of[Ahead]()
+comptime AHEAD = size_of<Ahead>()
          ^^^^^
 src/main.hype:5:24: error: this field makes `Ahead` hold itself
-struct Behind { cells: Array[Ahead, BEHIND] }
+struct Behind { cells: Array<Ahead, BEHIND> }
                        ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:28: error: `CELL` needs its own value
-comptime Cells = Array[u8, CELL]
+comptime Cells = Array<u8, CELL>
                            ^^^^
 src/main.hype:10:10: note: declared here
-comptime CELL = size_of[Celled]()
+comptime CELL = size_of<Celled>()
          ^^^^
 src/main.hype:19:50: error: `ASIDE` needs its own value
-struct Middle { inmost: Inmost, cells: Array[u8, ASIDE] }
+struct Middle { inmost: Inmost, cells: Array<u8, ASIDE> }
                                                  ^^^^^
 src/main.hype:17:10: note: declared here
-comptime ASIDE = size_of[Outmost]()
+comptime ASIDE = size_of<Outmost>()
          ^^^^^
 src/main.hype:20:40: error: `INSIDE` needs its own value
-struct Inmost { cells: Array[Array[u8, INSIDE], OUTSIDE] }
+struct Inmost { cells: Array<Array<u8, INSIDE>, OUTSIDE> }
                                        ^^^^^^
 src/main.hype:22:10: note: declared here
-comptime INSIDE = size_of[Outmost]()
+comptime INSIDE = size_of<Outmost>()
          ^^^^^^
 src/main.hype:20:49: error: `OUTSIDE` needs its own value
-struct Inmost { cells: Array[Array[u8, INSIDE], OUTSIDE] }
+struct Inmost { cells: Array<Array<u8, INSIDE>, OUTSIDE> }
                                                 ^^^^^^^
 src/main.hype:16:10: note: declared here
 comptime OUTSIDE = BY_NAME
          ^^^^^^^
 src/main.hype:28:32: error: `FRONT` needs its own value
-struct Part { first: Array[u8, FRONT], last: Array[u8, LAST] }
+struct Part { first: Array<u8, FRONT>, last: Array<u8, LAST> }
                                ^^^^^
 src/main.hype:29:10: note: declared here
-comptime FRONT = size_of[Holder]()
+comptime FRONT = size_of<Holder>()
          ^^^^^
 src/main.hype:28:56: error: `LAST` needs its own value
-struct Part { first: Array[u8, FRONT], last: Array[u8, LAST] }
+struct Part { first: Array<u8, FRONT>, last: Array<u8, LAST> }
                                                        ^^^^
 src/main.hype:26:10: note: declared here
-comptime LAST = size_of[Holder]()
+comptime LAST = size_of<Holder>()
          ^^^^
 src/main.hype:34:17: error: `TOTAL` needs its own value
 comptime ROWS = TOTAL
                 ^^^^^
 src/main.hype:33:10: note: declared here
-comptime TOTAL = size_of[Table]()
+comptime TOTAL = size_of<Table>()
          ^^^^^
 src/main.hype:35:60: error: `WIDTH` needs its own value
-struct Row { first: Array[u8, ROWS], rest: Array[Array[u8, WIDTH], HEIGHT] }
+struct Row { first: Array<u8, ROWS>, rest: Array<Array<u8, WIDTH>, HEIGHT> }
                                                            ^^^^^
 src/main.hype:38:10: note: declared here
-comptime WIDTH = size_of[Table]()
+comptime WIDTH = size_of<Table>()
          ^^^^^
 src/main.hype:35:68: error: `HEIGHT` needs its own value
-struct Row { first: Array[u8, ROWS], rest: Array[Array[u8, WIDTH], HEIGHT] }
+struct Row { first: Array<u8, ROWS>, rest: Array<Array<u8, WIDTH>, HEIGHT> }
                                                                    ^^^^^^
 src/main.hype:36:10: note: declared here
-comptime HEIGHT = size_of[Table]()
+comptime HEIGHT = size_of<Table>()
          ^^^^^^
 src/main.hype:43:17: error: `WHOLE` needs its own value
 comptime COPY = WHOLE
                 ^^^^^
 src/main.hype:42:10: note: declared here
-comptime WHOLE = size_of[Whole]()
+comptime WHOLE = size_of<Whole>()
          ^^^^^
 src/main.hype:44:22: error: this field makes `Half` hold itself
-struct Half { cells: Array[Half, COPY] }
+struct Half { cells: Array<Half, COPY> }
                      ^^^^^^^^^^^^^^^^^
 src/main.hype:46:27: error: `Missing` is not declared
-comptime ABSENT = size_of[Missing]()
+comptime ABSENT = size_of<Missing>()
                           ^^^^^^^
 src/main.hype:53:10: error: the type `Endless` names needs itself
-comptime Endless = Array[&Endless, 3]
+comptime Endless = Array<&Endless, 3>
          ^^^^^^^
 src/main.hype:57:47: error: `OF_TWO` needs its own value
-struct Two { cells: Array[(one: u8, two: u8), OF_TWO] }
+struct Two { cells: Array<(one: u8, two: u8), OF_TWO> }
                                               ^^^^^^
 src/main.hype:62:10: note: declared here
-comptime OF_TWO = size_of[Both]()
+comptime OF_TWO = size_of<Both>()
          ^^^^^^
 src/main.hype:60:50: error: `OF_BOTH` needs its own value
-struct Tupled { cells: Array[(one: u8, two: u8), OF_BOTH] }
+struct Tupled { cells: Array<(one: u8, two: u8), OF_BOTH> }
                                                  ^^^^^^^
 src/main.hype:59:10: note: declared here
-comptime OF_BOTH = size_of[Both]()
+comptime OF_BOTH = size_of<Both>()
          ^^^^^^^
 src/main.hype:65:28: error: `TAKEN` needs its own value
-struct Taken[T = Array[u8, TAKEN]] { value: T }
+struct Taken<T = Array<u8, TAKEN>> { value: T }
                            ^^^^^
 src/main.hype:67:10: note: declared here
-comptime TAKEN = size_of[Takes]()
+comptime TAKEN = size_of<Takes>()
          ^^^^^
 src/main.hype:68:29: error: `ITSELF` needs its own value
-struct Itself[T = Array[u8, ITSELF]] { value: T }
+struct Itself<T = Array<u8, ITSELF>> { value: T }
                             ^^^^^^
 src/main.hype:69:10: note: declared here
-comptime ITSELF = size_of[Itself]()
+comptime ITSELF = size_of<Itself>()
          ^^^^^^
 src/main.hype:70:29: error: `REFERS` needs its own value
-struct Refers[T = Array[u8, REFERS]] { value: &T }
+struct Refers<T = Array<u8, REFERS>> { value: &T }
                             ^^^^^^
 src/main.hype:72:10: note: declared here
-comptime REFERS = size_of[Refers]()
+comptime REFERS = size_of<Refers>()
          ^^^^^^
 src/main.hype:76:38: error: this field makes `Boxing` hold itself
-struct Boxing { next: *Sized, boxes: Array[Boxed[Boxing], BOXED] }
+struct Boxing { next: *Sized, boxes: Array<Boxed<Boxing>, BOXED> }
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:77:35: error: `BOXED` needs its own value
-struct Boxed[T] { cells: Array[T, BOXED] }
+struct Boxed<T> { cells: Array<T, BOXED> }
                                   ^^^^^
 src/main.hype:78:10: note: declared here
-comptime BOXED = size_of[Sized]()
+comptime BOXED = size_of<Sized>()
          ^^^^^

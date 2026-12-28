@@ -33,7 +33,7 @@ pub struct BarKit {
     compositor: WlCompositor,
     subcompositor: WlSubcompositor,
     shm: WlShm,
-    viewporter: Option[WpViewporter],
+    viewporter: Option<WpViewporter>,
 }
 
 /// Which surface of a window.
@@ -45,27 +45,27 @@ pub struct TitleBar {
     toplevel: XdgToplevel,
     bar: Part,
     canvas: Canvas,
-    edge: Option[EdgePart],
+    edge: Option<EdgePart>,
     look: Look,
     /// What the compositor was given to show last.
-    shown: Option[Shown],
+    shown: Option<Shown>,
     /// Whether the compositor held on to all pictures there may be as the bar was to be shown anew.
     is_late: bool,
     /// The button that was pressed and is not up yet.
-    held: Option[BarButton],
-    last_press: Option[(time_ms: u32, place: Place)],
+    held: Option<BarButton>,
+    last_press: Option<(time_ms: u32, place: Place)>,
 }
 
 /// A surface beside the one of the program.
 @derive(Copy)
-struct Part { surface: WlSurface, place: WlSubsurface, viewport: Option[WpViewport] }
+struct Part { surface: WlSurface, place: WlSubsurface, viewport: Option<WpViewport> }
 
 /// What is around a window: one pixel that nobody sees, as large as it has to be.
 struct EdgePart { part: Part, viewport: WpViewport, canvas: Canvas, is_painted: bool }
 
 /// By the content's `extent`. None is the look of a bar that is hidden.
 @derive(Copy, Eq)
-struct Shown { extent: Extent, size: Pixels, look: Option[Look] }
+struct Shown { extent: Extent, size: Pixels, look: Option<Look> }
 
 /// A button or a finger that goes down or up on a bar or an edge.
 @derive(Copy)
@@ -81,7 +81,7 @@ pub struct Press {
 
 impl BarKit {
     /// None where the compositor has not what it takes.
-    pub fn of(globals: &Globals) -> Option[BarKit] {
+    pub fn of(globals: &Globals) -> Option<BarKit> {
         Some(
             BarKit(
                 compositor: globals.compositor(),
@@ -112,7 +112,7 @@ impl Part {
         }
     }
 
-    unsafe fn show(self: Self, picture: Option[WlBuffer]) {
+    unsafe fn show(self: Self, picture: Option<WlBuffer>) {
         unsafe {
             self.surface.attach(picture, 0, 0)
             self.surface.damage(0, 0, 0x7fff_ffff, 0x7fff_ffff)
@@ -179,7 +179,7 @@ impl TitleBar {
         }
     }
 
-    pub fn zone_of(self: &Self, surface: WlSurface) -> Option[Zone] {
+    pub fn zone_of(self: &Self, surface: WlSurface) -> Option<Zone> {
         if self.bar.surface.is_same(surface) {
             Some(Zone.Bar)
         } else if &self.edge is Some(edge) && edge.part.surface.is_same(surface) {
@@ -243,7 +243,7 @@ impl TitleBar {
     }
 
     /// Where the pointer is, or None where it is on no part of these. Whether the bar is to be painted anew.
-    pub fn hover(self: &mut Self, over: Option[(zone: Zone, place: Place)]) -> bool {
+    pub fn hover(self: &mut Self, over: Option<(zone: Zone, place: Place)>) -> bool {
         let hovered = match over {
             Some((zone:, place:)) if zone == Zone.Bar => self.button_at(place),
             _ => None,
@@ -257,7 +257,7 @@ impl TitleBar {
         if zone == Zone.Edge { cursor_of(self.edge_at(place)) } else { Cursor.Default }
     }
 
-    fn button_at(self: &Self, place: Place) -> Option[BarButton] {
+    fn button_at(self: &Self, place: Place) -> Option<BarButton> {
         self.look.button_at(place, self.shown?.extent.width)
     }
 
@@ -270,7 +270,7 @@ impl TitleBar {
 
     /// Takes a button or a finger that goes down or up. What the person asks of the window, by a button of the bar or by a press
     /// that stands for one, is given back.
-    pub unsafe fn press(self: &mut Self, press: Press) -> Option[BarButton] {
+    pub unsafe fn press(self: &mut Self, press: Press) -> Option<BarButton> {
         unsafe {
             if press.zone == Zone.Edge {
                 let edge = self.edge_at(press.place)
@@ -299,7 +299,7 @@ impl TitleBar {
         }
     }
 
-    unsafe fn press_bar(self: &mut Self, press: Press) -> Option[BarButton] {
+    unsafe fn press_bar(self: &mut Self, press: Press) -> Option<BarButton> {
         self.held = self.button_at(press.place)
         if self.held is Some(_) {
             return None

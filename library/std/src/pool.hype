@@ -13,7 +13,7 @@ use platform.system
 pub trait Pages {
     /// `size` bytes, a multiple of 4096, at a multiple of `align`, `PAGE` or `RUN`, or `None` where
     /// there are no more.
-    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8]
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option<*mut u8>
 
     /// Gives back the pages `map` gave, of the size it was asked.
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize)
@@ -24,7 +24,7 @@ pub trait Pages {
 pub struct SystemPages { }
 
 impl Pages for SystemPages {
-    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
         unsafe { system.map(size, align) }
     }
 
@@ -56,9 +56,9 @@ struct Run {
     owner: usize,
     live: usize,
     fresh: usize,
-    free: Option[*mut u8],
-    previous: Option[*mut Run],
-    next: Option[*mut Run],
+    free: Option<*mut u8>,
+    previous: Option<*mut Run>,
+    next: Option<*mut Run>,
 }
 
 unsafe fn run_of(pointer: *mut u8) -> *mut Run {
@@ -71,17 +71,17 @@ pub unsafe fn mark_of(pointer: *mut u8) -> usize {
 }
 
 /// Empty runs can serve any size class. Pages of their own can only serve their original size.
-pub struct Pool[P] {
+pub struct Pool<P> {
     pages: P,
     mark: usize,
-    ready: Array[Option[*mut Run], 9],
-    spare: Option[*mut Run],
-    large: Array[Option[*mut u8], 8],
+    ready: Array<Option<*mut Run>, 9>,
+    spare: Option<*mut Run>,
+    large: Array<Option<*mut u8>, 8>,
     kept: usize,
 }
 
-impl[P: Pages] Pool[P] {
-    pub fn new(pages: P, mark: usize) -> Pool[P] {
+impl<P: Pages> Pool<P> {
+    pub fn new(pages: P, mark: usize) -> Pool<P> {
         Pool(
             pages: pages.move(),
             mark:,
@@ -116,7 +116,7 @@ impl[P: Pages] Pool[P] {
         }
     }
 
-    unsafe fn start_run(self: &mut Self, class: usize) -> Option[*mut Run] {
+    unsafe fn start_run(self: &mut Self, class: usize) -> Option<*mut Run> {
         unsafe {
             let run: *mut Run = match self.spare {
                 Some(first) => {
@@ -130,7 +130,7 @@ impl[P: Pages] Pool[P] {
                 },
             }
             let size = block_of(class)
-            let fresh = (size_of[Run]() + size - 1) & !(size - 1)
+            let fresh = (size_of<Run>() + size - 1) & !(size - 1)
             run.write(
                 Run(owner: self.mark, live: 0, fresh:, free: None, previous: None, next: None),
             )
@@ -139,7 +139,7 @@ impl[P: Pages] Pool[P] {
     }
 
     /// Gives a block or `None` if `align` is not a power of two up to `PAGE` or no memory is left.
-    pub unsafe fn alloc(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
+    pub unsafe fn alloc(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
         if align == 0 || align & (align - 1) != 0 || align > PAGE {
             return None
         }
@@ -155,7 +155,7 @@ impl[P: Pages] Pool[P] {
             if wanted > CUT_MAX {
                 let at = class - self.ready.len()
                 if self.large[at] is Some(block) {
-                    let link: *mut Option[*mut u8] = block.cast()
+                    let link: *mut Option<*mut u8> = block.cast()
                     self.large[at] = *link
                     self.kept -= block_of(class)
                     return Some(block)
@@ -172,7 +172,7 @@ impl[P: Pages] Pool[P] {
             }
             let block = match (*run).free {
                 Some(block) => {
-                    let link: *mut Option[*mut u8] = block.cast()
+                    let link: *mut Option<*mut u8> = block.cast()
                     (*run).free = *link
                     block
                 },
@@ -209,7 +209,7 @@ impl[P: Pages] Pool[P] {
         }
         let class = class_of(wanted)
         unsafe {
-            let link: *mut Option[*mut u8] = pointer.cast()
+            let link: *mut Option<*mut u8> = pointer.cast()
             if wanted > CUT_MAX {
                 if self.keep(pointer, block_of(class)) {
                     let at = class - self.ready.len()
@@ -289,7 +289,7 @@ test "pages are whole" {
 struct Counted { mapped: usize, limit: usize }
 
 impl Pages for Counted {
-    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
         if size > self.limit - self.mapped {
             return None
         }
@@ -318,7 +318,7 @@ test "a block of its own pages is kept up to a bound" {
         assert(pool.pages.mapped == 8192)
 
         // Five of the largest, of which four are kept.
-        mut blocks: Array[*mut u8, 5] = [again, again, again, again, again]
+        mut blocks: Array<*mut u8, 5> = [again, again, again, again, again]
         for nth in 0..blocks.len() {
             blocks[nth] = pool.alloc(BLOCK_MAX - 1, 8) else panic("no memory")
         }
@@ -350,7 +350,7 @@ test "empty runs change class and share the limit with larger blocks" fn(heap: H
     mut pool = Pool.new(Counted(mapped: 0, limit:), 7)
     // Of sixteen 4 KiB slots the header takes one. Fill one run past the cache limit.
     let count = limit / RUN * 15
-    mut held: Vec[*mut u8] = Vec.new(heap)
+    mut held: Vec<*mut u8> = Vec.new(heap)
     held.reserve(count)
     unsafe {
         for i in 0..count {
@@ -393,7 +393,7 @@ test "empty runs change class and share the limit with larger blocks" fn(heap: H
 }
 
 @when(test)
-pub unsafe fn unmap_spare_runs[P: Pages](pool: &mut Pool[P]) {
+pub unsafe fn unmap_spare_runs<P: Pages>(pool: &mut Pool<P>) {
     unsafe {
         while pool.spare is Some(run) {
             pool.spare = (*run).next
@@ -406,7 +406,7 @@ pub unsafe fn unmap_spare_runs[P: Pages](pool: &mut Pool[P]) {
 
 /// How many bytes apart two blocks of `size` bytes at `align` lie, given one after the other.
 @when(test)
-fn apart(pool: &mut Pool[Counted], size: usize, align: usize) -> isize {
+fn apart(pool: &mut Pool<Counted>, size: usize, align: usize) -> isize {
     unsafe {
         let first = pool.alloc(size, align) else panic("no memory")
         let second = pool.alloc(size, align) else panic("no memory")

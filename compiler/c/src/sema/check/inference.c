@@ -420,7 +420,7 @@ bool overlapping_headers(Arena *arena, const Implementation *a, const Implementa
     if (!valid_header(a) || !valid_header(b)) {
         return false;
     }
-    // Both sides can bind a parameter, as in Pair[T, u8] and Pair[i32, U].
+    // Both sides can bind a parameter, as in `Pair<T, u8>` and `Pair<i32, U>`.
     const ArenaMark mark = arena_mark(arena);
     Headers headers = {.left = open_header(arena, a->generics),
                        .right = open_header(arena, b->generics)};
@@ -1014,7 +1014,7 @@ void settle_numbers(Checker *c, const Variable *mark) {
 void cannot_infer(Checker *c, const Node *site, const char *name) {
     diagnose(c->syntax, (Problem){.span = span_of(site),
                                   .text = combine(c->arena, "nothing here states the argument of `",
-                                                  name, "`: a call states it in `[]`")});
+                                                  name, "`: a call states it in `< >`")});
 }
 // Whether `type` holds a closure, `within` a `fn` type or in one that it holds itself.
 static bool holds_closure(Type type, bool within) {
@@ -1092,7 +1092,7 @@ static void refuse_fn_of_closure(Checker *c) {
     if (found) {
         check_error(c, found,
                     "a `fn` takes no closure and gives none, as each is of a type of its own: a "
-                    "`Box[fn]` holds any");
+                    "`Box<fn>` holds any");
         root_fn->invalid = true;
     }
 }

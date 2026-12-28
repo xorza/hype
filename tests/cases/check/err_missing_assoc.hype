@@ -8,7 +8,7 @@ use core.ops.Add
 struct Its { at: i64 }
 
 impl Iterator for Its {
-    fn next(self: &mut Self) -> Option[i64] { None }
+    fn next(self: &mut Self) -> Option<i64> { None }
 }
 
 struct Goes { at: i64 }
@@ -19,7 +19,7 @@ impl IntoIterator for Goes {
 
 struct Sum { of: i64 }
 
-impl Add[Sum] for Sum {
+impl Add<Sum> for Sum {
     fn add(self: Self, other: Sum) -> i64 { self.of + other.of }
 }
 
@@ -32,10 +32,10 @@ impl Of for Sum {
     fn of(self: &Self) -> i64 { self.of }
 }
 
-trait Put[T] { fn put(self: &mut Self, x: T) }
+trait Put<T> { fn put(self: &mut Self, x: T) }
 
 trait Reaches {
-    type Out: Put[i64]
+    type Out: Put<i64>
     fn out(self: &mut Self) -> &mut Self.Out
 }
 
@@ -46,9 +46,9 @@ impl Reaches for Written {
     fn out(self: &mut Self) -> &mut Missing { loop { } }
 }
 
-fn of[T: Of](x: &T) { x.of().drop() }
+fn of<T: Of>(x: &T) { x.of().drop() }
 
-fn keep[R: Reaches](r: &mut R) { r.out().put(1) }
+fn keep<R: Reaches>(r: &mut R) { r.out().put(1) }
 
 fn main() {
     for item in Its(at: 0) { let kept = item }
@@ -59,15 +59,15 @@ fn main() {
     keep(&mut written)
 }
 
-struct Storage[T: Of] { slot: Option[Array[T.Out, 1]] }
+struct Storage<T: Of> { slot: Option<Array<T.Out, 1>> }
 
 struct Recursive { }
 
 impl Of for Recursive {
-    type Out = Storage[Recursive]
+    type Out = Storage<Recursive>
     fn of(self: &Self) -> Self.Out { loop { } }
 }
 
 fn cycle() {
-    let held: Storage[Recursive] = Storage(slot: None)
+    let held: Storage<Recursive> = Storage(slot: None)
 }

@@ -10,7 +10,7 @@ fn names(n: Never) {
     let Missing(a:) = n
     let Point(z:, ..) = n
     let Point(x:) = n
-    let Point[i32](..) = n
+    let Point<i32>(..) = n
     let Shape.Circle() = n
     let Shape.Oval(r) = n
 }
@@ -29,7 +29,7 @@ fn matched(n: Never) {
 fn field(n: Never) { for x in n.up { } }
 
 fn bytes(data: &[u8]) { }
-fn convert(array: &Array[Never, 8], ptr: &Never) {
+fn convert(array: &Array<Never, 8>, ptr: &Never) {
     bytes(array)
     let value: *u8 = ptr
 }

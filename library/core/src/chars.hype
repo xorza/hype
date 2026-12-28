@@ -20,7 +20,7 @@ impl Chars {
 impl Iterator for Chars {
     type Item = char
 
-    fn next(self: &mut Self) -> Option[char] {
+    fn next(self: &mut Self) -> Option<char> {
         let bytes = self.rest.as_bytes()
         if bytes.is_empty() {
             return None
@@ -46,7 +46,7 @@ impl Iterator for Chars {
 }
 
 impl DoubleEndedIterator for Chars {
-    fn next_back(self: &mut Self) -> Option[char] {
+    fn next_back(self: &mut Self) -> Option<char> {
         let bytes = self.rest.as_bytes()
         if bytes.is_empty() {
             return None

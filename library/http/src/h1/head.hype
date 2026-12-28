@@ -42,19 +42,19 @@ pub struct RequestLine {
     /// What it asks for, with no name of a machine: a path and a query, or a `*`.
     pub target: &Str,
     /// The machine it names there, as whoever asks a proxy does.
-    pub host: Option[&Str],
+    pub host: Option<&Str>,
     pub version: Version,
 }
 
 impl Framing {
     /// How long the body is, where the headers say so.
-    pub fn length(self: Self) -> Option[u64] {
+    pub fn length(self: Self) -> Option<u64> {
         if self is .Length(count) { Some(count) } else { None }
     }
 }
 
 impl Version {
-    pub fn parse(text: &[u8]) -> Result[Version, Malformed] {
+    pub fn parse(text: &[u8]) -> Result<Version, Malformed> {
         if text.len() != 8 || !text.starts_with("HTTP/".as_bytes()) || text[6] != 0x2e {
             fail Malformed.BadFirstLine
         }
@@ -69,7 +69,7 @@ impl Version {
 
 impl StatusLine {
     /// The words after the number are for people. Some servers leave them out with the space before them.
-    pub fn parse(line: &[u8]) -> Result[StatusLine, Malformed] {
+    pub fn parse(line: &[u8]) -> Result<StatusLine, Malformed> {
         if line.len() < 12 || line[8] != 0x20 || line.len() > 12 && line[12] != 0x20 {
             fail Malformed.BadFirstLine
         }
@@ -83,7 +83,7 @@ impl StatusLine {
 }
 
 impl RequestLine {
-    pub fn parse(line: &[u8]) -> Result[RequestLine, Malformed] {
+    pub fn parse(line: &[u8]) -> Result<RequestLine, Malformed> {
         let first = line.position(&SPACE) else { fail Malformed.BadFirstLine }
         let rest = &line[first + 1..]
         let second = rest.position(&SPACE) else { fail Malformed.BadFirstLine }
@@ -129,10 +129,10 @@ impl RequestLine {
 /// Whom a request is for, as its first line names it, or its headers, which say one thing. It is empty where nobody is named by
 /// either, as one of 1.0 may leave it out, or by an empty header.
 pub fn host_of(
-    named: Option[&Str],
+    named: Option<&Str>,
     headers: &Headers,
     version: Version,
-) -> Result[&Str, Malformed] from (named, headers) {
+) -> Result<&Str, Malformed> from (named, headers) {
     mut hosts = headers.all("host")
     let said = hosts.next()
     if hosts.next() is Some(_) || said is None && version == Version.V11 {
@@ -149,7 +149,7 @@ pub fn host_of(
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
-pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result[(), Malformed] {
+pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result<(), Malformed> {
     if is_blank(line[0]) {
         if folding == Folding.Refused || headers.is_empty() {
             fail Malformed.FoldedHeader
@@ -175,7 +175,7 @@ pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result
 }
 
 /// What the headers say of the body's end, where they say one thing.
-pub fn framing(headers: &Headers, version: Version) -> Result[Framing, Malformed] {
+pub fn framing(headers: &Headers, version: Version) -> Result<Framing, Malformed> {
     mut codings = headers.all("transfer-encoding")
     if codings.next() is Some(coding) {
         if headers.get("content-length") is Some(_) {
@@ -194,7 +194,7 @@ pub fn framing(headers: &Headers, version: Version) -> Result[Framing, Malformed
 }
 
 /// The size that a line before a chunk states. What else it says, after a `;`, nobody uses.
-pub fn chunk_size(line: &[u8]) -> Result[u64, Malformed] {
+pub fn chunk_size(line: &[u8]) -> Result<u64, Malformed> {
     mut end = 0_usize
     while end < line.len() && hex(&line[end..end + 1]) is Some(_) {
         end += 1
@@ -208,18 +208,18 @@ pub fn chunk_size(line: &[u8]) -> Result[u64, Malformed] {
 }
 
 /// Writes the lines of the headers.
-pub fn put_headers(out: &mut Vec[u8], headers: &Headers) {
+pub fn put_headers(out: &mut Vec<u8>, headers: &Headers) {
     for nth in 0..headers.len() {
         let header = headers.raw(nth)
         put_line(out, header.name, header.value)
     }
 }
 
-pub fn put_header(out: &mut Vec[u8], name: &Str, value: &Str) {
+pub fn put_header(out: &mut Vec<u8>, name: &Str, value: &Str) {
     put_line(out, name.as_bytes(), value.as_bytes())
 }
 
-fn put_line(out: &mut Vec[u8], name: &[u8], value: &[u8]) {
+fn put_line(out: &mut Vec<u8>, name: &[u8], value: &[u8]) {
     out.push_all(name)
     out.push_all(": ".as_bytes())
     out.push_all(value)
@@ -227,7 +227,7 @@ fn put_line(out: &mut Vec[u8], name: &[u8], value: &[u8]) {
 }
 
 /// Writes a text as it is made.
-pub fn put_shown(out: &mut Vec[u8], text: Fmt) {
+pub fn put_shown(out: &mut Vec<u8>, text: Fmt) {
     text.show(&mut Writer.new(|piece| out.push_all(piece.as_bytes())))
 }
 

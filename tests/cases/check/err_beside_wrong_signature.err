@@ -11,10 +11,10 @@ src/main.hype:23:15: error: expected `fn(i32, i32) -> i32`, found `fn({error}) -
     takes_two(broken).drop()
               ^^^^^^
 src/main.hype:26:53: error: `Self` has no associated type `Lost` of its bounds
-trait Conv[A] { fn conv(self: &Self, of: A) -> Self.Lost }
+trait Conv<A> { fn conv(self: &Self, of: A) -> Self.Lost }
                                                     ^^^^
 src/main.hype:32:36: error: expected `i32`, found `u8`
-fn stated() { Conv[i32].conv(&C(), 4_u8).drop() }
+fn stated() { Conv<i32>.conv(&C(), 4_u8).drop() }
                                    ^^^^
 src/main.hype:35:25: error: `Missing` is not declared
 fn of_wrong_result() -> Missing {
@@ -32,5 +32,5 @@ src/main.hype:45:46: error: `Absent` is not declared
 comptime MADE = fn(heap: Heap) -> &Missing { Absent.new(heap) }
                                              ^^^^^^
 src/main.hype:48:12: error: `Nowhere` is not declared
-fn grow[T: Nowhere](value: T) { grow((a: value, b: value)) }
+fn grow<T: Nowhere>(value: T) { grow((a: value, b: value)) }
            ^^^^^^^

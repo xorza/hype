@@ -29,18 +29,18 @@ use target.platform.Target
 pub struct ReadPackages {
     texts: PackageTexts,
     target: Target,
-    tests: Option[TestKind],
-    pub keys: Option[PackageKeys],
+    tests: Option<TestKind>,
+    pub keys: Option<PackageKeys>,
 }
 
 /// The packages of a build that have nothing wrong.
 pub struct CheckedPackages {
     pub session: Session,
     /// Those that are asked for.
-    pub roots: Vec[PackageId],
+    pub roots: Vec<PackageId>,
     /// There was nothing to tell of them.
     pub is_silent: bool,
-    pub keys: Option[PackageKeys],
+    pub keys: Option<PackageKeys>,
 }
 
 impl ReadPackages {
@@ -50,9 +50,9 @@ impl ReadPackages {
         heap: Heap,
         graph: &mut PackageGraph,
         target: Target,
-        tests: Option[TestKind],
+        tests: Option<TestKind>,
         made: &Made,
-    ) -> Option[ReadPackages]
+    ) -> Option<ReadPackages>
             uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
         match PackageTexts.read(heap, graph) {
             Ok(texts) => {
@@ -72,9 +72,9 @@ impl ReadPackages {
         self: Self,
         heap: Heap,
         graph: &PackageGraph,
-        hir: Option[&mut String],
+        hir: Option<&mut String>,
         made: &mut Made,
-    ) -> Option[CheckedPackages]
+    ) -> Option<CheckedPackages>
             uses Clock, Fs, Out, Terminal, Threads {
         let ReadPackages(texts:, target:, tests:, keys:) = self.move()
         mut session = Session.new(heap, target, tests)
@@ -117,7 +117,7 @@ impl CheckedPackages {
         verify: Verify,
         forms: &mut Forms,
         made: &mut Made,
-    ) -> Option[()]
+    ) -> Option<()>
             uses Clock, Fs, Out, Terminal, Threads {
         let program = &self.session.program
         match executable.write(heap, program, entry, output, verify, forms) {

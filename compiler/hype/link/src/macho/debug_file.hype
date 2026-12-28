@@ -42,7 +42,7 @@ impl Layout {
         segments: &[Loaded],
         debug: &[dwarf.DebugSection],
         end: usize,
-        macos: Option[u16],
+        macos: Option<u16>,
     ) -> Commands {
         mut commands = Commands.new(heap)
         commands.uuid()
@@ -109,8 +109,8 @@ pub(parent) fn write(
     placed: Placed,
     segments: &[Loaded],
     end: usize,
-    macos: Option[u16],
-) -> Result[DebugFile, LinkError]
+    macos: Option<u16>,
+) -> Result<DebugFile, LinkError>
         uses Threads {
     let Placed(object:, addrs:, ..) = placed
     let debug = dwarf.sections(heap, placed)?

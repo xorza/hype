@@ -5,26 +5,26 @@ name = "corpus.err_beside_wrong_headers"
 // else is wrong with it; and `@lang` stands on no part of an item.
 use core.ops.Destroy
 
-trait Held[T] { }
+trait Held<T> { }
 
 struct Player { hp: i32 }
 
 impl Player { comptime WIDE: usize = 4 }
 
-comptime Row = Array[u8, Player.WIDE]
-comptime Wrong = Array[u8, Player.NONE]
+comptime Row = Array<u8, Player.WIDE>
+comptime Wrong = Array<u8, Player.NONE>
 
-struct There[T: Held[Array[u8, Player.WIDE]]] { t: T }
+struct There<T: Held<Array<u8, Player.WIDE>>> { t: T }
 
-struct Absent[T: Held[Array[u8, Player.NONE]]] { t: T }
+struct Absent<T: Held<Array<u8, Player.NONE>>> { t: T }
 
-struct OfNumber[T: Held[Array[u8, u8.NONE]]] { t: T }
+struct OfNumber<T: Held<Array<u8, u8.NONE>>> { t: T }
 
-fn named[T: Held[Row]](t: T) { }
+fn named<T: Held<Row>>(t: T) { }
 
-fn misnamed[T: Held[Wrong]](t: T) { }
+fn misnamed<T: Held<Wrong>>(t: T) { }
 
-fn param(x: Array[u8, Player.NONE]) { }
+fn param(x: Array<u8, Player.NONE>) { }
 
 impl Destroy for Player { fn destructor(self: &mut Self) { } }
 
@@ -41,17 +41,17 @@ impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
 fn main() { }
 
 // A type that is wrong may be what names a parameter.
-impl[X, comptime N: usize] Held[u8] for Array[absent, N] { }
+impl<X, comptime N: usize> Held<u8> for Array<absent, N> { }
 
 // A trait has no constant that is named through it.
-struct Counted { a: Array[u8, Held.M] }
+struct Counted { a: Array<u8, Held.M> }
 
-fn counted() { let m: Array[u8, Held.NONE] = [] }
+fn counted() { let m: Array<u8, Held.NONE> = [] }
 
 // What is wrong with the trait of a header is told beside what is wrong with its type.
-impl Held[u8.move()] for Array[absent, 3] { }
+impl Held<u8.move()> for Array<absent, 3> { }
 
-impl Held[Row] for absent { }
+impl Held<Row> for absent { }
 
 impl Nowhere for absent { }
 

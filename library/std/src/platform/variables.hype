@@ -4,7 +4,7 @@ use platform.system
 use process.Command
 
 /// The value of `text`, a `NAME=value`, where its name is `name`.
-pub fn value_of(text: &[u8], name: &[u8]) -> Option[&[u8]] from text {
+pub fn value_of(text: &[u8], name: &[u8]) -> Option<&[u8]> from text {
     // A name holds no `=`: what stands before the first is the whole of it.
     mut end = 0_usize
     while end < text.len() && text[end] != 0x3d {
@@ -19,7 +19,7 @@ pub fn value_of(text: &[u8], name: &[u8]) -> Option[&[u8]] from text {
 /// Gives each variable of this program that a command's child gets too.
 pub(parent) fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
     unsafe {
-        let texts: *mut *mut Option[*mut u8] = system.start_words().add(system.VARS).cast()
+        let texts: *mut *mut Option<*mut u8> = system.start_words().add(system.VARS).cast()
         mut next = texts.read()
         while next.read() is Some(text) {
             mut is_kept = true

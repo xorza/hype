@@ -220,7 +220,7 @@ fn together(x: Unknown) {
 fn invalid(x: Missing) {
     match x { Owned.One(p) => p.drop(), _ => {} }
 }
-fn of_variant(x: Option[i32]) {
+fn of_variant(x: Option<i32>) {
     if x is Some.Some(n) { }
 }
 

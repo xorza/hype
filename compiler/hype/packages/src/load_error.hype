@@ -28,7 +28,7 @@ export enum LoadError {
     Link(path: String),
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
-    Cycle(manifest: String, folders: Vec[String]),
+    Cycle(manifest: String, folders: Vec<String>),
     /// A manifest, or a workspace's file, that has errors.
     Manifest(report: Report),
     /// A member that a link leads to, or that lies in a workspace nearer to it.
@@ -36,7 +36,7 @@ export enum LoadError {
     /// A workspace with no program to build.
     NoProgram(workspace: String),
     /// A workspace with more than one, where one is asked for.
-    SeveralPrograms(workspace: String, programs: Vec[String]),
+    SeveralPrograms(workspace: String, programs: Vec<String>),
     /// Two members, `first` and `second`, whose executables would be one file.
     SameExecutable(workspace: String, name: String, first: String, second: String),
     /// What the manifests ask for cannot be given together. `root` is the file whose pins count.
@@ -46,13 +46,13 @@ export enum LoadError {
     /// A file that is not written over, as another program wrote it since it was read.
     WrittenSince(path: String),
     /// A repository, at a commit where one is asked for, which the manifest `by` names.
-    Release(by: String, repository: String, at: Option[At], cause: ReleaseError),
+    Release(by: String, repository: String, at: Option<At>, cause: ReleaseError),
     /// A manifest that is not changed as it was asked.
     Edit(path: String, cause: EditError),
     /// An executable that names no benches, or not as this compiler's do.
     NoBenches(executable: String),
     /// Packages whose benches are to run against one older executable.
-    SeveralBenched(folders: Vec[String]),
+    SeveralBenched(folders: Vec<String>),
     /// An older executable that is the one this run writes.
     OlderIsNew(executable: String),
     /// No folder in `PATH` has a `git`.
@@ -249,7 +249,7 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
 test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     let folders = |all: &[&Str]| all.iter().map(|one| text(*one)).collect(heap)
-    let cases: Vec[(error: LoadError, shown: &Str)] = Vec.from(
+    let cases: Vec<(error: LoadError, shown: &Str)> = Vec.from(
         heap,
         [
             (

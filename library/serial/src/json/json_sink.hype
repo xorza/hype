@@ -26,14 +26,14 @@ impl JsonSink {
         JsonSink(heap:, page: Page.new(heap, layout, STYLE), is_key: false, is_finite: true)
     }
 
-    pub fn finish(self: Self) -> Result[String, NotFinite] {
+    pub fn finish(self: Self) -> Result<String, NotFinite> {
         if !self.is_finite {
             fail NotFinite()
         }
         Ok(self.move().page.out.move())
     }
 
-    fn number[T: Show](self: &mut Self, value: T) {
+    fn number<T: Show>(self: &mut Self, value: T) {
         if self.is_key { self.page.put("\"${value}\"") } else { self.page.number(value.move()) }
     }
 

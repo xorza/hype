@@ -18,13 +18,13 @@ use tasks.worker.Worker
 /// the system is done with it.
 @layout(c)
 pub struct Operation {
-    overlapped: Array[u64, 4],
+    overlapped: Array<u64, 4>,
     pub source: *mut Source,
     /// The one that waits for it.
-    pub task: Option[*mut Task],
+    pub task: Option<*mut Task>,
     is_done: bool,
     /// What ends the memory that it lies in, once it is done and nobody else does.
-    left: Option[extern fn(*mut Operation)],
+    left: Option<extern fn(*mut Operation)>,
 }
 
 // What threads share of it is behind the lock of its source.
@@ -113,7 +113,7 @@ impl Operation {
     }
 
     /// Waits until a lasting one is done. A task that is stopped leaves it as it is.
-    pub async unsafe fn attend(at: *mut Operation) -> Result[(), Stopped] {
+    pub async unsafe fn attend(at: *mut Operation) -> Result<(), Stopped> {
         let task = this_task().await()
         unsafe {
             Task.outside(&*task).add(1).drop()

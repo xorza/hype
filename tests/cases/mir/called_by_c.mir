@@ -6,15 +6,15 @@ bb0:
     return
 main.main
     _0: u8
-    _1: Option[extern fn(i32) -> i32] given
+    _1: Option<extern fn(i32) -> i32> given
     _2: extern fn(i32) -> i32
     _3: extern fn(i32) -> i32 f
     _4: u8
     _5: i32
-    _6: extern fn(extern fn(i32) -> i32) -> Option[extern fn(i32) -> i32] again
-    _7: extern fn(extern fn(i32) -> i32) -> Option[extern fn(i32) -> i32]
+    _6: extern fn(extern fn(i32) -> i32) -> Option<extern fn(i32) -> i32> again
+    _7: extern fn(extern fn(i32) -> i32) -> Option<extern fn(i32) -> i32>
     _8: extern fn(i32) -> i32
-    _9: Option[extern fn(i32) -> i32]
+    _9: Option<extern fn(i32) -> i32>
 bb0:
     StorageLive(_1)
     StorageLive(_2)

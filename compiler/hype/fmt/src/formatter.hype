@@ -29,7 +29,7 @@ pub struct Formatter {
     /// Whether it is in a substitution, which has one line: nothing in it may break.
     pub is_in_subst: bool,
     /// The calls, fields and brackets of the chains being written, the innermost chain last.
-    pub links: Vec[NodeId],
+    pub links: Vec<NodeId>,
 }
 
 /// Whether something takes the value of what is written: a block that has none is broken.
@@ -236,7 +236,7 @@ impl Formatter {
         self.layout.open(GroupKind.Whole)
     }
 
-    pub fn close(self: &mut Self, mark: Mark, tail: Option[Mark]) {
+    pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) {
         self.layout.close(mark, tail)
     }
 

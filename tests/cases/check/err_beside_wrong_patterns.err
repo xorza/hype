@@ -31,7 +31,7 @@ src/main.hype:25:9: error: expected an integer, found `bool`
 src/main.hype:26:9: error: expected an integer, found `&Str`
     let "one" = 1
         ^^^^^
-src/main.hype:28:9: error: expected an integer, found `Option[_]`
+src/main.hype:28:9: error: expected an integer, found `Option<_>`
     let None = 1
         ^^^^
 src/main.hype:28:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one

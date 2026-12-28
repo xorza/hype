@@ -3,25 +3,25 @@ name = "corpus.err_type_names_in_circles"
 //- src/main.hype
 // Of names for types that need each other the first is told of, in whatever order they are used.
 struct Uses { b: Second, a: First }
-comptime First = Array[u8, Second]
-comptime Second = Array[u8, First]
+comptime First = Array<u8, Second>
+comptime Second = Array<u8, First>
 struct Loop { a: Other }
-comptime Other = Array[Loop, 2]
-comptime Third = Array[Loop2, Fourth]
+comptime Other = Array<Loop, 2>
+comptime Third = Array<Loop2, Fourth>
 struct Loop2 { a: Fourth }
-comptime Fourth = Array[u8, Third]
+comptime Fourth = Array<u8, Third>
 // Entered at its second name, and still told of by its first.
-comptime Before = Array[u8, Later]
-comptime Early = Array[u8, Later]
-comptime Later = Array[u8, Early]
+comptime Before = Array<u8, Later>
+comptime Early = Array<u8, Later>
+comptime Later = Array<u8, Early>
 // One through an array whose length is wrong.
 struct Held { a: Several }
-comptime Several = Array[Held, Itself]
-comptime Itself = Array[u8, Itself]
-struct Held2 { a: Array[Held2, Itself] }
+comptime Several = Array<Held, Itself>
+comptime Itself = Array<u8, Itself>
+struct Held2 { a: Array<Held2, Itself> }
 struct Held3 { a: Several3 }
-comptime Several3 = Array[Held3, WIDE]
+comptime Several3 = Array<Held3, WIDE>
 comptime WIDE = 3_u8
 struct Held4 { a: Several4 }
-comptime Several4 = Array[Held4, missing]
+comptime Several4 = Array<Held4, missing>
 fn main() { }

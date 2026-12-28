@@ -7,7 +7,7 @@ use log.{Level, Log, Record}
 use log.log_line.LogLine
 
 /// Keeps each record, for a test to look at.
-export struct KeptLog { heap: Heap, kept: Mutex[Vec[Kept]] }
+export struct KeptLog { heap: Heap, kept: Mutex<Vec<Kept>> }
 
 struct Kept { level: Level, text: String, line: String }
 

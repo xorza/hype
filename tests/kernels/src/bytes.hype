@@ -5,7 +5,7 @@ use core.panic.assert
 use core.vec.Vec
 use std.bench.{Bench, hidden}
 
-pub fn sum_of(bytes: &Vec[u8]) -> u64 {
+pub fn sum_of(bytes: &Vec<u8>) -> u64 {
     mut sum = 0_u64
     for byte in bytes {
         sum += u64.from(*byte)
@@ -14,8 +14,8 @@ pub fn sum_of(bytes: &Vec[u8]) -> u64 {
 }
 
 /// The numbers from 0 to 255, over and over.
-pub fn bytes(heap: Heap, count: usize) -> Vec[u8] {
-    mut bytes: Vec[u8] = Vec.new(heap)
+pub fn bytes(heap: Heap, count: usize) -> Vec<u8> {
+    mut bytes: Vec<u8> = Vec.new(heap)
     for nth in 0..count {
         bytes.push(u8.wrapping_from(nth))
     }

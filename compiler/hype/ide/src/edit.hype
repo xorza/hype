@@ -25,10 +25,10 @@ pub enum Piece {
 pub struct NewName { pub index: usize }
 
 /// `pieces`, in their order, in the place of what is at `at`.
-pub struct Edit { pub at: Span, pub pieces: Vec[Piece] }
+pub struct Edit { pub at: Span, pub pieces: Vec<Piece> }
 
 /// Writes what `file` has at `at`, with `edits`, which are in it, in their order.
-pub fn splice(file: FileId, at: Span, edits: Vec[Edit], out: &mut Vec[Piece]) {
+pub fn splice(file: FileId, at: Span, edits: Vec<Edit>, out: &mut Vec<Piece>) {
     mut done = at.start()
     for edit in edits.move() {
         out.push(Piece.Kept(file:, at: Span.new(done, edit.at.start())))

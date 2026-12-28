@@ -14,13 +14,13 @@ enum ReadError { Empty, Negative(value: i64) }
 
 struct Wrapped { inner: ReadError }
 
-impl From[ReadError] for Wrapped {
+impl From<ReadError> for Wrapped {
     fn from(value: ReadError) -> Wrapped {
         Wrapped(inner: value.move())
     }
 }
 
-fn read(values: &[i64]) -> Result[i64, ReadError] {
+fn read(values: &[i64]) -> Result<i64, ReadError> {
     if values.is_empty() {
         fail ReadError.Empty
     }
@@ -30,7 +30,7 @@ fn read(values: &[i64]) -> Result[i64, ReadError] {
     values[0]
 }
 
-fn apply(f: fn() -> Result[i64, ReadError]) -> Result[i64, ReadError] {
+fn apply(f: fn() -> Result<i64, ReadError>) -> Result<i64, ReadError> {
     f()
 }
 
@@ -56,12 +56,12 @@ fn doubled(values: &[i64]) -> i64 {
     n + 1
 }
 
-fn made[T](f: fn() -> T) -> T {
+fn made<T>(f: fn() -> T) -> T {
     f()
 }
 
 /// The first of `values` above `least`.
-fn above(values: &[i64], least: i64) -> Option[i64] {
+fn above(values: &[i64], least: i64) -> Option<i64> {
     made(|| {
         for value in values {
             if *value > least {
@@ -103,10 +103,10 @@ fn nested(values: &[i64]) -> i64 {
 }
 
 /// What the closure returns is known by its first `return`, as nothing else states it.
-fn run[T](n: i64, f: fn(i64) -> T) -> T {
+fn run<T>(n: i64, f: fn(i64) -> T) -> T {
     f(n)
 }
-fn by_return(given: Option[i64], n: i64) -> Result[i64, ReadError] {
+fn by_return(given: Option<i64>, n: i64) -> Result<i64, ReadError> {
     run(n, |n| {
         if given is Some(given) {
             return read(&[given])
@@ -114,7 +114,7 @@ fn by_return(given: Option[i64], n: i64) -> Result[i64, ReadError] {
         if n > 5 { fail ReadError.Empty } else if n > 4 { return 7 } else { read(&[n])? + 1 }
     })
 }
-fn unit_by_return(given: Option[i64], n: i64) -> Result[(), ReadError] {
+fn unit_by_return(given: Option<i64>, n: i64) -> Result<(), ReadError> {
     run(n, |n| {
         if given is Some(given) {
             return negative(given)
@@ -125,7 +125,7 @@ fn unit_by_return(given: Option[i64], n: i64) -> Result[(), ReadError] {
         negative(n)?
     })
 }
-fn negative(n: i64) -> Result[(), ReadError] {
+fn negative(n: i64) -> Result<(), ReadError> {
     read(&[n])?.drop()
 }
 
@@ -136,14 +136,14 @@ fn main(heap: Heap)
     )
 
     // An error of another type is converted into the closure's.
-    let wrapped: Result[i64, Wrapped] = made(|| read(&[-9])? + 1)
+    let wrapped: Result<i64, Wrapped> = made(|| read(&[-9])? + 1)
     match wrapped.move() {
         Ok(value) => Out.print(value),
         Err(Wrapped(inner:)) => Out.print(named(inner.move())),
     }
 
     // Success is wrapped once: the inner `Err` is a value.
-    let inside: Result[Result[i64, ReadError], ReadError] = made(|| Ok(Err(ReadError.Empty)))
+    let inside: Result<Result<i64, ReadError>, ReadError> = made(|| Ok(Err(ReadError.Empty)))
     Out.print(if inside is Ok(Err(_)) { "a value" } else { "an error" })
 
     Out.print(

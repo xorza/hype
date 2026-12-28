@@ -45,7 +45,7 @@ pub struct PadDevices {
     /// Who is told of what comes and goes.
     delegate: Id,
     handler: *mut Handler,
-    open: Vec[Device],
+    open: Vec<Device>,
 }
 
 impl PadDevices {
@@ -62,7 +62,7 @@ impl PadDevices {
                         descriptor: &(*handler).descriptor,
                         context: state.cast(),
                     ),
-                    descriptor: BlockDescriptor(size: size_of[PadHandler]()),
+                    descriptor: BlockDescriptor(size: size_of<PadHandler>()),
                 ),
             )
             let center = center_of(&methods)
@@ -92,7 +92,7 @@ impl PadDevices {
         self: &mut Self,
         app_kit: &AppKitMethods,
         pads: &mut Pads,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe {
             let list = self.methods.controllers
@@ -110,12 +110,12 @@ impl PadDevices {
         app_kit: &AppKitMethods,
         note: Id,
         pads: &mut Pads,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe { self.add(app_kit, get(note, &self.methods.object), pads, events) }
     }
 
-    pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut Deque[Event]) {
+    pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut Deque<Event>) {
         unsafe {
             let controller = get(note, &self.methods.object).number
             let at = self.open.iter().position(|it| it.controller.number == controller) else {
@@ -132,7 +132,7 @@ impl PadDevices {
         app_kit: &AppKitMethods,
         controller: Id,
         pads: &mut Pads,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         // One that is there may be told of again.
         if self.open.iter().any(|it| it.controller.number == controller.number) {
@@ -156,13 +156,13 @@ impl PadDevices {
     }
 
     /// Takes where each stands now. While the program was not at the front it was told nothing.
-    pub unsafe fn renew(self: &Self, pads: &mut Pads, events: &mut Deque[Event]) {
+    pub unsafe fn renew(self: &Self, pads: &mut Pads, events: &mut Deque<Event>) {
         for device in &self.open {
             pads.read(device.id, &unsafe { reading_of(&self.methods, device.gamepad) }, events)
         }
     }
 
-    unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut Deque[Event]) {
+    unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut Deque<Event>) {
         let device = self.open.iter().find(|it| it.gamepad.number == gamepad.number) else { return }
         pads.read(device.id, &unsafe { reading_of(&self.methods, gamepad) }, events)
     }
@@ -191,7 +191,7 @@ unsafe extern fn changed(block: *PadHandler, gamepad: Id, _part: Id) {
     }
 }
 
-unsafe fn get(of: Id, method: &Method[extern fn(Id, Selector) -> Id]) -> Id {
+unsafe fn get(of: Id, method: &Method<extern fn(Id, Selector) -> Id>) -> Id {
     unsafe { (method.call)(of, method.name) }
 }
 

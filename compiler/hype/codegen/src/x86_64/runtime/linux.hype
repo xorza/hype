@@ -32,7 +32,7 @@ comptime SYS_MPROTECT: u64 = 10
 /// Adds to each address that the data holds how far the system has put the program from where the file has it, by
 /// the table `moved`. They are read-only in the file, and once more after it. Goes to `failed` where the system does not
 /// let it. `r9` is as it was.
-pub(parent) fn move_addresses(asm: &mut X64Assembler, moved: Id[Named], failed: Label) {
+pub(parent) fn move_addresses(asm: &mut X64Assembler, moved: Id<Named>, failed: Label) {
     let next = asm.code.label()
     let marks = asm.code.label()
     let mark = asm.code.label()
@@ -116,7 +116,7 @@ pub(parent) fn started(asm: &mut X64Assembler) {
 /// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
 /// which does not return: given `main`, what [`started`] left, no function of the program to run before or
 /// after it, in `r9` what the loader has run at the end, and where the stack is.
-pub(parent) fn start_library(asm: &mut X64Assembler, names: &mut Names, main: Id[Named]) {
+pub(parent) fn start_library(asm: &mut X64Assembler, names: &mut Names, main: Id<Named>) {
     asm.mov(RSI, RAX)
     asm.mov(RDX, RCX)
     asm.mov_imm(RCX, 0)

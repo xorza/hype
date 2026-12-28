@@ -27,15 +27,15 @@ pub enum MessageDecrypter {
 /// Record layer that tracks decryption and encryption keys.
 pub struct RecordLayer {
     /// `None` while what is sent is in the clear.
-    message_encrypter: Option[MessageEncrypter],
+    message_encrypter: Option<MessageEncrypter>,
     /// `None` while what is received is in the clear.
-    message_decrypter: Option[MessageDecrypter],
+    message_decrypter: Option<MessageDecrypter>,
     write_seq_max: u64,
     write_seq: u64,
     read_seq: u64,
     has_decrypted: bool,
     /// How much more is passed over that cannot be opened, as early data that this side did not take. `None` where nothing is.
-    trial_decryption_len: Option[usize],
+    trial_decryption_len: Option<usize>,
 }
 
 /// Where the text of a record is, and whether this side has to say that it closes before what comes next.
@@ -83,7 +83,7 @@ impl RecordLayer {
         typ: ContentType,
         version: ProtocolVersion,
         payload: &mut [u8],
-    ) -> Result[Option[Opened], Error] {
+    ) -> Result<Option<Opened>, Error> {
         let decrypter = self.message_decrypter.as_ref() else {
             return Some(
                 Opened(
@@ -122,7 +122,7 @@ impl RecordLayer {
         typ: ContentType,
         version: ProtocolVersion,
         payload: &[u8],
-        out: &mut Vec[u8],
+        out: &mut Vec<u8>,
     ) {
         let encrypter = self.message_encrypter.as_ref()
         // The one message that both versions send in the clear, whatever the keys are.

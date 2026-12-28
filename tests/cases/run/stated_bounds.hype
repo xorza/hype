@@ -15,7 +15,7 @@ struct Counted { next: i32, end: i32 }
 impl Iterator for Counted {
     type Item = i32
 
-    fn next(self: &mut Self) -> Option[i32] {
+    fn next(self: &mut Self) -> Option<i32> {
         if self.next == self.end {
             return None
         }
@@ -27,22 +27,22 @@ fn of() -> Counted {
     Counted(next: 0, end: 3)
 }
 
-fn total[@unsized I: Iterator[Item = i32]](it: &mut I) -> i32 {
+fn total<@unsized I: Iterator<Item = i32>>(it: &mut I) -> i32 {
     mut sum = 0_i32
     loop {
         sum += it.next() else return sum
     }
 }
-fn first[T, I: Iterator[Item = T]](it: &mut I) -> Option[T] {
+fn first<T, I: Iterator<Item = T>>(it: &mut I) -> Option<T> {
     it.next()
 }
-fn summed[T, I: Iterator[Item = T]](it: &mut I, of: &fn(T) -> i32) -> i32 {
+fn summed<T, I: Iterator<Item = T>>(it: &mut I, of: &fn(T) -> i32) -> i32 {
     mut sum = 0_i32
     loop {
         sum += of(it.next() else return sum)
     }
 }
-fn collected[T: Copy, I: Iterator[Item = T]](heap: Heap, mut it: I) -> Vec[T] {
+fn collected<T: Copy, I: Iterator<Item = T>>(heap: Heap, mut it: I) -> Vec<T> {
     mut all = Vec.new(heap)
     loop {
         all.push(it.next() else break)
@@ -51,35 +51,35 @@ fn collected[T: Copy, I: Iterator[Item = T]](heap: Heap, mut it: I) -> Vec[T] {
 }
 
 // A trait that builds on what states one has it so, as its `dyn` does with nothing stated there.
-trait Numbers: Iterator[Item = i32] {
+trait Numbers: Iterator<Item = i32> {
     fn doubled(self: &mut Self) -> i32 {
         (self.next() else 0) * 2
     }
 }
-impl[I: Iterator[Item = i32]] Numbers for I { }
+impl<I: Iterator<Item = i32>> Numbers for I { }
 trait Deeper: Numbers { }
-impl[I: Numbers] Deeper for I { }
+impl<I: Numbers> Deeper for I { }
 
 // A parameter that a trait states of what it builds on is known from what the type gives, however far up
 // that is.
-trait Gives[T]: Iterator[Item = T] { }
-impl[T, I: Iterator[Item = T]] Gives[T] for I { }
-trait Passes[T]: Gives[T] { }
-impl[T, I: Gives[T]] Passes[T] for I { }
-fn given[T, I: Gives[T]](it: &mut I) -> Option[T] {
+trait Gives<T>: Iterator<Item = T> { }
+impl<T, I: Iterator<Item = T>> Gives<T> for I { }
+trait Passes<T>: Gives<T> { }
+impl<T, I: Gives<T>> Passes<T> for I { }
+fn given<T, I: Gives<T>>(it: &mut I) -> Option<T> {
     it.next()
 }
-fn passed[T, I: Passes[T]](it: &mut I) -> Option[T] {
+fn passed<T, I: Passes<T>>(it: &mut I) -> Option<T> {
     it.next()
 }
 
-fn all[N: Numbers](it: &mut N) -> i32 {
+fn all<N: Numbers>(it: &mut N) -> i32 {
     total(it)
 }
 fn all_dyn(it: &mut dyn Numbers) -> i32 {
     total(it)
 }
-fn deep[D: Deeper](it: &mut D) -> i32 {
+fn deep<D: Deeper>(it: &mut D) -> i32 {
     (it.next() else 0) + it.doubled()
 }
 fn deep_dyn(it: &mut dyn Deeper) -> i32 {
@@ -87,19 +87,19 @@ fn deep_dyn(it: &mut dyn Deeper) -> i32 {
 }
 fn upcast(it: &mut dyn Deeper) -> i32 {
     let numbers: &mut dyn Numbers = it
-    let it: &mut dyn Iterator[Item = i32] = numbers
+    let it: &mut dyn Iterator<Item = i32> = numbers
     it.next() else 0
 }
 // The bound that states it stands beside one by the trait alone, in either order.
-fn beside[I: Iterator + Numbers](it: &mut I) -> i32 {
+fn beside<I: Iterator + Numbers>(it: &mut I) -> i32 {
     it.next() else 0
 }
-fn before[I: Numbers + Iterator](it: &mut I) -> i32 {
+fn before<I: Numbers + Iterator>(it: &mut I) -> i32 {
     it.next() else 0
 }
 
 trait Source {
-    type It: Iterator[Item = i32]
+    type It: Iterator<Item = i32>
 
     fn it(self: &Self) -> Self.It
     fn total(self: &Self) -> i32 {
@@ -115,21 +115,21 @@ impl Source for Threes {
         Counted(next: 0, end: self.count)
     }
 }
-fn from_source[S: Source](of: &S) -> i32 {
+fn from_source<S: Source>(of: &S) -> i32 {
     mut it = of.it()
     of.total() + (it.next() else 0)
 }
 
-struct Kept[I: Iterator[Item = i32]] { it: I, last: I.Item }
-impl[I: Iterator[Item = i32]] Kept[I] {
+struct Kept<I: Iterator<Item = i32>> { it: I, last: I.Item }
+impl<I: Iterator<Item = i32>> Kept<I> {
     fn step(self: &mut Self) -> i32 {
         let last = self.last
         self.last = self.it.next() else 0
         last
     }
 }
-struct Mapped[T, I: Iterator[Item = T]] { it: I, of: &fn(T) -> i32, last: Option[T] }
-struct Late[T, I: Iterator[Item = T]] { it: Option[I], last: Option[T] }
+struct Mapped<T, I: Iterator<Item = T>> { it: I, of: &fn(T) -> i32, last: Option<T> }
+struct Late<T, I: Iterator<Item = T>> { it: Option<I>, last: Option<T> }
 
 fn main(heap: Heap)
         uses Out {

@@ -8,7 +8,7 @@ use core.target.Os
 use platform.linux.system
 
 /// Its number, or why the system gives none.
-pub fn open() -> Result[i32, i32] {
+pub fn open() -> Result<i32, i32> {
     let file = unsafe { system.eventfd(0, system.EFD_CLOEXEC | system.EFD_NONBLOCK) }
     if file < 0 {
         fail unsafe { system.errno() }

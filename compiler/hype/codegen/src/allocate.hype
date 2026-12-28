@@ -30,9 +30,9 @@ use reg_set.{NO_REGS, RegSet}
 use registers.Registers
 use select.{Pass, Selected}
 
-comptime NO_VALUE: Option[ValueId] = None
+comptime NO_VALUE: Option<ValueId> = None
 
-comptime NO_REG: Option[AnyReg] = None
+comptime NO_REG: Option<AnyReg> = None
 
 /// What a thread allocates registers with, for one function after another.
 pub struct Allocator {
@@ -41,24 +41,24 @@ pub struct Allocator {
     lives: Lives,
     moves: Moves,
     /// The value in each register, by the register's index, and which of them hold one.
-    held: Vec[Option[ValueId]],
+    held: Vec<Option<ValueId>>,
     occupied: RegSet,
     /// The register each value is in now, by its index.
-    homes: Vec[Option[AnyReg]],
+    homes: Vec<Option<AnyReg>>,
     /// How many of the reads of each value are behind, by its index.
-    passed: Vec[u32],
+    passed: Vec<u32>,
     /// The last block found to hold each value as it ends, and as it begins, by the value's index.
-    leaving_at: Vec[Option[BlockId]],
-    entering_at: Vec[Option[BlockId]],
+    leaving_at: Vec<Option<BlockId>>,
+    entering_at: Vec<Option<BlockId>>,
     /// The register each value is best given in, by its index.
-    hints: Vec[Option[AnyReg]],
+    hints: Vec<Option<AnyReg>>,
     /// The places of the calls that lose registers, in their order, and how many are behind.
-    calls: Vec[u32],
+    calls: Vec<u32>,
     calls_behind: usize,
     /// What the registers hold as each block ends, in runs of the plan's list by its index.
-    at_ends: Vec[Run],
+    at_ends: Vec<Run>,
     /// The values that an instruction takes the registers of.
-    displaced: Vec[ValueId],
+    displaced: Vec<ValueId>,
 }
 
 /// One function whose registers are being allocated.
@@ -75,7 +75,7 @@ struct Allocating {
     /// The place of the block's end.
     block_end: u32,
     /// The place of the end of the innermost loop it is in.
-    loop_end: Option[u32],
+    loop_end: Option<u32>,
     /// The first place that is ahead.
     now: u32,
 }
@@ -184,7 +184,7 @@ impl Allocator {
     }
 
     /// The register holds nothing any more: what it held, where that is a value.
-    fn release(self: &mut Self, reg: AnyReg) -> Option[ValueId] {
+    fn release(self: &mut Self, reg: AnyReg) -> Option<ValueId> {
         if !self.occupied.has(reg) {
             return None
         }
@@ -275,12 +275,12 @@ impl Allocating {
 
     /// The registers as a block begins: those of the block before it that leaves most of what it holds
     /// there, then its parameters.
-    fn enter(self: &mut Self, around: Option[Loop]) {
+    fn enter(self: &mut Self, around: Option<Loop>) {
         let id = self.block
         for value in self.by.lives.entering(id) {
             self.by.entering_at[value.index()] = Some(id)
         }
-        mut from: Option[(block: BlockId, count: usize)] = None
+        mut from: Option<(block: BlockId, count: usize)> = None
         for pred in self.by.preds.of(id) {
             if pred.index() >= id.index() {
                 continue
@@ -538,7 +538,7 @@ impl Allocating {
     }
 
     /// Where a value is, or `None` for one of any bits.
-    fn source(self: &Self, value: ValueId) -> Option[From] {
+    fn source(self: &Self, value: ValueId) -> Option<From> {
         if self.by.homes[value.index()] is Some(reg) {
             return Some(From.Reg(reg))
         }
@@ -647,7 +647,7 @@ impl Allocating {
         self: &mut Self,
         kind: RegKind,
         avoid: RegSet,
-        hint: Option[AnyReg],
+        hint: Option<AnyReg>,
         is_kept_best: bool,
     ) -> AnyReg {
         let to = self.free(kind, avoid, hint, is_kept_best) else {
@@ -668,9 +668,9 @@ impl Allocating {
         self: &Self,
         kind: RegKind,
         avoid: RegSet,
-        hint: Option[AnyReg],
+        hint: Option<AnyReg>,
         is_kept_best: bool,
-    ) -> Option[AnyReg] {
+    ) -> Option<AnyReg> {
         let kept = self.registers.kept
         let taken = self.by.occupied.with_all(avoid)
         if hint is Some(hint) &&
@@ -679,7 +679,7 @@ impl Allocating {
                 (!is_kept_best || kept.has(hint)) {
             return Some(hint)
         }
-        mut other: Option[AnyReg] = None
+        mut other: Option<AnyReg> = None
         for reg in self.registers.bank(kind) {
             if !taken.has(*reg) {
                 if kept.has(*reg) == is_kept_best {
@@ -696,7 +696,7 @@ impl Allocating {
     /// The register, none of `avoid`, whose value is read farthest ahead, where each other one of the
     /// kind holds one too.
     fn farthest(self: &mut Self, kind: RegKind, avoid: RegSet) -> AnyReg {
-        mut found: Option[(reg: AnyReg, distance: u64)] = None
+        mut found: Option<(reg: AnyReg, distance: u64)> = None
         for nth in 0..self.registers.bank(kind).len() {
             let reg = self.registers.bank(kind)[nth]
             if avoid.has(reg) {
@@ -731,7 +731,7 @@ impl Allocating {
     }
 
     /// The next place in the blocks' order that reads a value.
-    fn next_read(self: &mut Self, value: ValueId) -> Option[u32] {
+    fn next_read(self: &mut Self, value: ValueId) -> Option<u32> {
         let reads = self.by.lives.reads(value)
         let passed = &mut self.by.passed[value.index()]
         // It passes each read of a value once.
@@ -754,7 +754,7 @@ impl Allocating {
     }
 
     /// The next place of a call that loses registers.
-    fn next_call(self: &mut Self) -> Option[u32] {
+    fn next_call(self: &mut Self) -> Option<u32> {
         while self.by.calls_behind < self.by.calls.len() {
             let at = self.by.calls[self.by.calls_behind]
             if at >= self.now {

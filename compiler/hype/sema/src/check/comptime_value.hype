@@ -66,7 +66,7 @@ pub fn comptime_of(
     def: DefId,
     at: Location,
     scope: &[(name: Symbol, local: Local)],
-) -> Result[Comptime, Reported] {
+) -> Result<Comptime, Reported> {
     assert(program.has_read(Read.Structs))
     program.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
 }
@@ -77,7 +77,7 @@ pub fn value_of(
     program: &mut Program,
     def: DefId,
     at: Location,
-) -> Result[Option[Comptime], Reported] {
+) -> Result<Option<Comptime>, Reported> {
     if program.defs[def].kind != DefKind.TypeName {
         return Some(comptime_of(program, def, at, &[])?)
     }
@@ -95,7 +95,7 @@ pub fn evaluate(
     program: &mut Program,
     def: DefId,
     scope: &[(name: Symbol, local: Local)],
-) -> Result[Comptime, Reported] {
+) -> Result<Comptime, Reported> {
     let module = program.defs[def].module
     let (mir:, signature:) = {
         mut checker = Checker.new(program, module)
@@ -121,7 +121,7 @@ pub fn compute(
     program: &mut Program,
     instance: InstanceId,
     ty: TyId,
-) -> Result[Comptime, Reported] {
+) -> Result<Comptime, Reported> {
     let def = program.instances[instance].def
     reach_instances(program, Vec.from(program.heap, [(instance:, depth: 0)]), RunBy.Compiler)?
     // The program is added to once the machine, which reads it, is gone.
@@ -220,7 +220,7 @@ fn comptime_body(
     checker: &mut Checker,
     def: DefId,
     scope: &[(name: Symbol, local: Local)],
-) -> Result[(mir: Mir, signature: Signature), Reported] {
+) -> Result<(mir: Mir, signature: Signature), Reported> {
     let Def(node:, parent:, ..) = checker.names.program.defs[def]
     // A constant's that states it is read before its body is checked.
     let known = match checker.names.program.defs.signatures[def] {
@@ -238,7 +238,7 @@ fn comptime_body(
     let audience = audience_of_member(checker.names.program, def)
     let error_count = checker.names.program.told.errors().len()
     let dyn_count = checker.names.program.traits.dyns_written.len()
-    mut params: Vec[TyId] = Vec.new(checker.heap)
+    mut params: Vec<TyId> = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
                 .ComptimeFn(signature:, body:) => {
@@ -314,7 +314,7 @@ fn comptime_body(
 
 /// Checks the body of the constant `def` of an `impl` block with parameters, whose `Mir` is
 /// computed for each instance: its type is its value's where it states none.
-pub(parent) fn constant_body(checker: &mut Checker, def: DefId) -> Result[BodyState, Reported] {
+pub(parent) fn constant_body(checker: &mut Checker, def: DefId) -> Result<BodyState, Reported> {
     // The body of one that asks what its parameters are is each instance's own.
     let done = if !reflects(checker.names.program, def) {
         match comptime_body(checker, def, &[]) {
@@ -342,11 +342,11 @@ pub(parent) fn constant_body(checker: &mut Checker, def: DefId) -> Result[BodySt
 /// that is read.
 fn comptime_fn(
     checker: &mut Checker,
-    stated: Option[NodeId],
+    stated: Option<NodeId>,
     signature: NodeId,
-    known: Option[TyId],
+    known: Option<TyId>,
     audience: Audience,
-) -> Result[(heap_ty: TyId, ret: TyId), Reported] {
+) -> Result<(heap_ty: TyId, ret: TyId), Reported> {
     let (asyncness:, params:, ret:, lists:) = match checker.names.node(signature) {
         .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => (
             asyncness:,
@@ -422,7 +422,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
 
 /// Which the name at `node` asks for where it is the `test` or the `bench` of the condition being computed:
 /// the whole of it, or one side of an operator that a condition is told through.
-pub(parent) fn built_word(checker: &Checker, node: NodeId) -> Option[TestKind] {
+pub(parent) fn built_word(checker: &Checker, node: NodeId) -> Option<TestKind> {
     let condition = checker.walk.condition?
     let kind = TestKind.of_word(checker.names.token_text(checker.names.first_token(node)))?
     is_told_through(checker, condition, node).then(|| kind)
@@ -622,7 +622,7 @@ pub(parent) fn comptime_match(
 fn chosen_of(
     checker: &mut Checker,
     branches: &[(node: NodeId, known: ConditionId)],
-    chosen: Option[usize],
+    chosen: Option<usize>,
     has_else: bool,
     node: NodeId,
     expect: Expect,
@@ -674,9 +674,9 @@ fn is_chosen_alone(checker: &Checker) -> bool {
 @derive(Copy)
 pub(parent) struct Picked {
     /// Whose items are the list's, and what is known in them.
-    pub taken: Option[(node: NodeId, known: ConditionId)],
+    pub taken: Option<(node: NodeId, known: ConditionId)>,
     /// Whose items are checked, and are none of the list.
-    pub left: Option[(node: NodeId, known: ConditionId)],
+    pub left: Option<(node: NodeId, known: ConditionId)>,
 }
 
 /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
@@ -686,7 +686,7 @@ pub(parent) fn picked(
     checker: &mut Checker,
     branches: NodeId,
     node: NodeId,
-) -> Result[Picked, Reported] {
+) -> Result<Picked, Reported> {
     let (condition:, then:, otherwise:) = match checker.names.node(branches) {
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` here is before an `if`") },
@@ -702,7 +702,7 @@ pub(parent) fn picked(
 
 /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
 /// compiled.
-fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool, Reported] {
+fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
     let def = picking(checker, node)
     holds(&mut checker.names, def, condition, checker.scope.as_slice())
 }

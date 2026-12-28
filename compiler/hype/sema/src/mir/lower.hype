@@ -60,30 +60,30 @@ pub struct Lowerer {
     pub(parent) scopes: Scopes,
     /// The local of each binding declared so far, by the binding's index from the first that the body
     /// has: a closure's lie together, and a function with many has none of them.
-    pub(parent) binding_locals: Vec[Option[LocalId]],
+    pub(parent) binding_locals: Vec<Option<LocalId>>,
     pub(parent) first_binding: usize,
     /// The choice of a side of each `|` of the case of a pattern being lowered: the `|`
     /// and the side.
-    pub(parent) choices: Vec[(pat: PatId, side: PatId)],
+    pub(parent) choices: Vec<(pat: PatId, side: PatId)>,
     /// The bindings of the pattern being lowered.
-    pub(parent) pat_bindings: Vec[BindingId],
+    pub(parent) pat_bindings: Vec<BindingId>,
     /// The operands of the lists being built, the innermost last.
-    pub(parent) operand_stack: Vec[Operand],
+    pub(parent) operand_stack: Vec<Operand>,
     /// The positions of the places that are put off, the innermost last.
-    pub(parent) positions: Vec[LocalId],
+    pub(parent) positions: Vec<LocalId>,
     /// The operands on the stack that are lent of a place that is put off, the innermost last.
-    pub(parent) lent_late: Vec[LentLate],
+    pub(parent) lent_late: Vec<LentLate>,
     /// How many parameters the body has, a closure's captures among them.
     pub(parent) param_count: usize,
     /// Where each binding is that is in no local of its own: one of its function that a closure
     /// being lowered captures, in the captures its first parameter holds or refers to, and one of
     /// an arm whose guard is being lowered, in the scrutinee.
-    pub(parent) elsewhere: Vec[(binding: BindingId, place: Place)],
-    pub(parent) captured: Vec[Captured],
+    pub(parent) elsewhere: Vec<(binding: BindingId, place: Place)>,
+    pub(parent) captured: Vec<Captured>,
     /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
-    pub(parent) given: Vec[Given],
-    pub(parent) implementations: Vec[Implementation],
-    pub(parent) uncopied: Vec[LocalId],
+    pub(parent) given: Vec<Given>,
+    pub(parent) implementations: Vec<Implementation>,
+    pub(parent) uncopied: Vec<LocalId>,
     pub(parent) branches: Branches,
     pub(parent) has_unchosen: bool,
 }
@@ -99,7 +99,7 @@ pub(parent) enum Dest {
 }
 
 impl Dest {
-    pub(parent) fn place(self: Self) -> Option[Place] {
+    pub(parent) fn place(self: Self) -> Option<Place> {
         match self {
             .Discard => None,
             .Init(place) => Some(place),
@@ -372,7 +372,7 @@ impl Lowerer {
         heap: Heap,
         expr: ExprId,
         stmts: &[ExprId],
-        tail: Option[ExprId],
+        tail: Option<ExprId>,
         dest: Dest,
     ) {
         let hir = self.hir
@@ -411,7 +411,7 @@ impl Lowerer {
         expr: ExprId,
         cond: ExprId,
         then: ExprId,
-        otherwise: Option[ExprId],
+        otherwise: Option<ExprId>,
         dest: Dest,
     ) {
         let hir = self.hir

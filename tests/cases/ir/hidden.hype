@@ -6,7 +6,7 @@ unsafe = true
 use core.mem.{forget, hidden_address}
 
 @inline
-fn hidden[T](value: T) -> T {
+fn hidden<T>(value: T) -> T {
     mut value = value.move()
     let at: *mut T = &mut value
     let at: *mut T = hidden_address(at.cast()).cast()

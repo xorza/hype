@@ -22,7 +22,7 @@ export struct Instant { export ns: i64 }
 
 impl Copy for Instant { }
 
-impl Sub[Instant] for Instant {
+impl Sub<Instant> for Instant {
     type Output = Duration
 
     fn sub(self: Self, rhs: Instant) -> Duration {
@@ -30,7 +30,7 @@ impl Sub[Instant] for Instant {
     }
 }
 
-impl Add[Duration] for Instant {
+impl Add<Duration> for Instant {
     type Output = Instant
 
     fn add(self: Self, rhs: Duration) -> Instant {
@@ -59,7 +59,7 @@ impl Duration {
     }
 }
 
-impl Add[Duration] for Duration {
+impl Add<Duration> for Duration {
     type Output = Duration
 
     fn add(self: Self, rhs: Duration) -> Duration {
@@ -67,7 +67,7 @@ impl Add[Duration] for Duration {
     }
 }
 
-impl Sub[Duration] for Duration {
+impl Sub<Duration> for Duration {
     type Output = Duration
 
     fn sub(self: Self, rhs: Duration) -> Duration {

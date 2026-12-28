@@ -19,7 +19,7 @@ src/main.hype:60:18: error: `bytes` ends while a reference to it is still used
 src/main.hype:61:5: note: it ends here
     }
     ^
-src/main.hype:67:5: error: `Iter[u8]` implements `Gives[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:67:5: error: `Iter<u8>` implements `Gives<&u8>` for one reference alone, and a bound that writes a reference asks it of any
     of_any(bytes.iter()).drop()
     ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:72:18: error: `bytes` ends while a reference to it is still used
@@ -34,6 +34,6 @@ src/main.hype:93:26: error: `short` ends while a reference to it is still used
 src/main.hype:94:5: note: it ends here
     }
     ^
-src/main.hype:98:19: error: `Box[dyn Show, Heap]` holds a reference or a `dyn`, and nothing tells which value's a bound would state: a type parameter stands for it, as in `[T, I: Iterator[Item = T]]`
-fn boxed[B: Boxes[B = Box[dyn Show]]](of: &B) { }
+src/main.hype:98:19: error: `Box<dyn Show, Heap>` holds a reference or a `dyn`, and nothing tells which value's a bound would state: a type parameter stands for it, as in `<T, I: Iterator<Item = T>>`
+fn boxed<B: Boxes<B = Box<dyn Show>>>(of: &B) { }
                   ^

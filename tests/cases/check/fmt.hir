@@ -1,6 +1,6 @@
 fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
   Block: ()
-    value: Call Show.show[T]: ()
+    value: Call Show.show<T>: ()
       Deref: &T
         Binding self: &&T
       Ref mut: &mut Writer
@@ -13,8 +13,8 @@ main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
     value: Call take: ()
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 5]
-            Array: Array[Piece, 5]
+          Ref: &Array<Piece, 5>
+            Array: Array<Piece, 5>
               Variant Text: Piece
                 value: Literal "(": &Str
                 width: Literal 0: usize
@@ -43,8 +43,8 @@ main.generic(value: T) -> ()
     value: Call take: ()
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
+          Ref: &Array<Piece, 1>
+            Array: Array<Piece, 1>
               Variant Value: Piece
                 value: Unsize: &dyn Show
                   Ref: &T
@@ -54,16 +54,16 @@ main.plain() -> ()
     Call take: ()
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
+          Ref: &Array<Piece, 1>
+            Array: Array<Piece, 1>
               Variant Text: Piece
                 value: Literal "plain": &Str
                 width: Literal 0: usize
     Call take: ()
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 0]
-            Array: Array[Piece, 0]
+          Ref: &Array<Piece, 0>
+            Array: Array<Piece, 0>
     Let text: &Str
       Literal "plain": &Str
 main.take(text: Fmt) -> ()
@@ -73,8 +73,8 @@ main.values(at: &Vec2, name: &&Str, id: &mut i8) -> ()
     Call take: ()
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 4]
-            Array: Array[Piece, 4]
+          Ref: &Array<Piece, 4>
+            Array: Array<Piece, 4>
               Variant Text: Piece
                 value: Deref: &Str
                   Binding name: &&Str
@@ -95,8 +95,8 @@ main.values(at: &Vec2, name: &&Str, id: &mut i8) -> ()
     value: Call take: ()
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
+          Ref: &Array<Piece, 1>
+            Array: Array<Piece, 1>
               Variant Value: Piece
                 value: Unsize: &dyn Show
                   Ref: &&Vec2

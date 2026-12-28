@@ -21,18 +21,18 @@ export trait Aead {
     /// another for each text, for all time, by one key. `text` has less than 64 GiB: `open` gives an error for a longer one.
     fn seal(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
         additional_data: &[u8],
-    ) -> Array[u8, TAG_SIZE]
+    ) -> Array<u8, TAG_SIZE>
 
     /// Decrypts `text` in its place where `tag` is that of it and of `additional_data`, and makes it zeros where it
     /// is not.
     fn open(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
-        tag: &Array[u8, TAG_SIZE],
+        tag: &Array<u8, TAG_SIZE>,
         additional_data: &[u8],
-    ) -> Result[(), OpenError]
+    ) -> Result<(), OpenError>
 }

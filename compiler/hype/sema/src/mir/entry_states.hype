@@ -19,13 +19,13 @@ use syntax.node.NodeId
 /// What some rows of a table have where each block of a body starts, on the ways that lead there.
 /// A block that only the one before it leads to starts with what holds where that one ends, and
 /// takes no list of its own.
-pub struct EntryStates[T, V: Copy + Eq] {
-    lists: SparseMaps[T, V],
+pub struct EntryStates<T, V: Copy + Eq> {
+    lists: SparseMaps<T, V>,
     /// The blocks with no list.
-    continued: BitSet[Block],
+    continued: BitSet<Block>,
 }
 
-impl[T, V: Copy + Eq] EntryStates[T, V] {
+impl<T, V: Copy + Eq> EntryStates<T, V> {
     /// Runs the blocks until nothing more joins where one starts: `pass` makes what holds where a
     /// block starts what holds where it ends, and `join` says what a row has that has the two on two
     /// ways. `state` is what holds where the body starts. A block runs again only when something
@@ -34,16 +34,16 @@ impl[T, V: Copy + Eq] EntryStates[T, V] {
         heap: Heap,
         mir: &Mir,
         row_count: usize,
-        state: &mut SparseMap[T, V],
-        join: &fn(Option[V], Option[V]) -> V,
-        mut pass: &mut fn(BlockId, &mut SparseMap[T, V]),
-    ) -> EntryStates[T, V] {
+        state: &mut SparseMap<T, V>,
+        join: &fn(Option<V>, Option<V>) -> V,
+        mut pass: &mut fn(BlockId, &mut SparseMap<T, V>),
+    ) -> EntryStates<T, V> {
         let block_count = mir.blocks.len()
         let continued = mir.continued(heap)
-        mut lists: SparseMaps[T, V] = SparseMaps.new(heap, block_count, row_count)
+        mut lists: SparseMaps<T, V> = SparseMaps.new(heap, block_count, row_count)
         lists.set(ENTRY.index(), state)
-        mut reached: BitSet[Block] = BitSet.new(heap, block_count)
-        mut queued: BitSet[Block] = BitSet.new(heap, block_count)
+        mut reached: BitSet<Block> = BitSet.new(heap, block_count)
+        mut queued: BitSet<Block> = BitSet.new(heap, block_count)
         reached.insert(ENTRY)
         queued.insert(ENTRY)
         // The first block queued runs first: most lead to later ones alone, which then run once
@@ -56,7 +56,7 @@ impl[T, V: Copy + Eq] EntryStates[T, V] {
             from = block.index() + 1
             loop {
                 pass(block, state)
-                mut follower: Option[BlockId] = None
+                mut follower: Option<BlockId> = None
                 mir.successors(block, |next| {
                     if continued.contains(next) {
                         follower = Some(next)
@@ -85,8 +85,8 @@ impl[T, V: Copy + Eq] EntryStates[T, V] {
     pub fn visit(
         self: &Self,
         block_count: usize,
-        state: &mut SparseMap[T, V],
-        mut pass: &mut fn(BlockId, &mut SparseMap[T, V]),
+        state: &mut SparseMap<T, V>,
+        mut pass: &mut fn(BlockId, &mut SparseMap<T, V>),
     ) {
         for nth in 0..block_count {
             let block = BlockId.new(nth)
@@ -133,10 +133,10 @@ fn graph(heap: Heap, ways: &[&[usize]]) -> Mir {
 struct Joined {
     ways: &[&[usize]],
     /// What the row has where the body starts.
-    entry: Option[u8],
+    entry: Option<u8>,
     /// What each block gives it, where it does.
-    given: &[Option[u8]],
-    starts: &[Option[u8]],
+    given: &[Option<u8>],
+    starts: &[Option<u8>],
     /// The blocks with no list.
     continued: &[usize],
 }
@@ -175,19 +175,19 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
             continued: &[],
         ),
     ]
-    let row: Id[u8] = Id.new(0)
+    let row: Id<u8> = Id.new(0)
     for case in &cases {
         let mir = graph(heap, case.ways)
-        mut pass = |block: BlockId, state: &mut SparseMap[u8, u8]| {
+        mut pass = |block: BlockId, state: &mut SparseMap<u8, u8>| {
             if case.given[block.index()] is Some(value) {
                 state.insert(row, value)
             }
         }
-        mut state: SparseMap[u8, u8] = SparseMap.new(heap, 1)
+        mut state: SparseMap<u8, u8> = SparseMap.new(heap, 1)
         if case.entry is Some(value) {
             state.insert(row, value)
         }
-        let join = |a: Option[u8], b: Option[u8]| (a else 0x40_u8) | (b else 0x40_u8)
+        let join = |a: Option<u8>, b: Option<u8>| (a else 0x40_u8) | (b else 0x40_u8)
         let states = EntryStates.run(heap, &mir, 1, &mut state, &join, &mut pass)
         for block in mir.blocks.ids() {
             let is_continued = case.continued.contains(&block.index())
@@ -196,7 +196,7 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
                 assert(states.lists.entries(block.index()).is_empty())
             }
         }
-        mut starts: Vec[Option[u8]] = Vec.new(heap)
+        mut starts: Vec<Option<u8>> = Vec.new(heap)
         state.clear()
         states.visit(mir.blocks.len(), &mut state, |block, state| {
             assert(block.index() == starts.len())

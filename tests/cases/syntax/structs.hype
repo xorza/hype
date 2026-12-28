@@ -3,7 +3,7 @@ struct Skip {}
 pub struct Player { pub name: String, hp: i32 }
 
 @derive(Copy)
-struct Pair[T] {
+struct Pair<T> {
     a: T,
     b: T
 }
@@ -15,7 +15,7 @@ struct Tower {
     pos: Vec2,
 }
 
-struct Networked[T] {
+struct Networked<T> {
     net_id: u32,
     comptime for f in T.fields { f.name: f.type, }
     comptime if T.is_copy {
@@ -28,7 +28,7 @@ struct Networked[T] {
 // The fields of a value, more of its list: no comma after a block of them.
 fn values() {
     Self(comptime for f in T.fields { f.name: Vec.new(heap) })
-    Networked[T](
+    Networked<T>(
         net_id: 1,
         comptime for f in T.fields { f.name: value.get(f).move(), }
         comptime if T.is_copy { dirty: true } else if T.is_enum { } else {
@@ -48,11 +48,11 @@ fn values() {
 }
 
 // A default for the last parameters, which a bound may come before.
-struct Vec[T, A: Alloc = Heap, comptime N: usize] { first: T }
+struct Vec<T, A: Alloc = Heap, comptime N: usize> { first: T }
 
 // A type parameter marked to take a must-close type.
-enum Maybe[@must_close T] { Just(value: T), Nothing }
-enum Held[T] {
+enum Maybe<@must_close T> { Just(value: T), Nothing }
+enum Held<T> {
     /// Of a variant.
     @Skip Both(
         /// Of a field.
@@ -62,7 +62,7 @@ enum Held[T] {
     ),
     None
 }
-fn unwrap[@must_close T, U](self: Maybe[T]) -> T { }
+fn unwrap<@must_close T, U>(self: Maybe<T>) -> T { }
 
 // A default for a field, any expression.
 struct Options {

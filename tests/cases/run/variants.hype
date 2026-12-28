@@ -40,10 +40,10 @@ impl Clone for Text {
     }
 }
 @derive(Clone)
-struct Two { a: One, b: Option[Shape] }
+struct Two { a: One, b: Option<Shape> }
 impl Clone for Shape { }
 impl Clone for One { }
-impl[T: Clone] Clone for Option[T] { }
+impl<T: Clone> Clone for Option<T> { }
 
 trait Same {
     fn same(self: &Self, other: &Self) -> bool {
@@ -78,7 +78,7 @@ trait Same {
 enum Flat { A(n: i32, m: f32), B }
 impl Same for One { }
 
-fn bump[T](x: &mut T) {
+fn bump<T>(x: &mut T) {
     match x {
         comptime for v in T.variants {
             comptime if v.name == "Empty" {
@@ -96,7 +96,7 @@ fn bump[T](x: &mut T) {
 }
 fn print_nothing() { }
 
-fn name[T](x: &T) -> &Str {
+fn name<T>(x: &T) -> &Str {
     match x {
         comptime for v in T.variants {
             v(_) => v.name,
@@ -105,7 +105,7 @@ fn name[T](x: &T) -> &Str {
 }
 
 // Taken out of the value: moved, and changed in place.
-fn sum[T](x: T, y: i32) -> i32 {
+fn sum<T>(x: T, y: i32) -> i32 {
     match x {
         comptime for v in T.variants {
             v(mut a) => {
@@ -121,8 +121,8 @@ fn sum[T](x: T, y: i32) -> i32 {
 }
 
 // All that the variants of an enum hold, in one struct.
-struct Held[T] { comptime for v in T.variants {
-    comptime for f in v.fields { f.name: Option[f.type] }
+struct Held<T> { comptime for v in T.variants {
+    comptime for f in v.fields { f.name: Option<f.type> }
     comptime if !T.is_enum { none: i32 }
 } }
 enum Lent { A(text: &Str), B(n: i32) }
@@ -137,7 +137,7 @@ enum Command {
 struct Hidden { }
 
 // What a command line reads of its commands.
-fn help[T]()
+fn help<T>()
         uses Out {
     comptime for v in T.variants {
         comptime if v.has(Help) {
@@ -157,7 +157,7 @@ fn help[T]()
     }
 }
 
-fn is_enum[T]() -> bool {
+fn is_enum<T>() -> bool {
     T.is_enum
 }
 
@@ -194,11 +194,11 @@ fn main(heap: Heap)
     Out.print(name(&circle))
     Out.print(sum(One.Only(41), 100))
     let word = String.from(heap, "word")
-    let held = Held[Lent](text: Some(word.as_str()), n: None)
+    let held = Held<Lent>(text: Some(word.as_str()), n: None)
     match held.text {
         Some(text) => Out.print(text),
         None => Out.print("none"),
     }
-    help[Command]()
-    Out.print("${is_enum[One]()} ${is_enum[Two]()} ${is_enum[i32]()} ${is_enum[Option[i32]]()}")
+    help<Command>()
+    Out.print("${is_enum<One>()} ${is_enum<Two>()} ${is_enum<i32>()} ${is_enum<Option<i32>>()}")
 }

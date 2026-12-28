@@ -29,7 +29,7 @@ enum Judge {
     /// webpki, by these authorities.
     WebPki(authorities: Authorities),
     /// The system, which trusts these certificates beside its own.
-    System(heap: Heap, extra_roots: Vec[Vec[u8]]),
+    System(heap: Heap, extra_roots: Vec<Vec<u8>>),
 }
 
 /// Why no authority of the system's is known.
@@ -50,7 +50,7 @@ impl Trust {
 
     /// Trusts whom the system trusts, and who is added. On macOS and Windows the system is asked about each certificate, and on Linux
     /// its list is read here.
-    export fn system(heap: Heap) -> Result[Trust, TrustError]
+    export fn system(heap: Heap) -> Result<Trust, TrustError>
             uses Fs {
         if system.IS_ASKED {
             return Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
@@ -73,7 +73,7 @@ impl Trust {
     }
 
     /// Trusts the authority of a certificate too, given as DER.
-    export fn add_der(self: &mut Self, certificate: &[u8]) -> Result[(), AddError] {
+    export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
         match &mut self.judge {
             .WebPki(authorities) => authorities.add_der(certificate),
             .System(heap:, extra_roots:) => add_extra(*heap, extra_roots, certificate),
@@ -82,7 +82,7 @@ impl Trust {
 
     /// Trusts the authority of each certificate too that is in a text of PEM, as a file with one has it, or of none where one is an
     /// error.
-    export fn add_pem(self: &mut Self, text: &[u8]) -> Result[(), AddError] {
+    export fn add_pem(self: &mut Self, text: &[u8]) -> Result<(), AddError> {
         match &mut self.judge {
             .WebPki(authorities) => authorities.add_pem(text),
             .System(heap:, extra_roots:) => {
@@ -108,7 +108,7 @@ impl Trust {
         server_name: ServerName,
         ocsp_response: &[u8],
         now: Time,
-    ) -> Result[(), CertificateError] {
+    ) -> Result<(), CertificateError> {
         match &self.judge {
             .WebPki(authorities) => {
                 let roots = &authorities.roots
@@ -143,9 +143,9 @@ impl Show for TrustError {
 /// The system would tell of one that it cannot read only as it is asked about another.
 fn add_extra(
     heap: Heap,
-    extra_roots: &mut Vec[Vec[u8]],
+    extra_roots: &mut Vec<Vec<u8>>,
     certificate: &[u8],
-) -> Result[(), AddError] {
+) -> Result<(), AddError> {
     Authorities.new(heap).add_der(certificate)?
     extra_roots.push(Vec.from_slice(heap, certificate))
 }

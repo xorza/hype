@@ -35,7 +35,7 @@ pub unsafe extern "ws2_32.dll" fn WSAIoctl(
     what: u32,
     from: *u32,
     from_size: u32,
-    into: Option[*mut u8],
+    into: Option<*mut u8>,
     into_size: u32,
     count: *mut u32,
     overlapped: usize,
@@ -103,7 +103,7 @@ pub unsafe extern "ws2_32.dll" fn setsockopt(
     socket: usize,
     level: i32,
     option: i32,
-    value: Option[*u8],
+    value: Option<*u8>,
     len: i32,
 ) -> i32
 pub unsafe extern "ws2_32.dll" fn shutdown(socket: usize, how: i32) -> i32

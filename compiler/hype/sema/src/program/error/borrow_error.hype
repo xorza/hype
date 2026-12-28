@@ -28,7 +28,7 @@ pub enum BorrowError {
         ended: Ended,
         outlived: Outlived,
         /// Its type, where it is a constant that would last if that were `Copy`.
-        uncopied: Option[TyId],
+        uncopied: Option<TyId>,
     ),
     /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
     /// which no signature can show: the caller would have to keep `stored` as long as
@@ -36,7 +36,7 @@ pub enum BorrowError {
     OutlivesOwner(at: Location, stored: Symbol, owner: Symbol, by: StoredBy),
     /// A result, of the type at `ret`, that may borrow from each of `sources`, several of the
     /// parameters `params` written in `file`, with no `from` to say which.
-    SeveralSources(file: FileId, params: NodeList, ret: NodeId, sources: Id[[ResultSource]]),
+    SeveralSources(file: FileId, params: NodeList, ret: NodeId, sources: Id<[ResultSource]>),
     /// `from` after a result's type, or a parameter's name it leaves out of a `fn` type.
     From(why: FromWhy, at: Location),
     /// A result that refers to what the parameter `from` refers to, which the function's
@@ -294,7 +294,7 @@ pub enum Access { Read, Assign, Lend, LendMut, Move, Destroy }
 @derive(Copy, Eq)
 pub struct Lent {
     /// The place lent, as the body names it: none for a value in no place.
-    pub place: Option[Location],
+    pub place: Option<Location>,
     /// What lends it.
     pub at: Location,
     pub mutability: Mutability,

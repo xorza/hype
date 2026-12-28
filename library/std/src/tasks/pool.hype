@@ -24,12 +24,12 @@ pub struct Request {
     /// A `&dyn ThreadWork + Sync`.
     work: Erased,
     /// Who waits for it, unless that left.
-    task: Option[*mut Task],
+    task: Option<*mut Task>,
     /// The block it lies in, which whoever is the last to use it frees.
-    block: Option[Block],
+    block: Option<Block>,
     /// Whether the job has returned.
     is_done: bool,
-    next: Option[*mut Request],
+    next: Option<*mut Request>,
 }
 
 /// A block of the heap, and what it was asked for with.
@@ -47,7 +47,7 @@ impl Request {
     pub unsafe fn new(
         work: &dyn ThreadWork + Sync,
         task: *mut Task,
-        block: Option[Block],
+        block: Option<Block>,
     ) -> Request {
         unsafe {
             Request(work: Erased.new(work), task: Some(task), block:, is_done: false, next: None)
@@ -59,17 +59,17 @@ pub struct Pool {
     threads_max: usize,
     /// Starts a thread whose first request is the one given, and gives whether it could.
     start: extern fn(*Pool, *mut Request) -> bool,
-    state: Mutex[State],
+    state: Mutex<State>,
     /// How many requests a task waits for.
-    pub waited_count: Atomic[usize],
+    pub waited_count: Atomic<usize>,
 }
 
 struct State {
     /// The requests no thread has, in the order they came.
-    first: Option[*mut Request],
-    last: Option[*mut Request],
+    first: Option<*mut Request>,
+    last: Option<*mut Request>,
     /// The threads that wait for one.
-    idle: Option[*mut PoolThread],
+    idle: Option<*mut PoolThread>,
     /// Those that run, and those that are about to be started.
     thread_count: usize,
 }
@@ -82,12 +82,12 @@ struct PoolThread {
     pool: *Pool,
     start: ThreadStart,
     /// What it is started with.
-    work: Placed[PoolThread],
-    thread: Array[u64, 3],
+    work: Placed<PoolThread>,
+    thread: Array<u64, 3>,
     /// What it waits by.
     signal: u64,
-    request: Option[*mut Request],
-    next: Option[*mut PoolThread],
+    request: Option<*mut Request>,
+    next: Option<*mut PoolThread>,
 }
 
 // What threads share of it is behind its lock, and a request and a thread have it until they leave it.
@@ -190,8 +190,8 @@ impl Pool {
     unsafe fn next(
         self: &Self,
         request: *mut Request,
-        thread: Option[*mut PoolThread],
-    ) -> Option[*mut Request] {
+        thread: Option<*mut PoolThread>,
+    ) -> Option<*mut Request> {
         self.state.lock(|state| unsafe {
             match (*request).task {
                 Some(task) => {
@@ -223,7 +223,7 @@ impl State {
     }
 
     /// The first that a task still waits for. The blocks of those before it are given back.
-    unsafe fn pop(self: &mut Self) -> Option[*mut Request] {
+    unsafe fn pop(self: &mut Self) -> Option<*mut Request> {
         loop {
             let next = self.first?
             unsafe {
@@ -251,7 +251,7 @@ unsafe fn run_job(request: *mut Request) {
 /// program ends.
 pub unsafe extern fn start_thread(pool: *Pool, request: *mut Request) -> bool {
     unsafe {
-        let room = heap_alloc(size_of[PoolThread](), align_of[PoolThread]()) else { return false }
+        let room = heap_alloc(size_of<PoolThread>(), align_of<PoolThread>()) else { return false }
         let thread: *mut PoolThread = room.cast()
         thread.write(PoolThread.new(pool, thread, request))
         system.new_signal(&mut (*thread).signal)
@@ -260,7 +260,7 @@ pub unsafe extern fn start_thread(pool: *Pool, request: *mut Request) -> bool {
             return true
         }
         system.end_signal(&mut (*thread).signal)
-        heap_free(room, size_of[PoolThread](), align_of[PoolThread]())
+        heap_free(room, size_of<PoolThread>(), align_of<PoolThread>())
         false
     }
 }
@@ -320,7 +320,7 @@ test "a request that no thread is to have waits for one that has another" {
         // It is ready, so to call it puts it nowhere.
         mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
         let task: *mut Task = &mut task
-        let ran: Atomic[u32] = Atomic.new(0)
+        let ran: Atomic<u32> = Atomic.new(0)
         mut job = || ran.add(1).drop()
         let call = Call.new(&mut job)
         // At the most threads, and where the system has no other: the first two have one, or it is run at once.
@@ -370,7 +370,7 @@ test "a request whose thread is refused is left to another, and run here with al
         let idle = Idle.new(&mut standing, 1)
         mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), None)
         mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
-        let ran: Atomic[u32] = Atomic.new(0)
+        let ran: Atomic<u32> = Atomic.new(0)
         mut job = || ran.add(1).drop()
         let call = Call.new(&mut job)
         let pool = Pool.new(512, refuses)

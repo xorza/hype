@@ -19,14 +19,14 @@ use tls13.traffic
 /// What takes the messages of a connection.
 pub trait Handler {
     /// Takes the next message.
-    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
             uses Clock, Random
 
     /// Whether a certificate waits for a verdict, before which no message is handled.
     fn is_verdict_awaited(self: &Self) -> bool
 
     /// What there is once both sides agreed on keys.
-    fn traffic(self: &mut Self) -> Option[&mut Traffic]
+    fn traffic(self: &mut Self) -> Option<&mut Traffic>
 
     /// A record of the other side could not be opened.
     fn handle_decrypt_error(self: &Self)
@@ -37,7 +37,7 @@ pub trait Handler {
 pub enum Traffic { Tls12(secrets: ConnectionSecrets), Tls13(traffic: traffic.Traffic) }
 
 impl Handler for Traffic {
-    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
             uses Clock, Random {
         match self {
             .Tls12(_) => receive_traffic(common, &m),
@@ -49,7 +49,7 @@ impl Handler for Traffic {
         false
     }
 
-    fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+    fn traffic(self: &mut Self) -> Option<&mut Traffic> {
         Some(self)
     }
 
@@ -62,7 +62,7 @@ pub enum State { Client(state: ClientState), Server(state: ServerState) }
 impl State {
     /// The certificate that waits for a verdict. A server asks no system about one, which might wait for the network, so it looks at
     /// it as it comes.
-    pub fn awaited_verdict(self: &Self) -> Option[AwaitedVerdict] {
+    pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict> {
         match self {
             .Client(state) => state.awaited_verdict(),
             .Server(_) => None,
@@ -72,8 +72,8 @@ impl State {
     pub fn handle_verdict(
         self: &mut Self,
         common: &mut CommonState,
-        verdict: Result[(), CertificateError],
-    ) -> Result[(), Error]
+        verdict: Result<(), CertificateError>,
+    ) -> Result<(), Error>
             uses Clock, Random {
         match self {
             .Client(state) => state.handle_verdict(common, verdict),
@@ -82,7 +82,7 @@ impl State {
     }
 
     /// What there is once both sides agreed on keys, and for a client where the sessions go that are made later.
-    pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option[Sessions]) {
+    pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option<Sessions>) {
         match self.move() {
             .Client(state) => state.move().into_traffic(),
             .Server(state) => (traffic: state.move().into_traffic(), sessions: None),
@@ -92,7 +92,7 @@ impl State {
 
 impl Handler for State {
     /// Becomes what waits for the message after it.
-    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
             uses Clock, Random {
         match self {
             .Client(state) => state.handle(common, m.move()),
@@ -104,7 +104,7 @@ impl Handler for State {
         self.awaited_verdict() is Some(_)
     }
 
-    fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+    fn traffic(self: &mut Self) -> Option<&mut Traffic> {
         match self {
             .Client(state) => state.traffic(),
             .Server(state) => state.traffic(),

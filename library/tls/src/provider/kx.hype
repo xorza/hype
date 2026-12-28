@@ -23,7 +23,7 @@ use std.random.Random
 pub enum KxGroup { X25519MlKem768, X25519, Secp256r1, Secp384r1 }
 
 /// Those that there are, in the order they are asked for.
-pub comptime KX_GROUPS: Array[KxGroup, 4] = [
+pub comptime KX_GROUPS: Array<KxGroup, 4> = [
     KxGroup.X25519MlKem768,
     KxGroup.X25519,
     KxGroup.Secp256r1,
@@ -43,7 +43,7 @@ impl KxGroup {
     }
 
     /// The one that `name` is of, where there is one.
-    pub fn of(name: NamedGroup) -> Option[KxGroup] {
+    pub fn of(name: NamedGroup) -> Option<KxGroup> {
         for group in &KX_GROUPS {
             if group.name() == name {
                 return Some(*group)
@@ -53,7 +53,7 @@ impl KxGroup {
     }
 
     /// As `of`, for TLS 1.2, which has no group with a post-quantum half.
-    pub fn of_tls12(name: NamedGroup) -> Option[KxGroup] {
+    pub fn of_tls12(name: NamedGroup) -> Option<KxGroup> {
         let group = KxGroup.of(name)?
         if group == KxGroup.X25519MlKem768 { None } else { Some(group) }
     }
@@ -76,7 +76,7 @@ impl KxGroup {
         self: Self,
         heap: Heap,
         peer_pub_key: &[u8],
-    ) -> Result[(pub_key: Vec[u8], secret: SecretBlock), Error]
+    ) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error>
             uses Random {
         let curve = match self {
             .X25519MlKem768 => { return start_and_complete_hybrid(heap, peer_pub_key) },
@@ -112,12 +112,12 @@ impl KxGroup {
 pub enum ActiveKeyExchange {
     Ecdh(key: ecdh.PrivateKey),
     /// X25519MLKEM768, by [the draft](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/), section 4.
-    Hybrid(post_quantum: Box[DecapsulationKey], classical: ecdh.PrivateKey),
+    Hybrid(post_quantum: Box<DecapsulationKey>, classical: ecdh.PrivateKey),
 }
 
 impl ActiveKeyExchange {
     /// The public key being used: what the other side is sent.
-    pub fn pub_key(self: &Self, heap: Heap) -> Vec[u8] {
+    pub fn pub_key(self: &Self, heap: Heap) -> Vec<u8> {
         match self {
             .Ecdh(key) => Vec.from_slice(heap, key.public_key().as_bytes()),
             .Hybrid(post_quantum:, classical:) => {
@@ -146,7 +146,7 @@ impl ActiveKeyExchange {
     ///
     /// There is no requirement for a hybrid scheme (or any other!) to return `Some()` here, but it offers an optimization
     /// for a server that knows no hybrid one: it takes this share, and needs no `HelloRetryRequest`.
-    pub fn hybrid_component(self: &Self) -> Option[(group: KxGroup, pub_key: &[u8])] {
+    pub fn hybrid_component(self: &Self) -> Option<(group: KxGroup, pub_key: &[u8])> {
         match self {
             .Ecdh(_) => None,
             .Hybrid(classical:, ..) => {
@@ -159,14 +159,14 @@ impl ActiveKeyExchange {
     ///
     /// This is an error where the peer's public key is invalid, such as one of a length that is not the group's or that is no
     /// point of the curve.
-    pub fn complete(self: &Self, peer_pub_key: &[u8]) -> Result[SecretBlock, Error] {
+    pub fn complete(self: &Self, peer_pub_key: &[u8]) -> Result<SecretBlock, Error> {
         match self {
             .Ecdh(key) => agree(key, peer_pub_key),
             .Hybrid(post_quantum:, classical:) => {
                 if peer_pub_key.len() != mlkem.CIPHERTEXT_SIZE + X25519_LEN {
                     fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
                 }
-                mut ciphertext = Array[u8, mlkem.CIPHERTEXT_SIZE].filled(0)
+                mut ciphertext = Array<u8, mlkem.CIPHERTEXT_SIZE>.filled(0)
                 ciphertext.as_mut_slice().copy_from(&peer_pub_key[..mlkem.CIPHERTEXT_SIZE])
                 let classical = agree(classical, &peer_pub_key[mlkem.CIPHERTEXT_SIZE..])?
                 joined(&post_quantum.decapsulate(&ciphertext), &classical)
@@ -178,7 +178,7 @@ impl ActiveKeyExchange {
     pub fn complete_hybrid_component(
         self: &Self,
         peer_pub_key: &[u8],
-    ) -> Result[SecretBlock, Error] {
+    ) -> Result<SecretBlock, Error> {
         match self {
             .Ecdh(_) => unreachable(),
             .Hybrid(classical:, ..) => agree(classical, peer_pub_key),
@@ -189,13 +189,13 @@ impl ActiveKeyExchange {
 fn start_and_complete_hybrid(
     heap: Heap,
     peer_pub_key: &[u8],
-) -> Result[(pub_key: Vec[u8], secret: SecretBlock), Error]
+) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error>
         uses Random {
     let invalid = Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
     if peer_pub_key.len() != mlkem.ENCAPSULATION_KEY_SIZE + X25519_LEN {
         fail invalid
     }
-    mut share = Array[u8, mlkem.ENCAPSULATION_KEY_SIZE].filled(0)
+    mut share = Array<u8, mlkem.ENCAPSULATION_KEY_SIZE>.filled(0)
     share.as_mut_slice().copy_from(&peer_pub_key[..mlkem.ENCAPSULATION_KEY_SIZE])
     let post_quantum = mlkem.EncapsulationKey.from_bytes(&share) else { fail invalid }
     let classical = ecdh.PrivateKey.generate(Curve.X25519)
@@ -207,7 +207,7 @@ fn start_and_complete_hybrid(
     (pub_key: pub_key.move(), secret: secret.move())
 }
 
-fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result[SecretBlock, Error] {
+fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result<SecretBlock, Error> {
     let peer = ecdh.PublicKey.from_bytes(key.public_key().curve(), peer) else {
         fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
     }
@@ -266,7 +266,7 @@ test "the classical half of a hybrid share is one by itself" fn(heap: Heap)
 
 /// What the other side sends for `share`, and the secret it has, worked out by the primitives alone.
 @when(test)
-fn theirs_of(group: KxGroup, share: &[u8], heap: Heap) -> (share: Vec[u8], secret: Vec[u8])
+fn theirs_of(group: KxGroup, share: &[u8], heap: Heap) -> (share: Vec<u8>, secret: Vec<u8>)
         uses Random {
     let curve = match group {
         .X25519MlKem768 | .X25519 => Curve.X25519,
@@ -277,7 +277,7 @@ fn theirs_of(group: KxGroup, share: &[u8], heap: Heap) -> (share: Vec[u8], secre
     mut secret = Vec.new(heap)
     mut classical = share
     if group == KxGroup.X25519MlKem768 {
-        mut bytes = Array[u8, mlkem.ENCAPSULATION_KEY_SIZE].filled(0)
+        mut bytes = Array<u8, mlkem.ENCAPSULATION_KEY_SIZE>.filled(0)
         bytes.as_mut_slice().copy_from(&share[..mlkem.ENCAPSULATION_KEY_SIZE])
         let key = mlkem.EncapsulationKey.from_bytes(&bytes) else { panic("it is no key") }
         let (shared_key:, ciphertext:) = key.encapsulate()

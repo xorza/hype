@@ -23,9 +23,9 @@ comptime ALL: Bounds = Bounds(least: 0, most: 0xffff_ffff_ffff_ffff)
 /// What is known of each value, but what the instruction that gives it says.
 pub struct KnownBounds {
     /// By the value's index, as far as any was learned.
-    list: Vec[Bounds],
+    list: Vec<Bounds>,
     /// What was known before each that was learned.
-    before: Vec[(value: ValueId, bounds: Bounds)],
+    before: Vec<(value: ValueId, bounds: Bounds)>,
 }
 
 impl KnownBounds {
@@ -168,7 +168,7 @@ impl KnownBounds {
     }
 
     /// Whether a test of two words holds, where what is known says so.
-    pub fn holds(self: &Self, function: &Function, test: Test) -> Option[bool] {
+    pub fn holds(self: &Self, function: &Function, test: Test) -> Option<bool> {
         let a = self.of(function, test.lhs)
         let b = self.of(function, test.rhs)
         match test.cond {
@@ -194,11 +194,11 @@ impl KnownBounds {
 }
 
 /// Whether what `a` bounds is below what `b` does, where it always or never is.
-fn decided(a: Bounds, b: Bounds) -> Option[bool] {
+fn decided(a: Bounds, b: Bounds) -> Option<bool> {
     if a.most < b.least { Some(true) } else if a.least >= b.most { Some(false) } else { None }
 }
 
-fn not(holds: Option[bool]) -> Option[bool] {
+fn not(holds: Option<bool>) -> Option<bool> {
     holds.map(|holds| !holds)
 }
 
@@ -244,8 +244,8 @@ comptime BYTES: Bounds = Bounds(least: 0, most: 255)
 
 /// The least and the most of what `gives` makes of each byte in some bounds that it takes.
 @when(test)
-fn all_of(bytes: Bounds, gives: &fn(u64) -> Option[u64]) -> Option[Bounds] {
-    mut found: Option[Bounds] = None
+fn all_of(bytes: Bounds, gives: &fn(u64) -> Option<u64>) -> Option<Bounds> {
+    mut found: Option<Bounds> = None
     for byte in bytes.least..bytes.most + 1 {
         let word = gives(byte) else { continue }
         found = match found {

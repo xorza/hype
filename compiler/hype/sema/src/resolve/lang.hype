@@ -32,7 +32,7 @@ pub fn lang_def(
     item: LangItem,
     by: LangUse,
     at: Location,
-) -> Result[DefId, Reported] {
+) -> Result<DefId, Reported> {
     match resolver.program.lang.get(item) {
         Some(def) => Ok(def),
         None => fail resolver.error(SemaError.Lang(LangError.LangMissing(item:, by:, at:))),
@@ -97,8 +97,8 @@ pub fn drop_in_place(resolver: &mut Resolver) {
 /// Reports each lang item of another shape than the compiler's, once its variants are
 /// read. An error where one is, or is read with an error of its own: the compiler calls
 /// and builds each as it states it, so no body means anything beside such a library.
-pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
-    mut shapes: Result[(), Reported] = Ok(())
+pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), Reported> {
+    mut shapes: Result<(), Reported> = Ok(())
     for nth in 0..LangItem.COUNT {
         let item = resolver.program.lang_shapes.item(nth)
         let def = resolver.program.lang.get(item) else { continue }
@@ -219,7 +219,7 @@ fn agrees(resolver: &mut Resolver, item: LangItem, signature: Signature) -> bool
 }
 
 /// The type that the lang function `item` takes first, where it is read without an error.
-fn first_param(resolver: &mut Resolver, item: LangItem) -> Option[TyId] {
+fn first_param(resolver: &mut Resolver, item: LangItem) -> Option<TyId> {
     let def = resolver.program.lang.get(item)?
     let signature = signatures.signature(resolver, def) catch _ { return None }
     resolver.program.types.lists[signature.params].first().map(|ty| *ty)
@@ -228,7 +228,7 @@ fn first_param(resolver: &mut Resolver, item: LangItem) -> Option[TyId] {
 /// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
 /// where no signature of those is in error. A marker trait holds nothing; another may
 /// hold more, which is the library's.
-fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[bool, Reported] {
+fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<bool, Reported> {
     let param_count = resolver.program.lang_shapes.params(item).len()
     if resolver.program.defs.generics[def].len() != 1 + param_count {
         return false
@@ -267,7 +267,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
 }
 
 /// The `&mut Hasher` that `Hash.hash` of the library takes. That of a trait that takes something else is told of there.
-fn hashed_into(resolver: &mut Resolver) -> Option[TyId] {
+fn hashed_into(resolver: &mut Resolver) -> Option<TyId> {
     let def = resolver.program.lang.get(LangItem.Hash)?
     let name = resolver.program.symbols.find("hash")?
     let hash = resolver.program.members.item(def, name)?

@@ -87,7 +87,7 @@ fn by_exchange(heap: Heap, group: KxGroup)
 
 fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
     mut common = CommonState.new(heap, Side.Client, &[])
-    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let shared = SecretBlock.from_slice(&secret(Array<u8, 32>.filled(1)))
     let hash = Output.zeros(suite.hash().output_len())
     let schedule = KeySchedulePreHandshake.new(suite)
         .into_handshake(&shared)
@@ -103,22 +103,22 @@ fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
     common.start_traffic()
     schedule.update_encrypter_and_notify(&mut common)
     schedule.update_decrypter(&mut common)
-    mut exported = Array[u8, 100].filled(0)
+    mut exported = Array<u8, 100>.filled(0)
     schedule.export_keying_material(&mut exported, &[1], &[2])
 
-    assert(common.buffer_plaintext(&secret(Array[u8, 100].filled(3))) is Ok(100))
+    assert(common.buffer_plaintext(&secret(Array<u8, 100>.filled(3))) is Ok(100))
     // One that opens would tell of its padding, whose end is looked for byte by byte, as in rustls.
     let typ = ContentType.ApplicationData
     let opened = common.record_layer.decrypt_incoming(
         typ,
         ProtocolVersion.Tls12,
-        &mut Array[u8, 100].filled(3),
+        &mut Array<u8, 100>.filled(3),
     )
     assert(opened is Err(.DecryptError))
 }
 
 fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
-    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let shared = SecretBlock.from_slice(&secret(Array<u8, 32>.filled(1)))
     let hash = Output.zeros(suite.hash().output_len())
     let start = || KeySchedulePreHandshake.new(suite).into_handshake(&shared)
 
@@ -139,7 +139,7 @@ fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
 }
 
 fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
-    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let shared = SecretBlock.from_slice(&secret(Array<u8, 32>.filled(1)))
     let hash = Output.zeros(suite.hash().output_len())
     let random = HelloRandom(bytes: Array.filled(0))
     let secrets = ConnectionSecrets.from_key_exchange(
@@ -149,8 +149,8 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
         suite,
     )
     let verify_data = secrets.verify_data(&hash, Side.Server)
-    assert(!told(constant_time_compare(&verify_data, &Array[u8, 12].filled(0))))
-    mut exported = Array[u8, 100].filled(0)
+    assert(!told(constant_time_compare(&verify_data, &Array<u8, 12>.filled(0))))
+    mut exported = Array<u8, 100>.filled(0)
     secrets.export_keying_material(&mut exported, &[1], None)
 
     mut records = RecordLayer.new()
@@ -159,7 +159,7 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
     let typ = ContentType.ApplicationData
     let version = ProtocolVersion.Tls12
     mut out = Vec.new(heap)
-    records.encrypt_outgoing(typ, version, &secret(Array[u8, 100].filled(3)), &mut out)
+    records.encrypt_outgoing(typ, version, &secret(Array<u8, 100>.filled(3)), &mut out)
     let opened = records.decrypt_incoming(typ, version, &mut out[5..])
     assert(opened is Err(.DecryptError))
 }
@@ -168,7 +168,7 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
 fn by_ticket(heap: Heap)
         uses Clock, Random {
     let tickets = TicketRotator.new()
-    let ticket = tickets.encrypt(heap, &secret(Array[u8, 100].filled(4))) else {
+    let ticket = tickets.encrypt(heap, &secret(Array<u8, 100>.filled(4))) else {
         panic("it is not too long")
     }
     mut ticket = ticket.move()

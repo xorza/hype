@@ -21,7 +21,7 @@ pub fn check_name_constraints(
     path: &PartialPath,
     index: usize,
     budget: &mut Budget,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     mut constraints = Reader.new(constraints)
     let permitted_subtrees = parse_subtrees(&mut constraints, der.CONTEXT_SPECIFIC_CONSTRUCTED_0)?
     let excluded_subtrees = parse_subtrees(&mut constraints, der.CONTEXT_SPECIFIC_CONSTRUCTED_1)?
@@ -40,7 +40,7 @@ pub fn check_name_constraints(
 fn parse_subtrees(
     inner: &mut Reader,
     subtrees_tag: u8,
-) -> Result[Option[&[u8]], Error] from inner(inner) {
+) -> Result<Option<&[u8]>, Error> from inner(inner) {
     if !inner.peek(subtrees_tag) {
         return None
     }
@@ -48,13 +48,13 @@ fn parse_subtrees(
 }
 
 @derive(Copy)
-struct Constraints { permitted: Option[&[u8]], excluded: Option[&[u8]] }
+struct Constraints { permitted: Option<&[u8]>, excluded: Option<&[u8]> }
 
 fn check_presented_id_conforms_to_constraints(
     name: GeneralName,
     constraints: Constraints,
     budget: &mut Budget,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     for subtrees in &[Subtrees.Permitted, Subtrees.Excluded] {
         let constraints = match *subtrees {
             .Permitted => constraints.permitted,
@@ -153,18 +153,18 @@ fn check_presented_id_conforms_to_constraints(
 pub enum Subtrees { Permitted, Excluded }
 
 /// The names of a subjectAltName, until one that is none.
-pub struct NameIterator { subject_alt_name: Option[&[u8]] }
+pub struct NameIterator { subject_alt_name: Option<&[u8]> }
 
 impl NameIterator {
-    pub fn new(subject_alt_name: Option[&[u8]]) -> NameIterator {
+    pub fn new(subject_alt_name: Option<&[u8]>) -> NameIterator {
         NameIterator(subject_alt_name:)
     }
 }
 
 impl Iterator for NameIterator {
-    type Item = Result[GeneralName, Error]
+    type Item = Result<GeneralName, Error>
 
-    fn next(self: &mut Self) -> Option[Result[GeneralName, Error]] {
+    fn next(self: &mut Self) -> Option<Result<GeneralName, Error>> {
         let bytes = self.subject_alt_name?
         // Make sure we don't yield any items after an error.
         self.subject_alt_name = None
@@ -210,7 +210,7 @@ comptime IP_ADDRESS_TAG = der.CONTEXT_SPECIFIC | 7
 comptime REGISTERED_ID_TAG = der.CONTEXT_SPECIFIC | 8
 
 impl GeneralName {
-    fn from_der(reader: &mut Reader) -> Result[GeneralName, Error] from inner(reader) {
+    fn from_der(reader: &mut Reader) -> Result<GeneralName, Error> from inner(reader) {
         let der.Tagged(tag:, value:) = der.read_tag_and_get_value(reader)?
         if tag == DNS_NAME_TAG {
             GeneralName.DnsName(value)

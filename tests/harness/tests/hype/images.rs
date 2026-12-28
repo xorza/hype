@@ -110,9 +110,9 @@ comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
 comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
 comptime PAGES = [LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES]
 comptime TABLE = Table(first: &PAGES, copies: [PAGES, PAGES, PAGES, PAGES])
-comptime Pages = Array[Array[Array[&Str, 4], 8], 9]
+comptime Pages = Array<Array<Array<&Str, 4>, 8>, 9>
 
-struct Table { first: &Pages, copies: Array[Pages, 4] }
+struct Table { first: &Pages, copies: Array<Pages, 4> }
 
 fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
 
@@ -178,7 +178,7 @@ comptime NAMES = [\"a\", \"b\"]
 fn main(heap: Heap) uses Env, Out {
     CALL
     let names = &NAMES
-    let at: *Array[&Str, 2] = names
+    let at: *Array<&Str, 2> = names
     Out.print(\"${names[0]}${names[1]} ${at.address()}\")
     let args = Env.args() catch _ { return }
     if args.len() > 1 {

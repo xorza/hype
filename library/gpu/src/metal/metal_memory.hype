@@ -16,7 +16,7 @@ pub unsafe fn new_block(
     driver: &MetalDriver,
     kind: Kind,
     size: u64,
-) -> Result[BlockHandles, GpuError] {
+) -> Result<BlockHandles, GpuError> {
     unsafe {
         match kind {
             .Buffers(memory) => {
@@ -56,7 +56,7 @@ pub unsafe fn new_buffer(
     driver: &MetalDriver,
     size: usize,
     options: usize,
-) -> Result[Id, GpuError] {
+) -> Result<Id, GpuError> {
     let new = driver.methods.device.newBufferWithLength_options_
     let buffer = unsafe {
         (new.call)(
@@ -69,7 +69,7 @@ pub unsafe fn new_buffer(
     unsafe { keep(driver, buffer) }
 }
 
-unsafe fn new_heap(driver: &MetalDriver, size: usize) -> Result[Id, GpuError] {
+unsafe fn new_heap(driver: &MetalDriver, size: usize) -> Result<Id, GpuError> {
     let set = &driver.methods.descriptor
     unsafe {
         let options = driver.methods.object.of(class("MTLHeapDescriptor\0"))
@@ -90,7 +90,7 @@ unsafe fn new_heap(driver: &MetalDriver, size: usize) -> Result[Id, GpuError] {
 }
 
 /// Has the GPU have `allocation` at hand in all that is submitted from now on.
-pub unsafe fn keep(driver: &MetalDriver, allocation: Id) -> Result[Id, GpuError] {
+pub unsafe fn keep(driver: &MetalDriver, allocation: Id) -> Result<Id, GpuError> {
     if allocation.number == 0 {
         fail GpuError.OutOfMemory
     }

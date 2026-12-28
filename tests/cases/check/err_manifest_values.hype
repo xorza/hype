@@ -9,7 +9,7 @@ dependencies = "std"
 //- src/main.hype
 fn main() { }
 
-struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }
+struct Half { bytes: Array<u8, 4_611_686_018_427_387_904> }
 
 async fn both(a: &Half, b: &Half) { }
 

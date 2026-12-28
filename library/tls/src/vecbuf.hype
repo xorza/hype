@@ -11,7 +11,7 @@ use core.vec.Vec
 /// They lie one after another, where rustls' `ChunkVecBuffer` has an allocation for each record.
 pub struct ByteQueue {
     /// What is added, whose first `used` bytes were taken.
-    pub bytes: Vec[u8],
+    pub bytes: Vec<u8>,
     used: usize,
     limit: usize,
     heap: Heap,
@@ -77,7 +77,7 @@ test "bytes are read in the order they were added" fn(heap: Heap) {
     mut queue = ByteQueue.new(heap, 10)
     assert(queue.is_empty())
     queue.bytes.push_all("hello".as_bytes())
-    mut two = Array[u8, 2].filled(0)
+    mut two = Array<u8, 2>.filled(0)
     assert(queue.read(&mut two) == 2)
     assert(two.as_slice() == "he".as_bytes())
     assert(queue.peek() == "llo".as_bytes())
@@ -89,7 +89,7 @@ test "bytes are read in the order they were added" fn(heap: Heap) {
     assert(queue.apply_limit(5) == 1)
     queue.consume(4)
     assert(queue.peek() == "world".as_bytes())
-    mut ten = Array[u8, 10].filled(0)
+    mut ten = Array<u8, 10>.filled(0)
     assert(queue.read(&mut ten) == 5)
     assert(&ten[..5] == "world".as_bytes())
     assert(queue.is_empty())

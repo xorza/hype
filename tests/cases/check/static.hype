@@ -40,7 +40,7 @@ fn in_use(shape: &mut Circle) uses Words {
     takes(next)
 }
 
-fn behind[T: Shape](shape: &mut T, other: T) -> &Str from static {
+fn behind<T: Shape>(shape: &mut T, other: T) -> &Str from static {
     let name = shape.name()
     *shape = other.move()
     name

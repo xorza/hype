@@ -27,13 +27,13 @@ impl Named for Cat {
 
 // Two instances for two `fn` types that read alike: the reference one takes is of each call, and that
 // of the other the same at every call.
-struct Taker[T] { f: &fn(T) }
+struct Taker<T> { f: &fn(T) }
 
-@cold fn size[F](f: F) -> usize { 8 }
+@cold fn size<F>(f: F) -> usize { 8 }
 
 @cold fn any(f: &fn(&i64)) -> usize { size(f) }
 
-@cold fn one(t: Taker[&i64]) -> usize { size(t.f) }
+@cold fn one(t: Taker<&i64>) -> usize { size(t.f) }
 
 @cold fn both(f: &fn(&i64)) -> usize { any(f) + one(Taker(f:)) }
 

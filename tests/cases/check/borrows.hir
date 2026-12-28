@@ -1,11 +1,11 @@
 main.<&T as Shape>.area(self: &&T) -> i64
   Block: i64
-    value: Call Shape.area[T]: i64
+    value: Call Shape.area<T>: i64
       Deref: &T
         Binding self: &&T
 main.<&T as Shape>.draw(self: &&T, out: &mut Canvas) -> ()
   Block: ()
-    value: Call Shape.draw[T]: ()
+    value: Call Shape.draw<T>: ()
       Deref: &T
         Binding self: &&T
       Ref mut: &mut Canvas
@@ -75,13 +75,13 @@ main.draw_all(n: &i64, out: &mut Canvas) -> ()
     Let view: View
       Struct: View
         n: Binding n: &i64
-    Call Shape.draw[View]: ()
+    Call Shape.draw<View>: ()
       Ref: &View
         Binding view: View
       Ref mut: &mut Canvas
         Deref: Canvas
           Binding out: &mut Canvas
-    Call draw_any[View]: ()
+    Call draw_any<View>: ()
       Ref: &View
         Binding view: View
       Ref mut: &mut Canvas
@@ -96,14 +96,14 @@ main.draw_all(n: &i64, out: &mut Canvas) -> ()
           Binding out: &mut Canvas
 main.draw_any(shape: &T, out: &mut Canvas) -> ()
   Block: ()
-    value: Call Shape.draw[T]: ()
+    value: Call Shape.draw<T>: ()
       Binding shape: &T
       Ref mut: &mut Canvas
         Deref: Canvas
           Binding out: &mut Canvas
 main.draw_dyn(shape: &dyn Shape, out: &mut Canvas) -> ()
   Block: ()
-    value: Call Shape.draw[dyn Shape]: ()
+    value: Call Shape.draw<dyn Shape>: ()
       Binding shape: &dyn Shape
       Ref mut: &mut Canvas
         Deref: Canvas
@@ -113,8 +113,8 @@ main.fatal() -> Never
     value: Call panic: Never
       Struct: Fmt
         pieces: Unsize: &[Piece]
-          Ref: &Array[Piece, 1]
-            Array: Array[Piece, 1]
+          Ref: &Array<Piece, 1>
+            Array: Array<Piece, 1>
               Variant Text: Piece
                 value: Literal "no": &Str
                 width: Literal 0: usize
@@ -260,8 +260,8 @@ main.moved_on_the_way_out(b: Buf, is_bad: bool, stop: &fn() -> Never) -> ()
         value: Call panic: Never
           Struct: Fmt
             pieces: Unsize: &[Piece]
-              Ref: &Array[Piece, 1]
-                Array: Array[Piece, 1]
+              Ref: &Array<Piece, 1>
+                Array: Array<Piece, 1>
                   Variant Text: Piece
                     value: Literal "three": &Str
                     width: Literal 0: usize

@@ -18,9 +18,9 @@ use syntax.tokens.token_text
 export struct Parameters {
     export head: String,
     /// Where each parameter is in `head`.
-    export all: Vec[Span],
+    export all: Vec<Span>,
     /// The place among `all` of the one the cursor is at.
-    export active: Option[usize],
+    export active: Option<usize>,
     /// Markdown.
     export docs: String,
 }
@@ -36,7 +36,7 @@ struct Written {
 }
 
 /// What the innermost call around `offset` takes.
-export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[Parameters] {
+export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<Parameters> {
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let tokens = ast.tokens()
@@ -72,8 +72,8 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
     }
     let heap = program.heap
     mut head = String.from(heap, "${token_text(tokens, text, written.name)}(")
-    mut all: Vec[Span] = Vec.new(heap)
-    mut active: Option[usize] = None
+    mut all: Vec<Span> = Vec.new(heap)
+    mut active: Option<usize> = None
     let after = written.part.index() + 1
     let label = (after < tokens.count() && tokens.kind_at(after) == TokenKind.Colon).then(
         || token_text(tokens, text, written.part),
@@ -129,7 +129,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
     Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))
 }
 
-fn written_around(ast: &Ast, offset: usize) -> Option[Written] {
+fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
     let tokens = ast.tokens()
     // The first that starts at the place or after is not before it.
     mut at = tokens.at(offset).index()
@@ -144,6 +144,7 @@ fn written_around(ast: &Ast, offset: usize) -> Option[Written] {
         match tokens.kind_at(at) {
             .RParen | .RBracket | .RBrace | .SubstClose => depth += 1,
             .LParen | .LBracket | .LBrace | .SubstOpen if depth > 0 => depth -= 1,
+            .Gt if types_before(ast, at) is Some(start) => at = start,
             // Of the list, not of the call around it.
             .LBracket => {
                 comma_count = 0
@@ -172,26 +173,23 @@ fn written_around(ast: &Ast, offset: usize) -> Option[Written] {
     None
 }
 
-/// The name that ends before the token at `at`, with generic arguments after it or not.
-fn name_before(ast: &Ast, at: usize) -> Option[TokenId] {
-    let tokens = ast.tokens()
-    mut at = at
-    if at > 0 && tokens.kind_at(at - 1) == TokenKind.RBracket {
-        mut depth = 0_usize
-        while at > 0 {
-            at -= 1
-            match tokens.kind_at(at) {
-                .RBracket => depth += 1,
-                .LBracket => {
-                    depth -= 1
-                    if depth == 0 {
-                        break
-                    }
-                },
-                _ => { },
-            }
+/// Where the `<` of the types is that the token at `at` closes, if it closes some.
+fn types_before(ast: &Ast, at: usize) -> Option<usize> {
+    for node in ast.ids() {
+        if ast.last_token(node).index() == at && ast.node(node) is .Generic(base:, ..) {
+            return Some(ast.last_token(base).index() + 1)
         }
     }
+    None
+}
+
+/// The name that ends before the token at `at`, with generic arguments after it or not.
+fn name_before(ast: &Ast, at: usize) -> Option<TokenId> {
+    let tokens = ast.tokens()
+    if at == 0 {
+        return None
+    }
+    let at = types_before(ast, at - 1) else at
     (at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident).then(|| TokenId.new(at - 1))
 }
 

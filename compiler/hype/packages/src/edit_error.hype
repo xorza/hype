@@ -20,7 +20,7 @@ export enum EditError {
     /// The repository has no tag of a version.
     NoVersion(repository: String),
     /// The repository has several packages, in these folders, and none in its own.
-    Several(repository: String, folders: Vec[String]),
+    Several(repository: String, folders: Vec<String>),
     /// No dependency has the name.
     NoDependency(label: String),
 }

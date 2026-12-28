@@ -5,7 +5,7 @@ Matrices of any size, and solving with them, are another library, for other prog
 
 `parts.hype` is what the three vectors and a quaternion have in common, once, by their fields. Each other file has the type it is named after.
 
-- **One type for each length, generic over its number, `f32` where none is named.** So `Vec3` is what graphics has, `Vec3[f64]` a place in a large world and `Vec2[i32]`
+- **One type for each length, generic over its number, `f32` where none is named.** So `Vec3` is what graphics has, `Vec3<f64>` a place in a large world and `Vec2<i32>`
   one on a screen. Refused: [glam's](https://github.com/bitshifter/glam-rs/blob/main/ARCHITECTURE.md) forty types, `DVec3` and `IVec3` among them. Its reason,
   that the storage differs, is not there here: a vector has one. Cost: a literal alone says its number, `Vec3(x: 1.0_f32, y: 0.0, z: 0.0)`, as an expression takes no
   [default of a type parameter](../../docs/DESIGN.md).

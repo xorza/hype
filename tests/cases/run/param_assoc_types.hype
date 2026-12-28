@@ -16,13 +16,13 @@ trait Gives {
 }
 
 // Any type that is marked gives a text.
-impl[T: Marked] Gives for T {
+impl<T: Marked> Gives for T {
     type Out = &Str
 }
 
-struct Kept[T: Gives] { first: T.Out, second: (text: T.Out, more: u8) }
+struct Kept<T: Gives> { first: T.Out, second: (text: T.Out, more: u8) }
 
-enum Told[T: Gives] { Nothing, Text(value: T.Out, times: usize) }
+enum Told<T: Gives> { Nothing, Text(value: T.Out, times: usize) }
 
 struct Stone { weight: usize }
 
@@ -32,18 +32,18 @@ impl Marked for Stone {
     }
 }
 
-fn sizes[T: Marked](of: &Kept[T], by: &T) -> usize {
+fn sizes<T: Marked>(of: &Kept<T>, by: &T) -> usize {
     let first = of.first
     let (text:, more:) = of.second
     first.len() * 100 + text.len() * 10 + usize.from(more) + by.mark()
 }
 
-fn taken[T: Marked](of: Kept[T]) -> &Str {
+fn taken<T: Marked>(of: Kept<T>) -> &Str {
     let Kept(first:, ..) = of
     first
 }
 
-fn told[T: Marked](of: &Told[T]) -> usize {
+fn told<T: Marked>(of: &Told<T>) -> usize {
     match of {
         .Text(value:, times:) => value.len() * *times,
         .Nothing => 0,
@@ -51,7 +51,7 @@ fn told[T: Marked](of: &Told[T]) -> usize {
 }
 
 // The same type where its bound says nothing of what it is.
-fn moved[T: Gives](of: Kept[T]) -> (text: T.Out, more: u8) {
+fn moved<T: Gives>(of: Kept<T>) -> (text: T.Out, more: u8) {
     let Kept(second:, ..) = of.move()
     second.move()
 }
@@ -60,14 +60,14 @@ trait Holds {
     type Held
 }
 
-impl[T: Marked] Holds for T {
-    type Held = Option[Stone]
+impl<T: Marked> Holds for T {
+    type Held = Option<Stone>
 }
 
-struct Pair[T: Holds] { left: T.Held, right: T.Held }
+struct Pair<T: Holds> { left: T.Held, right: T.Held }
 
 // One field is given away, and the other ends with what is left, or where the pair does.
-fn half[T: Marked](of: Pair[T], is_taken: bool) -> usize {
+fn half<T: Marked>(of: Pair<T>, is_taken: bool) -> usize {
     let of = of.move()
     if is_taken {
         let Pair(left:, ..) = of.move()
@@ -80,14 +80,14 @@ fn half[T: Marked](of: Pair[T], is_taken: bool) -> usize {
 fn main()
         uses Out {
     let stone = Stone(weight: 1000)
-    let kept: Kept[Stone] = Kept(first: "four", second: (text: "two", more: 7))
+    let kept: Kept<Stone> = Kept(first: "four", second: (text: "two", more: 7))
     Out.print(sizes(&kept, &stone))
     let (text:, more:) = moved(kept.move())
     Out.print("${text} ${more}")
-    Out.print(taken[Stone](Kept(first: "five", second: (text: "", more: 0))))
-    let text: Told[Stone] = Told.Text(value: "abc", times: 5)
-    let nothing: Told[Stone] = Told.Nothing
+    Out.print(taken<Stone>(Kept(first: "five", second: (text: "", more: 0))))
+    let text: Told<Stone> = Told.Text(value: "abc", times: 5)
+    let nothing: Told<Stone> = Told.Nothing
     Out.print("${told(&text)} ${told(&nothing)}")
     let made = || Pair(left: Some(Stone(weight: 3)), right: Some(Stone(weight: 8)))
-    Out.print("${half[Stone](made(), true)} ${half[Stone](made(), false)}")
+    Out.print("${half<Stone>(made(), true)} ${half<Stone>(made(), false)}")
 }

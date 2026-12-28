@@ -34,7 +34,7 @@ impl Bits {
 
     fn fill_more(self: &mut Self) {
         if self.bytes.len() - self.at >= 16 {
-            let word = Simd[u64, 2].from_bits(Simd[u8, 16].load(&self.bytes[self.at..]).reversed())
+            let word = Simd<u64, 2>.from_bits(Simd<u8, 16>.load(&self.bytes[self.at..]).reversed())
                 .to_array()[1]
             // Whether any byte is 0xff.
             if (!word).wrapping_sub(ONES) & word & HIGHS == 0 {

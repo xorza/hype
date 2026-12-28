@@ -11,7 +11,7 @@ use syntax.node.NodeId
 use syntax.number_type.IntType
 
 /// A function as it is written, a value at a time.
-pub struct Draft { pub function: Function, origin: Id[Origin] }
+pub struct Draft { pub function: Function, origin: Id<Origin> }
 
 impl Draft {
     pub fn new(heap: Heap) -> Self {

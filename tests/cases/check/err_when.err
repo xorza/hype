@@ -91,8 +91,8 @@ src/main.hype:55:32: error: `large` is there only where `ROWS_MAX > 8` holds, wh
 src/main.hype:49:4: note: declared here
 fn large() { }
    ^^^^^
-src/main.hype:59:14: note: found in the instance `taking[9]`
-fn taken() { taking[9]() }
+src/main.hype:59:14: note: found in the instance `taking<9>`
+fn taken() { taking<9>() }
              ^^^^^^^^^^^
 src/main.hype:56:60: error: `shipped` is there only where `!test` holds, which is not known here
     comptime if ROWS_MAX > 8 && test { of_tests() } else { shipped() }
@@ -100,8 +100,8 @@ src/main.hype:56:60: error: `shipped` is there only where `!test` holds, which i
 src/main.hype:12:4: note: declared here
 fn shipped() { }
    ^^^^^^^
-src/main.hype:59:14: note: found in the instance `taking[9]`
-fn taken() { taking[9]() }
+src/main.hype:59:14: note: found in the instance `taking<9>`
+fn taken() { taking<9>() }
              ^^^^^^^^^^^
 src/main.hype:57:40: error: `of_tests` is there only where `test` holds, which is not known here
     comptime if ROWS_MAX > 8 || test { of_tests() } else { shipped() }
@@ -109,8 +109,8 @@ src/main.hype:57:40: error: `of_tests` is there only where `test` holds, which i
 src/main.hype:37:4: note: declared here
 fn of_tests() { }
    ^^^^^^^^
-src/main.hype:59:14: note: found in the instance `taking[9]`
-fn taken() { taking[9]() }
+src/main.hype:59:14: note: found in the instance `taking<9>`
+fn taken() { taking<9>() }
              ^^^^^^^^^^^
 src/main.hype:65:31: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
         .Linux | .Macos, 4 => of_linux(),

@@ -13,7 +13,7 @@ use sha3.shake.Shake
 pub struct FieldElement { value: u16 }
 
 /// It, where it is < q.
-fn field_check_reduced(a: u16) -> Option[FieldElement] {
+fn field_check_reduced(a: u16) -> Option<FieldElement> {
     if a >= Q { None } else { Some(FieldElement(value: a)) }
 }
 
@@ -110,13 +110,13 @@ fn decompress(y: u16, d: u32) -> FieldElement {
 
 /// A polynomial, an element of R_q, represented as an array according to FIPS 203, Section 2.4.4.
 @derive(Copy)
-pub struct RingElement { f: Array[FieldElement, N] }
+pub struct RingElement { f: Array<FieldElement, N> }
 
 /// An NTT representation, an element of T_q, represented as an array according to FIPS 203, Section 2.4.4.
 @derive(Copy, Eq)
-pub struct NttElement { f: Array[FieldElement, N] }
+pub struct NttElement { f: Array<FieldElement, N> }
 
-comptime ZERO: Array[FieldElement, N] = Array.filled(FieldElement(value: 0))
+comptime ZERO: Array<FieldElement, N> = Array.filled(FieldElement(value: 0))
 
 impl RingElement {
     pub fn zero() -> RingElement {
@@ -143,8 +143,8 @@ impl RingElement {
     ///
     /// It implements Compress₁, according to FIPS 203, Definition 4.7, followed by ByteEncode₁, according to FIPS 203,
     /// Algorithm 5.
-    pub fn compress_and_encode_1(self: &Self) -> Array[u8, ENCODING_SIZE1] {
-        mut b = Array[u8, ENCODING_SIZE1].filled(0)
+    pub fn compress_and_encode_1(self: &Self) -> Array<u8, ENCODING_SIZE1> {
+        mut b = Array<u8, ENCODING_SIZE1>.filled(0)
         for i in 0..N {
             b[i / 8] |= u8.wrapping_from(compress(self.f[i], 1) << u16.wrapping_from(i % 8))
         }
@@ -155,7 +155,7 @@ impl RingElement {
     ///
     /// It implements ByteDecode₁, according to FIPS 203, Algorithm 6, followed by Decompress₁, according to FIPS 203,
     /// Definition 4.8.
-    pub fn decode_and_decompress_1(b: &Array[u8, ENCODING_SIZE1]) -> RingElement {
+    pub fn decode_and_decompress_1(b: &Array<u8, ENCODING_SIZE1>) -> RingElement {
         mut f = RingElement.zero()
         for i in 0..N {
             let b_i = b[i / 8] >> u8.wrapping_from(i % 8) & 1
@@ -238,7 +238,7 @@ impl RingElement {
         mut prf = Shake.new256()
         prf.write(s)
         prf.write(&[b])
-        mut bytes = Array[u8, 128].filled(0) // η = 2
+        mut bytes = Array<u8, 128>.filled(0) // η = 2
         prf.read(&mut bytes)
 
         // SamplePolyCBD simply draws four (2η) bits for each coefficient, and adds the first two and subtracts the last two.
@@ -314,7 +314,7 @@ impl NttElement {
     /// "Modulus check" step of ML-KEM Encapsulation.
     ///
     /// It implements ByteDecode₁₂, according to FIPS 203, Algorithm 6.
-    pub fn byte_decode(b: &[u8]) -> Option[NttElement] {
+    pub fn byte_decode(b: &[u8]) -> Option<NttElement> {
         assert(b.len() == ENCODING_SIZE12)
         mut f = NttElement.zero()
         for i in 0..N / 2 {
@@ -398,7 +398,7 @@ impl NttElement {
         // leftmost bits are the least significant bits (dropped with a right shift).
         mut a = NttElement.zero()
         mut j = 0_usize // index into a
-        mut buf = Array[u8, 24].filled(0) // buffered reads from the stream
+        mut buf = Array<u8, 24>.filled(0) // buffered reads from the stream
         mut off = buf.len() // index into buf, starts in a "buffer fully consumed" state
         while j < N {
             if off >= buf.len() {
@@ -423,7 +423,7 @@ impl NttElement {
 
 /// The values ζ^2BitRev7(i)+1 mod q for each index i, according to FIPS 203, Appendix A (with negative values reduced to
 /// positive).
-comptime GAMMAS: Array[u16, 128] = [
+comptime GAMMAS: Array<u16, 128> = [
     17, 3312, 2761, 568, 583, 2746, 2649, 680, 1637, 1692, 723, 2606, 2288, 1041, 1100, 2229, 1409,
     1920, 2662, 667, 3281, 48, 233, 3096, 756, 2573, 2156, 1173, 3015, 314, 3050, 279, 1703, 1626,
     1651, 1678, 2789, 540, 1789, 1540, 1847, 1482, 952, 2377, 1461, 1868, 2687, 642, 939, 2390,
@@ -435,7 +435,7 @@ comptime GAMMAS: Array[u16, 128] = [
 ]
 
 /// The values ζ^BitRev7(k) mod q for each index k, according to FIPS 203, Appendix A.
-comptime ZETAS: Array[u16, 128] = [
+comptime ZETAS: Array<u16, 128> = [
     1, 1729, 2580, 3289, 2642, 630, 1897, 848, 1062, 1919, 193, 797, 2786, 3260, 569, 1746, 296,
     2447, 1339, 1476, 3046, 56, 2240, 1333, 1426, 2094, 535, 2882, 2393, 2879, 1974, 821, 289, 331,
     3253, 1756, 1197, 2304, 2277, 2055, 650, 1977, 2513, 632, 2865, 33, 1320, 1915, 2319, 1435, 807,

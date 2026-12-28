@@ -27,7 +27,7 @@ fn tuples() -> i32 {
     sum(ba) + r.min + min + hi + top
 }
 
-fn unit_pattern(result: Result[(), u8], unit: &()) -> u8 {
+fn unit_pattern(result: Result<(), u8>, unit: &()) -> u8 {
     let () = ()
     match result {
         Ok(()) => match unit { () => 1 },

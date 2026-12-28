@@ -12,17 +12,17 @@ use std.fs.{File, Fs, OpenMode}
 comptime PIECE_LEN: usize = 64 << 10
 
 /// The id that the linker gave this executable, or `None` where it cannot be read.
-pub fn of_this_compiler(heap: Heap) -> Option[Array[u8, ID_LEN]]
+pub fn of_this_compiler(heap: Heap) -> Option<Array<u8, ID_LEN>>
         uses Env, Fs {
     let path = Env.executable(heap) catch _ { return None }
     of_executable(heap, path.as_str())
 }
 
-fn of_executable(heap: Heap, path: &Str) -> Option[Array[u8, ID_LEN]]
+fn of_executable(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>>
         uses Fs {
     let file = File.open(path, OpenMode.Read) catch _ { return None }
     defer file.close()
-    mut start: Vec[u8] = Vec.new(heap)
+    mut start: Vec<u8> = Vec.new(heap)
     mut piece = Vec.filled(heap, PIECE_LEN, 0_u8)
     mut needed = PIECE_LEN
     loop {

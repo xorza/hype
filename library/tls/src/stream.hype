@@ -34,13 +34,13 @@ use vecbuf.ByteQueue
 @must_close
 export struct TlsStream {
     tcp: TcpStream,
-    core: Mutex[ConnectionCore[Traffic]],
+    core: Mutex<ConnectionCore<Traffic>>,
     /// Where the sessions of a client go.
-    sessions: Option[Sessions],
+    sessions: Option<Sessions>,
     /// What was received and not handled. Who took it out is the one that reads.
-    reading: Channel[DeframerVecBuffer],
+    reading: Channel<DeframerVecBuffer>,
     /// What was sealed and not sent. Who took it out is the one that writes, so records go out by their numbers.
-    writing: Channel[ByteQueue],
+    writing: Channel<ByteQueue>,
 }
 
 /// Why a connection is of no more use, or a task did not wait for it to be.
@@ -66,7 +66,7 @@ impl TlsStream {
         server_name: ServerName,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result[TlsStream, TlsError] from (config, tcp)
+    ) -> Result<TlsStream, TlsError> from (config, tcp)
             uses Clock, Net, Random, Tasks {
         let connection = Connection.client(heap, config, server_name, protocols)
         TlsStream.over(heap, tcp.move(), connection.move(), time).await()
@@ -81,7 +81,7 @@ impl TlsStream {
         config: &ServerConfig,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result[TlsStream, TlsError] from (config, tcp)
+    ) -> Result<TlsStream, TlsError> from (config, tcp)
             uses Clock, Net, Random, Tasks {
         let connection = Connection.server(heap, config, protocols)
         TlsStream.over(heap, tcp.move(), connection.move(), time).await()
@@ -92,7 +92,7 @@ impl TlsStream {
         tcp: TcpStream,
         connection: Connection,
         time: Duration,
-    ) -> Result[TlsStream, TlsError] from (connection, tcp)
+    ) -> Result<TlsStream, TlsError> from (connection, tcp)
             uses Clock, Net, Random, Tasks {
         mut connection = connection.move()
         let result = Tasks.timeout(
@@ -119,7 +119,7 @@ impl TlsStream {
     }
 
     /// The address of the other end.
-    export fn peer(self: &Self) -> Option[Address] {
+    export fn peer(self: &Self) -> Option<Address> {
         Some(self.tcp.peer())
     }
 
@@ -132,18 +132,18 @@ impl TlsStream {
 
     /// The certificates that the other end showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+    export fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
         self.core.lock(|core| core.common_state.peer_certificates(heap))
     }
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
-    export fn protocol(self: &Self, heap: Heap) -> Option[String] {
+    export fn protocol(self: &Self, heap: Heap) -> Option<String> {
         self.core.lock(|core| { core.common_state.protocol().map(|name| String.from(heap, name)) })
     }
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
     /// end has said that it writes no more.
-    export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, TlsError]
+    export async fn read(self: &Self, into: &mut [u8]) -> Result<usize, TlsError>
             uses Clock, Net, Random {
         mut buffer = self.reading.receive().await()?
         let result = self.read_in_turn(&mut buffer, into).await()
@@ -155,7 +155,7 @@ impl TlsStream {
         self: &Self,
         buffer: &mut DeframerVecBuffer,
         into: &mut [u8],
-    ) -> Result[usize, TlsError]
+    ) -> Result<usize, TlsError>
             uses Clock, Net, Random {
         if into.is_empty() {
             return 0
@@ -191,7 +191,7 @@ impl TlsStream {
 
     /// Writes every byte: each is on its way, and none is known to have come. After an error some may have been written, and
     /// where the task was stopped the others of those that were sealed go out before what is written next.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), TlsError]
+    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), TlsError>
             uses Net {
         mut queue = self.writing.receive().await()?
         let result = self.write_in_turn(&mut queue, bytes).await()
@@ -199,7 +199,7 @@ impl TlsStream {
         result
     }
 
-    async fn write_in_turn(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result[(), TlsError]
+    async fn write_in_turn(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result<(), TlsError>
             uses Net {
         mut done = 0_usize
         loop {
@@ -215,7 +215,7 @@ impl TlsStream {
 
     /// Writes the first of `bytes`, 64 KiB at most, and gives how many: 0 where there are none. Where it was stopped, or
     /// failed, it has written none of them, so what is left is known, and who writes after goes on from there.
-    export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, TlsError]
+    export async fn write_some(self: &Self, bytes: &[u8]) -> Result<usize, TlsError>
             uses Net {
         mut queue = self.writing.receive().await()?
         let result = self.write_some_in_turn(&mut queue, bytes).await()
@@ -227,7 +227,7 @@ impl TlsStream {
         self: &Self,
         queue: &mut ByteQueue,
         bytes: &[u8],
-    ) -> Result[usize, TlsError]
+    ) -> Result<usize, TlsError>
             uses Net {
         self.send(queue).await()?
         let count = self.seal(queue, bytes) catch error { fail self.told(queue, error).await() }
@@ -238,7 +238,7 @@ impl TlsStream {
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
-    export async fn finish(self: &Self) -> Result[(), TlsError]
+    export async fn finish(self: &Self) -> Result<(), TlsError>
             uses Net {
         self.core.lock(|core| core.common_state.send_close_notify())
         self.write(&[]).await()?
@@ -254,8 +254,8 @@ impl TlsStream {
         self: &Self,
         out: &mut [u8],
         label: &[u8],
-        context: Option[&[u8]],
-    ) -> Result[(), Error] {
+        context: Option<&[u8]>,
+    ) -> Result<(), Error> {
         self.core.lock(|core| core.export_keying_material(out, label, context))
     }
 
@@ -268,7 +268,7 @@ impl TlsStream {
 
     /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what
     /// else is to be sent.
-    fn seal(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result[usize, Error] {
+    fn seal(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result<usize, Error> {
         self.core.lock(|core| {
             let count = if bytes.is_empty() { Ok(0) } else { core.send_plaintext(bytes) }
             let empty = replace(queue, ByteQueue.new(core.common_state.heap, DEFAULT_BUFFER_LIMIT))
@@ -339,7 +339,7 @@ impl TlsStream {
     }
 
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
-    async fn send(self: &Self, queue: &mut ByteQueue) -> Result[(), NetError]
+    async fn send(self: &Self, queue: &mut ByteQueue) -> Result<(), NetError>
             uses Net {
         while !queue.is_empty() {
             let count = self.tcp.write_some(queue.peek()).await()?
@@ -350,7 +350,7 @@ impl TlsStream {
 }
 
 /// Goes on until both ends agreed on keys, and the other has what it needs to know so.
-async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result[(), TlsError]
+async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result<(), TlsError>
         uses Clock, Net, Random, Tasks {
     loop {
         let result = shake_on(connection).await()
@@ -377,7 +377,7 @@ async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result[(),
 }
 
 /// Handles what has come.
-async fn shake_on(connection: &mut Connection) -> Result[(), Error]
+async fn shake_on(connection: &mut Connection) -> Result<(), Error>
         uses Clock, Random, Tasks {
     connection.process()?
     if connection.is_certificate_awaited() {
@@ -398,25 +398,25 @@ impl Show for TlsError {
     }
 }
 
-impl From[Error] for TlsError {
+impl From<Error> for TlsError {
     fn from(error: Error) -> TlsError {
         TlsError.Tls(error)
     }
 }
 
-impl From[NetError] for TlsError {
+impl From<NetError> for TlsError {
     fn from(error: NetError) -> TlsError {
         TlsError.Net(error)
     }
 }
 
-impl From[TimedOut] for TlsError {
+impl From<TimedOut> for TlsError {
     fn from(_error: TimedOut) -> TlsError {
         TlsError.Net(NetError.TimedOut)
     }
 }
 
-impl From[ChannelError] for TlsError {
+impl From<ChannelError> for TlsError {
     fn from(error: ChannelError) -> TlsError {
         match error {
             .Stopped => TlsError.Net(NetError.Stopped),

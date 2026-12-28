@@ -11,7 +11,7 @@ use unicode
 use vec.Vec
 
 /// The characters that one is in another case.
-export struct CaseChars { chars: Array[char, 3], at: usize, len: usize }
+export struct CaseChars { chars: Array<char, 3>, at: usize, len: usize }
 
 /// `count` characters from `first` on, `step` apart, each of which is one other: `distance` after it, in the lowest
 /// 16 bits.
@@ -20,7 +20,7 @@ pub struct CaseRun { pub first: char, pub count: u8, pub step: u8, pub distance:
 
 /// A character that is two or three others, with a zero for the third that is not there.
 @derive(Copy)
-pub struct Several { pub of: char, pub to: Array[u16, 3] }
+pub struct Several { pub of: char, pub to: Array<u16, 3> }
 
 impl CaseChars {
     fn one(c: char) -> CaseChars {
@@ -31,7 +31,7 @@ impl CaseChars {
 impl Iterator for CaseChars {
     type Item = char
 
-    fn next(self: &mut Self) -> Option[char] {
+    fn next(self: &mut Self) -> Option<char> {
         if self.at == self.len {
             return None
         }
@@ -128,7 +128,7 @@ fn count_to(len: usize, is_before: &fn(usize) -> bool) -> usize {
 }
 
 /// `text` with what `other` gives for each character in its place.
-pub fn text_of[A: Alloc](alloc: A, text: &Str, other: &fn(char) -> CaseChars) -> String[A] {
+pub fn text_of<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> CaseChars) -> String<A> {
     mut into = Vec.new(alloc.move())
     into.reserve(text.len())
     for c in text.chars() {
@@ -138,7 +138,7 @@ pub fn text_of[A: Alloc](alloc: A, text: &Str, other: &fn(char) -> CaseChars) ->
     unsafe { String.from_bytes_unchecked(into.move()) }
 }
 
-pub fn text_to_lower[A: Alloc](alloc: A, text: &Str) -> String[A] {
+pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> String<A> {
     mut into = Vec.new(alloc.move())
     into.reserve(text.len())
     mut chars = text.chars()
@@ -155,7 +155,7 @@ pub fn text_to_lower[A: Alloc](alloc: A, text: &Str) -> String[A] {
 }
 
 /// `text` with each byte of ASCII as `other` has it, which gives one of ASCII.
-pub fn text_of_ascii[A: Alloc](alloc: A, text: &Str, other: &fn(char) -> char) -> String[A] {
+pub fn text_of_ascii<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> char) -> String<A> {
     mut into = Vec.new(alloc.move())
     into.reserve(text.len())
     for byte in text.as_bytes() {
@@ -164,7 +164,7 @@ pub fn text_of_ascii[A: Alloc](alloc: A, text: &Str, other: &fn(char) -> char) -
     unsafe { String.from_bytes_unchecked(into.move()) }
 }
 
-fn push[A: Alloc](into: &mut Vec[u8, A], chars: CaseChars) {
+fn push<A: Alloc>(into: &mut Vec<u8, A>, chars: CaseChars) {
     for c in chars.move() {
         if c < '\u{80}' {
             into.push(u8.from(u32.from(c)))
@@ -186,7 +186,7 @@ fn ends_word(before: &Str, after: &Str) -> bool {
 }
 
 /// Whether the first of the characters given that is not passed over is a cased letter.
-fn is_next_cased(next: &mut fn() -> Option[char]) -> bool {
+fn is_next_cased(next: &mut fn() -> Option<char>) -> bool {
     loop {
         let c = next() else { return false }
         if !has(unicode.IGNORABLE, c) {
@@ -207,7 +207,7 @@ impl Folded {
 impl Iterator for Folded {
     type Item = char
 
-    fn next(self: &mut Self) -> Option[char] {
+    fn next(self: &mut Self) -> Option<char> {
         if self.now.at == self.now.len {
             self.now = folded(self.chars.next()?)
         }

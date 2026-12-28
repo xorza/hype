@@ -20,7 +20,7 @@ pub struct SystemEnv { }
 
 @default
 impl Env for SystemEnv {
-    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         unsafe {
             let start = system.start_words()
             let count = start.read()
@@ -33,9 +33,9 @@ impl Env for SystemEnv {
         }
     }
 
-    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         unsafe {
-            let texts: *mut *mut Option[*mut u8] = system.start_words().add(system.VARS).cast()
+            let texts: *mut *mut Option<*mut u8> = system.start_words().add(system.VARS).cast()
             mut next = texts.read()
             while next.read() is Some(text) {
                 let text = system.bytes_at(text)
@@ -51,7 +51,7 @@ impl Env for SystemEnv {
         Ok(None)
     }
 
-    fn executable(self: &Self, heap: Heap) -> Result[String, IoError] {
+    fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
         let path = given_path(heap, |give| unsafe { system.executable(give) })?
         real_path_of(heap, path.as_str())
     }
@@ -62,7 +62,7 @@ impl Env for SystemEnv {
 unsafe fn kept_list(count: usize) -> *mut &Str {
     unsafe {
         let word = system.shared_word(system.LIST)
-        let kept: *mut Option[*mut &Str] = word.add(1).cast()
+        let kept: *mut Option<*mut &Str> = word.add(1).cast()
         lock(word)
         defer unlock(word)
         if kept.read() is Some(list) {
@@ -79,7 +79,7 @@ unsafe fn list_of(count: usize) -> *mut &Str {
     if count == 0 {
         return ptr.dangling()
     }
-    let list: *mut &Str = match unsafe { heap_alloc(count * size_of[&Str](), align_of[&Str]()) } {
+    let list: *mut &Str = match unsafe { heap_alloc(count * size_of<&Str>(), align_of<&Str>()) } {
         Some(list) => list.cast(),
         None => out_of_memory(),
     }

@@ -3,7 +3,7 @@ main.Players.each(self: &Players, f: &fn(&Player)) -> ()
     CallFn: ()
       Ref: &Player
         Index: Player
-          Field list: Array[Player, 2]
+          Field list: Array<Player, 2>
             Deref: Players
               Binding self: &Players
           index: Literal 0: usize
@@ -11,7 +11,7 @@ main.Players.each(self: &Players, f: &fn(&Player)) -> ()
     value: CallFn: ()
       Ref: &Player
         Index: Player
-          Field list: Array[Player, 2]
+          Field list: Array<Player, 2>
             Deref: Players
               Binding self: &Players
           index: Literal 1: usize
@@ -21,7 +21,7 @@ main.Players.for_each(self: &Players, f: &mut fn(&Player)) -> ()
     CallFn: ()
       Ref: &Player
         Index: Player
-          Field list: Array[Player, 2]
+          Field list: Array<Player, 2>
             Deref: Players
               Binding self: &Players
           index: Literal 0: usize
@@ -31,7 +31,7 @@ main.Players.for_each(self: &Players, f: &mut fn(&Player)) -> ()
     value: CallFn: ()
       Ref: &Player
         Index: Player
-          Field list: Array[Player, 2]
+          Field list: Array<Player, 2>
             Deref: Players
               Binding self: &Players
           index: Literal 1: usize
@@ -42,7 +42,7 @@ main.main() -> ()
   Block: ()
     Let players: Players
       Struct: Players
-        list: Array: Array[Player, 2]
+        list: Array: Array<Player, 2>
           Struct: Player
             hp: Literal 1: i32
           Struct: Player
@@ -88,7 +88,7 @@ main.main() -> ()
         Ref: &main.main.{closure#4}
           Closure: main.main.{closure#4}
     Let first: &i32
-      Call pick[i32]: &i32
+      Call pick<i32>: &i32
         Ref: &i32
           Literal 1: i32
         Ref: &i32

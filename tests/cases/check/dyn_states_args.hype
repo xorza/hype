@@ -7,16 +7,16 @@ trait Tagged {
     fn tag(self: &Self) -> Self.Tag
 }
 
-struct Crate[T] { it: Option[T] }
+struct Crate<T> { it: Option<T> }
 
-impl[T] Tagged for Crate[T] {
+impl<T> Tagged for Crate<T> {
     type Tag = T
     fn tag(self: &Self) -> T { loop { } }
 }
 
 fn lent() {
     let held = Crate(it: None)
-    let it: &dyn Tagged[Tag = u8] = &held
+    let it: &dyn Tagged<Tag = u8> = &held
 }
 
 fn main() { lent() }

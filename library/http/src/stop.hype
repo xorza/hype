@@ -5,7 +5,7 @@ use core.sync.Atomic
 use std.channel.Channel
 
 /// Whether a server is to stop, and who waits for that.
-pub struct Stop { is_on: Atomic[bool], told: Channel[()] }
+pub struct Stop { is_on: Atomic<bool>, told: Channel<()> }
 
 impl Stop {
     pub fn new(heap: Heap) -> Stop {

@@ -94,7 +94,7 @@ pub fn write(
     output: &Str,
     verify: Verify,
     forms: &mut Forms,
-) -> Result[String, BuildError]
+) -> Result<String, BuildError>
         uses Clock, Fs, Threads {
     let name = path.name(output) else {
         fail BuildError.Output(path: String.from(heap, output), cause: IoError.InvalidPath)
@@ -123,7 +123,7 @@ fn linked(
     name: &Str,
     verify: Verify,
     forms: &mut Forms,
-) -> Result[Linked, BuildError]
+) -> Result<Linked, BuildError>
         uses Threads {
     let object = compile(heap, program, entry, verify, forms) catch cause {
         fail BuildError.Codegen(cause)
@@ -138,7 +138,7 @@ fn linked(
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
-pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, RunError]
+pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, RunError>
         uses Processes {
     let ended = match Child.start(&Command(program:, args:)) {
         Ok(child) => child.wait(),
@@ -157,7 +157,7 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, RunError]
     }
 }
 
-fn output_of(heap: Heap, path: &Str, result: Result[(), IoError]) -> Result[(), BuildError] {
+fn output_of(heap: Heap, path: &Str, result: Result<(), IoError>) -> Result<(), BuildError> {
     match result {
         Ok(_) => Ok(()),
         Err(cause) => fail BuildError.Output(path: String.from(heap, path), cause: cause.move()),
@@ -242,14 +242,14 @@ test "an executable is the same whether its dependencies are checked with it, pr
         export struct Ones { }
         impl Source for Ones { async fn next(self: &Self) -> i64 { 1 } }
         export async fn two() -> i64 uses dyn Source { Source.next().await() + Source.next().await() }
-        export fn same[T](x: T) -> T { x }
+        export fn same<T>(x: T) -> T { x }
         export fn reached(n: i64) -> i64 { same(n) + WIDE.a }
-        export struct Led[T] { n: T }
-        struct Pair[T] { a: T, b: T }
-        comptime WIDE: Pair[i64] = Pair(a: 3, b: 4)
+        export struct Led<T> { n: T }
+        struct Pair<T> { a: T, b: T }
+        comptime WIDE: Pair<i64> = Pair(a: 3, b: 4)
         comptime TABLE = [1_u16, 2, 3]
         trait Named { fn name(self: &Self) -> &Str }
-        impl Named for Pair[u8] { fn name(self: &Self) -> &Str { \"unreached\" } }
+        impl Named for Pair<u8> { fn name(self: &Self) -> &Str { \"unreached\" } }
         fn told(named: &dyn Named) -> usize { named.name().len() + TABLE.len() }
         fn unreached() -> usize {
             same(5_i64).drop()
@@ -268,7 +268,7 @@ test "an executable is the same whether its dependencies are checked with it, pr
         unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
         @intrinsic
         async unsafe fn end_turn()
-        struct Many { held: Array[i64, 40], led: Option[&Led[usize]] }
+        struct Many { held: Array<i64, 40>, led: Option<&Led<usize>> }
         impl Source for Many {
             async fn next(self: &Self) -> i64 {
                 let held = self.held
@@ -295,10 +295,10 @@ test "an executable is the same whether its dependencies are checked with it, pr
         (path: "lib/package.hype", text: "name = \"mona.lib\""),
         (path: "lib/src/lib.hype", text: lib),
     ]
-    mut written: Vec[Linked] = Vec.new(heap)
+    mut written: Vec<Linked> = Vec.new(heap)
     // What the first one found of its dependencies, and what the second one is given of that.
-    mut found: Vec[PackageProof] = Vec.new(heap)
-    mut proven: Vec[PackageProof] = Vec.new(heap)
+    mut found: Vec<PackageProof> = Vec.new(heap)
+    mut proven: Vec<PackageProof> = Vec.new(heap)
     for nth in 0_usize..3 {
         (mut program:, let root:) = loaded(heap, &files)
         let given = replace(if nth == 1 { &mut proven } else { &mut found }, Vec.new(heap))

@@ -12,12 +12,12 @@ use program.ty.TyId
 /// A type's number is its place among those that were asked for one, as in the bootstrap, so another program has others.
 /// What a body or a value is made of by one is therefore none's but this program's, and which ones are is known here.
 pub struct TypeIds {
-    ids: Map[TyId, u64],
+    ids: Map<TyId, u64>,
     /// How often a number was asked for, or what is made of one.
     asked: usize,
     /// The functions whose bodies did, one that reflects where that of any instance did.
-    functions: Set[DefId],
-    values: Set[ComptimeOf],
+    functions: Set<DefId>,
+    values: Set<ComptimeOf>,
 }
 
 impl TypeIds {

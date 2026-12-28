@@ -8,11 +8,11 @@ use reg_set.{NO_REGS, RegSet}
 @derive(Copy)
 pub struct Needs {
     /// Of each value it reads by itself, in turn.
-    pub operands: Array[Need, 3],
+    pub operands: Array<Need, 3>,
     /// The values it passes, a run of [`Selected`](select.Selected)'s.
     pub passed: Run,
     /// The register of its result, where that is one alone.
-    pub result: Option[AnyReg],
+    pub result: Option<AnyReg>,
     /// Those it loses, before it read all.
     pub lost: RegSet,
 }

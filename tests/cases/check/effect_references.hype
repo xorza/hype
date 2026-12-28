@@ -28,7 +28,7 @@ fn lent(at: &i64) -> &dyn Fs from Fs uses Fs { Fs }
 
 fn both(a: &i64) -> (a: &i64, fs: &dyn Fs) from (a, Fs) uses Fs { (a:, fs: Fs) }
 
-fn generic[T](x: T) -> (x: T, file: File) from Fs uses Fs { (x: x.move(), file: File.open(4)) }
+fn generic<T>(x: T) -> (x: T, file: File) from Fs uses Fs { (x: x.move(), file: File.open(4)) }
 
 trait Opens { fn opened(self: &Self) -> File from Fs uses dyn Fs }
 

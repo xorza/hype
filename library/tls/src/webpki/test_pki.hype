@@ -23,13 +23,13 @@ pub struct Party { pub name: String, seed: u8, key: PrivateKey }
 
 impl Party {
     /// `seed` tells its key from others.
-    pub fn new[N: Show](heap: Heap, name: N, seed: u8) -> Party {
-        let key = PrivateKey.from_bytes(Curve.P256, &Array[u8, 32].filled(seed))
+    pub fn new<N: Show>(heap: Heap, name: N, seed: u8) -> Party {
+        let key = PrivateKey.from_bytes(Curve.P256, &Array<u8, 32>.filled(seed))
         Party(name: String.from(heap, name.move()), seed:, key: some(key.move()))
     }
 
     /// The contents of its `SubjectPublicKeyInfo`.
-    pub fn spki(self: &Self, heap: Heap) -> Vec[u8] {
+    pub fn spki(self: &Self, heap: Heap) -> Vec<u8> {
         mut spki = tagged(heap, der.SEQUENCE, &[&ECDSA_P256])
         spki.push_all(
             tagged(heap, der.BIT_STRING, &[&[0], self.key.public_key().as_bytes()]).as_slice(),
@@ -38,8 +38,8 @@ impl Party {
     }
 
     /// Its private key as PKCS #8 has it.
-    pub fn pkcs8(self: &Self, heap: Heap) -> Vec[u8] {
-        let secret = Array[u8, 32].filled(self.seed)
+    pub fn pkcs8(self: &Self, heap: Heap) -> Vec<u8> {
+        let secret = Array<u8, 32>.filled(self.seed)
         let octets = tagged(heap, der.OCTET_STRING, &[&secret])
         let key = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets.as_slice()])
         let algorithm = tagged(heap, der.SEQUENCE, &[&ECDSA_P256])
@@ -54,7 +54,7 @@ impl Party {
         }
     }
 
-    fn subject(self: &Self, heap: Heap) -> Vec[u8] {
+    fn subject(self: &Self, heap: Heap) -> Vec<u8> {
         let name = tagged(heap, 0x0c, &[self.name.as_str().as_bytes()])
         // id-at-commonName
         let attribute = tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 4, 3], name.as_slice()])
@@ -73,7 +73,7 @@ impl Params {
 }
 
 /// The certificate of `subject` by `issuer`.
-pub fn certificate(heap: Heap, subject: &Party, issuer: &Party, params: Params) -> Vec[u8] {
+pub fn certificate(heap: Heap, subject: &Party, issuer: &Party, params: Params) -> Vec<u8> {
     let validity = tagged(
         heap,
         der.SEQUENCE,
@@ -112,36 +112,36 @@ pub fn certificate(heap: Heap, subject: &Party, issuer: &Party, params: Params) 
 }
 
 /// The certificate of an authority.
-pub fn authority(heap: Heap, subject: &Party, issuer: &Party) -> Vec[u8] {
+pub fn authority(heap: Heap, subject: &Party, issuer: &Party) -> Vec<u8> {
     certificate(heap, subject, issuer, Params.new(&[IS_CA.as_slice()]))
 }
 
-pub comptime IS_CA: Array[u8, 14] = [0x30, 12, 6, 3, 0x55, 0x1d, 19, 4, 5, 0x30, 3, 1, 1, 0xff]
+pub comptime IS_CA: Array<u8, 14> = [0x30, 12, 6, 3, 0x55, 0x1d, 19, 4, 5, 0x30, 3, 1, 1, 0xff]
 
 /// The extension `2.5.29.<number>`, whose value is a sequence of `parts`.
-pub fn extension(heap: Heap, number: u8, parts: &[&[u8]]) -> Vec[u8] {
+pub fn extension(heap: Heap, number: u8, parts: &[&[u8]]) -> Vec<u8> {
     let value = tagged(heap, der.SEQUENCE, parts)
     let octets = tagged(heap, der.OCTET_STRING, &[value.as_slice()])
     tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 0x1d, number], octets.as_slice()])
 }
 
 /// What a server's key is for.
-pub comptime IS_SERVER: Array[u8, 21] = [
+pub comptime IS_SERVER: Array<u8, 21> = [
     0x30, 19, 6, 3, 0x55, 0x1d, 37, 4, 12, 0x30, 10, 6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 1,
 ]
 
 /// What a client's key is for.
-pub comptime IS_CLIENT: Array[u8, 21] = [
+pub comptime IS_CLIENT: Array<u8, 21> = [
     0x30, 19, 6, 3, 0x55, 0x1d, 37, 4, 12, 0x30, 10, 6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 2,
 ]
 
 /// A subjectAltName of one host.
-pub fn dns_name(heap: Heap, name: &Str) -> Vec[u8] {
+pub fn dns_name(heap: Heap, name: &Str) -> Vec<u8> {
     extension(heap, 17, &[tagged(heap, 0x82, &[name.as_bytes()]).as_slice()])
 }
 
 /// A value of DER, whose contents are `parts` one after the other.
-pub fn tagged(heap: Heap, tag: u8, parts: &[&[u8]]) -> Vec[u8] {
+pub fn tagged(heap: Heap, tag: u8, parts: &[&[u8]]) -> Vec<u8> {
     mut len = 0_usize
     for part in parts {
         len += part.len()
@@ -189,6 +189,6 @@ pub fn pem_of(heap: Heap, label: &Str, der: &[u8]) -> String {
 }
 
 /// The value there is.
-pub fn some[T](value: Option[T]) -> T {
+pub fn some<T>(value: Option<T>) -> T {
     value.move() else { panic("there is no value") }
 }

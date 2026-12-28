@@ -36,18 +36,18 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
   or on how a key hashes. Refused: no stated order. Cost: a removed key leaves a gap, closed when as many are gaps.
-- **A `Set[T]` is a `Map` with no values**, so its values are found as keys are and stand in the order they came in, those of `union`,
-  `intersection` and `difference` too, which lend them and make no set. Refused: `Map[T, ()]` alone, which the compiler wrote 27 times and each
+- **A `Set<T>` is a `Map` with no values**, so its values are found as keys are and stand in the order they came in, those of `union`,
+  `intersection` and `difference` too, which lend them and make no set. Refused: `Map<T, ()>` alone, which the compiler wrote 27 times and each
   reader has to take for a set.
-- **A `Deque[T]` is a ring whose room is a power of two**, that takes and gives a value at both ends. Refused: a second end for `Vec`, whose values
+- **A `Deque<T>` is a ring whose room is a power of two**, that takes and gives a value at both ends. Refused: a second end for `Vec`, whose values
   are then no slice; a list of links, as [`std::list`](https://en.cppreference.com/w/cpp/container/list), which asks for memory with each value.
-- **`OrderedMap[K, V]` is a B-tree of up to 11 keys a node**, as Rust's
+- **`OrderedMap<K, V>` is a B-tree of up to 11 keys a node**, as Rust's
   [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html), walked from either end and by `iter_from(&key)` from a key on.
   Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in [82 ns, where a `Map` takes 9.5](../../docs/research/2026-12-27-core-measured.md#searches). A key is searched by what stands among
-  the keys as it does, an `OrderOf[K]`, so one of `String` by a `&Str`.
-- **A `SlotMap[T]` names each value by an `Id[T]`, a slot and its version, which finds nothing once the value is gone.** It stands where another language has
+  the keys as it does, an `OrderOf<K>`, so one of `String` by a `&Str`.
+- **A `SlotMap<T>` names each value by an `Id<T>`, a slot and its version, which finds nothing once the value is gone.** It stands where another language has
   a counted reference, which [`DESIGN.md`](../../docs/DESIGN.md) refuses, and an index into a `Vec` that names whatever took the place of what is gone. Refused: one type of id for
-  all, as [`thunderdome`](https://docs.rs/thunderdome/latest/thunderdome/) has, by which a widget's finds an item. Cost: the id of one `SlotMap[Item]` may
+  all, as [`thunderdome`](https://docs.rs/thunderdome/latest/thunderdome/) has, by which a widget's finds an item. Cost: the id of one `SlotMap<Item>` may
   find an item in another; a number of the map in each id would catch it, for four bytes more in every one.
 - **A slot whose versions have run out is not taken again**, so an id is never another's, which [`slotmap`](https://docs.rs/slotmap/latest/slotmap/) and
   [Bevy](https://docs.rs/bevy/latest/bevy/ecs/entity/struct.EntityGeneration.html) do not promise, as theirs start over. Cost: a slot lost after four billion values.
@@ -60,7 +60,7 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **`update(id, |item, others| ...)` moves the value out and lends it beside the map**, whose slot awaits it, so a closure that clears the map or puts another in its
   place ends no value that is lent. Refused: `get_two_mut(a, b)`, which does for two and no third; `detach` and `reattach`, as `slotmap` has, where one forgotten leaves the
   item out. Cost: two moves of the value.
-- **A `SideTable[T, V]` is of one kind, for data that most items have and that few have**: a number by slot, and the values side by side. Refused:
+- **A `SideTable<T, V>` is of one kind, for data that most items have and that few have**: a number by slot, and the values side by side. Refused:
   `slotmap`'s `SecondaryMap` and `SparseSecondaryMap`, among which each user has to choose. Its `insert` gives what the table does not hold after it, also what an older id
   had, as users of `slotmap` [ask for](https://github.com/orlp/slotmap/issues/55). It is told of no value that leaves the map, and `sweep(&map)` ends those that are gone. Refused:
   a table the map keeps, by which each `remove` reaches every table. Cost: `remove` changes the order.

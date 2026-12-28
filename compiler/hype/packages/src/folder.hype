@@ -37,7 +37,7 @@ impl Folder {
     }
 
     /// The folder a command names. A path that starts at the current folder is shown without the `./`.
-    pub fn asked(heap: Heap, folder: &Str, reader: Reader) -> Result[Folder, LoadError]
+    pub fn asked(heap: Heap, folder: &Str, reader: Reader) -> Result<Folder, LoadError>
             uses Fs {
         let real = of_path(heap, folder, Fs.real_path(heap, folder))?
         if reader is .Editor(..) {
@@ -48,7 +48,7 @@ impl Folder {
 
     /// The folder at `at`, shown by the shortest path that a reader can tell from it: `a/../b` is `b`,
     /// but where a link makes that another folder.
-    pub fn at(heap: Heap, at: &Str, reader: Reader) -> Result[Folder, LoadError]
+    pub fn at(heap: Heap, at: &Str, reader: Reader) -> Result<Folder, LoadError>
             uses Fs {
         let real = of_path(heap, at, real_path(heap, at))?
         if reader is .Editor(..) {
@@ -79,7 +79,7 @@ impl Folder {
 }
 
 /// The real path of what is at `at`, where the current folder is the empty path.
-fn real_path(heap: Heap, at: &Str) -> Result[String, IoError]
+fn real_path(heap: Heap, at: &Str) -> Result<String, IoError>
         uses Fs {
     Fs.real_path(heap, path.join(heap, ".", at).as_str())
 }
@@ -89,7 +89,7 @@ pub fn folded(heap: Heap, whole: &Str) -> String {
     // From the last part to the first: a `..` takes away the next name.
     mut rest = whole
     mut up_count = 0_usize
-    mut names: Vec[&Str] = Vec.new(heap)
+    mut names: Vec<&Str> = Vec.new(heap)
     loop {
         let above = path.parent(rest) else { break }
         match path.name(rest) {

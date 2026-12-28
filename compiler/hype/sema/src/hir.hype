@@ -24,9 +24,9 @@ use value.conversion.{Conversion, ConvertTy}
 use value.symbol.Symbol
 use value.un_op.UnOp
 
-pub comptime ExprId = Id[Expr]
-export comptime BindingId = Id[Binding]
-pub comptime PatId = Id[Pat]
+pub comptime ExprId = Id<Expr>
+export comptime BindingId = Id<Binding>
+pub comptime PatId = Id<Pat>
 
 /// One function's body, with the type of everything in it. It lives from the check of the
 /// body to its lowering.
@@ -39,32 +39,32 @@ pub struct Hir {
 
 /// What a body is made of, as its check fills it.
 pub struct HirTables {
-    pub exprs: Table[Expr],
-    pub tys: SideTable[Expr, TyId],
+    pub exprs: Table<Expr>,
+    pub tys: SideTable<Expr, TyId>,
     /// Where each expression is written, in the tree of the function's file.
-    pub nodes: SideTable[Expr, NodeId],
-    pub lists: ListPool[Expr],
+    pub nodes: SideTable<Expr, NodeId>,
+    pub lists: ListPool<Expr>,
     /// What the fields of each value made in the body are given, each value's a run.
-    pub inits: Vec[Init],
+    pub inits: Vec<Init>,
     /// The arms of each `match`, each one's a run.
-    pub arms: Vec[Arm],
+    pub arms: Vec<Arm>,
     /// The parameters first, in their order.
-    pub bindings: Table[Binding],
+    pub bindings: Table<Binding>,
     /// Where each is declared, by its index: at a name, or at what the compiler made it for.
-    pub binding_tokens: Vec[TokenId],
-    pub pats: Table[Pat],
+    pub binding_tokens: Vec<TokenId>,
+    pub pats: Table<Pat>,
     /// The type of the value each pattern matches.
-    pub pat_tys: SideTable[Pat, TyId],
+    pub pat_tys: SideTable<Pat, TyId>,
     /// Where each pattern is written, in the tree of the function's file.
-    pub pat_nodes: SideTable[Pat, NodeId],
-    pub pat_lists: ListPool[Pat],
+    pub pat_nodes: SideTable<Pat, NodeId>,
+    pub pat_lists: ListPool<Pat>,
     /// Each closure written in the body, in the order written.
-    pub closures: Vec[ClosureBody],
+    pub closures: Vec<ClosureBody>,
     /// What each closure captures, each one's a run in the order of its fields.
-    pub captures: Vec[Captured],
+    pub captures: Vec<Captured>,
     /// The calls that the compiler wrote to lend, as `&mut`, what a place leads to, as `index_mut`,
     /// each with the function that lends it as `&`. One that the program wrote is in none.
-    pub lending: Map[ExprId, DefId],
+    pub lending: Map<ExprId, DefId>,
 }
 
 impl HirTables {
@@ -105,7 +105,7 @@ pub struct ClosureBody {
     pub env: Env,
     pub ret: TyId,
     /// The parameters of its own that its `fn` type says `ret` depends on.
-    pub result_from: Id[[ResultSource]],
+    pub result_from: Id<[ResultSource]>,
     /// The regions of `ret` that its `fn` type says are given.
     pub given: PositionsId,
     /// The parameters its `fn` type writes, and which of their regions a type argument brought.
@@ -209,10 +209,10 @@ pub enum Expr {
     /// every value.
     Let(pat: PatId, value: ExprId),
     /// A call of `callee` with the arguments of its generic parameters, `generics`.
-    Call(callee: DefId, generics: ArgsId, args: IdList[Expr]),
+    Call(callee: DefId, generics: ArgsId, args: IdList<Expr>),
     /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to, or of the
     /// function whose address `callee`, an `extern fn`, is.
-    CallFn(callee: ExprId, args: IdList[Expr]),
+    CallFn(callee: ExprId, args: IdList<Expr>),
     /// The address of the function `def`, an `extern fn`.
     Function(def: DefId),
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
@@ -230,15 +230,15 @@ pub enum Expr {
     /// of the body: what it computes is known in an instance alone.
     Constant(def: DefId, generics: ArgsId),
     /// `[a, b, c]`: an array of the values in the order written.
-    ArrayOf(items: IdList[Expr]),
+    ArrayOf(items: IdList<Expr>),
     /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
     Index(base: ExprId, index: ExprId),
     /// `base[start..end]`: the values of an array or a slice from `start`, or its first, up to
     /// `end`, or its last: a slice, which is borrowed or indexed.
-    Slice(base: ExprId, start: Option[ExprId], end: Option[ExprId], limits: RangeLimits),
+    Slice(base: ExprId, start: Option<ExprId>, end: Option<ExprId>, limits: RangeLimits),
     /// The number of values of the array or the slice the place holds, a `usize`.
     Len(value: ExprId),
-    /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
+    /// A `&Array<T, N>` or a `&mut Array<T, N>` taken where its place states a `&[T]` or a
     /// `&mut [T]`: a reference to a slice of every value of the array. Or a `&T` or a
     /// `&mut T` taken where its place states a `&dyn Trait` or a `&mut dyn Trait` that `T`
     /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
@@ -256,7 +256,7 @@ pub enum Expr {
     Pointer(value: ExprId),
     Unary(op: UnOp, operand: ExprId),
     /// `a.mul_add(b, c)` of floats: `a * b + c`, rounded once.
-    MulAdd(floats: Array[ExprId, 3]),
+    MulAdd(floats: Array<ExprId, 3>),
     /// A number of one type as one of the type `to`, or whether it fits it.
     Convert(conversion: Conversion, value: ExprId, to: ConvertTy),
     Binary(op: BinOp, lhs: ExprId, rhs: ExprId),
@@ -267,7 +267,7 @@ pub enum Expr {
     /// `&&` and `||`: `rhs` is evaluated only where `lhs` does not decide.
     Logic(op: LogicOp, lhs: ExprId, rhs: ExprId),
     /// `place = value`, or `place op= value` with an operator.
-    Assign(op: Option[BinOp], place: ExprId, value: ExprId),
+    Assign(op: Option<BinOp>, place: ExprId, value: ExprId),
     /// `&place` or `&mut place`, written or what a method call lends its receiver as.
     Ref(borrow: Borrow, place: ExprId),
     /// `*reference`, written or what a field or a method reached through a reference goes
@@ -278,23 +278,23 @@ pub enum Expr {
     Move(value: ExprId),
     /// `value.drop()`
     Drop(value: ExprId),
-    Block(stmts: IdList[Expr], tail: Option[ExprId]),
-    If(cond: ExprId, then: ExprId, otherwise: Option[ExprId]),
+    Block(stmts: IdList<Expr>, tail: Option<ExprId>),
+    If(cond: ExprId, then: ExprId, otherwise: Option<ExprId>),
     /// A `comptime if` or a `comptime match`: the `nth` of `branches` is the one compiled, and
     /// every one that is here is checked, its moves and its borrows among it. One with no `else`
     /// ends with a `()`.
-    Chosen(branches: IdList[Expr], nth: usize),
+    Chosen(branches: IdList<Expr>, nth: usize),
     While(cond: ExprId, body: ExprId),
     Loop(body: ExprId),
     /// `arms` is a run of the body's, in the order written. Where the scrutinee is a place, the arms
     /// read it, and copy what they bind; anything else, a value or a place given with
     /// `.move()`, an arm takes apart.
-    Match(scrutinees: IdList[Expr], arms: Run),
+    Match(scrutinees: IdList<Expr>, arms: Run),
     /// `defer call`: the call is made where the block it is in exits, but by a panic.
     Defer(value: ExprId),
     Break,
     Continue,
-    Return(value: Option[ExprId]),
+    Return(value: Option<ExprId>),
     /// Where an error is already reported.
     Error,
 }
@@ -308,8 +308,8 @@ pub struct Init { pub field: usize, pub value: ExprId }
 /// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
 @derive(Copy, Eq)
 pub struct Arm {
-    pub pats: IdList[Pat],
-    pub guard: Option[ExprId],
+    pub pats: IdList<Pat>,
+    pub guard: Option<ExprId>,
     pub value: ExprId,
     /// Where it is written.
     pub node: NodeId,
@@ -333,12 +333,12 @@ pub enum Pat {
     Text(text: ValueId, callee: DefId, generics: ArgsId),
     /// A struct's, a tuple's or `()`'s fields: a pattern each, in the order of the type's
     /// fields.
-    Fields(value: IdList[Pat]),
+    Fields(value: IdList<Pat>),
     /// The variant at the position `variant` of its enum, a pattern for each of its fields in
     /// their order.
-    Variant(variant: usize, fields: IdList[Pat]),
+    Variant(variant: usize, fields: IdList<Pat>),
     /// `A | B`: the sides in the order written, each binding the same bindings.
-    Or(value: IdList[Pat]),
+    Or(value: IdList<Pat>),
 }
 
 @derive(Copy, Eq, Show)

@@ -20,7 +20,7 @@ export struct TempFolder { heap: Heap, path: String, fs: &dyn Fs }
 
 impl TempFolder {
     /// One where the system has such: in the folder that `TMPDIR` names or in `/tmp`, on macOS and Windows in the user's own.
-    export fn new(heap: Heap) -> Result[TempFolder, IoError] from Fs
+    export fn new(heap: Heap) -> Result<TempFolder, IoError> from Fs
             uses Env, Fs, Random {
         comptime if target.os != Os.Windows {
             match Env.var("TMPDIR") {
@@ -36,7 +36,7 @@ impl TempFolder {
 
     /// One in a folder that is there, as on a disk with more room. What is moved out of it is the user's alone on Windows still, where a file
     /// keeps the rights it was made with.
-    export fn new_in(heap: Heap, folder: &Str) -> Result[TempFolder, IoError] from Fs
+    export fn new_in(heap: Heap, folder: &Str) -> Result<TempFolder, IoError> from Fs
             uses Fs, Random {
         let (path:, made: _) = make_anew(heap, folder, "tmp-", |path| Fs.make_own_folder(path))?
         Ok(TempFolder(heap:, path: path.move(), fs: Fs))

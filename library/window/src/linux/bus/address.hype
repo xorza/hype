@@ -16,7 +16,7 @@ use std.percent
 comptime PATH_AT = 2_u32
 
 /// Connects to the first that answers of those that the environment names, or to where systemd has it where it names none.
-pub fn connect(heap: Heap) -> Option[File] {
+pub fn connect(heap: Heap) -> Option<File> {
     unsafe {
         if system.getenv("DBUS_SESSION_BUS_ADDRESS\0".as_bytes().as_ptr()) is Some(named) {
             for one in text(named).split(';') {
@@ -34,7 +34,7 @@ pub fn connect(heap: Heap) -> Option[File] {
     }
 }
 
-unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option[File] {
+unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option<File> {
     unsafe {
         let kind = system.SOCK_STREAM | system.SOCK_CLOEXEC
         let file = File(number: system.socket(system.AF_UNIX, kind, 0))
@@ -50,7 +50,7 @@ unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option[File] {
 }
 
 /// None of one that is no socket of this machine by a name.
-fn socket_of(heap: Heap, one: &Str) -> Option[(address: sockaddr_un, len: u32)] {
+fn socket_of(heap: Heap, one: &Str) -> Option<(address: sockaddr_un, len: u32)> {
     for part in one.strip_prefix("unix:")?.split(',') {
         let (before:, after:) = part.split_once('=')?
         let is_abstract = before == "abstract"
@@ -63,7 +63,7 @@ fn socket_of(heap: Heap, one: &Str) -> Option[(address: sockaddr_un, len: u32)] 
 }
 
 /// An abstract name follows a zero and ends where the address does.
-fn address_of(path: &Str, is_abstract: bool) -> Option[(address: sockaddr_un, len: u32)] {
+fn address_of(path: &Str, is_abstract: bool) -> Option<(address: sockaddr_un, len: u32)> {
     mut address = sockaddr_un()
     let start = if is_abstract { 1_usize } else { 0 }
     // A path has a zero after it.

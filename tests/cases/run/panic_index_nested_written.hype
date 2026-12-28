@@ -11,7 +11,7 @@ fn main()
         uses Out {
     mut long = [[1_i64], [2], [3]]
     mut short = [[4_i64]]
-    mut rows: &mut [Array[i64, 1]] = &mut long
+    mut rows: &mut [Array<i64, 1>] = &mut long
     Out.print(rows[2][0])
     rows[2][{
         rows = &mut short

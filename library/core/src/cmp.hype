@@ -43,13 +43,13 @@ export trait Eq {
 }
 
 /// References are equal where what they refer to is.
-impl[@unsized T: Eq] Eq for &T {
+impl<@unsized T: Eq> Eq for &T {
     fn eq(self: &Self, other: &Self) -> bool {
         (*self).eq(*other)
     }
 }
 
-impl[@unsized T: Eq] Eq for &mut T {
+impl<@unsized T: Eq> Eq for &mut T {
     fn eq(self: &Self, other: &Self) -> bool {
         (*self).eq(*other)
     }
@@ -83,7 +83,7 @@ impl Eq for Str {
 }
 
 /// As many values, each equal to the one at its place.
-impl[T: Eq] Eq for [T] {
+impl<T: Eq> Eq for [T] {
     fn eq(self: &Self, other: &Self) -> bool {
         if self.len() != other.len() {
             return false
@@ -97,7 +97,7 @@ impl[T: Eq] Eq for [T] {
     }
 }
 
-impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
+impl<T: Eq, comptime N: usize> Eq for Array<T, N> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.as_slice().eq(other.as_slice())
     }
@@ -165,7 +165,7 @@ export trait Ord: Eq {
 }
 
 /// The place of the value's variant among those of its enum.
-fn variant_of[T](value: &T) -> usize {
+fn variant_of<T>(value: &T) -> usize {
     match value {
         comptime for v in T.variants {
             v(_) => v.index,
@@ -174,16 +174,16 @@ fn variant_of[T](value: &T) -> usize {
 }
 
 /// The lesser of the two, the first where they are equal.
-export fn min[T: Ord](a: T, b: T) -> T {
+export fn min<T: Ord>(a: T, b: T) -> T {
     if b < a { b.move() } else { a.move() }
 }
 
 /// The greater of the two, the first where they are equal.
-export fn max[T: Ord](a: T, b: T) -> T {
+export fn max<T: Ord>(a: T, b: T) -> T {
     if b > a { b.move() } else { a.move() }
 }
 
-impl[@unsized T: Ord] Ord for &T {
+impl<@unsized T: Ord> Ord for &T {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         (**self).cmp(&**other)
     }
@@ -215,7 +215,7 @@ impl Ord for Str {
 }
 
 /// By the first value that differs, or the shorter first where none does.
-impl[T: Ord] Ord for [T] {
+impl<T: Ord> Ord for [T] {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         mut at = 0_usize
         while at < self.len() && at < other.len() {
@@ -229,7 +229,7 @@ impl[T: Ord] Ord for [T] {
     }
 }
 
-impl[T: Ord, comptime N: usize] Ord for Array[T, N] {
+impl<T: Ord, comptime N: usize> Ord for Array<T, N> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.as_slice().cmp(other.as_slice())
     }
@@ -237,7 +237,7 @@ impl[T: Ord, comptime N: usize] Ord for Array[T, N] {
 
 test "texts are told apart by the first byte that differs" {
     for len in 0..=17_usize {
-        mut a: Array[u8, 17] = Array.filled(0x6d)
+        mut a: Array<u8, 17> = Array.filled(0x6d)
         let a_text = Str.from_bytes(&a[..len]) else { unreachable() }
         for longer in len..=17 {
             let b_text = Str.from_bytes(&a[..longer]) else { unreachable() }

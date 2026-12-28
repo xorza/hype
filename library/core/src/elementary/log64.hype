@@ -6,7 +6,7 @@ use elementary.pair.Pair
 use float.{f64_bits, f64_of}
 
 /// `ln(n / 128)`, from 91 on.
-comptime LN: Array[Array[f64, 2], 91] = [
+comptime LN: Array<Array<f64, 2>, 91> = [
     [-0.34117075740276714, 1.9366790062602867e-17],
     [-0.33024168687057687, 1.0828321637483858e-17],
     [-0.3194307707663612, -1.354256857264811e-18],

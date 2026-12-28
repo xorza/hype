@@ -74,14 +74,14 @@ impl Turn {
     }
 
     /// The upright picture of one of this size, with so many numbers a pixel.
-    pub fn back[T: Copy](
+    pub fn back<T: Copy>(
         self: Self,
         heap: Heap,
-        samples: Vec[T],
+        samples: Vec<T>,
         width: u32,
         height: u32,
         count: usize,
-    ) -> Vec[T] {
+    ) -> Vec<T> {
         if self == UPRIGHT {
             return samples.move()
         }

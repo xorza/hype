@@ -44,12 +44,12 @@ name = "corpus.rewritten"
 // The second index is inside where the first is, and where a test says so.
 @cold fn twice(values: &[i64], at: usize) -> i64 { values[at] + values[at] }
 
-@cold fn asked(values: &Array[i64, 4], at: usize) -> i64 { if at < 4 { values[at] } else { 0 } }
+@cold fn asked(values: &Array<i64, 4>, at: usize) -> i64 { if at < 4 { values[at] } else { 0 } }
 
 // What is always so of the type is not asked.
-@cold fn inside(values: &Array[i64, 256], at: &u8) -> i64 { values[usize.from(*at)] }
+@cold fn inside(values: &Array<i64, 256>, at: &u8) -> i64 { values[usize.from(*at)] }
 
-@cold fn never() -> &Array[i64, 256] { loop { } }
+@cold fn never() -> &Array<i64, 256> { loop { } }
 
 enum Found { At(place: i64, of: u8), Nowhere }
 

@@ -43,7 +43,7 @@ pub struct Turns {
 /// What the name or the names with dots between them at `node` read of a type, where they
 /// do: a type parameter, `Self`, or a name a `comptime for` or a `comptime` binding gives one
 /// of these.
-pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflected, Reported]] {
+pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option<Result<Reflected, Reported>> {
     match resolver.node(node) {
         .Paren(inner) => reflected(resolver, inner),
         .Name => {
@@ -106,7 +106,7 @@ fn is_known_self(resolver: &mut Resolver, node: NodeId) -> bool {
 pub(parent) fn reflected_ty(
     resolver: &mut Resolver,
     node: NodeId,
-) -> Option[Result[TyId, Reported]] {
+) -> Option<Result<TyId, Reported>> {
     mut root = node
     loop {
         match resolver.node(root) {
@@ -129,7 +129,7 @@ pub(parent) fn reflected_ty(
 }
 
 /// What is read at `name` of `of`.
-fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Reflected, Reported] {
+fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Reflected, Reported> {
     let at = resolver.at_token(name)
     let read = resolver.token_text(name)
     let (what:, found:) = match of {
@@ -252,7 +252,7 @@ pub fn turns(
     pattern: NodeId,
     iterable: NodeId,
     turn_count: &mut usize,
-) -> Result[Turns, Reported] {
+) -> Result<Turns, Reported> {
     let (first:, count:) = match reflected(resolver, iterable) {
         Some(Ok(.Fields(of))) => {
             let count = reflected_field_count(resolver, of)?
@@ -284,7 +284,7 @@ pub fn turns(
 }
 
 /// How many the list `of` holds, the fields or the variants of a type.
-pub fn reflected_len(resolver: &mut Resolver, of: Reflected) -> Option[Result[usize, Reported]] {
+pub fn reflected_len(resolver: &mut Resolver, of: Reflected) -> Option<Result<usize, Reported>> {
     match of {
         .Fields(of) => Some(reflected_field_count(resolver, of)),
         .Variants(of) => Some(reflected_variant_count(resolver, of)),
@@ -299,7 +299,7 @@ pub fn holds(
     def: DefId,
     condition: NodeId,
     scope: &[(name: Symbol, local: Local)],
-) -> Result[bool, Reported] {
+) -> Result<bool, Reported> {
     let at = resolver.at(condition)
     let value = match comptime_of(resolver.program, def, at, scope)?.value {
         .Value(value) => value,
@@ -312,7 +312,7 @@ pub fn holds(
 }
 
 /// How many fields `of` has: a variant, a struct and a tuple have some.
-fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize, Reported] {
+fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize, Reported> {
     let ty = of.ty()
     match resolver.program.types[ty] {
         .Adt(def:, ..) => {
@@ -336,7 +336,7 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize,
 pub(parent) fn reflected_variant_count(
     resolver: &mut Resolver,
     ty: TyId,
-) -> Result[usize, Reported] {
+) -> Result<usize, Reported> {
     match resolver.program.types[ty] {
         .Adt(def:, ..) if resolver.program.defs[def].kind == DefKind.Enum => {
             let variants = enum_variants(resolver, def)?

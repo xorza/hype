@@ -12,7 +12,7 @@ use std.fs.{File, Fs, OpenMode}
 
 fn tell(text: &Str) uses Out { Out.print(text) }
 
-fn main() -> Result[(), IoError] uses Fs, Out {
+fn main() -> Result<(), IoError> uses Fs, Out {
     comptime match target.os {
         .Linux => tell("linux"),
         .Macos => tell("macos"),

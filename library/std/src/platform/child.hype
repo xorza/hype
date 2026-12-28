@@ -6,7 +6,7 @@ use core.target.Os
 
 /// A child as the system starts it: its number, and the file that says that it ended, where there is one.
 @derive(Copy)
-pub struct Started { export process: i64, export end: Option[i32] }
+pub struct Started { export process: i64, export end: Option<i32> }
 
 /// A pipe: what is written to `to`, which a child may be given, is read from `from`.
 @derive(Copy)

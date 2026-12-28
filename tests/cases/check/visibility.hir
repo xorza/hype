@@ -44,7 +44,7 @@ main.main() -> ()
             Binding api: Api
 main.speak(Say: &impl Say) -> ()
   Block: ()
-    value: Call Say.say[impl Say]: ()
+    value: Call Say.say<impl Say>: ()
       Binding Say: &impl Say
       Literal 1: i32
 world.map.kept(tile: Tile) -> i32

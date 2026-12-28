@@ -2,9 +2,9 @@
 name = "corpus.err_wrong_elements"
 //- src/main.hype
 // Of a field with something wrong in its type, or of a struct with a wrong field, nothing more is told where it is used.
-struct Row { cells: Array[Missing, 2], pair: (a: Array[Missing, 2], b: u8), at: &[Array[Missing, 2]] }
-struct Hold[T] { it: T }
-struct Holds { row: Hold[Array[Missing, 2]] }
+struct Row { cells: Array<Missing, 2>, pair: (a: Array<Missing, 2>, b: u8), at: &[Array<Missing, 2>] }
+struct Hold<T> { it: T }
+struct Holds { row: Hold<Array<Missing, 2>> }
 fn cells(row: Row) -> i32 { row.cells }
 fn first(row: Row) -> i32 { row.cells[0] }
 fn asked(row: Row) -> i32 { row.cells.absent() }
@@ -12,26 +12,26 @@ fn pair(row: Row) -> i32 { row.pair.b }
 fn at(row: Row) -> i32 { row.at }
 fn held(holds: Holds) -> i32 { holds.row.it }
 fn made() -> Holds { Holds(row: 3) }
-enum Either { One(cells: Array[Missing, 2]), Two }
+enum Either { One(cells: Array<Missing, 2>), Two }
 fn either(it: Either) -> i32 { match it { .One(cells) => cells, .Two => 0 } }
 @layout(c)
-struct Laid { cells: Array[Missing, 2], n: i32 }
+struct Laid { cells: Array<Missing, 2>, n: i32 }
 
 // Beside what is wrong the struct holds itself all the same.
-struct Loop { next: (a: Loop, b: Array[Missing, 2]) }
+struct Loop { next: (a: Loop, b: Array<Missing, 2>) }
 
 // A generic function is not read for a struct that lacks a field.
 struct Twice { a: i32, a: i32 }
 enum Again { One(a: i32), One(b: i32) }
-fn walk[T](value: &T) { comptime for field in T.fields { absent } }
-fn pick[T](value: &T) { comptime for variant in T.variants { absent } }
+fn walk<T>(value: &T) { comptime for field in T.fields { absent } }
+fn pick<T>(value: &T) { comptime for variant in T.variants { absent } }
 fn walked(twice: &Twice, again: &Again) {
     walk(twice)
     pick(again)
 }
 
 // A name for a type is no length, whatever the values that it names.
-comptime Late = Array[u8, SMALL]
+comptime Late = Array<u8, SMALL>
 comptime SMALL = 3_u8
-struct Named { cells: Array[u8, Late] }
+struct Named { cells: Array<u8, Late> }
 fn main() { }

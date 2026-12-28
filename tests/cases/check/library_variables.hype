@@ -8,7 +8,7 @@ struct Pair { a: i32, b: i32 }
 unsafe extern "libfoo.so" let foo_name: *u8
 unsafe extern "libfoo.so" mut foo_count: i32
 unsafe extern "libfoo.so" mut foo_pair: Pair
-unsafe extern "libfoo.so" let foo_table: Array[Option[*Pair], 4]
+unsafe extern "libfoo.so" let foo_table: Array<Option<*Pair>, 4>
 
 fn reads(at: usize) -> i32 {
     unsafe {

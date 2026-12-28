@@ -148,7 +148,7 @@ fn later(n: i32, mut text: &Str) {
     match m, add(&mut m) { a, b => { } }
     let short = [[1_u8]]
     let long = [[1_u8], [2], [3]]
-    mut rows: &[Array[u8, 1]] = &long
+    mut rows: &[Array<u8, 1>] = &long
     match rows[2], {
         rows = &short
         1_i32

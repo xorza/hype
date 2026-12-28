@@ -3,8 +3,8 @@ use core.vec.Vec
 
 /// A program as the two files its target runs it and debugs it by.
 export struct Linked {
-    export executable: Vec[u8],
-    export debug: Vec[u8],
+    export executable: Vec<u8>,
+    export debug: Vec<u8>,
     /// Where a debugger looks for the second, from the folder of the first: `pong.pdb`.
     export debug_path: String,
 }

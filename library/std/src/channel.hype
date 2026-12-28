@@ -14,7 +14,7 @@ use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
 /// full, and to take one out where it is empty. Each is served in the order it came.
-export struct Channel[T, A: Alloc = Heap] { state: Mutex[State[T, A]] }
+export struct Channel<T, A: Alloc = Heap> { state: Mutex<State<T, A>> }
 
 /// Why a `Channel` took a value no more, or gave none.
 @derive(Copy, Eq)
@@ -27,13 +27,13 @@ export enum ChannelError {
     TimedOut,
 }
 
-impl From[Stopped] for ChannelError {
+impl From<Stopped> for ChannelError {
     fn from(_error: Stopped) -> ChannelError {
         ChannelError.Stopped
     }
 }
 
-impl From[TimedOut] for ChannelError {
+impl From<TimedOut> for ChannelError {
     fn from(_error: TimedOut) -> ChannelError {
         ChannelError.TimedOut
     }
@@ -49,26 +49,26 @@ impl Show for ChannelError {
     }
 }
 
-struct State[T, A: Alloc] {
+struct State<T, A: Alloc> {
     /// The values from `first` on, round its end.
-    values: Vec[Option[T], A],
+    values: Vec<Option<T>, A>,
     first: usize,
     count: usize,
     is_closed: bool,
     /// Those that wait to put a value in, where it is full. None does where others wait to take one.
-    senders: Waiters[T],
-    receivers: Waiters[T],
+    senders: Waiters<T>,
+    receivers: Waiters<T>,
 }
 
 // One task at a time has the state, and a value goes from one to another.
-unsafe impl[T: Send, A: Alloc + Send] Send for Channel[T, A] { }
-unsafe impl[T: Send, A: Alloc + Send] Sync for Channel[T, A] { }
+unsafe impl<T: Send, A: Alloc + Send> Send for Channel<T, A> { }
+unsafe impl<T: Send, A: Alloc + Send> Sync for Channel<T, A> { }
 
-impl[T, A: Alloc] Channel[T, A] {
+impl<T, A: Alloc> Channel<T, A> {
     /// One that holds `length` values. Where that is 0 a value goes from a task to a task, each of which
     /// waits for the other.
-    export fn new(alloc: A, length: usize) -> Channel[T, A] {
-        mut values: Vec[Option[T], A] = Vec.new(alloc.move())
+    export fn new(alloc: A, length: usize) -> Channel<T, A> {
+        mut values: Vec<Option<T>, A> = Vec.new(alloc.move())
         values.reserve(length)
         for _ in 0..length {
             values.push(None)
@@ -88,11 +88,11 @@ impl[T, A: Alloc] Channel[T, A] {
     }
 
     /// Puts `value` in, once there is room. Where it gives an error the value is dropped.
-    export async fn send(self: &Self, value: T) -> Result[(), ChannelError] {
+    export async fn send(self: &Self, value: T) -> Result<(), ChannelError> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
         mut waiter = Waiter.new(task, Some(value.move()))
-        let at: *mut Waiter[T] = &mut waiter
+        let at: *mut Waiter<T> = &mut waiter
         unsafe {
             let is_done = self.state.lock(|state| unsafe {
                 state.send(at)
@@ -110,7 +110,7 @@ impl[T, A: Alloc] Channel[T, A] {
 
     /// Puts `value` in if there is room for it now, and else gives it back as the error, as after `close`. It waits for nothing, so a
     /// `defer` and a task that was stopped put back with it what they took out.
-    export fn try_send(self: &Self, value: T) -> Result[(), T] {
+    export fn try_send(self: &Self, value: T) -> Result<(), T> {
         mut value = Some(value.move())
         self.state.lock(|state| unsafe { state.try_send(&mut value, Caller.Other) })
         match value.move() {
@@ -120,11 +120,11 @@ impl[T, A: Alloc] Channel[T, A] {
     }
 
     /// The next value, once there is one. After `close` it gives those that are left, then `Closed`.
-    export async fn receive(self: &Self) -> Result[T, ChannelError] {
+    export async fn receive(self: &Self) -> Result<T, ChannelError> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
-        mut waiter: Waiter[T] = Waiter.new(task, None)
-        let at: *mut Waiter[T] = &mut waiter
+        mut waiter: Waiter<T> = Waiter.new(task, None)
+        let at: *mut Waiter<T> = &mut waiter
         unsafe {
             let is_done = self.state.lock(|state| unsafe {
                 state.receive(at)
@@ -144,7 +144,7 @@ impl[T, A: Alloc] Channel[T, A] {
 
     /// The next value, if one is there now: of those in it, or of who waits to put one in. `None` where there is none, closed or
     /// not. It waits for nothing, as `try_send`.
-    export fn try_receive(self: &Self) -> Option[T] {
+    export fn try_receive(self: &Self) -> Option<T> {
         self.state.lock(|state| unsafe { state.try_receive(Caller.Other) })
     }
 
@@ -161,8 +161,8 @@ impl[T, A: Alloc] Channel[T, A] {
     }
 }
 
-impl[T, A: Alloc] State[T, A] {
-    unsafe fn send(self: &mut Self, at: *mut Waiter[T]) {
+impl<T, A: Alloc> State<T, A> {
+    unsafe fn send(self: &mut Self, at: *mut Waiter<T>) {
         unsafe {
             self.try_send(&mut (*at).value, Task.as_caller((*at).task))
             if self.is_closed || (*at).value is None {
@@ -174,7 +174,7 @@ impl[T, A: Alloc] State[T, A] {
     }
 
     /// Takes the value of `from`, unless it is closed or there is no room.
-    unsafe fn try_send(self: &mut Self, from: &mut Option[T], by: Caller) {
+    unsafe fn try_send(self: &mut Self, from: &mut Option<T>, by: Caller) {
         unsafe {
             if self.is_closed {
                 return
@@ -188,7 +188,7 @@ impl[T, A: Alloc] State[T, A] {
         }
     }
 
-    unsafe fn receive(self: &mut Self, at: *mut Waiter[T]) {
+    unsafe fn receive(self: &mut Self, at: *mut Waiter<T>) {
         unsafe {
             (*at).value = self.try_receive(Task.as_caller((*at).task))
             if self.is_closed || (*at).value is Some(_) {
@@ -199,7 +199,7 @@ impl[T, A: Alloc] State[T, A] {
         }
     }
 
-    unsafe fn try_receive(self: &mut Self, by: Caller) -> Option[T] {
+    unsafe fn try_receive(self: &mut Self, by: Caller) -> Option<T> {
         unsafe {
             let sender = self.senders.pop()
             if self.count == 0 {
@@ -220,7 +220,7 @@ impl[T, A: Alloc] State[T, A] {
     }
 
     /// Takes the value of `from`, as there is room for one.
-    fn put(self: &mut Self, from: &mut Option[T]) {
+    fn put(self: &mut Self, from: &mut Option<T>) {
         let last = (self.first + self.count) % self.values.len()
         self.values[last] = replace(from, None)
         self.count += 1

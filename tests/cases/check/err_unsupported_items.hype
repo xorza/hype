@@ -31,7 +31,7 @@ comptime BY_NAME: i32 = takes(double)
 
 comptime BY_CLOSURE: i32 = takes(&|x| x)
 
-fn pick[T](value: T) -> T { value }
+fn pick<T>(value: T) -> T { value }
 
 fn main() {
     let held = Held(value: 1)
@@ -48,7 +48,7 @@ fn dots(held: &Held) {
     known.now()
     Never.now()
     i32[u8].max(1, 2)
-    let _all = Held[i32]
+    let _all = Held<i32>
 }
 
 impl Has for i32 {
@@ -74,7 +74,7 @@ impl Held { type Item = i32 }
 
 impl dyn Sized { fn of_any(self: &Self) { } }
 
-impl[T] T { fn of_all(self: &Self) { } }
+impl<T> T { fn of_all(self: &Self) { } }
 
 impl 1 { }
 

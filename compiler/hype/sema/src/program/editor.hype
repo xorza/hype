@@ -8,7 +8,7 @@ export struct Editor {
     /// What each name of the program's files stands for.
     export record: Record,
     /// The name it asks about, where it asks.
-    export cursor: Option[Cursor],
+    export cursor: Option<Cursor>,
 }
 
 impl Editor {

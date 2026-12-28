@@ -15,48 +15,48 @@ use source.span.Span
 /// Those of one function, filled anew for each.
 pub struct Scopes {
     /// Each after the one it is in.
-    pub list: Vec[CodeScope],
+    pub list: Vec<CodeScope>,
     /// The scope of each row, by its index.
-    pub of_rows: Vec[Option[usize]],
+    pub of_rows: Vec<Option<usize>>,
     /// The scope of each variable, by its index, or `None` for one of no code.
-    pub of_variables: Vec[Option[Shown]],
+    pub of_variables: Vec<Option<Shown>>,
     /// Where the code of each scope starts and ends, in the function.
-    pub code: Vec[(start: usize, end: usize)],
+    pub code: Vec<(start: usize, end: usize)>,
     /// The same of what of it is in the function's blocks.
-    pub body_ends: Vec[usize],
+    pub body_ends: Vec<usize>,
     /// Where each row starts.
-    starts: Vec[usize],
+    starts: Vec<usize>,
     /// The function, then each of the calls.
-    contexts: Vec[Context],
+    contexts: Vec<Context>,
     /// The blocks, those of each context in a row, from the first on.
-    blocks: Vec[Block],
+    blocks: Vec<Block>,
     /// Where in the source each variable's name stands for it, by its index, or `None` for one whose name does in
     /// all its function.
-    names: Vec[Option[Span]],
+    names: Vec<Option<Span>>,
     /// A block for each variable that has one.
-    found: Vec[(context: usize, span: Span)],
+    found: Vec<(context: usize, span: Span)>,
 }
 
 @derive(Copy)
 pub struct CodeScope {
-    pub above: Option[usize],
+    pub above: Option<usize>,
     /// The call, or `None` for a block.
-    pub call: Option[Id[CodeCall]],
+    pub call: Option<Id<CodeCall>>,
 }
 
 /// A variable of a function's code, and the scope it is in, or `None` for the function itself.
 @derive(Copy)
-pub struct Shown { pub scope: Option[usize] }
+pub struct Shown { pub scope: Option<usize> }
 
 @derive(Copy)
-struct Context { scope: Option[usize], blocks: (from: usize, to: usize) }
+struct Context { scope: Option<usize>, blocks: (from: usize, to: usize) }
 
 @derive(Copy)
 struct Block {
     span: Span,
     scope: usize,
     /// The block of its context that it is in.
-    above: Option[usize],
+    above: Option<usize>,
 }
 
 impl Scopes {
@@ -82,7 +82,7 @@ impl Scopes {
         program: &Program,
         function: &Function,
         rows: &Rows,
-        calls: &[Option[Id[CodeCall]]],
+        calls: &[Option<Id<CodeCall>>],
         size: usize,
         blocks_end: usize,
     ) {
@@ -98,9 +98,9 @@ impl Scopes {
     pub fn of_names(
         heap: Heap,
         function: &Function,
-        names: &[Option[Span]],
+        names: &[Option<Span>],
         rows: &Rows,
-        calls: &[Option[Id[CodeCall]]],
+        calls: &[Option<Id<CodeCall>>],
         size: usize,
         blocks_end: usize,
     ) -> Self {
@@ -114,7 +114,7 @@ impl Scopes {
         self: &mut Self,
         function: &Function,
         rows: &Rows,
-        calls: &[Option[Id[CodeCall]]],
+        calls: &[Option<Id<CodeCall>>],
         size: usize,
         blocks_end: usize,
     ) {
@@ -139,9 +139,9 @@ impl Scopes {
         })
         mut next = 0_usize
         for context in 0..rows.calls.len() + 1 {
-            mut scope: Option[usize] = None
+            mut scope: Option<usize> = None
             if context > 0 {
-                let id: Id[CodeCall] = Id.new(context - 1)
+                let id: Id<CodeCall> = Id.new(context - 1)
                 scope = Some(self.list.len())
                 let above = self.innermost(rows.calls[id].place)
                 self.list.push(CodeScope(above:, call: Some(id)))
@@ -186,12 +186,12 @@ impl Scopes {
     }
 
     /// The scope of the code at `at`.
-    pub fn at(self: &Self, at: usize) -> Option[usize] {
+    pub fn at(self: &Self, at: usize) -> Option<usize> {
         self.of_rows[self.starts.as_slice().count_before(|start| *start <= at) - 1]
     }
 
     /// Adds a block after those of its context, whose first one is `from`, but for one that is there.
-    fn add_block(self: &mut Self, span: Span, scope: Option[usize], from: usize) {
+    fn add_block(self: &mut Self, span: Span, scope: Option<usize>, from: usize) {
         mut above = (self.blocks.len() > from).then(|| self.blocks.len() - 1)
         // Up the blocks that ended before it.
         while above is Some(nth) {
@@ -213,7 +213,7 @@ impl Scopes {
     }
 
     /// The scope that code written at a place is in.
-    fn innermost(self: &Self, place: CodePlace) -> Option[usize] {
+    fn innermost(self: &Self, place: CodePlace) -> Option<usize> {
         let context = match place.call {
             Some(call) => 1 + call.index(),
             None => 0,
@@ -234,7 +234,7 @@ impl Scopes {
     }
 
     /// The scope of a variable of a context, by where its name stands for it.
-    fn shown(self: &Self, context: Option[usize], name: Option[Span]) -> Option[Shown] {
+    fn shown(self: &Self, context: Option<usize>, name: Option<Span>) -> Option<Shown> {
         let Context(scope:, blocks:) = self.contexts[context?]
         mut scope = scope
         if name is Some(span) {
@@ -259,7 +259,7 @@ pub fn is_param(program: &Program, variable: Variable) -> bool {
 
 /// Where in the source a variable's name stands for it, or `None` for one whose name does in all its
 /// function: a parameter, and what a closure captured.
-fn block_of(program: &Program, variable: Variable) -> Option[Span] {
+fn block_of(program: &Program, variable: Variable) -> Option<Span> {
     match variable.named {
         .Local(id) if !is_param(program, variable) => {
             program.mir(variable.instance).locals[id].known
@@ -269,7 +269,7 @@ fn block_of(program: &Program, variable: Variable) -> Option[Span] {
 }
 
 /// Which context a variable is of, or `None` where its call has no code.
-fn context_of(variable: Variable, calls: &[Option[Id[CodeCall]]]) -> Option[usize] {
+fn context_of(variable: Variable, calls: &[Option<Id<CodeCall>>]) -> Option<usize> {
     match variable.call {
         Some(call) => Some(1 + calls[call.index()]?.index()),
         None => Some(0),

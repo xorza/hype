@@ -66,7 +66,7 @@ impl GpuError {
 }
 
 /// Whether the call did what it was asked. `VK_INCOMPLETE` and the like, above 0, are for its caller to tell apart.
-pub fn check(code: i32) -> Result[(), GpuError] {
+pub fn check(code: i32) -> Result<(), GpuError> {
     if code < 0 {
         fail GpuError.of(code)
     }

@@ -29,7 +29,7 @@ export enum Over {
 }
 
 /// What is spoken over TLS, the first before the others.
-comptime PROTOCOLS: Array[&Str, 2] = [H2, "http/1.1"]
+comptime PROTOCOLS: Array<&Str, 2> = [H2, "http/1.1"]
 
 comptime H2 = "h2"
 
@@ -41,7 +41,7 @@ impl Transport {
         config: &ClientConfig,
         name: ServerName,
         time: Duration,
-    ) -> Result[Transport, HttpError] from (tcp, config)
+    ) -> Result<Transport, HttpError> from (tcp, config)
             uses Clock, Net, Random, Tasks {
         let stream = TlsStream.connect(heap, tcp.move(), config, name, &PROTOCOLS, time).await()?
         Transport.Tls(stream.move())
@@ -54,7 +54,7 @@ impl Transport {
         tcp: TcpStream,
         over: Over,
         time: Duration,
-    ) -> Result[Transport, HttpError] from (tcp, over)
+    ) -> Result<Transport, HttpError> from (tcp, over)
             uses Clock, Net, Random, Tasks {
         let config = match over {
             .Tcp => return Transport.Plain(tcp.move()),
@@ -73,7 +73,7 @@ impl Transport {
     }
 
     /// Fills `into` from its start, and gives how many bytes have come: 0 once no more do.
-    pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
+    pub async fn read(self: &Self, into: &mut [u8]) -> Result<usize, HttpError>
             uses Clock, Net, Random {
         match self {
             .Plain(stream) => stream.read(into).await()?,
@@ -82,7 +82,7 @@ impl Transport {
     }
 
     /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.
-    pub async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, HttpError]
+    pub async fn write_some(self: &Self, bytes: &[u8]) -> Result<usize, HttpError>
             uses Net {
         match self {
             .Plain(stream) => stream.write_some(bytes).await()?,
@@ -97,7 +97,7 @@ impl Transport {
         bytes: &[u8],
         done: &mut usize,
         piece_time: Duration,
-    ) -> Result[(), HttpError]
+    ) -> Result<(), HttpError>
             uses Net, Tasks {
         while *done < bytes.len() {
             *done += Tasks.timeout(
@@ -109,7 +109,7 @@ impl Transport {
     }
 
     /// Sends what a `write_some` that was stopped has left.
-    async fn flush(self: &Self) -> Result[(), HttpError]
+    async fn flush(self: &Self) -> Result<(), HttpError>
             uses Net {
         match self {
             .Plain(_) => (),
@@ -119,7 +119,7 @@ impl Transport {
     }
 
     /// Says that no more is written.
-    pub async fn finish(self: &Self) -> Result[(), HttpError]
+    pub async fn finish(self: &Self) -> Result<(), HttpError>
             uses Net {
         match self {
             .Plain(stream) => stream.finish()?,
@@ -127,7 +127,7 @@ impl Transport {
         }
     }
 
-    pub fn peer(self: &Self) -> Option[Address] {
+    pub fn peer(self: &Self) -> Option<Address> {
         match self {
             .Plain(stream) => Some(stream.peer()),
             .Tls(stream) => stream.peer(),
@@ -135,7 +135,7 @@ impl Transport {
     }
 
     /// The certificates that the other end showed, each in DER and its own first.
-    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
         match self {
             .Plain(_) => Vec.new(heap),
             .Tls(stream) => stream.peer_certificates(heap),

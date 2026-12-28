@@ -21,9 +21,9 @@ pub(parent) struct Server {
 }
 
 pub(parent) struct Servers {
-    pub(parent) servers: Vec[Server],
+    pub(parent) servers: Vec<Server>,
     /// The ends to try a short name with.
-    pub(parent) search: Vec[String],
+    pub(parent) search: Vec<String>,
     /// How many dots a name has that is tried as it is first.
     pub(parent) dots: usize,
     /// How long an answer is waited for.
@@ -38,7 +38,7 @@ comptime SERVERS_MAX = 3_usize
 comptime PORT = 53_u16
 
 /// What the text of the file says. Without any it is this machine that is asked. `link_of` gives the number of a link by its name.
-pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Servers {
+pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option<u32>) -> Servers {
     mut servers = Servers(
         servers: Vec.new(heap),
         search: Vec.new(heap),
@@ -87,7 +87,7 @@ pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option[u3
 }
 
 /// The server of a text as `192.0.2.1`, or `fe80::1%eth0` with its link after it, by the name or the number.
-fn server_of(text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Option[Server] {
+fn server_of(text: &Str, link_of: &mut fn(&Str) -> Option<u32>) -> Option<Server> {
     let (before: address, after: link) = text.split_once("%") else {
         let ip = Ip.parse(text) catch _ { return None }
         return Some(Server(address: Address(ip:, port: PORT), scope: 0))
@@ -102,7 +102,7 @@ fn server_of(text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Option[Server
 
 /// The links of the tests, of which there is one.
 @when(test)
-fn link_of(name: &Str) -> Option[u32] {
+fn link_of(name: &Str) -> Option<u32> {
     if name == "eth0" { Some(3) } else { None }
 }
 

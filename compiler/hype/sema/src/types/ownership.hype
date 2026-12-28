@@ -179,11 +179,11 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
 /// Whether the end of a value of the type may do more than give memory back, which is all that a destructor of `core`
 /// does, for whoever moves it to another place.
 pub fn acts_at_end(program: &Program, ty: TyId) -> bool {
-    mut seen: Set[DefId] = Set.new(program.heap)
+    mut seen: Set<DefId> = Set.new(program.heap)
     acts_with(program, ty, Params.AsMarked, &mut seen)
 }
 
-fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId]) -> bool {
+fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set<DefId>) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             let own = program.adts.destroys.get(&def) == Some(&Destroys.Own)
@@ -329,7 +329,7 @@ pub(parent) enum CopyRule {
     Copied,
     Moved,
     /// Copied where each of these is.
-    Parts(value: Vec[TyId]),
+    Parts(value: Vec<TyId>),
     /// Copied where an impl of the library's `Copy`, or a bound, says.
     Impl,
 }

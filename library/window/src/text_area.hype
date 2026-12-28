@@ -13,7 +13,7 @@ export struct TextArea {
     export size: Points,
     export purpose: TextPurpose = TextPurpose.Text,
     /// Without it nothing is changed that is typed already, as a word that is corrected.
-    export around: Option[Around] = None,
+    export around: Option<Around> = None,
 }
 
 /// The text that the caret is in, a paragraph of it at least.

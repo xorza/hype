@@ -2,7 +2,7 @@
 //! as a program is compiled would take seconds of each compilation.
 
 /// The five limbs of y+x, of y-x and of 2dxy of each point (j+1) * 256^i * B, of 32 tables of 8 points.
-pub comptime BASEPOINT_PRECOMPUTED: Array[u64, 3840] = [
+pub comptime BASEPOINT_PRECOMPUTED: Array<u64, 3840> = [
     0x493c6f58c3b85, 0xdf7181c325f7, 0xf50b0b3e4cb7, 0x5329385a44c32, 0x7cf9d3a33d4b,
     0x3905d740913e, 0xba2817d673a2, 0x23e2827f4e67c, 0x133d2e0c21a34, 0x44fd2f9298f81,
     0x11205877aaa68, 0x479955893d579, 0x50d66309b67a0, 0x2d42d0dbee5ee, 0x6f117b689f0c6,
@@ -774,7 +774,7 @@ pub comptime BASEPOINT_PRECOMPUTED: Array[u64, 3840] = [
 ]
 
 /// The same of each point (2*i+1) * B, of 64.
-pub comptime BASEPOINT_NAF_PRECOMPUTED: Array[u64, 960] = [
+pub comptime BASEPOINT_NAF_PRECOMPUTED: Array<u64, 960> = [
     0x493c6f58c3b85, 0xdf7181c325f7, 0xf50b0b3e4cb7, 0x5329385a44c32, 0x7cf9d3a33d4b,
     0x3905d740913e, 0xba2817d673a2, 0x23e2827f4e67c, 0x133d2e0c21a34, 0x44fd2f9298f81,
     0x11205877aaa68, 0x479955893d579, 0x50d66309b67a0, 0x2d42d0dbee5ee, 0x6f117b689f0c6,

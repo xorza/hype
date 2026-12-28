@@ -39,7 +39,7 @@ impl Goal {
 
 /// What the registers, the memory of a value and the stack hold, each a number of its own as the
 /// moves begin.
-struct World { regs: Vec[usize], memory: Vec[usize], passed: Vec[usize] }
+struct World { regs: Vec<usize>, memory: Vec<usize>, passed: Vec<usize> }
 
 comptime MADE: usize = 1000
 

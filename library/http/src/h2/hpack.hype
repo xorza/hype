@@ -13,13 +13,13 @@ use std.hex
 pub struct BadHeaders { }
 
 /// Reads the headers that come over a connection, all of them in their order.
-pub struct Decoder { table: Table, name: Vec[u8], value: Vec[u8] }
+pub struct Decoder { table: Table, name: Vec<u8>, value: Vec<u8> }
 
 /// Writes the headers that go out over a connection, all of them in their order.
 pub struct Encoder {
     table: Table,
     /// The least size and the last that the table was given since headers went out, which the other end is told before the next.
-    resized: Option[(least: usize, last: usize)],
+    resized: Option<(least: usize, last: usize)>,
 }
 
 /// How a header is sent whose name and value no table has together.
@@ -33,7 +33,7 @@ enum Way {
     Secret,
 }
 
-comptime PASSING: Array[&Str, 10] = [
+comptime PASSING: Array<&Str, 10> = [
     ":path",
     "age",
     "content-length",
@@ -46,7 +46,7 @@ comptime PASSING: Array[&Str, 10] = [
     "location",
 ]
 
-comptime SECRET: Array[&Str, 4] = ["authorization", "cookie", "proxy-authorization", "set-cookie"]
+comptime SECRET: Array<&Str, 4> = ["authorization", "cookie", "proxy-authorization", "set-cookie"]
 
 impl Decoder {
     pub fn new(heap: Heap) -> Decoder {
@@ -58,7 +58,7 @@ impl Decoder {
         self: &mut Self,
         block: &[u8],
         take: &mut fn(&[u8], &[u8]),
-    ) -> Result[(), BadHeaders] {
+    ) -> Result<(), BadHeaders> {
         mut bytes = block
         mut is_first = true
         while !bytes.is_empty() {
@@ -118,7 +118,7 @@ impl Encoder {
     }
 
     /// Puts what stands before the headers of a message behind `out`.
-    pub fn begin(self: &mut Self, out: &mut Vec[u8]) {
+    pub fn begin(self: &mut Self, out: &mut Vec<u8>) {
         if self.resized is Some((least:, last:)) {
             if least < last {
                 put_number(out, 0x20, 5, least)
@@ -129,7 +129,7 @@ impl Encoder {
     }
 
     /// Puts a header behind `out`, whose name is in lower case.
-    pub fn put(self: &mut Self, name: &Str, value: &Str, out: &mut Vec[u8]) {
+    pub fn put(self: &mut Self, name: &Str, value: &Str, out: &mut Vec<u8>) {
         let way = way_of(name)
         let index = match self.table.find(name.as_bytes(), value.as_bytes()) {
             .Header(index) => {
@@ -169,7 +169,7 @@ fn way_of(name: &Str) -> Way {
 }
 
 /// Takes a number from the front of `bytes`, which has a byte, whose first `prefix` bits it is in.
-fn take_number(bytes: &mut &[u8], prefix: u32) -> Result[usize, BadHeaders] {
+fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
     let all_ones = (1_usize << usize.from(prefix)) - 1
     mut number = usize.from(bytes[0]) & all_ones
     *bytes = &bytes[1..]
@@ -192,7 +192,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result[usize, BadHeaders] {
 }
 
 /// Takes a text from the front of `bytes`, and puts it behind `out`.
-fn take_text(bytes: &mut &[u8], out: &mut Vec[u8]) -> Result[(), BadHeaders] {
+fn take_text(bytes: &mut &[u8], out: &mut Vec<u8>) -> Result<(), BadHeaders> {
     if bytes.is_empty() {
         fail BadHeaders()
     }
@@ -212,7 +212,7 @@ fn take_text(bytes: &mut &[u8], out: &mut Vec[u8]) -> Result[(), BadHeaders] {
 }
 
 /// Puts a number behind `out`, in `prefix` bits of a byte whose others are those of `first`.
-fn put_number(out: &mut Vec[u8], first: u8, prefix: u32, number: usize) {
+fn put_number(out: &mut Vec<u8>, first: u8, prefix: u32, number: usize) {
     let all_ones = (1_usize << usize.from(prefix)) - 1
     if number < all_ones {
         out.push(first | u8.wrapping_from(number))
@@ -228,7 +228,7 @@ fn put_number(out: &mut Vec[u8], first: u8, prefix: u32, number: usize) {
 }
 
 /// Puts a text behind `out`, by the code where that is shorter.
-fn put_text(out: &mut Vec[u8], text: &[u8]) {
+fn put_text(out: &mut Vec<u8>, text: &[u8]) {
     let length = huffman.length_of(text)
     if length < text.len() {
         put_number(out, 0x80, 7, length)
@@ -240,14 +240,14 @@ fn put_text(out: &mut Vec[u8], text: &[u8]) {
 }
 
 @when(test)
-fn bytes_of(heap: Heap, digits: &Str) -> Vec[u8] {
+fn bytes_of(heap: Heap, digits: &Str) -> Vec<u8> {
     hex.read(heap, digits) catch _ { panic("two digits a byte") }
 }
 
 /// The headers of `digits`, a line for each.
 @when(test)
-fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option[String] {
-    mut lines: Vec[u8] = Vec.new(heap)
+fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option<String> {
+    mut lines: Vec<u8> = Vec.new(heap)
     let result = decoder.decode(bytes_of(heap, digits).as_slice(), |name, value| {
         lines.push_all(name)
         lines.push_all("=".as_bytes())
@@ -263,7 +263,7 @@ fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option[String] {
 
 /// What `encoder` writes for headers, a line for each.
 @when(test)
-fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Vec[u8] {
+fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Vec<u8> {
     mut out = Vec.new(heap)
     encoder.begin(&mut out)
     for line in lines.lines() {
@@ -417,7 +417,7 @@ test "the other end is told the least size of the table and the last" fn(heap: H
 }
 
 @cases(200)
-test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec[u8]) {
+test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec<u8>) {
     mut decoder = Decoder.new(heap)
     mut count = 0_usize
     let _ = decoder.decode(bytes.as_slice(), |_, _| count += 1)
@@ -425,7 +425,7 @@ test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec[u8]
 }
 
 @cases(100)
-test "headers come back as they went out" fn(heap: Heap, values: Vec[u32], sizes: Vec[u16]) {
+test "headers come back as they went out" fn(heap: Heap, values: Vec<u32>, sizes: Vec<u16>) {
     mut encoder = Encoder.new(heap)
     mut decoder = Decoder.new(heap)
     let names = ["x-a", "cookie", ":path", "accept", "x-bc"]

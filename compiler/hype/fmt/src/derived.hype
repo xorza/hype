@@ -8,7 +8,7 @@ use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// The traits `attribute` names, where it is a `@derive(…)` of names alone.
-pub fn derived(ast: &Ast, text: &Str, attribute: NodeId) -> Option[NodeList] {
+pub fn derived(ast: &Ast, text: &Str, attribute: NodeId) -> Option<NodeList> {
     let marker = ast.marker(text, attribute)
     let traits = marker.args?
     if marker.name != Some("derive") || traits.is_empty() {

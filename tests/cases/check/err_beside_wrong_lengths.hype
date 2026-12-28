@@ -6,15 +6,15 @@ comptime N = 3_usize
 trait T { fn a() }
 struct P {}
 impl P { comptime M = 4_usize }
-impl T for Array[Missing, N] { fn a() { } }
-impl T for Array[Missing, P.M] { fn a() { } }
-impl T for Array[4, P.M] { fn a() { } }
-impl T for Array[4, N] { fn a() { } }
-impl T for Array[4, Absent] { fn a() { } }
-struct A { a: Array[Missing, Absent], b: Array[4, true], c: Array[self, P.X] }
-comptime CYCLE = size_of[B]()
+impl T for Array<Missing, N> { fn a() { } }
+impl T for Array<Missing, P.M> { fn a() { } }
+impl T for Array<4, P.M> { fn a() { } }
+impl T for Array<4, N> { fn a() { } }
+impl T for Array<4, Absent> { fn a() { } }
+struct A { a: Array<Missing, Absent>, b: Array<4, true>, c: Array<self, P.X> }
+comptime CYCLE = size_of<B>()
 use core.mem.size_of
-struct B { a: Array[Missing, CYCLE] }
-struct C { a: Array[u8, CYCLE2] }
-comptime CYCLE2 = size_of[C]()
+struct B { a: Array<Missing, CYCLE> }
+struct C { a: Array<u8, CYCLE2> }
+comptime CYCLE2 = size_of<C>()
 fn main() { }

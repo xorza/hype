@@ -9,7 +9,7 @@ use terminal.paint.Paint
 /// The terminal of the program's streams.
 export effect Terminal {
     /// The size of what `stream` is shown in, or `None` where that is no terminal, or one that does not say.
-    export fn size(self: &Self, stream: Stream) -> Option[Size]
+    export fn size(self: &Self, stream: Stream) -> Option<Size>
 
     /// The colors that `stream` shows: none where it is no terminal, where `TERM` is `dumb` or not set, or where
     /// [`NO_COLOR`](https://no-color.org/) is set, and also with no terminal where

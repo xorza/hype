@@ -18,7 +18,7 @@ enum Day { Mon, Sat(hours: u16), Sun(open: bool, from: i64) }
 
 struct Plain { x: i64, y: i64 }
 
-comptime PRIMES: Array[u32, 4] = [2, 3, 5, 7]
+comptime PRIMES: Array<u32, 4> = [2, 3, 5, 7]
 comptime MIXED = Mixed(
     small: 1,
     wide: 0x0102030405060708,
@@ -42,7 +42,7 @@ fn point() -> &Point {
 fn mixed() -> &Mixed {
     &Mixed(letter: 'z', float: -1.5, point: Point(x: -2, y: 8), wide: 9, small: 200)
 }
-fn whole() -> &Array[Mixed, 2] {
+fn whole() -> &Array<Mixed, 2> {
     &[MIXED, Mixed(letter: 'a', float: 2.0, point: Point(x: 3, y: 4), wide: 5, small: 6)]
 }
 fn days() -> &[Day] {

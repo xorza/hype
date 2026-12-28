@@ -25,14 +25,14 @@ err_brackets.hype:7:9: error: expected an expression, found `]`
 err_brackets.hype:8:11: error: expected an expression, found `]`
     x[1..=]
           ^
-err_brackets.hype:11:24: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
-fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+err_brackets.hype:11:24: error: an associated type is stated after the arguments, as in `Trait<i32, Item = u8>`
+fn stated(a: &dyn Into<Error = i32, u8>, b: &dyn Into<A = i32, u8, B = u8, u16>) {
                        ^^^^^
-err_brackets.hype:11:55: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
-fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+err_brackets.hype:11:55: error: an associated type is stated after the arguments, as in `Trait<i32, Item = u8>`
+fn stated(a: &dyn Into<Error = i32, u8>, b: &dyn Into<A = i32, u8, B = u8, u16>) {
                                                       ^
-err_brackets.hype:11:68: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
-fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+err_brackets.hype:11:68: error: an associated type is stated after the arguments, as in `Trait<i32, Item = u8>`
+fn stated(a: &dyn Into<Error = i32, u8>, b: &dyn Into<A = i32, u8, B = u8, u16>) {
                                                                    ^
 err_brackets.hype:13:10: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     xs[i += 1]
@@ -101,7 +101,7 @@ File
         Param mutability=Shared name=a
           ty: Unary op=Ref
             operand: Dyn
-              ty: Bracket
+              ty: Generic
                 base: Name Into
                 args:
                   StatedType name=Error
@@ -110,7 +110,7 @@ File
         Param mutability=Shared name=b
           ty: Unary op=Ref
             operand: Dyn
-              ty: Bracket
+              ty: Generic
                 base: Name Into
                 args:
                   StatedType name=A

@@ -40,14 +40,14 @@ use tls13.traffic.{Tickets, Traffic}
 use verification.webpki.verify_tls13_signature
 
 // Extensions we expect in plaintext in the ServerHello.
-comptime ALLOWED_PLAINTEXT_EXTS: Array[ExtensionType, 3] = [
+comptime ALLOWED_PLAINTEXT_EXTS: Array<ExtensionType, 3> = [
     ExtensionType.KeyShare,
     ExtensionType.PreSharedKey,
     ExtensionType.SupportedVersions,
 ]
 
 // Only the intersection of things we offer, and those disallowed in TLS1.3
-comptime DISALLOWED_TLS13_EXTS: Array[ExtensionType, 4] = [
+comptime DISALLOWED_TLS13_EXTS: Array<ExtensionType, 4> = [
     ExtensionType.EcPointFormats,
     ExtensionType.SessionTicket,
     ExtensionType.RenegotiationInfo,
@@ -72,7 +72,7 @@ pub fn handle_server_hello(
     transcript: HandshakeHash,
     our_key_shares: KeyShares,
     input: ClientHelloInput,
-) -> Result[ClientState, Error] from input {
+) -> Result<ClientState, Error> from input {
     // "A client which receives a legacy_session_id_echo field that does not match what it sent in the ClientHello MUST abort the
     // handshake with an "illegal_parameter" alert."
     // <https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3>
@@ -99,7 +99,7 @@ pub fn handle_server_hello(
     let ClientHelloInput(config:, sent_tls13_fake_ccs:, hello:, server_name:, resuming:, ..) =
         input.move()
     // A session of 1.2 is not gone on with by 1.3.
-    mut resuming: Option[Tls13ClientSessionValue] = match resuming.move() {
+    mut resuming: Option<Tls13ClientSessionValue> = match resuming.move() {
         Some(.Tls13(session)) => Some(session.move()),
         _ => None,
     }
@@ -209,7 +209,7 @@ impl KeyShares {
         KeyShares(kx: group.start(heap), offers_component: false)
     }
 
-    pub fn entries(self: &Self, heap: Heap) -> Vec[KeyShareEntry] {
+    pub fn entries(self: &Self, heap: Heap) -> Vec<KeyShareEntry> {
         mut entries = Vec.new(heap)
         let pub_key = self.kx.pub_key(heap)
         entries.push(KeyShareEntry.new(heap, self.kx.group().name(), pub_key.as_slice()))
@@ -224,7 +224,7 @@ impl KeyShares {
     }
 
     /// The group that is offered by the name `name`.
-    fn group_of(self: &Self, name: NamedGroup) -> Option[KxGroup] {
+    fn group_of(self: &Self, name: NamedGroup) -> Option<KxGroup> {
         if self.kx.group().name() == name {
             return Some(self.kx.group())
         }
@@ -236,7 +236,7 @@ impl KeyShares {
         None
     }
 
-    fn complete(self: &Self, group: KxGroup, peer_pub_key: &[u8]) -> Result[SecretBlock, Error] {
+    fn complete(self: &Self, group: KxGroup, peer_pub_key: &[u8]) -> Result<SecretBlock, Error> {
         if group == self.kx.group() {
             self.kx.complete(peer_pub_key)
         } else {
@@ -256,7 +256,7 @@ fn validate_encrypted_extensions(
     common: &mut CommonState,
     hello: &ClientHelloDetails,
     exts: &ServerExtensions,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     if hello.server_sent_unsolicited_extensions(common.heap, exts, &[]) {
         fail common.misbehaved(
             AlertDescription.UnsupportedExtension,
@@ -274,12 +274,12 @@ fn validate_encrypted_extensions(
 
 pub struct ExpectEncryptedExtensions {
     hs: Handshake,
-    resuming: Option[Tls13ClientSessionValue],
+    resuming: Option<Tls13ClientSessionValue>,
     hello: ClientHelloDetails,
 }
 
 impl ExpectEncryptedExtensions {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ClientState, Error] {
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ClientState, Error> {
         let ExpectEncryptedExtensions(hs:, resuming:, hello:) = self.move()
         mut hs = hs.move()
         let (exts:, encoded:) = match &m.payload {
@@ -316,7 +316,7 @@ impl ExpectEncryptedExtensions {
 pub struct ExpectCertificateOrCertReq { hs: Handshake }
 
 impl ExpectCertificateOrCertReq {
-    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[ClientState, Error] {
+    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<ClientState, Error> {
         let hs = self.hs.move()
         if &m.payload is .Handshake(parsed: .CertificateRequestTls13(certreq), encoded:) {
             return hs.move().handle_certificate_request(common, certreq, *encoded)
@@ -333,7 +333,7 @@ impl Handshake {
         common: &mut CommonState,
         certreq: &CertificateRequestPayloadTls13,
         encoded: &[u8],
-    ) -> Result[ClientState, Error] {
+    ) -> Result<ClientState, Error> {
         mut hs = self.move()
         hs.transcript.add(encoded)
 
@@ -371,10 +371,10 @@ impl Handshake {
     }
 }
 
-pub struct ExpectCertificate { hs: Handshake, client_auth: Option[ClientAuthDetails] }
+pub struct ExpectCertificate { hs: Handshake, client_auth: Option<ClientAuthDetails> }
 
 impl ExpectCertificate {
-    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[ClientState, Error] {
+    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<ClientState, Error> {
         let ExpectCertificate(hs:, client_auth:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
@@ -412,11 +412,11 @@ impl ExpectCertificate {
 pub struct ExpectCertificateVerify {
     hs: Handshake,
     server_cert: ServerCertDetails,
-    client_auth: Option[ClientAuthDetails],
+    client_auth: Option<ClientAuthDetails>,
 }
 
 impl ExpectCertificateVerify {
-    pub fn handle(self: Self, m: Message) -> Result[ClientState, Error] {
+    pub fn handle(self: Self, m: Message) -> Result<ClientState, Error> {
         let ExpectCertificateVerify(hs:, server_cert:, client_auth:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
@@ -448,7 +448,7 @@ impl ExpectCertificateVerify {
 pub struct AwaitVerdict {
     hs: Handshake,
     server_cert: ServerCertDetails,
-    client_auth: Option[ClientAuthDetails],
+    client_auth: Option<ClientAuthDetails>,
     cert_verify: DigitallySignedStruct,
     /// What `cert_verify` is a signature of.
     signed: VerifyMessage,
@@ -466,8 +466,8 @@ impl AwaitVerdict {
     pub fn handle_verdict(
         self: Self,
         common: &mut CommonState,
-        verdict: Result[(), CertificateError],
-    ) -> Result[ClientState, Error]
+        verdict: Result<(), CertificateError>,
+    ) -> Result<ClientState, Error>
             uses Clock {
         verdict catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
@@ -484,10 +484,10 @@ impl AwaitVerdict {
     }
 }
 
-pub struct ExpectFinished { hs: Handshake, client_auth: Option[ClientAuthDetails] }
+pub struct ExpectFinished { hs: Handshake, client_auth: Option<ClientAuthDetails> }
 
 impl ExpectFinished {
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ClientState, Error]
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ClientState, Error>
             uses Random {
         let ExpectFinished(hs:, client_auth:) = self.move()
         let Handshake(config:, server_name:, suite:, transcript:, key_schedule:, verified_s:) =

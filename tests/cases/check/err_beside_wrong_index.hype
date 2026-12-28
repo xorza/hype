@@ -4,28 +4,28 @@ name = "corpus.err_beside_wrong_index"
 // What indexes a type, or what it gives, is wrong, and what is done with it is held to nothing.
 use core.ops.Index
 struct Soldier { hp: i32 }
-struct Army { units: Array[Missing, 2] }
-struct Whole { units: Array[Soldier, 2] }
-impl Index[usize] for Army {
+struct Army { units: Array<Missing, 2> }
+struct Whole { units: Array<Soldier, 2> }
+impl Index<usize> for Army {
     type Output = Soldier
     fn index(self: &Self, index: usize) -> &Soldier { loop { } }
 }
-impl Index[usize] for Whole {
+impl Index<usize> for Whole {
     type Output = Soldier
     fn index(self: &Self, index: usize) -> &Soldier { &self.units[index] }
 }
 struct Third { at: i32 }
-impl Index[usize] for Third {
+impl Index<usize> for Third {
     type Output = Missing
     fn index(self: &Self, index: usize) -> &Soldier { loop { } }
 }
 struct Fourth { at: i32 }
-impl Index[usize] for Fourth {
+impl Index<usize> for Fourth {
     type Output = Missing
     fn index(self: &Self, index: usize) -> &Missing { loop { } }
 }
 struct Fifth { at: i32 }
-impl Index[usize] for Fifth {
+impl Index<usize> for Fifth {
     type Output = Soldier
     fn index(self: &Self, index: usize) -> &Missing { loop { } }
 }

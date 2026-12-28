@@ -46,7 +46,7 @@ struct Edited {
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
 /// written.
-pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
+pub fn update(heap: Heap, labels: &[&Str]) -> Result<(), LoadError>
         uses Clock, Env, Fs, Out, Processes {
     mut listing = Listing.read(heap, ".")?
     for label in labels {
@@ -59,14 +59,14 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
         }
     }
     mut releases = Releases.new(heap, Reader.Command)
-    mut newest: Map[Repository, Option[Version]] = Map.new(heap)
-    mut hashes: Map[Repository, ContentHash] = Map.new(heap)
-    mut edited: Vec[Edited] = Vec.new(heap)
+    mut newest: Map<Repository, Option<Version>> = Map.new(heap)
+    mut hashes: Map<Repository, ContentHash> = Map.new(heap)
+    mut edited: Vec<Edited> = Vec.new(heap)
     mut stays = String.new(heap)
     for nth in 0..listing.files.len() {
         let file = listing.files[nth]
         let path = listing.path(heap, file)
-        mut moved: Vec[Moved] = Vec.new(heap)
+        mut moved: Vec<Moved> = Vec.new(heap)
         mut told = String.new(heap)
         for one in candidates(heap, &listing, file, labels, &mut stays) {
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
@@ -127,10 +127,10 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
 
 /// Writes each manifest, and prints what moves in those that are written: one that is not leaves those
 /// before it as they are now.
-fn write_all(heap: Heap, edited: &[Edited]) -> Result[(), LoadError]
+fn write_all(heap: Heap, edited: &[Edited]) -> Result<(), LoadError>
         uses Clock, Fs, Out {
     mut moves = String.new(heap)
-    mut failed: Option[LoadError] = None
+    mut failed: Option<LoadError> = None
     for one in edited {
         let path = one.path.as_str()
         if write_formatted(heap, path, one.before.as_str(), one.text.as_str()) is Err(error) {
@@ -154,9 +154,9 @@ fn candidates(
     file: Stating,
     labels: &[&Str],
     stays: &mut String,
-) -> Vec[Candidate] {
+) -> Vec<Candidate> {
     let path = listing.path(heap, file)
-    mut candidates: Vec[Candidate] = Vec.new(heap)
+    mut candidates: Vec<Candidate> = Vec.new(heap)
     for one in listing.dependencies(file) {
         let label = listing.graph.label(one)
         let is_named = labels.contains(&label)
@@ -202,11 +202,11 @@ fn candidates(
 
 test "what is written before a manifest that cannot be is told of" fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Clock, Fs {
     let folder = "build/update-test"
     Fs.make_folders(folder)?
-    mut edited: Vec[Edited] = Vec.new(heap)
+    mut edited: Vec<Edited> = Vec.new(heap)
     // The second was written since it was read.
     for (name:, before:) in &[
         (name: "a", before: "// a\n"),

@@ -4,10 +4,10 @@ name = "hype.core"
 // The library's own items: the language's names, declared where `@lang` marks them, and the
 // functions of a built-in type.
 @lang(option)
-pub enum Option[T] { Some(value: T), None }
+pub enum Option<T> { Some(value: T), None }
 
 @lang(result)
-pub enum Result[T, E] { Ok(value: T), Err(error: E) }
+pub enum Result<T, E> { Ok(value: T), Err(error: E) }
 
 @lang(ord)
 pub trait Ord: Eq {
@@ -32,7 +32,7 @@ pub trait Copy { }
 
 // Of every integer, whose type the parameter stands for.
 @lang(integer)
-impl[T: Ord + Copy] T {
+impl<T: Ord + Copy> T {
     pub comptime BITS = 8_u32
     pub fn max(a: T, b: T) -> T { if a > b { a } else { b } }
     fn is_bigger(self: &Self, other: T) -> bool { *self > other }
@@ -49,12 +49,12 @@ impl bool {
 }
 
 @lang
-impl[T, comptime N: usize] Array[T, N] {
+impl<T, comptime N: usize> Array<T, N> {
     pub fn len(self: &Self) -> usize { N }
     pub fn first(self: &Self) -> &T { &self[0] }
 }
 
-fn arrays(a: Array[u8, 3], r: &Array[bool, 0]) -> usize {
+fn arrays(a: Array<u8, 3>, r: &Array<bool, 0>) -> usize {
     let first: &u8 = a.first()
     a.len() + r.len()
 }
@@ -66,15 +66,15 @@ fn methods(n: i32, r: &i32) -> bool {
     r.is_bigger(a) && b.is_bigger(1) && c.is_bigger(2) && f32.half(1.0_f32.half()) > 0.0 && true.flip()
 }
 
-fn options(flag: bool) -> Option[i32] {
-    let _: Result[i32, bool] = Result.Ok(1)
-    if flag { Option.Some(2) } else { Option[i32].None }
+fn options(flag: bool) -> Option<i32> {
+    let _: Result<i32, bool> = Result.Ok(1)
+    if flag { Option.Some(2) } else { Option<i32>.None }
 }
 //- src/other.hype
 // The library's names with no `use`, in a module that declares none of them.
-fn names(flag: bool) -> Result[Option[i32], bool] {
+fn names(flag: bool) -> Result<Option<i32>, bool> {
     let some = Some(1_i32)
-    let none: Option[i32] = None
+    let none: Option<i32> = None
     match some {
         Some(n) => {
             if flag { fail n == 1 } else { Ok(none.move()) }
@@ -83,7 +83,7 @@ fn names(flag: bool) -> Result[Option[i32], bool] {
     }
 }
 
-fn matched(r: Result[i32, bool]) -> i32 {
+fn matched(r: Result<i32, bool>) -> i32 {
     match r {
         Ok(n) => n,
         Err(true) => 1,

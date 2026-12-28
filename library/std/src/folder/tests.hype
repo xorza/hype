@@ -14,7 +14,7 @@ use folder.{Folder, FolderError}
 
 /// One that is set, to `None` where its value is not UTF-8.
 @derive(Copy)
-struct Variable { name: &Str, value: Option[&Str] }
+struct Variable { name: &Str, value: Option<&Str> }
 
 fn holds(name: &Str, value: &Str) -> Variable from (name, value) {
     Variable(name:, value: Some(value))
@@ -27,12 +27,12 @@ fn no_text(name: &Str) -> Variable {
 struct Variables { set: &[Variable] }
 
 impl Env for Variables {
-    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         let none: &[&Str] = &[]
         Ok(none)
     }
 
-    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         for one in self.set {
             if one.name == name {
                 let value: *Str = one.value else { fail VarError() }
@@ -43,7 +43,7 @@ impl Env for Variables {
         Ok(None)
     }
 
-    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+    fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
         panic("nobody asks for it")
     }
 }
@@ -51,7 +51,7 @@ impl Env for Variables {
 comptime ALL = [Folder.Config, Folder.Data, Folder.State, Folder.Cache]
 
 /// Each folder of `hype` where the variables are as `set`.
-fn assert_places(heap: Heap, set: &[Variable], places: &Array[&Str, 4]) {
+fn assert_places(heap: Heap, set: &[Variable], places: &Array<&Str, 4>) {
     with Env = Variables(set:) {
         for nth in 0..4_usize {
             assert(ALL[nth].of(heap, "hype") == Ok(String.from(heap, places[nth])))
@@ -59,7 +59,7 @@ fn assert_places(heap: Heap, set: &[Variable], places: &Array[&Str, 4]) {
     }
 }
 
-fn assert_errors(heap: Heap, set: &[Variable], error: &Array[FolderError, 4]) {
+fn assert_errors(heap: Heap, set: &[Variable], error: &Array<FolderError, 4>) {
     with Env = Variables(set:) {
         for nth in 0..4_usize {
             assert(ALL[nth].of(heap, "hype") == Err(error[nth]))

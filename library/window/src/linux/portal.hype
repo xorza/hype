@@ -26,12 +26,12 @@ pub struct Portal {
     heap: Heap,
     bus: Connection,
     /// What this program is called on the bus, once the bus said it.
-    name: Option[String],
+    name: Option<String>,
     /// The number of the call that asks which version of the dialogs there is.
     version_asked: u32,
     /// Whether there are dialogs, once that is known.
-    has_files: Option[bool],
-    asked: Vec[Asked],
+    has_files: Option<bool>,
+    asked: Vec<Asked>,
 }
 
 struct Asked {
@@ -41,7 +41,7 @@ struct Asked {
     /// The object that tells of the answer.
     path: String,
     /// By it the desktop knows the window, for as long as the dialog is there.
-    exported: Option[ZxdgExportedV2],
+    exported: Option<ZxdgExportedV2>,
 }
 
 /// The first version by which a folder can be asked for, of 2020.
@@ -60,7 +60,7 @@ comptime HELLO_SERIAL = 1_u32
 
 impl Portal {
     /// None where the person has no bus.
-    pub fn open(heap: Heap) -> Option[Portal] {
+    pub fn open(heap: Heap) -> Option<Portal> {
         mut bus = Connection.open(heap)?
         let of_bus = |name: &Str, takes: &Str| {
             Method(of: BUS, path: BUS_PATH, interface: BUS, name:, takes:)
@@ -107,12 +107,12 @@ impl Portal {
         }
     }
 
-    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
         files.push(self.bus.watch())
     }
 
     /// Whether the desktop has dialogs, for which it is waited the first time.
-    pub fn has_files(self: &mut Self, events: &mut Deque[Event]) -> bool {
+    pub fn has_files(self: &mut Self, events: &mut Deque<Event>) -> bool {
         let end_ns = system.monotonic_ns() + SETTLE_MS_MAX * 1_000_000
         while self.has_files is None {
             let now_ns = system.monotonic_ns()
@@ -138,10 +138,10 @@ impl Portal {
         self: &mut Self,
         window: WindowId,
         handle: &Str,
-        exported: Option[ZxdgExportedV2],
+        exported: Option<ZxdgExportedV2>,
         dialog: &FileDialog,
     ) {
-        mut token: Array[u8, 16] = Array.filled(0)
+        mut token: Array<u8, 16> = Array.filled(0)
         let count = unsafe { system.getrandom(token.as_mut_slice().as_mut_ptr(), 16, 0) }
         // The kernel gives as few as these at once.
         assert(count == 16)
@@ -180,7 +180,7 @@ impl Portal {
     }
 
     /// Whether the bus is still there. Where it is not, each dialog is answered with nothing.
-    pub fn go_on(self: &mut Self, events: &mut Deque[Event]) -> bool {
+    pub fn go_on(self: &mut Self, events: &mut Deque<Event>) -> bool {
         let Portal(heap:, bus:, name:, version_asked:, has_files:, asked:) = self
         let result = bus.go_on(|_bus, message| match message {
             .Reply(to:, body:) if *to == HELLO_SERIAL => *name = text_of(*heap, body),
@@ -219,10 +219,10 @@ impl Asked {
 
 /// Tells what came of the first of which `is_it` holds, if any.
 fn finish(
-    asked: &mut Vec[Asked],
-    events: &mut Deque[Event],
+    asked: &mut Vec<Asked>,
+    events: &mut Deque<Event>,
     is_it: &fn(&Asked) -> bool,
-    paths: Vec[String],
+    paths: Vec<String>,
 ) {
     let at = asked.iter().position(|it| is_it(it)) else { return }
     let asked = asked.remove(at)
@@ -310,7 +310,7 @@ fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) {
     body.end(patterns)
 }
 
-fn text_of(heap: Heap, body: &Body) -> Option[String] {
+fn text_of(heap: Heap, body: &Body) -> Option<String> {
     mut reader = body.read("s")?
     Some(String.from(heap, reader.text()?))
 }
@@ -331,7 +331,7 @@ fn is_gone(body: &Body) -> bool {
 }
 
 /// The paths that an answer names, none where the person closed the dialog.
-fn chosen(heap: Heap, body: &Body) -> Vec[String] {
+fn chosen(heap: Heap, body: &Body) -> Vec<String> {
     mut paths = Vec.new(heap)
     // What came before it broke is not what the person chose.
     if read_chosen(heap, body, &mut paths) is None {
@@ -340,7 +340,7 @@ fn chosen(heap: Heap, body: &Body) -> Vec[String] {
     paths
 }
 
-fn read_chosen(heap: Heap, body: &Body, paths: &mut Vec[String]) -> Option[()] {
+fn read_chosen(heap: Heap, body: &Body, paths: &mut Vec<String>) -> Option<()> {
     mut reader = body.read("ua{sv}")?
     let is_done = reader.number()? == 0
     let end = reader.list(8)?

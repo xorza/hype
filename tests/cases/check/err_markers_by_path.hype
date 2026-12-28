@@ -2,7 +2,7 @@
 name = "corpus.err_markers_by_path"
 //- src/main.hype
 // What stands for no marker is told as what it is.
-comptime Row = Array[u8, 4]
+comptime Row = Array<u8, 4>
 @Row() fn a() { }
 @Row fn b() { }
 comptime Num = i32
@@ -21,7 +21,7 @@ struct M2 { }
 fn fn2() { }
 @Val.Lost fn m() { }
 @fn2.Lost fn n() { }
-comptime Bad = Array[u8, Nope]
+comptime Bad = Array<u8, Nope>
 @Bad() fn o() { }
 @M3.Lost fn p() { }
 fn main() { }

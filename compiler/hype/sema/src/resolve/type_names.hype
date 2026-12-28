@@ -38,7 +38,7 @@ pub enum Head {
 /// Tells which `comptime` bindings of the modules name a type, by names alone, so before
 /// anything is computed: one that states no type and starts with a type's name.
 pub fn find_type_names(resolver: &mut Resolver) {
-    mut seen: BitSet[Def] = BitSet.new(resolver.program.heap, resolver.program.defs.len())
+    mut seen: BitSet<Def> = BitSet.new(resolver.program.heap, resolver.program.defs.len())
     for def in resolver.program.defs.ids() {
         mut on_path = Vec.new(resolver.program.heap)
         mut at = def
@@ -172,7 +172,7 @@ pub fn type_names(resolver: &mut Resolver) {
 
 /// The type that `def` names, read once: one that needs itself is reported, and is the
 /// error. It fails as [`kept_ty`](Resolver.kept_ty).
-pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, TooEarly] {
+pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly> {
     match resolver.program.defs.type_names[def] {
         .Done(Ok(ty)) => {
             let is_wrong = resolver.program.types[ty] == TyKind.Error
@@ -247,7 +247,7 @@ fn start_reading(program: &mut Program, def: DefId) {
     program.defs.type_names_running.push(RunningName(def:, depth:))
 }
 
-fn end_reading(program: &mut Program, def: DefId, ty: Lazy[TyId]) {
+fn end_reading(program: &mut Program, def: DefId, ty: Lazy<TyId>) {
     let last = program.defs.type_names_running.pop()
     assert(last.map(|it| it.def) == Some(def))
     program.defs.type_names[def] = ty
@@ -267,7 +267,7 @@ pub fn name_with_args(
     resolver: &mut Resolver,
     token: TokenId,
     node: NodeId,
-) -> Result[(named: Named, own: Option[ArgsId]), Reported] {
+) -> Result<(named: Named, own: Option<ArgsId>), Reported> {
     let named = resolver.name(token)?
     let of_self = resolver.args_of_self(token)
     let (named:, own:) = through_type_name(resolver, named, node)?
@@ -281,7 +281,7 @@ pub fn member_with_args(
     module: ModuleId,
     token: TokenId,
     node: NodeId,
-) -> Result[(named: Named, own: Option[ArgsId]), Reported] {
+) -> Result<(named: Named, own: Option<ArgsId>), Reported> {
     let def = resolver.member(module, token)?
     through_type_name(resolver, Named.Def(def), node)
 }
@@ -292,7 +292,7 @@ fn through_type_name(
     resolver: &mut Resolver,
     named: Named,
     node: NodeId,
-) -> Result[(named: Named, own: Option[ArgsId]), Reported] {
+) -> Result<(named: Named, own: Option<ArgsId>), Reported> {
     let def = match named {
         .Def(def) if resolver.program.defs[def].kind == DefKind.TypeName => def,
         _ => return Ok((named:, own: None)),

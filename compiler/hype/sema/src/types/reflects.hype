@@ -157,7 +157,7 @@ fn is_bound_function(program: &Program, def: DefId, name: &Str) -> bool {
 
 /// The type whose fields the body `def` sees as another module does, and that module: a
 /// trait's default, checked for the type of an impl, sees those of `Self` as the impl does.
-pub fn sees_as_impl(program: &Program, def: DefId) -> Option[(ty: TyId, module: ModuleId)] {
+pub fn sees_as_impl(program: &Program, def: DefId) -> Option<(ty: TyId, module: ModuleId)> {
     let Instance(def:, args:) = specialized(program, def)?
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,

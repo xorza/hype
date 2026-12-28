@@ -25,7 +25,7 @@ use resolve.traits.coherence.behind_references
 use resolve.types.{held_to, marked_arg, self_ty, ty_behind, value_arg}
 use syntax.node.NodeId
 
-/// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
+/// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul<Vec2>`, with `self_ty` for its
 /// `Self`: a name of what is `wanted`, which an item that `audience` sees names only where it is
 /// seen as far.
 pub(parent) fn trait_ref(
@@ -34,7 +34,7 @@ pub(parent) fn trait_ref(
     self_ty: TyId,
     audience: Audience,
     wanted: Wanted,
-) -> Result[TraitRef, Reported] {
+) -> Result<TraitRef, Reported> {
     trait_ref_with(resolver, node, self_ty, audience, wanted, Stating.Refused)
 }
 
@@ -47,7 +47,7 @@ pub(parent) fn trait_ref_with(
     audience: Audience,
     wanted: Wanted,
     stating: Stating,
-) -> Result[TraitRef, Reported] {
+) -> Result<TraitRef, Reported> {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
     let def = trait_written(resolver, node, audience, wanted, stating, &mut args)?
     if resolver.program.types[self_ty] == TyKind.Error {
@@ -63,7 +63,7 @@ pub(parent) fn trait_ref_with(
 pub(parent) enum Stating { Allowed, Refused }
 
 /// What the path of an item at `path` stands for: `None` where no path is written there.
-pub(parent) fn item_at(resolver: &mut Resolver, path: NodeId) -> Result[Option[Named], Reported] {
+pub(parent) fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>, Reported> {
     match resolver.node(path) {
         .Name if Builtin.from_name(resolver.token_text(resolver.first_token(path))) ==
                 Some(Builtin.SelfType) => { Ok(None) },
@@ -84,8 +84,8 @@ pub(parent) fn trait_written(
     audience: Audience,
     wanted: Wanted,
     stating: Stating,
-    args: &mut Vec[Arg],
-) -> Result[DefId, Reported] {
+    args: &mut Vec<Arg>,
+) -> Result<DefId, Reported> {
     let (path:, written:) = match resolver.node(node) {
         .Bracket(base:, args:) | .Generic(base:, args:) => (path: base, written: Some(args)),
         _ => (path: node, written: None),
@@ -152,7 +152,7 @@ pub(parent) fn trait_written(
 }
 
 /// The traits a bound written at `node` joins by `+`, each pushed to `out`, in order.
-pub(parent) fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec[NodeId]) {
+pub(parent) fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec<NodeId>) {
     match resolver.node(node) {
         .Binary(op: .Add, lhs:, rhs:) => {
             bound_list(resolver, lhs, out)
@@ -163,7 +163,7 @@ pub(parent) fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec[NodeI
 }
 
 /// Reads the header of the impl of a trait `block`: written, or what `@derive` stands
-/// for, `Eq[Pair[T]]` for `@derive(Eq) struct Pair[T]`.
+/// for, `Eq<Pair<T>>` for `@derive(Eq) struct Pair<T>`.
 pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
     let (derived:, safety:) = match of {

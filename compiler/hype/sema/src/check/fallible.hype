@@ -47,7 +47,7 @@ pub(parent) struct Fallible {
     /// `T`, what `Some` and `Ok` hold.
     pub value: TyId,
     /// `E`, what `Err` holds; `None` for an `Option`.
-    pub error: Option[TyId],
+    pub error: Option<TyId>,
 }
 
 /// What the variant that holds no value is matched with, and what its arm does.
@@ -60,12 +60,12 @@ enum Absent {
     Otherwise(node: NodeId),
     /// `catch e { … }`: the error bound by the name at the token, or dropped where there is
     /// none, and the handler.
-    Caught(name: Option[TokenId], handler: NodeId),
+    Caught(name: Option<TokenId>, handler: NodeId),
 }
 
 /// The library's `Option` or `Result` that `ty` is, where it is one: of the shape the
 /// compiler knows, as one of another shape is reported.
-pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
+pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
     let ty = resolved(checker, ty)
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
@@ -91,7 +91,7 @@ pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
 }
 
 /// What the function or the closure being checked returns, as far as it is known.
-fn returned(checker: &mut Checker) -> Option[TyId] {
+fn returned(checker: &mut Checker) -> Option<TyId> {
     let ret = checker.flow.ret?
     resolved(checker, ret)
 }
@@ -106,7 +106,7 @@ pub(parent) fn wrapped(
     expr: ExprId,
     found: TyId,
     expected: TyId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     if returned(checker) != Some(expected) {
         return None
     }
@@ -128,7 +128,7 @@ pub(parent) fn wrapped_in(
     expr: ExprId,
     found: TyId,
     fallible: Fallible,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     if could_be(checker, found, fallible.ty) {
         return None
     }
@@ -186,7 +186,7 @@ pub(parent) fn variant_of(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,
-    value: Option[ExprId],
+    value: Option<ExprId>,
     node: NodeId,
 ) -> ExprId {
     let inits = match value {
@@ -238,7 +238,7 @@ fn exit_result(
     item: LangItem,
     other: SemaError,
     at: Location,
-) -> Option[Fallible] {
+) -> Option<Fallible> {
     mut error = other.move()
     if returned(checker) is Some(ty) {
         mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
@@ -291,7 +291,7 @@ pub(parent) fn else_(
 pub(parent) fn catch_(
     checker: &mut Checker,
     value: NodeId,
-    name: Option[TokenId],
+    name: Option<TokenId>,
     handler: NodeId,
     node: NodeId,
 ) -> ExprId {
@@ -314,7 +314,7 @@ fn taken_apart(
     checker: &mut Checker,
     value: NodeId,
     form: FallibleForm,
-) -> Option[(expr: ExprId, fallible: Fallible)] {
+) -> Option<(expr: ExprId, fallible: Fallible)> {
     let scrutinee = place(checker, value, Expect.Anything)
     let ty = known(checker, checker.body.hir.tys[scrutinee], value)
     // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
@@ -424,7 +424,7 @@ pub(parent) fn variant_pat(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,
-    held: Option[PatId],
+    held: Option<PatId>,
     node: NodeId,
 ) -> PatId {
     let fields = match held {

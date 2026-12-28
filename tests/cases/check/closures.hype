@@ -7,7 +7,7 @@ name = "corpus.closures"
 // argument whole.
 struct Player { hp: i32 }
 
-struct Players { list: Array[Player, 2] }
+struct Players { list: Array<Player, 2> }
 
 impl Players {
     fn each(self: &Self, f: &fn(&Player)) {
@@ -29,7 +29,7 @@ fn store(p: Player) { }
 
 fn print_player(p: &Player) { }
 
-fn pick[T](a: &T, b: &T, choose: &fn(a: &T, b: &T) -> &T from (a, b)) -> &T from (a, b, choose) { choose(a, b) }
+fn pick<T>(a: &T, b: &T, choose: &fn(a: &T, b: &T) -> &T from (a, b)) -> &T from (a, b, choose) { choose(a, b) }
 
 fn main() {
     let players = Players(list: [Player(hp: 1), Player(hp: 2)])

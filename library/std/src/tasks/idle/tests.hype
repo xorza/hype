@@ -33,7 +33,7 @@ enum Doing {
 }
 
 /// Workers that do as those of a scheduler do, one step at a time.
-struct Workers { idle: Idle, doing: Vec[Doing], ready: usize }
+struct Workers { idle: Idle, doing: Vec<Doing>, ready: usize }
 
 impl Workers {
     fn wake(self: &mut Self, wake: Wake) {
@@ -146,8 +146,8 @@ impl Workers {
 test "a task that is ready is seen, whatever the workers do" fn(heap: Heap)
         uses Random {
     let count = 1 + Random.below(8_usize)
-    mut standings: Vec[Standing] = Vec.new(heap)
-    mut doing: Vec[Doing] = Vec.new(heap)
+    mut standings: Vec<Standing> = Vec.new(heap)
+    mut doing: Vec<Doing> = Vec.new(heap)
     for nth in 0..count {
         standings.push(Standing.NotStarted)
         doing.push(if nth == 0 { Doing.Running } else { Doing.Nothing })
@@ -219,7 +219,7 @@ test "the poller goes from one that waits to the next, and the last to come is c
 }
 
 test "what one of two that search leaves is not forgotten" {
-    mut standings: Array[Standing, 4] = Array.filled(Standing.NotStarted)
+    mut standings: Array<Standing, 4> = Array.filled(Standing.NotStarted)
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 4) }
     for nth in 1..4_usize {
         assert(idle.call_any() == Wake.Start(nth))

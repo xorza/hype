@@ -14,7 +14,7 @@ use subtle.{bytes_eq, constant_time_less_or_eq_bytes}
 @derive(Copy)
 pub struct P384Element {
     // Values are represented internally always in the Montgomery domain, and converted in `bytes` and `from_bytes`.
-    x: Array[u64, 6],
+    x: Array<u64, 6>,
 }
 
 pub comptime P384_ELEMENT_LEN = 48_usize
@@ -35,11 +35,11 @@ impl P384Element {
 
     /// 1 where it is 0, and 0 where it is not.
     pub fn is_zero(self: &Self) -> u64 {
-        bytes_eq(&self.bytes(), &Array[u8, P384_ELEMENT_LEN].filled(0))
+        bytes_eq(&self.bytes(), &Array<u8, P384_ELEMENT_LEN>.filled(0))
     }
 
     /// The 48-byte big-endian encoding.
-    pub fn bytes(self: &Self) -> Array[u8, P384_ELEMENT_LEN] {
+    pub fn bytes(self: &Self) -> Array<u8, P384_ELEMENT_LEN> {
         mut out = p384_to_bytes(&p384_from_montgomery(&self.x))
         out.as_mut_slice().reverse()
         out
@@ -47,7 +47,7 @@ impl P384Element {
 
     /// The element that `v` encodes, big-endian, or `None` where it is not 48 bytes or encodes a value higher than
     /// 2³⁸⁴ - 2¹²⁸ - 2⁹⁶ + 2³² - 1.
-    pub fn from_bytes(v: &[u8]) -> Option[P384Element] {
+    pub fn from_bytes(v: &[u8]) -> Option<P384Element> {
         if v.len() != P384_ELEMENT_LEN {
             return None
         }
@@ -59,7 +59,7 @@ impl P384Element {
             return None
         }
 
-        mut little = Array[u8, P384_ELEMENT_LEN].filled(0)
+        mut little = Array<u8, P384_ELEMENT_LEN>.filled(0)
         little.as_mut_slice().copy_from(v)
         little.as_mut_slice().reverse()
         Some(P384Element(x: p384_to_montgomery(&p384_from_bytes(&little))))

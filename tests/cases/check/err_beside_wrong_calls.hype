@@ -6,9 +6,9 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 
-struct Pair[A, B] { a: A, b: B }
+struct Pair<A, B> { a: A, b: B }
 
-impl[T] Pair[T, T] {
+impl<T> Pair<T, T> {
     fn literal(self: &1_i32) { }
 
     fn unknown(self: Missing) { }
@@ -17,7 +17,7 @@ impl[T] Pair[T, T] {
 }
 
 // A method is declared for other types than the value's, whatever is wrong with its header.
-fn receivers(pair: Pair[u8, u16], same: Pair[u8, u8]) {
+fn receivers(pair: Pair<u8, u16>, same: Pair<u8, u8>) {
     pair.literal()
     pair.unknown()
     pair.sound(1)
@@ -45,18 +45,18 @@ fn places(column: Lost, other: Column) {
     other.x = 1
 }
 
-fn part(cells: &Array[u8, 4], none: &Array[Never, 4]) -> &[i64] from cells {
+fn part(cells: &Array<u8, 4>, none: &Array<Never, 4>) -> &[i64] from cells {
     let a: &[i64] = &none[1..3]
     &cells[1..3]
 }
 
-fn filled[T: Copy, comptime N: usize](value: T) -> Array[T, N] { panic("") }
+fn filled<T: Copy, comptime N: usize>(value: T) -> Array<T, N> { panic("") }
 
-fn copied[T: Copy](value: T) { }
+fn copied<T: Copy>(value: T) { }
 
-fn put[T, I: Iterator[Item = T]](mut it: I, into: &mut T) { }
+fn put<T, I: Iterator<Item = T>>(mut it: I, into: &mut T) { }
 
-fn held[M: Missing](a: M) { }
+fn held<M: Missing>(a: M) { }
 
 fn functions() {
     let a = filled(functions)
@@ -66,19 +66,19 @@ fn functions() {
     let e: u8 = held
 }
 
-fn run[T](f: fn() -> T) -> T { f() }
+fn run<T>(f: fn() -> T) -> T { f() }
 
-fn exits(n: Option[i32]) {
+fn exits(n: Option<i32>) {
     let a: Missing = run(|| {
         n?
     })
 }
 
-fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
 
 fn T() { }
 
-fn behind(p: *mut Pair[u8, u8], q: &mut Pair[u8, u8]) {
+fn behind(p: *mut Pair<u8, u8>, q: &mut Pair<u8, u8>) {
     unsafe { (*p).a.move() }
     q.a.move()
 }

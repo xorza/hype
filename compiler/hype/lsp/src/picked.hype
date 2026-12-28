@@ -25,7 +25,7 @@ impl Picked {
         checked: Checked,
         documents: &Documents,
         client: Client,
-    ) -> Result[Picked, String] {
+    ) -> Result<Picked, String> {
         let Checked(program:, file:, folder:) = checked
         let heap = program.heap
         let source = &program.sources.files()[file]

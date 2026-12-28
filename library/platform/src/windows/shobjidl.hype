@@ -58,7 +58,7 @@ export struct IFileDialog { export lpVtbl: *IFileDialogVtbl }
 
 @layout(c)
 export struct IFileDialogVtbl {
-    export QueryInterface: extern fn(*mut IFileDialog, *GUID, *mut Option[*mut u8]) -> i32,
+    export QueryInterface: extern fn(*mut IFileDialog, *GUID, *mut Option<*mut u8>) -> i32,
     export AddRef: extern fn(*mut IFileDialog) -> u32,
     export Release: extern fn(*mut IFileDialog) -> u32,
     /// It comes back once the person is done with it, and has the messages of all windows taken meanwhile.
@@ -79,7 +79,7 @@ export struct IFileDialogVtbl {
     export SetTitle: extern fn(*mut IFileDialog, *u16) -> i32,
     export SetOkButtonLabel: usize,
     export SetFileNameLabel: usize,
-    export GetResult: extern fn(*mut IFileDialog, *mut Option[*mut IShellItem]) -> i32,
+    export GetResult: extern fn(*mut IFileDialog, *mut Option<*mut IShellItem>) -> i32,
     export AddPlace: usize,
     export SetDefaultExtension: extern fn(*mut IFileDialog, *u16) -> i32,
     export Close: usize,
@@ -98,8 +98,8 @@ export struct IFileOpenDialogVtbl {
     export AddRef: usize,
     export Release: extern fn(*mut IFileOpenDialog) -> u32,
     /// Those of an `IFileDialog`.
-    export unused: Array[usize, 24],
-    export GetResults: extern fn(*mut IFileOpenDialog, *mut Option[*mut IShellItemArray]) -> i32,
+    export unused: Array<usize, 24>,
+    export GetResults: extern fn(*mut IFileOpenDialog, *mut Option<*mut IShellItemArray>) -> i32,
     export GetSelectedItems: usize,
 }
 
@@ -116,7 +116,7 @@ export struct IShellItemArrayVtbl {
     export GetPropertyDescriptionList: usize,
     export GetAttributes: usize,
     export GetCount: extern fn(*mut IShellItemArray, *mut u32) -> i32,
-    export GetItemAt: extern fn(*mut IShellItemArray, u32, *mut Option[*mut IShellItem]) -> i32,
+    export GetItemAt: extern fn(*mut IShellItemArray, u32, *mut Option<*mut IShellItem>) -> i32,
     export EnumItems: usize,
 }
 
@@ -131,7 +131,7 @@ export struct IShellItemVtbl {
     export BindToHandler: usize,
     export GetParent: usize,
     /// The text ends with a zero, and goes to `CoTaskMemFree`.
-    export GetDisplayName: extern fn(*mut IShellItem, u32, *mut Option[*mut u16]) -> i32,
+    export GetDisplayName: extern fn(*mut IShellItem, u32, *mut Option<*mut u16>) -> i32,
     export GetAttributes: usize,
     export Compare: usize,
 }
@@ -141,5 +141,5 @@ export unsafe extern "shell32.dll" fn SHCreateItemFromParsingName(
     path: *u16,
     context: usize,
     kind: *GUID,
-    made: *mut Option[*mut IShellItem],
+    made: *mut Option<*mut IShellItem>,
 ) -> i32

@@ -22,7 +22,7 @@ What the package is and what differs from Go is in its [`README.md`](README.md),
   that is a test.
 - **A text is sealed and opened in its place, with its tag beside it**, as [rustls's provider](https://docs.rs/ring/latest/ring/aead/struct.LessSafeKey.html) does.
   Refused: a text and an output, which is one copy more of each record. Cost: a program that keeps the clear text copies it.
-- **A number of many limbs has a fixed most, `Nat[N]`, and no heap**, as [*ring*'s](https://github.com/briansmith/ring/blob/main/src/arithmetic.rs)
+- **A number of many limbs has a fixed most, `Nat<N>`, and no heap**, as [*ring*'s](https://github.com/briansmith/ring/blob/main/src/arithmetic.rs)
   are bounded at 8192 bits. Refused: Go's slice that grows, an allocation for each step of a signature. Cost: 1 KB for each number of RSA, however short.
 - **P-256 has Go's table of its generator, 88 KB, and P-384 has none.** Refused: Go's table of P-384, 207 KB in each program, for a signature in [0.1 ms
   and not in 0.6](../../docs/research/2026-12-27-crypto-measured.md). Cost: that time, for each connection to a server whose certificate is of P-384.

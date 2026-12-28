@@ -11,7 +11,7 @@ struct SystemProcesses { }
 
 @default
 impl Processes for SystemProcesses {
-    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+    fn start(self: &Self, command: &Command) -> Result<ChildFiles, IoError> {
         unsafe {
             let input = match command.streams {
                 .Shared => {
@@ -58,12 +58,12 @@ impl Processes for SystemProcesses {
         self: &Self,
         child: &mut ChildFiles,
         into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError] {
+        until: Option<Instant>,
+    ) -> Result<ChildRead, IoError> {
         assert(into.len() > 0)
         unsafe {
             loop {
-                mut left_ns: Option[i64] = None
+                mut left_ns: Option<i64> = None
                 if until is Some(until) {
                     let left = until.ns - system.now_ns()
                     if left <= 0 {
@@ -99,18 +99,18 @@ impl Processes for SystemProcesses {
         }
     }
 
-    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+    fn wait(self: &Self, child: ChildFiles) -> Result<Ended, IoError> {
         close_all(&child)
         unsafe { system.wait_child(child.process) }
     }
 
-    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
+    fn kill(self: &Self, child: &ChildFiles) -> Result<(), IoError> {
         unsafe { system.kill_child(child.process) }
     }
 }
 
 /// The next piece of a child that has ended.
-fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[ChildRead, IoError] {
+fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result<ChildRead, IoError> {
     if rest.output > 0 && child.output is Some(output) {
         let wanted = min(rest.output, into.len())
         let count = unsafe { system.read_pipe(output, &mut into[..wanted]) }?
@@ -130,7 +130,7 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[Chil
 }
 
 /// How many bytes a pipe holds: none where it was closed.
-fn left_in(file: Option[i32]) -> Result[usize, IoError] {
+fn left_in(file: Option<i32>) -> Result<usize, IoError> {
     match file {
         Some(file) => unsafe { system.unread(file) },
         None => Ok(0),

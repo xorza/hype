@@ -45,20 +45,20 @@ pub struct State {
     /// Who is called before the thread waits, in the loops of AppKit too.
     pub observer: Id,
     pub waker: Waker,
-    pub windows: Vec[Frame],
-    pub events: Deque[Event],
+    pub windows: Vec<Frame>,
+    pub events: Deque<Event>,
     pub keyboard: Keyboard,
     pub mouse: Mouse,
-    pub dragged: Option[Over],
+    pub dragged: Option<Over>,
     pub composition: Composition,
     pub pads: Pads,
     /// Once the program asked for them.
-    pub pad_devices: Option[PadDevices],
+    pub pad_devices: Option<PadDevices>,
     /// The pointer that is not seen, an `NSCursor`.
     pub hidden: Id,
     pub window_next: u64,
     /// Whom `run` tells, while it does.
-    pub listener: Option[Listener],
+    pub listener: Option<Listener>,
     pub is_told: bool,
     pub is_stopped: bool,
     /// AppKit deals with an event, by which it may wait for the person itself.
@@ -302,7 +302,7 @@ impl State {
     }
 
     /// What is to be told next.
-    fn next_event(self: &mut Self) -> Option[Next] {
+    fn next_event(self: &mut Self) -> Option<Next> {
         while self.events.pop_front() is Some(event) {
             // Not of a window that was closed since.
             let is_told = match event.window() {
@@ -331,11 +331,11 @@ impl State {
         !self.events.is_empty() || self.windows.iter().any(|it| it.news.has_event())
     }
 
-    pub fn position(self: &Self, view: Id) -> Option[usize] {
+    pub fn position(self: &Self, view: Id) -> Option<usize> {
         self.windows.iter().position(|it| it.view.number == view.number)
     }
 
-    pub fn find(self: &mut Self, id: WindowId) -> Option[&mut Frame] {
+    pub fn find(self: &mut Self, id: WindowId) -> Option<&mut Frame> {
         self.windows.iter_mut().find(|it| it.news.id == id)
     }
 
@@ -355,5 +355,5 @@ comptime LOOK_COUNT_MAX = 60_u32
 struct Next {
     event: Event,
     /// The layer of a window whose picture the system waits for.
-    demanded: Option[Id],
+    demanded: Option<Id>,
 }

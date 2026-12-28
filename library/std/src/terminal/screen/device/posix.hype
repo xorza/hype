@@ -17,8 +17,8 @@ comptime SIGTTOU = 22_i32
 
 pub(parent) unsafe fn find(
     options: ScreenOptions,
-    last: Option[Device],
-) -> Result[Device, OpenError] {
+    last: Option<Device>,
+) -> Result<Device, OpenError> {
     unsafe {
         let output = first(&[1, 2]) else { fail OpenError.NoTerminal }
         // Whatever shows the program's text gives what is typed too, where the standard input is a file or a pipe: `less` reads so.
@@ -55,7 +55,7 @@ pub(parent) unsafe fn find(
 }
 
 /// The first of the standard streams that is a terminal.
-unsafe fn first(streams: &[i32]) -> Option[i32] {
+unsafe fn first(streams: &[i32]) -> Option<i32> {
     for stream in streams {
         if unsafe { system.terminal_size(*stream) } is Some(_) {
             return Some(*stream)
@@ -64,13 +64,13 @@ unsafe fn first(streams: &[i32]) -> Option[i32] {
     None
 }
 
-unsafe fn mode_of(file: i32) -> Result[Mode, IoError] {
+unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
     unsafe {
         comptime if target.os == Os.Linux { linux.mode_of(file) } else { macos.mode_of(file) }
     }
 }
 
-unsafe fn set_mode(file: isize, mode: &Mode) -> Result[(), IoError] {
+unsafe fn set_mode(file: isize, mode: &Mode) -> Result<(), IoError> {
     let file = i32.wrapping_from(file)
     unsafe {
         comptime if target.os == Os.Linux {
@@ -81,7 +81,7 @@ unsafe fn set_mode(file: isize, mode: &Mode) -> Result[(), IoError] {
     }
 }
 
-pub(parent) unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result[(), IoError] {
+pub(parent) unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result<(), IoError> {
     let raw = comptime if target.os == Os.Linux {
         linux.raw_mode(&device.before)
     } else {
@@ -115,7 +115,7 @@ pub(parent) unsafe fn forget(device: &Device) {
     unsafe { set_action(SIGWINCH, &device.at_size) }
 }
 
-unsafe fn action_of(signal: i32) -> Array[u64, 4] {
+unsafe fn action_of(signal: i32) -> Array<u64, 4> {
     unsafe {
         comptime if target.os == Os.Linux {
             linux.action_of(usize.from(signal))
@@ -125,7 +125,7 @@ unsafe fn action_of(signal: i32) -> Array[u64, 4] {
     }
 }
 
-unsafe fn set_action(signal: i32, action: &Array[u64, 4]) {
+unsafe fn set_action(signal: i32, action: &Array<u64, 4>) {
     unsafe {
         comptime if target.os == Os.Linux {
             linux.set_action(usize.from(signal), action)

@@ -98,11 +98,11 @@ impl CodePoint for AlertDescription {
 }
 
 impl Codec for AlertDescription {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         AlertDescription.of(u8.read(r)?)
     }
 }
@@ -164,11 +164,11 @@ impl CodePoint for HandshakeType {
 }
 
 impl Codec for HandshakeType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         HandshakeType.of(u8.read(r)?)
     }
 }
@@ -200,11 +200,11 @@ impl CodePoint for ContentType {
 }
 
 impl Codec for ContentType {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         ContentType.of(u8.read(r)?)
     }
 }
@@ -243,11 +243,11 @@ impl CodePoint for ProtocolVersion {
 }
 
 impl Codec for ProtocolVersion {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         ProtocolVersion.of(u16.read(r)?)
     }
 }
@@ -294,11 +294,11 @@ impl CodePoint for CipherSuite {
 }
 
 impl Codec for CipherSuite {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         CipherSuite.of(u16.read(r)?)
     }
 }
@@ -344,11 +344,11 @@ impl CodePoint for SignatureScheme {
 }
 
 impl Codec for SignatureScheme {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.number().encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         SignatureScheme.of(u16.read(r)?)
     }
 }

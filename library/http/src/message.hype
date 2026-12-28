@@ -69,7 +69,7 @@ pub struct Asked {
     pub host: String,
     pub headers: Headers,
     /// How long the headers said that the body is.
-    pub length: Option[u64],
+    pub length: Option<u64>,
     /// Whether the body comes only once this end has said that it reads it.
     pub waits: bool,
 }
@@ -88,7 +88,7 @@ pub fn has_bad_trailer(trailers: &Headers) -> bool {
 }
 
 /// How long the headers say that the body is, where they say so.
-pub fn length_said(headers: &Headers) -> Result[Option[u64], Malformed] {
+pub fn length_said(headers: &Headers) -> Result<Option<u64>, Malformed> {
     mut lengths = headers.all("content-length")
     let length = lengths.next() else { return Ok(None) }
     if lengths.next() is Some(_) || length.contains(",") {
@@ -98,7 +98,7 @@ pub fn length_said(headers: &Headers) -> Result[Option[u64], Malformed] {
 }
 
 /// Whether the client wants to be told that its body is read, before it sends that.
-pub fn expects(headers: &Headers) -> Result[bool, Malformed] {
+pub fn expects(headers: &Headers) -> Result<bool, Malformed> {
     let expected = headers.get("expect") else { return false }
     if !expected.eq_ignoring_ascii_case("100-continue") {
         fail Malformed.UnknownExpectation

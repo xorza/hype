@@ -12,14 +12,14 @@ use tasks.task.{Caller, Task, is_at}
 pub struct Scope {
     pub task: *mut Task,
     /// The one around it in the same task.
-    pub outer: Option[*mut Scope],
+    pub outer: Option<*mut Scope>,
     /// The last of the groups its part of the run waits for.
-    pub group: Option[*mut Group],
-    pub is_stopped: Atomic[bool],
+    pub group: Option<*mut Group>,
+    pub is_stopped: Atomic<bool>,
 }
 
 impl Scope {
-    pub fn new(task: *mut Task, outer: Option[*mut Scope]) -> Scope {
+    pub fn new(task: *mut Task, outer: Option<*mut Scope>) -> Scope {
         Scope(task:, outer:, group: None, is_stopped: Atomic.new(false))
     }
 
@@ -56,10 +56,10 @@ impl Scope {
     /// The first task of `group` and those before it in `scope`, or else in the scopes around it out to
     /// `last`.
     unsafe fn below(
-        group: Option[*mut Group],
+        group: Option<*mut Group>,
         scope: *mut Scope,
-        last: Option[*mut Scope],
-    ) -> Option[*mut Task] {
+        last: Option<*mut Scope>,
+    ) -> Option<*mut Task> {
         mut group = group
         mut scope = scope
         unsafe {
@@ -80,7 +80,7 @@ impl Scope {
     }
 
     /// Marks those of a task from its innermost out to `last`, and calls it.
-    unsafe fn mark(task: *mut Task, last: Option[*mut Scope], by: Caller) {
+    unsafe fn mark(task: *mut Task, last: Option<*mut Scope>, by: Caller) {
         unsafe {
             mut scope = Some((*task).scope)
             while scope is Some(at) {
@@ -120,7 +120,7 @@ test "a stop reaches what the scope waits for, and nothing around it" {
         Group.open(&mut inner)
         mut below = Group.new(&mut tasks[2], None, false)
         Group.open(&mut below)
-        let groups: Array[*mut Group, 5] = [
+        let groups: Array<*mut Group, 5> = [
             &mut whole,
             &mut whole,
             &mut inner,

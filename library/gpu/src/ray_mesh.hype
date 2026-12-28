@@ -53,7 +53,7 @@ impl RayMesh {
     export fn new(
         device: &Device,
         options: RayMeshOptions,
-    ) -> Result[RayMesh, GpuError] from (device, options) {
+    ) -> Result<RayMesh, GpuError> from (device, options) {
         let RayMeshOptions(label:, vertices_max:, triangles_max:, hits:) = options
         if vertices_max == 0 || triangles_max == 0 {
             panic("the mesh `${label}` holds nothing")

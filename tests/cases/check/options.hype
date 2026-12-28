@@ -13,7 +13,7 @@ fn play() { }
 @when(comments)
 fn skip() { skip_comment() }
 
-fn sized(rows: &Array[u8, options.rows_max]) -> usize { depth_of(rows) }
+fn sized(rows: &Array<u8, options.rows_max>) -> usize { depth_of(rows) }
 
 fn main() {
     let deep: usize = depth_max

@@ -121,7 +121,7 @@ typedef struct {
     Expr *receiver;
     Type owner;
     Type want;
-    // `Conv[i32]` of `Conv[i32].conv(x)`, whose function is called by the name of its trait.
+    // `Conv<i32>` of `Conv<i32>.conv(x)`, whose function is called by the name of its trait.
     const Node *trait;
 } CallSite;
 // Of a call of a trait's function on a parameter or a `dyn`, the arguments that its bound states,

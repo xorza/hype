@@ -28,13 +28,13 @@ fn one_of_two(a: bool, b: bool, c: bool) -> i64 {
 }
 
 @cold
-fn read_found(p: Option[&Pair], n: i64) -> i64 {
+fn read_found(p: Option<&Pair>, n: i64) -> i64 {
     let p = p else { return n }
     p.x * 10 + p.y + n
 }
 
 @derive(Copy)
-struct Found { count: i64, at: Option[&Pair] }
+struct Found { count: i64, at: Option<&Pair> }
 
 @cold
 fn one_or_none(kind: u8, is_many: bool) -> i64 {

@@ -9,14 +9,14 @@ use simplify.may_panic
 /// Which instructions of a function do something, or give what one that does needs.
 pub struct Live {
     /// By the instruction's index.
-    are: Vec[bool],
+    are: Vec<bool>,
     /// The block of each parameter, by its index.
-    blocks: Vec[BlockId],
+    blocks: Vec<BlockId>,
     /// The writes to each slot, in lists by their next one: they do something where it is read.
-    writes: Vec[(inst: ValueId, next: Option[usize])],
-    writes_of: Vec[Option[usize]],
+    writes: Vec<(inst: ValueId, next: Option<usize>)>,
+    writes_of: Vec<Option<usize>>,
     /// Those marked whose operands are still to mark.
-    waiting: Vec[ValueId],
+    waiting: Vec<ValueId>,
 }
 
 impl Live {
@@ -122,7 +122,7 @@ impl Live {
 }
 
 /// The slot that an instruction does nothing but write to.
-fn written_slot(function: &Function, op: Op) -> Option[Id[Slot]] {
+fn written_slot(function: &Function, op: Op) -> Option<Id<Slot>> {
     mut base = match op {
         .Store(to:, ..) => to.base,
         .Copy(to:, ..) => to,

@@ -1,6 +1,6 @@
 src/main.hype:13:24: error: expected `bool`, found an integer
 fn b() { let b: bool = here_of(&Kept(value: 1)) }
                        ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:14:29: error: expected `Kept[i32]`, found an integer
-fn c() { let b: Kept[i32] = here_of(&Kept(value: 1)) }
+src/main.hype:14:29: error: expected `Kept<i32>`, found an integer
+fn c() { let b: Kept<i32> = here_of(&Kept(value: 1)) }
                             ^^^^^^^^^^^^^^^^^^^^^^^^

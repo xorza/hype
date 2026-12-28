@@ -28,7 +28,7 @@ impl Show for Vec2 {
     }
 }
 
-fn generic[T: Show](heap: Heap, value: T)
+fn generic<T: Show>(heap: Heap, value: T)
         uses Out {
     say(heap, "<${value}>")
 }

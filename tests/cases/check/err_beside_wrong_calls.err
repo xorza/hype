@@ -7,19 +7,19 @@ src/main.hype:11:22: error: `Missing` is not declared
 src/main.hype:13:30: error: `Missing` is not declared
     fn sound(self: &Self, x: Missing) { }
                              ^^^^^^^
-src/main.hype:18:10: error: `literal` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:18:10: error: `literal` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.literal()
          ^^^^^^^
 src/main.hype:9:8: note: declared here
     fn literal(self: &1_i32) { }
        ^^^^^^^
-src/main.hype:19:10: error: `unknown` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:19:10: error: `unknown` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.unknown()
          ^^^^^^^
 src/main.hype:11:8: note: declared here
     fn unknown(self: Missing) { }
        ^^^^^^^
-src/main.hype:20:10: error: `sound` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:20:10: error: `sound` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.sound(1)
          ^^^^^
 src/main.hype:13:8: note: declared here
@@ -68,18 +68,18 @@ src/main.hype:47:5: error: expected `&[i64]`, found `&[u8]`
     &cells[1..3]
     ^^^^^^^^^^^^
 src/main.hype:56:12: error: `Missing` is not declared
-fn held[M: Missing](a: M) { }
+fn held<M: Missing>(a: M) { }
            ^^^^^^^
-src/main.hype:59:13: error: nothing here states the argument of `N`: a call states it in `[]`
+src/main.hype:59:13: error: nothing here states the argument of `N`: a call states it in `< >`
     let a = filled(functions)
             ^^^^^^
 src/main.hype:60:5: error: a closure does not implement `Copy`
     copied(functions)
     ^^^^^^^^^^^^^^^^^
 src/main.hype:52:14: note: required by this bound
-fn copied[T: Copy](value: T) { }
+fn copied<T: Copy>(value: T) { }
              ^^^^
-src/main.hype:61:13: error: nothing here states the argument of `I`: a call states it in `[]`
+src/main.hype:61:13: error: nothing here states the argument of `I`: a call states it in `< >`
     let b = put
             ^^^
 src/main.hype:63:17: error: expected `u8`, found a closure
@@ -89,19 +89,19 @@ src/main.hype:69:12: error: `Missing` is not declared
     let a: Missing = run(|| {
            ^^^^^^^
 src/main.hype:74:15: error: `Pair` takes 2 generic arguments, and 1 is written
-fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
               ^^^^^^^^^^^^^
 src/main.hype:74:20: error: `Missing` is not declared
-fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                    ^^^^^^^
 src/main.hype:74:33: error: `Pair` takes 2 generic arguments, and 1 is written
-fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                 ^^^^^^^^
 src/main.hype:74:46: error: `Pair` takes 2 generic arguments, and 3 are written
-fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                              ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:74:79: error: `T` has no method `go`
-fn late[T](a: Pair[Missing], b: Pair[u8], c: Pair[Missing, u8, u8], t: T) { T.go() }
+fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                                                               ^^
 src/main.hype:79:5: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
     unsafe { (*p).a.move() }

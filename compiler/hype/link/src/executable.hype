@@ -16,7 +16,7 @@ use target.platform.Target
 
 /// The executable for `target`, which starts at the first function, and its debug file. The code
 /// is of the target's architecture, which nothing here can see.
-export fn link(heap: Heap, object: &Object, output: &Output) -> Result[Linked, LinkError]
+export fn link(heap: Heap, object: &Object, output: &Output) -> Result<Linked, LinkError>
         uses Threads {
     assert(object.functions.len() != 0)
     let Output(target:, name:, is_windowed:, macos:) = *output
@@ -37,7 +37,7 @@ export struct Output {
     /// Whether the program opens windows, for which no console is opened where it is started from none.
     export is_windowed: bool,
     /// The first macOS it runs on, where that is a later one than each program asks for.
-    export macos: Option[u16],
+    export macos: Option<u16>,
 }
 
 test "an executable is of the format of its target" fn(heap: Heap)

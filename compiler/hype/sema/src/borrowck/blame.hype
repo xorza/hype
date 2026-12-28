@@ -26,7 +26,7 @@ use value.symbol.Symbol
 pub(parent) struct Holder {
     pub(parent) local: LocalId,
     /// The position of the capture, of a closure's.
-    pub(parent) capture: Option[usize],
+    pub(parent) capture: Option<usize>,
 }
 
 /// The points of a way of values from one region to another: that of its first step, by which what
@@ -83,7 +83,7 @@ pub(parent) fn holder_name(borrowck: &Borrowck, holder: Holder) -> Symbol {
 }
 
 /// The position of the capture that a place reached through a closure's is in.
-fn capture_of(borrowck: &Borrowck, place: Place) -> Option[usize] {
+fn capture_of(borrowck: &Borrowck, place: Place) -> Option<usize> {
     for step in &borrowck.of.mir.projections[place.projection] {
         if *step is .Field(field) {
             return Some(field)
@@ -119,7 +119,7 @@ pub(parent) fn blame(borrowck: &Borrowck, heap: Heap, long: RegionId, short: Reg
     let constraints = &borrowck.solved.constraints
     mut is_seen = Vec.filled(heap, borrowck.solved.region_count, false)
     is_seen[long.index()] = true
-    mut queue: Vec[(region: RegionId, first: Option[Point])] = Vec.new(heap)
+    mut queue: Vec<(region: RegionId, first: Option<Point>)> = Vec.new(heap)
     queue.push((region: long, first: None))
     mut next = 0_usize
     loop {

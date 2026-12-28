@@ -52,8 +52,8 @@ pub fn constant_time_less_or_eq_bytes(x: &[u8], y: &[u8]) -> u64 {
         len -= 8
     }
     if len > 0 {
-        mut xb = Array[u8, 8].filled(0)
-        mut yb = Array[u8, 8].filled(0)
+        mut xb = Array<u8, 8>.filled(0)
+        mut yb = Array<u8, 8>.filled(0)
         (&mut xb[8 - len..]).copy_from(&x[..len])
         (&mut yb[8 - len..]).copy_from(&y[..len])
         b = sub_64(be_u64(&yb), be_u64(&xb), b).borrow_out

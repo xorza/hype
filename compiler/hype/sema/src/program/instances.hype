@@ -23,21 +23,21 @@ use source.source_file.FileId
 use source.span.Span
 
 export struct Instances {
-    named: Interner[Instance],
-    rows: SideTable[Instance, InstanceRow],
+    named: Interner<Instance>,
+    rows: SideTable<Instance, InstanceRow>,
     /// In the order they were made, which a backend and the dumps go by.
-    made: Table[MadeInstance],
+    made: Table<MadeInstance>,
     /// How many of a generic function were made since they were counted anew.
     generic_count: usize,
     /// The body of each generic function checked without an error, its parameters in it.
-    generic: Map[DefId, Mir],
-    pub defaults_taken: Vec[DefaultTaken],
+    generic: Map<DefId, Mir>,
+    pub defaults_taken: Vec<DefaultTaken>,
 }
 
 @derive(Copy)
 struct InstanceRow {
     /// Of a generic function.
-    caller: Option[Caller],
+    caller: Option<Caller>,
     body: InstanceBody,
 }
 
@@ -48,7 +48,7 @@ pub enum InstanceBody {
     Named,
     /// It is checked by itself, as its function reflects. The instance is of `signature`.
     Checking(signature: Signature),
-    Made(made: Id[MadeInstance]),
+    Made(made: Id<MadeInstance>),
     /// It has an error, and is not tried again.
     Failed(reported: Reported),
 }
@@ -83,7 +83,7 @@ impl Instances {
     }
 
     /// The id of one that is named.
-    export fn find(self: &Self, instance: &Instance) -> Option[InstanceId] {
+    export fn find(self: &Self, instance: &Instance) -> Option<InstanceId> {
         self.named.find(instance)
     }
 
@@ -96,7 +96,7 @@ impl Instances {
     }
 
     /// What reached `id` first, of a generic function.
-    pub fn caller(self: &Self, id: InstanceId) -> Option[Caller] {
+    pub fn caller(self: &Self, id: InstanceId) -> Option<Caller> {
         self.rows[id].caller
     }
 
@@ -135,7 +135,7 @@ impl Instances {
 
     /// Those with a body, each function with no generic parameters in the order declared, then each instance
     /// of a generic one as it was reached.
-    export fn made(self: &Self) -> &Table[MadeInstance] {
+    export fn made(self: &Self) -> &Table<MadeInstance> {
         &self.made
     }
 
@@ -149,7 +149,7 @@ impl Instances {
         self.generic_count
     }
 
-    pub fn made_of(self: &Self, id: InstanceId) -> Option[&MadeInstance] {
+    pub fn made_of(self: &Self, id: InstanceId) -> Option<&MadeInstance> {
         match self.rows[id].body {
             .Made(made) => Some(&self.made[made]),
             _ => None,
@@ -168,12 +168,12 @@ impl Instances {
         assert(before is None)
     }
 
-    pub fn generic(self: &Self, def: DefId) -> Option[&Mir] {
+    pub fn generic(self: &Self, def: DefId) -> Option<&Mir> {
         self.generic.get(&def)
     }
 }
 
-impl Index[InstanceId] for Instances {
+impl Index<InstanceId> for Instances {
     type Output = Instance
 
     fn index(self: &Self, id: InstanceId) -> &Instance {

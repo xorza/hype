@@ -1,7 +1,7 @@
 src/main.hype:23:35: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn reads(row: Row) { let _ = &row[0..1] }
                                   ^
-src/main.hype:25:37: error: `Row` does not implement `IndexMut[Range[{integer}]]`
+src/main.hype:25:37: error: `Row` does not implement `IndexMut<Range<{integer}>>`
 fn changes(row: Row) { let _ = &mut row[0..1] }
                                     ^^^^^^^^^
 src/main.hype:25:37: error: `row` is not declared `mut`
@@ -10,7 +10,7 @@ fn changes(row: Row) { let _ = &mut row[0..1] }
 src/main.hype:25:12: note: declared here
 fn changes(row: Row) { let _ = &mut row[0..1] }
            ^^^
-src/main.hype:27:41: error: `Row` does not implement `IndexMut[usize]`
+src/main.hype:27:41: error: `Row` does not implement `IndexMut<usize>`
 fn changes_one(row: Row) { let _ = &mut row[0] }
                                         ^^^^^^
 src/main.hype:27:41: error: `row` is not declared `mut`
@@ -28,7 +28,7 @@ fn changes_a_column(column: Column) { let _ = &mut column[0..1] }
 src/main.hype:29:59: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn changes_a_column(column: Column) { let _ = &mut column[0..1] }
                                                           ^
-src/main.hype:31:58: error: `Column` does not implement `Index[Range[u8]]`
+src/main.hype:31:58: error: `Column` does not implement `Index<Range<u8>>`
 fn changes_by_a_known(mut column: Column) { let _ = &mut column[0..1_u8] }
                                                          ^^^^^^^^^^^^^^^
 src/main.hype:37:20: error: expected `&[u8]`, found `&u8`

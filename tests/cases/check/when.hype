@@ -150,7 +150,7 @@ test "tests see what is there for them" {
 @when(target.os == Os.Linux)
 test "on one system" { let _n = of_linux() + of_tests() }
 
-struct Counted[T] {
+struct Counted<T> {
     rows: T,
     comptime if test { fake: Rows }
 }

@@ -7,7 +7,7 @@ use core.vec.Vec
 use std.fs.{File, Fs, OpenMode}
 use tls.certified_key.CertifiedKey
 
-export fn read_file(heap: Heap, path: &Str) -> Vec[u8]
+export fn read_file(heap: Heap, path: &Str) -> Vec<u8>
         uses Fs {
     let file = File.open(path, OpenMode.Read) catch why { panic("${path}: ${why}") }
     defer file.close()

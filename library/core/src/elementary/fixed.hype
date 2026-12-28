@@ -9,7 +9,7 @@ use marker.Copy
 comptime COUNT: usize = 11
 
 @derive(Copy)
-pub struct Fixed { words: Array[u64, 11], is_negative: bool }
+pub struct Fixed { words: Array<u64, 11>, is_negative: bool }
 
 /// The sine and the cosine of one angle.
 @derive(Copy)
@@ -43,7 +43,7 @@ pub comptime HALF_PI = Fixed.new(
 )
 
 impl Fixed {
-    pub fn new(words: Array[u64, 11]) -> Fixed {
+    pub fn new(words: Array<u64, 11>) -> Fixed {
         Fixed(words:, is_negative: false)
     }
 
@@ -107,7 +107,7 @@ impl Fixed {
 
     pub fn mul(self: Self, other: Fixed) -> Fixed {
         // One word more than are kept, below them.
-        mut sum: Array[u64, 12] = Array.filled(0)
+        mut sum: Array<u64, 12> = Array.filled(0)
         for at in 0..COUNT {
             let word = self.words[at]
             if word == 0 {
@@ -129,7 +129,7 @@ impl Fixed {
                 sum[place] = carry
             }
         }
-        mut words: Array[u64, 11] = Array.filled(0)
+        mut words: Array<u64, 11> = Array.filled(0)
         for at in 0..COUNT {
             words[at] = sum[at + 1]
         }
@@ -226,8 +226,8 @@ impl Fixed {
 }
 
 /// The product of `words` and `by`, two words longer.
-fn multiply(words: &Array[u64, 11], by: u64) -> Array[u64, 13] {
-    mut product: Array[u64, 13] = Array.filled(0)
+fn multiply(words: &Array<u64, 11>, by: u64) -> Array<u64, 13> {
+    mut product: Array<u64, 13> = Array.filled(0)
     let parts = [by & 0xffff_ffff, by >> 32]
     for first in 0..2_usize {
         mut carry = 0_u64
@@ -242,10 +242,10 @@ fn multiply(words: &Array[u64, 11], by: u64) -> Array[u64, 13] {
 }
 
 /// `words * 2^by`, without what is past the ends.
-pub fn moved(words: &[u64], by: i64) -> Array[u64, 11] {
+pub fn moved(words: &[u64], by: i64) -> Array<u64, 11> {
     let shift = u64.from(-by & 31)
     let first = -by >> 5
-    mut out: Array[u64, 11] = Array.filled(0)
+    mut out: Array<u64, 11> = Array.filled(0)
     for at in 0..COUNT {
         let from = first + i64.from(at)
         let both = word_of(words, from) | word_of(words, from + 1) << 32

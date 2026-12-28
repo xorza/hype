@@ -169,9 +169,9 @@ test "the arms that are left out are written" fn(heap: Heap) {
         // Inside of others, by reference, where a guard covers nothing.
         (
             text:
-                "use core.panic.{not_implemented, panic}\nuse shapes.Shape\nfn f(s: &Option[Shape], b: bool) { match ‹s, b { Some(.Ring(.A)), true => { }, Some(.Dot), _ if b => { }, None, _ => panic(\"\"), } }\n",
+                "use core.panic.{not_implemented, panic}\nuse shapes.Shape\nfn f(s: &Option<Shape>, b: bool) { match ‹s, b { Some(.Ring(.A)), true => { }, Some(.Dot), _ if b => { }, None, _ => panic(\"\"), } }\n",
             written:
-                "use core.panic.{not_implemented, panic}\nuse shapes.Shape\nfn f(s: &Option[Shape], b: bool) {\n    match s, b {\n        Some(.Ring(.A)), true => { },\n        Some(.Dot), _ if b => { },\n        None, _ => panic(\"\"),\n        Some(.Dot), _ => not_implemented(),\n        Some(.Rect(..)), _ => not_implemented(),\n        Some(.Ring(.B)), _ => not_implemented(),\n        Some(.Ring(.A)), false => not_implemented(),\n    }\n}\n",
+                "use core.panic.{not_implemented, panic}\nuse shapes.Shape\nfn f(s: &Option<Shape>, b: bool) {\n    match s, b {\n        Some(.Ring(.A)), true => { },\n        Some(.Dot), _ if b => { },\n        None, _ => panic(\"\"),\n        Some(.Dot), _ => not_implemented(),\n        Some(.Rect(..)), _ => not_implemented(),\n        Some(.Ring(.B)), _ => not_implemented(),\n        Some(.Ring(.A)), false => not_implemented(),\n    }\n}\n",
         ),
         // A struct is named, so it is brought in.
         (
@@ -205,7 +205,7 @@ test "the arms that are left out are written" fn(heap: Heap) {
         // A number and a text have too many.
         "fn f(n: u8) { match ‹n { 1 => { } } }\n",
         "fn f(n: u8) { match ‹n { } }\n",
-        "fn f(t: Option[&Str]) { match ‹t { Some(\"a\") => { }, None => { } } }\n",
+        "fn f(t: Option<&Str>) { match ‹t { Some(\"a\") => { }, None => { } } }\n",
         // Nothing is left out.
         "fn f(b: bool) { match ‹b { _ => { } } }\n",
         // As many patterns as values are missing first.
@@ -214,7 +214,7 @@ test "the arms that are left out are written" fn(heap: Heap) {
         assert(offered(heap, *text, "").is_empty())
     }
     assert(
-        written(heap, "fn f(t: Option[&Str]) { match ‹t { None => { } } }\n", "", ARMS)
+        written(heap, "fn f(t: Option<&Str>) { match ‹t { None => { } } }\n", "", ARMS)
             .as_str()
             .contains("Some(_) => not_implemented(),"),
     )
@@ -230,10 +230,10 @@ test "what else is missing is written" fn(heap: Heap) {
         pub struct Name { pub a: bool }
         pub struct Shut { pub x: u8, hidden: u8 }
         pub enum Shape { Rect(w: u8, h: u8) }
-        pub trait Fill[T, U] {
+        pub trait Fill<T, U> {
             type Ink
             /// It fills.
-            fn fill(self: &mut Self, with_it: &T, wide: far.Wide) -> Option[Self.Ink]
+            fn fill(self: &mut Self, with_it: &T, wide: far.Wide) -> Option<Self.Ink>
             fn plain(self: &Self) { }
             fn made(of: U, // Of it.
                 n: Wide) -> Self
@@ -259,10 +259,10 @@ test "what else is missing is written" fn(heap: Heap) {
         // Its functions, by the names that stand here.
         (
             text:
-                "use shapes.{Fill, Name}\nstruct S { }\nimpl ‹Fill[u8, Array[Name, 2]] for S {\n    type Ink = u8\n    // More.\n}\n",
+                "use shapes.{Fill, Name}\nstruct S { }\nimpl ‹Fill<u8, Array<Name, 2>> for S {\n    type Ink = u8\n    // More.\n}\n",
             title: "Write the functions that are left out",
             written:
-                "use core.panic.not_implemented\nuse other.far.Wide\nuse shapes.{Fill, Name}\nstruct S { }\nimpl Fill[u8, Array[Name, 2]] for S {\n    type Ink = u8\n    // More.\n\n    fn fill(self: &mut Self, with_it: &u8, wide: Wide) -> Option[Self.Ink] {\n        not_implemented()\n    }\n\n    fn made(of: Array[Name, 2], n: Wide) -> Self {\n        not_implemented()\n    }\n}\n",
+                "use core.panic.not_implemented\nuse other.far.Wide\nuse shapes.{Fill, Name}\nstruct S { }\nimpl Fill<u8, Array<Name, 2>> for S {\n    type Ink = u8\n    // More.\n\n    fn fill(self: &mut Self, with_it: &u8, wide: Wide) -> Option<Self.Ink> {\n        not_implemented()\n    }\n\n    fn made(of: Array<Name, 2>, n: Wide) -> Self {\n        not_implemented()\n    }\n}\n",
         ),
         (
             text: "use shapes.Out\nstruct S { }\nimpl ‹Out for S { }\n",
@@ -338,9 +338,9 @@ test "what else is missing is written" fn(heap: Heap) {
             written: "fn f(mut n: u8) {\n    n = 2\n}\n",
         ),
         (
-            text: "fn f(o: Option[u8]) { if o is Some(n) { ‹n = 2 } }\n",
+            text: "fn f(o: Option<u8>) { if o is Some(n) { ‹n = 2 } }\n",
             title: "Declare `n` by `mut`",
-            written: "fn f(o: Option[u8]) {\n    if o is Some(mut n) {\n        n = 2\n    }\n}\n",
+            written: "fn f(o: Option<u8>) {\n    if o is Some(mut n) {\n        n = 2\n    }\n}\n",
         ),
         (
             text: "use shapes.Name\nfn f(o: Name) { let Name(a:) = o\n    ‹a = true }\n",
@@ -402,9 +402,9 @@ test "what else is missing is written" fn(heap: Heap) {
         // An `impl` that no text has.
         "use shapes.Area\n@derive(‹Area) struct S { }\n",
         // A name for a part of what is lent, and that of an error.
-        "fn f(o: &Option[u8]) { if o is Some(n) { ‹n = &2 } }\n",
+        "fn f(o: &Option<u8>) { if o is Some(n) { ‹n = &2 } }\n",
         "struct P { x: u8, y: u8 }\nfn f(p: &P) { let P(x:, y:) = p\n    ‹x = y }\n",
-        "fn f(o: Result[u8, u8]) -> u8 { o catch e { ‹e = 2\n    e } }\n",
+        "fn f(o: Result<u8, u8>) -> u8 { o catch e { ‹e = 2\n    e } }\n",
         // A type alone.
         "struct S { }\ntrait T { type Of }\nimpl ‹T for S { }\n",
     ] {
@@ -421,11 +421,11 @@ test "what else is missing is written" fn(heap: Heap) {
     )
     // What it writes is wrong, and not only what was hidden by what was missing.
     let shapes =
-        "pub trait Fold[T] { fn fold[U](self: &Self, with_it: U) -> T }\npub struct Shape { }\npub enum Two { A, B }\n"
+        "pub trait Fold<T> { fn fold<U>(self: &Self, with_it: U) -> T }\npub struct Shape { }\npub enum Two { A, B }\n"
     assert(
         written(
             heap,
-            "use shapes.Fold\nstruct Few[T] { n: T }\nimpl[U] ‹Fold[U] for Few[U] { }\n",
+            "use shapes.Fold\nstruct Few<T> { n: T }\nimpl<U> ‹Fold<U> for Few<U> { }\n",
             shapes,
             "Write the functions that are left out",
         ).as_str() ==

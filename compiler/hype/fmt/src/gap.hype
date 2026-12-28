@@ -16,7 +16,7 @@ pub struct Comment {
 
 /// What stands between two tokens: the comments, each at most once in what is written.
 pub struct Gap {
-    comments: Vec[Comment],
+    comments: Vec<Comment>,
     /// How many of `comments` are written.
     written: usize,
     /// The line ends after the last comment, or in the whole gap where there is none.
@@ -58,13 +58,13 @@ impl Gap {
     }
 
     /// The next comment not written yet.
-    pub fn next(self: &Self) -> Option[Comment] {
+    pub fn next(self: &Self) -> Option<Comment> {
         Some(*self.comments.as_slice().get(self.written)?)
     }
 
     /// The next comment, where it stands on the line of the token before it; it counts as
     /// written.
-    pub fn take_trailing(self: &mut Self) -> Option[Comment] {
+    pub fn take_trailing(self: &mut Self) -> Option<Comment> {
         let comment = self.next()?
         if comment.line_ends > 0 {
             return None
@@ -74,7 +74,7 @@ impl Gap {
     }
 
     /// The next comment, which counts as written.
-    pub fn take(self: &mut Self) -> Option[Comment] {
+    pub fn take(self: &mut Self) -> Option<Comment> {
         let comment = self.next()?
         self.written += 1
         Some(comment)

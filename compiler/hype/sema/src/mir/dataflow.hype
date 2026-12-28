@@ -23,7 +23,7 @@ use value.symbol.Symbol
 /// Which places of a body may hold a value and which may hold none, where each of its blocks
 /// starts. Rustc's two analyses of the places that may be initialized and that may not be,
 /// over its move paths.
-pub struct Dataflow { pub(parent) paths: MovePaths, entry: EntryStates[MovePath, Holding] }
+pub struct Dataflow { pub(parent) paths: MovePaths, entry: EntryStates<MovePath, Holding> }
 
 /// What a path holds on the ways to a point.
 @derive(Copy, Eq)
@@ -39,13 +39,13 @@ pub(parent) enum Holding {
 /// What the paths of a body may hold at one point, of the locals in scope there that some statement
 /// moves out of or ends: every other one holds its value wherever it is read. What happens to a path
 /// happens to every path inside it.
-pub(parent) comptime State = SparseMap[MovePath, Holding]
+pub(parent) comptime State = SparseMap<MovePath, Holding>
 
 /// A must-close value that may still be held where it ends with no close.
 @derive(Copy, Eq)
 pub struct Unclosed {
     /// The binding it is, or is a part of, where it is of one.
-    pub name: Option[Symbol],
+    pub name: Option<Symbol>,
     /// What ends it: the scope it ends with, the pattern that leaves it, or the assignment
     /// that writes over it.
     pub ended: NodeId,
@@ -64,7 +64,7 @@ pub struct MovedUse {
 
 /// What a path holds that holds these on two ways to one point: one it has not come into scope on
 /// gives it nothing.
-fn join(a: Option[Holding], b: Option[Holding]) -> Holding {
+fn join(a: Option<Holding>, b: Option<Holding>) -> Holding {
     let a = a else Holding.Nothing
     let b = b else Holding.Nothing
     if a == b { a } else { Holding.Either }
@@ -171,7 +171,7 @@ impl Dataflow {
     /// type may have one, where its place may hold the value. A destructor reads what the
     /// value refers to, so the drop uses it, as rustc's drop-liveness does where the place
     /// may be initialized.
-    pub fn destroying_drops(self: &Self, program: &Program, mir: &Mir, found: &mut BitSet[Block]) {
+    pub fn destroying_drops(self: &Self, program: &Program, mir: &Mir, found: &mut BitSet<Block>) {
         self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
             .Drop(place) => {
                 // A place no statement moves is what its nearest path holds.
@@ -187,7 +187,7 @@ impl Dataflow {
 
     /// The path that keeps a statement or a block's end from what it does with a place, where
     /// one may hold no value: the place itself, a part of it, or what it is a part of.
-    fn missing(self: &Self, mir: &Mir, effect_def: Effect, state: &State) -> Option[MovePathId] {
+    fn missing(self: &Self, mir: &Mir, effect_def: Effect, state: &State) -> Option<MovePathId> {
         let path = match effect_def {
             .Read(place) | .Move(place) | .Drop(place) => {
                 let found = self.paths.find(mir, place)
@@ -215,7 +215,7 @@ impl Dataflow {
 
     /// The body's uses of a place that may hold no value, to `found`, which holds none of
     /// another body: the first after each move, as rustc reports a move's uses once.
-    pub fn uses_after_moves(self: &Self, heap: Heap, lowered: &Lowered, found: &mut Vec[MovedUse]) {
+    pub fn uses_after_moves(self: &Self, heap: Heap, lowered: &Lowered, found: &mut Vec<MovedUse>) {
         assert(found.is_empty())
         let mir = &lowered.mir
         self.walk(heap, mir, |at, nth, effect_def, state| {
@@ -235,7 +235,7 @@ impl Dataflow {
     /// The body's ends of a must-close value that may hold one, to `found`, which holds none
     /// of another body: as `DESIGN.md` has it, such a value is closed, taken apart or passed
     /// on, and never dropped.
-    pub fn unclosed(self: &Self, program: &Program, mir: &Mir, found: &mut Vec[Unclosed]) {
+    pub fn unclosed(self: &Self, program: &Program, mir: &Mir, found: &mut Vec<Unclosed>) {
         assert(found.is_empty())
         self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
             .Drop(place) => {
@@ -300,7 +300,7 @@ impl Dataflow {
     }
 
     /// Where the read of `place` is written that is the effect at position `nth` of a point.
-    fn read_of(lowered: &Lowered, at: Point, nth: usize, place: Place) -> Option[NodeId] {
+    fn read_of(lowered: &Lowered, at: Point, nth: usize, place: Place) -> Option<NodeId> {
         mut position = 0_usize
         mut earlier = 0_usize
         MovePaths.effects(&lowered.mir, at, |effect_def| {
@@ -314,7 +314,7 @@ impl Dataflow {
 
     /// Where what a statement or a block's end does with a place, as the effect at position `nth`
     /// of the point, is written.
-    fn written(lowered: &Lowered, at: Point, nth: usize, effect_def: Effect) -> Option[NodeId] {
+    fn written(lowered: &Lowered, at: Point, nth: usize, effect_def: Effect) -> Option<NodeId> {
         let mir = &lowered.mir
         match effect_def {
             // Only a place the body names is read where it may hold no value.
@@ -347,10 +347,10 @@ impl Dataflow {
         path: MovePathId,
     ) -> (moved: NodeId, is_of_earlier_turn: bool) {
         let mir = &lowered.mir
-        mut effects: Vec[Effect] = Vec.new(heap)
+        mut effects: Vec<Effect> = Vec.new(heap)
         mut is_scanned = Vec.filled(heap, mir.blocks.len(), false)
         // The blocks whose every effect is still to scan, the nearest first.
-        mut queue: Vec[BlockId] = Vec.new(heap)
+        mut queue: Vec<BlockId> = Vec.new(heap)
         mut next = 0_usize
         mut before = self.last_end(lowered, at, Some(nth), path, &mut effects)
         mut is_way_back = false
@@ -386,9 +386,9 @@ impl Dataflow {
         self: &Self,
         lowered: &Lowered,
         last: Point,
-        end: Option[usize],
+        end: Option<usize>,
         path: MovePathId,
-        effects: &mut Vec[Effect],
+        effects: &mut Vec<Effect>,
     ) -> Before {
         let mir = &lowered.mir
         for back in 0..=last.statement {

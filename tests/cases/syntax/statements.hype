@@ -8,7 +8,7 @@ fn f() {
     (mut a:, let b:) = pair
     (a: let c, b: mut d): Pair = pair
     mut Symbols(names:, ..) = made()
-    Goal[i32](let args:, by: mut (a:, b:)) = goal
+    Goal<i32>(let args:, by: mut (a:, b:)) = goal
     shapes.Goal(mut a) = goal
     let (min: lo, max: hi) = range(&xs)
     let File(fd:) = self

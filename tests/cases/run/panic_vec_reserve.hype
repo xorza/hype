@@ -8,6 +8,6 @@ use core.alloc.Heap
 use core.vec.Vec
 
 fn main(heap: Heap) {
-    mut list: Vec[u8] = Vec.new(heap)
+    mut list: Vec<u8> = Vec.new(heap)
     list.reserve(!0_usize - 10)
 }

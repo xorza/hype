@@ -63,9 +63,9 @@ impl Show for Percent {
 
 /// The text that one in a URL stands for, whatever is written there by a `%`. A `+` is a `+`. Bytes that are no UTF-8 are an
 /// error at the first of them.
-export fn read(heap: Heap, text: &Str) -> Result[String, TextError] {
+export fn read(heap: Heap, text: &Str) -> Result<String, TextError> {
     let bytes = text.as_bytes()
-    mut read: Vec[u8] = Vec.new(heap)
+    mut read: Vec<u8> = Vec.new(heap)
     read.reserve(bytes.len())
     mut at = 0_usize
     while at < bytes.len() {

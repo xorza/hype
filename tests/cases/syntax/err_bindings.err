@@ -50,7 +50,7 @@ err_bindings.hype:19:9: error: expected a name, found a number
     mut 3 = 4
         ^
 err_bindings.hype:22:28: error: a new name takes a `let` or a `mut`, before it or before the brackets around it
-    (mut a:, b: Pair[x, y](z)) = 3
+    (mut a:, b: Pair<x, y>(z)) = 3
                            ^
 err_bindings.hype:24:5: error: these parentheses hold nothing apart: leave them out
     (let) = 3
@@ -227,7 +227,7 @@ File
                   value: MutBind name=a
                 Labeled name=b
                   value: Call
-                    callee: Bracket
+                    callee: Generic
                       base: Name Pair
                       args:
                         Name x

@@ -16,7 +16,7 @@ comptime LANES: usize = 8
 /// A list of bytes whose room is there before what fills it, so a number is a store and no call.
 pub struct ByteBuffer {
     /// Those that are written, and room after them.
-    bytes: Vec[u8],
+    bytes: Vec<u8>,
     len: usize,
 }
 
@@ -26,12 +26,12 @@ impl ByteBuffer {
     }
 
     /// Writes after what is in `bytes`, in the room that has.
-    pub fn after(bytes: Vec[u8]) -> ByteBuffer {
+    pub fn after(bytes: Vec<u8>) -> ByteBuffer {
         let len = bytes.len()
         ByteBuffer(bytes: bytes.move(), len:)
     }
 
-    pub fn finish(self: Self) -> Vec[u8] {
+    pub fn finish(self: Self) -> Vec<u8> {
         let ByteBuffer(bytes: all, len:) = self.move()
         mut bytes = all.move()
         bytes.truncate(len)
@@ -66,7 +66,7 @@ impl ByteBuffer {
     fn put(self: &mut Self, value: u64, len: usize) {
         self.reserve(WIDTH)
         // All of them and what is no number of its own after, which the next ones go over.
-        let two = Simd[u8, WIDTH].from_bits(Simd[u64, 2].filled(value))
+        let two = Simd<u8, WIDTH>.from_bits(Simd<u64, 2>.filled(value))
         two.store(&mut self.bytes.as_mut_slice()[self.len..])
         self.len += len
     }
@@ -96,7 +96,7 @@ impl ByteBuffer {
         let whole = values.len() - values.len() % LANES
         mut at = 0_usize
         while at < whole {
-            let bytes = Simd[u8, 32].from_bits(Simd[f32, LANES].load(&values[at..]))
+            let bytes = Simd<u8, 32>.from_bits(Simd<f32, LANES>.load(&values[at..]))
             bytes.store(&mut self.bytes.as_mut_slice()[self.len..])
             self.len += 32
             at += LANES

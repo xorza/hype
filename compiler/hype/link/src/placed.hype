@@ -18,7 +18,7 @@ pub comptime SLOT_LEN: usize = 8
 
 /// The datums of one kind, one after another, each at its alignment.
 pub struct Data {
-    pub bytes: Vec[u8],
+    pub bytes: Vec<u8>,
     /// The largest of its datums' alignments, and 1 where there is none.
     pub align: usize,
 }
@@ -29,9 +29,9 @@ pub struct DataLayout {
     pub addresses: Data,
     pub writable: Data,
     /// Where each datum starts in the data of its kind, by the datum's index.
-    pub offsets: Vec[usize],
+    pub offsets: Vec<usize>,
     /// Where each address is in the data of [`DatumKind.Addresses`], in order.
-    pub address_places: Vec[usize],
+    pub address_places: Vec<usize>,
 }
 
 impl DataLayout {
@@ -62,7 +62,7 @@ pub struct Addresses {
     /// Where the eight bytes of each import are.
     pub slots: &[usize],
     /// Where the table is that an executable for Linux moves its own addresses by.
-    pub moved: Option[usize],
+    pub moved: Option<usize>,
 }
 
 impl Addresses {
@@ -107,7 +107,7 @@ pub fn patch_data(
     object: &Object,
     layout: &mut DataLayout,
     addrs: Addresses,
-) -> Result[(), LinkError] {
+) -> Result<(), LinkError> {
     for relocation in &object.data_relocations {
         let kind = object.datums[relocation.datum].kind
         let start = layout.offsets[relocation.datum.index()]
@@ -148,7 +148,7 @@ pub struct Placed {
 
 impl Placed {
     /// Appends the code with every address in it.
-    pub fn put_code(self: Self, file: &mut File) -> Result[(), LinkError] {
+    pub fn put_code(self: Self, file: &mut File) -> Result<(), LinkError> {
         let Placed(object:, data:, addrs:, ..) = self
         let start = file.len()
         file.put_bytes(object.code.as_slice())

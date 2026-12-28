@@ -7,7 +7,7 @@ use core.simd.Simd
 pub struct Xxh64 {
     lanes: Lanes,
     /// What came since the last whole 32 bytes.
-    held: Array[u8, 32],
+    held: Array<u8, 32>,
     len: u64,
 }
 
@@ -93,7 +93,7 @@ impl Lanes {
         mut (a:, b:, c:, d:) = (a:, b:, c:, d:)
         mut rest = bytes
         while rest.len() >= 32 {
-            let words = Simd[u64, 4].from_bits(Simd[u8, 32].load(rest)).to_array()
+            let words = Simd<u64, 4>.from_bits(Simd<u8, 32>.load(rest)).to_array()
             a = round(a, words[0])
             b = round(b, words[1])
             c = round(c, words[2])

@@ -61,20 +61,20 @@ fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
 err_lists.hype:35:45: error: expected an item, found `{`
 fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
                                             ^
-err_lists.hype:38:9: error: `[]` with nothing in it is left out
-struct B[] { b: A[] }
+err_lists.hype:38:9: error: `<>` with nothing in it is left out
+struct B<> { b: A<> }
         ^
-err_lists.hype:38:18: error: `[]` with nothing in it is left out
-struct B[] { b: A[] }
+err_lists.hype:38:18: error: `<>` with nothing in it is left out
+struct B<> { b: A<> }
                  ^
-err_lists.hype:39:8: error: `[]` with nothing in it is left out
-fn none[]() { f[](xs[], []) }
+err_lists.hype:39:8: error: `<>` with nothing in it is left out
+fn none<>() { f<>(xs[], []) }
        ^
-err_lists.hype:39:16: error: `[]` with nothing in it is left out
-fn none[]() { f[](xs[], []) }
+err_lists.hype:39:16: error: `<>` with nothing in it is left out
+fn none<>() { f<>(xs[], []) }
                ^
 err_lists.hype:39:21: error: `[]` with nothing in it is left out
-fn none[]() { f[](xs[], []) }
+fn none<>() { f<>(xs[], []) }
                     ^
 err_lists.hype:40:11: error: a variant with no fields is written with no `()`
 enum G { A(), B(,), C }
@@ -269,13 +269,13 @@ File
       members:
         FieldDecl visibility=Private
           name: Name b
-          ty: Bracket
+          ty: Generic
             base: Name A
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=none
       body: Block
         statements:
           Call
-            callee: Bracket
+            callee: Generic
               base: Name f
             args:
               Bracket

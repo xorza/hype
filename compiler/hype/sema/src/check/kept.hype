@@ -53,7 +53,7 @@ pub(parent) fn note_asked(program: &mut Program, def: DefId, closures: &[DefId])
 /// Which package has the body of `def` among its own: that of its definition, or of an instance of a function that reflects
 /// the one that depends on all others that the instance names, as a proof of it is of the same files of these. `None` where
 /// there is none.
-fn home_of(program: &Program, def: DefId) -> Option[PackageId] {
+fn home_of(program: &Program, def: DefId) -> Option<PackageId> {
     if program.is_declared(def) {
         return Some(program.package_of(def))
     }
@@ -130,10 +130,10 @@ fn body_bytes(
     program: &Program,
     rows: &mut BodyRows,
     place: usize,
-    instance: Option[Instance],
+    instance: Option<Instance>,
     def: DefId,
     closures: &[DefId],
-) -> Option[Vec[u8]] {
+) -> Option<Vec<u8>> {
     let bytes = Vec.new(program.heap)
     mut to = BodyWriter(program:, of: rows, place:, closures:, bytes: bytes.move(), is_shared: true)
     if instance is Some(instance) {
@@ -251,7 +251,7 @@ fn instances_of(
     kept: &mut KeptBodies,
     declared_count: usize,
     met: &mut Met,
-) -> Map[Instance, Placed] {
+) -> Map<Instance, Placed> {
     mut instances = Map.new(program.heap)
     for body in &kept.bodies_from(program.heap, declared_count) {
         mut from = BodyReader.new(program, kept, met, *body)
@@ -269,7 +269,7 @@ fn read_bodies(
     def: DefId,
     body: Placed,
     met: &mut Met,
-) -> Vec[(def: DefId, mir: Mir)] {
+) -> Vec<(def: DefId, mir: Mir)> {
     let heap = program.heap
     mut from = BodyReader.new(program, kept, met, body)
     for _ in 0..from.number() {
@@ -277,12 +277,12 @@ fn read_bodies(
         let node = NodeId.read(&mut from)
         from.closures.push(declare_closure(from.program, def, name, node))
     }
-    mut bodies: Vec[(def: DefId, mir: Mir)] = Vec.new(heap)
+    mut bodies: Vec<(def: DefId, mir: Mir)> = Vec.new(heap)
     for nth in 0..from.closures.len() {
         let closure = from.closures[nth]
         let signature = Signature.read(&mut from)
         let captures = TyId.read(&mut from)
-        let effects: Vec[ClosureEffect] = from.list()
+        let effects: Vec<ClosureEffect> = from.list()
         let program = &mut *from.program
         // Its captures are what it is called with first, by reference where it is not called once.
         let own = program.types.lists[signature.params][0]
@@ -342,7 +342,7 @@ fn four_packages(
         (
             name: "one",
             text:
-                "export effect One { export fn one(self: &Self) -> i64 }\nexport fn is_choice[T]() -> bool { T.is_enum }",
+                "export effect One { export fn one(self: &Self) -> i64 }\nexport fn is_choice<T>() -> bool { T.is_enum }",
         ),
         (
             name: "two",
@@ -385,7 +385,7 @@ fn instances_left(program: &Program, package: PackageId) -> String {
         Some(instances) => instances,
         None => panic("one was asked for"),
     }
-    mut names: Vec[String] = Vec.new(program.heap)
+    mut names: Vec<String> = Vec.new(program.heap)
     for (key: instance, ..) in instances {
         names.push(String.from(program.heap, "${instance_path(program, *instance)}"))
     }
@@ -402,20 +402,20 @@ test "a body that another program checked is as one that is checked" fn(heap: He
         use one.one.{One, is_choice}
         use two.two.{Coin, Two}
         trait Named { type Tag\n fn name(self: &Self) -> &Str\n fn tag(self: &Self) -> Self.Tag }
-        struct Pair[T] { a: T, b: T }
-        enum Shape { Dot, Line(length: f32), Box(pair: Pair[u8]) }
-        impl[T] Pair[T] { fn into_a(self: Self) -> T { let Pair(a:, ..) = self.move()\n a.move() } }
-        impl Named for Pair[u8] {
+        struct Pair<T> { a: T, b: T }
+        enum Shape { Dot, Line(length: f32), Box(pair: Pair<u8>) }
+        impl<T> Pair<T> { fn into_a(self: Self) -> T { let Pair(a:, ..) = self.move()\n a.move() } }
+        impl Named for Pair<u8> {
             type Tag = char
             fn name(self: &Self) -> &Str { \"pair\" }
             fn tag(self: &Self) -> char { 'ж' }
         }
-        comptime WIDE: Pair[i64] = Pair(a: -3, b: 4)
+        comptime WIDE: Pair<i64> = Pair(a: -3, b: 4)
         comptime TABLE = [1_u16, 2, 3]
-        struct Row[comptime N: usize] { items: Array[i64, N] }
-        impl[comptime N: usize] Row[N] {
+        struct Row<comptime N: usize> { items: Array<i64, N> }
+        impl<comptime N: usize> Row<N> {
             comptime TWICE: usize = N * 2
-            comptime ENDS: Pair[usize] = Pair(a: 0, b: N)
+            comptime ENDS: Pair<usize> = Pair(a: 0, b: N)
             fn twice(self: &Self) -> usize { Self.TWICE + Self.ENDS.b }
         }
         fn literals(n: i64) -> f64 { if n < -1_i64 << 40 { 1.5e300 } else { 0.0 - f64.from(n) } }
@@ -423,9 +423,9 @@ test "a body that another program checked is as one that is checked" fn(heap: He
             match shape { .Dot => 0, .Line(length) if *length > 1.0 => 1, .Line(..) => 2, .Box(pair) => pair.a }
         }
         fn data() -> i64 { i64.from(TABLE[1]) + WIDE.b }
-        fn lent() -> &Array[u8, 2] { &[1, 2] }
-        fn told(named: &dyn Named[Tag = char]) -> char { named.name().drop()\n named.tag() }
-        fn asked[T: Named](named: &T) -> T.Tag { named.tag() }
+        fn lent() -> &Array<u8, 2> { &[1, 2] }
+        fn told(named: &dyn Named<Tag = char>) -> char { named.name().drop()\n named.tag() }
+        fn asked<T: Named>(named: &T) -> T.Tag { named.tag() }
         fn erased() -> char { told(&Pair(a: 1_u8, b: 2)) }
         fn called(of: &fn(i64) -> i64, once: fn() -> i64) -> i64 { of(once()) }
         fn closures(n: i64) -> i64 {
@@ -438,7 +438,7 @@ test "a body that another program checked is as one that is checked" fn(heap: He
             add(2)
             called(&|m: i64| m + n, || n) + sum
         }
-        fn generic[T](x: &T, count: i64) -> i64 {
+        fn generic<T>(x: &T, count: i64) -> i64 {
             let both = |n: i64| (x:, n:)
             both(count).n
         }
@@ -448,22 +448,22 @@ test "a body that another program checked is as one that is checked" fn(heap: He
         async fn waits_again() -> i64 { waits().await() + 1 }
         fn right(pair: &mut (left: i8, right: u8)) -> &mut u8 { pair.right += 1\n &mut pair.right }
         comptime NUMBERED: u64 = numbered()
-        fn numbered() -> u64 { id_of[u8]() }
-        fn id_of[T]() -> u64 { T.id }
+        fn numbered() -> u64 { id_of<u8>() }
+        fn id_of<T>() -> u64 { T.id }
         fn runs_numbered() -> u64 { comptime SAME: bool = numbered() == NUMBERED\n if SAME { 1 } else { 2 } }
         fn names_numbered() -> bool { NUMBERED == 0 }
-        fn reflects[T]() -> bool { T.is_number }
-        fn field_count[T](x: &T) -> i64 {
+        fn reflects<T>() -> bool { T.is_number }
+        fn field_count<T>(x: &T) -> i64 {
             mut count = 0_i64
             mut more = |n: i64| { count += n }
-            comptime for f in T.fields { more(if reflects[f.type]() { 1 } else { 2 }) }
+            comptime for f in T.fields { more(if reflects<f.type>() { 1 } else { 2 }) }
             count
         }
-        fn all_kinds() -> bool { is_choice[Shape]() || is_choice[Coin]() || reflects[Coin]() }
-        fn uses_one[T]() -> i64 uses One { if T.is_enum { 0 } else { One.one() } }
-        export fn counts_one() -> i64 uses One { uses_one[u8]() }
+        fn all_kinds() -> bool { is_choice<Shape>() || is_choice<Coin>() || reflects<Coin>() }
+        fn uses_one<T>() -> i64 uses One { if T.is_enum { 0 } else { One.one() } }
+        export fn counts_one() -> i64 uses One { uses_one<u8>() }
         export fn counted() -> i64 { if all_kinds() { field_count(&WIDE) } else { field_count(&(a: 1_u8, b: 'x')) } }
-        export fn reached() -> i64 { if reflects[u8]() { closures(2) } else { generic(&1_u8, 3) } }
+        export fn reached() -> i64 { if reflects<u8>() { closures(2) } else { generic(&1_u8, 3) } }
     "
     let main = "use lib.lib.reached\nfn main() { reached().drop() }"
     let other =
@@ -493,11 +493,11 @@ test "a body that another program checked is as one that is checked" fn(heap: He
                 names_of(&program, near, false).as_str() ==
                     "name tag id_of runs_numbered names_numbered reflects field_count uses_one ",
             )
-            // `is_choice[Coin]` is of two packages that know nothing of each other, `id_of` asks for a number, and `uses_one` uses
+            // `is_choice<Coin>` is of two packages that know nothing of each other, `id_of` asks for a number, and `uses_one` uses
             // an effect of another package.
             assert(
                 instances_left(&program, near).as_str() ==
-                    "test.lib/lib.field_count[(a: u8, b: char)] test.lib/lib.field_count[test.lib/lib.Pair[i64]] test.lib/lib.reflects[char] test.lib/lib.reflects[i64] test.lib/lib.reflects[test.two/two.Coin] test.lib/lib.reflects[u8] test.one/one.is_choice[test.lib/lib.Shape] ",
+                    "test.lib/lib.field_count<(a: u8, b: char)> test.lib/lib.field_count<test.lib/lib.Pair<i64>> test.lib/lib.reflects<char> test.lib/lib.reflects<i64> test.lib/lib.reflects<test.two/two.Coin> test.lib/lib.reflects<u8> test.one/one.is_choice<test.lib/lib.Shape> ",
             )
             for index in program.sources.packages[near].declared {
                 let def = DefId.new(index)

@@ -42,7 +42,7 @@ pub enum Fault {
     NotSaved(reg: AnyReg),
 }
 
-comptime NOTHING: Option[ValueId] = None
+comptime NOTHING: Option<ValueId> = None
 
 /// What is where as the steps run.
 struct Running {
@@ -51,13 +51,13 @@ struct Running {
     registers: &Registers,
     plan: &Plan,
     /// The value each register has, by the register's index.
-    regs: Vec[Option[ValueId]],
+    regs: Vec<Option<ValueId>>,
     /// As a block's end left them.
-    at_end: Vec[Option[ValueId]],
+    at_end: Vec<Option<ValueId>>,
     /// What the memory of a parameter was written since the block's end.
-    memory: Map[ValueId, Option[ValueId]],
+    memory: Map<ValueId, Option<ValueId>>,
     /// What the stack passes, by its bytes above the stack pointer.
-    passed: Map[u64, Option[ValueId]],
+    passed: Map<u64, Option<ValueId>>,
 }
 
 /// What is wrong with a plan first, or nothing.
@@ -67,7 +67,7 @@ pub fn check(
     selected: &Selected,
     registers: &Registers,
     plan: &Plan,
-) -> Result[(), Fault] {
+) -> Result<(), Fault> {
     mut running = Running(
         function:,
         selected:,
@@ -87,7 +87,7 @@ pub fn check(
 
 impl Running {
     /// Whether the parameters of the function are held where its caller leaves them.
-    fn are_at_the_start(self: &Self) -> Result[(), Fault] {
+    fn are_at_the_start(self: &Self) -> Result<(), Fault> {
         let plan = self.plan
         for held in items_of(plan.held.as_slice(), plan.starts[ENTRY.index()]) {
             if !(self.incoming(held.value) is Some(.Reg(reg)) && reg == held.reg) {
@@ -112,12 +112,12 @@ impl Running {
         Ok(())
     }
 
-    fn incoming(self: &Self, value: ValueId) -> Option[ArgLoc] {
+    fn incoming(self: &Self, value: ValueId) -> Option<ArgLoc> {
         let is_param = self.function.blocks[ENTRY].params.contains(value.index())
         is_param.then(|| self.selected.incoming[value.index()])
     }
 
-    fn block(self: &mut Self, id: BlockId) -> Result[(), Fault] {
+    fn block(self: &mut Self, id: BlockId) -> Result<(), Fault> {
         self.memory.clear()
         for reg in &mut self.regs {
             *reg = NOTHING
@@ -156,7 +156,7 @@ impl Running {
     }
 
     /// Whether the registers and the memory hold what a block begins with, once a way there is gone.
-    fn way(self: &Self, from: BlockId, to: BlockId) -> Result[(), Fault] {
+    fn way(self: &Self, from: BlockId, to: BlockId) -> Result<(), Fault> {
         let params = self.function.blocks[to].params
         for held in items_of(self.plan.held.as_slice(), self.plan.starts[to.index()]) {
             let value = self.given_to(from, to, held.value)
@@ -191,7 +191,7 @@ impl Running {
         }
     }
 
-    fn step(self: &mut Self, action: Action) -> Result[(), Fault] {
+    fn step(self: &mut Self, action: Action) -> Result<(), Fault> {
         match action {
             .Inst(value) => self.inst(value),
             .Move(to:, from:, ..) => self.set(to, self.regs[from.index()]),
@@ -221,7 +221,7 @@ impl Running {
     }
 
     /// What the place in memory of a value holds.
-    fn in_memory(self: &Self, value: ValueId) -> Result[Option[ValueId], Fault] {
+    fn in_memory(self: &Self, value: ValueId) -> Result<Option<ValueId>, Fault> {
         if !self.plan.is_in_memory[value.index()] {
             fail Fault.NotInMemory(value)
         }
@@ -237,7 +237,7 @@ impl Running {
         !self.registers.given_back(self.selected.linkage).has(reg) || saved.contains(&reg)
     }
 
-    fn set(self: &mut Self, reg: AnyReg, value: Option[ValueId]) -> Result[(), Fault] {
+    fn set(self: &mut Self, reg: AnyReg, value: Option<ValueId>) -> Result<(), Fault> {
         if !self.is_free(reg) {
             fail Fault.NotSaved(reg)
         }
@@ -246,12 +246,12 @@ impl Running {
     }
 
     /// What an instruction may use on its way holds nothing after it.
-    fn lose_scratch(self: &mut Self) -> Result[(), Fault] {
+    fn lose_scratch(self: &mut Self) -> Result<(), Fault> {
         self.set(self.registers.scratch, None)?
         self.set(self.registers.float_scratch, None)
     }
 
-    fn inst(self: &mut Self, value: ValueId) -> Result[(), Fault] {
+    fn inst(self: &mut Self, value: ValueId) -> Result<(), Fault> {
         let needs = self.selected.needs[value.index()]
         let op = self.selected.ops[value.index()]
         let reads = self.plan.reads[value.index()]
@@ -290,7 +290,7 @@ impl Running {
     }
 
     /// The first value that is not where it is read.
-    fn misread(self: &Self, own: &[ValueId], needs: Needs, reads: Reads) -> Option[ValueId] {
+    fn misread(self: &Self, own: &[ValueId], needs: Needs, reads: Reads) -> Option<ValueId> {
         for nth in 0..own.len() {
             let asked = match needs.operands[nth] {
                 .Inside => continue,

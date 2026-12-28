@@ -25,7 +25,7 @@ async fn held(n: u32) {
 
 // On the heap.
 async fn kept(n: u32) {
-    let next: Box[async fn()] = Box.new(heap(), async || kept(n - 1).await())
+    let next: Box<async fn()> = Box.new(heap(), async || kept(n - 1).await())
     if n > 0 { next().await() }
 }
 

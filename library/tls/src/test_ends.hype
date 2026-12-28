@@ -16,7 +16,7 @@ use trust.Trust
 use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name}
 
 /// Everybody of a test: an authority, whom it is the word of that the others are who they say.
-pub struct Cast { heap: Heap, pub root: Party, of_root: Vec[u8] }
+pub struct Cast { heap: Heap, pub root: Party, of_root: Vec<u8> }
 
 impl Cast {
     pub fn new(heap: Heap) -> Cast {
@@ -44,7 +44,7 @@ impl Cast {
         )
     }
 
-    pub fn of_server(self: &Self, party: &Party, name: &Str) -> Vec[u8] {
+    pub fn of_server(self: &Self, party: &Party, name: &Str) -> Vec<u8> {
         let san = dns_name(self.heap, name)
         let extensions = [san.as_slice(), &IS_SERVER]
         certificate(self.heap, party, &self.root, Params.new(&extensions))
@@ -52,7 +52,7 @@ impl Cast {
 }
 
 /// How each end took what the other sent.
-pub struct Joined { pub client: Result[(), Error], pub server: Result[(), Error] }
+pub struct Joined { pub client: Result<(), Error>, pub server: Result<(), Error> }
 
 /// Carries to each end what the other sends until neither has more, and has `change` see it on its way. An end that failed takes
 /// nothing more, and why it did is still sent.
@@ -60,7 +60,7 @@ pub fn joined(
     heap: Heap,
     client: &mut Connection,
     server: &mut Connection,
-    change: &mut fn(&mut Vec[u8]),
+    change: &mut fn(&mut Vec<u8>),
 ) -> Joined
         uses Clock, Random {
     mut ends = Joined(client: Ok(()), server: Ok(()))
@@ -75,8 +75,8 @@ fn carry(
     heap: Heap,
     from_end: &mut Connection,
     to_end: &mut Connection,
-    change: &mut fn(&mut Vec[u8]),
-    result: &mut Result[(), Error],
+    change: &mut fn(&mut Vec<u8>),
+    result: &mut Result<(), Error>,
 )
         uses Clock, Random {
     mut bytes = Vec.from_slice(heap, from_end.sendable())
@@ -90,7 +90,7 @@ fn carry(
 }
 
 /// Has a connection take `bytes`, in pieces of the room it has.
-pub fn given(connection: &mut Connection, bytes: &[u8]) -> Result[(), Error]
+pub fn given(connection: &mut Connection, bytes: &[u8]) -> Result<(), Error>
         uses Clock, Random {
     mut done = 0_usize
     while done < bytes.len() {

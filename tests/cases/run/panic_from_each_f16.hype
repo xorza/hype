@@ -8,7 +8,7 @@ use core.simd.Simd
 use std.out.Out
 
 @cold
-fn converted(last: f32) -> Simd[f16, 4] {
+fn converted(last: f32) -> Simd<f16, 4> {
     Simd.from_each(Simd.of([1.0_f32, 2.0, 3.0, last]))
 }
 

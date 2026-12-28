@@ -5,9 +5,9 @@ use layout.Op
 
 /// One of neighbouring lines that may be put in another order, as it is written in the text.
 pub(parent) struct RunLine {
-    ops: Vec[Op],
+    ops: Vec<Op>,
     /// The comment after it.
-    trailing: Vec[Op],
+    trailing: Vec<Op>,
 }
 
 impl RunLine {

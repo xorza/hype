@@ -24,13 +24,13 @@ export enum Json {
     Bool(is_true: bool),
     Number(number: JsonNumber),
     Text(text: String),
-    List(items: Vec[Json]),
-    Object(members: OrderedMap[String, Json]),
+    List(items: Vec<Json>),
+    Object(members: OrderedMap<String, Json>),
 }
 
 impl Json {
     /// What the member `name` of an object is. `None` where it has none, or is no object.
-    export fn get(self: &Self, name: &Str) -> Option[&Json] {
+    export fn get(self: &Self, name: &Str) -> Option<&Json> {
         match self {
             .Object(members) => members.get(name),
             _ => None,
@@ -44,7 +44,7 @@ export struct JsonNumber { text: String }
 
 impl JsonNumber {
     /// The number that `text` is by the rules of JSON: `-1.5e3`, and not `+1`, `.5` or `inf`.
-    export fn parse(heap: Heap, text: &Str) -> Option[JsonNumber] {
+    export fn parse(heap: Heap, text: &Str) -> Option<JsonNumber> {
         mut source = JsonSource.new(heap, text, Extra.Refused)
         let text = source.digits() catch _ { return None }
         source.finish() catch _ { return None }
@@ -74,17 +74,17 @@ impl Show for JsonNumber {
 }
 
 impl Encode for JsonNumber {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.digits(self.text.as_str())
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Text)
     }
 }
 
 impl Decode for JsonNumber {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let text = from.digits()?
         Ok(JsonNumber.parse(from.heap(), text.as_str()) else {
@@ -92,13 +92,13 @@ impl Decode for JsonNumber {
         })
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Text)
     }
 }
 
 impl Encode for Json {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         if !to.json(self) {
             self.encode_fields(to)
         }
@@ -114,14 +114,14 @@ impl Encode for Json {
 }
 
 impl Decode for Json {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         match from.json() {
             Some(json) => json.move(),
             None => Self.decode_fields(from),
         }
     }
 
-    fn where_missing() -> Option[Self] {
+    fn where_missing() -> Option<Self> {
         Some(Json.Null)
     }
 

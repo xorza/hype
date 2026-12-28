@@ -27,27 +27,27 @@ export struct PanelHandler {
 /// What an `NSSavePanel` and an `NSOpenPanel` are asked, which is one, an `NSURL` and a `UTType`.
 @derive(Copy)
 export struct PanelMethods {
-    export openPanel: Method[extern fn(Id, Selector) -> Id],
-    export savePanel: Method[extern fn(Id, Selector) -> Id],
-    export beginSheetModalForWindow_completionHandler_: Method[
+    export openPanel: Method<extern fn(Id, Selector) -> Id>,
+    export savePanel: Method<extern fn(Id, Selector) -> Id>,
+    export beginSheetModalForWindow_completionHandler_: Method<
         extern fn(Id, Selector, Id, *PanelHandler),
-    ],
-    export setAllowedContentTypes_: Method[extern fn(Id, Selector, Id)],
-    export setAllowsMultipleSelection_: Method[extern fn(Id, Selector, bool)],
-    export setCanChooseDirectories_: Method[extern fn(Id, Selector, bool)],
-    export setCanChooseFiles_: Method[extern fn(Id, Selector, bool)],
-    export setCanCreateDirectories_: Method[extern fn(Id, Selector, bool)],
-    export setDirectoryURL_: Method[extern fn(Id, Selector, Id)],
-    export setMessage_: Method[extern fn(Id, Selector, Id)],
-    export setNameFieldStringValue_: Method[extern fn(Id, Selector, Id)],
-    export URL: Method[extern fn(Id, Selector) -> Id],
-    export URLs: Method[extern fn(Id, Selector) -> Id],
+    >,
+    export setAllowedContentTypes_: Method<extern fn(Id, Selector, Id)>,
+    export setAllowsMultipleSelection_: Method<extern fn(Id, Selector, bool)>,
+    export setCanChooseDirectories_: Method<extern fn(Id, Selector, bool)>,
+    export setCanChooseFiles_: Method<extern fn(Id, Selector, bool)>,
+    export setCanCreateDirectories_: Method<extern fn(Id, Selector, bool)>,
+    export setDirectoryURL_: Method<extern fn(Id, Selector, Id)>,
+    export setMessage_: Method<extern fn(Id, Selector, Id)>,
+    export setNameFieldStringValue_: Method<extern fn(Id, Selector, Id)>,
+    export URL: Method<extern fn(Id, Selector) -> Id>,
+    export URLs: Method<extern fn(Id, Selector) -> Id>,
     /// Of the window that the panel is before.
-    export endSheet_: Method[extern fn(Id, Selector, Id)],
-    export fileURLWithPath_isDirectory_: Method[extern fn(Id, Selector, Id, bool) -> Id],
-    export typeWithFilenameExtension_: Method[extern fn(Id, Selector, Id) -> Id],
+    export endSheet_: Method<extern fn(Id, Selector, Id)>,
+    export fileURLWithPath_isDirectory_: Method<extern fn(Id, Selector, Id, bool) -> Id>,
+    export typeWithFilenameExtension_: Method<extern fn(Id, Selector, Id) -> Id>,
     /// Of an `NSMutableArray`, where `new` makes an empty one.
-    export addObject_: Method[extern fn(Id, Selector, Id)],
+    export addObject_: Method<extern fn(Id, Selector, Id)>,
 }
 
 impl MethodTable for PanelMethods { }

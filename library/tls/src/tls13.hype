@@ -21,7 +21,7 @@ use provider.hash.{HashAlgorithm, OUTPUT_MAX, Output}
 pub enum Tls13CipherSuite { Aes256GcmSha384, Aes128GcmSha256, ChaCha20Poly1305Sha256 }
 
 /// Those that there are, in the order they are offered.
-pub comptime TLS13_CIPHER_SUITES: Array[Tls13CipherSuite, 3] = [
+pub comptime TLS13_CIPHER_SUITES: Array<Tls13CipherSuite, 3> = [
     Tls13CipherSuite.Aes256GcmSha384,
     Tls13CipherSuite.Aes128GcmSha256,
     Tls13CipherSuite.ChaCha20Poly1305Sha256,
@@ -37,7 +37,7 @@ impl Tls13CipherSuite {
     }
 
     /// The one that `suite` names, where there is one.
-    pub fn of(suite: CipherSuite) -> Option[Tls13CipherSuite] {
+    pub fn of(suite: CipherSuite) -> Option<Tls13CipherSuite> {
         for known in &TLS13_CIPHER_SUITES {
             if known.suite() == suite {
                 return Some(*known)
@@ -67,7 +67,7 @@ pub struct Tls13MessageEncrypter { pub enc_key: LessSafeKey, pub iv: Iv }
 
 impl Tls13MessageEncrypter {
     /// Writes the record that `payload` is sent in to the end of `out`.
-    pub fn encrypt(self: &Self, typ: ContentType, payload: &[u8], seq: u64, out: &mut Vec[u8]) {
+    pub fn encrypt(self: &Self, typ: ContentType, payload: &[u8], seq: u64, out: &mut Vec<u8>) {
         let total_len = payload.len() + 1 + TAG_SIZE
         let aad = encode_header(ContentType.ApplicationData, ProtocolVersion.Tls12, total_len)
         out.reserve(HEADER_SIZE + total_len)
@@ -86,14 +86,14 @@ pub struct Tls13MessageDecrypter { pub dec_key: LessSafeKey, pub iv: Iv }
 impl Tls13MessageDecrypter {
     /// Decrypt the given TLS message `payload`, using the sequence number `seq` which can be used to derive a unique nonce,
     /// in its place.
-    pub fn decrypt(self: &Self, payload: &mut [u8], seq: u64) -> Result[MessageSpan, Error] {
+    pub fn decrypt(self: &Self, payload: &mut [u8], seq: u64) -> Result<MessageSpan, Error> {
         let total_len = payload.len()
         if total_len < TAG_SIZE {
             fail Error.DecryptError
         }
         let aad = encode_header(ContentType.ApplicationData, ProtocolVersion.Tls12, total_len)
         let len = total_len - TAG_SIZE
-        mut tag = Array[u8, TAG_SIZE].filled(0)
+        mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&payload[len..])
         self.dec_key.open(&self.iv.nonce(seq), &mut payload[..len], &tag, &aad) catch _ {
             fail Error.DecryptError
@@ -103,7 +103,7 @@ impl Tls13MessageDecrypter {
 }
 
 /// For TLS1.3 (only), checks the length of the payload is valid and removes the padding.
-fn into_tls13_unpadded_message(payload: &[u8]) -> Result[MessageSpan, Error] {
+fn into_tls13_unpadded_message(payload: &[u8]) -> Result<MessageSpan, Error> {
     if payload.len() > MAX_FRAGMENT_LEN + 1 {
         fail Error.PeerSentOversizedRecord
     }
@@ -147,13 +147,13 @@ pub fn construct_server_verify_message(handshake_hash: &Output) -> VerifyMessage
 
 /// What a side signs, to show that a certificate is its own.
 @derive(Copy)
-pub struct VerifyMessage { buf: Array[u8, MAX_VERIFY_MSG], used: usize }
+pub struct VerifyMessage { buf: Array<u8, MAX_VERIFY_MSG>, used: usize }
 
 impl VerifyMessage {
     fn new(handshake_hash: &Output, context_string_with_0: &Str) -> VerifyMessage {
         let hash = handshake_hash.as_slice()
         let context = context_string_with_0.as_bytes()
-        mut buf = Array[u8, MAX_VERIFY_MSG].filled(0x20)
+        mut buf = Array<u8, MAX_VERIFY_MSG>.filled(0x20)
         let hash_start = VERIFY_SPACES + context.len()
         let used = hash_start + hash.len()
         (&mut buf[VERIFY_SPACES..hash_start]).copy_from(context)
@@ -193,7 +193,7 @@ test "a record opens to its text, with its padding off, and only by its number" 
         assert(span.typ == ContentType.Handshake)
         assert(span.version == ProtocolVersion.Tls13)
         assert(&payload[span.start..span.end] == &[1, 2, 3, 0, 0])
-        assert(opener.decrypt(&mut Array[u8, 15].filled(0), 0) is Err(.DecryptError))
+        assert(opener.decrypt(&mut Array<u8, 15>.filled(0), 0) is Err(.DecryptError))
     }
 }
 
@@ -222,7 +222,7 @@ test "what a side signs is 64 spaces, its name, a zero and the hash" {
     let message = construct_server_verify_message(&hash)
     let bytes = message.as_slice()
     assert(bytes.len() == 64 + 34 + 32)
-    assert(&bytes[..64] == &Array[u8, 64].filled(0x20))
+    assert(&bytes[..64] == &Array<u8, 64>.filled(0x20))
     assert(&bytes[64..98] == "TLS 1.3, server CertificateVerify\0".as_bytes())
     assert(&bytes[98..] == hash.as_slice())
     let message = construct_client_verify_message(&hash)

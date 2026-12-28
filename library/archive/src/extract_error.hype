@@ -39,13 +39,13 @@ impl ExtractError {
     }
 }
 
-impl From[ArchiveError] for ExtractError {
+impl From<ArchiveError> for ExtractError {
     fn from(why: ArchiveError) -> ExtractError {
         ExtractError.Archive(why)
     }
 }
 
-impl From[UnpackError] for ExtractError {
+impl From<UnpackError> for ExtractError {
     fn from(why: UnpackError) -> ExtractError {
         ExtractError.Packing(why)
     }

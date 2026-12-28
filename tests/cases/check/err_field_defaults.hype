@@ -27,28 +27,28 @@ fn double(n: i32) -> i32 { n * 2 }
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
 
 // By its arguments.
-struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
+struct Divided<T> { by: usize = 8 / size_of<T>(), of: Option<T> = None }
 struct Empty { }
 
 enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
 
-struct Partial[T] {
+struct Partial<T> {
     count: i32 = 0,
-    comptime for f in T.fields { f.name: Option[f.type] = None }
+    comptime for f in T.fields { f.name: Option<f.type> = None }
 }
 
 fn main() {
     let half = Half(a: 1)
     let whole = Whole(a: 1)
     let near = Near()
-    let empty: Divided[Empty] = Divided()
-    let byte: Divided[u8] = Divided()
+    let empty: Divided<Empty> = Divided()
+    let byte: Divided<u8> = Divided()
     let unknown = Divided()
     let twice = Whole(b: 1, b: 2)
     let none = Whole(b: 1, c: 2)
 }
 
-fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
+fn defaults() -> (a: Divided<Missing>, b: Divided<u8>) {
     (a: Divided(), b: Divided())
 }
 

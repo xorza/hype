@@ -11,23 +11,23 @@ use std.out.Out
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
 
-struct Columns[T] { comptime for f in T.fields { f.name: Vec[f.type] } }
+struct Columns<T> { comptime for f in T.fields { f.name: Vec<f.type> } }
 
-struct Networked[T] { net_id: u32, dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Networked<T> { net_id: u32, dirty: bool, comptime for f in T.fields { f.name: f.type } }
 
-struct Pair[A, B] { second: B, first: A }
+struct Pair<A, B> { second: B, first: A }
 
-struct Flat[T] { comptime for row in T.fields {
+struct Flat<T> { comptime for row in T.fields {
     comptime for f in row.type.fields { f.name: f.type }
 } }
 
 fn first(value: &i32) -> &i32 {
     let local = 9_i32
-    let row = Flat[(pair: Pair[&i32, &i32])](second: &local, first: value)
+    let row = Flat<(pair: Pair<&i32, &i32>)>(second: &local, first: value)
     row.first
 }
 
-struct Numbers[T] {
+struct Numbers<T> {
     comptime for f in T.fields {
         comptime if f.type.is_number {
             f.name: f.type,
@@ -40,7 +40,7 @@ struct Numbers[T] {
     count: u8,
 }
 
-impl[T] Columns[T] {
+impl<T> Columns<T> {
     fn new(heap: Heap) -> Self {
         Self(comptime for f in T.fields { f.name: Vec.new(heap) })
     }
@@ -57,7 +57,7 @@ impl[T] Columns[T] {
     }
 }
 
-impl[T] Networked[T] {
+impl<T> Networked<T> {
     fn new(net_id: u32, value: T) -> Self {
         Self(
             net_id:,
@@ -96,7 +96,7 @@ impl Destroy for Loud {
 }
 struct Two { a: Loud, b: Loud }
 
-struct World { players: Columns[Player], n: Networked[Player] }
+struct World { players: Columns<Player>, n: Networked<Player> }
 
 fn main(heap: Heap)
         uses Out {
@@ -107,21 +107,21 @@ fn all(heap: Heap, say: &fn(i32))
         uses Out {
     let value = 14_i32
     Out.print(*first(&value))
-    mut cols = Columns[Player].new(heap)
+    mut cols = Columns<Player>.new(heap)
     cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
     cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))
     cols.hp.push(100)
     Out.print(cols.len())
     Out.print(cols.name[1])
     Out.print(cols.hp[2])
-    let n = Networked[Player](net_id: 1, dirty: true, hp: 2, pos: Vec2(x: 0.0, y: 0.5), name: "eve")
+    let n = Networked<Player>(net_id: 1, dirty: true, hp: 2, pos: Vec2(x: 0.0, y: 0.5), name: "eve")
     Out.print(n.pos.y)
-    let Networked[Player](net_id:, dirty:, hp:, pos:, name:) = n.move()
+    let Networked<Player>(net_id:, dirty:, hp:, pos:, name:) = n.move()
     Out.print(name)
     let p = Vec2(x: 0.0, y: 0.25)
-    let m = Numbers[Player](hp: 7, x: &p, y: &p, name: true, count: 1)
+    let m = Numbers<Player>(hp: 7, x: &p, y: &p, name: true, count: 1)
     Out.print(m.x.y)
-    let two = Networked[Two](net_id: 1, dirty: false, a: Loud(n: 1, say:), b: Loud(n: 2, say:))
+    let two = Networked<Two>(net_id: 1, dirty: false, a: Loud(n: 1, say:), b: Loud(n: 2, say:))
     two.a.move().drop()
     Out.print("one left")
     let made = Networked.new(5, Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))

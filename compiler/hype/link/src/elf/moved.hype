@@ -38,7 +38,7 @@ pub(parent) fn table_at(offset: usize, words: usize) -> Moved {
 /// The addresses at `places`, in order and each a multiple of 8, in the form of
 /// [RELR](https://maskray.me/blog/2021-10-31-relative-relocations-and-relr): one that is even is where an
 /// address is, and one that is odd has a bit for each of the 63 eights of bytes that follow the last.
-pub(parent) fn relr(heap: Heap, places: &[usize]) -> Vec[usize] {
+pub(parent) fn relr(heap: Heap, places: &[usize]) -> Vec<usize> {
     mut words = Vec.new(heap)
     mut at = 0_usize
     while at < places.len() {
@@ -76,7 +76,7 @@ impl Moved {
     }
 
     /// Adds the section of the words, which a tool reads.
-    pub(parent) fn add_section(self: Self, sections: &mut Vec[Section], names: &mut File) {
+    pub(parent) fn add_section(self: Self, sections: &mut Vec<Section>, names: &mut File) {
         let Part(offset:, addr:, size:, align:) = self.part
         let words = Part(
             offset: offset + HEADER_LEN,

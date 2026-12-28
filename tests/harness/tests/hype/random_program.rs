@@ -36,7 +36,7 @@ fn sum(p: &Pair) -> i64 { p.x.wrapping_mul(3).wrapping_add(p.y) }
 @cold
 fn read(p: &Pair, is_on: bool) -> i64 { if is_on { p.x ^ p.y } else { p.y } }
 
-fn maybe(p: Option[&Pair], n: i64) -> i64 {
+fn maybe(p: Option<&Pair>, n: i64) -> i64 {
     let p = p else { return n }
     p.x.wrapping_sub(p.y).wrapping_add(n)
 }
@@ -205,7 +205,7 @@ impl Ty {
             Self::Flag => "bool",
             Self::Pair => "Pair",
             Self::Ref => "&Pair",
-            Self::Maybe => "Option[&Pair]",
+            Self::Maybe => "Option<&Pair>",
             Self::Held => "Held",
             Self::Kind => "Kind",
         }
@@ -454,7 +454,7 @@ impl Maker {
                 let of = self.value(Ty::Maybe, 0);
                 let seen = self.vars.len();
                 let maybe = self.name(Ty::Maybe, false);
-                writeln!(self.text, "{pad}let {maybe}: Option[&Pair] = {of}").unwrap();
+                writeln!(self.text, "{pad}let {maybe}: Option<&Pair> = {of}").unwrap();
                 let name = self.name(Ty::Ref, false);
                 writeln!(self.text, "{pad}if {maybe} is Some({name}) {{").unwrap();
                 self.inner(depth);

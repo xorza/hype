@@ -26,10 +26,10 @@ impl Made {
     }
 }
 
-fn some_integers[T: IntegerPart, comptime N: usize](made: &mut Made) -> Array[T, N] {
+fn some_integers<T: IntegerPart, comptime N: usize>(made: &mut Made) -> Array<T, N> {
     comptime ZERO: T = T.wrapping_from(0_u8)
-    let highest = 1_u64 << 8 * u64.from(size_of[T]()) - 1
-    mut numbers = Array[T, N].filled(ZERO)
+    let highest = 1_u64 << 8 * u64.from(size_of<T>()) - 1
+    mut numbers = Array<T, N>.filled(ZERO)
     for nth in 0..N {
         let bits = made.next()
         numbers[nth] = T.wrapping_from(match bits >> 60 {
@@ -45,10 +45,10 @@ fn some_integers[T: IntegerPart, comptime N: usize](made: &mut Made) -> Array[T,
     numbers
 }
 
-fn some_floats[T: FloatPart, comptime N: usize](made: &mut Made) -> Array[T, N] {
+fn some_floats<T: FloatPart, comptime N: usize>(made: &mut Made) -> Array<T, N> {
     comptime ZERO: T = T.from(0_u8)
     comptime ONE: T = T.from(1_u8)
-    mut numbers = Array[T, N].filled(ZERO)
+    mut numbers = Array<T, N>.filled(ZERO)
     for nth in 0..N {
         let bits = made.next()
         numbers[nth] = match bits >> 60 {
@@ -65,7 +65,7 @@ fn some_floats[T: FloatPart, comptime N: usize](made: &mut Made) -> Array[T, N] 
 }
 
 /// Whether two parts are the same: any two NaNs are, and `0.0` and `-0.0` are not.
-fn is_same[T: Part](a: T, b: T) -> bool {
+fn is_same<T: Part>(a: T, b: T) -> bool {
     comptime if T.name == "f16" || T.name == "f32" || T.name == "f64" {
         a == b && is_negative(a) == is_negative(b) || a != a && b != b
     } else {
@@ -74,14 +74,14 @@ fn is_same[T: Part](a: T, b: T) -> bool {
 }
 
 /// Whether a float that is no NaN is below zero, or is `-0.0`.
-fn is_negative[T: FloatPart](a: T) -> bool {
+fn is_negative<T: FloatPart>(a: T) -> bool {
     comptime ZERO: T = T.from(0_u8)
     comptime ONE: T = T.from(1_u8)
     if a == ZERO { ONE / a < ZERO } else { a < ZERO }
 }
 
 /// Holds each part of `got` to what `of` gives of its place.
-fn holds[T: Part, comptime N: usize](name: &Str, got: Simd[T, N], of: &fn(usize) -> T) {
+fn holds<T: Part, comptime N: usize>(name: &Str, got: Simd<T, N>, of: &fn(usize) -> T) {
     let got = got.to_array()
     for nth in 0..N {
         if !is_same(got[nth], of(nth)) {
@@ -90,7 +90,7 @@ fn holds[T: Part, comptime N: usize](name: &Str, got: Simd[T, N], of: &fn(usize)
     }
 }
 
-fn holds_mask[T: Part, comptime N: usize](name: &Str, got: Mask[T, N], of: &fn(usize) -> bool) {
+fn holds_mask<T: Part, comptime N: usize>(name: &Str, got: Mask<T, N>, of: &fn(usize) -> bool) {
     let bits = got.to_bits()
     mut count = 0_usize
     for nth in 0..N {
@@ -106,46 +106,46 @@ fn holds_mask[T: Part, comptime N: usize](name: &Str, got: Mask[T, N], of: &fn(u
     }
 }
 
-fn orders[T: Part, comptime N: usize](of: Array[T, N]) {
+fn orders<T: Part, comptime N: usize>(of: Array<T, N>) {
     comptime HALF = N / 2
     comptime LAST = N - 1
     let a = Simd.of(of)
     holds("reversed", a.reversed(), |nth| of[N - 1 - nth])
-    holds("rotated by none", rotated[0](a), |nth| of[nth])
-    holds("rotated by one", rotated[1](a), |nth| of[(nth + N - 1) % N])
-    holds("rotated by a half", rotated[HALF](a), |nth| of[(nth + N / 2) % N])
-    holds("rotated by all but one", rotated[LAST](a), |nth| of[(nth + 1) % N])
+    holds("rotated by none", rotated<0>(a), |nth| of[nth])
+    holds("rotated by one", rotated<1>(a), |nth| of[(nth + N - 1) % N])
+    holds("rotated by a half", rotated<HALF>(a), |nth| of[(nth + N / 2) % N])
+    holds("rotated by all but one", rotated<LAST>(a), |nth| of[(nth + 1) % N])
     comptime if N >= 8 {
         comptime PART = N / 2 + 3
-        holds("rotated by five", rotated[5](a), |nth| of[(nth + N - 5) % N])
-        holds("rotated by a part", rotated[PART](a), |nth| of[(nth + N / 2 - 3) % N])
+        holds("rotated by five", rotated<5>(a), |nth| of[(nth + N - 5) % N])
+        holds("rotated by a part", rotated<PART>(a), |nth| of[(nth + N / 2 - 3) % N])
     }
-    holds("filled", Simd[T, N].filled(of[0]), |_| of[0])
-    mut kept = Array[T, N].filled(of[0])
+    holds("filled", Simd<T, N>.filled(of[0]), |_| of[0])
+    mut kept = Array<T, N>.filled(of[0])
     a.store(&mut kept)
-    holds("loaded", Simd[T, N].load(&kept), |nth| of[nth])
+    holds("loaded", Simd<T, N>.load(&kept), |nth| of[nth])
 }
 
 /// The number that is nearest a sum past the type's, whose first operand is of the same sign.
-fn limit[T: IntegerPart](a: T) -> T {
+fn limit<T: IntegerPart>(a: T) -> T {
     comptime ZERO: T = T.wrapping_from(0_u8)
     comptime ONES: T = T.wrapping_from(-1_i8)
     comptime if ONES > ZERO {
         ONES
     } else {
-        comptime LEAST: T = T.wrapping_from(1_u64 << 8 * u64.from(size_of[T]()) - 1)
+        comptime LEAST: T = T.wrapping_from(1_u64 << 8 * u64.from(size_of<T>()) - 1)
         if a < ZERO { LEAST } else { !LEAST }
     }
 }
 
-fn integers_of[T: IntegerPart, comptime N: usize](made: &mut Made) {
-    comptime BITS: u32 = 8 * u32.from(size_of[T]())
+fn integers_of<T: IntegerPart, comptime N: usize>(made: &mut Made) {
+    comptime BITS: u32 = 8 * u32.from(size_of<T>())
     comptime ZERO: T = T.wrapping_from(0_u8)
     comptime IS_SIGNED = T.wrapping_from(-1_i8) < ZERO
     // As many parts of each, and fewer than once each.
     for _ in 0..max(64 / N, 2) {
-        let x = some_integers[T, N](made)
-        mut y = some_integers[T, N](made)
+        let x = some_integers<T, N>(made)
+        mut y = some_integers<T, N>(made)
         let same = usize.from(made.next() % u64.from(N))
         y[same] = x[same]
         let a = Simd.of(x)
@@ -196,11 +196,11 @@ fn integers_of[T: IntegerPart, comptime N: usize](made: &mut Made) {
     }
 }
 
-fn floats_of[T: FloatPart, comptime N: usize](made: &mut Made) {
+fn floats_of<T: FloatPart, comptime N: usize>(made: &mut Made) {
     for _ in 0..max(64 / N, 2) {
-        let x = some_floats[T, N](made)
-        mut y = some_floats[T, N](made)
-        let z = some_floats[T, N](made)
+        let x = some_floats<T, N>(made)
+        mut y = some_floats<T, N>(made)
+        let z = some_floats<T, N>(made)
         let same = usize.from(made.next() % u64.from(N))
         y[same] = x[same]
         let a = Simd.of(x)
@@ -236,7 +236,7 @@ fn floats_of[T: FloatPart, comptime N: usize](made: &mut Made) {
 }
 
 /// The lesser one, a NaN where either is one, and `-0.0` of the two zeros.
-fn least[T: FloatPart](a: T, b: T) -> T {
+fn least<T: FloatPart>(a: T, b: T) -> T {
     comptime HELD: () = assert(T.is_number)
     if a != a || b != b {
         return a + b
@@ -248,11 +248,11 @@ fn least[T: FloatPart](a: T, b: T) -> T {
 }
 
 /// `f16` as `f32` and back, and what lies between two `f16`.
-fn halves_of[comptime N: usize](made: &mut Made) {
+fn halves_of<comptime N: usize>(made: &mut Made) {
     for _ in 0..max(256 / N, 4) {
-        let x = some_floats[f16, N](made)
-        holds("widened", Simd[f32, N].from_each(Simd.of(x)), |nth| f32.from(x[nth]))
-        mut y = some_floats[f32, N](made)
+        let x = some_floats<f16, N>(made)
+        holds("widened", Simd<f32, N>.from_each(Simd.of(x)), |nth| f32.from(x[nth]))
+        mut y = some_floats<f32, N>(made)
         for nth in 0..N {
             let bits = made.next()
             if bits >> 62 != 0 {
@@ -268,14 +268,14 @@ fn halves_of[comptime N: usize](made: &mut Made) {
                 y[nth] = if bits & 1 == 0 { size } else { -size }
             }
         }
-        holds("rounded", Simd[f16, N].from_each(Simd.of(y)), |nth| f16.from(y[nth]))
+        holds("rounded", Simd<f16, N>.from_each(Simd.of(y)), |nth| f16.from(y[nth]))
     }
 }
 
 /// A product that lies in the middle of two `f16` or at one, and so little added to it that an `f32` loses it.
-fn rounded_once[comptime N: usize](made: &mut Made) {
+fn rounded_once<comptime N: usize>(made: &mut Made) {
     for _ in 0..4096_usize {
-        mut a = Array[f16, N].filled(0.0)
+        mut a = Array<f16, N>.filled(0.0)
         mut b = a
         mut c = a
         for nth in 0..N {
@@ -294,9 +294,9 @@ fn rounded_once[comptime N: usize](made: &mut Made) {
     }
 }
 
-fn lookups[comptime N: usize](made: &mut Made) {
-    let table = some_integers[u8, 16](made)
-    let places = some_integers[u8, N](made)
+fn lookups<comptime N: usize>(made: &mut Made) {
+    let table = some_integers<u8, 16>(made)
+    let places = some_integers<u8, N>(made)
     holds("lookup", Simd.of(table).lookup(Simd.of(places)), |nth| {
         if places[nth] < 16 { table[usize.from(places[nth])] } else { 0 }
     })
@@ -304,8 +304,8 @@ fn lookups[comptime N: usize](made: &mut Made) {
 
 fn carryless(made: &mut Made) {
     for _ in 0..8_usize {
-        let x = some_integers[u64, 2](made)
-        let y = some_integers[u64, 2](made)
+        let x = some_integers<u64, 2>(made)
+        let y = some_integers<u64, 2>(made)
         mut low = 0_u64
         mut high = 0_u64
         for nth in 0..64_u64 {
@@ -322,29 +322,29 @@ fn carryless(made: &mut Made) {
 }
 
 /// More vectors at once than there are registers, some of them in turn those of others.
-fn crowded(from: &[u32]) -> Simd[u32, 8] {
-    mut a = Simd[u32, 8].load(from)
-    mut b = Simd[u32, 8].load(&from[1..])
-    mut c = Simd[u32, 8].load(&from[2..])
-    mut d = Simd[u32, 8].load(&from[3..])
-    mut e = Simd[u32, 16].load(&from[4..])
-    mut f = Simd[u32, 16].load(&from[5..])
-    mut g = Simd[u32, 32].load(&from[6..])
-    mut h = Simd[u32, 32].load(&from[7..])
+fn crowded(from: &[u32]) -> Simd<u32, 8> {
+    mut a = Simd<u32, 8>.load(from)
+    mut b = Simd<u32, 8>.load(&from[1..])
+    mut c = Simd<u32, 8>.load(&from[2..])
+    mut d = Simd<u32, 8>.load(&from[3..])
+    mut e = Simd<u32, 16>.load(&from[4..])
+    mut f = Simd<u32, 16>.load(&from[5..])
+    mut g = Simd<u32, 32>.load(&from[6..])
+    mut h = Simd<u32, 32>.load(&from[7..])
     for nth in 0..5_u32 {
         let first = a
         a = b
         b = c
         c = d
-        d = first.wrapping_add(rotated[3](a))
+        d = first.wrapping_add(rotated<3>(a))
         let second = e
         e = f.wrapping_mul(second)
-        f = second ^ rotated[5](f)
+        f = second ^ rotated<5>(f)
         let third = g
         g = h.wrapping_sub(third)
-        h = third.wrapping_add(rotated[17](h)) << nth
+        h = third.wrapping_add(rotated<17>(h)) << nth
     }
-    mut parts = Array[u32, 8].filled(0)
+    mut parts = Array<u32, 8>.filled(0)
     let (g:, h:) = (g: g.to_array(), h: h.to_array())
     let (e:, f:) = (e: e.to_array(), f: f.to_array())
     for nth in 0..8_usize {
@@ -357,64 +357,64 @@ fn crowded(from: &[u32]) -> Simd[u32, 8] {
 }
 
 /// A vector that is read after a call, which loses every register it may be in.
-fn across(from: &[u32]) -> Simd[u32, 8] {
-    let before = Simd[u32, 8].load(from)
+fn across(from: &[u32]) -> Simd<u32, 8> {
+    let before = Simd<u32, 8>.load(from)
     let first = crowded(from)
     let second = crowded(&from[1..])
     before ^ first.wrapping_add(second)
 }
 
 /// Those of a part of a register, of one, and of several.
-fn integers_of_each_size[T: IntegerPart](made: &mut Made) {
-    integers_of[T, 2](made)
-    integers_of[T, 4](made)
-    integers_of[T, 8](made)
-    integers_of[T, 16](made)
-    integers_of[T, 32](made)
-    integers_of[T, 64](made)
+fn integers_of_each_size<T: IntegerPart>(made: &mut Made) {
+    integers_of<T, 2>(made)
+    integers_of<T, 4>(made)
+    integers_of<T, 8>(made)
+    integers_of<T, 16>(made)
+    integers_of<T, 32>(made)
+    integers_of<T, 64>(made)
 }
 
-fn floats_of_each_size[T: FloatPart](made: &mut Made) {
-    floats_of[T, 2](made)
-    floats_of[T, 4](made)
-    floats_of[T, 8](made)
-    floats_of[T, 16](made)
-    floats_of[T, 32](made)
-    floats_of[T, 64](made)
+fn floats_of_each_size<T: FloatPart>(made: &mut Made) {
+    floats_of<T, 2>(made)
+    floats_of<T, 4>(made)
+    floats_of<T, 8>(made)
+    floats_of<T, 16>(made)
+    floats_of<T, 32>(made)
+    floats_of<T, 64>(made)
 }
 
 fn main()
         uses Out {
     mut made = Made(state: 0x9e37_79b9_7f4a_7c15)
-    integers_of_each_size[u8](&mut made)
-    integers_of_each_size[u16](&mut made)
-    integers_of_each_size[u32](&mut made)
-    integers_of_each_size[u64](&mut made)
-    integers_of_each_size[i8](&mut made)
-    integers_of_each_size[i16](&mut made)
-    integers_of_each_size[i32](&mut made)
-    integers_of_each_size[i64](&mut made)
-    integers_of_each_size[usize](&mut made)
-    integers_of_each_size[isize](&mut made)
-    floats_of_each_size[f16](&mut made)
-    floats_of_each_size[f32](&mut made)
-    floats_of_each_size[f64](&mut made)
-    halves_of[2](&mut made)
-    halves_of[4](&mut made)
-    halves_of[8](&mut made)
-    halves_of[16](&mut made)
-    halves_of[32](&mut made)
-    halves_of[64](&mut made)
-    rounded_once[4](&mut made)
-    rounded_once[16](&mut made)
-    lookups[2](&mut made)
-    lookups[4](&mut made)
-    lookups[8](&mut made)
-    lookups[16](&mut made)
-    lookups[32](&mut made)
-    lookups[64](&mut made)
+    integers_of_each_size<u8>(&mut made)
+    integers_of_each_size<u16>(&mut made)
+    integers_of_each_size<u32>(&mut made)
+    integers_of_each_size<u64>(&mut made)
+    integers_of_each_size<i8>(&mut made)
+    integers_of_each_size<i16>(&mut made)
+    integers_of_each_size<i32>(&mut made)
+    integers_of_each_size<i64>(&mut made)
+    integers_of_each_size<usize>(&mut made)
+    integers_of_each_size<isize>(&mut made)
+    floats_of_each_size<f16>(&mut made)
+    floats_of_each_size<f32>(&mut made)
+    floats_of_each_size<f64>(&mut made)
+    halves_of<2>(&mut made)
+    halves_of<4>(&mut made)
+    halves_of<8>(&mut made)
+    halves_of<16>(&mut made)
+    halves_of<32>(&mut made)
+    halves_of<64>(&mut made)
+    rounded_once<4>(&mut made)
+    rounded_once<16>(&mut made)
+    lookups<2>(&mut made)
+    lookups<4>(&mut made)
+    lookups<8>(&mut made)
+    lookups<16>(&mut made)
+    lookups<32>(&mut made)
+    lookups<64>(&mut made)
     carryless(&mut made)
-    let numbers = some_integers[u32, 64](&mut made)
+    let numbers = some_integers<u32, 64>(&mut made)
     Out.print("${crowded(&numbers)}")
     Out.print("${across(&numbers)}")
 }

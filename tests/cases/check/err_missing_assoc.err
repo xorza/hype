@@ -11,7 +11,7 @@ hype.core/src/iter.hype:LL:COL: note: declared here
     type IntoIter: Iterator
          ^^^^^^^^
 src/main.hype:19:6: error: the impl lacks `Output`, which the trait declares with no default
-impl Add[Sum] for Sum {
+impl Add<Sum> for Sum {
      ^^^^^^^^
 hype.core/src/ops.hype:LL:COL: note: declared here
     type Output
@@ -28,6 +28,6 @@ src/main.hype:42:16: error: `Missing` is not declared
 src/main.hype:43:37: error: `Missing` is not declared
     fn out(self: &mut Self) -> &mut Missing { loop { } }
                                     ^^^^^^^
-src/main.hype:59:25: error: this field makes `Storage[Recursive]` hold itself, by what an `impl` gives for its associated type
-struct Storage[T: Of] { slot: Option[Array[T.Out, 1]] }
+src/main.hype:59:25: error: this field makes `Storage<Recursive>` hold itself, by what an `impl` gives for its associated type
+struct Storage<T: Of> { slot: Option<Array<T.Out, 1>> }
                         ^^^^

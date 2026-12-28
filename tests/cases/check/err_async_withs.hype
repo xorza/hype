@@ -51,13 +51,13 @@ async fn run(job: &mut async fn() -> i32) -> i32 {
     job().await()
 }
 
-fn locked(files: &Mutex[File]) -> i32 {
+fn locked(files: &Mutex<File>) -> i32 {
     with Fs = Fake() { files.lock(|file| file.size()) }
 }
 
 fn boxed(heap: Heap, file: &File) -> i32 {
     with Fs = Fake() {
-        let size: Box[fn() -> i32] = Box.new(heap, || file.size())
+        let size: Box<fn() -> i32> = Box.new(heap, || file.size())
         size()
     }
 }
@@ -87,7 +87,7 @@ async fn made(heap: Heap) -> i32
     with Fs = Fake() {
         let file = File.open()
         let files = Mutex.new(File.open())
-        let size: Box[fn() -> i32] = Box.new(heap, || file.size())
+        let size: Box<fn() -> i32> = Box.new(heap, || file.size())
         mut given = 0_i32
         Tasks.each(heap, 2, async || {
             given += 1

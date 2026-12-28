@@ -14,7 +14,7 @@ use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysI
 use program.types.{NO_ARGS, NO_ITEMS}
 use syntax.node.{Mutability, Visibility}
 
-pub comptime EffectsId = Id[[UsedEffect]]
+pub comptime EffectsId = Id<[UsedEffect]>
 
 /// How a function is passed the implementation of an effect it uses.
 @derive(Copy, Eq, Hash)
@@ -36,7 +36,7 @@ pub fn is_effect(program: &Program, def: DefId) -> bool {
 }
 
 /// The effect a function is an operation of, as the effect declares it or an impl gives it.
-pub fn operation_of(program: &Program, def: DefId) -> Option[DefId] {
+pub fn operation_of(program: &Program, def: DefId) -> Option<DefId> {
     let owner = match program.defs[def].parent {
         .Trait(owner) => owner,
         .Impl(block) => program.defs.impls[block].header()?.def,
@@ -97,7 +97,7 @@ fn effect_dyn(program: &mut Program, effect_def: DefId, threads: ThreadMarks) ->
 }
 
 /// The effect a parameter of the type `ty` is passed the pair of, where it is one for it.
-pub fn effect_of_pair(program: &Program, ty: TyId) -> Option[DefId] {
+pub fn effect_of_pair(program: &Program, ty: TyId) -> Option<DefId> {
     let pointee = match program.types[ty] {
         .Ref(pointee:, ..) => pointee,
         _ => { return None },
@@ -129,14 +129,14 @@ pub fn written_count(program: &Program, signature: Signature) -> usize {
 
 /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:
 /// `None` where that is one its declaration writes.
-pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Option[DefId] {
+pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Option<DefId> {
     let written = written_count(program, signature)
     (nth >= written).then(|| passed_effects(program, signature.effects)[nth - written])
 }
 
 /// The effects of a list that a function is passed an implementation of, in the order of the
 /// parameters.
-pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
+pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec<DefId> {
     mut passed = Vec.new(program.heap)
     for used in &program.types.effects[effects] {
         if used.passing != Passing.Nothing {

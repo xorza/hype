@@ -12,7 +12,7 @@ use std.out.Out
 
 /// A number that is not known before the program runs.
 @cold
-fn run[T](x: T) -> T {
+fn run<T>(x: T) -> T {
     x
 }
 

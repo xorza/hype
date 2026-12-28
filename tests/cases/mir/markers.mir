@@ -39,9 +39,9 @@ bb0:
     _0 = Arg(help: 8_i32)
     return
 main.Marked.Of
-    _0: Of[Own]
+    _0: Of<Own>
 bb0:
-    _0 = Of[Own]()
+    _0 = Of<Own>()
     return
 main.Marked.kept
     _0: i32
@@ -63,14 +63,14 @@ bb4:
     StorageDead(_1)
     return
 main.Of
-    _0: Of[Own]
+    _0: Of<Own>
 bb0:
-    _0 = Of[Own]()
+    _0 = Of<Own>()
     return
 main.Of
-    _0: Of[Pair[i32]]
+    _0: Of<Pair<i32>>
 bb0:
-    _0 = Of[Pair[i32]]()
+    _0 = Of<Pair<i32>>()
     return
 main.Own.Arg
     _0: Arg
@@ -88,7 +88,7 @@ bb0:
     return
 main.Pair.go
     _0: ()
-    _1: &Pair[T] self
+    _1: &Pair<T> self
 bb0:
     return
 main.Says.Arg

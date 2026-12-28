@@ -21,20 +21,20 @@ use url.Scheme
 pub struct Fields {
     heap: Heap,
     limits: MessageLimits,
-    method: Option[String],
-    scheme: Option[String],
-    authority: Option[String],
-    path: Option[String],
-    status: Option[String],
+    method: Option<String>,
+    scheme: Option<String>,
+    authority: Option<String>,
+    path: Option<String>,
+    status: Option<String>,
     /// Whether a header came, behind which no pseudo-header may stand.
     has_header: bool,
     headers: Headers,
     /// Every `cookie`, which may [come in pieces](https://www.rfc-editor.org/rfc/rfc9113#section-8.2.3), joined by `; `.
-    cookie: Option[Vec[u8]],
+    cookie: Option<Vec<u8>>,
     /// Of all that came, a piece of a cookie counted as any other.
     count: usize,
     size: usize,
-    wrong: Option[HttpError],
+    wrong: Option<HttpError>,
 }
 
 /// The headers with a `:` before the name, which stand first and say what a first line does.
@@ -42,7 +42,7 @@ pub struct Fields {
 enum Pseudo { Method, Scheme, Authority, Path, Status }
 
 impl Pseudo {
-    fn of(name: &[u8]) -> Option[Pseudo] {
+    fn of(name: &[u8]) -> Option<Pseudo> {
         // One that is no text is none of them.
         match Str.from_bytes(name)? {
             ":method" => Some(Pseudo.Method),
@@ -56,7 +56,7 @@ impl Pseudo {
 }
 
 /// The headers that are of HTTP/1.1 alone.
-comptime OLD: Array[&Str, 5] = [
+comptime OLD: Array<&Str, 5> = [
     "connection",
     "keep-alive",
     "proxy-connection",
@@ -89,7 +89,7 @@ impl Fields {
         }
     }
 
-    fn put(self: &mut Self, name: &[u8], value: &[u8]) -> Result[(), HttpError] {
+    fn put(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), HttpError> {
         let is_padded = !value.is_empty() &&
             (is_blank(value[0]) || is_blank(value[value.len() - 1]))
         if is_padded || !is_value(value) {
@@ -109,7 +109,7 @@ impl Fields {
         Ok(())
     }
 
-    fn put_pseudo(self: &mut Self, name: &[u8], value: &[u8]) -> Result[(), Malformed] {
+    fn put_pseudo(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), Malformed> {
         let pseudo = Pseudo.of(name) else { fail Malformed.BadFirstLine }
         let value = Str.from_bytes(value) else { fail Malformed.BadFirstLine }
         let kept = match pseudo {
@@ -126,7 +126,7 @@ impl Fields {
         Ok(())
     }
 
-    fn put_header(self: &mut Self, name: &[u8], value: &[u8]) -> Result[(), Malformed] {
+    fn put_header(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), Malformed> {
         if !is_token(name) || has_upper(name) {
             fail Malformed.BadHeaderName
         }
@@ -150,7 +150,7 @@ impl Fields {
     }
 
     /// The request that they are, whose body is still to come where `has_body` says so.
-    pub fn request(self: Self, has_body: bool) -> Result[Asked, HttpError] {
+    pub fn request(self: Self, has_body: bool) -> Result<Asked, HttpError> {
         let heap = self.heap
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
@@ -196,7 +196,7 @@ impl Fields {
 
     /// The start of the answer that they are, or `None` where they say that it is still to come, by a status below 200 other than
     /// 101, which nobody asked for.
-    pub fn answer(self: Self) -> Result[Option[AnswerHead], HttpError] {
+    pub fn answer(self: Self) -> Result<Option<AnswerHead>, HttpError> {
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
         if wrong is Some(error) {
@@ -224,7 +224,7 @@ impl Fields {
         Ok(Some(AnswerHead(status:, headers: headers.move(), length:)))
     }
 
-    pub fn trailers(self: Self) -> Result[Headers, HttpError] {
+    pub fn trailers(self: Self) -> Result<Headers, HttpError> {
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
         if wrong is Some(error) {
@@ -247,7 +247,7 @@ impl Fields {
 }
 
 /// The headers with what the pieces of a cookie are together behind them.
-fn whole(headers: Headers, cookie: Option[Vec[u8]]) -> Headers {
+fn whole(headers: Headers, cookie: Option<Vec<u8>>) -> Headers {
     mut headers = headers.move()
     if &cookie is Some(cookie) {
         headers.push("cookie".as_bytes(), cookie.as_slice())
@@ -257,9 +257,9 @@ fn whole(headers: Headers, cookie: Option[Vec[u8]]) -> Headers {
 
 /// Whom a request is for. Both ways to say so say one thing, and one of them does.
 fn host_of(
-    authority: Option[&Str],
+    authority: Option<&Str>,
     headers: &Headers,
-) -> Result[&Str, Malformed] from (authority, headers) {
+) -> Result<&Str, Malformed> from (authority, headers) {
     mut hosts = headers.all("host")
     let host = hosts.next()
     if hosts.next() is Some(_) {
@@ -368,7 +368,7 @@ test "a request that has too little, too much or what is of 1.1 is none" fn(heap
 }
 
 @when(test)
-fn why_not[T](result: Result[T, HttpError]) -> HttpError {
+fn why_not<T>(result: Result<T, HttpError>) -> HttpError {
     match &result {
         .Ok(_) => panic("it is one"),
         .Err(error) => *error,
@@ -442,10 +442,10 @@ test "each piece of a cookie counts as a header" fn(heap: Heap) {
 @cases(300)
 test "whatever headers come, they are a message or an error" fn(
     heap: Heap,
-    picks: Vec[u8],
-    bytes: Vec[u8],
+    picks: Vec<u8>,
+    bytes: Vec<u8>,
 ) {
-    let names: Array[&Str, 12] = [
+    let names: Array<&Str, 12> = [
         ":method",
         ":scheme",
         ":authority",
@@ -459,7 +459,7 @@ test "whatever headers come, they are a message or an error" fn(
         "te",
         "x",
     ]
-    let values: Array[&Str, 9] = ["GET", "OPTIONS", "https", "a", "/", "*", "200", "5", ""]
+    let values: Array<&Str, 9> = ["GET", "OPTIONS", "https", "a", "/", "*", "200", "5", ""]
     let made = || {
         mut fields = Fields.new(heap, MessageLimits())
         // Most often what every request has, so that some of them are one.

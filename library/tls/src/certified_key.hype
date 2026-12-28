@@ -51,7 +51,7 @@ impl CertifiedKey {
         heap: Heap,
         certificates: &[u8],
         key: &[u8],
-    ) -> Result[CertifiedKey, KeyError] {
+    ) -> Result<CertifiedKey, KeyError> {
         mut chain = Vec.new(heap)
         for section in SliceIter.new(heap, certificates) {
             mut section = section.move() catch error { fail KeyError.Pem(error) }
@@ -78,7 +78,7 @@ impl CertifiedKey {
         heap: Heap,
         certificates: &[&[u8]],
         key: &[u8],
-    ) -> Result[CertifiedKey, KeyError] {
+    ) -> Result<CertifiedKey, KeyError> {
         mut chain = Vec.new(heap)
         for certificate in certificates {
             chain.push(CertificateDer(bytes: Vec.from_slice(heap, *certificate)))
@@ -88,7 +88,7 @@ impl CertifiedKey {
     }
 
     /// Verify the consistency of this `CertifiedKey`'s public and private keys.
-    fn new(cert: CertificateChain, key: SigningKey) -> Result[CertifiedKey, KeyError] {
+    fn new(cert: CertificateChain, key: SigningKey) -> Result<CertifiedKey, KeyError> {
         if cert.is_empty() {
             fail KeyError.NoCertificate
         }

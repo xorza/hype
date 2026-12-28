@@ -33,8 +33,8 @@ fn bytes_of(image: &Image) -> &[u8] {
 }
 
 /// The file with segments put in before its own.
-fn with_segments(heap: Heap, file: &[u8], segments: &[(marker: u8, data: &[u8])]) -> Vec[u8] {
-    mut made: Vec[u8] = Vec.from_slice(heap, &file[..2])
+fn with_segments(heap: Heap, file: &[u8], segments: &[(marker: u8, data: &[u8])]) -> Vec<u8> {
+    mut made: Vec<u8> = Vec.from_slice(heap, &file[..2])
     for segment in segments {
         let len = u16.from(segment.data.len() + 2)
         made.push_all(&[0xff, segment.marker, u8.from(len >> 8), u8.wrapping_from(len & 0xff)])
@@ -117,7 +117,7 @@ test "what is not read is told" fn(heap: Heap) {
         (at: 11, byte: 0x10, wanted: ImageError.Malformed(head)),
         (at: 12, byte: 4, wanted: ImageError.Malformed(head)),
     ] {
-        mut wrong: Vec[u8] = Vec.from_slice(heap, file.as_slice())
+        mut wrong: Vec<u8> = Vec.from_slice(heap, file.as_slice())
         wrong[head + *at] = *byte
         match read(heap, wrong.as_slice(), &ReadLimits()) {
             Ok(_) => panic("it is read"),
@@ -147,7 +147,7 @@ test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
     let scan = place(bytes, 0xda)
     let end = bytes.len() - 2
     // The scan comes twice.
-    mut twice: Vec[u8] = Vec.from_slice(heap, &bytes[..end])
+    mut twice: Vec<u8> = Vec.from_slice(heap, &bytes[..end])
     twice.push_all(&bytes[scan..])
     match read(heap, twice.as_slice(), &ReadLimits()) {
         Ok(_) => panic("it is read"),
@@ -160,7 +160,7 @@ test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
         (marker: 0xc0, at: scan),
         (marker: 0xda, at: end),
     ] {
-        mut without: Vec[u8] = Vec.from_slice(heap, bytes)
+        mut without: Vec<u8> = Vec.from_slice(heap, bytes)
         mut missing = 0_usize
         while missing < without.len() - 4 {
             if without[missing] == 0xff && without[missing + 1] == *marker {
@@ -185,7 +185,7 @@ test "what others let pass passes here" fn(heap: Heap) {
     made.push_all(&[1, 2, 3])
     let end = made.len() - 5
     assert(made.as_slice()[end..].starts_with(&[0xff, 0xd9]))
-    mut filled: Vec[u8] = Vec.from_slice(heap, &made.as_slice()[..2])
+    mut filled: Vec<u8> = Vec.from_slice(heap, &made.as_slice()[..2])
     filled.push_all(&[0xff, 0xff])
     filled.push_all(&made.as_slice()[2..end])
     filled.push_all(&[0, 7, 0xff, 0, 0xff, 0xff])

@@ -84,11 +84,11 @@ async fn turn() {
 }
 
 // Small and large, given and lent.
-fn twenty(n: u64) -> Array[u64, 20] {
+fn twenty(n: u64) -> Array<u64, 20> {
     [n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n]
 }
 
-struct Large { words: Array[u64, 20] }
+struct Large { words: Array<u64, 20> }
 
 async fn sum(large: Large, small: u8, pair: (a: i16, b: f64)) -> u64 {
     mut sum = u64.from(small)
@@ -192,7 +192,7 @@ async fn filled() -> u32 {
 }
 
 // What ends as the block it is in does, once, after a wait.
-struct Noisy { heap: Heap, name: &Str, log: &mut Vec[String] }
+struct Noisy { heap: Heap, name: &Str, log: &mut Vec<String> }
 
 impl Destroy for Noisy {
     fn destroy(self: &mut Self) {
@@ -200,7 +200,7 @@ impl Destroy for Noisy {
     }
 }
 
-async fn ends(heap: Heap, log: &mut Vec[String], keep: bool) -> u8 {
+async fn ends(heap: Heap, log: &mut Vec<String>, keep: bool) -> u8 {
     let first = Noisy(heap:, name: "first", log: &mut *log)
     turn().await()
     if keep {
@@ -266,9 +266,9 @@ async fn call() -> u32 {
 }
 
 @derive(Copy)
-struct Numbers { all: Array[u32, 24] }
+struct Numbers { all: Array<u32, 24> }
 
-fn twentyfour(n: u32) -> Array[u32, 24] {
+fn twentyfour(n: u32) -> Array<u32, 24> {
     [n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n]
 }
 
@@ -293,7 +293,7 @@ async fn fibonacci(heap: Heap, n: u32) -> u32 {
     if n < 2 {
         return n
     }
-    let before: Box[async fn(u32) -> u32] = Box.new(heap, async |n| fibonacci(heap, n).await())
+    let before: Box<async fn(u32) -> u32> = Box.new(heap, async |n| fibonacci(heap, n).await())
     before(n - 1).await() + before(n - 2).await()
 }
 
@@ -314,7 +314,7 @@ async fn closures(heap: Heap) -> u32 {
 }
 
 // A jump out of a loop, and an error, past a wait.
-async fn first_past(limit: u32) -> Result[u32, &Str] {
+async fn first_past(limit: u32) -> Result<u32, &Str> {
     for n in 0..10_u32 {
         turn().await()
         if n * n > limit {
@@ -326,7 +326,7 @@ async fn first_past(limit: u32) -> Result[u32, &Str] {
 
 /// A loop that waits and never begins: nothing leads to it but what would go on with it.
 async fn never_begun(times: u32) -> u32 {
-    let none: Option[u32] = None
+    let none: Option<u32> = None
     mut sum = 3_u32
     if none is Some(n) {
         for nth in 0..times {
@@ -363,7 +363,7 @@ fn main(heap: Heap)
     text.append("in ${count}\n")
     count = turns(async || text.append("${refilled(Large(words: twenty(1))).await()} "))
     text.append("in ${count}\n")
-    mut log: Vec[String] = Vec.new(heap)
+    mut log: Vec<String> = Vec.new(heap)
     count = turns(async || {
         ends(heap, &mut log, true).await().drop()
         ends(heap, &mut log, false).await().drop()

@@ -3,16 +3,16 @@ name = "hype.core"
 //- src/main.hype
 // `return`, `?` and `fail` in a closure leave the closure, and what it ends in is wrapped once.
 @lang(option)
-enum Option[@must_close T] { Some(value: T), None }
+enum Option<@must_close T> { Some(value: T), None }
 
 @lang(result)
-enum Result[@must_close T, @must_close E] { Ok(value: T), Err(error: E) }
+enum Result<@must_close T, @must_close E> { Ok(value: T), Err(error: E) }
 
-fn run(f: fn() -> Result[i32, u8]) -> i32 { 0 }
+fn run(f: fn() -> Result<i32, u8>) -> i32 { 0 }
 
-fn made[T](f: fn() -> T) -> T { f() }
+fn made<T>(f: fn() -> T) -> T { f() }
 
-fn step() -> Result[i32, u8] { 1 }
+fn step() -> Result<i32, u8> { 1 }
 
 fn main() {
     let a = run(|| {
@@ -21,8 +21,8 @@ fn main() {
         if n > 2 { fail 3 }
         n
     })
-    let b: Option[i32] = made(|| {
-        let n: Option[i32] = None
+    let b: Option<i32> = made(|| {
+        let n: Option<i32> = None
         n?
     })
     let c = made(|| {

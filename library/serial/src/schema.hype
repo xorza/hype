@@ -54,7 +54,7 @@ pub struct Schema { pub nodes: &[Node], pub members: &[Member], pub root: usize 
 
 impl Schema {
     /// The bytes that stand for it, as the documentation of `saved` has them.
-    pub fn bytes(self: &Self, heap: Heap) -> Vec[u8] {
+    pub fn bytes(self: &Self, heap: Heap) -> Vec<u8> {
         mut out = ByteBuffer.new(heap)
         out.number(u64.from(self.nodes.len()))
         for node in self.nodes {
@@ -103,7 +103,7 @@ impl Schema {
 }
 
 /// The types that are made of no other, each marked by its place here.
-pub comptime PLAIN: Array[Form, 13] = [
+pub comptime PLAIN: Array<Form, 13> = [
     Form.Bool,
     Form.Unsigned(8),
     Form.Unsigned(16),
@@ -123,7 +123,7 @@ pub comptime PLAIN: Array[Form, 13] = [
 @derive(Copy, Eq)
 pub enum Made { Maybe, List, Row, Map, Fields, Variants }
 
-pub comptime MADE: Array[Made, 6] = [
+pub comptime MADE: Array<Made, 6> = [
     Made.Maybe,
     Made.List,
     Made.Row,

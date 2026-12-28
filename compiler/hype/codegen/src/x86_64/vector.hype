@@ -67,7 +67,7 @@ fn of_floats(lanes: Lanes, opcode: u8) -> Vex {
 }
 
 /// The nth of those that take parts of 1, 2, 4 and 8 bytes.
-fn by_width(lanes: Lanes, of: Array[Vex, 4]) -> Vex {
+fn by_width(lanes: Lanes, of: Array<Vex, 4>) -> Vex {
     of[usize.from(lanes.bytes().trailing_zeros())]
 }
 
@@ -104,7 +104,7 @@ fn extreme(is_max: bool, lanes: Lanes) -> Vex {
 }
 
 /// The instruction that is an operator by itself.
-fn single(op: VectorOp, lanes: Lanes) -> Option[Vex] {
+fn single(op: VectorOp, lanes: Lanes) -> Option<Vex> {
     let is_signed = lanes.is_signed()
     let is_byte = lanes.bytes() == 1
     Some(match op {

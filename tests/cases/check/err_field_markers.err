@@ -2,7 +2,7 @@ src/main.hype:2:29: error: `comptime` in a struct's body asks something of its g
 struct A { @missing a: i32, comptime if true { @missing
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:4:15: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct B[T] { @missing a: i32,
+struct B<T> { @missing a: i32,
               ^^^^^^^^
 src/main.hype:5:2: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
  @deprecated(3) c: i32,
@@ -14,28 +14,28 @@ src/main.hype:7:19: error: the compiler has no marker `@missing`, and one of the
   b: i32 } else { @missing
                   ^^^^^^^^
 src/main.hype:10:65: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct C[T] { comptime for f in T.fields { comptime if f.what { @missing
+struct C<T> { comptime for f in T.fields { comptime if f.what { @missing
                                                                 ^^^^^^^^
 src/main.hype:12:63: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct D[T] { comptime for f in T.fields { comptime if nope { @missing
+struct D<T> { comptime for f in T.fields { comptime if nope { @missing
                                                               ^^^^^^^^
 src/main.hype:14:1: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-@missing struct E[T] { comptime for f in T.fields { @missing
+@missing struct E<T> { comptime for f in T.fields { @missing
 ^^^^^^^^
 src/main.hype:23:26: warning: `a` is deprecated: no
-fn main() { let g = G[H](a: 1, b: 2)
+fn main() { let g = G<H>(a: 1, b: 2)
                          ^
 src/main.hype:23:32: warning: `b` is deprecated: no
-fn main() { let g = G[H](a: 1, b: 2)
+fn main() { let g = G<H>(a: 1, b: 2)
                                ^
 src/main.hype:24:12: warning: `a` is deprecated: no
  let k = g.a
            ^
 src/main.hype:25:16: warning: `c` is deprecated: no
- let b = K[u8](c: 1, d: 3)
+ let b = K<u8>(c: 1, d: 3)
                ^
 src/main.hype:25:22: warning: `d` is deprecated: no
- let b = K[u8](c: 1, d: 3)
+ let b = K<u8>(c: 1, d: 3)
                      ^
 src/main.hype:26:12: warning: `d` is deprecated: no
  let m = b.d
@@ -44,23 +44,23 @@ src/main.hype:27:12: warning: `c` is deprecated: no
  let n = b.c
            ^
 src/turns.hype:2:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
-struct E[x] { comptime for f in T.fields { @missing
+struct E<x> { comptime for f in T.fields { @missing
                                 ^^^^^^^^
 src/turns.hype:4:44: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct F[T] { comptime for f in T.fields { @missing
+struct F<T> { comptime for f in T.fields { @missing
                                            ^^^^^^^^
 src/turns.hype:6:35: error: a type has no `a`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
-struct G[T] { comptime for f in T.a { @missing
+struct G<T> { comptime for f in T.a { @missing
                                   ^
 src/turns.hype:8:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
-struct H[T] { comptime for f in nope { @missing
+struct H<T> { comptime for f in nope { @missing
                                 ^^^^
 src/turns.hype:10:15: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct I[T] { @missing
+struct I<T> { @missing
               ^^^^^^^^
 src/turns.hype:12:34: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct J[T] { comptime if nope { @missing
+struct J<T> { comptime if nope { @missing
                                  ^^^^^^^^
 src/turns.hype:14:44: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
-struct K[T] { comptime for f in T.fields { @missing
+struct K<T> { comptime for f in T.fields { @missing
                                            ^^^^^^^^

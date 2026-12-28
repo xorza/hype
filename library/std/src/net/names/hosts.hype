@@ -9,7 +9,7 @@ use net.address.Ip
 use net.names
 
 /// Writes the addresses `text` has for a name. A line it does not understand is left out.
-pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
+pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec<Ip>) {
     let plain = name.strip_suffix(".") else { name }
     for line in text.lines() {
         let told = match line.split_once("#") {
@@ -39,7 +39,7 @@ test "a name is found in the lines that have it" fn(heap: Heap) {
         (name: "address", ips: [None, None]),
     ]
     for (name:, ips:) in &cases {
-        mut found: Vec[Ip] = Vec.new(heap)
+        mut found: Vec<Ip> = Vec.new(heap)
         find(text, *name, &mut found)
         mut count = 0_usize
         for ip in ips {

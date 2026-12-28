@@ -6,13 +6,13 @@ struct View { text: &Str }
 
 trait Shape { fn name(self: &Self) -> &Str }
 
-enum Maybe[T] { Full(value: T), Empty }
+enum Maybe<T> { Full(value: T), Empty }
 
 // It may own a shape that refers to anything.
 struct Shelf { last: *dyn Shape }
 
 fn two(a: &Str, n: i64, b: &Str) -> &Str { a }
-fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe<&Str> { Maybe.Full(a) }
 fn by_value(view: View, a: &Str) -> &Str { a }
 fn values(a: View, b: View) -> View { a }
 fn beside_fn(f: &fn(&Str) -> i64, a: &Str) -> &Str { a }
@@ -49,8 +49,8 @@ impl Pick for Right { fn pick(a: &i64, b: &i64) -> &i64 from b { b } }
 impl Pick for Neither { fn pick(a: &i64, b: &i64) -> &i64 from (a, b) { a } }
 
 // The word is not written where the trait's result writes no reference.
-trait Turn[T] { fn turn(a: T, b: T) -> T }
-trait Give { fn give[T](a: T, b: T) -> T }
+trait Turn<T> { fn turn(a: T, b: T) -> T }
+trait Give { fn give<T>(a: T, b: T) -> T }
 
-impl Give for Left { fn give[T](a: T, b: T) -> T from (a, b) { a } }
-impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
+impl Give for Left { fn give<T>(a: T, b: T) -> T from (a, b) { a } }
+impl Turn<&i64> for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }

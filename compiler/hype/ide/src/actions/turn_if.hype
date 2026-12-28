@@ -13,7 +13,7 @@ pub fn turn_if(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let form = Form.new(program, file, selection, |node| node is .If(otherwise: Some(_), ..))?
     let ast = form.ast()
     let (condition:, then:, otherwise:) = match ast.node(form.node) {

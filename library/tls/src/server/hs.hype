@@ -47,7 +47,7 @@ pub enum ServerState {
 
 impl ServerState {
     /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
             uses Clock, Random {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
@@ -67,7 +67,7 @@ impl ServerState {
     }
 
     /// What there is once both sides agreed on keys.
-    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+    pub fn traffic(self: &mut Self) -> Option<&mut Traffic> {
         match self {
             .ExpectTraffic(traffic) => Some(traffic),
             .Tls12(state) => state.traffic(),
@@ -89,10 +89,10 @@ pub struct ExpectClientHello {
     pub config: &ServerConfig,
     pub transcript: HandshakeHashBuffer,
     /// What the hello before this one had, where this server asked for another.
-    pub previous_hello: Option[PreviousClientHello],
+    pub previous_hello: Option<PreviousClientHello>,
 }
 
-pub struct PreviousClientHello { pub suite: Tls13CipherSuite, pub sni: Option[String] }
+pub struct PreviousClientHello { pub suite: Tls13CipherSuite, pub sni: Option<String> }
 
 /// What is chosen by a hello, whatever the version.
 pub struct Chosen {
@@ -100,9 +100,9 @@ pub struct Chosen {
     /// The certificate that the client is shown.
     pub certified: &CertifiedKey,
     /// The host that the client asks for.
-    pub sni: Option[String],
+    pub sni: Option<String>,
     /// Those that the client takes, and that are for what was chosen.
-    pub signature_schemes: Vec[SignatureScheme],
+    pub signature_schemes: Vec<SignatureScheme>,
 }
 
 impl ExpectClientHello {
@@ -110,7 +110,7 @@ impl ExpectClientHello {
         ExpectClientHello(config:, transcript: HandshakeHashBuffer.new(heap), previous_hello: None)
     }
 
-    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ServerState, Error]
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ServerState, Error>
             uses Clock, Random {
         let (parsed:, encoded:): (parsed: &HandshakePayload, encoded: &[u8]) = match &m.payload {
             .Handshake(parsed:, encoded:) => (parsed:, encoded: *encoded),
@@ -205,7 +205,7 @@ impl ExpectClientHello {
         self: &Self,
         common: &mut CommonState,
         client_hello: &ClientHelloPayload,
-    ) -> Result[Option[String], Error] {
+    ) -> Result<Option<String>, Error> {
         if !client_hello.compression_methods.as_slice().contains(&Compression.Null) {
             fail common.send_fatal_alert(
                 AlertDescription.IllegalParameter,
@@ -221,7 +221,7 @@ impl ExpectClientHello {
         // later or in a different way.
         //
         // An IP address in it is passed over, as some clients send one that should not.
-        mut sni: Option[String] = None
+        mut sni: Option<String> = None
         match client_hello.extensions.server_name.as_ref() {
             Some(.SingleDnsName(name)) => sni = Some(String.from(common.heap, name)),
             Some(.Invalid) => {
@@ -254,7 +254,7 @@ fn choose_version(
     client_hello: &ClientHelloPayload,
     highest: ProtocolVersion,
     is_retry: bool,
-) -> Result[ProtocolVersion, PeerIncompatible] {
+) -> Result<ProtocolVersion, PeerIncompatible> {
     if client_hello.extensions.supported_versions is Some(versions) {
         if versions.tls13 && highest == ProtocolVersion.Tls13 {
             return ProtocolVersion.Tls13
@@ -275,11 +275,11 @@ fn usable_schemes(
     heap: Heap,
     client_hello: &ClientHelloPayload,
     version: ProtocolVersion,
-) -> Vec[SignatureScheme] {
+) -> Vec<SignatureScheme> {
     mut usable = Vec.new(heap)
     let offered = client_hello.extensions.signature_schemes.as_ref() else { return usable }
     // Found once, as a hello has room for thousands of both.
-    mut of_suites: Vec[SignatureScheme] = Vec.new(heap)
+    mut of_suites: Vec<SignatureScheme> = Vec.new(heap)
     for suite in &TLS12_CIPHER_SUITES {
         if client_hello.cipher_suites.as_slice().contains(&suite.suite()) {
             of_suites.push_all(suite.sign())
@@ -303,8 +303,8 @@ fn choose_suite_and_kx_group(
     client_hello: &ClientHelloPayload,
     version: ProtocolVersion,
     key: &SigningKey,
-) -> Result[(suite: SupportedCipherSuite, group: KxGroup), PeerIncompatible] {
-    mut preferred: Option[KxGroup] = None
+) -> Result<(suite: SupportedCipherSuite, group: KxGroup), PeerIncompatible> {
+    mut preferred: Option<KxGroup> = None
     if client_hello.extensions.named_groups.as_ref() is Some(client_groups) {
         for name in client_groups {
             let known = if version == ProtocolVersion.Tls13 {
@@ -338,7 +338,7 @@ pub fn process_extensions(
     common: &mut CommonState,
     hello: &ClientHelloPayload,
     is_resumed: bool,
-) -> Result[ServerExtensions, Error] {
+) -> Result<ServerExtensions, Error> {
     mut extensions = ServerExtensions.empty(common.heap)
     if hello.extensions.protocols.as_ref() is Some(their_protocols) &&
             !common.offered_protocols.is_empty() {
@@ -365,7 +365,7 @@ pub fn process_extensions(
 fn select_protocol(
     ours: &[ProtocolName],
     theirs: &[ProtocolName],
-) -> Option[&ProtocolName] from ours {
+) -> Option<&ProtocolName> from ours {
     for protocol in ours {
         for offered in theirs {
             if protocol.bytes == offered.bytes {
@@ -377,7 +377,7 @@ fn select_protocol(
 }
 
 /// Whether two hellos ask for the same host, or both for none.
-pub fn is_same_host(a: &Option[String], b: &Option[String]) -> bool {
+pub fn is_same_host(a: &Option<String>, b: &Option<String>) -> bool {
     if a.as_ref() is Some(a) && b.as_ref() is Some(b) {
         a.as_str().eq_ignoring_ascii_case(b.as_str())
     } else {

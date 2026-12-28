@@ -40,7 +40,7 @@ export effect Tasks {
         self: &Self,
         heap: Heap,
         at_most: usize,
-        next: &mut async fn(usize) -> Option[Job],
+        next: &mut async fn(usize) -> Option<Job>,
     )
 
     /// Runs `job` in this task, and stops what it waits for once `time` has passed. Gives whether it did
@@ -51,7 +51,7 @@ export effect Tasks {
     async fn block(self: &Self, job: &mut fn() + Send)
 
     /// Waits until `time` has passed.
-    export async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped]
+    export async fn sleep(self: &Self, time: Duration) -> Result<(), Stopped>
 }
 
 /// What a task of `repeat` runs.
@@ -82,13 +82,13 @@ export enum WaitError {
     TimedOut,
 }
 
-impl From[Stopped] for WaitError {
+impl From<Stopped> for WaitError {
     fn from(_error: Stopped) -> WaitError {
         WaitError.Stopped
     }
 }
 
-impl From[TimedOut] for WaitError {
+impl From<TimedOut> for WaitError {
     fn from(_error: TimedOut) -> WaitError {
         WaitError.TimedOut
     }
@@ -108,7 +108,7 @@ impl Show for WaitError {
 export struct TimedOut { }
 
 /// So what has no error of its own is given a time as it is.
-impl From[TimedOut] for TimedOut {
+impl From<TimedOut> for TimedOut {
     fn from(value: TimedOut) -> TimedOut {
         value
     }
@@ -123,7 +123,7 @@ impl Show for TimedOut {
 impl Tasks {
     /// What the two closures give, run at once: one goes on while the other waits. An error of one does not
     /// stop the other.
-    export async fn join[@must_close A: Send, @must_close B: Send](
+    export async fn join<@must_close A: Send, @must_close B: Send>(
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
     ) -> (left: A, right: B)
@@ -133,7 +133,7 @@ impl Tasks {
 
     /// As `join`, but the first to end has the other stopped: what that waits for gives an error at once, and
     /// both results are given once it has ended too.
-    export async fn race[@must_close A: Send, @must_close B: Send](
+    export async fn race<@must_close A: Send, @must_close B: Send>(
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
     ) -> (left: A, right: B)
@@ -144,10 +144,10 @@ impl Tasks {
     /// Runs `job` with each item that `next` gives, each run a task of its own, until that is `None` and
     /// every run has ended. `next` waits in this task, and is not asked while `at_most` runs have not
     /// ended. What a run needs is asked of `heap` as more run at once than before, and kept until all end.
-    export async fn each[@must_close T: Send](
+    export async fn each<@must_close T: Send>(
         heap: Heap,
         at_most: usize,
-        next: &mut async fn() -> Option[T],
+        next: &mut async fn() -> Option<T>,
         job: &async fn(T) + Sync,
     )
             uses Tasks {
@@ -162,12 +162,12 @@ impl Tasks {
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
     /// `TimedOut`, and what it gives without one is given however late.
     /// With no time `job` goes on until it waits, or has done as much as fits in a turn.
-    export async fn timeout[@must_close T, E: From[TimedOut]](
+    export async fn timeout<@must_close T, E: From<TimedOut>>(
         time: Duration,
-        job: &mut async fn() -> Result[T, E],
-    ) -> Result[T, E]
+        job: &mut async fn() -> Result<T, E>,
+    ) -> Result<T, E>
             uses Tasks {
-        mut result: Option[Result[T, E]] = None
+        mut result: Option<Result<T, E>> = None
         let given = unsafe { Given.new(&mut result) }
         let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
         match result_of(result.move()) {
@@ -178,27 +178,27 @@ impl Tasks {
 
     /// What `job` gives, run on a thread of its own while this task waits: for what takes long and is not
     /// `async`, as a read of a large file. It is not stopped.
-    export async fn blocking[@must_close T: Send](job: &mut fn() -> T + Send) -> T
+    export async fn blocking<@must_close T: Send>(job: &mut fn() -> T + Send) -> T
             uses Tasks {
-        mut result: Option[T] = None
+        mut result: Option<T> = None
         let given = unsafe { Given.new(&mut result) }
         Tasks.block(|| given.put(job())).await()
         result_of(result.move())
     }
 }
 
-pub fn result_of[@must_close T](given: Option[T]) -> T {
+pub fn result_of<@must_close T>(given: Option<T>) -> T {
     given.move() else { panic("`Tasks` ran a closure less often than it was asked to") }
 }
 
-async fn run_both[@must_close A: Send, @must_close B: Send](
+async fn run_both<@must_close A: Send, @must_close B: Send>(
     left: &mut async fn() -> A + Send,
     right: &mut async fn() -> B + Send,
     until: Until,
 ) -> (left: A, right: B)
         uses Tasks {
-    mut a: Option[A] = None
-    mut b: Option[B] = None
+    mut a: Option<A> = None
+    mut b: Option<B> = None
     let to_a = unsafe { Given.new(&mut a) }
     let to_b = unsafe { Given.new(&mut b) }
     Tasks.both(async || to_a.put(left().await()), async || to_b.put(right().await()), until).await()
@@ -207,16 +207,16 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
 
 /// Runs `call` with each item and with `job`, of which each place has a copy of its own. `call` knows the type of `job`, and hands it
 /// the effects this one says nothing of.
-pub async unsafe fn run_each[@must_close T: Send](
+pub async unsafe fn run_each<@must_close T: Send>(
     heap: Heap,
     at_most: usize,
-    next: &mut async fn() -> Option[T],
+    next: &mut async fn() -> Option<T>,
     job: Original,
-    call: &async fn(Handed[T]) + Sync,
+    call: &async fn(Handed<T>) + Sync,
 )
         uses Tasks {
     let call = unsafe { Original.new(Erased.new(call)) }
-    mut places: Vec[Place[T]] = Vec.new(heap)
+    mut places: Vec<Place<T>> = Vec.new(heap)
     Tasks.repeat(heap, at_most, async |nth| {
         let item = next().await()?
         if nth == places.len() {
@@ -281,7 +281,7 @@ impl Tasks for SystemTasks {
         self: &Self,
         heap: Heap,
         at_most: usize,
-        next: &mut async fn(usize) -> Option[Job],
+        next: &mut async fn(usize) -> Option<Job>,
     ) {
         assert(at_most > 0)
         let parent = this_task().await()
@@ -291,7 +291,7 @@ impl Tasks for SystemTasks {
             let at: *mut Group = &mut group
             scheduler.waits.lock(|_| unsafe { Group.open(at) })
             // Each in memory of its own, so none moves as the list grows.
-            mut tasks: Vec[Box[Task]] = Vec.new(heap)
+            mut tasks: Vec<Box<Task>> = Vec.new(heap)
             loop {
                 let ended = ended_of(at, at_most, tasks.len()).await()
                 let nth = match ended {
@@ -368,7 +368,7 @@ impl Tasks for SystemTasks {
         }
     }
 
-    async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped] {
+    async fn sleep(self: &Self, time: Duration) -> Result<(), Stopped> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
         unsafe {
@@ -413,7 +413,7 @@ async unsafe fn end_group(group: *mut Group) {
 
 /// A task of a group that has ended, whose place another takes, or `None` where the group has had
 /// `count` places and may have more. At `at_most` it waits for one.
-async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Option[*mut Task] {
+async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Option<*mut Task> {
     unsafe {
         let scheduler = &*(*(*group).parent).scheduler
         loop {

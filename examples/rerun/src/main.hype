@@ -25,8 +25,8 @@ use std.watch.{Watch, WatchError, WatchOptions, Watches}
 @derive(Args)
 struct Rerun {
     @Place @Arg(help: "The file or the folder to watch") path: String,
-    @Arg(help: "Folders of this name are not looked into", short: "s") skip: Vec[String],
-    @Rest @Arg(help: "The command") command: Vec[String],
+    @Arg(help: "Folders of this name are not looked into", short: "s") skip: Vec<String>,
+    @Rest @Arg(help: "The command") command: Vec<String>,
 }
 
 comptime ABOUT: About = About(
@@ -35,7 +35,7 @@ comptime ABOUT: About = About(
     says: "Runs a command again each time that something changes",
 )
 
-async fn main(heap: Heap) -> Result[u8, WatchError]
+async fn main(heap: Heap) -> Result<u8, WatchError>
         uses Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches {
     let rerun = Rerun.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     if rerun.command.is_empty() {
@@ -71,7 +71,7 @@ async fn main(heap: Heap) -> Result[u8, WatchError]
 }
 
 /// Runs the command to its end, whatever that is.
-async fn run(heap: Heap, command: &Vec[String])
+async fn run(heap: Heap, command: &Vec<String>)
         uses Env, Fs, Out, Processes, Tasks {
     let words = texts(heap, command)
     let words = words.as_slice()
@@ -80,7 +80,7 @@ async fn run(heap: Heap, command: &Vec[String])
         Ok(None) => return Out.print("${words[0]}: there is no such program"),
         Err(why) => return Out.print("${why}"),
     }
-    let ended: Result[Ended, IoError] = Tasks.blocking(|| {
+    let ended: Result<Ended, IoError> = Tasks.blocking(|| {
         Child.start(&Command(program: program.as_str(), args: &words[1..]))?.wait()
     }).await()
     match ended {
@@ -89,7 +89,7 @@ async fn run(heap: Heap, command: &Vec[String])
     }
 }
 
-fn texts(heap: Heap, of: &Vec[String]) -> Vec[&Str] {
+fn texts(heap: Heap, of: &Vec<String>) -> Vec<&Str> {
     mut texts = Vec.new(heap)
     for text in of {
         texts.push(text.as_str())

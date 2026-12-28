@@ -1,13 +1,13 @@
-main.*mut T.drop_in_place[main.set.{closure#0}]
+main.*mut T.drop_in_place<main.set.{closure#0}>
     _0: ()
     _1: *mut main.set.{closure#0}
 bb0:
     drop *_1 -> bb1
 bb1:
     return
-main.*mut T.drop_in_place[main.take[i64].{closure#0}]
+main.*mut T.drop_in_place<main.take<i64>.{closure#0}>
     _0: ()
-    _1: *mut main.take[i64].{closure#0}
+    _1: *mut main.take<i64>.{closure#0}
 bb0:
     drop *_1 -> bb1
 bb1:
@@ -19,7 +19,7 @@ bb0:
     _0 = call move _1() -> bb1
 bb1:
     return
-main.apply[i64]
+main.apply<i64>
     _0: i64
     _1: fn() -> i64 f
 bb0:
@@ -54,7 +54,7 @@ bb1:
     StorageDead(_4)
     StorageDead(_2)
     return
-main.clear[u32]
+main.clear<u32>
     _0: usize
     _1: *mut u32 p
     _2: usize bytes
@@ -86,7 +86,7 @@ main.clear_word
     _0: usize
     _1: *mut u32 p
 bb0:
-    _0 = call main.clear[u32](_1) -> bb1
+    _0 = call main.clear<u32>(_1) -> bb1
 bb1:
     return
 main.comptime
@@ -136,7 +136,7 @@ bb0:
 main.main
     _0: ()
     _1: i64 value
-    _2: Array[i64, 3] values
+    _2: Array<i64, 3> values
     _3: *i64 p
     _4: &i64
     _5: usize
@@ -157,7 +157,7 @@ main.main
     _20: usize
 bb0:
     StorageLive(_1)
-    _1 = call main.take[i64](7_i64) -> bb1
+    _1 = call main.take<i64>(7_i64) -> bb1
 bb1:
     StorageLive(_2)
     _2 = [1_i64, 2_i64, 3_i64]
@@ -193,14 +193,14 @@ bb2:
     StorageLive(_13)
     _13 = *_12
     StorageLive(_14)
-    _14 = call main.measure[i32]() -> bb3
+    _14 = call main.measure<i32>() -> bb3
 bb3:
     StorageLive(_15)
     StorageLive(_16)
     _16 = _3
     StorageLive(_17)
     _17 = Offset(_3 + 1_usize)
-    _15 = call main.span[i64](_16, _17) -> bb4
+    _15 = call main.span<i64>(_16, _17) -> bb4
 bb4:
     StorageDead(_17)
     StorageDead(_16)
@@ -235,7 +235,7 @@ bb0:
     StorageDead(_2)
     StorageDead(_1)
     return
-main.measure[i32]
+main.measure<i32>
     _0: usize
     _1: usize
     _2: usize
@@ -303,7 +303,7 @@ bb0:
     StorageDead(_4)
     StorageDead(_3)
     return
-main.span[i64]
+main.span<i64>
     _0: &[i64]
     _1: *i64 start
     _2: *i64 end
@@ -328,24 +328,24 @@ bb0:
     assert(false, "") -> bb1
 bb1:
     goto bb1
-main.take[i64]
+main.take<i64>
     _0: i64
     _1: i64 x
     _2: fn() -> i64
-    _3: main.take[i64].{closure#0}
+    _3: main.take<i64>.{closure#0}
 bb0:
     StorageLive(_2)
     StorageLive(_3)
     _3 = (x: _1)
     _2 = Own(_3 as fn() -> i64)
-    _0 = call main.apply[i64](move _2) -> bb1
+    _0 = call main.apply<i64>(move _2) -> bb1
 bb1:
     StorageDead(_3)
     StorageDead(_2)
     return
-main.take[i64].{closure#0}
+main.take<i64>.{closure#0}
     _0: i64
-    _1: main.take[i64].{closure#0} captures
+    _1: main.take<i64>.{closure#0} captures
 bb0:
     _0 = move _1.x
     return

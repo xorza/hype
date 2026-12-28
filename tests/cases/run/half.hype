@@ -22,7 +22,7 @@ comptime LARGEST: f16 = 65504.0
 
 comptime GATHERED: u32 = all_gathered()
 
-fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output {
+fn sum<T: Add<T> + Copy>(a: T, b: T) -> T.Output {
     a + b
 }
 
@@ -105,7 +105,7 @@ fn all_gathered() -> u32 {
 }
 
 @cold
-fn narrowed(wide: f32) -> Option[f16] {
+fn narrowed(wide: f32) -> Option<f16> {
     f16.checked_from(wide)
 }
 
@@ -117,7 +117,7 @@ fn main(heap: Heap)
     Out.print("${f16_of(1)} ${f16_of(0x3ff)} ${f16_of(0x400)} ${1e-8_f16} ${2_f16}")
     Out.print("${2048.0_f16 + 1.0} ${2049.0_f16} ${2051.0_f16} ${1024.5_f16}")
     Out.print(
-        "${size_of[f16]()} ${size_of[Sample]()} ${size_of[Option[f16]]()} ${size_of[Array[f16, 5]]()}",
+        "${size_of<f16>()} ${size_of<Sample>()} ${size_of<Option<f16>>()} ${size_of<Array<f16, 5>>()}",
     )
     Out.print(
         "${sum(1.5_f16, 0.25)} ${2.0_f16.sqrt()} ${(-2.5_f16).floor()} ${(-2.5_f16).ceil()} ${2.5_f16.trunc()}",
@@ -158,7 +158,7 @@ fn main(heap: Heap)
     }
 
     with Random = SeededRandom.new(1) {
-        let made: Array[f16, 12] = Made.made(heap)
+        let made: Array<f16, 12> = Made.made(heap)
         Out.print(made)
     }
 

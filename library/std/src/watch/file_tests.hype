@@ -42,7 +42,7 @@ async fn start(heap: Heap, path: &Str, skip: &[&Str]) -> Watch from Watches
     Watch.start(heap, path, WatchOptions(skip:)).await() catch why { panic("no watch: ${why}") }
 }
 
-test "files are written, moved and taken away" async fn(heap: Heap) -> Result[(), IoError]
+test "files are written, moved and taken away" async fn(heap: Heap) -> Result<(), IoError>
         uses Clock, Fs, Tasks, Watches {
     make_empty(heap, "build/watch/files")?
     write_text("build/watch/files/a", "1")?
@@ -68,7 +68,7 @@ test "files are written, moved and taken away" async fn(heap: Heap) -> Result[()
 
 test "folders are watched as they come, and no more once they are gone" async fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Clock, Fs, Tasks, Watches {
     make_empty(heap, "build/watch/folders")?
     Fs.make_folders("build/watch/folders/in/skipped")?
@@ -100,7 +100,7 @@ test "folders are watched as they come, and no more once they are gone" async fn
     expect(heap, &mut watch, "+build/watch/folders/in/a/c +build/watch/folders/in/a/c/d ").await()
 }
 
-test "a file is told of whatever is in its place" async fn(heap: Heap) -> Result[(), IoError]
+test "a file is told of whatever is in its place" async fn(heap: Heap) -> Result<(), IoError>
         uses Clock, Fs, Tasks, Watches {
     make_empty(heap, "build/watch/one")?
     write_text("build/watch/one/a", "1")?
@@ -127,7 +127,7 @@ test "a file is told of whatever is in its place" async fn(heap: Heap) -> Result
 
 test "more than the system keeps is found by looking at all" async fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Clock, Fs, Tasks, Watches {
     make_empty(heap, "build/watch/many")?
     write_text("build/watch/many/a", "")?
@@ -144,7 +144,7 @@ test "more than the system keeps is found by looking at all" async fn(
     expect(heap, &mut watch, "~build/watch/many/a +build/watch/many/c ").await()
 }
 
-test "a folder that is taken away is gone" async fn(heap: Heap) -> Result[(), IoError]
+test "a folder that is taken away is gone" async fn(heap: Heap) -> Result<(), IoError>
         uses Clock, Fs, Tasks, Watches {
     make_empty(heap, "build/watch/gone")?
     write_text("build/watch/gone/a", "")?

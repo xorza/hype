@@ -5,7 +5,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 //- src/main.hype
 use std.out.Out
 
-struct Walk { rows: &[Array[i64, 2]], steps: usize }
+struct Walk { rows: &[Array<i64, 2>], steps: usize }
 
 impl Walk {
     fn step(self: &mut Self) -> usize {

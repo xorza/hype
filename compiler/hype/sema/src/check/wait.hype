@@ -62,7 +62,7 @@ pub(parent) fn held_to_await(checker: &mut Checker, called: ExprId, node: NodeId
 fn callee_of(
     checker: &mut Checker,
     called: ExprId,
-) -> Option[(callee: AwaitCallee, asyncness: Asyncness)] {
+) -> Option<(callee: AwaitCallee, asyncness: Asyncness)> {
     match checker.body.hir.exprs[called] {
         .Call(callee: def, ..) => {
             let signature = signature(&mut checker.names, def) catch _ { return None }
@@ -86,7 +86,7 @@ fn callee_of(
 }
 
 /// Why the code being checked may not wait, where it may not.
-fn refusal(checker: &mut Checker) -> Option[AwaitWhy] {
+fn refusal(checker: &mut Checker) -> Option<AwaitWhy> {
     if checker.flow.defer_loops is Some(_) {
         return Some(AwaitWhy.Defer)
     }

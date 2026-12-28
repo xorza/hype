@@ -17,14 +17,14 @@ export struct Row {
     /// In the object's code.
     export offset: usize,
     /// `None` for code no source file holds.
-    export place: Option[SourcePlace],
+    export place: Option<SourcePlace>,
     /// The innermost it is in, or `None` for its function itself.
-    export scope: Option[Id[Scope]],
+    export scope: Option<Id<Scope>>,
 }
 
 /// The row of a function's `rows` that its body begins at, or `None` for one with no body: past what makes the frame,
 /// where a debugger that stops at the function finds its arguments in place.
-pub fn body_row(rows: &[Row]) -> Option[Row] {
+pub fn body_row(rows: &[Row]) -> Option<Row> {
     if rows.len() > 1 { Some(rows[1]) } else { None }
 }
 
@@ -33,7 +33,7 @@ pub fn body_row(rows: &[Row]) -> Option[Row] {
 export struct Scope {
     export kind: ScopeKind,
     /// The one it is in.
-    export above: Option[Id[Scope]],
+    export above: Option<Id<Scope>>,
 }
 
 @derive(Copy, Eq)
@@ -47,13 +47,13 @@ export enum ScopeKind {
 /// A call that what it calls stands in the place of.
 @derive(Copy, Eq)
 export struct InlinedCall {
-    export function: Id[Inlinee],
+    export function: Id<Inlinee>,
     /// Where the call is written.
     export place: SourcePlace,
 }
 
 impl Scope {
-    export fn call(self: Self) -> Option[InlinedCall] {
+    export fn call(self: Self) -> Option<InlinedCall> {
         match self.kind {
             .Call(call) => Some(call),
             .Block => None,
@@ -71,7 +71,7 @@ export struct Inlinee {
 
 /// A place in a source file, the line and the column counted from 1.
 @derive(Copy, Eq)
-export struct SourcePlace { export source: Id[Source], export line: usize, export col: usize }
+export struct SourcePlace { export source: Id<Source>, export line: usize, export col: usize }
 
 test "a body begins at the second row of its function" {
     let row = |offset: usize| Row(offset:, place: None, scope: None)

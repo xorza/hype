@@ -28,7 +28,7 @@ export trait Hash {
 }
 
 /// Has `hash` be as if nothing was written, also where nothing reads it after, as `wipe` does for bytes.
-pub fn wipe_hash[H: Hash](hash: &mut H) {
+pub fn wipe_hash<H: Hash>(hash: &mut H) {
     hash.reset()
     let at: *mut H = hash
     hidden_address(at.cast()).drop()

@@ -12,7 +12,7 @@ pub(parent) struct Branches {
     /// What their place takes, or else the first type that one has.
     pub(parent) expect: Expect,
     /// The first type that one has, or else the error's where one has an error. A branch that never ends has none.
-    ty: Option[TyId],
+    ty: Option<TyId>,
 }
 
 impl Branches {

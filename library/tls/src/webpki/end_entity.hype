@@ -39,7 +39,7 @@ pub struct EndEntityCert { inner: Cert }
 
 impl EndEntityCert {
     /// Parse the ASN.1 DER-encoded X.509 encoding of the certificate `cert`.
-    pub fn from_der(cert: &[u8]) -> Result[EndEntityCert, Error] {
+    pub fn from_der(cert: &[u8]) -> Result<EndEntityCert, Error> {
         EndEntityCert(inner: Cert.from_der(cert)?)
     }
 
@@ -58,7 +58,7 @@ impl EndEntityCert {
         intermediate_certs: &[&[u8]],
         time: Time,
         usage: KeyUsage,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         mut intermediates = Vec.new(heap)
         for cert in intermediate_certs {
             intermediates.push(Cert.from_der(*cert))
@@ -75,7 +75,7 @@ impl EndEntityCert {
     pub fn verify_is_valid_for_subject_name(
         self: &Self,
         server_name: ServerName,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         match server_name {
             .DnsName(name) => verify_dns_names(name, self.inner.subject_alt_name),
             // IP addresses are not compared against the subject field; only against Subject Alternative Names.
@@ -84,7 +84,7 @@ impl EndEntityCert {
     }
 
     /// Verifies that the certificate itself is of the time `now`, which `verify_for_usage()` does too.
-    pub fn check_validity(self: &Self, now: Time) -> Result[(), Error] {
+    pub fn check_validity(self: &Self, now: Time) -> Result<(), Error> {
         check_validity(self.inner.validity, now)
     }
 
@@ -103,7 +103,7 @@ impl EndEntityCert {
         signature_alg: Algorithm,
         msg: &[u8],
         signature: &[u8],
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         verify_signature(signature_alg, self.inner.spki, msg, signature)
     }
 }

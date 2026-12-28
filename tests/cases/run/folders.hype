@@ -14,7 +14,7 @@ use std.clock.{Clock, Duration}
 use std.fs.{File, Fs, OpenMode}
 use std.out.Out
 
-fn say(done: Result[(), IoError])
+fn say(done: Result<(), IoError>)
         uses Out {
     match done {
         Ok(_) => Out.print("done"),
@@ -52,14 +52,14 @@ fn say_list(heap: Heap, path: &Str)
     Out.print(line.move())
 }
 
-fn touch(path: &Str, mode: OpenMode) -> Result[(), IoError]
+fn touch(path: &Str, mode: OpenMode) -> Result<(), IoError>
         uses Fs {
     let f = File.open(path, mode)?
     defer f.close()
     f.write("x".as_bytes())
 }
 
-fn main(heap: Heap) -> Result[(), IoError]
+fn main(heap: Heap) -> Result<(), IoError>
         uses Clock, Fs, Out {
     say(Fs.make_folder("folders/a"))
     say(Fs.make_folder("folders/a"))
@@ -79,7 +79,7 @@ fn main(heap: Heap) -> Result[(), IoError]
         let name = String.from(heap, "folders/b/a name to fill a buffer with, the ${n}th")
         touch(name.as_str(), OpenMode.Write)?
     }
-    mut many: Vec[String] = Vec.new(heap)
+    mut many: Vec<String> = Vec.new(heap)
     for name in Fs.list(heap, "folders/b")? {
         many.push(name.move()?)
     }

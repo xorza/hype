@@ -87,7 +87,7 @@ fn manifest(heap: Heap, name: &Str, version: &Str, needs: &Str) -> Manifest {
     text.append(")")
     let ast = Ast.parse_manifest(heap, text.as_str())
     mut symbols = StrInterner.new(heap)
-    mut errors: Vec[ManifestError] = Vec.new(heap)
+    mut errors: Vec<ManifestError> = Vec.new(heap)
     let standing = Standing.Alone
     let read = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
     read.move() else { panic("`${text}` is a manifest") }
@@ -134,7 +134,7 @@ fn choose(heap: Heap, root: Root, packages: &[Stated], asked: &Str) -> String {
 
 /// The choice of a build. The nodes of its folders are 100 and up, in their order, and those of its pins 200 and up.
 /// Commit 3 has 1 and 2 in its history, 4 has 1, and 2 the version 1.0.0.
-fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result[Settled, Conflict] {
+fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Conflict> {
     mut roots = Roots.new(heap)
     mut node = 100_usize
     for folder in root.folders.split_whitespace() {
@@ -165,7 +165,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result[Settled, Confli
             choice.ask(release, "package.hype")?
         }
     }
-    let candidates: Result[Candidates, Unchosen[&Str]] = choice.move().read(|origin, _| {
+    let candidates: Result<Candidates, Unchosen<&Str>> = choice.move().read(|origin, _| {
         for package in packages {
             if is_at(heap, package.package, origin) {
                 let one = written(package.package)
@@ -194,7 +194,7 @@ fn fetched(heap: Heap, origin: &Origin, manifest: Manifest) -> Fetched {
     Fetched(manifest: Some(manifest.move()), workspace: String.new(heap), path: path.move())
 }
 
-fn held[T](said: Result[T, Unchosen[&Str]]) -> Result[T, Conflict] {
+fn held<T>(said: Result<T, Unchosen<&Str>>) -> Result<T, Conflict> {
     match said.move() {
         Ok(given) => Ok(given.move()),
         Err(.Conflict(conflict)) => fail conflict.move(),
@@ -457,7 +457,7 @@ test "a path of the workspace is taken from its folder" fn(heap: Heap) {
     let text = "members = [\"in/a\"]\ndependencies = (b: (path: \"b\"))"
     let ast = Ast.parse_manifest(heap, text)
     mut symbols = StrInterner.new(heap)
-    mut errors: Vec[ManifestError] = Vec.new(heap)
+    mut errors: Vec<ManifestError> = Vec.new(heap)
     let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
     let workspace = workspace.move() else { panic("a workspace") }
     let text =

@@ -29,7 +29,7 @@ pub struct KeyMessage { pub number: u32, pub flags: usize, pub is_repeat: bool =
 pub struct Keyboard {
     heap: Heap,
     /// The keys whose going down was told, a bit for each.
-    down: Array[u64, 2],
+    down: Array<u64, 2>,
     /// What was held before what the system says next.
     flags: usize,
     /// The accent that was typed and that no character has yet, as the system keeps it.
@@ -53,7 +53,7 @@ impl Keyboard {
         self: &mut Self,
         message: KeyMessage,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let state = if message.is_repeat { KeyState.Repeated } else { KeyState.Pressed }
         self.set_down(message.number, true)
@@ -65,7 +65,7 @@ impl Keyboard {
         self: &mut Self,
         message: KeyMessage,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         if self.is_down(message.number) {
             self.set_down(message.number, false)
@@ -78,7 +78,7 @@ impl Keyboard {
         self: &mut Self,
         message: KeyMessage,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let number = message.number
         // It counts itself as it goes up, and not as it goes down.
@@ -101,7 +101,7 @@ impl Keyboard {
     }
 
     /// What the key types by the layout alone, with the accent before it.
-    pub unsafe fn type_key(self: &mut Self, message: KeyMessage) -> Option[String] {
+    pub unsafe fn type_key(self: &mut Self, message: KeyMessage) -> Option<String> {
         let modifiers = modifiers_of(message.flags)
         // A shortcut types nothing.
         if modifiers.control || modifiers.logo {
@@ -122,7 +122,7 @@ impl Keyboard {
         message: KeyMessage,
         state: KeyState,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let KeyMessage(number:, flags:, ..) = message
         let layout = unsafe { Layout.current() }
@@ -182,7 +182,7 @@ fn modifiers_of(flags: usize) -> Modifiers {
 
 /// Whether the key is held, or None where it is none that changes what others do. The lower bits of `flags` tell left from
 /// right, by the names `NX_DEVICELCTLKEYMASK` and on, and a program that presses keys may leave them out.
-fn is_held(number: u32, flags: usize) -> Option[bool] {
+fn is_held(number: u32, flags: usize) -> Option<bool> {
     let (own:, both:, any:) = match code_of(number) {
         .ShiftLeft => (own: 0x2_usize, both: 0x6_usize, any: app_kit.NSEventModifierFlagShift),
         .ShiftRight => (own: 0x4, both: 0x6, any: app_kit.NSEventModifierFlagShift),

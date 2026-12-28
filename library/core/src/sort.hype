@@ -6,7 +6,7 @@ comptime RUN = 16_usize
 /// Puts `items` in the order of `is_less`, in which it leaves those neither is less of as they came.
 /// It takes no memory: runs are merged as in
 /// [SymMerge](https://doi.org/10.1007/978-3-540-30140-0_63), which Go's `sort.Stable` is too.
-pub fn sort[T](items: &mut [T], is_less: &fn(&T, &T) -> bool) {
+pub fn sort<T>(items: &mut [T], is_less: &fn(&T, &T) -> bool) {
     let count = items.len()
     mut start = 0_usize
     while start < count {
@@ -27,7 +27,7 @@ pub fn sort[T](items: &mut [T], is_less: &fn(&T, &T) -> bool) {
     }
 }
 
-fn insert_each[T](items: &mut [T], start: usize, end: usize, is_less: &fn(&T, &T) -> bool) {
+fn insert_each<T>(items: &mut [T], start: usize, end: usize, is_less: &fn(&T, &T) -> bool) {
     for nth in start..end {
         mut at = nth
         while at > start && is_less(&items[at], &items[at - 1]) {
@@ -38,7 +38,7 @@ fn insert_each[T](items: &mut [T], start: usize, end: usize, is_less: &fn(&T, &T
 }
 
 /// Merges the values from `start` to `middle` with those to `end`, each in order and one or more.
-fn merge[T](
+fn merge<T>(
     items: &mut [T],
     start: usize,
     middle: usize,

@@ -16,7 +16,7 @@ use core.sync.{Atomic, AtomicValue, Mutex, Once}
 use core.vec.Vec
 use std.out.Out
 
-fn ends[T: AtomicValue + Copy + Eq + Show](low: T, high: T)
+fn ends<T: AtomicValue + Copy + Eq + Show>(low: T, high: T)
         uses Out {
     let a = Atomic.new(low)
     let first = a.load()
@@ -51,7 +51,7 @@ impl AtomicValue for Level {
     }
 }
 
-struct Loud { id: i64, ended: &Atomic[i64] }
+struct Loud { id: i64, ended: &Atomic<i64> }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
@@ -80,7 +80,7 @@ fn main(heap: Heap)
 
     let total = Mutex.new(100_i64)
     twice(|by| total.lock(|t| *t += by))
-    let none: Vec[String] = Vec.new(heap)
+    let none: Vec<String> = Vec.new(heap)
     let names = Mutex.new(none.move())
     let count = names.lock(|v| {
         v.push(String.from(heap, "one"))
@@ -103,15 +103,15 @@ fn main(heap: Heap)
 
     // A `Once` makes its value for the first who asks, and ends it as itself.
     {
-        let once: Once[Loud] = Once.new()
+        let once: Once<Loud> = Once.new()
         let is_made = once.get() is Some(_)
         let first = once.get_or_make(|| Loud(id: 100, ended: &ended)).id
         let second = once.get_or_make(|| Loud(id: 1000, ended: &ended)).id
         Out.print("${is_made} ${first} ${second} ${once.get() is Some(_)} ${ended.load()}")
     }
     Out.print(ended.load())
-    let never: Once[Loud] = Once.new()
-    let made: Once[i64] = Once.new()
+    let never: Once<Loud> = Once.new()
+    let made: Once<i64> = Once.new()
     made.get_or_make(|| 7).drop()
     Out.print("${never.into_value() is None} ${made.into_value() else 0}")
 

@@ -14,7 +14,7 @@ use core.string.String
 export struct ByteSize { export bytes: u64 }
 
 /// Each unit after the byte and how many bytes it has, the smallest first.
-comptime UNITS: Array[(name: &Str, bytes: u64), 4] = [
+comptime UNITS: Array<(name: &Str, bytes: u64), 4> = [
     (name: "KB", bytes: 1_000),
     (name: "MB", bytes: 1_000_000),
     (name: "GB", bytes: 1_000_000_000),
@@ -55,7 +55,7 @@ impl Show for ByteSize {
 
 impl Value for ByteSize {
     /// `10GB`, or 0.
-    fn read(_heap: Heap, text: &Str) -> Option[ByteSize] {
+    fn read(_heap: Heap, text: &Str) -> Option<ByteSize> {
         if text == "0" {
             return Some(ByteSize(bytes: 0))
         }
@@ -77,7 +77,7 @@ impl Value for ByteSize {
 }
 
 test "a size is shown to a tenth of its unit" fn(heap: Heap) {
-    let cases: Array[(bytes: u64, shown: &Str), 14] = [
+    let cases: Array<(bytes: u64, shown: &Str), 14> = [
         (bytes: 0, shown: "0 bytes"),
         (bytes: 999, shown: "999 bytes"),
         (bytes: 1_000, shown: "1 KB"),
@@ -100,7 +100,7 @@ test "a size is shown to a tenth of its unit" fn(heap: Heap) {
 }
 
 test "a size is read by its unit" fn(heap: Heap) {
-    let cases: Array[(text: &Str, bytes: Option[u64]), 16] = [
+    let cases: Array<(text: &Str, bytes: Option<u64>), 16> = [
         (text: "0", bytes: Some(0)),
         (text: "0GB", bytes: Some(0)),
         (text: "7KB", bytes: Some(7_000)),

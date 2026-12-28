@@ -26,31 +26,31 @@ use msgs.handshake.{
 }
 
 /// The error of reading a `T` from bytes that are none.
-fn error_of[T: Codec](heap: Heap, bytes: &[u8]) -> InvalidMessage {
+fn error_of<T: Codec>(heap: Heap, bytes: &[u8]) -> InvalidMessage {
     match T.read_bytes(heap, bytes) {
         Ok(_) => panic("read"),
         Err(e) => e,
     }
 }
 
-fn is_refused[T: Codec](heap: Heap, bytes: &[u8]) -> bool {
+fn is_refused<T: Codec>(heap: Heap, bytes: &[u8]) -> bool {
     &T.read_bytes(heap, bytes) is Err(_)
 }
 
 /// Whether bytes are read and written back as they were.
-fn round_trips[T: Codec](heap: Heap, bytes: &[u8]) -> bool {
+fn round_trips<T: Codec>(heap: Heap, bytes: &[u8]) -> bool {
     let read = T.read_bytes(heap, bytes) catch _ { return false }
     read.get_encoding(heap).as_slice() == bytes
 }
 
 test "a random is of 32 bytes" fn(heap: Heap) {
-    assert(is_refused[HelloRandom](heap, &Array[u8, 31].filled(1)))
-    assert(round_trips[HelloRandom](heap, &Array[u8, 32].filled(1)))
+    assert(is_refused<HelloRandom>(heap, &Array<u8, 31>.filled(1)))
+    assert(round_trips<HelloRandom>(heap, &Array<u8, 32>.filled(1)))
 }
 
 test "a session's name is of up to 32 bytes" fn(heap: Heap) {
-    assert(is_refused[SessionId](heap, &Array[u8, 32].filled(32)))
-    assert(is_refused[SessionId](heap, &Array[u8, 34].filled(33)))
+    assert(is_refused<SessionId>(heap, &Array<u8, 32>.filled(32)))
+    assert(is_refused<SessionId>(heap, &Array<u8, 34>.filled(33)))
     let read = |bytes: &[u8]| SessionId.read_bytes(heap, bytes) catch _ { panic("refused") }
     assert(read(&[1, 1]) != read(&[2, 1, 2]))
     assert(read(&[1, 1]) != SessionId.empty())
@@ -61,32 +61,32 @@ test "a session's name is of up to 32 bytes" fn(heap: Heap) {
 }
 
 test "an extension is read to its end" fn(heap: Heap) {
-    let formats: Array[u8, 10] = [0x00, 0x08, 0x00, 0x0b, 0x00, 0x04, 0x02, 0xf8, 0x01, 0x02]
-    assert(error_of[ClientExtensions](heap, &formats) == InvalidMessage.TrailingData)
-    assert(error_of[ServerExtensions](heap, &formats) == InvalidMessage.TrailingData)
+    let formats: Array<u8, 10> = [0x00, 0x08, 0x00, 0x0b, 0x00, 0x04, 0x02, 0xf8, 0x01, 0x02]
+    assert(error_of<ClientExtensions>(heap, &formats) == InvalidMessage.TrailingData)
+    assert(error_of<ServerExtensions>(heap, &formats) == InvalidMessage.TrailingData)
     assert(
-        error_of[CertificateExtensions](
+        error_of<CertificateExtensions>(
             heap,
             &[0x00, 0x0a, 0x00, 0x05, 0x00, 0x06, 0x01, 0x00, 0x00, 0x01, 0xcc, 0x01],
         ) ==
             InvalidMessage.TrailingData,
     )
     assert(
-        error_of[CertificateExtensions](
+        error_of<CertificateExtensions>(
             heap,
             &[0x00, 0x08, 0x00, 0x05, 0x00, 0x03, 0x99, 0x00, 0x00, 0x00],
         ) ==
             InvalidMessage.InvalidCertificateStatusType,
     )
     assert(
-        error_of[CertificateRequestExtensions](
+        error_of<CertificateRequestExtensions>(
             heap,
             &[0x00, 0x09, 0x00, 0x0d, 0x00, 0x05, 0x00, 0x02, 0x01, 0x02, 0xff],
         ) ==
             InvalidMessage.TrailingData,
     )
     assert(
-        error_of[NewSessionTicketExtensions](
+        error_of<NewSessionTicketExtensions>(
             heap,
             &[0x00, 0x09, 0x00, 0x2a, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x01],
         ) ==
@@ -95,22 +95,22 @@ test "an extension is read to its end" fn(heap: Heap) {
 }
 
 test "an extension stands once" fn(heap: Heap) {
-    let unknown: Array[u8, 10] = [0x00, 0x08, 0x00, 0x99, 0x00, 0x00, 0x00, 0x99, 0x00, 0x00]
+    let unknown: Array<u8, 10> = [0x00, 0x08, 0x00, 0x99, 0x00, 0x00, 0x00, 0x99, 0x00, 0x00]
     let twice = InvalidMessage.DuplicateExtension(0x99)
-    assert(error_of[CertificateRequestExtensions](heap, &unknown) == twice)
-    assert(error_of[NewSessionTicketExtensions](heap, &unknown) == twice)
-    assert(error_of[ClientExtensions](heap, &unknown) == twice)
-    assert(error_of[ServerExtensions](heap, &unknown) == twice)
+    assert(error_of<CertificateRequestExtensions>(heap, &unknown) == twice)
+    assert(error_of<NewSessionTicketExtensions>(heap, &unknown) == twice)
+    assert(error_of<ClientExtensions>(heap, &unknown) == twice)
+    assert(error_of<ServerExtensions>(heap, &unknown) == twice)
 
-    assert(!is_refused[ClientExtensions](heap, &[0, 4, 0, 0x2a, 0, 0]))
+    assert(!is_refused<ClientExtensions>(heap, &[0, 4, 0, 0x2a, 0, 0]))
     assert(
-        error_of[ClientExtensions](heap, &[0, 8, 0, 0x2a, 0, 0, 0, 0x2a, 0, 0]) ==
+        error_of<ClientExtensions>(heap, &[0, 8, 0, 0x2a, 0, 0, 0, 0x2a, 0, 0]) ==
             InvalidMessage.DuplicateExtension(0x2a),
     )
 }
 
 test "a hello may name one server" fn(heap: Heap) {
-    let cut: Array[&[u8], 7] = [
+    let cut: Array<&[u8], 7> = [
         &[0, 1, 0],
         &[0, 2, 0, 1],
         &[0, 3, 0, 1, 0],
@@ -120,14 +120,14 @@ test "a hello may name one server" fn(heap: Heap) {
         &[0, 6, 0, 4, 0, 0, 2, 0x68],
     ]
     for bytes in &cut {
-        assert(is_refused[ServerNamePayload](heap, *bytes))
+        assert(is_refused<ServerNamePayload>(heap, *bytes))
     }
     assert(
-        error_of[ClientExtensions](heap, &[0, 6, 0, 0, 0, 2, 0, 0]) ==
+        error_of<ClientExtensions>(heap, &[0, 6, 0, 0, 0, 2, 0, 0]) ==
             InvalidMessage.IllegalEmptyList,
     )
     assert(
-        error_of[ClientExtensions](
+        error_of<ClientExtensions>(
             heap,
             &[0, 14, 0, 0, 0, 10, 0, 8, 0, 0, 1, 0x61, 0, 0, 1, 0x62],
         ) ==
@@ -143,15 +143,15 @@ test "a hello may name one server" fn(heap: Heap) {
 }
 
 test "keys that were shared before go there and back" fn(heap: Heap) {
-    assert(round_trips[PresharedKeyIdentity](heap, &[0, 1, 0x99, 0x11, 0x22, 0x33, 0x44]))
+    assert(round_trips<PresharedKeyIdentity>(heap, &[0, 1, 0x99, 0x11, 0x22, 0x33, 0x44]))
     let id = PresharedKeyIdentity.read_bytes(heap, &[0, 2, 1, 2, 0x11, 0x22, 0x33, 0x44]) catch _ {
         panic("refused")
     }
     assert(id.identity.bytes.as_slice() == &[1, 2])
     assert(id.obfuscated_ticket_age == 0x11223344)
 
-    let bytes: Array[u8, 15] = [0, 7, 0, 1, 0x99, 0x11, 0x22, 0x33, 0x44, 0, 4, 3, 1, 2, 3]
-    assert(round_trips[PresharedKeyOffer](heap, &bytes))
+    let bytes: Array<u8, 15> = [0, 7, 0, 1, 0x99, 0x11, 0x22, 0x33, 0x44, 0, 4, 3, 1, 2, 3]
+    assert(round_trips<PresharedKeyOffer>(heap, &bytes))
     let offer = PresharedKeyOffer.read_bytes(heap, &bytes) catch _ { panic("refused") }
     assert(offer.identities.len() == 1)
     assert(offer.binders.len() == 1)
@@ -159,9 +159,9 @@ test "keys that were shared before go there and back" fn(heap: Heap) {
 }
 
 test "a request for a certificate's status goes there and back" fn(heap: Heap) {
-    assert(round_trips[CertificateStatusRequest](heap, &[1, 0, 5, 0, 3, 0, 1, 1, 0, 2, 1, 2]))
+    assert(round_trips<CertificateStatusRequest>(heap, &[1, 0, 5, 0, 3, 0, 1, 1, 0, 2, 1, 2]))
     // Of another type.
-    assert(round_trips[CertificateStatusRequest](heap, &[2, 1, 2, 3, 4]))
+    assert(round_trips<CertificateStatusRequest>(heap, &[2, 1, 2, 3, 4]))
 }
 
 test "a hello may have no extensions" fn(heap: Heap) {
@@ -204,11 +204,11 @@ test "the extensions of a hello stand in an order by its seed, and the keys shar
 }
 
 test "the keys that were shared before are the last extension" fn(heap: Heap) {
-    let bytes: Array[u8, 23] = [
+    let bytes: Array<u8, 23> = [
         0, 21, 0, 0x29, 0, 13, 0, 7, 0, 1, 9, 0, 0, 0, 0, 0, 2, 1, 7, 0, 0x2a, 0, 0,
     ]
     assert(
-        error_of[ClientExtensions](heap, &bytes) == InvalidMessage.PreSharedKeyIsNotFinalExtension,
+        error_of<ClientExtensions>(heap, &bytes) == InvalidMessage.PreSharedKeyIsNotFinalExtension,
     )
 }
 
@@ -220,35 +220,35 @@ test "what is cut short is refused" fn(heap: Heap) {
     for l in 0..offer.len() {
         if l != 9 {
             put_u16(u16.from(l), offer.as_mut_slice())
-            assert(is_refused[PresharedKeyOffer](heap, offer.as_slice()))
+            assert(is_refused<PresharedKeyOffer>(heap, offer.as_slice()))
         }
     }
 
     let hello = sample_client_hello_payload(heap).get_encoding(heap)
     for l in 0..hello.len() {
         // but where extensions are empty
-        assert(is_refused[ClientHelloPayload](heap, &hello[..l]) == (l != 41))
+        assert(is_refused<ClientHelloPayload>(heap, &hello[..l]) == (l != 41))
     }
     let exts = sample_client_hello_payload(heap).extensions.get_encoding(heap)
     for l in 1..exts.len() {
-        assert(is_refused[ClientExtensions](heap, &exts[..l]))
+        assert(is_refused<ClientExtensions>(heap, &exts[..l]))
     }
 
-    are_refused_cut[HelloRetryRequestExtensions](heap, &sample_hello_retry_request(heap).extensions)
-    are_refused_cut[ServerExtensions](heap, &sample_server_extensions(heap))
+    are_refused_cut<HelloRetryRequestExtensions>(heap, &sample_hello_retry_request(heap).extensions)
+    are_refused_cut<ServerExtensions>(heap, &sample_server_extensions(heap))
 }
 
-fn are_refused_cut[T: Codec](heap: Heap, value: &T) {
+fn are_refused_cut<T: Codec>(heap: Heap, value: &T) {
     mut enc = value.get_encoding(heap)
     // "outer" truncation, i.e., where the extension-level length is longer than the input
     for l in 0..enc.len() {
-        assert(is_refused[T](heap, &enc[..l]))
+        assert(is_refused<T>(heap, &enc[..l]))
     }
     // "inner" truncation, where the extension-level length agrees with the input
     // length, but isn't long enough for the type of extension
     for l in 0..enc.len() - 4 {
         put_u16(u16.from(l), enc.as_mut_slice())
-        assert(is_refused[T](heap, enc.as_slice()))
+        assert(is_refused<T>(heap, enc.as_slice()))
     }
 }
 
@@ -260,7 +260,7 @@ test "every message of 1.3 goes there and back, and is refused where it is cut" 
     check_all(heap, ProtocolVersion.Tls13, &all_tls13_handshake_payloads(heap))
 }
 
-fn check_all(heap: Heap, version: ProtocolVersion, messages: &Vec[HandshakePayload]) {
+fn check_all(heap: Heap, version: ProtocolVersion, messages: &Vec<HandshakePayload>) {
     for hm in messages {
         mut enc = hm.get_encoding(heap)
         mut rd = Reader.init(heap, enc.as_slice())
@@ -298,7 +298,7 @@ fn read_as(
     heap: Heap,
     version: ProtocolVersion,
     bytes: &[u8],
-) -> Result[HandshakePayload, InvalidMessage] {
+) -> Result<HandshakePayload, InvalidMessage> {
     mut rd = Reader.init(heap, bytes)
     let message = HandshakePayload.read_version(&mut rd, version)?
     rd.expect_empty()?
@@ -308,7 +308,7 @@ fn read_as(
 test "a hash of messages stands in no message" fn(heap: Heap) {
     let mh = HandshakePayload.build_handshake_hash(heap, &[1, 2, 3])
     assert(
-        error_of[HandshakePayload](heap, mh.get_encoding(heap).as_slice()) ==
+        error_of<HandshakePayload>(heap, mh.get_encoding(heap).as_slice()) ==
             InvalidMessage.UnexpectedMessage,
     )
 }
@@ -317,12 +317,12 @@ test "certificates are of 64 KiB together" fn(heap: Heap) {
     mut buf = Vec.filled(heap, 65 * 1024, 0_u8)
     // exactly 64KB decodes fine
     (&mut buf[..10]).copy_from(&[0x0b, 0x01, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00, 0xff, 0xfd])
-    assert(!is_refused[HandshakePayload](heap, &buf[..0x10000 + 7]))
+    assert(!is_refused<HandshakePayload>(heap, &buf[..0x10000 + 7]))
 
     // however 64KB + 1 byte does not
     (&mut buf[..7]).copy_from(&[0x0b, 0x01, 0x00, 0x04, 0x01, 0x00, 0x01])
     assert(
-        error_of[HandshakePayload](heap, &buf[..0x10001 + 7]) ==
+        error_of<HandshakePayload>(heap, &buf[..0x10001 + 7]) ==
             InvalidMessage.CertificatePayloadTooLarge,
     )
 }
@@ -337,10 +337,10 @@ test "the exchange of keys of 1.2 goes there and back" fn(heap: Heap) {
     )
     mut enc = message.get_encoding(heap)
     assert(enc.as_slice() == &[3, 0, 0x1d, 3, 1, 2, 3, 8, 4, 0, 2, 4, 5])
-    assert(round_trips[ServerKeyExchange](heap, enc.as_slice()))
+    assert(round_trips<ServerKeyExchange>(heap, enc.as_slice()))
     // A curve that is not one with a name.
     enc[0] = 1
-    assert(error_of[ServerKeyExchange](heap, enc.as_slice()) == InvalidMessage.UnsupportedCurveType)
+    assert(error_of<ServerKeyExchange>(heap, enc.as_slice()) == InvalidMessage.UnsupportedCurveType)
 }
 
 fn identity(heap: Heap, id: &[u8], age: u32) -> PresharedKeyIdentity {
@@ -366,7 +366,7 @@ fn sample_hello_retry_request(heap: Heap) -> HelloRetryRequest {
 fn sample_client_hello_payload(heap: Heap) -> ClientHelloPayload {
     ClientHelloPayload(
         client_version: ProtocolVersion.Tls12,
-        random: HelloRandom(bytes: Array[u8, 32].filled(0)),
+        random: HelloRandom(bytes: Array<u8, 32>.filled(0)),
         session_id: SessionId.empty(),
         cipher_suites: Vec.from(heap, [CipherSuite.Unknown(0)]),
         compression_methods: Vec.from(heap, [Compression.Null]),
@@ -430,7 +430,7 @@ fn sample_server_extensions(heap: Heap) -> ServerExtensions {
 fn sample_server_hello_payload(heap: Heap) -> ServerHelloPayload {
     ServerHelloPayload(
         legacy_version: ProtocolVersion.Tls12,
-        random: HelloRandom(bytes: Array[u8, 32].filled(0)),
+        random: HelloRandom(bytes: Array<u8, 32>.filled(0)),
         session_id: SessionId.empty(),
         cipher_suite: CipherSuite.Unknown(0),
         compression_method: Compression.Null,
@@ -439,7 +439,7 @@ fn sample_server_hello_payload(heap: Heap) -> ServerHelloPayload {
 }
 
 /// What is the same in both versions.
-fn common_handshake_payloads(heap: Heap) -> Vec[HandshakePayload] {
+fn common_handshake_payloads(heap: Heap) -> Vec<HandshakePayload> {
     let payload = || Payload(bytes: Vec.from(heap, [1_u8, 2, 3]))
     Vec.from(
         heap,
@@ -467,7 +467,7 @@ fn common_handshake_payloads(heap: Heap) -> Vec[HandshakePayload] {
     )
 }
 
-fn all_tls12_handshake_payloads(heap: Heap) -> Vec[HandshakePayload] {
+fn all_tls12_handshake_payloads(heap: Heap) -> Vec<HandshakePayload> {
     mut all = common_handshake_payloads(heap)
     all.push(
         HandshakePayload.Certificate(Vec.from(heap, [PayloadU24.new(Vec.from(heap, [1, 2, 3]))])),
@@ -492,7 +492,7 @@ fn all_tls12_handshake_payloads(heap: Heap) -> Vec[HandshakePayload] {
     all
 }
 
-fn all_tls13_handshake_payloads(heap: Heap) -> Vec[HandshakePayload] {
+fn all_tls13_handshake_payloads(heap: Heap) -> Vec<HandshakePayload> {
     mut all = common_handshake_payloads(heap)
     all.push(HandshakePayload.EndOfEarlyData)
     all.push(

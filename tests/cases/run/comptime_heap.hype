@@ -37,7 +37,7 @@ comptime PRIME_COUNT = fn(heap: Heap) -> usize {
 }
 
 // The heap by another name, and the value of a `return`.
-pub comptime DIGITS = fn(own: Heap) -> Array[u8, 4] {
+pub comptime DIGITS = fn(own: Heap) -> Array<u8, 4> {
     mut text = String.new(own)
     for n in 0_u32..4 {
         text.append(n)
@@ -50,13 +50,13 @@ pub comptime DIGITS = fn(own: Heap) -> Array[u8, 4] {
 }
 
 // A `Result` is a value too, and `?` gives its error.
-comptime PARSED = fn(heap: Heap) -> Result[usize, &Str] {
+comptime PARSED = fn(heap: Heap) -> Result<usize, &Str> {
     let found = longest(heap, &["a", "four", "of"])?
     found + 1
 }
-comptime NONE_LONGEST = fn(heap: Heap) -> Result[usize, &Str] { longest(heap, &[]) }
+comptime NONE_LONGEST = fn(heap: Heap) -> Result<usize, &Str> { longest(heap, &[]) }
 
-fn longest(heap: Heap, words: &[&Str]) -> Result[usize, &Str] {
+fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
     mut lengths = Vec.new(heap)
     for word in words {
         lengths.push(word.len())
@@ -103,7 +103,7 @@ comptime TRIANGLE = fn(heap: Heap) -> &[&[i64]] {
 }
 
 // Two references to one block, one to its middle, and a block that only a reference to its middle keeps.
-struct Views { whole: &[u16], tail: &[u16], last: &u16, other: Option[&[u16]], none: Option[&u16] }
+struct Views { whole: &[u16], tail: &[u16], last: &u16, other: Option<&[u16]>, none: Option<&u16> }
 
 comptime VIEWS = fn(heap: Heap) -> Views {
     let whole = Vec.from(heap, [1_u16, 2, 3]).into_box().leak()
@@ -113,7 +113,7 @@ comptime VIEWS = fn(heap: Heap) -> Views {
 
 // As many blocks as no recursion over them holds.
 @derive(Copy)
-struct Node { value: i64, next: Option[&Node] }
+struct Node { value: i64, next: Option<&Node> }
 
 comptime CHAIN = fn(heap: Heap) -> &Node {
     mut last = Box.new(heap, Node(value: 0, next: None)).leak()
@@ -151,17 +151,17 @@ fn print_leaked(heap: Heap)
 }
 
 // Each value that is kept is asked, and no type that none is of.
-struct Refs[T] { comptime for f in T.fields { f.name: &f.type } }
+struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
 struct Pair { a: i32, b: i32 }
-comptime REFS = fn(heap: Heap) -> Refs[Pair] {
+comptime REFS = fn(heap: Heap) -> Refs<Pair> {
     Refs(a: Box.new(heap, 3_i32).leak(), b: Box.new(heap, 4_i32).leak())
 }
-comptime NO_ATOMIC = fn(heap: Heap) -> Option[&Atomic[i32]] {
+comptime NO_ATOMIC = fn(heap: Heap) -> Option<&Atomic<i32>> {
     Box.new(heap, 1_i32).drop()
     None
 }
-struct Gen[T] { of: T }
-struct Outer { inner: Option[&Gen[u8]], n: i32 }
+struct Gen<T> { of: T }
+struct Outer { inner: Option<&Gen<u8>>, n: i32 }
 impl Copy for Outer { }
 comptime OUTER = fn(heap: Heap) -> &Outer { Box.new(heap, Outer(inner: None, n: 1)).leak() }
 
@@ -181,7 +181,7 @@ fn main(heap: Heap)
         Out.print("not two")
     }
     Out.print(
-        "${PRIME_COUNT} ${size_of[Array[u8, PRIME_COUNT]]()} ${DISTINCT} ${DIGITS[0]} ${DIGITS[3]}",
+        "${PRIME_COUNT} ${size_of<Array<u8, PRIME_COUNT>>()} ${DISTINCT} ${DIGITS[0]} ${DIGITS[3]}",
     )
     Out.print("${*REFS.a} ${*REFS.b} ${NO_ATOMIC is None} ${OUTER.n}")
     match PARSED {

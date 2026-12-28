@@ -12,7 +12,7 @@ use core.slot_map.{Id, SlotMap}
 use core.string.String
 use std.out.Out
 
-struct Item { name: String, health: i32, holder: Option[Id[Item]] }
+struct Item { name: String, health: i32, holder: Option<Id<Item>> }
 
 struct Burning { seconds: i32 }
 
@@ -20,7 +20,7 @@ fn item(heap: Heap, name: &Str, health: i32) -> Item {
     Item(name: String.from(heap, name), health:, holder: None)
 }
 
-fn say(items: &SlotMap[Item])
+fn say(items: &SlotMap<Item>)
         uses Out {
     for (id:, value: item) in items {
         let holder = if item.holder is Some(holder) && items.get(holder) is Some(there) {
@@ -38,7 +38,7 @@ fn fight(heap: Heap)
     let orc = items.add(item(heap, "orc", 10))
     let sword = items.add(item(heap, "sword", 4))
     items[sword].holder = Some(orc)
-    mut burning: SideTable[Item, Burning] = SideTable.new(heap)
+    mut burning: SideTable<Item, Burning> = SideTable.new(heap)
     burning.insert(orc, Burning(seconds: 3)).drop()
     say(&items)
 
@@ -77,7 +77,7 @@ fn self_made(heap: Heap, of: &Item) -> Item {
 fn many(heap: Heap)
         uses Out {
     let arena = Arena.new(heap)
-    mut squares: SlotMap[u64, &Arena] = SlotMap.new(&arena)
+    mut squares: SlotMap<u64, &Arena> = SlotMap.new(&arena)
     for n in 0..300_u64 {
         squares.add(n * n).drop()
     }
@@ -87,7 +87,7 @@ fn many(heap: Heap)
         sum += *value
     }
     Out.print("${squares.len()} ${sum}")
-    mut marks: SlotMap[()] = SlotMap.new(heap)
+    mut marks: SlotMap<()> = SlotMap.new(heap)
     for _ in 0..100_i32 {
         marks.add(()).drop()
     }

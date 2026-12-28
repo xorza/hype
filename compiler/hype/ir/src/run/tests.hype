@@ -151,7 +151,7 @@ fn random_chain(heap: Heap, random: &mut Random) -> Function {
     let count = 3 + random.below(8)
     let ends = 2 * count
     mut builder = Builder.new(heap)
-    mut words: Vec[u64] = Vec.new(heap)
+    mut words: Vec<u64> = Vec.new(heap)
     for nth in 0..count {
         builder.start(if nth == 0 { 2 } else { 0 }).drop()
         let word = u64.from(random.below(7))
@@ -224,7 +224,7 @@ fn random_turn(
     builder: &mut Builder,
     random: &mut Random,
     slot: ValueId,
-    values: &mut Vec[ValueId],
+    values: &mut Vec<ValueId>,
     most: usize,
 ) {
     for _ in 0..random.below(most + 1) {
@@ -251,7 +251,7 @@ fn random_turn(
 
 fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
     // A block before each leads to it, and the last leads nowhere.
-    mut ways: Vec[Array[usize, 2]] = Vec.filled(heap, BLOCKS, [0, 0])
+    mut ways: Vec<Array<usize, 2>> = Vec.filled(heap, BLOCKS, [0, 0])
     for block in 1..BLOCKS {
         mut from = random.below(block)
         while ways[from][1] != 0 {
@@ -273,7 +273,7 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
         }
     }
     // A block that jumps alone lead to may take a value.
-    mut has_param: Vec[bool] = (0..BLOCKS)
+    mut has_param: Vec<bool> = (0..BLOCKS)
         .map(|block| block != 0 && random.below(2) == 0)
         .collect(heap)
     for of in &ways {
@@ -374,7 +374,7 @@ fn caller(heap: Heap) -> Function {
 
 /// What a function of two words did before a step changed it, for each pair of words from 0 to 7: one more
 /// than what a random form compares with. `seed` is that of the form.
-struct Held { seed: u64, runs: Vec[(given: Array[u64, 2], trace: Trace)] }
+struct Held { seed: u64, runs: Vec<(given: Array<u64, 2>, trace: Trace)> }
 
 impl Held {
     fn of(heap: Heap, seed: u64, function: &Function) -> Self {
@@ -446,7 +446,7 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
         }
         mut places = Map.new(heap)
         places.insert(FORM, 0_usize).drop()
-        let made: Once[Made] = Once.new()
+        let made: Once<Made> = Once.new()
         made.get_or_make(|| Made(facts: Facts.of(&form), function: None)).drop()
         let finished = Finished(
             made: Vec.from(heap, [made.move()]),

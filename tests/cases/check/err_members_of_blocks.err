@@ -44,13 +44,13 @@ src/marked.hype:3:14: error: an `impl` block of no trait holds functions and `co
 impl Crate { @Self() struct Inner { } }
              ^^^^^^^^^^^^^^^^^^^^^^^^
 src/others.hype:2:41: error: `Missing` is not declared
-trait G { fn map[T](self: &Self, value: Missing) -> T }
+trait G { fn map<T>(self: &Self, value: Missing) -> T }
                                         ^^^^^^^
 src/others.hype:3:49: error: `Missing` is not declared
-trait H { fn map[T](self: &Self, value: i32) -> Missing }
+trait H { fn map<T>(self: &Self, value: i32) -> Missing }
                                                 ^^^^^^^
 src/others.hype:4:21: error: `Missing` is not declared
-trait I { fn map[T: Missing](self: &Self, value: i32) -> T }
+trait I { fn map<T: Missing>(self: &Self, value: i32) -> T }
                     ^^^^^^^
 src/others.hype:5:44: error: `Missing` is not declared
 trait J { async fn map(self: &Self, value: Missing) }
@@ -74,19 +74,19 @@ src/others.hype:11:10: error: `dyn G` calls its trait's functions through a tabl
 fn a(x: &dyn G) { }
          ^^^^^
 src/others.hype:2:14: note: declared here
-trait G { fn map[T](self: &Self, value: Missing) -> T }
+trait G { fn map<T>(self: &Self, value: Missing) -> T }
              ^^^
 src/others.hype:12:10: error: `dyn H` calls its trait's functions through a table, and `others.H.map` has parameters of its own
 fn b(x: &dyn H) { }
          ^^^^^
 src/others.hype:3:14: note: declared here
-trait H { fn map[T](self: &Self, value: i32) -> Missing }
+trait H { fn map<T>(self: &Self, value: i32) -> Missing }
              ^^^
 src/others.hype:13:10: error: `dyn I` calls its trait's functions through a table, and `others.I.map` has parameters of its own
 fn c(x: &dyn I) { }
          ^^^^^
 src/others.hype:4:14: note: declared here
-trait I { fn map[T: Missing](self: &Self, value: i32) -> T }
+trait I { fn map<T: Missing>(self: &Self, value: i32) -> T }
              ^^^
 src/others.hype:14:10: error: `dyn J` calls its trait's functions through a table, and `others.J.map` is `async`, and each implementation needs room of its own size to run
 fn d(x: &dyn J) { }
@@ -113,22 +113,22 @@ src/others.hype:10:14: note: declared here
 trait N { fn map(self: &Self, value: Missing) uses Eff }
              ^^^
 src/receivers.hype:2:27: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
-trait G { fn map[T](self: &Never, value: T) -> T }
+trait G { fn map<T>(self: &Never, value: T) -> T }
                           ^^^^^^
 src/receivers.hype:3:28: error: `Missing` is not declared
-trait H { fn map[T](self: &Missing, value: T) -> T }
+trait H { fn map<T>(self: &Missing, value: T) -> T }
                            ^^^^^^^
 src/receivers.hype:4:27: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
-trait I { fn map[T](self: &u8, value: T) -> T }
+trait I { fn map<T>(self: &u8, value: T) -> T }
                           ^^^
 src/receivers.hype:5:27: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
-trait J { fn map[T](self: Never, value: T) -> T }
+trait J { fn map<T>(self: Never, value: T) -> T }
                           ^^^^^
 src/receivers.hype:6:24: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
 trait K { fn map(self: &Never) -> Self }
                        ^^^^^^
 src/receivers.hype:13:32: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
-impl G for S { fn map[T](self: &Never, value: T) -> T { value } }
+impl G for S { fn map<T>(self: &Never, value: T) -> T { value } }
                                ^^^^^^
 src/twice.hype:3:7: error: `A` is already declared
  type A
@@ -137,7 +137,7 @@ src/twice.hype:2:16: note: declared here
 trait P { type A
                ^
 src/twice.hype:6:10: error: `dyn P` does not say what its `B` is
-fn b(x: &dyn P[A = u8]) { }
+fn b(x: &dyn P<A = u8>) { }
          ^^^^^^^^^^^^^
 src/twice.hype:4:7: note: declared here
  type B }
@@ -194,7 +194,7 @@ src/undeclared.hype:18:2: error: an `impl` block of no trait holds functions and
  struct C { } }
  ^^^^^^^^^^^^
 src/undeclared.hype:19:9: error: `Missing` is not declared
-impl[T] Missing { fn size_of() { }
+impl<T> Missing { fn size_of() { }
         ^^^^^^^
 src/undeclared.hype:20:5: error: `drop` is the language's name, and a program cannot declare it
  fn drop() { }

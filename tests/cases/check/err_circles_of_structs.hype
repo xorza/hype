@@ -4,50 +4,50 @@ name = "corpus.err_circles_of_structs"
 // A length needs its own struct through any other that holds it, and each value that needs itself is
 // told of once, at the first place that names it in a circle.
 use core.mem.size_of
-struct Inner { cells: Array[u8, INNER] }
+struct Inner { cells: Array<u8, INNER> }
 struct Outer { inner: Inner }
-comptime INNER = size_of[Outer]()
+comptime INNER = size_of<Outer>()
 
-struct Held { cells: Array[u8, HELD] }
+struct Held { cells: Array<u8, HELD> }
 struct Holder { held: Held }
 struct Around { holder: Holder }
-comptime HELD = size_of[Around]()
+comptime HELD = size_of<Around>()
 
 // Two values of one struct each need themselves.
 struct Both { nested: Nested }
-struct Nested { cells: Array[Array[u8, FIRST], SECOND] }
-comptime FIRST = size_of[Both]()
-comptime SECOND = size_of[Both]()
+struct Nested { cells: Array<Array<u8, FIRST>, SECOND> }
+comptime FIRST = size_of<Both>()
+comptime SECOND = size_of<Both>()
 
 // Beside a struct that holds itself its length is told of too, but not one that needs it by that field.
-struct Itself { one: Itself, cells: Array[u8, OF_ITSELF] }
-comptime OF_ITSELF = size_of[Itself]()
-struct Left { right: Right, cells: Array[u8, OF_RIGHT] }
+struct Itself { one: Itself, cells: Array<u8, OF_ITSELF> }
+comptime OF_ITSELF = size_of<Itself>()
+struct Left { right: Right, cells: Array<u8, OF_RIGHT> }
 struct Right { left: Left }
-comptime OF_RIGHT = size_of[Right]()
+comptime OF_RIGHT = size_of<Right>()
 
-struct Twice { cells: Array[u8, TWICE] }
-fn twice() -> usize { size_of[Twice]() + size_of[Twice]() }
+struct Twice { cells: Array<u8, TWICE> }
+fn twice() -> usize { size_of<Twice>() + size_of<Twice>() }
 comptime TWICE = twice()
 
-struct Fine { cells: Array[u8, FINE] }
+struct Fine { cells: Array<u8, FINE> }
 struct Wide { fine: Fine }
-comptime FINE = size_of[u32]()
-comptime WIDE = size_of[Wide]()
-fn main() { let _: Array[u8, WIDE] = [1, 2, 3, 4] }
+comptime FINE = size_of<u32>()
+comptime WIDE = size_of<Wide>()
+fn main() { let _: Array<u8, WIDE> = [1, 2, 3, 4] }
 
 // A generic instance needs each argument's layout even if the body ignores it.
-fn number[T, @unsized U]() -> usize { 1 }
-struct Before { bytes: Array[u8, BROKEN] }
-struct Circular { bytes: Array[u8, CIRCULAR] }
-struct Later { bytes: Array[u8, UNKNOWN] }
-struct Sized { bytes: Array[u8, 3] }
+fn number<T, @unsized U>() -> usize { 1 }
+struct Before { bytes: Array<u8, BROKEN> }
+struct Circular { bytes: Array<u8, CIRCULAR> }
+struct Later { bytes: Array<u8, UNKNOWN> }
+struct Sized { bytes: Array<u8, 3> }
 comptime UNKNOWN = UNKNOWN
-comptime BROKEN = number[Fine, [Later]]()
-comptime CIRCULAR = number[Fine, Circular]()
-comptime FIRST_BAD = number[Held, Fine]()
-comptime SECOND_BAD = number[Fine, Array[Held, 2]]()
-comptime POINTER = number[Sized, *Held]()
+comptime BROKEN = number<Fine, [Later]>()
+comptime CIRCULAR = number<Fine, Circular>()
+comptime FIRST_BAD = number<Held, Fine>()
+comptime SECOND_BAD = number<Fine, Array<Held, 2>>()
+comptime POINTER = number<Sized, *Held>()
 fn broken() -> u16 { BROKEN }
 fn first_bad() -> u16 { FIRST_BAD }
 fn second_bad() -> u16 { SECOND_BAD }

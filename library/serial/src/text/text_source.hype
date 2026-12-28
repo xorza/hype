@@ -16,7 +16,7 @@ pub struct TextSource {
     /// What was read last: a text with its escapes as their characters, or the digits of a number with no `_`.
     plain: String,
     /// How many brackets are open where each variant of one field starts, whose value has no name.
-    bare: Vec[usize],
+    bare: Vec<usize>,
 }
 
 /// A number whose digits are in `plain`.
@@ -38,7 +38,7 @@ impl TextSource {
         )
     }
 
-    pub fn finish(self: &mut Self) -> Result[(), ReadError] {
+    pub fn finish(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.finish()
     }
 
@@ -74,7 +74,7 @@ impl TextSource {
     }
 
     /// Goes past `name`, which must stand here, and the colon after it.
-    fn label(self: &mut Self, name: &Str) -> Result[(), ReadError] {
+    fn label(self: &mut Self, name: &Str) -> Result<(), ReadError> {
         self.cursor.skip_space()
         if !self.eat_name(name) {
             fail self.cursor.broken()
@@ -82,7 +82,7 @@ impl TextSource {
         self.cursor.pass(0x3a)
     }
 
-    fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result[(), ReadError] {
+    fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result<(), ReadError> {
         if !self.cursor.open(bracket)? {
             fail self.other(expected)
         }
@@ -90,7 +90,7 @@ impl TextSource {
     }
 
     /// Opens the brackets that hold the fields of what was named.
-    fn brackets(self: &mut Self) -> Result[(), ReadError] {
+    fn brackets(self: &mut Self) -> Result<(), ReadError> {
         if self.cursor.open(0x28)? { Ok(()) } else { fail self.cursor.broken() }
     }
 
@@ -100,7 +100,7 @@ impl TextSource {
     }
 
     /// Reads the digits of `base` that are next to `plain`, and any `_` between two of them.
-    fn digits_of(self: &mut Self, base: u32) -> Result[(), ReadError] {
+    fn digits_of(self: &mut Self, base: u32) -> Result<(), ReadError> {
         loop {
             let start = self.cursor.at
             while self.cursor.peek() is Some(byte) && char.from(byte).digit(base) is Some(_) {
@@ -117,7 +117,7 @@ impl TextSource {
     }
 
     /// Reads the number that is next, by the rules of a literal, but for a suffix.
-    fn number(self: &mut Self, expected: Kind) -> Result[Written, ReadError] {
+    fn number(self: &mut Self, expected: Kind) -> Result<Written, ReadError> {
         self.cursor.skip_space()
         let at = self.cursor.at
         let is_negative = self.cursor.eat(0x2d)
@@ -166,7 +166,7 @@ impl TextSource {
     }
 
     /// Reads a whole number: how far it is from zero.
-    fn whole(self: &mut Self) -> Result[(written: Written, magnitude: u64), ReadError] {
+    fn whole(self: &mut Self) -> Result<(written: Written, magnitude: u64), ReadError> {
         let written = self.number(Kind.WholeNumber)?
         if !written.is_whole {
             let kind = ReadErrorKind.WrongKind(Kind.WholeNumber)
@@ -183,7 +183,7 @@ impl TextSource {
     }
 
     /// Reads a number that may have a point.
-    fn decimal(self: &mut Self) -> Result[Written, ReadError] {
+    fn decimal(self: &mut Self) -> Result<Written, ReadError> {
         let written = self.number(Kind.Number)?
         if written.base != 10 {
             fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, written.at)
@@ -192,7 +192,7 @@ impl TextSource {
     }
 
     /// Goes past `inf`, `-inf` or `NaN`, where one is next.
-    fn past_numbers(self: &mut Self) -> Option[f32] {
+    fn past_numbers(self: &mut Self) -> Option<f32> {
         self.cursor.skip_space()
         let start = self.cursor.at
         let is_negative = self.cursor.eat(0x2d)
@@ -207,7 +207,7 @@ impl TextSource {
     }
 
     /// Goes past a character within `quote`s, and gives it: `None` past the last quote.
-    fn quoted(self: &mut Self, quote: u8) -> Result[Option[char], ReadError] {
+    fn quoted(self: &mut Self, quote: u8) -> Result<Option<char>, ReadError> {
         let start = self.cursor.at
         mut rest = self.cursor.text[start..].chars()
         let c = rest.next() else { fail self.cursor.broken() }
@@ -224,7 +224,7 @@ impl TextSource {
     }
 
     /// Reads an escape from after its backslash.
-    fn escape(self: &mut Self) -> Result[char, ReadError] {
+    fn escape(self: &mut Self) -> Result<char, ReadError> {
         let byte = self.cursor.peek() else { fail self.cursor.broken() }
         let c = match char.from(byte) {
             'n' => '\n',
@@ -257,7 +257,7 @@ impl TextSource {
     }
 
     /// The character whose number is next, no more than `max` in hex, of at most `len` digits, and of just two where that is 2.
-    fn code(self: &mut Self, len: usize, max: u32) -> Result[char, ReadError] {
+    fn code(self: &mut Self, len: usize, max: u32) -> Result<char, ReadError> {
         let start = self.cursor.at
         mut value = 0_u32
         while self.cursor.at < start + len {
@@ -292,7 +292,7 @@ impl Source for TextSource {
         self.cursor.next_at()
     }
 
-    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+    fn boolean(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
         if self.eat_name("true") {
             Ok(true)
@@ -303,7 +303,7 @@ impl Source for TextSource {
         }
     }
 
-    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+    fn byte(self: &mut Self) -> Result<u8, ReadError> {
         let at = self.at()
         let value = self.unsigned()?
         Ok(u8.checked_from(value) else {
@@ -311,7 +311,7 @@ impl Source for TextSource {
         })
     }
 
-    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+    fn unsigned(self: &mut Self) -> Result<u64, ReadError> {
         let (written:, magnitude:) = self.whole()?
         if written.is_negative && magnitude != 0 {
             fail self.past_range(written)
@@ -319,7 +319,7 @@ impl Source for TextSource {
         Ok(magnitude)
     }
 
-    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+    fn signed(self: &mut Self) -> Result<i64, ReadError> {
         let (written:, magnitude:) = self.whole()?
         let max = 1_u64 << 63
         if magnitude > max || magnitude == max && !written.is_negative {
@@ -329,7 +329,7 @@ impl Source for TextSource {
         Ok(if written.is_negative { 0_i64.wrapping_sub(value) } else { value })
     }
 
-    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+    fn float32(self: &mut Self) -> Result<f32, ReadError> {
         if self.past_numbers() is Some(value) {
             return Ok(value)
         }
@@ -338,7 +338,7 @@ impl Source for TextSource {
         Ok(if written.is_negative { -value } else { value })
     }
 
-    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+    fn float64(self: &mut Self) -> Result<f64, ReadError> {
         if self.past_numbers() is Some(value) {
             return Ok(f64.from(value))
         }
@@ -347,7 +347,7 @@ impl Source for TextSource {
         Ok(if written.is_negative { -value } else { value })
     }
 
-    fn character(self: &mut Self) -> Result[char, ReadError] {
+    fn character(self: &mut Self) -> Result<char, ReadError> {
         self.cursor.skip_space()
         if !self.cursor.eat(0x27) {
             fail self.other(Kind.Char)
@@ -360,7 +360,7 @@ impl Source for TextSource {
         Ok(c)
     }
 
-    fn text(self: &mut Self) -> Result[String, ReadError] {
+    fn text(self: &mut Self) -> Result<String, ReadError> {
         self.cursor.skip_space()
         if !self.cursor.eat(0x22) {
             fail self.other(Kind.Text)
@@ -386,7 +386,7 @@ impl Source for TextSource {
         }
     }
 
-    fn digits(self: &mut Self) -> Result[String, ReadError] {
+    fn digits(self: &mut Self) -> Result<String, ReadError> {
         let written = self.number(Kind.Number)?
         if written.base != 10 {
             fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, written.at)
@@ -395,7 +395,7 @@ impl Source for TextSource {
         Ok(String.from(self.cursor.heap, "${sign}${self.plain.as_str()}"))
     }
 
-    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+    fn is_some(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
         if self.eat_name("None") {
             return Ok(false)
@@ -407,24 +407,24 @@ impl Source for TextSource {
         Ok(true)
     }
 
-    fn some_end(self: &mut Self) -> Result[(), ReadError] {
+    fn some_end(self: &mut Self) -> Result<(), ReadError> {
         self.end()
     }
 
-    fn list(self: &mut Self) -> Result[usize, ReadError] {
+    fn list(self: &mut Self) -> Result<usize, ReadError> {
         self.open(0x5b, Kind.List)?
         Ok(0)
     }
 
-    fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result[bool, ReadError] {
+    fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result<bool, ReadError> {
         self.cursor.has_next(0x5d)
     }
 
-    fn map(self: &mut Self) -> Result[usize, ReadError] {
+    fn map(self: &mut Self) -> Result<usize, ReadError> {
         self.list()
     }
 
-    fn has_key(self: &mut Self, count: usize, _len: usize) -> Result[bool, ReadError] {
+    fn has_key(self: &mut Self, count: usize, _len: usize) -> Result<bool, ReadError> {
         if count > 0 {
             self.end()?
         }
@@ -436,12 +436,12 @@ impl Source for TextSource {
         Ok(true)
     }
 
-    fn value(self: &mut Self) -> Result[(), ReadError] {
+    fn value(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.pass(0x2c)?
         self.label("value")
     }
 
-    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result<(), ReadError> {
         self.cursor.skip_space()
         let found = self.peek_name()
         if name.own.is_empty() {
@@ -456,9 +456,9 @@ impl Source for TextSource {
 
     fn next_field(
         self: &mut Self,
-        _tag: Option[Tag],
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Option[usize], ReadError] {
+        _tag: Option<Tag>,
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Option<usize>, ReadError> {
         let is_first = self.cursor.is_first
         let is_bare = self.bare.last() == Some(&self.cursor.depth)
         if !self.cursor.has_next(0x29)? {
@@ -488,8 +488,8 @@ impl Source for TextSource {
         name: &TypeName,
         _tag: &Str,
         _count: usize,
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Found, ReadError] {
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Found, ReadError> {
         self.cursor.skip_space()
         mut found = self.peek_name()
         if found.is_empty() {
@@ -512,7 +512,7 @@ impl Source for TextSource {
         Ok(Found(place:, tag_at: None, is_wrapped: false))
     }
 
-    fn variant_fields(self: &mut Self, _found: &Found, count: usize) -> Result[bool, ReadError] {
+    fn variant_fields(self: &mut Self, _found: &Found, count: usize) -> Result<bool, ReadError> {
         if count == 0 {
             return Ok(false)
         }
@@ -523,14 +523,14 @@ impl Source for TextSource {
         Ok(true)
     }
 
-    fn variant_end(self: &mut Self, _found: &Found) -> Result[(), ReadError] {
+    fn variant_end(self: &mut Self, _found: &Found) -> Result<(), ReadError> {
         Ok(())
     }
 }
 
 impl TextSource {
     /// Goes past the bracket that ends one value, and a comma before it.
-    fn end(self: &mut Self) -> Result[(), ReadError] {
+    fn end(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.skip_space()
         self.cursor.eat(0x2c).drop()
         self.cursor.pass(0x29)

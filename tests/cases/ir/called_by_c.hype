@@ -4,14 +4,14 @@ unsafe = true
 //- src/main.hype
 // What C passes narrower than a register is extended, and what it gives back. A function that C calls is
 // called as C's are by the program too, and stays apart from its callers.
-unsafe extern "libfoo.so" fn give(f: extern fn(i8, bool) -> i16) -> Option[extern fn(u8) -> u8]
+unsafe extern "libfoo.so" fn give(f: extern fn(i8, bool) -> i16) -> Option<extern fn(u8) -> u8>
 
 extern fn sum(a: i8, b: bool) -> i16 { if b { i16.from(a) + 1 } else { 0 } }
 
 // The last 3 of 11 bytes go in a register, read from a copy with room for 8. What is larger than 16 goes by the address of a copy, and
 // comes back in memory of the call's own, as C may reach where it goes.
 @layout(c)
-struct Bytes { of: Array[u8, 11] }
+struct Bytes { of: Array<u8, 11> }
 @layout(c)
 struct Large { a: i64, b: f64, c: f32 }
 

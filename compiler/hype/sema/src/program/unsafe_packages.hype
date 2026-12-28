@@ -30,8 +30,8 @@ pub fn hold_to_unsafe_lists(program: &mut Program) {
 fn hold_to_unsafe_list(
     program: &Program,
     listing: &Listing,
-    allowed: Option[&PackageList],
-    errors: &mut Vec[SemaError],
+    allowed: Option<&PackageList>,
+    errors: &mut Vec<SemaError>,
 ) {
     let file = listing.file
     for taken in &listing.taken(program) {

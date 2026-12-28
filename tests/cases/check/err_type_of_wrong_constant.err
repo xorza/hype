@@ -50,43 +50,43 @@ src/main.hype:25:14: error: `Missing` is not declared
 comptime E = Missing(1)
              ^^^^^^^
 src/main.hype:26:18: error: expected `i32`, found `usize`
-fn ga() -> i32 { G[u8].A }
+fn ga() -> i32 { G<u8>.A }
                  ^^^^^^^
 src/main.hype:27:18: error: expected `i32`, found `usize`
-fn gb() -> i32 { G[u8].B }
+fn gb() -> i32 { G<u8>.B }
                  ^^^^^^^
 src/main.hype:28:18: error: expected `i32`, found `usize`
-fn gc() -> i32 { G[u8].C }
+fn gc() -> i32 { G<u8>.C }
                  ^^^^^^^
 src/main.hype:29:18: error: expected `i32`, found `usize`
-fn gd() -> i32 { G[u8].D }
+fn gd() -> i32 { G<u8>.D }
                  ^^^^^^^
-src/main.hype:32:18: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:32:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn oa() -> i32 { G.A }
                  ^
 src/main.hype:32:18: error: expected `i32`, found `usize`
 fn oa() -> i32 { G.A }
                  ^^^
-src/main.hype:33:18: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:33:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn ob() -> i32 { G.B }
                  ^
 src/main.hype:33:18: error: expected `i32`, found `usize`
 fn ob() -> i32 { G.B }
                  ^^^
-src/main.hype:34:18: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:34:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn oc() -> i32 { G.C }
                  ^
 src/main.hype:34:18: error: expected `i32`, found `usize`
 fn oc() -> i32 { G.C }
                  ^^^
-src/main.hype:35:18: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:35:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn od() -> i32 { G.D }
                  ^
 src/main.hype:35:18: error: expected `i32`, found `usize`
 fn od() -> i32 { G.D }
                  ^^^
 src/main.hype:51:8: error: `D` is already declared
-struct D[T] { it: Option[T], n: usize = missing, m: Option[T] = missing }
+struct D<T> { it: Option<T>, n: usize = missing, m: Option<T> = missing }
        ^
 src/main.hype:24:10: note: declared here
 comptime D: usize = true
@@ -97,19 +97,19 @@ src/main.hype:53:11: error: computing `H.P` panicked: division by zero
 src/main.hype:53:22: note: panicked here
  comptime P: usize = 1 / 0
                      ^^^^^
-note: found in the instance `H.P[u8]`
+note: found in the instance `H.P<u8>`
 src/main.hype:54:11: error: computing `H.Q` panicked: no
  comptime Q: usize = if T.is_copy { 1 } else { panic("no") }
           ^
 src/main.hype:54:48: note: panicked here
  comptime Q: usize = if T.is_copy { 1 } else { panic("no") }
                                                ^^^^^^^^^^^
-note: found in the instance `H.Q[&mut u8]`
+note: found in the instance `H.Q<&mut u8>`
 src/main.hype:55:22: error: `missing` is not declared
  comptime A: usize = missing
                      ^^^^^^^
 src/main.hype:56:21: error: `Missing` is not declared
- comptime O: Option[Missing] = None
+ comptime O: Option<Missing> = None
                     ^^^^^^^
 src/main.hype:57:22: error: `H.R` needs its own value
  comptime R: usize = Self.R
@@ -139,23 +139,23 @@ src/main.hype:65:20: error: expected `i32`, found `usize`
  comptime Y: i32 = Self.A }
                    ^^^^^^
 src/main.hype:66:20: error: expected `i32`, found `usize`
-fn h_gp() -> i32 { H[u8].P }
+fn h_gp() -> i32 { H<u8>.P }
                    ^^^^^^^
 src/main.hype:67:20: error: expected `i32`, found `usize`
-fn h_gq() -> i32 { H[&mut u8].Q }
+fn h_gq() -> i32 { H<&mut u8>.Q }
                    ^^^^^^^^^^^^
 src/main.hype:69:20: error: expected `i32`, found `usize`
-fn h_gr() -> i32 { H[u8].R }
+fn h_gr() -> i32 { H<u8>.R }
                    ^^^^^^^
 src/main.hype:71:20: error: expected `i32`, found `usize`
-fn h_gv() -> i32 { H[u8].V }
+fn h_gv() -> i32 { H<u8>.V }
                    ^^^^^^^
 src/main.hype:72:20: error: expected `i32`, found `usize`
-fn h_gx() -> i32 { H[u8].X }
+fn h_gx() -> i32 { H<u8>.X }
                    ^^^^^^^
 src/main.hype:73:22: error: expected `usize`, found `i32`
-fn h_gy() -> usize { H[u8].Y }
+fn h_gy() -> usize { H<u8>.Y }
                      ^^^^^^^
 src/main.hype:77:23: error: expected `i32`, found `usize`
-comptime AGAIN: i32 = H[u8].A
+comptime AGAIN: i32 = H<u8>.A
                       ^^^^^^^

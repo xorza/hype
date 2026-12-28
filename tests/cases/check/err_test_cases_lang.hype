@@ -13,4 +13,4 @@ fn next_case(cases: &u8) -> bool { false }
 test "of a value" fn(a: u8) { }
 
 // A bad language item stops the check before layout errors are reported.
-struct Values { a: Array[u64, 0x1000_0000_0000_0000] }
+struct Values { a: Array<u64, 0x1000_0000_0000_0000> }

@@ -25,7 +25,7 @@ impl Pattern for &Str {
 }
 
 /// The text to look for, a character's in `room`.
-pub fn text_of(wanted: &Wanted, room: &mut Array[u8, 4]) -> &Str from (inner(wanted), room) {
+pub fn text_of(wanted: &Wanted, room: &mut Array<u8, 4>) -> &Str from (inner(wanted), room) {
     match *wanted {
         .Character(value) => encode(value, room),
         .Text(value) => value,
@@ -47,7 +47,7 @@ impl View {
     }
 
     /// The first position from `from` on that has `byte`.
-    fn position(self: Self, byte: u8, from: usize) -> Option[usize] {
+    fn position(self: Self, byte: u8, from: usize) -> Option<usize> {
         if !self.is_back {
             return find_byte(self.bytes, byte, from)
         }
@@ -63,7 +63,7 @@ impl View {
 /// Where `byte` is in `bytes` first, from the position `from` on: eight are looked at at a time, by
 /// what [subtracting](https://graphics.stanford.edu/~seander/bithacks.html#ZeroInWord) 1 from each
 /// byte borrows. The lowest byte it marks is one that is looked for, as each lower one lends nothing.
-fn find_byte(bytes: &[u8], byte: u8, from: usize) -> Option[usize] {
+fn find_byte(bytes: &[u8], byte: u8, from: usize) -> Option<usize> {
     let everywhere = LOWEST.wrapping_mul(u64.from(byte))
     mut at = from
     while bytes.len() - at >= WORD {
@@ -84,12 +84,12 @@ fn find_byte(bytes: &[u8], byte: u8, from: usize) -> Option[usize] {
 }
 
 /// Where `wanted` is in `bytes` first.
-pub fn find(bytes: &[u8], wanted: &[u8]) -> Option[usize] {
+pub fn find(bytes: &[u8], wanted: &[u8]) -> Option<usize> {
     search(View(bytes:, is_back: false), View(bytes: wanted, is_back: false))
 }
 
 /// Where `wanted` is in `bytes` last.
-pub fn rfind(bytes: &[u8], wanted: &[u8]) -> Option[usize] {
+pub fn rfind(bytes: &[u8], wanted: &[u8]) -> Option<usize> {
     search(View(bytes:, is_back: true), View(bytes: wanted, is_back: true)).map(
         |at| bytes.len() - wanted.len() - at,
     )
@@ -103,7 +103,7 @@ struct Cut { at: usize, period: usize }
 /// The first place of `wanted` in `bytes`, by the
 /// [Two-Way](https://dl.acm.org/doi/10.1145/116825.116845) search of Crochemore and Perrin: it reads
 /// each byte twice at most, whatever the two are, and keeps nothing.
-fn search(bytes: View, wanted: View) -> Option[usize] {
+fn search(bytes: View, wanted: View) -> Option<usize> {
     let len = wanted.len()
     if len == 0 {
         return Some(0)
@@ -203,7 +203,7 @@ fn last_suffix(of: View, is_reversed: bool) -> Cut {
 /// A byte at each place of a text from each start, before one of the same and after bytes that differ from it
 /// by the lowest bit and by the highest.
 test "a byte is found wherever it is" {
-    mut text: Array[u8, 20] = Array.filled(0x62)
+    mut text: Array<u8, 20> = Array.filled(0x62)
     for at in 0_usize..19 {
         text[at] = if at % 2 == 0 { 0x60 } else { 0xe1 }
     }
@@ -231,8 +231,8 @@ test "a byte is found wherever it is" {
 /// Every text of `a` and `b` up to 11 long, and every one looked for up to 6, against the first and
 /// the last place where comparing finds it.
 test "a search finds what comparing at each place does" {
-    mut text: Array[u8, 11] = Array.filled(0)
-    mut wanted: Array[u8, 6] = Array.filled(0)
+    mut text: Array<u8, 11> = Array.filled(0)
+    mut wanted: Array<u8, 6> = Array.filled(0)
     for text_len in 0..12_u32 {
         for text_bits in 0..1_u32 << text_len {
             letters(text_bits, &mut text)
@@ -251,7 +251,7 @@ test "a search finds what comparing at each place does" {
 }
 
 @when(test)
-struct Places { first: Option[usize], last: Option[usize] }
+struct Places { first: Option<usize>, last: Option<usize> }
 
 @when(test)
 fn compare_each(text: &[u8], wanted: &[u8]) -> Places {

@@ -13,7 +13,7 @@ use std.hex
 
 /// Shown as 64 digits.
 @derive(Copy, Eq, Hash)
-export struct Key { export digest: Array[u8, DIGEST_LEN] }
+export struct Key { export digest: Array<u8, DIGEST_LEN> }
 
 impl Show for Key {
     fn show(self: &Self, out: &mut Writer) {
@@ -22,7 +22,7 @@ impl Show for Key {
 }
 
 /// The parts that a key is made of, each after its length, so that no two lists of them run together.
-export struct KeyWriter { bytes: Vec[u8] }
+export struct KeyWriter { bytes: Vec<u8> }
 
 impl KeyWriter {
     export fn new(heap: Heap) -> KeyWriter {

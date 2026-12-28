@@ -23,13 +23,13 @@ use std.tasks.{Stopped, Tasks, TimedOut}
 @derive(Copy, Eq, Show)
 enum Error { Stopped, TimedOut, Own }
 
-impl From[Stopped] for Error {
+impl From<Stopped> for Error {
     fn from(_value: Stopped) -> Error {
         Error.Stopped
     }
 }
 
-impl From[TimedOut] for Error {
+impl From<TimedOut> for Error {
     fn from(_value: TimedOut) -> Error {
         Error.TimedOut
     }
@@ -37,15 +37,15 @@ impl From[TimedOut] for Error {
 
 comptime LONG: Duration = Duration.from_s(100)
 
-struct Log { lines: Mutex[Vec[String]], heap: Heap }
+struct Log { lines: Mutex<Vec<String>>, heap: Heap }
 
 impl Log {
-    fn add[T: Show](self: &Self, line: T) {
+    fn add<T: Show>(self: &Self, line: T) {
         let line = String.from(self.heap, line.move())
         self.lines.lock(move |lines| lines.push(line.move()))
     }
 
-    fn tell[T: Show](self: &Self, title: T)
+    fn tell<T: Show>(self: &Self, title: T)
             uses Out {
         mut text = String.from(self.heap, title.move())
         self.lines.lock(|lines| {
@@ -59,7 +59,7 @@ impl Log {
     }
 }
 
-async fn after(time: Duration, log: &Log, line: &Str) -> Result[u8, Error]
+async fn after(time: Duration, log: &Log, line: &Str) -> Result<u8, Error>
         uses Tasks {
     Tasks.sleep(time).await()?
     log.add(line)
@@ -86,13 +86,13 @@ fn busy(time: Duration)
     while (Clock.now() - start).ns < time.ns { }
 }
 
-async fn late_value() -> Result[u32, Error]
+async fn late_value() -> Result<u32, Error>
         uses Clock {
     busy(Duration.from_ms(5))
     Ok(7)
 }
 
-async fn late_error() -> Result[u32, Error]
+async fn late_error() -> Result<u32, Error>
         uses Clock, Tasks {
     busy(Duration.from_ms(5))
     // The timer is looked after as the task waits.
@@ -100,18 +100,18 @@ async fn late_error() -> Result[u32, Error]
     fail Error.Own
 }
 
-async fn early_error() -> Result[u32, Error] {
+async fn early_error() -> Result<u32, Error> {
     fail Error.Own
 }
 
-async fn long() -> Result[u32, Error]
+async fn long() -> Result<u32, Error>
         uses Tasks {
     Tasks.sleep(LONG).await()?
     Ok(1)
 }
 
 // What is stopped from outside says so, though it has a time of its own.
-async fn inner(log: &Log) -> Result[u32, Error]
+async fn inner(log: &Log) -> Result<u32, Error>
         uses Tasks {
     let result = Tasks.timeout(LONG, async || long().await()).await()
     log.add("inner: ${result}")
@@ -129,11 +129,11 @@ async fn sum(heap: Heap, numbers: &[u64]) -> u64
         return sum
     }
     let half = numbers.len() / 2
-    let left: Box[async fn() -> u64 + Send] = Box.new(
+    let left: Box<async fn() -> u64 + Send> = Box.new(
         heap,
         async || sum(heap, &numbers[..half]).await(),
     )
-    let right: Box[async fn() -> u64 + Send] = Box.new(
+    let right: Box<async fn() -> u64 + Send> = Box.new(
         heap,
         async || sum(heap, &numbers[half..]).await(),
     )
@@ -142,7 +142,7 @@ async fn sum(heap: Heap, numbers: &[u64]) -> u64
 }
 
 // Lent and allocated here, and used by whichever thread goes on.
-async fn held(heap: Heap) -> Result[u64, Error]
+async fn held(heap: Heap) -> Result<u64, Error>
         uses Tasks {
     let arena = Arena.new(heap)
     let first = Box.new(&arena, 20_u64)
@@ -152,7 +152,7 @@ async fn held(heap: Heap) -> Result[u64, Error]
     Ok(more + u64.from(buffer[0]) + u64.from(buffer[1]) + u64.from(buffer[2]) + u64.from(buffer[3]))
 }
 
-async fn in_arena(arena: &Arena, first: &u64) -> Result[u64, Error]
+async fn in_arena(arena: &Arena, first: &u64) -> Result<u64, Error>
         uses Tasks {
     let second = Box.new(arena, *first + 1)
     Tasks.sleep(Duration.from_ms(1)).await()?
@@ -167,7 +167,7 @@ async fn fill(buffer: &mut [u8])
     }
 }
 
-async fn main(heap: Heap) -> Result[(), Error]
+async fn main(heap: Heap) -> Result<(), Error>
         uses Clock, Env, Out, Tasks {
     let log = Log(lines: Mutex.new(Vec.new(heap)), heap:)
 
@@ -225,7 +225,7 @@ async fn main(heap: Heap) -> Result[(), Error]
     ).await()
     log.tell("blocking: ${blocked.left} ${blocked.right}")
 
-    mut numbers: Vec[u64] = Vec.new(heap)
+    mut numbers: Vec<u64> = Vec.new(heap)
     for number in 0..1000_u64 {
         numbers.push(number)
     }

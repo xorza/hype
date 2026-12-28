@@ -22,18 +22,18 @@ use tokens.{Tokens, token_text}
 /// walk may recurse, on a stack for that many.
 export struct Ast {
     tokens: Tokens,
-    kinds: Vec[u8],
+    kinds: Vec<u8>,
     /// Where each node's fields start in `words`, then where the last one's end.
-    word_starts: Vec[u32],
-    words: Vec[u32],
-    first_tokens: Vec[TokenId],
-    last_tokens: Vec[TokenId],
-    heights: Vec[u16],
-    lists: ListPool[Node],
-    errors: Vec[SyntaxError],
+    word_starts: Vec<u32>,
+    words: Vec<u32>,
+    first_tokens: Vec<TokenId>,
+    last_tokens: Vec<TokenId>,
+    heights: Vec<u16>,
+    lists: ListPool<Node>,
+    errors: Vec<SyntaxError>,
     /// The items that hold an error themselves, and not in an item inside: from the first token of each to
     /// the end of its last. In the order of the text, none in another.
-    broken: Vec[Span],
+    broken: Vec<Span>,
 }
 
 /// What a list of a tree has where no node could be built.
@@ -50,12 +50,12 @@ export enum Unreadable {
 @derive(Copy)
 export struct Marker {
     /// What it is written by, where that is one word alone.
-    export name: Option[&Str],
-    /// What names it: `name`, or the `shapes.Range` of `@shapes.Range[i32](min: 1)`.
+    export name: Option<&Str>,
+    /// What names it: `name`, or the `shapes.Range` of `@shapes.Range<i32>(min: 1)`.
     export path: NodeId,
     /// What stands after the `@`.
     export value: NodeId,
-    export args: Option[NodeList],
+    export args: Option<NodeList>,
 }
 
 impl Ast {
@@ -119,7 +119,7 @@ impl Ast {
     }
 
     /// Takes `items`, which hold an error themselves, in any order.
-    pub fn set_broken(self: &mut Self, items: Vec[Span]) {
+    pub fn set_broken(self: &mut Self, items: Vec<Span>) {
         mut items = items.move()
         items.as_mut_slice().sort_by(|a, b| match a.start().cmp(&b.start()) {
             .Equal => b.end().cmp(&a.end()),
@@ -135,7 +135,7 @@ impl Ast {
 
     /// Each name written in an item that holds an error itself, `text` being the one this tree was parsed
     /// from.
-    export fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec[&Str] from text {
+    export fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec<&Str> from text {
         mut names = Vec.new(heap)
         for item in &self.broken {
             for nth in self.tokens.at(item.start()).index()..self.tokens.count() {
@@ -153,7 +153,7 @@ impl Ast {
     }
 
     /// Whether what `node` holds before its `body` has an error, as the head of a function may.
-    export fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option[NodeId]) -> bool {
+    export fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option<NodeId>) -> bool {
         let start = self.span(text, node).start()
         // What is missing at the end of the head is told at the token after it, and that nothing closes
         // the body at its `{`.
@@ -201,7 +201,7 @@ impl Ast {
     }
 
     /// The id of every node, each after those it is made of.
-    export fn ids(self: &Self) -> Ids[Node] {
+    export fn ids(self: &Self) -> Ids<Node> {
         Ids.of(Run.new(0, self.node_count()))
     }
 
@@ -214,12 +214,12 @@ impl Ast {
     }
 
     /// The item that all of `at` is in, a part of `text`, the text this tree was parsed from.
-    export fn item_at(self: &Self, text: &Str, at: Span) -> Option[NodeId] {
+    export fn item_at(self: &Self, text: &Str, at: Span) -> Option<NodeId> {
         self.around(text, self.items(), at)
     }
 
     /// The one of `nodes` that all of `at` is in.
-    export fn around(self: &Self, text: &Str, nodes: &[NodeId], at: Span) -> Option[NodeId] {
+    export fn around(self: &Self, text: &Str, nodes: &[NodeId], at: Span) -> Option<NodeId> {
         for node in nodes {
             let whole = self.span(text, *node)
             if whole.start() <= at.start() && at.end() <= whole.end() {
@@ -230,7 +230,7 @@ impl Ast {
     }
 
     /// The name that `node` declares. `None` of a node that declares nothing, or has no name.
-    export fn declared_name(self: &Self, node: NodeId) -> Option[TokenId] {
+    export fn declared_name(self: &Self, node: NodeId) -> Option<TokenId> {
         Some(match self.node(node) {
             .Fn(name:, ..) |
             .Test(name:, ..) |
@@ -329,7 +329,7 @@ impl Ast {
     }
 
     /// Appends the nodes `id` holds itself, in the order its fields are declared.
-    export fn children(self: &Self, id: NodeId, out: &mut Vec[NodeId]) {
+    export fn children(self: &Self, id: NodeId, out: &mut Vec<NodeId>) {
         self.node(id).fields(|_, shown| match shown {
             .Node(id) => if id is Some(child) { out.push(child) },
             .List(list) => out.push_all(self.list(list)),
@@ -461,7 +461,7 @@ test "each item with an error is broken in whatever order the errors are found" 
 }
 
 test "a marker is read as it is written" fn(heap: Heap) {
-    let text = "@inline @derive(Eq, Copy) @Own(x: 1) @a.B @Of[i32](2) @f() fn a() { }"
+    let text = "@inline @derive(Eq, Copy) @Own(x: 1) @a.B @Of<i32>(2) @f() fn a() { }"
     let ast = Ast.parse_as(heap, text, Unreadable.Kept)
     let item = match ast.node(ast.root()) {
         .File(items:, ..) => ast.list(items)[0],
@@ -476,7 +476,7 @@ test "a marker is read as it is written" fn(heap: Heap) {
         (name: Some("derive"), path: "derive", value: "derive(Eq, Copy)", arg_count: Some(2_usize)),
         (name: Some("Own"), path: "Own", value: "Own(x: 1)", arg_count: Some(1)),
         (name: None, path: "a.B", value: "a.B", arg_count: None),
-        (name: None, path: "Of", value: "Of[i32](2)", arg_count: Some(1)),
+        (name: None, path: "Of", value: "Of<i32>(2)", arg_count: Some(1)),
         (name: Some("f"), path: "f", value: "f()", arg_count: Some(0)),
     ]
     assert(attributes.len() == expected.len())
@@ -543,7 +543,7 @@ test "a head ends at the body" fn(heap: Heap) {
 
 test "a node that declares something says its name" fn(heap: Heap) {
     let text = "
-        struct S[T, comptime N: u8] { a: T }
+        struct S<T, comptime N: u8> { a: T }
         enum E { V(b: u8) }
         trait I { type O }
         effect F { fn g() }

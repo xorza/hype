@@ -175,7 +175,7 @@ fn ty_of_any_size(
                 return not_generic(resolver, node)
             }
             let of = ty_behind(resolver, base, audience, Behind.Mark)
-            // By the name: the type an impl is for is another's to state, as `I` in `impl[I] X for I`.
+            // By the name: the type an impl is for is another's to state, as `I` in `impl<I> X for I`.
             let ty = if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
                     is_self_written(resolver, base) {
                 own_assoc_ty(resolver, self_ty, name)
@@ -348,7 +348,7 @@ fn thread_marks(
     resolver: &mut Resolver,
     marks: NodeList,
     audience: Audience,
-) -> Result[ThreadMarks, Reported] {
+) -> Result<ThreadMarks, Reported> {
     mut threads = NO_THREADS
     mut result = Ok(())
     for nth in 0..marks.len() {
@@ -387,11 +387,11 @@ fn thread_marks(
     }
 }
 
-/// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
+/// `Array<T, N>` written at `node`, with the arguments `written`: the type of its values,
 /// which may not be must-close, and their number, a `usize`.
 pub fn array_ty(
     resolver: &mut Resolver,
-    written: Option[NodeList],
+    written: Option<NodeList>,
     audience: Audience,
     node: NodeId,
 ) -> TyId {
@@ -427,7 +427,7 @@ fn param_ty(
     resolver: &mut Resolver,
     nth: usize,
     param: GenericParam,
-    written: Option[NodeList],
+    written: Option<NodeList>,
     node: NodeId,
 ) -> TyId {
     if written is Some(_) {
@@ -485,7 +485,7 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
 
 /// The type parameter named at `node`, or the `Self` of a trait, before the dot of a call
 /// of a function its bounds give it.
-pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[TyId] {
+pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option<TyId> {
     if resolver.node(node) != Node.Name {
         return None
     }
@@ -534,7 +534,7 @@ fn not_generic(resolver: &mut Resolver, node: NodeId) -> TyId {
 fn adt_ty(
     resolver: &mut Resolver,
     def: DefId,
-    written: Option[NodeList],
+    written: Option<NodeList>,
     audience: Audience,
     node: NodeId,
 ) -> TyId {
@@ -569,7 +569,7 @@ fn adt_ty(
         if result is Err(_) && (found > count || given is None) {
             break
         }
-        let arg: Result[Arg, Reported] = match given, param.kind {
+        let arg: Result<Arg, Reported> = match given, param.kind {
             Some(given), _ => types.arg(resolver, def, param, given, audience),
             _, .Ty(default: Some(_), marks:) => {
                 let default = default_ty(resolver, def, nth)
@@ -676,7 +676,7 @@ pub fn arg(
     param: GenericParam,
     node: NodeId,
     audience: Audience,
-) -> Result[Arg, Reported] {
+) -> Result<Arg, Reported> {
     match param.kind {
         .Ty(marks:, ..) => {
             let ty = ty_behind(resolver, node, audience, Behind.Mark)
@@ -700,7 +700,7 @@ pub fn arg(
 
 /// The value written at `node` for a value parameter of the type `ty`: an integer
 /// literal, a value parameter of the type, or a comptime value of it.
-pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[ValueId, Reported] {
+pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
     let (literal:, is_negative:) = match resolver.node(node) {
         .StatedType(..) => fail stated_elsewhere(resolver, node),
         .Int => (literal: node, is_negative: false),
@@ -780,7 +780,7 @@ fn comptime_arg(
     def: DefId,
     node: NodeId,
     ty: IntType,
-) -> Result[ValueId, Reported] {
+) -> Result<ValueId, Reported> {
     if !(resolver.program.defs[def].kind is .Comptime | .TypeName) {
         fail value_arg_error(resolver, node, ty)
     }
@@ -817,7 +817,7 @@ pub(parent) fn default_ty(
     resolver: &mut Resolver,
     def: DefId,
     nth: usize,
-) -> Result[TyId, TooEarly] {
+) -> Result<TyId, TooEarly> {
     let slot = resolver.program.defs.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
@@ -851,7 +851,7 @@ pub(parent) fn default_ty(
     ty
 }
 
-fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy[TyId]) {
+fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy<TyId>) {
     let default = match &mut resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
         _ => { panic("a parameter with a default is read") },
@@ -932,7 +932,7 @@ fn fn_ty(
 fn extern_fn_ty(
     resolver: &mut Resolver,
     params: NodeList,
-    ret: Option[NodeId],
+    ret: Option<NodeId>,
     audience: Audience,
 ) -> TyId {
     mut tys = Vec.new(resolver.program.heap)

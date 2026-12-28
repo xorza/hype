@@ -77,7 +77,7 @@ pub unsafe fn show(methods: &AppKitMethods, window: Id, view: Id, dialog: &FileD
 
 /// What is called once, and lets go of both.
 fn handler(view: Id, panel: Id) -> PanelHandler {
-    assert(size_of[PanelHandler]() == HANDLER_SIZE)
+    assert(size_of<PanelHandler>() == HANDLER_SIZE)
     PanelHandler(
         isa: unsafe { &_NSConcreteStackBlock },
         invoke: closed,

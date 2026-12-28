@@ -16,7 +16,7 @@ use platform.surface.Pixels
 /// Before this version nobody says when all is said of an output, nor is it given back.
 pub comptime OUTPUT_VERSION_MIN = 3_u32
 
-pub struct Monitors { heap: Heap, outputs: Vec[Output] }
+pub struct Monitors { heap: Heap, outputs: Vec<Output> }
 
 struct Output {
     object: WlOutput,
@@ -101,7 +101,7 @@ impl Monitors {
         false
     }
 
-    pub fn list(self: &Self, heap: Heap) -> Vec[Monitor] {
+    pub fn list(self: &Self, heap: Heap) -> Vec<Monitor> {
         mut monitors = Vec.new(heap)
         for output in &self.outputs {
             if output.is_known {
@@ -120,12 +120,12 @@ impl Monitors {
         monitors.move()
     }
 
-    pub fn id_of(self: &Self, object: WlOutput) -> Option[MonitorId] {
+    pub fn id_of(self: &Self, object: WlOutput) -> Option<MonitorId> {
         let output = self.outputs.iter().find(|it| it.object.is_same(object))?
         Some(output.monitor.id)
     }
 
-    pub fn object_of(self: &Self, id: MonitorId) -> Option[WlOutput] {
+    pub fn object_of(self: &Self, id: MonitorId) -> Option<WlOutput> {
         let output = self.outputs.iter().find(|it| it.monitor.id == id)?
         Some(output.object)
     }

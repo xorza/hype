@@ -18,10 +18,10 @@ enum Step { Start, At(place: Two, mark: char), Named(name: &Str), End }
 struct Nothing { }
 
 @derive(Eq, Ord)
-struct Pair[T] { first: T, second: Option[T] }
+struct Pair<T> { first: T, second: Option<T> }
 
 // Whether each of `values`, from the lowest to the highest, stands to each other as their places do.
-fn in_order[T: Ord](values: &[T]) -> bool {
+fn in_order<T: Ord>(values: &[T]) -> bool {
     for i in 0..values.len() {
         for k in 0..values.len() {
             let one = &values[i]
@@ -55,7 +55,7 @@ fn main()
     ]
     Out.print(in_order(&steps))
     Out.print(in_order(&[None, Some(-1_i32), Some(0), Some(1)]))
-    let results: Array[Result[i32, i32], 4] = [Ok(0), Ok(9), Err(0), Err(1)]
+    let results: Array<Result<i32, i32>, 4> = [Ok(0), Ok(9), Err(0), Err(1)]
     Out.print(in_order(&results))
     let pairs = [
         Pair(first: 1_u8, second: None),

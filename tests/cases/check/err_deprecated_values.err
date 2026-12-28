@@ -11,7 +11,7 @@ src/main.hype:11:11: error: a function is given as a `fn` by its name alone, whi
 fn b() { (t[u8])() }
           ^^^^^
 src/main.hype:12:10: warning: `t` is deprecated: no
-fn c() { t[u8]() }
+fn c() { t<u8>() }
          ^
 src/main.hype:13:10: warning: `t` is deprecated: no
 fn d() { t[u8] }
@@ -25,7 +25,7 @@ fn e() { let x = t[u8] }
 src/main.hype:14:18: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
 fn e() { let x = t[u8] }
                  ^^^^^
-src/main.hype:15:18: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:15:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn f() { let x = t }
                  ^
 src/main.hype:15:18: warning: `t` is deprecated: no
@@ -41,10 +41,10 @@ src/main.hype:17:18: error: a function is given as a `fn` by its name alone, whi
 fn h() { let x = n[u8] }
                  ^^^^^
 src/main.hype:18:18: warning: `S` is deprecated: no
-fn i() { let x = S[u8] }
+fn i() { let x = S<u8> }
                  ^
 src/main.hype:18:18: error: expected a value
-fn i() { let x = S[u8] }
+fn i() { let x = S<u8> }
                  ^^^^^
 src/main.hype:19:18: warning: `K` is deprecated: no
 fn j() { let x = K[0] }

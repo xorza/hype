@@ -13,7 +13,7 @@ use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE, SHIFT}
 use token.{TokenId, TokenKind}
 
 /// The operator between two operands that is next, which may be [several tokens](BinaryOp.token_count).
-fn operator(parser: &Parser) -> Option[BinaryOp] {
+fn operator(parser: &Parser) -> Option<BinaryOp> {
     if !parser.at(TokenKind.Gt) {
         return infix(parser.kind())
     }
@@ -35,7 +35,7 @@ fn skip_operator(parser: &mut Parser, op: BinaryOp) {
 }
 
 /// The operator that one token is, but for a `>`.
-fn infix(kind: TokenKind) -> Option[BinaryOp] {
+fn infix(kind: TokenKind) -> Option<BinaryOp> {
     Some(match kind {
         .Star => BinaryOp.Mul,
         .Slash => BinaryOp.Div,
@@ -117,7 +117,7 @@ fn covered(
     word_at: usize,
     word: Mutability,
     read: &fn(&mut Parser) -> NodeId,
-) -> Option[NodeId] {
+) -> Option<NodeId> {
     let has_brackets = match parser.kind() {
         .LParen | .Dot => true,
         .Ident => parser.nth(1) is .LParen | .LBracket | .Lt | .Dot,
@@ -130,7 +130,7 @@ fn covered(
     Some(naming_by(parser, Naming.Covered(word), read))
 }
 
-fn naming_by[T](parser: &mut Parser, naming: Naming, read: &fn(&mut Parser) -> T) -> T {
+fn naming_by<T>(parser: &mut Parser, naming: Naming, read: &fn(&mut Parser) -> T) -> T {
     let around = replace(&mut parser.naming, naming)
     let read = read(parser)
     parser.naming = around
@@ -222,7 +222,7 @@ fn action(parser: &mut Parser) -> NodeId {
     refuse_assignment(parser, assigned)
 }
 
-fn assignment(parser: &Parser) -> Option[BinaryOp] {
+fn assignment(parser: &Parser) -> Option<BinaryOp> {
     let op = operator(parser)?
     (Power.of(op) == ASSIGNMENT).then(|| op)
 }
@@ -374,7 +374,7 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
     }
 }
 
-fn range_limits(kind: TokenKind) -> Option[RangeLimits] {
+fn range_limits(kind: TokenKind) -> Option<RangeLimits> {
     match kind {
         .DotDot => Some(RangeLimits.HalfOpen),
         .DotDotEq => Some(RangeLimits.Closed),
@@ -834,7 +834,7 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
 }
 
 /// The one node of `fields`, where there is one and it has no name.
-fn only_plain(parser: &Parser, fields: NodeList) -> Option[NodeId] {
+fn only_plain(parser: &Parser, fields: NodeList) -> Option<NodeId> {
     let nodes = parser.list(fields)
     if nodes.len() != 1 {
         return None
@@ -1047,7 +1047,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
 /// The result of a function type, where it states one. It is read from the prefix operators down, so
 /// a `+`, a `uses` or a `from` after it is the function type's own: one of a `dyn` or of another
 /// function type stands in parentheses.
-fn fn_type_result(parser: &mut Parser) -> Option[NodeId] {
+fn fn_type_result(parser: &mut Parser) -> Option<NodeId> {
     if !parser.eat(TokenKind.Arrow) {
         return None
     }

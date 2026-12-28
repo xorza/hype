@@ -117,7 +117,7 @@ pub enum TraitError {
     Unmet(
         goal: TraitRef,
         at: Location,
-        bound_at: Option[Location],
+        bound_at: Option<Location>,
         chain_start: usize,
         chain_end: usize,
         why: UnmetWhy,
@@ -456,14 +456,14 @@ impl TraitError {
             .StatedElsewhere(at) => (
                 message: String.from(
                     program.heap,
-                    "an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator[Item = i32]`",
+                    "an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator<Item = i32>`",
                 ),
                 location: at,
             ),
             .StatedReference(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${ty_phrase(program, ty)} holds a reference or a `dyn`, and nothing tells which value's a bound would state: a type parameter stands for it, as in `[T, I: Iterator[Item = T]]`",
+                    "${ty_phrase(program, ty)} holds a reference or a `dyn`, and nothing tells which value's a bound would state: a type parameter stands for it, as in `<T, I: Iterator<Item = T>>`",
                 ),
                 location: at,
             ),

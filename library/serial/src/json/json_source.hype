@@ -50,7 +50,7 @@ impl JsonSource {
         )
     }
 
-    pub fn finish(self: &mut Self) -> Result[(), ReadError] {
+    pub fn finish(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.finish()
     }
 
@@ -63,7 +63,7 @@ impl JsonSource {
         }
     }
 
-    fn start(self: &Self) -> Option[Start] {
+    fn start(self: &Self) -> Option<Start> {
         let byte = self.cursor.peek()?
         match char.from(byte) {
             'n' => Some(Start.Null),
@@ -76,7 +76,7 @@ impl JsonSource {
         }
     }
 
-    fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result[(), ReadError] {
+    fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result<(), ReadError> {
         if !self.cursor.open(bracket)? {
             fail self.other(expected)
         }
@@ -84,7 +84,7 @@ impl JsonSource {
     }
 
     /// The name of a member and the colon after it.
-    fn member(self: &mut Self) -> Result[Quoted, ReadError] {
+    fn member(self: &mut Self) -> Result<Quoted, ReadError> {
         self.cursor.skip_space()
         if self.cursor.peek() != Some(0x22) {
             fail self.cursor.broken()
@@ -102,7 +102,7 @@ impl JsonSource {
     }
 
     /// Reads a text, whose first quote is next.
-    fn quoted(self: &mut Self) -> Result[Quoted, ReadError] {
+    fn quoted(self: &mut Self) -> Result<Quoted, ReadError> {
         self.cursor.at += 1
         let from = self.cursor.at
         mut start = from
@@ -141,7 +141,7 @@ impl JsonSource {
     }
 
     /// Reads an escape from after its backslash.
-    fn escape(self: &mut Self) -> Result[char, ReadError] {
+    fn escape(self: &mut Self) -> Result<char, ReadError> {
         let byte = self.cursor.peek() else { fail self.cursor.broken() }
         let c = match char.from(byte) {
             '"' => '"',
@@ -163,7 +163,7 @@ impl JsonSource {
     }
 
     /// Reads the digits after `\u`, and the second half of a pair after the first.
-    fn unicode(self: &mut Self) -> Result[char, ReadError] {
+    fn unicode(self: &mut Self) -> Result<char, ReadError> {
         let at = self.cursor.at
         let first = self.unit()?
         if first < 0xd800 || first > 0xdfff {
@@ -183,7 +183,7 @@ impl JsonSource {
     }
 
     /// Four hex digits.
-    fn unit(self: &mut Self) -> Result[u32, ReadError] {
+    fn unit(self: &mut Self) -> Result<u32, ReadError> {
         mut value = 0_u32
         for _ in 0..4_usize {
             let byte = self.cursor.peek() else { fail self.cursor.broken() }
@@ -195,7 +195,7 @@ impl JsonSource {
     }
 
     /// Goes past a number, and says whether it is a whole one.
-    fn pass_number(self: &mut Self) -> Result[bool, ReadError] {
+    fn pass_number(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.eat(0x2d).drop()
         if !self.cursor.eat(0x30) {
             self.pass_digits()?
@@ -215,7 +215,7 @@ impl JsonSource {
         Ok(is_whole)
     }
 
-    fn pass_digits(self: &mut Self) -> Result[(), ReadError] {
+    fn pass_digits(self: &mut Self) -> Result<(), ReadError> {
         let start = self.cursor.at
         while self.cursor.peek() is Some(byte) && is_digit(byte) {
             self.cursor.at += 1
@@ -227,7 +227,7 @@ impl JsonSource {
     }
 
     /// Goes to a number, past the quote before it in the name of a member, and says where it starts.
-    fn number_start(self: &mut Self, expected: Kind) -> Result[usize, ReadError] {
+    fn number_start(self: &mut Self, expected: Kind) -> Result<usize, ReadError> {
         self.cursor.skip_space()
         if self.is_key {
             if !self.cursor.eat(0x22) {
@@ -240,7 +240,7 @@ impl JsonSource {
         Ok(self.cursor.at)
     }
 
-    fn number_end(self: &mut Self) -> Result[(), ReadError] {
+    fn number_end(self: &mut Self) -> Result<(), ReadError> {
         if self.is_key && !self.cursor.eat(0x22) {
             fail self.cursor.error(ReadErrorKind.WrongKind(Kind.WholeNumber))
         }
@@ -248,7 +248,7 @@ impl JsonSource {
     }
 
     /// Goes past a whole number, and gives it as it is written.
-    fn whole(self: &mut Self) -> Result[&Str, ReadError] from inner(self) {
+    fn whole(self: &mut Self) -> Result<&Str, ReadError> from inner(self) {
         let start = self.number_start(Kind.WholeNumber)?
         let is_whole = self.pass_number()?
         let end = self.cursor.at
@@ -265,7 +265,7 @@ impl JsonSource {
     }
 
     /// Goes past a value of any shape.
-    fn skip(self: &mut Self) -> Result[(), ReadError] {
+    fn skip(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.skip_space()
         let start = self.start() else { fail self.cursor.broken() }
         match start {
@@ -299,8 +299,8 @@ impl JsonSource {
         self: &Self,
         at: usize,
         name: Quoted,
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[usize, ReadError] {
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<usize, ReadError> {
         Ok(place_of(self.shown(name)) else {
             fail ReadError.new(self.cursor.heap, ReadErrorKind.Unknown, at)
         })
@@ -310,8 +310,8 @@ impl JsonSource {
     fn tagged(
         self: &mut Self,
         tag: &Str,
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Found, ReadError] {
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Found, ReadError> {
         let (start:, depth:) = (start: self.cursor.at, depth: self.cursor.depth)
         self.open(0x7b, Kind.Object)?
         while self.cursor.has_next(0x7d)? {
@@ -337,7 +337,7 @@ impl JsonSource {
         fail self.of_member(ReadErrorKind.Missing, start, tag)
     }
 
-    fn any(self: &mut Self) -> Result[Json, ReadError] {
+    fn any(self: &mut Self) -> Result<Json, ReadError> {
         self.cursor.skip_space()
         let start = self.start() else { fail self.cursor.broken() }
         match start {
@@ -398,7 +398,7 @@ impl Source for JsonSource {
         true
     }
 
-    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+    fn boolean(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
         match self.cursor.peek() {
             Some(0x74) => {
@@ -413,14 +413,14 @@ impl Source for JsonSource {
         }
     }
 
-    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+    fn byte(self: &mut Self) -> Result<u8, ReadError> {
         self.cursor.skip_space()
         let start = self.cursor.at
         let value = self.unsigned()?
         Ok(u8.checked_from(value) else { fail self.past_range(start) })
     }
 
-    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+    fn unsigned(self: &mut Self) -> Result<u64, ReadError> {
         self.cursor.skip_space()
         let start = self.cursor.at
         let text = self.whole()?
@@ -432,14 +432,14 @@ impl Source for JsonSource {
         Ok(value)
     }
 
-    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+    fn signed(self: &mut Self) -> Result<i64, ReadError> {
         self.cursor.skip_space()
         let start = self.cursor.at
         let value = i64.parse(self.whole()?) catch _ { fail self.past_range(start) }
         Ok(value)
     }
 
-    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+    fn float32(self: &mut Self) -> Result<f32, ReadError> {
         let start = self.number_start(Kind.Number)?
         self.pass_number()?.drop()
         let value = f32.parse(&self.cursor.text[start..self.cursor.at]) catch _ {
@@ -448,7 +448,7 @@ impl Source for JsonSource {
         if value - value == 0.0 { Ok(value) } else { fail self.past_range(start) }
     }
 
-    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+    fn float64(self: &mut Self) -> Result<f64, ReadError> {
         let start = self.number_start(Kind.Number)?
         self.pass_number()?.drop()
         let value = f64.parse(&self.cursor.text[start..self.cursor.at]) catch _ {
@@ -457,7 +457,7 @@ impl Source for JsonSource {
         if value - value == 0.0 { Ok(value) } else { fail self.past_range(start) }
     }
 
-    fn character(self: &mut Self) -> Result[char, ReadError] {
+    fn character(self: &mut Self) -> Result<char, ReadError> {
         self.cursor.skip_space()
         if self.cursor.peek() != Some(0x22) {
             fail self.other(Kind.Char)
@@ -473,7 +473,7 @@ impl Source for JsonSource {
         }
     }
 
-    fn text(self: &mut Self) -> Result[String, ReadError] {
+    fn text(self: &mut Self) -> Result<String, ReadError> {
         self.cursor.skip_space()
         if self.cursor.peek() != Some(0x22) {
             fail self.other(Kind.Text)
@@ -482,13 +482,13 @@ impl Source for JsonSource {
         Ok(String.from(self.cursor.heap, self.shown(text)))
     }
 
-    fn digits(self: &mut Self) -> Result[String, ReadError] {
+    fn digits(self: &mut Self) -> Result<String, ReadError> {
         let start = self.number_start(Kind.Number)?
         self.pass_number()?.drop()
         Ok(String.from(self.cursor.heap, &self.cursor.text[start..self.cursor.at]))
     }
 
-    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+    fn is_some(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
         if self.cursor.peek() != Some(0x6e) {
             return Ok(true)
@@ -497,21 +497,21 @@ impl Source for JsonSource {
         Ok(false)
     }
 
-    fn list(self: &mut Self) -> Result[usize, ReadError] {
+    fn list(self: &mut Self) -> Result<usize, ReadError> {
         self.open(0x5b, Kind.List)?
         Ok(0)
     }
 
-    fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result[bool, ReadError] {
+    fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result<bool, ReadError> {
         self.cursor.has_next(0x5d)
     }
 
-    fn map(self: &mut Self) -> Result[usize, ReadError] {
+    fn map(self: &mut Self) -> Result<usize, ReadError> {
         self.open(0x7b, Kind.Object)?
         Ok(0)
     }
 
-    fn has_key(self: &mut Self, _count: usize, _len: usize) -> Result[bool, ReadError] {
+    fn has_key(self: &mut Self, _count: usize, _len: usize) -> Result<bool, ReadError> {
         self.is_key = self.cursor.has_next(0x7d)?
         if self.is_key && self.cursor.peek() != Some(0x22) {
             fail self.cursor.broken()
@@ -519,20 +519,20 @@ impl Source for JsonSource {
         Ok(self.is_key)
     }
 
-    fn value(self: &mut Self) -> Result[(), ReadError] {
+    fn value(self: &mut Self) -> Result<(), ReadError> {
         self.is_key = false
         self.cursor.pass(0x3a)
     }
 
-    fn fields(self: &mut Self, _name: &TypeName, _count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, _name: &TypeName, _count: usize) -> Result<(), ReadError> {
         self.open(0x7b, Kind.Object)
     }
 
     fn next_field(
         self: &mut Self,
-        tag: Option[Tag],
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Option[usize], ReadError] {
+        tag: Option<Tag>,
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Option<usize>, ReadError> {
         while self.cursor.has_next(0x7d)? {
             let at = self.cursor.at
             let name = self.member()?
@@ -555,8 +555,8 @@ impl Source for JsonSource {
         _name: &TypeName,
         tag: &Str,
         _count: usize,
-        place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Found, ReadError] {
+        place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Found, ReadError> {
         self.cursor.skip_space()
         if !tag.is_empty() {
             return self.tagged(tag, place_of)
@@ -574,7 +574,7 @@ impl Source for JsonSource {
         Ok(Found(place: self.named(at, name, place_of)?, tag_at: None, is_wrapped:))
     }
 
-    fn variant_fields(self: &mut Self, found: &Found, _count: usize) -> Result[bool, ReadError] {
+    fn variant_fields(self: &mut Self, found: &Found, _count: usize) -> Result<bool, ReadError> {
         let has_fields = found.is_wrapped || found.tag_at is Some(_)
         if has_fields {
             self.open(0x7b, Kind.Object)?
@@ -582,7 +582,7 @@ impl Source for JsonSource {
         Ok(has_fields)
     }
 
-    fn variant_end(self: &mut Self, found: &Found) -> Result[(), ReadError] {
+    fn variant_end(self: &mut Self, found: &Found) -> Result<(), ReadError> {
         if found.is_wrapped {
             self.cursor.pass(0x7d)?
             self.cursor.depth -= 1
@@ -590,7 +590,7 @@ impl Source for JsonSource {
         Ok(())
     }
 
-    fn json(self: &mut Self) -> Option[Result[Json, ReadError]] {
+    fn json(self: &mut Self) -> Option<Result<Json, ReadError>> {
         Some(self.any())
     }
 }

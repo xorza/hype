@@ -21,13 +21,13 @@ use hash.{Hash, SIZE_MAX}
 //
 
 /// XORs the bytes in `out` with a mask generated using the MGF1 function specified in PKCS #1 v2.1.
-fn mgf1_xor[H: Hash](out: &mut [u8], hash: &mut H, seed: &[u8]) {
-    mut digest = Array[u8, SIZE_MAX].filled(0)
+fn mgf1_xor<H: Hash>(out: &mut [u8], hash: &mut H, seed: &[u8]) {
+    mut digest = Array<u8, SIZE_MAX>.filled(0)
     let digest = &mut digest[..hash.size()]
     mut counter = 0_u32
     mut done = 0_usize
     while done < out.len() {
-        mut counter_bytes = Array[u8, 4].filled(0)
+        mut counter_bytes = Array<u8, 4>.filled(0)
         be_put_u32(&mut counter_bytes, counter)
         hash.reset()
         hash.write(seed)
@@ -46,7 +46,7 @@ fn mgf1_xor[H: Hash](out: &mut [u8], hash: &mut H, seed: &[u8]) {
 }
 
 /// Writes what is signed for the digest `m_hash` over `em`, of `em_bits` bits. See RFC 8017, Section 9.1.1.
-pub fn emsa_pss_encode[H: Hash](
+pub fn emsa_pss_encode<H: Hash>(
     m_hash: &[u8],
     em: &mut [u8],
     em_bits: usize,
@@ -73,7 +73,7 @@ pub fn emsa_pss_encode[H: Hash](
     //     M' is an octet string of length 8 + hLen + sLen with eight initial zero octets.
     //
     // 6.  Let H = Hash(M'), an octet string of length hLen.
-    mut h = Array[u8, SIZE_MAX].filled(0)
+    mut h = Array<u8, SIZE_MAX>.filled(0)
     let h = &mut h[..h_len]
     salted(m_hash, salt, hash, h)
 
@@ -101,7 +101,7 @@ pub fn emsa_pss_encode[H: Hash](
 
 /// Whether `em`, of `em_bits` bits, is one that `emsa_pss_encode` writes for the digest `m_hash`. It is written over. See
 /// RFC 8017, Section 9.1.2.
-pub fn emsa_pss_verify[H: Hash](
+pub fn emsa_pss_verify<H: Hash>(
     m_hash: &[u8],
     em: &mut [u8],
     em_bits: usize,
@@ -125,7 +125,7 @@ pub fn emsa_pss_verify[H: Hash](
 
     // 5.  Let maskedDB be the leftmost emLen - hLen - 1 octets of EM, and let H be the next hLen octets.
     let db_len = em_len - h_len - 1
-    mut h = Array[u8, SIZE_MAX].filled(0)
+    mut h = Array<u8, SIZE_MAX>.filled(0)
     let h = &mut h[..h_len]
     h.copy_from(&em[db_len..em_len - 1])
 
@@ -165,7 +165,7 @@ pub fn emsa_pss_verify[H: Hash](
     //     M' is an octet string of length 8 + hLen + sLen with eight initial zero octets.
     //
     // 13. Let H' = Hash(M'), an octet string of length hLen.
-    mut h0 = Array[u8, SIZE_MAX].filled(0)
+    mut h0 = Array<u8, SIZE_MAX>.filled(0)
     let h0 = &mut h0[..h_len]
     salted(m_hash, &db[db_len - s_len..], hash, h0)
 
@@ -174,9 +174,9 @@ pub fn emsa_pss_verify[H: Hash](
 }
 
 /// Hash((0x)00 00 00 00 00 00 00 00 || mHash || salt).
-fn salted[H: Hash](m_hash: &[u8], salt: &[u8], hash: &mut H, out: &mut [u8]) {
+fn salted<H: Hash>(m_hash: &[u8], salt: &[u8], hash: &mut H, out: &mut [u8]) {
     hash.reset()
-    hash.write(&Array[u8, 8].filled(0))
+    hash.write(&Array<u8, 8>.filled(0))
     hash.write(m_hash)
     hash.write(salt)
     hash.sum(out)

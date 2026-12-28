@@ -362,8 +362,8 @@ static const char *const spellings[] = {[VOID_RESULT] = "()",
                                         [TEXTS] = "&[&Str]",
                                         [NEVER_RESULT] = "Never",
                                         [FMT_ARG] = "Fmt",
-                                        [OPTION_PTR] = "Option[*mut u8]",
-                                        [OPTION_T_PTR] = "Option[*mut T]",
+                                        [OPTION_PTR] = "Option<*mut u8>",
+                                        [OPTION_T_PTR] = "Option<*mut T>",
                                         [OS_ARG] = "Os",
                                         [ARCH_ARG] = "Arch",
                                         [SELF_ARG] = "Self",
@@ -372,7 +372,7 @@ static const char *const spellings[] = {[VOID_RESULT] = "()",
                                         [T_ARG] = "T",
                                         [T_PTR] = "*T",
                                         [T_MUT_PTR] = "*mut T",
-                                        [ARRAY_ARG] = "Array[T, N]",
+                                        [ARRAY_ARG] = "Array<T, N>",
                                         [T_SLICE] = "&[T]",
                                         [T_SLICE_MUT] = "&mut [T]",
                                         [OFFSET_RESULT] = "*T",
@@ -502,7 +502,7 @@ static const char *expected(Arena *arena, const Signature *spec) {
     write_string(&b, spec->safety == V_UNSAFE ? "unsafe fn " : "fn ");
     write_string(&b, spec->name);
     if (spec->generics) {
-        write_string(&b, spec->owner == POINTER_METHOD ? "[U]" : "[T]");
+        write_string(&b, spec->owner == POINTER_METHOD ? "<U>" : "<T>");
     }
     write_string(&b, "(");
     const size_t count = arity(spec);
@@ -518,9 +518,9 @@ static const char *expected(Arena *arena, const Signature *spec) {
     if (spec->result != VOID_RESULT) {
         write_string(&b, " -> ");
         if (spec->result == START_PTR) {
-            write_string(&b, "*mut Array[usize, ");
+            write_string(&b, "*mut Array<usize, ");
             decimal(&b, START_WORDS);
-            write_string(&b, "]");
+            write_string(&b, ">");
         } else {
             write_string(&b, spellings[spec->result]);
         }

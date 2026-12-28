@@ -12,7 +12,7 @@ pub struct Escape {
     /// The offset after it. An escape that is wrong ends after the last byte that fits its form,
     /// and never passes its line's end.
     pub end: usize,
-    pub value: Result[char, SyntaxErrorKind],
+    pub value: Result<char, SyntaxErrorKind>,
 }
 
 impl Escape {

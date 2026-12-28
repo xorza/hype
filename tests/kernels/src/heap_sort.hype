@@ -39,8 +39,8 @@ fn sift(values: &mut [u32], root: usize, end: usize) {
     }
 }
 
-pub fn unsorted(heap: Heap, count: usize) -> Vec[u32] {
-    mut values: Vec[u32] = Vec.new(heap)
+pub fn unsorted(heap: Heap, count: usize) -> Vec<u32> {
+    mut values: Vec<u32> = Vec.new(heap)
     mut state = 1_u64
     for _ in 0..count {
         state = mixed(state)

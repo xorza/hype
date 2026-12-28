@@ -10,7 +10,7 @@ use error.LinkError
 ///
 /// A number stands low byte first, as each format here states its own, unless named `_be`: the
 /// high byte first, as a Mach-O signature does.
-export struct File { export bytes: Vec[u8] }
+export struct File { export bytes: Vec<u8> }
 
 /// The least multiple of `step` that `value` does not pass.
 pub fn next_multiple(value: usize, step: usize) -> usize {
@@ -60,7 +60,7 @@ pub fn u64_at(bytes: &[u8], at: usize) -> usize {
 comptime LEN_END: usize = 0xffff_fff0
 
 /// How long parts are together, which is to fit a length of 32 bits.
-pub fn joined_len(lens: &[usize]) -> Result[usize, LinkError] {
+pub fn joined_len(lens: &[usize]) -> Result<usize, LinkError> {
     mut sum = 0_usize
     for len in lens {
         sum += *len
@@ -164,7 +164,7 @@ impl File {
     }
 
     /// Ends what was begun at `start`, whose length does not count its own bytes.
-    pub fn end_counted(self: &mut Self, start: usize) -> Result[(), LinkError] {
+    pub fn end_counted(self: &mut Self, start: usize) -> Result<(), LinkError> {
         let len = joined_len(&[self.len() - start - 4])?
         put_u32_at(self.bytes.as_mut_slice(), start, u32.from(len))
         Ok(())

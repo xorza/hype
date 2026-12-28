@@ -13,16 +13,16 @@ pub fn undo(filter: u8, bytes: &[u8], above: &[u8], row: &mut [u8], pixel_len: u
     assert(above.len() == row.len())
     match filter {
         0 => row.copy_from(bytes),
-        1 => undo_by[Sub](bytes, above, row, pixel_len),
-        2 => undo_by[Up](bytes, above, row, SPARE),
-        3 => undo_by[Average](bytes, above, row, pixel_len),
-        4 => undo_by[Paeth](bytes, above, row, pixel_len),
+        1 => undo_by<Sub>(bytes, above, row, pixel_len),
+        2 => undo_by<Up>(bytes, above, row, SPARE),
+        3 => undo_by<Average>(bytes, above, row, pixel_len),
+        4 => undo_by<Paeth>(bytes, above, row, pixel_len),
         _ => return false,
     }
     true
 }
 
-comptime Bytes = Simd[u8, 16]
+comptime Bytes = Simd<u8, 16>
 
 /// What a filter takes a byte to be before the difference is added.
 trait Guess {
@@ -42,7 +42,7 @@ struct Average { }
 struct Paeth { }
 
 /// Takes `step` bytes in a turn, of the 16 that each turn reads and writes.
-fn undo_by[G: Guess](bytes: &[u8], above: &[u8], row: &mut [u8], step: usize) {
+fn undo_by<G: Guess>(bytes: &[u8], above: &[u8], row: &mut [u8], step: usize) {
     mut left = Bytes.filled(0)
     mut up_left = Bytes.filled(0)
     mut at = 0_usize
@@ -110,21 +110,21 @@ pub comptime BEFORE = 8_usize
 /// before them and `SPARE` after, and `into` has the latter.
 pub fn apply(filter: u8, row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8]) -> u64 {
     match filter {
-        0 => apply_by[Zero](row, above, pixel_len, into),
-        1 => apply_by[Sub](row, above, pixel_len, into),
-        2 => apply_by[Up](row, above, pixel_len, into),
-        3 => apply_by[Average](row, above, pixel_len, into),
-        _ => apply_by[Paeth](row, above, pixel_len, into),
+        0 => apply_by<Zero>(row, above, pixel_len, into),
+        1 => apply_by<Sub>(row, above, pixel_len, into),
+        2 => apply_by<Up>(row, above, pixel_len, into),
+        3 => apply_by<Average>(row, above, pixel_len, into),
+        _ => apply_by<Paeth>(row, above, pixel_len, into),
     }
 }
 
-fn apply_by[G: Guess](row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8]) -> u64 {
+fn apply_by<G: Guess>(row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8]) -> u64 {
     let len = into.len() - SPARE
     assert(row.len() == BEFORE + len + SPARE)
     assert(above.len() == row.len())
     let row_left = &row[BEFORE - pixel_len..]
     let above_left = &above[BEFORE - pixel_len..]
-    mut sums = Simd[u32, 4].filled(0)
+    mut sums = Simd<u32, 4>.filled(0)
     mut at = 0_usize
     while at < len {
         let guess = G.of(
@@ -135,8 +135,8 @@ fn apply_by[G: Guess](row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8
         let rest = Bytes.load(&row[BEFORE + at..]).wrapping_sub(guess)
         rest.store(&mut into[at..])
         if len - at >= 16 {
-            let far = Simd[u16, 8].from_bits(rest.min(Bytes.filled(0).wrapping_sub(rest)))
-            let pairs = Simd[u32, 4].from_bits((far & Simd.filled(0xff)) + (far >> 8))
+            let far = Simd<u16, 8>.from_bits(rest.min(Bytes.filled(0).wrapping_sub(rest)))
+            let pairs = Simd<u32, 4>.from_bits((far & Simd.filled(0xff)) + (far >> 8))
             sums += (pairs & Simd.filled(0xffff)) + (pairs >> 16)
         }
         at += 16
@@ -175,8 +175,8 @@ test "the guess of Paeth is that of the specification" {
 }
 
 @when(test)
-fn places() -> Array[u8, 16] {
-    mut places: Array[u8, 16] = Array.filled(0)
+fn places() -> Array<u8, 16> {
+    mut places: Array<u8, 16> = Array.filled(0)
     for nth in 0..16_usize {
         places[nth] = u8.wrapping_from(nth * 16)
     }

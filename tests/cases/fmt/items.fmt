@@ -34,7 +34,7 @@ use fits.of_one_line.{alpha_function, bravo_function, charlie_function, delta_fu
 
 /// A type.
 @derive(Copy, Eq)
-pub struct Pair[T, U = i32] { pub a: T, b: U }
+pub struct Pair<T, U = i32> { pub a: T, b: U }
 // Above the derives.
 @derive(Copy, Eq, Show, cmp.Hash)
 @layout(c)
@@ -110,11 +110,11 @@ struct Long2 {
 struct Defaults {
     a: i32 = 1,
     pub b: &Str = "x",
-    c: Option[i32] = // why
+    c: Option<i32> = // why
         None,
 }
 struct LongDefaults {
-    a_field_with_a_long_name: Map[AKeyWithALongName, AValueWithALongName] =
+    a_field_with_a_long_name: Map<AKeyWithALongName, AValueWithALongName> =
         a_function_with_a_long_name(1),
     list: &[&Str] = &[
         "the first of the texts",
@@ -123,8 +123,8 @@ struct LongDefaults {
         "the last",
     ],
 }
-struct Columns[T] { comptime for f in T.fields { f.name: Vec[f.type] } }
-struct Numbers[T] {
+struct Columns<T> { comptime for f in T.fields { f.name: Vec<f.type> } }
+struct Numbers<T> {
     first: u8,
     comptime for f in T.fields {
         comptime if f.type.is_number {
@@ -156,29 +156,29 @@ pub trait Ord: Eq + Show {
 }
 trait Marker { }
 effect Net {
-    async fn get(self: &mut Self, path: &Str) -> Result[String, NetError]
+    async fn get(self: &mut Self, path: &Str) -> Result<String, NetError>
 }
 pub unsafe trait Alloc: Copy {
     unsafe fn free(self: &Self)
 }
-unsafe impl[T: Send, @must_close U] Send for Vec[T] {
-    type Output = Vec[T]
+unsafe impl<T: Send, @must_close U> Send for Vec<T> {
+    type Output = Vec<T>
 }
-impl[T] [T] { }
+impl<T> [T] { }
 impl Log for FileLog
         uses Fs, std.net.Net {
     fn write(self: &Self) { }
 }
-impl Pair[i32, i32] { }
+impl Pair<i32, i32> { }
 
 fn none() { }
 fn with_comment() {
     // nothing yet
 }
-pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](
+pub async unsafe fn all<comptime N: usize, @unsized T: Eq + Show = Str>(
     mut a: i32,
     b: &mut [T],
-) -> Array[T, N]
+) -> Array<T, N>
         uses Fs, dyn Net {
     a
 }
@@ -190,12 +190,12 @@ unsafe extern fn a_long_name_of_a_function(
     fourth: usize,
     ...
 ) -> i32
-fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] { }
+fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result<i32, E1> { }
 fn just_miss_(
     first_parameter: i32,
     second_parameter: i32,
     ird_parameter: i32,
-) -> Result[i32, E1] { }
+) -> Result<i32, E1> { }
 fn few()
         uses Fs, Out {
     log()
@@ -209,12 +209,12 @@ trait Reads {
     fn close(self: Self)
             uses Fs { }
 }
-fn effects() -> Result[(), IoError]
+fn effects() -> Result<(), IoError>
         uses std.fs.Fs,
             std.clock.Clock,
             std.random.Random,
             std.output.OutXXXXXXXXXXXXXXXXXXXXXXX { }
-fn effects_() -> Result[(), IoError]
+fn effects_() -> Result<(), IoError>
         uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX { }
 fn borrows(a: &A, b: &B) -> &C from a { }
 fn borrows_two(a: &A, b: &B, c: &C) -> &D from (c, a)
@@ -225,19 +225,19 @@ fn borrows_nothing_in_a_type(f: &fn(&A) -> &C from static uses dyn Out) { }
 fn borrows_both(self: &Self, b: &B) -> &C from (inner(self), b) { }
 fn borrows_in_a_type(
     f: &fn(a: &A, &B) -> &C from a uses dyn Out + Sync,
-    g: Box[fn(a: &A, b: &B, &C) -> &D from (a, b)],
+    g: Box<fn(a: &A, b: &B, &C) -> &D from (a, b)>,
 ) { }
 fn borrows_one_a_line(
     first_parameter: &Parameter,
     second_parameter: &Parameter,
 ) -> &Parameter from first_parameter { }
-fn stated(a: &dyn Iterator[Item = i32], b: &dyn Pair[i32, A = &[u8], B = Vec[T]]) { }
+fn stated(a: &dyn Iterator<Item = i32>, b: &dyn Pair<i32, A = &[u8], B = Vec<T>>) { }
 fn stated_on_lines(
-    a_parameter_of_it: &mut dyn ATraitWithALongName[
+    a_parameter_of_it: &mut dyn ATraitWithALongName<
         AnArgument,
         First = TheFirstTypeOfIt,
         Second = TheSecond,
-    ],
+    >,
 ) { }
 fn types(
     f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync,
@@ -248,7 +248,7 @@ fn types(
 ) { }
 comptime TABLE: [u8] = [1, 2]
 comptime COUNT = fn(heap: Heap) -> usize { 1 }
-comptime ELEVEN = fn(heap: Heap) -> Result[Array[SomethingWithALongName, 4], &Str] {
+comptime ELEVEN = fn(heap: Heap) -> Result<Array<SomethingWithALongName, 4>, &Str> {
     a(heap)?
     b
 }
@@ -266,13 +266,13 @@ pub(parent) comptime NEAR = 1
 
 /// Of a test.
 test "a row is read" { }
-test "a  file is moved" async fn(heap: Heap) -> Result[(), IoError]
+test "a  file is moved" async fn(heap: Heap) -> Result<(), IoError>
         uses Fs, dyn Net {
     go()
 }
 test "a head longer than a line has room for, which breaks between its parameters" fn(
     heap: Heap,
-) -> Result[(), IoError] { }
+) -> Result<(), IoError> { }
 // The comma after the dots is dropped, and what is said of them stays.
 unsafe extern fn f(
     a: i32,
@@ -283,7 +283,7 @@ extern fn called(a: i32, f: extern fn(*u8, extern fn()) -> i32) -> i32 {
 }
 unsafe extern fn called_with_a_long_name(
     a: i32,
-    notify: Option[extern fn(*mut u8, i32) -> i32],
+    notify: Option<extern fn(*mut u8, i32) -> i32>,
     data: *mut u8,
 ) -> i32
         uses Out {

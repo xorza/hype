@@ -38,7 +38,7 @@ pub struct Move {
     /// Its type, by which it is passed.
     pub was: usize,
     /// `None` where the type of today has no such.
-    pub to: Option[Target],
+    pub to: Option<Target>,
 }
 
 @derive(Copy)
@@ -49,7 +49,7 @@ pub struct Target {
 }
 
 /// The steps from the types of a schema to those of another.
-pub struct Plan { steps: Vec[Step], moves: Vec[Move], pub root: usize }
+pub struct Plan { steps: Vec<Step>, moves: Vec<Move>, pub root: usize }
 
 /// The plan as it is made.
 struct Planner {
@@ -58,10 +58,10 @@ struct Planner {
     /// Where each type of `was` stands in what was read.
     places: &[usize],
     now: Schema,
-    steps: Vec[Step],
-    moves: Vec[Move],
+    steps: Vec<Step>,
+    moves: Vec<Move>,
     /// The step of each two types that may hold themselves.
-    known: Map[Pair, usize],
+    known: Map<Pair, usize>,
     depth: usize,
 }
 
@@ -70,7 +70,7 @@ struct Pair { was: usize, now: usize }
 
 impl Plan {
     /// An error where a type changed in a way by which its values are no longer to be told.
-    pub fn new(heap: Heap, was: &ReadSchema, now: Schema) -> Result[Plan, ReadError] {
+    pub fn new(heap: Heap, was: &ReadSchema, now: Schema) -> Result<Plan, ReadError> {
         mut planner = Planner(
             heap:,
             was: was.schema(),
@@ -106,7 +106,7 @@ impl Planner {
     }
 
     /// The step from the type `was` to `now`.
-    fn pair(self: &mut Self, was: usize, now: usize) -> Result[usize, ReadError] {
+    fn pair(self: &mut Self, was: usize, now: usize) -> Result<usize, ReadError> {
         if self.depth == DEPTH_MAX {
             fail self.error(was, ReadErrorKind.TooDeep)
         }
@@ -116,7 +116,7 @@ impl Planner {
         Ok(step)
     }
 
-    fn deeper(self: &mut Self, was: usize, now: usize) -> Result[usize, ReadError] {
+    fn deeper(self: &mut Self, was: usize, now: usize) -> Result<usize, ReadError> {
         let from = self.was.nodes[was]
         let to = self.now.nodes[now]
         match (from:, to:) {
@@ -166,7 +166,7 @@ impl Planner {
         }
     }
 
-    fn item(self: &mut Self, was: usize, now: usize) -> Result[usize, ReadError] {
+    fn item(self: &mut Self, was: usize, now: usize) -> Result<usize, ReadError> {
         self.pair(was, now) catch error { fail error.in_field(self.heap, "[]") }
     }
 
@@ -177,7 +177,7 @@ impl Planner {
         count: usize,
         now: usize,
         len: usize,
-    ) -> Result[(), ReadError] {
+    ) -> Result<(), ReadError> {
         let start = self.moves.len()
         for member in &self.was.members[was..was + count] {
             self.moves.push(Move(was: member.of.at, to: None))
@@ -200,7 +200,7 @@ impl Planner {
     }
 
     /// The place of the member `name` among those that were there. None was there without a name.
-    fn found(self: &Self, was: usize, count: usize, name: &Str) -> Option[usize] {
+    fn found(self: &Self, was: usize, count: usize, name: &Str) -> Option<usize> {
         if name.is_empty() {
             return None
         }

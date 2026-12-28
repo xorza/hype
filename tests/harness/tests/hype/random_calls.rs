@@ -365,7 +365,7 @@ impl Maker {
                     (Language::C, Some(count)) => format!("{ty} f{nth}[{count}];"),
                     (_, None) => format!("f{nth}: {ty},"),
                     (Language::Rust, Some(count)) => format!("f{nth}: [{ty}; {count}],"),
-                    (Language::Hype, Some(count)) => format!("f{nth}: Array[{ty}, {count}],"),
+                    (Language::Hype, Some(count)) => format!("f{nth}: Array<{ty}, {count}>,"),
                 }
             });
             let fields: Vec<_> = fields.collect();

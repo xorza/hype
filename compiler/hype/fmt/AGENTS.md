@@ -44,7 +44,7 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no
   one can tell by hand.
 - A last argument that ends in a block keeps the call on its line: `each(|p| {`.
-- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)` and `Type[A].function(…)`, and a chain of
+- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)` and `Type<A>.function(…)`, and a chain of
   operators after every operator of its level. In the head of an `if` or a loop its lines stand two levels in, apart
   from the body.
 - A comment is never rewrapped, and one inside a list breaks it. One before a `.` breaks the chain from there on. What does not fit after every break, as a long text,

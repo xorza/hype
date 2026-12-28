@@ -21,7 +21,7 @@ pub comptime LINE_LEN = 4096_usize
 /// comes before the first `=` with no quote is the text and a name. A value does so too where it holds a space or nothing. So no value makes a second
 /// record or a second field.
 @derive(Copy)
-pub struct LogLine { pub time: Option[Time], pub record: &Record, pub paint: Paint = Paint() }
+pub struct LogLine { pub time: Option<Time>, pub record: &Record, pub paint: Paint = Paint() }
 
 comptime DIM: Style = Style(is_dim: true)
 

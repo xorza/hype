@@ -15,15 +15,15 @@ use variable.{Bytes, Place, ShownSpan, Variable, VariableKind}
 
 /// Those of one variable, filled anew for each.
 pub struct Spans {
-    pub list: Vec[Span],
+    pub list: Vec<Span>,
     /// Those of each span in a row.
-    pub pieces: Vec[Piece],
+    pub pieces: Vec<Piece>,
     /// Where a place starts or ends.
-    cuts: Vec[usize],
+    cuts: Vec<usize>,
     /// The spans of each part of the variable that have not ended yet.
-    parts: Vec[Run],
+    parts: Vec<Run>,
     /// The code of the scope, in the function.
-    code: Vec[(start: usize, end: usize)],
+    code: Vec<(start: usize, end: usize)>,
 }
 
 /// Code in which all of a variable stays where it is, in bytes from the function's start.
@@ -57,7 +57,7 @@ impl Spans {
         object: &Object,
         function: &Function,
         variable: Variable,
-        runs: Option[&[ScopeRun]],
+        runs: Option<&[ScopeRun]>,
     ) {
         self.list.clear()
         self.pieces.clear()
@@ -161,7 +161,7 @@ impl Spans {
     }
 
     /// The pieces of a variable that stays in one place, wherever its scope's code runs.
-    pub fn whole(self: &Self) -> Option[&[Piece]] {
+    pub fn whole(self: &Self) -> Option<&[Piece]> {
         if self.list.len() != 1 {
             return None
         }
@@ -235,10 +235,10 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
 
     mut scopes = ScopeTree.new(heap)
     mut spans = Spans.new(heap)
-    mut found: Vec[(start: usize, end: usize, pieces: Vec[(offset: usize, place: Place)])] =
+    mut found: Vec<(start: usize, end: usize, pieces: Vec<(offset: usize, place: Place)>)> =
         Vec.new(heap)
-    mut counts: Vec[usize] = Vec.new(heap)
-    mut wholes: Vec[bool] = Vec.new(heap)
+    mut counts: Vec<usize> = Vec.new(heap)
+    mut wholes: Vec<bool> = Vec.new(heap)
     for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
         scopes.fill(&object, function, rows)
         for scope in &[None, Some(block)] {

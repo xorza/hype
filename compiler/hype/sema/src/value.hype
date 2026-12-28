@@ -20,7 +20,7 @@ use value.{half, int}
 use value.int.{Number, named}
 use value.symbol.Symbol
 
-export comptime ValueId = Id[Value]
+export comptime ValueId = Id<Value>
 
 /// The definition that a value is the name of, by its index: a value stands below the definitions.
 @derive(Copy, Eq, Hash)
@@ -67,14 +67,14 @@ pub fn f32_of(bits: u64) -> f32 {
 
 /// The integer `magnitude`, below zero where `is_negative`, or `None` where `ty` does not
 /// hold it. Zero is not negative for a type with a sign alone: `-0_u8` is zero.
-pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option[Value] {
+pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option<Value> {
     let bits = int.bits(ty, Number.new(is_negative, magnitude))?
     Some(Value.Int(ty:, bits:))
 }
 
 /// The float a decimal literal rounds to, `decimal` its digits, point and exponent, or
 /// `None` where it is past the largest the type holds.
-pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option[Value] {
+pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option<Value> {
     let bits = match ty {
         .F16 => {
             let bits = parse_f16_bits(decimal) catch _ { return None }
@@ -173,7 +173,7 @@ fn escape(c: char, out: &mut Writer) {
 /// Holds the value of a magnitude in the type `name` to how it prints, `None` where the type does
 /// not hold it.
 @when(test)
-fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected: Option[&Str]) {
+fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected: Option<&Str>) {
     match int_value(named(name), magnitude, is_negative) {
         Some(value) => shows(heap, value, false, expected else { panic("the type holds it") }),
         None => assert(expected is None),

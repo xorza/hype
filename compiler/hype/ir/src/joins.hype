@@ -13,17 +13,17 @@ use preds.Preds
 /// the blocks that write it, and of these in turn.
 pub struct Joins {
     /// The pieces of each block, in lists by their next one.
-    list: Vec[(piece: Id[Piece], next: Option[usize])],
+    list: Vec<(piece: Id<Piece>, next: Option<usize>)>,
     /// The first of each block's, by its index.
-    firsts: Vec[Option[usize]],
+    firsts: Vec<Option<usize>>,
     /// The blocks where what each block dominates ends, in lists as the pieces are.
-    frontier: Vec[(block: BlockId, next: Option[usize])],
-    frontiers: Vec[Option[usize]],
+    frontier: Vec<(block: BlockId, next: Option<usize>)>,
+    frontiers: Vec<Option<usize>>,
     /// The last piece that each block needs the value of, writes and takes.
-    needs: Vec[Option[Id[Piece]]],
-    writes: Vec[Option[Id[Piece]]],
-    takes: Vec[Option[Id[Piece]]],
-    waiting: Vec[BlockId],
+    needs: Vec<Option<Id<Piece>>>,
+    writes: Vec<Option<Id<Piece>>>,
+    takes: Vec<Option<Id<Piece>>>,
+    waiting: Vec<BlockId>,
 }
 
 impl Joins {
@@ -100,7 +100,7 @@ impl Joins {
         }
     }
 
-    fn piece(self: &mut Self, preds: &Preds, pieces: &Pieces, piece: Id[Piece]) {
+    fn piece(self: &mut Self, preds: &Preds, pieces: &Pieces, piece: Id<Piece>) {
         let mark = Some(piece)
         for block in pieces.writes(piece) {
             self.writes[block.index()] = mark
@@ -152,7 +152,7 @@ impl Joins {
 
 /// Whether a value of a piece may come together with another before it is read. One of a single
 /// block does not, where that dominates all that read it.
-fn is_joined(dominators: &Dominators, pieces: &Pieces, piece: Id[Piece]) -> bool {
+fn is_joined(dominators: &Dominators, pieces: &Pieces, piece: Id<Piece>) -> bool {
     mut writes = pieces.writes(piece)
     let first = writes.next() else { return false }
     let is_only = writes.next() is None
@@ -165,12 +165,12 @@ fn is_joined(dominators: &Dominators, pieces: &Pieces, piece: Id[Piece]) -> bool
 }
 
 /// The pieces of a block, in turn.
-pub struct Joined { list: &[(piece: Id[Piece], next: Option[usize])], next: Option[usize] }
+pub struct Joined { list: &[(piece: Id<Piece>, next: Option<usize>)], next: Option<usize> }
 
 impl Iterator for Joined {
-    type Item = Id[Piece]
+    type Item = Id<Piece>
 
-    fn next(self: &mut Self) -> Option[Id[Piece]] {
+    fn next(self: &mut Self) -> Option<Id<Piece>> {
         let nth = self.next else { return None }
         let (piece:, next:) = self.list[nth]
         self.next = next

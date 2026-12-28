@@ -11,7 +11,7 @@ use trust.Trust
 /// of another to the same server.
 export struct ClientConfig {
     pub trust: &Trust,
-    pub certified: Option[CertifiedKey],
+    pub certified: Option<CertifiedKey>,
     pub sessions: ClientSessionMemoryCache,
     pub heap: Heap,
 }

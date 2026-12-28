@@ -73,7 +73,7 @@ impl CaseTest {
     }
 
     /// The first case that fails, how it ends alone and how long that takes. `None` where it passes there.
-    fn alone(self: Self, heap: Heap) -> Result[Option[Alone], IoError]
+    fn alone(self: Self, heap: Heap) -> Result<Option<Alone>, IoError>
             uses Clock, Processes {
         // It is one of those from `low` to the one before `end`.
         mut low = 0_u64
@@ -104,8 +104,8 @@ impl CaseTest {
         heap: Heap,
         first: u64,
         end: u64,
-        late: Option[Late],
-    ) -> Result[Outcome, IoError]
+        late: Option<Late>,
+    ) -> Result<Outcome, IoError>
             uses Processes {
         let words = [
             String.from(heap, "${self.seed}"),
@@ -155,13 +155,13 @@ impl Tries {
     fn run(self: &mut Self, heap: Heap, tried: &[Numbers]) -> Tried
             uses Clock, Processes, Threads {
         let Tries(test:, until:, longest:, ..) = *self
-        let first: Mutex[Option[(nth: usize, outcome: Outcome)]] = Mutex.new(None)
+        let first: Mutex<Option<(nth: usize, outcome: Outcome)>> = Mutex.new(None)
         // Those before it are wanted.
         let wanted = Atomic.new(tried.len())
         let end = &wanted
         let is_late = Atomic.new(false)
         let is_cut = Atomic.new(false)
-        let failed: Mutex[Option[IoError]] = Mutex.new(None)
+        let failed: Mutex<Option<IoError>> = Mutex.new(None)
         let least = &self.least
         Threads.run(tried.len(), |nth| {
             let input = tried[nth].input(heap)
@@ -243,7 +243,7 @@ fn word(input: &[u8], at: usize) -> u64 {
 
 /// The first number of the values of a try, where it has one.
 @when(test)
-fn first_number(command: &Command) -> Option[u64] {
+fn first_number(command: &Command) -> Option<u64> {
     match command.streams {
         .Read(input) => (word(input, 0) > 0).then(|| word(input, 1)),
         _ => panic("it is read"),
@@ -256,7 +256,7 @@ fn scripted(
     script: Failure,
     started: usize,
     command: &Command,
-) -> Result[ChildScript, IoError] from static {
+) -> Result<ChildScript, IoError> from static {
     let exited = |status: u32| Ok(ChildScript(ended: Some(Ended.Exited(status))))
     assert(command.args[0] == "a")
     if command.args[1] == "numbers" {
@@ -286,13 +286,13 @@ fn scripted(
 @when(test)
 struct CaseRuns {
     script: Failure,
-    started: Atomic[usize],
+    started: Atomic<usize>,
     /// The least first number of the tries that fail.
-    least: Mutex[u64],
+    least: Mutex<u64>,
 }
 
 impl Script for CaseRuns {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let does = scripted(self.script, self.started.add(1), command)?
         if command.args[1] == "numbers" && does.ended == Some(Ended.Exited(3)) {
             let number = first_number(command) else 0
@@ -304,7 +304,7 @@ impl Script for CaseRuns {
 
 /// A clock on which 100 ms pass each time it is asked.
 @when(test)
-struct Stepping { asked: Atomic[i64] }
+struct Stepping { asked: Atomic<i64> }
 
 impl Clock for &Stepping {
     fn now(self: &Self) -> Instant {
@@ -382,7 +382,7 @@ test "the case that fails is found, and made smaller where it fails again" fn(he
 struct Statuses { }
 
 impl Script for Statuses {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let number = first_number(command) else 0
         let ended = if number == 3 { None } else { Some(Ended.Exited(u32.wrapping_from(number))) }
         // The second ends after the first where both run, so what it ends has begun.

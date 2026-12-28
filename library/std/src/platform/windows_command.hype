@@ -70,7 +70,7 @@ impl WideText {
             }
         }
         mut vars = WideText.new(room)
-        mut last: Option[usize] = None
+        mut last: Option<usize> = None
         each_kept(command, |text| {
             let text = unsafe { bytes_at(text) }
             last = vars.push_vars(command.vars, last, Some(name_of(text)), order)
@@ -91,10 +91,10 @@ impl WideText {
     fn push_vars(
         self: &mut Self,
         from: &[Variable],
-        last: Option[usize],
-        end: Option[&[u8]],
+        last: Option<usize>,
+        end: Option<&[u8]>,
         order: &fn(&[u8], &[u8]) -> Ordering,
-    ) -> Option[usize] {
+    ) -> Option<usize> {
         mut last = last
         while next_var(from, last, end, order) is Some(at) {
             if from[at].value is Some(value) {
@@ -148,11 +148,11 @@ impl Destroy for WideText {
 /// Where the first is by its name, of those after the one at `last` and before `end`.
 fn next_var(
     from: &[Variable],
-    last: Option[usize],
-    end: Option[&[u8]],
+    last: Option<usize>,
+    end: Option<&[u8]>,
     order: &fn(&[u8], &[u8]) -> Ordering,
-) -> Option[usize] {
-    mut first: Option[usize] = None
+) -> Option<usize> {
+    mut first: Option<usize> = None
     for at in 0..from.len() {
         let name = from[at].name.as_bytes()
         let is_after = !(last is Some(last) &&
@@ -269,7 +269,7 @@ test "the variables of a child are in the order of their names" {
         Variable(name: "a", value: Some("1")),
     ]
     mut found = WideText.new(64)
-    mut last: Option[usize] = None
+    mut last: Option<usize> = None
     for text in &["=D:=D:\\x", "B=2", "d=4"] {
         last = found.push_vars(&vars, last, Some(name_of(text.as_bytes())), by_first)
         found.push_text(text.as_bytes())

@@ -20,7 +20,7 @@ use target.platform.Target
 use verify.Fault
 
 /// What the `run` of a function that may wait is given: its frame and the task.
-pub comptime OF_RUN: Array[Class, 2] = [Class.Word, Class.Word]
+pub comptime OF_RUN: Array<Class, 2> = [Class.Word, Class.Word]
 
 /// Adds the class of each value that a function called so is given: first where its result goes, for one that
 /// is not passed apart.
@@ -29,7 +29,7 @@ pub fn add_params(
     leaves: &mut Leaves,
     linkage: Linkage,
     types: (params: &[TyId], ret: TyId),
-    classes: &mut Vec[Class],
+    classes: &mut Vec<Class>,
 ) {
     if leaves.passed(program, linkage, Way.Returned, types.ret) is .ByAddress {
         classes.push(Class.Word)
@@ -42,7 +42,7 @@ pub fn add_params(
     }
 }
 
-fn add_leaves(leaves: &Leaves, run: Run, classes: &mut Vec[Class]) {
+fn add_leaves(leaves: &Leaves, run: Run, classes: &mut Vec<Class>) {
     for leaf in run {
         classes.push(leaves.list[leaf].access.class())
     }
@@ -50,11 +50,11 @@ fn add_leaves(leaves: &Leaves, run: Run, classes: &mut Vec[Class]) {
 
 /// The classes of what a function takes and gives.
 struct Shape {
-    params: Vec[Class],
+    params: Vec<Class>,
     /// What a call of it gives.
-    results: Vec[Class],
+    results: Vec<Class>,
     /// What it returns: C's rule has some return the address of a result in memory too, which no call reads.
-    returned: Vec[Class],
+    returned: Vec<Class>,
     /// Whether more may follow what it takes.
     is_open: bool,
 }
@@ -114,7 +114,7 @@ impl Shape {
         program: &Program,
         leaves: &mut Leaves,
         callee: Callee,
-    ) -> Option[Self] {
+    ) -> Option<Self> {
         match callee {
             .Function(called) | .Extern(called) => {
                 Some(Self.of_instance(heap, program, leaves, called))
@@ -135,7 +135,7 @@ pub fn check_signatures(
     leaves: &mut Leaves,
     instance: InstanceId,
     function: &Function,
-) -> Result[(), Fault] {
+) -> Result<(), Fault> {
     let own = Shape.of_instance(heap, program, leaves, instance)
     let params = function.blocks[ENTRY].params
     if params.len() != own.params.len() {
@@ -186,7 +186,7 @@ fn are_passed(
     call: ValueId,
     args: &[ValueId],
     shape: &Shape,
-) -> Result[(), Fault] {
+) -> Result<(), Fault> {
     let params = shape.params.as_slice()
     for nth in 0..max(args.len(), params.len()) {
         let is_right = if nth >= params.len() {
@@ -202,7 +202,7 @@ fn are_passed(
 }
 
 /// What stands after a call is no more than it gives. That nothing reads one is no fault.
-fn are_given(function: &Function, call: ValueId, results: &[Class]) -> Result[(), Fault] {
+fn are_given(function: &Function, call: ValueId, results: &[Class]) -> Result<(), Fault> {
     let start = call.index() + 1
     for nth in start..function.insts.len() {
         let value = ValueId.new(nth)
@@ -228,7 +228,7 @@ comptime CALLS: &Str = "
     unsafe extern \"libfoo.so\" fn many(a: u32, ...) -> i32
 
     fn sum(a: i64, b: f64) -> (x: i64, y: f32) { (x: a, y: f32.from(b)) }
-    fn large(a: Array[i64, 9]) -> Array[i64, 9] { a }
+    fn large(a: Array<i64, 9>) -> Array<i64, 9> { a }
     extern fn for_c(a: Large) -> Large { a.move() }
     fn calls_sum() { sum(1, 2.0).drop() }
     fn calls_large() { large([1, 1, 1, 1, 1, 1, 1, 1, 1]).drop() }
@@ -252,7 +252,7 @@ fn fault_of(
     program: &Program,
     name: &Str,
     change: &mut fn(&mut Function),
-) -> Result[(), Fault] {
+) -> Result<(), Fault> {
     for made in program.instances.made() {
         if program.name(program.instances[made.instance].def) == name {
             mut builder = Builder.new(heap)

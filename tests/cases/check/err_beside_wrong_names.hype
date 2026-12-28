@@ -28,22 +28,22 @@ effect E { fn n(self: &Self) }
 
 // A value parameter of a wrong type is of any type to what is held to it.
 trait Sized {
-    fn of[comptime N: nope](self: &Self)
-    fn at[comptime N: u8](self: &Self)
+    fn of<comptime N: nope>(self: &Self)
+    fn at<comptime N: u8>(self: &Self)
 }
 impl Sized for i32 {
-    fn of[comptime N: u8](self: &Self) { }
-    fn at[comptime N: nope](self: &Self) { }
+    fn of<comptime N: u8>(self: &Self) { }
+    fn at<comptime N: nope>(self: &Self) { }
 }
 impl Sized for u32 {
-    fn of[T](self: &Self) { }
-    fn at[comptime N: u16](self: &Self) { }
+    fn of<T>(self: &Self) { }
+    fn at<comptime N: u16>(self: &Self) { }
 }
-trait Count[comptime N: Nope] { }
-impl[T] Count[7] for Option[T] { }
-impl Count[7] for Option[u8] { }
-trait Two[T: Nope] { }
-impl[T] Two[u8] for Option[T] { }
-impl Two[u8] for Option[u8] { }
+trait Count<comptime N: Nope> { }
+impl<T> Count<7> for Option<T> { }
+impl Count<7> for Option<u8> { }
+trait Two<T: Nope> { }
+impl<T> Two<u8> for Option<T> { }
+impl Two<u8> for Option<u8> { }
 
 fn main() { }

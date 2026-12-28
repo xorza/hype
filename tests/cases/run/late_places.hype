@@ -15,7 +15,7 @@ use core.vec.Vec
 use std.out.Out
 
 /// What ran so far, a digit each: 1 `index`, 2 `index_mut`, 3 a position, 4 a value.
-struct Log { digits: Atomic[u64] }
+struct Log { digits: Atomic<u64> }
 
 impl Log {
     fn note(self: &Self, digit: u64) {
@@ -39,9 +39,9 @@ impl Log {
     }
 }
 
-struct Cells { log: &Log, cells: Array[i64, 3] }
+struct Cells { log: &Log, cells: Array<i64, 3> }
 
-impl Index[usize] for Cells {
+impl Index<usize> for Cells {
     type Output = i64
     fn index(self: &Self, at: usize) -> &i64 {
         self.log.note(1)
@@ -49,7 +49,7 @@ impl Index[usize] for Cells {
     }
 }
 
-impl IndexMut[usize] for Cells {
+impl IndexMut<usize> for Cells {
     fn index_mut(self: &mut Self, at: usize) -> &mut i64 {
         self.log.note(2)
         &mut self.cells[at]
@@ -98,14 +98,14 @@ impl Item {
 
 struct Pair { a: i64, b: i64 }
 
-impl AddAssign[i64] for Pair {
+impl AddAssign<i64> for Pair {
     fn add_assign(self: &mut Self, rhs: i64) {
         self.a += rhs
         self.b -= rhs
     }
 }
 
-struct World { items: Vec[Item], weights: Vec[i64], step: i64 }
+struct World { items: Vec<Item>, weights: Vec<i64>, step: i64 }
 
 impl World {
     fn next(self: &mut Self) -> i64 {

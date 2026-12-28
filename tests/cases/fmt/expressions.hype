@@ -67,7 +67,7 @@ fn arrays() {
 fn comptime_values() {
     let a = [comptime if BIG { 64 } else { 16 },3]
     let b = (comptime if BIG { 1 } else { 2 },3)
-    let c: Map[comptime if A { X } else { Y },V] = d
+    let c: Map<comptime if A { X } else { Y },V> = d
 }
 fn closures() {
     let a = xs.fold(0, |a, b, // the item
@@ -87,9 +87,9 @@ fn chains_and_comments() {
         .last
     names.iter() // each
         .map(f).sum()
-    let made = Compiler[A64].new(a).compile(b)
-    let made = Compiler[A64].new(a).compile(b).link(c).and_run_it_with_these_arguments(d).and_wait(e)
-    let one = m.Table[i32].new(a_value_with_a_long_name).insert(another_value_with_a_long_name).freeze(1)
+    let made = Compiler<A64>.new(a).compile(b)
+    let made = Compiler<A64>.new(a).compile(b).link(c).and_run_it_with_these_arguments(d).and_wait(e)
+    let one = m.Table<i32>.new(a_value_with_a_long_name).insert(another_value_with_a_long_name).freeze(1)
     let kept = tables[at].rows(a_value_with_a_long_name).insert(another_value_with_a_long_name).freeze(1)
 }
 fn last_arguments() {

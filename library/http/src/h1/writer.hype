@@ -20,7 +20,7 @@ use transport.Transport
 /// Who writes has it, one task at a time.
 pub struct Writer {
     limits: MessageLimits,
-    out: Vec[u8],
+    out: Vec<u8>,
     rest: Rest,
     /// Whether the body is counted and not sent, as that of an answer to a `Head`, and what stands behind it neither.
     is_silent: bool,
@@ -51,7 +51,7 @@ impl Writer {
         transport: &Transport,
         head: &RequestHead,
         first: &[u8],
-    ) -> Result[(), HttpError]
+    ) -> Result<(), HttpError>
             uses Net, Tasks {
         self.out.clear()
         put_text(&mut self.out, head.method.as_str())
@@ -89,7 +89,7 @@ impl Writer {
     }
 
     /// Says that the body of the request is read, before the answer.
-    pub async fn go_on(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
+    pub async fn go_on(self: &mut Self, transport: &Transport) -> Result<(), HttpError>
             uses Net, Tasks {
         self.out.clear()
         put_text(&mut self.out, "HTTP/1.1 100 Continue\r\n\r\n")
@@ -104,7 +104,7 @@ impl Writer {
         head: &ReplyHead,
         first: &[u8],
         is_last: bool,
-    ) -> Result[(), HttpError]
+    ) -> Result<(), HttpError>
             uses Net, Tasks {
         let (to: method, version:) = match self.rest {
             .Answer(to:, version:) => (to:, version:),
@@ -142,7 +142,7 @@ impl Writer {
         self: &mut Self,
         transport: &Transport,
         bytes: &[u8],
-    ) -> Result[(), HttpError]
+    ) -> Result<(), HttpError>
             uses Net, Tasks {
         if self.rest is .Chunks && !self.is_silent {
             mut done = 0_usize
@@ -167,8 +167,8 @@ impl Writer {
     pub async fn finish(
         self: &mut Self,
         transport: &Transport,
-        trailers: Option[&Headers],
-    ) -> Result[(), HttpError]
+        trailers: Option<&Headers>,
+    ) -> Result<(), HttpError>
             uses Net, Tasks {
         if trailers is Some(_) && !(self.rest is .Chunks | .ToEnd | .Failed(_)) {
             panic("headers stand behind a body of unknown length alone")
@@ -202,7 +202,7 @@ impl Writer {
     }
 
     /// Puts some of the body to what goes out next.
-    fn put(self: &mut Self, bytes: &[u8]) -> Result[(), HttpError] {
+    fn put(self: &mut Self, bytes: &[u8]) -> Result<(), HttpError> {
         if bytes.is_empty() {
             return Ok(())
         }
@@ -220,7 +220,7 @@ impl Writer {
     }
 
     /// Takes so many bytes from those that the message is to have.
-    fn count(self: &mut Self, count: usize) -> Result[(), HttpError] {
+    fn count(self: &mut Self, count: usize) -> Result<(), HttpError> {
         let left = match self.rest {
             .Length(left) => left,
             .Chunks | .ToEnd => return Ok(()),
@@ -236,7 +236,7 @@ impl Writer {
     }
 
     /// Writes what was put.
-    async fn flush(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
+    async fn flush(self: &mut Self, transport: &Transport) -> Result<(), HttpError>
             uses Net, Tasks {
         let result = transport.write_all(
             self.out.as_slice(),
@@ -249,13 +249,13 @@ impl Writer {
     }
 
     /// Lets nothing go out behind what went out in part.
-    fn fail_by(self: &mut Self, result: Result[(), HttpError]) {
+    fn fail_by(self: &mut Self, result: Result<(), HttpError>) {
         if result is .Err(error) {
             self.rest = Rest.Failed(error)
         }
     }
 }
 
-fn put_text(out: &mut Vec[u8], text: &Str) {
+fn put_text(out: &mut Vec<u8>, text: &Str) {
     out.push_all(text.as_bytes())
 }

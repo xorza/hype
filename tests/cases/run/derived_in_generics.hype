@@ -16,23 +16,23 @@ impl Destroy for Counted {
     }
 }
 struct Keeps { a: Counted, b: Counted }
-struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
-struct Two[T] { a: Net[T], b: i32 }
+struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Two<T> { a: Net<T>, b: i32 }
 
-fn gives[T](x: Net[T]) -> Net[T] {
+fn gives<T>(x: Net<T>) -> Net<T> {
     x.move()
 }
-fn drops[T](x: Net[T]) { }
-fn swaps[T](a: Net[T], b: Net[T], first: bool) -> Net[T] {
+fn drops<T>(x: Net<T>) { }
+fn swaps<T>(a: Net<T>, b: Net<T>, first: bool) -> Net<T> {
     if first { a.move() } else { b.move() }
 }
-fn holds[T](a: Net[T]) -> Two[T] {
+fn holds<T>(a: Net<T>) -> Two<T> {
     Two(a: a.move(), b: 7)
 }
-fn back[T](a: Two[T]) -> (n: Net[T], b: i32) {
+fn back<T>(a: Two<T>) -> (n: Net<T>, b: i32) {
     (n: a.a.move(), b: a.b)
 }
-fn maybe[T](a: Option[Net[T]], other: Net[T]) -> Net[T] {
+fn maybe<T>(a: Option<Net<T>>, other: Net<T>) -> Net<T> {
     match a.move() {
         Some(it) => it.move(),
         None => other.move(),
@@ -41,15 +41,15 @@ fn maybe[T](a: Option[Net[T]], other: Net[T]) -> Net[T] {
 
 fn main()
         uses Out {
-    let v = gives(Net[Vec2](dirty: true, x: 1, y: 2))
-    let w = swaps(v.move(), Net[Vec2](dirty: false, x: 3, y: 4), false)
+    let v = gives(Net<Vec2>(dirty: true, x: 1, y: 2))
+    let w = swaps(v.move(), Net<Vec2>(dirty: false, x: 3, y: 4), false)
     let t = back(holds(w.move()))
     Out.print("${t.n.dirty} ${t.n.x} ${t.n.y} ${t.b}")
-    let m = maybe(None, Net[Vec2](dirty: true, x: 5, y: 6))
+    let m = maybe(None, Net<Vec2>(dirty: true, x: 5, y: 6))
     Out.print("${m.dirty} ${m.x} ${m.y}")
     mut ends = 0_i32
     let at: *mut i32 = &mut ends
-    let kept = gives(Net[Keeps](dirty: true, a: Counted(ends: at), b: Counted(ends: at)))
+    let kept = gives(Net<Keeps>(dirty: true, a: Counted(ends: at), b: Counted(ends: at)))
     let before = unsafe { *at }
     drops(kept.move())
     Out.print("${before} ${unsafe { *at }}")

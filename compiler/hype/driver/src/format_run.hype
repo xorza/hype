@@ -43,9 +43,9 @@ fn push(
     heap: Heap,
     file: SourceFile,
     is_manifest: bool,
-    files: &mut Table[SourceFile],
-    rows: &mut Vec[Row],
-) -> Result[(), LoadError] {
+    files: &mut Table<SourceFile>,
+    rows: &mut Vec<Row>,
+) -> Result<(), LoadError> {
     let bare = unmarked(file.text())
     let is_marked = bare.len() < file.text().len()
     rows.push(Row(is_manifest:, is_marked:))
@@ -60,11 +60,11 @@ fn push(
 /// Formats the files of the packages of `folder`, and gives whether all is well: no file has an
 /// error, and none is to be changed that is not. A file with an error stays as it is, and the
 /// others are formatted. Every file is read before one is written.
-pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[bool, LoadError]
+pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result<bool, LoadError>
         uses Clock, Fs, Out, Terminal {
     mut files = Table.new(heap)
     // A row a file.
-    mut rows: Vec[Row] = Vec.new(heap)
+    mut rows: Vec<Row> = Vec.new(heap)
     let graph = PackageGraph.asked(heap, folder, Reader.Formatter)?
     if graph.asked_workspace is Some(place) {
         let (at:, ..) = graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)
@@ -82,7 +82,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     }
 
     mut report = String.new(heap)
-    mut changed: Vec[Changed] = Vec.new(heap)
+    mut changed: Vec<Changed> = Vec.new(heap)
     for id in files.ids() {
         let row = rows[id.index()]
         let text = files[id].text()
@@ -109,7 +109,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     tell(report.as_str())
 
     mut names = String.new(heap)
-    mut failed: Option[LoadError] = None
+    mut failed: Option<LoadError> = None
     for one in &changed {
         if mode == FormatMode.Write {
             let path = one.path.as_str()
@@ -137,7 +137,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
 /// it could: a text with an error is told of, and nothing of it written. It is a manifest's or a
 /// module's by which of the two it is with no error, and one of comments alone is both and is
 /// written alike.
-pub fn format_input(heap: Heap) -> Result[bool, LoadError]
+pub fn format_input(heap: Heap) -> Result<bool, LoadError>
         uses In, Out, Terminal {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)

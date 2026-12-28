@@ -16,7 +16,7 @@ pub struct BackBits {
 
 impl BackBits {
     /// Those of `bytes[start..end]`, whose last byte has a one above the last bit. None where it has not.
-    pub fn new(bytes: &[u8], start: usize, end: usize) -> Option[BackBits] {
+    pub fn new(bytes: &[u8], start: usize, end: usize) -> Option<BackBits> {
         if start >= end || bytes[end - 1] == 0 {
             return None
         }
@@ -57,7 +57,7 @@ impl BackBits {
 
     /// Reads five literals of up to 11 bits each, for which a refill was made.
     @inline
-    pub fn read_five(self: &mut Self, table: &Array[u16, 2_048], into: &mut [u8]) {
+    pub fn read_five(self: &mut Self, table: &Array<u16, 2_048>, into: &mut [u8]) {
         // One by one and by no loop, whose steps would take as long as what is in it.
         mut ahead = Ahead(word: self.word << (self.used & 63), used: self.used)
         into[0] = ahead.literal(table)
@@ -82,7 +82,7 @@ struct Ahead { word: u64, used: u64 }
 impl Ahead {
     /// What the next bits are the code of. An entry has the literal above the 8 bits that say how many bits its code has.
     @inline
-    fn literal(self: &mut Self, table: &Array[u16, 2_048]) -> u8 {
+    fn literal(self: &mut Self, table: &Array<u16, 2_048>) -> u8 {
         let entry = u64.from(table[usize.wrapping_from(self.word >> 53)])
         self.word <<= entry & 15
         self.used = self.used.wrapping_add(entry & 15)

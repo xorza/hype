@@ -67,7 +67,7 @@ impl Show for NotUtf8Name {
     }
 }
 
-impl From[NotUtf8Name] for IoError {
+impl From<NotUtf8Name> for IoError {
     fn from(_why: NotUtf8Name) -> IoError {
         IoError.NotUtf8
     }
@@ -101,76 +101,76 @@ impl Seen {
 /// The files of the system. An implementation names an open file by a number of its own, which `File`
 /// alone passes to it. Its operations are `&Self`, so threads share it.
 export effect Fs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError]
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError>
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError]
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError>
 
     /// Writes every byte.
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError]
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError>
 
     fn close(self: &Self, file: i32)
 
     /// Returns once what a file was given is on the disk before whatever is written after.
-    fn flush(self: &Self, file: i32) -> Result[(), IoError]
+    fn flush(self: &Self, file: i32) -> Result<(), IoError>
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError]
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError>
 
     /// As `open` by `WriteNew`, for a file that is to take the place of what is at `old`: with the rights of the file that is
     /// there. It is `AlreadyExists` where that is no file, `NoPermission` where the program may not write it, and `NotFound` where it
     /// is a link to nothing.
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError]
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError>
 
     /// Makes a folder that no other user may look into, in one that is there.
-    pub fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError]
+    pub fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError>
 
     /// Where the system has what a program makes for a while, where no variable of the program's says so.
-    pub fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError]
+    pub fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError>
 
     /// What is at a path, or what a link there leads to.
-    export fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError]
+    export fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError>
 
     /// Whether what is at a path is a file that this program may run. On Windows every file is, as none is marked.
-    export fn is_program(self: &Self, path: &Str) -> Result[bool, IoError]
+    export fn is_program(self: &Self, path: &Str) -> Result<bool, IoError>
 
     /// The names of what a folder holds, in order, and after them an error for each that is no text.
     export fn list(
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError]
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError>
 
     /// Makes a folder in one that is there.
-    export fn make_folder(self: &Self, path: &Str) -> Result[(), IoError]
+    export fn make_folder(self: &Self, path: &Str) -> Result<(), IoError>
 
     /// Makes a link at `path` that leads to `to`, as seen from the folder that the link is in, whether anything is there or not. On Windows
     /// one to a folder is another than one to a file, so a folder is to be there before it, and it is `NoPermission` where neither the
     /// account has the right to make one nor the system is set up for developers.
-    export fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError]
+    export fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError>
 
     /// Takes a file away, or a link and not what it leads to.
-    export fn remove(self: &Self, path: &Str) -> Result[(), IoError]
+    export fn remove(self: &Self, path: &Str) -> Result<(), IoError>
 
     /// Takes a folder away that holds nothing.
-    export fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError]
+    export fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError>
 
     /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays, also where another
     /// program puts one in a folder's place meanwhile.
-    export fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError]
+    export fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError>
 
     /// Gives a file or a folder another path of the same disk. A file takes the place of one that is
     /// there, at once: whoever opens the path meanwhile has the one or the other. A folder is
     /// `AlreadyExists` where there is anything, and so is a file where there is a folder. A link is a file, whatever it
     /// leads to.
-    export fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError]
+    export fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError>
 
     /// The one path of what is at `path`, from the root, with no link in it.
-    export fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
+    export fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError>
 }
 
 impl Fs {
     /// Makes a folder, and first each above it that is not there. One already there is left as it is.
-    export fn make_folders(folder: &Str) -> Result[(), IoError]
+    export fn make_folders(folder: &Str) -> Result<(), IoError>
             uses Fs {
         if folder.is_empty() {
             return Ok(())
@@ -193,11 +193,11 @@ impl Fs {
     ///
     /// It keeps who may read, write and run it, and it is made where there is none. Of a link, what it leads to is replaced.
     /// `AlreadyExists` where there is what is no file, and `NoPermission` where the program may not write it.
-    export fn replace[E: From[IoError]](
+    export fn replace<E: From<IoError>>(
         heap: Heap,
         path: &Str,
-        write: &mut fn(&File) -> Result[(), E] uses dyn Fs,
-    ) -> Result[(), E]
+        write: &mut fn(&File) -> Result<(), E> uses dyn Fs,
+    ) -> Result<(), E>
             uses Fs, Random {
         let real = match Fs.real_path(heap, path) {
             Err(.NotFound) => String.from(heap, path),
@@ -220,12 +220,12 @@ impl Fs {
 }
 
 /// `file` is the one at `new`.
-fn write_and_move[E: From[IoError]](
+fn write_and_move<E: From<IoError>>(
     file: File,
     new: &Str,
     path: &Str,
-    write: &mut fn(&File) -> Result[(), E] uses dyn Fs,
-) -> Result[(), E]
+    write: &mut fn(&File) -> Result<(), E> uses dyn Fs,
+) -> Result<(), E>
         uses Fs {
     let written = write_to_disk(&file, write)
     // Windows moves none that is open.
@@ -234,10 +234,10 @@ fn write_and_move[E: From[IoError]](
     Ok(Fs.rename(new, path)?)
 }
 
-fn write_to_disk[E: From[IoError]](
+fn write_to_disk<E: From<IoError>>(
     file: &File,
-    write: &mut fn(&File) -> Result[(), E] uses dyn Fs,
-) -> Result[(), E]
+    write: &mut fn(&File) -> Result<(), E> uses dyn Fs,
+) -> Result<(), E>
         uses Fs {
     write(file)?
     // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
@@ -250,38 +250,38 @@ fn write_to_disk[E: From[IoError]](
 export struct File { number: i32, pub fs: &dyn Fs }
 
 impl File {
-    export fn open(path: &Str, mode: OpenMode) -> Result[File, IoError] from Fs
+    export fn open(path: &Str, mode: OpenMode) -> Result<File, IoError> from Fs
             uses Fs {
         Ok(File(number: Fs.open(path, mode)?, fs: Fs))
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
-    export fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
+    export fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError>
             uses Fs {
         self.fs.read(self.number, into)
     }
 
     /// The bytes from where the file was read to, to its end.
-    export fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError]
+    export fn read_all<A: Alloc>(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError>
             uses Fs {
         all_bytes(alloc.move(), |into| self.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
-    export fn read_text[A: Alloc](self: &Self, alloc: A) -> Result[String[A], IoError]
+    export fn read_text<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, IoError>
             uses Fs {
         all_text(alloc.move(), |into| self.read(into))
     }
 
     /// Writes every byte.
-    export fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
+    export fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError>
             uses Fs {
         self.fs.write(self.number, bytes)
     }
 
     /// Has it say that it was last changed at `time`, as nearly as the disk keeps it, until it is written again. It is to be open for
     /// writing.
-    export fn set_modified(self: &Self, time: Time) -> Result[(), IoError]
+    export fn set_modified(self: &Self, time: Time) -> Result<(), IoError>
             uses Fs {
         self.fs.set_modified(self.number, time)
     }

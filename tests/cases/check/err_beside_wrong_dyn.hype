@@ -61,4 +61,4 @@ fn deref9(it: &[i32]) -> i32 { *it }
 fn deref10(it: &fn() -> i32) -> i32 { *it }
 fn deref11(it: &Big) -> i32 { *it }
 fn deref12(it: &Big) -> Big { *it }
-fn deref13[T](it: &T) -> i32 { *it }
+fn deref13<T>(it: &T) -> i32 { *it }

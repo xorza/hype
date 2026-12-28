@@ -28,40 +28,40 @@ fn written(t: T17, whole: T14) { }
 
 // The type of a field doubles with each struct inside it: that of `A8` has an end, and that of
 // `A26` is told of once.
-struct A0[T] { t: T }
-struct A1[T] { t: A0[(x: T, y: T)] }
-struct A2[T] { t: A1[(x: T, y: T)] }
-struct A3[T] { t: A2[(x: T, y: T)] }
-struct A4[T] { t: A3[(x: T, y: T)] }
-struct A5[T] { t: A4[(x: T, y: T)] }
-struct A6[T] { t: A5[(x: T, y: T)] }
-struct A7[T] { t: A6[(x: T, y: T)] }
-struct A8[T] { t: A7[(x: T, y: T)] }
-struct A9[T] { t: A8[(x: T, y: T)] }
-struct A10[T] { t: A9[(x: T, y: T)] }
-struct A11[T] { t: A10[(x: T, y: T)] }
-struct A12[T] { t: A11[(x: T, y: T)] }
-struct A13[T] { t: A12[(x: T, y: T)] }
-struct A14[T] { t: A13[(x: T, y: T)] }
-struct A15[T] { t: A14[(x: T, y: T)] }
-struct A16[T] { t: A15[(x: T, y: T)] }
-struct A17[T] { t: A16[(x: T, y: T)] }
-struct A18[T] { t: A17[(x: T, y: T)] }
-struct A19[T] { t: A18[(x: T, y: T)] }
-struct A20[T] { t: A19[(x: T, y: T)] }
-struct A21[T] { t: A20[(x: T, y: T)] }
-struct A22[T] { t: A21[(x: T, y: T)] }
-struct A23[T] { t: A22[(x: T, y: T)] }
-struct A24[T] { t: A23[(x: T, y: T)] }
-struct A25[T] { t: A24[(x: T, y: T)] }
-struct A26[T] { t: A25[(x: T, y: T)] }
+struct A0<T> { t: T }
+struct A1<T> { t: A0[(x: T, y: T)] }
+struct A2<T> { t: A1[(x: T, y: T)] }
+struct A3<T> { t: A2[(x: T, y: T)] }
+struct A4<T> { t: A3[(x: T, y: T)] }
+struct A5<T> { t: A4[(x: T, y: T)] }
+struct A6<T> { t: A5[(x: T, y: T)] }
+struct A7<T> { t: A6[(x: T, y: T)] }
+struct A8<T> { t: A7[(x: T, y: T)] }
+struct A9<T> { t: A8[(x: T, y: T)] }
+struct A10<T> { t: A9[(x: T, y: T)] }
+struct A11<T> { t: A10[(x: T, y: T)] }
+struct A12<T> { t: A11[(x: T, y: T)] }
+struct A13<T> { t: A12[(x: T, y: T)] }
+struct A14<T> { t: A13[(x: T, y: T)] }
+struct A15<T> { t: A14[(x: T, y: T)] }
+struct A16<T> { t: A15[(x: T, y: T)] }
+struct A17<T> { t: A16[(x: T, y: T)] }
+struct A18<T> { t: A17[(x: T, y: T)] }
+struct A19<T> { t: A18[(x: T, y: T)] }
+struct A20<T> { t: A19[(x: T, y: T)] }
+struct A21<T> { t: A20[(x: T, y: T)] }
+struct A22<T> { t: A21[(x: T, y: T)] }
+struct A23<T> { t: A22[(x: T, y: T)] }
+struct A24<T> { t: A23[(x: T, y: T)] }
+struct A25<T> { t: A24[(x: T, y: T)] }
+struct A26<T> { t: A25[(x: T, y: T)] }
 fn small(a: A8[u8]) { }
 fn large(a: A26[u8]) { }
-fn large_of[T](a: &A26[T]) { }
+fn large_of<T>(a: &A26[T]) { }
 
 // A constant that asks itself of a larger type.
-struct Grid[T] { t: T }
-impl[T] Grid[T] {
-    comptime N: usize = Grid[(a: T, b: T)].N + 1
+struct Grid<T> { t: T }
+impl<T> Grid<T> {
+    comptime N: usize = Grid<(a: T, b: T)>.N + 1
 }
-fn asked() -> usize { Grid[u8].N }
+fn asked() -> usize { Grid<u8>.N }

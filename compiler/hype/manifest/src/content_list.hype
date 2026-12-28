@@ -10,7 +10,7 @@ use core.vec.Vec
 export struct ContentFile {
     /// From the repository's root, a `/` between names.
     export path: String,
-    export bytes: Vec[u8],
+    export bytes: Vec<u8>,
 }
 
 /// The `.hype` files of a repository at one commit, each with the hash of its bytes, as
@@ -20,7 +20,7 @@ export struct ContentList {
     export text: String,
     /// That of the text.
     export hash: ContentHash,
-    files: Vec[Listed],
+    files: Vec<Listed>,
 }
 
 struct Listed { path: String, hash: ContentHash }
@@ -34,7 +34,7 @@ impl ContentList {
         mut order = files.iter().collect(heap)
         order.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
         mut text = String.new(heap)
-        mut listed: Vec[Listed] = Vec.new(heap)
+        mut listed: Vec<Listed> = Vec.new(heap)
         for file in &order {
             let hash = ContentHash.of_bytes(file.bytes.as_slice())
             // No path holds the end of a line, so no two sets of files have one list.
@@ -46,12 +46,12 @@ impl ContentList {
     }
 
     /// The list whose text is `bytes`, or `None` where that is not the one whose hash is `stated`.
-    export fn read(heap: Heap, bytes: Vec[u8], stated: ContentHash) -> Option[Self] {
+    export fn read(heap: Heap, bytes: Vec<u8>, stated: ContentHash) -> Option<Self> {
         if ContentHash.of_bytes(bytes.as_slice()) != stated {
             return None
         }
         let text = String.from_bytes(bytes.move())?
-        mut files: Vec[Listed] = Vec.new(heap)
+        mut files: Vec<Listed> = Vec.new(heap)
         for line in text.as_str().lines() {
             let (before: digits, after: path) = line.split_once(GAP)?
             let hash = ContentHash.of_digits(digits)?
@@ -71,15 +71,15 @@ impl ContentList {
     }
 
     /// The path of each file, in order.
-    export fn paths(self: &Self, heap: Heap) -> Vec[&Str] {
-        mut paths: Vec[&Str] = Vec.new(heap)
+    export fn paths(self: &Self, heap: Heap) -> Vec<&Str> {
+        mut paths: Vec<&Str> = Vec.new(heap)
         for file in &self.files {
             paths.push(file.path.as_str())
         }
         paths
     }
 
-    fn at(self: &Self, path: &Str) -> Option[&Listed] {
+    fn at(self: &Self, path: &Str) -> Option<&Listed> {
         let files = self.files.as_slice()
         let file = files.get(files.count_before(|file| file.path.as_str() < path))?
         if file.path.as_str() == path { Some(file) } else { None }

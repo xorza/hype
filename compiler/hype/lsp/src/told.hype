@@ -10,19 +10,19 @@ use serial.name.JsonOmit
 
 /// What the editor was told is wrong with each file, by its names for them. A file with nothing wrong is
 /// here while it is open.
-pub struct Told { heap: Heap, files: Map[String, Telling] }
+pub struct Told { heap: Heap, files: Map<String, Telling> }
 
 struct Telling {
     /// The folder of the workspace whose check it is of: none of a file by itself.
-    by: Option[String],
-    version: Option[i32],
-    errors: Vec[ToldError],
+    by: Option<String>,
+    version: Option<i32>,
+    errors: Vec<ToldError>,
 }
 
 @derive(Encode)
 struct PublishDiagnosticsParams {
     uri: &Str,
-    @JsonOmit version: Option[i32],
+    @JsonOmit version: Option<i32>,
     diagnostics: &[ToldError],
 }
 
@@ -36,9 +36,9 @@ impl Told {
     pub fn tell(
         self: &mut Self,
         name: &Str,
-        by: Option[&Str],
-        version: Option[i32],
-        errors: Vec[ToldError],
+        by: Option<&Str>,
+        version: Option<i32>,
+        errors: Vec<ToldError>,
         out: &mut String,
     ) {
         let heap = self.heap
@@ -65,8 +65,8 @@ impl Told {
     }
 
     /// Takes back what the check of `by` told of the files that are not among `still`.
-    pub fn take_back_others(self: &mut Self, by: &Str, still: &Set[String], out: &mut String) {
-        mut gone: Vec[String] = Vec.new(self.heap)
+    pub fn take_back_others(self: &mut Self, by: &Str, still: &Set<String>, out: &mut String) {
+        mut gone: Vec<String> = Vec.new(self.heap)
         for (key: name, value: telling) in &self.files {
             if text_of(&telling.by) == Some(by) && !still.contains(name.as_str()) {
                 gone.push(String.from(self.heap, name.as_str()))
@@ -89,15 +89,15 @@ impl Told {
     }
 }
 
-pub fn text_of(text: &Option[String]) -> Option[&Str] {
+pub fn text_of(text: &Option<String>) -> Option<&Str> {
     Some(text.as_ref()?.as_str())
 }
 
-fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
+fn kept(heap: Heap, text: Option<&Str>) -> Option<String> {
     Some(String.from(heap, text?))
 }
 
-fn write(heap: Heap, name: &Str, version: Option[i32], errors: &[ToldError], out: &mut String) {
+fn write(heap: Heap, name: &Str, version: Option<i32>, errors: &[ToldError], out: &mut String) {
     let params = PublishDiagnosticsParams(uri: name, version:, diagnostics: errors)
     notify(heap, "textDocument/publishDiagnostics", params.move(), out)
 }

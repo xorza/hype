@@ -31,7 +31,7 @@ File
               Labeled name=max
                 value: Name i32
         Param mutability=Shared name=i
-          ty: Bracket
+          ty: Generic
             base: Name Vec
             args:
               Name T
@@ -42,7 +42,7 @@ File
             operand: Dyn
               ty: Name Shape
         Param mutability=Shared name=k
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               Dyn
@@ -50,10 +50,10 @@ File
         Param mutability=Shared name=l
           ty: Unit
         Param mutability=Shared name=m
-          ty: Bracket
+          ty: Generic
             base: Name Array
             args:
-              Bracket
+              Generic
                 base: Name Array
                 args:
                   Name u8
@@ -75,7 +75,7 @@ File
               marks:
                 Name Sync
         Param mutability=Shared name=p
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               Dyn
@@ -83,7 +83,7 @@ File
                 marks:
                   Name Send
         Param mutability=Shared name=q
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               FnType asyncness=Async
@@ -136,7 +136,7 @@ File
               marks:
                 Name Sync
         Param mutability=Shared name=v
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               FnType asyncness=Plain
@@ -163,24 +163,24 @@ File
         Param mutability=Shared name=w
           ty: Unary op=Ref
             operand: Dyn
-              ty: Bracket
+              ty: Generic
                 base: Name Iterator
                 args:
                   StatedType name=Item
                     value: Name i32
         Param mutability=Shared name=x
-          ty: Bracket
+          ty: Generic
             base: Name Box
             args:
               Dyn
-                ty: Bracket
+                ty: Generic
                   base: Name Pairs
                   args:
                     StatedType name=Key
                       value: Unary op=Ref
                         operand: Name Str
                     StatedType name=Value
-                      value: Bracket
+                      value: Generic
                         base: Name Vec
                         args:
                           Name T
@@ -190,10 +190,10 @@ File
         Param mutability=Shared name=y
           ty: Unary op=RefMut
             operand: Dyn
-              ty: Bracket
+              ty: Generic
                 base: Name Into
                 args:
-                  Bracket
+                  Generic
                     base: Name Array
                     args:
                       Name u8
@@ -218,7 +218,7 @@ File
       generics:
         TypeParam name=I
           bound: Binary op=Add
-            lhs: Bracket
+            lhs: Generic
               base: Name Iterator
               args:
                 StatedType name=Item

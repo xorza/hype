@@ -38,7 +38,7 @@ main.calls() -> i64
       Add: i64
         Call total: i64
           Binding shape: &dyn Shape
-        Call generic[Square]: i64
+        Call generic<Square>: i64
           Ref: &Square
             Binding square: Square
       Call lent: i64
@@ -51,12 +51,12 @@ main.generic(value: &T) -> i64
         Binding value: &T
 main.given(takes: &dyn Takes, top: &dyn Top) -> ()
   Block: ()
-    value: Call Taking.take[dyn Takes, &dyn Top]: ()
+    value: Call Taking.take<dyn Takes, &dyn Top>: ()
       Binding takes: &dyn Takes
       Binding top: &dyn Top
 main.grown(shape: &mut dyn Shape) -> ()
   Block: ()
-    value: Call Shape.grow[dyn Shape]: ()
+    value: Call Shape.grow<dyn Shape>: ()
       Ref mut: &mut dyn Shape
         Deref: dyn Shape
           Binding shape: &mut dyn Shape
@@ -68,23 +68,23 @@ main.lent(square: &mut Square) -> i64
         Ref: &Square
           Deref: Square
             Binding square: &mut Square
-    value: Call Shape.area[dyn Shape]: i64
+    value: Call Shape.area<dyn Shape>: i64
       Binding shape: &dyn Shape
 main.low_below(top: &dyn Top) -> u8
   Block: u8
-    value: Call Low.low[dyn Top]: u8
+    value: Call Low.low<dyn Top>: u8
       Binding top: &dyn Top
 main.low_of(top: &dyn Top) -> u8
   Block: u8
-    value: Call Low.low[dyn Top]: u8
+    value: Call Low.low<dyn Top>: u8
       Binding top: &dyn Top
 main.total(shape: &dyn Shape) -> i64
   Block: i64
     value: Add: i64
       Add: i64
-        Call Shape.area[dyn Shape]: i64
+        Call Shape.area<dyn Shape>: i64
           Binding shape: &dyn Shape
-        Call Named.name[dyn Shape]: i64
+        Call Named.name<dyn Shape>: i64
           Binding shape: &dyn Shape
-      Call Shape.area[dyn Shape]: i64
+      Call Shape.area<dyn Shape>: i64
         Binding shape: &dyn Shape

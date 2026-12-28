@@ -11,7 +11,7 @@ use window.WindowId
 /// As many as `Mouse.down` has.
 comptime BITS_MAX = 32_u32
 /// In the order of the bits of `Mouse.down`.
-comptime BUTTONS: Array[Button, 5] = [
+comptime BUTTONS: Array<Button, 5> = [
     Button.Left,
     Button.Right,
     Button.Middle,
@@ -20,7 +20,7 @@ comptime BUTTONS: Array[Button, 5] = [
 ]
 
 pub struct Mouse {
-    over: Option[Over],
+    over: Option<Over>,
     /// The buttons that are held in the window that the pointer is of, a bit for each: those of `BUTTONS` first, and then the others by
     /// their numbers.
     down: u32,
@@ -35,7 +35,7 @@ impl Mouse {
     }
 
     /// Where the pointer is, if it is of `window`.
-    pub fn place(self: &Self, window: WindowId) -> Option[Place] {
+    pub fn place(self: &Self, window: WindowId) -> Option<Place> {
         match self.over {
             Some(over) if over.window == window => Some(over.place),
             _ => None,
@@ -55,7 +55,7 @@ impl Mouse {
         self: &mut Self,
         window: WindowId,
         place: Place,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) -> bool {
         let is_new = !self.is_over(window)
         if self.over is Some(over) && over.window != window {
@@ -68,7 +68,7 @@ impl Mouse {
         is_new
     }
 
-    pub fn leave(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+    pub fn leave(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
         if self.is_over(window) {
             self.let_go(window, events)
             self.over = None
@@ -81,7 +81,7 @@ impl Mouse {
         window: WindowId,
         button: Button,
         is_down: bool,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let bit = bit_of(button)
         // One that went down elsewhere goes up here.
@@ -93,7 +93,7 @@ impl Mouse {
     }
 
     /// The system tells the window of its buttons no longer, as when another one comes before it.
-    pub fn let_go(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+    pub fn let_go(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
         for bit in 0..BITS_MAX {
             self.press(window, button_at(bit), false, events)
         }
@@ -127,7 +127,7 @@ fn id(number: u64) -> WindowId {
 
 test "a window is told of each new place, and of the buttons that it was told of" fn(heap: Heap) {
     mut mouse = Mouse.new()
-    mut events: Deque[Event] = Deque.new(heap)
+    mut events: Deque<Event> = Deque.new(heap)
     let place = Place(x: 1.0, y: 2.0)
     // One that went down over another program.
     mouse.press(id(1), Button.Left, false, &mut events)

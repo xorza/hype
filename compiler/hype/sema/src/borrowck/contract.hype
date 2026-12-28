@@ -33,18 +33,18 @@ pub(parent) struct Signed {
     /// The types of its parameters, as they are declared.
     pub declared: TysId,
     pub ret: TyId,
-    pub sources: Id[[ResultSource]],
+    pub sources: Id<[ResultSource]>,
     /// The positions of the result's regions that are the same at each call of a closure, which are
     /// told of where it is made.
-    pub given: Id[[usize]],
+    pub given: Id<[usize]>,
     /// What stands for each parameter, `None` a constant, which has no region.
-    pub params: Vec[Option[SignedValue]],
+    pub params: Vec<Option<SignedValue>>,
     pub result: SignedValue,
     /// Each generic argument, with a region for each of the type it is, which no value has: the
     /// values' are held to it. Empty where the signature has no parameters.
-    pub groups: &[ArgRegions[RegionId]],
+    pub groups: &[ArgRegions<RegionId>],
     /// What the bounds say of the groups' regions, by their number.
-    pub same: Option[&Same],
+    pub same: Option<&Same>,
 }
 
 /// What stands for a parameter or for the result.
@@ -52,18 +52,18 @@ pub(parent) struct SignedValue {
     pub ty: TyId,
     pub regions: &[RegionId],
     /// Those of what a value of a type parameter in `ty` refers to, which no type shows.
-    pub hidden: Vec[RegionId],
+    pub hidden: Vec<RegionId>,
 }
 
 /// What `state_contract` fills and reads for one value at a time, kept between calls.
 pub(parent) struct ContractScratch {
-    in_type: Vec[TypeRegion],
-    found: Vec[OfRegion[RegionId]],
+    in_type: Vec<TypeRegion>,
+    found: Vec<OfRegion<RegionId>>,
     /// The type parameters that the function is handed a value of.
-    handed: Vec[usize],
+    handed: Vec<usize>,
     /// The positions of the result's regions that the signature writes.
-    written: Vec[usize],
-    ties: Vec[Tie],
+    written: Vec<usize>,
+    ties: Vec<Tie>,
 }
 
 /// Which side of a signature a type of it stands on.
@@ -96,14 +96,14 @@ impl ContractScratch {
 
 /// Adds what the signature states to `out`. The types that a parameter of it stands for have one
 /// region for each of the argument's: each parameter's outlives it, and it the result's, and one that
-/// may be changed, as in a `&mut Vec[T]`, is it. So what a generic body, which sees no region of a
+/// may be changed, as in a `&mut Vec<T>`, is it. So what a generic body, which sees no region of a
 /// `T`, keeps in another `T` is held to it, as `v.push(x)` holds `x` to `v`. A region of the result
 /// that the signature writes lives no longer than what the result's sources say.
 pub(parent) fn state_contract(
     program: &Program,
     signed: &Signed,
     scratch: &mut ContractScratch,
-    out: &mut Vec[Stated],
+    out: &mut Vec<Stated>,
 ) {
     let params = &program.types.lists[signed.declared]
     assert(signed.params.len() == params.len())
@@ -170,7 +170,7 @@ pub(parent) fn state_contract(
 }
 
 /// The region at `nth` of those of all the groups, one's after another's.
-fn grouped(groups: &[ArgRegions[RegionId]], nth: RegionId) -> RegionId {
+fn grouped(groups: &[ArgRegions<RegionId>], nth: RegionId) -> RegionId {
     mut nth = nth.index()
     for group in groups {
         if nth < group.regions.len() {
@@ -194,7 +194,7 @@ fn state_declared(
     value: &SignedValue,
     side: Side,
     scratch: &mut ContractScratch,
-    out: &mut Vec[Stated],
+    out: &mut Vec<Stated>,
 ) {
     let groups = signed.groups
     let (ty:, regions:) = (ty: value.ty, regions: value.regions)
@@ -266,7 +266,7 @@ fn source_ties(
     declared: TyId,
     ty: TyId,
     result: TypeRegion,
-    out: &mut Vec[Tie],
+    out: &mut Vec<Tie>,
 ) {
     out.clear()
     match source, program.types[ty] {
@@ -313,11 +313,11 @@ fn may_be_one(program: &Program, a: TypeRegion, b: TypeRegion) -> bool {
 /// What a body may assume, by the region that outlives.
 pub(parent) struct Assumed {
     /// Those stated of the regions, one's a run after another's.
-    shorts: Vec[RegionId],
+    shorts: Vec<RegionId>,
     /// Where each region's run starts, and the end.
-    starts: Vec[usize],
+    starts: Vec<usize>,
     /// What is left to go through, kept between calls.
-    queue: Vec[RegionId],
+    queue: Vec<RegionId>,
 }
 
 impl Assumed {
@@ -347,7 +347,7 @@ impl Assumed {
 
     /// Has `known` hold what `long` is stated to outlive, and what that is, with itself. Constant data
     /// outlives every region.
-    pub(parent) fn outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet[Region]) {
+    pub(parent) fn outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet<Region>) {
         known.clear()
         known.insert(long)
         self.queue.push(long)
@@ -374,9 +374,9 @@ impl Assumed {
 test "a call and a body are told the same of a signature" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     let main = "
-        struct Slot[T] { value: T }
-        fn first[T](a: &mut Slot[T], b: T) -> &T { &a.value }
-        fn called(a: &mut Slot[&i64], b: &i64, c: &i64) -> &&i64 from a { &a.value }
+        struct Slot<T> { value: T }
+        fn first<T>(a: &mut Slot<T>, b: T) -> &T { &a.value }
+        fn called(a: &mut Slot<&i64>, b: &i64, c: &i64) -> &&i64 from a { &a.value }
         fn main() { }
     "
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
@@ -416,7 +416,7 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
             groups: &groups,
             same: None,
         )
-        mut stated: Vec[Stated] = Vec.new(heap)
+        mut stated: Vec<Stated> = Vec.new(heap)
         state_contract(&program, &signed, &mut ContractScratch.new(heap), &mut stated)
         stated
     }
@@ -452,7 +452,7 @@ test "what is assumed is followed to its end" fn(heap: Heap) {
         .map(|(long:, short:)| Stated(long: RegionId.new(*long), short: RegionId.new(*short)))
         .collect(heap)
     mut assumed = Assumed.new(heap, stated.as_slice(), 6)
-    mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+    mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
     // A ring, one of constant data, which outlives all, and one with nothing stated.
     let expected = [
         (long: 1_usize, outlived: "123"),

@@ -10,7 +10,7 @@ pub struct SystemTerminal { }
 
 @default
 impl Terminal for SystemTerminal {
-    fn size(self: &Self, stream: Stream) -> Option[Size] {
+    fn size(self: &Self, stream: Stream) -> Option<Size> {
         let size = unsafe { system.terminal_size(stream.number()) }?
         // A pseudo-terminal that nobody gave a size.
         (size.columns > 0 && size.rows > 0).then(|| size)

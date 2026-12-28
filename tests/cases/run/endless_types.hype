@@ -7,9 +7,9 @@ dependencies = (std: (path: "{repo}/library/std"))
 
 use std.out.Out
 
-struct Left[T] { t: T }
-struct Right[T] { t: T }
-struct Tree[T] { value: T, left: Option[&Tree[Left[T]]], right: Option[&Tree[Right[T]]] }
+struct Left<T> { t: T }
+struct Right<T> { t: T }
+struct Tree<T> { value: T, left: Option<&Tree<Left<T>>>, right: Option<&Tree<Right<T>>> }
 
 fn main()
         uses Out {

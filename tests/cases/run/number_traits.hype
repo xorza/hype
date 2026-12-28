@@ -19,36 +19,36 @@ fn code(x: bool) -> i64 {
     if x { 1 } else { 0 }
 }
 
-fn largest[T: Ord + Copy](a: T, b: T) -> T {
+fn largest<T: Ord + Copy>(a: T, b: T) -> T {
     if a < b { b } else { a }
 }
 
-fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output {
+fn sum<T: Add<T> + Copy>(a: T, b: T) -> T.Output {
     a + b
 }
 
-fn grow[T: AddAssign[T] + Copy](mut a: T, b: T) -> T {
+fn grow<T: AddAssign<T> + Copy>(mut a: T, b: T) -> T {
     a += b
     a
 }
 
-fn left[T: Rem[T] + Copy](a: T, b: T) -> T.Output {
+fn left<T: Rem<T> + Copy>(a: T, b: T) -> T.Output {
     a % b
 }
 
-fn against[T: Neg + Copy](a: T) -> T.Output {
+fn against<T: Neg + Copy>(a: T) -> T.Output {
     -a
 }
 
-fn same[T: Eq](a: &T, b: &T) -> bool {
+fn same<T: Eq>(a: &T, b: &T) -> bool {
     *a == *b
 }
 
-fn differ[T: Eq](a: &T, b: &T) -> bool {
+fn differ<T: Eq>(a: &T, b: &T) -> bool {
     *a != *b
 }
 
-fn place[T: Ord](a: &T, b: &T) -> i64 {
+fn place<T: Ord>(a: &T, b: &T) -> i64 {
     match a.cmp(b) {
         Ordering.Less => -1,
         Ordering.Equal => 0,
@@ -56,7 +56,7 @@ fn place[T: Ord](a: &T, b: &T) -> i64 {
     }
 }
 
-fn bump(total: &mut dyn AddAssign[i64]) {
+fn bump(total: &mut dyn AddAssign<i64>) {
     total.add_assign(5)
 }
 

@@ -32,9 +32,9 @@ use value.conversion.{Conversion, ConvertTy}
 /// How a substitution's value is written: `5`, `.2`, `x`, or a width before one of the two.
 @derive(Copy, Eq)
 struct Format {
-    width: Option[Width],
+    width: Option<Width>,
     /// The digits after a float's point.
-    precision: Option[u16],
+    precision: Option<u16>,
     /// An integer in base 16.
     is_hex: bool,
 }
@@ -45,9 +45,9 @@ struct Width { least: u16, fill: FillKind }
 
 impl Format {
     /// Reads what stands after the `:`, or `None` where it is no format.
-    fn read(text: &Str) -> Option[Self] {
+    fn read(text: &Str) -> Option<Self> {
         mut rest = text
-        mut width: Option[Width] = None
+        mut width: Option<Width> = None
         if digit_count(rest) > 0 {
             let (fill:, digits:) = match rest.strip_prefix('0') {
                 Some(digits) => (fill: FillKind.Zeros, digits:),
@@ -60,7 +60,7 @@ impl Format {
             width = Some(Width(least: count_of(digits)?, fill:))
             rest = &digits[digit_count(digits)..]
         }
-        mut precision: Option[u16] = None
+        mut precision: Option<u16> = None
         if rest.strip_prefix('.') is Some(digits) {
             precision = Some(count_of(digits)?)
             rest = &digits[digit_count(digits)..]
@@ -147,8 +147,8 @@ fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) {
 fn substitution(
     checker: &mut Checker,
     node: NodeId,
-    spec: Option[TokenId],
-) -> Result[ExprId, Reported] {
+    spec: Option<TokenId>,
+) -> Result<ExprId, Reported> {
     let marks = marks(checker)
     let value = checker.infer_expr(node, Expect.Anything)
     settle(checker, marks)
@@ -327,7 +327,7 @@ fn digit_count(text: &Str) -> usize {
 
 /// The number of the digits `text` starts with, or `None` where there are none or it is past
 /// 16 bits.
-fn count_of(text: &Str) -> Option[u16] {
+fn count_of(text: &Str) -> Option<u16> {
     let end = digit_count(text)
     if end == 0 {
         return None

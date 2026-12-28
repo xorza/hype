@@ -34,8 +34,8 @@ export fn run_to_end(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
-    late: Option[Late],
-) -> Result[Outcome, IoError]
+    late: Option<Late>,
+) -> Result<Outcome, IoError>
         uses Processes {
     mut late = late.move()
     mut run = Run.start(heap, place, args, &[])?
@@ -60,8 +60,8 @@ export fn run_while(
     place: TestPlace,
     args: &[&Str],
     input: &[u8],
-    wanted: &mut fn() -> Option[Instant],
-) -> Result[Option[Outcome], IoError]
+    wanted: &mut fn() -> Option<Instant>,
+) -> Result<Option<Outcome>, IoError>
         uses Processes {
     mut until = wanted() else { return Ok(None) }
     mut run = Run.start(heap, place, args, input)?
@@ -84,7 +84,7 @@ export fn run_while(
 }
 
 /// A test that runs, with what it wrote so far.
-struct Run { child: Child, output: Tail, error: Tail, room: Vec[u8] }
+struct Run { child: Child, output: Tail, error: Tail, room: Vec<u8> }
 
 /// What came of a run by a moment.
 enum Read { Ended(outcome: Outcome), Late(run: Run) }
@@ -95,7 +95,7 @@ impl Run {
         place: TestPlace,
         args: &[&Str],
         input: &[u8],
-    ) -> Result[Run, IoError] from Processes
+    ) -> Result<Run, IoError> from Processes
             uses Processes {
         let command = Command(
             program: place.executable,
@@ -114,7 +114,7 @@ impl Run {
     }
 
     /// Reads what it writes until it ends, or `until` is past. One that is lost is ended.
-    fn read(self: Self, until: Option[Instant]) -> Result[Read, IoError]
+    fn read(self: Self, until: Option<Instant>) -> Result<Read, IoError>
             uses Processes {
         mut run = self.move()
         loop {
@@ -140,7 +140,7 @@ impl Run {
 @derive(Copy)
 pub struct ChildScript {
     /// `None` of one that goes on until it is killed.
-    pub ended: Option[Ended],
+    pub ended: Option<Ended>,
     export output: &Str = "",
     /// How many children have ended before it does. It gives up on them after a while, as nobody promises that two
     /// run at once.
@@ -150,7 +150,7 @@ pub struct ChildScript {
 /// A child of a script that was started.
 @when(test)
 pub struct ScriptedChild {
-    ended: Option[Ended],
+    ended: Option<Ended>,
     /// What it has not written yet.
     output: String,
     after: usize,
@@ -162,17 +162,17 @@ pub struct ScriptedChild {
 /// What says of a command what its child does.
 @when(test)
 pub trait Script: Sync {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static
 }
 
 /// Children that do what a script says of their command. A read that has a time to end by is late once before a child
 /// ends, whatever the time is.
 @when(test)
-pub struct ScriptedChildren[S: Script] {
+pub struct ScriptedChildren<S: Script> {
     heap: Heap,
     pub script: S,
     /// In the order they were started.
-    pub children: Mutex[Vec[ScriptedChild]],
+    pub children: Mutex<Vec<ScriptedChild>>,
 }
 
 /// How often one asks for those that it waits for.
@@ -180,14 +180,14 @@ pub struct ScriptedChildren[S: Script] {
 comptime ASKED_MAX = 100_000_u32
 
 @when(test)
-impl[S: Script] ScriptedChildren[S] {
-    pub fn new(heap: Heap, script: S) -> ScriptedChildren[S] {
+impl<S: Script> ScriptedChildren<S> {
+    pub fn new(heap: Heap, script: S) -> ScriptedChildren<S> {
         ScriptedChildren(heap:, script: script.move(), children: Mutex.new(Vec.new(heap)))
     }
 }
 
-impl[S: Script] Processes for &ScriptedChildren[S] {
-    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+impl<S: Script> Processes for &ScriptedChildren<S> {
+    fn start(self: &Self, command: &Command) -> Result<ChildFiles, IoError> {
         let ChildScript(ended:, output:, after:) = self.script.child(command)?
         let child = ScriptedChild(
             ended:,
@@ -209,8 +209,8 @@ impl[S: Script] Processes for &ScriptedChildren[S] {
         self: &Self,
         files: &mut ChildFiles,
         into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError] {
+        until: Option<Instant>,
+    ) -> Result<ChildRead, IoError> {
         for _ in 0..ASKED_MAX {
             let read = self.children.lock(|children| {
                 let waited = children.iter().filter(|child| child.is_waited).count()
@@ -237,7 +237,7 @@ impl[S: Script] Processes for &ScriptedChildren[S] {
         Ok(ChildRead.Ended)
     }
 
-    fn wait(self: &Self, files: ChildFiles) -> Result[Ended, IoError] {
+    fn wait(self: &Self, files: ChildFiles) -> Result<Ended, IoError> {
         self.children.lock(|children| {
             let child = &mut children[usize.from(files.process)]
             assert(!child.is_waited)
@@ -247,7 +247,7 @@ impl[S: Script] Processes for &ScriptedChildren[S] {
         })
     }
 
-    fn kill(self: &Self, files: &ChildFiles) -> Result[(), IoError] {
+    fn kill(self: &Self, files: &ChildFiles) -> Result<(), IoError> {
         self.children.lock(|children| children[usize.from(files.process)].is_killed = true)
         Ok(())
     }
@@ -258,7 +258,7 @@ impl[S: Script] Processes for &ScriptedChildren[S] {
 struct EndsOrNot { }
 
 impl Script for EndsOrNot {
-    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+    fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let does_end = command.args[0] == "ends"
         let ended = if does_end { Some(Ended.Exited(3)) } else { None }
         Ok(ChildScript(ended:, output: "out"))

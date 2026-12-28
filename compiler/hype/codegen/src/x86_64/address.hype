@@ -5,7 +5,7 @@ use reg.Reg
 /// A place in memory: a number of bytes, of 32 bits with a sign, past a register and a multiple of
 /// another.
 @derive(Copy, Eq)
-pub(parent) struct Address { pub base: Reg, pub index: Option[Index], pub offset: i64 }
+pub(parent) struct Address { pub base: Reg, pub index: Option<Index>, pub offset: i64 }
 
 /// A register, but `rsp`, and what it is multiplied by: 1, 2, 4 or 8.
 @derive(Copy, Eq)

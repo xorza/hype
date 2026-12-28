@@ -35,7 +35,7 @@ pub struct Checking {
     /// How many errors were told before `part`.
     pub error_count: usize,
     /// The dependencies to be checked after `part`, the last of them first.
-    pub left: Vec[PackageId],
+    pub left: Vec<PackageId>,
     pub reach: Reach,
     /// Whether the program is held to its lists of effects, which is done once: what is proven says itself what it uses.
     pub is_held: bool,
@@ -43,7 +43,7 @@ pub struct Checking {
 
 impl Checking {
     /// Before anything of the `end` definitions of `program` is checked.
-    pub fn new(program: &Program, end: usize, left: Vec[PackageId]) -> Checking {
+    pub fn new(program: &Program, end: usize, left: Vec<PackageId>) -> Checking {
         Checking(
             end:,
             part: Part.Built,

@@ -19,9 +19,9 @@ use test_data.{hex, some, unhex}
 /// It has an announced length, which is the number of limbs it has stored. Operations on this number are allowed to leak
 /// this length, but will not leak any information about the values contained in those limbs.
 @derive(Copy)
-pub struct Nat[comptime N: usize] {
+pub struct Nat<comptime N: usize> {
     // Little-endian in base 2⁶⁴, zeros from `len` on.
-    limbs: Array[u64, N],
+    limbs: Array<u64, N>,
     len: usize,
 }
 
@@ -36,24 +36,24 @@ fn ct_eq(x: u64, y: u64) -> u64 {
     (sub_64(x, y, 0).borrow_out | sub_64(y, x, 0).borrow_out) ^ 1
 }
 
-impl[comptime N: usize] Nat[N] {
+impl<comptime N: usize> Nat<N> {
     /// 0, in `len` limbs.
-    fn zero(len: usize) -> Nat[N] {
+    fn zero(len: usize) -> Nat<N> {
         assert(len <= N)
         Nat(limbs: Array.filled(0), len:)
     }
 
     /// `y`, with the length of `m`.
-    pub fn from_uint(y: u64, m: &Modulus[N]) -> Nat[N] {
-        mut x = Nat[N].zero(m.nat.len)
+    pub fn from_uint(y: u64, m: &Modulus<N>) -> Nat<N> {
+        mut x = Nat<N>.zero(m.nat.len)
         x.limbs[0] = y
         x
     }
 
     /// The big-endian number `b`, or `None` where it is longer than any there is. The announced length is set based on the
     /// actual size of the input, ignoring leading zeroes.
-    fn trimmed(b: &[u8]) -> Option[Nat[N]] {
-        mut x = Nat[N].zero(N)
+    fn trimmed(b: &[u8]) -> Option<Nat<N>> {
+        mut x = Nat<N>.zero(N)
         if !x.set_bytes(b) {
             return None
         }
@@ -76,8 +76,8 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// The number of the little-endian limbs `y`, with their count as its announced length.
-    pub fn from_limbs(y: &[u64]) -> Nat[N] {
-        mut x = Nat[N].zero(y.len())
+    pub fn from_limbs(y: &[u64]) -> Nat<N> {
+        mut x = Nat<N>.zero(y.len())
         (&mut x.limbs[..y.len()]).copy_from(y)
         x
     }
@@ -103,8 +103,8 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// The big-endian number `b`, with the length of `m`, or `None` where it is not below `m`.
-    pub fn from_bytes(b: &[u8], m: &Modulus[N]) -> Option[Nat[N]] {
-        mut x = Nat[N].zero(m.nat.len)
+    pub fn from_bytes(b: &[u8], m: &Modulus<N>) -> Option<Nat<N>> {
+        mut x = Nat<N>.zero(m.nat.len)
         if !x.set_bytes(b) || x.cmp_geq(&m.nat) == 1 {
             return None
         }
@@ -112,8 +112,8 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// The big-endian number `b` modulo `m`, with the length of `m`, or `None` where it has more bits than `m`.
-    pub fn from_overflowing_bytes(b: &[u8], m: &Modulus[N]) -> Option[Nat[N]] {
-        mut x = Nat[N].zero(m.nat.len)
+    pub fn from_overflowing_bytes(b: &[u8], m: &Modulus<N>) -> Option<Nat<N>> {
+        mut x = Nat<N>.zero(m.nat.len)
         if !x.set_bytes(b) {
             return None
         }
@@ -148,7 +148,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// 1 if both are equal, and 0 otherwise. Both must have the same announced length.
-    pub fn equal(self: &Self, y: &Nat[N]) -> u64 {
+    pub fn equal(self: &Self, y: &Nat<N>) -> u64 {
         assert(self.len == y.len)
         mut equal = 1_u64
         for i in 0..self.len {
@@ -184,7 +184,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// 1 if it is not below `y`, and 0 otherwise. Both must have the same announced length.
-    fn cmp_geq(self: &Self, y: &Nat[N]) -> u64 {
+    fn cmp_geq(self: &Self, y: &Nat<N>) -> u64 {
         assert(self.len == y.len)
         mut c = 0_u64
         for i in 0..self.len {
@@ -195,7 +195,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// Becomes `y` if `on` is 1, and stays if it is 0. Both must have the same announced length.
-    fn assign(self: &mut Self, on: u64, y: &Nat[N]) {
+    fn assign(self: &mut Self, on: u64, y: &Nat<N>) {
         assert(self.len == y.len)
         let mask = ct_mask(on)
         for i in 0..self.len {
@@ -204,7 +204,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// Adds `y` and gives the carry. Both must have the same announced length.
-    fn add_limbs(self: &mut Self, y: &Nat[N]) -> u64 {
+    fn add_limbs(self: &mut Self, y: &Nat<N>) -> u64 {
         assert(self.len == y.len)
         mut c = 0_u64
         for i in 0..self.len {
@@ -216,7 +216,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// Subtracts `y` and gives the borrow. Both must have the same announced length.
-    fn sub_limbs(self: &mut Self, y: &Nat[N]) -> u64 {
+    fn sub_limbs(self: &mut Self, y: &Nat<N>) -> u64 {
         assert(self.len == y.len)
         mut c = 0_u64
         for i in 0..self.len {
@@ -241,10 +241,10 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// It × 2⁶⁴ + `y` mod `m`. It must be reduced already.
-    fn shift_in(self: &mut Self, y: u64, m: &Modulus[N]) {
+    fn shift_in(self: &mut Self, y: u64, m: &Modulus<N>) {
         let size = m.nat.len
         assert(self.len == size)
-        mut d = Nat[N].zero(size)
+        mut d = Nat<N>.zero(size)
 
         // Each iteration of this loop computes x = 2x + b mod m, where b is a bit from y. Effectively, it left-shifts x
         // and adds y one bit at a time, reducing it every time.
@@ -275,12 +275,12 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// It modulo `m`, with the length of `m`. This works regardless how large the value is.
-    pub fn mod(self: &Self, m: &Modulus[N]) -> Nat[N] {
+    pub fn mod(self: &Self, m: &Modulus<N>) -> Nat<N> {
         // Working our way from the most significant to the least significant limb, we can insert each limb at the least
         // significant position, shifting all previous limbs left by 64. This way each limb will get shifted by the correct
         // number of bits. We can insert at least len - 1 limbs without overflowing m. After that, we need to reduce every
         // time we shift.
-        mut out = Nat[N].zero(m.nat.len)
+        mut out = Nat<N>.zero(m.nat.len)
         let start = if self.len < m.nat.len { self.len } else { m.nat.len - 1 }
         (&mut out.limbs[..start]).copy_from(&self.limbs[self.len - start..self.len])
         mut i = self.len - start
@@ -292,7 +292,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// The same number with the length of `m`, which must not be below its own.
-    pub fn expanded_for(self: &Self, m: &Modulus[N]) -> Nat[N] {
+    pub fn expanded_for(self: &Self, m: &Modulus<N>) -> Nat<N> {
         assert(self.len <= m.nat.len)
         Nat(limbs: self.limbs, len: m.nat.len)
     }
@@ -304,7 +304,7 @@ impl[comptime N: usize] Nat[N] {
     ///
     /// `always` is usually a carry that indicates that the operation that produced x overflowed its size, meaning
     /// abstractly x > 2^64*n > m even if x < m.
-    fn maybe_subtract_modulus(self: &mut Self, always: u64, m: &Modulus[N]) {
+    fn maybe_subtract_modulus(self: &mut Self, always: u64, m: &Modulus<N>) {
         mut t = *self
         let underflow = t.sub_limbs(&m.nat)
         // We keep the result if x - m didn't underflow (meaning x >= m) or if always was set.
@@ -312,7 +312,7 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// It - `y` mod `m`. The length of both must be that of the modulus, and both must already be reduced.
-    pub fn sub(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+    pub fn sub(self: &Self, y: &Nat<N>, m: &Modulus<N>) -> Nat<N> {
         mut x = *self
         let underflow = x.sub_limbs(y)
         // If the subtraction underflowed, add m.
@@ -323,14 +323,14 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// It - 1 mod `m`. The length must be that of the modulus.
-    pub fn sub_one(self: &Self, m: &Modulus[N]) -> Nat[N] {
+    pub fn sub_one(self: &Self, m: &Modulus<N>) -> Nat<N> {
         // sub asks for x to be reduced modulo m, while sub_one doesn't, but when y = 1, it works, and this is an internal
         // use.
         self.sub(&Nat.from_uint(1, m), m)
     }
 
     /// It + `y` mod `m`. The length of both must be that of the modulus, and both must already be reduced.
-    pub fn add(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+    pub fn add(self: &Self, y: &Nat<N>, m: &Modulus<N>) -> Nat<N> {
         mut x = *self
         let overflow = x.add_limbs(y)
         x.maybe_subtract_modulus(overflow, m)
@@ -340,14 +340,14 @@ impl[comptime N: usize] Nat[N] {
     /// It × R mod `m`, with R = 2^(64 * n) and n the length of `m`. It must be reduced already.
     ///
     /// Faster Montgomery multiplication replaces standard modular multiplication for numbers in this representation.
-    fn montgomery_representation(self: &Self, m: &Modulus[N]) -> Nat[N] {
+    fn montgomery_representation(self: &Self, m: &Modulus<N>) -> Nat<N> {
         // A Montgomery multiplication (which computes a * b / R) by R * R works out to a multiplication by R, which takes
         // the value out of the Montgomery domain.
         self.montgomery_mul(&m.rr, m)
     }
 
     /// It / R mod `m`, with R = 2^(64 * n) and n the length of `m`. It must be reduced already.
-    fn montgomery_reduction(self: &Self, m: &Modulus[N]) -> Nat[N] {
+    fn montgomery_reduction(self: &Self, m: &Modulus<N>) -> Nat<N> {
         // By Montgomery multiplying with 1 not in Montgomery representation, we convert out back from Montgomery
         // representation, because it works out to dividing by R.
         self.montgomery_mul(&Nat.from_uint(1, m), m)
@@ -355,7 +355,7 @@ impl[comptime N: usize] Nat[N] {
 
     /// It × `b` / R mod `m`, with R = 2^(64 * n) and n the length of `m`, also known as a Montgomery multiplication. Both
     /// must have the length of `m` and be reduced already.
-    fn montgomery_mul(self: &Self, b: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+    fn montgomery_mul(self: &Self, b: &Nat<N>, m: &Modulus<N>) -> Nat<N> {
         let n = m.nat.len
         assert(self.len == n)
         assert(b.len == n)
@@ -365,7 +365,7 @@ impl[comptime N: usize] Nat[N] {
         //
         // Of its T, `x` is the n limbs that an iteration works on: the lowest is not read after it, so instead of moving
         // the window along 2n limbs, the limbs move down in it.
-        mut x = Nat[N].zero(n)
+        mut x = Nat<N>.zero(n)
         let window = &mut x.limbs[..n]
         mut c = 0_u64
         for d in b.as_limbs() {
@@ -400,7 +400,7 @@ impl[comptime N: usize] Nat[N] {
 
     /// It × `y` mod `m`. The length of both must be that of the modulus, which has to be odd, and both must already be
     /// reduced.
-    pub fn mul(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+    pub fn mul(self: &Self, y: &Nat<N>, m: &Modulus<N>) -> Nat<N> {
         m.assert_odd()
         // A Montgomery multiplication by a value out of the Montgomery domain takes the result out of Montgomery
         // representation.
@@ -409,9 +409,9 @@ impl[comptime N: usize] Nat[N] {
 
     /// It × `y` mod `m`, where `m` is even too. The length of both must be that of the modulus, at most half of `N`, and
     /// both must already be reduced.
-    pub fn mul_by_even(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+    pub fn mul_by_even(self: &Self, y: &Nat<N>, m: &Modulus<N>) -> Nat<N> {
         let n = m.nat.len
-        mut t = Nat[N].zero(n * 2)
+        mut t = Nat<N>.zero(n * 2)
         for i in 0..n {
             t.limbs[n + i] = add_mul_vvw(&mut t.limbs[i..n + i], self.as_limbs(), y.limbs[i])
         }
@@ -419,19 +419,19 @@ impl[comptime N: usize] Nat[N] {
     }
 
     /// It ^ `e` mod `m`, with `e` in big-endian order. It must already be reduced, and `m` must be odd.
-    pub fn exp(self: &Self, e: &[u8], m: &Modulus[N]) -> Nat[N] {
+    pub fn exp(self: &Self, e: &[u8], m: &Modulus<N>) -> Nat<N> {
         m.assert_odd()
 
         // We use a 4 bit window. For our RSA workload, 4 bit windows are faster than 2 bit windows, but use an extra 12
         // nats worth of scratch space. Using bit sizes that don't divide 8 are more complex to implement, but are likely to
         // be more efficient if necessary.
-        mut table = Array[Nat[N], 15].filled(self.montgomery_representation(m)) // table[i] = x ^ (i+1)
+        mut table = Array<Nat<N>, 15>.filled(self.montgomery_representation(m)) // table[i] = x ^ (i+1)
         for i in 1..15_usize {
             table[i] = table[i - 1].montgomery_mul(&table[0], m)
         }
 
-        mut out = Nat[N].from_uint(1, m).montgomery_representation(m)
-        mut tmp = Nat[N].zero(m.nat.len)
+        mut out = Nat<N>.from_uint(1, m).montgomery_representation(m)
+        mut tmp = Nat<N>.zero(m.nat.len)
         for b in e {
             for k in &[*b >> 4, *b & 0b1111] {
                 // Square four times. Optimization note: this can be implemented more efficiently than with generic
@@ -456,7 +456,7 @@ impl[comptime N: usize] Nat[N] {
 
     /// It ^ `e` mod `m`. It must already be reduced, and `m` must be odd. This leaks the exponent, which is above 0,
     /// through timing side-channels.
-    pub fn exp_short_var_time(self: &Self, e: u64, m: &Modulus[N]) -> Nat[N] {
+    pub fn exp_short_var_time(self: &Self, e: u64, m: &Modulus<N>) -> Nat<N> {
         m.assert_odd()
         assert(e > 0)
         // For short exponents, precomputing a table and using a window like in exp doesn't pay off. Instead, we do a simple
@@ -507,20 +507,20 @@ fn add_mul_vvw(z: &mut [u64], x: &[u64], y: u64) -> u64 {
 /// A Modulus can leak the exact number of bits needed to store its value and is stored without padding. Its actual value
 /// is still kept secret.
 @derive(Copy)
-pub struct Modulus[comptime N: usize] {
-    nat: Nat[N],
+pub struct Modulus<comptime N: usize> {
+    nat: Nat<N>,
     /// -nat.limbs[0]⁻¹ mod 2⁶⁴, and 0 where the modulus is even.
     m0inv: u64,
     /// R*R for montgomery_representation, and 0 where the modulus is even.
-    rr: Nat[N],
+    rr: Nat<N>,
 }
 
-impl[comptime N: usize] Modulus[N] {
+impl<comptime N: usize> Modulus<N> {
     /// The big-endian number `b`, or `None` where it is not above 1 or has more than `N` limbs.
     ///
     /// The number of significant bits and whether the modulus is even is leaked through timing side-channels.
-    pub fn new(b: &[u8]) -> Option[Modulus[N]] {
-        let nat = Nat[N].trimmed(b)?
+    pub fn new(b: &[u8]) -> Option<Modulus<N>> {
+        let nat = Nat<N>.trimmed(b)?
         if nat.is_zero() == 1 || nat.is_one() == 1 {
             return None
         }
@@ -542,14 +542,14 @@ impl[comptime N: usize] Modulus[N] {
         self.nat.bit_len_var_time()
     }
 
-    pub fn as_nat(self: &Self) -> &Nat[N] {
+    pub fn as_nat(self: &Self) -> &Nat<N> {
         &self.nat
     }
 
     /// Has nothing of it stay, of one that is secret. It is no modulus after.
     pub fn wipe(self: &mut Self) {
-        *self = Modulus(nat: Nat[N].zero(0), m0inv: 0, rr: Nat[N].zero(0))
-        let at: *mut Modulus[N] = self
+        *self = Modulus(nat: Nat<N>.zero(0), m0inv: 0, rr: Nat<N>.zero(0))
+        let at: *mut Modulus<N> = self
         hidden_address(at.cast()).drop()
     }
 
@@ -560,8 +560,8 @@ impl[comptime N: usize] Modulus[N] {
 }
 
 /// R*R with R = 2^(64 * n) and n the length of `m`.
-fn rr[comptime N: usize](m: &Modulus[N]) -> Nat[N] {
-    mut rr = Nat[N].zero(m.nat.len)
+fn rr<comptime N: usize>(m: &Modulus<N>) -> Nat<N> {
+    mut rr = Nat<N>.zero(m.nat.len)
     let n = m.nat.len
     let m_len = m.bit_len()
     let log_r = 64 * n
@@ -700,9 +700,9 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
             root: "0000000000000002",
         ),
     ] {
-        let modulus = some(Modulus[16].new(unhex(heap, *m).as_slice()))
+        let modulus = some(Modulus<16>.new(unhex(heap, *m).as_slice()))
         let read = |text: &Str| some(Nat.from_bytes(unhex(heap, text).as_slice(), &modulus))
-        let holds = |found: &Nat[16], text: &Str| {
+        let holds = |found: &Nat<16>, text: &Str| {
             mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)
             found.write_bytes(bytes.as_mut_slice())
             assert(hex(heap, bytes.as_slice()).as_str() == text)
@@ -719,7 +719,7 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
 
 test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
     let m = some(
-        Modulus[8].new(
+        Modulus<8>.new(
             unhex(
                 heap,
                 "db8e8fb2bff29101f3001cee05da8467f06313fff9a01fe8419521fe0e979cf2",
@@ -744,7 +744,7 @@ test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
             &m,
         ),
     )
-    mut bytes = Array[u8, 32].filled(0)
+    mut bytes = Array<u8, 32>.filled(0)
     a.mul_by_even(&b, &m).write_bytes(&mut bytes)
     assert(
         hex(heap, &bytes).as_str() ==
@@ -752,7 +752,7 @@ test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
     )
 
     let wide = some(
-        Nat[8].trimmed(
+        Nat<8>.trimmed(
             unhex(
                 heap,
                 "403a960a8652dbd0e488b6c85ad3ba328332f05a5829681876531737f129c8c6d1ca4dc4edfde4163eff8b3fc177f1131e782196324f3e81f453324ef486ab73",
@@ -765,7 +765,7 @@ test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
             "0824c343431a02f12e52e29f88401aa61fccd716c3e0b92a7c1174b1ae0ffd99",
     )
     // Fewer limbs than the modulus has.
-    Nat[8].from_limbs(&[7, 9]).mod(&m).write_bytes(&mut bytes)
+    Nat<8>.from_limbs(&[7, 9]).mod(&m).write_bytes(&mut bytes)
     assert(
         hex(heap, &bytes).as_str() ==
             "0000000000000000000000000000000000000000000000090000000000000007",
@@ -773,12 +773,12 @@ test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
 }
 
 test "a number at or above the modulus is refused, and one of its size reduced" fn(heap: Heap) {
-    assert(Modulus[2].new(&[]) is None)
-    assert(Modulus[2].new(&[0, 0]) is None)
-    assert(Modulus[2].new(&[0, 1]) is None)
-    assert(Modulus[2].new(&[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) is None)
+    assert(Modulus<2>.new(&[]) is None)
+    assert(Modulus<2>.new(&[0, 0]) is None)
+    assert(Modulus<2>.new(&[0, 1]) is None)
+    assert(Modulus<2>.new(&[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) is None)
 
-    let m = some(Modulus[2].new(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 200]))
+    let m = some(Modulus<2>.new(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 200]))
     assert(m.bit_len() == 8)
     assert(m.size() == 1)
     assert(some(Nat.from_bytes(&[199], &m)).as_limbs() == &[199])
@@ -800,16 +800,16 @@ test "a number at or above the modulus is refused, and one of its size reduced" 
 }
 
 bench "an RSA-2048 signature is raised to 65537" fn(heap: Heap, bench: Bench) {
-    mut n = Array[u8, 256].filled(0xa5)
-    let m = Modulus[128].new(&n) else { return }
+    mut n = Array<u8, 256>.filled(0xa5)
+    let m = Modulus<128>.new(&n) else { return }
     n[0] = 0x55
     let x = Nat.from_bytes(&n, &m) else { return }
     bench.run(|| x.exp_short_var_time(65_537, &m))
 }
 
 bench "a number of 1024 bits is raised to one" fn(heap: Heap, bench: Bench) {
-    mut n = Array[u8, 128].filled(0xa5)
-    let m = Modulus[128].new(&n) else { return }
+    mut n = Array<u8, 128>.filled(0xa5)
+    let m = Modulus<128>.new(&n) else { return }
     n[0] = 0x55
     let x = Nat.from_bytes(&n, &m) else { return }
     bench.run(|| x.exp(&n, &m))

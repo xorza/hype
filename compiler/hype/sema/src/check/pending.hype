@@ -42,24 +42,24 @@ use types.vtable.dyn_trait_ref
 pub struct Pending {
     /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
     /// held to what they match once every literal has its value.
-    pub matched: Vec[Matched],
+    pub matched: Vec<Matched>,
     /// The generic arguments of the body that were left to infer.
-    pub inferred: Vec[Inferred],
+    pub inferred: Vec<Inferred>,
     /// The type arguments of the body that a parameter's marks are asked of once each is
     /// known: each inferred one, and one a method takes from its receiver.
-    pub held: Vec[MarkedArg],
+    pub held: Vec<MarkedArg>,
     /// What was asked of a type of the body that a later statement may state.
-    pub asked: Vec[Asked],
+    pub asked: Vec<Asked>,
     /// The closures, by their positions in the body, of which it is asked how each is given its captures.
-    pub open_envs: Vec[usize],
+    pub open_envs: Vec<usize>,
     /// The types taken as one that an argument not known yet decides.
-    pub put_off: Vec[PutOff],
+    pub put_off: Vec<PutOff>,
     /// The bounds of the body's calls.
-    pub obligations: Vec[Obligation],
+    pub obligations: Vec<Obligation>,
     /// The values taken as ones that go to another thread.
-    pub crossings: Vec[Crossing],
+    pub crossings: Vec<Crossing>,
     /// The values hidden behind a `dyn`.
-    pub hidings: Vec[Hiding],
+    pub hidings: Vec<Hiding>,
 }
 
 impl Pending {
@@ -115,7 +115,7 @@ pub enum Question {
     EnvTaken(closure: usize, env: Env),
     /// Whether that closure, which a call finds in `place`, is given away as `moved` or lent: `into`, taken
     /// to be the one, is what is called. `held` is how a place is reached that nothing may be moved out of.
-    EnvUsed(closure: usize, place: ExprId, moved: ExprId, held: Option[Reach], into: ExprId),
+    EnvUsed(closure: usize, place: ExprId, moved: ExprId, held: Option<Reach>, into: ExprId),
 }
 
 /// A bound of a function called, the `bound` of the program's `predicates`, which its
@@ -210,7 +210,7 @@ pub(parent) fn settled(checker: &mut Checker, ty: TyId) -> TyId {
 }
 
 /// As [`settled`], for generic arguments: an error where one is.
-fn settled_args(checker: &mut Checker, args: ArgsId) -> Result[ArgsId, Reported] {
+fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Reported> {
     let args = resolved_args(checker, args)?
     if checker.names.program.types.args_facts(args).holds_infer {
         fail checker.names.assert_reported()

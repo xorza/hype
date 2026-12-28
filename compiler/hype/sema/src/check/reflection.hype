@@ -73,7 +73,7 @@ pub(parent) fn reflected_len(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     if checker.names.token_text(name) != "len" || !args.is_empty() {
         return None
     }
@@ -115,7 +115,7 @@ pub(parent) fn each_turn(
     pattern: NodeId,
     iterable: NodeId,
     mut turn: &mut fn(&mut Checker),
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     let turns = turns(&mut checker.names, pattern, iterable, &mut checker.body.turn_count)
     let Turns(name:, first:, count:) = turns?
     for nth in 0..count {
@@ -150,7 +150,7 @@ pub(parent) fn get(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     if checker.names.token_text(name) != "get" || args.len() != 1 {
         return None
     }
@@ -218,7 +218,7 @@ pub(parent) fn get(
 pub(parent) fn variant_of_name(
     checker: &mut Checker,
     node: NodeId,
-) -> Option[(ty: TyId, nth: usize)] {
+) -> Option<(ty: TyId, nth: usize)> {
     match local_at(checker, node)? {
         .Reflected(.Variant(of:, nth:)) => Some((ty: of, nth:)),
         _ => None,
@@ -232,7 +232,7 @@ pub(parent) fn is_reflected(checker: &mut Checker, node: NodeId) -> bool {
 
 /// The variant all of whose fields the name at `node` stands for, and the first of their
 /// bindings.
-fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: BindingId)] {
+fn payload(checker: &mut Checker, node: NodeId) -> Option<(fields: FieldsIn, first: BindingId)> {
     match local_at(checker, node)? {
         .Payload(of:, first:, token:) => {
             checker.names.note_binding(checker.names.first_token(node), token)
@@ -242,7 +242,7 @@ fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, fir
     }
 }
 
-fn local_at(checker: &mut Checker, node: NodeId) -> Option[Local] {
+fn local_at(checker: &mut Checker, node: NodeId) -> Option<Local> {
     match checker.names.node(node) {
         .Name => { },
         _ => { return None },
@@ -279,7 +279,7 @@ pub(parent) fn payload_field(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     if checker.names.token_text(name) != "field" || args.len() != 1 {
         return None
     }
@@ -324,7 +324,7 @@ pub(parent) fn field_by_name(
 }
 
 /// The name of a field that the value written at `name` is, as the program is compiled.
-fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Reported] {
+fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Reported> {
     let value = checker.expr(name, Expect.Ty(checker.text_ref))
     if checker.body.hir.tys[value] == checker.error {
         fail checker.names.assert_reported()

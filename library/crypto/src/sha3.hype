@@ -36,7 +36,7 @@ comptime RATE_K1024 = 72_usize
 /// A SHA-3 that is being computed.
 export struct Digest {
     /// The main state of the hash: 200 bytes, of which each word has 8, the first the lowest.
-    a: Array[u64, 25],
+    a: Array<u64, 25>,
 
     /// The bytes `n..rate` of `a` are the buffer. If absorbing, it's the remaining space to XOR into before running the
     /// permutation. If squeezing, it's the remaining output to produce before running the permutation.
@@ -189,19 +189,19 @@ impl Hash for Digest {
 }
 
 /// The SHA3-256 of `data`.
-export fn sum256(data: &[u8]) -> Array[u8, 32] {
+export fn sum256(data: &[u8]) -> Array<u8, 32> {
     mut d = Digest.new256()
     d.write(data)
-    mut sum = Array[u8, 32].filled(0)
+    mut sum = Array<u8, 32>.filled(0)
     d.sum(&mut sum)
     sum
 }
 
 /// The SHA3-512 of `data`.
-export fn sum512(data: &[u8]) -> Array[u8, 64] {
+export fn sum512(data: &[u8]) -> Array<u8, 64> {
     mut d = Digest.new512()
     d.write(data)
-    mut sum = Array[u8, 64].filled(0)
+    mut sum = Array<u8, 64>.filled(0)
     d.sum(&mut sum)
     sum
 }
@@ -281,7 +281,7 @@ test "a text cut in two has the sum of the whole" fn(heap: Heap) {
                 mut d = Digest.new256()
                 d.write(&text[..*cut])
                 d.write(&text[*cut..len])
-                mut sum = Array[u8, 32].filled(0)
+                mut sum = Array<u8, 32>.filled(0)
                 d.sum(&mut sum)
                 assert(sum == whole)
             }

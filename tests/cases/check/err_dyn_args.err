@@ -35,7 +35,7 @@ src/main.hype:90:5: note: it ends here
     }
     ^
 src/main.hype:95:47: error: a reference from `x` is stored in what `sink` reaches, which no signature can show: the function returns a new value instead
-fn given(sink: &mut dyn Put[&i64], x: &i64) { sink.put(x) }
+fn given(sink: &mut dyn Put<&i64>, x: &i64) { sink.put(x) }
                                               ^^^^
 src/main.hype:99:14: error: `x` ends while a reference to it is still used
     sink.put(&x)
@@ -43,13 +43,13 @@ src/main.hype:99:14: error: `x` ends while a reference to it is still used
 src/main.hype:100:1: note: it ends here
 }
 ^
-src/main.hype:111:5: error: `dyn Put[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:111:5: error: `dyn Put<&i64>` implements `Put<&i64>` for one reference alone, and a bound that writes a reference asks it of any
     feed(sink)
     ^^^^^^^^^^
-src/main.hype:143:13: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:143:13: error: `Slot<&i64>` implements `Put<&i64>` for one reference alone, and a bound that writes a reference asks it of any
     numbers(slot)
             ^^^^
-src/main.hype:144:5: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:144:5: error: `Slot<&i64>` implements `Put<&i64>` for one reference alone, and a bound that writes a reference asks it of any
     all_numbers(slot)
     ^^^^^^^^^^^^^^^^^
 src/main.hype:158:25: error: `short` ends while a reference to it is still used
@@ -58,7 +58,7 @@ src/main.hype:158:25: error: `short` ends while a reference to it is still used
 src/main.hype:159:5: note: it ends here
     }
     ^
-src/main.hype:168:13: error: `Sum` does not implement `Put[i64]`
+src/main.hype:168:13: error: `Sum` does not implement `Put<i64>`
     sink_of(sum, 1_i64)
             ^^^
 src/main.hype:176:37: error: a reference from `T` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
@@ -68,7 +68,7 @@ src/main.hype:181:37: error: a reference from `T` is stored in what `self` reach
     fn put(self: &mut Self, x: T) { self.kept = Box.new(self.heap, move || x.area()) }
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:191:52: error: the result refers to `T`, and the trait's signature, which a caller goes by, does not show that
-    fn make(self: &Self, x: T) -> Box[dyn Shape] { Box.new(self.heap, x.move()) }
+    fn make(self: &Self, x: T) -> Box<dyn Shape> { Box.new(self.heap, x.move()) }
                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:199:13: error: a reference from `T` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
         run(move || self.kept = Box.new(self.heap, x.move()))

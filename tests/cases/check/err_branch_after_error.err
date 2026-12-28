@@ -40,6 +40,6 @@ src/main.hype:30:18: error: expected `i64`, found `u8`
 src/main.hype:35:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let a = if c { 1 } else { 0 }
                    ^
-src/main.hype:36:20: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:36:20: error: nothing here states the argument of `T`: a call states it in `< >`
     let b = if c { None } else { return }
                    ^^^^

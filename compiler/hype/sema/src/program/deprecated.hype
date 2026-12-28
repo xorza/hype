@@ -38,7 +38,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
 }
 
 /// The text `@deprecated` takes: one literal that nothing is put into and that says something.
-fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option[String] {
+fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option<String> {
     let ast = program.sources.ast(file)
     let items = ast.list(ast.marker(program.sources.files()[file].text(), attribute).args?)
     if items.len() != 1 {
@@ -72,8 +72,8 @@ pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, a
 }
 
 /// Where each thing that is deprecated is written.
-pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
-    mut places: Vec[Location] = Vec.new(program.heap)
+pub(parent) fn deprecated_places(program: &Program) -> Vec<Location> {
+    mut places: Vec<Location> = Vec.new(program.heap)
     for (key: item, ..) in &program.markers.deprecated {
         places.push(program.node_location(item.file, item.node))
     }
@@ -82,7 +82,7 @@ pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
 }
 
 /// Each `impl` block of a deprecated type, which is a part of the type.
-fn deprecated_blocks(program: &Program) -> Vec[Location] {
+fn deprecated_blocks(program: &Program) -> Vec<Location> {
     mut blocks = Vec.new(program.heap)
     for block in &program.defs.impls {
         let target = match block.of {

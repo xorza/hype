@@ -30,7 +30,7 @@ export fn extract(
     bytes: &[u8],
     folder: &Str,
     limits: ExtractLimits,
-) -> Result[(), ExtractError]
+) -> Result<(), ExtractError>
         uses Fs {
     // The head of a file, or the end where there is none.
     if bytes.starts_with(&[0x50, 0x4b, 3, 4]) || bytes.starts_with(&[0x50, 0x4b, 5, 6]) {
@@ -44,7 +44,7 @@ fn extract_zip(
     heap: Heap,
     folder: &Str,
     limits: ExtractLimits,
-) -> Result[(), ExtractError]
+) -> Result<(), ExtractError>
         uses Fs {
     mut tree = Tree.new(heap, folder, limits)?
     // The zip says it of all files before the first is made.

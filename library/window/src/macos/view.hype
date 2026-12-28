@@ -160,20 +160,20 @@ unsafe fn add_files(view: &NewClass) {
 }
 
 /// The session that an object here is of, while there is one.
-unsafe fn state_of(object: Id) -> Option[*mut State] {
+unsafe fn state_of(object: Id) -> Option<*mut State> {
     let owner = unsafe { owner_of(object) }?
     Some(owner.cast())
 }
 
 /// The window of `view`, if it is open.
-unsafe fn frame_of(state: *mut State, view: Id) -> Option[&mut Frame] {
+unsafe fn frame_of(state: *mut State, view: Id) -> Option<&mut Frame> {
     unsafe {
         let at = (*state).position(view)?
         Some(&mut (*state).windows[at])
     }
 }
 
-unsafe fn id_of(state: *mut State, view: Id) -> Option[WindowId] {
+unsafe fn id_of(state: *mut State, view: Id) -> Option<WindowId> {
     let frame = unsafe { frame_of(state, view) }?
     Some(frame.news.id)
 }

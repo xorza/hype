@@ -12,7 +12,7 @@ export struct Hasher {
     /// All that the first has, and the first of the four words the second does.
     state: u64,
     /// The other three.
-    keyed: Option[Keyed],
+    keyed: Option<Keyed>,
 }
 
 @derive(Copy)
@@ -136,7 +136,7 @@ export trait Hash {
     }
 }
 
-impl[@unsized T: Hash] Hash for &T {
+impl<@unsized T: Hash> Hash for &T {
     fn hash(self: &Self, into: &mut Hasher) {
         (**self).hash(into)
     }
@@ -144,7 +144,7 @@ impl[@unsized T: Hash] Hash for &T {
 
 /// What the language gives each integer, a `bool` and a `char` as its `hash`.
 @lang(hash_number)
-fn hash_number[T](value: &T, into: &mut Hasher) {
+fn hash_number<T>(value: &T, into: &mut Hasher) {
     comptime if T.name == "bool" {
         into.add(if *value { 1 } else { 0 })
     } else if T.name == "char" {
@@ -167,7 +167,7 @@ impl Hash for Str {
     }
 }
 
-impl[T: Hash] Hash for [T] {
+impl<T: Hash> Hash for [T] {
     fn hash(self: &Self, into: &mut Hasher) {
         into.add(u64.from(self.len()))
         for value in self {
@@ -176,7 +176,7 @@ impl[T: Hash] Hash for [T] {
     }
 }
 
-impl[T: Hash, comptime N: usize] Hash for Array[T, N] {
+impl<T: Hash, comptime N: usize> Hash for Array<T, N> {
     fn hash(self: &Self, into: &mut Hasher) {
         self.as_slice().hash(into)
     }

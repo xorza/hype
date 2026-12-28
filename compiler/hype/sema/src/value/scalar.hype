@@ -41,7 +41,7 @@ export comptime PAIR_SECOND: u64 = POINTER.size
 export comptime CHAR_NUMBER = U32
 
 /// The character whose number the bits are, or `None` where there is none.
-pub fn char_of(bits: u64) -> Option[char] {
+pub fn char_of(bits: u64) -> Option<char> {
     char.checked_from(bits)
 }
 

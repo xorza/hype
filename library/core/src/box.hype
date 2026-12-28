@@ -9,15 +9,15 @@ use mem.{align_of, forget, size_of}
 use ops.Destroy
 
 /// A value of `T` in memory of `alloc`, which ends with the `Box`. The value is reached as
-/// through a reference: `b.name`, `b.area()`, `*b`. Where a `Box[dyn Shape]` or a
-/// `Box[fn(i32) -> i32]` is taken, a `Box` of a type that implements the trait, or of a closure,
+/// through a reference: `b.name`, `b.area()`, `*b`. Where a `Box<dyn Shape>` or a
+/// `Box<fn(i32) -> i32>` is taken, a `Box` of a type that implements the trait, or of a closure,
 /// is taken too.
 @lang(box)
-export struct Box[@unsized T, A: Alloc = Heap] { pointer: *mut T, alloc: A }
+export struct Box<@unsized T, A: Alloc = Heap> { pointer: *mut T, alloc: A }
 
-impl[T, A: Alloc] Box[T, A] {
-    export fn new(alloc: A, value: T) -> Box[T, A] {
-        let pointer: *mut T = alloc.alloc(size_of[T](), align_of[T]()).cast()
+impl<T, A: Alloc> Box<T, A> {
+    export fn new(alloc: A, value: T) -> Box<T, A> {
+        let pointer: *mut T = alloc.alloc(size_of<T>(), align_of<T>()).cast()
         unsafe { pointer.write(value.move()) }
         Box(pointer:, alloc: alloc.move())
     }
@@ -27,15 +27,15 @@ impl[T, A: Alloc] Box[T, A] {
         let (pointer:, alloc:) = self.move().into_parts()
         unsafe {
             let value = pointer.read()
-            alloc.free(pointer.cast(), size_of[T](), align_of[T]())
+            alloc.free(pointer.cast(), size_of<T>(), align_of<T>())
             value.move()
         }
     }
 }
 
-impl[@unsized T, A: Alloc] Box[T, A] {
+impl<@unsized T, A: Alloc> Box<T, A> {
     /// The box of the value at `pointer`, in memory `alloc` gave for it alone.
-    pub unsafe fn from_parts(pointer: *mut T, alloc: A) -> Box[T, A] {
+    pub unsafe fn from_parts(pointer: *mut T, alloc: A) -> Box<T, A> {
         Box(pointer:, alloc: alloc.move())
     }
 
@@ -59,34 +59,34 @@ impl[@unsized T, A: Alloc] Box[T, A] {
 }
 
 // A `Box` owns its value and its allocator alone, as a struct that holds both.
-unsafe impl[@unsized T: Send, A: Alloc + Send] Send for Box[T, A] { }
-unsafe impl[@unsized T: Sync, A: Alloc + Sync] Sync for Box[T, A] { }
+unsafe impl<@unsized T: Send, A: Alloc + Send> Send for Box<T, A> { }
+unsafe impl<@unsized T: Sync, A: Alloc + Sync> Sync for Box<T, A> { }
 
-impl[@unsized T: Eq, A: Alloc] Eq for Box[T, A] {
+impl<@unsized T: Eq, A: Alloc> Eq for Box<T, A> {
     fn eq(self: &Self, other: &Self) -> bool {
         (**self).eq(&**other)
     }
 }
 
-impl[@unsized T: Ord, A: Alloc] Ord for Box[T, A] {
+impl<@unsized T: Ord, A: Alloc> Ord for Box<T, A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         (**self).cmp(&**other)
     }
 }
 
-impl[@unsized T: Hash, A: Alloc] Hash for Box[T, A] {
+impl<@unsized T: Hash, A: Alloc> Hash for Box<T, A> {
     fn hash(self: &Self, into: &mut Hasher) {
         (**self).hash(into)
     }
 }
 
-impl[@unsized T: Show, A: Alloc] Show for Box[T, A] {
+impl<@unsized T: Show, A: Alloc> Show for Box<T, A> {
     fn show(self: &Self, out: &mut Writer) {
         (**self).show(out)
     }
 }
 
-impl[@unsized T, A: Alloc] Destroy for Box[T, A] {
+impl<@unsized T, A: Alloc> Destroy for Box<T, A> {
     fn destroy(self: &mut Self) {
         unsafe {
             let size = self.pointer.size_of_value()
@@ -98,11 +98,11 @@ impl[@unsized T, A: Alloc] Destroy for Box[T, A] {
 }
 
 @lang(box_get)
-fn box_get[@unsized T, A: Alloc](of: &Box[T, A]) -> &T {
+fn box_get<@unsized T, A: Alloc>(of: &Box<T, A>) -> &T {
     unsafe { &*of.pointer }
 }
 
 @lang(box_get_mut)
-fn box_get_mut[@unsized T, A: Alloc](of: &mut Box[T, A]) -> &mut T {
+fn box_get_mut<@unsized T, A: Alloc>(of: &mut Box<T, A>) -> &mut T {
     unsafe { &mut *of.pointer }
 }

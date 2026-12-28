@@ -6,7 +6,7 @@ use core.slice
 pub(parent) comptime SIZE = 4096_usize
 
 /// 4096 bytes on the stack, of words, as the systems write structs of theirs to it.
-pub struct Buffer { words: Array[u64, 512] }
+pub struct Buffer { words: Array<u64, 512> }
 
 /// A buffer of zeros.
 pub fn new_buffer() -> Buffer {

@@ -10,7 +10,7 @@ use core.vec.Vec
 struct Small { code: i32 }
 struct Big { code: i32 }
 
-impl From[Small] for Big {
+impl From<Small> for Big {
     fn from(value: Small) -> Self { Big(code: value.code) }
 }
 
@@ -19,16 +19,16 @@ trait Fails {
     fn fails(self: &Self) -> Self.Error
 }
 
-impl Fails for Vec[u8] {
+impl Fails for Vec<u8> {
     fn fails(self: &Self) -> Small { Small(code: 1) }
 }
 
-fn tried[T: Fails](from: &T) -> Result[i32, T.Error] {
+fn tried<T: Fails>(from: &T) -> Result<i32, T.Error> {
     fail from.fails()
 }
 
 /// What `tried` fails with is asked once the type of `v` is known, by a later line.
-fn converted(heap: Heap) -> Result[i32, Big] {
+fn converted(heap: Heap) -> Result<i32, Big> {
     mut v = Vec.new(heap)
     let x = tried(&v)?
     v.push(1_u8)

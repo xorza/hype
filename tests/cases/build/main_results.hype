@@ -13,7 +13,7 @@ dependencies = (
 // status, and a `Result` of one.
 struct Silent {}
 
-fn main() -> Result[(), Silent] { }
+fn main() -> Result<(), Silent> { }
 //- kept/package.hype
 name = "corpus.kept"
 dependencies = (std: (path: "{repo}/library/std"))
@@ -21,7 +21,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 @must_close
 struct Lock {}
 
-fn main() -> Result[u8, Lock] { 0 }
+fn main() -> Result<u8, Lock> { 0 }
 //- number/package.hype
 name = "corpus.number"
 //- number/src/main.hype
@@ -30,4 +30,4 @@ fn main() -> i32 { 0 }
 name = "corpus.result"
 dependencies = (std: (path: "{repo}/library/std"))
 //- result/src/main.hype
-fn main() -> Result[i32, i32] { 0 }
+fn main() -> Result<i32, i32> { 0 }

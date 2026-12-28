@@ -15,23 +15,23 @@ use row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 /// Those of one function, filled anew for each.
 pub struct ScopeTree {
     /// A walk down the tree and back up.
-    pub steps: Vec[Step],
+    pub steps: Vec<Step>,
     /// By their scopes, and then by where they are.
-    runs: Vec[ScopeRun],
+    runs: Vec<ScopeRun>,
     /// Where the runs of each scope start, and past the last one.
-    starts: Vec[usize],
+    starts: Vec<usize>,
     /// The run of each scope that is the last so far.
-    lasts: Vec[Option[usize]],
+    lasts: Vec<Option<usize>>,
     /// The first scope inside each one, and the next in the same one.
-    inside: Vec[Option[usize]],
-    next: Vec[Option[usize]],
-    open: Vec[usize],
+    inside: Vec<Option<usize>>,
+    next: Vec<Option<usize>>,
+    open: Vec<usize>,
 }
 
 @derive(Copy, Eq)
 pub enum Step {
-    Open(scope: Id[Scope], has_inside: bool),
-    Close(scope: Id[Scope], has_inside: bool),
+    Open(scope: Id<Scope>, has_inside: bool),
+    Close(scope: Id<Scope>, has_inside: bool),
 }
 
 /// Code that runs for a scope, that of the scopes inside it too.
@@ -108,13 +108,13 @@ impl ScopeTree {
         let count = function.scopes.len()
         self.inside.refill(count, None)
         self.next.refill(count, None)
-        mut at: Option[usize] = None
+        mut at: Option<usize> = None
         // From the last on, so each is put before those after it.
         for scope in (0..count).rev() {
             if self.lasts[scope] is None {
                 continue
             }
-            if object.scopes[Id[Scope].new(first + scope)].above is Some(above) {
+            if object.scopes[Id<Scope>.new(first + scope)].above is Some(above) {
                 let above = above.index() - first
                 let after = self.inside[above]
                 self.next[scope] = after
@@ -130,14 +130,14 @@ impl ScopeTree {
             if at is Some(scope) {
                 let inside = self.inside[scope]
                 self.steps.push(
-                    Step.Open(scope: Id[Scope].new(first + scope), has_inside: inside is Some(_)),
+                    Step.Open(scope: Id<Scope>.new(first + scope), has_inside: inside is Some(_)),
                 )
                 self.open.push(scope)
                 at = inside
             } else if self.open.pop() is Some(scope) {
                 self.steps.push(
                     Step.Close(
-                        scope: Id[Scope].new(first + scope),
+                        scope: Id<Scope>.new(first + scope),
                         has_inside: self.inside[scope] is Some(_),
                     ),
                 )
@@ -149,19 +149,19 @@ impl ScopeTree {
     }
 
     /// The code of a scope of the function, in order.
-    pub fn runs_of(self: &Self, function: &Function, scope: Id[Scope]) -> &[ScopeRun] {
+    pub fn runs_of(self: &Self, function: &Function, scope: Id<Scope>) -> &[ScopeRun] {
         let scope = scope.index() - function.scopes.start()
         &self.runs[self.starts[scope]..self.starts[scope + 1]]
     }
 }
 
 @when(test)
-fn at(source: Id[Source], line: usize) -> SourcePlace {
+fn at(source: Id<Source>, line: usize) -> SourcePlace {
     SourcePlace(source:, line:, col: 1)
 }
 
 @when(test)
-fn in_call(function: Id[Inlinee], above: Option[Id[Scope]], place: SourcePlace) -> Scope {
+fn in_call(function: Id<Inlinee>, above: Option<Id<Scope>>, place: SourcePlace) -> Scope {
     Scope(kind: ScopeKind.Call(InlinedCall(function:, place:)), above:)
 }
 

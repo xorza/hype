@@ -38,7 +38,7 @@ struct ServerCapabilities {
     semantic_tokens_provider: SemanticTokensOptions = COLOR_OPTIONS,
     /// `true`, or options, which an editor is only told that asks for them.
     rename_provider: Json,
-    @JsonOmit code_action_provider: Option[CodeActionOptions],
+    @JsonOmit code_action_provider: Option<CodeActionOptions>,
     completion_provider: TriggerOptions = TriggerOptions(trigger_characters: &["."]),
     signature_help_provider: TriggerOptions = TriggerOptions(trigger_characters: &["(", ","]),
 }
@@ -50,7 +50,7 @@ struct TextDocumentSyncOptions { open_close: bool = true, change: u8 = 1, save: 
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
-struct CodeActionOptions { code_action_kinds: Vec[&Str], resolve_provider: bool = true }
+struct CodeActionOptions { code_action_kinds: Vec<&Str>, resolve_provider: bool = true }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
@@ -59,12 +59,12 @@ struct TriggerOptions { trigger_characters: &[&Str] }
 impl Introduction {
     /// An editor that does not ask for the changes of an action once one is picked is offered none.
     pub fn new(heap: Heap, client: &Client) -> Introduction {
-        mut kinds: Vec[&Str] = Vec.new(heap)
+        mut kinds: Vec<&Str> = Vec.new(heap)
         for kind in &ACTION_KINDS {
             kinds.push(action_kind(*kind))
         }
         let rename = if client.prepares_renames {
-            mut options: OrderedMap[String, Json] = OrderedMap.new(heap)
+            mut options: OrderedMap<String, Json> = OrderedMap.new(heap)
             options.insert(String.from(heap, "prepareProvider"), Json.Bool(true)).drop()
             Json.Object(options.move())
         } else {
@@ -88,14 +88,14 @@ impl Introduction {
 
 /// What the editor is asked to tell of: the files that change on the disk.
 @derive(Encode)
-pub struct RegistrationParams { registrations: Array[Registration, 1] }
+pub struct RegistrationParams { registrations: Array<Registration, 1> }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
 struct Registration { id: &Str, method: &Str, register_options: WatchOptions }
 
 @derive(Encode)
-struct WatchOptions { watchers: Array[Watcher, 1] }
+struct WatchOptions { watchers: Array<Watcher, 1> }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)

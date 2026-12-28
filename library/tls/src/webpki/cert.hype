@@ -18,10 +18,10 @@ pub struct Cert {
     pub subject: &[u8],
     pub spki: &[u8],
 
-    pub basic_constraints: Option[&[u8]],
-    pub eku: Option[&[u8]],
-    pub name_constraints: Option[&[u8]],
-    pub subject_alt_name: Option[&[u8]],
+    pub basic_constraints: Option<&[u8]>,
+    pub eku: Option<&[u8]>,
+    pub name_constraints: Option<&[u8]>,
+    pub subject_alt_name: Option<&[u8]>,
     // Of these it is asked only that they do not stand twice. For the validation of a certificate the key usage is ignored, as
     // `check_issuer_independent_properties` of `verify_cert.hype` says.
     has_key_usage: bool,
@@ -30,15 +30,15 @@ pub struct Cert {
 }
 
 impl Cert {
-    pub fn for_trust_anchor(cert_der: &[u8]) -> Result[Cert, Error] {
+    pub fn for_trust_anchor(cert_der: &[u8]) -> Result<Cert, Error> {
         Cert.from_input(cert_der, UnknownExtensionPolicy.IgnoreCritical)
     }
 
-    pub fn from_der(cert_der: &[u8]) -> Result[Cert, Error] {
+    pub fn from_der(cert_der: &[u8]) -> Result<Cert, Error> {
         Cert.from_input(cert_der, UnknownExtensionPolicy.Strict)
     }
 
-    fn from_input(cert_der: &[u8], ext_policy: UnknownExtensionPolicy) -> Result[Cert, Error] {
+    fn from_input(cert_der: &[u8], ext_policy: UnknownExtensionPolicy) -> Result<Cert, Error> {
         mut outer = Reader.new(cert_der)
         // limited to SEQUENCEs of size 2^16 or less.
         mut signed = der.nested(&mut outer, der.SEQUENCE, Error.TrailingData)?
@@ -112,7 +112,7 @@ impl Cert {
 
 // mozilla::pkix supports v1, v2, v3, and v4, including both the implicit (correct) and explicit (incorrect) encoding of v1.
 // We allow only v3.
-fn version3(input: &mut Reader) -> Result[(), Error] {
+fn version3(input: &mut Reader) -> Result<(), Error> {
     mut tagged = der.nested(
         input,
         der.CONTEXT_SPECIFIC_CONSTRUCTED_0,
@@ -126,7 +126,7 @@ fn version3(input: &mut Reader) -> Result[(), Error] {
     tagged.end(Error.UnsupportedCertVersion)?
 }
 
-pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result[(), Error] {
+pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result<(), Error> {
     // https://tools.ietf.org/html/rfc5280#section-4.1.2.2:
     // * Conforming CAs MUST NOT use serialNumber values longer than 20 octets."
     // * "The serial number MUST be a positive integer [...]"
@@ -144,7 +144,7 @@ fn remember_cert_extension(
     cert: Cert,
     extension: &Extension,
     ext_policy: UnknownExtensionPolicy,
-) -> Result[Cert, Error] from (cert, inner(extension)) {
+) -> Result<Cert, Error> from (cert, inner(extension)) {
     // We don't do anything with certificate policies so we can safely ignore all policy-related stuff. We assume that the
     // policy-related extensions are not marked critical.
     mut cert = cert

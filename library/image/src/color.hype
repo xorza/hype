@@ -9,7 +9,7 @@ export enum Color {
     Srgb,
     Coded(cicp: Cicp),
     /// An [ICC profile](https://www.color.org/specification/ICC.1-2022-05.pdf), as it stands in the file.
-    Profile(icc: Vec[u8]),
+    Profile(icc: Vec<u8>),
     /// A sample is the light to this power, and what the primaries are is not told.
     Gamma(power: f64),
     /// The file says nothing. The web takes it as sRGB.

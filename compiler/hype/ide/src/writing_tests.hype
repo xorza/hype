@@ -81,11 +81,11 @@ comptime API: &Str = "
     pub fn inner() { }
 "
 
-fn completed(heap: Heap, marked: &Str) -> Option[Completion] {
+fn completed(heap: Heap, marked: &Str) -> Option<Completion> {
     completed_of(heap, marked, SHAPES)
 }
 
-fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option[Completion] {
+fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option<Completion> {
     let (text:, cursor:) = unmarked(heap, marked)
     let asked = AskedText.new(heap, text.as_str(), cursor)?
     mut program = unchecked(heap, asked.text.as_str(), shapes)
@@ -149,10 +149,10 @@ test "what may be written is offered" fn(heap: Heap) {
         (text: "use shapes.Point\nfn f(p: &Point) { if p.|\n let x = 1\n}\n", items: of_point),
         (text: "use shapes.Point\nfn f(p: &Point) { let x = [1, p.|\n}\n", items: of_point),
         // Of what is known by its traits.
-        (text: "use shapes.Area\nfn f[T: Area](a: T) { a.| }\n", items: "'area()"),
+        (text: "use shapes.Area\nfn f<T: Area>(a: T) { a.| }\n", items: "'area()"),
         (text: "use shapes.Area\nfn f(a: &dyn Area) { a.| }\n", items: "'area()"),
         // Of a type, which `self` is not written before.
-        (text: "use shapes.Area\nfn f[T: Area](a: T) { T.| }\n", items: "'area(|)"),
+        (text: "use shapes.Area\nfn f<T: Area>(a: T) { T.| }\n", items: "'area(|)"),
         (text: "use shapes.Point\nfn f() { Point.| }\n", items: "'new() 'sum(|) 'go(|) <area(|)"),
         (text: "use shapes.Shape\nfn f() { Shape.| }\n", items: "Dot Line(|)"),
         (
@@ -178,7 +178,7 @@ test "what may be written is offered" fn(heap: Heap) {
         // Of an `impl` block for other arguments, none.
         (
             text:
-                "struct G[T] { t: T }\nimpl[T] G[T] { fn all(self: &Self) { } }\nimpl G[u8] { fn sum(self: &Self) { } }\nimpl G[u16] { fn wide(self: &Self) { } }\nfn f(g: &G[u8]) { g.| }\n",
+                "struct G<T> { t: T }\nimpl<T> G<T> { fn all(self: &Self) { } }\nimpl G<u8> { fn sum(self: &Self) { } }\nimpl G<u16> { fn wide(self: &Self) { } }\nfn f(g: &G<u8>) { g.| }\n",
             items: "t 'all() 'sum()",
         ),
         // Of a module.
@@ -199,12 +199,12 @@ test "what may be written is offered" fn(heap: Heap) {
         // What is in scope, the innermost first, and `e` is not yet. A value stands for no type.
         (
             text:
-                "use shapes.Point\ncomptime S = 1_u8\nfn f[T](mut a: u8, b: T) {\n if true { let c = a }\n for d in 0..1 { |\n }\n let e = 1\n}\n",
+                "use shapes.Point\ncomptime S = 1_u8\nfn f<T>(mut a: u8, b: T) {\n if true { let c = a }\n for d in 0..1 { |\n }\n let e = 1\n}\n",
             items: "d b a T 'S 'f(|) 'Point",
         ),
-        (text: "use shapes.Point\ncomptime S = 1_u8\nfn f[T](a: |) { }\n", items: "T 'Point"),
+        (text: "use shapes.Point\ncomptime S = 1_u8\nfn f<T>(a: |) { }\n", items: "T 'Point"),
         (
-            text: "use shapes.Point\nfn f[T](a: Point) { free(a|) }\n",
+            text: "use shapes.Point\nfn f<T>(a: Point) { free(a|) }\n",
             items: "a T 'f(|) 'Point <Area <Shape",
         ),
         // With letters, what a `use` may bring in too, but for what is private.
@@ -347,7 +347,9 @@ test "a call tells what it takes" fn(heap: Heap) {
         // One with a default may be left out.
         (text: "Size(|)", head: "Size(w: u8, h: u8 = 1 + 2)"),
         (text: "Size(h: |)", head: "Size(w: u8, [h: u8 = 1 + 2])"),
-        (text: "g[u8](|)", head: "g([a: &T], b: fn(T) -> T) -> &T from a"),
+        (text: "g<u8>(|)", head: "g([a: &T], b: fn(T) -> T) -> &T from a"),
+        // The types of a call in it hold commas of their own.
+        (text: "p.go(pair<u8, u8>(2), |)", head: "go(self: &mut Self, by: u8, [to: u8])"),
         (text: "h(|)", head: "h([a: u8]) uses Out, Fs"),
         (text: "(1, |)", head: ""),
         (text: "free({ | })", head: ""),
@@ -357,7 +359,7 @@ test "a call tells what it takes" fn(heap: Heap) {
     for case in &cases {
         let marked = String.from(
             heap,
-            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g[T](a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h(a: u8)\n        uses Out, Fs { }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
+            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g<T>(a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h(a: u8)\n        uses Out, Fs { }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
         )
         let (text:, cursor:) = unmarked(heap, marked.as_str())
         mut program = unchecked(heap, text.as_str(), SHAPES)

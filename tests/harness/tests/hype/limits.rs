@@ -41,7 +41,7 @@ fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
         ),
         ("fn f() { let ", "A(", "a", ")", 252),
         ("struct S { a: ", "*", "u8", "", 253),
-        ("struct S { a: ", "V[", "u8", "]", 253),
+        ("struct S { a: ", "V<", "u8", ">", 253),
         ("struct S { a: ", "fn(", "", ")", 254),
     ];
     let texts: Vec<(String, String)> = nests
@@ -277,7 +277,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
 fn a_function_is_longer_than_a_conditional_branch_reaches() {
     let mut text = String::from(
         "//- package.hype\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n\
-         //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array[Array[u64, 16], 16]\n\n\
+         //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array<Array<u64, 16>, 16>\n\n\
          @cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
     );
     for nth in 0..1_000 {
@@ -377,23 +377,23 @@ fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
         let next = index + 1;
         writeln!(
             text,
-            "struct Before{index} {{ next: Held[Array[(item: Before{next}), 1]] }}"
+            "struct Before{index} {{ next: Held<Array<(item: Before{next}), 1>> }}"
         )
         .unwrap();
         writeln!(text, "struct After{next} {{ next: After{index} }}").unwrap();
     }
     writeln!(text, "struct Before{LAST} {{ value: u8 }}").unwrap();
-    writeln!(text, "comptime WIDE = size_of[After{LAST}]()").unwrap();
+    writeln!(text, "comptime WIDE = size_of<After{LAST}>()").unwrap();
     text.push_str(
-        "struct Held[T] { contents: T }\n\
-         comptime NARROW = size_of[Before0]()\n\
-         fn wide(a: Array[u8, WIDE]) -> Array[u8, 8] { a }\n\
-         fn narrow(a: Array[u8, NARROW]) -> Array[u8, 1] { a }\n\
+        "struct Held<T> { contents: T }\n\
+         comptime NARROW = size_of<Before0>()\n\
+         fn wide(a: Array<u8, WIDE>) -> Array<u8, 8> { a }\n\
+         fn narrow(a: Array<u8, NARROW>) -> Array<u8, 1> { a }\n\
          struct Point { x: i32 }\n\
          impl Point { fn y(self: &Self) -> i32 { self.x } }\n",
     );
     // A type nests 512 deep at most, the `Point` in its boxes among it.
-    let boxes = |count: usize, held: &str| "Box[".repeat(count) + held + &"]".repeat(count);
+    let boxes = |count: usize, held: &str| "Box<".repeat(count) + held + &">".repeat(count);
     writeln!(text, "comptime Inner = {}", boxes(200, "Point")).unwrap();
     writeln!(text, "comptime Middle = {}", boxes(200, "Inner")).unwrap();
     writeln!(text, "comptime Outer = {}", boxes(111, "Middle")).unwrap();

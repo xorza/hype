@@ -44,7 +44,7 @@ impl Show for DesktopError {
 }
 
 // For a program with no error but this one, as `Desktop.run` gives it by the program's own.
-impl From[DesktopError] for DesktopError {
+impl From<DesktopError> for DesktopError {
     fn from(error: DesktopError) -> DesktopError {
         error
     }

@@ -46,7 +46,7 @@ async fn who(heap: Heap, request: Request)
 }
 
 /// What the client gets from `address`.
-async fn got(heap: Heap, client: &Client, address: &Str) -> Result[String, HttpError]
+async fn got(heap: Heap, client: &Client, address: &Str) -> Result<String, HttpError>
         uses Clock, Net, Random, Tasks {
     let url = Url.parse(heap, address) catch why { panic("${why}") }
     let answer = client.send(Method.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
@@ -149,7 +149,7 @@ test "a client that says nothing holds a place for as long as a handshake may ta
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
                 defer tcp.close()
                 let since = Clock.now()
-                assert(tcp.read(&mut Array[u8, 1].filled(0)).await() == Ok(0))
+                assert(tcp.read(&mut Array<u8, 1>.filled(0)).await() == Ok(0))
                 let waited = Clock.now() - since
                 assert(waited >= ServerLimits().handshake_time)
                 assert(waited < ServerLimits().handshake_time + Duration.from_s(1))
@@ -169,7 +169,7 @@ test "a body that goes to the end of the connection has one where the server say
                 async || {
                     let tcp = listener.accept().await() catch why { panic("${why}") }
                     let tls = accepted(heap, tcp.move(), &server).await()
-                    let asked = tls.read(&mut Array[u8, 1000].filled(0)).await()
+                    let asked = tls.read(&mut Array<u8, 1000>.filled(0)).await()
                     assert(asked is Ok(_))
                     let says = "HTTP/1.1 200 OK\r\n\r\nto the end"
                     tls.write(says.as_bytes()).await() catch why { panic("${why}") }
@@ -256,9 +256,9 @@ test "a server says that an answer has ended only where it has" fn(heap: Heap)
 }
 
 /// Reads all that comes into `text`.
-async fn to_the_end(tls: &TlsStream, text: &mut Vec[u8]) -> Result[(), TlsError]
+async fn to_the_end(tls: &TlsStream, text: &mut Vec<u8>) -> Result<(), TlsError>
         uses Clock, Net, Random {
-    mut room = Array[u8, 100].filled(0)
+    mut room = Array<u8, 100>.filled(0)
     loop {
         let count = tls.read(&mut room).await()?
         if count == 0 {
@@ -275,14 +275,14 @@ test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
         let server = ServerConfig.new(heap, certificate(heap))
         let config = ClientConfig.new(heap, &trust)
         // How many bytes count as written.
-        let written: Channel[usize] = Channel.new(heap, 1)
+        let written: Channel<usize> = Channel.new(heap, 1)
         Tasks.join(
             async || {
                 let tcp = listener.accept().await() catch why { panic("${why}") }
                 let tls = accepted(heap, tcp.move(), &server).await()
                 defer tls.close()
                 let count = written.receive().await() catch why { panic("${why}") }
-                mut room: Array[u8, 1000] = Array.filled(0)
+                mut room: Array<u8, 1000> = Array.filled(0)
                 mut read = 0_usize
                 while read < count {
                     read += tls.read(&mut room).await() catch why { panic("${why}") }
@@ -300,7 +300,7 @@ test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
                     Duration.from_s(1),
                 ).await() catch why { panic("${why}") }
                 defer transport.close()
-                let piece: Array[u8, 1000] = Array.filled(1)
+                let piece: Array<u8, 1000> = Array.filled(1)
                 mut count = 0_usize
                 // The other end does not read yet, so one of them waits.
                 loop {
@@ -352,7 +352,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
                 // Longer than the server waits for a piece to go out.
                 Tasks.sleep(Duration.from_s(70)).await().drop()
                 let since = Clock.now()
-                mut room: Array[u8, 1000] = Array.filled(0)
+                mut room: Array<u8, 1000> = Array.filled(0)
                 mut count = 0_usize
                 while count < COUNT {
                     let read = tls.read(&mut room).await() catch why { panic("${why}") }

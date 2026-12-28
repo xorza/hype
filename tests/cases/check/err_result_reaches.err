@@ -11,10 +11,10 @@ src/main.hype:24:64: error: the result reaches what `self` holds, through which 
 impl FirstAt for Names { fn at(self: &mut Self) -> &mut &Str { &mut self.first } }
                                                                ^^^^^^^^^^^^^^^
 src/main.hype:26:44: error: the result reaches what `m` holds, through which a caller could store a shorter reference there, and no signature can show that
-fn view(m: &Mutex[&i64]) -> &Mutex[&i64] { m }
+fn view(m: &Mutex<&i64>) -> &Mutex<&i64> { m }
                                            ^
 src/main.hype:36:54: error: the result reaches constant data, through which a caller could store a shorter reference there, and no signature can show that
-fn constant(cell: &Cell[Constant]) -> &Mutex[&Str] { &cell.held }
+fn constant(cell: &Cell<Constant>) -> &Mutex<&Str> { &cell.held }
                                                      ^^^^^^^^^^
 src/main.hype:40:5: error: two parts of the result reach the same reference, through which a caller could store a shorter one for the other, and no signature can show that
     (one:, other: one)

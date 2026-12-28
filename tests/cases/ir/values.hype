@@ -13,7 +13,7 @@ struct Line { from: Point, to: Point, name: &Str }
 
 impl Copy for Line { }
 
-struct Grid { cells: Array[u8, 16] }
+struct Grid { cells: Array<u8, 16> }
 
 enum Shape { Empty, Dot(at: Point), Square(side: u8, name: &Str) }
 

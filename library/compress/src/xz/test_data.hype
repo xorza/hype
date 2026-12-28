@@ -409,7 +409,7 @@ pub comptime WHOLE: &[Packed] = &[
 ]
 
 /// Files put together by hand, and samples of XZ Utils, in base 16, and what they give where they are right.
-pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[
+pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[
     (
         name: "a block",
         hex:

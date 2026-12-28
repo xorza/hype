@@ -21,10 +21,10 @@ pub struct Stream {
     pub method: Method,
     pub start: Start,
     /// What has come of the body, from `read` on not read yet.
-    body: Vec[u8],
+    body: Vec<u8>,
     read: usize,
     /// How many bytes of it the headers say are still to come.
-    left: Option[u64],
+    left: Option<u64>,
     /// Whether all of the other end's message has come.
     pub is_heard: bool,
     pub trailers: Headers,
@@ -33,7 +33,7 @@ pub struct Stream {
     pub outbound: i64,
     pub rest: Rest,
     /// Why nothing more goes either way.
-    pub failure: Option[HttpError],
+    pub failure: Option<HttpError>,
 }
 
 /// What stands before the body that comes.
@@ -84,7 +84,7 @@ impl Inbound {
     }
 
     /// Gives back what was read, and tells by how much the window grows now, if it does: half of it at once, as each time is a frame.
-    pub fn give_back(self: &mut Self, count: usize) -> Option[u32] {
+    pub fn give_back(self: &mut Self, count: usize) -> Option<u32> {
         self.owed += i64.wrapping_from(count)
         if self.owed < WINDOW / 2 {
             return None
@@ -129,15 +129,15 @@ impl Stream {
     /// Notes how long the body is that comes, and whether there is one.
     pub fn await_body(
         self: &mut Self,
-        length: Option[u64],
+        length: Option<u64>,
         is_over: bool,
-    ) -> Result[(), Malformed] {
+    ) -> Result<(), Malformed> {
         self.left = length
         if is_over { self.end_body() } else { Ok(()) }
     }
 
     /// Takes some of the body.
-    pub fn put(self: &mut Self, bytes: &[u8]) -> Result[(), Malformed] {
+    pub fn put(self: &mut Self, bytes: &[u8]) -> Result<(), Malformed> {
         if self.left is Some(left) {
             if u64.from(bytes.len()) > left {
                 fail Malformed.WrongLength
@@ -158,7 +158,7 @@ impl Stream {
         Ok(())
     }
 
-    pub fn end_body(self: &mut Self) -> Result[(), Malformed] {
+    pub fn end_body(self: &mut Self) -> Result<(), Malformed> {
         if self.left is Some(left) && left > 0 {
             fail Malformed.WrongLength
         }
@@ -167,7 +167,7 @@ impl Stream {
     }
 
     /// How many bytes of the body are to be read yet, come or not, where that is known.
-    pub fn left_to_read(self: &Self) -> Option[u64] {
+    pub fn left_to_read(self: &Self) -> Option<u64> {
         let to_come = if self.is_heard { 0 } else { self.left? }
         Some(to_come + u64.from(self.unread()))
     }
@@ -177,7 +177,7 @@ impl Stream {
     }
 
     /// Fills `into` from its start with the next of the body. 0 is its end, and `None` that nothing has come.
-    pub fn take(self: &mut Self, into: &mut [u8]) -> Option[Result[usize, HttpError]] {
+    pub fn take(self: &mut Self, into: &mut [u8]) -> Option<Result<usize, HttpError>> {
         let count = min(into.len(), self.unread())
         if count > 0 || into.is_empty() {
             into[..count].copy_from(&self.body[self.read..self.read + count])
@@ -191,7 +191,7 @@ impl Stream {
     }
 
     /// Whether more of the body may be sent now: `None` where the other end has no room.
-    pub fn room(self: &Self, of_connection: i64) -> Option[Result[(), HttpError]] {
+    pub fn room(self: &Self, of_connection: i64) -> Option<Result<(), HttpError>> {
         if self.failure is Some(error) {
             return Some(Err(error))
         }
@@ -206,7 +206,7 @@ impl Stream {
     }
 
     /// Takes so many bytes from those that this end's message is to have.
-    pub fn count(self: &mut Self, count: usize) -> Result[(), HttpError] {
+    pub fn count(self: &mut Self, count: usize) -> Result<(), HttpError> {
         match self.rest {
             .All => panic("a message starts before its body"),
             .Unknown(..) => Ok(()),

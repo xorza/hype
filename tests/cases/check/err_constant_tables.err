@@ -17,7 +17,7 @@ src/main.hype:20:10: note: here
 comptime POINTER: *i32 = pointer()
          ^^^^^^^
 src/main.hype:29:10: error: `BLOCK` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
-comptime BLOCK: Option[*mut u8] = unsafe { heap_alloc(8, 8) }
+comptime BLOCK: Option<*mut u8> = unsafe { heap_alloc(8, 8) }
          ^^^^^
 src/main.hype:32:39: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
 comptime CLOSURE: &fn(i32) -> i32 = &|n| n
@@ -26,7 +26,7 @@ src/main.hype:33:10: error: `DYN` holds a `fn`, a `dyn` or a reference into itse
 comptime DYN: &dyn Named = &5_i32
          ^^^
 src/main.hype:34:10: error: `DYNS` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
-comptime DYNS: Array[&dyn Named, 1] = [&TABLE[0]]
+comptime DYNS: Array<&dyn Named, 1> = [&TABLE[0]]
          ^^^^
 src/main.hype:37:26: error: the result refers to `Plain(x: 1)`, which ends with the call
 comptime PLAIN: &Plain = &Plain(x: 1)
@@ -74,8 +74,8 @@ src/main.hype:46:24: note: a value in no place ends with its statement
 fn part() -> &[&i32] { &[&TABLE[0]] }
                        ^^^^^^^^^^^^
 src/main.hype:50:10: error: `SOME_DYN` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
-comptime SOME_DYN: Option[&dyn Named] = {
+comptime SOME_DYN: Option<&dyn Named> = {
          ^^^^^^^^
 src/main.hype:55:10: error: `SOME_FN` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
-comptime SOME_FN: Option[&fn(i32) -> i32] = {
+comptime SOME_FN: Option<&fn(i32) -> i32> = {
          ^^^^^^^

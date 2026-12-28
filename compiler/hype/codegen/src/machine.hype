@@ -24,7 +24,7 @@ pub trait Machine {
 
     /// Whether a load or a store takes an address of a base, a word multiplied by `scale` where there
     /// is one, and an offset.
-    fn reaches(self: &Self, access: Access, scale: Option[u8], offset: i32) -> bool
+    fn reaches(self: &Self, access: Access, scale: Option<u8>, offset: i32) -> bool
 
     /// What an instruction asks of the registers, but a call, a system call and what a call gives.
     fn needs(self: &Self, function: &Function, op: Op) -> Needs
@@ -84,18 +84,18 @@ pub trait Machine {
     fn frame_address(self: &mut Self, to: Reg, offset: u64)
 
     /// The address of something of the program.
-    fn address_of(self: &mut Self, to: Reg, target: Id[Named])
+    fn address_of(self: &mut Self, to: Reg, target: Id<Named>)
 
     /// The address of a variable of a library, out of the eight bytes the loader wrote it to.
-    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named])
+    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>)
 
     /// A call of a function of the program.
-    fn call(self: &mut Self, target: Id[Named])
+    fn call(self: &mut Self, target: Id<Named>)
 
     /// A call of a function of a library, through the eight bytes the loader wrote its address to.
     /// `variadic_floats` is how many registers of floats pass its arguments, of a function that takes
     /// more of them than its parameters.
-    fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize])
+    fn call_import(self: &mut Self, import: Id<Named>, variadic_floats: Option<usize>)
 
     /// A call of the function whose distance from `table` is in the four bytes `offset` past it.
     fn call_slot(self: &mut Self, table: Reg, offset: u64)
@@ -110,7 +110,7 @@ pub trait Machine {
 
     /// What follows a system call of Linux that started a thread: where it gave 0, the new thread runs
     /// `run`, given the word at its stack pointer, and ends.
-    fn run_thread(self: &mut Self, run: Id[Named])
+    fn run_thread(self: &mut Self, run: Id<Named>)
 
     /// Where the system starts the program, with the stack it made.
     fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start)
@@ -118,14 +118,14 @@ pub trait Machine {
     /// What a failed check runs: prints the text whose address and length are the first two arguments
     /// to the standard error, and ends the program. It calls `lock` first, where there is one, which
     /// does not return where another thread panics.
-    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]])
+    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option<Id<Named>>)
 
     /// Where a library of `system` starts a thread, with a word by its own convention: runs `run`, given the word, and ends the thread.
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named])
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>)
 
     /// What `system` calls at a fault: runs `run`, given where it says which address is at fault, and where
     /// the registers are, and has the program go on from there if that returns.
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named])
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>)
 
     /// What the handler of a signal returns to on Linux: the kernel gives the registers back.
     fn write_signal_return(self: &mut Self)
@@ -150,7 +150,7 @@ pub struct Step {
     /// How its result is held.
     pub class: Class,
     /// Where its result goes, for one that gives any.
-    pub result: Option[AnyReg],
+    pub result: Option<AnyReg>,
     pub places: Places,
 }
 
@@ -159,7 +159,7 @@ pub struct Step {
 pub struct BranchStep { pub function: &Function, pub test: Test, pub places: Places }
 
 /// Where an instruction reads each value of its own, in turn.
-pub comptime Places = Array[Place, 3]
+pub comptime Places = Array<Place, 3>
 
 /// Where an instruction reads a value.
 @derive(Copy, Eq)
@@ -178,7 +178,7 @@ pub struct Mem { pub base: Reg, pub offset: i64 }
 /// What the system starts: it keeps where the arguments and the environment are in `words`,
 /// `start_data`'s, and goes on.
 @derive(Copy)
-pub struct Start { pub words: Id[Named], pub then: Then }
+pub struct Start { pub words: Id<Named>, pub then: Then }
 
 /// How a program goes on once it started.
 @derive(Copy)
@@ -188,12 +188,12 @@ pub enum Then {
     /// On Linux, where it loads a library, the C library's `__libc_start_main` sets itself and the others
     /// up, calls `main`, which is by its convention, and ends the program, with what is written to its
     /// files.
-    Library(main: Id[Named]),
+    Library(main: Id<Named>),
 }
 
 /// The program's `main`, and what the library has run before it, where it has.
 @derive(Copy)
-pub struct Main { pub runtime: Option[Id[Named]], pub function: Id[Named], pub status: Status }
+pub struct Main { pub runtime: Option<Id<Named>>, pub function: Id<Named>, pub status: Status }
 
 /// The status a program ends with once its first function returns.
 @derive(Copy, Eq)
@@ -205,13 +205,13 @@ pub enum Status {
 }
 
 /// The register that an instruction gives its word in.
-pub fn given(result: Option[AnyReg]) -> Reg {
+pub fn given(result: Option<AnyReg>) -> Reg {
     let reg = result else { panic("the instruction gives a value") }
     reg.reg()
 }
 
 /// The register that an instruction gives its float in.
-pub fn given_fp(result: Option[AnyReg]) -> FpReg {
+pub fn given_fp(result: Option<AnyReg>) -> FpReg {
     let reg = result else { panic("the instruction gives a value") }
     reg.fp()
 }

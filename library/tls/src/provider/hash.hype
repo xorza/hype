@@ -36,7 +36,7 @@ impl HashAlgorithm {
 
 /// The hash of a text, or what authenticates one: rustls' `Output` and its `Tag`.
 @derive(Copy)
-pub struct Output { buf: Array[u8, OUTPUT_MAX], used: usize }
+pub struct Output { buf: Array<u8, OUTPUT_MAX>, used: usize }
 
 pub comptime OUTPUT_MAX = 48_usize
 

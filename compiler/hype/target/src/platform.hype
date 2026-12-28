@@ -27,7 +27,7 @@ export comptime KERNEL32: &Str = "kernel32.dll"
 
 impl Os {
     /// The library of a function of C that names none. Linux has none that is the system's.
-    export fn library(self: Self) -> Option[&Str] {
+    export fn library(self: Self) -> Option<&Str> {
         match self {
             .Linux => None,
             .Macos => Some(LIB_SYSTEM),
@@ -43,7 +43,7 @@ export enum Libc { Usual, Musl }
 
 impl Target {
     /// The target `name` spells, or `None` where the compiler has none of it.
-    export fn from_name(name: &Str) -> Option[Target] {
+    export fn from_name(name: &Str) -> Option<Target> {
         let (before: arch, after: os) = name.split_once('-')?
         let arch = match arch {
             "aarch64" => Arch.Aarch64,
@@ -75,7 +75,7 @@ impl Target {
 
     /// The path of what starts a program that loads a library, which each C library for Linux fixes. `None` where
     /// the system is another.
-    export fn loader(self: Self) -> Option[&Str] {
+    export fn loader(self: Self) -> Option<&Str> {
         if self.os != Os.Linux {
             return None
         }
@@ -94,7 +94,7 @@ impl Target {
 
 /// What a loader is asked for a library by: its name, and the folder to look in where the name does not say it.
 @derive(Copy, Eq)
-export struct LibraryName { export name: &Str, export folder: Option[&Str] }
+export struct LibraryName { export name: &Str, export folder: Option<&Str> }
 
 /// The name, as `from_name` reads it.
 impl Show for Target {

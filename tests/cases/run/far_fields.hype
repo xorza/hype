@@ -10,7 +10,7 @@ use core.marker.Copy
 use core.vec.Vec
 use std.out.Out
 
-struct Far { before: Array[Array[u64, 64], 80], text: &Str, count: i64 }
+struct Far { before: Array<Array<u64, 64>, 80>, text: &Str, count: i64 }
 
 @cold
 fn set(far: &mut Far, count: i64) {
@@ -26,7 +26,7 @@ fn show(far: &Far)
 
 // More than an instruction holds the size of. Nothing here is as large, so it is never copied.
 @derive(Copy)
-struct Vast { bytes: Array[Array[Array[Array[u64, 64], 64], 64], 2048], last: u8 }
+struct Vast { bytes: Array<Array<Array<Array<u64, 64>, 64>, 64>, 2048>, last: u8 }
 
 @cold
 unsafe fn beyond(at: *mut u64, vast: *mut Vast, count: usize) -> u64 {

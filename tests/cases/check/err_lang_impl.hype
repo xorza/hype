@@ -3,8 +3,8 @@
 use json.twice.half
 
 @lang impl bool { fn twice(self: Self) -> i32 { 1 } }
-@lang impl[T] [T] { fn count(self: &Self) -> usize { 1 } }
-@lang(integer) impl[T] T { fn twice(self: Self) -> i32 { 1 } }
+@lang impl<T> [T] { fn count(self: &Self) -> usize { 1 } }
+@lang(integer) impl<T> T { fn twice(self: Self) -> i32 { 1 } }
 
 trait Twice { fn twice(self: Self) -> i32 }
 impl Twice for bool { fn twice(self: Self) -> i32 { 1 } }

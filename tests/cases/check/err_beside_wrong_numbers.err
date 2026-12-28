@@ -37,8 +37,8 @@ fn k() -> &mut [i32] { &mut 4 }
 src/main.hype:13:20: error: expected `&[f64]`, found `&{integer}`
 fn l() -> &[f64] { &4 }
                    ^^
-src/main.hype:14:29: error: expected `Array[i32, 2]`, found an integer
-fn m() -> &Array[i32, 2] { &4 }
+src/main.hype:14:29: error: expected `Array<i32, 2>`, found an integer
+fn m() -> &Array<i32, 2> { &4 }
                             ^
 src/main.hype:15:20: error: expected `bool`, found an integer
 fn n() -> &bool { &4 }

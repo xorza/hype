@@ -20,11 +20,11 @@ use syntax.token.TokenId
 export struct Called {
     export def: DefId,
     /// Of each parameter, in their order.
-    export args: Vec[Argument],
+    export args: Vec<Argument>,
     /// The places that the body gives away by ending with them. One written with no `.move()` takes it anywhere else.
-    export moved: Vec[NodeId],
+    export moved: Vec<NodeId>,
     /// The numbers of what the body ends with that the type of the function's result says that of.
-    export numbers: Vec[OpenNumber],
+    export numbers: Vec<OpenNumber>,
     /// The names that the body binds, its parameters the first.
     export bound: &[TokenId],
     /// Whether `Self` is the same type in the body as where the call is.
@@ -50,21 +50,21 @@ export struct Argument {
     export node: NodeId,
     export meant: Meant,
     /// The numbers of it that the parameter alone says the type of.
-    export numbers: Vec[OpenNumber],
+    export numbers: Vec<OpenNumber>,
     /// Whether the parameter alone states the type of what is given.
     export is_taken_for_another: bool,
     /// Where the body names the parameter.
-    export reads: Vec[Read],
+    export reads: Vec<Read>,
     /// Whether the value may stand there for it.
     export is_free: bool,
 }
 
 /// That which is written at `node`. `None` of any that is no plain call of a function with a body, or whose body leaves it
 /// before its end.
-export fn called(code: &Code, node: NodeId) -> Option[Called] {
+export fn called(code: &Code, node: NodeId) -> Option<Called> {
     let hir = &code.body.hir
     let program = code.program
-    mut found: Option[ExprId] = None
+    mut found: Option<ExprId> = None
     for expr in hir.tables.exprs.ids() {
         if hir.tables.nodes[expr] == node && hir.tables.exprs[expr] is .Call(..) {
             if found is Some(_) {
@@ -130,7 +130,7 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
 }
 
 /// The arguments of a call as they are written, what is before the dot of a method the first of them.
-fn written(code: &Code, node: NodeId, count: usize) -> Option[Vec[NodeId]] {
+fn written(code: &Code, node: NodeId, count: usize) -> Option<Vec<NodeId>> {
     let ast = code.ast()
     let (callee:, args:) = match ast.node(node) {
         .Call(callee:, args:) => (callee:, args: ast.list(args)),
@@ -150,7 +150,7 @@ fn written(code: &Code, node: NodeId, count: usize) -> Option[Vec[NodeId]] {
 }
 
 /// `given`, which is written at `node`, for the parameter `nth` of the body `of`.
-fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> Option[Argument] {
+fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> Option<Argument> {
     let hir = &code.body.hir
     // It would end as the block does, and not after the call.
     if code.lends_ended(given) {
@@ -253,7 +253,7 @@ fn is_kept(code: &Code) -> bool {
 }
 
 /// Pushes the expressions that `expr` has the value of one of.
-fn push_ends(code: &Code, expr: ExprId, out: &mut Vec[ExprId]) {
+fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) {
     let hir = &code.body.hir
     match hir.tables.exprs[expr] {
         .Block(tail: Some(tail), ..) => push_ends(code, tail, out),

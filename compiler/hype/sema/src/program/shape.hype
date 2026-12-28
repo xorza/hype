@@ -17,14 +17,14 @@ pub struct Shape {
 /// What each region of each field of a shape is of, by their positions among the type's: `of_field`
 /// holds where each field's end, one field's after another's.
 @derive(Eq)
-pub struct ShapeRegions { pub positions: Vec[OfRegion[usize]], pub of_field: Vec[usize] }
+pub struct ShapeRegions { pub positions: Vec<OfRegion<usize>>, pub of_field: Vec<usize> }
 
 impl ShapeRegions {
     pub fn new(heap: Heap) -> ShapeRegions {
         ShapeRegions(positions: Vec.new(heap), of_field: Vec.new(heap))
     }
     /// Those of the field at the position `field`.
-    pub fn field(self: &Self, field: usize) -> &[OfRegion[usize]] {
+    pub fn field(self: &Self, field: usize) -> &[OfRegion<usize>] {
         let start = if field == 0 { 0 } else { self.of_field[field - 1] }
         &self.positions[start..self.of_field[field]]
     }
@@ -34,4 +34,4 @@ impl ShapeRegions {
 /// one of no value's, `type Item = &Str` in an `impl Iterator for Digits`, whose references are to
 /// the program's constant data.
 @derive(Copy, Eq)
-pub struct OfRegion[R] { pub position: usize, pub region: Option[R] }
+pub struct OfRegion<R> { pub position: usize, pub region: Option<R> }

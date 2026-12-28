@@ -21,7 +21,7 @@ use vulkan.vulkan_driver.VulkanDriver
 use vulkan.vulkan_image.{image_of, whole_of}
 use vulkan.vulkan_pipeline.{depth_number, numbers_of}
 
-pub unsafe fn begin(device: &VulkanDriver, buffer: VkCommandBuffer) -> Result[(), GpuError] {
+pub unsafe fn begin(device: &VulkanDriver, buffer: VkCommandBuffer) -> Result<(), GpuError> {
     let info = vulkan.VkCommandBufferBeginInfo(
         flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     )
@@ -36,7 +36,7 @@ pub unsafe fn begin_part(
     device: &VulkanDriver,
     buffer: VkCommandBuffer,
     formats: &Formats,
-) -> Result[(), GpuError] {
+) -> Result<(), GpuError> {
     let (formats: color_formats, count:) = numbers_of(formats)
     let of_pass = vulkan.VkCommandBufferInheritanceRenderingInfo(
         viewMask: 0,
@@ -114,7 +114,7 @@ pub unsafe fn begin_pass(
     size: Pixels,
     draws: Draws,
 ) {
-    mut colors: Array[VkRenderingAttachmentInfo, COLORS_MAX] = Array.filled(
+    mut colors: Array<VkRenderingAttachmentInfo, COLORS_MAX> = Array.filled(
         attachment(None, vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE),
     )
     for (at:, item: color) in targets.colors.iter().enumerate() {
@@ -162,7 +162,7 @@ pub unsafe fn begin_pass(
     unsafe { (device.commands.vkCmdBeginRendering)(buffer, &info) }
 }
 
-fn attachment(picture: Option[&Picture], load: i32) -> VkRenderingAttachmentInfo {
+fn attachment(picture: Option<&Picture>, load: i32) -> VkRenderingAttachmentInfo {
     VkRenderingAttachmentInfo(
         imageView: match picture {
             Some(picture) => VkImageView(handle: picture.view.number),

@@ -35,7 +35,7 @@ src/main.hype:33:7: error: a test takes the heap, `heap: Heap`, and values made 
 test "returns a number" fn() -> i32 { 0 }
       ^^^^^^^^^^^^^^^^
 src/main.hype:35:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
-test "returns a status or an error" fn() -> Result[u8, Hidden] { 0 }
+test "returns a status or an error" fn() -> Result<u8, Hidden> { 0 }
       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:37:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
 test "has no default" fn() uses Clock { }
@@ -44,7 +44,7 @@ src/main.hype:39:7: error: a test starts with one implementation of `Clock`, and
 test "has a dyn" fn() uses dyn Clock { }
       ^^^^^^^^^
 src/main.hype:41:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
-test "hides its error" fn() -> Result[(), Hidden] { }
+test "hides its error" fn() -> Result<(), Hidden> { }
       ^^^^^^^^^^^^^^^
 src/main.hype:43:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @off(false)

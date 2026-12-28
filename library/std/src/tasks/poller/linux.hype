@@ -56,7 +56,7 @@ pub unsafe fn new() -> System {
     }
 }
 
-pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
+pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
     let what = IN | OUT | RDHUP | ET
     let given = unsafe { add(queue, (*source).number, what, u64.from(source.address())) }
     if given < 0 { fail i32.from(-given) } else { Ok(()) }
@@ -77,7 +77,7 @@ pub unsafe fn wake(alarm: usize) {
     unsafe { syscall(WRITE, alarm, at.address(), 8, 0, 0, 0) }.drop()
 }
 
-pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option<i64>) -> usize {
     // A `timespec`: the seconds, then the nanoseconds past them.
     let time = match ns {
         Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],

@@ -450,7 +450,7 @@ trait Get { fn get(self: &Self) -> i32 }
 impl Get for m.P { @cold fn get(self: &Self) -> i32 { self.x } }
 impl Get for n.P { @cold fn get(self: &Self) -> i32 { self.x } }
 
-@cold fn got[T: Get](value: T) -> i32 { value.get() }
+@cold fn got<T: Get>(value: T) -> i32 { value.get() }
 
 fn main() {
     got(m.make()).drop()
@@ -489,9 +489,9 @@ fn main() {
         [
             ("main.main", "src/main.hype"),
             ("mona.first/m.make", "mona.first/src/m.hype"),
-            ("main.got[mona.first/m.P]", "src/main.hype"),
+            ("main.got<mona.first/m.P>", "src/main.hype"),
             ("mona.second/n.make", "mona.second/src/n.hype"),
-            ("main.got[mona.second/n.P]", "src/main.hype"),
+            ("main.got<mona.second/n.P>", "src/main.hype"),
             ("mona.second/m.one", "mona.second/src/m.hype"),
             ("main.<mona.first/m.P as main.Get>.get", "src/main.hype"),
             ("main.<mona.second/n.P as main.Get>.get", "src/main.hype"),
@@ -507,7 +507,7 @@ fn twice(n: i64) -> i64 {
     double
 }
 
-@cold fn moved(at: &Point, name: &Str, by: Option[i64]) -> i64 {
+@cold fn moved(at: &Point, name: &Str, by: Option<i64>) -> i64 {
     let y = twice(at.y)
     let y = if by is Some(more) { y + more } else { y }
     let add = |x: i64| x + y
@@ -516,15 +516,15 @@ fn twice(n: i64) -> i64 {
 
 @cold fn call(f: &fn(i64) -> i64) -> i64 { f(1) }
 
-trait Cell[T] {
+trait Cell<T> {
     type Unit
     fn unit(self: &Self) -> Self.Unit
 }
-impl Cell[bool] for Point {
+impl Cell<bool> for Point {
     type Unit = i64
     fn unit(self: &Self) -> i64 { self.x }
 }
-@cold fn told(it: &dyn Cell[bool, Unit = i64]) -> i64 { it.unit() }
+@cold fn told(it: &dyn Cell<bool, Unit = i64>) -> i64 { it.unit() }
 
 fn main() {
     moved(&Point(x: 1, y: 2), \"ab\", Some(3)).drop()
@@ -548,17 +548,17 @@ fn a_function_has_its_variables_where_they_are_known() {
 main.moved
     at: &main.Point
     name: &str
-    by: hype.core/option.Option[i64]
+    by: hype.core/option.Option<i64>
     let y: i64 from 10
     let more: i64 from 10
     let y: i64 from 11
     let add: main.moved.{closure#0} from 12
     main.twice
         n: i64
-main.<main.Point as main.Cell[bool]>.unit
+main.<main.Point as main.Cell<bool>>.unit
     self: &main.Point
 main.told
-    it: &dyn main.Cell[bool, Unit = i64]
+    it: &dyn main.Cell<bool, Unit = i64>
 main.moved.{closure#0}
     x: i64
     let y: i64 from 11
@@ -597,7 +597,7 @@ main.moved
     let add: main::moved::closure$0
     main.twice
         n: i64
-main.<main.Point as main.Cell[bool]>.unit
+main.<main.Point as main.Cell<bool>>.unit
     self: main::Point*
 main.told
     let it: ref$<dyn$<main::Cell<bool,assoc$<Unit,i64> > > >
@@ -641,7 +641,7 @@ enum Shape { Circle(radius: f64), Rect(w: u16, h: u16), Empty }
 
 enum Only { One(a: u8) }
 
-struct register { shape: Shape, only: Only, next: Option[&register], ways: Array[Option[Way], 3] }
+struct register { shape: Shape, only: Only, next: Option<&register>, ways: Array<Option<Way>, 3> }
 
 enum Way { Up, Down }
 

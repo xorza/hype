@@ -1,5 +1,5 @@
 src/main.hype:4:28: error: `Missing` is not declared
-struct Army { units: Array[Missing, 2] }
+struct Army { units: Array<Missing, 2> }
                            ^^^^^^^
 src/main.hype:16:19: error: `Missing` is not declared
     type Output = Missing
@@ -13,33 +13,33 @@ src/main.hype:22:45: error: `Missing` is not declared
 src/main.hype:27:45: error: `Missing` is not declared
     fn index(self: &Self, index: usize) -> &Missing { loop { } }
                                             ^^^^^^^
-src/main.hype:29:24: error: `Army` does not implement `IndexMut[usize]`
+src/main.hype:29:24: error: `Army` does not implement `IndexMut<usize>`
 fn a(mut army: Army) { army[0] = Soldier(hp: 1) }
                        ^^^^^^^
-src/main.hype:30:24: error: `Army` does not implement `IndexMut[usize]`
+src/main.hype:30:24: error: `Army` does not implement `IndexMut<usize>`
 fn b(mut army: Army) { army[0].hp -= 1 }
                        ^^^^^^^
-src/main.hype:31:25: error: `Army` does not implement `IndexMut[usize]`
+src/main.hype:31:25: error: `Army` does not implement `IndexMut<usize>`
 fn b1(mut army: Army) { army[0].hp = 1 }
                         ^^^^^^^
-src/main.hype:32:38: error: `Army` does not implement `IndexMut[usize]`
+src/main.hype:32:38: error: `Army` does not implement `IndexMut<usize>`
 fn b2(mut army: Army) { let x = &mut army[0] }
                                      ^^^^^^^
-src/main.hype:33:26: error: `Whole` does not implement `IndexMut[usize]`
+src/main.hype:33:26: error: `Whole` does not implement `IndexMut<usize>`
 fn c(mut whole: Whole) { whole[0] = Soldier(hp: 1) }
                          ^^^^^^^^
-src/main.hype:34:26: error: `Whole` does not implement `IndexMut[usize]`
+src/main.hype:34:26: error: `Whole` does not implement `IndexMut<usize>`
 fn d(mut whole: Whole) { whole[0].hp -= 1 }
                          ^^^^^^^^
 src/main.hype:35:28: error: `Missing` is not declared
 fn d1(mut whole: Whole, x: Missing) { whole[0] = x }
                            ^^^^^^^
-src/main.hype:35:39: error: `Whole` does not implement `IndexMut[usize]`
+src/main.hype:35:39: error: `Whole` does not implement `IndexMut<usize>`
 fn d1(mut whole: Whole, x: Missing) { whole[0] = x }
                                       ^^^^^^^^
-src/main.hype:41:26: error: `Fifth` does not implement `IndexMut[usize]`
+src/main.hype:41:26: error: `Fifth` does not implement `IndexMut<usize>`
 fn i(mut third: Fifth) { third[0] = Soldier(hp: 1) }
                          ^^^^^^^^
-src/main.hype:42:26: error: `Fifth` does not implement `IndexMut[usize]`
+src/main.hype:42:26: error: `Fifth` does not implement `IndexMut<usize>`
 fn j(mut third: Fifth) { third[0].hp -= 1 }
                          ^^^^^^^^

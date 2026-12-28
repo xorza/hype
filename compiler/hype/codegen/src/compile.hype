@@ -42,7 +42,7 @@ export fn compile(
     entry: InstanceId,
     verify: Verify,
     forms: &mut Forms,
-) -> Result[Object, CodegenError]
+) -> Result<Object, CodegenError>
         uses Threads {
     assert(program.is_sound())
     let target = program.target
@@ -57,21 +57,21 @@ export fn compile(
         Err(cause) => fail CodegenError.Unbuilt(cause),
     }
     match target.arch {
-        .Aarch64 => object_of[A64Assembler](heap, system, program, functions.move(), entry, verify),
-        .X86_64 => object_of[X64Assembler](heap, system, program, functions.move(), entry, verify),
+        .Aarch64 => object_of<A64Assembler>(heap, system, program, functions.move(), entry, verify),
+        .X86_64 => object_of<X64Assembler>(heap, system, program, functions.move(), entry, verify),
     }
 }
 
 /// The code of a program: where it starts, then every function it reaches, each after the one that first
 /// names it, so the object is the same however the threads ran.
-fn object_of[M: Machine + Send](
+fn object_of<M: Machine + Send>(
     heap: Heap,
     system: Os,
     program: &Program,
     functions: Functions,
     entry: InstanceId,
     verify: Verify,
-) -> Result[Object, CodegenError]
+) -> Result<Object, CodegenError>
         uses Threads {
     let registers = M.registers(heap, system)
     let job = Job(
@@ -82,10 +82,10 @@ fn object_of[M: Machine + Send](
         registers: &registers,
         verify:,
     )
-    mut writers: Vec[Writer[M]] = write_all(heap, job, &functions)
+    mut writers: Vec<Writer<M>> = write_all(heap, job, &functions)
     // The object is as large as what they wrote, and the functions are read no more.
     functions.drop()
-    mut places: Map[Item, (writer: usize, index: usize)] = Map.new(heap)
+    mut places: Map<Item, (writer: usize, index: usize)> = Map.new(heap)
     for writer in 0..writers.len() {
         let functions = writers[writer].functions.as_slice()
         for index in 0..functions.len() {
@@ -109,9 +109,9 @@ fn object_of[M: Machine + Send](
 }
 
 /// Has several threads write the functions of a program, each those that no other took.
-fn write_all[M: Machine + Send](heap: Heap, job: Job, functions: &Functions) -> Vec[Writer[M]]
+fn write_all<M: Machine + Send>(heap: Heap, job: Job, functions: &Functions) -> Vec<Writer<M>>
         uses Threads {
-    mut waiting: Vec[(instance: InstanceId, function: &Function)] = Vec.new(heap)
+    mut waiting: Vec<(instance: InstanceId, function: &Function)> = Vec.new(heap)
     for (key: instance, value: function) in &functions.list {
         waiting.push((instance: *instance, function:))
     }
@@ -119,7 +119,7 @@ fn write_all[M: Machine + Send](heap: Heap, job: Job, functions: &Functions) -> 
     waiting.as_mut_slice().sort_by(|a, b| b.function.insts.len().cmp(&a.function.insts.len()))
     let waiting = waiting.as_slice()
     let count = min(1 + waiting.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
-    mut writers = (0..count).map(|_| Writer[M].new(heap)).collect(heap)
+    mut writers = (0..count).map(|_| Writer<M>.new(heap)).collect(heap)
     let next = Atomic.new(0_usize)
     Threads.each(writers.as_mut_slice(), |writer| {
         loop {

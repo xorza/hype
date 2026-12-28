@@ -13,7 +13,7 @@ use sema.program.limits.RUN
 use standing.Standing
 
 /// Changes, in the order of the files and of the places in each, and what the program with them is held to.
-export struct Tried { export changes: Vec[Change], export trial: Trial }
+export struct Tried { export changes: Vec<Change>, export trial: Trial }
 
 /// What a program with the changes is held to.
 export enum Trial {
@@ -22,7 +22,7 @@ export enum Trial {
     /// written.
     Written(standing: Standing, file: String, message: String, count: usize),
     /// Nothing is wrong that was not before, by `errors`, and each name stands for what it did.
-    Refactored(standing: Standing, errors: Vec[String]),
+    Refactored(standing: Standing, errors: Vec<String>),
 }
 
 impl Trial {
@@ -41,7 +41,7 @@ impl Trial {
 
     /// Why the changes are not to be made, where they are not: `after` is the program that has them, as it is read. As
     /// much of it is checked as that takes.
-    export fn refusal(self: &Self, after: &mut Program) -> Option[String] {
+    export fn refusal(self: &Self, after: &mut Program) -> Option<String> {
         match self {
             .Rename(rename) => {
                 check(after)

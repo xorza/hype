@@ -47,14 +47,14 @@ struct Options {
     port: u16,
     shim_id: u64,
     host_name: &Str,
-    protocols: Vec[&Str],
+    protocols: Vec<&Str>,
     /// The files of the certificate that this end shows, and of its key.
     cert_file: &Str,
     key_file: &Str,
     /// The file of the authority whose clients a server trusts.
     trusted_file: &Str,
     /// Whether a server asks a client for a certificate.
-    asks: Option[ClientCertificate],
+    asks: Option<ClientCertificate>,
     /// How many connections follow the first.
     resumes: u32,
     /// How many seconds there are between two of them.
@@ -70,20 +70,20 @@ struct Options {
     export_label: &Str,
     export_context: &Str,
     has_export_context: bool,
-    expect_handshake_kind: Option[HandshakeKind],
+    expect_handshake_kind: Option<HandshakeKind>,
     /// Whether the connections that follow are to go on with the session.
     expect_resumed: bool,
-    expect_version: Option[ProtocolVersion],
-    expect_curve_id: Option[NamedGroup],
-    on_initial_expect_curve_id: Option[NamedGroup],
-    on_resume_expect_curve_id: Option[NamedGroup],
+    expect_version: Option<ProtocolVersion>,
+    expect_curve_id: Option<NamedGroup>,
+    on_initial_expect_curve_id: Option<NamedGroup>,
+    on_resume_expect_curve_id: Option<NamedGroup>,
 }
 
 /// Why the program ends, with what it says of it.
 struct Quit { status: u8, why: &Str }
 
 impl Options {
-    fn read(heap: Heap, args: &[&Str]) -> Result[Options, Quit] from inner(args) {
+    fn read(heap: Heap, args: &[&Str]) -> Result<Options, Quit> from inner(args) {
         mut opts = Options(
             is_server: false,
             port: 0,
@@ -340,7 +340,7 @@ impl Options {
     }
 }
 
-fn number[T: Parse](text: &Str) -> T {
+fn number<T: Parse>(text: &Str) -> T {
     T.parse(text) catch _ { panic("no number") }
 }
 
@@ -370,7 +370,7 @@ async fn main(heap: Heap) -> u8
     0
 }
 
-async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
+async fn ask(heap: Heap, opts: &Options) -> Result<(), Quit> from static
         uses Clock, Fs, Net, Random {
     let trust = Trust.of(Authorities.new(heap))
     mut config = ClientConfig.new(heap, &trust)
@@ -401,7 +401,7 @@ async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
     return ()
 }
 
-async fn serve(heap: Heap, opts: &Options) -> Result[(), Quit] from static
+async fn serve(heap: Heap, opts: &Options) -> Result<(), Quit> from static
         uses Clock, Fs, Net, Random {
     mut config = ServerConfig.new(heap, certified(heap, opts))
     if opts.asks is Some(need) {
@@ -441,7 +441,7 @@ fn certified(heap: Heap, opts: &Options) -> CertifiedKey
     }
 }
 
-fn read_file(heap: Heap, path: &Str) -> Vec[u8]
+fn read_file(heap: Heap, path: &Str) -> Vec<u8>
         uses Fs {
     let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
     defer file.close()
@@ -474,10 +474,10 @@ async fn exec(
     opts: &Options,
     session: Connection,
     count: u32,
-) -> Result[(), Quit] from static
+) -> Result<(), Quit> from static
         uses Clock, Net, Random {
     let tcp = connected(opts.port).await()
-    mut id = Array[u8, 8].filled(0)
+    mut id = Array<u8, 8>.filled(0)
     for at in 0..8_u64 {
         id[usize.wrapping_from(at)] = u8.wrapping_from(opts.shim_id >> (8 * at))
     }
@@ -500,7 +500,7 @@ struct Exchange {
     session: Connection,
     tcp: TcpStream,
     /// What is written once it can be.
-    pending: Vec[u8],
+    pending: Vec<u8>,
     /// Whether the other end is gone.
     is_cut: bool,
     /// Whether this end said that no more comes.
@@ -508,7 +508,7 @@ struct Exchange {
 }
 
 impl Exchange {
-    async fn run(self: &mut Self, opts: &Options, count: u32) -> Result[(), Quit] from static
+    async fn run(self: &mut Self, opts: &Options, count: u32) -> Result<(), Quit> from static
             uses Clock, Net, Random {
         mut sent_message = false
         mut sent_exporter = false
@@ -568,7 +568,7 @@ impl Exchange {
                 self.check(opts, count)
             }
 
-            mut buf = Array[u8, 1024].filled(0)
+            mut buf = Array<u8, 1024>.filled(0)
             let len = self.session.read(&mut buf[..opts.read_size])
             if len == 0 {
                 if self.session.is_finished() {
@@ -637,7 +637,7 @@ impl Exchange {
     }
 
     /// Seals what is pending, as much as there is room for.
-    fn write_pending(self: &mut Self) -> Result[(), Quit] from static {
+    fn write_pending(self: &mut Self) -> Result<(), Quit> from static {
         if self.sent_shutdown {
             self.pending.clear()
         }
@@ -651,7 +651,7 @@ impl Exchange {
         return ()
     }
 
-    async fn flush(self: &mut Self) -> Result[(), Quit] from static
+    async fn flush(self: &mut Self) -> Result<(), Quit> from static
             uses Net {
         loop {
             self.write_pending()?
@@ -665,7 +665,7 @@ impl Exchange {
         }
     }
 
-    async fn read_all_bytes(self: &mut Self) -> Result[(), Quit] from static
+    async fn read_all_bytes(self: &mut Self) -> Result<(), Quit> from static
             uses Clock, Net, Random {
         let room = self.session.room() else { panic("no room") }
         match self.tcp.read(room).await() {
@@ -682,7 +682,7 @@ impl Exchange {
         return ()
     }
 
-    fn process(self: &mut Self) -> Result[(), Error]
+    fn process(self: &mut Self) -> Result<(), Error>
             uses Clock, Random {
         self.session.process()?
         if self.session.is_certificate_awaited() {
@@ -699,7 +699,7 @@ impl Exchange {
         self.tcp.finish() catch _ { }
 
         // wait for EOF
-        mut buf = Array[u8, 512].filled(0)
+        mut buf = Array<u8, 512>.filled(0)
         loop {
             match self.tcp.read(&mut buf).await() {
                 Ok(0) | Err(_) => { return },

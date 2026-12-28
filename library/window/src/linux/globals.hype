@@ -15,18 +15,18 @@ use platform.linux.wayland_protocol.{
 }
 
 pub struct Globals {
-    compositor: Option[WlCompositor],
-    wm_base: Option[XdgWmBase],
-    pub decorations: Option[ZxdgDecorationManagerV1],
-    pub viewporter: Option[WpViewporter],
-    pub fractional_scales: Option[WpFractionalScaleManagerV1],
-    pub cursor_shapes: Option[WpCursorShapeManagerV1],
-    pub pointer_warp: Option[WpPointerWarpV1],
-    pub data_devices: Option[WlDataDeviceManager],
-    pub shm: Option[WlShm],
-    pub subcompositor: Option[WlSubcompositor],
-    pub text_inputs: Option[ZwpTextInputManagerV3],
-    pub exporter: Option[ZxdgExporterV2],
+    compositor: Option<WlCompositor>,
+    wm_base: Option<XdgWmBase>,
+    pub decorations: Option<ZxdgDecorationManagerV1>,
+    pub viewporter: Option<WpViewporter>,
+    pub fractional_scales: Option<WpFractionalScaleManagerV1>,
+    pub cursor_shapes: Option<WpCursorShapeManagerV1>,
+    pub pointer_warp: Option<WpPointerWarpV1>,
+    pub data_devices: Option<WlDataDeviceManager>,
+    pub shm: Option<WlShm>,
+    pub subcompositor: Option<WlSubcompositor>,
+    pub text_inputs: Option<ZwpTextInputManagerV3>,
+    pub exporter: Option<ZxdgExporterV2>,
 }
 
 impl Globals {
@@ -91,7 +91,7 @@ impl Globals {
     }
 
     /// Whether all is there that a window needs.
-    pub fn check(self: &Self) -> Result[(), DesktopError] {
+    pub fn check(self: &Self) -> Result<(), DesktopError> {
         if self.compositor is None {
             fail DesktopError.Lacks(Need.WlCompositor)
         }

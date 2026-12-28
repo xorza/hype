@@ -1,39 +1,33 @@
 src/main.hype:2:18: error: this takes no generic arguments
-fn a() { let k = None[Str](1) }
+fn a() { let k = None<Str>(1) }
                  ^^^^^^^^^
 src/main.hype:3:18: error: this takes no generic arguments
-fn b() { let k = Some[Str](1) }
+fn b() { let k = Some<Str>(1) }
                  ^^^^^^^^^
 src/main.hype:4:29: error: this takes no generic arguments
-fn c() -> Result[i32, u8] { Ok[Nope](1) }
+fn c() -> Result<i32, u8> { Ok<Nope>(1) }
                             ^^^^^^^^
-src/main.hype:5:18: error: nothing here states the argument of `T`: a call states it in `[]`
-fn d() { let k = None[i32] }
-                 ^^^^
-src/main.hype:5:23: error: expected a value
-fn d() { let k = None[i32] }
-                      ^^^
-src/main.hype:6:18: error: nothing here states the argument of `T`: a call states it in `[]`
-fn e() { let k = Option.None[i32] }
-                 ^^^^^^^^^^^
-src/main.hype:6:30: error: expected a value
-fn e() { let k = Option.None[i32] }
-                             ^^^
+src/main.hype:5:18: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+fn d() { let k = None<i32> }
+                 ^^^^^^^^^
+src/main.hype:6:18: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+fn e() { let k = Option.None<i32> }
+                 ^^^^^^^^^^^^^^^^
 src/main.hype:7:18: error: this takes no generic arguments
-fn f() { let k = Option.Some[Str](1_i32) }
+fn f() { let k = Option.Some<Str>(1_i32) }
                  ^^^^^^^^^^^^^^^^
 src/main.hype:8:34: error: this takes no generic arguments
-fn g(o: Option[i32]) { match o { Some[Str](x) => { }, None => { } } }
+fn g(o: Option<i32>) { match o { Some<Str>(x) => { }, None => { } } }
                                  ^^^^^^^^^
 src/main.hype:9:34: error: this takes no generic arguments
-fn h(o: Option[i32]) { match o { Option.Some[Str](x) => { }, None => { } } }
+fn h(o: Option<i32>) { match o { Option.Some<Str>(x) => { }, None => { } } }
                                  ^^^^^^^^^^^^^^^^
 src/main.hype:10:50: error: expected a pattern
-fn i(o: Option[i32]) { match o { Some(x) => { }, None[Str] => { } } }
+fn i(o: Option<i32>) { match o { Some(x) => { }, None<Str> => { } } }
                                                  ^^^^^^^^^
 src/main.hype:11:10: error: `Option.None` has no fields, and is written with no `()`
 fn j() { None(1) }
          ^^^^^^^
 src/main.hype:12:10: error: `missing` is not declared
-fn k() { missing[Str](1) }
+fn k() { missing<Str>(1) }
          ^^^^^^^

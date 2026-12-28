@@ -44,7 +44,7 @@ comptime PROGRAM = "
     use std.bench.Bench
 
     @cases(5)
-    test "a list" fn(list: Vec[u64], after: u8) { }
+    test "a list" fn(list: Vec<u64>, after: u8) { }
 
     bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
 
@@ -107,7 +107,7 @@ fn written(heap: Heap, executable: &Str, args: &[&Str]) -> String
     outcome.output.text(heap)
 }
 
-test "a case is made of the numbers that it is handed" fn(heap: Heap) -> Result[(), IoError]
+test "a case is made of the numbers that it is handed" fn(heap: Heap) -> Result<(), IoError>
         uses Clock, Env, Fs, Out, Processes, Threads {
     let folder = "build/protocol-tests"
     let executable = built(heap, folder, TestKind.Test)
@@ -148,7 +148,7 @@ test "a case is made of the numbers that it is handed" fn(heap: Heap) -> Result[
     Fs.remove_all(heap, folder)
 }
 
-test "a bench tells its name and what a turn of it found" fn(heap: Heap) -> Result[(), IoError]
+test "a bench tells its name and what a turn of it found" fn(heap: Heap) -> Result<(), IoError>
         uses Clock, Env, Fs, Out, Processes, Threads {
     let folder = "build/protocol-benches"
     let executable = built(heap, folder, TestKind.Bench)

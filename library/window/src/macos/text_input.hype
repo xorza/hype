@@ -31,7 +31,7 @@ pub struct KeptArea {
 
 impl KeptArea {
     /// None for what no method of input is to see: a password is typed by the keys alone.
-    pub fn new(heap: Heap, area: &TextArea) -> Option[KeptArea] {
+    pub fn new(heap: Heap, area: &TextArea) -> Option<KeptArea> {
         if area.purpose is .Password | .Pin {
             return None
         }
@@ -59,7 +59,7 @@ impl KeptArea {
     }
 
     /// The text of `range`, or None where there is none of it.
-    pub fn part(self: &Self, range: NSRange) -> Option[&Str] {
+    pub fn part(self: &Self, range: NSRange) -> Option<&Str> {
         let text = self.text.as_str()
         if range.location == NSNotFound {
             return None
@@ -70,7 +70,7 @@ impl KeptArea {
     }
 
     /// How many bytes `range` has before the caret and after it, or None where it is what a text takes the place of by itself.
-    fn around(self: &Self, range: NSRange) -> Option[Sides] {
+    fn around(self: &Self, range: NSRange) -> Option<Sides> {
         if range.location == NSNotFound || range == self.selected() {
             return None
         }
@@ -96,7 +96,7 @@ pub struct Composition {
     len: usize,
     selected: NSRange,
     /// What was typed while the system deals with a key, or None while it does not.
-    typed: Option[Deque[Event]],
+    typed: Option<Deque<Event>>,
     /// The system said what the key does that types nothing.
     is_command: bool,
 }
@@ -107,7 +107,7 @@ pub struct TypedKey {
     pub is_taken: bool,
     /// What it brings comes before the key itself: it ended what was composed, and does what it does besides.
     pub is_after: bool,
-    pub events: Deque[Event],
+    pub events: Deque<Event>,
 }
 
 impl Composition {
@@ -120,7 +120,7 @@ impl Composition {
     }
 
     /// Where it is, in units of the text that it is put in at the caret, or `NOWHERE`.
-    pub fn marked(self: &Self, area: Option[&KeptArea]) -> NSRange {
+    pub fn marked(self: &Self, area: Option<&KeptArea>) -> NSRange {
         if self.len == 0 {
             return NOWHERE
         }
@@ -128,7 +128,7 @@ impl Composition {
     }
 
     /// What is selected, in it or in the text.
-    pub fn selected(self: &Self, area: Option[&KeptArea]) -> NSRange {
+    pub fn selected(self: &Self, area: Option<&KeptArea>) -> NSRange {
         if self.len == 0 {
             return match area {
                 Some(area) => area.selected(),
@@ -165,9 +165,9 @@ impl Composition {
         self: &mut Self,
         text: &Str,
         range: NSRange,
-        area: Option[&KeptArea],
+        area: Option<&KeptArea>,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         self.end(window, events)
         self.take_back(range, area, window, events)
@@ -188,9 +188,9 @@ impl Composition {
         text: &Str,
         selected: NSRange,
         range: NSRange,
-        area: Option[&KeptArea],
+        area: Option<&KeptArea>,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         if text.is_empty() {
             self.end(window, events)
@@ -215,7 +215,7 @@ impl Composition {
     }
 
     /// Nothing is composed any more.
-    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
         if self.len > 0 {
             self.len = 0
             let text = String.new(self.heap)
@@ -226,9 +226,9 @@ impl Composition {
     fn take_back(
         self: &mut Self,
         range: NSRange,
-        area: Option[&KeptArea],
+        area: Option<&KeptArea>,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let area = area else { return }
         if area.around(range) is Some(Sides(before:, after:)) {
@@ -236,7 +236,7 @@ impl Composition {
         }
     }
 
-    fn tell(self: &mut Self, event: Event, events: &mut Deque[Event]) {
+    fn tell(self: &mut Self, event: Event, events: &mut Deque<Event>) {
         match &mut self.typed {
             Some(typed) => typed.push_back(event.move()),
             None => events.push_back(event.move()),
@@ -244,7 +244,7 @@ impl Composition {
     }
 }
 
-fn start_of(area: Option[&KeptArea]) -> usize {
+fn start_of(area: Option<&KeptArea>) -> usize {
     match area {
         Some(area) => area.selected().location,
         None => 0,
@@ -289,7 +289,7 @@ test "what is composed takes the place of what was, and a key is the program's u
 ) {
     let id = WindowId(number: 7)
     let area = text_area(heap)
-    mut events: Deque[Event] = Deque.new(heap)
+    mut events: Deque<Event> = Deque.new(heap)
     mut composition = Composition.new(heap)
     // A letter that is typed as it is.
     composition.begin_key()

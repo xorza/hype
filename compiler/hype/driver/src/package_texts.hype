@@ -26,14 +26,14 @@ use std.process.Processes
 
 pub struct PackageTexts {
     /// Depth first, in the order the manifests name them, which is the order the program gets them in.
-    pub packages: Vec[PackageText],
+    pub packages: Vec<PackageText>,
     /// The modules of the packages, in the order of those.
-    pub modules: Vec[ModuleText],
+    pub modules: Vec<ModuleText>,
 }
 
 pub struct PackageText {
     /// `None` of the `core` that this compiler holds, which no graph has.
-    pub node: Option[usize],
+    pub node: Option<usize>,
     pub manifest: SourceFile,
     /// How many of the modules are its own, which follow those of the packages before it.
     pub module_count: usize,
@@ -41,14 +41,14 @@ pub struct PackageText {
 
 pub struct ModuleText {
     /// Its path in the package: `["world", "map"]`.
-    pub path: Vec[String],
+    pub path: Vec<String>,
     pub file: SourceFile,
 }
 
 impl PackageTexts {
     /// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
     /// order a manifest names them.
-    pub fn read(heap: Heap, graph: &mut PackageGraph) -> Result[PackageTexts, LoadError]
+    pub fn read(heap: Heap, graph: &mut PackageGraph) -> Result<PackageTexts, LoadError>
             uses Clock, Env, Fs, Out, Processes {
         graph.resolve()?
         let is_read = Vec.filled(heap, graph.nodes.len(), false)
@@ -71,7 +71,7 @@ struct Reading {
     heap: Heap,
     texts: PackageTexts,
     /// Of each node, whether it is in `texts`.
-    is_read: Vec[bool],
+    is_read: Vec<bool>,
 }
 
 /// A package whose dependencies are being read, and the one to read next.
@@ -81,7 +81,7 @@ struct Open { node: usize, next: usize }
 impl Reading {
     /// Reads the package every other one sees: the member that is it of the workspace of what is
     /// built, or the one this compiler holds. What is read may be it already.
-    fn read_core(self: &mut Self, graph: &mut PackageGraph) -> Result[(), LoadError]
+    fn read_core(self: &mut Self, graph: &mut PackageGraph) -> Result<(), LoadError>
             uses Clock, Env, Fs {
         let is_read = self.texts.packages.iter().any(|package| {
             package.node is Some(node) && graph.nodes[node].name() == Some(CORE_PACKAGE)
@@ -118,7 +118,7 @@ impl Reading {
         folder: &Str,
         path: &Str,
         text: &Str,
-    ) -> Result[SourceFile, LoadError] {
+    ) -> Result<SourceFile, LoadError> {
         let name = String.from(self.heap, "${folder}/${path}")
         let text = reader.text(self.heap, name.as_str()) else text
         package_files.source(self.heap, name.move(), String.from(self.heap, text))
@@ -130,7 +130,7 @@ impl Reading {
         self: &mut Self,
         graph: &mut PackageGraph,
         node: usize,
-    ) -> Result[(), LoadError]
+    ) -> Result<(), LoadError>
             uses Fs {
         // One before it may depend on it.
         if self.is_read[node] {
@@ -138,7 +138,7 @@ impl Reading {
         }
         self.read_package(graph, node)?
         // The one asked for first: at most one a package, each read once.
-        mut open: Vec[Open] = Vec.new(self.heap)
+        mut open: Vec<Open> = Vec.new(self.heap)
         open.push(Open(node:, next: 0))
         while !open.is_empty() {
             let innermost = open.len() - 1
@@ -160,7 +160,7 @@ impl Reading {
     }
 
     /// Reads one package.
-    fn read_package(self: &mut Self, graph: &mut PackageGraph, node: usize) -> Result[(), LoadError]
+    fn read_package(self: &mut Self, graph: &mut PackageGraph, node: usize) -> Result<(), LoadError>
             uses Fs {
         let heap = self.heap
         let manifest = graph.nodes[node].take_source()?

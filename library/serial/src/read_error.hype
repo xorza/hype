@@ -10,7 +10,7 @@ use form.Form
 
 /// It is one pointer, as each value that is read comes back beside one, as serde_json's.
 @derive(Eq)
-export struct ReadError { told: Box[Told] }
+export struct ReadError { told: Box<Told> }
 
 @derive(Eq)
 struct Told {

@@ -16,7 +16,7 @@ use platform.linux.wayland_protocol.{WlSeat, WlTouch, WlTouchEvent}
 use pointer.{Button, Place, TouchPhase}
 use window.WindowId
 
-pub struct Touch { object: WlTouch, fingers: Vec[Finger] }
+pub struct Touch { object: WlTouch, fingers: Vec<Finger> }
 
 /// One that is down, by the compositor's number, with where it last was: only `down` says the window, and `up` says neither.
 @derive(Copy)
@@ -27,7 +27,7 @@ impl Touch {
         Touch(object:, fingers: Vec.new(heap))
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
         mut touch = self.move()
         touch.cancel(events)
         unsafe { touch.object.release() }
@@ -38,7 +38,7 @@ impl Touch {
         event: &WlTouchEvent,
         seat: WlSeat,
         windows: &mut [Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         match *event {
             .Down(serial:, time:, surface:, id:, x:, y:) => {
@@ -75,7 +75,7 @@ impl Touch {
         }
     }
 
-    fn cancel(self: &mut Self, events: &mut Deque[Event]) {
+    fn cancel(self: &mut Self, events: &mut Deque<Event>) {
         for finger in &self.fingers {
             if finger.zone == Zone.Content {
                 events.push_back(finger.event(TouchPhase.Cancelled))

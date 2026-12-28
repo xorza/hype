@@ -18,7 +18,7 @@ pub struct CheckedSink {
     /// The type of the value that is next.
     node: usize,
     /// What is open, the outermost first.
-    open: Vec[Open],
+    open: Vec<Open>,
 }
 
 @derive(Copy)
@@ -28,7 +28,7 @@ impl CheckedSink {
     /// Writes after what is in `out`, `stated` first, which is `schema` as bytes.
     pub fn new(
         heap: Heap,
-        out: Vec[u8],
+        out: Vec<u8>,
         lists: Lists,
         schema: Schema,
         stated: &[u8],
@@ -39,7 +39,7 @@ impl CheckedSink {
         CheckedSink(bytes: bytes.move(), schema:, node: schema.root, open: Vec.new(heap))
     }
 
-    pub fn finish(self: Self) -> Vec[u8] {
+    pub fn finish(self: Self) -> Vec<u8> {
         let CheckedSink(bytes:, ..) = self.move()
         bytes.move().finish()
     }

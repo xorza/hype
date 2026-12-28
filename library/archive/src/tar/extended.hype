@@ -8,11 +8,11 @@ use std.time.Time
 
 /// What of a file is said beside its head, and wins over it.
 pub struct Extended {
-    pub name: Option[String],
-    pub link: Option[String],
+    pub name: Option<String>,
+    pub link: Option<String>,
     /// Below 2^63.
-    pub size: Option[u64],
-    pub modified: Option[Time],
+    pub size: Option<u64>,
+    pub modified: Option<Time>,
 }
 
 impl Extended {
@@ -21,7 +21,7 @@ impl Extended {
     }
 
     /// What POSIX's lines say, of which the last wins. Of what is `Malformed` the place is not known here.
-    pub fn read(heap: Heap, lines: &[u8]) -> Result[Extended, ArchiveError] {
+    pub fn read(heap: Heap, lines: &[u8]) -> Result<Extended, ArchiveError> {
         mut it = Extended.new()
         mut rest = lines
         while !rest.is_empty() {
@@ -70,7 +70,7 @@ impl Extended {
 }
 
 /// A name, or where a link leads.
-pub fn text_of(heap: Heap, bytes: &[u8]) -> Result[String, ArchiveError] {
+pub fn text_of(heap: Heap, bytes: &[u8]) -> Result<String, ArchiveError> {
     if bytes.is_empty() || bytes.contains(&0) {
         fail ArchiveError.Malformed(0)
     }
@@ -79,7 +79,7 @@ pub fn text_of(heap: Heap, bytes: &[u8]) -> Result[String, ArchiveError] {
 }
 
 /// Puts a line behind `out`, which starts with how long it is, these digits too.
-pub fn write_line(out: &mut Vec[u8], heap: Heap, key: &Str, value: &Str) {
+pub fn write_line(out: &mut Vec<u8>, heap: Heap, key: &Str, value: &Str) {
     // A space, a `=` and the end of the line.
     let others = key.len() + value.len() + 3
     mut len = others + 1
@@ -101,7 +101,7 @@ fn digits(number: usize) -> usize {
     count
 }
 
-fn line_of(bytes: &[u8]) -> Option[(key: &[u8], value: &[u8], len: usize)] {
+fn line_of(bytes: &[u8]) -> Option<(key: &[u8], value: &[u8], len: usize)> {
     let space = bytes.position(&0x20)?
     let len = digits_of(&bytes[..space])?
     if len > u64.from(bytes.len()) {
@@ -117,7 +117,7 @@ fn line_of(bytes: &[u8]) -> Option[(key: &[u8], value: &[u8], len: usize)] {
 }
 
 /// A number below 2^63 of nothing but digits.
-fn digits_of(bytes: &[u8]) -> Option[u64] {
+fn digits_of(bytes: &[u8]) -> Option<u64> {
     if bytes.is_empty() {
         return None
     }
@@ -132,7 +132,7 @@ fn digits_of(bytes: &[u8]) -> Option[u64] {
 }
 
 /// Seconds since 1970, with a part of one behind a `.`, of which what is below a nanosecond is left out.
-fn time_of(bytes: &[u8]) -> Option[Time] {
+fn time_of(bytes: &[u8]) -> Option<Time> {
     let is_before = bytes.starts_with("-".as_bytes())
     let rest = if is_before { &bytes[1..] } else { bytes }
     let point = rest.position(&0x2e) else rest.len()

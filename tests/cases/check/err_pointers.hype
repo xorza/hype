@@ -3,7 +3,7 @@ name = "hype.core"
 unsafe = true
 //- src/main.hype
 @lang
-impl[T] *T {
+impl<T> *T {
     @intrinsic
     pub unsafe fn add(self: Self, count: usize) -> *T
 
@@ -22,7 +22,7 @@ impl[T] *T {
     pub unsafe fn address(self: Self) -> usize
 
     @intrinsic
-    pub fn cast[U](self: Self) -> *U { self.cast() }
+    pub fn cast<U>(self: Self) -> *U { self.cast() }
 
     @intrinsic
     pub fn cast_mut(self: Self) -> *T
@@ -32,7 +32,7 @@ impl[T] *T {
 fn size_of() -> usize
 
 @intrinsic
-fn align_of[T]() -> u32
+fn align_of<T>() -> u32
 
 // Safe where the compiler's is not, of fewer words, and returning what is no option.
 @intrinsic
@@ -107,13 +107,13 @@ fn panic_end()
 
 // Of fewer words than there are.
 @intrinsic
-unsafe fn start_data() -> *mut Array[usize, 8]
+unsafe fn start_data() -> *mut Array<usize, 8>
 
 @intrinsic
 fn core_files() -> &[u8]
 
 @intrinsic
-fn from_address[T](address: usize) -> *T
+fn from_address<T>(address: usize) -> *T
 
 trait Raw {
     unsafe fn read(self: &Self) -> i64
@@ -130,10 +130,10 @@ impl Raw for Cell {
 impl Cell {
     // A struct's block, and a trait's, hold no function of the compiler's.
     @intrinsic
-    fn cast[U](self: Self) -> *U
+    fn cast<U>(self: Self) -> *U
 }
 
-struct Name { text: Array[u8, 4] }
+struct Name { text: Array<u8, 4> }
 
 unsafe fn first(p: *i64) -> i64 {
     // A body of an `unsafe fn` writes its own blocks.
@@ -143,7 +143,7 @@ unsafe fn first(p: *i64) -> i64 {
 
 fn run(f: fn(*i64) -> i64) { }
 
-fn through[R: Raw](raw: &R, shown: &dyn Raw) -> i64 {
+fn through<R: Raw>(raw: &R, shown: &dyn Raw) -> i64 {
     raw.read() + shown.read() + unsafe { raw.read() }
 }
 

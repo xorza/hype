@@ -17,23 +17,23 @@ use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection,
 /// `destroying`.
 struct Liveness {
     mir: &Mir,
-    destroying: &BitSet[Block],
+    destroying: &BitSet<Block>,
     regions: &Regions,
     /// The locals live before the point the walk is at, which goes from a body's end to its start.
-    state: SparseMap[Local, ()],
+    state: SparseMap<Local, ()>,
     /// The number of the point the walk is at, or came from last: where the run starts that it is in.
     start: usize,
     /// One past the last point of the run each local live is in.
-    ends: Vec[usize],
+    ends: Vec<usize>,
     /// The runs that end the walk has seen the start of.
-    found: Vec[(local: LocalId, run: Run)],
+    found: Vec<(local: LocalId, run: Run)>,
 }
 
 /// The runs of points where each local is live, in their order.
 pub(parent) struct LiveRuns {
-    runs: Vec[Run],
+    runs: Vec<Run>,
     /// Those of each local, by its index.
-    of_locals: Vec[Run],
+    of_locals: Vec<Run>,
 }
 
 impl LiveRuns {
@@ -46,7 +46,7 @@ impl LiveRuns {
 pub(parent) fn live_runs(
     heap: Heap,
     mir: &Mir,
-    destroying: &BitSet[Block],
+    destroying: &BitSet<Block>,
     points: &Points,
     regions: &Regions,
 ) -> LiveRuns {
@@ -62,9 +62,9 @@ pub(parent) fn live_runs(
         found: Vec.new(heap),
     )
     // The locals live where each block starts.
-    mut entry: SparseMaps[Local, ()] = SparseMaps.new(heap, block_count, local_count)
+    mut entry: SparseMaps<Local, ()> = SparseMaps.new(heap, block_count, local_count)
     let continued = mir.continued(heap)
-    mut next_live: SparseMap[Local, ()] = SparseMap.new(heap, local_count)
+    mut next_live: SparseMap<Local, ()> = SparseMap.new(heap, local_count)
     // Each round but the last adds a local to some block's set, and a block's set holds
     // each local once. What the last one finds is right, as no set changes under it.
     let round_count = block_count * local_count + 1
@@ -107,9 +107,9 @@ impl Liveness {
     fn start_after(
         self: &mut Self,
         block: BlockId,
-        continued: &BitSet[Block],
-        entry: &SparseMaps[Local, ()],
-        next_live: &mut SparseMap[Local, ()],
+        continued: &BitSet<Block>,
+        entry: &SparseMaps<Local, ()>,
+        next_live: &mut SparseMap<Local, ()>,
     ) {
         let next = block.index() + 1
         // What is live where a continued block starts is live here, and is no one's list.

@@ -26,27 +26,27 @@ impl Names {
 trait FirstAt { fn at(self: &mut Self) -> &mut &Str }
 impl FirstAt for Names { fn at(self: &mut Self) -> &mut &Str { &mut self.first } }
 
-fn view(m: &Mutex[&i64]) -> &Mutex[&i64] { m }
+fn view(m: &Mutex<&i64>) -> &Mutex<&i64> { m }
 
-struct Any[T] { first: T }
-impl[T] Any[T] { fn first_mut(self: &mut Self) -> &mut T { &mut self.first } }
+struct Any<T> { first: T }
+impl<T> Any<T> { fn first_mut(self: &mut Self) -> &mut T { &mut self.first } }
 
 trait Holds { type Held }
 struct Constant { }
 impl Holds for Constant { type Held = &Str }
-struct Cell[T: Holds] { held: Mutex[T.Held] }
+struct Cell<T: Holds> { held: Mutex<T.Held> }
 
-fn constant(cell: &Cell[Constant]) -> &Mutex[&Str] { &cell.held }
+fn constant(cell: &Cell<Constant>) -> &Mutex<&Str> { &cell.held }
 
-fn itself() -> (one: Option[*mut &Str], other: Option[*mut &Str]) {
-    let one: Option[*mut &Str] = None
+fn itself() -> (one: Option<*mut &Str>, other: Option<*mut &Str>) {
+    let one: Option<*mut &Str> = None
     (one:, other: one)
 }
 
 // What is given by value is the result's.
-fn more(words: Vec[&Str]) -> Vec[&Str] { words }
+fn more(words: Vec<&Str>) -> Vec<&Str> { words }
 
-fn more_short(heap: Heap, words: Vec[&Str]) {
+fn more_short(heap: Heap, words: Vec<&Str>) {
     mut all = more(words.move())
     {
         let short = String.from(heap, "a")
@@ -55,8 +55,8 @@ fn more_short(heap: Heap, words: Vec[&Str]) {
     all.push("b")
 }
 
-fn once[T](f: fn() -> T) -> T { f() }
-fn put[T](at: &mut T, value: T) { *at = value.move() }
+fn once<T>(f: fn() -> T) -> T { f() }
+fn put<T>(at: &mut T, value: T) { *at = value.move() }
 
 fn of_a_closure() -> i64 {
     let far = 1_i64

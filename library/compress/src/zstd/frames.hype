@@ -23,7 +23,7 @@ pub struct Frames {
 
 /// What the head of a frame says.
 @derive(Copy)
-struct Frame { len: Option[u64], has_sum: bool, block_max: usize }
+struct Frame { len: Option<u64>, has_sum: bool, block_max: usize }
 
 /// What is met next.
 @derive(Copy)
@@ -65,7 +65,7 @@ impl Stages for Frames {
         self.frame.block_max + PAD
     }
 
-    fn len_stated(self: &Self) -> Option[u64] {
+    fn len_stated(self: &Self) -> Option<u64> {
         self.frame.len
     }
 
@@ -75,7 +75,7 @@ impl Stages for Frames {
         read: &mut usize,
         room: &mut [u8],
         place: &mut Place,
-    ) -> Result[Stop, UnpackError] {
+    ) -> Result<Stop, UnpackError> {
         if self.phase is .End && *read < input.len() {
             self.phase = Phase.Magic
         }
@@ -185,7 +185,7 @@ impl Stages for Frames {
 }
 
 impl Frames {
-    fn set_frame(self: &mut Self, place: &mut Place) -> Result[(), UnpackError] {
+    fn set_frame(self: &mut Self, place: &mut Place) -> Result<(), UnpackError> {
         let first = self.held.byte(0)
         if first & 8 != 0 {
             fail MALFORMED
@@ -237,7 +237,7 @@ impl Frames {
         *place = next
     }
 
-    fn end_block(self: &mut Self, is_last: bool, place: &Place) -> Result[(), UnpackError] {
+    fn end_block(self: &mut Self, is_last: bool, place: &Place) -> Result<(), UnpackError> {
         if self.frame.len is Some(len) && (place.given > len || is_last && place.given < len) {
             fail MALFORMED
         }

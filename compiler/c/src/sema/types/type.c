@@ -74,7 +74,7 @@ Type slice_of(Arena *arena, Type element) {
 }
 Type array_of(Arena *arena, Type element, Argument length) {
     Buffer name = {.arena = arena};
-    write_string(&name, "Array[");
+    write_string(&name, "Array<");
     write_string(&name, nested_type_name(element));
     write_string(&name, ", ");
     if (length.symbol) {
@@ -82,7 +82,7 @@ Type array_of(Arena *arena, Type element, Argument length) {
     } else {
         decimal(&name, (size_t)length.bits);
     }
-    write_string(&name, "]");
+    write_string(&name, ">");
     repeat(&name, 0, 1);
     ArrayType *array = NEW(arena, ArrayType, 1);
     *array =

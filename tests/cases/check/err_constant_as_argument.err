@@ -2,91 +2,91 @@ src/main.hype:8:26: error: expected `usize`, found `bool`
  comptime X: usize = 4 + true
                          ^^^^
 src/main.hype:9:46: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
- fn inner() -> usize { let y: Array[u8, Self.N] = [0, 0, 0]
+ fn inner() -> usize { let y: Array<u8, Self.N> = [0, 0, 0]
                                              ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:13:48: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn e(x: Array[u8, 3]) { let y: Array[u8, G[u8].N] = x }
+fn e(x: Array<u8, 3>) { let y: Array<u8, G<u8>.N> = x }
                                                ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:15:30: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn g() -> usize { take[G[u8].N]() + take[S.N]() + take[G.N]() }
+fn g() -> usize { take<G<u8>.N>() + take<S.N>() + take<G.N>() }
                              ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:15:56: error: `G` takes 1 generic argument, and 0 are written
-fn g() -> usize { take[G[u8].N]() + take[S.N]() + take[G.N]() }
+fn g() -> usize { take<G<u8>.N>() + take<S.N>() + take<G.N>() }
                                                        ^
 src/main.hype:16:32: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn h(x: V[3]) { let y: V[G[u8].N] = x }
+fn h(x: V<3>) { let y: V<G<u8>.N> = x }
                                ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
-src/main.hype:16:37: error: `V[3]` is not copyable: `.move()` gives it away
-fn h(x: V[3]) { let y: V[G[u8].N] = x }
+src/main.hype:16:37: error: `V<3>` is not copyable: `.move()` gives it away
+fn h(x: V<3>) { let y: V<G<u8>.N> = x }
                                     ^
 src/main.hype:17:27: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn i() -> usize { V[G[u8].N](x: [0, 0, 0]).x.len() }
+fn i() -> usize { V<G<u8>.N>(x: [0, 0, 0]).x.len() }
                           ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:18:25: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn j(x: Array[u8, G[u8].N]) { let y: Array[u8, G[u8].X] = x }
+fn j(x: Array<u8, G<u8>.N>) { let y: Array<u8, G<u8>.X> = x }
                         ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:18:54: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn j(x: Array[u8, G[u8].N]) { let y: Array[u8, G[u8].X] = x }
+fn j(x: Array<u8, G<u8>.N>) { let y: Array<u8, G<u8>.X> = x }
                                                      ^
 src/main.hype:8:11: note: declared here
  comptime X: usize = 4 + true
           ^
 src/main.hype:19:19: error: `G` takes 1 generic argument, and 0 are written
-fn k(x: Array[u8, G.N]) { let y: Array[u8, G.X] = x }
+fn k(x: Array<u8, G.N>) { let y: Array<u8, G.X> = x }
                   ^
 src/main.hype:19:44: error: `G` takes 1 generic argument, and 0 are written
-fn k(x: Array[u8, G.N]) { let y: Array[u8, G.X] = x }
+fn k(x: Array<u8, G.N>) { let y: Array<u8, G.X> = x }
                                            ^
 src/main.hype:20:25: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-fn l(x: Array[u8, G[u8].N]) -> usize { x.len() }
+fn l(x: Array<u8, G<u8>.N>) -> usize { x.len() }
                         ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:21:32: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-struct Q { it: Array[u8, G[u8].N] }
+struct Q { it: Array<u8, G<u8>.N> }
                                ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
-src/main.hype:22:35: error: `G[u8].N` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == G[u8].N` does, or give what is bound another name
-fn m(x: usize) -> i32 { match x { G[u8].N => 1, S.N => 2, _ => 3 } }
+src/main.hype:22:35: error: `G<u8>.N` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == G<u8>.N` does, or give what is bound another name
+fn m(x: usize) -> i32 { match x { G<u8>.N => 1, S.N => 2, _ => 3 } }
                                   ^^^^^^^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:22:49: error: `S.N` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == S.N` does, or give what is bound another name
-fn m(x: usize) -> i32 { match x { G[u8].N => 1, S.N => 2, _ => 3 } }
+fn m(x: usize) -> i32 { match x { G<u8>.N => 1, S.N => 2, _ => 3 } }
                                                 ^^^
 src/main.hype:3:19: note: declared here
 impl S { comptime N: usize = 3 }
                   ^
 src/main.hype:23:32: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-comptime C: usize = take[G[u8].N]()
+comptime C: usize = take<G<u8>.N>()
                                ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3
           ^
 src/main.hype:24:29: error: this is computed for the arguments of its `impl` block, so it is no argument of a type
-comptime F: Array[u8, G[u8].N] = [0, 0, 0]
+comptime F: Array<u8, G<u8>.N> = [0, 0, 0]
                             ^
 src/main.hype:6:11: note: declared here
  comptime N: usize = 3

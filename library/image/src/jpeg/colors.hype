@@ -7,12 +7,12 @@ use jpeg.transform.Row
 pub comptime SPARE = 32_usize
 
 /// Which bytes make eight numbers of 32 bits of as many of 8.
-comptime LOWEST: Array[u8, 32] = [
+comptime LOWEST: Array<u8, 32> = [
     0, 255, 255, 255, 1, 255, 255, 255, 2, 255, 255, 255, 3, 255, 255, 255, 4, 255, 255, 255, 5,
     255, 255, 255, 6, 255, 255, 255, 7, 255, 255, 255,
 ]
 /// Three bytes of each four.
-comptime THREES: Array[u8, 16] = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 255, 255, 255, 255]
+comptime THREES: Array<u8, 16> = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 255, 255, 255, 255]
 
 /// Writes a row of `width` pixels.
 pub fn put_pixels(ys: &[u8], cbs: &[u8], crs: &[u8], width: usize, into: &mut [u8]) {
@@ -45,15 +45,15 @@ pub fn put_colors(reds: &[u8], greens: &[u8], blues: &[u8], width: usize, into: 
 
 /// The first eight of 16 bytes.
 pub fn eight(bytes: &[u8]) -> Row {
-    Row.from_bits(Simd[u8, 16].load(bytes).lookup(Simd.of(LOWEST)))
+    Row.from_bits(Simd<u8, 16>.load(bytes).lookup(Simd.of(LOWEST)))
 }
 
 fn put_eight(red: Row, green: Row, blue: Row, into: &mut [u8]) {
     let clamped = |color: Row| color.max(Row.filled(0)).min(Row.filled(255))
-    let pixels = Simd[u8, 32].from_bits(clamped(red) | clamped(green) << 8 | clamped(blue) << 16)
+    let pixels = Simd<u8, 32>.from_bits(clamped(red) | clamped(green) << 8 | clamped(blue) << 16)
         .to_array()
     for half in 0..2_usize {
-        let four = Simd[u8, 16].load(&pixels.as_slice()[half * 16..])
+        let four = Simd<u8, 16>.load(&pixels.as_slice()[half * 16..])
         four.lookup(Simd.of(THREES)).store(&mut into[half * 12..])
     }
 }

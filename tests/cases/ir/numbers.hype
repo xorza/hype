@@ -58,4 +58,4 @@ fn main() {
 }
 //- src/lang.hype
 @lang(option)
-pub enum Option[T] { Some(value: T), None }
+pub enum Option<T> { Some(value: T), None }

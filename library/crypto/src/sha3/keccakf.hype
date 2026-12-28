@@ -5,7 +5,7 @@
 use bits.rotate_left_64
 
 /// The round constants for the iota step.
-comptime RC: Array[u64, 24] = [
+comptime RC: Array<u64, 24> = [
     0x0000000000000001, 0x0000000000008082, 0x800000000000808a, 0x8000000080008000,
     0x000000000000808b, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
     0x000000000000008a, 0x0000000000000088, 0x0000000080008009, 0x000000008000000a,
@@ -14,7 +14,7 @@ comptime RC: Array[u64, 24] = [
     0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008,
 ]
 
-pub(parent) fn keccak_f1600(a: &mut Array[u64, 25]) {
+pub(parent) fn keccak_f1600(a: &mut Array<u64, 25>) {
     // Combines the 5 steps in each round into 2 steps.
     // Unrolls 4 rounds per loop and spreads some steps across rounds.
     mut i = 0_usize

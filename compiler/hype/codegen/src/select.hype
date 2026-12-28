@@ -28,25 +28,25 @@ pub struct Selected {
     pub linkage: Linkage,
     /// By the index of the instruction, as it was but for the address of a load or a store, which
     /// takes in what was added to it.
-    pub ops: Vec[Op],
+    pub ops: Vec<Op>,
     /// What each asks, by its index, where it is needed.
-    pub needs: Vec[Needs],
+    pub needs: Vec<Needs>,
     /// What each block's end asks, by the block's index.
-    pub ends: Vec[Needs],
+    pub ends: Vec<Needs>,
     /// What calls and returns pass, in runs.
-    pub passes: Vec[Pass],
+    pub passes: Vec<Pass>,
     /// Where each parameter of the function comes.
-    pub incoming: Vec[ArgLoc],
+    pub incoming: Vec<ArgLoc>,
     /// The most bytes a call passes on the stack.
     pub passed_size: u64,
     /// The register that each value is best given in, by its index: the one it is passed in next.
-    pub hints: Vec[Option[AnyReg]],
+    pub hints: Vec<Option<AnyReg>>,
     leaves: Leaves,
     /// Where the arguments of a call of a function of C travel.
-    to_c: Vec[ArgLoc],
+    to_c: Vec<ArgLoc>,
     /// How often each value is read, by its index, before and after selection.
-    counts_before: Vec[u32],
-    counts: Vec[u32],
+    counts_before: Vec<u32>,
+    counts: Vec<u32>,
 }
 
 /// A value and where it is passed.
@@ -88,7 +88,7 @@ impl Selected {
     /// Selects a function's. It goes from the last instruction to the first, so what reads a value is
     /// known before what gives it: a value is read after it is given in the blocks' order, but by a
     /// jump back, and what a block takes stays.
-    pub fn select[M: Machine](self: &mut Self, machine: &M, target: Target, function: &Function) {
+    pub fn select<M: Machine>(self: &mut Self, machine: &M, target: Target, function: &Function) {
         let count = function.insts.len()
         self.linkage = target.linkage
         self.ops.clear()
@@ -152,7 +152,7 @@ impl Selected {
         }
     }
 
-    fn end[M: Machine](
+    fn end<M: Machine>(
         self: &mut Self,
         machine: &M,
         target: Target,
@@ -204,7 +204,7 @@ impl Selected {
         }
     }
 
-    fn inst[M: Machine](
+    fn inst<M: Machine>(
         self: &mut Self,
         machine: &M,
         target: Target,
@@ -362,7 +362,7 @@ impl Selected {
 
     /// An address with the sums it is of taken in, as far as the machine reaches: a constant always,
     /// and an index where nothing else reads the sum.
-    fn address[M: Machine](
+    fn address<M: Machine>(
         self: &Self,
         machine: &M,
         function: &Function,
@@ -404,14 +404,14 @@ impl Selected {
 }
 
 /// The sum of two offsets, where it is one.
-fn offset_from(offset: i32, more: u64) -> Option[i32] {
+fn offset_from(offset: i32, more: u64) -> Option<i32> {
     let sum = i64.from(offset).wrapping_add(i64.wrapping_from(more))
     let is_offset = sum >= -0x8000_0000 && sum <= 0x7fff_ffff
     is_offset.then(|| i32.from(sum))
 }
 
 /// What a word is by a scale of an address: 2, 4 or 8.
-pub fn scaled(function: &Function, value: ValueId) -> Option[Scaled] {
+pub fn scaled(function: &Function, value: ValueId) -> Option<Scaled> {
     let (ty:, lhs:, rhs:) = match function.insts[value].op {
         .Int(op: .Shl, ty:, lhs:, rhs:) => (ty:, lhs:, rhs:),
         _ => return None,

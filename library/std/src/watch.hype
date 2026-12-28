@@ -28,17 +28,17 @@ comptime PATHS_MAX = 1_000_000_usize
 /// it, and says only where to look: what has changed is found by `look` and `list`.
 export effect Watches {
     /// Watches the folder `root` from here on, or what is in it alone where `below` is `Unwatched`.
-    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result[usize, WatchError]
+    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError>
 
     /// Has a watch tell of what is in `folder`, a path below its root, and gives what the system names that by. Each folder of a watch is
     /// given to it once it is found, and before it is listed.
-    pub fn add(self: &Self, number: usize, folder: &Str) -> Result[usize, WatchError]
+    pub fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError>
 
     /// Ends one that `add` gave `place` for, where the watch has not got that for another path since.
     pub fn forget(self: &Self, number: usize, folder: &Str, place: usize)
 
     /// Waits until there is something to take.
-    async fn wait(self: &Self, number: usize) -> Result[(), Stopped]
+    async fn wait(self: &Self, number: usize) -> Result<(), Stopped>
 
     /// Gives where to look of what came since the last call, by paths below the root with a `/` between the names. After a `wait` that
     /// gave no error it does not wait.
@@ -47,13 +47,13 @@ export effect Watches {
     fn end(self: &Self, number: usize)
 
     /// What is at a path itself, a link and not what it leads to.
-    pub fn look(self: &Self, path: &Str) -> Result[Seen, IoError]
+    pub fn look(self: &Self, path: &Str) -> Result<Seen, IoError>
 
     /// Gives each name in a folder, in any order, and what `look` gives of it. One that is no text is an error.
-    pub fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result[(), IoError]
+    pub fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError>
 
     /// The one path of what is at `path`, from the root of the disk, with no link in it.
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError>
 }
 
 /// Whether a watch is of the folders in its folder too.
@@ -113,19 +113,19 @@ export enum WatchError {
     Io(error: IoError),
 }
 
-impl From[Stopped] for WatchError {
+impl From<Stopped> for WatchError {
     fn from(_error: Stopped) -> WatchError {
         WatchError.Stopped
     }
 }
 
-impl From[TimedOut] for WatchError {
+impl From<TimedOut> for WatchError {
     fn from(_error: TimedOut) -> WatchError {
         WatchError.TimedOut
     }
 }
 
-impl From[IoError] for WatchError {
+impl From<IoError> for WatchError {
     fn from(error: IoError) -> WatchError {
         if error == IoError.NotFound { WatchError.NotFound } else { WatchError.Io(error) }
     }
@@ -177,14 +177,14 @@ impl Watch {
         heap: Heap,
         path: &Str,
         options: WatchOptions,
-    ) -> Result[Watch, WatchError] from Watches
+    ) -> Result<Watch, WatchError> from Watches
             uses Tasks, Watches {
         Tasks.blocking(|| start(heap, path, &options)).await()
     }
 
     /// Waits until something is another than it was last told, and gives each path once, in order. One that is stopped, as by a `timeout`,
     /// loses none. After an error the next call looks again.
-    export async fn next(self: &mut Self, heap: Heap) -> Result[Vec[Change], WatchError]
+    export async fn next(self: &mut Self, heap: Heap) -> Result<Vec<Change>, WatchError>
             uses Clock, Tasks, Watches {
         loop {
             self.settle().await()?
@@ -201,7 +201,7 @@ impl Watch {
     }
 
     /// Waits until there is somewhere to look, and then until there was nothing more for a while.
-    async fn settle(self: &mut Self) -> Result[(), WatchError]
+    async fn settle(self: &mut Self) -> Result<(), WatchError>
             uses Clock, Tasks, Watches {
         if self.tree.is_gone {
             return Ok(())
@@ -215,7 +215,7 @@ impl Watch {
         mut quiet_end = now + self.quiet
         while now < quiet_end && now < end {
             let left = min(quiet_end - now, end - now)
-            let waited: Result[(), WatchError] = Tasks.timeout(left, async || {
+            let waited: Result<(), WatchError> = Tasks.timeout(left, async || {
                 self.watches.wait(self.number).await()?
                 Ok(())
             }).await()
@@ -239,7 +239,7 @@ impl Watch {
         is_new
     }
 
-    fn take_changes(self: &mut Self, heap: Heap) -> Vec[Change] {
+    fn take_changes(self: &mut Self, heap: Heap) -> Vec<Change> {
         mut changes = Vec.new(heap)
         let root = self.path.as_str()
         let is_folder = self.is_folder
@@ -257,7 +257,7 @@ impl Watch {
     }
 }
 
-fn start(heap: Heap, path: &Str, options: &WatchOptions) -> Result[Watch, WatchError] from Watches
+fn start(heap: Heap, path: &Str, options: &WatchOptions) -> Result<Watch, WatchError> from Watches
         uses Watches {
     let real = Watches.real_path(heap, path)?
     let real = real.as_str()
@@ -294,7 +294,7 @@ struct SystemWatches { }
 
 @default
 impl Watches for SystemWatches {
-    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result[usize, WatchError] {
+    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
         unsafe {
             comptime match target.os {
                 .Linux => linux.start(heap, root),
@@ -304,7 +304,7 @@ impl Watches for SystemWatches {
         }
     }
 
-    fn add(self: &Self, number: usize, folder: &Str) -> Result[usize, WatchError] {
+    fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
         comptime if target.os == Os.Linux { unsafe { linux.add(number, folder) } } else { Ok(0) }
     }
 
@@ -314,7 +314,7 @@ impl Watches for SystemWatches {
         }
     }
 
-    async fn wait(self: &Self, number: usize) -> Result[(), Stopped] {
+    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
         let task = this_task().await()
         if unsafe { Task.is_of_world(task) } {
             panic(
@@ -351,11 +351,11 @@ impl Watches for SystemWatches {
         }
     }
 
-    fn look(self: &Self, path: &Str) -> Result[Seen, IoError] {
+    fn look(self: &Self, path: &Str) -> Result<Seen, IoError> {
         unsafe { system.look(path) }
     }
 
-    fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result[(), IoError] {
+    fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
         unsafe {
             system.look_into(path, |name, seen| {
                 let name = Str.from_bytes(name) else { fail IoError.NotUtf8 }
@@ -365,7 +365,7 @@ impl Watches for SystemWatches {
         }
     }
 
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         real_path_of(heap, path)
     }
 }

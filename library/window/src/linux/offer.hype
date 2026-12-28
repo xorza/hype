@@ -22,7 +22,7 @@ pub comptime FILES = "text/uri-list\0"
 pub struct Offer {
     pub object: WlDataOffer,
     /// The best kind of `KINDS` that it has.
-    pub kind: Option[usize],
+    pub kind: Option<usize>,
     pub has_files: bool,
 }
 
@@ -40,7 +40,7 @@ impl Offer {
     }
 
     /// Asks for what it has of a kind, whose name ends with a zero.
-    pub unsafe fn read(self: Self, heap: Heap, kind: &Str) -> Option[Reading] {
+    pub unsafe fn read(self: Self, heap: Heap, kind: &Str) -> Option<Reading> {
         unsafe {
             mut ends = [0_i32, 0_i32]
             if system.pipe2(ends.as_mut_slice().as_mut_ptr(), system.O_CLOEXEC) != 0 {
@@ -61,7 +61,7 @@ impl Offer {
 }
 
 /// The better one of a kind that an offer has and one more, whose name has no zero at its end.
-fn better(has: Option[usize], name: &Str) -> Option[usize] {
+fn better(has: Option<usize>, name: &Str) -> Option<usize> {
     let new = KINDS.iter().position(|it| it.strip_suffix("\0") == Some(name)) else { return has }
     match has {
         Some(old) => Some(min(old, new)),

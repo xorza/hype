@@ -62,9 +62,9 @@ pub enum RunBy {
 /// that has one, the result is that.
 pub fn reach_instances(
     program: &mut Program,
-    roots: Vec[(instance: InstanceId, depth: usize)],
+    roots: Vec<(instance: InstanceId, depth: usize)>,
     run_by: RunBy,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     mut reach = Reach.new(program, roots.move(), run_by)
     let reached = reach.run(program, || false) else { unreachable() }
     for (instance:, ..) in &reach.queue {
@@ -76,11 +76,11 @@ pub fn reach_instances(
 /// The walk of [`reach_instances`], which can stop between two bodies, and goes on from other roots.
 pub struct Reach {
     /// The instances to walk, after those walked, `cursor` of them.
-    queue: Vec[(instance: InstanceId, depth: usize)],
+    queue: Vec<(instance: InstanceId, depth: usize)>,
     cursor: usize,
-    queued: Set[InstanceId],
+    queued: Set<InstanceId>,
     run_by: RunBy,
-    reached: Result[(), Reported],
+    reached: Result<(), Reported>,
     /// The program has as many instances as it may, so no more is walked.
     is_full: bool,
     /// The program's own roots are walked before those of the backend.
@@ -89,13 +89,13 @@ pub struct Reach {
     looked_at: usize,
     /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
     /// its own builds on, each function it takes the address of, and the instances of all.
-    calls: Vec[Call],
-    tables: Vec[Made],
-    upcasts: Vec[(from: DynTy, to: TyId, node: NodeId)],
-    functions: Vec[(def: DefId, node: NodeId)],
-    reaches: Vec[(instance: InstanceId, node: NodeId)],
+    calls: Vec<Call>,
+    tables: Vec<Made>,
+    upcasts: Vec<(from: DynTy, to: TyId, node: NodeId)>,
+    functions: Vec<(def: DefId, node: NodeId)>,
+    reaches: Vec<(instance: InstanceId, node: NodeId)>,
     /// What the table being made calls.
-    slots: Vec[InstanceId],
+    slots: Vec<InstanceId>,
 }
 
 @derive(Copy)
@@ -113,7 +113,7 @@ enum Refused {
     Full(reported: Reported),
 }
 
-impl From[Reported] for Refused {
+impl From<Reported> for Refused {
     fn from(reported: Reported) -> Refused {
         Refused.Broken(reported)
     }
@@ -122,7 +122,7 @@ impl From[Reported] for Refused {
 impl Reach {
     pub fn new(
         program: &Program,
-        roots: Vec[(instance: InstanceId, depth: usize)],
+        roots: Vec<(instance: InstanceId, depth: usize)>,
         run_by: RunBy,
     ) -> Reach {
         mut queued = Set.new(program.heap)
@@ -188,7 +188,7 @@ impl Reach {
         self: &mut Self,
         program: &mut Program,
         pause: &mut fn() -> bool,
-    ) -> Option[Result[(), Reported]] {
+    ) -> Option<Result<(), Reported>> {
         loop {
             if self.is_full {
                 return Some(self.reached)
@@ -263,7 +263,7 @@ impl Reach {
         self: &mut Self,
         program: &mut Program,
         caller: InstanceId,
-    ) -> Result[(), Reported] {
+    ) -> Result<(), Reported> {
         self.calls.clear()
         self.tables.clear()
         self.upcasts.clear()
@@ -323,7 +323,7 @@ impl Reach {
         program: &mut Program,
         caller: InstanceId,
         nth: usize,
-    ) -> Result[(), Reported] {
+    ) -> Result<(), Reported> {
         let (def:, node:) = self.functions[nth]
         if self.run_by == RunBy.Compiler {
             let at = program.location(program.instances[caller].def, node)
@@ -340,7 +340,7 @@ impl Reach {
         program: &mut Program,
         caller: InstanceId,
         call: Call,
-    ) -> Result[(), Reported] {
+    ) -> Result<(), Reported> {
         let Call(block:, callee:, node:) = call
         let written = match callee {
             .Item(def:, args:) => match called_of(program, def, args, caller, node)? {
@@ -390,7 +390,7 @@ impl Reach {
         program: &mut Program,
         caller: InstanceId,
         made: Made,
-    ) -> Result[(), Reported] {
+    ) -> Result<(), Reported> {
         let Made(ty:, of:, node:) = made
         let table = VTable(ty:, of:)
         if program.tables.get(&table) is Some(made) {
@@ -448,7 +448,7 @@ impl Reach {
         depth: usize,
         reached: InstanceId,
         node: NodeId,
-    ) -> Result[(), Refused] {
+    ) -> Result<(), Refused> {
         let instance = match program.intrinsic_of(reached) {
             Some(intrinsic) => {
                 let runtime = match self.run_by {
@@ -509,7 +509,7 @@ fn holds_room(program: &Program, mir: &Mir) -> bool {
 /// with the arguments put in, that of the instance alone where the function reflects, or
 /// what the compiler supplies. An error where the function or a type among the arguments
 /// has one, which is reported.
-pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result<(), Reported> {
     let Instance(args:, ..) = program.instances[instance]
     for nth in 0..program.types.args[args].len() {
         if program.types.args[args][nth] is .Ty(ty) {
@@ -530,7 +530,7 @@ pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Re
     made
 }
 
-fn make_body(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+fn make_body(program: &mut Program, instance: InstanceId) -> Result<(), Reported> {
     let called = program.instances[instance]
     let Instance(def:, args:) = called
     for nth in 0..program.types.args[args].len() {
@@ -567,7 +567,7 @@ fn is_supplied(program: &Program, called: Instance) -> bool {
 
 /// Checks the body of `instance`, which is that of `own`. What is wrong with it is told to be so in the
 /// instance.
-fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result[(), Reported] {
+fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result<(), Reported> {
     let start = program.told.errors().len()
     Checker.check_body(program, own)
     program.told.in_instance(instance, start)
@@ -585,7 +585,7 @@ fn write_body(
     instance: InstanceId,
     signature: Signature,
     passed: Signature,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     let called = program.instances[instance]
     let Instance(def:, args:) = called
     let at = program.defs[def].node
@@ -651,7 +651,7 @@ pub(parent) fn check_defaults(
     part: Part,
     from: usize,
     pause: &mut fn() -> bool,
-) -> Option[usize] {
+) -> Option<usize> {
     for nth in from..program.instances.defaults_taken.len() {
         if pause() {
             return Some(nth)
@@ -688,7 +688,7 @@ fn called_of(
     args: ArgsId,
     caller: InstanceId,
     node: NodeId,
-) -> Result[Called, Reported] {
+) -> Result<Called, Reported> {
     if program.types.args_facts(args).is_too_large() {
         let at = program.location(program.instances[caller].def, node)
         fail program.report(SemaError.Instance(InstanceError.InstanceTooLarge(def:, caller:, at:)))
@@ -717,7 +717,7 @@ fn check_called(
     def: DefId,
     node: NodeId,
     caller: InstanceId,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     if program.defs.bodies[def] == Lazy.Pending {
         let height = program.def_height(def)
         program.comptimes.enter_body(height)

@@ -26,22 +26,22 @@ src/main.hype:18:9: error: expected a value
         Self
         ^^^^
 src/main.hype:21:32: error: `Never` has no `comptime` value `NONE`
-struct Of { a: Array[u8, Never.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE...
+struct Of { a: Array<u8, Never.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE...
                                ^^^^
 src/main.hype:21:57: error: `bool` has no `comptime` value `NONE`
-struct Of { a: Array[u8, Never.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE...
+struct Of { a: Array<u8, Never.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE...
                                                         ^^^^
 src/main.hype:21:77: error: `Str` has no size of its own, so it is held behind a reference or a pointer
-... a: Array[u8, Never.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE], f: Array...
+... a: Array<u8, Never.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE>, f: Array...
                                                                     ^^^
-src/main.hype:21:101: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 0 are written
-...ever.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE], f: Array[u8, u8.NONE] }
+src/main.hype:21:101: error: `Array` takes the type of its values and their number, as `Array<u8, 64>`, and 0 are written
+...ever.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE>, f: Array<u8, u8.NONE> }
                                                                              ^^^^^
 src/main.hype:21:131: error: `f64` has no `comptime` value `NONE`
-...ever.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE], f: Array[u8, u8.NONE] }
+...ever.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE>, f: Array<u8, u8.NONE> }
                                                                                                            ^^^^
 src/main.hype:21:154: error: `u8` has no `comptime` value `NONE`
-...ever.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE], f: Array[u8, u8.NONE] }
+...ever.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE>, f: Array<u8, u8.NONE> }
                                                                                                                                   ^^^^
 src/main.hype:23:13: error: expected a value
     let a = Never.NONE

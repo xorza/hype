@@ -42,7 +42,7 @@ use target.platform.Os
 use width.Width
 
 /// The instructions of one function, and the branches in them that wait for their labels.
-pub struct A64Assembler { pub(parent) code: Code, branches: Vec[Branch], form: BranchForm }
+pub struct A64Assembler { pub(parent) code: Code, branches: Vec<Branch>, form: BranchForm }
 
 /// A branch written before its label's place is known.
 @derive(Copy)
@@ -82,7 +82,7 @@ comptime PROBE_STEP: u64 = 4096
 comptime COPY_UNROLLED_MAX: u64 = 128
 
 /// The registers from one number to another, both among them.
-fn general(heap: Heap, first: u8, last: u8) -> Vec[AnyReg] {
+fn general(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
     mut list = Vec.new(heap)
     for number in first..last + 1 {
         list.push(AnyReg.general(Reg(number:)))
@@ -90,7 +90,7 @@ fn general(heap: Heap, first: u8, last: u8) -> Vec[AnyReg] {
     list
 }
 
-fn floats(heap: Heap, first: u8, last: u8) -> Vec[AnyReg] {
+fn floats(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
     mut list = Vec.new(heap)
     for number in first..last + 1 {
         list.push(AnyReg.float(FpReg(number:)))
@@ -180,7 +180,7 @@ impl Machine for A64Assembler {
         )
     }
 
-    fn reaches(self: &Self, access: Access, scale: Option[u8], offset: i32) -> bool {
+    fn reaches(self: &Self, access: Access, scale: Option<u8>, offset: i32) -> bool {
         if scale is Some(scale) {
             return offset == 0 && (scale == 1 || u64.from(scale) == access.bytes())
         }
@@ -522,22 +522,22 @@ impl Machine for A64Assembler {
     }
 
     /// `adrp` and `add`.
-    fn address_of(self: &mut Self, to: Reg, target: Id[Named]) {
+    fn address_of(self: &mut Self, to: Reg, target: Id<Named>) {
         self.push_linked(Inst.Adrp(to), RelocationKind.AdrPage21, target)
         let add = Inst.Imm(op: ImmOp.Add, rd: to, rn: to, imm: 0)
         self.push_linked(add, RelocationKind.AddLo12, target)
     }
 
-    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named]) {
+    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>) {
         self.address_of(to, import)
         self.load(Width.X, Extension.Zero, to, Mem(base: to, offset: 0))
     }
 
-    fn call(self: &mut Self, target: Id[Named]) {
+    fn call(self: &mut Self, target: Id<Named>) {
         self.push_linked(Inst.Bl(0), RelocationKind.Call26, target)
     }
 
-    fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
+    fn call_import(self: &mut Self, import: Id<Named>, variadic_floats: Option<usize>) {
         self.address_of_import(TEMP, import)
         self.push(Inst.Blr(TEMP))
     }
@@ -560,7 +560,7 @@ impl Machine for A64Assembler {
 
     /// The new thread shares every register with the one that started it but the stack pointer, which
     /// is at a multiple of 16, as at any time.
-    fn run_thread(self: &mut Self, run: Id[Named]) {
+    fn run_thread(self: &mut Self, run: Id<Named>) {
         let started = self.code.label()
         self.branch_when(When.Zero(is_zero: false, reg: X0), started)
         // No caller's frame is above it.
@@ -576,17 +576,17 @@ impl Machine for A64Assembler {
         runtime.start(start)
     }
 
-    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]]) {
+    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option<Id<Named>>) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
 
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
@@ -647,7 +647,7 @@ impl A64Assembler {
     }
 
     /// Writes an instruction that holds an address of the program.
-    fn push_linked(self: &mut Self, inst: Inst, kind: RelocationKind, target: Id[Named]) {
+    fn push_linked(self: &mut Self, inst: Inst, kind: RelocationKind, target: Id<Named>) {
         self.code.link(self.code.here(), kind, target)
         self.push(inst)
     }
@@ -783,7 +783,7 @@ impl A64Assembler {
         access: Access,
         from: inst.Address,
         places: Places,
-        result: Option[AnyReg],
+        result: Option<AnyReg>,
     ) {
         let extension = match access.int() {
             Some(ty) => Extension.of(ty),
@@ -1006,7 +1006,7 @@ impl A64Assembler {
         ty: IntType,
         rd: Reg,
         places: Places,
-        known: Option[u64],
+        known: Option<u64>,
         site: &mut Site,
     ) {
         let lhs = word(places[0])
@@ -1121,7 +1121,7 @@ impl A64Assembler {
         rd: Reg,
         lhs: Reg,
         rhs: Reg,
-        known: Option[u64],
+        known: Option<u64>,
         site: &mut Site,
     ) {
         if known is None | Some(0) {

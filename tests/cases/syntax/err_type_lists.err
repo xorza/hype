@@ -13,7 +13,7 @@ fn c<>(x: u8) { }
 err_type_lists.hype:6:16: error: `<>` with nothing in it is left out
     let x = Vec<>.new()
                ^
-err_type_lists.hype:7:15: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
+err_type_lists.hype:7:15: error: an associated type is stated after the arguments, as in `Trait<i32, Item = u8>`
     let y = f<Item = u8, u16>()
               ^^^^
 err_type_lists.hype:8:19: error: comparisons do not chain: put one of them in parentheses
@@ -28,7 +28,10 @@ err_type_lists.hype:10:22: error: expected `,` or `>`, found the end of the line
 err_type_lists.hype:12:21: error: expected the end of the line, found `,`
     let t = Array<u8, N >> 1>.new()
                     ^
-err_type_lists.hype:14:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
+err_type_lists.hype:13:23: error: expected `,` or `>`, found `..`
+    let a: Array<u8, 1..> = [0]
+                      ^^
+err_type_lists.hype:15:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
 effect Named<T> { }
             ^
 
@@ -117,4 +120,14 @@ File
             value: Binary op=Lt
               lhs: Name Array
               rhs: Name u8
+          Let
+            pattern: Name a
+            ty: Generic
+              base: Name Array
+              args:
+                Name u8
+                Int 1
+            value: Array
+              items:
+                Int 0
     Effect visibility=Private name=Named

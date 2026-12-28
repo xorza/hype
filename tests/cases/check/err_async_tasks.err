@@ -23,7 +23,7 @@ src/main.hype:40:5: error: `*u8` does not implement `Send`
     Tasks.join(
     ^^^^^^^^^^^
 {repo}/library/std/src/tasks.hype:LL:COL: note: required by this bound
-    export async fn join[@must_close A: Send, @must_close B: Send](
+    export async fn join<@must_close A: Send, @must_close B: Send>(
                                         ^^^^
 src/main.hype:51:20: error: `*mut Cursor` does not implement `Sync`
     Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
@@ -44,7 +44,7 @@ src/main.hype:71:5: error: `*u8` does not implement `Send`
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 {repo}/library/std/src/tasks.hype:LL:COL: note: required by this bound
-    export async fn each[@must_close T: Send](
+    export async fn each<@must_close T: Send>(
                                         ^^^^
 src/main.hype:72:46: error: `*mut Cursor` does not implement `Sync`
     Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
@@ -62,7 +62,7 @@ src/main.hype:78:16: note: this closure captures `channel`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                ^^^^^
 {repo}/library/std/src/channel.hype:LL:COL: note: required by this impl
-unsafe impl[T: Send, A: Alloc + Send] Sync for Channel[T, A] { }
+unsafe impl<T: Send, A: Alloc + Send> Sync for Channel<T, A> { }
                                       ^^^^
 src/main.hype:78:42: error: `*u8` does not implement `Send`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
@@ -71,5 +71,5 @@ src/main.hype:78:42: note: this closure captures `locked`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                                          ^^^^^
 hype.core/src/sync.hype:LL:COL: note: required by this impl
-unsafe impl[T: Send] Sync for Mutex[T] { }
+unsafe impl<T: Send> Sync for Mutex<T> { }
                      ^^^^

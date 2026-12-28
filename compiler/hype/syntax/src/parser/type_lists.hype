@@ -11,9 +11,9 @@ use tokens.Tokens
 /// stand in each other, so no token is passed twice, however deep they nest.
 pub(parent) struct TypeLists {
     /// In the order of the text.
-    marks: Vec[Mark],
+    marks: Vec<Mark>,
     /// What is open where the look is, the innermost last.
-    open: Vec[Open],
+    open: Vec<Open>,
     /// The tokens passed.
     start: usize,
     end: usize,

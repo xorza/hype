@@ -6,14 +6,14 @@ use core.panic.assert
 use core.vec.Vec
 
 /// The items of each key below a count, in one buffer, those of one key in the order they came in.
-export struct Groups[T] {
-    items: Vec[T],
+export struct Groups<T> {
+    items: Vec<T>,
     /// Where in the items those of each key start, and after them where the last end, twice.
-    starts: Vec[u32],
+    starts: Vec<u32>,
 }
 
-impl[T: Copy] Groups[T] {
-    export fn new(heap: Heap) -> Groups[T] {
+impl<T: Copy> Groups<T> {
+    export fn new(heap: Heap) -> Groups<T> {
         Groups(items: Vec.new(heap), starts: Vec.new(heap))
     }
 
@@ -50,7 +50,7 @@ impl[T: Copy] Groups[T] {
 }
 
 test "items are in runs by their keys, in the order they came in" fn(heap: Heap) {
-    mut groups: Groups[char] = Groups.new(heap)
+    mut groups: Groups<char> = Groups.new(heap)
     assert(groups.count() == 0)
     let first: &[(key: usize, item: char)] = &[
         (key: 3, item: 'a'),

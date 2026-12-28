@@ -11,7 +11,7 @@ use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
 
 /// As many values of `T` as it was made with, which shaders reach by their address. What it holds at first is anything. Once it is
 /// let go of its memory is used again when the GPU is done with all commands that were begun before.
-export struct Buffer[T: GpuData] {
+export struct Buffer<T: GpuData> {
     device: &Device,
     pub place: BufferPlace,
     memory: Memory,
@@ -28,11 +28,11 @@ export struct BufferOptions {
     export memory: Memory = Memory.Gpu,
 }
 
-impl[T: GpuData] Buffer[T] {
+impl<T: GpuData> Buffer<T> {
     export fn new(
         device: &Device,
         options: BufferOptions,
-    ) -> Result[Buffer[T], GpuError] from (device, options) {
+    ) -> Result<Buffer<T>, GpuError> from (device, options) {
         let BufferOptions(label:, len:, memory:) = options
         if len == 0 {
             panic("the buffer `${label}` holds nothing")
@@ -50,7 +50,7 @@ impl[T: GpuData] Buffer[T] {
     }
 
     /// Of the first value, for the shaders of what is submitted while this is there.
-    export fn address(self: &Self) -> Address[T] {
+    export fn address(self: &Self) -> Address<T> {
         Address(number: self.place.address)
     }
 
@@ -103,14 +103,14 @@ impl[T: GpuData] Buffer[T] {
     }
 }
 
-impl[T: GpuData] Destroy for Buffer[T] {
+impl<T: GpuData> Destroy for Buffer<T> {
     fn destroy(self: &mut Self) {
         self.device.retire(Garbage.Buffer(self.place.place))
     }
 }
 
 /// Writes each of `items` where a shader looks for it.
-pub fn write_all[T: GpuData](items: &[T], to: &mut [u8]) {
+pub fn write_all<T: GpuData>(items: &[T], to: &mut [u8]) {
     let size = T.layout().size
     for at in 0..items.len() {
         items[at].write(&mut to[at * size..(at + 1) * size])

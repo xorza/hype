@@ -17,7 +17,7 @@ use state.Traffic
 use std.time.Time
 
 /// What the server showed of itself: its certificate first, and the answer of OCSP for that, which is empty where none came.
-pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec[u8] }
+pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec<u8> }
 
 /// A certificate that waits for the program to say whether it is the server's by one that it trusts.
 @derive(Copy)
@@ -29,7 +29,7 @@ pub struct AwaitedVerdict {
 
 impl AwaitedVerdict {
     /// Asks the authorities that are trusted, as `Trust.verify_server` does.
-    pub fn verify_certificate(self: &Self, heap: Heap, now: Time) -> Result[(), CertificateError] {
+    pub fn verify_certificate(self: &Self, heap: Heap, now: Time) -> Result<(), CertificateError> {
         let chain = &self.server_cert.cert_chain
         mut intermediates = Vec.new(heap)
         for certificate in &chain[1..] {
@@ -61,7 +61,7 @@ impl Sessions {
 }
 
 /// What the hello of this side offered.
-pub struct ClientHelloDetails { pub sent_extensions: Vec[ExtensionType] }
+pub struct ClientHelloDetails { pub sent_extensions: Vec<ExtensionType> }
 
 impl ClientHelloDetails {
     pub fn server_sent_unsolicited_extensions(

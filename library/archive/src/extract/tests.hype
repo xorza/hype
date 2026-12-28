@@ -28,7 +28,7 @@ use zip_writer.{ZipMethod, ZipWriter}
 
 comptime LIMITS: ExtractLimits = ExtractLimits(files_max: 100, bytes_max: 1 << 20)
 
-fn sample(heap: Heap) -> Vec[u8] {
+fn sample(heap: Heap) -> Vec<u8> {
     base64.read(heap, TAR_XZ, Alphabet.Standard) catch _ { panic("it is in base 64") }
 }
 
@@ -40,7 +40,7 @@ fn fresh(heap: Heap, name: &Str) -> String
     folder.move()
 }
 
-fn text(heap: Heap, folder: &Str, name: &Str) -> Result[String, IoError]
+fn text(heap: Heap, folder: &Str, name: &Str) -> Result<String, IoError>
         uses Fs {
     let file = File.open(path.join(heap, folder, name).as_str(), OpenMode.Read)?
     defer file.close()
@@ -49,7 +49,7 @@ fn text(heap: Heap, folder: &Str, name: &Str) -> Result[String, IoError]
 
 /// A line for each entry, by its kind and name: `d` for a folder, `f` for a file of `text`, `l` for a link and `s` for the same file, which
 /// have what they lead to behind a `>`.
-fn tar(heap: Heap, lines: &Str) -> Vec[u8] {
+fn tar(heap: Heap, lines: &Str) -> Vec<u8> {
     mut writer = TarWriter.new(heap)
     for line in lines.lines() {
         let (before:, after:) = (&line[2..]).split_once('>') else (before: &line[2..], after: "")
@@ -66,7 +66,7 @@ fn tar(heap: Heap, lines: &Str) -> Vec[u8] {
 }
 
 /// What stands in the way, in a line.
-fn told(heap: Heap, done: &Result[(), ExtractError]) -> String {
+fn told(heap: Heap, done: &Result<(), ExtractError>) -> String {
     match done {
         Ok(_) => String.from(heap, "done"),
         Err(.BadName(name)) => String.from(heap, "name ${*name}"),
@@ -93,7 +93,7 @@ fn may_link(heap: Heap, name: &Str) -> bool
 
 test "a tar is unpacked in each of its four ways, whole and in pieces" fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Fs {
     let in_xz = sample(heap)
     let plain = xz.unpack(heap, in_xz.as_slice(), 1 << 20) catch _ { panic("it is right") }
@@ -151,7 +151,7 @@ test "a tar is unpacked in each of its four ways, whole and in pieces" fn(
     Fs.remove_all(heap, "build/extract/ways")
 }
 
-fn in_pieces(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result[(), ExtractError]
+fn in_pieces(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result<(), ExtractError>
         uses Fs {
     mut extractor = Extractor.new(heap, folder, LIMITS)?
     mut rest = bytes
@@ -163,7 +163,7 @@ fn in_pieces(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result[(), E
     extractor.end()
 }
 
-fn names(heap: Heap, folder: &Str) -> Result[String, IoError]
+fn names(heap: Heap, folder: &Str) -> Result<String, IoError>
         uses Fs {
     mut all = String.new(heap)
     for name in Fs.list(heap, folder)? {
@@ -176,7 +176,7 @@ fn names(heap: Heap, folder: &Str) -> Result[String, IoError]
     Ok(all.move())
 }
 
-test "a zip is unpacked by each of its methods" fn(heap: Heap) -> Result[(), IoError]
+test "a zip is unpacked by each of its methods" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     for method in &[
         ZipMethod.Stored,
@@ -218,7 +218,7 @@ test "a zip is unpacked by each of its methods" fn(heap: Heap) -> Result[(), IoE
     Fs.remove_all(heap, "build/extract/zip")
 }
 
-test "a tar makes no more than it may" fn(heap: Heap) -> Result[(), IoError]
+test "a tar makes no more than it may" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     let bytes = tar(heap, "f a/b/c\nd a/b\ns d>a/b/c")
     // Three entries and two folders, and 4 bytes more than the tar for the copy.
@@ -306,7 +306,7 @@ test "what is no archive, or not all of one, is an error" fn(heap: Heap)
     Fs.remove_all(heap, "build/extract/broken").drop()
 }
 
-test "a folder that holds something is left alone" fn(heap: Heap) -> Result[(), IoError]
+test "a folder that holds something is left alone" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     let folder = fresh(heap, "full")
     let bytes = tar(heap, "f a")
@@ -329,7 +329,7 @@ test "a folder that holds something is left alone" fn(heap: Heap) -> Result[(), 
 
 // The ways out that Python had, by CVE-2025-4138, CVE-2025-4330 and CVE-2025-4517, are those by a link behind which a `..` stands, by a file that is the
 // same as what a link leads to, and by an entry below a link.
-test "nothing leads out of the folder" fn(heap: Heap) -> Result[(), IoError]
+test "nothing leads out of the folder" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     for (lines:, expected:) in &[
         (lines: "f ../out", expected: "name ../out"),
@@ -367,7 +367,7 @@ test "nothing leads out of the folder" fn(heap: Heap) -> Result[(), IoError]
 
 test "a link is made last, in no other's place and through none" fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Fs {
     if !may_link(heap, "links") {
         return Fs.remove_all(heap, "build/extract/links")
@@ -397,7 +397,7 @@ test "a link is made last, in no other's place and through none" fn(
 }
 
 /// Unpacks a tar of these lines, and looks for anything beside the folder it was to go to.
-fn expect(heap: Heap, name: &Str, lines: &Str, expected: &Str) -> Result[(), IoError]
+fn expect(heap: Heap, name: &Str, lines: &Str, expected: &Str) -> Result<(), IoError>
         uses Fs {
     let above = fresh(heap, name)
     let above = above.as_str()
@@ -411,7 +411,7 @@ fn expect(heap: Heap, name: &Str, lines: &Str, expected: &Str) -> Result[(), IoE
 
 test "of two names that a disk sees no difference between the second is taken" fn(
     heap: Heap,
-) -> Result[(), IoError]
+) -> Result<(), IoError>
         uses Fs {
     let folder = fresh(heap, "case")
     let folder = folder.as_str()

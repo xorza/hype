@@ -42,7 +42,7 @@ pub fn effect_named(
     resolver: &mut Resolver,
     node: NodeId,
     audience: Audience,
-) -> Result[DefId, Reported] {
+) -> Result<DefId, Reported> {
     trait_written(
         resolver,
         node,
@@ -63,8 +63,8 @@ pub(parent) fn used_effects(
     used_effects: NodeList,
     of: UsesOf,
     audience: Audience,
-) -> Result[Vec[ReadUse], Reported] {
-    mut found: Vec[ReadUse] = Vec.new(resolver.program.heap)
+) -> Result<Vec<ReadUse>, Reported> {
+    mut found: Vec<ReadUse> = Vec.new(resolver.program.heap)
     mut result = Ok(())
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
@@ -113,7 +113,7 @@ pub(parent) fn read_uses(
     used_effects: NodeList,
     first: usize,
     audience: Audience,
-    bounds: &mut Vec[Bound],
+    bounds: &mut Vec<Bound>,
 ) {
     if used_effects.is_empty() {
         return
@@ -132,7 +132,7 @@ pub(parent) fn read_uses(
         },
     }
     let hidden = Run.new(run.start() + first, run.end())
-    mut ordered: Vec[(def: DefId, param: GenericParam)] = Vec.new(resolver.program.heap)
+    mut ordered: Vec<(def: DefId, param: GenericParam)> = Vec.new(resolver.program.heap)
     for ReadUse(used:, node:) in &read {
         if used.passing == Passing.Direct {
             let nth = (hidden.start()..hidden.end()).find(|nth| {
@@ -162,7 +162,7 @@ pub(parent) fn read_uses(
 }
 
 /// The effects of a list, in the one order that every list of them has.
-fn in_order(resolver: &Resolver, read: &[ReadUse]) -> Vec[UsedEffect] {
+fn in_order(resolver: &Resolver, read: &[ReadUse]) -> Vec<UsedEffect> {
     mut effects = read.iter().map(|read| read.used).collect(resolver.program.heap)
     effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
     effects
@@ -204,7 +204,7 @@ pub(parent) fn effect_params_of(
     resolver: &mut Resolver,
     def: DefId,
     effects: EffectsId,
-    tys: &mut Vec[TyId],
+    tys: &mut Vec<TyId>,
 ) {
     mut nth = written_generic_count(resolver.program, def)
     for slot in 0..resolver.program.types.effects[effects].len() {

@@ -13,10 +13,10 @@ use core.vec.Vec
 use pki_types.base64
 
 /// The sections of a text, in turn. Those of a kind that is not known are passed over.
-pub struct SliceIter { current: &[u8], heap: Heap, b64_buf: Vec[u8] }
+pub struct SliceIter { current: &[u8], heap: Heap, b64_buf: Vec<u8> }
 
 /// What a section holds, by its kind.
-pub struct Section { pub kind: SectionKind, pub der: Vec[u8] }
+pub struct Section { pub kind: SectionKind, pub der: Vec<u8> }
 
 impl SliceIter {
     /// The items in `text`, a file's bytes, which may have other text between them.
@@ -26,12 +26,12 @@ impl SliceIter {
 }
 
 impl Iterator for SliceIter {
-    type Item = Result[Section, Error]
+    type Item = Result<Section, Error>
 
     /// What is after a section with an error can be asked for all the same.
-    fn next(self: &mut Self) -> Option[Result[Section, Error]] {
+    fn next(self: &mut Self) -> Option<Result<Section, Error>> {
         self.b64_buf.clear()
-        mut section: Option[&[u8]] = None
+        mut section: Option<&[u8]> = None
 
         while self.current.len() > 0 {
             let index = self.current.iter().position(|byte| *byte == LF || *byte == CR)
@@ -76,7 +76,7 @@ impl Iterator for SliceIter {
 }
 
 impl SliceIter {
-    fn decode(self: &mut Self, kind: SectionKind) -> Result[Section, Error] {
+    fn decode(self: &mut Self, kind: SectionKind) -> Result<Section, Error> {
         mut der = Vec.filled(self.heap, base64.decoded_length(self.b64_buf.len()), 0_u8)
         let der_len = if kind.is_secret() {
             let decoded = base64.decode_secret(self.b64_buf.as_slice(), der.as_mut_slice())
@@ -99,7 +99,7 @@ comptime BEGIN = "-----BEGIN "
 comptime END = "-----END "
 
 /// What stands between `-----BEGIN ` and the dashes, or `None` where those are not five.
-fn label_of(line: &[u8]) -> Option[&[u8]] {
+fn label_of(line: &[u8]) -> Option<&[u8]> {
     mut trailer = 0_usize
     mut pos = line.len()
     for i in (0..line.len()).rev() {
@@ -160,7 +160,7 @@ impl SectionKind {
         }
     }
 
-    fn of(label: &[u8]) -> Option[SectionKind] {
+    fn of(label: &[u8]) -> Option<SectionKind> {
         if label == "CERTIFICATE".as_bytes() {
             Some(SectionKind.Certificate)
         } else if label == "RSA PRIVATE KEY".as_bytes() {

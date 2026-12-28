@@ -73,7 +73,7 @@ impl Runtime {
 
     /// Prints the line at `x0`, its length before it, to the standard error and ends the program, once `lock`
     /// returns.
-    pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
+    pub(parent) fn panic(self: &mut Self, lock: Option<Id<Named>>) {
         // What a debugger shows of the caller is right with the two that this writes to.
         self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], 0)
         self.read_line()
@@ -102,7 +102,7 @@ impl Runtime {
 
     /// Where the C library starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run`
     /// has, which ends the thread. A function of Hype keeps every register C's convention has kept.
-    pub(parent) fn thread_entry(self: &mut Self, run: Id[Named]) {
+    pub(parent) fn thread_entry(self: &mut Self, run: Id<Named>) {
         self.asm.enter(&[], 0)
         self.asm.call(run)
         self.asm.mov_imm(X0, 0)
@@ -111,7 +111,7 @@ impl Runtime {
 
     /// What the system calls at a fault, on a stack that has room, with the number of the signal, what is said
     /// of it, and the registers. It returns to what has those as they were.
-    pub(parent) fn fault_entry(self: &mut Self, run: Id[Named]) {
+    pub(parent) fn fault_entry(self: &mut Self, run: Id<Named>) {
         self.asm.enter(&[], 0)
         self.asm.push(mov(X0, X1))
         self.asm.push(mov(X1, X2))

@@ -19,13 +19,13 @@ pub struct Tree {
     heap: Heap,
     root: String,
     /// The name of the one file that is watched there.
-    only: Option[String],
+    only: Option<String>,
     /// The names of folders that are not looked into.
-    skip: Vec[String],
-    known: OrderedMap[String, Known],
-    places: OrderedMap[String, Where],
+    skip: Vec<String>,
+    known: OrderedMap<String, Known>,
+    places: OrderedMap<String, Where>,
     /// What may be another than it was last told, and what was told, or `None` where nothing was there.
-    told: OrderedMap[String, Option[Seen]],
+    told: OrderedMap<String, Option<Seen>>,
     paths_max: usize,
     /// Whether the root is there no more, or nothing is told of it.
     pub is_gone: bool,
@@ -36,7 +36,7 @@ pub struct Tree {
 struct Known {
     seen: Seen,
     /// What the system names the watch of a folder by.
-    place: Option[usize],
+    place: Option<usize>,
 }
 
 struct Found { path: String, known: Known }
@@ -45,7 +45,7 @@ impl Tree {
     pub fn new(
         heap: Heap,
         root: &Str,
-        only: Option[&Str],
+        only: Option<&Str>,
         skip: &[&Str],
         paths_max: usize,
     ) -> Tree {
@@ -119,7 +119,7 @@ impl Tree {
     }
 
     /// Looks where it was asked to, and notes what is another. After an error it is to look there again.
-    pub fn compare(self: &mut Self, watches: &dyn Watches, number: usize) -> Result[(), WatchError]
+    pub fn compare(self: &mut Self, watches: &dyn Watches, number: usize) -> Result<(), WatchError>
             uses Watches {
         if self.is_gone {
             return Ok(())
@@ -170,9 +170,9 @@ impl Tree {
         number: usize,
         path: &Str,
         place: Where,
-    ) -> Result[Option[Vec[Found]], WatchError]
+    ) -> Result<Option<Vec<Found>>, WatchError>
             uses Watches {
-        mut found: Vec[Found] = Vec.new(self.heap)
+        mut found: Vec<Found> = Vec.new(self.heap)
         // What is in no folder that is known is found as that is.
         if !path.is_empty() && !self.is_listed(above(path)) {
             return Ok(None)
@@ -213,8 +213,8 @@ impl Tree {
         watches: &dyn Watches,
         number: usize,
         nth: usize,
-        found: &mut Vec[Found],
-    ) -> Result[(), WatchError]
+        found: &mut Vec<Found>,
+    ) -> Result<(), WatchError>
             uses Watches {
         let path = String.from(self.heap, found[nth].path.as_str())
         let path = path.as_str()
@@ -259,7 +259,7 @@ impl Tree {
     }
 
     /// The known paths at `path` and below it, and which of them were not found.
-    fn known_without(self: &Self, path: &Str, found: &Vec[Found]) -> Gone {
+    fn known_without(self: &Self, path: &Str, found: &Vec<Found>) -> Gone {
         mut gone = Gone(known_count: 0, paths: Vec.new(self.heap))
         let below = self.start_below(path)
         let own = if self.known.contains(path) && !path.is_empty() { Some(path) } else { None }
@@ -289,8 +289,8 @@ impl Tree {
         self: &mut Self,
         watches: &dyn Watches,
         number: usize,
-        gone: &Vec[String],
-        found: Vec[Found],
+        gone: &Vec<String>,
+        found: Vec<Found>,
     )
             uses Watches {
         for path in gone {
@@ -313,7 +313,7 @@ impl Tree {
     }
 
     /// Notes that a path may be another than it was told, which was `before`. What was noted first is what was told.
-    fn note(self: &mut Self, path: &Str, before: Option[Seen]) {
+    fn note(self: &mut Self, path: &Str, before: Option<Seen>) {
         let is_same = match self.known.get(path) {
             Some(now) => before == Some(now.seen),
             None => before is None,
@@ -347,7 +347,7 @@ impl Tree {
     fn forget_places_below(self: &mut Self, path: &Str) {
         let below = self.start_below(path)
         loop {
-            mut next: Option[String] = None
+            mut next: Option<String> = None
             for (key: asked, ..) in self.places.iter_from(below.as_str()) {
                 if asked.as_str().starts_with(below.as_str()) {
                     next = Some(String.from(self.heap, asked))
@@ -369,10 +369,10 @@ impl Tree {
 }
 
 /// Which of the known paths are there no more, and of how many.
-struct Gone { known_count: usize, paths: Vec[String] }
+struct Gone { known_count: usize, paths: Vec<String> }
 
 impl Gone {
-    fn count(self: &mut Self, heap: Heap, path: &Str, found: &Vec[Found]) {
+    fn count(self: &mut Self, heap: Heap, path: &Str, found: &Vec<Found>) {
         self.known_count += 1
         let nth = found.as_slice().count_before(|found| found.path.as_str() < path)
         if nth == found.len() || found[nth].path.as_str() != path {

@@ -20,8 +20,8 @@ pub struct Tree {
     files_left: usize,
     bytes_left: u64,
     /// The places of the folders that were made.
-    folders: Set[String],
-    links: Vec[Link],
+    folders: Set<String>,
+    links: Vec<Link>,
 }
 
 struct Link { name: String, place: String, to: String }
@@ -30,7 +30,7 @@ struct Link { name: String, place: String, to: String }
 comptime LINKS_MAX = 64_usize
 
 impl Tree {
-    pub fn new(heap: Heap, folder: &Str, limits: ExtractLimits) -> Result[Tree, ExtractError]
+    pub fn new(heap: Heap, folder: &Str, limits: ExtractLimits) -> Result<Tree, ExtractError>
             uses Fs {
         let is_free = match Fs.list(heap, folder) {
             Ok(names) => names.is_empty(),
@@ -56,7 +56,7 @@ impl Tree {
     }
 
     /// Counts what the archive gives.
-    pub fn spend(self: &mut Self, count: u64) -> Result[(), ExtractError] {
+    pub fn spend(self: &mut Self, count: u64) -> Result<(), ExtractError> {
         if count > self.bytes_left {
             fail ExtractError.TooManyBytes
         }
@@ -65,7 +65,7 @@ impl Tree {
     }
 
     /// Makes what an entry is of, and gives a file that has bytes to come.
-    pub fn add(self: &mut Self, entry: &Entry) -> Result[Option[NewFile], ExtractError] from Fs
+    pub fn add(self: &mut Self, entry: &Entry) -> Result<Option<NewFile>, ExtractError> from Fs
             uses Fs {
         self.count()?
         let name = entry.name.as_str()
@@ -108,12 +108,12 @@ impl Tree {
 
     /// Makes the links, as all else is there. Windows has one kind for a file and another for a folder, so one that leads to another link comes
     /// after that one.
-    pub fn end(self: Self) -> Result[(), ExtractError]
+    pub fn end(self: Self) -> Result<(), ExtractError>
             uses Fs {
-        mut waiting: Vec[usize] = (0..self.links.len()).collect(self.heap)
+        mut waiting: Vec<usize> = (0..self.links.len()).collect(self.heap)
         for _ in 0..LINKS_MAX {
             let count = waiting.len()
-            mut later: Vec[usize] = Vec.new(self.heap)
+            mut later: Vec<usize> = Vec.new(self.heap)
             for nth in &waiting {
                 let link = &self.links[*nth]
                 let from = path.parent(link.place.as_str()) else ""
@@ -135,7 +135,7 @@ impl Tree {
         Ok(())
     }
 
-    fn count(self: &mut Self) -> Result[(), ExtractError] {
+    fn count(self: &mut Self) -> Result<(), ExtractError> {
         if self.files_left == 0 {
             fail ExtractError.TooManyFiles
         }
@@ -156,7 +156,7 @@ impl Tree {
         name: &Str,
         place: &Str,
         is_implied: bool,
-    ) -> Result[(), ExtractError]
+    ) -> Result<(), ExtractError>
             uses Fs {
         if place.is_empty() || self.folders.contains(place) {
             return Ok(())
@@ -198,7 +198,7 @@ impl Tree {
         entry: &Entry,
         place: &Str,
         size: u64,
-    ) -> Result[NewFile, ExtractError] from Fs
+    ) -> Result<NewFile, ExtractError> from Fs
             uses Fs {
         let path = self.path(place)
         let mode = if entry.is_program { OpenMode.WriteNewProgram } else { OpenMode.WriteNew }
@@ -220,7 +220,7 @@ impl Tree {
     }
 
     /// Writes the bytes of the file that an earlier entry `from` made.
-    fn copy(self: &mut Self, entry: &Entry, at: &Str, from: &Str) -> Result[(), ExtractError]
+    fn copy(self: &mut Self, entry: &Entry, at: &Str, from: &Str) -> Result<(), ExtractError>
             uses Fs {
         let earlier = place(self.heap, from, target.os) else {
             fail self.bad_link(entry.name.as_str(), from)
@@ -257,7 +257,7 @@ impl Tree {
         Ok(())
     }
 
-    fn make_link(self: &Self, link: &Link) -> Result[(), ExtractError]
+    fn make_link(self: &Self, link: &Link) -> Result<(), ExtractError>
             uses Fs {
         let path = self.path(link.place.as_str())
         Fs.make_link(path.as_str(), link.to.as_str()) catch why {

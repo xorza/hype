@@ -4,8 +4,8 @@ name = "corpus.err_beside_wrong_moves"
 // What is moved is told of where the move stands, also where what it is lent to ends with it.
 use core.string.String
 use core.vec.Vec
-fn held(vec: &mut Vec[&Str], text: String) { vec.push(text.move().as_str()) }
-fn held2(vec: &mut Vec[&Str], text: String) { vec.push(text.as_str()) }
+fn held(vec: &mut Vec<&Str>, text: String) { vec.push(text.move().as_str()) }
+fn held2(vec: &mut Vec<&Str>, text: String) { vec.push(text.as_str()) }
 fn gives(text: String) -> &Str { text.move().as_str() }
 fn lets(text: String) -> usize {
     let a = text.move().as_str()
@@ -25,7 +25,7 @@ fn part(pair: (a: String, b: String)) -> &Str {
 fn main() { }
 use core.ops.Index
 struct Row { at: i32 }
-impl Index[usize] for Row { type Output = i32
+impl Index<usize> for Row { type Output = i32
  fn index(self: &Self, i: usize) -> &i32 { &self.at } }
 impl Eq for Row { fn eq(self: &Self, other: &Self) -> bool { true } }
 fn indexed(row: Row) -> i32 {

@@ -2,15 +2,15 @@
 name = "corpus.guarded_patterns"
 unsafe = true
 //- src/main.hype
-enum Slot[T] { Full(value: T), Half(value: T), Bare }
-struct Pair[A, B] { first: A, second: B }
+enum Slot<T> { Full(value: T), Half(value: T), Bare }
+struct Pair<A, B> { first: A, second: B }
 
-fn second[A, B](pair: Pair[A, B]) -> B {
+fn second<A, B>(pair: Pair<A, B>) -> B {
     let Pair(first:, second:) = pair.move()
     first.drop()
     second
 }
-fn number(slot: Slot[i32], up: bool) -> i32 {
+fn number(slot: Slot<i32>, up: bool) -> i32 {
     match slot, up {
         .Full(n) | .Half(n), true if n > 1 => n,
         .Bare, _ => 0,
@@ -25,7 +25,7 @@ fn find(s: &Str) -> u8 {
         _ => 12,
     }
 }
-fn adjust(value: &mut Slot[u8]) -> u8 {
+fn adjust(value: &mut Slot<u8>) -> u8 {
     match value {
         .Full(stage) if *stage == 0 => 1,
         .Full(stage) => {
@@ -36,7 +36,7 @@ fn adjust(value: &mut Slot[u8]) -> u8 {
     }
 }
 
-struct Case { of: Slot[i32], count: i32 }
+struct Case { of: Slot<i32>, count: i32 }
 
 // A guard changes what stands beside what is matched, and what a pointer leads to.
 fn counted(mut a: Case) -> i32 {

@@ -11,8 +11,8 @@ use std.out.Out
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
-fn write(file: usize, bytes: &Array[u8, 2], len: usize) uses Out {
-    let start: *Array[u8, 2] = bytes
+fn write(file: usize, bytes: &Array<u8, 2>, len: usize) uses Out {
+    let start: *Array<u8, 2> = bytes
     Out.print(unsafe { syscall(64, file, start.address(), len, 0, 0, 0) })
 }
 

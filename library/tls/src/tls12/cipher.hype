@@ -67,7 +67,7 @@ impl Tls12MessageEncrypter {
         version: ProtocolVersion,
         payload: &[u8],
         seq: u64,
-        out: &mut Vec[u8],
+        out: &mut Vec<u8>,
     ) {
         let total_len = self.explicit_nonce_len + payload.len() + TAG_SIZE
         let nonce = self.iv.nonce(seq)
@@ -98,7 +98,7 @@ impl Tls12MessageDecrypter {
         version: ProtocolVersion,
         payload: &mut [u8],
         seq: u64,
-    ) -> Result[MessageSpan, Error] {
+    ) -> Result<MessageSpan, Error> {
         let start = self.explicit_nonce_len
         if payload.len() < start + TAG_SIZE {
             fail Error.DecryptError
@@ -107,7 +107,7 @@ impl Tls12MessageDecrypter {
         mut nonce = self.iv.nonce(seq)
         (&mut nonce[NONCE_SIZE - start..]).copy_from(&payload[..start])
         let aad = make_tls12_aad(seq, typ, version, end - start)
-        mut tag = Array[u8, TAG_SIZE].filled(0)
+        mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&payload[end..])
         self.dec_key.open(&nonce, &mut payload[start..end], &tag, &aad) catch _ {
             fail Error.DecryptError
@@ -129,8 +129,8 @@ fn make_tls12_aad(
     typ: ContentType,
     version: ProtocolVersion,
     len: usize,
-) -> Array[u8, TLS12_AAD_SIZE] {
-    mut out = Array[u8, TLS12_AAD_SIZE].filled(0)
+) -> Array<u8, TLS12_AAD_SIZE> {
+    mut out = Array<u8, TLS12_AAD_SIZE>.filled(0)
     put_u64(seq, &mut out[0..])
     out[8] = typ.number()
     put_u16(version.number(), &mut out[9..])

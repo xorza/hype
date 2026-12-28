@@ -8,26 +8,26 @@ use core.string.String
 use core.vec.Vec
 use id.{Id, Run}
 
-/// A bit for each row of a `Table[T]`, all of them there from the start.
-export struct BitSet[T] { words: Vec[u64], row_count: usize }
+/// A bit for each row of a `Table<T>`, all of them there from the start.
+export struct BitSet<T> { words: Vec<u64>, row_count: usize }
 
-impl[T] BitSet[T] {
+impl<T> BitSet<T> {
     /// The empty set of `row_count` rows.
-    export fn new(heap: Heap, row_count: usize) -> BitSet[T] {
+    export fn new(heap: Heap, row_count: usize) -> BitSet<T> {
         BitSet(words: Vec.filled(heap, (row_count + 63) / 64, 0), row_count:)
     }
 
-    export fn contains(self: &Self, id: Id[T]) -> bool {
+    export fn contains(self: &Self, id: Id<T>) -> bool {
         assert(id.index() < self.row_count)
         self.words[id.index() / 64] & bit(id.index()) != 0
     }
 
-    export fn insert(self: &mut Self, id: Id[T]) {
+    export fn insert(self: &mut Self, id: Id<T>) {
         assert(id.index() < self.row_count)
         self.words[id.index() / 64] |= bit(id.index())
     }
 
-    export fn remove(self: &mut Self, id: Id[T]) {
+    export fn remove(self: &mut Self, id: Id<T>) {
         assert(id.index() < self.row_count)
         self.words[id.index() / 64] &= !bit(id.index())
     }
@@ -59,12 +59,12 @@ impl[T] BitSet[T] {
     }
 
     /// The rows in the set, in the table's order.
-    export fn iter(self: &Self) -> Members[T] {
+    export fn iter(self: &Self) -> Members<T> {
         self.iter_in(Run.new(0, self.row_count))
     }
 
     /// Those of `rows` in the set, in the table's order.
-    export fn iter_in(self: &Self, rows: Run) -> Members[T] {
+    export fn iter_in(self: &Self, rows: Run) -> Members<T> {
         assert(rows.end() <= self.row_count)
         Members(set: self, next: rows.start(), end: rows.end())
     }
@@ -83,21 +83,21 @@ impl[T] BitSet[T] {
     }
 }
 
-impl[T] IntoIterator for &BitSet[T] {
-    type IntoIter = Members[T]
+impl<T> IntoIterator for &BitSet<T> {
+    type IntoIter = Members<T>
 
-    fn into_iter(self: Self) -> Members[T] {
+    fn into_iter(self: Self) -> Members<T> {
         self.iter()
     }
 }
 
 /// The rows of a set from one on, up to another.
-export struct Members[T] { set: &BitSet[T], next: usize, end: usize }
+export struct Members<T> { set: &BitSet<T>, next: usize, end: usize }
 
-impl[T] Iterator for Members[T] {
-    type Item = Id[T]
+impl<T> Iterator for Members<T> {
+    type Item = Id<T>
 
-    fn next(self: &mut Self) -> Option[Id[T]] {
+    fn next(self: &mut Self) -> Option<Id<T>> {
         let at = self.set.first(self.next)
         if at >= self.end {
             return None
@@ -114,7 +114,7 @@ fn bit(index: usize) -> u64 {
 test "a set holds what was put in it" fn(heap: Heap) {
     // Either side of a word's edge, and the last row there is.
     let rows = [0_usize, 63, 64, 129]
-    mut set: BitSet[u8] = BitSet.new(heap, 130)
+    mut set: BitSet<u8> = BitSet.new(heap, 130)
     for row in &rows {
         assert(!set.contains(Id.new(*row)))
         set.insert(Id.new(*row))
@@ -130,7 +130,7 @@ test "a set holds what was put in it" fn(heap: Heap) {
     set.remove(Id.new(63))
     assert(!set.contains(Id.new(63)))
 
-    mut other: BitSet[u8] = BitSet.new(heap, 130)
+    mut other: BitSet<u8> = BitSet.new(heap, 130)
     other.insert(Id.new(5))
     assert(other.union(&set))
     assert(other.contains(Id.new(5)))
@@ -142,7 +142,7 @@ test "a set holds what was put in it" fn(heap: Heap) {
 
 test "the rows of a part" fn(heap: Heap) {
     // Some either side of a word's edge, and the last there are.
-    mut set: BitSet[u8] = BitSet.new(heap, 130)
+    mut set: BitSet<u8> = BitSet.new(heap, 130)
     for row in [62_usize, 63, 64, 70, 128, 129].as_slice() {
         set.insert(Id.new(*row))
     }

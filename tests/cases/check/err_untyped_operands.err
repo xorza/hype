@@ -82,7 +82,7 @@ fn n() { 2 + missing }
 src/main.hype:17:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn o() { 2 + [1] }
          ^
-src/main.hype:17:14: error: expected an integer, found `Array[{integer}, 1]`
+src/main.hype:17:14: error: expected an integer, found `Array<{integer}, 1>`
 fn o() { 2 + [1] }
              ^^^
 src/main.hype:18:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
@@ -130,7 +130,7 @@ fn of_h() { if ![1] { } }
 src/main.hype:29:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_i() { (![1]).x() }
                ^
-src/main.hype:30:13: error: `Array[u8, 1]` does not implement `Not`
+src/main.hype:30:13: error: `Array<u8, 1>` does not implement `Not`
 fn of_j() { ![1_u8] = 1 }
             ^^^^^^^
 src/main.hype:30:13: error: this cannot be assigned to

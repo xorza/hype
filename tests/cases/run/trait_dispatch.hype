@@ -6,35 +6,35 @@ use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.ops.{Add, AddAssign, Neg}
 
-trait Amount[comptime N: usize] {
+trait Amount<comptime N: usize> {
     fn amount(self: &Self) -> usize
 }
 
-impl[comptime N: usize] Amount[N] for u8 {
+impl<comptime N: usize> Amount<N> for u8 {
     fn amount(self: &Self) -> usize {
         N
     }
 }
 
-fn amount[comptime N: usize, T: Amount[N]](n: &T) -> usize {
+fn amount<comptime N: usize, T: Amount<N>>(n: &T) -> usize {
     n.amount()
 }
 
-trait Put[T] {
+trait Put<T> {
     fn put(self: &mut Self, value: T)
 }
 
-struct Slot[T] { value: T }
+struct Slot<T> { value: T }
 
-impl[T] Put[T] for Slot[T] {
+impl<T> Put<T> for Slot<T> {
     fn put(self: &mut Self, value: T) {
         self.value = value.move()
     }
 }
 
-struct Bus[T] { sink: &mut dyn Put[T] }
+struct Bus<T> { sink: &mut dyn Put<T> }
 
-impl[T] Bus[T] {
+impl<T> Bus<T> {
     fn send(self: &mut Self, value: T) {
         self.sink.put(value.move())
     }
@@ -55,9 +55,9 @@ trait Count: Read {
 }
 
 @derive(Copy)
-struct Number[T] { value: T }
+struct Number<T> { value: T }
 
-impl[T: Copy] Read for Number[T] {
+impl<T: Copy> Read for Number<T> {
     type Value = T
 
     fn read(self: &Self) -> T {
@@ -65,17 +65,17 @@ impl[T: Copy] Read for Number[T] {
     }
 }
 
-impl Count for Number[u8] {
+impl Count for Number<u8> {
     fn count(self: &Self) -> u8 {
         self.read()
     }
 }
 
-fn read_number[N: Read](n: &N) -> N.Value {
+fn read_number<N: Read>(n: &N) -> N.Value {
     n.read()
 }
 
-fn doubled[T: Count](n: &T) -> u8 {
+fn doubled<T: Count>(n: &T) -> u8 {
     n.twice()
 }
 
@@ -84,7 +84,7 @@ struct Counter { left: u8 }
 impl Iterator for Counter {
     type Item = u8
 
-    fn next(self: &mut Self) -> Option[u8] {
+    fn next(self: &mut Self) -> Option<u8> {
         if self.left == 0 {
             return None
         }
@@ -103,7 +103,7 @@ impl IntoIterator for Span {
     }
 }
 
-fn length[I: Iterator](it: I) -> u8 {
+fn length<I: Iterator>(it: I) -> u8 {
     mut n = 0_u8
     for _ in it.move() {
         n += 1
@@ -111,19 +111,19 @@ fn length[I: Iterator](it: I) -> u8 {
     n
 }
 
-fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output {
+fn sum<T: Add<T> + Copy>(a: T, b: T) -> T.Output {
     a + b
 }
 
-fn opposite[T: Neg + Copy](x: T) -> T.Output {
+fn opposite<T: Neg + Copy>(x: T) -> T.Output {
     -x
 }
 
-fn increase[T: AddAssign[T]](slot: &mut T, by: T) {
+fn increase<T: AddAssign<T>>(slot: &mut T, by: T) {
     *slot += by.move()
 }
 
-fn compare[T: Ord](left: &T, right: &T) -> i32 {
+fn compare<T: Ord>(left: &T, right: &T) -> i32 {
     let greater = *left >= *right && *left != *right
     match left.cmp(right) {
         Ordering.Less => -1,
@@ -158,14 +158,14 @@ impl Next for Counter {
     }
 }
 
-impl Base for Number[u8] {
+impl Base for Number<u8> {
     fn get(self: &Self) -> u8 {
         self.value
     }
 }
 
 impl Next {
-    fn after[T: Copy](n: T) -> (value: T, count: u8)
+    fn after<T: Copy>(n: T) -> (value: T, count: u8)
             uses Base, Next {
         (value: n, count: Base.get() + Next.next())
     }
@@ -191,13 +191,13 @@ impl Bonus for Counter {
     }
 }
 
-impl Score for Number[u8] {
+impl Score for Number<u8> {
     fn score(self: &Self) -> u8 {
         self.value
     }
 }
 
-impl Bonus for Number[u8] {
+impl Bonus for Number<u8> {
     fn extra(self: &Self, scale: u8) -> u8 {
         3 * scale
     }
@@ -223,47 +223,47 @@ trait Coded {
     fn code() -> u8
 }
 
-struct Pair[T, U = u8] { first: T, second: U }
+struct Pair<T, U = u8> { first: T, second: U }
 
-impl[T] Coded for Pair[T] {
+impl<T> Coded for Pair<T> {
     fn code() -> u8 {
         8
     }
 }
 
-impl[T] Coded for Pair[T, u16] {
+impl<T> Coded for Pair<T, u16> {
     fn code() -> u8 {
         16
     }
 }
 
-struct Lone[T, U = u8] { first: T, second: U }
+struct Lone<T, U = u8> { first: T, second: U }
 
-impl[T] Coded for Lone[T, u16] {
+impl<T> Coded for Lone<T, u16> {
     fn code() -> u8 {
         1
     }
 }
 
-struct Row[T, comptime N: usize] { cells: Array[T, N] }
+struct Row<T, comptime N: usize> { cells: Array<T, N> }
 
-impl Coded for Row[u8, 3] {
+impl Coded for Row<u8, 3> {
     fn code() -> u8 {
         3
     }
 }
 
-trait Sized[T] {
+trait Sized<T> {
     fn size_of(value: T) -> u8
 }
 
-impl[T] Sized[u8] for Lone[T, u32] {
+impl<T> Sized<u8> for Lone<T, u32> {
     fn size_of(value: u8) -> u8 {
         1
     }
 }
 
-impl[T] Sized[u16] for Lone[T, u32] {
+impl<T> Sized<u16> for Lone<T, u32> {
     fn size_of(value: u16) -> u8 {
         2
     }
@@ -340,18 +340,18 @@ fn main() -> u8
     if slot.value != 37 {
         return 15
     }
-    if amount[7, u8](&slot.value) != 7 || amount[3, u8](&slot.value) != 3 {
+    if amount<7, u8>(&slot.value) != 7 || amount<3, u8>(&slot.value) != 3 {
         return 16
     }
-    // One impl alone may be of a `Lone[u16]`, which states the argument left out.
-    if Lone[u16].code() != 1 || Pair[u16, u8].code() != 8 || Pair[u16, u16].code() != 16 {
+    // One impl alone may be of a `Lone<u16>`, which states the argument left out.
+    if Lone<u16>.code() != 1 || Pair<u16, u8>.code() != 8 || Pair<u16, u16>.code() != 16 {
         return 17
     }
     // Both impls state the argument alike, and what is given says which is called.
-    if Lone[u16].size_of(5_u8) != 1 || Lone[u16].size_of(5_u16) != 2 {
+    if Lone<u16>.size_of(5_u8) != 1 || Lone<u16>.size_of(5_u16) != 2 {
         return 18
     }
-    if Row.code() != 3 || Row[u8].code() != 3 {
+    if Row.code() != 3 || Row<u8>.code() != 3 {
         return 19
     }
     0

@@ -3,7 +3,7 @@
 use core.panic.assert
 
 /// The one that `first` is, or both are.
-pub fn character(first: u16, second: u16) -> Option[char] {
+pub fn character(first: u16, second: u16) -> Option<char> {
     let first = u32.from(first)
     let second = u32.from(second)
     let is_pair = first & 0xfc00 == 0xd800 && second & 0xfc00 == 0xdc00

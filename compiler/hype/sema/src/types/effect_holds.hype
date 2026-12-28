@@ -18,10 +18,10 @@ use program.used_effect.{effect_of_pair, is_effect, written_generic_count}
 pub struct EffectHold {
     /// The position among the type's regions: `None` for a value of a type parameter's type, which
     /// has none.
-    pub region: Option[usize],
+    pub region: Option<usize>,
     /// The position of the region of what asks: `None` where that is of a type parameter's type,
     /// which may be any.
-    pub of: Option[usize],
+    pub of: Option<usize>,
 }
 
 /// The holds of one effect in types of one body, whose first `written` generic parameters are types a
@@ -35,7 +35,7 @@ impl EffectHolds {
 
     /// Those of a value of the type `ty`. What a body passes for an effect has none, as it is what is
     /// in force there.
-    pub fn of(self: &Self, ty: TyId) -> Vec[EffectHold] {
+    pub fn of(self: &Self, ty: TyId) -> Vec<EffectHold> {
         mut found = Vec.new(self.program.heap)
         let count = self.walk(ty, 0, &mut found)
         assert(count == region_count(self.program, ty))
@@ -43,7 +43,7 @@ impl EffectHolds {
     }
 
     /// Adds those of `ty`, whose regions start at `first`, and gives the position after its last.
-    fn walk(self: &Self, ty: TyId, first: usize, found: &mut Vec[EffectHold]) -> usize {
+    fn walk(self: &Self, ty: TyId, first: usize, found: &mut Vec<EffectHold>) -> usize {
         let program = self.program
         if effect_of_pair(program, ty) is Some(_) {
             return first + region_count(program, ty)
@@ -104,7 +104,7 @@ impl EffectHolds {
         }
     }
 
-    fn walk_args(self: &Self, args: ArgsId, first: usize, found: &mut Vec[EffectHold]) -> usize {
+    fn walk_args(self: &Self, args: ArgsId, first: usize, found: &mut Vec<EffectHold>) -> usize {
         mut next = first
         for arg in &self.program.types.args[args] {
             match *arg {
@@ -118,7 +118,7 @@ impl EffectHolds {
     /// A `fn` whose own region is at `first` gives what its closure holds: a region of its result is one
     /// of the type's where it is given, and else the `fn`'s own. What the closure asks of what it holds,
     /// whoever wrote it declares.
-    fn walk_fn(self: &Self, fn_ty: FnTy, first: usize, found: &mut Vec[EffectHold]) {
+    fn walk_fn(self: &Self, fn_ty: FnTy, first: usize, found: &mut Vec<EffectHold>) {
         let program = self.program
         let given = &program.types.positions[fn_ty.given]
         let of_type = |position: usize| match given.iter().position(|given| *given == position) {
@@ -136,7 +136,7 @@ impl EffectHolds {
 }
 
 /// Adds that the region at `outer` leads to what each hold from `start` on is of.
-fn enclose(outer: usize, start: usize, found: &mut Vec[EffectHold]) {
+fn enclose(outer: usize, start: usize, found: &mut Vec<EffectHold>) {
     for nth in start..found.len() {
         let hold = EffectHold(region: Some(outer), of: found[nth].of)
         if !found[start..].contains(&hold) {
@@ -162,7 +162,7 @@ impl EffectHold {
 /// Whether a function of the trait `def`, or of one it builds on, asks an implementation of the
 /// effect, or gives what may: `def` is the effect itself, or a trait a `dyn` hides a value behind.
 /// An implementation of another effect holds none.
-fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Vec<DefId>) -> bool {
     if is_effect(program, def) {
         return def == effect_def
     }
@@ -191,7 +191,7 @@ fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Ve
     false
 }
 
-fn args_may_ask(program: &Program, args: ArgsId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+fn args_may_ask(program: &Program, args: ArgsId, effect_def: DefId, seen: &mut Vec<DefId>) -> bool {
     for arg in &program.types.args[args] {
         match *arg {
             .Ty(ty) => if may_ask(program, ty, effect_def, seen) { return true },
@@ -203,17 +203,17 @@ fn args_may_ask(program: &Program, args: ArgsId, effect_def: DefId, seen: &mut V
 
 /// Whether what the fields of a struct or an enum hold as declared, a parameter's argument aside,
 /// may ask an implementation of the effect.
-fn fields_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+fn fields_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Vec<DefId>) -> bool {
     any_field_held(program, def, seen, |kind, seen| kind_may_ask(program, kind, effect_def, seen))
 }
 
 /// Whether a value of a type as a declaration writes it, a parameter's argument aside, may ask an
 /// implementation of the effect.
-fn may_ask(program: &Program, ty: TyId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+fn may_ask(program: &Program, ty: TyId, effect_def: DefId, seen: &mut Vec<DefId>) -> bool {
     any_held(program, ty, false, seen, |kind, seen| kind_may_ask(program, kind, effect_def, seen))
 }
 
-fn kind_may_ask(program: &Program, kind: TyKind, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+fn kind_may_ask(program: &Program, kind: TyKind, effect_def: DefId, seen: &mut Vec<DefId>) -> bool {
     match kind {
         .Assoc(..) => true,
         .Dyn(DynTy(def:, args:, ..)) => {
@@ -232,8 +232,8 @@ pub fn any_held(
     program: &Program,
     ty: TyId,
     is_arg: bool,
-    seen: &mut Vec[DefId],
-    is_one: &fn(TyKind, &mut Vec[DefId]) -> bool,
+    seen: &mut Vec<DefId>,
+    is_one: &fn(TyKind, &mut Vec<DefId>) -> bool,
 ) -> bool {
     let kind = program.types[ty]
     match kind {
@@ -277,8 +277,8 @@ pub fn any_held(
 fn any_field_held(
     program: &Program,
     def: DefId,
-    seen: &mut Vec[DefId],
-    is_one: &fn(TyKind, &mut Vec[DefId]) -> bool,
+    seen: &mut Vec<DefId>,
+    is_one: &fn(TyKind, &mut Vec<DefId>) -> bool,
 ) -> bool {
     if seen.contains(&def) {
         return false

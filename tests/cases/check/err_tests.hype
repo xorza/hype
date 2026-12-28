@@ -36,13 +36,13 @@ test "returns a status" fn() -> u8 { 0 }
 
 test "returns a number" fn() -> i32 { 0 }
 
-test "returns a status or an error" fn() -> Result[u8, Hidden] { 0 }
+test "returns a status or an error" fn() -> Result<u8, Hidden> { 0 }
 
 test "has no default" fn() uses Clock { }
 
 test "has a dyn" fn() uses dyn Clock { }
 
-test "hides its error" fn() -> Result[(), Hidden] { }
+test "hides its error" fn() -> Result<(), Hidden> { }
 
 @off(false)
 test "unknown marker" { }
@@ -52,7 +52,7 @@ test "missing type" fn() -> Missing { }
 test "a type as an effect" fn() uses dyn i32 { }
 //- src/fmt.hype
 @lang(result)
-pub enum Result[T, E] { Ok(value: T), Err(error: E) }
+pub enum Result<T, E> { Ok(value: T), Err(error: E) }
 //- lib/package.hype
 name = "corpus.lib"
 //- lib/src/main.hype

@@ -27,12 +27,12 @@ impl Eq for Arch {
 
 comptime OTHER = Arch.X != Arch.Y
 
-trait Bound { fn of[T: Eq](self: &Self, x: &T) }
+trait Bound { fn of<T: Eq>(self: &Self, x: &T) }
 
 // More bounds than the trait's, and fewer.
-impl Bound for Os { fn of[T: Eq + Bound](self: &Self, x: &T) { } }
+impl Bound for Os { fn of<T: Eq + Bound>(self: &Self, x: &T) { } }
 
-impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
+impl Bound for Arch { fn of<T>(self: &Self, x: &T) { } }
 
 trait Receiver {
     fn by_ref(self: &Self)
@@ -68,14 +68,14 @@ impl Receiver for Arch {
 }
 
 impl Missing for Os {
-    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+    fn of<T: MissingBound>(self: &Self) uses MissingEffect {}
     fn of() {}
     struct Inner { }
     test "nested" {}
 }
 
 impl Lost {
-    fn call[T: MissingBound]() uses MissingEffect {}
+    fn call<T: MissingBound>() uses MissingEffect {}
     trait Nested { }
 }
 
@@ -85,48 +85,48 @@ impl Typed for Arch {
     fn Item() { }
 }
 
-struct Pair[A, B] { a: A, b: B }
+struct Pair<A, B> { a: A, b: B }
 
 trait Mark { }
-impl[T] Mark for Pair[i32, T] { }
-impl[T] Mark for Pair[T, u8] { }
-impl Mark for Pair[i32, u8] { }
+impl<T> Mark for Pair<i32, T> { }
+impl<T> Mark for Pair<T, u8> { }
+impl Mark for Pair<i32, u8> { }
 
 trait Loop { }
-impl[T] Loop for Pair[T, T] { }
-impl[T] Loop for Pair[Pair[T, bool], T] { }
+impl<T> Loop for Pair<T, T> { }
+impl<T> Loop for Pair<Pair<T, bool>, T> { }
 
-trait Cast[T] { }
-impl[T] Cast[bool] for Pair[T, T] { }
-impl[T] Cast[T] for Pair[i32, i32] { }
+trait Cast<T> { }
+impl<T> Cast<bool> for Pair<T, T> { }
+impl<T> Cast<T> for Pair<i32, i32> { }
 
 trait Fixed { }
-impl[T] Fixed for Pair[T, T] { }
-impl Fixed for Pair[i32, u8] { }
+impl<T> Fixed for Pair<T, T> { }
+impl Fixed for Pair<i32, u8> { }
 
 trait Steps { }
-impl[comptime N: usize] Steps for Pair[Array[i32, N], u8] { }
-impl[T] Steps for Pair[Array[T, 3], u8] { }
+impl<comptime N: usize> Steps for Pair<Array<i32, N>, u8> { }
+impl<T> Steps for Pair<Array<T, 3>, u8> { }
 
-trait Count[comptime N: usize] { }
-impl[comptime N: usize] Count[N] for Pair[u8, bool] { }
-impl[T] Count[7] for Pair[u8, T] { }
+trait Count<comptime N: usize> { }
+impl<comptime N: usize> Count<N> for Pair<u8, bool> { }
+impl<T> Count<7> for Pair<u8, T> { }
 
 trait Repeated { }
-impl[comptime N: usize] Repeated for Pair[Array[i32, N], Array[u8, N]] { }
-impl Repeated for Pair[Array[i32, 3], Array[u8, 4]] { }
+impl<comptime N: usize> Repeated for Pair<Array<i32, N>, Array<u8, N>> { }
+impl Repeated for Pair<Array<i32, 3>, Array<u8, 4>> { }
 
 // An impl for any type overlaps one of every head, whichever comes first, and the first overlapped is told.
 trait Every { }
 impl Every for i32 { }
 impl Every for &u8 { }
-impl[T] Every for T { }
+impl<T> Every for T { }
 impl Every for bool { }
-impl[T] Every for T { }
+impl<T> Every for T { }
 impl Every for bool { }
 
 // Only where the trait's arguments are one too.
-trait Into[T] { }
-impl[T] Into[u8] for T { }
-impl Into[i32] for i32 { }
-impl Into[u8] for bool { }
+trait Into<T> { }
+impl<T> Into<u8> for T { }
+impl Into<i32> for i32 { }
+impl Into<u8> for bool { }

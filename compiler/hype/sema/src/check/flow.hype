@@ -8,16 +8,16 @@ use program.ty.TyId
 pub struct Flow {
     /// What the function, or the closure of it being checked, returns: `None` in a `comptime` value,
     /// which no function is around.
-    pub ret: Option[TyId],
+    pub ret: Option<TyId>,
     /// The loops around the place being checked, the innermost last.
-    pub loops: Vec[LoopFrame],
+    pub loops: Vec<LoopFrame>,
     /// How many loops were around the deferred call being checked, where one is: a jump
     /// leaves no deferred call.
-    pub defer_loops: Option[usize],
+    pub defer_loops: Option<usize>,
 }
 
 impl Flow {
-    pub fn new(heap: Heap, ret: Option[TyId]) -> Self {
+    pub fn new(heap: Heap, ret: Option<TyId>) -> Self {
         Flow(ret:, loops: Vec.new(heap), defer_loops: None)
     }
 }

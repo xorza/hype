@@ -14,14 +14,14 @@ export struct Function {
     export asyncness: Asyncness,
     export safety: Safety,
     export linkage: Linkage,
-    export library: Option[TokenId],
+    export library: Option<TokenId>,
     export name: TokenId,
     export params: NodeList,
-    export variadic: Option[TokenId],
-    export ret: Option[NodeId],
+    export variadic: Option<TokenId>,
+    export ret: Option<NodeId>,
     export from: NodeList,
     export used_effects: NodeList,
-    export body: Option[NodeId],
+    export body: Option<NodeId>,
 }
 
 /// The function or the test `node` declares.

@@ -32,7 +32,7 @@ src/main.hype:60:25: error: a reference from `b` is stored in what `a` reaches, 
 fn two() { apart(|a, b| *a = b) }
                         ^^^^^^
 src/main.hype:61:48: error: a reference from `text` is stored in what `names` reaches, which no signature can show: the function returns a new value instead
-fn of_param(names: &Mutex[&Str], text: &Str) { names.lock(|name| *name = text) }
+fn of_param(names: &Mutex<&Str>, text: &Str) { names.lock(|name| *name = text) }
                                                ^^^^^
 src/main.hype:64:10: error: the result refers to `text`, which ends with the call
     Some(text.as_str()).map(|x| x)

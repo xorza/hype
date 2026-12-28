@@ -26,13 +26,13 @@ fn given() {
     takes_two(broken).drop()
 }
 
-trait Conv[A] { fn conv(self: &Self, of: A) -> Self.Lost }
+trait Conv<A> { fn conv(self: &Self, of: A) -> Self.Lost }
 
 struct C { }
 
-impl Conv[i32] for C { fn conv(self: &Self, of: i32) -> i32 { of } }
+impl Conv<i32> for C { fn conv(self: &Self, of: i32) -> i32 { of } }
 
-fn stated() { Conv[i32].conv(&C(), 4_u8).drop() }
+fn stated() { Conv<i32>.conv(&C(), 4_u8).drop() }
 
 // The statements before the last of a body whose result is wrong are held to what they say.
 fn of_wrong_result() -> Missing {
@@ -48,6 +48,6 @@ use core.alloc.Heap
 comptime MADE = fn(heap: Heap) -> &Missing { Absent.new(heap) }
 
 // A bound that is wrong makes no instance that grows with each call.
-fn grow[T: Nowhere](value: T) { grow((a: value, b: value)) }
+fn grow<T: Nowhere>(value: T) { grow((a: value, b: value)) }
 
 fn main() { grow(1_u8) }

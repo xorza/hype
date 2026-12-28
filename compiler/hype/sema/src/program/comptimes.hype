@@ -16,17 +16,17 @@ use source.location.Location
 
 pub struct Comptimes {
     /// What each constant of an `impl` block with parameters computes in an instance.
-    pub of_instances: Map[InstanceId, Lazy[Comptime]],
+    pub of_instances: Map<InstanceId, Lazy<Comptime>>,
     /// Those being computed, the innermost last: each waits on the next.
-    chain: Vec[Waited],
+    chain: Vec<Waited>,
     /// How many levels the trees have together of the values in `chain`, and of the functions that
     /// are checked as one of them runs them.
     levels: usize,
     /// Those told to need themselves.
-    circular: Set[DefId],
+    circular: Set<DefId>,
     /// Those to be told of so once every type is read: each at the first place in the source that names
     /// it in a circle, whichever is found first.
-    held: Vec[Circular],
+    held: Vec<Circular>,
 }
 
 /// A value that is being computed, and where what waits on it names it.
@@ -59,7 +59,7 @@ impl Comptimes {
     }
 
     /// The one that waits on no other.
-    pub fn innermost(self: &Self) -> Option[DefId] {
+    pub fn innermost(self: &Self) -> Option<DefId> {
         self.chain.last().map(|waited| waited.def)
     }
 
@@ -71,7 +71,7 @@ impl Comptimes {
     /// The first declared of a circle: those begun after `depth` others were, each named by the one
     /// before, and `closing` where the last names one that is being computed. Wherever it is
     /// entered, that one is told of.
-    pub fn first_of_circle(self: &Self, depth: usize, closing: Option[Waited]) -> Waited {
+    pub fn first_of_circle(self: &Self, depth: usize, closing: Option<Waited>) -> Waited {
         mut first = closing
         for waited in &self.chain[depth..] {
             if first is None ||
@@ -109,7 +109,7 @@ impl Comptimes {
     }
 
     /// One that is to be told of, taken from them.
-    pub fn take_held(self: &mut Self) -> Option[Circular] {
+    pub fn take_held(self: &mut Self) -> Option<Circular> {
         self.held.pop()
     }
 

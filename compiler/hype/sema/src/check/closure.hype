@@ -72,12 +72,12 @@ pub struct ClosureFrame {
     env_by: EnvBy,
     written: Capture,
     /// What it captures so far, which joins the body's `captures` once it is whole.
-    pub(parent) captures: Vec[Captured],
+    pub(parent) captures: Vec<Captured>,
 }
 
 impl ClosureFrame {
     /// Where `captures` holds the capture of `binding`.
-    fn captured(self: &Self, binding: BindingId) -> Option[usize] {
+    fn captured(self: &Self, binding: BindingId) -> Option<usize> {
         self.captures.iter().position(|capture| capture.binding == binding)
     }
 }
@@ -98,7 +98,7 @@ struct Taken {
     fn_ty: FnTy,
     /// The type of the place: `&fn`, `&mut fn` or `fn`; `None` where the closure is a value of
     /// its own type.
-    pub(parent) ty: Option[TyId],
+    pub(parent) ty: Option<TyId>,
 }
 
 /// `|p| …` or `move |p| …`, as what `expect` states of a `&fn`, a `&mut fn` and a `fn`, or as a
@@ -167,7 +167,7 @@ pub(parent) fn closure(
         ret,
     )
     let scope = checker.names.scope.locals_mark()
-    mut taken_apart: Vec[(pattern: NodeId, param: BindingId)] = Vec.new(checker.heap)
+    mut taken_apart: Vec<(pattern: NodeId, param: BindingId)> = Vec.new(checker.heap)
     let names = checker.walk.pat_names.len()
     // There it is told what is wrong with the place, or that it takes no closure, and not also what the
     // closure leaves unsaid.
@@ -266,8 +266,8 @@ fn async_unstated(checker: &mut Checker, node: NodeId) -> ExprId {
 fn closure_param(
     checker: &mut Checker,
     pattern: NodeId,
-    ty: Option[NodeId],
-    declared: Option[TyId],
+    ty: Option<NodeId>,
+    declared: Option<TyId>,
 ) -> TyId {
     let ty = ty else {
         return declared else {
@@ -307,7 +307,7 @@ fn env_found(
     frame: &ClosureFrame,
     exprs: Run,
     first_asked: usize,
-) -> Option[Env] {
+) -> Option<Env> {
     let captures = frame.captures.as_slice()
     mut moves = 0_usize
     for nth in exprs {
@@ -342,7 +342,7 @@ fn moves_capture(checker: &Checker, captures: &[Captured], expr: ExprId) -> bool
 }
 
 /// The binding that `place` is, or is a part of.
-fn root_binding(checker: &Checker, mut place: ExprId) -> Option[BindingId] {
+fn root_binding(checker: &Checker, mut place: ExprId) -> Option<BindingId> {
     loop {
         match checker.body.hir.exprs[place] {
             .Field(base:, ..) => place = base,
@@ -416,8 +416,8 @@ fn param_tys(checker: &mut Checker, params: Run) -> TysId {
 /// The statements that take the arguments of a closure's parameters apart, each by its pattern.
 fn take_apart(
     checker: &mut Checker,
-    params: Vec[(pattern: NodeId, param: BindingId)],
-) -> IdList[Expr] {
+    params: Vec<(pattern: NodeId, param: BindingId)>,
+) -> IdList<Expr> {
     let mark = checker.walk.stack.len()
     for (pattern:, param:) in params.move() {
         let ty = checker.body.hir.bindings[param].ty
@@ -717,7 +717,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
 }
 
 /// Whether the call around does not know its result yet, or does not for what is wrong in it, and the place
-/// that takes that is of a type reported in part, as that of `let f: Box[Missing] = Box.new(heap, |n| n)`.
+/// that takes that is of a type reported in part, as that of `let f: Box<Missing> = Box.new(heap, |n| n)`.
 fn is_called_wrong(checker: &mut Checker) -> bool {
     let called = checker.walk.called else { return false }
     let ty = resolved(checker, called.ty)
@@ -765,8 +765,8 @@ pub(parent) fn is_fn_taken(checker: &mut Checker, expect: Expect) -> bool {
 }
 
 /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
-fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
-    // A `Box[fn]` is called as a `&fn` is, any number of times.
+fn fn_taken(checker: &mut Checker, expect: Expect) -> Option<Taken> {
+    // A `Box<fn>` is called as a `&fn` is, any number of times.
     match expect {
         .Boxed(fn_ty:, ..) => { return Some(Taken(env: Env.Shared, fn_ty:, ty: None)) },
         _ => { },
@@ -1006,7 +1006,7 @@ pub(parent) fn env_refusal(
     closure: usize,
     env: Env,
     at: Location,
-) -> Option[SemaError] {
+) -> Option<SemaError> {
     Some(
         SemaError.Place(match checker.body.hir.closures[closure].env, env {
             .Mutable, .Shared => PlaceError.ClosureLentChanges(at),
@@ -1043,7 +1043,7 @@ pub(parent) fn closure_given(
     closure: ExprId,
     found: TyId,
     expected: TyId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     let (def:, fn_ty:) = match checker.kind(found), checker.kind(expected) {
         .Closure(ClosureTy(def:, ..)), .Fn(fn_ty) => (def:, fn_ty:),
         _, _ => return None,
@@ -1171,7 +1171,7 @@ pub(parent) fn settle_called(
     closure: usize,
     place: ExprId,
     moved: ExprId,
-    held: Option[Reach],
+    held: Option<Reach>,
     into: ExprId,
 ) {
     let ClosureBody(env:, ty:, ..) = checker.body.hir.closures[closure]
@@ -1195,7 +1195,7 @@ pub(parent) fn settle_called(
 }
 
 /// The generic parameters of `def` as its arguments for itself.
-fn identity_args(checker: &mut Checker, def: DefId) -> Result[ArgsId, Reported] {
+fn identity_args(checker: &mut Checker, def: DefId) -> Result<ArgsId, Reported> {
     let count = checker.names.program.defs.generics[def].len()
     mut args = Vec.new(checker.heap)
     for nth in 0..count {
@@ -1236,7 +1236,7 @@ pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) 
 
 /// What a closure of the body `body` returns, which its `fn` says is `ret`. Where nothing states
 /// all of that yet and the body has a `return`, a `?` or a `fail`, what takes the result of the call the
-/// closure is an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
+/// closure is an argument of does, as the type of `let x: Option<i32> = made(|| find()? + 1)`.
 fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     let ret = resolved(checker, ret)
     if !checker.names.program.types.facts(ret).holds_infer {
@@ -1268,7 +1268,7 @@ fn has_exit(checker: &Checker, body: NodeId) -> bool {
 
 /// How a place whose binding is `binding` is reached in the closure being checked, where
 /// the closure captures it and does not own it.
-pub(parent) fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
+pub(parent) fn captured_reach(checker: &Checker, binding: BindingId) -> Option<Reach> {
     let frame = checker.walk.closure_frames.last()?
     let nth = frame.captured(binding)?
     match frame.captures[nth].by {
@@ -1308,7 +1308,7 @@ pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Lo
 
 /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
 /// `callee`: a call of a closure, or of the one a `fn` holds, or a `&fn`, a `&mut fn` or a
-/// `Box[fn]` refers to, or of the function an `extern fn` is the address of.
+/// `Box<fn>` refers to, or of the function an `extern fn` is the address of.
 pub(parent) fn call_fn(
     checker: &mut Checker,
     mut place: ExprId,
@@ -1516,7 +1516,7 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
             tys.push(ty)
         }
         let program = &mut *checker.names.program
-        mut passed: Vec[UsedEffect] = Vec.new(checker.heap)
+        mut passed: Vec<UsedEffect> = Vec.new(checker.heap)
         for nth in 1..tys.len() {
             if effect_of_pair(program, tys[nth]) is Some(def) {
                 passed.push(UsedEffect(def:, passing: Passing.Table))

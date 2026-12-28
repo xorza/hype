@@ -22,7 +22,7 @@ impl Destroy for Counted {
     }
 }
 
-struct Held[T] { value: T }
+struct Held<T> { value: T }
 
 struct Point { x: i32 }
 
@@ -90,19 +90,19 @@ fn of_param(p: &Point) -> i32 {
     *x(p) + *x(&other)
 }
 
-fn identity[T](value: T) -> T
+fn identity<T>(value: T) -> T
         uses Out {
     Out.print("called")
     value.move()
 }
 
-fn generic[T](value: T, f: fn(T) -> i32) -> i32 {
+fn generic<T>(value: T, f: fn(T) -> i32) -> i32 {
     let next = |x: i32| x + 1
     let same = |value: T| value.move()
     next(f(same(value.move())))
 }
 
-fn boxed(heap: Heap, n: i32) -> Box[fn(i32) -> i32] {
+fn boxed(heap: Heap, n: i32) -> Box<fn(i32) -> i32> {
     let times = move |x: i32| x * n
     Box.new(heap, times.move())
 }
@@ -191,10 +191,10 @@ fn constant()
     Out.print("${named(1)} ${apply(&named)}")
     let n = 1_i32
     let own = |x: i32| x + n
-    let table: Array[&fn(i32) -> i32, 3] = [add, sub, &own]
+    let table: Array<&fn(i32) -> i32, 3> = [add, sub, &own]
     // 11 -9 2
     Out.print("${table[0](1)} ${table[1](1)} ${table[2](1)}")
-    let nested: Array[Array[&fn(i32) -> i32, 2], 2] = [[add, sub], [sub, add]]
+    let nested: Array<Array<&fn(i32) -> i32, 2>, 2> = [[add, sub], [sub, add]]
     // 11 -9 -9
     Out.print("${nested[0][0](1)} ${nested[0][1](1)} ${(nested[1][0])(1)}")
     let owned: fn() -> i32 = || 9
@@ -248,8 +248,8 @@ fn given()
     Out.print("${unsafe { *ends }}")
 }
 
-fn size_of_held[T](value: &T) -> usize {
-    size_of[T]()
+fn size_of_held<T>(value: &T) -> usize {
+    size_of<T>()
 }
 // 8 for the reference to `n`, and the tag's 1, to 16: what a closure captured hides no tag.
 fn around()
@@ -260,11 +260,11 @@ fn around()
     Out.print(size_of_held(&held))
 }
 
-fn lent(f: &fn() -> Option[i32]) -> Option[i32] {
+fn lent(f: &fn() -> Option<i32>) -> Option<i32> {
     f()
 }
 
-fn owned(f: fn() -> Option[i32]) -> Option[i32] {
+fn owned(f: fn() -> Option<i32>) -> Option<i32> {
     f()
 }
 

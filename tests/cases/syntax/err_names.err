@@ -14,10 +14,10 @@ err_names.hype:3:22: error: expected a name, found a number
 fn f(: i32, mut: u8, 5) { }
                      ^
 err_names.hype:4:6: error: expected a name, found `,`
-fn g[, comptime: usize]() { }
+fn g<, comptime: usize>() { }
      ^
 err_names.hype:4:16: error: expected a name, found `:`
-fn g[, comptime: usize]() { }
+fn g<, comptime: usize>() { }
                ^
 err_names.hype:6:9: error: expected an expression, found `=`
     let = 5

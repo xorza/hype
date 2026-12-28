@@ -72,24 +72,24 @@ struct State {
     /// The window that nobody sees, to which goes what is of no other.
     own: isize,
     clock: Clock,
-    windows: Vec[Frame],
-    events: Deque[Event],
+    windows: Vec<Frame>,
+    events: Deque<Event>,
     waker: Waker,
     keyboard: Keyboard,
     mouse: Mouse,
     touch: Touch,
     pads: Pads,
     /// Once the program asked for them.
-    pad_devices: Option[PadDevices],
+    pad_devices: Option<PadDevices>,
     composition: Composition,
     clipboard: Clipboard,
     window_next: u64,
     /// Whether files can be dropped on its windows, for which the first that takes them has Windows make ready.
     has_ole: bool,
     /// The dialogs for files that are shown or are to be.
-    choosers: Vec[FileChooser],
+    choosers: Vec<FileChooser>,
     /// Whom `run` tells, while it does.
-    listener: Option[Listener],
+    listener: Option<Listener>,
     is_told: bool,
     is_stopped: bool,
     /// How many calls there are now in which Windows does what it does by itself. In one it may stay until the person let go of
@@ -105,12 +105,12 @@ struct Listener {
     turn: *mut u8,
 }
 
-pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
-    let windows: Box[dyn Windows] = Box.new(heap, new_session(heap)?)
+pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
+    let windows: Box<dyn Windows> = Box.new(heap, new_session(heap)?)
     windows.move()
 }
 
-fn new_session(heap: Heap) -> Result[Win32Windows, DesktopError] {
+fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
     unsafe {
         // Refused where the program's manifest says it, or it was said before.
         SetProcessDpiAwarenessContext(user32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).drop()
@@ -173,7 +173,7 @@ fn refused() -> DesktopError {
     DesktopError.Refused(i32.wrapping_from(unsafe { GetLastError() }))
 }
 
-unsafe fn new_window(heap: Heap, title: &Str, style: u32, state: Option[*mut State]) -> isize {
+unsafe fn new_window(heap: Heap, title: &Str, style: u32, state: Option<*mut State>) -> isize {
     let class = wide(heap, CLASS)
     let title = wide(heap, title)
     let anywhere = user32.CW_USEDEFAULT
@@ -200,7 +200,7 @@ unsafe fn new_window(heap: Heap, title: &Str, style: u32, state: Option[*mut Sta
 }
 
 /// Has the messages of `window` go to `state`, or to nobody.
-unsafe fn set_state(window: isize, state: Option[*mut State]) {
+unsafe fn set_state(window: isize, state: Option<*mut State>) {
     let address = match state {
         Some(state) => isize.from(state.address()),
         None => 0,
@@ -256,7 +256,7 @@ impl Message {
     }
 
     /// What is at the address that comes with it.
-    unsafe fn at[T](self: Self) -> *mut T {
+    unsafe fn at<T>(self: Self) -> *mut T {
         from_address(usize.from(self.lparam)) else { panic("Windows gives no address") }
     }
 }
@@ -351,7 +351,7 @@ impl State {
         }
     }
 
-    unsafe fn tell_clipboard(state: *mut State, event: Option[Event]) {
+    unsafe fn tell_clipboard(state: *mut State, event: Option<Event>) {
         if event.move() is Some(event) {
             unsafe { (*state).events.push_back(event.move()) }
         }
@@ -370,7 +370,7 @@ impl State {
     }
 
     /// Takes what is of the window itself. It gives nothing where Windows is to do its part too.
-    unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Option[isize] {
+    unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Option<isize> {
         unsafe {
             if of.says(user32.WM_CLOSE) {
                 window.news.is_close_asked = true
@@ -426,7 +426,7 @@ impl State {
         }
     }
 
-    unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Option[isize] {
+    unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Option<isize> {
         let id = window.news.id
         let events = unsafe { &mut (*state).events }
         let pointer = unsafe { &mut (*state).mouse }
@@ -485,7 +485,7 @@ impl State {
         None
     }
 
-    unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option[isize] {
+    unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isize> {
         unsafe {
             let is_system = of.says(user32.WM_SYSKEYDOWN) || of.says(user32.WM_SYSKEYUP)
             if is_system || of.says(user32.WM_KEYDOWN) || of.says(user32.WM_KEYUP) {
@@ -620,7 +620,7 @@ impl State {
     }
 
     /// Waits for a message or for the time of the next picture, but not where there is something to tell, and takes what came.
-    unsafe fn wait(state: *mut State) -> Result[(), DesktopError] {
+    unsafe fn wait(state: *mut State) -> Result<(), DesktopError> {
         unsafe {
             let ms = if (*state).has_event() { 0 } else { kernel32.INFINITE }
             let timer = (*state).clock.timer
@@ -650,7 +650,7 @@ impl State {
     }
 
     /// Has Windows make objects for this thread. What it refuses that with is its error.
-    fn start_ole(self: &mut Self) -> Result[(), i32] {
+    fn start_ole(self: &mut Self) -> Result<(), i32> {
         if !self.has_ole {
             let result = unsafe { OleInitialize(0) }
             if result < 0 {
@@ -680,7 +680,7 @@ impl State {
     }
 
     /// What is to be told next.
-    fn next_event(self: &mut Self) -> Option[Event] {
+    fn next_event(self: &mut Self) -> Option<Event> {
         while self.events.pop_front() is Some(event) {
             // Not of a window that was closed since.
             let is_told = match event.window() {
@@ -713,7 +713,7 @@ impl State {
 }
 
 /// Which button a message is of, and whether it goes down.
-fn button_of(of: Message) -> Option[(button: Button, is_down: bool)] {
+fn button_of(of: Message) -> Option<(button: Button, is_down: bool)> {
     let is_side_down = of.says(user32.WM_XBUTTONDOWN)
     if is_side_down || of.says(user32.WM_XBUTTONUP) {
         let button = if of.given_high() == 1 { Button.Back } else { Button.Forward }
@@ -732,7 +732,7 @@ fn button_of(of: Message) -> Option[(button: Button, is_down: bool)] {
 }
 
 /// What a finger does by a message, and where on the screen. A pen is a mouse to a program that does not take it.
-unsafe fn touch_of(of: Message) -> Option[(number: u32, phase: TouchPhase, at: POINT)] {
+unsafe fn touch_of(of: Message) -> Option<(number: u32, phase: TouchPhase, at: POINT)> {
     let is_up = of.says(user32.WM_POINTERUP)
     let is_down = of.says(user32.WM_POINTERDOWN)
     if !is_up && !is_down && !of.says(user32.WM_POINTERUPDATE) {
@@ -789,7 +789,7 @@ impl Destroy for Win32Windows {
 }
 
 impl Windows for Win32Windows {
-    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError] {
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError> {
         let state = self.state
         mut turn = turn
         let turn: *mut &mut fn(&mut dyn Windows, &Event) = &mut turn
@@ -797,7 +797,7 @@ impl Windows for Win32Windows {
         unsafe {
             (*state).is_stopped = false
             (*state).listener = Some(Listener(windows:, turn: turn.cast()))
-            mut result: Result[(), DesktopError] = Ok(())
+            mut result: Result<(), DesktopError> = Ok(())
             loop {
                 State.tell(state)
                 if (*state).is_stopped {
@@ -828,7 +828,7 @@ impl Windows for Win32Windows {
         }
     }
 
-    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor> {
         monitors.list(heap)
     }
 
@@ -851,7 +851,7 @@ impl Windows for Win32Windows {
         }
     }
 
-    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
+    fn open(self: &mut Self, options: &WindowOptions) -> Result<WindowId, DesktopError> {
         let state = self.state
         unsafe {
             let heap = (*state).heap
@@ -968,7 +968,7 @@ impl Windows for Win32Windows {
         unsafe { (*self.state).window(window).state }
     }
 
-    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId] {
+    fn monitor(self: &Self, window: WindowId) -> Option<MonitorId> {
         let handle = monitors.on(unsafe { (*self.state).window(window).handle })
         if handle == 0 { None } else { Some(monitors.id_of(handle)) }
     }
@@ -991,7 +991,7 @@ impl Windows for Win32Windows {
         }
     }
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId]) {
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>) {
         unsafe {
             let handle = (*self.state).window(window).handle
             // One that is gone is the desktop's choice again.
@@ -1039,7 +1039,7 @@ impl Windows for Win32Windows {
         }
     }
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
         unsafe {
             let frame = (*self.state).window_mut(window)
             let kept = area.map(|area| KeptArea.new(area, frame.news.scale))
@@ -1095,7 +1095,7 @@ test "a window takes the place that Windows proposes for another scale, draws on
     let handle = unsafe { (*session.state).window(window).handle }
     let proposed = RECT(left: 50, top: 60, right: 750, bottom: 560)
     let at: *RECT = &proposed
-    mut told: Vec[String] = Vec.new(heap)
+    mut told: Vec<String> = Vec.new(heap)
     session
         .run(|session, event| {
             told.push(String.from(heap, "${event}"))

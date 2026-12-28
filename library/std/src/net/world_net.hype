@@ -45,12 +45,12 @@ impl WorldNet {
     }
 
     /// What `ask` gives of a side of a socket once it is done, for one task at a time.
-    async fn wait_for[T](
+    async fn wait_for<T>(
         self: &Self,
         socket: usize,
         side: Side,
-        ask: &mut fn(i64) -> Result[Answer[T], NetError],
-    ) -> Result[T, NetError] {
+        ask: &mut fn(i64) -> Result<Answer<T>, NetError>,
+    ) -> Result<T, NetError> {
         let task = self.task().await()
         let source = self.world.network(|network| network.source(socket))
         unsafe {
@@ -65,7 +65,7 @@ impl WorldNet {
         }
     }
 
-    async fn accepted(self: &Self, listener: usize) -> Result[Accepted, NetError] {
+    async fn accepted(self: &Self, listener: usize) -> Result<Accepted, NetError> {
         self.wait_for(
             listener,
             Side.Read,
@@ -74,7 +74,7 @@ impl WorldNet {
     }
 
     /// Waits until the connection is there that a socket asked for, which is closed where it is not to be had.
-    async fn connected(self: &Self, socket: usize) -> Result[usize, NetError] {
+    async fn connected(self: &Self, socket: usize) -> Result<usize, NetError> {
         let is_there = self.wait_for(
             socket,
             Side.Write,
@@ -94,7 +94,7 @@ async unsafe fn ready(
     source: *mut Source,
     side: Side,
     until_ns: i64,
-) -> Result[(), NetError] {
+) -> Result<(), NetError> {
     unsafe {
         let scheduler = &*(*task).scheduler
         mut timer = Timer.new(until_ns, Calls.Source(source))
@@ -107,43 +107,43 @@ async unsafe fn ready(
 }
 
 impl Net for WorldNet {
-    fn listen_tcp(self: &Self, at: Address) -> Result[Bound, NetError] {
+    fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
         self.world.network(|network| network.listen(at))
     }
 
-    fn bind_udp(self: &Self, at: Address) -> Result[Bound, NetError] {
+    fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError> {
         self.world.network(|network| network.bind(at))
     }
 
-    fn listen_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+    fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         self.world.network(|network| network.listen_at(path))
     }
 
-    async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError] {
+    async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
         self.accepted(listener).await()
     }
 
-    async fn accept_unix(self: &Self, listener: usize) -> Result[usize, NetError] {
+    async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError> {
         Ok(self.accepted(listener).await()?.socket)
     }
 
-    async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
+    async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         let now = self.world.now_ns()
         self.connected(self.world.network(|network| network.connect(to, now))).await()
     }
 
-    async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+    async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         self.connected(self.world.network(|network| network.connect_at(path))?).await()
     }
 
-    async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+    async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         self.world.network(|network| network.resolve(heap, name))
     }
 
-    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result[usize, NetError] {
+    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
         self.wait_for(
             stream,
             Side.Read,
@@ -151,7 +151,7 @@ impl Net for WorldNet {
         ).await()
     }
 
-    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result[(), NetError] {
+    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> {
         let task = self.task().await()
         let source = self.world.network(|network| network.source(stream))
         unsafe {
@@ -172,7 +172,7 @@ impl Net for WorldNet {
         }
     }
 
-    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         self.wait_for(
             stream,
             Side.Write,
@@ -180,7 +180,7 @@ impl Net for WorldNet {
         ).await()
     }
 
-    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         let source = self.world.network(|network| network.source(stream))
         unsafe {
             if !Source.try_enter(source, Side.Write) {
@@ -195,7 +195,7 @@ impl Net for WorldNet {
         }
     }
 
-    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {
+    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
         self.wait_for(
             socket,
             Side.Read,
@@ -203,17 +203,17 @@ impl Net for WorldNet {
         ).await()
     }
 
-    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
+    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         self.world.network(|network| network.send(socket, bytes, to))
     }
 
-    fn finish(self: &Self, stream: usize) -> Result[(), NetError] {
+    fn finish(self: &Self, stream: usize) -> Result<(), NetError> {
         self.world.network(|network| network.finish(stream))
         Ok(())
     }
 
-    fn keep_alive(self: &Self, _stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError] {
+    fn keep_alive(self: &Self, _stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError> {
         // It is held to its bounds as the system's is.
         if keep is Some(keep) {
             Times.of(keep).drop()
@@ -228,10 +228,10 @@ impl Net for WorldNet {
 
 /// Reads until the other end writes no more.
 @when(test)
-async fn read_all(heap: Heap, stream: &TcpStream) -> Result[Vec[u8], NetError]
+async fn read_all(heap: Heap, stream: &TcpStream) -> Result<Vec<u8>, NetError>
         uses Net {
-    mut read: Vec[u8] = Vec.new(heap)
-    mut room: Array[u8, 5] = Array.filled(0)
+    mut read: Vec<u8> = Vec.new(heap)
+    mut room: Array<u8, 5> = Array.filled(0)
     loop {
         let count = stream.read(&mut room).await()?
         if count == 0 {
@@ -243,7 +243,7 @@ async fn read_all(heap: Heap, stream: &TcpStream) -> Result[Vec[u8], NetError]
 
 /// Sends back what one connection brings, once all of it is there.
 @when(test)
-async fn answer(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
+async fn answer(heap: Heap, listener: &TcpListener) -> Result<(), NetError>
         uses Net {
     let stream = listener.accept().await()?
     defer stream.close()
@@ -253,7 +253,7 @@ async fn answer(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
 }
 
 @when(test)
-async fn ask(heap: Heap, to: Address, bytes: &[u8]) -> Result[Vec[u8], NetError]
+async fn ask(heap: Heap, to: Address, bytes: &[u8]) -> Result<Vec<u8>, NetError>
         uses Net {
     let stream = Net.connect_to(to).await()?
     defer stream.close()
@@ -267,7 +267,7 @@ async fn ask(heap: Heap, to: Address, bytes: &[u8]) -> Result[Vec[u8], NetError]
 
 /// What comes back of `bytes`, sent twice over one connection.
 @when(test)
-fn asked(heap: Heap, world: &World, bytes: &[u8]) -> Result[Vec[u8], NetError]
+fn asked(heap: Heap, world: &World, bytes: &[u8]) -> Result<Vec<u8>, NetError>
         uses Random, Tasks {
     with Net = world.net() {
         world.run(async || {
@@ -295,7 +295,7 @@ fn named(last: u8) -> Ip {
 @when(test)
 fn world_of(heap: Heap, lasts: &[u8]) -> World {
     let world = World.new(heap, AT_ONCE)
-    mut ips: Vec[Ip] = Vec.new(heap)
+    mut ips: Vec<Ip> = Vec.new(heap)
     for last in lasts {
         ips.push(named(*last))
     }
@@ -306,7 +306,7 @@ fn world_of(heap: Heap, lasts: &[u8]) -> World {
 
 /// The connection to `name`, or why there is none, while 1 and 4 listen.
 @when(test)
-async fn connected_to(heap: Heap) -> Result[Address, NetError]
+async fn connected_to(heap: Heap) -> Result<Address, NetError>
         uses Net, Tasks {
     let one = Net.listen(Address(ip: named(1), port: 80))?
     defer one.close()
@@ -438,7 +438,7 @@ test "a listener that closes cuts who was not accepted" fn(heap: Heap)
 }
 
 @cases(100)
-test "what is written comes whole and in order" fn(heap: Heap, bytes: Vec[u8])
+test "what is written comes whole and in order" fn(heap: Heap, bytes: Vec<u8>)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
     let read = asked(heap, &world, bytes.as_slice()) catch why { panic("${why}") }
@@ -542,7 +542,7 @@ test "what is written at once waits for no room and no other task" fn(heap: Heap
 }
 
 @when(test)
-fn error_of[@must_close T](result: Result[T, NetError], close: fn(T)) -> NetError {
+fn error_of<@must_close T>(result: Result<T, NetError>, close: fn(T)) -> NetError {
     match result {
         Ok(it) => {
             close(it.move())
@@ -597,7 +597,7 @@ comptime LONG: Duration = Duration.from_s(1)
 test "a connection holds 64 KiB that nobody reads" fn(heap: Heap)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
-    let bytes: Vec[u8] = Vec.filled(heap, 65537, 1)
+    let bytes: Vec<u8> = Vec.filled(heap, 65537, 1)
     with Net = world.net() {
         world.run(async || {
             let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
@@ -667,9 +667,9 @@ async fn hand_out(
 test "what a library opened is its caller's to use, in a run for each" fn(heap: Heap)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
-    let now: Atomic[u32] = Atomic.new(0)
-    let sum: Atomic[u32] = Atomic.new(0)
-    let two: Channel[()] = Channel.new(heap, 0)
+    let now: Atomic<u32> = Atomic.new(0)
+    let sum: Atomic<u32> = Atomic.new(0)
+    let two: Channel<()> = Channel.new(heap, 0)
     with Net = world.net() {
         with Clock = world.clock() {
             world.run(async || {
@@ -716,7 +716,7 @@ test "what a library opened is its caller's to use, in a run for each" fn(heap: 
 
 /// How many blocks a run of `count` items asks for, four at once, each of which adds its number to `sum`.
 @when(test)
-async fn blocks_asked(heap: Heap, count: u32, sum: &Atomic[u32]) -> u64
+async fn blocks_asked(heap: Heap, count: u32, sum: &Atomic<u32>) -> u64
         uses Clock, Net, Random, Tasks {
     let before = allocation_count()
     mut nth = 0_u32
@@ -739,7 +739,7 @@ async fn blocks_asked(heap: Heap, count: u32, sum: &Atomic[u32]) -> u64
 test "a server asks for memory for each place and not for each item" fn(heap: Heap)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
-    let sum: Atomic[u32] = Atomic.new(0)
+    let sum: Atomic<u32> = Atomic.new(0)
     with Net = world.net() {
         with Clock = world.clock() {
             world.run(async || {
@@ -755,7 +755,7 @@ test "a server asks for memory for each place and not for each item" fn(heap: He
 }
 
 @when(test)
-async fn ask_byte(to: Address, byte: u8) -> Result[u8, NetError]
+async fn ask_byte(to: Address, byte: u8) -> Result<u8, NetError>
         uses Net {
     let stream = Net.connect_to(to).await()?
     defer stream.close()
@@ -777,7 +777,7 @@ async fn times_received(heap: Heap) -> u32
     assert(near.send(&[1, 2], Address.local(10)).await() is Ok(_))
     mut count = 0_u32
     loop {
-        mut room: Vec[u8] = Vec.filled(heap, 3, 0)
+        mut room: Vec<u8> = Vec.filled(heap, 3, 0)
         let message = Tasks.timeout(
             LONG,
             async || far.receive(room.as_mut_slice()).await(),
@@ -794,7 +794,7 @@ async fn times_received(heap: Heap) -> u32
 
 test "a message is lost or comes twice, where the weather is so" fn(heap: Heap)
         uses Tasks {
-    mut runs: Array[u32, 3] = [0, 0, 0]
+    mut runs: Array<u32, 3> = [0, 0, 0]
     for seed in 0..100_u64 {
         let weather = Weather(delay_max: LONG, cuts_max: 0, losses_max: 1)
         let world = World.new(heap, weather)

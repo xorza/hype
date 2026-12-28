@@ -332,7 +332,7 @@ static inline bool known_fields_of(const Record *record) {
 void fill(Record *record);
 // The record of a type with what its fields say. An instance is filled when it is first asked for,
 // as what stands behind a pointer may have no end:
-//     struct Tree[T] { next: Option[&Tree[(a: T, b: T)]] }
+//     struct Tree<T> { next: Option<&Tree<(a: T, b: T)>> }
 static inline Record *whole_record(Type type) {
     if (!record_if_any(type)) {
         return NULL;

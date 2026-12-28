@@ -34,32 +34,32 @@ src/shapes.hype:9:12: note: the type's own
 src/shapes.hype:1:11: note: the trait that gives another
 pub trait Area {
           ^^^^
-src/main.hype:46:26: error: nothing here states the argument of `U`: a call states it in `[]`
-fn of_several() -> i32 { Pair[i32].code() }
+src/main.hype:46:26: error: nothing here states the argument of `U`: a call states it in `< >`
+fn of_several() -> i32 { Pair<i32>.code() }
                          ^^^^^^^^^
-src/main.hype:48:24: error: nothing here states the argument of `V`: a call states it in `[]`
-fn of_alike() -> i32 { Trio[i32].code() }
+src/main.hype:48:24: error: nothing here states the argument of `V`: a call states it in `< >`
+fn of_alike() -> i32 { Trio<i32>.code() }
                        ^^^^^^^^^
 src/main.hype:52:33: error: `Lone` has no method `code`
-fn of_none() -> i32 { Lone[i64].code() }
+fn of_none() -> i32 { Lone<i64>.code() }
                                 ^^^^
-src/main.hype:60:30: error: nothing here states the argument of `N`: a call states it in `[]`
+src/main.hype:60:30: error: nothing here states the argument of `N`: a call states it in `< >`
 fn missing_length() -> i32 { Row.code() }
                              ^^^
 src/main.hype:62:38: error: `Row` has no method `code`
-fn wrong_element() -> i32 { Row[u16].code() }
+fn wrong_element() -> i32 { Row<u16>.code() }
                                      ^^^^
 src/main.hype:64:33: error: `Missing` is not declared
 trait Unread { fn broken(self: &Missing) -> i32 }
                                 ^^^^^^^
-src/main.hype:78:13: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:78:13: error: nothing here states the argument of `T`: a call states it in `< >`
     let h = Holder(count: 1)
             ^^^^^^^^^^^^^^^^
 src/main.hype:81:5: error: `u8` does not implement `Label`
     x.label().drop()
     ^^^^^^^^^
 src/main.hype:73:16: note: required by this impl
-impl[T: Label] Label for Holder[T] {
+impl<T: Label> Label for Holder<T> {
                ^^^^^
 src/main.hype:102:12: error: two traits give `go`: name the one called, `Trait.go(value)`
     walker.go()
@@ -92,10 +92,10 @@ src/shapes.hype:31:10: error: two traits give `put`: name the one called, `Trait
     puts.put(1_u8)
          ^^^
 src/shapes.hype:25:7: note: one trait that gives it
-trait Put[T] { fn put(self: &Self, value: T) }
+trait Put<T> { fn put(self: &Self, value: T) }
       ^^^
 src/shapes.hype:25:7: note: another
-trait Put[T] { fn put(self: &Self, value: T) }
+trait Put<T> { fn put(self: &Self, value: T) }
       ^^^
 src/shapes.hype:35:11: error: two traits give `go`: name the one called, `Trait.go(value)`
     moves.go()
@@ -110,8 +110,8 @@ src/shapes.hype:36:10: error: two traits give `put`: name the one called, `Trait
     puts.put(1_u8)
          ^^^
 src/shapes.hype:25:7: note: one trait that gives it
-trait Put[T] { fn put(self: &Self, value: T) }
+trait Put<T> { fn put(self: &Self, value: T) }
       ^^^
 src/shapes.hype:25:7: note: another
-trait Put[T] { fn put(self: &Self, value: T) }
+trait Put<T> { fn put(self: &Self, value: T) }
       ^^^

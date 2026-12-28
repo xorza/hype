@@ -62,7 +62,7 @@ struct TestRun { test: Test, start: InstanceId }
 struct Started {
     instance: InstanceId,
     /// `None` where no run ends with what it returns, which is reported.
-    result: Option[EntryResult],
+    result: Option<EntryResult>,
     runs: TestRuns,
     /// As in `Test`.
     has_effects: bool,
@@ -105,7 +105,7 @@ pub(parent) fn entries(program: &mut Program, part: Part) {
             program.sources.packages[package].entry = Some(started)
         }
     }
-    mut tests: Vec[DefId] = Vec.new(program.heap)
+    mut tests: Vec<DefId> = Vec.new(program.heap)
     for module in program.sources.modules.ids() {
         if !part.has(program, program.sources.modules[module].package) {
             continue
@@ -154,7 +154,7 @@ pub(parent) fn entries(program: &mut Program, part: Part) {
         }
     }
     for package in program.sources.packages.ids() {
-        mut own: Vec[TestRun] = Vec.new(program.heap)
+        mut own: Vec<TestRun> = Vec.new(program.heap)
         for run in &started {
             if run.package == package {
                 own.push(run.run)
@@ -180,7 +180,7 @@ fn main_function(
     package: PackageId,
     path: PathId,
     name: Symbol,
-) -> Option[DefId] {
+) -> Option<DefId> {
     let module = *program.sources.packages[package].modules.get(&path)?
     let def = *program.sources.modules[module].items.get(&name)?
     (program.defs[def].kind == DefKind.Fn).then(|| def)
@@ -198,7 +198,7 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
 
 /// The instance of `def`, an `entry` of its package, with the default implementation of each
 /// effect it uses, and what it returns, where a run ends with that. An error is reported.
-fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Started] {
+fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Started> {
     let at = program.def_location(def)
     // One that could not be read is reported as that.
     let signature = match program.defs.signatures[def] {
@@ -213,7 +213,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
     }
     mut bench_count = 0_usize
     // What it takes beside one heap and what times it.
-    mut values: Vec[(nth: usize, ty: TyId)] = Vec.new(program.heap)
+    mut values: Vec<(nth: usize, ty: TyId)> = Vec.new(program.heap)
     for nth in 0..written {
         let ty = program.types.lists[signature.params][nth]
         let is_heap = match program.types[ty] {
@@ -279,7 +279,7 @@ fn default_implementations(
     entry: Entry,
     signature: Signature,
     at: Location,
-) -> Option[(args: ArgsId, is_drawn: bool, has_effects: bool)] {
+) -> Option<(args: ArgsId, is_drawn: bool, has_effects: bool)> {
     mut args = Vec.new(program.heap)
     mut is_whole = true
     mut is_drawn = false
@@ -320,7 +320,7 @@ fn default_implementations(
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
-fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option[EntryResult] {
+fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option<EntryResult> {
     if is_status(program, entry, ret) {
         return Some(EntryResult.Status)
     }
@@ -363,7 +363,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
 fn start_cases(
     program: &mut Program,
     called: InstanceId,
-    error: Option[TyId],
+    error: Option<TyId>,
     count: u32,
 ) -> InstanceId {
     let at = program.instances[called].def
@@ -387,8 +387,8 @@ pub(parent) fn start(
     program: &mut Program,
     entry: Entry,
     called: InstanceId,
-    error: Option[TyId],
-    cases: Option[TyId],
+    error: Option<TyId>,
+    cases: Option<TyId>,
 ) -> InstanceId {
     let error = error.map(|error| {
         let show = program.lang.get(LangItem.Show)
@@ -416,7 +416,7 @@ pub(parent) fn start(
         },
         None => None,
     }
-    mut params: Vec[TyId] = Vec.new(program.heap)
+    mut params: Vec<TyId> = Vec.new(program.heap)
     if &cases is Some(cases) {
         params.push(cases.lent(program))
     }
@@ -474,7 +474,7 @@ fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> bool {
 /// The tests `runs` of a package, with what an executable of them starts at: `None` where
 /// the library has nothing that says which to run, which is reported. `core` may be alone, as it
 /// can name no library, and is no worse for that until its tests are to run.
-fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
+fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option<Tests> {
     let at = runs[0].test.def
     let listed = [LangItem.IsTest, LangItem.NoTest]
     for item in &listed {

@@ -1,62 +1,62 @@
-src/main.hype:7:16: error: `Good` does not implement `Gives[_]`
+src/main.hype:7:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by[T, I: Gives[T]](it: I) -> Option[T] { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
             ^^^^^^^^
-src/main.hype:12:16: error: `Good` does not implement `Gives[_]`
+src/main.hype:12:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by[T, I: Gives[T]](it: I) -> Option[T] { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
             ^^^^^^^^
-src/main.hype:16:16: error: `Good` does not implement `Gives[_]`
+src/main.hype:16:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by[T, I: Gives[T]](it: I) -> Option[T] { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
             ^^^^^^^^
 src/main.hype:17:7: error: `nope` is not declared
     *(nope else &0_i32)
       ^^^^
-src/main.hype:20:16: error: `Good` does not implement `Gives[_]`
+src/main.hype:20:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by[T, I: Gives[T]](it: I) -> Option[T] { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
             ^^^^^^^^
-src/main.hype:26:21: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:26:21: error: nothing here states the argument of `T`: a call states it in `< >`
 fn some() { let k = by(Some_(n: 1)) }
                     ^^
-src/main.hype:27:40: error: `Some_` does not implement `Gives[u16]`
-fn some_other() { let k: Option[u16] = by(Some_(n: 1)) }
+src/main.hype:27:40: error: `Some_` does not implement `Gives<u16>`
+fn some_other() { let k: Option<u16> = by(Some_(n: 1)) }
                                        ^^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by[T, I: Gives[T]](it: I) -> Option[T] { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
             ^^^^^^^^
 src/main.hype:32:40: error: `Nope` is not declared
-fn plain[T, B: Plain](it: B) -> Option[Nope] { None }
+fn plain<T, B: Plain>(it: B) -> Option<Nope> { None }
                                        ^^^^
 src/main.hype:33:16: error: `Other` does not implement `Plain`
-fn wrong_a() { plain[i32, Other](Other()).drop() }
+fn wrong_a() { plain<i32, Other>(Other()).drop() }
                ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:32:16: note: required by this bound
-fn plain[T, B: Plain](it: B) -> Option[Nope] { None }
+fn plain<T, B: Plain>(it: B) -> Option<Nope> { None }
                ^^^^^
 src/main.hype:35:30: error: `Missing` is not declared
-fn wrong_c() { let k: Option[Missing] = plain(Other()) }
+fn wrong_c() { let k: Option<Missing> = plain(Other()) }
                              ^^^^^^^
 src/main.hype:36:23: error: `Missing` is not declared
 fn wrong_d() { let k: Missing = plain(Other()) }
                       ^^^^^^^
 src/main.hype:39:30: error: `Missing` is not declared
-fn wrong_g() { let k: Option[Missing] = sound(Other()) }
+fn wrong_g() { let k: Option<Missing> = sound(Other()) }
                              ^^^^^^^
 src/main.hype:39:41: error: `Other` does not implement `Plain`
-fn wrong_g() { let k: Option[Missing] = sound(Other()) }
+fn wrong_g() { let k: Option<Missing> = sound(Other()) }
                                         ^^^^^^^^^^^^^^
 src/main.hype:38:16: note: required by this bound
-fn sound[T, B: Plain](it: B) -> Option[T] { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { None }
                ^^^^^
 src/main.hype:40:23: error: `Missing` is not declared
 fn wrong_h() { let k: Missing = sound(Other()) }
@@ -65,37 +65,37 @@ src/main.hype:40:33: error: `Other` does not implement `Plain`
 fn wrong_h() { let k: Missing = sound(Other()) }
                                 ^^^^^^^^^^^^^^
 src/main.hype:38:16: note: required by this bound
-fn sound[T, B: Plain](it: B) -> Option[T] { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { None }
                ^^^^^
 src/main.hype:41:24: error: `Other` does not implement `Plain`
 fn wrong_i() { let k = sound(Other()) }
                        ^^^^^^^^^^^^^^
 src/main.hype:38:16: note: required by this bound
-fn sound[T, B: Plain](it: B) -> Option[T] { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { None }
                ^^^^^
 src/main.hype:46:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
-    fn of[U](self: &i32) { }
+    fn of<U>(self: &i32) { }
                    ^^^^
 src/main.hype:47:30: error: `Missing` is not declared
-    fn at[U](self: &Self, a: Missing) { }
+    fn at<U>(self: &Self, a: Missing) { }
                              ^^^^^^^
 src/main.hype:49:15: error: `Missing` is not declared
-fn free[U](a: Missing) { }
+fn free<U>(a: Missing) { }
               ^^^^^^^
 src/main.hype:50:36: error: `Str` has no size of its own, and `U` of `Slot.of` takes no such type: a parameter marked `@unsized` does
-fn written_a() { Slot(it: 1_u8).of[Str]() }
+fn written_a() { Slot(it: 1_u8).of<Str>() }
                                    ^^^
 src/main.hype:51:36: error: `Str` has no size of its own, and `U` of `Slot.at` takes no such type: a parameter marked `@unsized` does
-fn written_b() { Slot(it: 1_u8).at[Str](1) }
+fn written_b() { Slot(it: 1_u8).at<Str>(1) }
                                    ^^^
 src/main.hype:52:23: error: `Str` has no size of its own, and `U` of `free` takes no such type: a parameter marked `@unsized` does
-fn written_c() { free[Str](1) }
+fn written_c() { free<Str>(1) }
                       ^^^
 src/main.hype:53:36: error: `Nope` is not declared
-fn written_d() { Slot(it: 1_u8).of[Nope]() }
+fn written_d() { Slot(it: 1_u8).of<Nope>() }
                                    ^^^^
 src/main.hype:54:23: error: `Nope` is not declared
-fn written_e() { free[Nope](1) }
+fn written_e() { free<Nope>(1) }
                       ^^^^
 src/main.hype:59:17: error: `Missing` is not declared
     fn none(n: &Missing) { }
@@ -103,39 +103,39 @@ src/main.hype:59:17: error: `Missing` is not declared
 src/main.hype:61:20: error: `Missing` is not declared
     fn wrong(self: Missing) { }
                    ^^^^^^^
-src/main.hype:65:10: error: `none` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:65:10: error: `none` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.none()
          ^^^^
 src/main.hype:59:8: note: declared here
     fn none(n: &Missing) { }
        ^^^^
-src/main.hype:66:10: error: `fine` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:66:10: error: `fine` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.fine()
          ^^^^
 src/main.hype:60:8: note: declared here
     fn fine(n: i32) { }
        ^^^^
-src/main.hype:67:10: error: `wrong` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:67:10: error: `wrong` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.wrong()
          ^^^^^
 src/main.hype:61:8: note: declared here
     fn wrong(self: Missing) { }
        ^^^^^
-src/main.hype:68:10: error: `known` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:68:10: error: `known` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.known()
          ^^^^^
 src/main.hype:62:8: note: declared here
     fn known(self: &Self) { }
        ^^^^^
 src/main.hype:73:6: error: `A` is a parameter of the impl that its header does not name
-impl[A] Conv[Str] for i32 { fn conv(self: &Self) { } }
+impl<A> Conv<Str> for i32 { fn conv(self: &Self) { } }
      ^
 src/main.hype:73:14: error: `Str` has no size of its own, and `A` of `Conv` takes no such type: a parameter marked `@unsized` does
-impl[A] Conv[Str] for i32 { fn conv(self: &Self) { } }
+impl<A> Conv<Str> for i32 { fn conv(self: &Self) { } }
              ^^^
 src/main.hype:74:11: error: `Str` has no size of its own, and `A` of `Conv` takes no such type: a parameter marked `@unsized` does
-impl Conv[Str] for u8 { fn conv(self: &Self) { } }
+impl Conv<Str> for u8 { fn conv(self: &Self) { } }
           ^^^
 src/main.hype:75:20: error: `Str` has no size of its own, and `A` of `Conv` takes no such type: a parameter marked `@unsized` does
-fn bounded[T: Conv[Str]](t: T) { }
+fn bounded<T: Conv<Str>>(t: T) { }
                    ^^^

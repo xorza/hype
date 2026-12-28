@@ -16,7 +16,7 @@ pub struct Poller {
     /// Room for what a wait gives, `EVENTS_SIZE` bytes. The worker that has the poller alone reaches it.
     events: *mut u64,
     /// Whether it has had a socket, or the program listened for a request to stop.
-    is_used: Atomic[bool],
+    is_used: Atomic<bool>,
 }
 
 /// The system's numbers, each 0 where it has none.
@@ -73,7 +73,7 @@ impl Poller {
     }
 
     /// Has it tell of a socket from here on, until that is closed. It gives the system's error.
-    pub unsafe fn attach(self: &Self, source: *mut Source) -> Result[(), i32] {
+    pub unsafe fn attach(self: &Self, source: *mut Source) -> Result<(), i32> {
         self.start_use()
         unsafe {
             comptime match target.os {
@@ -97,7 +97,7 @@ impl Poller {
 
     /// Waits until there is an event, for `ns` at most, and gives how many there are. It may
     /// give none for no reason, and those given are to be told of by `tell`: the system gives each once.
-    pub unsafe fn wait(self: &Self, ns: Option[i64]) -> usize {
+    pub unsafe fn wait(self: &Self, ns: Option<i64>) -> usize {
         unsafe {
             comptime match target.os {
                 .Linux => linux.wait(self.system.queue, self.events, EVENTS_MAX, ns),

@@ -19,7 +19,7 @@ export struct Hover { export at: Span, export text: String }
 
 /// What is said of the name at `offset` in a file: its declaration as it is written, or the type of a
 /// binding, and the documentation.
-export fn hover(program: &Program, file: FileId, offset: usize) -> Option[Hover] {
+export fn hover(program: &Program, file: FileId, offset: usize) -> Option<Hover> {
     let named = named(program, file, offset)?
     mut text = String.new(program.heap)
     for meaning in &named.meanings {
@@ -32,7 +32,7 @@ export fn hover(program: &Program, file: FileId, offset: usize) -> Option[Hover]
     if text.is_empty() { None } else { Some(Hover(at: named.at, text: text.move())) }
 }
 
-fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
+fn said_of(program: &Program, meaning: Meaning) -> Option<String> {
     mut said = String.from(program.heap, "```hype\n")
     let (file:, docs:) = match meaning {
         .Binding(place) => {
@@ -187,7 +187,7 @@ comptime VALUE_LEN_MAX: usize = 120
 
 /// The value that a declaration states, where that is too much to be shown: from its first token, or from its body
 /// where it is that of a function, whose head says its type.
-fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option[usize] {
+fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option<usize> {
     let value = match ast.node(node) {
         .ComptimeLet(value:, ..) | .FieldDecl(default: Some(value), ..) => value,
         _ => return None,

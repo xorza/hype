@@ -14,10 +14,10 @@ comptime STATES = 512_usize
 pub struct StateCodes {
     pub shares: Shares,
     /// By the symbol: added to the state it gives how many bits of that are written, from bit 16 on. It wraps around.
-    bits: Array[u32, SYMBOLS],
+    bits: Array<u32, SYMBOLS>,
     /// By the symbol: where its states begin in `follows`, less the least that is left of a state once its bits are written.
-    starts: Array[u32, SYMBOLS],
-    follows: Array[u16, STATES],
+    starts: Array<u32, SYMBOLS>,
+    follows: Array<u16, STATES>,
 }
 
 impl StateCodes {
@@ -34,10 +34,10 @@ impl StateCodes {
     pub fn set(self: &mut Self) {
         let log = self.shares.log
         let len = 1_u32 << log
-        mut order: Array[State, STATES] = Array.filled(0)
+        mut order: Array<State, STATES> = Array.filled(0)
         let order = &mut order[..usize.from(len)]
         spread(order, &self.shares)
-        mut places: Array[u32, SYMBOLS] = Array.filled(0)
+        mut places: Array<u32, SYMBOLS> = Array.filled(0)
         mut past = 0_u32
         for symbol in 0..self.shares.count {
             let count = self.shares.states_of(symbol)
@@ -77,10 +77,10 @@ impl StateCodes {
 }
 
 /// How many bits a symbol takes by its share of a power of two, less those of the power, in parts of `1 << 16`.
-comptime LOGS: Array[u32, 513] = logs()
+comptime LOGS: Array<u32, 513> = logs()
 
-fn logs() -> Array[u32, 513] {
-    mut logs: Array[u32, 513] = Array.filled(0)
+fn logs() -> Array<u32, 513> {
+    mut logs: Array<u32, 513> = Array.filled(0)
     for number in 1..513_u64 {
         // Each square doubles the logarithm, whose next bit is whether it is 2 or more.
         mut part = number << u64.from(number.leading_zeros() - 33)
@@ -96,7 +96,7 @@ fn logs() -> Array[u32, 513] {
 }
 
 /// How many bits symbols take that come so often, in parts of `1 << 16`. None where one has no share.
-pub fn cost_of(counts: &[u32], shares: &Shares) -> Option[u64] {
+pub fn cost_of(counts: &[u32], shares: &Shares) -> Option<u64> {
     mut cost = 0_u64
     for (at: symbol, item: count) in counts.iter().enumerate() {
         if *count == 0 {

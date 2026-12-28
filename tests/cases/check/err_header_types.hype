@@ -10,73 +10,73 @@ struct Names { }
 impl Iterator for Names {
     type Item = u8
 
-    fn next(self: &mut Self) -> Option[u8] { None }
+    fn next(self: &mut Self) -> Option<u8> { None }
 }
 
 impl Listed for Names { }
 
-trait Put[T] { }
+trait Put<T> { }
 
-struct Keyed[I: Listed, T = I.Item] { names: I, item: T }
+struct Keyed<I: Listed, T = I.Item> { names: I, item: T }
 
 // The bounds of one trait lead to the other's, before it and after it.
-trait Before: Put[Keyed[Names]] { }
+trait Before: Put<Keyed<Names>> { }
 
 trait Listed: Iterator { }
 
-trait After: Put[Keyed[Names]] { }
+trait After: Put<Keyed<Names>> { }
 
 // A circle through the default is none, as it is not taken.
-struct Around[I: Put[Around[u8]], T = I.Item] { names: I, item: T }
+struct Around<I: Put<Around<u8>>, T = I.Item> { names: I, item: T }
 
 // Each place that is a bound or a header.
-trait Written[I: Iterator]: Put[I.Item] {
-    type First: Put[Self.Second]
-    type Second: Put[Keyed[Names]]
+trait Written<I: Iterator>: Put<I.Item> {
+    type First: Put<Self.Second>
+    type Second: Put<Keyed<Names>>
 }
 
-fn written[I: Iterator, T: Put[I.Item] + Put[Pair[u8, I.Item]]](x: T) { }
+fn written<I: Iterator, T: Put<I.Item> + Put<Pair<u8, I.Item>>>(x: T) { }
 
-struct Pair[A, B] { a: A, b: B }
+struct Pair<A, B> { a: A, b: B }
 
-impl[I: Iterator, T: Put[I.Item]] Pair[I, T] { }
+impl<I: Iterator, T: Put<I.Item>> Pair<I, T> { }
 
-impl Put[Keyed[Names]] for Names { }
+impl Put<Keyed<Names>> for Names { }
 
 // Through a default of a default, and through a name for a type, which is what it is elsewhere.
-struct Outer[I: Listed, U = Keyed[I]] { names: I, inner: U }
+struct Outer<I: Listed, U = Keyed<I>> { names: I, inner: U }
 
-comptime Named = Keyed[Names]
+comptime Named = Keyed<Names>
 
-comptime Twice = Outer[Names]
+comptime Twice = Outer<Names>
 
-impl Put[u8] for Named { }
+impl Put<u8> for Named { }
 
-impl Put[u8] for Outer[Names] { }
+impl Put<u8> for Outer<Names> { }
 
-impl Put[u8] for Twice { }
+impl Put<u8> for Twice { }
 
 impl Named { }
 
-fn elsewhere(a: Named, b: Outer[Names], c: Twice) {
+fn elsewhere(a: Named, b: Outer<Names>, c: Twice) {
     let of_name: bool = a.item
     let of_default: bool = b.inner.item
     let of_both: bool = c.inner.item
 }
 
 // What else is wrong with a default is told once, where it is written.
-struct Wrong[I: Iterator, T = Pair[I.Item, Nope]] { names: I, item: T }
+struct Wrong<I: Iterator, T = Pair<I.Item, Nope>> { names: I, item: T }
 
-trait TakesWrong: Put[Wrong[Names]] { }
+trait TakesWrong: Put<Wrong<Names>> { }
 
-trait TakesWrongToo: Put[Wrong[Names]] { }
+trait TakesWrongToo: Put<Wrong<Names>> { }
 
 // A value that a default names is one that the type names.
 comptime WIDE = 4_usize
 
-struct Row[T = Array[u8, WIDE]] { cells: T }
+struct Row<T = Array<u8, WIDE>> { cells: T }
 
-impl Put[u8] for Row { }
+impl Put<u8> for Row { }
 
 // The bound of an associated type is read also where no `impl` has the trait.
 pub trait Unused {

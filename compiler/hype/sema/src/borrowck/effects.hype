@@ -43,7 +43,7 @@ pub(parent) enum Refused { One(def: DefId), Any }
 /// one could call it while another's runs. Both go by the regions, which each value a closure is
 /// put in shares with what the closure holds. What implements an effect made for sharing is
 /// `Sync`, as no closure is that uses one whose operations change its implementation.
-pub(parent) fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+pub(parent) fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut operations = Vec.new(heap)
@@ -68,7 +68,7 @@ pub(parent) fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[S
             _ => { },
         }
     }
-    mut implementations: Vec[Implementation] = Vec.new(heap)
+    mut implementations: Vec<Implementation> = Vec.new(heap)
     for item in &borrowck.of.lowered.implementations {
         if !is_shared_effect(program, item.effect_def) &&
                 may_reach(program, mir.locals[item.local].ty) {
@@ -110,7 +110,7 @@ pub(parent) fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[S
 /// Everything in the body a closure that uses an effect may come from: what is passed for
 /// one, what the caller gives, and each value of a type parameter's type where a `dyn` or a
 /// `fn` hides it.
-fn origins(borrowck: &Borrowck, heap: Heap) -> Vec[Origin] {
+fn origins(borrowck: &Borrowck, heap: Heap) -> Vec<Origin> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut origins = Vec.new(heap)
@@ -141,7 +141,7 @@ fn origins(borrowck: &Borrowck, heap: Heap) -> Vec[Origin] {
 }
 
 /// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
-pub(parent) fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec[PlaceRegions] {
+pub(parent) fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut hidden = Vec.new(heap)
@@ -176,7 +176,7 @@ fn held(
     origins: &[Origin],
     of_value: PlaceRegions,
     refused: Refused,
-) -> Option[EffectHeld] {
+) -> Option<EffectHeld> {
     let regions = &borrowck.solved.regions
     let sources = sources.of(heap, regions.listed(of_value), |_| true)
     mut found = None

@@ -1,4 +1,4 @@
-//! The values that the types a declaration writes name: `WIDE` of a field's `Array[u8, WIDE]`.
+//! The values that the types a declaration writes name: `WIDE` of a field's `Array<u8, WIDE>`.
 //! What a value's body computes may name any type and call any impl, so declarations are read before
 //! any is computed, and a type read by then holds the name. Each reader of what a declaration states
 //! puts the value in the name's place, once one may be computed.
@@ -54,13 +54,13 @@ pub fn computed_arg(
     def: DefId,
     ty: IntType,
     at: Location,
-) -> Result[Option[ValueId], Reported] {
+) -> Result<Option<ValueId>, Reported> {
     let computed = value_of(program, def, at)? else { return None }
     Ok(as_arg(program, computed, ty))
 }
 
 /// What `computed` is as an argument of the type `ty`: `None` where it is of another.
-fn as_arg(program: &Program, computed: Comptime, ty: IntType) -> Option[ValueId] {
+fn as_arg(program: &Program, computed: Comptime, ty: IntType) -> Option<ValueId> {
     match computed.value {
         .Value(value) if program.types[computed.ty] == TyKind.Int(ty) => Some(value),
         .Value(_) | .Global(_) => None,
@@ -75,7 +75,7 @@ fn is_computed(program: &Program, named: ValueId) -> bool {
 }
 
 /// Computes the value `named` for the place `nth` that names it. What is wrong is reported there.
-pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result[(), Reported] {
+pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result<(), Reported> {
     let (def:, ty:) = match program.types.values[named] {
         .Named(def:, ty:, ..) => (def:, ty:),
         _ => { panic("a value that is named is kept as its name") },

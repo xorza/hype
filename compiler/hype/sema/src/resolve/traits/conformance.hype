@@ -163,7 +163,7 @@ fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
 fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: ArgsId) {
     let given = resolver.program.defs.impl_generics[block]
     let declared = resolver.program.defs.generics[def]
-    mut own: Vec[Option[Arg]] = Vec.filled(resolver.program.heap, given.len(), None)
+    mut own: Vec<Option<Arg>> = Vec.filled(resolver.program.heap, given.len(), None)
     for nth in 0..declared.len() {
         let arg = resolver.program.types.args[args][nth]
         let index = param_index(resolver.program, arg)
@@ -233,7 +233,7 @@ pub fn unmet(
     resolver: &mut Resolver,
     unmet: Unmet,
     at: Location,
-    bound_at: Option[Location],
+    bound_at: Option<Location>,
 ) -> Reported {
     // What is wrong with a type is reported, and says nothing of its traits.
     let is_wrong = resolver.program.types.args_facts(unmet.goal.args).holds_error
@@ -261,7 +261,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     // What it lacks first, as the shape of a function may name it.
     let program = &*resolver.program
     let declared = Vec.from_slice(program.heap, program.members.items_of(header.def))
-    mut lacked: Vec[DefId] = Vec.new(resolver.program.heap)
+    mut lacked: Vec<DefId> = Vec.new(resolver.program.heap)
     for item in declared.move() {
         let name = resolver.program.defs[item].name
         if resolver.program.members.impl_item(block, name) is Some(_) {
@@ -288,7 +288,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             signature(resolver, item).drop()
         }
     }
-    mut items: Vec[(item: DefId, of: DefId)] = Vec.new(resolver.program.heap)
+    mut items: Vec<(item: DefId, of: DefId)> = Vec.new(resolver.program.heap)
     for item in resolver.program.members.items_of_impl(block) {
         let declared = resolver.program.members.item(header.def, resolver.program.defs[*item].name)
         items.push((item: *item, of: declared else *item))
@@ -474,7 +474,7 @@ fn trait_of(resolver: &Resolver, item: DefId) -> DefId {
 }
 
 /// The bounds a function states itself, after the `inherited` it has first.
-fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec[Bound] {
+fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec<Bound> {
     let run = resolver.program.defs.bounds[def]
     Vec.from_slice(
         resolver.program.heap,
@@ -578,7 +578,7 @@ fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) 
                     chain.push_all(after.as_slice())
                     let at = resolver.program.header_location(block)
                     let whole = Unmet(goal:, chain: chain.move(), why:)
-                    let bound_at: Option[Location] = None
+                    let bound_at: Option<Location> = None
                     unmet(resolver, whole.move(), at, bound_at).drop()
                 },
                 _ => { },

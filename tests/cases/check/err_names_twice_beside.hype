@@ -9,10 +9,10 @@ fn c(a: i32, a: i64) -> i64 { a }
 fn d(p: (a: i32, b: i64)) -> i32 { let (a: x, b: x) = p
     x }
 struct Own { n: i32 }
-fn call[A, B](a: A, f: &fn(A) -> B) -> B { f(a.move()) }
+fn call<A, B>(a: A, f: &fn(A) -> B) -> B { f(a.move()) }
 fn w(a: Own) { let x = call(a.move(), w)
     *x = 3 }
-fn pass[A, B](a: A, f: &fn(A) -> B) -> B { f(a) }
+fn pass<A, B>(a: A, f: &fn(A) -> B) -> B { f(a) }
 fn unit(mut a: i32) { let x = pass(&mut a, unit)
     *x = 3 }
 fn twice(mut a: i32) { let x = pass(a, unit)

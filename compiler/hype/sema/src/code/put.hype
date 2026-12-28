@@ -10,11 +10,11 @@ use syntax.node.{Mutability, NodeId}
 use syntax.token.TokenId
 
 /// A `let` that its value may stand for wherever it is read.
-export struct Put { export statement: NodeId, export value: NodeId, export reads: Vec[Read] }
+export struct Put { export statement: NodeId, export value: NodeId, export reads: Vec<Read> }
 
 /// That of the `let` that declares the name `token`. `None` where the same things would not happen, as often and in the
 /// same order.
-export fn put(code: &Code, token: TokenId) -> Option[Put] {
+export fn put(code: &Code, token: TokenId) -> Option<Put> {
     let hir = &code.body.hir
     let binding = bound_at(code, token)?
     if hir.tables.bindings[binding].mutability == Mutability.Mutable {
@@ -53,9 +53,9 @@ export fn put(code: &Code, token: TokenId) -> Option[Put] {
 }
 
 /// The binding that the name `token` declares. `None` where that is one for each turn of a `comptime for`.
-fn bound_at(code: &Code, token: TokenId) -> Option[BindingId] {
+fn bound_at(code: &Code, token: TokenId) -> Option<BindingId> {
     let hir = &code.body.hir
-    mut found: Option[BindingId] = None
+    mut found: Option<BindingId> = None
     for binding in hir.tables.bindings.ids() {
         if hir.tables.binding_tokens[binding.index()] != token ||
                 hir.tables.bindings[binding].role != Role.Named {

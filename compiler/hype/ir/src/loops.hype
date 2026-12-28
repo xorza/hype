@@ -11,11 +11,11 @@ use preds.Preds
 /// that leads into their midst.
 export struct Loops {
     /// Which loop each block is in, by its index: the innermost one's place in the list.
-    of: Vec[Option[usize]],
+    of: Vec<Option<usize>>,
     /// Each after those it holds.
-    export list: Vec[Loop],
+    export list: Vec<Loop>,
     /// The blocks still to visit of the loop being found.
-    waiting: Vec[BlockId],
+    waiting: Vec<BlockId>,
 }
 
 @derive(Copy)
@@ -25,7 +25,7 @@ export struct Loop {
     /// The last of its blocks in the function's order.
     export last: BlockId,
     /// The place in the list of the loop around it.
-    above: Option[usize],
+    above: Option<usize>,
     /// Whether it holds no other.
     export is_innermost: bool,
 }
@@ -82,12 +82,12 @@ impl Loops {
     }
 
     /// The innermost loop a block is in.
-    export fn of(self: &Self, block: BlockId) -> Option[Loop] {
+    export fn of(self: &Self, block: BlockId) -> Option<Loop> {
         self.of[block.index()].map(|nth| self.list[nth])
     }
 
     /// The outermost loop found so far that a block is in.
-    fn outermost(self: &Self, block: BlockId) -> Option[usize] {
+    fn outermost(self: &Self, block: BlockId) -> Option<usize> {
         mut nth = self.of[block.index()] else { return None }
         loop {
             nth = self.list[nth].above else { return Some(nth) }
@@ -102,7 +102,7 @@ struct Ends { first: usize, last: usize }
 
 /// The loop a block is in.
 @when(test)
-fn around(loops: &Loops, block: usize) -> Option[Ends] {
+fn around(loops: &Loops, block: usize) -> Option<Ends> {
     loops
         .of(BlockId.new(block))
         .map(|found| Ends(first: found.header.index(), last: found.last.index()))

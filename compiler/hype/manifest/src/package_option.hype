@@ -12,7 +12,7 @@ use syntax.node.NodeId
 /// `audio: false`.
 @derive(Copy, Eq)
 export struct PackageOption {
-    export name: Id[Str],
+    export name: Id<Str>,
     /// Where the name is written.
     export at: Span,
     /// The field, a `Labeled`, whose value is `true`, `false` or a number.
@@ -24,8 +24,8 @@ export struct PackageOption {
 impl PackageOption {
     /// Reads `options`, `value`: a named tuple, a field an option, each name once. The first that is
     /// wrong is what is reported.
-    pub fn read_all(reader: &mut Reader, value: NodeId) -> Vec[PackageOption] {
-        mut options: Vec[PackageOption] = Vec.new(reader.heap)
+    pub fn read_all(reader: &mut Reader, value: NodeId) -> Vec<PackageOption> {
+        mut options: Vec<PackageOption> = Vec.new(reader.heap)
         mut read = |reader: &mut Reader, field: NamedField| {
             let NamedField(name:, name_at: at, value:, field:) = field
             let name = reader.symbols.intern(name)

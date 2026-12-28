@@ -8,13 +8,13 @@ use zstd.block.BLOCK_MAX
 
 pub struct Steps {
     /// The literals of all runs, of which there are `literal_count`, and room.
-    literals: Vec[u8],
+    literals: Vec<u8>,
     literal_count: usize,
-    pub all: Vec[Step],
+    pub all: Vec<Step>,
     /// The last three distances, as the reader has them there.
-    pub last: Array[usize, 3],
+    pub last: Array<usize, 3>,
     /// What they were as the block began.
-    before: Array[usize, 3],
+    before: Array<usize, 3>,
 }
 
 /// Some literals, and a copy. Its number is 1 to 3 for one of the last distances, and else the distance and 3.

@@ -33,7 +33,7 @@ comptime ABOUT: About = About(
 
 comptime WHILE: Duration = Duration(ns: 100_000_000)
 
-async fn main(heap: Heap) -> Result[u8, IoError]
+async fn main(heap: Heap) -> Result<u8, IoError>
         uses Env, Fs, Out, Screens, Signals, Tasks, Terminal {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let file = File.open(asked.file.as_str(), OpenMode.Append)?
@@ -93,7 +93,7 @@ async fn main(heap: Heap) -> Result[u8, IoError]
     Ok(0)
 }
 
-async fn late(screen: &mut Screen) -> Result[Event, TimedOut]
+async fn late(screen: &mut Screen) -> Result<Event, TimedOut>
         uses Screens {
     screen.next().await() catch _ { fail TimedOut() }
 }

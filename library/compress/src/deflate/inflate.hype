@@ -10,14 +10,14 @@ use deflate.codes.{
     LONGER, SPECIAL, SYMBOLS, SYMBOLS_ROOM, SYMBOL_BITS, fill, pair,
 }
 
-pub struct Inflate { bits: Bits, phase: Phase, is_last: bool, tables: Box[Tables] }
+pub struct Inflate { bits: Bits, phase: Phase, is_last: bool, tables: Box<Tables> }
 
 struct Tables {
-    symbols: Array[u32, SYMBOLS_ROOM],
-    distances: Array[u32, DISTANCES_ROOM],
-    lens_code: Array[u32, LENS_ROOM],
+    symbols: Array<u32, SYMBOLS_ROOM>,
+    distances: Array<u32, DISTANCES_ROOM>,
+    lens_code: Array<u32, LENS_ROOM>,
     /// Of the symbols, then of the distances.
-    lens: Array[u8, 320],
+    lens: Array<u8, 320>,
     symbol_count: usize,
     distance_count: usize,
     is_fixed: bool,
@@ -77,7 +77,7 @@ impl Bits {
     }
 
     /// The next bits, or None where there are fewer.
-    pub fn take(self: &mut Self, count: u32) -> Option[u32] {
+    pub fn take(self: &mut Self, count: u32) -> Option<u32> {
         if self.count < count {
             return None
         }
@@ -104,7 +104,7 @@ impl Bits {
 }
 
 /// The lengths of the codes come in this order.
-comptime LENS_ORDER: Array[u8, 19] = [
+comptime LENS_ORDER: Array<u8, 19> = [
     16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
 ]
 
@@ -256,7 +256,7 @@ impl Inflate {
     }
 
     /// The next length of a code, or as many as one symbol says.
-    fn add_lens(self: &mut Self, nth: usize) -> Option[Stop] {
+    fn add_lens(self: &mut Self, nth: usize) -> Option<Stop> {
         let tables = &mut *self.tables
         let count = tables.symbol_count + tables.distance_count
         if nth == count {
@@ -304,7 +304,7 @@ impl Inflate {
     }
 
     /// One symbol, where little is left of the input or of the room.
-    fn go_one(self: &mut Self, output: &mut [u8], begin: usize, run: &mut Run) -> Option[Stop] {
+    fn go_one(self: &mut Self, output: &mut [u8], begin: usize, run: &mut Run) -> Option<Stop> {
         let bits = self.bits
         mut entry = self.tables.symbols[usize.from(bits.low(SYMBOL_BITS))]
         if entry & LITERAL != 0 {
@@ -507,7 +507,7 @@ impl Tables {
     }
 
     fn set_lens_code(self: &mut Self) -> bool {
-        let lens: Array[u8, 320] = self.lens
+        let lens: Array<u8, 320> = self.lens
         fill(&mut self.lens_code, LEN_BITS, &lens[..19], &LENS, false)
     }
 

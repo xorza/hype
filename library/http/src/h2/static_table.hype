@@ -3,7 +3,7 @@
 use headers.Header
 
 /// Each stands at its index less one, as the first has the index 1.
-pub comptime STATIC_TABLE: Array[Header, 61] = [
+pub comptime STATIC_TABLE: Array<Header, 61> = [
     Header(name: ":authority", value: ""),
     Header(name: ":method", value: "GET"),
     Header(name: ":method", value: "POST"),

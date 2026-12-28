@@ -43,7 +43,7 @@ pub(parent) fn unary(b: &mut Building, op: UnOp, ty: FloatType, value: ValueId) 
 }
 
 /// `a * b + c`, rounded once. An `f32` between would round an `f16` twice, and an `f64` does not.
-pub(parent) fn mul_add(b: &mut Building, ty: FloatType, of: Array[ValueId, 3]) -> ValueId {
+pub(parent) fn mul_add(b: &mut Building, ty: FloatType, of: Array<ValueId, 3>) -> ValueId {
     let by = if computed(b, ty) == ty { ty } else { FloatType.F64 }
     let first = converted(b, of[0], ty, by)
     let second = converted(b, of[1], ty, by)

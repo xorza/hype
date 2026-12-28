@@ -35,7 +35,7 @@ export struct Diagnostic {
     export severity: Severity,
     export message: String,
     export place: Place,
-    export notes: Vec[Note],
+    export notes: Vec<Note>,
 }
 
 /// Whether what a diagnostic tells stops the program from being compiled, the graver first.
@@ -93,7 +93,7 @@ fn first_of(a: Ordering, b: Ordering) -> Ordering {
 }
 
 /// A related place, or a remark with none.
-export struct Note { export message: String, export location: Option[Location] }
+export struct Note { export message: String, export location: Option<Location> }
 
 impl Eq for Note {
     fn eq(self: &Self, other: &Self) -> bool {
@@ -136,7 +136,7 @@ impl Diagnostic {
     /// character, so they stay under East Asian wide characters; a character with no cell, as a
     /// combining mark, is marked with the one it follows. Of a line longer than the page is wide the part around
     /// the place prints, with `...` for the rest.
-    export fn render(self: &Self, files: &Table[SourceFile], page: Page, out: &mut String) {
+    export fn render(self: &Self, files: &Table<SourceFile>, page: Page, out: &mut String) {
         let label = Label(text: self.severity.label(), style: self.severity.style())
         match self.place {
             .Nowhere => {
@@ -234,7 +234,7 @@ fn push_marked(line: &Str, marked: Span, style: Style, page: Page, out: &mut Str
 
     // A character that the part cuts in two is left out.
     mut at = 0_usize
-    mut shown: Option[Span] = None
+    mut shown: Option<Span> = None
     mut shown_start = 0_usize
     mut shown_end = 0_usize
     mut groups = Groups(line:, at: 0)
@@ -291,7 +291,7 @@ struct Group { start: usize, end: usize, cells: usize }
 struct Groups { line: &Str, at: usize }
 
 impl Groups {
-    fn next(self: &mut Self) -> Option[Group] {
+    fn next(self: &mut Self) -> Option<Group> {
         let start = self.at
         mut chars = self.line[start..].chars()
         let first = chars.next()?

@@ -25,11 +25,11 @@ struct IGameInputAutomationVtbl {
     QueryInterface: usize,
     AddRef: usize,
     Release: extern fn(*mut IGameInputAutomation) -> u32,
-    AddDevice: extern fn(*mut IGameInputAutomation, u32, *mut Array[u8, 32]) -> i32,
-    RemoveDevice: extern fn(*mut IGameInputAutomation, *Array[u8, 32]) -> i32,
+    AddDevice: extern fn(*mut IGameInputAutomation, u32, *mut Array<u8, 32>) -> i32,
+    RemoveDevice: extern fn(*mut IGameInputAutomation, *Array<u8, 32>) -> i32,
     InjectGamepadReading: extern fn(
         *mut IGameInputAutomation,
-        *Array[u8, 32],
+        *Array<u8, 32>,
         *GameInputGamepadState,
     ) -> i32,
 }
@@ -53,10 +53,10 @@ comptime BUTTONS = [
 ]
 
 /// Does with the gamepad named by `pad`, an `APP_LOCAL_DEVICE_ID`, what function key `number` stands for, and gives what GameInput says of it, which is below 0 where it refuses.
-pub fn obey(heap: Heap, number: u32, pad: &mut Array[u8, 32]) -> i32 {
+pub fn obey(heap: Heap, number: u32, pad: &mut Array<u8, 32>) -> i32 {
     unsafe {
         let input = game_input.create(heap) else { return -1 }
-        mut found: Option[*mut u8] = None
+        mut found: Option<*mut u8> = None
         let kind = IID_IGameInputAutomation
         let result = ((*(*input).lpVtbl).QueryInterface)(input, &kind, &mut found)
         ((*(*input).lpVtbl).Release)(input).drop()

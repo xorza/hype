@@ -53,11 +53,11 @@ impl Signature {
 
 impl PublicKey {
     /// The key that the uncompressed encoding `q` is of, or `None` where it is none, as a compressed one.
-    export fn from_bytes(curve: Curve, q: &[u8]) -> Option[PublicKey] {
+    export fn from_bytes(curve: Curve, q: &[u8]) -> Option<PublicKey> {
         Some(
             PublicKey(curve:, q: match curve {
-                .P256 => encoded_point[P256Point](q)?,
-                .P384 => encoded_point[P384Point](q)?,
+                .P256 => encoded_point<P256Point>(q)?,
+                .P384 => encoded_point<P384Point>(q)?,
             }),
         )
     }
@@ -79,8 +79,8 @@ impl PublicKey {
     /// of part of the inputs.
     export fn verify(self: &Self, digest: &[u8], signature: &[u8]) -> bool {
         let verified = match self.curve {
-            .P256 => verify[P256Point](self, digest, signature),
-            .P384 => verify[P384Point](self, digest, signature),
+            .P256 => verify<P256Point>(self, digest, signature),
+            .P384 => verify<P384Point>(self, digest, signature),
         }
         verified is Some(_)
     }
@@ -90,19 +90,19 @@ impl PrivateKey {
     export fn generate(curve: Curve) -> PrivateKey
             uses Random {
         match curve {
-            .P256 => generate[P256Point](curve),
-            .P384 => generate[P384Point](curve),
+            .P256 => generate<P256Point>(curve),
+            .P384 => generate<P384Point>(curve),
         }
     }
 
     /// The key of the fixed-length big-endian encoding `d` of the private scalar, or `None` where that is not of the curve's
     /// order's length, 0, or not below the order.
-    export fn from_bytes(curve: Curve, d: &[u8]) -> Option[PrivateKey] {
+    export fn from_bytes(curve: Curve, d: &[u8]) -> Option<PrivateKey> {
         Some(
             PrivateKey(
                 public_key: PublicKey(curve:, q: match curve {
-                    .P256 => public_point[P256Point](d)?,
-                    .P384 => public_point[P384Point](d)?,
+                    .P256 => public_point<P256Point>(d)?,
+                    .P384 => public_point<P384Point>(d)?,
                 }),
                 d: SecretBytes.from_slice(d),
             ),
@@ -139,7 +139,7 @@ impl PrivateKey {
 
     /// Signs `digest` as `sign` does, by Deterministic ECDSA as specified in FIPS 186-5 and RFC 6979: the same digest always
     /// gives the same signature. `hash` is the function that made the digest.
-    export fn sign_deterministic[H: Hash](self: &Self, hash: H, digest: &[u8]) -> Signature {
+    export fn sign_deterministic<H: Hash>(self: &Self, hash: H, digest: &[u8]) -> Signature {
         assert(digest.len() == hash.size())
         let octets = self.bits2octets(digest)
         // RFC 6979, Section 3.3
@@ -149,16 +149,16 @@ impl PrivateKey {
     /// As specified in FIPS 186-5, Appendix B.2.4 or RFC 6979, Section 2.3.4. See RFC 6979, Section 3.5 for the rationale.
     fn bits2octets(self: &Self, digest: &[u8]) -> KeyBytes {
         match self.public_key.curve {
-            .P256 => nat_bytes[P256Point](&hash_to_nat[P256Point](digest)),
-            .P384 => nat_bytes[P384Point](&hash_to_nat[P384Point](digest)),
+            .P256 => nat_bytes<P256Point>(&hash_to_nat<P256Point>(digest)),
+            .P384 => nat_bytes<P384Point>(&hash_to_nat<P384Point>(digest)),
         }
     }
 
-    fn sign_by[H: Hash](self: &Self, drbg: HmacDrbg[H], digest: &[u8]) -> Signature {
+    fn sign_by<H: Hash>(self: &Self, drbg: HmacDrbg<H>, digest: &[u8]) -> Signature {
         mut drbg = drbg.move()
         match self.public_key.curve {
-            .P256 => sign[P256Point, H](self, &mut drbg, digest),
-            .P384 => sign[P384Point, H](self, &mut drbg, digest),
+            .P256 => sign<P256Point, H>(self, &mut drbg, digest),
+            .P384 => sign<P384Point, H>(self, &mut drbg, digest),
         }
     }
 }
@@ -168,50 +168,50 @@ comptime LIMBS = 6_usize
 
 /// A curve with the arithmetic modulo its order.
 trait Order: Point {
-    fn n() -> &Modulus[LIMBS]
+    fn n() -> &Modulus<LIMBS>
 
     /// The inverse of `k` modulo the order.
-    fn inverse(k: &Nat[LIMBS]) -> Nat[LIMBS]
+    fn inverse(k: &Nat<LIMBS>) -> Nat<LIMBS>
 }
 
-comptime P256_N = order_of[P256Point]()
+comptime P256_N = order_of<P256Point>()
 
-comptime P384_N = order_of[P384Point]()
+comptime P384_N = order_of<P384Point>()
 
-fn order_of[P: Point]() -> Modulus[LIMBS] {
+fn order_of<P: Point>() -> Modulus<LIMBS> {
     Modulus.new(P.order()) else { panic("an order is above 1") }
 }
 
 impl Order for P256Point {
-    fn n() -> &Modulus[LIMBS] {
+    fn n() -> &Modulus<LIMBS> {
         &P256_N
     }
 
-    fn inverse(k: &Nat[LIMBS]) -> Nat[LIMBS] {
+    fn inverse(k: &Nat<LIMBS>) -> Nat<LIMBS> {
         let k = k.as_limbs()
         Nat.from_limbs(&p256_ord_inverse(&[k[0], k[1], k[2], k[3]]))
     }
 }
 
 impl Order for P384Point {
-    fn n() -> &Modulus[LIMBS] {
+    fn n() -> &Modulus<LIMBS> {
         &P384_N
     }
 
-    fn inverse(k: &Nat[LIMBS]) -> Nat[LIMBS] {
+    fn inverse(k: &Nat<LIMBS>) -> Nat<LIMBS> {
         // Calculate the inverse of s in GF(N) using Fermat's method (exponentiation modulo P - 2, per Euler's theorem)
         let n_minus_2 = Nat.from_uint(0, &P384_N).sub(&Nat.from_uint(2, &P384_N), &P384_N)
-        k.exp(nat_bytes[P384Point](&n_minus_2).as_slice(), &P384_N)
+        k.exp(nat_bytes<P384Point>(&n_minus_2).as_slice(), &P384_N)
     }
 }
 
-fn nat_bytes[P: Point](x: &Nat[LIMBS]) -> KeyBytes {
+fn nat_bytes<P: Point>(x: &Nat<LIMBS>) -> KeyBytes {
     mut bytes = KeyBytes.from_slice(P.order())
     x.write_bytes(bytes.as_mut_slice())
     bytes
 }
 
-fn encoded_point[P: Point](q: &[u8]) -> Option[KeyBytes] {
+fn encoded_point<P: Point>(q: &[u8]) -> Option<KeyBytes> {
     // from_bytes checks that Q is a valid point on the curve, and that its coordinates are reduced modulo p, fulfilling the
     // requirements of SP 800-89, Section 5.3.2.
     if q.is_empty() || q[0] != 4 {
@@ -220,19 +220,19 @@ fn encoded_point[P: Point](q: &[u8]) -> Option[KeyBytes] {
     Some(P.from_bytes(q)?.bytes())
 }
 
-fn public_point[P: Order](d: &[u8]) -> Option[KeyBytes] {
+fn public_point<P: Order>(d: &[u8]) -> Option<KeyBytes> {
     if d.len() != P.element_len() || Nat.from_bytes(d, P.n())?.is_zero() == 1 {
         return None
     }
     Some(P.scalar_base_mult(d).bytes())
 }
 
-fn generate[P: Order](curve: Curve) -> PrivateKey
+fn generate<P: Order>(curve: Curve) -> PrivateKey
         uses Random {
     mut d = SecretBytes.zeros(P.order().len())
     for _ in 0..TRIES_MAX {
         Random.fill(d.as_mut_slice())
-        if random_point[P](d.as_slice()) is Some((k: _, p:)) {
+        if random_point<P>(d.as_slice()) is Some((k: _, p:)) {
             return PrivateKey(public_key: PublicKey(curve:, q: p.bytes()), d: d.move())
         }
     }
@@ -243,7 +243,7 @@ fn generate[P: Order](curve: Curve) -> PrivateKey
 /// using a procedure equivalent to FIPS 186-5, Appendix A.2.2 (ECDSA Key Pair Generation by Rejection Sampling) and to
 /// Appendix A.3.2 (Per-Message Secret Number Generation of Private Keys by Rejection Sampling) or Appendix A.3.3 (Per-Message
 /// Secret Number Generation for Deterministic ECDSA) followed by Step 5 of Section 6.4.1.
-fn random_point[P: Order](b: &[u8]) -> Option[(k: Nat[LIMBS], p: P)] {
+fn random_point<P: Order>(b: &[u8]) -> Option<(k: Nat<LIMBS>, p: P)> {
     // The order of each curve has a round number of bytes, so no bit of them is taken off.
     //
     // FIPS 186-5, Appendix A.4.2 makes us check x <= N - 2 and then return x + 1. Note that it follows that 0 < x + 1 < N.
@@ -256,23 +256,23 @@ fn random_point[P: Order](b: &[u8]) -> Option[(k: Nat[LIMBS], p: P)] {
     Some((k:, p: P.scalar_base_mult(b)))
 }
 
-fn secret_number[P: Order, H: Hash](drbg: &mut HmacDrbg[H]) -> (k: Nat[LIMBS], p: P) {
+fn secret_number<P: Order, H: Hash>(drbg: &mut HmacDrbg<H>) -> (k: Nat<LIMBS>, p: P) {
     mut b = SecretBytes.zeros(P.order().len())
     for _ in 0..TRIES_MAX {
         drbg.generate(b.as_mut_slice())
-        if random_point[P](b.as_slice()) is Some(found) {
+        if random_point<P>(b.as_slice()) is Some(found) {
             return found
         }
     }
     no_random()
 }
 
-fn sign[P: Order, H: Hash](key: &PrivateKey, drbg: &mut HmacDrbg[H], digest: &[u8]) -> Signature {
+fn sign<P: Order, H: Hash>(key: &PrivateKey, drbg: &mut HmacDrbg<H>, digest: &[u8]) -> Signature {
     assert(!digest.is_empty())
     let n = P.n()
 
     // FIPS 186-5, Section 6.4.1
-    let (k:, p: r_point) = secret_number[P, H](drbg)
+    let (k:, p: r_point) = secret_number<P, H>(drbg)
 
     // k_inv = k⁻¹
     let k_inv = P.inverse(&k)
@@ -288,7 +288,7 @@ fn sign[P: Order, H: Hash](key: &PrivateKey, drbg: &mut HmacDrbg[H], digest: &[u
     // curves we support is cryptographically negligible. If we hit it, something is awfully wrong.
     assert_not_zero(&r)
 
-    let e = hash_to_nat[P](digest)
+    let e = hash_to_nat<P>(digest)
 
     let d = Nat.from_bytes(key.as_bytes(), n) else { panic("a private key is below the order") }
     let s = d.mul(&r, n).add(&e, n).mul(&k_inv, n)
@@ -296,16 +296,16 @@ fn sign[P: Order, H: Hash](key: &PrivateKey, drbg: &mut HmacDrbg[H], digest: &[u
     // Again, the chance of this happening is cryptographically negligible.
     assert_not_zero(&s)
 
-    encode_signature(nat_bytes[P](&r).as_slice(), nat_bytes[P](&s).as_slice())
+    encode_signature(nat_bytes<P>(&r).as_slice(), nat_bytes<P>(&s).as_slice())
 }
 
 /// For a number of a signature, which everybody is given.
-fn assert_not_zero(x: &Nat[LIMBS]) {
+fn assert_not_zero(x: &Nat<LIMBS>) {
     assert(x.is_zero() == 0)
 }
 
 /// The left-most bits of `hash`, according to FIPS 186-5, Section 6.4.1, point 2 and Section 6.4.2, point 3.
-fn hash_to_nat[P: Order](hash: &[u8]) -> Nat[LIMBS] {
+fn hash_to_nat<P: Order>(hash: &[u8]) -> Nat<LIMBS> {
     // ECDSA asks us to take the left-most log2(N) bits of hash, and use them as an integer modulo N. This is the absolute
     // worst of all worlds: we still have to reduce, because the result might still overflow N.
     let size = P.n().size()
@@ -315,7 +315,7 @@ fn hash_to_nat[P: Order](hash: &[u8]) -> Nat[LIMBS] {
     }
 }
 
-fn verify[P: Order](key: &PublicKey, digest: &[u8], signature: &[u8]) -> Option[()] {
+fn verify<P: Order>(key: &PublicKey, digest: &[u8], signature: &[u8]) -> Option<()> {
     if digest.is_empty() {
         return None
     }
@@ -331,15 +331,15 @@ fn verify[P: Order](key: &PublicKey, digest: &[u8], signature: &[u8]) -> Option[
         return None
     }
 
-    let e = hash_to_nat[P](digest)
+    let e = hash_to_nat<P>(digest)
 
     // w = s⁻¹
     let w = P.inverse(&s)
 
     // p₁ = [e * s⁻¹]G
-    let p1 = P.scalar_base_mult(nat_bytes[P](&e.mul(&w, n)).as_slice())
+    let p1 = P.scalar_base_mult(nat_bytes<P>(&e.mul(&w, n)).as_slice())
     // p₂ = [r * s⁻¹]Q
-    let p2 = q.scalar_mult(nat_bytes[P](&w.mul(&r, n)).as_slice())
+    let p2 = q.scalar_mult(nat_bytes<P>(&w.mul(&r, n)).as_slice())
     // bytes_x gives None for the point at infinity.
     let rx = p1.add(&p2).bytes_x()?
 
@@ -359,7 +359,7 @@ fn encode_signature(r: &[u8], s: &[u8]) -> Signature {
     Signature(bytes: b)
 }
 
-fn parse_signature(sig: &[u8]) -> Option[(r: &[u8], s: &[u8])] {
+fn parse_signature(sig: &[u8]) -> Option<(r: &[u8], s: &[u8])> {
     mut input = String.new(sig)
     mut inner = String.new(input.read_asn1(SEQUENCE)?)
     if !input.is_empty() {
@@ -430,7 +430,7 @@ test "the vectors of RFC 6979" fn(heap: Heap)
         assert(hex(heap, key.public_key().as_bytes()).as_str() == *q)
         assert(key.public_key().curve() == *curve)
 
-        mut digest = Array[u8, 32].filled(0)
+        mut digest = Array<u8, 32>.filled(0)
         mut hash = sha256.Digest.new()
         hash.write(message.as_bytes())
         hash.sum(&mut digest)
@@ -478,10 +478,10 @@ test "a digest is cut at the length of the order" fn(heap: Heap)
 
 test "a signature of a number that is 0 or not below the order is refused" fn(heap: Heap)
         uses Random {
-    let zero_digest = Array[u8, 32].filled(0)
+    let zero_digest = Array<u8, 32>.filled(0)
     let key = PrivateKey.generate(Curve.P256)
     let order = P256Point.order()
-    mut one = Array[u8, 32].filled(0)
+    mut one = Array<u8, 32>.filled(0)
     one[31] = 1
     mut above = KeyBytes.from_slice(order)
     above.as_mut_slice()[31] += 1
@@ -502,7 +502,7 @@ test "a signature of a number that is 0 or not below the order is refused" fn(he
 
     // A key in its short form is not read, whichever root its first byte tells.
     let q = key.public_key().as_bytes()
-    mut short = Array[u8, 33].filled(0)
+    mut short = Array<u8, 33>.filled(0)
     short.as_mut_slice().copy_from(&q[..33])
     for first in &[2_u8, 3] {
         short[0] = *first

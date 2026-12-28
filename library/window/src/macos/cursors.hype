@@ -35,7 +35,7 @@ pub unsafe fn new_hidden(methods: &AppKitMethods) -> Id {
 /// Who gives a look: a method of the class, or one by which a frame is resized at these edges.
 @derive(Copy)
 enum Look {
-    Own(method: Method[extern fn(Id, Selector) -> Id]),
+    Own(method: Method<extern fn(Id, Selector) -> Id>),
     Edge(edges: usize, directions: usize),
 }
 

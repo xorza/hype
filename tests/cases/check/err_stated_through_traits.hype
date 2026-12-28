@@ -8,18 +8,18 @@ use core.vec.Vec
 trait Has { type Of }
 struct A { }
 impl Has for A { type Of = u8 }
-trait Gives[T]: Has[Of = T] { }
-impl[T, I: Has[Of = T]] Gives[T] for I { }
-fn direct[T, I: Has[Of = T]](it: &I) -> Option[T] { None }
-fn through[T, I: Gives[T]](it: &I) -> Option[T] { None }
+trait Gives<T>: Has<Of = T> { }
+impl<T, I: Has<Of = T>> Gives<T> for I { }
+fn direct<T, I: Has<Of = T>>(it: &I) -> Option<T> { None }
+fn through<T, I: Gives<T>>(it: &I) -> Option<T> { None }
 fn a() { let k: i32 = direct(&A()) }
 fn b() { let k: i32 = through(&A()) }
-trait Twice[T]: Gives[T] { }
-impl[T, I: Gives[T]] Twice[T] for I { }
-fn twice[T, I: Twice[T]](it: &I) -> Option[T] { None }
+trait Twice<T>: Gives<T> { }
+impl<T, I: Gives<T>> Twice<T> for I { }
+fn twice<T, I: Twice<T>>(it: &I) -> Option<T> { None }
 fn c() { let k: i32 = twice(&A()) }
-trait Only[T] { }
-impl Only[u8] for A { }
-fn only[T, I: Only[T]](it: &I) -> Option[T] { None }
+trait Only<T> { }
+impl Only<u8> for A { }
+fn only<T, I: Only<T>>(it: &I) -> Option<T> { None }
 fn d() { let k: i32 = only(&A()) }
 fn main() { }

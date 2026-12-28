@@ -42,7 +42,7 @@ pub comptime GENERATOR = generator()
 
 @when(test)
 fn generator() -> Point {
-    mut encoded = Array[u8, 32].filled(0x66)
+    mut encoded = Array<u8, 32>.filled(0x66)
     encoded[0] = 0x58
     Point.from_bytes(&encoded) else { panic("the generator is on the curve") }
 }
@@ -54,7 +54,7 @@ impl Point {
     }
 
     /// The canonical 32-byte encoding, according to RFC 8032, Section 5.1.2.
-    pub fn bytes(self: &Self) -> Array[u8, 32] {
+    pub fn bytes(self: &Self) -> Array<u8, 32> {
         let z_inv = self.z.invert()
         let x = self.x.multiply(&z_inv)
         let y = self.y.multiply(&z_inv)
@@ -68,7 +68,7 @@ impl Point {
     ///
     /// It accepts all non-canonical encodings of valid points. That is, it follows decoding rules that match most
     /// implementations in the ecosystem rather than RFC 8032.
-    pub fn from_bytes(x: &Array[u8, 32]) -> Option[Point] {
+    pub fn from_bytes(x: &Array<u8, 32>) -> Option<Point> {
         // Specifically, the non-canonical encodings that are accepted are
         //   1) the ones where the field element is not reduced (see the Element.from_bytes docs) and
         //   2) the ones where the x-coordinate is zero and the sign bit is set.

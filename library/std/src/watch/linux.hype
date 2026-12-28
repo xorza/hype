@@ -81,9 +81,9 @@ struct Watched {
     root: String,
     source: *mut Source,
     /// The folder of each number that the kernel names a watch by.
-    folders: Map[i32, String],
+    folders: Map<i32, String>,
     /// What was read and not taken yet: `len` bytes of it.
-    words: Array[u32, WORDS],
+    words: Array<u32, WORDS>,
     len: usize,
 }
 
@@ -91,7 +91,7 @@ unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result[usize, WatchError] {
+pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
     unsafe {
         let file = syscall(INOTIFY_INIT1, FLAGS, 0, 0, 0, 0, 0)
         if file < 0 {
@@ -102,7 +102,7 @@ pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result[usize, WatchError]
             syscall(CLOSE, file, 0, 0, 0, 0, 0).drop()
             fail error(-isize.from(code))
         }
-        let place: *mut Watched = heap.alloc(size_of[Watched](), align_of[Watched]()).cast()
+        let place: *mut Watched = heap.alloc(size_of<Watched>(), align_of<Watched>()).cast()
         place.write(
             Watched(
                 heap:,
@@ -124,14 +124,14 @@ fn error(code: isize) -> WatchError {
     WatchError.from(posix.error(i32.from(-code)))
 }
 
-pub(parent) unsafe fn add(number: usize, folder: &Str) -> Result[usize, WatchError] {
+pub(parent) unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
     unsafe {
         let watched = &mut *at(number)
         let path = join(watched.heap, watched.root.as_str(), folder)
         let path = posix.zero_ended(path.as_str().as_bytes())
         let path = path.as_slice().as_ptr().address()
         // A `struct statfs`, 120 bytes, the kind of the file system first.
-        mut words: Array[u64, 16] = Array.filled(0)
+        mut words: Array<u64, 16> = Array.filled(0)
         let into: *mut u64 = words.as_mut_slice().as_mut_ptr()
         let told = syscall(STATFS, path, into.address(), 0, 0, 0, 0)
         if told < 0 {
@@ -163,7 +163,7 @@ pub(parent) unsafe fn forget(number: usize, folder: &Str, place: usize) {
     }
 }
 
-pub(parent) async unsafe fn wait(number: usize) -> Result[(), Stopped] {
+pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     unsafe {
         let watched = at(number)
         while (*watched).len == 0 {
@@ -209,7 +209,7 @@ pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
 /// Gives where to look for one event, of a folder that is still watched.
 fn tell(
     heap: Heap,
-    folders: &Map[i32, String],
+    folders: &Map<i32, String>,
     id: i32,
     what: u32,
     name: &[u8],
@@ -246,6 +246,6 @@ pub(parent) unsafe fn end(number: usize) {
         (*Scheduler.of_program()).close(source)
         let heap = (*watched).heap
         watched.drop_in_place()
-        heap.free(watched.cast(), size_of[Watched](), align_of[Watched]())
+        heap.free(watched.cast(), size_of<Watched>(), align_of<Watched>())
     }
 }

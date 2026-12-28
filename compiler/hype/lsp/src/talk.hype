@@ -47,7 +47,7 @@ pub comptime MANIFEST: (path: &Str, text: &Str) = (
 pub struct Talk {
     heap: Heap,
     pub server: Server,
-    pub files: Vec[(path: &Str, text: &Str)],
+    pub files: Vec<(path: &Str, text: &Str)>,
     /// What the server said that nobody heard yet.
     pub out: String,
     /// Whether a check before found every dependency right.
@@ -85,7 +85,7 @@ impl Talk {
     }
 
     /// What the server needs done next.
-    pub fn work(self: &mut Self) -> Option[Work] {
+    pub fn work(self: &mut Self) -> Option<Work> {
         self.server.work(&mut self.out)
     }
 
@@ -104,7 +104,7 @@ impl Talk {
             .Place(name:, path:) => self.server.placed(name.as_str(), Some(path.move()), out),
             .House(name:, path:) => {
                 let path = path.as_str().strip_prefix(DRIVE) else { panic("a file of the disk") }
-                mut home: Option[&Str] = None
+                mut home: Option<&Str> = None
                 for file in &self.files {
                     let folder = file.path.strip_suffix("/package.hype") else { continue }
                     let is_in = path.strip_prefix(folder) is Some(inside) && inside.starts_with('/')
@@ -210,11 +210,11 @@ pub fn told(heap: Heap, said: &Str) -> String {
 struct ToldNotice { params: ToldParams }
 
 @derive(Decode)
-struct ToldParams { uri: String, version: Option[i32], diagnostics: Vec[ToldError] }
+struct ToldParams { uri: String, version: Option<i32>, diagnostics: Vec<ToldError> }
 
 @derive(Decode)
 @JsonNames(spelling: Spelling.Camel)
-struct ToldError { range: Range, message: String, related_information: Option[Vec[ToldRelated]] }
+struct ToldError { range: Range, message: String, related_information: Option<Vec<ToldRelated>> }
 
 @derive(Decode)
 struct ToldRelated { location: ToldLocation, message: String }
@@ -249,11 +249,11 @@ fn program(
     heap: Heap,
     files: &[(path: &Str, text: &Str)],
     home: &Str,
-    texts: &Map[String, String],
+    texts: &Map<String, String>,
 ) -> Program {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
-    mut packages: Vec[PackageId] = Vec.new(heap)
+    mut packages: Vec<PackageId> = Vec.new(heap)
     for (path:, text:) in files {
         // Another package's, which this one has no part of.
         if path.starts_with('/') && !path.starts_with(home) {

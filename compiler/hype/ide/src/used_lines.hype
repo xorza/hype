@@ -20,7 +20,7 @@ pub struct UsedLines {
     at: Span,
     text: String,
     /// Has the lines that one name more leaves as they are, where they are in the one style.
-    run: Option[UseRun],
+    run: Option<UseRun>,
 }
 
 impl UsedLines {
@@ -31,9 +31,9 @@ impl UsedLines {
         ast: &Ast,
         text: &Str,
         end: usize,
-    ) -> Option[UsedLines] from name {
+    ) -> Option<UsedLines> from name {
         let items = ast.items()
-        mut used: Option[Span] = None
+        mut used: Option<Span> = None
         for item in items {
             let at = ast.span(text, *item)
             if ast.node(*item) is .Use(..) {
@@ -104,8 +104,8 @@ impl UsedLines {
 }
 
 /// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and `core`.
-pub fn packages_named(program: &Program, own: PackageId) -> Vec[(name: &Str, package: PackageId)] {
-    mut packages: Vec[(name: &Str, package: PackageId)] = Vec.new(program.heap)
+pub fn packages_named(program: &Program, own: PackageId) -> Vec<(name: &Str, package: PackageId)> {
+    mut packages: Vec<(name: &Str, package: PackageId)> = Vec.new(program.heap)
     for (key: name, value: package) in &program.sources.packages[own].dependencies {
         packages.push((name: program.text(*name), package: *package))
     }
@@ -117,7 +117,7 @@ pub fn packages_named(program: &Program, own: PackageId) -> Vec[(name: &Str, pac
 
 /// The path of a module as a `use` of the module `from` writes it, with a dot after it. `None` of a package that
 /// its package does not depend on.
-pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Option[String] {
+pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Option<String> {
     let own = program.sources.modules[from].package
     let to = program.sources.modules[module].package
     mut path = String.new(program.heap)

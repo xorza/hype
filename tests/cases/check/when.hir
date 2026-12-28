@@ -17,7 +17,7 @@ main."tests see what is there for them"() -> ()
     Let _map: Map
       Call Map.sample: Map
     Let _now: i32
-      Call Clock.now[Fake]: i32
+      Call Clock.now<Fake>: i32
         Ref: &Fake
           Call Fake.made: Fake
 main.<Fake as Clock>.now(self: &Fake) -> i32
@@ -32,7 +32,7 @@ main.HAS_ROWS() -> bool
     Literal 16: i32
     Literal 8: i32
 main.IS_UNIX() -> bool
-  Call Eq.ne[Os]: bool
+  Call Eq.ne<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
@@ -40,7 +40,7 @@ main.IS_UNIX() -> bool
 main.KEPT() -> i32
   Call of_tests: i32
 main.LINUX_0() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
@@ -216,25 +216,25 @@ main.comptime() -> bool
       Literal 8: i32
     Literal true: bool
 main.comptime() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime main.SYSTEM: Os
     Ref: &Os
       Variant Linux: Os
 main.comptime() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.comptime() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
       Variant Windows: Os
 main.comptime() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Variant Linux: Os
     Ref: &Os
@@ -270,7 +270,7 @@ main.comptime() -> bool
 main.comptime() -> bool
   Not: bool
     Or: bool
-      Call Eq.ne[Os]: bool
+      Call Eq.ne<Os>: bool
         Ref: &Os
           Comptime target.os: Os
         Ref: &Os
@@ -366,7 +366,7 @@ main.far() -> ()
             Call of_linux: i32
       Literal (): ()
 main.if() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
@@ -406,42 +406,42 @@ main.renamed() -> i32
       Literal 0: i32
 main.when() -> bool
   And: bool
-    Call Eq.eq[Os]: bool
+    Call Eq.eq<Os>: bool
       Ref: &Os
         Comptime target.os: Os
       Ref: &Os
         Variant Linux: Os
-    Call Eq.eq[Arch]: bool
+    Call Eq.eq<Arch>: bool
       Ref: &Arch
         Comptime target.arch: Arch
       Ref: &Arch
         Variant Aarch64: Arch
 main.when() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.when() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.when() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.when() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.when() -> bool
-  Call Eq.ne[Os]: bool
+  Call Eq.ne<Os>: bool
     Ref: &Os
       Variant Linux: Os
     Ref: &Os
@@ -475,12 +475,12 @@ main.when() -> bool
   Literal true: bool
 main.when() -> bool
   Or: bool
-    Call Eq.eq[Os]: bool
+    Call Eq.eq<Os>: bool
       Ref: &Os
         Comptime target.os: Os
       Ref: &Os
         Variant Linux: Os
-    Call Eq.eq[Os]: bool
+    Call Eq.eq<Os>: bool
       Ref: &Os
         Comptime target.os: Os
       Ref: &Os
@@ -541,7 +541,7 @@ target.<Os as Eq>.eq(self: &Os, other: &Os) -> bool
 target.Eq.ne(self: &Self, other: &Self) -> bool
   Block: bool
     value: Not: bool
-      Call Eq.eq[Self]: bool
+      Call Eq.eq<Self>: bool
         Binding self: &Self
         Binding other: &Self
 target.arch() -> Arch
@@ -554,7 +554,7 @@ windows.open() -> ()
   Block: ()
     value: Call close: ()
 windows.when() -> bool
-  Call Eq.eq[Os]: bool
+  Call Eq.eq<Os>: bool
     Ref: &Os
       Comptime target.os: Os
     Ref: &Os

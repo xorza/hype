@@ -77,7 +77,7 @@ src/main.hype:80:5: error: `async fn()` does not implement `Runs`
     starts(waits)
     ^^^^^^^^^^^^^
 src/main.hype:76:23: note: required by this bound
-fn starts[@unsized T: Runs](x: &T) { x.start() }
+fn starts<@unsized T: Runs>(x: &T) { x.start() }
                       ^^^^
 src/main.hype:86:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let _waits = async |n: i32| n
@@ -92,7 +92,7 @@ src/main.hype:91:35: error: `missing` is not declared
 fn misplaced() { nowhere(async || missing()) }
                                   ^^^^^^^
 src/main.hype:93:27: error: `Unknown` is not declared
-fn broken[T](value: T) -> Unknown[T] { loop { } }
+fn broken<T>(value: T) -> Unknown<T> { loop { } }
                           ^^^^^^^
 src/main.hype:96:16: error: `Missing` is not declared
     let first: Missing = Box.new(heap, async || { })

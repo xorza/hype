@@ -4,22 +4,22 @@ name = "corpus.err_shapes_beside_wrong_types"
 // How many parameters a function of an impl takes, and whether one is `self`, is held to its trait's
 // also where a type of either is wrong. The types are not.
 comptime NEG = -1_i32
-trait Shows { fn show(self: &Self) -> Array[u8, 2] }
+trait Shows { fn show(self: &Self) -> Array<u8, 2> }
 struct One { }
-impl Shows for One { fn show(self: &Self) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for One { fn show(self: &Self) -> Array<u8, NEG> { [1, 2] } }
 struct Other { }
-impl Shows for Other { fn show(missing: &Self) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for Other { fn show(missing: &Self) -> Array<u8, NEG> { [1, 2] } }
 struct Third { }
-impl Shows for Third { fn show(self: &Self, x: i32) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for Third { fn show(self: &Self, x: i32) -> Array<u8, NEG> { [1, 2] } }
 struct Fourth { }
 impl Shows for Fourth { fn show(self: &Self, x: i32) -> Nope { [1, 2] } }
 struct Fifth { }
-impl Shows for Fifth { fn show[T](self: &Self) -> Nope { [1, 2] } }
+impl Shows for Fifth { fn show<T>(self: &Self) -> Nope { [1, 2] } }
 struct Sixth { }
 impl Shows for Sixth { fn show(self: &Self) -> Nope { [1, 2] } }
 struct Seventh { }
 impl Shows for Seventh { unsafe fn show(self: &Self) -> Nope { [1, 2] } }
-fn f(x: Array[u8, NEG]) { }
-fn g(x: Array[u8, NEG]) -> i32 { x }
-fn h() { let x: Array[u8, NEG] = true }
+fn f(x: Array<u8, NEG>) { }
+fn g(x: Array<u8, NEG>) -> i32 { x }
+fn h() { let x: Array<u8, NEG> = true }
 fn main() { }

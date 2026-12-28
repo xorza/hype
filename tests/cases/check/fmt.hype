@@ -26,7 +26,7 @@ fn plain() {
     let text = "plain"
 }
 
-fn generic[T: Show](value: T) { take("${value}") }
+fn generic<T: Show>(value: T) { take("${value}") }
 //- src/fmt.hype
 @lang(show)
 @unsized
@@ -59,6 +59,6 @@ pub enum Piece {
 @lang(show_piece)
 fn show_piece(piece: &Piece, out: &mut Writer) { }
 
-impl[@unsized T: Show] Show for &T {
+impl<@unsized T: Show> Show for &T {
     fn show(self: &Self, out: &mut Writer) { (*self).show(out) }
 }

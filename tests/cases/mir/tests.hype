@@ -5,7 +5,7 @@ name = "hype.core"
 
 test "first" { }
 
-test "second" fn() -> Result[(), i64] { }
+test "second" fn() -> Result<(), i64> { }
 //- src/world/map.hype
 test "third" { }
 
@@ -13,7 +13,7 @@ test "third" { }
 test "off" { }
 //- src/fmt.hype
 @lang(result)
-pub enum Result[T, E] { Ok(value: T), Err(error: E) }
+pub enum Result<T, E> { Ok(value: T), Err(error: E) }
 
 @lang(show)
 @unsized

@@ -22,10 +22,10 @@ use target.platform.Target
 export struct PackageProof {
     export package: PackageId,
     /// What a file that lists packages may refuse it.
-    export effects: Vec[ProvenEffect],
+    export effects: Vec<ProvenEffect>,
     /// Its checked bodies, which a program takes in place of a check, as [`KeptBodies`] has them: nothing where none are
     /// left.
-    export bodies: Vec[u8],
+    export bodies: Vec<u8>,
 }
 
 /// An effect of another package that a package uses, and where it does first.
@@ -53,7 +53,7 @@ export fn leave_bodies(program: &mut Program) {
 }
 
 /// Those of `package` that `program` leaves, with nothing in them where it leaves none.
-fn bodies_of(program: &Program, package: PackageId) -> Vec[u8] {
+fn bodies_of(program: &Program, package: PackageId) -> Vec<u8> {
     let rows = match &program.bodies.left {
         Some(left) => left.get(&package),
         None => None,
@@ -64,8 +64,8 @@ fn bodies_of(program: &Program, package: PackageId) -> Vec[u8] {
 
 /// The dependencies that `program` takes for right, for another that has the same files of them: none where it checks
 /// them too, as the other is then to know as much of them.
-export fn taken(program: &Program) -> Vec[PackageProof] {
-    mut proofs: Vec[PackageProof] = Vec.new(program.heap)
+export fn taken(program: &Program) -> Vec<PackageProof> {
+    mut proofs: Vec<PackageProof> = Vec.new(program.heap)
     if program.checks_proven {
         return proofs
     }
@@ -80,8 +80,8 @@ export fn taken(program: &Program) -> Vec[PackageProof] {
 
 /// The dependencies that this check, which is through, found right, and that were not known to be. What is wrong with the program itself does not
 /// matter to them.
-export fn proofs(program: &Program) -> Vec[PackageProof] {
-    mut wrong: Set[PackageId] = Set.new(program.heap)
+export fn proofs(program: &Program) -> Vec<PackageProof> {
+    mut wrong: Set<PackageId> = Set.new(program.heap)
     // A program with a syntax error has no body checked, so none has passed, but for an editor.
     for file in program.sources.files().ids() {
         if !program.sources.ast(file).errors().is_empty() {
@@ -104,7 +104,7 @@ export fn proofs(program: &Program) -> Vec[PackageProof] {
             wrong.insert(package).drop()
         }
     }
-    mut right: Set[PackageId] = Set.new(program.heap)
+    mut right: Set<PackageId> = Set.new(program.heap)
     for package in &program.passed {
         if !program.proven.contains(package) &&
                 !wrong.contains(package) &&
@@ -125,7 +125,7 @@ export fn proofs(program: &Program) -> Vec[PackageProof] {
         let next = *(next else { break })
         right.remove(&next).drop()
     }
-    mut proofs: Vec[PackageProof] = Vec.new(program.heap)
+    mut proofs: Vec<PackageProof> = Vec.new(program.heap)
     for package in program.sources.packages.ids() {
         if right.contains(&package) {
             let effects = effects_of(program, package)
@@ -136,8 +136,8 @@ export fn proofs(program: &Program) -> Vec[PackageProof] {
     proofs
 }
 
-fn effects_of(program: &Program, package: PackageId) -> Vec[ProvenEffect] {
-    mut effects: Vec[ProvenEffect] = Vec.new(program.heap)
+fn effects_of(program: &Program, package: PackageId) -> Vec<ProvenEffect> {
+    mut effects: Vec<ProvenEffect> = Vec.new(program.heap)
     for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
             let name = String.from(program.heap, &program.symbols[used.effect_name])
@@ -147,7 +147,7 @@ fn effects_of(program: &Program, package: PackageId) -> Vec[ProvenEffect] {
     effects
 }
 
-export fn package_of_file(program: &Program, file: FileId) -> Option[PackageId] {
+export fn package_of_file(program: &Program, file: FileId) -> Option<PackageId> {
     match program.sources.module_of(file) {
         Some(module) => Some(program.sources.modules[module].package),
         None => program.sources.packages.ids().find(|package| {
@@ -223,7 +223,7 @@ test "a dependency is found right by its own check, whatever the program is" fn(
             why: "an instance that has an error",
             main:,
             near:
-                "fn holds[T]() { comptime IS_SMALL: () = core.panic.assert(T.name == \"u8\")\n IS_SMALL }\nexport fn near(n: i32) { holds[i32]() }",
+                "fn holds<T>() { comptime IS_SMALL: () = core.panic.assert(T.name == \"u8\")\n IS_SMALL }\nexport fn near(n: i32) { holds<i32>() }",
             far:,
             near_is: false,
             far_is: true,

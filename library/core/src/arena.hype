@@ -14,23 +14,23 @@ comptime RUN_MAX = 0x20_0000_usize
 /// Memory of another allocator that many values share and that goes back at once where the
 /// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
 /// `Vec.new(&arena)`, so none outlives it.
-export struct Arena[A: Alloc = Heap] {
+export struct Arena<A: Alloc = Heap> {
     /// Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
     cursor: *mut Cursor,
     alloc: A,
 }
 
 /// The run cut from now, its free bytes from `next` on, `left` of them, and the size of the next run.
-struct Cursor { run: Option[*mut Run], next: *mut u8, left: usize, size_next: usize }
+struct Cursor { run: Option<*mut Run>, next: *mut u8, left: usize, size_next: usize }
 
 /// What stands at the start of each run: the one before it, and what it was asked with, its
 /// bytes, these among them, and their alignment.
-struct Run { before: Option[*mut Run], size: usize, align: usize }
+struct Run { before: Option<*mut Run>, size: usize, align: usize }
 
-impl[A: Alloc] Arena[A] {
+impl<A: Alloc> Arena<A> {
     /// An arena that holds no run yet.
-    export fn new(alloc: A) -> Arena[A] {
-        let block = alloc.alloc(size_of[Cursor](), align_of[Cursor]())
+    export fn new(alloc: A) -> Arena<A> {
+        let block = alloc.alloc(size_of<Cursor>(), align_of<Cursor>())
         let cursor: *mut Cursor = block.cast()
         unsafe { cursor.write(Cursor(run: None, next: block, left: 0, size_next: RUN_MIN)) }
         Arena(cursor:, alloc: alloc.move())
@@ -38,9 +38,9 @@ impl[A: Alloc] Arena[A] {
 }
 
 // Its runs go where it goes. Two threads that share it would cut from one run at once.
-unsafe impl[A: Alloc + Send] Send for Arena[A] { }
+unsafe impl<A: Alloc + Send> Send for Arena<A> { }
 
-unsafe impl[A: Alloc] Alloc for Arena[A] {
+unsafe impl<A: Alloc> Alloc for Arena<A> {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         let cursor = unsafe { &mut *self.cursor }
         if cursor.run is Some(run) {
@@ -54,8 +54,8 @@ unsafe impl[A: Alloc] Alloc for Arena[A] {
                 return block
             }
         }
-        let run_align = max(align, align_of[Run]())
-        let start = up_to(size_of[Run](), align)
+        let run_align = max(align, align_of<Run>())
+        let start = up_to(size_of<Run>(), align)
         let size_next = cursor.size_next
         // Also after one of its own, so blocks that are all a little larger than a run come to share them.
         cursor.size_next = min(size_next * 2, RUN_MAX)
@@ -83,7 +83,7 @@ unsafe impl[A: Alloc] Alloc for Arena[A] {
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) { }
 }
 
-impl[A: Alloc] Destroy for Arena[A] {
+impl<A: Alloc> Destroy for Arena<A> {
     fn destroy(self: &mut Self) {
         mut run = unsafe { (*self.cursor).run }
         loop {
@@ -96,7 +96,7 @@ impl[A: Alloc] Destroy for Arena[A] {
                 None => break,
             }
         }
-        unsafe { self.alloc.free(self.cursor.cast(), size_of[Cursor](), align_of[Cursor]()) }
+        unsafe { self.alloc.free(self.cursor.cast(), size_of<Cursor>(), align_of<Cursor>()) }
     }
 }
 

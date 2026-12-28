@@ -10,20 +10,20 @@ use syntax.node.NodeId
 @derive(Eq)
 export struct RootRules {
     /// The packages that may have `unsafe` code.
-    export allow_unsafe: Option[PackageList],
+    export allow_unsafe: Option<PackageList>,
     /// The packages that may use an effect of another one.
-    export allow_effects: Option[EffectLists],
+    export allow_effects: Option<EffectLists>,
     /// The packages that take the place of any other of their names.
-    export pins: Vec[Dependency],
+    export pins: Vec<Dependency>,
 }
 
 impl RootRules {
     /// Reads the values of its three keys, where the file has them.
     pub fn read(
         reader: &mut Reader,
-        allow_unsafe: Option[NodeId],
-        allow_effects: Option[NodeId],
-        pins: Option[NodeId],
+        allow_unsafe: Option<NodeId>,
+        allow_effects: Option<NodeId>,
+        pins: Option<NodeId>,
     ) -> RootRules {
         let allow_unsafe = allow_unsafe.map(|value| PackageList.read(reader, value))
         let allow_effects = allow_effects.map(|value| EffectLists.read(reader, value))

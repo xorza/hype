@@ -11,13 +11,13 @@ struct Item { health: i32 }
 struct Open { handle: i32 }
 
 fn wrong(heap: Heap) {
-    mut items: SlotMap[Item] = SlotMap.new(heap)
-    let numbers: SlotMap[i32] = SlotMap.new(heap)
+    mut items: SlotMap<Item> = SlotMap.new(heap)
+    let numbers: SlotMap<i32> = SlotMap.new(heap)
     let one = items.add(Item(health: 1))
     numbers.get(one).drop()
-    let made: Id[Item] = Id(slot: 16, version: 0)
+    let made: Id<Item> = Id(slot: 16, version: 0)
 }
 
 fn closed(heap: Heap) {
-    let open: SlotMap[Open] = SlotMap.new(heap)
+    let open: SlotMap<Open> = SlotMap.new(heap)
 }

@@ -6,7 +6,7 @@ use core.target.Os
 /// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
 /// `align` is no power of two of 4096 at most.
 @intrinsic
-pub unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+pub unsafe fn heap_alloc(size: usize, align: usize) -> Option<*mut u8>
 
 /// Gives back what `heap_alloc` gave, of the size and the alignment it was asked.
 @intrinsic
@@ -46,7 +46,7 @@ pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool
 /// The words, each zero but those the system wrote as it started the program. A compiler that has another
 /// number of them says so here.
 @intrinsic
-pub unsafe fn start_data() -> *mut Array[usize, 10]
+pub unsafe fn start_data() -> *mut Array<usize, 10>
 
 /// Linux's system call `number`, which returns a number below zero for an error.
 @intrinsic

@@ -17,7 +17,7 @@ pub enum Failure {
 }
 
 /// The error, where nothing else is to be done.
-impl From[Failure] for NetError {
+impl From<Failure> for NetError {
     fn from(failure: Failure) -> NetError {
         match failure {
             .Error(error) => error,

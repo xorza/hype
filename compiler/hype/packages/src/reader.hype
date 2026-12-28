@@ -16,12 +16,12 @@ export enum Reader {
     /// An editor: every file is named by its one path from the root, and nothing is fetched. `texts` are
     /// those of its open files, by the URIs of these paths, and stand for what is on the disk. `core` is the
     /// hash of the `core` this compiler holds, by which the cache has it.
-    Editor(texts: &Map[String, String], core: ContentHash),
+    Editor(texts: &Map<String, String>, core: ContentHash),
 }
 
 impl Reader {
     /// The text of the file at `path`, where the reader has it.
-    export fn text(self: Self, heap: Heap, path: &Str) -> Option[&Str] {
+    export fn text(self: Self, heap: Heap, path: &Str) -> Option<&Str> {
         match self {
             .Command | .Formatter => None,
             .Editor(texts:, ..) => Some(texts.get(uri.of_path(heap, path).as_str())?.as_str()),

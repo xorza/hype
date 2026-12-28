@@ -19,12 +19,12 @@ use types.ownership.acts_at_end
 /// A part of a body as a function.
 export struct Apart {
     /// In the order they are declared.
-    export inputs: Vec[Input],
+    export inputs: Vec<Input>,
     /// What it binds that is read after it, in the order declared.
-    export outputs: Vec[Output],
+    export outputs: Vec<Output>,
     /// The type of the value it ends with, where that is more than `()`.
-    export value: Option[TyId],
-    export used_effects: Vec[DefId],
+    export value: Option<TyId>,
+    export used_effects: Vec<DefId>,
     export asyncness: Asyncness,
 }
 
@@ -37,7 +37,7 @@ export struct Input {
     /// Whether the part gives it another value.
     export mutability: Mutability,
     /// Where the part names it.
-    export names: Vec[NodeId],
+    export names: Vec<NodeId>,
 }
 
 @derive(Copy, Eq)
@@ -67,13 +67,13 @@ struct Cut {
     first: usize,
     last: usize,
     /// The expressions that it is, in their order.
-    roots: Vec[ExprId],
+    roots: Vec<ExprId>,
     /// What gives a closure what it captures, which has the node of the name in its body, and the closure's.
-    captures: Map[ExprId, NodeId],
+    captures: Map<ExprId, NodeId>,
 }
 
 /// The value written at `node` as a function that gives it.
-export fn value_apart(code: &Code, node: NodeId) -> Option[Apart] {
+export fn value_apart(code: &Code, node: NodeId) -> Option<Apart> {
     let Written(outer:, value:) = code.value_at(node)?
     // What it lends or refers to would end with the function.
     if !code.may_leave(value) {
@@ -85,10 +85,10 @@ export fn value_apart(code: &Code, node: NodeId) -> Option[Apart] {
 }
 
 /// The statements from `first` to `last`, which are in one block, as a function.
-export fn statements_apart(code: &Code, first: NodeId, last: NodeId) -> Option[Apart] {
+export fn statements_apart(code: &Code, first: NodeId, last: NodeId) -> Option<Apart> {
     let hir = &code.body.hir
     mut cut = Cut.new(code, first, last)
-    mut value: Option[TyId] = None
+    mut value: Option<TyId> = None
     mut is_end = false
     for expr in hir.tables.exprs.ids() {
         if !cut.holds(expr) {
@@ -135,7 +135,7 @@ impl Cut {
     fn new(code: &Code, first: NodeId, last: NodeId) -> Cut {
         let ast = code.ast()
         let hir = &code.body.hir
-        mut captures: Map[ExprId, NodeId] = Map.new(code.program.heap)
+        mut captures: Map<ExprId, NodeId> = Map.new(code.program.heap)
         for expr in hir.tables.exprs.ids() {
             if hir.tables.exprs[expr] is .Struct(_) &&
                     code.program.types[hir.tables.tys[expr]] is .Closure(_) {
@@ -213,7 +213,7 @@ impl Cut {
         false
     }
 
-    fn push_bound(self: &Self, pat: PatId, out: &mut Vec[BindingId]) {
+    fn push_bound(self: &Self, pat: PatId, out: &mut Vec<BindingId>) {
         let hir = self.hir()
         match hir.tables.pats[pat] {
             .Binding(binding) | .Lent(binding:, ..) => out.push(binding),
@@ -256,7 +256,7 @@ impl Cut {
         true
     }
 
-    fn apart(self: &Self, value: Option[TyId]) -> Option[Apart] {
+    fn apart(self: &Self, value: Option<TyId>) -> Option<Apart> {
         let hir = self.hir()
         let program = self.code.program
         let heap = program.heap
@@ -269,7 +269,7 @@ impl Cut {
                 asyncness = Asyncness.Async
             }
         }
-        mut uses_of: Vec[(binding: BindingId, inside: Vec[ExprId], outside: Vec[ExprId])] = Vec.new(
+        mut uses_of: Vec<(binding: BindingId, inside: Vec<ExprId>, outside: Vec<ExprId>)> = Vec.new(
             heap,
         )
         for binding in hir.tables.bindings.ids() {
@@ -347,11 +347,11 @@ impl Cut {
         inside: &[ExprId],
         outside: &[ExprId],
         gives_loan: bool,
-    ) -> Option[Input] {
+    ) -> Option<Input> {
         let hir = self.hir()
         let program = self.code.program
         let ty = hir.tables.bindings[binding].ty
-        mut names: Vec[NodeId] = Vec.new(program.heap)
+        mut names: Vec<NodeId> = Vec.new(program.heap)
         mut is_changed = false
         mut is_given = false
         mut is_changed_behind = false
@@ -450,7 +450,7 @@ impl Cut {
     }
 }
 
-fn push_parts(heap: Heap, hir: &Hir, expr: ExprId, node: NodeId, out: &mut Map[ExprId, NodeId]) {
+fn push_parts(heap: Heap, hir: &Hir, expr: ExprId, node: NodeId, out: &mut Map<ExprId, NodeId>) {
     mut parts = Vec.new(heap)
     parts_of(hir, expr, &mut parts)
     for Part(part:, ..) in &parts {

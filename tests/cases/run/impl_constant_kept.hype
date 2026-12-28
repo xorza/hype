@@ -13,12 +13,12 @@ struct Level { of: u8 }
 impl Level {
     comptime LOWEST = Level(of: 2)
 
-    comptime SIZES: Array[usize, Self.COUNT] = [1, 2]
+    comptime SIZES: Array<usize, Self.COUNT> = [1, 2]
 
     comptime COUNT = 2_usize
 
     fn sum(self: &Self) -> usize {
-        let sizes: Array[usize, Self.COUNT] = Self.SIZES
+        let sizes: Array<usize, Self.COUNT> = Self.SIZES
         let add = apply(|x| x + Self.COUNT + Self.SIZES[1], 1)
         add + sizes[0]
     }
@@ -47,17 +47,17 @@ fn apply(run: &fn(usize) -> usize, x: usize) -> usize {
 
 comptime ON = true
 
-struct Bag[T] { items: T }
+struct Bag<T> { items: T }
 
 // Not copied: each name is a value of its own.
 struct Name { text: &Str }
 
-impl[T] Bag[T] {
+impl<T> Bag<T> {
     comptime FIRST = Name(text: "first")
 
     comptime TEXT: &Str = T.name
 
-    comptime PAIR: Option[Name] = Some(Name(text: Self.TEXT))
+    comptime PAIR: Option<Name> = Some(Name(text: Self.TEXT))
 
     fn first() -> Name {
         Self.FIRST
@@ -77,6 +77,6 @@ fn main()
     comptime if ON {
         Out.print("${Level.KNOWN}")
     }
-    let first = Bag[u8].first()
-    Out.print("${first.text} ${Bag[u8].text()} ${Bag[Level].text()} ${Bag[Bag[i32]].FIRST.text}")
+    let first = Bag<u8>.first()
+    Out.print("${first.text} ${Bag<u8>.text()} ${Bag<Level>.text()} ${Bag<Bag<i32>>.FIRST.text}")
 }

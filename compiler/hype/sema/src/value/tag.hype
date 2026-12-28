@@ -20,7 +20,7 @@ export struct TagValue { export offset: u64, export scalar: Scalar, export numbe
 impl Tag {
     /// What is written for an enum to hold `variant`, beside its fields: nothing where one of them has
     /// the tag in it.
-    export fn value(self: Self, variant: usize) -> Option[TagValue] {
+    export fn value(self: Self, variant: usize) -> Option<TagValue> {
         match self {
             .Stated(ty:, offset:) => Some(
                 TagValue(offset:, scalar: Scalar.Int(ty), number: u64.from(variant)),
@@ -51,7 +51,7 @@ export struct HiddenTag {
 impl HiddenTag {
     /// What the scalar's bytes are where the enum holds `variant`, or `None` for the holder, whose
     /// own value they are.
-    export fn number(self: Self, variant: usize) -> Option[u64] {
+    export fn number(self: Self, variant: usize) -> Option<u64> {
         assert(variant < self.variant_count)
         let count = self.variant_count
         let nth = (variant + count - self.holder - 1) % count

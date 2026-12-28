@@ -47,7 +47,7 @@ pub fn header_of(program: &Program, block: ImplId) -> TraitRef {
 pub(parent) fn impl_of(
     program: &mut Program,
     goal: TraitRef,
-) -> Option[(block: ImplId, args: ArgsId)] {
+) -> Option<(block: ImplId, args: ArgsId)> {
     let (block:, args:) = match_impl(program, goal.def, &program.types.args[goal.args])?
     Some((block:, args: program.types.args.intern(args.as_slice())))
 }
@@ -58,7 +58,7 @@ pub fn match_impl(
     program: &Program,
     trait_def: DefId,
     target: &[Arg],
-) -> Option[(block: ImplId, args: Vec[Arg])] {
+) -> Option<(block: ImplId, args: Vec<Arg>)> {
     let ty = match target[0] {
         .Ty(ty) => ty,
         .Value(_) => panic("a trait's first argument is its type, `Self`"),
@@ -88,13 +88,13 @@ pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> bool {
     let target = owner_ref(program, def) else { return false }
     let pattern = &program.types.args[target.args]
     let count = program.defs.generics[def].len()
-    mut bindings: Vec[Option[Arg]] = Vec.filled(program.heap, count, None)
+    mut bindings: Vec<Option<Arg>> = Vec.filled(program.heap, count, None)
     match_args(program, pattern, of, bindings.as_mut_slice())
 }
 
 /// The arguments of the impl `block`'s parameters by which the `Self` of its header is `ty`, `None` for one
 /// that `Self` does not name; or nothing where it is `ty` with none.
-pub fn self_bindings(program: &Program, block: ImplId, ty: TyId) -> Option[Vec[Option[Arg]]] {
+pub fn self_bindings(program: &Program, block: ImplId, ty: TyId) -> Option<Vec<Option<Arg>>> {
     let header = program.defs.impls[block].header()?
     mut bindings = Vec.filled(program.heap, program.defs.impl_generics[block].len(), None)
     match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()).then(
@@ -108,7 +108,7 @@ fn match_args(
     program: &Program,
     pattern: &[Arg],
     target: &[Arg],
-    bindings: &mut [Option[Arg]],
+    bindings: &mut [Option<Arg>],
 ) -> bool {
     pattern.len() == target.len() &&
         (0..pattern.len()).all(|nth| {
@@ -118,7 +118,7 @@ fn match_args(
         })
 }
 
-fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option[Arg]]) -> bool {
+fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option<Arg>]) -> bool {
     match pattern, target {
         .Ty(pattern), .Ty(target) => match_ty(program, pattern, target, bindings),
         .Value(pattern), .Value(target) => { match_value(program, pattern, target, bindings) },
@@ -130,7 +130,7 @@ fn match_value(
     program: &Program,
     pattern: ValueId,
     target: ValueId,
-    bindings: &mut [Option[Arg]],
+    bindings: &mut [Option<Arg>],
 ) -> bool {
     match program.types.values[pattern] {
         .Param(index:, ..) => {
@@ -150,7 +150,7 @@ pub(parent) fn match_ty(
     program: &Program,
     pattern: TyId,
     target: TyId,
-    bindings: &mut [Option[Arg]],
+    bindings: &mut [Option<Arg>],
 ) -> bool {
     match program.types[pattern], program.types[target] {
         .Param(param), _ => {

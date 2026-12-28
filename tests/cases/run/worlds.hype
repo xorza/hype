@@ -26,7 +26,7 @@ fn kid(heap: Heap, name: &Str)
     let world = World.new(heap, Weather.USUAL)
     match name {
         "nobody sends" => {
-            let never: Channel[u8] = Channel.new(heap, 1)
+            let never: Channel<u8> = Channel.new(heap, 1)
             world.run(async || {
                 Tasks.join(
                     async || never.receive().await().drop(),
@@ -74,12 +74,12 @@ fn kid(heap: Heap, name: &Str)
 }
 
 /// What `name` panics with.
-fn ended(heap: Heap, this: &Str, name: &Str) -> Result[(), IoError]
+fn ended(heap: Heap, this: &Str, name: &Str) -> Result<(), IoError>
         uses Out, Processes {
     let args = [name]
     mut child = Child.start(&Command(program: this, args: &args, streams: Streams.Read(&[])))?
-    mut error: Vec[u8] = Vec.new(heap)
-    mut room: Array[u8, 256] = Array.filled(0)
+    mut error: Vec<u8> = Vec.new(heap)
+    mut room: Array<u8, 256> = Array.filled(0)
     loop {
         match child.read(&mut room, None) {
             Ok(.Error(count)) => error.push_all(&room[..count]),
@@ -95,7 +95,7 @@ fn ended(heap: Heap, this: &Str, name: &Str) -> Result[(), IoError]
     Ok(())
 }
 
-fn main(heap: Heap) -> Result[(), IoError]
+fn main(heap: Heap) -> Result<(), IoError>
         uses Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     if args.len() > 1 {

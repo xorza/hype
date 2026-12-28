@@ -93,38 +93,38 @@ export comptime BLOCK_IS_GLOBAL = 0x1000_0000_i32
 /// What a device is asked, an `MTLDevice`.
 @derive(Copy)
 export struct DeviceMethods {
-    export supportsFamily_: Method[extern fn(Id, Selector, isize) -> bool],
-    export supportsRaytracing: Method[extern fn(Id, Selector) -> bool],
-    export newCommandQueue: Method[extern fn(Id, Selector) -> Id],
-    export newFence: Method[extern fn(Id, Selector) -> Id],
-    export newMTL4CommandQueue: Method[extern fn(Id, Selector) -> Id],
-    export newCommandAllocator: Method[extern fn(Id, Selector) -> Id],
-    export newCommandBuffer: Method[extern fn(Id, Selector) -> Id],
-    export newSharedEvent: Method[extern fn(Id, Selector) -> Id],
-    export newArgumentTableWithDescriptor_error_: Method[
+    export supportsFamily_: Method<extern fn(Id, Selector, isize) -> bool>,
+    export supportsRaytracing: Method<extern fn(Id, Selector) -> bool>,
+    export newCommandQueue: Method<extern fn(Id, Selector) -> Id>,
+    export newFence: Method<extern fn(Id, Selector) -> Id>,
+    export newMTL4CommandQueue: Method<extern fn(Id, Selector) -> Id>,
+    export newCommandAllocator: Method<extern fn(Id, Selector) -> Id>,
+    export newCommandBuffer: Method<extern fn(Id, Selector) -> Id>,
+    export newSharedEvent: Method<extern fn(Id, Selector) -> Id>,
+    export newArgumentTableWithDescriptor_error_: Method<
         extern fn(Id, Selector, Id, *mut Id) -> Id,
-    ],
-    export newResidencySetWithDescriptor_error_: Method[extern fn(Id, Selector, Id, *mut Id) -> Id],
-    export newCompilerWithDescriptor_error_: Method[extern fn(Id, Selector, Id, *mut Id) -> Id],
-    export newLibraryWithSource_options_error_: Method[
+    >,
+    export newResidencySetWithDescriptor_error_: Method<extern fn(Id, Selector, Id, *mut Id) -> Id>,
+    export newCompilerWithDescriptor_error_: Method<extern fn(Id, Selector, Id, *mut Id) -> Id>,
+    export newLibraryWithSource_options_error_: Method<
         extern fn(Id, Selector, Id, Id, *mut Id) -> Id,
-    ],
-    export newBufferWithLength_options_: Method[extern fn(Id, Selector, usize, usize) -> Id],
-    export newHeapWithDescriptor_: Method[extern fn(Id, Selector, Id) -> Id],
-    export heapTextureSizeAndAlignWithDescriptor_: Method[
+    >,
+    export newBufferWithLength_options_: Method<extern fn(Id, Selector, usize, usize) -> Id>,
+    export newHeapWithDescriptor_: Method<extern fn(Id, Selector, Id) -> Id>,
+    export heapTextureSizeAndAlignWithDescriptor_: Method<
         extern fn(Id, Selector, Id) -> MTLSizeAndAlign,
-    ],
-    export accelerationStructureSizesWithDescriptor_: Method[
+    >,
+    export accelerationStructureSizesWithDescriptor_: Method<
         extern fn(Id, Selector, Id) -> MTLAccelerationStructureSizes,
-    ],
-    export heapAccelerationStructureSizeAndAlignWithSize_: Method[
+    >,
+    export heapAccelerationStructureSizeAndAlignWithSize_: Method<
         extern fn(Id, Selector, usize) -> MTLSizeAndAlign,
-    ],
-    export newSamplerStateWithDescriptor_: Method[extern fn(Id, Selector, Id) -> Id],
-    export newDepthStencilStateWithDescriptor_: Method[extern fn(Id, Selector, Id) -> Id],
-    export newIndirectCommandBufferWithDescriptor_maxCommandCount_options_: Method[
+    >,
+    export newSamplerStateWithDescriptor_: Method<extern fn(Id, Selector, Id) -> Id>,
+    export newDepthStencilStateWithDescriptor_: Method<extern fn(Id, Selector, Id) -> Id>,
+    export newIndirectCommandBufferWithDescriptor_maxCommandCount_options_: Method<
         extern fn(Id, Selector, Id, usize, usize) -> Id,
-    ],
+    >,
 }
 
 impl MethodTable for DeviceMethods { }
@@ -132,16 +132,16 @@ impl MethodTable for DeviceMethods { }
 /// What buffers, heaps, textures and samplers are asked.
 @derive(Copy)
 export struct ResourceMethods {
-    export contents: Method[extern fn(Id, Selector) -> *mut u8],
-    export gpuAddress: Method[extern fn(Id, Selector) -> u64],
-    export gpuResourceID: Method[extern fn(Id, Selector) -> MTLResourceID],
-    export newTextureWithDescriptor_offset_: Method[extern fn(Id, Selector, Id, usize) -> Id],
-    export newAccelerationStructureWithSize_offset_: Method[
+    export contents: Method<extern fn(Id, Selector) -> *mut u8>,
+    export gpuAddress: Method<extern fn(Id, Selector) -> u64>,
+    export gpuResourceID: Method<extern fn(Id, Selector) -> MTLResourceID>,
+    export newTextureWithDescriptor_offset_: Method<extern fn(Id, Selector, Id, usize) -> Id>,
+    export newAccelerationStructureWithSize_offset_: Method<
         extern fn(Id, Selector, usize, usize) -> Id,
-    ],
-    export newTextureViewWithPixelFormat_textureType_levels_slices_: Method[
+    >,
+    export newTextureViewWithPixelFormat_textureType_levels_slices_: Method<
         extern fn(Id, Selector, usize, usize, NSRange, NSRange) -> Id,
-    ],
+    >,
 }
 
 impl MethodTable for ResourceMethods { }
@@ -149,20 +149,20 @@ impl MethodTable for ResourceMethods { }
 /// What a queue is asked, with the events and the memory that go with it.
 @derive(Copy)
 export struct QueueMethods {
-    export commit_count_options_: Method[extern fn(Id, Selector, *Id, usize, Id)],
-    export signalEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
-    export waitForEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
-    export addResidencySet_: Method[extern fn(Id, Selector, Id)],
-    export removeResidencySet_: Method[extern fn(Id, Selector, Id)],
-    export waitForDrawable_: Method[extern fn(Id, Selector, Id)],
-    export signalDrawable_: Method[extern fn(Id, Selector, Id)],
-    export addAllocation_: Method[extern fn(Id, Selector, Id)],
-    export removeAllocation_: Method[extern fn(Id, Selector, Id)],
-    export commit: Method[extern fn(Id, Selector)],
-    export signaledValue: Method[extern fn(Id, Selector) -> u64],
-    export waitUntilSignaledValue_timeoutMS_: Method[extern fn(Id, Selector, u64, u64) -> bool],
-    export addFeedbackHandler_: Method[extern fn(Id, Selector, *CommitHandler)],
-    export error: Method[extern fn(Id, Selector) -> Id],
+    export commit_count_options_: Method<extern fn(Id, Selector, *Id, usize, Id)>,
+    export signalEvent_value_: Method<extern fn(Id, Selector, Id, u64)>,
+    export waitForEvent_value_: Method<extern fn(Id, Selector, Id, u64)>,
+    export addResidencySet_: Method<extern fn(Id, Selector, Id)>,
+    export removeResidencySet_: Method<extern fn(Id, Selector, Id)>,
+    export waitForDrawable_: Method<extern fn(Id, Selector, Id)>,
+    export signalDrawable_: Method<extern fn(Id, Selector, Id)>,
+    export addAllocation_: Method<extern fn(Id, Selector, Id)>,
+    export removeAllocation_: Method<extern fn(Id, Selector, Id)>,
+    export commit: Method<extern fn(Id, Selector)>,
+    export signaledValue: Method<extern fn(Id, Selector) -> u64>,
+    export waitUntilSignaledValue_timeoutMS_: Method<extern fn(Id, Selector, u64, u64) -> bool>,
+    export addFeedbackHandler_: Method<extern fn(Id, Selector, *CommitHandler)>,
+    export error: Method<extern fn(Id, Selector) -> Id>,
 }
 
 impl MethodTable for QueueMethods { }
@@ -170,45 +170,45 @@ impl MethodTable for QueueMethods { }
 /// What is asked of what commands are recorded into, but for the commands of a pass.
 @derive(Copy)
 export struct CommandMethods {
-    export beginCommandBufferWithAllocator_: Method[extern fn(Id, Selector, Id)],
-    export endCommandBuffer: Method[extern fn(Id, Selector)],
-    export reset: Method[extern fn(Id, Selector)],
-    export computeCommandEncoder: Method[extern fn(Id, Selector) -> Id],
-    export renderCommandEncoderWithDescriptor_options_: Method[
+    export beginCommandBufferWithAllocator_: Method<extern fn(Id, Selector, Id)>,
+    export endCommandBuffer: Method<extern fn(Id, Selector)>,
+    export reset: Method<extern fn(Id, Selector)>,
+    export computeCommandEncoder: Method<extern fn(Id, Selector) -> Id>,
+    export renderCommandEncoderWithDescriptor_options_: Method<
         extern fn(Id, Selector, Id, usize) -> Id,
-    ],
-    export endEncoding: Method[extern fn(Id, Selector)],
-    export barrierAfterQueueStages_beforeStages_visibilityOptions_: Method[
+    >,
+    export endEncoding: Method<extern fn(Id, Selector)>,
+    export barrierAfterQueueStages_beforeStages_visibilityOptions_: Method<
         extern fn(Id, Selector, usize, usize, usize),
-    ],
-    export barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions_: Method[
+    >,
+    export barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions_: Method<
         extern fn(Id, Selector, usize, usize, usize),
-    ],
-    export barrierAfterStages_beforeQueueStages_visibilityOptions_: Method[
+    >,
+    export barrierAfterStages_beforeQueueStages_visibilityOptions_: Method<
         extern fn(Id, Selector, usize, usize, usize),
-    ],
-    export setArgumentTable_: Method[extern fn(Id, Selector, Id)],
-    export setAddress_atIndex_: Method[extern fn(Id, Selector, u64, usize)],
-    export setComputePipelineState_: Method[extern fn(Id, Selector, Id)],
-    export dispatchThreads_threadsPerThreadgroup_: Method[
+    >,
+    export setArgumentTable_: Method<extern fn(Id, Selector, Id)>,
+    export setAddress_atIndex_: Method<extern fn(Id, Selector, u64, usize)>,
+    export setComputePipelineState_: Method<extern fn(Id, Selector, Id)>,
+    export dispatchThreads_threadsPerThreadgroup_: Method<
         extern fn(Id, Selector, MTLSize, MTLSize),
-    ],
-    export dispatchThreadgroups_threadsPerThreadgroup_: Method[
+    >,
+    export dispatchThreadgroups_threadsPerThreadgroup_: Method<
         extern fn(Id, Selector, MTLSize, MTLSize),
-    ],
-    export dispatchThreadgroupsWithIndirectBuffer_threadsPerThreadgroup_: Method[
+    >,
+    export dispatchThreadgroupsWithIndirectBuffer_threadsPerThreadgroup_: Method<
         extern fn(Id, Selector, u64, MTLSize),
-    ],
-    export copyFromBuffer_sourceOffset_toBuffer_destinationOffset_size_: Method[
+    >,
+    export copyFromBuffer_sourceOffset_toBuffer_destinationOffset_size_: Method<
         extern fn(Id, Selector, Id, usize, Id, usize, usize),
-    ],
-    export copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin_: Method[
+    >,
+    export copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin_: Method<
         extern fn(Id, Selector, Id, usize, usize, usize, MTLSize, Id, usize, usize, MTLOrigin),
-    ],
-    export copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage_: Method[
+    >,
+    export copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage_: Method<
         extern fn(Id, Selector, Id, usize, usize, MTLOrigin, MTLSize, Id, usize, usize, usize),
-    ],
-    export generateMipmapsForTexture_: Method[extern fn(Id, Selector, Id)],
+    >,
+    export generateMipmapsForTexture_: Method<extern fn(Id, Selector, Id)>,
 }
 
 impl MethodTable for CommandMethods { }
@@ -216,26 +216,26 @@ impl MethodTable for CommandMethods { }
 /// What is asked of a pass, an `MTL4RenderCommandEncoder`.
 @derive(Copy)
 export struct PassMethods {
-    export setArgumentTable_atStages_: Method[extern fn(Id, Selector, Id, usize)],
-    export setRenderPipelineState_: Method[extern fn(Id, Selector, Id)],
-    export setDepthStencilState_: Method[extern fn(Id, Selector, Id)],
-    export setCullMode_: Method[extern fn(Id, Selector, usize)],
-    export setFrontFacingWinding_: Method[extern fn(Id, Selector, usize)],
-    export setViewport_: Method[extern fn(Id, Selector, MTLViewport)],
-    export setScissorRect_: Method[extern fn(Id, Selector, MTLScissorRect)],
-    export drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_: Method[
+    export setArgumentTable_atStages_: Method<extern fn(Id, Selector, Id, usize)>,
+    export setRenderPipelineState_: Method<extern fn(Id, Selector, Id)>,
+    export setDepthStencilState_: Method<extern fn(Id, Selector, Id)>,
+    export setCullMode_: Method<extern fn(Id, Selector, usize)>,
+    export setFrontFacingWinding_: Method<extern fn(Id, Selector, usize)>,
+    export setViewport_: Method<extern fn(Id, Selector, MTLViewport)>,
+    export setScissorRect_: Method<extern fn(Id, Selector, MTLScissorRect)>,
+    export drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_: Method<
         extern fn(Id, Selector, MTLSize, MTLSize, MTLSize),
-    ],
-    export drawMeshThreadgroupsWithIndirectBuffer_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_: Method[
+    >,
+    export drawMeshThreadgroupsWithIndirectBuffer_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_: Method<
         extern fn(Id, Selector, u64, MTLSize, MTLSize),
-    ],
-    export drawPrimitives_vertexStart_vertexCount_instanceCount_: Method[
+    >,
+    export drawPrimitives_vertexStart_vertexCount_instanceCount_: Method<
         extern fn(Id, Selector, usize, usize, usize, usize),
-    ],
-    export drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferLength_instanceCount_: Method[
+    >,
+    export drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferLength_instanceCount_: Method<
         extern fn(Id, Selector, usize, usize, usize, u64, usize, usize),
-    ],
-    export executeCommandsInBuffer_indirectBuffer_: Method[extern fn(Id, Selector, Id, u64)],
+    >,
+    export executeCommandsInBuffer_indirectBuffer_: Method<extern fn(Id, Selector, Id, u64)>,
 }
 
 impl MethodTable for PassMethods { }
@@ -243,12 +243,12 @@ impl MethodTable for PassMethods { }
 /// What makes pipelines of the text of shaders.
 @derive(Copy)
 export struct CompilerMethods {
-    export newRenderPipelineStateWithDescriptor_compilerTaskOptions_error_: Method[
+    export newRenderPipelineStateWithDescriptor_compilerTaskOptions_error_: Method<
         extern fn(Id, Selector, Id, Id, *mut Id) -> Id,
-    ],
-    export newComputePipelineStateWithDescriptor_compilerTaskOptions_error_: Method[
+    >,
+    export newComputePipelineStateWithDescriptor_compilerTaskOptions_error_: Method<
         extern fn(Id, Selector, Id, Id, *mut Id) -> Id,
-    ],
+    >,
 }
 
 impl MethodTable for CompilerMethods { }
@@ -256,19 +256,19 @@ impl MethodTable for CompilerMethods { }
 /// What is asked of a queue of the older kind and of its commands, which build what rays are sent against.
 @derive(Copy)
 export struct BuildMethods {
-    export addResidencySet_: Method[extern fn(Id, Selector, Id)],
-    export commandBufferWithUnretainedReferences: Method[extern fn(Id, Selector) -> Id],
-    export encodeWaitForEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
-    export encodeSignalEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
-    export addCompletedHandler_: Method[extern fn(Id, Selector, *CommitHandler)],
-    export commit: Method[extern fn(Id, Selector)],
-    export accelerationStructureCommandEncoder: Method[extern fn(Id, Selector) -> Id],
-    export waitForFence_: Method[extern fn(Id, Selector, Id)],
-    export updateFence_: Method[extern fn(Id, Selector, Id)],
-    export buildAccelerationStructure_descriptor_scratchBuffer_scratchBufferOffset_: Method[
+    export addResidencySet_: Method<extern fn(Id, Selector, Id)>,
+    export commandBufferWithUnretainedReferences: Method<extern fn(Id, Selector) -> Id>,
+    export encodeWaitForEvent_value_: Method<extern fn(Id, Selector, Id, u64)>,
+    export encodeSignalEvent_value_: Method<extern fn(Id, Selector, Id, u64)>,
+    export addCompletedHandler_: Method<extern fn(Id, Selector, *CommitHandler)>,
+    export commit: Method<extern fn(Id, Selector)>,
+    export accelerationStructureCommandEncoder: Method<extern fn(Id, Selector) -> Id>,
+    export waitForFence_: Method<extern fn(Id, Selector, Id)>,
+    export updateFence_: Method<extern fn(Id, Selector, Id)>,
+    export buildAccelerationStructure_descriptor_scratchBuffer_scratchBufferOffset_: Method<
         extern fn(Id, Selector, Id, Id, Id, usize),
-    ],
-    export endEncoding: Method[extern fn(Id, Selector)],
+    >,
+    export endEncoding: Method<extern fn(Id, Selector)>,
 }
 
 impl MethodTable for BuildMethods { }
@@ -276,87 +276,87 @@ impl MethodTable for BuildMethods { }
 /// What the objects are given that say how others are made.
 @derive(Copy)
 export struct DescriptorMethods {
-    export colorAttachments: Method[extern fn(Id, Selector) -> Id],
-    export depthAttachment: Method[extern fn(Id, Selector) -> Id],
-    export setMaxBufferBindCount_: Method[extern fn(Id, Selector, usize)],
-    export setSupportArgumentBuffers_: Method[extern fn(Id, Selector, bool)],
-    export setSize_: Method[extern fn(Id, Selector, usize)],
-    export setType_: Method[extern fn(Id, Selector, isize)],
-    export setStorageMode_: Method[extern fn(Id, Selector, usize)],
-    export setHazardTrackingMode_: Method[extern fn(Id, Selector, usize)],
-    export setTextureType_: Method[extern fn(Id, Selector, usize)],
-    export setPixelFormat_: Method[extern fn(Id, Selector, usize)],
-    export setWidth_: Method[extern fn(Id, Selector, usize)],
-    export setHeight_: Method[extern fn(Id, Selector, usize)],
-    export setDepth_: Method[extern fn(Id, Selector, usize)],
-    export setMipmapLevelCount_: Method[extern fn(Id, Selector, usize)],
-    export setSampleCount_: Method[extern fn(Id, Selector, usize)],
-    export setArrayLength_: Method[extern fn(Id, Selector, usize)],
-    export setUsage_: Method[extern fn(Id, Selector, usize)],
-    export setMinFilter_: Method[extern fn(Id, Selector, usize)],
-    export setMagFilter_: Method[extern fn(Id, Selector, usize)],
-    export setMipFilter_: Method[extern fn(Id, Selector, usize)],
-    export setSAddressMode_: Method[extern fn(Id, Selector, usize)],
-    export setTAddressMode_: Method[extern fn(Id, Selector, usize)],
-    export setRAddressMode_: Method[extern fn(Id, Selector, usize)],
-    export setMaxAnisotropy_: Method[extern fn(Id, Selector, usize)],
-    export setCompareFunction_: Method[extern fn(Id, Selector, usize)],
-    export setDepthCompareFunction_: Method[extern fn(Id, Selector, usize)],
-    export setDepthWriteEnabled_: Method[extern fn(Id, Selector, bool)],
-    export setLibrary_: Method[extern fn(Id, Selector, Id)],
-    export setName_: Method[extern fn(Id, Selector, Id)],
-    export setVertexFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
-    export setObjectFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
-    export setMeshFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
-    export setRequiredThreadsPerObjectThreadgroup_: Method[extern fn(Id, Selector, MTLSize)],
-    export setRequiredThreadsPerMeshThreadgroup_: Method[extern fn(Id, Selector, MTLSize)],
-    export setFragmentFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
-    export setComputeFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
-    export setRequiredThreadsPerThreadgroup_: Method[extern fn(Id, Selector, MTLSize)],
-    export setRasterSampleCount_: Method[extern fn(Id, Selector, usize)],
-    export setInputPrimitiveTopology_: Method[extern fn(Id, Selector, usize)],
-    export setSupportIndirectCommandBuffers_: Method[extern fn(Id, Selector, isize)],
-    export setBlendingState_: Method[extern fn(Id, Selector, isize)],
-    export setSourceRGBBlendFactor_: Method[extern fn(Id, Selector, usize)],
-    export setDestinationRGBBlendFactor_: Method[extern fn(Id, Selector, usize)],
-    export setSourceAlphaBlendFactor_: Method[extern fn(Id, Selector, usize)],
-    export setDestinationAlphaBlendFactor_: Method[extern fn(Id, Selector, usize)],
-    export setTexture_: Method[extern fn(Id, Selector, Id)],
-    export setResolveTexture_: Method[extern fn(Id, Selector, Id)],
-    export setLoadAction_: Method[extern fn(Id, Selector, usize)],
-    export setStoreAction_: Method[extern fn(Id, Selector, usize)],
-    export setClearColor_: Method[extern fn(Id, Selector, MTLClearColor)],
-    export setClearDepth_: Method[extern fn(Id, Selector, f64)],
-    export setCommandTypes_: Method[extern fn(Id, Selector, usize)],
-    export setInheritPipelineState_: Method[extern fn(Id, Selector, bool)],
-    export setInheritBuffers_: Method[extern fn(Id, Selector, bool)],
-    export setInheritDepthStencilState_: Method[extern fn(Id, Selector, bool)],
-    export setInheritDepthBias_: Method[extern fn(Id, Selector, bool)],
-    export setInheritDepthClipMode_: Method[extern fn(Id, Selector, bool)],
-    export setInheritCullMode_: Method[extern fn(Id, Selector, bool)],
-    export setInheritFrontFacingWinding_: Method[extern fn(Id, Selector, bool)],
-    export setInheritTriangleFillMode_: Method[extern fn(Id, Selector, bool)],
-    export setMaxVertexBufferBindCount_: Method[extern fn(Id, Selector, usize)],
-    export setMaxFragmentBufferBindCount_: Method[extern fn(Id, Selector, usize)],
-    export setLanguageVersion_: Method[extern fn(Id, Selector, usize)],
-    export setGeometryDescriptors_: Method[extern fn(Id, Selector, Id)],
-    export setTriangleCount_: Method[extern fn(Id, Selector, usize)],
-    export setOpaque_: Method[extern fn(Id, Selector, bool)],
-    export setVertexBuffer_: Method[extern fn(Id, Selector, Id)],
-    export setVertexBufferOffset_: Method[extern fn(Id, Selector, usize)],
-    export setVertexFormat_: Method[extern fn(Id, Selector, usize)],
-    export setVertexStride_: Method[extern fn(Id, Selector, usize)],
-    export setIndexBuffer_: Method[extern fn(Id, Selector, Id)],
-    export setIndexBufferOffset_: Method[extern fn(Id, Selector, usize)],
-    export setIndexType_: Method[extern fn(Id, Selector, usize)],
-    export setInstanceDescriptorBuffer_: Method[extern fn(Id, Selector, Id)],
-    export setInstanceDescriptorBufferOffset_: Method[extern fn(Id, Selector, usize)],
-    export setInstanceDescriptorStride_: Method[extern fn(Id, Selector, usize)],
-    export setInstanceDescriptorType_: Method[extern fn(Id, Selector, usize)],
-    export setMaxInstanceCount_: Method[extern fn(Id, Selector, usize)],
-    export setInstanceCountBuffer_: Method[extern fn(Id, Selector, Id)],
-    export setInstanceCountBufferOffset_: Method[extern fn(Id, Selector, usize)],
-    export setMathMode_: Method[extern fn(Id, Selector, isize)],
+    export colorAttachments: Method<extern fn(Id, Selector) -> Id>,
+    export depthAttachment: Method<extern fn(Id, Selector) -> Id>,
+    export setMaxBufferBindCount_: Method<extern fn(Id, Selector, usize)>,
+    export setSupportArgumentBuffers_: Method<extern fn(Id, Selector, bool)>,
+    export setSize_: Method<extern fn(Id, Selector, usize)>,
+    export setType_: Method<extern fn(Id, Selector, isize)>,
+    export setStorageMode_: Method<extern fn(Id, Selector, usize)>,
+    export setHazardTrackingMode_: Method<extern fn(Id, Selector, usize)>,
+    export setTextureType_: Method<extern fn(Id, Selector, usize)>,
+    export setPixelFormat_: Method<extern fn(Id, Selector, usize)>,
+    export setWidth_: Method<extern fn(Id, Selector, usize)>,
+    export setHeight_: Method<extern fn(Id, Selector, usize)>,
+    export setDepth_: Method<extern fn(Id, Selector, usize)>,
+    export setMipmapLevelCount_: Method<extern fn(Id, Selector, usize)>,
+    export setSampleCount_: Method<extern fn(Id, Selector, usize)>,
+    export setArrayLength_: Method<extern fn(Id, Selector, usize)>,
+    export setUsage_: Method<extern fn(Id, Selector, usize)>,
+    export setMinFilter_: Method<extern fn(Id, Selector, usize)>,
+    export setMagFilter_: Method<extern fn(Id, Selector, usize)>,
+    export setMipFilter_: Method<extern fn(Id, Selector, usize)>,
+    export setSAddressMode_: Method<extern fn(Id, Selector, usize)>,
+    export setTAddressMode_: Method<extern fn(Id, Selector, usize)>,
+    export setRAddressMode_: Method<extern fn(Id, Selector, usize)>,
+    export setMaxAnisotropy_: Method<extern fn(Id, Selector, usize)>,
+    export setCompareFunction_: Method<extern fn(Id, Selector, usize)>,
+    export setDepthCompareFunction_: Method<extern fn(Id, Selector, usize)>,
+    export setDepthWriteEnabled_: Method<extern fn(Id, Selector, bool)>,
+    export setLibrary_: Method<extern fn(Id, Selector, Id)>,
+    export setName_: Method<extern fn(Id, Selector, Id)>,
+    export setVertexFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
+    export setObjectFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
+    export setMeshFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
+    export setRequiredThreadsPerObjectThreadgroup_: Method<extern fn(Id, Selector, MTLSize)>,
+    export setRequiredThreadsPerMeshThreadgroup_: Method<extern fn(Id, Selector, MTLSize)>,
+    export setFragmentFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
+    export setComputeFunctionDescriptor_: Method<extern fn(Id, Selector, Id)>,
+    export setRequiredThreadsPerThreadgroup_: Method<extern fn(Id, Selector, MTLSize)>,
+    export setRasterSampleCount_: Method<extern fn(Id, Selector, usize)>,
+    export setInputPrimitiveTopology_: Method<extern fn(Id, Selector, usize)>,
+    export setSupportIndirectCommandBuffers_: Method<extern fn(Id, Selector, isize)>,
+    export setBlendingState_: Method<extern fn(Id, Selector, isize)>,
+    export setSourceRGBBlendFactor_: Method<extern fn(Id, Selector, usize)>,
+    export setDestinationRGBBlendFactor_: Method<extern fn(Id, Selector, usize)>,
+    export setSourceAlphaBlendFactor_: Method<extern fn(Id, Selector, usize)>,
+    export setDestinationAlphaBlendFactor_: Method<extern fn(Id, Selector, usize)>,
+    export setTexture_: Method<extern fn(Id, Selector, Id)>,
+    export setResolveTexture_: Method<extern fn(Id, Selector, Id)>,
+    export setLoadAction_: Method<extern fn(Id, Selector, usize)>,
+    export setStoreAction_: Method<extern fn(Id, Selector, usize)>,
+    export setClearColor_: Method<extern fn(Id, Selector, MTLClearColor)>,
+    export setClearDepth_: Method<extern fn(Id, Selector, f64)>,
+    export setCommandTypes_: Method<extern fn(Id, Selector, usize)>,
+    export setInheritPipelineState_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritBuffers_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritDepthStencilState_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritDepthBias_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritDepthClipMode_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritCullMode_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritFrontFacingWinding_: Method<extern fn(Id, Selector, bool)>,
+    export setInheritTriangleFillMode_: Method<extern fn(Id, Selector, bool)>,
+    export setMaxVertexBufferBindCount_: Method<extern fn(Id, Selector, usize)>,
+    export setMaxFragmentBufferBindCount_: Method<extern fn(Id, Selector, usize)>,
+    export setLanguageVersion_: Method<extern fn(Id, Selector, usize)>,
+    export setGeometryDescriptors_: Method<extern fn(Id, Selector, Id)>,
+    export setTriangleCount_: Method<extern fn(Id, Selector, usize)>,
+    export setOpaque_: Method<extern fn(Id, Selector, bool)>,
+    export setVertexBuffer_: Method<extern fn(Id, Selector, Id)>,
+    export setVertexBufferOffset_: Method<extern fn(Id, Selector, usize)>,
+    export setVertexFormat_: Method<extern fn(Id, Selector, usize)>,
+    export setVertexStride_: Method<extern fn(Id, Selector, usize)>,
+    export setIndexBuffer_: Method<extern fn(Id, Selector, Id)>,
+    export setIndexBufferOffset_: Method<extern fn(Id, Selector, usize)>,
+    export setIndexType_: Method<extern fn(Id, Selector, usize)>,
+    export setInstanceDescriptorBuffer_: Method<extern fn(Id, Selector, Id)>,
+    export setInstanceDescriptorBufferOffset_: Method<extern fn(Id, Selector, usize)>,
+    export setInstanceDescriptorStride_: Method<extern fn(Id, Selector, usize)>,
+    export setInstanceDescriptorType_: Method<extern fn(Id, Selector, usize)>,
+    export setMaxInstanceCount_: Method<extern fn(Id, Selector, usize)>,
+    export setInstanceCountBuffer_: Method<extern fn(Id, Selector, Id)>,
+    export setInstanceCountBufferOffset_: Method<extern fn(Id, Selector, usize)>,
+    export setMathMode_: Method<extern fn(Id, Selector, isize)>,
 }
 
 impl MethodTable for DescriptorMethods { }

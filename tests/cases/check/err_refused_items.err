@@ -8,10 +8,10 @@ src/main.hype:5:40: error: `Missing2` is not declared
 fn reads(a: Missing0) -> Missing1 uses Missing2 { a }
                                        ^^^^^^^^
 src/main.hype:9:12: error: `Self` is the language's name, and a program cannot declare it
-    fn put[Self](self: Self) -> Self { self }
+    fn put<Self>(self: Self) -> Self { self }
            ^^^^
 src/main.hype:10:13: error: `Self` is the language's name, and a program cannot declare it
-    fn take[Self](self: &Self) -> i32 { self.v }
+    fn take<Self>(self: &Self) -> i32 { self.v }
             ^^^^
 src/main.hype:17:8: error: `same` is already declared
     fn same(self: &Self)
@@ -47,16 +47,16 @@ src/main.hype:35:22: error: expected a trait or an effect
 fn takes(value: &dyn Self) { }
                      ^^^^
 src/main.hype:39:8: error: an operation of an effect takes `self`
-    fn no_self[T]() -> i32 { 1 }
+    fn no_self<T>() -> i32 { 1 }
        ^^^^^^^
 src/main.hype:40:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
-    fn by_value[T](self: Self) -> i32 { 1 }
+    fn by_value<T>(self: Self) -> i32 { 1 }
        ^^^^^^^^
 src/main.hype:41:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
-    fn generic[T](self: &Self) -> Self { panic("") }
+    fn generic<T>(self: &Self) -> Self { panic("") }
        ^^^^^^^
 src/main.hype:41:42: error: `panic` is not declared
-    fn generic[T](self: &Self) -> Self { panic("") }
+    fn generic<T>(self: &Self) -> Self { panic("") }
                                          ^^^^^
 src/main.hype:42:8: error: an operation of an effect has no body: each implementation gives its own
     fn body(self: &Self, other: Self) -> i32 { 1 }
@@ -65,19 +65,19 @@ src/main.hype:43:8: error: an operation of an effect names `Self` in its `self` 
     fn other(self: &Self, other: Self) -> i32
        ^^^^^
 src/main.hype:47:25: error: a parameter after one with a default has one too
-struct Late[A, B = i32, C] { a: A, b: B, c: C }
+struct Late<A, B = i32, C> { a: A, b: B, c: C }
                         ^
 src/main.hype:47:16: note: a default is given here
-struct Late[A, B = i32, C] { a: A, b: B, c: C }
+struct Late<A, B = i32, C> { a: A, b: B, c: C }
                ^^^^^^^
 src/main.hype:48:16: error: `Late` takes 3 generic arguments, and 1 is written
-fn late(value: Late[i32]) { }
+fn late(value: Late<i32>) { }
                ^^^^^^^^^
 src/main.hype:51:22: error: `.first` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
 fn spaced() -> i32 { .          first }
                      ^^^^^^^^^^^^^^^^
 src/main.hype:58:18: error: `Missing3` is not declared
-struct Sorted[T: Missing3] { value: T }
+struct Sorted<T: Missing3> { value: T }
                  ^^^^^^^^
 src/main.hype:60:14: error: `missing` is not declared
 fn path() -> missing.Player { 1 }

@@ -46,7 +46,7 @@ comptime MSG_NOSIGNAL = 0x4000_usize
 /// The length of a message is told whole, however much of it had room.
 comptime MSG_TRUNC = 0x20_usize
 
-pub unsafe fn new_socket(family: Family, kind: Kind) -> Result[usize, Failure] {
+pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
     let kind = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
     result(unsafe { syscall(SOCKET, usize.from(family.number()), kind | FLAGS, 0, 0, 0, 0) })
 }
@@ -56,27 +56,27 @@ pub unsafe fn set_option(
     level: i32,
     option: i32,
     value: i32,
-) -> Result[(), Failure] {
+) -> Result<(), Failure> {
     let at: *i32 = &value
     let level = usize.from(level)
     let option = usize.from(option)
     result(unsafe { syscall(SETSOCKOPT, socket, level, option, at.address(), 4, 0) })?.drop()
 }
 
-pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(named(BIND, socket, to))?.drop() }
 }
 
-pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
+pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result<(), Failure> {
     let most = usize.from(waiting_max)
     result(unsafe { syscall(LISTEN, socket, most, 0, 0, 0, 0) })?.drop()
 }
 
-pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(named(CONNECT, socket, to))?.drop() }
 }
 
-pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize, Failure] {
+pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
     let len: *mut u32 = &mut from.len
     let len = len.address()
     let at = from.pointer().address()
@@ -85,15 +85,15 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize,
     if given == -ECONNABORTED { fail Failure.Again } else { result(given) }
 }
 
-pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(asked(GETSOCKNAME, socket, into))?.drop() }
 }
 
-pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(asked(GETPEERNAME, socket, into))?.drop() }
 }
 
-pub unsafe fn error_of(socket: usize) -> Result[(), Failure] {
+pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     mut error = 0_i32
     let error_at: *mut i32 = &mut error
     let error_at = error_at.address()
@@ -106,18 +106,18 @@ pub unsafe fn error_of(socket: usize) -> Result[(), Failure] {
     if error != 0 { fail failure(error) } else { Ok(()) }
 }
 
-pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize, Failure] {
+pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let len = into.len()
     let at = into.as_mut_ptr().address()
     result(unsafe { syscall(READ, socket, at, len, 0, 0, 0) })
 }
 
-pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
+pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
     let at = bytes.as_ptr().address()
     result(unsafe { syscall(SENDTO, socket, at, bytes.len(), MSG_NOSIGNAL, 0, 0) })
 }
 
-pub unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
+pub unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     result(unsafe { syscall(SHUTDOWN, socket, 1, 0, 0, 0, 0) })?.drop()
 }
 
@@ -125,7 +125,7 @@ pub unsafe fn receive_from(
     socket: usize,
     into: &mut [u8],
     from: &mut RawAddress,
-) -> Result[Message, Failure] {
+) -> Result<Message, Failure> {
     let room = into.len()
     let at = into.as_mut_ptr().address()
     let len: *mut u32 = &mut from.len
@@ -135,7 +135,7 @@ pub unsafe fn receive_from(
     Ok(Message(count: min(count, room), is_cut: count > room))
 }
 
-pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result[usize, Failure] {
+pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result<usize, Failure> {
     let at = bytes.as_ptr().address()
     let len = usize.from(to.len)
     let to = to.pointer().address()
@@ -147,9 +147,9 @@ pub unsafe fn close_socket(socket: usize) {
 }
 
 /// The number of a link, as `eth0`, or `None` where there is none of the name.
-pub unsafe fn link_of(name: &Str) -> Option[u32] {
+pub unsafe fn link_of(name: &Str) -> Option<u32> {
     // An `ifreq`: the name with a 0 after it, and what is asked for.
-    mut asked: Array[u64, 5] = Array.filled(0)
+    mut asked: Array<u64, 5> = Array.filled(0)
     if name.len() >= LINK_NAME_SIZE {
         return None
     }
@@ -177,7 +177,7 @@ unsafe fn asked(number: usize, socket: usize, into: &mut RawAddress) -> isize {
     unsafe { syscall(number, socket, into.pointer().address(), len, 0, 0, 0) }
 }
 
-fn result(given: isize) -> Result[usize, Failure] {
+fn result(given: isize) -> Result<usize, Failure> {
     if given < 0 { fail failure(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 

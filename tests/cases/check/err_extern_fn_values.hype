@@ -17,7 +17,7 @@ fn f() { number(own) }
 fn g() { let x = own }
 fn h() { let x = open }
 fn i() { let x: i32 = open }
-fn made[T](f: fn() -> T) -> T { f() }
+fn made<T>(f: fn() -> T) -> T { f() }
 fn k() { let b: [i32] = made(|| 1) }
 fn l() { let b: [i32] = 1 }
 fn m() { let b: [i32] = made(|| Some(1)? + 1) }

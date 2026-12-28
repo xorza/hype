@@ -14,7 +14,7 @@ use frame.{Caller, RegKind, SavedReg}
 use object.Object
 
 /// `push rbp` and `mov rbp, rsp`, which every function starts with, and where each ends.
-comptime PROLOGUE: Array[u8, 4] = [0x55, 0x48, 0x89, 0xe5]
+comptime PROLOGUE: Array<u8, 4> = [0x55, 0x48, 0x89, 0xe5]
 
 comptime PUSHED_AT: u8 = 1
 
@@ -44,9 +44,9 @@ comptime BASE_MAX: usize = 240
 
 pub(parent) struct Unwind {
     /// The records, each at a multiple of 4.
-    pub(parent) records: Vec[u8],
+    pub(parent) records: Vec<u8>,
     /// Where the record of each function is, by the function's index.
-    pub(parent) places: Vec[usize],
+    pub(parent) places: Vec<usize>,
 }
 
 impl Unwind {

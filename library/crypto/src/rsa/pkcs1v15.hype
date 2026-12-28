@@ -42,7 +42,7 @@ impl HashName {
     ///
     /// We don't use an ASN1 encoder. Rather, we make a prefix of the digest value that makes a valid ASN1 DER string with
     /// the correct contents.
-    fn prefix(self: Self) -> Array[u8, PREFIX_LEN] {
+    fn prefix(self: Self) -> Array<u8, PREFIX_LEN> {
         // The last number of 2.16.840.1.101.3.4.2, NIST's hash algorithms.
         let id = match self {
             .Sha256 => 1_u8,

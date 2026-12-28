@@ -29,15 +29,15 @@ pub enum Widening {
 pub struct Widener {
     widening: Widening,
     /// The samples that a row is made of, one more on both sides and room behind them.
-    numbers: Vec[u16],
+    numbers: Vec<u16>,
     /// The last row that was read, and spare bytes after it.
-    pub row: Vec[u8],
+    pub row: Vec<u8>,
 }
 
-comptime Sixteen = Simd[u16, 16]
+comptime Sixteen = Simd<u16, 16>
 
 /// Which bytes make sixteen numbers of 16 bits of as many of 8.
-comptime LOWER: Array[u8, 32] = [
+comptime LOWER: Array<u8, 32> = [
     0, 255, 1, 255, 2, 255, 3, 255, 4, 255, 5, 255, 6, 255, 7, 255, 8, 255, 9, 255, 10, 255, 11,
     255, 12, 255, 13, 255, 14, 255, 15, 255,
 ]
@@ -145,14 +145,14 @@ impl Widener {
                 .wrapping_add(Sixteen.load(&numbers[2 + x..]))
                 .wrapping_add(Sixteen.filled(half_right)) >>
                 bits
-            Simd[u8, 32].from_bits(left | right << 8).store(&mut row[x * 2..])
+            Simd<u8, 32>.from_bits(left | right << 8).store(&mut row[x * 2..])
             x += 16
         }
     }
 }
 
 fn sixteen(bytes: &[u8]) -> Sixteen {
-    Sixteen.from_bits(Simd[u8, 16].load(bytes).lookup(Simd.of(LOWER)))
+    Sixteen.from_bits(Simd<u8, 16>.load(bytes).lookup(Simd.of(LOWER)))
 }
 
 /// The samples of a row, without those that fill its last block.

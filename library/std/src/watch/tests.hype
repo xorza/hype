@@ -20,15 +20,15 @@ use time.Time
 use watch.{Below, Change, Watch, WatchError, WatchOptions, Watches, Where}
 use watch.tree.Tree
 
-struct Disk { heap: Heap, state: Mutex[State], called: Channel[()] }
+struct Disk { heap: Heap, state: Mutex<State>, called: Channel<()> }
 
 struct State {
-    files: OrderedMap[String, Seen],
+    files: OrderedMap<String, Seen>,
     /// Each that is made has the next number.
     count: u64,
-    told: Vec[Told],
+    told: Vec<Told>,
     /// The folders that are watched, by the numbers of what is at each.
-    watched: OrderedMap[String, u64],
+    watched: OrderedMap<String, u64>,
     /// How often a path was looked at.
     looks: usize,
     is_shut: bool,
@@ -113,12 +113,12 @@ impl Disk {
 struct OnDisk { disk: &Disk }
 
 impl Watches for OnDisk {
-    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result[usize, WatchError] {
+    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
         assert(root == "top")
         Ok(7)
     }
 
-    fn add(self: &Self, number: usize, folder: &Str) -> Result[usize, WatchError] {
+    fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
         assert(number == 7)
         let below = join(self.disk.heap, "top", folder)
         let path = if folder.is_empty() { "top" } else { below.as_str() }
@@ -137,7 +137,7 @@ impl Watches for OnDisk {
         })
     }
 
-    async fn wait(self: &Self, number: usize) -> Result[(), Stopped] {
+    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
         assert(number == 7)
         while self.disk.state.lock(|state| state.told.is_empty()) {
             self.disk.called.receive().await() catch _ { fail Stopped() }
@@ -160,7 +160,7 @@ impl Watches for OnDisk {
         self.disk.state.lock(|state| state.is_ended = true)
     }
 
-    fn look(self: &Self, path: &Str) -> Result[Seen, IoError] {
+    fn look(self: &Self, path: &Str) -> Result<Seen, IoError> {
         self.disk.state.lock(|state| {
             state.looks += 1
             if state.is_shut && path != "top" {
@@ -173,7 +173,7 @@ impl Watches for OnDisk {
         })
     }
 
-    fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result[(), IoError] {
+    fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
         let above = join(self.disk.heap, path, "")
         self.disk.state.lock(|state| {
             for (key: file, value: seen) in &state.files {
@@ -190,14 +190,14 @@ impl Watches for OnDisk {
         Ok(())
     }
 
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         assert(self.disk.state.lock(|state| state.files.contains(path)))
         Ok(String.from(heap, path))
     }
 }
 
 /// Each change as a sign, a path and a space.
-pub fn text_of(heap: Heap, changes: &Vec[Change]) -> String {
+pub fn text_of(heap: Heap, changes: &Vec<Change>) -> String {
     mut text = String.new(heap)
     for change in changes {
         text.append(match change.kind {
@@ -315,7 +315,7 @@ test "each path is told once, by what the disk has" fn(heap: Heap)
 test "a change waits for 50 ms of quiet, and for 500 at most" fn(heap: Heap)
         uses Random, Tasks {
     let disk = Disk.new(heap)
-    mut steps: Vec[Step] = Vec.new(heap)
+    mut steps: Vec<Step> = Vec.new(heap)
     steps.push(Step(ms: 10, act: Act.File(path: "top/a", size: 0)))
     steps.push(Step(ms: 10, act: Act.Tell("a")))
     steps.push(Step(ms: 59, act: Act.File(path: "top/b", size: 0)))

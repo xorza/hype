@@ -36,21 +36,21 @@ comptime LIMBS = BITS_MAX / 64
 comptime SIZE_MAX_BYTES = BITS_MAX / 8
 
 @derive(Copy)
-export struct PublicKey { n: Modulus[LIMBS], e: u64 }
+export struct PublicKey { n: Modulus<LIMBS>, e: u64 }
 
 export struct PrivateKey {
     public_key: PublicKey,
-    p: Modulus[LIMBS],
-    q: Modulus[LIMBS], // p × q = n
+    p: Modulus<LIMBS>,
+    q: Modulus<LIMBS>, // p × q = n
     // Used as exponents, so we store them as big-endian bytes to be passed to Nat.exp.
     d_p: Bytes, // d mod (p - 1)
     d_q: Bytes, // d mod (q - 1)
-    q_inv: Nat[LIMBS], // q⁻¹ mod p
+    q_inv: Nat<LIMBS>, // q⁻¹ mod p
 }
 
 /// A number as long as the modulus, big-endian.
 @derive(Copy)
-struct Bytes { bytes: Array[u8, SIZE_MAX_BYTES], len: usize }
+struct Bytes { bytes: Array<u8, SIZE_MAX_BYTES>, len: usize }
 
 impl Eq for PublicKey {
     fn eq(self: &Self, other: &Self) -> bool {
@@ -75,7 +75,7 @@ impl Bytes {
         Bytes(bytes: Array.filled(0), len:)
     }
 
-    fn of(x: &Nat[LIMBS], m: &Modulus[LIMBS]) -> Bytes {
+    fn of(x: &Nat<LIMBS>, m: &Modulus<LIMBS>) -> Bytes {
         mut bytes = Bytes.zeros(m.size())
         x.write_bytes(bytes.as_mut_slice())
         bytes
@@ -93,7 +93,7 @@ impl Bytes {
 impl PublicKey {
     /// The key of an `RSAPublicKey` of RFC 8017 in ASN.1's DER, or `None` where it is none, or one that is not used: its
     /// modulus has fewer bits than `BITS_MIN` or more than `BITS_MAX`, or its exponent has more than 31.
-    export fn from_der(der: &[u8]) -> Option[PublicKey] {
+    export fn from_der(der: &[u8]) -> Option<PublicKey> {
         mut input = String.new(der)
         mut key = String.new(input.read_asn1(SEQUENCE)?)
         let n = key.read_asn1_integer()?
@@ -105,7 +105,7 @@ impl PublicKey {
     }
 
     /// The key of a big-endian modulus and exponent, or `None` as `from_der` gives it.
-    export fn from_parts(n: &[u8], e: &[u8]) -> Option[PublicKey] {
+    export fn from_parts(n: &[u8], e: &[u8]) -> Option<PublicKey> {
         let n = Modulus.new(n)?
         if n.as_nat().is_odd() == 0 || n.bit_len() < BITS_MIN {
             return None
@@ -147,7 +147,7 @@ impl PublicKey {
 
     /// Whether `signature` is one of the digest `hashed` by PSS, with a salt as long as the digest. The digest must be as
     /// long as `hash` makes them, which is that function with nothing written.
-    export fn verify_pss[H: Hash](self: &Self, hash: H, hashed: &[u8], signature: &[u8]) -> bool {
+    export fn verify_pss<H: Hash>(self: &Self, hash: H, hashed: &[u8], signature: &[u8]) -> bool {
         mut hash = hash.move()
         mut em = self.encrypt(signature) else { return false }
         let em = em.as_mut_slice()
@@ -162,7 +162,7 @@ impl PublicKey {
     }
 
     /// The RSA public key operation on what is as long as the modulus, or `None` where it is not, or not below it.
-    fn encrypt(self: &Self, plaintext: &[u8]) -> Option[Bytes] {
+    fn encrypt(self: &Self, plaintext: &[u8]) -> Option<Bytes> {
         // RFC 8017 Section 8.2.2: If the length of the signature S is not k octets (where k is the length in octets of the
         // RSA modulus n), output "invalid signature" and stop.
         if plaintext.len() != self.size() {
@@ -174,7 +174,7 @@ impl PublicKey {
 
     /// `m` as the signature of `c`, or `None` where it is not that. Which of the two is told by a branch, and a wrong one is
     /// given to nobody.
-    fn signature_if_right(self: &Self, m: &Nat[LIMBS], c: &Nat[LIMBS]) -> Option[Signature] {
+    fn signature_if_right(self: &Self, m: &Nat<LIMBS>, c: &Nat<LIMBS>) -> Option<Signature> {
         let c1 = m.exp_short_var_time(self.e, &self.n)
         if c1.equal(c) == 1 { Some(Signature(bytes: Bytes.of(m, &self.n))) } else { None }
     }
@@ -193,7 +193,7 @@ impl Destroy for PrivateKey {
 impl PrivateKey {
     /// The key of an `RSAPrivateKey` of RFC 8017 in ASN.1's DER, or `None` where it is none, or one that is not used: its
     /// public key is not, it has more than two primes, or they are not each of half the bits of the modulus.
-    export fn from_der(der: &[u8]) -> Option[PrivateKey] {
+    export fn from_der(der: &[u8]) -> Option<PrivateKey> {
         mut input = String.new(der)
         mut key = String.new(input.read_asn1(SEQUENCE)?)
         let version = key.read_asn1_integer()?
@@ -280,7 +280,7 @@ impl PrivateKey {
 
     /// Signs the digest `hashed` by PKCS #1 v1.5, or gives `None` where the numbers of the key are of no key: `from_der`
     /// does not know a prime from another number. The digest must be as long as `hash` makes them.
-    export fn sign_pkcs1v15(self: &Self, hash: HashName, hashed: &[u8]) -> Option[Signature] {
+    export fn sign_pkcs1v15(self: &Self, hash: HashName, hashed: &[u8]) -> Option<Signature> {
         mut em = Bytes.zeros(self.public_key.size())
         pkcs1v15_construct_em(hash, hashed, em.as_mut_slice())
         self.decrypt(&em)
@@ -288,10 +288,10 @@ impl PrivateKey {
 
     /// Signs the digest `hashed` by PSS with a random salt as long as the digest, or gives `None` as `sign_pkcs1v15` does.
     /// The digest must be as long as `hash` makes them, which is that function with nothing written.
-    export fn sign_pss[H: Hash](self: &Self, hash: H, hashed: &[u8]) -> Option[Signature]
+    export fn sign_pss<H: Hash>(self: &Self, hash: H, hashed: &[u8]) -> Option<Signature>
             uses Random {
         mut hash = hash.move()
-        mut salt = Array[u8, SIZE_MAX].filled(0)
+        mut salt = Array<u8, SIZE_MAX>.filled(0)
         let salt = &mut salt[..hash.size()]
         Random.fill(salt)
 
@@ -304,7 +304,7 @@ impl PrivateKey {
     }
 
     /// The RSA private key operation. It checks the result to defend against errors in the CRT computation.
-    fn decrypt(self: &Self, ciphertext: &Bytes) -> Option[Signature] {
+    fn decrypt(self: &Self, ciphertext: &Bytes) -> Option<Signature> {
         let n = &self.public_key.n
         let p = &self.p
         let q = &self.q
@@ -328,7 +328,7 @@ impl PrivateKey {
 }
 
 /// `d_p` as `Nat.exp` takes it, or `None` where it is not that of `d` and of `e` for the prime `p`.
-fn checked_exponent(d_p: &[u8], d: &Nat[LIMBS], e: u64, p: &Modulus[LIMBS]) -> Option[Bytes] {
+fn checked_exponent(d_p: &[u8], d: &Nat<LIMBS>, e: u64, p: &Modulus<LIMBS>) -> Option<Bytes> {
     let p_minus_1 = Modulus.new(Bytes.of(&p.as_nat().sub_one(p), p).as_slice())?
     let d_p = Nat.from_bytes(d_p, &p_minus_1)?
     let de = Nat.from_uint(e, &p_minus_1).mul_by_even(&d_p, &p_minus_1)
@@ -338,12 +338,12 @@ fn checked_exponent(d_p: &[u8], d: &Nat[LIMBS], e: u64, p: &Modulus[LIMBS]) -> O
     Some(Bytes.of(&d_p, &p_minus_1))
 }
 
-fn digests() -> (short: Array[u8, 32], long: Array[u8, 64]) {
-    mut short = Array[u8, 32].filled(0)
+fn digests() -> (short: Array<u8, 32>, long: Array<u8, 64>) {
+    mut short = Array<u8, 32>.filled(0)
     mut hash = sha256.Digest.new()
     hash.write("abc".as_bytes())
     hash.sum(&mut short)
-    mut long = Array[u8, 64].filled(0)
+    mut long = Array<u8, 64>.filled(0)
     mut hash = sha512.Digest.new()
     hash.write("abc".as_bytes())
     hash.sum(&mut long)
@@ -392,7 +392,7 @@ test "an encoding for PSS that is shorter than the modulus is read" fn(heap: Hea
     let signature = unhex(heap, PSS_2049_SHA256)
     let (short:, long: _) = digests()
     assert(key.verify_pss(sha256.Digest.new(), &short, signature.as_slice()))
-    assert(!key.verify_pss(sha256.Digest.new(), &Array[u8, 32].filled(1), signature.as_slice()))
+    assert(!key.verify_pss(sha256.Digest.new(), &Array<u8, 32>.filled(1), signature.as_slice()))
 }
 
 test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
@@ -424,7 +424,7 @@ test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
 
 test "a public key is refused by its size and its exponent" {
     let of = |len: usize, first: u8, last: u8, e: &[u8]| {
-        mut n = Array[u8, 1025].filled(0xa5)
+        mut n = Array<u8, 1025>.filled(0xa5)
         n[0] = first
         n[len - 1] = last
         PublicKey.from_parts(&n[..len], e) is Some(_)
@@ -457,12 +457,12 @@ test "two public keys are equal by both of their numbers" fn(heap: Heap) {
 }
 
 bench "RSA-2048 verifies PKCS #1 v1.5" fn(heap: Heap, bench: Bench) {
-    let key = PublicKey.from_parts(&Array[u8, 256].filled(0xa5), &[1, 0, 1]) else { return }
+    let key = PublicKey.from_parts(&Array<u8, 256>.filled(0xa5), &[1, 0, 1]) else { return }
     bench.run(
         || key.verify_pkcs1v15(
             HashName.Sha256,
-            &Array[u8, 32].filled(1),
-            &Array[u8, 256].filled(5),
+            &Array<u8, 32>.filled(1),
+            &Array<u8, 256>.filled(5),
         ),
     )
 }

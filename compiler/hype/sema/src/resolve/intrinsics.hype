@@ -25,11 +25,11 @@ use types.ownership.is_copy
 pub(parent) fn intrinsic(
     resolver: &mut Resolver,
     def: DefId,
-    self_of: Option[SelfOf],
-    self_ty: Option[TyId],
+    self_of: Option<SelfOf>,
+    self_ty: Option<TyId>,
     signature: Signature,
     has_body: bool,
-) -> Result[(), Reported] {
+) -> Result<(), Reported> {
     let at = resolver.program.def_location(def)
     let name = resolver.program.name(def)
     let shapes = &resolver.program.lang_shapes
@@ -71,7 +71,7 @@ pub(parent) fn intrinsic(
 fn has_library(
     resolver: &mut Resolver,
     intrinsic: Intrinsic,
-    self_ty: Option[TyId],
+    self_ty: Option<TyId>,
     signature: Signature,
 ) -> bool {
     match intrinsic {

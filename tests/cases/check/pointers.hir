@@ -1,20 +1,20 @@
 main.main() -> ()
   Block: ()
-    Let mut values: Array[i64, 2]
-      Array: Array[i64, 2]
+    Let mut values: Array<i64, 2>
+      Array: Array<i64, 2>
         Literal 1: i64
         Literal 2: i64
     Let p: *mut i64
       Pointer: *mut i64
         Ref mut: &mut i64
           Index: i64
-            Binding values: Array[i64, 2]
+            Binding values: Array<i64, 2>
             index: Literal 0: usize
     Let read: *i64
       Pointer: *i64
         Binding p: *mut i64
     Let bytes: *mut u8
-      Call *mut T.cast[i64, u8]: *mut u8
+      Call *mut T.cast<i64, u8>: *mut u8
         Binding p: *mut i64
     Block: ()
       Assign: ()
@@ -30,7 +30,7 @@ main.main() -> ()
           Binding bytes: *mut u8
         Literal 4: u8
     Let size: usize
-      Call size_of[i64]: usize
+      Call size_of<i64>: usize
     value: Drop: ()
       Move: usize
         Binding size: usize
@@ -38,6 +38,6 @@ main.second(p: *mut i64) -> i64
   Block: i64
     value: Block: i64
       value: Deref: i64
-        Call *mut T.add[i64]: *mut i64
+        Call *mut T.add<i64>: *mut i64
           Binding p: *mut i64
           Literal 1: usize

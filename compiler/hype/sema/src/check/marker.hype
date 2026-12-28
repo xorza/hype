@@ -70,7 +70,7 @@ pub(parent) fn markers(checker: &mut Checker, part: Part) {
         runs.push(*item)
     }
     for run in runs.move() {
-        mut found: Vec[(ty: TyId, def: DefId)] = Vec.new(checker.heap)
+        mut found: Vec<(ty: TyId, def: DefId)> = Vec.new(checker.heap)
         for nth in run {
             let marker = program.markers.get(nth)
             if !part.has(program, program.package_of(marker)) {
@@ -98,7 +98,7 @@ pub(parent) fn marker_read(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option[ExprId] {
+) -> Option<ExprId> {
     let asked = match checker.names.token_text(name) {
         "has" => Asked.Whether,
         "attr" => Asked.Value,

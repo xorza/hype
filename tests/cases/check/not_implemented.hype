@@ -10,7 +10,7 @@ use panic.{not_implemented, unreachable}
 
 fn load(path: &Str) -> i32 { not_implemented() }
 
-fn first[T](a: T, b: T) -> T { panic.not_implemented() }
+fn first<T>(a: T, b: T) -> T { panic.not_implemented() }
 
 fn run(f: fn() -> i32) -> i32 { f() }
 

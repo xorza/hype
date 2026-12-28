@@ -13,10 +13,10 @@ comptime STEP: usize = 8
 comptime TABLE_LEN: usize = 256
 
 /// What a byte does to a checksum where no byte follows it, then where one does, up to seven.
-comptime TABLES: Array[Array[u32, TABLE_LEN], STEP] = tables()
+comptime TABLES: Array<Array<u32, TABLE_LEN>, STEP> = tables()
 
-fn tables() -> Array[Array[u32, TABLE_LEN], STEP] {
-    mut tables: Array[Array[u32, TABLE_LEN], STEP] = Array.filled(Array.filled(0))
+fn tables() -> Array<Array<u32, TABLE_LEN>, STEP> {
+    mut tables: Array<Array<u32, TABLE_LEN>, STEP> = Array.filled(Array.filled(0))
     for byte in 0..TABLE_LEN {
         mut value = u32.from(byte)
         for _ in 0..8_u32 {

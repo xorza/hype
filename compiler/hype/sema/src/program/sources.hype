@@ -16,17 +16,17 @@ use syntax.ast.Ast
 
 /// Each file has its tree and what it is the text of from when it is [added](Self.add).
 export struct Sources {
-    files: Table[SourceFile],
-    asts: SideTable[SourceFile, Ast],
+    files: Table<SourceFile>,
+    asts: SideTable<SourceFile, Ast>,
     /// The module each file is the text of: none for a manifest.
-    of_files: SideTable[SourceFile, Option[ModuleId]],
+    of_files: SideTable<SourceFile, Option<ModuleId>>,
     has_syntax_error: bool,
-    export modules: Table[Module],
-    export packages: Table[Package],
+    export modules: Table<Module>,
+    export packages: Table<Package>,
     /// The package that every other one sees by the name `core`: the first of its name.
-    export core: Option[PackageId],
+    export core: Option<PackageId>,
     /// The workspaces its packages are members of, by their files.
-    pub workspaces: Map[FileId, Result[Workspace, Reported]],
+    pub workspaces: Map<FileId, Result<Workspace, Reported>>,
     /// Those of the program this one is read after, less those that are taken.
     pub trees: Trees,
 }
@@ -51,7 +51,7 @@ impl Sources {
         self: &mut Self,
         file: SourceFile,
         ast: Ast,
-        module: Option[ModuleId],
+        module: Option<ModuleId>,
     ) -> FileId {
         self.has_syntax_error = self.has_syntax_error || !ast.errors().is_empty()
         let id = self.files.push(file.move())
@@ -100,7 +100,7 @@ impl Sources {
     }
 
     /// The first package that declares `name`, where one does.
-    pub fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
+    pub fn package_named(self: &Self, name: &Str) -> Option<PackageId> {
         for id in self.packages.ids() {
             if self.packages[id].manifest() is Ok(manifest) &&
                     manifest.name().text.as_str() == name {
@@ -110,7 +110,7 @@ impl Sources {
         None
     }
 
-    export fn files(self: &Self) -> &Table[SourceFile] {
+    export fn files(self: &Self) -> &Table<SourceFile> {
         &self.files
     }
 
@@ -119,7 +119,7 @@ impl Sources {
     }
 
     /// The module that `file` is the text of: none for a manifest.
-    export fn module_of(self: &Self, file: FileId) -> Option[ModuleId] {
+    export fn module_of(self: &Self, file: FileId) -> Option<ModuleId> {
         self.of_files[file]
     }
 

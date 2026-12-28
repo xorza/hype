@@ -12,7 +12,7 @@ use value.Times
 
 /// Of a struct with `Args`, or of an enum with `Commands`, which has commands alone. The library's own: a program sees it in the
 /// signatures of what `@derive` gives it.
-export struct Shape { pub parts: Vec[Part], pub commands: Vec[Command] }
+export struct Shape { pub parts: Vec<Part>, pub commands: Vec<Command> }
 
 /// A field but for a command.
 pub struct Part {
@@ -22,7 +22,7 @@ pub struct Part {
     pub kind: Kind,
     pub times: Times,
     /// What it is where it is not given, as it is typed, where the field has a default that says more than nothing.
-    pub fallback: Option[String],
+    pub fallback: Option<String>,
     pub is_required: bool,
 }
 
@@ -50,7 +50,7 @@ impl Part {
         if self.told.value.is_empty() { self.name.as_str() } else { self.told.value.as_str() }
     }
 
-    pub fn default(self: &Self) -> Option[&Str] {
+    pub fn default(self: &Self) -> Option<&Str> {
         match &self.fallback {
             Some(text) => Some(text.as_str()),
             None => None,
@@ -98,7 +98,7 @@ pub struct OfKind { parts: &[Part], at: usize, kind: Kind }
 impl Iterator for OfKind {
     type Item = (at: usize, part: &Part)
 
-    fn next(self: &mut Self) -> Option[(at: usize, part: &Part)] {
+    fn next(self: &mut Self) -> Option<(at: usize, part: &Part)> {
         while self.at < self.parts.len() {
             let at = self.at
             self.at += 1

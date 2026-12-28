@@ -1,4 +1,4 @@
-//! Values of one type, one after another: a slice, `[T]`, and an array, `Array[T, N]`.
+//! Values of one type, one after another: a slice, `[T]`, and an array, `Array<T, N>`.
 
 use cmp.{Eq, Ord, Ordering}
 use copy.{copy_values, copy_values_down, copy_values_up}
@@ -9,7 +9,7 @@ use range.Range
 use sort
 
 @lang
-impl[T] [T] {
+impl<T> [T] {
     /// How many values it has.
     @intrinsic
     export fn len(self: &Self) -> usize
@@ -19,19 +19,19 @@ impl[T] [T] {
     }
 
     /// The value at `at`, or `None` past the last.
-    export fn get(self: &Self, at: usize) -> Option[&T] {
+    export fn get(self: &Self, at: usize) -> Option<&T> {
         if at < self.len() { Some(&self[at]) } else { None }
     }
 
-    export fn first(self: &Self) -> Option[&T] {
+    export fn first(self: &Self) -> Option<&T> {
         self.get(0)
     }
 
-    export fn last(self: &Self) -> Option[&T] {
+    export fn last(self: &Self) -> Option<&T> {
         if self.is_empty() { None } else { Some(&self[self.len() - 1]) }
     }
 
-    export fn last_mut(self: &mut Self) -> Option[&mut T] {
+    export fn last_mut(self: &mut Self) -> Option<&mut T> {
         if self.is_empty() { None } else { Some(&mut self[self.len() - 1]) }
     }
 
@@ -43,7 +43,7 @@ impl[T] [T] {
     export fn as_mut_ptr(self: &mut Self) -> *mut T
 
     /// The same values, where they are numbers of the type `U`, for a generic body that has one way for them and another for the rest.
-    export fn as_numbers[U](self: &Self) -> Option[&[U]] {
+    export fn as_numbers<U>(self: &Self) -> Option<&[U]> {
         comptime HELD: () = held_number(U.is_number)
         if T.id != U.id {
             return None
@@ -52,11 +52,11 @@ impl[T] [T] {
     }
 
     /// The values in turn, each lent.
-    export fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter<T> {
         Iter(items: self, next: 0, end: self.len())
     }
 
-    export fn iter_mut(self: &mut Self) -> IterMut[T] {
+    export fn iter_mut(self: &mut Self) -> IterMut<T> {
         let end = self.len()
         IterMut(items: self, next: 0, end:)
     }
@@ -98,7 +98,7 @@ impl[T] [T] {
 }
 
 @lang
-impl[T: Ord] [T] {
+impl<T: Ord> [T] {
     /// Puts the values in order, the least first. Equal ones stay as they came.
     export fn sort(self: &mut Self) {
         sort.sort(self, |a, b| a.lt(b))
@@ -106,13 +106,13 @@ impl[T: Ord] [T] {
 }
 
 @lang
-impl[T: Eq] [T] {
+impl<T: Eq> [T] {
     export fn contains(self: &Self, value: &T) -> bool {
         self.position(value) is Some(_)
     }
 
     /// Where the first value equal to `value` is.
-    export fn position(self: &Self, value: &T) -> Option[usize] {
+    export fn position(self: &Self, value: &T) -> Option<usize> {
         for at in 0..self.len() {
             if self[at] == *value {
                 return Some(at)
@@ -131,7 +131,7 @@ impl[T: Eq] [T] {
 }
 
 @lang
-impl[T: Copy] [T] {
+impl<T: Copy> [T] {
     /// Writes the values of `from`, which has as many, over its own.
     export fn copy_from(self: &mut Self, from: &[T]) {
         assert(self.len() == from.len())
@@ -140,7 +140,7 @@ impl[T: Copy] [T] {
     }
 
     /// Copies the values of `from` to where `to` is the first of them, also where the two places share some.
-    export fn copy_within(self: &mut Self, from: Range[usize], to: usize) {
+    export fn copy_within(self: &mut Self, from: Range<usize>, to: usize) {
         let Range(start: first, end:) = from
         let count = self[first..end].len()
         assert(to <= self.len())
@@ -165,14 +165,14 @@ fn held_number(is_number: bool) {
 }
 
 @lang
-impl[T: Copy, comptime N: usize] Array[T, N] {
+impl<T: Copy, comptime N: usize> Array<T, N> {
     /// An array whose every value is `value`.
     @intrinsic
     export fn filled(value: T) -> Self
 }
 
 @lang
-impl[T, comptime N: usize] Array[T, N] {
+impl<T, comptime N: usize> Array<T, N> {
     export fn len(self: &Self) -> usize {
         N
     }
@@ -189,11 +189,11 @@ impl[T, comptime N: usize] Array[T, N] {
         self
     }
 
-    export fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter<T> {
         self.as_slice().iter()
     }
 
-    export fn iter_mut(self: &mut Self) -> IterMut[T] {
+    export fn iter_mut(self: &mut Self) -> IterMut<T> {
         self.as_mut_slice().iter_mut()
     }
 }
@@ -201,19 +201,19 @@ impl[T, comptime N: usize] Array[T, N] {
 /// The slice of the `len` values from `pointer` on, which live and are not changed as long as
 /// it is used: anything else is undefined.
 @intrinsic
-export unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]
+export unsafe fn from_parts<T>(pointer: *T, len: usize) -> &[T]
 
 /// As `from_parts`, and nothing else reads the values either.
 @intrinsic
-export unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]
+export unsafe fn from_parts_mut<T>(pointer: *mut T, len: usize) -> &mut [T]
 
 /// The values of a slice from `next` on and before `end`.
-export struct Iter[T] { items: &[T], next: usize, end: usize }
+export struct Iter<T> { items: &[T], next: usize, end: usize }
 
-impl[T] Iterator for Iter[T] {
+impl<T> Iterator for Iter<T> {
     type Item = &T
 
-    fn next(self: &mut Self) -> Option[&T] {
+    fn next(self: &mut Self) -> Option<&T> {
         if self.next >= self.end {
             return None
         }
@@ -226,8 +226,8 @@ impl[T] Iterator for Iter[T] {
     }
 }
 
-impl[T] DoubleEndedIterator for Iter[T] {
-    fn next_back(self: &mut Self) -> Option[&T] {
+impl<T> DoubleEndedIterator for Iter<T> {
+    fn next_back(self: &mut Self) -> Option<&T> {
         if self.next >= self.end {
             return None
         }
@@ -237,12 +237,12 @@ impl[T] DoubleEndedIterator for Iter[T] {
 }
 
 /// The values of a slice from `next` on and before `end`, each to change.
-export struct IterMut[T] { items: &mut [T], next: usize, end: usize }
+export struct IterMut<T> { items: &mut [T], next: usize, end: usize }
 
-impl[T] Iterator for IterMut[T] {
+impl<T> Iterator for IterMut<T> {
     type Item = &mut T
 
-    fn next(self: &mut Self) -> Option[&mut T] {
+    fn next(self: &mut Self) -> Option<&mut T> {
         if self.next >= self.end {
             return None
         }
@@ -256,8 +256,8 @@ impl[T] Iterator for IterMut[T] {
     }
 }
 
-impl[T] DoubleEndedIterator for IterMut[T] {
-    fn next_back(self: &mut Self) -> Option[&mut T] {
+impl<T> DoubleEndedIterator for IterMut<T> {
+    fn next_back(self: &mut Self) -> Option<&mut T> {
         if self.next >= self.end {
             return None
         }
@@ -269,10 +269,10 @@ impl[T] DoubleEndedIterator for IterMut[T] {
 
 test "the values are numbers of their own type alone" {
     let list = [1_u8, 2, 3]
-    let same: Option[&[u8]] = list.as_slice()[1..].as_numbers()
+    let same: Option<&[u8]> = list.as_slice()[1..].as_numbers()
     assert(same == Some(&list.as_slice()[1..]))
-    let signed: Option[&[i8]] = list.as_slice().as_numbers()
+    let signed: Option<&[i8]> = list.as_slice().as_numbers()
     assert(signed is None)
-    let floats: Option[&[u32]] = [1.0_f32].as_slice().as_numbers()
+    let floats: Option<&[u32]> = [1.0_f32].as_slice().as_numbers()
     assert(floats is None)
 }

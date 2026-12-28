@@ -21,7 +21,7 @@ pub struct Case {
 }
 
 impl Case {
-    pub fn bytes(self: &Self, heap: Heap) -> Vec[u8] {
+    pub fn bytes(self: &Self, heap: Heap) -> Vec<u8> {
         let packed = base64.read(heap, self.packed, Alphabet.Standard) catch _ {
             panic("the suite is in base 64")
         }

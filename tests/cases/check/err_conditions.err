@@ -28,7 +28,7 @@ src/main.hype:33:46: error: `n` is not declared
 src/main.hype:35:5: error: `m` is not declared
     m
     ^
-src/main.hype:40:14: error: expected `u32`, found `Option[_]`
+src/main.hype:40:14: error: expected `u32`, found `Option<_>`
     if id is Option.Some(a) { a.drop() }
              ^^^^^^^^^^^^^^
 src/main.hype:41:14: error: expected `u32`, found `char`

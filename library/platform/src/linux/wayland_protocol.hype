@@ -18,7 +18,7 @@ use linux.wayland.{
 }
 
 /// The interfaces of the arguments of a message, where C looks none up.
-comptime NO_TYPES: Array[Option[*wl_interface], 8] = Array.filled(None)
+comptime NO_TYPES: Array<Option<*wl_interface>, 8> = Array.filled(None)
 
 export comptime WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE: u32 = 0
 export comptime WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY: u32 = 1
@@ -161,8 +161,8 @@ export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_TERMINAL: u32 = 13
 export comptime ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE: u32 = 1
 export comptime ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE: u32 = 2
 
-comptime WL_BUFFER_REQUESTS: Array[wl_message, 1] = [message("destroy\0", "\0", &NO_TYPES)]
-comptime WL_BUFFER_EVENTS: Array[wl_message, 1] = [message("release\0", "\0", &NO_TYPES)]
+comptime WL_BUFFER_REQUESTS: Array<wl_message, 1> = [message("destroy\0", "\0", &NO_TYPES)]
+comptime WL_BUFFER_EVENTS: Array<wl_message, 1> = [message("release\0", "\0", &NO_TYPES)]
 comptime WL_BUFFER: wl_interface = interface(
     "wl_buffer\0",
     1,
@@ -223,7 +223,7 @@ impl WlBufferEvent {
     }
 }
 
-comptime WL_CALLBACK_EVENTS: Array[wl_message, 1] = [message("done\0", "u\0", &NO_TYPES)]
+comptime WL_CALLBACK_EVENTS: Array<wl_message, 1> = [message("done\0", "u\0", &NO_TYPES)]
 comptime WL_CALLBACK: wl_interface = interface("wl_callback\0", 1, &[], &WL_CALLBACK_EVENTS)
 
 @derive(Copy)
@@ -272,7 +272,7 @@ impl WlCallbackEvent {
     }
 }
 
-comptime WL_COMPOSITOR_REQUESTS: Array[wl_message, 3] = [
+comptime WL_COMPOSITOR_REQUESTS: Array<wl_message, 3> = [
     message("create_surface\0", "n\0", &NO_TYPES),
     message("create_region\0", "n\0", &NO_TYPES),
     message("release\0", "7\0", &NO_TYPES),
@@ -328,13 +328,13 @@ impl WlCompositor {
     }
 }
 
-comptime NEW_WL_DATA_OFFER: Array[Option[*wl_interface], 1] = [some(&WL_DATA_OFFER)]
-comptime WL_DATA_DEVICE_REQUESTS: Array[wl_message, 3] = [
+comptime NEW_WL_DATA_OFFER: Array<Option<*wl_interface>, 1> = [some(&WL_DATA_OFFER)]
+comptime WL_DATA_DEVICE_REQUESTS: Array<wl_message, 3> = [
     message("start_drag\0", "?oo?ou\0", &NO_TYPES),
     message("set_selection\0", "?ou\0", &NO_TYPES),
     message("release\0", "2\0", &NO_TYPES),
 ]
-comptime WL_DATA_DEVICE_EVENTS: Array[wl_message, 6] = [
+comptime WL_DATA_DEVICE_EVENTS: Array<wl_message, 6> = [
     message("data_offer\0", "n\0", &NEW_WL_DATA_OFFER),
     message("enter\0", "uoff?o\0", &NO_TYPES),
     message("leave\0", "\0", &NO_TYPES),
@@ -377,9 +377,9 @@ impl Object for WlDataDevice {
 impl WlDataDevice {
     export unsafe fn start_drag(
         self: Self,
-        source: Option[WlDataSource],
+        source: Option<WlDataSource>,
         origin: WlSurface,
-        icon: Option[WlSurface],
+        icon: Option<WlSurface>,
         serial: u32,
     ) {
         unsafe {
@@ -397,7 +397,7 @@ impl WlDataDevice {
         }.drop()
     }
 
-    export unsafe fn set_selection(self: Self, source: Option[WlDataSource], serial: u32) {
+    export unsafe fn set_selection(self: Self, source: Option<WlDataSource>, serial: u32) {
         unsafe {
             wl_proxy_marshal_flags(
                 self.proxy,
@@ -430,12 +430,12 @@ impl WlDataDevice {
 
 @derive(Copy)
 export enum WlDataDeviceEvent {
-    DataOffer(id: Option[WlDataOffer]),
-    Enter(serial: u32, surface: Option[WlSurface], x: f64, y: f64, id: Option[WlDataOffer]),
+    DataOffer(id: Option<WlDataOffer>),
+    Enter(serial: u32, surface: Option<WlSurface>, x: f64, y: f64, id: Option<WlDataOffer>),
     Leave,
     Motion(time: u32, x: f64, y: f64),
     Drop,
-    Selection(id: Option[WlDataOffer]),
+    Selection(id: Option<WlDataOffer>),
 }
 
 impl WlDataDeviceEvent {
@@ -476,7 +476,7 @@ impl WlDataDeviceEvent {
     }
 }
 
-comptime WL_DATA_DEVICE_MANAGER_REQUESTS: Array[wl_message, 3] = [
+comptime WL_DATA_DEVICE_MANAGER_REQUESTS: Array<wl_message, 3> = [
     message("create_data_source\0", "n\0", &NO_TYPES),
     message("get_data_device\0", "no\0", &NO_TYPES),
     message("release\0", "4\0", &NO_TYPES),
@@ -555,14 +555,14 @@ impl WlDataDeviceManager {
     }
 }
 
-comptime WL_DATA_OFFER_REQUESTS: Array[wl_message, 5] = [
+comptime WL_DATA_OFFER_REQUESTS: Array<wl_message, 5> = [
     message("accept\0", "u?s\0", &NO_TYPES),
     message("receive\0", "sh\0", &NO_TYPES),
     message("destroy\0", "\0", &NO_TYPES),
     message("finish\0", "3\0", &NO_TYPES),
     message("set_actions\0", "3uu\0", &NO_TYPES),
 ]
-comptime WL_DATA_OFFER_EVENTS: Array[wl_message, 3] = [
+comptime WL_DATA_OFFER_EVENTS: Array<wl_message, 3> = [
     message("offer\0", "s\0", &NO_TYPES),
     message("source_actions\0", "3u\0", &NO_TYPES),
     message("action\0", "3u\0", &NO_TYPES),
@@ -600,7 +600,7 @@ impl Object for WlDataOffer {
 }
 
 impl WlDataOffer {
-    export unsafe fn accept(self: Self, serial: u32, mime_type: Option[*u8]) {
+    export unsafe fn accept(self: Self, serial: u32, mime_type: Option<*u8>) {
         unsafe {
             wl_proxy_marshal_flags(
                 self.proxy,
@@ -683,12 +683,12 @@ impl WlDataOfferEvent {
     }
 }
 
-comptime WL_DATA_SOURCE_REQUESTS: Array[wl_message, 3] = [
+comptime WL_DATA_SOURCE_REQUESTS: Array<wl_message, 3> = [
     message("offer\0", "s\0", &NO_TYPES),
     message("destroy\0", "\0", &NO_TYPES),
     message("set_actions\0", "3u\0", &NO_TYPES),
 ]
-comptime WL_DATA_SOURCE_EVENTS: Array[wl_message, 6] = [
+comptime WL_DATA_SOURCE_EVENTS: Array<wl_message, 6> = [
     message("target\0", "?s\0", &NO_TYPES),
     message("send\0", "sh\0", &NO_TYPES),
     message("cancelled\0", "\0", &NO_TYPES),
@@ -771,7 +771,7 @@ impl WlDataSource {
 
 @derive(Copy)
 export enum WlDataSourceEvent {
-    Target(mime_type: Option[*u8]),
+    Target(mime_type: Option<*u8>),
     Send(mime_type: *u8, fd: i32),
     Cancelled,
     DndDropPerformed,
@@ -798,11 +798,11 @@ impl WlDataSourceEvent {
     }
 }
 
-comptime WL_DISPLAY_REQUESTS: Array[wl_message, 2] = [
+comptime WL_DISPLAY_REQUESTS: Array<wl_message, 2> = [
     message("sync\0", "n\0", &NO_TYPES),
     message("get_registry\0", "n\0", &NO_TYPES),
 ]
-comptime WL_DISPLAY_EVENTS: Array[wl_message, 2] = [
+comptime WL_DISPLAY_EVENTS: Array<wl_message, 2> = [
     message("error\0", "ous\0", &NO_TYPES),
     message("delete_id\0", "u\0", &NO_TYPES),
 ]
@@ -874,8 +874,8 @@ impl WlDisplay {
     }
 }
 
-comptime WL_KEYBOARD_REQUESTS: Array[wl_message, 1] = [message("release\0", "3\0", &NO_TYPES)]
-comptime WL_KEYBOARD_EVENTS: Array[wl_message, 6] = [
+comptime WL_KEYBOARD_REQUESTS: Array<wl_message, 1> = [message("release\0", "3\0", &NO_TYPES)]
+comptime WL_KEYBOARD_EVENTS: Array<wl_message, 6> = [
     message("keymap\0", "uhu\0", &NO_TYPES),
     message("enter\0", "uoa\0", &NO_TYPES),
     message("leave\0", "uo\0", &NO_TYPES),
@@ -936,8 +936,8 @@ impl WlKeyboard {
 @derive(Copy)
 export enum WlKeyboardEvent {
     Keymap(format: u32, fd: i32, size: u32),
-    Enter(serial: u32, surface: Option[WlSurface], keys: *wl_array),
-    Leave(serial: u32, surface: Option[WlSurface]),
+    Enter(serial: u32, surface: Option<WlSurface>, keys: *wl_array),
+    Leave(serial: u32, surface: Option<WlSurface>),
     Key(serial: u32, time: u32, key: u32, state: u32),
     Modifiers(serial: u32, mods_depressed: u32, mods_latched: u32, mods_locked: u32, group: u32),
     RepeatInfo(rate: i32, delay: i32),
@@ -990,8 +990,8 @@ impl WlKeyboardEvent {
     }
 }
 
-comptime WL_OUTPUT_REQUESTS: Array[wl_message, 1] = [message("release\0", "3\0", &NO_TYPES)]
-comptime WL_OUTPUT_EVENTS: Array[wl_message, 6] = [
+comptime WL_OUTPUT_REQUESTS: Array<wl_message, 1> = [message("release\0", "3\0", &NO_TYPES)]
+comptime WL_OUTPUT_EVENTS: Array<wl_message, 6> = [
     message("geometry\0", "iiiiissi\0", &NO_TYPES),
     message("mode\0", "uiii\0", &NO_TYPES),
     message("done\0", "2\0", &NO_TYPES),
@@ -1098,11 +1098,11 @@ impl WlOutputEvent {
     }
 }
 
-comptime WL_POINTER_REQUESTS: Array[wl_message, 2] = [
+comptime WL_POINTER_REQUESTS: Array<wl_message, 2> = [
     message("set_cursor\0", "u?oii\0", &NO_TYPES),
     message("release\0", "3\0", &NO_TYPES),
 ]
-comptime WL_POINTER_EVENTS: Array[wl_message, 12] = [
+comptime WL_POINTER_EVENTS: Array<wl_message, 12> = [
     message("enter\0", "uoff\0", &NO_TYPES),
     message("leave\0", "uo\0", &NO_TYPES),
     message("motion\0", "uff\0", &NO_TYPES),
@@ -1152,7 +1152,7 @@ impl WlPointer {
     export unsafe fn set_cursor(
         self: Self,
         serial: u32,
-        surface: Option[WlSurface],
+        surface: Option<WlSurface>,
         hotspot_x: i32,
         hotspot_y: i32,
     ) {
@@ -1190,8 +1190,8 @@ impl WlPointer {
 
 @derive(Copy)
 export enum WlPointerEvent {
-    Enter(serial: u32, surface: Option[WlSurface], surface_x: f64, surface_y: f64),
-    Leave(serial: u32, surface: Option[WlSurface]),
+    Enter(serial: u32, surface: Option<WlSurface>, surface_x: f64, surface_y: f64),
+    Leave(serial: u32, surface: Option<WlSurface>),
     Motion(time: u32, surface_x: f64, surface_y: f64),
     Button(serial: u32, time: u32, button: u32, state: u32),
     Axis(time: u32, axis: u32, value: f64),
@@ -1263,8 +1263,8 @@ impl WlPointerEvent {
     }
 }
 
-comptime WL_REGISTRY_REQUESTS: Array[wl_message, 1] = [message("bind\0", "usun\0", &NO_TYPES)]
-comptime WL_REGISTRY_EVENTS: Array[wl_message, 2] = [
+comptime WL_REGISTRY_REQUESTS: Array<wl_message, 1> = [message("bind\0", "usun\0", &NO_TYPES)]
+comptime WL_REGISTRY_EVENTS: Array<wl_message, 2> = [
     message("global\0", "usu\0", &NO_TYPES),
     message("global_remove\0", "u\0", &NO_TYPES),
 ]
@@ -1329,13 +1329,13 @@ impl WlRegistryEvent {
     }
 }
 
-comptime WL_SEAT_REQUESTS: Array[wl_message, 4] = [
+comptime WL_SEAT_REQUESTS: Array<wl_message, 4> = [
     message("get_pointer\0", "n\0", &NO_TYPES),
     message("get_keyboard\0", "n\0", &NO_TYPES),
     message("get_touch\0", "n\0", &NO_TYPES),
     message("release\0", "5\0", &NO_TYPES),
 ]
-comptime WL_SEAT_EVENTS: Array[wl_message, 2] = [
+comptime WL_SEAT_EVENTS: Array<wl_message, 2> = [
     message("capabilities\0", "u\0", &NO_TYPES),
     message("name\0", "2s\0", &NO_TYPES),
 ]
@@ -1450,11 +1450,11 @@ impl WlSeatEvent {
     }
 }
 
-comptime WL_SHM_REQUESTS: Array[wl_message, 2] = [
+comptime WL_SHM_REQUESTS: Array<wl_message, 2> = [
     message("create_pool\0", "nhi\0", &NO_TYPES),
     message("release\0", "2\0", &NO_TYPES),
 ]
-comptime WL_SHM_EVENTS: Array[wl_message, 1] = [message("format\0", "u\0", &NO_TYPES)]
+comptime WL_SHM_EVENTS: Array<wl_message, 1> = [message("format\0", "u\0", &NO_TYPES)]
 comptime WL_SHM: wl_interface = interface("wl_shm\0", 3, &WL_SHM_REQUESTS, &WL_SHM_EVENTS)
 
 @derive(Copy)
@@ -1522,7 +1522,7 @@ impl WlShmEvent {
     }
 }
 
-comptime WL_SHM_POOL_REQUESTS: Array[wl_message, 3] = [
+comptime WL_SHM_POOL_REQUESTS: Array<wl_message, 3> = [
     message("create_buffer\0", "niiiiu\0", &NO_TYPES),
     message("destroy\0", "\0", &NO_TYPES),
     message("resize\0", "i\0", &NO_TYPES),
@@ -1603,7 +1603,7 @@ impl WlShmPool {
     }
 }
 
-comptime WL_SUBCOMPOSITOR_REQUESTS: Array[wl_message, 2] = [
+comptime WL_SUBCOMPOSITOR_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_subsurface\0", "noo\0", &NO_TYPES),
 ]
@@ -1676,7 +1676,7 @@ impl WlSubcompositor {
     }
 }
 
-comptime WL_SUBSURFACE_REQUESTS: Array[wl_message, 6] = [
+comptime WL_SUBSURFACE_REQUESTS: Array<wl_message, 6> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("set_position\0", "ii\0", &NO_TYPES),
     message("place_above\0", "o\0", &NO_TYPES),
@@ -1769,7 +1769,7 @@ impl WlSubsurface {
     }
 }
 
-comptime WL_SURFACE_REQUESTS: Array[wl_message, 12] = [
+comptime WL_SURFACE_REQUESTS: Array<wl_message, 12> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("attach\0", "?oii\0", &NO_TYPES),
     message("damage\0", "iiii\0", &NO_TYPES),
@@ -1783,7 +1783,7 @@ comptime WL_SURFACE_REQUESTS: Array[wl_message, 12] = [
     message("offset\0", "5ii\0", &NO_TYPES),
     message("get_release\0", "7n\0", &NO_TYPES),
 ]
-comptime WL_SURFACE_EVENTS: Array[wl_message, 4] = [
+comptime WL_SURFACE_EVENTS: Array<wl_message, 4> = [
     message("enter\0", "o\0", &NO_TYPES),
     message("leave\0", "o\0", &NO_TYPES),
     message("preferred_buffer_scale\0", "6i\0", &NO_TYPES),
@@ -1834,7 +1834,7 @@ impl WlSurface {
         }.drop()
     }
 
-    export unsafe fn attach(self: Self, buffer: Option[WlBuffer], x: i32, y: i32) {
+    export unsafe fn attach(self: Self, buffer: Option<WlBuffer>, x: i32, y: i32) {
         unsafe {
             wl_proxy_marshal_flags(
                 self.proxy,
@@ -1936,8 +1936,8 @@ impl WlSurface {
 
 @derive(Copy)
 export enum WlSurfaceEvent {
-    Enter(output: Option[WlOutput]),
-    Leave(output: Option[WlOutput]),
+    Enter(output: Option<WlOutput>),
+    Leave(output: Option<WlOutput>),
     PreferredBufferScale(factor: i32),
     PreferredBufferTransform(transform: u32),
 }
@@ -1962,8 +1962,8 @@ impl WlSurfaceEvent {
     }
 }
 
-comptime WL_TOUCH_REQUESTS: Array[wl_message, 1] = [message("release\0", "3\0", &NO_TYPES)]
-comptime WL_TOUCH_EVENTS: Array[wl_message, 7] = [
+comptime WL_TOUCH_REQUESTS: Array<wl_message, 1> = [message("release\0", "3\0", &NO_TYPES)]
+comptime WL_TOUCH_EVENTS: Array<wl_message, 7> = [
     message("down\0", "uuoiff\0", &NO_TYPES),
     message("up\0", "uui\0", &NO_TYPES),
     message("motion\0", "uiff\0", &NO_TYPES),
@@ -2019,7 +2019,7 @@ impl WlTouch {
 
 @derive(Copy)
 export enum WlTouchEvent {
-    Down(serial: u32, time: u32, surface: Option[WlSurface], id: i32, x: f64, y: f64),
+    Down(serial: u32, time: u32, surface: Option<WlSurface>, id: i32, x: f64, y: f64),
     Up(serial: u32, time: u32, id: i32),
     Motion(time: u32, id: i32, x: f64, y: f64),
     Frame,
@@ -2071,7 +2071,7 @@ impl WlTouchEvent {
     }
 }
 
-comptime WP_CURSOR_SHAPE_DEVICE_V1_REQUESTS: Array[wl_message, 2] = [
+comptime WP_CURSOR_SHAPE_DEVICE_V1_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("set_shape\0", "uu\0", &NO_TYPES),
 ]
@@ -2135,7 +2135,7 @@ impl WpCursorShapeDeviceV1 {
     }
 }
 
-comptime WP_CURSOR_SHAPE_MANAGER_V1_REQUESTS: Array[wl_message, 3] = [
+comptime WP_CURSOR_SHAPE_MANAGER_V1_REQUESTS: Array<wl_message, 3> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_pointer\0", "no\0", &NO_TYPES),
     message("get_tablet_tool_v2\0", "no\0", &NO_TYPES),
@@ -2204,7 +2204,7 @@ impl WpCursorShapeManagerV1 {
     }
 }
 
-comptime WP_FRACTIONAL_SCALE_MANAGER_V1_REQUESTS: Array[wl_message, 2] = [
+comptime WP_FRACTIONAL_SCALE_MANAGER_V1_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_fractional_scale\0", "no\0", &NO_TYPES),
 ]
@@ -2272,10 +2272,10 @@ impl WpFractionalScaleManagerV1 {
     }
 }
 
-comptime WP_FRACTIONAL_SCALE_V1_REQUESTS: Array[wl_message, 1] = [
+comptime WP_FRACTIONAL_SCALE_V1_REQUESTS: Array<wl_message, 1> = [
     message("destroy\0", "\0", &NO_TYPES),
 ]
-comptime WP_FRACTIONAL_SCALE_V1_EVENTS: Array[wl_message, 1] = [
+comptime WP_FRACTIONAL_SCALE_V1_EVENTS: Array<wl_message, 1> = [
     message("preferred_scale\0", "u\0", &NO_TYPES),
 ]
 comptime WP_FRACTIONAL_SCALE_V1: wl_interface = interface(
@@ -2338,7 +2338,7 @@ impl WpFractionalScaleV1Event {
     }
 }
 
-comptime WP_POINTER_WARP_V1_REQUESTS: Array[wl_message, 2] = [
+comptime WP_POINTER_WARP_V1_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("warp_pointer\0", "ooffu\0", &NO_TYPES),
 ]
@@ -2412,7 +2412,7 @@ impl WpPointerWarpV1 {
     }
 }
 
-comptime WP_VIEWPORT_REQUESTS: Array[wl_message, 3] = [
+comptime WP_VIEWPORT_REQUESTS: Array<wl_message, 3> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("set_source\0", "ffff\0", &NO_TYPES),
     message("set_destination\0", "ii\0", &NO_TYPES),
@@ -2488,7 +2488,7 @@ impl WpViewport {
     }
 }
 
-comptime WP_VIEWPORTER_REQUESTS: Array[wl_message, 2] = [
+comptime WP_VIEWPORTER_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_viewport\0", "no\0", &NO_TYPES),
 ]
@@ -2551,14 +2551,14 @@ impl WpViewporter {
     }
 }
 
-comptime XDG_SURFACE_REQUESTS: Array[wl_message, 5] = [
+comptime XDG_SURFACE_REQUESTS: Array<wl_message, 5> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_toplevel\0", "n\0", &NO_TYPES),
     message("get_popup\0", "n?oo\0", &NO_TYPES),
     message("set_window_geometry\0", "iiii\0", &NO_TYPES),
     message("ack_configure\0", "u\0", &NO_TYPES),
 ]
-comptime XDG_SURFACE_EVENTS: Array[wl_message, 1] = [message("configure\0", "u\0", &NO_TYPES)]
+comptime XDG_SURFACE_EVENTS: Array<wl_message, 1> = [message("configure\0", "u\0", &NO_TYPES)]
 comptime XDG_SURFACE: wl_interface = interface(
     "xdg_surface\0",
     7,
@@ -2658,7 +2658,7 @@ impl XdgSurfaceEvent {
     }
 }
 
-comptime XDG_TOPLEVEL_REQUESTS: Array[wl_message, 14] = [
+comptime XDG_TOPLEVEL_REQUESTS: Array<wl_message, 14> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("set_parent\0", "?o\0", &NO_TYPES),
     message("set_title\0", "s\0", &NO_TYPES),
@@ -2674,7 +2674,7 @@ comptime XDG_TOPLEVEL_REQUESTS: Array[wl_message, 14] = [
     message("unset_fullscreen\0", "\0", &NO_TYPES),
     message("set_minimized\0", "\0", &NO_TYPES),
 ]
-comptime XDG_TOPLEVEL_EVENTS: Array[wl_message, 4] = [
+comptime XDG_TOPLEVEL_EVENTS: Array<wl_message, 4> = [
     message("configure\0", "iia\0", &NO_TYPES),
     message("close\0", "\0", &NO_TYPES),
     message("configure_bounds\0", "4ii\0", &NO_TYPES),
@@ -2725,7 +2725,7 @@ impl XdgToplevel {
         }.drop()
     }
 
-    export unsafe fn set_parent(self: Self, parent: Option[XdgToplevel]) {
+    export unsafe fn set_parent(self: Self, parent: Option<XdgToplevel>) {
         unsafe {
             wl_proxy_marshal_flags(
                 self.proxy,
@@ -2835,7 +2835,7 @@ impl XdgToplevel {
         }.drop()
     }
 
-    export unsafe fn set_fullscreen(self: Self, output: Option[WlOutput]) {
+    export unsafe fn set_fullscreen(self: Self, output: Option<WlOutput>) {
         unsafe {
             wl_proxy_marshal_flags(
                 self.proxy,
@@ -2890,13 +2890,13 @@ impl XdgToplevelEvent {
     }
 }
 
-comptime XDG_WM_BASE_REQUESTS: Array[wl_message, 4] = [
+comptime XDG_WM_BASE_REQUESTS: Array<wl_message, 4> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("create_positioner\0", "n\0", &NO_TYPES),
     message("get_xdg_surface\0", "no\0", &NO_TYPES),
     message("pong\0", "u\0", &NO_TYPES),
 ]
-comptime XDG_WM_BASE_EVENTS: Array[wl_message, 1] = [message("ping\0", "u\0", &NO_TYPES)]
+comptime XDG_WM_BASE_EVENTS: Array<wl_message, 1> = [message("ping\0", "u\0", &NO_TYPES)]
 comptime XDG_WM_BASE: wl_interface = interface(
     "xdg_wm_base\0",
     7,
@@ -2981,7 +2981,7 @@ impl XdgWmBaseEvent {
     }
 }
 
-comptime ZWP_TEXT_INPUT_MANAGER_V3_REQUESTS: Array[wl_message, 2] = [
+comptime ZWP_TEXT_INPUT_MANAGER_V3_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_text_input\0", "no\0", &NO_TYPES),
 ]
@@ -3049,7 +3049,7 @@ impl ZwpTextInputManagerV3 {
     }
 }
 
-comptime ZWP_TEXT_INPUT_V3_REQUESTS: Array[wl_message, 11] = [
+comptime ZWP_TEXT_INPUT_V3_REQUESTS: Array<wl_message, 11> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("enable\0", "\0", &NO_TYPES),
     message("disable\0", "\0", &NO_TYPES),
@@ -3062,7 +3062,7 @@ comptime ZWP_TEXT_INPUT_V3_REQUESTS: Array[wl_message, 11] = [
     message("show_input_panel\0", "2\0", &NO_TYPES),
     message("hide_input_panel\0", "2\0", &NO_TYPES),
 ]
-comptime ZWP_TEXT_INPUT_V3_EVENTS: Array[wl_message, 9] = [
+comptime ZWP_TEXT_INPUT_V3_EVENTS: Array<wl_message, 9> = [
     message("enter\0", "o\0", &NO_TYPES),
     message("leave\0", "o\0", &NO_TYPES),
     message("preedit_string\0", "?sii\0", &NO_TYPES),
@@ -3190,10 +3190,10 @@ impl ZwpTextInputV3 {
 
 @derive(Copy)
 export enum ZwpTextInputV3Event {
-    Enter(surface: Option[WlSurface]),
-    Leave(surface: Option[WlSurface]),
-    PreeditString(text: Option[*u8], cursor_begin: i32, cursor_end: i32),
-    CommitString(text: Option[*u8]),
+    Enter(surface: Option<WlSurface>),
+    Leave(surface: Option<WlSurface>),
+    PreeditString(text: Option<*u8>, cursor_begin: i32, cursor_end: i32),
+    CommitString(text: Option<*u8>),
     DeleteSurroundingText(before_length: u32, after_length: u32),
     Done(serial: u32),
 }
@@ -3227,7 +3227,7 @@ impl ZwpTextInputV3Event {
     }
 }
 
-comptime ZXDG_DECORATION_MANAGER_V1_REQUESTS: Array[wl_message, 2] = [
+comptime ZXDG_DECORATION_MANAGER_V1_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("get_toplevel_decoration\0", "no\0", &NO_TYPES),
 ]
@@ -3298,8 +3298,8 @@ impl ZxdgDecorationManagerV1 {
     }
 }
 
-comptime ZXDG_EXPORTED_V2_REQUESTS: Array[wl_message, 1] = [message("destroy\0", "\0", &NO_TYPES)]
-comptime ZXDG_EXPORTED_V2_EVENTS: Array[wl_message, 1] = [message("handle\0", "s\0", &NO_TYPES)]
+comptime ZXDG_EXPORTED_V2_REQUESTS: Array<wl_message, 1> = [message("destroy\0", "\0", &NO_TYPES)]
+comptime ZXDG_EXPORTED_V2_EVENTS: Array<wl_message, 1> = [message("handle\0", "s\0", &NO_TYPES)]
 comptime ZXDG_EXPORTED_V2: wl_interface = interface(
     "zxdg_exported_v2\0",
     1,
@@ -3360,7 +3360,7 @@ impl ZxdgExportedV2Event {
     }
 }
 
-comptime ZXDG_EXPORTER_V2_REQUESTS: Array[wl_message, 2] = [
+comptime ZXDG_EXPORTER_V2_REQUESTS: Array<wl_message, 2> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("export_toplevel\0", "no\0", &NO_TYPES),
 ]
@@ -3428,12 +3428,12 @@ impl ZxdgExporterV2 {
     }
 }
 
-comptime ZXDG_TOPLEVEL_DECORATION_V1_REQUESTS: Array[wl_message, 3] = [
+comptime ZXDG_TOPLEVEL_DECORATION_V1_REQUESTS: Array<wl_message, 3> = [
     message("destroy\0", "\0", &NO_TYPES),
     message("set_mode\0", "u\0", &NO_TYPES),
     message("unset_mode\0", "\0", &NO_TYPES),
 ]
-comptime ZXDG_TOPLEVEL_DECORATION_V1_EVENTS: Array[wl_message, 1] = [
+comptime ZXDG_TOPLEVEL_DECORATION_V1_EVENTS: Array<wl_message, 1> = [
     message("configure\0", "u\0", &NO_TYPES),
 ]
 comptime ZXDG_TOPLEVEL_DECORATION_V1: wl_interface = interface(
@@ -3528,7 +3528,7 @@ export trait Object: Copy {
     fn version_max() -> u32
 }
 
-fn proxy_of[T: Object](object: Option[T]) -> Option[*mut u8] {
+fn proxy_of<T: Object>(object: Option<T>) -> Option<*mut u8> {
     match object {
         Some(object) => Some(object.proxy()),
         None => None,

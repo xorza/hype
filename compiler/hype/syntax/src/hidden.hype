@@ -15,7 +15,7 @@ pub struct Hidden { pub c: char, pub end: usize }
 
 /// The character at `at` where no source text holds it as it is: a hidden one, but a tab and a line
 /// end.
-pub fn hidden_at(text: &Str, at: usize) -> Option[Hidden] {
+pub fn hidden_at(text: &Str, at: usize) -> Option<Hidden> {
     mut chars = text[at..].chars()
     let c = chars.next()?
     let end = text.len() - chars.as_str().len()

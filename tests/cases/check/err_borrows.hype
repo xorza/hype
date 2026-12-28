@@ -108,24 +108,24 @@ struct Shelf { last: *dyn Shape }
 
 fn run(f: &mut fn()) { f() }
 
-fn keep_lent[T: Shape](shelf: &mut Shelf, shape: &T) {
+fn keep_lent<T: Shape>(shelf: &mut Shelf, shape: &T) {
     let last: &dyn Shape = shape
     shelf.last = last
 }
 
-fn keep_in_closure[T: Shape](shelf: &mut Shelf, shape: &T) {
+fn keep_in_closure<T: Shape>(shelf: &mut Shelf, shape: &T) {
     run(|| {
         let last: &dyn Shape = shape
         shelf.last = last
     })
 }
 
-fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
+fn keep_inner<T: Shape>(shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
 
-fn twin[T](of: &T) -> T { loop { } }
+fn twin<T>(of: &T) -> T { loop { } }
 
 // It is given the value, which it may keep.
-fn hand[T: Shape](shelf: &mut Shelf, shape: T) { }
+fn hand<T: Shape>(shelf: &mut Shelf, shape: T) { }
 
 fn handed(shelf: &mut Shelf) {
     let n = 1_i64
@@ -145,14 +145,14 @@ fn looped(xs: &mut [i64]) {
     }
 }
 
-struct Slot[X] { x: X }
+struct Slot<X> { x: X }
 
-impl[X] Slot[X] { fn set(self: &mut Self, value: X) { self.x = value.move() } }
+impl<X> Slot<X> { fn set(self: &mut Self, value: X) { self.x = value.move() } }
 
 fn run_with(f: &mut fn(&i64)) { f(&1) }
 
 // What a closure stores is told by the names of what it captures, each two of them once.
-fn captured_twice(a: &mut Slot[&i64], b: &mut Slot[&i64], far: &i64) {
+fn captured_twice(a: &mut Slot<&i64>, b: &mut Slot<&i64>, far: &i64) {
     let near = 1_i64
     run(|| {
         a.set(&near)
@@ -172,13 +172,13 @@ fn moved_in(far: &i64) {
 
 // What a `fn` takes for a type parameter it may keep, so a call gives it what lives as long: in a
 // closure, in a struct, and through a function that is lent the `fn`.
-struct Sink[X] { put: &fn(X) }
+struct Sink<X> { put: &fn(X) }
 
-fn with_setter[X](slot: &mut Slot[X], each: &fn(&mut fn(X))) { each(|x| slot.set(x.move())) }
+fn with_setter<X>(slot: &mut Slot<X>, each: &fn(&mut fn(X))) { each(|x| slot.set(x.move())) }
 
-fn give[X](f: &fn(X), x: X) { f(x.move()) }
+fn give<X>(f: &fn(X), x: X) { f(x.move()) }
 
-fn kept_by_fn(slot: &mut Slot[&i64], sink: &Sink[&i64]) {
+fn kept_by_fn(slot: &mut Slot<&i64>, sink: &Sink<&i64>) {
     with_setter(slot, |set| {
         let near = 1_i64
         set(&near)
@@ -187,7 +187,7 @@ fn kept_by_fn(slot: &mut Slot[&i64], sink: &Sink[&i64]) {
     (sink.put)(&near)
 }
 
-fn kept_through(sink: &Sink[&i64]) {
+fn kept_through(sink: &Sink<&i64>) {
     let near = 1_i64
     give(sink.put, &near)
 }
@@ -204,20 +204,20 @@ fn kept_by_none(f: &fn(&i64), far: &i64) {
 
 // A struct that holds one of these is as exact, and one whose default is one, and a `&mut X` that the
 // `fn` changes holds after the call what the `fn` may hold.
-struct Fill[X] { put: &fn(&mut X) }
+struct Fill<X> { put: &fn(&mut X) }
 
-struct Defaulted[X, F = &fn(X)] { f: F, x: X }
+struct Defaulted<X, F = &fn(X)> { f: F, x: X }
 
-fn fill_of[X](like: X) -> Fill[X] { loop { } }
+fn fill_of<X>(like: X) -> Fill<X> { loop { } }
 
-fn send[X](sink: &Sink[X], x: X) { (sink.put)(x.move()) }
+fn send<X>(sink: &Sink<X>, x: X) { (sink.put)(x.move()) }
 
-fn sent(sink: &Sink[&i64]) {
+fn sent(sink: &Sink<&i64>) {
     let near = 1_i64
     send(sink, &near)
 }
 
-fn by_default(d: &Defaulted[&i64]) {
+fn by_default(d: &Defaulted<&i64>) {
     let near = 1_i64
     (d.f)(&near)
 }
@@ -233,9 +233,9 @@ fn filled(far: &i64) {
 }
 
 // An impl that writes the trait's argument itself is given the trait's `fn` still.
-trait Each[X] { fn each(self: &Self, f: &fn(X)) }
+trait Each<X> { fn each(self: &Self, f: &fn(X)) }
 
-impl Each[&i64] for Buf {
+impl Each<&i64> for Buf {
     fn each(self: &Self, f: &fn(&i64)) {
         let near = 1_i64
         f(&near)
@@ -243,18 +243,18 @@ impl Each[&i64] for Buf {
 }
 
 // A body checked for each type it is called with holds the two of one parameter together.
-fn send_named[X](sink: &Sink[X], x: X) {
+fn send_named<X>(sink: &Sink<X>, x: X) {
     let name = X.name
     (sink.put)(x.move())
 }
 
-fn sent_named(sink: &Sink[&i64], far: &i64) {
+fn sent_named(sink: &Sink<&i64>, far: &i64) {
     let near = 1_i64
     send_named(sink, &near)
 }
 
 // A part of a value of an array is lent, and which value a position is of is not known.
-fn element_replaced(mut xs: Array[Player, 2], at: usize) {
+fn element_replaced(mut xs: Array<Player, 2>, at: usize) {
     let r = &xs[0].hp
     xs[at] = Player(hp: 5)
     show(r)
@@ -330,13 +330,13 @@ fn lent_around(x0: i64) -> Never {
 }
 
 // Two projections first differ at the array index, before the fields are selected.
-fn element_fields(mut xs: Array[Buf, 2], a: usize, b: usize) {
+fn element_fields(mut xs: Array<Buf, 2>, a: usize, b: usize) {
     let held = &xs[a].first
     xs[b].len = 1
     show(held)
 }
 
-fn incomplete(a: &mut Slot[&i64]) {
+fn incomplete(a: &mut Slot<&i64>) {
     run_with(|n| a.x = n)
     missing()
 }

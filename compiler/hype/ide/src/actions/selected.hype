@@ -39,7 +39,7 @@ impl Statements {
 
 impl Selected {
     /// What `at` holds, less the spaces at its ends. `None` where that cuts a token or a comment, or is no token.
-    pub fn new(program: &Program, file: FileId, at: Span) -> Option[Selected] {
+    pub fn new(program: &Program, file: FileId, at: Span) -> Option<Selected> {
         let text = program.sources.files()[file].text()
         let tokens = program.sources.ast(file).tokens()
         let chosen = &text[at.start()..at.end()]
@@ -71,7 +71,7 @@ impl Selected {
     }
 
     /// The nodes that are all of it, those inside others among them.
-    pub fn nodes(self: &Self) -> Vec[NodeId] {
+    pub fn nodes(self: &Self) -> Vec<NodeId> {
         let ast = self.ast()
         mut nodes = Vec.new(self.program.heap)
         for node in ast.ids() {
@@ -83,7 +83,7 @@ impl Selected {
     }
 
     /// The statements of one block that are all of it.
-    pub fn statements(self: &Self) -> Option[Statements] {
+    pub fn statements(self: &Self) -> Option<Statements> {
         let ast = self.ast()
         for block in ast.ids() {
             let statements = match ast.node(block) {
@@ -105,9 +105,9 @@ impl Selected {
     }
 
     /// The statement that it is in, or is, of the innermost block with one.
-    pub fn statement(self: &Self) -> Option[Statements] {
+    pub fn statement(self: &Self) -> Option<Statements> {
         let ast = self.ast()
-        mut found: Option[(statements: Statements, len: usize)] = None
+        mut found: Option<(statements: Statements, len: usize)> = None
         for block in ast.ids() {
             let statements = match ast.node(block) {
                 .Block(statements) => ast.list(statements),
@@ -141,7 +141,7 @@ pub fn has_comment(ast: &Ast, text: &Str, first: TokenId, last: TokenId) -> bool
 }
 
 /// The comments in `at`, a part of a text, each a line of it.
-pub fn comments_in(heap: Heap, ast: &Ast, text: &Str, at: Span) -> Vec[Span] {
+pub fn comments_in(heap: Heap, ast: &Ast, text: &Str, at: Span) -> Vec<Span> {
     let tokens = ast.tokens()
     mut comments = Vec.new(heap)
     mut nth = tokens.at(at.start()).index()

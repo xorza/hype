@@ -15,15 +15,15 @@ struct SystemFs { }
 
 @default
 impl Fs for SystemFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         unsafe { system.open(path, mode) }
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
         unsafe { system.read(file, into) }
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
         unsafe { system.write(file, bytes) }
     }
 
@@ -31,31 +31,31 @@ impl Fs for SystemFs {
         unsafe { system.close(file) }
     }
 
-    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
         unsafe { system.flush(file) }
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         unsafe { system.set_modified(file, time) }
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
         unsafe { system.open_for(path, old) }
     }
 
-    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         unsafe { system.make_own_folder(path) }
     }
 
-    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+    fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
         given_path(heap, |give| unsafe { system.temp_folder(give) })
     }
 
-    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+    fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         unsafe { system.info(path) }
     }
 
-    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+    fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         unsafe { system.is_program(path) }
     }
 
@@ -63,8 +63,8 @@ impl Fs for SystemFs {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
-        mut names: Vec[Result[String, NotUtf8Name]] = Vec.new(heap)
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+        mut names: Vec<Result<String, NotUtf8Name>> = Vec.new(heap)
         unsafe {
             system.list(path, |name| {
                 match text_of(heap, name) {
@@ -83,23 +83,23 @@ impl Fs for SystemFs {
         Ok(names.move())
     }
 
-    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         unsafe { system.make_folder(path) }
     }
 
-    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
         unsafe { system.make_link(path, to) }
     }
 
-    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
         unsafe { system.remove(path) }
     }
 
-    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         unsafe { system.remove_folder(path) }
     }
 
-    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
         let path = without_separators(path)
         unsafe {
             match system.remove(path) {
@@ -113,26 +113,26 @@ impl Fs for SystemFs {
         }
     }
 
-    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
         unsafe { system.rename(from, to) }
     }
 
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         real_path_of(heap, path)
     }
 }
 
 /// As `Fs.real_path` of the system.
-pub fn real_path_of(heap: Heap, path: &Str) -> Result[String, IoError] {
+pub fn real_path_of(heap: Heap, path: &Str) -> Result<String, IoError> {
     given_path(heap, |give| unsafe { system.real_path(path, give) })
 }
 
 /// The path that `ask` gives, once.
 pub fn given_path(
     heap: Heap,
-    ask: &mut fn(&mut fn(&[u8])) -> Result[(), IoError],
-) -> Result[String, IoError] {
-    mut given: Option[String] = None
+    ask: &mut fn(&mut fn(&[u8])) -> Result<(), IoError>,
+) -> Result<String, IoError> {
+    mut given: Option<String> = None
     ask(|path| given = text_of(heap, path))?
     match given.move() {
         Some(path) => Ok(path.move()),
@@ -152,6 +152,6 @@ fn without_separators(whole: &Str) -> &Str {
     &whole[..len]
 }
 
-fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
+fn text_of(heap: Heap, bytes: &[u8]) -> Option<String> {
     Some(String.from(heap, Str.from_bytes(bytes)?))
 }

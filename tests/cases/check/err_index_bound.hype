@@ -2,24 +2,24 @@
 name = "hype.core"
 //- src/main.hype
 @lang(index)
-trait Index[Idx] {
+trait Index<Idx> {
     type Output
     fn index(self: &Self, index: Idx) -> &Self.Output
 }
 
 @lang(index_mut)
-trait IndexMut[Idx]: Missing[Idx] {
+trait IndexMut<Idx>: Missing<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 
 struct Cell { value: i32 }
 
-impl Index[usize] for Cell {
+impl Index<usize> for Cell {
     type Output = i32
     fn index(self: &Self, index: usize) -> &i32 { &self.value }
 }
 
-impl IndexMut[usize] for Cell {
+impl IndexMut<usize> for Cell {
     fn index_mut(self: &mut Self, index: usize) -> &mut i32 { &mut self.value }
 }
 

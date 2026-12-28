@@ -9,7 +9,7 @@ use mir.{LocalId, Mir, Point}
 use program.Program
 use program.adt_region.region_count
 
-pub comptime RegionId = Id[Region]
+pub comptime RegionId = Id<Region>
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
 /// where what outlives it lives on after the call.
@@ -23,7 +23,7 @@ pub struct Region { }
 /// The points of a body, numbered block after block: each block's statements, then its end.
 pub struct Points {
     /// The number of each block's first point, by the block's index, then how many there are.
-    starts: Vec[usize],
+    starts: Vec<usize>,
 }
 
 /// That of the program's constant data, which outlives every other.
@@ -35,13 +35,13 @@ pub(parent) comptime CONSTANT: RegionId = Id.new(0)
 pub struct Regions {
     /// The first region of each local's type, by the local's index, then how many the locals
     /// have.
-    local_starts: Vec[usize],
+    local_starts: Vec<usize>,
     /// How many outlive the body, the first of all: [`CONSTANT`], and those of the result's and
     /// the parameters' types. Each holds every point and its own end.
     universal_count: usize,
     /// The regions of the places read, each one's a run: the locals' first, each at its own
     /// position.
-    pub(parent) lists: Vec[RegionId],
+    pub(parent) lists: Vec<RegionId>,
 }
 
 /// The regions of the type of a place, in their order: a run of [`Regions`]' `lists`.
@@ -70,12 +70,12 @@ impl Points {
         start + at.statement
     }
 
-    pub(parent) fn element(self: &Self, at: Point) -> Id[Element] {
+    pub(parent) fn element(self: &Self, at: Point) -> Id<Element> {
         Id.new(self.index(at))
     }
 
     /// The element of the end of one of the signature's regions.
-    pub(parent) fn end(self: &Self, region: RegionId) -> Id[Element] {
+    pub(parent) fn end(self: &Self, region: RegionId) -> Id<Element> {
         Id.new(self.count() + region.index())
     }
 }

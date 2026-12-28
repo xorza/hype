@@ -24,25 +24,25 @@ pub struct Session { heap: Heap, pub program: Program }
 
 impl Session {
     /// A session of a program compiled for `target`, or of its `tests`.
-    pub fn new(heap: Heap, target: Target, tests: Option[TestKind]) -> Session {
+    pub fn new(heap: Heap, target: Target, tests: Option<TestKind>) -> Session {
         mut program = Program.new(heap, target)
         program.builds = tests
         Session(heap:, program: program.move())
     }
 
     /// A session of a program for an editor, which is read in the place of `before` where there is one.
-    pub fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Session {
+    pub fn for_editor(heap: Heap, target: Target, before: Option<Program>) -> Session {
         Session(heap:, program: Program.for_editor(heap, target, before.move()))
     }
 
     /// Reads the packages of `graph` that are asked for, and every package they depend on.
-    pub fn load(self: &mut Self, graph: &mut PackageGraph) -> Result[Vec[PackageId], LoadError]
+    pub fn load(self: &mut Self, graph: &mut PackageGraph) -> Result<Vec<PackageId>, LoadError>
             uses Clock, Env, Fs, Out, Processes, Threads {
         package_loader.load(self.heap, &mut self.program, graph)
     }
 
     /// Takes the packages of `graph`, whose files are `texts`.
-    pub fn take(self: &mut Self, graph: &PackageGraph, texts: PackageTexts) -> Vec[PackageId]
+    pub fn take(self: &mut Self, graph: &PackageGraph, texts: PackageTexts) -> Vec<PackageId>
             uses Fs, Threads {
         package_loader.give(self.heap, &mut self.program, graph, texts.move())
     }

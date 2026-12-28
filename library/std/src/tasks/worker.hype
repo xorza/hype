@@ -27,23 +27,23 @@ pub struct Worker {
     pub nth: usize,
     pub start: ThreadStart,
     /// What it is started with.
-    work: Placed[Worker],
+    work: Placed<Worker>,
     /// What `start_thread` fills. Nobody waits for its end, as it has none before the program's.
-    pub thread: Array[u64, 3],
+    pub thread: Array<u64, 3>,
     /// What it waits by, where it does not wait in the poller.
     pub signal: u64,
-    ready: Mutex[Ready],
+    ready: Mutex<Ready>,
     /// How many of those another worker may take, for others to look at without the lock.
-    pub free_count: Atomic[usize],
+    pub free_count: Atomic<usize>,
     /// How many operations the running task may still do until the one it woke is any worker's to run, and 0 where none
     /// is held for it.
     steps_ahead: u32,
     /// How many more waits for what is outside the program began here than ended here.
-    pub outside: Atomic[i64],
+    pub outside: Atomic<i64>,
     /// The timers of the tasks that ran here as they set them.
-    timers: Mutex[Timers],
+    timers: Mutex<Timers>,
     /// The time of the first of them, or `NEVER`, for others to look at without the lock.
-    pub first_ns: Atomic[i64],
+    pub first_ns: Atomic<i64>,
     /// Whether a processor is counted as its own.
     has_place: bool,
     turns: u32,
@@ -88,7 +88,7 @@ impl Worker {
     }
 
     /// What `f` gives of its timers, which no other thread reaches until `f` returns.
-    pub unsafe fn with_timers[R](worker: *mut Worker, f: fn(&mut Timers) -> R) -> R {
+    pub unsafe fn with_timers<R>(worker: *mut Worker, f: fn(&mut Timers) -> R) -> R {
         unsafe {
             (*worker).timers.lock(move |timers| unsafe {
                 let result = f(timers)
@@ -102,7 +102,7 @@ impl Worker {
     }
 
     /// What `f` gives of its tasks that are ready, which no other thread reaches until `f` returns.
-    pub unsafe fn with_ready[R](worker: *mut Worker, f: fn(&mut Ready) -> R) -> R {
+    pub unsafe fn with_ready<R>(worker: *mut Worker, f: fn(&mut Ready) -> R) -> R {
         unsafe {
             (*worker).ready.lock(move |ready| unsafe {
                 let result = f(ready)
@@ -180,7 +180,7 @@ impl Worker {
             let scheduler = &*(*worker).scheduler
             (*worker).turns += 1
             // The time, once it was asked for: it is asked again after a wait.
-            mut now: Option[i64] = None
+            mut now: Option<i64> = None
             // Whether tasks may be its own that nobody was called for.
             mut has_looked = false
             if (*worker).turns == TURNS_PER_LOOK {
@@ -226,7 +226,7 @@ impl Worker {
 
     /// The first of its own tasks, whether it leaves more that another may take, and whether nobody was called for one
     /// of them.
-    unsafe fn own(worker: *mut Worker) -> Option[(task: *mut Task, is_more: bool, is_moved: bool)] {
+    unsafe fn own(worker: *mut Worker) -> Option<(task: *mut Task, is_more: bool, is_moved: bool)> {
         unsafe {
             (*worker).steps_ahead = 0
             Worker.with_ready(worker, |ready| unsafe {
@@ -238,7 +238,7 @@ impl Worker {
 
     /// Waits until it is called, or where it is the keeper until a socket has something or a timer's time is
     /// up. `now` is the time, where it was asked for since the worker ran a task.
-    unsafe fn wait(worker: *mut Worker, now: Option[i64]) {
+    unsafe fn wait(worker: *mut Worker, now: Option<i64>) {
         unsafe {
             let scheduler = &*(*worker).scheduler
             mut now = now

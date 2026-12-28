@@ -16,7 +16,7 @@ pub struct NewFile {
 
 impl NewFile {
     /// Writes the next of its bytes. It is closed with the last, or by an error.
-    pub fn write(self: Self, bytes: &[u8]) -> Result[Option[NewFile], ExtractError] from (self, Fs)
+    pub fn write(self: Self, bytes: &[u8]) -> Result<Option<NewFile>, ExtractError> from (self, Fs)
             uses Fs {
         mut file = self.move()
         let written = if bytes.is_empty() { Ok(()) } else { file.file.write(bytes) }

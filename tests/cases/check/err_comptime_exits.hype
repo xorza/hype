@@ -7,8 +7,8 @@ comptime STATED: i32 = { return 3 }
 comptime BARE: i32 = return 3
 comptime LOOPED = loop { return }
 comptime PAIR = (a: { return }, b: 1_i32)
-comptime FAILED: Result[i32, i32] = { fail 1_i32 }
-comptime ASKED: Option[i32] = { Some(None?) }
+comptime FAILED: Result<i32, i32> = { fail 1_i32 }
+comptime ASKED: Option<i32> = { Some(None?) }
 
 // What is wrong in the value given is told as well.
 comptime WRONG: i32 = { return missing }

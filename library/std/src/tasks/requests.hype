@@ -12,18 +12,18 @@ use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
 pub struct Requests {
     /// How many were made while somebody listened. One who listens is asked by each past the number as it began.
-    made: Atomic[usize],
+    made: Atomic<usize>,
     /// How many of them those that wait were called for.
-    told: Atomic[usize],
+    told: Atomic<usize>,
     /// How many listen.
-    listening: Atomic[usize],
-    state: Mutex[State],
+    listening: Atomic<usize>,
+    state: Mutex<State>,
 }
 
 struct State {
     /// How many listen, or have a `Screen` that is put back first.
     users: usize,
-    waiters: Waiters[()],
+    waiters: Waiters<()>,
     /// What Linux and macOS did on each signal before anybody listened, and do again once nobody does.
     before: Before,
     /// Whether Windows has the function that it calls.
@@ -31,7 +31,7 @@ struct State {
 }
 
 /// An action for each of three signals, as `set_action` of either system takes one.
-pub comptime Before = Array[Array[u64, 4], 3]
+pub comptime Before = Array<Array<u64, 4>, 3>
 
 impl State {
     unsafe fn start(self: &mut Self, poller: &Poller) {
@@ -134,7 +134,7 @@ impl Requests {
     }
 
     /// Waits for a request past the number `last`.
-    pub async unsafe fn wait(self: &Self, last: usize) -> Result[(), Stopped] {
+    pub async unsafe fn wait(self: &Self, last: usize) -> Result<(), Stopped> {
         let task = this_task().await()
         if unsafe { Task.is_of_world(task) } {
             panic(
@@ -142,8 +142,8 @@ impl Requests {
             )
         }
         unsafe { begin(task).await()? }
-        mut waiter: Waiter[()] = Waiter.new(task, None)
-        let at: *mut Waiter[()] = &mut waiter
+        mut waiter: Waiter<()> = Waiter.new(task, None)
+        let at: *mut Waiter<()> = &mut waiter
         unsafe {
             let is_made = self.state.lock(|state| unsafe {
                 // Those before this look are told of here, as who comes after them waits for none of them. One that is made after it

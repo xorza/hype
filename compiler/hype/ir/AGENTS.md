@@ -57,7 +57,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   decides which copies become loads and stores, and how a value is passed. A value of many is copied as memory.
 - **A switch on an enum tests the number that is stored**, and not the variant's position made from it, so a match on a hidden
   tag is as short as on one of its own.
-- **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[u64]` is two. Refused: the address
+- **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option<u64>` is two. Refused: the address
   of a copy, a store and a load for each `next()`; System V's classes, which are for C.
 - **A struct on its way to C or from it is taken apart by the rules of the target**, `c_rules`, into parts that are words or floats, not its
   scalars. What is placed where is `codegen`'s, which asks for the same parts. A part that ends past the struct, as of 11 bytes, is read from a

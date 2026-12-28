@@ -22,7 +22,7 @@ fn hide(words: &mut [u64]) {
 /// What the compiler computed of each conversion, or its run did where `is_hidden`.
 fn of_all(is_hidden: bool) -> u64 {
     // The bounds of each integer and of what each float holds exactly, and what is beside them.
-    mut words: Array[u64, 32] = [
+    mut words: Array<u64, 32> = [
         0, 1, 63, 64, 127, 128, 255, 256, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0x10_ffff, 0x11_0000,
         0xff_ffff, 0x100_0001, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x1_0000_0000,
         0x20_0000_0000_0001, 0x7fff_ffff_ffff_ffff, 0x8000_0000_0000_0000, 0x8000_0000_0000_0001,
@@ -88,15 +88,15 @@ fn of_all(is_hidden: bool) -> u64 {
 }
 
 /// Gathers what a number is as each type.
-fn of_value[S](hash: u64, value: S) -> u64 {
-    mut hash = into[S, i7](hash, value)
-    hash = into[S, u8](hash, value)
-    hash = into[S, i32](hash, value)
-    hash = into[S, u64](hash, value)
-    hash = into[S, f32](hash, value)
-    hash = into[S, f64](hash, value)
+fn of_value<S>(hash: u64, value: S) -> u64 {
+    mut hash = into<S, i7>(hash, value)
+    hash = into<S, u8>(hash, value)
+    hash = into<S, i32>(hash, value)
+    hash = into<S, u64>(hash, value)
+    hash = into<S, f32>(hash, value)
+    hash = into<S, f64>(hash, value)
     comptime if S.name != "f32" && S.name != "f64" {
-        hash = into[S, char](hash, value)
+        hash = into<S, char>(hash, value)
         for word in &[
             u64.wrapping_from(i7.wrapping_from(value)),
             u64.wrapping_from(u8.wrapping_from(value)),
@@ -109,7 +109,7 @@ fn of_value[S](hash: u64, value: S) -> u64 {
     hash
 }
 
-fn into[S, T](hash: u64, value: S) -> u64 {
+fn into<S, T>(hash: u64, value: S) -> u64 {
     comptime NAME = T.name
     let made = T.checked_from(value) else { return gathered(hash, 1) }
     mut hash = hash

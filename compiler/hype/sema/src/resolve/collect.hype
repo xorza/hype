@@ -76,14 +76,14 @@ impl Collector {
 
     /// The modules of each package after those of the packages it depends on, `core` first, and
     /// otherwise as they were added.
-    fn modules_in_order(self: &Self) -> Vec[ModuleId] {
+    fn modules_in_order(self: &Self) -> Vec<ModuleId> {
         let heap = self.program.heap
         let packages = &self.program.sources.packages
         let modules = &self.program.sources.modules
         mut seen = BitSet.new(heap, packages.len())
-        mut ordered: Vec[ModuleId] = Vec.new(heap)
-        mut open: Vec[Open] = Vec.new(heap)
-        mut roots: Vec[PackageId] = Vec.new(heap)
+        mut ordered: Vec<ModuleId> = Vec.new(heap)
+        mut open: Vec<Open> = Vec.new(heap)
+        mut roots: Vec<PackageId> = Vec.new(heap)
         if self.program.sources.core is Some(core) {
             roots.push(core)
         }
@@ -527,9 +527,9 @@ impl Collector {
         kind: DefKind,
         name: TokenId,
         attributes: NodeList,
-    ) -> Result[Option[LangItem], Reported] {
+    ) -> Result<Option<LangItem>, Reported> {
         let file = self.program.sources.modules[module].file
-        mut found: Result[Option[LangItem], Reported] = Ok(None)
+        mut found: Result<Option<LangItem>, Reported> = Ok(None)
         for nth in 0..attributes.len() {
             let attribute = self.nth(module, attributes, nth)
             let ast = self.program.sources.ast(file)
@@ -571,7 +571,7 @@ impl Collector {
 
 /// What the `@lang` at `attribute` marks a block of a built-in type's functions with, if it does: `@lang`
 /// or `@lang(integer)`. `text` is the file's.
-fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option[ImplMark] {
+fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option<ImplMark> {
     match LangMarker.read(ast, ast.marker(text, attribute)) {
         .Bare => Some(ImplMark.Lang),
         .Named(name) if is_name(ast, text, name, "integer") => Some(ImplMark.Integer),

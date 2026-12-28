@@ -69,7 +69,7 @@ File
             args:
               Int 0
     Impl safety=Safe
-      implemented: Bracket
+      implemented: Generic
         base: Name Index
         args:
           Name usize
@@ -130,7 +130,7 @@ File
       generics:
         TypeParam name=T
         TypeParam name=A
-      ty: Bracket
+      ty: Generic
         base: Name Vec
         args:
           Name T
@@ -191,11 +191,11 @@ File
         TypeParam name=T
         ValueParam name=N
           ty: Name usize
-      implemented: Bracket
+      implemented: Generic
         base: Name Index
         args:
           Name usize
-      ty: Bracket
+      ty: Generic
         base: Name Array
         args:
           Name T
@@ -219,7 +219,7 @@ File
       generics:
         TypeParam name=T
       implemented: Name Sync
-      ty: Bracket
+      ty: Generic
         base: Name Shared
         args:
           Name T

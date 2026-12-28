@@ -1,11 +1,11 @@
 src/main.hype:2:23: error: expected a name
-enum Option[T] { Some(value.move(): T), None }
+enum Option<T> { Some(value.move(): T), None }
                       ^^^^^^^^^^^^
 src/main.hype:7:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
     fn index(self: &Cell, index: Idx) -> &Self.Output
                    ^^^^^
 src/main.hype:12:13: error: `Missing` is not declared
-fn bound[T: Missing](item: T) { item.absent() }
+fn bound<T: Missing>(item: T) { item.absent() }
             ^^^^^^^
 src/main.hype:19:6: error: this impl of `Clock` overlaps another: some type fits both
 impl Clock for Stopped { fn now(self: &Self) { } }
@@ -22,7 +22,7 @@ struct Cell { value: i32 }
 src/main.hype:22:4: error: the item `@lang(main_failed)` marks is named `main_failed`
 fn Cell() { }
    ^^^^
-src/main.hype:29:7: error: `@lang(iterator)` marks an item of another shape: `Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option[Self.Item]`
+src/main.hype:29:7: error: `@lang(iterator)` marks an item of another shape: `Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option<Self.Item>`
 trait Iterator {
       ^^^^^^^^
 src/main.hype:36:10: error: `IntoIter` is already declared
@@ -41,13 +41,13 @@ src/main.hype:46:36: error: expected an effect
 test "not an effect" fn() uses dyn i32 { }
                                    ^^^
 src/main.hype:48:22: error: `Absent` is not declared
-struct Defaulted[T = Absent, U = Defaulted] { value: T, other: U }
+struct Defaulted<T = Absent, U = Defaulted> { value: T, other: U }
                      ^^^^^^
 src/main.hype:49:21: error: `[i32]` has no size of its own, so it is held behind a reference or a pointer
-struct Sizeless[T = [i32]] { value: &T }
+struct Sizeless<T = [i32]> { value: &T }
                     ^^^^^
 src/main.hype:52:31: error: `Open` is must-close, and `T` of `Sizeless` takes no must-close type: a parameter marked `@must_close` does
-struct Shut { value: Sizeless[Open] }
+struct Shut { value: Sizeless<Open> }
                               ^^^^
 src/shadow.hype:2:12: error: the item `@lang(writer)` marks is named `Writer`
 pub struct u8 { n: i32 }

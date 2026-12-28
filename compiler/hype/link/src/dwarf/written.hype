@@ -13,7 +13,7 @@ pub(parent) struct Written {
     /// Those of the places that the variables are in.
     pub(parent) places: File,
     /// Where the entries name a list by its offset, which here is from the first of these functions'.
-    pub(parent) links: Vec[ListLink],
+    pub(parent) links: Vec<ListLink>,
 }
 
 /// By where in the entries it is.

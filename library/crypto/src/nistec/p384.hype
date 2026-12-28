@@ -128,7 +128,7 @@ impl Point for P384Point {
         ]
     }
 
-    fn from_bytes(b: &[u8]) -> Option[P384Point] {
+    fn from_bytes(b: &[u8]) -> Option<P384Point> {
         // Point at infinity.
         if b.len() == 1 && b[0] == 0 {
             return Some(P384Point.infinity())
@@ -163,7 +163,7 @@ impl Point for P384Point {
         out
     }
 
-    fn bytes_x(self: &Self) -> Option[KeyBytes] {
+    fn bytes_x(self: &Self) -> Option<KeyBytes> {
         if self.z.is_zero() == 1 {
             return None
         }
@@ -245,11 +245,11 @@ impl Point for P384Point {
 
 /// The first 15 multiples of a point at offset -1, so [1]P is at table[0], [15]P is at table[14], and [0]P is implicitly
 /// the identity point.
-struct P384Table { points: Array[P384Point, 15] }
+struct P384Table { points: Array<P384Point, 15> }
 
 impl P384Table {
     fn new(q: &P384Point) -> P384Table {
-        mut points = Array[P384Point, 15].filled(*q)
+        mut points = Array<P384Point, 15>.filled(*q)
         for i in 1..15_usize {
             points[i] = if i % 2 == 1 { points[i / 2].double() } else { points[i - 1].add(q) }
         }
@@ -268,12 +268,12 @@ impl P384Table {
 }
 
 bench "P-384 by the generator" fn(heap: Heap, bench: Bench) {
-    let scalar = Array[u8, P384_ELEMENT_LEN].filled(0x5a)
+    let scalar = Array<u8, P384_ELEMENT_LEN>.filled(0x5a)
     bench.run(|| P384Point.scalar_base_mult(&scalar))
 }
 
 bench "P-384 by a point" fn(heap: Heap, bench: Bench) {
-    let scalar = Array[u8, P384_ELEMENT_LEN].filled(0x5a)
+    let scalar = Array<u8, P384_ELEMENT_LEN>.filled(0x5a)
     let point = P384_GENERATOR.double()
     bench.run(|| point.scalar_mult(&scalar))
 }

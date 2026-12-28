@@ -22,11 +22,11 @@ export trait Part: Copy + Show {
 /// A part that is an integer.
 export trait IntegerPart: Part +
     Ord +
-    BitAnd[Self] +
-    BitOr[Self] +
-    BitXor[Self] +
-    Shl[Self] +
-    Shr[Self] +
+    BitAnd<Self> +
+    BitOr<Self> +
+    BitXor<Self> +
+    Shl<Self> +
+    Shr<Self> +
     Not { }
 
 /// A part that is a float.
@@ -117,13 +117,13 @@ impl FloatPart for f64 { }
 /// larger takes several steps. It takes as long whatever the parts are, but for one that panics.
 @lang(simd)
 @derive(Copy)
-export struct Simd[T: Part, comptime N: usize] { parts: Array[T, N] }
+export struct Simd<T: Part, comptime N: usize> { parts: Array<T, N> }
 
-/// For each part of a `Simd[T, N]`, whether something holds of it.
+/// For each part of a `Simd<T, N>`, whether something holds of it.
 @derive(Copy)
-export struct Mask[T: Part, comptime N: usize] {
+export struct Mask<T: Part, comptime N: usize> {
     /// All ones where it holds, else zero.
-    parts: Simd[T.Bits, N],
+    parts: Simd<T.Bits, N>,
 }
 
 /// Stops the compiler where a `Simd` is made of a number of parts it does not have.
@@ -133,9 +133,9 @@ fn held_count(count: usize) {
     }
 }
 
-impl[T: Part, comptime N: usize] Simd[T, N] {
+impl<T: Part, comptime N: usize> Simd<T, N> {
     /// One of these parts, the first at 0.
-    export fn of(parts: Array[T, N]) -> Self {
+    export fn of(parts: Array<T, N>) -> Self {
         comptime HELD: () = held_count(N)
         Simd(parts:)
     }
@@ -161,33 +161,33 @@ impl[T: Part, comptime N: usize] Simd[T, N] {
         unsafe { at.write(self) }
     }
 
-    export fn to_array(self: Self) -> Array[T, N] {
+    export fn to_array(self: Self) -> Array<T, N> {
         self.parts
     }
 
     /// The bytes of `a` as parts of the type `T`, the lowest byte of a part first. One of another size
     /// is an error.
-    export fn from_bits[U: Part, comptime M: usize](a: Simd[U, M]) -> Self {
+    export fn from_bits<U: Part, comptime M: usize>(a: Simd<U, M>) -> Self {
         comptime COUNT: () = held_count(N)
-        comptime HELD: () = held_size(size_of[Simd[U, M]](), size_of[Self]())
+        comptime HELD: () = held_size(size_of<Simd<U, M>>(), size_of<Self>())
         simd_from_bits(a)
     }
 
     /// Each part of `a` as `T.from` converts it, which panics where one does not fit. The processor converts
     /// several at once between `f16` and `f32`.
-    export fn from_each[U: Part](a: Simd[U, N]) -> Self {
+    export fn from_each<U: Part>(a: Simd<U, N>) -> Self {
         comptime HELD: () = held_count(N)
         comptime if T.name == "f32" && U.name == "f16" {
             return simd_converted(a)
         }
         comptime if T.name == "f16" && U.name == "f32" {
-            let made = simd_converted[T, U, N](a)
+            let made = simd_converted<T, U, N>(a)
             // One that was no infinity before is a panic below.
-            if !has_infinite_half(simd_from_bits[T.Bits, N, T, N](made)) {
+            if !has_infinite_half(simd_from_bits<T.Bits, N, T, N>(made)) {
                 return made
             }
         }
-        mut made = Array[T, N].filled(T.from(a.parts[0]))
+        mut made = Array<T, N>.filled(T.from(a.parts[0]))
         for nth in 1..N {
             made[nth] = T.from(a.parts[nth])
         }
@@ -200,38 +200,38 @@ impl[T: Part, comptime N: usize] Simd[T, N] {
     }
 
     /// Where the two are equal at a place.
-    export fn eq_each(self: Self, other: Self) -> Mask[T, N] {
-        Mask(parts: simd_eq[T, T.Bits, N](self, other))
+    export fn eq_each(self: Self, other: Self) -> Mask<T, N> {
+        Mask(parts: simd_eq<T, T.Bits, N>(self, other))
     }
 
-    export fn ne_each(self: Self, other: Self) -> Mask[T, N] {
+    export fn ne_each(self: Self, other: Self) -> Mask<T, N> {
         !self.eq_each(other)
     }
 
     /// Where it is less than `other` at a place. Of a NaN no comparison but `ne_each` holds.
-    export fn lt_each(self: Self, other: Self) -> Mask[T, N] {
-        Mask(parts: simd_lt[T, T.Bits, N](self, other))
+    export fn lt_each(self: Self, other: Self) -> Mask<T, N> {
+        Mask(parts: simd_lt<T, T.Bits, N>(self, other))
     }
 
-    export fn le_each(self: Self, other: Self) -> Mask[T, N] {
-        comptime if is_float[T]() {
-            Mask(parts: simd_le[T, T.Bits, N](self, other))
+    export fn le_each(self: Self, other: Self) -> Mask<T, N> {
+        comptime if is_float<T>() {
+            Mask(parts: simd_le<T, T.Bits, N>(self, other))
         } else {
             !other.lt_each(self)
         }
     }
 
-    export fn gt_each(self: Self, other: Self) -> Mask[T, N] {
+    export fn gt_each(self: Self, other: Self) -> Mask<T, N> {
         other.lt_each(self)
     }
 
-    export fn ge_each(self: Self, other: Self) -> Mask[T, N] {
+    export fn ge_each(self: Self, other: Self) -> Mask<T, N> {
         other.le_each(self)
     }
 
     /// The smaller of the two at each place: a NaN where either is one, and `-0.0` is less than `0.0`.
     export fn min(self: Self, other: Self) -> Self {
-        comptime if is_wide_integer[T]() {
+        comptime if is_wide_integer<T>() {
             self.lt_each(other).select(self, other)
         } else {
             simd_min(self, other)
@@ -240,7 +240,7 @@ impl[T: Part, comptime N: usize] Simd[T, N] {
 
     /// The larger of the two at each place, as `min`.
     export fn max(self: Self, other: Self) -> Self {
-        comptime if is_wide_integer[T]() {
+        comptime if is_wide_integer<T>() {
             self.lt_each(other).select(other, self)
         } else {
             simd_max(self, other)
@@ -248,7 +248,7 @@ impl[T: Part, comptime N: usize] Simd[T, N] {
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> Simd<T, N> {
     /// The low bits of each sum, as a number's `wrapping_add`.
     export fn wrapping_add(self: Self, other: Self) -> Self {
         simd_add(self, other)
@@ -266,7 +266,7 @@ impl[T: IntegerPart, comptime N: usize] Simd[T, N] {
 
     /// Each sum, and the largest or the smallest number of the type where one is past it.
     export fn saturating_add(self: Self, other: Self) -> Self {
-        comptime if size_of[T]() <= 2 {
+        comptime if size_of<T>() <= 2 {
             simd_saturating_add(self, other)
         } else {
             let sum = simd_add(self, other)
@@ -275,18 +275,18 @@ impl[T: IntegerPart, comptime N: usize] Simd[T, N] {
     }
 
     export fn saturating_sub(self: Self, other: Self) -> Self {
-        comptime if size_of[T]() <= 2 {
+        comptime if size_of<T>() <= 2 {
             simd_saturating_sub(self, other)
         } else {
             comptime ZERO: T = T.wrapping_from(0_u8)
             let left = simd_sub(self, other)
-            let limit = comptime if is_signed[T]() { limit_past(self) } else { Self.filled(ZERO) }
+            let limit = comptime if is_signed<T>() { limit_past(self) } else { Self.filled(ZERO) }
             past_difference(self, other, left).select(limit, left)
         }
     }
 
     /// Each part of `a` as `T.wrapping_from` converts it, which keeps the low bits.
-    export fn wrapping_from_each[U: IntegerPart](a: Simd[U, N]) -> Self {
+    export fn wrapping_from_each<U: IntegerPart>(a: Simd<U, N>) -> Self {
         comptime ZERO: T = T.wrapping_from(0_u8)
         mut made = Self.filled(ZERO)
         for nth in 0..N {
@@ -301,7 +301,7 @@ impl[T: IntegerPart, comptime N: usize] Simd[T, N] {
     }
 }
 
-impl[T: FloatPart, comptime N: usize] Simd[T, N] {
+impl<T: FloatPart, comptime N: usize> Simd<T, N> {
     /// `self * b + c` at each place, rounded once.
     export fn mul_add(self: Self, b: Self, c: Self) -> Self {
         simd_mul_add(self, b, c)
@@ -314,9 +314,9 @@ impl[T: FloatPart, comptime N: usize] Simd[T, N] {
     }
 }
 
-impl Simd[u8, 16] {
+impl Simd<u8, 16> {
     /// The byte at each of the places, and 0 for one past the last.
-    export fn lookup[comptime N: usize](self: Self, places: Simd[u8, N]) -> Simd[u8, N] {
+    export fn lookup<comptime N: usize>(self: Self, places: Simd<u8, N>) -> Simd<u8, N> {
         simd_lookup(self, places)
     }
 
@@ -332,7 +332,7 @@ impl Simd[u8, 16] {
     }
 }
 
-impl Simd[u64, 2] {
+impl Simd<u64, 2> {
     /// The product without carries of the first part of each, 128 bits, the low half first.
     export fn mul_carryless(self: Self, other: Self) -> Self {
         simd_mul_carryless(self, other)
@@ -340,9 +340,9 @@ impl Simd[u64, 2] {
 }
 
 /// The parts `BY` places further along, the last ones around to the start.
-export fn rotated[comptime BY: usize, T: Part, comptime N: usize](a: Simd[T, N]) -> Simd[T, N] {
+export fn rotated<comptime BY: usize, T: Part, comptime N: usize>(a: Simd<T, N>) -> Simd<T, N> {
     comptime HELD: () = held_places(BY, N)
-    simd_rotated[T, N, BY](a)
+    simd_rotated<T, N, BY>(a)
 }
 
 fn held_places(by: usize, count: usize) {
@@ -358,33 +358,33 @@ fn held_size(from: usize, to: usize) {
 }
 
 /// Whether the parts are floats.
-fn is_float[T]() -> bool {
+fn is_float<T>() -> bool {
     T.name == "f16" || T.name == "f32" || T.name == "f64"
 }
 
 /// Whether one of the `f16` that have the bits is an infinity.
-fn has_infinite_half[M: IntegerPart, comptime N: usize](bits: Simd[M, N]) -> bool {
+fn has_infinite_half<M: IntegerPart, comptime N: usize>(bits: Simd<M, N>) -> bool {
     comptime DOUBLED: M = M.wrapping_from(0xf800_u16)
     (bits << 1).eq_each(Simd.filled(DOUBLED)).any()
 }
 
 /// Whether they are integers with a sign.
-fn is_signed[T]() -> bool {
+fn is_signed<T>() -> bool {
     T.name == "i8" || T.name == "i16" || T.name == "i32" || T.name == "i64" || T.name == "isize"
 }
 
 /// Whether they are integers of 64 bits, for which a processor has fewer instructions.
-fn is_wide_integer[T]() -> bool {
-    size_of[T]() == 8 && !is_float[T]()
+fn is_wide_integer<T>() -> bool {
+    size_of<T>() == 8 && !is_float<T>()
 }
 
 /// Where the sum of `a` and `b`, whose low bits are `sum`, does not fit.
-fn past_sum[T: IntegerPart, comptime N: usize](
-    a: Simd[T, N],
-    b: Simd[T, N],
-    sum: Simd[T, N],
-) -> Mask[T, N] {
-    comptime if is_signed[T]() {
+fn past_sum<T: IntegerPart, comptime N: usize>(
+    a: Simd<T, N>,
+    b: Simd<T, N>,
+    sum: Simd<T, N>,
+) -> Mask<T, N> {
+    comptime if is_signed<T>() {
         // Both have the other sign than it.
         is_below_zero((a ^ sum) & (b ^ sum))
     } else {
@@ -393,43 +393,43 @@ fn past_sum[T: IntegerPart, comptime N: usize](
 }
 
 /// Where `a` less `b`, whose low bits are `left`, does not fit.
-fn past_difference[T: IntegerPart, comptime N: usize](
-    a: Simd[T, N],
-    b: Simd[T, N],
-    left: Simd[T, N],
-) -> Mask[T, N] {
-    comptime if is_signed[T]() { is_below_zero((a ^ b) & (a ^ left)) } else { a.lt_each(b) }
+fn past_difference<T: IntegerPart, comptime N: usize>(
+    a: Simd<T, N>,
+    b: Simd<T, N>,
+    left: Simd<T, N>,
+) -> Mask<T, N> {
+    comptime if is_signed<T>() { is_below_zero((a ^ b) & (a ^ left)) } else { a.lt_each(b) }
 }
 
-fn is_below_zero[T: IntegerPart, comptime N: usize](a: Simd[T, N]) -> Mask[T, N] {
+fn is_below_zero<T: IntegerPart, comptime N: usize>(a: Simd<T, N>) -> Mask<T, N> {
     comptime ZERO: T = T.wrapping_from(0_u8)
     a.lt_each(Simd.filled(ZERO))
 }
 
 /// The number that a sum or a difference which begins with `a` and does not fit is nearest to.
-fn limit_past[T: IntegerPart, comptime N: usize](a: Simd[T, N]) -> Simd[T, N] {
-    comptime LARGEST: T = largest[T]()
-    comptime if is_signed[T]() {
-        a >> 8 * u32.from(size_of[T]()) - 1 ^ Simd.filled(LARGEST)
+fn limit_past<T: IntegerPart, comptime N: usize>(a: Simd<T, N>) -> Simd<T, N> {
+    comptime LARGEST: T = largest<T>()
+    comptime if is_signed<T>() {
+        a >> 8 * u32.from(size_of<T>()) - 1 ^ Simd.filled(LARGEST)
     } else {
         Simd.filled(LARGEST)
     }
 }
 
 /// The largest number of an integer type.
-fn largest[T]() -> T {
+fn largest<T>() -> T {
     comptime ONES: T = T.wrapping_from(-1_i8)
     comptime ONE: T = T.wrapping_from(1_u8)
-    comptime if is_signed[T]() { !(ONE << T.from(8 * size_of[T]() - 1)) } else { ONES }
+    comptime if is_signed<T>() { !(ONE << T.from(8 * size_of<T>() - 1)) } else { ONES }
 }
 
-impl[T: Part, comptime N: usize] Add[Simd[T, N]] for Simd[T, N] {
+impl<T: Part, comptime N: usize> Add<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     /// Each sum. One of integers that does not fit is a panic, as a number's.
     fn add(self: Self, rhs: Self) -> Self {
         let sum = simd_add(self, rhs)
-        comptime if !is_float[T]() {
+        comptime if !is_float<T>() {
             if past_sum(self, rhs, sum).any() {
                 for nth in 0..N {
                     (self.parts[nth] + rhs.parts[nth]).drop()
@@ -440,13 +440,13 @@ impl[T: Part, comptime N: usize] Add[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: Part, comptime N: usize] Sub[Simd[T, N]] for Simd[T, N] {
+impl<T: Part, comptime N: usize> Sub<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     /// Each difference, as `add`.
     fn sub(self: Self, rhs: Self) -> Self {
         let left = simd_sub(self, rhs)
-        comptime if !is_float[T]() {
+        comptime if !is_float<T>() {
             if past_difference(self, rhs, left).any() {
                 for nth in 0..N {
                     (self.parts[nth] - rhs.parts[nth]).drop()
@@ -457,13 +457,13 @@ impl[T: Part, comptime N: usize] Sub[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: Part, comptime N: usize] Mul[Simd[T, N]] for Simd[T, N] {
+impl<T: Part, comptime N: usize> Mul<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     /// Each product, as `add`. Those of integers are made one after another: `wrapping_mul` makes
     /// several at once.
     fn mul(self: Self, rhs: Self) -> Self {
-        comptime if is_float[T]() {
+        comptime if is_float<T>() {
             simd_mul(self, rhs)
         } else {
             mut made = self
@@ -475,7 +475,7 @@ impl[T: Part, comptime N: usize] Mul[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: FloatPart, comptime N: usize] Div[Simd[T, N]] for Simd[T, N] {
+impl<T: FloatPart, comptime N: usize> Div<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     fn div(self: Self, rhs: Self) -> Self {
@@ -483,22 +483,22 @@ impl[T: FloatPart, comptime N: usize] Div[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: Part + Neg, comptime N: usize] Neg for Simd[T, N] {
+impl<T: Part + Neg, comptime N: usize> Neg for Simd<T, N> {
     type Output = Self
 
     /// Each with the other sign. The smallest integer of a type is a panic, as a number's.
     fn neg(self: Self) -> Self {
-        comptime if is_float[T]() {
+        comptime if is_float<T>() {
             comptime SIGN: T = -T.from(0_u8)
-            let sign = Simd[T.Bits, N].from_bits(Simd[T, N].filled(SIGN))
-            Simd.from_bits(Simd[T.Bits, N].from_bits(self) ^ sign)
+            let sign = Simd<T.Bits, N>.from_bits(Simd<T, N>.filled(SIGN))
+            Simd.from_bits(Simd<T.Bits, N>.from_bits(self) ^ sign)
         } else {
             Self.filled(T.from(0_u8)) - self
         }
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] BitAnd[Simd[T, N]] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> BitAnd<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     fn bit_and(self: Self, rhs: Self) -> Self {
@@ -506,7 +506,7 @@ impl[T: IntegerPart, comptime N: usize] BitAnd[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] BitOr[Simd[T, N]] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> BitOr<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     fn bit_or(self: Self, rhs: Self) -> Self {
@@ -514,7 +514,7 @@ impl[T: IntegerPart, comptime N: usize] BitOr[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] BitXor[Simd[T, N]] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> BitXor<Simd<T, N>> for Simd<T, N> {
     type Output = Self
 
     fn bit_xor(self: Self, rhs: Self) -> Self {
@@ -522,7 +522,7 @@ impl[T: IntegerPart, comptime N: usize] BitXor[Simd[T, N]] for Simd[T, N] {
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] Not for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> Not for Simd<T, N> {
     type Output = Self
 
     fn not(self: Self) -> Self {
@@ -531,93 +531,93 @@ impl[T: IntegerPart, comptime N: usize] Not for Simd[T, N] {
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] Shl[u32] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> Shl<u32> for Simd<T, N> {
     type Output = Self
 
     /// Each moved by as many bits. A count that is not below the width of a part is a panic.
     fn shl(self: Self, count: u32) -> Self {
-        assert(count < 8 * u32.from(size_of[T]()))
+        assert(count < 8 * u32.from(size_of<T>()))
         simd_shl(self, count)
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] Shr[u32] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> Shr<u32> for Simd<T, N> {
     type Output = Self
 
     /// As `shl`, and a part with a sign keeps it.
     fn shr(self: Self, count: u32) -> Self {
-        assert(count < 8 * u32.from(size_of[T]()))
+        assert(count < 8 * u32.from(size_of<T>()))
         simd_shr(self, count)
     }
 }
 
-impl[T: Part, comptime N: usize] AddAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: Part, comptime N: usize> AddAssign<Simd<T, N>> for Simd<T, N> {
     fn add_assign(self: &mut Self, rhs: Self) {
         *self = *self + rhs
     }
 }
 
-impl[T: Part, comptime N: usize] SubAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: Part, comptime N: usize> SubAssign<Simd<T, N>> for Simd<T, N> {
     fn sub_assign(self: &mut Self, rhs: Self) {
         *self = *self - rhs
     }
 }
 
-impl[T: Part, comptime N: usize] MulAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: Part, comptime N: usize> MulAssign<Simd<T, N>> for Simd<T, N> {
     fn mul_assign(self: &mut Self, rhs: Self) {
         *self = *self * rhs
     }
 }
 
-impl[T: FloatPart, comptime N: usize] DivAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: FloatPart, comptime N: usize> DivAssign<Simd<T, N>> for Simd<T, N> {
     fn div_assign(self: &mut Self, rhs: Self) {
         *self = *self / rhs
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] BitAndAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> BitAndAssign<Simd<T, N>> for Simd<T, N> {
     fn bit_and_assign(self: &mut Self, rhs: Self) {
         *self = *self & rhs
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] BitOrAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> BitOrAssign<Simd<T, N>> for Simd<T, N> {
     fn bit_or_assign(self: &mut Self, rhs: Self) {
         *self = *self | rhs
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] BitXorAssign[Simd[T, N]] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> BitXorAssign<Simd<T, N>> for Simd<T, N> {
     fn bit_xor_assign(self: &mut Self, rhs: Self) {
         *self = *self ^ rhs
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] ShlAssign[u32] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> ShlAssign<u32> for Simd<T, N> {
     fn shl_assign(self: &mut Self, count: u32) {
         *self = *self << count
     }
 }
 
-impl[T: IntegerPart, comptime N: usize] ShrAssign[u32] for Simd[T, N] {
+impl<T: IntegerPart, comptime N: usize> ShrAssign<u32> for Simd<T, N> {
     fn shr_assign(self: &mut Self, count: u32) {
         *self = *self >> count
     }
 }
 
-impl[T: Part + Eq, comptime N: usize] Eq for Simd[T, N] {
+impl<T: Part + Eq, comptime N: usize> Eq for Simd<T, N> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.eq_each(*other).all()
     }
 }
 
-impl[T: Part, comptime N: usize] Show for Simd[T, N] {
+impl<T: Part, comptime N: usize> Show for Simd<T, N> {
     fn show(self: &Self, out: &mut Writer) {
         self.parts.show(out)
     }
 }
 
-impl[T: Part, comptime N: usize] Mask[T, N] {
+impl<T: Part, comptime N: usize> Mask<T, N> {
     /// Whether it holds of a part.
     export fn any(self: Self) -> bool {
         self.to_bits() != 0
@@ -639,12 +639,12 @@ impl[T: Part, comptime N: usize] Mask[T, N] {
     }
 
     /// The part of `yes` where it holds, and that of `no` where it does not.
-    export fn select(self: Self, yes: Simd[T, N], no: Simd[T, N]) -> Simd[T, N] {
-        simd_select[T, T.Bits, N](self.parts, yes, no)
+    export fn select(self: Self, yes: Simd<T, N>, no: Simd<T, N>) -> Simd<T, N> {
+        simd_select<T, T.Bits, N>(self.parts, yes, no)
     }
 }
 
-impl[T: Part, comptime N: usize] BitAnd[Mask[T, N]] for Mask[T, N] {
+impl<T: Part, comptime N: usize> BitAnd<Mask<T, N>> for Mask<T, N> {
     type Output = Self
 
     fn bit_and(self: Self, rhs: Self) -> Self {
@@ -652,7 +652,7 @@ impl[T: Part, comptime N: usize] BitAnd[Mask[T, N]] for Mask[T, N] {
     }
 }
 
-impl[T: Part, comptime N: usize] BitOr[Mask[T, N]] for Mask[T, N] {
+impl<T: Part, comptime N: usize> BitOr<Mask<T, N>> for Mask<T, N> {
     type Output = Self
 
     fn bit_or(self: Self, rhs: Self) -> Self {
@@ -660,7 +660,7 @@ impl[T: Part, comptime N: usize] BitOr[Mask[T, N]] for Mask[T, N] {
     }
 }
 
-impl[T: Part, comptime N: usize] BitXor[Mask[T, N]] for Mask[T, N] {
+impl<T: Part, comptime N: usize> BitXor<Mask<T, N>> for Mask<T, N> {
     type Output = Self
 
     fn bit_xor(self: Self, rhs: Self) -> Self {
@@ -668,7 +668,7 @@ impl[T: Part, comptime N: usize] BitXor[Mask[T, N]] for Mask[T, N] {
     }
 }
 
-impl[T: Part, comptime N: usize] Not for Mask[T, N] {
+impl<T: Part, comptime N: usize> Not for Mask<T, N> {
     type Output = Self
 
     fn not(self: Self) -> Self {
@@ -681,36 +681,36 @@ impl[T: Part, comptime N: usize] Not for Mask[T, N] {
 
 /// One whose every part is `part`.
 @intrinsic
-fn simd_filled[T: Part, comptime N: usize](part: T) -> Simd[T, N] {
+fn simd_filled<T: Part, comptime N: usize>(part: T) -> Simd<T, N> {
     Simd(parts: Array.filled(part))
 }
 
 /// One of as many bytes.
 @intrinsic
-fn simd_from_bits[T: Part, comptime N: usize, U: Part, comptime M: usize](
-    a: Simd[U, M],
-) -> Simd[T, N] {
+fn simd_from_bits<T: Part, comptime N: usize, U: Part, comptime M: usize>(
+    a: Simd<U, M>,
+) -> Simd<T, N> {
     comptime ZERO: T = T.from(0_u8)
-    mut made = Simd(parts: Array[T, N].filled(ZERO))
-    let from: *Simd[U, M] = &a
-    let to: *mut Simd[T, N] = &mut made
-    unsafe { copy_bytes(from.cast(), to.cast(), size_of[Simd[T, N]]()) }
+    mut made = Simd(parts: Array<T, N>.filled(ZERO))
+    let from: *Simd<U, M> = &a
+    let to: *mut Simd<T, N> = &mut made
+    unsafe { copy_bytes(from.cast(), to.cast(), size_of<Simd<T, N>>()) }
     made
 }
 
 /// The float of the type `T` nearest each part, an infinity past the largest: of `f16` those of `f32`, and those the
 /// other way.
 @intrinsic
-fn simd_converted[T: Part, U: Part, comptime N: usize](a: Simd[U, N]) -> Simd[T, N] {
+fn simd_converted<T: Part, U: Part, comptime N: usize>(a: Simd<U, N>) -> Simd<T, N> {
     comptime ZERO: T = T.from(0_u8)
     mut made = Simd(parts: Array.filled(ZERO))
     for nth in 0..N {
-        made.parts[nth] = converted[T, U](a.parts[nth])
+        made.parts[nth] = converted<T, U>(a.parts[nth])
     }
     made
 }
 
-fn converted[T: Part, U: Part](a: U) -> T {
+fn converted<T: Part, U: Part>(a: U) -> T {
     comptime HELD: () = assert(T.is_number && U.is_number)
     comptime INFINITE: T = T.from(1_u8) / T.from(0_u8)
     if T.checked_from(a) is Some(value) {
@@ -723,7 +723,7 @@ fn converted[T: Part, U: Part](a: U) -> T {
 }
 
 /// `f` of the parts at each place.
-fn each[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N], f: &fn(T, T) -> T) -> Simd[T, N] {
+fn each<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>, f: &fn(T, T) -> T) -> Simd<T, N> {
     mut made = a
     for nth in 0..N {
         made.parts[nth] = f(a.parts[nth], b.parts[nth])
@@ -732,11 +732,11 @@ fn each[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N], f: &fn(T, T) -
 }
 
 /// All ones where `f` holds of the parts at a place, else zero.
-fn where_each[T: Part, M: IntegerPart, comptime N: usize](
-    a: Simd[T, N],
-    b: Simd[T, N],
+fn where_each<T: Part, M: IntegerPart, comptime N: usize>(
+    a: Simd<T, N>,
+    b: Simd<T, N>,
     f: &fn(T, T) -> bool,
-) -> Simd[M, N] {
+) -> Simd<M, N> {
     comptime ZERO: M = M.wrapping_from(0_u8)
     comptime ONES: M = M.wrapping_from(-1_i8)
     mut made = Simd(parts: Array.filled(ZERO))
@@ -750,8 +750,8 @@ fn where_each[T: Part, M: IntegerPart, comptime N: usize](
 
 /// The sum of two floats, or the low bits of that of two integers.
 @intrinsic
-fn simd_add[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
-    comptime if is_float[T]() {
+fn simd_add<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
+    comptime if is_float<T>() {
         each(a, b, |a, b| a + b)
     } else {
         each(a, b, |a, b| a.wrapping_add(b))
@@ -759,8 +759,8 @@ fn simd_add[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T,
 }
 
 @intrinsic
-fn simd_sub[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
-    comptime if is_float[T]() {
+fn simd_sub<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
+    comptime if is_float<T>() {
         each(a, b, |a, b| a - b)
     } else {
         each(a, b, |a, b| a.wrapping_sub(b))
@@ -768,8 +768,8 @@ fn simd_sub[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T,
 }
 
 @intrinsic
-fn simd_mul[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
-    comptime if is_float[T]() {
+fn simd_mul<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
+    comptime if is_float<T>() {
         each(a, b, |a, b| a * b)
     } else {
         each(a, b, |a, b| a.wrapping_mul(b))
@@ -777,103 +777,103 @@ fn simd_mul[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T,
 }
 
 @intrinsic
-fn simd_div[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
-    assert(is_float[T]() && T.is_number)
+fn simd_div<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
+    assert(is_float<T>() && T.is_number)
     each(a, b, |a, b| a / b)
 }
 
 /// Of integers of 8 and 16 bits.
 @intrinsic
-fn simd_saturating_add[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
-    comptime LARGEST = i32.from(largest[T]())
-    comptime SMALLEST = i32.from(!largest[T]())
+fn simd_saturating_add<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
+    comptime LARGEST = i32.from(largest<T>())
+    comptime SMALLEST = i32.from(!largest<T>())
     comptime LEAST = if SMALLEST < LARGEST { SMALLEST } else { 0 }
     each(a, b, |a, b| T.from(min(max(i32.from(a) + i32.from(b), LEAST), LARGEST)))
 }
 
 @intrinsic
-fn simd_saturating_sub[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
-    comptime LARGEST = i32.from(largest[T]())
-    comptime SMALLEST = i32.from(!largest[T]())
+fn simd_saturating_sub<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
+    comptime LARGEST = i32.from(largest<T>())
+    comptime SMALLEST = i32.from(!largest<T>())
     comptime LEAST = if SMALLEST < LARGEST { SMALLEST } else { 0 }
     each(a, b, |a, b| T.from(min(max(i32.from(a) - i32.from(b), LEAST), LARGEST)))
 }
 
 @intrinsic
-fn simd_and[T: IntegerPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
+fn simd_and<T: IntegerPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
     assert(T.is_number)
     each(a, b, |a, b| a & b)
 }
 
 @intrinsic
-fn simd_or[T: IntegerPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
+fn simd_or<T: IntegerPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
     assert(T.is_number)
     each(a, b, |a, b| a | b)
 }
 
 @intrinsic
-fn simd_xor[T: IntegerPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
+fn simd_xor<T: IntegerPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
     assert(T.is_number)
     each(a, b, |a, b| a ^ b)
 }
 
 /// By a count below the width of a part.
 @intrinsic
-fn simd_shl[T: IntegerPart, comptime N: usize](a: Simd[T, N], count: u32) -> Simd[T, N] {
+fn simd_shl<T: IntegerPart, comptime N: usize>(a: Simd<T, N>, count: u32) -> Simd<T, N> {
     assert(T.is_number)
     each(a, a, |a, _| a << T.from(count))
 }
 
 @intrinsic
-fn simd_shr[T: IntegerPart, comptime N: usize](a: Simd[T, N], count: u32) -> Simd[T, N] {
+fn simd_shr<T: IntegerPart, comptime N: usize>(a: Simd<T, N>, count: u32) -> Simd<T, N> {
     assert(T.is_number)
     each(a, a, |a, _| a >> T.from(count))
 }
 
 @intrinsic
-fn simd_eq[T: Part, M: IntegerPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[M, N] {
+fn simd_eq<T: Part, M: IntegerPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<M, N> {
     assert(T.is_number)
     where_each(a, b, |a, b| a == b)
 }
 
 @intrinsic
-fn simd_lt[T: Part, M: IntegerPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[M, N] {
+fn simd_lt<T: Part, M: IntegerPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<M, N> {
     assert(T.is_number)
     where_each(a, b, |a, b| a < b)
 }
 
 /// Of floats.
 @intrinsic
-fn simd_le[T: Part, M: IntegerPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[M, N] {
+fn simd_le<T: Part, M: IntegerPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<M, N> {
     assert(T.is_number)
     where_each(a, b, |a, b| a <= b)
 }
 
 /// Not of integers of 64 bits.
 @intrinsic
-fn simd_min[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
+fn simd_min<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
     assert(T.is_number)
     each(a, b, |a, b| if a != a || a < b || a == b && is_below(a) { a } else { b })
 }
 
 @intrinsic
-fn simd_max[T: Part, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] {
+fn simd_max<T: Part, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> {
     assert(T.is_number)
     each(a, b, |a, b| if a != a || a > b || a == b && !is_below(a) { a } else { b })
 }
 
 /// Whether a number has a `-`, `-0.0` too.
-fn is_below[T](a: T) -> bool {
-    comptime if is_float[T]() { T.from(1_u8) / a < T.from(0_u8) } else { a < T.from(0_u8) }
+fn is_below<T>(a: T) -> bool {
+    comptime if is_float<T>() { T.from(1_u8) / a < T.from(0_u8) } else { a < T.from(0_u8) }
 }
 
 /// Of floats.
 @intrinsic
-fn simd_mul_add[T: Part, comptime N: usize](
-    a: Simd[T, N],
-    b: Simd[T, N],
-    c: Simd[T, N],
-) -> Simd[T, N] {
+fn simd_mul_add<T: Part, comptime N: usize>(
+    a: Simd<T, N>,
+    b: Simd<T, N>,
+    c: Simd<T, N>,
+) -> Simd<T, N> {
     assert(T.is_number)
     mut made = c
     for nth in 0..N {
@@ -884,13 +884,13 @@ fn simd_mul_add[T: Part, comptime N: usize](
 
 /// The parts at the start of which each is added to one of the other half, until one is left.
 @intrinsic
-fn simd_sum[T: Part, comptime N: usize](a: Simd[T, N]) -> T {
+fn simd_sum<T: Part, comptime N: usize>(a: Simd<T, N>) -> T {
     assert(T.is_number)
     mut left = a
     mut half = N / 2
     while half > 0 {
         for nth in 0..half {
-            left.parts[nth] = comptime if is_float[T]() {
+            left.parts[nth] = comptime if is_float<T>() {
                 left.parts[nth] + left.parts[nth + half]
             } else {
                 left.parts[nth].wrapping_add(left.parts[nth + half])
@@ -902,7 +902,7 @@ fn simd_sum[T: Part, comptime N: usize](a: Simd[T, N]) -> T {
 }
 
 @intrinsic
-fn simd_rotated[T: Part, comptime N: usize, comptime BY: usize](a: Simd[T, N]) -> Simd[T, N] {
+fn simd_rotated<T: Part, comptime N: usize, comptime BY: usize>(a: Simd<T, N>) -> Simd<T, N> {
     mut made = a
     for nth in 0..N {
         made.parts[(nth + BY) % N] = a.parts[nth]
@@ -911,7 +911,7 @@ fn simd_rotated[T: Part, comptime N: usize, comptime BY: usize](a: Simd[T, N]) -
 }
 
 @intrinsic
-fn simd_reversed[T: Part, comptime N: usize](a: Simd[T, N]) -> Simd[T, N] {
+fn simd_reversed<T: Part, comptime N: usize>(a: Simd<T, N>) -> Simd<T, N> {
     mut made = a
     for nth in 0..N {
         made.parts[N - 1 - nth] = a.parts[nth]
@@ -920,13 +920,13 @@ fn simd_reversed[T: Part, comptime N: usize](a: Simd[T, N]) -> Simd[T, N] {
 }
 
 @intrinsic
-fn simd_lookup[comptime N: usize](table: Simd[u8, 16], places: Simd[u8, N]) -> Simd[u8, N] {
+fn simd_lookup<comptime N: usize>(table: Simd<u8, 16>, places: Simd<u8, N>) -> Simd<u8, N> {
     each(places, places, |place, _| if place < 16 { table.parts[usize.from(place)] } else { 0 })
 }
 
 /// A bit for each part of a mask, each of which is all ones or zero.
 @intrinsic
-fn simd_to_bits[M: IntegerPart, comptime N: usize](mask: Simd[M, N]) -> u64 {
+fn simd_to_bits<M: IntegerPart, comptime N: usize>(mask: Simd<M, N>) -> u64 {
     comptime ZERO: M = M.wrapping_from(0_u8)
     mut bits = 0_u64
     for nth in 0..N {
@@ -938,11 +938,11 @@ fn simd_to_bits[M: IntegerPart, comptime N: usize](mask: Simd[M, N]) -> u64 {
 }
 
 @intrinsic
-fn simd_select[T: Part, M: IntegerPart, comptime N: usize](
-    mask: Simd[M, N],
-    yes: Simd[T, N],
-    no: Simd[T, N],
-) -> Simd[T, N] {
+fn simd_select<T: Part, M: IntegerPart, comptime N: usize>(
+    mask: Simd<M, N>,
+    yes: Simd<T, N>,
+    no: Simd<T, N>,
+) -> Simd<T, N> {
     comptime ZERO: M = M.wrapping_from(0_u8)
     mut made = no
     for nth in 0..N {
@@ -954,7 +954,7 @@ fn simd_select[T: Part, M: IntegerPart, comptime N: usize](
 }
 
 @intrinsic
-fn simd_aes_round(state: Simd[u8, 16], key: Simd[u8, 16]) -> Simd[u8, 16] {
+fn simd_aes_round(state: Simd<u8, 16>, key: Simd<u8, 16>) -> Simd<u8, 16> {
     let state = simd_aes_last_round(state, Simd.filled(0))
     mut mixed = state
     for nth in 0..16_usize {
@@ -966,7 +966,7 @@ fn simd_aes_round(state: Simd[u8, 16], key: Simd[u8, 16]) -> Simd[u8, 16] {
 }
 
 @intrinsic
-fn simd_aes_last_round(state: Simd[u8, 16], key: Simd[u8, 16]) -> Simd[u8, 16] {
+fn simd_aes_last_round(state: Simd<u8, 16>, key: Simd<u8, 16>) -> Simd<u8, 16> {
     comptime REPLACED = replaced_bytes()
     mut made = state
     for nth in 0..16_usize {
@@ -983,8 +983,8 @@ fn doubled(byte: u8) -> u8 {
 
 /// What AES puts for each byte: the one that multiplied by it gives 1, its bits mixed
 /// ([FIPS 197](https://doi.org/10.6028/NIST.FIPS.197-upd1), 5.1.1).
-fn replaced_bytes() -> Array[u8, 256] {
-    mut table = Array[u8, 256].filled(0x63)
+fn replaced_bytes() -> Array<u8, 256> {
+    mut table = Array<u8, 256>.filled(0x63)
     // `power` goes through every byte but 0 as a power of 3, and `inverse` as the same of its inverse.
     mut power = 1_u8
     mut inverse = 1_u8
@@ -1011,7 +1011,7 @@ fn divided(byte: u8) -> u8 {
 }
 
 @intrinsic
-fn simd_mul_carryless(a: Simd[u64, 2], b: Simd[u64, 2]) -> Simd[u64, 2] {
+fn simd_mul_carryless(a: Simd<u64, 2>, b: Simd<u64, 2>) -> Simd<u64, 2> {
     let a = a.parts[0]
     let b = b.parts[0]
     mut low = 0_u64

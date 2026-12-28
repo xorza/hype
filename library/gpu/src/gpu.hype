@@ -11,31 +11,31 @@ use swapchain.{ColorRange, Swapchain}
 /// what it is to do, is plain code.
 export effect Gpu {
     /// The fastest device of the machine that has all that this library needs.
-    export fn open(self: &Self, heap: Heap) -> Result[Device, GpuError]
+    export fn open(self: &Self, heap: Heap) -> Result<Device, GpuError>
 
     pub fn close(self: &Self, device: Device)
 
     /// Has the device run the commands after all that was submitted before. It waits while the device is 64 submissions behind.
     /// Where the device refuses them, it takes no others either.
-    export fn submit(self: &Self, commands: Commands) -> Result[(), GpuError]
+    export fn submit(self: &Self, commands: Commands) -> Result<(), GpuError>
 
     /// Waits until the device is done with all it was asked.
-    export fn wait(self: &Self, device: &Device) -> Result[(), GpuError]
+    export fn wait(self: &Self, device: &Device) -> Result<(), GpuError>
 
     pub fn new_swapchain(
         self: &Self,
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Swapchain, GpuError]
+    ) -> Result<Swapchain, GpuError>
 
-    pub fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result[(), GpuError]
+    pub fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result<(), GpuError>
 
     pub fn present(
         self: &Self,
         swapchain: &mut Swapchain,
         commands: Commands,
-    ) -> Result[(), GpuError]
+    ) -> Result<(), GpuError>
 
     pub fn close_swapchain(self: &Self, swapchain: Swapchain)
 }
@@ -44,7 +44,7 @@ struct SystemGpu { }
 
 @default
 impl Gpu for SystemGpu {
-    fn open(self: &Self, heap: Heap) -> Result[Device, GpuError] {
+    fn open(self: &Self, heap: Heap) -> Result<Device, GpuError> {
         Device.open(heap)
     }
 
@@ -52,11 +52,11 @@ impl Gpu for SystemGpu {
         device.end()
     }
 
-    fn submit(self: &Self, commands: Commands) -> Result[(), GpuError] {
+    fn submit(self: &Self, commands: Commands) -> Result<(), GpuError> {
         commands.submit()
     }
 
-    fn wait(self: &Self, device: &Device) -> Result[(), GpuError] {
+    fn wait(self: &Self, device: &Device) -> Result<(), GpuError> {
         device.wait_idle()
     }
 
@@ -65,15 +65,15 @@ impl Gpu for SystemGpu {
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Swapchain, GpuError] {
+    ) -> Result<Swapchain, GpuError> {
         Swapchain.open(device, window.move(), range)
     }
 
-    fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result[(), GpuError] {
+    fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result<(), GpuError> {
         swapchain.advance(size)
     }
 
-    fn present(self: &Self, swapchain: &mut Swapchain, commands: Commands) -> Result[(), GpuError] {
+    fn present(self: &Self, swapchain: &mut Swapchain, commands: Commands) -> Result<(), GpuError> {
         swapchain.submit(commands.move())
     }
 

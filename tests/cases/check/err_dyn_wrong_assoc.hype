@@ -3,14 +3,14 @@ name = "corpus.err_dyn_wrong_assoc"
 //- src/main.hype
 // A reference that an object gives by an associated type that is wrong may be one that the header of
 // the impl writes, and is of no parameter; by one that is right it is as that says.
-struct Hold[X, Y] { a: X, b: Y }
+struct Hold<X, Y> { a: X, b: Y }
 trait Paired {
     type A
     type B
     fn a(self: &Self) -> Self.A
     fn b(self: &Self) -> Self.B
 }
-impl[X, Y] Paired for Hold[X, Y] {
+impl<X, Y> Paired for Hold<X, Y> {
     type A = X
     type B = Option
     fn a(self: &Self) -> X { loop { } }
@@ -19,23 +19,23 @@ impl[X, Y] Paired for Hold[X, Y] {
 fn right(x: &u8) -> &u8 {
     let short = 1_u8
     let of = Hold(a: &short, b: x)
-    let it: &dyn Paired[A = &u8, B = &u8] = &of
+    let it: &dyn Paired<A = &u8, B = &u8> = &of
     it.a()
 }
 fn wrong(x: &u8) -> &u8 {
     let short = 1_u8
     let of = Hold(a: x, b: &short)
-    let it: &dyn Paired[A = &u8, B = &u8] = &of
+    let it: &dyn Paired<A = &u8, B = &u8> = &of
     it.b()
 }
 fn beside(x: &u8) -> &u8 {
     let short = 1_u8
     let of = Hold(a: &short, b: x)
-    let it: &dyn Paired[A = &u8, B = &u8] = &of
+    let it: &dyn Paired<A = &u8, B = &u8> = &of
     &short
 }
-struct Kept[X, Y] { a: X, b: Y }
-impl[X, Y] Paired for Kept[X, &Y] {
+struct Kept<X, Y> { a: X, b: Y }
+impl<X, Y> Paired for Kept<X, &Y> {
     type A = X
     type B = Option
     fn a(self: &Self) -> X { loop { } }
@@ -44,13 +44,13 @@ impl[X, Y] Paired for Kept[X, &Y] {
 fn header(x: &u8) -> &u8 {
     let short = 1_u8
     let of = Kept(a: x, b: &short)
-    let it: &dyn Paired[A = &u8, B = &u8] = &of
+    let it: &dyn Paired<A = &u8, B = &u8> = &of
     it.b()
 }
 fn parameter(x: &u8) -> &u8 {
     let short = 1_u8
     let of = Kept(a: &short, b: x)
-    let it: &dyn Paired[A = &u8, B = &u8] = &of
+    let it: &dyn Paired<A = &u8, B = &u8> = &of
     it.b()
 }
 fn main() { }

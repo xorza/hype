@@ -11,9 +11,9 @@ use core.mem.hidden_address
 use std.out.Out
 
 /// The variant with bytes is the first, one between others and the last.
-enum One[T] { Held(value: T), A }
-enum Two[T] { A, Held(value: T), B }
-enum Many[T] {
+enum One<T> { Held(value: T), A }
+enum Two<T> { A, Held(value: T), B }
+enum Many<T> {
     V0,
     V1,
     V2,
@@ -125,7 +125,7 @@ impl Bits for &i63 {
 
 comptime AT_COMPTIME = of_all(false)
 
-comptime KEPT: Array[Many[i7], 6] = [
+comptime KEPT: Array<Many<i7>, 6> = [
     Many.Held(-64),
     Many.V0,
     Many.V63,
@@ -133,19 +133,19 @@ comptime KEPT: Array[Many[i7], 6] = [
     Many.Held(-1),
     Many.Held(63),
 ]
-comptime KEPT_WIDE: Array[Many[i63], 4] = [
+comptime KEPT_WIDE: Array<Many<i63>, 4> = [
     Many.V64,
     Many.Held(-4_611_686_018_427_387_904),
     Many.V0,
     Many.Held(4_611_686_018_427_387_903),
 ]
-comptime KEPT_LETTERS: Array[Two[char], 3] = [Two.B, Two.Held('\u{10ffff}'), Two.A]
+comptime KEPT_LETTERS: Array<Two<char>, 3> = [Two.B, Two.Held('\u{10ffff}'), Two.A]
 
 fn gathered(hash: u64, bits: u64) -> u64 {
     (hash ^ bits).wrapping_mul(1_099_511_628_211)
 }
 
-fn hide[T](place: &mut T) {
+fn hide<T>(place: &mut T) {
     let at: *mut T = place
     hidden_address(at.cast()).drop()
 }
@@ -173,14 +173,14 @@ fn of_all(is_hidden: bool) -> u64 {
     of_held(hash, is_hidden, &[&wide[0], &wide[3]])
 }
 
-fn of_held[T: Bits + Copy](hash: u64, is_hidden: bool, held: &[T]) -> u64 {
-    let hash = of_enum[One[T], T](hash, is_hidden, held)
-    let hash = of_enum[Two[T], T](hash, is_hidden, held)
-    of_enum[Many[T], T](hash, is_hidden, held)
+fn of_held<T: Bits + Copy>(hash: u64, is_hidden: bool, held: &[T]) -> u64 {
+    let hash = of_enum<One<T>, T>(hash, is_hidden, held)
+    let hash = of_enum<Two<T>, T>(hash, is_hidden, held)
+    of_enum<Many<T>, T>(hash, is_hidden, held)
 }
 
 /// Each variant of an enum, that with bytes once for each of the values.
-fn of_enum[E, T: Copy](hash: u64, is_hidden: bool, held: &[T]) -> u64 {
+fn of_enum<E, T: Copy>(hash: u64, is_hidden: bool, held: &[T]) -> u64 {
     mut hash = hash
     comptime for v in E.variants {
         comptime if v.fields.len() == 0 {
@@ -204,7 +204,7 @@ fn of_enum[E, T: Copy](hash: u64, is_hidden: bool, held: &[T]) -> u64 {
 
 /// Whether it is the variant with bytes, asked of it alone and not of each other one.
 @cold
-fn is_held[E](of: &E) -> bool {
+fn is_held<E>(of: &E) -> bool {
     match of {
         comptime for v in E.variants {
             comptime if v.fields.len() > 0 {
@@ -217,7 +217,7 @@ fn is_held[E](of: &E) -> bool {
 
 /// The place of the variant it is among those of the enum, and what it holds.
 @cold
-fn told[E](of: &E) -> u64 {
+fn told<E>(of: &E) -> u64 {
     let hash = if is_held(of) { 1_u64 } else { 0 }
     match of {
         comptime for v in E.variants {
@@ -232,7 +232,7 @@ fn told[E](of: &E) -> u64 {
     }
 }
 
-fn of_kept(kept: &[Many[i7]], wide: &[Many[i63]], letters: &[Two[char]]) -> u64 {
+fn of_kept(kept: &[Many<i7>], wide: &[Many<i63>], letters: &[Two<char>]) -> u64 {
     mut hash = 14_695_981_039_346_656_037_u64
     for each in kept {
         hash = gathered(hash, told(each))

@@ -29,7 +29,7 @@ impl LogForm for Short {
 }
 
 /// Does what `args[0]` says, and gives its status.
-pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
+pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result<u8, IoError>
         uses Clock, Env, Fs, In, Log, Out, Processes, Terminal {
     match args[0] {
         "say" => {
@@ -104,7 +104,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         },
         "bytes" => Out.write(&[0xff, 0, 0x41])?,
         "echo" => {
-            mut room: Array[u8, 1000] = Array.filled(0)
+            mut room: Array<u8, 1000> = Array.filled(0)
             loop {
                 let count = In.read(room.as_mut_slice())?
                 if count == 0 {
@@ -139,7 +139,7 @@ fn crash() {
         // As one that touches no page ends, less the report the system would write of it for seconds.
         unsafe { ExitProcess(0xc0000005) }
     } else {
-        unsafe { dangling[u64]().write(1) }
+        unsafe { dangling<u64>().write(1) }
     }
 }
 

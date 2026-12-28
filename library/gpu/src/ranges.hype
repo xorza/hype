@@ -16,12 +16,12 @@ comptime STEPS = 8_u32
 pub struct Ranges {
     len: u32,
     /// Those that are given out, those that are free, and unused places of `spare`.
-    nodes: Vec[Node],
-    spare: Vec[u32],
+    nodes: Vec<Node>,
+    spare: Vec<u32>,
     /// The first free range of each bin.
-    bins: Array[Option[u32], BINS],
+    bins: Array<Option<u32>, BINS>,
     /// Which bins hold any, eight of them to an item, and which items are not 0.
-    filled: Array[u32, 30],
+    filled: Array<u32, 30>,
     filled_top: u32,
     used: u32,
 }
@@ -36,11 +36,11 @@ struct Node {
     len: u32,
     is_used: bool,
     /// The ranges on both sides of it.
-    before: Option[u32],
-    after: Option[u32],
+    before: Option<u32>,
+    after: Option<u32>,
     /// The other free ranges of its bin.
-    bin_before: Option[u32],
-    bin_after: Option[u32],
+    bin_before: Option<u32>,
+    bin_after: Option<u32>,
 }
 
 impl Ranges {
@@ -61,7 +61,7 @@ impl Ranges {
 
     /// A range of `len`, or None where no free one is known to be as long. One that is less than an eighth longer may be
     /// passed over.
-    pub fn take(self: &mut Self, len: u32) -> Option[Range] {
+    pub fn take(self: &mut Self, len: u32) -> Option<Range> {
         assert(len > 0)
         let bin = self.bin_with(bin_above(len))?
         let place = self.bins[bin] else { panic("a bin that is marked as filled has nothing") }
@@ -124,7 +124,7 @@ impl Ranges {
     }
 
     /// The first bin from `least` on that holds any.
-    fn bin_with(self: &Self, least: usize) -> Option[usize] {
+    fn bin_with(self: &Self, least: usize) -> Option<usize> {
         if least >= BINS {
             return None
         }
@@ -147,8 +147,8 @@ impl Ranges {
         self: &mut Self,
         start: u32,
         len: u32,
-        before: Option[u32],
-        after: Option[u32],
+        before: Option<u32>,
+        after: Option<u32>,
     ) -> u32 {
         let bin = bin_below(len)
         let next = self.bins[bin]
@@ -253,7 +253,7 @@ test "a bin holds what is between it and the next" {
 
 test "what is given back is one with what is free beside it" fn(heap: Heap) {
     mut ranges = Ranges.new(heap, 100)
-    let start_of = |range: Option[Range]| range.map(|range| range.start)
+    let start_of = |range: Option<Range>| range.map(|range| range.start)
     let a = ranges.take(10) else { panic("there is room") }
     let b = ranges.take(20) else { panic("there is room") }
     let c = ranges.take(30) else { panic("there is room") }
@@ -279,7 +279,7 @@ test "ranges are apart and as long as they were asked, whatever is taken and giv
     // The bound of a bin, so a range of the whole is found: 9 times 2^9.
     comptime LEN = 4608_u32
     mut ranges = Ranges.new(heap, LEN)
-    mut taken: Vec[(range: Range, len: u32)] = Vec.new(heap)
+    mut taken: Vec<(range: Range, len: u32)> = Vec.new(heap)
     mut owner = Vec.filled(heap, usize.from(LEN), false)
     for _ in 0..4000_u32 {
         if taken.is_empty() || Random.below(100_u32) < 55 {

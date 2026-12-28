@@ -101,7 +101,7 @@ impl Records {
     }
 
     /// The stream of them, whose hashes are the stream `hashes`.
-    pub(parent) fn stream(self: &Self, heap: Heap, hashes: usize) -> Vec[u8] {
+    pub(parent) fn stream(self: &Self, heap: Heap, hashes: usize) -> Vec<u8> {
         mut file = File.new(heap)
         // `V80`, the length of this header, the first record and the one past the last, and their bytes.
         file.put_u32(20_040_203)
@@ -127,7 +127,7 @@ impl Records {
     }
 
     /// The stream of their hashes.
-    pub(parent) fn hash_stream(self: Self) -> Vec[u8] {
+    pub(parent) fn hash_stream(self: Self) -> Vec<u8> {
         mut file = self.hashes.move()
         file.put_bytes(self.offsets.bytes.as_slice())
         file.bytes.move()

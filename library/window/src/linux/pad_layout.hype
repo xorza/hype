@@ -19,8 +19,8 @@ pub comptime AXIS_COUNT = 22_usize
 /// How it stands, as the kernel has it.
 @derive(Copy)
 pub struct Raw {
-    pub keys: Array[u8, KEYS_LEN] = Array.filled(0),
-    pub axes: Array[i32, AXIS_COUNT] = Array.filled(0),
+    pub keys: Array<u8, KEYS_LEN> = Array.filled(0),
+    pub axes: Array<i32, AXIS_COUNT> = Array.filled(0),
 }
 
 impl Raw {
@@ -43,8 +43,8 @@ impl Raw {
 @derive(Copy)
 pub struct Abilities {
     pub vendor: u16,
-    pub keys: Array[u8, KEYS_LEN] = Array.filled(0),
-    pub axes: Array[Option[input_absinfo], AXIS_COUNT] = Array.filled(None),
+    pub keys: Array<u8, KEYS_LEN> = Array.filled(0),
+    pub axes: Array<Option<input_absinfo>, AXIS_COUNT> = Array.filled(None),
 }
 
 impl Abilities {
@@ -58,7 +58,7 @@ impl Abilities {
     }
 
     /// An axis that goes nowhere is none.
-    fn axis(self: &Self, code: u16) -> Option[input_absinfo] {
+    fn axis(self: &Self, code: u16) -> Option<input_absinfo> {
         let axis = self.axes[usize.from(code)]?
         if axis.minimum < axis.maximum { Some(axis) } else { None }
     }
@@ -68,7 +68,7 @@ impl Abilities {
     }
 }
 
-fn is_set(keys: &Array[u8, KEYS_LEN], code: u16) -> bool {
+fn is_set(keys: &Array<u8, KEYS_LEN>, code: u16) -> bool {
     keys[usize.from(code / 8)] >> u8.from(code % 8) & 1 != 0
 }
 
@@ -130,7 +130,7 @@ fn part(value: i64, all: i64) -> f32 {
 
 /// Where each of `BUTTONS` and of `AXES` is, in their order.
 @derive(Copy)
-pub struct PadLayout { buttons: Array[Source, 15], axes: Array[Source, 6] }
+pub struct PadLayout { buttons: Array<Source, 15>, axes: Array<Source, 6> }
 
 impl PadLayout {
     /// By the kernel's [rules](https://docs.kernel.org/input/gamepad.html), and by what drivers that are older than these do, as SDL's
@@ -269,7 +269,7 @@ fn has_all(vendor: u16, keys: &[u16], axes: &[(code: u16, least: i32, most: i32)
 
 /// Which of `BUTTONS` is down, alone, with only this key down.
 @when(test)
-fn button_of(layout: &PadLayout, code: u16) -> Option[usize] {
+fn button_of(layout: &PadLayout, code: u16) -> Option<usize> {
     mut raw = Raw()
     raw.set_key(code, true)
     let reading = layout.read(&raw)
@@ -284,7 +284,7 @@ fn button_of(layout: &PadLayout, code: u16) -> Option[usize] {
 }
 
 @when(test)
-fn places_of(layout: &PadLayout, axes: &[(code: u16, value: i32)]) -> Array[f32, 6] {
+fn places_of(layout: &PadLayout, axes: &[(code: u16, value: i32)]) -> Array<f32, 6> {
     mut raw = Raw()
     for (code:, value:) in axes {
         raw.set_axis(*code, *value)

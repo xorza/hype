@@ -13,11 +13,11 @@ use shifts.Shifts
 pub struct Rows {
     /// The first is the function's own, whose code makes the frame, and the second where its
     /// body begins. None for a function no source file holds.
-    pub list: Vec[CodeRow],
+    pub list: Vec<CodeRow>,
     /// A buffer for the list.
-    written: Vec[CodeRow],
+    written: Vec<CodeRow>,
     /// The calls that what they call stands in the place of, each after the one it is in.
-    pub calls: Table[CodeCall],
+    pub calls: Table<CodeCall>,
 }
 
 @derive(Copy, Eq)
@@ -31,7 +31,7 @@ pub struct CodeRow {
 @derive(Copy, Eq)
 pub struct CodePlace {
     /// The call it runs for, or `None` where that is the function's own.
-    pub call: Option[Id[CodeCall]],
+    pub call: Option<Id<CodeCall>>,
     /// In bytes from the start of the file the code's function is in.
     pub source: usize,
 }

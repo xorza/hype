@@ -22,12 +22,12 @@ pub(parent) struct Device {
     pub(parent) wakes: isize,
     pub(parent) before: Mode,
     /// What the system did at a new size.
-    pub(parent) at_size: Array[u64, 4],
+    pub(parent) at_size: Array<u64, 4>,
     pub(parent) is_full: bool,
 }
 
 /// How a terminal goes about what is typed and shown: a `termios`, or the modes of the two sides of a console.
-pub comptime Mode = Array[u64, 9]
+pub comptime Mode = Array<u64, 9>
 
 @derive(Copy, Eq)
 pub(parent) enum Came {
@@ -54,8 +54,8 @@ impl Device {
     /// The terminal the program has, unchanged. `before` is the one that it had for the last `Screen`, whose files serve again.
     pub(parent) unsafe fn find(
         options: ScreenOptions,
-        before: Option[Device],
-    ) -> Result[Device, OpenError] {
+        before: Option<Device>,
+    ) -> Result<Device, OpenError> {
         unsafe {
             comptime if target.os == Os.Windows {
                 windows.find(options, before)
@@ -66,7 +66,7 @@ impl Device {
     }
 
     /// Has it give each key as it is pressed, and show none. A system that tells of a new size by a signal calls `resized`.
-    pub(parent) unsafe fn change(self: &Self, resized: extern fn(i32)) -> Result[(), IoError] {
+    pub(parent) unsafe fn change(self: &Self, resized: extern fn(i32)) -> Result<(), IoError> {
         unsafe {
             comptime if target.os == Os.Windows {
                 windows.change(self)?
@@ -124,7 +124,7 @@ impl Device {
         }
     }
 
-    pub(parent) unsafe fn size(self: &Self) -> Option[Size] {
+    pub(parent) unsafe fn size(self: &Self) -> Option<Size> {
         unsafe { system.terminal_size(self.output) }
     }
 }

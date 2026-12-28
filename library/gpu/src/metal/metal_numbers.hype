@@ -59,6 +59,6 @@ pub fn count_of(samples: Samples) -> usize {
 }
 
 /// How many there are along x, y and z.
-pub fn size_of_sides(sides: Array[u32, 3]) -> MTLSize {
+pub fn size_of_sides(sides: Array<u32, 3>) -> MTLSize {
     MTLSize(width: usize.from(sides[0]), height: usize.from(sides[1]), depth: usize.from(sides[2]))
 }

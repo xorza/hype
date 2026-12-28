@@ -21,14 +21,14 @@ use value.symbol.Symbol
 pub struct Lowered {
     pub mir: Mir,
     /// In the order of the blocks, and of the statements in each.
-    pub(parent) reads: Vec[Read],
+    pub(parent) reads: Vec<Read>,
     /// What the body has of its caller, and for each effect.
-    pub given: Vec[Given],
+    pub given: Vec<Given>,
     /// The values of the body's `with`s.
-    pub implementations: Vec[Implementation],
+    pub implementations: Vec<Implementation>,
     /// The locals of constants a reference is taken to that end with their statement, as their
     /// types are not `Copy`.
-    pub uncopied: Vec[LocalId],
+    pub uncopied: Vec<LocalId>,
     /// Whether it holds a branch that a `comptime` does not choose, which is checked and not run.
     pub has_unchosen: bool,
 }
@@ -66,15 +66,15 @@ impl Lowered {
     }
 
     /// Where the first read of `place` at a point is written, where the body names the place.
-    pub fn find_read(self: &Self, at: Point, place: Place) -> Option[NodeId] {
+    pub fn find_read(self: &Self, at: Point, place: Place) -> Option<NodeId> {
         self.nth_read(at, place, 0)
     }
 
     /// Where the read of `place` at a point is written that has `earlier` others of it before it
     /// there, as each argument of `f(x, x)` is one, or else the last.
-    pub fn nth_read(self: &Self, at: Point, place: Place, earlier: usize) -> Option[NodeId] {
+    pub fn nth_read(self: &Self, at: Point, place: Place, earlier: usize) -> Option<NodeId> {
         let first = self.reads.as_slice().count_before(|read| read.at < at)
-        mut found: Option[NodeId] = None
+        mut found: Option<NodeId> = None
         mut count = 0_usize
         for read in &self.reads[first..] {
             if read.at != at || count > earlier {
@@ -94,7 +94,7 @@ impl Lowered {
     pub fn moves_out_of_destroyed(
         self: &Self,
         program: &Program,
-        found: &mut Vec[(node: NodeId, ty: TyId)],
+        found: &mut Vec<(node: NodeId, ty: TyId)>,
     ) {
         for at in self.mir.points() {
             MovePaths.effects(&self.mir, at, |effect_def| match effect_def {
@@ -117,7 +117,7 @@ impl Lowered {
         at: Point,
         place: Place,
         is_whole: bool,
-        found: &mut Vec[(node: NodeId, ty: TyId)],
+        found: &mut Vec<(node: NodeId, ty: TyId)>,
     ) {
         let projection = self.mir.projection(place)
         mut ty = self.mir.locals[place.local].ty

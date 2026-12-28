@@ -24,13 +24,13 @@ bb0:
     StorageLive(_2)
     StorageLive(_3)
     _3 = Cast(_1)
-    _2 = call main.Clock.now[impl Clock](move _3) -> bb1
+    _2 = call main.Clock.now<impl Clock>(move _3) -> bb1
 bb1:
     _0 = Add(_2, 1_i64)
     StorageDead(_3)
     StorageDead(_2)
     return
-main.Clock.tick[main.Fake]
+main.Clock.tick<main.Fake>
     _0: i64
     _1: &Fake Clock
     _2: i64
@@ -57,16 +57,16 @@ bb0:
     StorageLive(_4)
     _4 = Cast(_3)
     StorageLive(_5)
-    _5 = call main.Out.put[dyn main.Out](move _4, _1) -> bb1
+    _5 = call main.Out.put<dyn main.Out>(move _4, _1) -> bb1
 bb1:
     StorageDead(_5)
     StorageDead(_4)
     StorageLive(_6)
-    _6 = call main.Clock.tick[impl Clock](_2) -> bb2
+    _6 = call main.Clock.tick<impl Clock>(_2) -> bb2
 bb2:
     StorageDead(_6)
     return
-main.both[main.Fake]
+main.both<main.Fake>
     _0: ()
     _1: i64 x
     _2: &Fake Clock
@@ -83,7 +83,7 @@ bb1:
     StorageDead(_5)
     StorageDead(_4)
     StorageLive(_6)
-    _6 = call main.Clock.tick[main.Fake](_2) -> bb2
+    _6 = call main.Clock.tick<main.Fake>(_2) -> bb2
 bb2:
     StorageDead(_6)
     return
@@ -103,7 +103,7 @@ bb1:
     StorageDead(_4)
     StorageDead(_3)
     return
-main.call[main.Quiet]
+main.call<main.Quiet>
     _0: ()
     _1: &fn(i64) uses dyn Out f
     _2: &Quiet Out
@@ -123,8 +123,8 @@ main.sized
     _0: i32
     _1: &impl Sizes Sizes
     _2: &fn() -> i32
-    _3: &main.sized.{closure#1}[impl Sizes]
-    _4: main.sized.{closure#1}[impl Sizes]
+    _3: &main.sized.{closure#1}<impl Sizes>
+    _4: main.sized.{closure#1}<impl Sizes>
 bb0:
     StorageLive(_2)
     StorageLive(_3)
@@ -140,17 +140,17 @@ bb1:
     return
 main.sized.{closure#0}
     _0: i32
-    _1: &main.sized.{closure#0}[impl Sizes] captures
+    _1: &main.sized.{closure#0}<impl Sizes> captures
 bb0:
-    _0 = call corpus.other/sizes.Sizes.size[impl Sizes]((*_1).corpus.other/sizes.Sizes) -> bb1
+    _0 = call corpus.other/sizes.Sizes.size<impl Sizes>((*_1).corpus.other/sizes.Sizes) -> bb1
 bb1:
     return
 main.sized.{closure#1}
     _0: i32
-    _1: &main.sized.{closure#1}[impl Sizes] captures
+    _1: &main.sized.{closure#1}<impl Sizes> captures
     _2: &fn() -> i32
-    _3: &main.sized.{closure#0}[impl Sizes]
-    _4: main.sized.{closure#0}[impl Sizes]
+    _3: &main.sized.{closure#0}<impl Sizes>
+    _4: main.sized.{closure#0}<impl Sizes>
 bb0:
     StorageLive(_2)
     StorageLive(_3)
@@ -199,7 +199,7 @@ bb2:
     StorageLive(_8)
     _8 = Erase(_3 as dyn Out)
     StorageLive(_9)
-    _9 = call main.both[main.Fake](2_i64, _7, _8) -> bb3
+    _9 = call main.both<main.Fake>(2_i64, _7, _8) -> bb3
 bb3:
     StorageDead(_9)
     StorageDead(_8)
@@ -215,7 +215,7 @@ bb5:
     StorageLive(_11)
     _11 = &const () ""
     _10 = Erase(_11 as fn(i64) uses dyn Out)
-    _0 = call main.call[main.Quiet](_10, _3) -> bb6
+    _0 = call main.call<main.Quiet>(_10, _3) -> bb6
 bb6:
     StorageDead(_11)
     StorageDead(_10)

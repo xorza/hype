@@ -7,7 +7,7 @@ fn t(a: &Str) -> &Str { mixed(grown, either) }
 src/main.hype:7:39: error: expected `fn(main.t2.{closure#0}, &Str) -> main.t2.{closure#0}`, found `fn(p0: &Str, p1: &Str) -> &Str from (p0, p1)`
 fn t2(a: &Str) { let x = mixed(grown, either) }
                                       ^^^^^^
-src/main.hype:8:39: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:8:39: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box<fn>` holds any
 fn t3(a: &Str) { let x = mixed(grown, |a, b| a) }
                                       ^^^^^^^^
 src/main.hype:9:39: error: expected `fn(i32, &Str) -> i32`, found `fn(p0: &Str, p1: &Str) -> &Str from (p0, p1)`

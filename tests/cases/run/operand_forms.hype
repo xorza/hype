@@ -21,7 +21,7 @@ impl Vec2 {
     }
 }
 
-impl Mul[Vec2] for f32 {
+impl Mul<Vec2> for f32 {
     type Output = Vec2
     fn mul(self: f32, by: Vec2) -> Vec2 {
         Vec2(x: self * by.x, y: self * by.y)
@@ -37,7 +37,7 @@ impl Factor {
     }
 }
 
-impl MulAssign[Factor] for i64 {
+impl MulAssign<Factor> for i64 {
     fn mul_assign(self: &mut i64, by: Factor) {
         *self *= by.by
     }
@@ -82,7 +82,7 @@ impl Step for Stair {
     }
 }
 
-fn floor_of[T: Step](step: &T) -> i32 {
+fn floor_of<T: Step>(step: &T) -> i32 {
     step.floor()
 }
 
@@ -98,7 +98,7 @@ impl Set {
     }
 }
 
-impl Mul[Set] for f32 {
+impl Mul<Set> for f32 {
     type Output = Set
     fn mul(self: f32, by: Set) -> Set {
         Set(size: by.size + 1)
@@ -123,46 +123,46 @@ fn scaled(is_empty: bool, s: f32) -> i32 {
 
 // A literal is of the one impl that takes a number of its kind.
 @derive(Copy)
-struct Pair[T] { x: T, y: T }
+struct Pair<T> { x: T, y: T }
 
-impl[T: Copy + Mul[T]] Mul[T] for Pair[T] {
-    type Output = Pair[T.Output]
-    fn mul(self: Self, by: T) -> Pair[T.Output] {
+impl<T: Copy + Mul<T>> Mul<T> for Pair<T> {
+    type Output = Pair<T.Output>
+    fn mul(self: Self, by: T) -> Pair<T.Output> {
         Pair(x: self.x * by, y: self.y * by)
     }
 }
 
-impl[T: Copy + Mul[T]] Mul[Pair[T]] for Pair[T] {
-    type Output = Pair[T.Output]
-    fn mul(self: Self, by: Pair[T]) -> Pair[T.Output] {
+impl<T: Copy + Mul<T>> Mul<Pair<T>> for Pair<T> {
+    type Output = Pair<T.Output>
+    fn mul(self: Self, by: Pair<T>) -> Pair<T.Output> {
         Pair(x: self.x * by.x, y: self.y * by.y)
     }
 }
 
 struct Length { mm: i64 }
 
-impl Mul[i16] for Length {
+impl Mul<i16> for Length {
     type Output = i64
     fn mul(self: Self, by: i16) -> i64 {
         self.mm * i64.from(by)
     }
 }
 
-impl Mul[f32] for Length {
+impl Mul<f32> for Length {
     type Output = f32
     fn mul(self: Self, by: f32) -> f32 {
         f32.from(self.mm) * by
     }
 }
 
-impl Index[u8] for Length {
+impl Index<u8> for Length {
     type Output = i64
     fn index(self: &Self, at: u8) -> &i64 {
         if at == 0 { &self.mm } else { &-1 }
     }
 }
 
-impl Index[&Str] for Length {
+impl Index<&Str> for Length {
     type Output = i64
     fn index(self: &Self, at: &Str) -> &i64 {
         if at == "mm" { &self.mm } else { &-1 }
@@ -170,30 +170,30 @@ impl Index[&Str] for Length {
 }
 
 @derive(Copy)
-struct Grid[T] { by: T }
+struct Grid<T> { by: T }
 
-impl Mul[Pair[f32]] for Grid[f32] {
-    type Output = Pair[f32]
-    fn mul(self: Self, by: Pair[f32]) -> Pair[f32] {
+impl Mul<Pair<f32>> for Grid<f32> {
+    type Output = Pair<f32>
+    fn mul(self: Self, by: Pair<f32>) -> Pair<f32> {
         by * self.by
     }
 }
 
-impl Mul[Grid[f32]] for Grid[f32] {
-    type Output = Grid[f32]
-    fn mul(self: Self, by: Grid[f32]) -> Grid[f32] {
+impl Mul<Grid<f32>> for Grid<f32> {
+    type Output = Grid<f32>
+    fn mul(self: Self, by: Grid<f32>) -> Grid<f32> {
         Grid(by: self.by * by.by)
     }
 }
 
-impl MulAssign[f32] for Grid[f32] {
+impl MulAssign<f32> for Grid<f32> {
     fn mul_assign(self: &mut Self, by: f32) {
         self.by *= by
     }
 }
 
-impl MulAssign[Pair[f32]] for Grid[f32] {
-    fn mul_assign(self: &mut Self, by: Pair[f32]) {
+impl MulAssign<Pair<f32>> for Grid<f32> {
+    fn mul_assign(self: &mut Self, by: Pair<f32>) {
         self.by *= by.x + by.y
     }
 }

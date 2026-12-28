@@ -196,7 +196,7 @@ impl Point for P256Point {
         ]
     }
 
-    fn from_bytes(b: &[u8]) -> Option[P256Point] {
+    fn from_bytes(b: &[u8]) -> Option<P256Point> {
         // Point at infinity.
         if b.len() == 1 && b[0] == 0 {
             return Some(P256Point.infinity())
@@ -231,7 +231,7 @@ impl Point for P256Point {
         out
     }
 
-    fn bytes_x(self: &Self) -> Option[KeyBytes] {
+    fn bytes_x(self: &Self) -> Option<KeyBytes> {
         if self.z.is_zero() == 1 {
             return None
         }
@@ -343,7 +343,7 @@ impl Point for P256Point {
 }
 
 /// A P-256 scalar field element in [0, ord(G)-1] as four u64 limbs in little-endian order.
-struct P256OrdElement { limbs: Array[u64, 4] }
+struct P256OrdElement { limbs: Array<u64, 4> }
 
 impl P256OrdElement {
     /// The big-endian value of `x`, reduced as necessary.
@@ -378,11 +378,11 @@ impl P256OrdElement {
 
 /// The first 16 multiples of a point. Points are stored at an index offset of -1 so [8]P is at index 7, P is at 0, and
 /// [16]P is at 15. [0]P is the point at infinity and it's not stored.
-struct P256Table { points: Array[P256Point, 16] }
+struct P256Table { points: Array<P256Point, 16> }
 
 impl P256Table {
     fn new(q: &P256Point) -> P256Table {
-        mut points = Array[P256Point, 16].filled(*q)
+        mut points = Array<P256Point, 16>.filled(*q)
         for i in 1..16_usize {
             points[i] = if i % 2 == 1 { points[i / 2].double() } else { points[i - 1].add(q) }
         }
@@ -408,7 +408,7 @@ fn booth_w5(window: u64) -> (digit: u8, sign: u64) {
 
 /// The first 32 multiples of a point. Points are stored at an index offset of -1 like in P256Table, and [0]P is not
 /// stored.
-comptime P256AffineTable = Array[P256AffinePoint, 32]
+comptime P256AffineTable = Array<P256AffinePoint, 32>
 
 /// The `n`-th multiple of the table's base point. It works in constant time. `n` can be in [0, 32], but (unlike
 /// P256Table.select) if it is 0, the point is an undefined value.
@@ -426,11 +426,11 @@ fn select_affine(table: &P256AffineTable, n: u8) -> P256AffinePoint {
 /// one multiples of [2⁶]G, the third one of [2¹²]G, and so on, where each successive table is the previous table doubled
 /// six times. Six is the width of the sliding window used in scalar_base_mult, and having each table already pre-doubled
 /// lets us avoid the doublings between windows entirely.
-comptime P256_GENERATOR_TABLES: Array[P256AffineTable, 43] = p256_generator_tables()
+comptime P256_GENERATOR_TABLES: Array<P256AffineTable, 43> = p256_generator_tables()
 
-fn p256_generator_tables() -> Array[P256AffineTable, 43] {
+fn p256_generator_tables() -> Array<P256AffineTable, 43> {
     let zero = P256AffinePoint(x: P256Element.zero(), y: P256Element.zero())
-    mut tables = Array[P256AffineTable, 43].filled(Array.filled(zero))
+    mut tables = Array<P256AffineTable, 43>.filled(Array.filled(zero))
     for i in 0..43_usize {
         for j in 0..32_usize {
             let limbs = &P256_PRECOMPUTED[(i * 32 + j) * 8..]
@@ -464,12 +464,12 @@ test "the precomputed tables are the multiples of the generator" {
 }
 
 bench "P-256 by the generator" fn(heap: Heap, bench: Bench) {
-    let scalar = Array[u8, P256_ELEMENT_LEN].filled(0x5a)
+    let scalar = Array<u8, P256_ELEMENT_LEN>.filled(0x5a)
     bench.run(|| P256Point.scalar_base_mult(&scalar))
 }
 
 bench "P-256 by a point" fn(heap: Heap, bench: Bench) {
-    let scalar = Array[u8, P256_ELEMENT_LEN].filled(0x5a)
+    let scalar = Array<u8, P256_ELEMENT_LEN>.filled(0x5a)
     let point = P256Point.scalar_base_mult(&scalar)
     bench.run(|| point.scalar_mult(&scalar))
 }

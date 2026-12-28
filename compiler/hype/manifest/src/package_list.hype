@@ -9,7 +9,7 @@ use syntax.node.NodeId
 /// Packages by their names, as `allow_unsafe` lists those a build takes from outside that may have `unsafe` code.
 @derive(Eq)
 export struct PackageList {
-    names: Vec[Listed],
+    names: Vec<Listed>,
     /// Where the list is written.
     export at: Span,
 }
@@ -50,7 +50,7 @@ impl PackageList {
     }
 
     /// Where it has a package of the name.
-    export fn place_of(self: &Self, name: &PackageName) -> Option[Span] {
+    export fn place_of(self: &Self, name: &PackageName) -> Option<Span> {
         for listed in &self.names {
             if listed.name == *name {
                 return Some(listed.at)

@@ -17,7 +17,7 @@ use std.process.Ended
 /// How a test ended.
 pub enum TestEnd {
     /// `case` is what was found of one that fails in one of its cases.
-    Ran(outcome: Outcome, case: Option[FailedCase]),
+    Ran(outcome: Outcome, case: Option<FailedCase>),
     /// It is known to pass, and did not run.
     Cached,
     /// The system did not start it, or lost it.
@@ -50,22 +50,22 @@ pub enum CaseEnd {
 
 pub struct TestReport {
     heap: Heap,
-    names: Vec[String],
+    names: Vec<String>,
     /// The seed that was asked for, by which a failure comes again.
-    seed: Option[u64],
+    seed: Option<u64>,
     /// How many tests the packages have beside these.
     left_out: usize,
     /// What is to print of each that ended before one declared above it.
-    held: Vec[Option[String]],
+    held: Vec<Option<String>>,
     /// How many are printed: those before it.
     printed: usize,
     /// Of each, whether it ended and failed.
-    has_failed: Vec[bool],
+    has_failed: Vec<bool>,
     cached: usize,
 }
 
 impl TestReport {
-    pub fn new(heap: Heap, names: Vec[String], left_out: usize, seed: Option[u64]) -> TestReport {
+    pub fn new(heap: Heap, names: Vec<String>, left_out: usize, seed: Option<u64>) -> TestReport {
         let held = (0..names.len()).map(|_| None).collect(heap)
         let has_failed = Vec.filled(heap, names.len(), false)
         TestReport(
@@ -150,14 +150,14 @@ impl TestReport {
     }
 
     /// Of each test, whether it failed.
-    pub fn into_failed(self: Self) -> Vec[bool] {
+    pub fn into_failed(self: Self) -> Vec<bool> {
         let TestReport(has_failed:, ..) = self.move()
         has_failed.move()
     }
 }
 
 /// What is said of a failure that may be made of less than what is shown.
-fn case_note(case: Option[FailedCase], text: &mut String) {
+fn case_note(case: Option<FailedCase>, text: &mut String) {
     match case {
         None | Some(.Found(end: .Least, is_cut: false, ..)) => { },
         Some(.Found(end: .Least, is_cut: true, ..)) => {
@@ -258,7 +258,7 @@ test "a summary counts the tests" fn(heap: Heap) {
 
 test "a failure says which case it is and how far it was made smaller" fn(heap: Heap) {
     let found = |end: CaseEnd| Some(FailedCase.Found(nth: 3, count: 100, end:, is_cut: false))
-    let cases: Array[(seed: Option[u64], case: Option[FailedCase], told: &Str), 9] = [
+    let cases: Array<(seed: Option<u64>, case: Option<FailedCase>, told: &Str), 9> = [
         (seed: None, case: None, told: "test a ... failed\n    err\n"),
         (seed: Some(7_u64), case: None, told: "test a ... failed with --seed 7\n    err\n"),
         (

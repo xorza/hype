@@ -37,7 +37,7 @@ use a.c
 /// A type.
 
 @derive( Eq )
-@derive(Copy) pub struct Pair[ T , U = i32 , ] { pub a : T , b:U }
+@derive(Copy) pub struct Pair< T , U = i32 , > { pub a : T , b:U }
 // Above the derives.
 @derive(Show)
 @derive( Eq , Copy)
@@ -80,11 +80,11 @@ struct Fields {
  a: i32, @Range(min: 0, max: 100) @Skip pub hp: i32 }
 struct Long { first_field_of_it: i32, second_field_of_it: i32, third_field_of_it: i32, fourth_of: i32 }
 struct Long2 { first_field_of_it: i32, second_field_of_it: i32, third_field_of_it: i32, fourth_of_: i32 }
-struct Defaults { a:i32=1,pub b : &Str  ="x" , c: Option[ i32 ]= // why
+struct Defaults { a:i32=1,pub b : &Str  ="x" , c: Option< i32 >= // why
 None }
-struct LongDefaults { a_field_with_a_long_name: Map[AKeyWithALongName, AValueWithALongName] = a_function_with_a_long_name(1), list: &[&Str] = &["the first of the texts", "the second of the texts", "the third of the texts", "the last"] }
-struct Columns[T] { comptime for f in T.fields { f.name: Vec[f.type], } }
-struct Numbers[T] {
+struct LongDefaults { a_field_with_a_long_name: Map<AKeyWithALongName, AValueWithALongName> = a_function_with_a_long_name(1), list: &[&Str] = &["the first of the texts", "the second of the texts", "the third of the texts", "the last"] }
+struct Columns<T> { comptime for f in T.fields { f.name: Vec<f.type>, } }
+struct Numbers<T> {
     first: u8,
     comptime for f in T.fields {
         comptime if f.type.is_number { f.name: f.type } else if f.name == "name" { f.name: bool } else { comptime for g in f.type.fields { g.name: &f.type } }
@@ -103,12 +103,12 @@ pub trait Ord : Eq+Show { @unsized type Key :Eq+Show
 
   fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less } }
 trait Marker {}
-effect Net { async fn get(self: &mut Self, path: &Str) -> Result[String, NetError] }
+effect Net { async fn get(self: &mut Self, path: &Str) -> Result<String, NetError> }
 pub  unsafe trait Alloc:Copy{ unsafe fn free(self:&Self) }
-unsafe impl[T:Send,@must_close U] Send for Vec[ T ] { type Output=Vec[T] }
-impl[T] [T] { }
+unsafe impl<T:Send,@must_close U> Send for Vec< T > { type Output=Vec<T> }
+impl<T> [T] { }
 impl Log for FileLog uses Fs,std.net.Net{ fn write(self:&Self){} }
-impl Pair[i32,i32]{
+impl Pair<i32,i32>{
 }
 
 fn none() {}
@@ -117,11 +117,11 @@ fn with_comment() {
     // nothing yet
 
 }
-pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](mut a: i32, b: &mut [T],) -> Array[T, N] uses Fs, dyn Net { a }
+pub async unsafe fn all<comptime N: usize, @unsized T: Eq + Show = Str>(mut a: i32, b: &mut [T],) -> Array<T, N> uses Fs, dyn Net { a }
 unsafe extern fn printf(format:*u8,...)->i32
 unsafe extern fn a_long_name_of_a_function(first: *u8, second: *u8, third: *mut u8, fourth: usize, ...) -> i32
-fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] {}
-fn just_miss_(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] {}
+fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result<i32, E1> {}
+fn just_miss_(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result<i32, E1> {}
 fn few( ) uses  Fs , Out { log() } // done
 fn after() -> u8 // the status
   // what it touches
@@ -130,22 +130,22 @@ trait Reads {
   fn read(self: &Self) -> u8 uses Fs
   fn close(self: Self) uses Fs {}
 }
-fn effects() -> Result[(), IoError] uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXXX {}
-fn effects_() -> Result[(), IoError] uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX {}
+fn effects() -> Result<(), IoError> uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXXX {}
+fn effects_() -> Result<(), IoError> uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX {}
 fn borrows( a : &A, b: &B )->&C from  a {}
 fn borrows_two(a: &A, b: &B, c: &C) -> &D from ( c,a, ) uses Out, Fs {}
 fn borrows_inner(self: &Self) -> &C from  inner( self ) {}
 fn borrows_nothing(self: &Self) -> &C from  static {}
 fn borrows_nothing_in_a_type(f: &fn( &A )->&C from   static uses  dyn Out) {}
 fn borrows_both(self: &Self, b: &B) -> &C from (inner( self),b) {}
-fn borrows_in_a_type(f: &fn( a : &A,&B )->&C from a uses  dyn Out + Sync, g: Box[fn(a: &A, b: &B, &C) -> &D from (a,b)]) {}
+fn borrows_in_a_type(f: &fn( a : &A,&B )->&C from a uses  dyn Out + Sync, g: Box<fn(a: &A, b: &B, &C) -> &D from (a,b)>) {}
 fn borrows_one_a_line(first_parameter: &Parameter, second_parameter: &Parameter) -> &Parameter from first_parameter {}
-fn stated(a: &dyn Iterator[ Item=i32 ], b: &dyn Pair[i32,A = &[ u8 ],B=Vec[T]]) {}
-fn stated_on_lines(a_parameter_of_it: &mut dyn ATraitWithALongName[AnArgument, First=TheFirstTypeOfIt, Second=TheSecond]) {}
+fn stated(a: &dyn Iterator< Item=i32 >, b: &dyn Pair<i32,A = &[ u8 ],B=Vec<T>>) {}
+fn stated_on_lines(a_parameter_of_it: &mut dyn ATraitWithALongName<AnArgument, First=TheFirstTypeOfIt, Second=TheSecond>) {}
 fn types(f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync, g: async fn(), h: &dyn Show + Send, i: *mut *u8, j: (i32, u8)) {}
 comptime TABLE:[ u8 ]=[ 1,2 , ]
 comptime COUNT=fn( heap:Heap , )->usize{ 1 }
-comptime ELEVEN = fn(heap: Heap) -> Result[Array[SomethingWithALongName, 4], &Str] { a(heap)?
+comptime ELEVEN = fn(heap: Heap) -> Result<Array<SomethingWithALongName, 4>, &Str> { a(heap)?
 b }
 @deprecated("use `b`") pub comptime A = 1_i32
 export   struct Seen{ pub( parent ) a:i32,export b : i32 }
@@ -160,13 +160,13 @@ pub (parent) comptime NEAR=1
 
 /// Of a test.
 test   "a row is read"{ }
-test "a  file is moved" async   fn(heap:Heap,)->Result[(), IoError] uses Fs,dyn Net {go()  }
-test "a head longer than a line has room for, which breaks between its parameters" fn(heap: Heap) -> Result[(), IoError] { }
+test "a  file is moved" async   fn(heap:Heap,)->Result<(), IoError> uses Fs,dyn Net {go()  }
+test "a head longer than a line has room for, which breaks between its parameters" fn(heap: Heap) -> Result<(), IoError> { }
 // The comma after the dots is dropped, and what is said of them stays.
 unsafe extern fn f(a: i32, ... // more
 , )
 extern  fn called( a:i32,f :extern   fn( *u8,extern fn( ) , )->i32 )  ->i32{ a }
-unsafe extern fn called_with_a_long_name(a: i32, notify: Option[extern fn(*mut u8, i32) -> i32], data: *mut u8) -> i32 uses Out { a }
+unsafe extern fn called_with_a_long_name(a: i32, notify: Option<extern fn(*mut u8, i32) -> i32>, data: *mut u8) -> i32 uses Out { a }
 /// Blanks at the end say nothing.   
 ///  
 ///	Nor does a tab.	

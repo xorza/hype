@@ -38,7 +38,7 @@ export enum VectorIntrinsic {
 }
 
 impl VectorIntrinsic {
-    pub fn find(name: &Str) -> Option[Self] {
+    pub fn find(name: &Str) -> Option<Self> {
         Some(match name {
             "simd_filled" => VectorIntrinsic.Filled,
             "simd_from_bits" => VectorIntrinsic.FromBits,

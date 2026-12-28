@@ -41,10 +41,10 @@ src/main.hype:24:18: note: lent here
     let first = &items[0]
                  ^^^^^
 src/main.hype:31:57: error: `items` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
-fn both(mut items: Vec[&mut Item]) { set_both(items[0], items[1]) }
+fn both(mut items: Vec<&mut Item>) { set_both(items[0], items[1]) }
                                                         ^^^^^
 src/main.hype:31:47: note: lent here
-fn both(mut items: Vec[&mut Item]) { set_both(items[0], items[1]) }
+fn both(mut items: Vec<&mut Item>) { set_both(items[0], items[1]) }
                                               ^^^^^
 src/main.hype:34:5: error: `items` was moved, and holds no value here
     items[0].take(items.move())
@@ -71,8 +71,8 @@ src/main.hype:55:5: note: lent here
     bytes[1..][0] += bytes[0]
     ^^^^^
 src/main.hype:58:34: error: `items` is not declared `mut`
-fn of_no_mut(items: Vec[Item]) { items[0].x = items[1].x }
+fn of_no_mut(items: Vec<Item>) { items[0].x = items[1].x }
                                  ^^^^^^^^^^
 src/main.hype:58:14: note: declared here
-fn of_no_mut(items: Vec[Item]) { items[0].x = items[1].x }
+fn of_no_mut(items: Vec<Item>) { items[0].x = items[1].x }
              ^^^^^

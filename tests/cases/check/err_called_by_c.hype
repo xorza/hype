@@ -14,7 +14,7 @@ struct Handed { out: &dyn Out }
 @layout(c)
 struct Point { x: i32, y: i32 }
 extern fn takes(point: Point, pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: pair.a, b: pair.b) }
-extern fn generic[T](x: i32) { }
+extern fn generic<T>(x: i32) { }
 extern fn more(x: i32, ...) { }
 async extern fn waits() { }
 unsafe extern "libfoo.so" fn of_library() { }
@@ -46,7 +46,7 @@ extern fn in_closure_as_value(n: i32) uses Out {
         unsafe { f(m) }
     })
 }
-fn value_kept(heap: Heap) -> Box[fn(i32)] uses Out {
+fn value_kept(heap: Heap) -> Box<fn(i32)> uses Out {
     Box.new(heap, |m| {
         let f = says
         unsafe { f(m) }
@@ -80,5 +80,5 @@ fn through() -> i64 {
     unsafe { f(1) }
 }
 
-fn same[T](f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
+fn same<T>(f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
 fn wrong_result() -> i64 { same(1) }

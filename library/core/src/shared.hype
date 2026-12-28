@@ -4,10 +4,10 @@
 /// what one held before, and hides no tag in it. For `core` alone: another package has a `Mutex` or an
 /// `Atomic`, which hold one.
 @lang(shared)
-pub struct Shared[@exact T] { value: T }
+pub struct Shared<@exact T> { value: T }
 
-impl[T] Shared[T] {
-    pub fn new(value: T) -> Shared[T] {
+impl<T> Shared<T> {
+    pub fn new(value: T) -> Shared<T> {
         Shared(value: value.move())
     }
 

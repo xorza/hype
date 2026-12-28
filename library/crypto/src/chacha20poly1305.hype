@@ -21,10 +21,10 @@ export comptime KEY_SIZE = 32_usize
 /// The most bytes that a counter of 32 bits numbers the blocks of, but for the first.
 comptime TEXT_MAX = (1_usize << 38) - 64
 
-export struct ChaCha20Poly1305 { key: Array[u8, KEY_SIZE] }
+export struct ChaCha20Poly1305 { key: Array<u8, KEY_SIZE> }
 
 impl ChaCha20Poly1305 {
-    export fn new(key: &Array[u8, KEY_SIZE]) -> ChaCha20Poly1305 {
+    export fn new(key: &Array<u8, KEY_SIZE>) -> ChaCha20Poly1305 {
         ChaCha20Poly1305(key: *key)
     }
 }
@@ -38,10 +38,10 @@ impl Destroy for ChaCha20Poly1305 {
 impl Aead for ChaCha20Poly1305 {
     fn seal(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
         additional_data: &[u8],
-    ) -> Array[u8, TAG_SIZE] {
+    ) -> Array<u8, TAG_SIZE> {
         assert(!is_too_long(text.len()))
         (mut stream:, let mac:) = started(&self.key, nonce)
         stream.xor_key_stream(text)
@@ -50,11 +50,11 @@ impl Aead for ChaCha20Poly1305 {
 
     fn open(
         self: &Self,
-        nonce: &Array[u8, NONCE_SIZE],
+        nonce: &Array<u8, NONCE_SIZE>,
         text: &mut [u8],
-        tag: &Array[u8, TAG_SIZE],
+        tag: &Array<u8, TAG_SIZE>,
         additional_data: &[u8],
-    ) -> Result[(), OpenError] {
+    ) -> Result<(), OpenError> {
         // The other side chose the length, which `seal` gives no text.
         if is_too_long(text.len()) {
             wipe(text, 0)
@@ -74,8 +74,8 @@ fn is_too_long(len: usize) -> bool {
     len > TEXT_MAX
 }
 
-fn started(key: &Array[u8, KEY_SIZE], nonce: &Array[u8, NONCE_SIZE]) -> (stream: Cipher, mac: Mac) {
-    mut poly_key = Array[u8, 32].filled(0)
+fn started(key: &Array<u8, KEY_SIZE>, nonce: &Array<u8, NONCE_SIZE>) -> (stream: Cipher, mac: Mac) {
+    mut poly_key = Array<u8, 32>.filled(0)
     mut stream = Cipher.new(key, nonce)
     stream.xor_key_stream(&mut poly_key)
     stream.set_counter(1) // set the counter to 1, skipping 32 bytes
@@ -84,7 +84,7 @@ fn started(key: &Array[u8, KEY_SIZE], nonce: &Array[u8, NONCE_SIZE]) -> (stream:
     (stream: stream.move(), mac: mac.move())
 }
 
-fn tag_of(mac: Mac, ciphertext: &[u8], additional_data: &[u8]) -> Array[u8, TAG_SIZE] {
+fn tag_of(mac: Mac, ciphertext: &[u8], additional_data: &[u8]) -> Array<u8, TAG_SIZE> {
     mut p = mac.move()
     write_with_padding(&mut p, additional_data)
     write_with_padding(&mut p, ciphertext)
@@ -97,13 +97,13 @@ fn write_with_padding(p: &mut Mac, b: &[u8]) {
     p.write(b)
     let rem = b.len() % 16
     if rem != 0 {
-        let buf = Array[u8, 16].filled(0)
+        let buf = Array<u8, 16>.filled(0)
         p.write(&buf[..16 - rem])
     }
 }
 
 fn write_u64(p: &mut Mac, n: usize) {
-    mut buf = Array[u8, 8].filled(0)
+    mut buf = Array<u8, 8>.filled(0)
     le_put_u64(&mut buf, u64.from(n))
     p.write(&buf)
 }
@@ -152,6 +152,6 @@ test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: 
 
 bench "ChaCha20-Poly1305 seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)
-    let cipher = ChaCha20Poly1305.new(&Array[u8, 32].filled(1))
-    bench.run(|| cipher.seal(&Array[u8, 12].filled(2), text.as_mut_slice(), &[]))
+    let cipher = ChaCha20Poly1305.new(&Array<u8, 32>.filled(1))
+    bench.run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
 }

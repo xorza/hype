@@ -18,8 +18,8 @@ pub struct CommitWatch {
     queue: QueueMethods,
     descriptor: BlockDescriptor,
     /// Submissions of which nothing was told yet.
-    pending: Atomic[usize],
-    has_failed: Atomic[bool],
+    pending: Atomic<usize>,
+    has_failed: Atomic<bool>,
 }
 
 impl CommitWatch {
@@ -29,7 +29,7 @@ impl CommitWatch {
             CommitWatch(
                 heap:,
                 queue:,
-                descriptor: BlockDescriptor(size: size_of[CommitHandler]()),
+                descriptor: BlockDescriptor(size: size_of<CommitHandler>()),
                 pending: Atomic.new(0),
                 has_failed: Atomic.new(false),
             ),
@@ -65,7 +65,7 @@ impl CommitWatch {
         }
         unsafe {
             let own: *CommitWatch = self
-            self.heap.free(own.cast_mut().cast(), size_of[CommitWatch](), align_of[CommitWatch]())
+            self.heap.free(own.cast_mut().cast(), size_of<CommitWatch>(), align_of<CommitWatch>())
         }
     }
 }

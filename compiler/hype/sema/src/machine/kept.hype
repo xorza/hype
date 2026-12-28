@@ -29,16 +29,16 @@ pub(parent) struct Kept {
     memory: &Memory,
     program: &Program,
     /// The result, and then the blocks as they were found.
-    parts: Vec[Part],
+    parts: Vec<Part>,
     /// The position of each block in `parts`, by its start.
-    places: Map[Pointer, usize],
+    places: Map<Pointer, usize>,
     /// The positions of the blocks, each after those it refers to: the order they become the
     /// program's globals in.
-    order: Vec[usize],
+    order: Vec<usize>,
     /// The types of the values that the result refers to in the blocks, each once.
-    types: Vec[TyId],
+    types: Vec<TyId>,
     /// Where each of `parts` stands in `order`. The result, the first, stands nowhere.
-    nths: Vec[usize],
+    nths: Vec<usize>,
 }
 
 /// What is kept of one allocation, from its start on.
@@ -46,7 +46,7 @@ struct Part {
     start: Pointer,
     size: u64,
     /// The references that the result reaches in it, each at its offset.
-    links: Vec[Link],
+    links: Vec<Link>,
 }
 
 /// A reference at `at` in its part.
@@ -68,7 +68,7 @@ impl Kept {
         program: &Program,
         at: Pointer,
         ty: TyId,
-    ) -> Result[Kept, Unkept] from (memory, program) {
+    ) -> Result<Kept, Unkept> from (memory, program) {
         let heap = program.heap
         let size = known_layout(program, ty).size
         let result = Part(start: at.start(), size:, links: Vec.new(heap))
@@ -93,7 +93,7 @@ impl Kept {
         // Two references to one place find what it refers to twice.
         for part in &mut kept.parts {
             part.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
-            mut links: Vec[Link] = Vec.new(heap)
+            mut links: Vec<Link> = Vec.new(heap)
             for link in &part.links {
                 let is_again = match links.last() {
                     Some(last) => last.at == link.at,
@@ -110,7 +110,7 @@ impl Kept {
     }
 
     /// The result.
-    pub(parent) fn value(self: &Self) -> Result[Constant, Unkept] {
+    pub(parent) fn value(self: &Self) -> Result<Constant, Unkept> {
         self.constant(&self.parts[0])
     }
 
@@ -120,7 +120,7 @@ impl Kept {
     }
 
     /// The blocks, in their order.
-    pub(parent) fn blocks(self: &Self) -> Result[Vec[BlockData], Unkept] {
+    pub(parent) fn blocks(self: &Self) -> Result<Vec<BlockData>, Unkept> {
         mut blocks = Vec.new(self.program.heap)
         for place in &self.order {
             let part = &self.parts[*place]
@@ -142,8 +142,8 @@ impl Kept {
     fn reach(
         self: &mut Self,
         reached: Reached,
-        open: &mut Vec[Reached],
-    ) -> Result[Option[Reached], Unkept] {
+        open: &mut Vec<Reached>,
+    ) -> Result<Option<Reached>, Unkept> {
         let program = self.program
         let memory = self.memory
         let Reached(of:, at:, ty:, count:) = reached
@@ -241,7 +241,7 @@ impl Kept {
 
     /// Puts every block after those it refers to. Two that refer to each other are made by `unsafe`
     /// code alone, and are no data.
-    fn put_in_order(self: &mut Self) -> Result[(), Unkept] {
+    fn put_in_order(self: &mut Self) -> Result<(), Unkept> {
         let heap = self.program.heap
         self.nths = Vec.filled(heap, self.parts.len(), 0)
         mut states = Vec.filled(heap, self.parts.len(), State.New)
@@ -273,7 +273,7 @@ impl Kept {
     }
 
     /// A part as data, whose references are to what the program has as data and to its next globals.
-    fn constant(self: &Self, part: &Part) -> Result[Constant, Unkept] {
+    fn constant(self: &Self, part: &Part) -> Result<Constant, Unkept> {
         mut links = Vec.new(self.program.heap)
         for link in &part.links {
             let target = match self.memory.data_at(link.to)? {

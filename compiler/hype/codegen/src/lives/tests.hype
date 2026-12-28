@@ -78,7 +78,7 @@ test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     lives(&found, 2, &[3], 3)
     lives(&found, 3, &[5], 5)
     lives(&found, 4, &[6, 7], 7)
-    let entering: Array[&[usize], 4] = [&[], &[0, 1], &[0, 1, 4], &[1]]
+    let entering: Array<&[usize], 4> = [&[], &[0, 1], &[0, 1, 4], &[1]]
     for block in 0..4_usize {
         let held = found.entering(BlockId.new(block))
         assert(held.len() == entering[block].len())

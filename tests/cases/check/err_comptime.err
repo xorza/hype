@@ -58,7 +58,7 @@ src/main.hype:36:17: error: `x` is no comptime value: it is known only as the pr
 src/main.hype:37:17: error: expected `bool`, found `i32`
     comptime if 1_i32 { }
                 ^^^^^
-src/main.hype:38:26: error: expected `i32`, found `Option[_]`
+src/main.hype:38:26: error: expected `i32`, found `Option<_>`
     comptime if 1_i32 is Some(a) { }
                          ^^^^^^^
 src/main.hype:38:31: error: nothing can read `a` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
@@ -74,19 +74,19 @@ src/main.hype:41:23: error: a `comptime for` goes through the `fields` or the `v
     comptime for i in 0..2 { }
                       ^^^^
 src/main.hype:47:33: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-struct Sized { cells: Array[u8, WIDE] }
+struct Sized { cells: Array<u8, WIDE> }
                                 ^^^^
 src/main.hype:51:22: error: `n` is no comptime value: it is known only as the program runs
-    let a: Array[u8, n] = [1, 2]
+    let a: Array<u8, n> = [1, 2]
                      ^
 src/main.hype:52:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-    let b: Array[u8, WIDE] = [1, 2, 3, 4]
+    let b: Array<u8, WIDE> = [1, 2, 3, 4]
                      ^^^^
 src/main.hype:53:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-    let c: Array[u8, TEXT] = [1]
+    let c: Array<u8, TEXT> = [1]
                      ^^^^
 src/main.hype:54:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-    let d: Array[u8, divide] = [1]
+    let d: Array<u8, divide> = [1]
                      ^^^^^^
 src/main.hype:57:10: error: computing `DEEP` makes more than 10000 calls inside one another, or more than 8 MiB of their locals
 comptime DEEP = forever(1)

@@ -33,7 +33,7 @@ comptime SHAPES: &Str = "
     pub fn seen(n: u8) -> u8 { n }
     pub fn change(n: &mut u8) -> u8 { *n = 2
         *n }
-    pub struct Part { pub n: u8, pub words: Array[u8, 2] }
+    pub struct Part { pub n: u8, pub words: Array<u8, 2> }
     pub struct Held { pub part: Part }
     impl Held {
         pub fn new() -> Held { Held(part: Part(n: 1, words: [1, 2])) }
@@ -42,10 +42,10 @@ comptime SHAPES: &Str = "
     }
     pub struct Ends { pub n: u8 }
     impl Destroy for Ends { fn destroy(self: &mut Self) { } }
-    pub struct Few[T] { pub n: T }
-    pub fn few[T](n: T) -> Few[T] { Few(n: n.move()) }
-    pub fn count(few: Few[u16]) -> u16 { few.n }
-    pub struct Many[T] { pub list: Vec[T] }
+    pub struct Few<T> { pub n: T }
+    pub fn few<T>(n: T) -> Few<T> { Few(n: n.move()) }
+    pub fn count(few: Few<u16>) -> u16 { few.n }
+    pub struct Many<T> { pub list: Vec<T> }
 
     pub fn ends() -> Ends { Ends(n: 1) }
 "
@@ -149,14 +149,14 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
             written: "fn f() -> u8 {\n    let value = seen(1)\n    seen(value)\n}\n",
         ),
         (
-            text: "fn f(a: Option[u16]) -> bool { a == ‹Some(3)› }\n",
+            text: "fn f(a: Option<u16>) -> bool { a == ‹Some(3)› }\n",
             written:
-                "fn f(a: Option[u16]) -> bool {\n    let value: Option[u16] = Some(3)\n    a == value\n}\n",
+                "fn f(a: Option<u16>) -> bool {\n    let value: Option<u16> = Some(3)\n    a == value\n}\n",
         ),
         (
             text: "use shapes.{count, few}\nfn f() -> u16 { count(‹few(3)›) }\n",
             written:
-                "use shapes.{Ends, Few, Held, Part, change, count, ends, few, seen}\nfn f() -> u16 {\n    let value: Few[u16] = few(3)\n    count(value.move())\n}\n",
+                "use shapes.{Ends, Few, Held, Part, change, count, ends, few, seen}\nfn f() -> u16 {\n    let value: Few<u16> = few(3)\n    count(value.move())\n}\n",
         ),
         // One in each arm that has a value, or that a parameter of the result's type takes.
         (
@@ -186,9 +186,9 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
                 "use core.cmp.min\nfn f(a: u8) -> u8 {\n    let value = min(a, 2)\n    seen(value)\n}\n",
         ),
         (
-            text: "use core.cmp.min\nfn f() -> u8 { seen(‹min[u8](1, 2)›) }\n",
+            text: "use core.cmp.min\nfn f() -> u8 { seen(‹min<u8>(1, 2)›) }\n",
             written:
-                "use core.cmp.min\nfn f() -> u8 {\n    let value = min[u8](1, 2)\n    seen(value)\n}\n",
+                "use core.cmp.min\nfn f() -> u8 {\n    let value = min<u8>(1, 2)\n    seen(value)\n}\n",
         ),
         // What ends by a destructor is given away by each arm, and not lent.
         (
@@ -296,9 +296,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         ),
         (
             text:
-                "fn f(p: Part, mut w: Array[u8, 2]) -> Part { ‹w[0] = p.words[1]\n    let q = &p\n    let x = change(&mut w[1])\n    let y = &mut w\n    y[0] = q.n + x›\n    w[1] = 2\n    p }\n",
+                "fn f(p: Part, mut w: Array<u8, 2>) -> Part { ‹w[0] = p.words[1]\n    let q = &p\n    let x = change(&mut w[1])\n    let y = &mut w\n    y[0] = q.n + x›\n    w[1] = 2\n    p }\n",
             written:
-                "fn f(p: Part, mut w: Array[u8, 2]) -> Part {\n    taken_out(&p, &mut w)\n    w[1] = 2\n    p\n}\n\nfn taken_out(p: &Part, w: &mut Array[u8, 2]) {\n    w[0] = p.words[1]\n    let q = p\n    let x = change(&mut w[1])\n    let y = &mut *w\n    y[0] = q.n + x\n}\n",
+                "fn f(p: Part, mut w: Array<u8, 2>) -> Part {\n    taken_out(&p, &mut w)\n    w[1] = 2\n    p\n}\n\nfn taken_out(p: &Part, w: &mut Array<u8, 2>) {\n    w[0] = p.words[1]\n    let q = p\n    let x = change(&mut w[1])\n    let y = &mut *w\n    y[0] = q.n + x\n}\n",
         ),
         // A name alone, and one that is written short.
         (
@@ -377,9 +377,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         // What is only read of a `&mut`, and what ends by giving memory back.
         (
             text:
-                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec[u8]) -> usize { ‹let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()›\n    a.n = 1\n    len }\n",
+                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec<u8>) -> usize { ‹let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()›\n    a.n = 1\n    len }\n",
             written:
-                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec[u8]) -> usize {\n    let len = taken_out(heap, a, &v)\n    a.n = 1\n    len\n}\n\nfn taken_out(heap: Heap, a: &Part, v: &Vec[u8]) -> usize {\n    let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()\n    len\n}\n",
+                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec<u8>) -> usize {\n    let len = taken_out(heap, a, &v)\n    a.n = 1\n    len\n}\n\nfn taken_out(heap: Heap, a: &Part, v: &Vec<u8>) -> usize {\n    let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()\n    len\n}\n",
         ),
         (
             text:
@@ -390,23 +390,23 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         // Outside of the `impl` of a trait.
         (
             text:
-                "use core.cmp.Eq\nstruct Dot[T] { n: u8, t: T }\nimpl[T: Eq] Eq for Dot[T] {\n    fn eq(self: &Self, other: &Self) -> bool { let a = self.n\n        let b = &other.t\n        ‹a == 1 && *b == *b› }\n}\n",
+                "use core.cmp.Eq\nstruct Dot<T> { n: u8, t: T }\nimpl<T: Eq> Eq for Dot<T> {\n    fn eq(self: &Self, other: &Self) -> bool { let a = self.n\n        let b = &other.t\n        ‹a == 1 && *b == *b› }\n}\n",
             written:
-                "use core.cmp.Eq\nstruct Dot[T] { n: u8, t: T }\nimpl[T: Eq] Eq for Dot[T] {\n    fn eq(self: &Self, other: &Self) -> bool {\n        let a = self.n\n        let b = &other.t\n        taken_out(a, b)\n    }\n}\n\nfn taken_out[T: Eq](a: u8, b: &T) -> bool {\n    a == 1 && *b == *b\n}\n",
+                "use core.cmp.Eq\nstruct Dot<T> { n: u8, t: T }\nimpl<T: Eq> Eq for Dot<T> {\n    fn eq(self: &Self, other: &Self) -> bool {\n        let a = self.n\n        let b = &other.t\n        taken_out(a, b)\n    }\n}\n\nfn taken_out<T: Eq>(a: u8, b: &T) -> bool {\n    a == 1 && *b == *b\n}\n",
         ),
         // What its generic parameters are, which nothing given to it says.
         (
             text:
-                "use core.cmp.Ord\nuse core.mem.size_of\nfn f[T, U: Ord](a: &T, b: U) -> usize { ‹size_of[U]() + 1› }\n",
+                "use core.cmp.Ord\nuse core.mem.size_of\nfn f<T, U: Ord>(a: &T, b: U) -> usize { ‹size_of<U>() + 1› }\n",
             written:
-                "use core.cmp.Ord\nuse core.mem.size_of\nfn f[T, U: Ord](a: &T, b: U) -> usize {\n    taken_out[U]()\n}\n\nfn taken_out[U: Ord]() -> usize {\n    size_of[U]() + 1\n}\n",
+                "use core.cmp.Ord\nuse core.mem.size_of\nfn f<T, U: Ord>(a: &T, b: U) -> usize {\n    taken_out<U>()\n}\n\nfn taken_out<U: Ord>() -> usize {\n    size_of<U>() + 1\n}\n",
         ),
         // A result that refers to what it is given.
         (
             text:
-                "fn f(w: Array[u8, 2], v: &[u8]) -> u8 { ‹let r = if v.len() > 1 { v } else { &w[0..] }›\n    r[0] }\n",
+                "fn f(w: Array<u8, 2>, v: &[u8]) -> u8 { ‹let r = if v.len() > 1 { v } else { &w[0..] }›\n    r[0] }\n",
             written:
-                "fn f(w: Array[u8, 2], v: &[u8]) -> u8 {\n    let r = taken_out(&w, v)\n    r[0]\n}\n\nfn taken_out(w: &Array[u8, 2], v: &[u8]) -> &[u8] from (w, v) {\n    let r = if v.len() > 1 { v } else { &w[0..] }\n    r\n}\n",
+                "fn f(w: Array<u8, 2>, v: &[u8]) -> u8 {\n    let r = taken_out(&w, v)\n    r[0]\n}\n\nfn taken_out(w: &Array<u8, 2>, v: &[u8]) -> &[u8] from (w, v) {\n    let r = if v.len() > 1 { v } else { &w[0..] }\n    r\n}\n",
         ),
         // Effects, and a wait.
         (
@@ -459,7 +459,7 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
     let others = [
         // It would end what it is in, or go on in it.
         "fn f(a: u8) -> u8 { ‹if a > 1 { return 2 }›\n    a }\n",
-        "fn f(a: Option[u8]) -> Option[u8] { ‹let b = a?›\n    Some(b) }\n",
+        "fn f(a: Option<u8>) -> Option<u8> { ‹let b = a?›\n    Some(b) }\n",
         "fn f(mut a: u8) { while a > 1 { a -= 1\n        ‹if a == 3 { continue }›\n        a -= 1 } }\n",
         "fn f(a: &mut u8) { ‹defer change(a).drop()›\n    seen(1).drop() }\n",
         // What it binds would end sooner, and so would what it is given.
@@ -485,7 +485,7 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         "trait Say { fn say(self: &Self) -> u8 { ‹seen(1) + 1› } }\n",
         "use core.cmp.Eq\nstruct Dot { n: u8 }\nimpl Eq for Dot { fn eq(self: &Self, other: &Self) -> bool { ‹self.n == other.n› } }\n",
         // A body that asks what a type is.
-        "fn f[T]() -> u8 { comptime if T.is_number { ‹seen(1) + 1› } else { 1 } }\n",
+        "fn f<T>() -> u8 { comptime if T.is_number { ‹seen(1) + 1› } else { 1 } }\n",
     ]
     assert(wrongly_offered(heap, &others, FUNCTION).as_str() == "")
 }
@@ -590,9 +590,9 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         // The condition of an arm and the value of a `with` take none.
         (
             text:
-                "fn f(a: u8, c: Option[u8]) -> u8 { let ‹b› = a == 1\n    match c { Some(n) if b => n, _ => 0 } }\n",
+                "fn f(a: u8, c: Option<u8>) -> u8 { let ‹b› = a == 1\n    match c { Some(n) if b => n, _ => 0 } }\n",
             written:
-                "fn f(a: u8, c: Option[u8]) -> u8 {\n    match c {\n        Some(n) if a == 1 => n,\n        _ => 0,\n    }\n}\n",
+                "fn f(a: u8, c: Option<u8>) -> u8 {\n    match c {\n        Some(n) if a == 1 => n,\n        _ => 0,\n    }\n}\n",
         ),
         (
             text:
@@ -624,8 +624,8 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
             written: "fn f(p: Part) -> Held {\n    Held(part: p.move())\n}\n",
         ),
         (
-            text: "use shapes.Few\nfn f(p: Few[u16]) -> u16 { let ‹few› = p.move()\n    few.n }\n",
-            written: "use shapes.Few\nfn f(p: Few[u16]) -> u16 {\n    p.move().n\n}\n",
+            text: "use shapes.Few\nfn f(p: Few<u16>) -> u16 { let ‹few› = p.move()\n    few.n }\n",
+            written: "use shapes.Few\nfn f(p: Few<u16>) -> u16 {\n    p.move().n\n}\n",
         ),
         (
             text: "fn f(a: u8) -> u8 {\n    let ‹b› = seen( // One.\n        a)\n    b\n}\n",
@@ -656,7 +656,7 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         // It ends as the function does.
         "fn f() -> u8 { let ‹e› = ends()\n    seen(1) + e.n }\n",
         "fn g(e: &Ends) -> u8 { e.n }\nfn f() -> u8 { let ‹b› = g(&ends())\n    seen(b) }\n",
-        "use shapes.Many\nfn f(m: Many[Ends]) -> u8 { let ‹n› = m.move()\n    n.list[0].n }\n",
+        "use shapes.Many\nfn f(m: Many<Ends>) -> u8 { let ‹n› = m.move()\n    n.list[0].n }\n",
         // A part of it is given away.
         "fn f(h: Held) -> Part { let ‹g› = h.move()\n    g.part.move() }\n",
         // What it is read from has another value then.
@@ -823,22 +823,22 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         ),
         (
             text:
-                "fn g() -> Option[i8] { seen(1).drop()\n    Some(-1) }\nfn f() -> bool { let q = ‹g›()\n    q is Some(_) }\n",
+                "fn g() -> Option<i8> { seen(1).drop()\n    Some(-1) }\nfn f() -> bool { let q = ‹g›()\n    q is Some(_) }\n",
             written:
-                "fn g() -> Option[i8] { seen(1).drop()\n    Some(-1) }\nfn f() -> bool {\n    let q = {\n        seen(1).drop()\n        Some(-1_i8)\n    }\n    q is Some(_)\n}\n",
+                "fn g() -> Option<i8> { seen(1).drop()\n    Some(-1) }\nfn f() -> bool {\n    let q = {\n        seen(1).drop()\n        Some(-1_i8)\n    }\n    q is Some(_)\n}\n",
         ),
         (
             text:
-                "fn g() -> Array[u8, 3] { [1, 2, 3] }\nfn f() -> bool { let q = ‹g›()\n    q[0] == 1 }\n",
+                "fn g() -> Array<u8, 3> { [1, 2, 3] }\nfn f() -> bool { let q = ‹g›()\n    q[0] == 1 }\n",
             written:
-                "fn g() -> Array[u8, 3] { [1, 2, 3] }\nfn f() -> bool {\n    let q = [1_u8, 2, 3]\n    q[0] == 1\n}\n",
+                "fn g() -> Array<u8, 3> { [1, 2, 3] }\nfn f() -> bool {\n    let q = [1_u8, 2, 3]\n    q[0] == 1\n}\n",
         ),
         // One that a parameter of both types takes is told once, and one that says a type by itself not at all.
         (
             text:
-                "use shapes.{Few, few}\nfn g() -> Few[(a: u8, b: u16)] { few((a: 1, b: 2_u16)) }\nfn f() { let q = ‹g›()\n    q.drop() }\n",
+                "use shapes.{Few, few}\nfn g() -> Few<(a: u8, b: u16)> { few((a: 1, b: 2_u16)) }\nfn f() { let q = ‹g›()\n    q.drop() }\n",
             written:
-                "use shapes.{Few, few}\nfn g() -> Few[(a: u8, b: u16)] { few((a: 1, b: 2_u16)) }\nfn f() {\n    let q = few((a: 1_u8, b: 2_u16))\n    q.drop()\n}\n",
+                "use shapes.{Few, few}\nfn g() -> Few<(a: u8, b: u16)> { few((a: 1, b: 2_u16)) }\nfn f() {\n    let q = few((a: 1_u8, b: 2_u16))\n    q.drop()\n}\n",
         ),
         // An effect is no argument.
         (
@@ -870,9 +870,9 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         // What an argument uses is what is there around the call.
         (
             text:
-                "use shapes.{Few, Kept, Said, few}\nfn g[T](x: T) -> Few[T] { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f() uses Said { ‹g›(|| Said.say(1)).drop() }\n",
+                "use shapes.{Few, Kept, Said, few}\nfn g<T>(x: T) -> Few<T> { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f() uses Said { ‹g›(|| Said.say(1)).drop() }\n",
             written:
-                "use shapes.{Few, Kept, Said, few}\nfn g[T](x: T) -> Few[T] { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f()\n        uses Said {\n    ({\n        let x = || Said.say(1)\n        let y = with Said = Kept() { few(x.move()) }\n        y.move()\n    }).drop()\n}\n",
+                "use shapes.{Few, Kept, Said, few}\nfn g<T>(x: T) -> Few<T> { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f()\n        uses Said {\n    ({\n        let x = || Said.say(1)\n        let y = with Said = Kept() { few(x.move()) }\n        y.move()\n    }).drop()\n}\n",
         ),
         // Comments of the body stay.
         (
@@ -899,11 +899,11 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         "fn f(a: &fn(u8) -> u8) -> u8 { ‹a›(1) }\n",
         // It leaves the function before its end.
         "fn g(n: u8) -> u8 { if n == 1 { return 2 }\n    n }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
-        "fn g(n: Option[u8]) -> Option[u8] { let m = n?\n    Some(m) }\nfn f(a: Option[u8]) -> Option[u8] { ‹g›(a) }\n",
+        "fn g(n: Option<u8>) -> Option<u8> { let m = n?\n    Some(m) }\nfn f(a: Option<u8>) -> Option<u8> { ‹g›(a) }\n",
         // Its result is made of what it ends with.
-        "fn g(n: u8) -> Option[u8] { n }\nfn f(a: u8) -> Option[u8] { ‹g›(a) }\n",
+        "fn g(n: u8) -> Option<u8> { n }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
         // A name of it is stated by the call alone.
-        "fn g[T](n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+        "fn g<T>(n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
         // It names what is private to its module.
         "use shapes.limited\nfn f(a: u8) -> u8 { ‹limited›(a) }\n",
         "use core.cmp\nfn f(a: u8) -> u8 { cmp.‹min›(a, 1) }\n",
@@ -912,7 +912,7 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         "fn g(p: &Part) -> u8 { p.n + p.n }\nfn f(a: u8) -> u8 { ‹g›(&Held.new().part) }\n",
         "fn g(f: fn()) { f() }\nfn f(h: Held) { ‹g›(move || h.move().drop()) }\n",
         // The type of the call may have a function of its own by the name.
-        "use shapes.Twice\nfn g[A: Twice](n: &A) -> u8 { n.twice() }\nfn f(a: u8) -> u8 { ‹g›(&a) }\n",
+        "use shapes.Twice\nfn g<A: Twice>(n: &A) -> u8 { n.twice() }\nfn f(a: u8) -> u8 { ‹g›(&a) }\n",
         // An argument has the name of one before it.
         "fn g(n: u8, m: u8) -> u8 { n - m }\nfn f(n: u8, m: u8) -> u8 { ‹g›(seen(m), seen(n)) }\n",
         // A comment would be lost.
@@ -933,33 +933,33 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         // The arm that is tested is the one that binds a name.
         (
             title: IF,
-            text: "fn f(a: Option[u8]) -> u8 { ‹›match a { Some(n) => n + 1, None => 0 } }\n",
-            written: "fn f(a: Option[u8]) -> u8 {\n    if a is Some(n) { n + 1 } else { 0 }\n}\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹›match a { Some(n) => n + 1, None => 0 } }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    if a is Some(n) { n + 1 } else { 0 }\n}\n",
         ),
         (
             title: IF,
-            text: "fn f(a: Option[u8]) -> u8 { ‹match› a { None => 0, Some(n) => n + 1 } }\n",
-            written: "fn f(a: Option[u8]) -> u8 {\n    if a is Some(n) { n + 1 } else { 0 }\n}\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹match› a { None => 0, Some(n) => n + 1 } }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    if a is Some(n) { n + 1 } else { 0 }\n}\n",
         ),
         (
             title: IF,
-            text: "fn f(a: Option[u8]) -> u8 { ‹match a { None => 0, Some(_) => 1 }› }\n",
-            written: "fn f(a: Option[u8]) -> u8 {\n    if a is None { 0 } else { 1 }\n}\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹match a { None => 0, Some(_) => 1 }› }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    if a is None { 0 } else { 1 }\n}\n",
         ),
         // What an arm makes ends with the arm, as what a block's last value makes does.
         (
             title: IF,
             text:
-                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n + g(&ends()), None => 1 } }\n",
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Option<u8>) -> u8 { ‹match› a { Some(n) => n + g(&ends()), None => 1 } }\n",
             written:
-                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Option[u8]) -> u8 {\n    if a is Some(n) { n + g(&ends()) } else { 1 }\n}\n",
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Option<u8>) -> u8 {\n    if a is Some(n) { n + g(&ends()) } else { 1 }\n}\n",
         ),
         (
             title: CATCH,
             text:
-                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, Err(n) => n + g(&ends()) } }\n",
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Result<u8, u8>) -> u8 { ‹match› a { Ok(n) => n, Err(n) => n + g(&ends()) } }\n",
             written:
-                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Result[u8, u8]) -> u8 {\n    a catch n { n + g(&ends()) }\n}\n",
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Result<u8, u8>) -> u8 {\n    a catch n { n + g(&ends()) }\n}\n",
         ),
         // An arm that does nothing goes.
         (
@@ -971,9 +971,9 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         (
             title: IF,
             text:
-                "fn f(a: u8, b: Option[u8]) -> u8 { ‹match› b { None => a, _ => if a == 1 { 2 } else { 3 } } }\n",
+                "fn f(a: u8, b: Option<u8>) -> u8 { ‹match› b { None => a, _ => if a == 1 { 2 } else { 3 } } }\n",
             written:
-                "fn f(a: u8, b: Option[u8]) -> u8 {\n    if b is None { a } else if a == 1 { 2 } else { 3 }\n}\n",
+                "fn f(a: u8, b: Option<u8>) -> u8 {\n    if b is None { a } else if a == 1 { 2 } else { 3 }\n}\n",
         ),
         // A `bool` is its own test.
         (
@@ -996,43 +996,43 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         (
             title: IF,
             text:
-                "fn f(a: Option[u8]) -> bool { let b = (‹match› a { Some(n) => n, None => 2 }) == 2\n    b }\n",
+                "fn f(a: Option<u8>) -> bool { let b = (‹match› a { Some(n) => n, None => 2 }) == 2\n    b }\n",
             written:
-                "fn f(a: Option[u8]) -> bool {\n    let b = (if a is Some(n) { n } else { 2 }) == 2\n    b\n}\n",
+                "fn f(a: Option<u8>) -> bool {\n    let b = (if a is Some(n) { n } else { 2 }) == 2\n    b\n}\n",
         ),
         // What is left is named where there is one name for it.
         (
             title: MATCH,
-            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(n) { n + 1 } else { 0 } }\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹if› a is Some(n) { n + 1 } else { 0 } }\n",
             written:
-                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        Some(n) => n + 1,\n        None => 0,\n    }\n}\n",
+                "fn f(a: Option<u8>) -> u8 {\n    match a {\n        Some(n) => n + 1,\n        None => 0,\n    }\n}\n",
         ),
         (
             title: MATCH,
-            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(1) { 1 } else { 0 } }\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹if› a is Some(1) { 1 } else { 0 } }\n",
             written:
-                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        Some(1) => 1,\n        _ => 0,\n    }\n}\n",
+                "fn f(a: Option<u8>) -> u8 {\n    match a {\n        Some(1) => 1,\n        _ => 0,\n    }\n}\n",
         ),
         (
             title: MATCH,
-            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is None { 1 } else { 0 } }\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹if› a is None { 1 } else { 0 } }\n",
             written:
-                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        None => 1,\n        Some(_) => 0,\n    }\n}\n",
+                "fn f(a: Option<u8>) -> u8 {\n    match a {\n        None => 1,\n        Some(_) => 0,\n    }\n}\n",
         ),
         (
             title: MATCH,
             text:
-                "fn f(a: Result[u8, bool]) -> u8 { ‹if› a is Ok(n) { n } else if a is Err(true) { 1 } else { 0 } }\n",
+                "fn f(a: Result<u8, bool>) -> u8 { ‹if› a is Ok(n) { n } else if a is Err(true) { 1 } else { 0 } }\n",
             written:
-                "fn f(a: Result[u8, bool]) -> u8 {\n    match a {\n        Ok(n) => n,\n        Err(_) => if a is Err(true) { 1 } else { 0 },\n    }\n}\n",
+                "fn f(a: Result<u8, bool>) -> u8 {\n    match a {\n        Ok(n) => n,\n        Err(_) => if a is Err(true) { 1 } else { 0 },\n    }\n}\n",
         ),
         // A comment keeps its block.
         (
             title: MATCH,
             text:
-                "fn f(a: Result[u8, bool]) { ‹if› a is Err(b) {\n    // Why.\n    seen(1).drop() } }\n",
+                "fn f(a: Result<u8, bool>) { ‹if› a is Err(b) {\n    // Why.\n    seen(1).drop() } }\n",
             written:
-                "fn f(a: Result[u8, bool]) {\n    match a {\n        Err(b) => {\n            // Why.\n            seen(1).drop()\n        },\n        Ok(_) => { },\n    }\n}\n",
+                "fn f(a: Result<u8, bool>) {\n    match a {\n        Err(b) => {\n            // Why.\n            seen(1).drop()\n        },\n        Ok(_) => { },\n    }\n}\n",
         ),
         (
             title: MATCH,
@@ -1064,84 +1064,84 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         // An `else` and a `catch` are each a `match` of their own.
         (
             title: MATCH,
-            text: "fn f(a: Option[u8]) -> u8 { a ‹else› 1 }\n",
+            text: "fn f(a: Option<u8>) -> u8 { a ‹else› 1 }\n",
             written:
-                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        Some(value) => value,\n        None => 1,\n    }\n}\n",
+                "fn f(a: Option<u8>) -> u8 {\n    match a {\n        Some(value) => value,\n        None => 1,\n    }\n}\n",
         ),
         (
             title: MATCH,
             text:
-                "fn f(a: Option[u8], value: u8) -> u8 { let n = a ‹else› { return value }\n    n }\n",
+                "fn f(a: Option<u8>, value: u8) -> u8 { let n = a ‹else› { return value }\n    n }\n",
             written:
-                "fn f(a: Option[u8], value: u8) -> u8 {\n    let n = match a {\n        Some(value_2) => value_2,\n        None => { return value },\n    }\n    n\n}\n",
+                "fn f(a: Option<u8>, value: u8) -> u8 {\n    let n = match a {\n        Some(value_2) => value_2,\n        None => { return value },\n    }\n    n\n}\n",
         ),
         (
             title: MATCH,
-            text: "fn f(a: Option[Held]) -> Held { (a.move() ‹else› Held.new()) }\n",
+            text: "fn f(a: Option<Held>) -> Held { (a.move() ‹else› Held.new()) }\n",
             written:
-                "fn f(a: Option[Held]) -> Held {\n    (match a.move() {\n        Some(value) => value.move(),\n        None => Held.new(),\n    })\n}\n",
+                "fn f(a: Option<Held>) -> Held {\n    (match a.move() {\n        Some(value) => value.move(),\n        None => Held.new(),\n    })\n}\n",
         ),
         (
             title: MATCH,
-            text: "fn f(a: Option[Held]) -> u8 { (a.move() ‹else› Held.new()).n() }\n",
+            text: "fn f(a: Option<Held>) -> u8 { (a.move() ‹else› Held.new()).n() }\n",
             written:
-                "fn f(a: Option[Held]) -> u8 {\n    (match a.move() {\n        Some(value) => value.move(),\n        None => Held.new(),\n    }).n()\n}\n",
+                "fn f(a: Option<Held>) -> u8 {\n    (match a.move() {\n        Some(value) => value.move(),\n        None => Held.new(),\n    }).n()\n}\n",
         ),
         (
             title: MATCH,
-            text: "fn f(a: Result[u8, u8]) -> u8 { a ‹catch› e { e + 1 } }\n",
+            text: "fn f(a: Result<u8, u8>) -> u8 { a ‹catch› e { e + 1 } }\n",
             written:
-                "fn f(a: Result[u8, u8]) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(e) => { e + 1 },\n    }\n}\n",
+                "fn f(a: Result<u8, u8>) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(e) => { e + 1 },\n    }\n}\n",
         ),
         (
             title: MATCH,
-            text: "fn f(a: Result[u8, u8]) -> u8 { a ‹catch› _ { 1 } }\n",
+            text: "fn f(a: Result<u8, u8>) -> u8 { a ‹catch› _ { 1 } }\n",
             written:
-                "fn f(a: Result[u8, u8]) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(_) => { 1 },\n    }\n}\n",
+                "fn f(a: Result<u8, u8>) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(_) => { 1 },\n    }\n}\n",
         ),
         (
             title: ELSE,
-            text: "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n, None => 1 } }\n",
-            written: "fn f(a: Option[u8]) -> u8 {\n    a else 1\n}\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹match› a { Some(n) => n, None => 1 } }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    a else 1\n}\n",
         ),
         (
             title: ELSE,
             text:
-                "fn f(a: Option[Held]) -> u8 { (‹match› a.move() { None => Held.new(), Some(held) => held.move() }).n() }\n",
-            written: "fn f(a: Option[Held]) -> u8 {\n    (a.move() else Held.new()).n()\n}\n",
+                "fn f(a: Option<Held>) -> u8 { (‹match› a.move() { None => Held.new(), Some(held) => held.move() }).n() }\n",
+            written: "fn f(a: Option<Held>) -> u8 {\n    (a.move() else Held.new()).n()\n}\n",
         ),
         // A long fallback is in parentheses.
         (
             title: ELSE,
-            text: "fn f(a: Option[u8], b: u8) -> u8 { ‹match› a { Some(n) => n, _ => b + 1 } }\n",
-            written: "fn f(a: Option[u8], b: u8) -> u8 {\n    a else (b + 1)\n}\n",
+            text: "fn f(a: Option<u8>, b: u8) -> u8 { ‹match› a { Some(n) => n, _ => b + 1 } }\n",
+            written: "fn f(a: Option<u8>, b: u8) -> u8 {\n    a else (b + 1)\n}\n",
         ),
         (
             title: ELSE,
             text:
-                "fn f(a: Option[u8]) -> u8 { seen(‹match› a { Some(n) => n, None => { return 1 } }) }\n",
-            written: "fn f(a: Option[u8]) -> u8 {\n    seen(a else { return 1 })\n}\n",
+                "fn f(a: Option<u8>) -> u8 { seen(‹match› a { Some(n) => n, None => { return 1 } }) }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    seen(a else { return 1 })\n}\n",
         ),
         (
             title: ELSE,
             text:
-                "fn f(a: Option[Option[u8]]) -> u8 { ‹match› (a else None) { Some(n) => n, None => 1 } }\n",
-            written: "fn f(a: Option[Option[u8]]) -> u8 {\n    (a else None) else 1\n}\n",
+                "fn f(a: Option<Option<u8>>) -> u8 { ‹match› (a else None) { Some(n) => n, None => 1 } }\n",
+            written: "fn f(a: Option<Option<u8>>) -> u8 {\n    (a else None) else 1\n}\n",
         ),
         (
             title: CATCH,
-            text: "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, Err(e) => e + 1 } }\n",
-            written: "fn f(a: Result[u8, u8]) -> u8 {\n    a catch e { e + 1 }\n}\n",
+            text: "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Ok(n) => n, Err(e) => e + 1 } }\n",
+            written: "fn f(a: Result<u8, u8>) -> u8 {\n    a catch e { e + 1 }\n}\n",
         ),
         (
             title: CATCH,
-            text: "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Err(_) => { 2 }, Ok(n) => n } }\n",
-            written: "fn f(a: Result[u8, u8]) -> u8 {\n    a catch _ { 2 }\n}\n",
+            text: "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Err(_) => { 2 }, Ok(n) => n } }\n",
+            written: "fn f(a: Result<u8, u8>) -> u8 {\n    a catch _ { 2 }\n}\n",
         ),
         (
             title: CATCH,
-            text: "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, _ => 2 } }\n",
-            written: "fn f(a: Result[u8, u8]) -> u8 {\n    a catch _ { 2 }\n}\n",
+            text: "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Ok(n) => n, _ => 2 } }\n",
+            written: "fn f(a: Result<u8, u8>) -> u8 {\n    a catch _ { 2 }\n}\n",
         ),
         // A comment goes with its branch.
         (
@@ -1173,8 +1173,8 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         ),
         (
             title: TURN,
-            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(_) { 1 } else { 2 } }\n",
-            written: "fn f(a: Option[u8]) -> u8 {\n    if !(a is Some(_)) { 2 } else { 1 }\n}\n",
+            text: "fn f(a: Option<u8>) -> u8 { ‹if› a is Some(_) { 1 } else { 2 } }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    if !(a is Some(_)) { 2 } else { 1 }\n}\n",
         ),
         (
             title: TURN,
@@ -1184,9 +1184,9 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         ),
         (
             title: JOIN,
-            text: "fn f(a: Option[u8]) { ‹if› a is Some(n) { if n > 1 { seen(n).drop() } } }\n",
+            text: "fn f(a: Option<u8>) { ‹if› a is Some(n) { if n > 1 { seen(n).drop() } } }\n",
             written:
-                "fn f(a: Option[u8]) {\n    if a is Some(n) && n > 1 {\n        seen(n).drop()\n    }\n}\n",
+                "fn f(a: Option<u8>) {\n    if a is Some(n) && n > 1 {\n        seen(n).drop()\n    }\n}\n",
         ),
         (
             title: JOIN,
@@ -1203,7 +1203,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) if n > 1 => n, _ => 0 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹match› a { Some(n) if n > 1 => n, _ => 0 } }\n",
                 "fn f(a: u8) -> u8 { ‹match› a { 0 => 1, 1 => 2, _ => 0 } }\n",
                 "fn f(a: u8, b: u8) -> u8 { ‹match› a, b { 0, 0 => 1, _, _ => 0 } }\n",
             ],
@@ -1216,7 +1216,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, Err(n) => n + 1 } }\n",
+                "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Ok(n) => n, Err(n) => n + 1 } }\n",
                 "fn f(a: u8) -> u8 { ‹match› a { 0 => 1, n => n } }\n",
             ],
             IF,
@@ -1229,7 +1229,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
             heap,
             &[
                 "fn f() { ‹match› Some(ends()) { Some(_) => { }, None => { } } }\n",
-                "fn g(e: &Ends) -> Option[u8] { Some(e.n) }\nfn f() -> u8 { ‹match› g(&ends()) { Some(n) => n, None => 1 } }\n",
+                "fn g(e: &Ends) -> Option<u8> { Some(e.n) }\nfn f() -> u8 { ‹match› g(&ends()) { Some(n) => n, None => 1 } }\n",
             ],
             IF,
         ).as_str() ==
@@ -1240,8 +1240,8 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Option[u8]) -> u8 { ‹match› a {\n    // Why.\n    Some(n) => n,\n    None => 1 } }\n",
-                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n, // Why.\n    None => 1 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹match› a {\n    // Why.\n    Some(n) => n,\n    None => 1 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹match› a { Some(n) => n, // Why.\n    None => 1 } }\n",
             ],
             IF,
         ).as_str() ==
@@ -1260,7 +1260,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
     assert(
         wrongly_offered(
             heap,
-            &["fn f(a: Option[u8]) { \"\${a ‹else› 1}\".drop() }\n"],
+            &["fn f(a: Option<u8>) { \"\${a ‹else› 1}\".drop() }\n"],
             MATCH,
         ).as_str() ==
             "",
@@ -1269,7 +1269,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
     assert(
         wrongly_offered(
             heap,
-            &["fn f(a: Option[u8], b: u8) -> u8 { a ‹else› (b & 1 // Why.\n    ) }\n"],
+            &["fn f(a: Option<u8>, b: u8) -> u8 { a ‹else› (b & 1 // Why.\n    ) }\n"],
             MATCH,
         ).as_str() ==
             "",
@@ -1279,9 +1279,9 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(n) && n > 1 { n } else { 0 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹if› a is Some(n) && n > 1 { n } else { 0 } }\n",
                 "fn f(a: bool) -> u8 { ‹if› a { 1 } else { 0 } }\n",
-                "fn f(a: Option[u8]) -> u8 { if a is Some(1) { 1 } else ‹if› a is Some(2) { 2 } else { 0 } }\n",
+                "fn f(a: Option<u8>) -> u8 { if a is Some(1) { 1 } else ‹if› a is Some(2) { 2 } else { 0 } }\n",
                 "fn f() { ‹if› Some(ends()) is Some(_) { } }\n",
             ],
             MATCH,
@@ -1293,9 +1293,9 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n + 1, None => 1 } }\n",
-                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(1) => 1, _ => 2 } }\n",
-                "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, _ => 1 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹match› a { Some(n) => n + 1, None => 1 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹match› a { Some(1) => 1, _ => 2 } }\n",
+                "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Ok(n) => n, _ => 1 } }\n",
             ],
             ELSE,
         ).as_str() ==
@@ -1306,8 +1306,8 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Result[u8, Option[u8]]) -> u8 { ‹match› a { Ok(n) => n, Err(Some(n)) => n, Err(None) => 1 } }\n",
-                "fn f(a: Result[u8, Part]) -> u8 { ‹match› a { Ok(n) => n, Err(Part(n:, ..)) => n } }\n",
+                "fn f(a: Result<u8, Option<u8>>) -> u8 { ‹match› a { Ok(n) => n, Err(Some(n)) => n, Err(None) => 1 } }\n",
+                "fn f(a: Result<u8, Part>) -> u8 { ‹match› a { Ok(n) => n, Err(Part(n:, ..)) => n } }\n",
             ],
             CATCH,
         ).as_str() ==
@@ -1318,7 +1318,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         wrongly_offered(
             heap,
             &[
-                "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(n) { n } else { 2 } }\n",
+                "fn f(a: Option<u8>) -> u8 { ‹if› a is Some(n) { n } else { 2 } }\n",
                 "fn f(a: u8) -> u8 { ‹if› a == 1 { 1 } else if a == 2 { 2 } else { 3 } }\n",
                 "fn f(a: bool) { ‹if› a { } }\n",
                 "fn f() -> u8 { ‹if› Some(ends()) is Some(_) { 1 } else { 2 } }\n",

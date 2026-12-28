@@ -82,12 +82,12 @@ fn apart_unnamed(handle: fs.Handle) {
 
 // A type parameter takes a must-close type where it is marked, and refuses one where it is
 // not: written in a field, and inferred in a call.
-struct Holder[T] { value: T }
-struct Kept[@must_close T] { value: T }
-struct Holders { file: Holder[File], kept: Kept[File] }
+struct Holder<T> { value: T }
+struct Kept<@must_close T> { value: T }
+struct Holders { file: Holder<File>, kept: Kept<File> }
 
-fn keep[T](value: T) -> T { value.move() }
-fn pass[@must_close T](value: T) -> T { value.move() }
+fn keep<T>(value: T) -> T { value.move() }
+fn pass<@must_close T>(value: T) -> T { value.move() }
 
 fn passed() {
     let file = keep(File.open(1))
@@ -96,35 +96,35 @@ fn passed() {
 
 // A marked `T` is must-close to what it is passed to, and a method of a block whose `T`
 // is not marked refuses one: the block may drop it.
-fn forwards[@must_close T](value: T) -> T { keep(value.move()) }
+fn forwards<@must_close T>(value: T) -> T { keep(value.move()) }
 
-impl[T] Kept[T] {
+impl<T> Kept<T> {
     fn drop_value(self: Self) { }
 }
 
-impl[@must_close T] Holder[T] { }
+impl<@must_close T> Holder<T> { }
 
 fn methods() {
     Kept(value: File.open(1)).drop_value()
     Kept(value: 1_i32).drop_value()
 }
 
-// A `Kept[File]` is must-close, and a `Kept[i32]` is not.
+// A `Kept<File>` is must-close, and a `Kept<i32>` is not.
 fn kept() {
     let file = Kept(value: File.open(1))
     let number = Kept(value: 1_i32)
 }
 
 // Under the mark a `T` is held to the rule: dropped, overwritten and left unused.
-fn drops[@must_close T](value: T) { }
+fn drops<@must_close T>(value: T) { }
 
-fn overwrites[@must_close T](value: T, other: T) -> T {
+fn overwrites<@must_close T>(value: T, other: T) -> T {
     mut held = value.move()
     held = other.move()
     held.move()
 }
 
-fn unused[@must_close T](value: T) {
+fn unused<@must_close T>(value: T) {
     pass(value.move())
 }
 
@@ -159,9 +159,9 @@ trait Lose {
 // `Option` takes a must-close value, and a block whose `T` is not marked gives a method that
 // refuses one: `unwrap` hands it on, and `unwrap_or` may drop it.
 @lang(option)
-enum Option[@must_close T] { Some(value: T), None }
+enum Option<@must_close T> { Some(value: T), None }
 
-impl[@must_close T] Option[T] {
+impl<@must_close T> Option<T> {
     fn unwrap(self: Self) -> T {
         match self.move() {
             Some(value) => value,
@@ -170,7 +170,7 @@ impl[@must_close T] Option[T] {
     }
 }
 
-impl[T] Option[T] {
+impl<T> Option<T> {
     fn unwrap_or(self: Self, default: T) -> T {
         match self.move() {
             Some(value) => value,
@@ -188,15 +188,15 @@ fn options() {
     Some(File.open(2)).unwrap_or(File.open(3)).close()
 }
 
-// An `Option[File]` is must-close.
+// An `Option<File>` is must-close.
 fn left() { let left = Some(File.open(4)) }
 
 // A field is told of whether what its argument holds is declared before it or after.
-struct Early { behind: &Ends[Keeps], inside: Ends[Keeps] }
-struct Ends[T] { value: *T }
+struct Early { behind: &Ends<Keeps>, inside: Ends<Keeps> }
+struct Ends<T> { value: *T }
 struct Keeps { file: File }
-struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
-struct Wraps[T] { value: T }
+struct Late { inside: Ends<Keeps>, right: Ends<Wraps<u8>>, wrong: Ends<Wraps<Keeps>> }
+struct Wraps<T> { value: T }
 
 fn is_open(file: &File) -> bool { file.fd > 0 }
 

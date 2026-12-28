@@ -27,7 +27,7 @@ pub(parent) struct Stack {
     pub(parent) buffer: Buffer,
     /// The live ones first. One that ended waits for the next to begin, so a call allocates nothing
     /// once the stack has been as deep.
-    pub(parent) slots: Vec[Slot],
+    pub(parent) slots: Vec<Slot>,
     pub(parent) live_count: usize,
     /// How many calls run.
     call_count: u64,
@@ -50,7 +50,7 @@ impl Stack {
     }
 
     /// Begins a call, which has no local yet, and gives the first slot it will have.
-    pub(parent) fn enter(self: &mut Self) -> Result[usize, Full] {
+    pub(parent) fn enter(self: &mut Self) -> Result<usize, Full> {
         if self.room() < CALL_BYTES {
             fail Full()
         }
@@ -60,7 +60,7 @@ impl Stack {
 
     /// Begins a local of the innermost call, of `layout` and in the life `life`: none of its bytes is
     /// set.
-    pub(parent) fn push(self: &mut Self, layout: Layout, life: u64) -> Result[SlotId, Full] {
+    pub(parent) fn push(self: &mut Self, layout: Layout, life: u64) -> Result<SlotId, Full> {
         if layout.size > self.room() {
             fail Full()
         }

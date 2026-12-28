@@ -33,7 +33,7 @@ pub fn leaving(entries: &mut [MadeEntry], limit: u64) -> usize {
 test "what was used longest ago leaves until four fifths of the limit are left" fn(heap: Heap) {
     // Which leave of those with a size and a time, by their places.
     let case = |given: &[(size: u64, used: i64)], limit: u64| {
-        mut entries: Vec[MadeEntry] = Vec.new(heap)
+        mut entries: Vec<MadeEntry> = Vec.new(heap)
         for nth in 0..given.len() {
             entries.push(
                 MadeEntry(

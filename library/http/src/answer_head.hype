@@ -8,5 +8,5 @@ export struct AnswerHead {
     export status: Status,
     export headers: Headers,
     /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
-    export length: Option[u64],
+    export length: Option<u64>,
 }

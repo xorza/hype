@@ -12,14 +12,14 @@ use core.panic.assert
 /// where the spaces stand is told.
 ///
 /// Returns an error if `output` is too short.
-pub fn decode_secret(input: &[u8], output: &mut [u8]) -> Result[usize, Error] {
+pub fn decode_secret(input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
     decode(input, output, &decode_secret_byte)
 }
 
 /// Decode base64 `input`, writing the result into `output`, and give how many bytes they are.
 ///
 /// `input` is treated as public, so its bytes are looked up in a table.
-pub fn decode_public(input: &[u8], output: &mut [u8]) -> Result[usize, Error] {
+pub fn decode_public(input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
     decode(input, output, &decode_public_byte)
 }
 
@@ -30,7 +30,7 @@ pub fn decoded_length(base64_len: usize) -> usize {
 
 comptime SHIFT_INITIAL = 42_u64
 
-fn decode(input: &[u8], output: &mut [u8], decode_byte: &fn(u8) -> u8) -> Result[usize, Error] {
+fn decode(input: &[u8], output: &mut [u8], decode_byte: &fn(u8) -> u8) -> Result<usize, Error> {
     mut buffer = 0_u64
     mut used = 0_u8
     mut shift = SHIFT_INITIAL
@@ -100,7 +100,7 @@ fn decode(input: &[u8], output: &mut [u8], decode_byte: &fn(u8) -> u8) -> Result
 }
 
 /// The first `count` bytes of the 48 bits of `buffer`.
-fn write(buffer: u64, output: &mut [u8], at: usize, count: usize) -> Result[(), Error] {
+fn write(buffer: u64, output: &mut [u8], at: usize, count: usize) -> Result<(), Error> {
     if output.len() - at < count {
         fail Error.InsufficientOutputSpace
     }
@@ -155,10 +155,10 @@ fn decode_public_byte(b: u8) -> u8 {
     TABLE[usize.from(b)]
 }
 
-comptime TABLE: Array[u8, 256] = make_table()
+comptime TABLE: Array<u8, 256> = make_table()
 
-fn make_table() -> Array[u8, 256] {
-    mut table = Array[u8, 256].filled(0)
+fn make_table() -> Array<u8, 256> {
+    mut table = Array<u8, 256>.filled(0)
     for b in 0..=255_u8 {
         table[usize.from(b)] = decode_secret_byte(b)
     }
@@ -201,8 +201,8 @@ fn u8_broadcast16(x: u16) -> u8 {
 
 /// The text of `input`, which both ways of reading it give, into the first `room` bytes.
 @when(test)
-fn decode_both(input: &Str, output: &mut Array[u8, 64], room: usize) -> Result[usize, Error] {
-    mut other = Array[u8, 64].filled(0)
+fn decode_both(input: &Str, output: &mut Array<u8, 64>, room: usize) -> Result<usize, Error> {
+    mut other = Array<u8, 64>.filled(0)
     let secret = decode_secret(input.as_bytes(), &mut output.as_mut_slice()[..room])
     let public = decode_public(input.as_bytes(), &mut other.as_mut_slice()[..room])
     assert(secret == public)
@@ -213,7 +213,7 @@ fn decode_both(input: &Str, output: &mut Array[u8, 64], room: usize) -> Result[u
 }
 
 test "a text stands for the same bytes, whether it is a secret or not" {
-    mut output = Array[u8, 64].filled(0)
+    mut output = Array<u8, 64>.filled(0)
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     assert(decode_both(alphabet, &mut output, 64) is Ok(48))
     // Each 6 bits count one more than those before them.
@@ -225,7 +225,7 @@ test "a text stands for the same bytes, whether it is a secret or not" {
     }
 
     // Padding is not asked for where the length says what it would be.
-    let texts: Array[(text: &Str, bytes: &Str), 9] = [
+    let texts: Array<(text: &Str, bytes: &Str), 9> = [
         (text: "aGVsbG8=", bytes: "hello"),
         (text: "aGVsbG8gd29ybGQ=", bytes: "hello world"),
         (text: "aGVsbG8gd29ybGQh", bytes: "hello world!"),
@@ -248,7 +248,7 @@ test "a text stands for the same bytes, whether it is a secret or not" {
 }
 
 test "what is no text in base64 is refused" {
-    mut output = Array[u8, 64].filled(0)
+    mut output = Array<u8, 64>.filled(0)
     for text in &["A===", "====", "A==", "AA=", "A", "AAAAA"] {
         assert(decode_both(*text, &mut output, 6) is Err(.InvalidTrailingPadding))
     }

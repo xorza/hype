@@ -26,7 +26,7 @@ comptime HASH: &Str = "h1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca49599
 comptime COMMIT: &Str = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
 
 /// The manifest `lines`, less its name, of a package that stands alone.
-fn read(heap: Heap, lines: &Str) -> (manifest: Option[Manifest], errors: Vec[ManifestError]) {
+fn read(heap: Heap, lines: &Str) -> (manifest: Option<Manifest>, errors: Vec<ManifestError>) {
     let text = String.from(heap, "${lines}\nname = \"mona.game\"\n")
     let ast = Ast.parse_manifest(heap, text.as_str())
     assert(ast.errors().is_empty())
@@ -290,7 +290,7 @@ test "a member is a folder on every system" fn(heap: Heap) {
     for (text:, error:) in &cases {
         let ast = Ast.parse_manifest(heap, *text)
         mut symbols = StrInterner.new(heap)
-        mut errors: Vec[ManifestError] = Vec.new(heap)
+        mut errors: Vec<ManifestError> = Vec.new(heap)
         assert(Workspace.read(heap, &ast, *text, &mut symbols, &mut errors) is None)
         assert(errors.as_slice() == &[*error])
     }

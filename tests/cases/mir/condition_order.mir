@@ -10,11 +10,11 @@ corpus.other/tests."other"
     _2: i32
 bb0:
     StorageLive(_2)
-    _2 = call corpus.other/clock.Clock.value[impl Clock](_1) -> bb1
+    _2 = call corpus.other/clock.Clock.value<impl Clock>(_1) -> bb1
 bb1:
     StorageDead(_2)
     return
-corpus.other/tests."other"[corpus.other/clock.Base]
+corpus.other/tests."other"<corpus.other/clock.Base>
     _0: ()
     _1: &Base Clock
     _2: i32
@@ -35,11 +35,11 @@ main."root"
     _2: i32
 bb0:
     StorageLive(_2)
-    _2 = call corpus.other/clock.Clock.value[impl Clock](_1) -> bb1
+    _2 = call corpus.other/clock.Clock.value<impl Clock>(_1) -> bb1
 bb1:
     StorageDead(_2)
     return
-main."root"[corpus.other/clock.Base]
+main."root"<corpus.other/clock.Base>
     _0: ()
     _1: &Base Clock
     _2: i32

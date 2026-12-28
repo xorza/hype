@@ -3,7 +3,7 @@ use borrowck.checked_body.Body
 use borrowck.closure_facts.ClosureFacts
 use borrowck.same_regions.{Same, SameRegions}
 use check.body_tables.BodyTables
-use check.call.call
+use check.call.{call, forget_ty}
 use check.closure.{capture, closure, function_value}
 use check.comptime_value.{
     built_word, comptime_if, comptime_match, comptime_of, comptime_value, constant_body,
@@ -87,7 +87,7 @@ use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
 use source.source_file.file_of
 use syntax.function.Function
-use syntax.node.{Linkage, Mutability, NodeId, Safety}
+use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
 use types.layouts.{is_passed_to_c, is_returned_by_c}
@@ -111,7 +111,7 @@ pub struct Checker {
     pub walk: Walk,
     /// The names a comptime value of the body sees, as [`Scope.outer_scope`](resolve.scope.Scope.outer_scope) gives
     /// them.
-    pub scope: Vec[(name: Symbol, local: Local)],
+    pub scope: Vec<(name: Symbol, local: Local)>,
     /// What a literal holds as it is read: a float's digits, or a string's text.
     pub text: String,
     /// What the calls of the bodies checked so far go by.
@@ -159,7 +159,7 @@ impl Checker {
         next: usize,
         end: usize,
         pause: &mut fn() -> bool,
-    ) -> Option[usize] {
+    ) -> Option<usize> {
         for index in next..end {
             let def = DefId.new(index)
             let program = &*self.names.program
@@ -309,7 +309,7 @@ impl Checker {
         node: NodeId,
         error_count: usize,
         dyn_count: usize,
-    ) -> Result[BodyState, Reported] {
+    ) -> Result<BodyState, Reported> {
         let written = self.names.function(node)
         let signature = self.body_head(def, kind, &written, dyn_count)?
         self.flow.ret = Some(signature.ret)
@@ -357,7 +357,7 @@ impl Checker {
         kind: DefKind,
         written: &Function,
         dyn_count: usize,
-    ) -> Result[Signature, Reported] {
+    ) -> Result<Signature, Reported> {
         let Function(safety:, linkage:, name:, variadic:, body:, ..) = *written
         if kind == DefKind.ExternFn && safety == Safety.Safe {
             let node = self.names.program.defs[def].node
@@ -500,7 +500,7 @@ impl Checker {
         param_count: usize,
         error_count: usize,
         dyn_count: usize,
-    ) -> Option[Mir] {
+    ) -> Option<Mir> {
         refuse_dyns(&mut self.names, dyn_count)
         let tables = replace(&mut self.body.hir, HirTables.new(self.heap))
         let hir = Hir(tables: tables.move(), param_count:, root:)
@@ -533,7 +533,7 @@ impl Checker {
             warn_unread_results(self, &hir)
         }
         // A closure before the body it is written in, which answers for it.
-        mut closures: Map[DefId, ClosureFacts] = Map.new(self.heap)
+        mut closures: Map<DefId, ClosureFacts> = Map.new(self.heap)
         for nth in 0..hir.tables.closures.len() {
             let closure = &hir.tables.closures[nth]
             let signature = self.names.program.signature(closure.def)
@@ -545,8 +545,8 @@ impl Checker {
         let root = Root.Function(signature.ret)
         let mir = self.lower_checked(def, &hir, root, signature, &mut closures)
         if mir is Some(_) && self.names.program.editor is Some(_) && !self.names.is_in_instance() {
-            mut copied: Set[TyId] = Set.new(self.heap)
-            mut seen: Set[TyId] = Set.new(self.heap)
+            mut copied: Set<TyId> = Set.new(self.heap)
+            mut seen: Set<TyId> = Set.new(self.heap)
             let env = self.names.scope.env
             for ty in &hir.tables.tys {
                 if seen.insert(*ty) && is_copy(self.names.program, *ty, env) {
@@ -570,14 +570,14 @@ impl Checker {
         hir: &Hir,
         root: Root,
         signature: Signature,
-        closures: &mut Map[DefId, ClosureFacts],
-    ) -> Option[Mir] {
+        closures: &mut Map<DefId, ClosureFacts>,
+    ) -> Option<Mir> {
         mut lowered_mir = None
-        mut moved_uses: Vec[MovedUse] = Vec.new(self.heap)
+        mut moved_uses: Vec<MovedUse> = Vec.new(self.heap)
         // Where the body moves a part out of a value with a destructor, and its type.
-        mut destroyed_moves: Vec[(node: NodeId, ty: TyId)] = Vec.new(self.heap)
-        mut unclosed: Vec[Unclosed] = Vec.new(self.heap)
-        mut borrow_errors: Vec[SemaError] = Vec.new(self.heap)
+        mut destroyed_moves: Vec<(node: NodeId, ty: TyId)> = Vec.new(self.heap)
+        mut unclosed: Vec<Unclosed> = Vec.new(self.heap)
+        mut borrow_errors: Vec<SemaError> = Vec.new(self.heap)
         let env = self.names.scope.env
         let program = &mut *self.names.program
         let file = program.def_file(def)
@@ -689,7 +689,7 @@ impl Checker {
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
-    pub fn take_list(self: &mut Self, mark: usize) -> IdList[Expr] {
+    pub fn take_list(self: &mut Self, mark: usize) -> IdList<Expr> {
         let list = self.body.hir.lists.push(&self.walk.stack[mark..])
         self.walk.stack.truncate(mark)
         list
@@ -877,7 +877,7 @@ impl Checker {
             .Tuple(fields) => tuple_value(self, fields, node, expect),
             .ArrayLiteral(items) => array_value(self, items, node, expect),
             .Bracket(base:, args:) => index(self, base, args, node),
-            .Generic(base:, ..) => self.generic_value(base, node, expect),
+            .Generic(base:, args:) => self.generic_value(base, args, node, expect),
             .Match(scrutinees:, arms:) => {
                 match_(self, scrutinees, arms, ArmValues.Written, node, expect)
             },
@@ -980,15 +980,26 @@ impl Checker {
     }
 
     /// `base<args>` at `node` where a value is: a function with the arguments it is generic over.
-    fn generic_value(self: &mut Self, base: NodeId, node: NodeId, expect: Expect) -> ExprId {
-        match self.named_before_dot(node) {
-            Some((named: Ok(.Def(def)), stated:)) if self.names.program.defs[def].kind is
-                    .Fn | .ExternFn => return function_value(self, def, stated, node, expect),
+    fn generic_value(
+        self: &mut Self,
+        base: NodeId,
+        args: NodeList,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        match self.named_before_dot(base) {
+            Some((named: Ok(.Def(def)), ..)) if self.names.program.defs[def].kind is
+                    .Fn | .ExternFn => {
+                let stated = StatedArgs.First(WrittenArgs(args:, node:))
+                return function_value(self, def, stated, node, expect)
+            },
             Some((named: Ok(_), ..)) => self.expected(Expected.Value, node),
             Some((named: Err(_), ..)) => { },
             None => {
                 let value = place(self, base, Expect.Anything)
-                if self.body.hir.tys[value] != self.error {
+                let ty = self.body.hir.tys[value]
+                if ty != self.error {
+                    forget_ty(self, ty)
                     let at = self.names.at(node)
                     self.names.error(SemaError.Resolve(ResolveError.TypesOfValue(at))).drop()
                 }
@@ -1011,7 +1022,7 @@ impl Checker {
     }
 
     /// The module a name before a dot stands for, where no binding has the name.
-    pub fn module_before_dot(self: &mut Self, base: NodeId) -> Option[ModuleId] {
+    pub fn module_before_dot(self: &mut Self, base: NodeId) -> Option<ModuleId> {
         match self.names.node(base) {
             .Name => { },
             _ => { return None },
@@ -1032,7 +1043,7 @@ impl Checker {
     pub fn named_before_dot(
         self: &mut Self,
         node: NodeId,
-    ) -> Option[(named: Result[Named, Reported], stated: StatedArgs)] {
+    ) -> Option<(named: Result<Named, Reported>, stated: StatedArgs)> {
         match self.names.node(node) {
             .Name => {
                 let token = self.names.first_token(node)
@@ -1073,8 +1084,8 @@ impl Checker {
     /// binding or a variable of a library, which is a value.
     fn with_own(
         self: &Self,
-        named: Result[(named: Named, own: Option[ArgsId]), Reported],
-    ) -> Option[(named: Result[Named, Reported], stated: StatedArgs)] {
+        named: Result<(named: Named, own: Option<ArgsId>), Reported>,
+    ) -> Option<(named: Result<Named, Reported>, stated: StatedArgs)> {
         match named {
             Ok((named: .Def(def), ..)) if self.names.program.defs[def].kind is
                     .Comptime | .ExternLet => { None },

@@ -66,70 +66,70 @@ fn pick(
     choose(a, b)
 }
 
-fn total[T](items: &[T], weigh: &fn(&T) -> i64) -> i64 {
+fn total<T>(items: &[T], weigh: &fn(&T) -> i64) -> i64 {
     mut sum = 0_i64
     for_items(items, |item| sum += weigh(item))
     sum
 }
 
-fn for_items[T](items: &[T], f: &mut fn(&T)) {
+fn for_items<T>(items: &[T], f: &mut fn(&T)) {
     for item in items {
         f(item)
     }
 }
 
-struct Held[T] { value: T }
+struct Held<T> { value: T }
 
-struct Later[T] { f: &fn() -> T }
+struct Later<T> { f: &fn() -> T }
 
-impl[T] Later[T] {
+impl<T> Later<T> {
     fn now(self: &Self) -> T {
         (self.f)()
     }
 }
 
-struct Kept[T] { f: Box[fn() -> T] }
+struct Kept<T> { f: Box<fn() -> T> }
 
-impl[T] Kept[T] {
+impl<T> Kept<T> {
     fn now(self: &Self) -> T {
         (self.f)()
     }
 }
 
-trait Reads[T] {
+trait Reads<T> {
     fn read(self: &Self, f: &fn() -> T) -> i64
 }
 
 struct Reader { by: i64 }
 
 // The impl writes the argument where the trait has its parameter.
-impl Reads[&i64] for Reader {
+impl Reads<&i64> for Reader {
     fn read(self: &Self, f: &fn() -> &i64) -> i64 {
         *f() * self.by
     }
 }
 
-fn call[T](f: &fn() -> T) -> T {
+fn call<T>(f: &fn() -> T) -> T {
     f()
 }
 
-fn call_mut[T](f: &mut fn() -> T) -> T {
+fn call_mut<T>(f: &mut fn() -> T) -> T {
     f()
 }
 
-fn call_once[T](f: fn() -> T) -> T {
+fn call_once<T>(f: fn() -> T) -> T {
     f()
 }
 
-fn part[A, B](a: &A, f: &fn(&A) -> &B) -> &B from (a, f) {
+fn part<A, B>(a: &A, f: &fn(&A) -> &B) -> &B from (a, f) {
     f(a)
 }
 
-fn hold[A, B](a: A, f: &fn(&A) -> Held[B]) -> Held[B] {
+fn hold<A, B>(a: A, f: &fn(&A) -> Held<B>) -> Held<B> {
     f(&a)
 }
 
-fn reflects[T](f: &fn() -> T) -> T {
+fn reflects<T>(f: &fn() -> T) -> T {
     comptime if T.is_number { f() } else { f() }
 }
 
@@ -187,7 +187,7 @@ fn named(p: Loud) -> i64 {
 }
 
 // Generic, so the closures inside are of its instances.
-fn sums[T](rows: &[T], weigh: &fn(&T) -> i64) -> i64 {
+fn sums<T>(rows: &[T], weigh: &fn(&T) -> i64) -> i64 {
     mut sum = 0_i64
     run_unit(|| for_items(rows, |row| run_unit(|| sum += weigh(row))))
     sum
@@ -230,11 +230,11 @@ fn nested(heap: Heap, players: &[Player])
     say(sums(players, |p| p.hp))
 }
 
-fn give[T](f: &mut fn(T), x: T) {
+fn give<T>(f: &mut fn(T), x: T) {
     f(x.move())
 }
 
-fn change[T](f: &fn(&mut T), x: &mut T) {
+fn change<T>(f: &fn(&mut T), x: &mut T) {
     f(x)
 }
 
@@ -243,13 +243,13 @@ fn given_on(f: &mut fn(&i64), x: &i64) {
     f(x)
 }
 
-fn for_all[T](values: &Vec[T], f: &mut fn(&T)) {
+fn for_all<T>(values: &Vec<T>, f: &mut fn(&T)) {
     for value in values {
         f(value)
     }
 }
 
-fn each_text(texts: &Vec[&Str], f: &fn(&&Str)) {
+fn each_text(texts: &Vec<&Str>, f: &fn(&&Str)) {
     for text in texts {
         f(text)
     }

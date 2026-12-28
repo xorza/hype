@@ -32,7 +32,7 @@ pub fn on(window: isize) -> isize {
     unsafe { MonitorFromWindow(window, user32.MONITOR_DEFAULTTONEAREST) }
 }
 
-pub fn list(heap: Heap) -> Vec[Monitor] {
+pub fn list(heap: Heap) -> Vec<Monitor> {
     let paths = paths_of(heap)
     mut monitors = Vec.new(heap)
     for handle in &handles(heap) {
@@ -60,7 +60,7 @@ pub fn list(heap: Heap) -> Vec[Monitor] {
 }
 
 /// None where it is gone.
-pub fn handle_of(heap: Heap, id: MonitorId) -> Option[isize] {
+pub fn handle_of(heap: Heap, id: MonitorId) -> Option<isize> {
     for handle in &handles(heap) {
         if id_of(*handle) == id {
             return Some(*handle)
@@ -69,7 +69,7 @@ pub fn handle_of(heap: Heap, id: MonitorId) -> Option[isize] {
     None
 }
 
-pub fn info_of(handle: isize) -> Option[MONITORINFOEXW] {
+pub fn info_of(handle: isize) -> Option<MONITORINFOEXW> {
     mut info = MONITORINFOEXW()
     if unsafe { GetMonitorInfoW(handle, &mut info) } == 0 { None } else { Some(info) }
 }
@@ -78,21 +78,21 @@ fn size_of_rect(rect: RECT) -> Pixels {
     Pixels(width: u32.from(rect.right - rect.left), height: u32.from(rect.bottom - rect.top))
 }
 
-fn handles(heap: Heap) -> Vec[isize] {
-    mut found: Vec[isize] = Vec.new(heap)
-    let at: *mut Vec[isize] = &mut found
+fn handles(heap: Heap) -> Vec<isize> {
+    mut found: Vec<isize> = Vec.new(heap)
+    let at: *mut Vec<isize> = &mut found
     unsafe { EnumDisplayMonitors(0, 0, take_monitor, at.cast()) }.drop()
     found.move()
 }
 
 extern fn take_monitor(handle: isize, _context: isize, _rect: *RECT, given: *mut u8) -> i32 {
-    let found: *mut Vec[isize] = given.cast()
+    let found: *mut Vec<isize> = given.cast()
     unsafe { (*found).push(handle) }
     1
 }
 
 /// Which picture goes to which output, or nothing where the system says nothing of it, as of a desktop that is shown elsewhere.
-fn paths_of(heap: Heap) -> Vec[DISPLAYCONFIG_PATH_INFO] {
+fn paths_of(heap: Heap) -> Vec<DISPLAYCONFIG_PATH_INFO> {
     for _ in 0..ATTEMPTS_MAX {
         mut path_count = 0_u32
         mut mode_count = 0_u32
@@ -124,7 +124,7 @@ unsafe fn is_of(path: &DISPLAYCONFIG_PATH_INFO, info: &MONITORINFOEXW) -> bool {
     mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME(
         header: DISPLAYCONFIG_DEVICE_INFO_HEADER(
             type: user32.DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
-            size: u32.from(size_of[DISPLAYCONFIG_SOURCE_DEVICE_NAME]()),
+            size: u32.from(size_of<DISPLAYCONFIG_SOURCE_DEVICE_NAME>()),
             adapterId: path.source_adapterId,
             id: path.source_id,
         ),
@@ -138,7 +138,7 @@ unsafe fn friendly_name(heap: Heap, path: &DISPLAYCONFIG_PATH_INFO) -> String {
     mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME(
         header: DISPLAYCONFIG_DEVICE_INFO_HEADER(
             type: user32.DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
-            size: u32.from(size_of[DISPLAYCONFIG_TARGET_DEVICE_NAME]()),
+            size: u32.from(size_of<DISPLAYCONFIG_TARGET_DEVICE_NAME>()),
             adapterId: path.target_adapterId,
             id: path.target_id,
         ),

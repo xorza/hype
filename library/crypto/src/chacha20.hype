@@ -22,12 +22,12 @@ pub comptime BLOCK_SIZE = 64_usize
 pub struct Cipher {
     // The ChaCha20 state is 16 words: 4 constant, 8 of key, 1 of counter (incremented after each block), and 3 of
     // nonce.
-    key: Array[u32, 8],
+    key: Array<u32, 8>,
     counter: u32,
-    nonce: Array[u32, 3],
+    nonce: Array<u32, 3>,
 
     /// The last `len` bytes are leftover key stream bytes from the previous `xor_key_stream`.
-    buf: Array[u8, BLOCK_SIZE],
+    buf: Array<u8, BLOCK_SIZE>,
     len: usize,
 
     /// Set when the counter overflowed: no more blocks can be generated.
@@ -42,7 +42,7 @@ comptime J3 = 0x6b206574_u32 // te k
 /// The core of ChaCha20. It shuffles the bits of 4 state words. It's executed 4 times for each of the 20 ChaCha20
 /// rounds, operating on all 16 words each round, in columnar or diagonal groups of 4 at a time.
 @inline
-fn quarter_round(x: &mut Array[u32, 16], a: usize, b: usize, c: usize, d: usize) {
+fn quarter_round(x: &mut Array<u32, 16>, a: usize, b: usize, c: usize, d: usize) {
     x[a] = x[a].wrapping_add(x[b])
     x[d] = rotate_left_32(x[d] ^ x[a], 16)
     x[c] = x[c].wrapping_add(x[d])
@@ -54,7 +54,7 @@ fn quarter_round(x: &mut Array[u32, 16], a: usize, b: usize, c: usize, d: usize)
 }
 
 impl Cipher {
-    pub fn new(key: &Array[u8, KEY_SIZE], nonce: &Array[u8, NONCE_SIZE]) -> Cipher {
+    pub fn new(key: &Array<u8, KEY_SIZE>, nonce: &Array<u8, NONCE_SIZE>) -> Cipher {
         mut c = Cipher(
             key: Array.filled(0),
             counter: 0,
@@ -113,7 +113,7 @@ impl Cipher {
         // next call.
         let left = bytes.len() - done
         if left > 0 {
-            mut buf = Array[u8, BLOCK_SIZE].filled(0)
+            mut buf = Array<u8, BLOCK_SIZE>.filled(0)
             (&mut buf[..left]).copy_from(&bytes[done..])
             self.xor_key_stream_blocks(&mut buf)
             (&mut bytes[done..]).copy_from(&buf[..left])

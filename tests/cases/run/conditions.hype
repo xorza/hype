@@ -21,7 +21,7 @@ struct Pair { a: Loud, b: Loud }
 
 enum Shape { Circle(r: i64), Rect(w: i64, h: i64), Empty }
 
-fn make(n: i64, say: &fn(i64)) -> Option[Loud] {
+fn make(n: i64, say: &fn(i64)) -> Option<Loud> {
     if n < 0 {
         return None
     }

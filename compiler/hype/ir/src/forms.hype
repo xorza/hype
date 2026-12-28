@@ -5,7 +5,7 @@ use sema.program.instance.InstanceId
 
 /// The functions of one checked program as they are built, with no call replaced yet, for the next executable that is made
 /// of the program.
-export struct Forms { heap: Heap, kept: Option[Map[InstanceId, Function]] }
+export struct Forms { heap: Heap, kept: Option<Map<InstanceId, Function>> }
 
 impl Forms {
     /// Has every function that is built.
@@ -18,7 +18,7 @@ impl Forms {
         Forms(heap:, kept: None)
     }
 
-    pub fn get(self: &Self, instance: InstanceId) -> Option[&Function] {
+    pub fn get(self: &Self, instance: InstanceId) -> Option<&Function> {
         self.kept.as_ref()?.get(&instance)
     }
 

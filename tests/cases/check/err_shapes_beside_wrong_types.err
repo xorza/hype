@@ -1,41 +1,41 @@
 src/main.hype:6:56: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-impl Shows for One { fn show(self: &Self) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for One { fn show(self: &Self) -> Array<u8, NEG> { [1, 2] } }
                                                        ^^^
 src/main.hype:8:27: error: `show` is not of the shape its trait declares, with the impl's arguments put in
-impl Shows for Other { fn show(missing: &Self) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for Other { fn show(missing: &Self) -> Array<u8, NEG> { [1, 2] } }
                           ^^^^
 src/main.hype:4:18: note: declared here
-trait Shows { fn show(self: &Self) -> Array[u8, 2] }
+trait Shows { fn show(self: &Self) -> Array<u8, 2> }
                  ^^^^
 src/main.hype:8:61: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-impl Shows for Other { fn show(missing: &Self) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for Other { fn show(missing: &Self) -> Array<u8, NEG> { [1, 2] } }
                                                             ^^^
 src/main.hype:10:27: error: `show` is not of the shape its trait declares, with the impl's arguments put in
-impl Shows for Third { fn show(self: &Self, x: i32) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for Third { fn show(self: &Self, x: i32) -> Array<u8, NEG> { [1, 2] } }
                           ^^^^
 src/main.hype:4:18: note: declared here
-trait Shows { fn show(self: &Self) -> Array[u8, 2] }
+trait Shows { fn show(self: &Self) -> Array<u8, 2> }
                  ^^^^
 src/main.hype:10:66: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-impl Shows for Third { fn show(self: &Self, x: i32) -> Array[u8, NEG] { [1, 2] } }
+impl Shows for Third { fn show(self: &Self, x: i32) -> Array<u8, NEG> { [1, 2] } }
                                                                  ^^^
 src/main.hype:12:28: error: `show` is not of the shape its trait declares, with the impl's arguments put in
 impl Shows for Fourth { fn show(self: &Self, x: i32) -> Nope { [1, 2] } }
                            ^^^^
 src/main.hype:4:18: note: declared here
-trait Shows { fn show(self: &Self) -> Array[u8, 2] }
+trait Shows { fn show(self: &Self) -> Array<u8, 2> }
                  ^^^^
 src/main.hype:12:57: error: `Nope` is not declared
 impl Shows for Fourth { fn show(self: &Self, x: i32) -> Nope { [1, 2] } }
                                                         ^^^^
 src/main.hype:14:27: error: `show` is not of the shape its trait declares, with the impl's arguments put in
-impl Shows for Fifth { fn show[T](self: &Self) -> Nope { [1, 2] } }
+impl Shows for Fifth { fn show<T>(self: &Self) -> Nope { [1, 2] } }
                           ^^^^
 src/main.hype:4:18: note: declared here
-trait Shows { fn show(self: &Self) -> Array[u8, 2] }
+trait Shows { fn show(self: &Self) -> Array<u8, 2> }
                  ^^^^
 src/main.hype:14:51: error: `Nope` is not declared
-impl Shows for Fifth { fn show[T](self: &Self) -> Nope { [1, 2] } }
+impl Shows for Fifth { fn show<T>(self: &Self) -> Nope { [1, 2] } }
                                                   ^^^^
 src/main.hype:16:48: error: `Nope` is not declared
 impl Shows for Sixth { fn show(self: &Self) -> Nope { [1, 2] } }
@@ -44,7 +44,7 @@ src/main.hype:18:36: error: the trait declares this a `fn`, and the impl writes 
 impl Shows for Seventh { unsafe fn show(self: &Self) -> Nope { [1, 2] } }
                                    ^^^^
 src/main.hype:4:18: note: declared here
-trait Shows { fn show(self: &Self) -> Array[u8, 2] }
+trait Shows { fn show(self: &Self) -> Array<u8, 2> }
                  ^^^^
 src/main.hype:18:36: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 impl Shows for Seventh { unsafe fn show(self: &Self) -> Nope { [1, 2] } }
@@ -53,11 +53,11 @@ src/main.hype:18:57: error: `Nope` is not declared
 impl Shows for Seventh { unsafe fn show(self: &Self) -> Nope { [1, 2] } }
                                                         ^^^^
 src/main.hype:19:19: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn f(x: Array[u8, NEG]) { }
+fn f(x: Array<u8, NEG>) { }
                   ^^^
 src/main.hype:20:19: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn g(x: Array[u8, NEG]) -> i32 { x }
+fn g(x: Array<u8, NEG>) -> i32 { x }
                   ^^^
 src/main.hype:21:27: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn h() { let x: Array[u8, NEG] = true }
+fn h() { let x: Array<u8, NEG> = true }
                           ^^^

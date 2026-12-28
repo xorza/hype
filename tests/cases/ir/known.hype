@@ -3,10 +3,10 @@ name = "hype.core"
 //- src/main.hype
 // What is known of memory, of the size of a number and of the way a branch goes, and what that saves.
 @intrinsic
-fn size_of[T]() -> usize
+fn size_of<T>() -> usize
 
 @lang
-impl[T] [T] {
+impl<T> [T] {
     @intrinsic
     pub fn len(self: &Self) -> usize
 }
@@ -60,7 +60,7 @@ struct Row { a: i64, b: i64, c: i64, d: i64 }
 
 // Copied twice, of which one field is read where the row was. One copy is left, as for all that is known the row
 // may be where the other goes.
-@cold fn copied(rows: &Array[Array[i64, 10], 2], at: usize) -> i64 {
+@cold fn copied(rows: &Array<Array<i64, 10>, 2>, at: usize) -> i64 {
     let one = rows[at]
     let two = one
     two[7]

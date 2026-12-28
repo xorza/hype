@@ -8,8 +8,8 @@ use inst.{Class, Op, ValueId}
 /// is: an equal one needs none of its own.
 pub struct KnownValues {
     /// The last entry of each bucket. Their number is a power of two.
-    buckets: Vec[Option[usize]],
-    entries: Vec[Entry],
+    buckets: Vec<Option<usize>>,
+    entries: Vec<Entry>,
 }
 
 @derive(Copy)
@@ -19,7 +19,7 @@ struct Entry {
     value: ValueId,
     bucket: usize,
     /// The one before it of its bucket.
-    next: Option[usize],
+    next: Option<usize>,
 }
 
 /// The fewest buckets.
@@ -49,7 +49,7 @@ impl KnownValues {
     }
 
     /// The value of an equal instruction.
-    pub fn get(self: &Self, op: Op, class: Class) -> Option[ValueId] {
+    pub fn get(self: &Self, op: Op, class: Class) -> Option<ValueId> {
         mut next = self.buckets[self.bucket(op, class)]
         // The entries of one bucket.
         while next is Some(nth) {

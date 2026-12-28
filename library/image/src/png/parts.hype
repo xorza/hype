@@ -16,7 +16,7 @@ pub struct Parts {
     pub color: Color,
     pub turn: Turn,
     /// Those with the pixels, one after the other.
-    pub data: Vec[Chunk],
+    pub data: Vec<Chunk>,
 }
 
 pub comptime SIGNATURE: &[u8] = &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -32,7 +32,7 @@ impl Parts {
         heap: Heap,
         bytes: &[u8],
         limits: &ReadLimits,
-    ) -> Result[Parts, ImageError] from bytes {
+    ) -> Result<Parts, ImageError> from bytes {
         if !bytes.starts_with(SIGNATURE) {
             // What is as far as it goes is cut short.
             fail if !bytes.is_empty() && SIGNATURE.starts_with(bytes) {
@@ -151,7 +151,7 @@ impl Parts {
 }
 
 /// What a chunk has after a name that ends by a 0 and one more for how it is packed.
-fn profile_of(heap: Heap, data: &[u8]) -> Option[Vec[u8]] {
+fn profile_of(heap: Heap, data: &[u8]) -> Option<Vec<u8>> {
     let name_len = data.iter().position(|byte| *byte == 0)?
     if data.len() < name_len + 2 || data[name_len + 1] != 0 {
         return None

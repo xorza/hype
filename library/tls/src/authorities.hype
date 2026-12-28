@@ -42,12 +42,12 @@ impl Authorities {
     }
 
     /// Adds the authority of a certificate, given as DER.
-    export fn add_der(self: &mut Self, certificate: &[u8]) -> Result[(), AddError] {
+    export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
         self.roots.add(certificate) catch error { fail AddError.Certificate(error) }
     }
 
     /// Adds the authority of each certificate in a text of PEM, as a file with one has it, or of none where one is an error.
-    export fn add_pem(self: &mut Self, text: &[u8]) -> Result[(), AddError] {
+    export fn add_pem(self: &mut Self, text: &[u8]) -> Result<(), AddError> {
         let before = self.roots.mark()
         let added = each_certificate(self.heap, text, |der| self.add_der(der))
         if added is Err(_) {
@@ -67,13 +67,13 @@ impl Authorities {
         heap: Heap,
         chain: &CertificateChain,
         now: Time,
-    ) -> Result[(), CertificateError] {
+    ) -> Result<(), CertificateError> {
         webpki.verify_client_cert(heap, &self.roots, chain, now)
     }
 
     /// The names of the authorities, by which a client knows which of its certificates to show: none where they do not fit in the
     /// request for one.
-    pub fn root_hint_subjects(self: &Self, heap: Heap) -> Vec[DistinguishedName] {
+    pub fn root_hint_subjects(self: &Self, heap: Heap) -> Vec<DistinguishedName> {
         let names = self.roots.subjects(heap)
         mut size = 0_usize
         for name in &names {
@@ -87,8 +87,8 @@ impl Authorities {
 pub fn each_certificate(
     heap: Heap,
     text: &[u8],
-    add: &mut fn(&[u8]) -> Result[(), AddError],
-) -> Result[(), AddError] {
+    add: &mut fn(&[u8]) -> Result<(), AddError>,
+) -> Result<(), AddError> {
     mut count = 0_usize
     for section in SliceIter.new(heap, text) {
         let section = section.move() catch error { fail AddError.Pem(error) }

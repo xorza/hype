@@ -16,20 +16,20 @@ use std.time.Time
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayCreate(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     values: *usize,
     count: isize,
     callbacks: *u8,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFDataCreate(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     bytes: *u8,
     len: isize,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFDateCreate(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     at: f64,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFErrorGetCode(
     error: *mut u8,
 ) -> isize
@@ -37,29 +37,29 @@ unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundatio
     object: *mut u8,
 )
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFStringCreateWithBytes(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     bytes: *u8,
     len: isize,
     encoding: u32,
     has_mark: u8,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 
 unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecCertificateCreateWithData(
-    allocator: Option[*u8],
+    allocator: Option<*u8>,
     data: *mut u8,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecPolicyCreateSSL(
     is_server: u8,
     host: *mut u8,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustCreateWithCertificates(
     certificates: *mut u8,
     policies: *mut u8,
-    trust: *mut Option[*mut u8],
+    trust: *mut Option<*mut u8>,
 ) -> i32
 unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustEvaluateWithError(
     trust: *mut u8,
-    error: *mut Option[*mut u8],
+    error: *mut Option<*mut u8>,
 ) -> bool
 unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustSetAnchorCertificates(
     trust: *mut u8,
@@ -100,7 +100,7 @@ pub fn verify_certificate(
     host: &Str,
     ocsp_response: &[u8],
     now: Time,
-) -> Result[(), CertificateError] {
+) -> Result<(), CertificateError> {
     mut certificates = Vec.new(heap)
     certificates.push(Object.certificate(end_entity)?)
     for cert in intermediates {
@@ -135,7 +135,7 @@ pub fn verify_certificate(
     //
     // Ref: https://developer.apple.com/documentation/security/1401555-sectrustcreatewithcertificates
     let certificates = Object.array(heap, certificates.as_slice())
-    mut trust: Option[*mut u8] = None
+    mut trust: Option<*mut u8> = None
     done(unsafe { SecTrustCreateWithCertificates(certificates.at, policy.at, &mut trust) })?
     let trust = Object.made(trust)
 
@@ -164,7 +164,7 @@ pub fn verify_certificate(
         done(unsafe { SecTrustSetAnchorCertificatesOnly(trust.at, 0) })?
     }
 
-    mut error: Option[*mut u8] = None
+    mut error: Option<*mut u8> = None
     if unsafe { SecTrustEvaluateWithError(trust.at, &mut error) } {
         return ()
     }
@@ -185,7 +185,7 @@ pub fn verify_certificate(
     }
 }
 
-fn done(status: i32) -> Result[(), CertificateError] {
+fn done(status: i32) -> Result<(), CertificateError> {
     if status != 0 {
         fail CertificateError.System(status)
     }
@@ -196,7 +196,7 @@ struct Object { at: *mut u8 }
 
 impl Object {
     /// One that a call made, which gives none only where no memory is left.
-    fn made(at: Option[*mut u8]) -> Object {
+    fn made(at: Option<*mut u8>) -> Object {
         Object(at: at else { panic("the system has no memory left to verify a certificate") })
     }
 
@@ -204,7 +204,7 @@ impl Object {
         Object.made(unsafe { CFDataCreate(None, bytes.as_ptr(), isize.from(bytes.len())) })
     }
 
-    fn certificate(der: &[u8]) -> Result[Object, CertificateError] {
+    fn certificate(der: &[u8]) -> Result<Object, CertificateError> {
         let data = Object.data(der)
         let at = unsafe { SecCertificateCreateWithData(None, data.at) } else {
             fail CertificateError.BadEncoding

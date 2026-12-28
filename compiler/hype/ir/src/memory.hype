@@ -14,22 +14,22 @@ use name.Name
 
 pub struct Memory {
     /// Every one known somewhere, in lists that go on from the last to the first, which places share.
-    cells: Vec[Cell],
+    cells: Vec<Cell>,
     /// What is known where the walk is.
     pub now: Cells,
     /// Those of a list that are kept, from the last on.
-    kept: Vec[Cell],
+    kept: Vec<Cell>,
 }
 
 /// What is known at a place: a list of cells.
 @derive(Copy, Eq)
-pub struct Cells { last: Option[usize], count: usize }
+pub struct Cells { last: Option<usize>, count: usize }
 
 /// What is known at a place that is come to by a way not seen yet.
 pub comptime NOTHING: Cells = Cells(last: None, count: 0)
 
 @derive(Copy)
-struct Cell { at: Address, has: Has, next: Option[usize] }
+struct Cell { at: Address, has: Has, next: Option<usize> }
 
 /// What is at an address.
 @derive(Copy, Eq)
@@ -63,7 +63,7 @@ pub struct Written { pub to: Address, pub size: u64 }
 /// What an address is of, as far as that says what it is apart from.
 @derive(Copy, Eq)
 enum Of {
-    Slot(slot: Id[Slot]),
+    Slot(slot: Id<Slot>),
     /// Data that nothing writes.
     Constant,
     /// The caller's, which is no slot of this function.
@@ -127,7 +127,7 @@ impl Memory {
     }
 
     /// Where bytes were copied from last.
-    fn source(self: &Self, at: Address, size: u64) -> Option[Address] {
+    fn source(self: &Self, at: Address, size: u64) -> Option<Address> {
         mut next = self.now.last
         // The cells of one list.
         while next is Some(nth) {
@@ -172,7 +172,7 @@ impl Memory {
 
     /// Forgets what a write may change: of one that is not known, all but what nothing writes. The
     /// first `params` instructions are what the function is given.
-    pub fn write(self: &mut Self, function: &Function, params: usize, written: Option[Written]) {
+    pub fn write(self: &mut Self, function: &Function, params: usize, written: Option<Written>) {
         self.keep(|_, cell| match cell.has {
             .Value(access:, ..) => {
                 is_kept(function, params, written, Written(to: cell.at, size: access.bytes()))
@@ -265,7 +265,7 @@ fn of(function: &Function, params: usize, at: Address) -> Of {
 }
 
 /// Whether a write leaves bytes as they are.
-fn is_kept(function: &Function, params: usize, written: Option[Written], bytes: Written) -> bool {
+fn is_kept(function: &Function, params: usize, written: Option<Written>, bytes: Written) -> bool {
     if of(function, params, bytes.to) == Of.Constant {
         return true
     }

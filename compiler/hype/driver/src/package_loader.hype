@@ -41,7 +41,7 @@ pub fn load(
     heap: Heap,
     program: &mut Program,
     graph: &mut PackageGraph,
-) -> Result[Vec[PackageId], LoadError]
+) -> Result<Vec<PackageId>, LoadError>
         uses Clock, Env, Fs, Out, Processes, Threads {
     let texts = PackageTexts.read(heap, graph)?
     Ok(give(heap, program, graph, texts.move()))
@@ -53,7 +53,7 @@ pub fn give(
     program: &mut Program,
     graph: &PackageGraph,
     texts: PackageTexts,
-) -> Vec[PackageId]
+) -> Vec<PackageId>
         uses Fs, Threads {
     let trees = parse(heap, program, texts.modules.as_slice())
     declare(heap, program, graph, texts.move(), trees.move())
@@ -61,10 +61,10 @@ pub fn give(
 
 /// The tree of each module: the one the program knows, or one that is made here, by several threads where
 /// that is much.
-fn parse(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec[Ast]
+fn parse(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec<Ast>
         uses Threads {
-    mut trees: Vec[Option[Ast]] = Vec.new(heap)
-    mut waiting: Vec[usize] = Vec.new(heap)
+    mut trees: Vec<Option<Ast>> = Vec.new(heap)
+    mut waiting: Vec<usize> = Vec.new(heap)
     mut bytes = 0_usize
     for (at: nth, item: module) in modules.iter().enumerate() {
         let known = program.known_tree(&module.file)
@@ -76,7 +76,7 @@ fn parse(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec[Ast]
     }
     let unreadable = program.unreadable()
     let count = min(1 + bytes / BYTES_PER_PARSER, PARSERS_MAX)
-    mut parsers: Vec[Vec[(nth: usize, ast: Ast)]] = (0..count).map(|_| Vec.new(heap)).collect(heap)
+    mut parsers: Vec<Vec<(nth: usize, ast: Ast)>> = (0..count).map(|_| Vec.new(heap)).collect(heap)
     let next = Atomic.new(0_usize)
     let waiting = waiting.as_slice()
     Threads.each(parsers.as_mut_slice(), |parsed| {
@@ -106,14 +106,14 @@ fn declare(
     program: &mut Program,
     graph: &PackageGraph,
     texts: PackageTexts,
-    trees: Vec[Ast],
-) -> Vec[PackageId]
+    trees: Vec<Ast>,
+) -> Vec<PackageId>
         uses Fs {
     let PackageTexts(packages:, modules:) = texts.move()
     // Of each node of the graph, once the program has it.
-    mut ids: Vec[Option[PackageId]] = Vec.filled(heap, graph.nodes.len(), None)
+    mut ids: Vec<Option<PackageId>> = Vec.filled(heap, graph.nodes.len(), None)
     // Of each workspace, whose file the program gets with the first package it lists.
-    mut workspaces: Vec[Option[FileId]] = Vec.filled(heap, graph.workspaces.len(), None)
+    mut workspaces: Vec<Option<FileId>> = Vec.filled(heap, graph.workspaces.len(), None)
     mut modules = modules.move().into_iter()
     mut trees = trees.move().into_iter()
     for PackageText(node:, manifest:, module_count:) in packages.move() {
@@ -134,7 +134,7 @@ fn declare(
             let module = modules.next() else { panic("it is counted") }
             let ModuleText(path:, file:) = module.move()
             let ast = trees.next() else { panic("each is parsed") }
-            mut names: Vec[&Str] = Vec.new(heap)
+            mut names: Vec<&Str> = Vec.new(heap)
             for name in &path {
                 names.push(name.as_str())
             }
@@ -163,7 +163,7 @@ fn package_place(
     program: &mut Program,
     graph: &PackageGraph,
     node: usize,
-    workspaces: &mut Vec[Option[FileId]],
+    workspaces: &mut Vec<Option<FileId>>,
 ) -> PackagePlace {
     let role = if graph.roots.contains(&node) { Role.Built } else { Role.Dependency }
     let node = &graph.nodes[node]
@@ -189,8 +189,8 @@ fn share(
     heap: Heap,
     program: &mut Program,
     graph: &PackageGraph,
-    ids: &[Option[PackageId]],
-    workspaces: &[Option[FileId]],
+    ids: &[Option<PackageId>],
+    workspaces: &[Option<FileId>],
 )
         uses Fs {
     for (at: place, item: file) in workspaces.iter().enumerate() {

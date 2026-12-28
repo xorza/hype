@@ -5,32 +5,32 @@ use core.convert.From
 
 struct Failure { code: u8 }
 
-impl From[u8] for Failure {
+impl From<u8> for Failure {
     fn from(value: u8) -> Self {
         Failure(code: value + 20)
     }
 }
 
-fn converted(n: u8) -> Result[u8, Failure] {
+fn converted(n: u8) -> Result<u8, Failure> {
     parse(n)? + 1
 }
 
-fn pick(n: u8) -> Option[u8] {
+fn pick(n: u8) -> Option<u8> {
     if n == 0 { None } else { n }
 }
 
-fn add(n: u8) -> Option[u8] {
+fn add(n: u8) -> Option<u8> {
     pick(n)? + 1
 }
 
-fn parse(n: u8) -> Result[u8, u8] {
+fn parse(n: u8) -> Result<u8, u8> {
     if n == 0 {
         fail 11
     }
     n
 }
 
-fn twice(n: u8) -> Result[u8, u8] {
+fn twice(n: u8) -> Result<u8, u8> {
     parse(n)? * 2
 }
 
@@ -39,11 +39,11 @@ fn read(calls: &mut u8) -> u8 {
     4
 }
 
-fn by[T](work: &mut fn() -> Result[T, u8]) -> Result[T, u8] {
+fn by<T>(work: &mut fn() -> Result<T, u8>) -> Result<T, u8> {
     work()
 }
 
-fn total(n: u8) -> Result[Option[u32], u8] {
+fn total(n: u8) -> Result<Option<u32>, u8> {
     let x: u32 = by(|| {
         if n == 0 {
             fail 17
@@ -53,20 +53,20 @@ fn total(n: u8) -> Result[Option[u32], u8] {
     Some(x)
 }
 
-fn wrapped(n: u8) -> Result[Option[u32], u8] {
+fn wrapped(n: u8) -> Result<Option<u32>, u8> {
     if n == 0 {
         return None
     }
     Some(u32.from(n))
 }
 
-fn ok(stop: bool) -> Result[(), u8] {
+fn ok(stop: bool) -> Result<(), u8> {
     if stop {
         return ()
     }
 }
 
-fn away[T](read: fn() -> T) -> T {
+fn away<T>(read: fn() -> T) -> T {
     read()
 }
 

@@ -14,23 +14,23 @@ use vec.Vec
 
 comptime PAGE = 256_usize
 
-/// A `V` for some of the ids of a `SlotMap[T]`, each found in the same time however many there are, and gone through
+/// A `V` for some of the ids of a `SlotMap<T>`, each found in the same time however many there are, and gone through
 /// with no look at the ids that have none. It is told of no value that leaves the map: what it holds for one stays
 /// until `sweep`, or until a later value of the same slot has its own.
 ///
 /// Beside the values it takes 1 KiB for every 256 slots of the map of which one was ever given a value.
-export struct SideTable[T, V, A: Alloc = Heap] {
+export struct SideTable<T, V, A: Alloc = Heap> {
     /// By the number of a slot, that of its entry, or 0: a page for each `PAGE` slots, from the first use of one of them
     /// on. So no `insert` writes a number for each slot before its own.
-    pages: Vec[Option[Box[Array[u32, PAGE], A]], A],
-    entries: Runs[Entry[T, V], A],
+    pages: Vec<Option<Box<Array<u32, PAGE>, A>>, A>,
+    entries: Runs<Entry<T, V>, A>,
     alloc: A,
 }
 
-struct Entry[T, V] { id: Id[T], value: V }
+struct Entry<T, V> { id: Id<T>, value: V }
 
-impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
-    export fn new(alloc: A) -> SideTable[T, V, A] {
+impl<T, V, A: Alloc + Copy> SideTable<T, V, A> {
+    export fn new(alloc: A) -> SideTable<T, V, A> {
         SideTable(pages: Vec.new(alloc), entries: Runs.new(alloc), alloc:)
     }
 
@@ -45,7 +45,7 @@ impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
 
     /// Puts `value` under `id`, and gives what the table does not hold after it: what was there, be it of an
     /// older id of the same slot, or `value` where the table holds that of a later one.
-    export fn insert(self: &mut Self, id: Id[T], value: V) -> Option[V] {
+    export fn insert(self: &mut Self, id: Id<T>, value: V) -> Option<V> {
         let end = self.entries.end()
         let place = self.place_made(id)
         let number = usize.from(*place)
@@ -62,22 +62,22 @@ impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
         Some(replace(&mut entry.value, value.move()))
     }
 
-    export fn get(self: &Self, id: Id[T]) -> Option[&V] {
+    export fn get(self: &Self, id: Id<T>) -> Option<&V> {
         let number = self.find(id)?
         Some(&self.entries[number].value)
     }
 
-    export fn get_mut(self: &mut Self, id: Id[T]) -> Option[&mut V] {
+    export fn get_mut(self: &mut Self, id: Id<T>) -> Option<&mut V> {
         let number = self.find(id)?
         Some(&mut self.entries[number].value)
     }
 
-    export fn contains(self: &Self, id: Id[T]) -> bool {
+    export fn contains(self: &Self, id: Id<T>) -> bool {
         self.find(id) is Some(_)
     }
 
     /// Takes the value of `id` out, or `None` where there is none. The last value takes its place in the order.
-    export fn remove(self: &mut Self, id: Id[T]) -> Option[V] {
+    export fn remove(self: &mut Self, id: Id<T>) -> Option<V> {
         let number = self.find(id)?
         *self.place_made(id) = 0
         let last = self.entries.pop() else { unreachable() }
@@ -98,7 +98,7 @@ impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
     }
 
     /// Ends each value whose id is gone from `map`. That of one that `update` lends stays.
-    export fn sweep[B: Alloc + Copy](self: &mut Self, map: &SlotMap[T, B]) {
+    export fn sweep<B: Alloc + Copy>(self: &mut Self, map: &SlotMap<T, B>) {
         // From the last on, so what takes the place of one that ends has been looked at.
         mut number = self.entries.end()
         while number > FIRST {
@@ -111,17 +111,17 @@ impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
     }
 
     /// Each value with its id: `for (id:, value:) in &table`.
-    export fn iter(self: &Self) -> Iter[T, V, A] {
+    export fn iter(self: &Self) -> Iter<T, V, A> {
         Iter(entries: self.entries.iter())
     }
 
     /// As `iter`, each value to change.
-    export fn iter_mut(self: &mut Self) -> IterMut[T, V, A] {
+    export fn iter_mut(self: &mut Self) -> IterMut<T, V, A> {
         IterMut(entries: self.entries.iter_mut())
     }
 
     /// The number of the entry of `id`.
-    fn find(self: &Self, id: Id[T]) -> Option[usize] {
+    fn find(self: &Self, id: Id<T>) -> Option<usize> {
         let slot = usize.from(id.slot)
         let pages = self.pages.as_slice()
         if slot / PAGE >= pages.len() {
@@ -139,7 +139,7 @@ impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
     }
 
     /// Where the number of the entry for the slot of `id` stands, whose page is made where there is none.
-    fn place_made(self: &mut Self, id: Id[T]) -> &mut u32 {
+    fn place_made(self: &mut Self, id: Id<T>) -> &mut u32 {
         let slot = usize.from(id.slot)
         while self.pages.len() <= slot / PAGE {
             self.pages.push(None)
@@ -152,12 +152,12 @@ impl[T, V, A: Alloc + Copy] SideTable[T, V, A] {
     }
 }
 
-export struct Iter[T, V, A: Alloc] { entries: runs.Iter[Entry[T, V], A] }
+export struct Iter<T, V, A: Alloc> { entries: runs.Iter<Entry<T, V>, A> }
 
-impl[T, V, A: Alloc] Iterator for Iter[T, V, A] {
-    type Item = (id: Id[T], value: &V)
+impl<T, V, A: Alloc> Iterator for Iter<T, V, A> {
+    type Item = (id: Id<T>, value: &V)
 
-    fn next(self: &mut Self) -> Option[(id: Id[T], value: &V)] {
+    fn next(self: &mut Self) -> Option<(id: Id<T>, value: &V)> {
         let entry = self.entries.next()?
         Some((id: entry.id, value: &entry.value))
     }
@@ -167,12 +167,12 @@ impl[T, V, A: Alloc] Iterator for Iter[T, V, A] {
     }
 }
 
-export struct IterMut[T, V, A: Alloc] { entries: runs.IterMut[Entry[T, V], A] }
+export struct IterMut<T, V, A: Alloc> { entries: runs.IterMut<Entry<T, V>, A> }
 
-impl[T, V, A: Alloc] Iterator for IterMut[T, V, A] {
-    type Item = (id: Id[T], value: &mut V)
+impl<T, V, A: Alloc> Iterator for IterMut<T, V, A> {
+    type Item = (id: Id<T>, value: &mut V)
 
-    fn next(self: &mut Self) -> Option[(id: Id[T], value: &mut V)] {
+    fn next(self: &mut Self) -> Option<(id: Id<T>, value: &mut V)> {
         let entry = self.entries.next()?
         Some((id: entry.id, value: &mut entry.value))
     }
@@ -182,39 +182,39 @@ impl[T, V, A: Alloc] Iterator for IterMut[T, V, A] {
     }
 }
 
-impl[T, V, A: Alloc + Copy] IntoIterator for &SideTable[T, V, A] {
-    type IntoIter = Iter[T, V, A]
+impl<T, V, A: Alloc + Copy> IntoIterator for &SideTable<T, V, A> {
+    type IntoIter = Iter<T, V, A>
 
-    fn into_iter(self: Self) -> Iter[T, V, A] {
+    fn into_iter(self: Self) -> Iter<T, V, A> {
         self.iter()
     }
 }
 
-impl[T, V, A: Alloc + Copy] IntoIterator for &mut SideTable[T, V, A] {
-    type IntoIter = IterMut[T, V, A]
+impl<T, V, A: Alloc + Copy> IntoIterator for &mut SideTable<T, V, A> {
+    type IntoIter = IterMut<T, V, A>
 
-    fn into_iter(self: Self) -> IterMut[T, V, A] {
+    fn into_iter(self: Self) -> IterMut<T, V, A> {
         self.iter_mut()
     }
 }
 
 /// Each value given away, with its id, the last first.
-impl[T, V, A: Alloc + Copy] IntoIterator for SideTable[T, V, A] {
-    type IntoIter = Drain[T, V, A]
+impl<T, V, A: Alloc + Copy> IntoIterator for SideTable<T, V, A> {
+    type IntoIter = Drain<T, V, A>
 
-    fn into_iter(self: Self) -> Drain[T, V, A] {
+    fn into_iter(self: Self) -> Drain<T, V, A> {
         let SideTable(entries:, ..) = self.move()
         Drain(entries: entries.move())
     }
 }
 
 /// The values of a table given away.
-export struct Drain[T, V, A: Alloc] { entries: Runs[Entry[T, V], A] }
+export struct Drain<T, V, A: Alloc> { entries: Runs<Entry<T, V>, A> }
 
-impl[T, V, A: Alloc] Iterator for Drain[T, V, A] {
-    type Item = (id: Id[T], value: V)
+impl<T, V, A: Alloc> Iterator for Drain<T, V, A> {
+    type Item = (id: Id<T>, value: V)
 
-    fn next(self: &mut Self) -> Option[(id: Id[T], value: V)] {
+    fn next(self: &mut Self) -> Option<(id: Id<T>, value: V)> {
         let Entry(id:, value:) = self.entries.pop()?
         Some((id:, value: value.move()))
     }
@@ -224,16 +224,16 @@ impl[T, V, A: Alloc] Iterator for Drain[T, V, A] {
     }
 }
 
-impl[T, V, A: Alloc + Copy] Index[Id[T]] for SideTable[T, V, A] {
+impl<T, V, A: Alloc + Copy> Index<Id<T>> for SideTable<T, V, A> {
     type Output = V
 
-    fn index(self: &Self, id: Id[T]) -> &V {
+    fn index(self: &Self, id: Id<T>) -> &V {
         self.get(id) else { panic("the table has no value of ${id}") }
     }
 }
 
-impl[T, V, A: Alloc + Copy] IndexMut[Id[T]] for SideTable[T, V, A] {
-    fn index_mut(self: &mut Self, id: Id[T]) -> &mut V {
+impl<T, V, A: Alloc + Copy> IndexMut<Id<T>> for SideTable<T, V, A> {
+    fn index_mut(self: &mut Self, id: Id<T>) -> &mut V {
         self.get_mut(id) else { panic("the table has no value of ${id}") }
     }
 }

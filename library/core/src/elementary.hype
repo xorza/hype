@@ -32,7 +32,7 @@ pub comptime NAN32: f32 = 0.0 / 0.0
 pub comptime TRUST: f64 = 3.3881317890172014e-21
 
 /// `2 / pi` after its point, 32 bits each, the highest first.
-pub comptime TWO_OVER_PI: Array[u64, 46] = [
+pub comptime TWO_OVER_PI: Array<u64, 46> = [
     0xa2f9836e, 0x4e441529, 0xfc2757d1, 0xf534ddc0, 0xdb629599, 0x3c439041, 0xfe5163ab, 0xdebbc561,
     0xb7246e3a, 0x424dd2e0, 0x6492eea, 0x9d1921c, 0xfe1deb1c, 0xb129a73e, 0xe88235f5, 0x2ebb4484,
     0xe99c7026, 0xb45f7e41, 0x3991d639, 0x835339f4, 0x9c845f8b, 0xbdf9283b, 0x1ff897ff, 0xde05980f,

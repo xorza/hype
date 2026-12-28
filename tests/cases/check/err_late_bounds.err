@@ -2,20 +2,20 @@ src/main.hype:26:17: error: `u16` does not implement `Small`
     with Turn = Held(value: none) { Turn.turn().drop() }
                 ^^^^^^^^^^^^^^^^^
 src/main.hype:14:23: note: required by this impl
-impl[T: Small + Sync] Turn for Held[T] {
+impl<T: Small + Sync> Turn for Held<T> {
                       ^^^^
 src/main.hype:32:31: error: `u16` does not implement `Small`
-    let told: Box[dyn Told] = Box.new(heap, Held(value: none))
+    let told: Box<dyn Told> = Box.new(heap, Held(value: none))
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:20:16: note: required by this impl
-impl[T: Small] Told for Held[T] {
+impl<T: Small> Told for Held<T> {
                ^^^^
 src/main.hype:40:27: error: `u16` does not implement `Small`
     let told: &dyn Told = &held
                           ^^^^^
 src/main.hype:20:16: note: required by this impl
-impl[T: Small] Told for Held[T] {
+impl<T: Small> Told for Held<T> {
                ^^^^
-src/main.hype:46:42: error: nothing here states the argument of `T`: a call states it in `[]`
-    let _: Box[dyn Told] = Box.new(heap, Held(value: None))
+src/main.hype:46:42: error: nothing here states the argument of `T`: a call states it in `< >`
+    let _: Box<dyn Told> = Box.new(heap, Held(value: None))
                                          ^^^^^^^^^^^^^^^^^

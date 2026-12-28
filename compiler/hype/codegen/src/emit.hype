@@ -26,13 +26,13 @@ use syntax.node.Linkage
 pub struct Buffers {
     pub checks: Checks,
     /// The label of each block, by its index.
-    labels: Vec[Label],
+    labels: Vec<Label>,
     /// Whether a loop begins with each block, by its index: one that a block from it on leads to.
-    is_header: Vec[bool],
+    is_header: Vec<bool>,
     /// The ways on whose moves stand after the blocks.
-    aside: Vec[Aside],
+    aside: Vec<Aside>,
     /// The call of the function's rows that stands at each origin, by its index.
-    pub calls: Vec[Option[Id[CodeCall]]],
+    pub calls: Vec<Option<Id<CodeCall>>>,
     pub spots: Spots,
 }
 
@@ -41,7 +41,7 @@ pub struct Buffers {
 struct Aside { label: Label, moves: Run, to: BlockId }
 
 /// One function written as code, by its plan.
-pub struct Emitter[M] {
+pub struct Emitter<M> {
     pub program: &Program,
     pub function: &Function,
     pub selected: &Selected,
@@ -66,7 +66,7 @@ impl Buffers {
     }
 }
 
-impl[M: Machine] Emitter[M] {
+impl<M: Machine> Emitter<M> {
     pub fn emit(self: &mut Self) {
         let function = self.function
         self.buffers.checks.list.clear()
@@ -164,14 +164,14 @@ impl[M: Machine] Emitter[M] {
     }
 
     /// The code written next is that of a step of the program.
-    fn row(self: &mut Self, origin: Id[Origin]) {
+    fn row(self: &mut Self, origin: Id<Origin>) {
         let place = self.place(origin)
         self.asm.code_mut().row(place)
     }
 
     /// Where a step is written. It calls itself for each call that this was put in the place of, one
     /// in another.
-    fn place(self: &mut Self, origin: Id[Origin]) -> CodePlace {
+    fn place(self: &mut Self, origin: Id<Origin>) -> CodePlace {
         let program = self.program
         let Origin(instance:, node:, inlined_at:, ..) = self.function.origins[origin]
         let source = program.step_location(program.instances[instance].def, node).span.start()
@@ -231,7 +231,7 @@ impl[M: Machine] Emitter[M] {
     }
 
     /// The function or the variable `def` of a library.
-    fn import(self: &mut Self, def: DefId) -> Id[Named] {
+    fn import(self: &mut Self, def: DefId) -> Id<Named> {
         self.names.import(self.program.name(def), self.program.library_of(def))
     }
 

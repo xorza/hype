@@ -50,16 +50,16 @@ src/main.hype:40:48: error: the result refers to `self`, and `from static` says 
     fn text(self: &Self) -> &Str from static { self.name }
                                                ^^^^^^^^^
 src/main.hype:43:54: error: the result refers to `shape`, and `from static` says that it refers to nothing lent
-fn unkept[T: Shape](shape: &T) -> &Str from static { shape.plain() }
+fn unkept<T: Shape>(shape: &T) -> &Str from static { shape.plain() }
                                                      ^^^^^^^^^^^^^
 src/main.hype:45:60: error: `Self` is the type of an `impl` block, and this is in none
-fn without_impl[T: Shape](shape: &T) -> &Str from static { Self.name() }
+fn without_impl<T: Shape>(shape: &T) -> &Str from static { Self.name() }
                                                            ^^^^
 src/main.hype:46:59: error: expected 1 argument, found 0
-fn no_receiver[T: Shape](shape: &T) -> &Str from static { T.name() }
+fn no_receiver<T: Shape>(shape: &T) -> &Str from static { T.name() }
                                                           ^^^^^^^^
 src/main.hype:47:49: error: `Self` is the type of an `impl` block, and this is in none
-fn self_name[T](item: &T) -> &Str from static { Self.name }
+fn self_name<T>(item: &T) -> &Str from static { Self.name }
                                                 ^^^^
 src/main.hype:51:43: error: a result with no `from` borrows from the same, so none is written
     fn next(self: &mut Self) -> &Str from static

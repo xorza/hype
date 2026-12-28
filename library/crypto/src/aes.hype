@@ -20,23 +20,23 @@ pub comptime BLOCK_SIZE = 16_usize
 comptime ROUND_KEYS_MAX = 15_usize
 
 /// Powers of x mod poly in GF(2).
-comptime POWX: Array[u8, 10] = [1, 2, 4, 8, 16, 32, 64, 128, 27, 54]
+comptime POWX: Array<u8, 10> = [1, 2, 4, 8, 16, 32, 64, 128, 27, 54]
 
 /// AES by one key.
-pub struct Block { round_keys: Array[Simd[u8, BLOCK_SIZE], ROUND_KEYS_MAX], rounds: usize }
+pub struct Block { round_keys: Array<Simd<u8, BLOCK_SIZE>, ROUND_KEYS_MAX>, rounds: usize }
 
 impl Block {
-    pub fn from_128(key: &Array[u8, 16]) -> Block {
+    pub fn from_128(key: &Array<u8, 16>) -> Block {
         Block.expanded(key, 10)
     }
 
-    pub fn from_256(key: &Array[u8, 32]) -> Block {
+    pub fn from_256(key: &Array<u8, 32>) -> Block {
         Block.expanded(key, 14)
     }
 
     /// Key expansion algorithm. See FIPS-197, Figure 11.
     fn expanded(key: &[u8], rounds: usize) -> Block {
-        mut enc = Array[u32, 60].filled(0)
+        mut enc = Array<u32, 60>.filled(0)
         let nk = key.len() / 4
         for i in 0..nk {
             enc[i] = be_u32(&key[4 * i..])
@@ -51,9 +51,9 @@ impl Block {
             enc[i] = enc[i - nk] ^ t
         }
 
-        mut round_keys = Array[Simd[u8, BLOCK_SIZE], ROUND_KEYS_MAX].filled(Simd.filled(0))
+        mut round_keys = Array<Simd<u8, BLOCK_SIZE>, ROUND_KEYS_MAX>.filled(Simd.filled(0))
         for i in 0..rounds + 1 {
-            mut bytes = Array[u8, BLOCK_SIZE].filled(0)
+            mut bytes = Array<u8, BLOCK_SIZE>.filled(0)
             for j in 0..4_usize {
                 be_put_u32(&mut bytes[4 * j..], enc[4 * i + j])
             }
@@ -62,7 +62,7 @@ impl Block {
         Block(round_keys:, rounds:)
     }
 
-    pub fn encrypt(self: &Self, block: Simd[u8, BLOCK_SIZE]) -> Simd[u8, BLOCK_SIZE] {
+    pub fn encrypt(self: &Self, block: Simd<u8, BLOCK_SIZE>) -> Simd<u8, BLOCK_SIZE> {
         mut state = block ^ self.round_keys[0]
         for i in 1..self.rounds {
             state = state.aes_round(self.round_keys[i])
@@ -71,7 +71,7 @@ impl Block {
     }
 
     /// Encrypts eight blocks at once, as fast as one.
-    pub fn encrypt_8(self: &Self, blocks: &mut Array[Simd[u8, BLOCK_SIZE], 8]) {
+    pub fn encrypt_8(self: &Self, blocks: &mut Array<Simd<u8, BLOCK_SIZE>, 8>) {
         let first = self.round_keys[0]
         mut b0 = blocks[0] ^ first
         mut b1 = blocks[1] ^ first
@@ -113,12 +113,12 @@ impl Destroy for Block {
 /// Apply sbox0 to each byte in w. The last round does, and the shift of the rows moves nothing where all columns are
 /// one, so no table is asked.
 fn subw(w: u32) -> u32 {
-    let columns = Simd[u8, 16].from_bits(Simd[u32, 4].filled(w))
-    Simd[u32, 4].from_bits(columns.aes_last_round(Simd.filled(0))).to_array()[0]
+    let columns = Simd<u8, 16>.from_bits(Simd<u32, 4>.filled(w))
+    Simd<u32, 4>.from_bits(columns.aes_last_round(Simd.filled(0))).to_array()[0]
 }
 
 test "a block is encrypted as in FIPS 197, alone and among eight" fn(heap: Heap) {
-    let clear: Array[u8, 16] = array(unhex(heap, "00112233445566778899aabbccddeeff").as_slice())
+    let clear: Array<u8, 16> = array(unhex(heap, "00112233445566778899aabbccddeeff").as_slice())
     let short = unhex(heap, "000102030405060708090a0b0c0d0e0f")
     let long = unhex(heap, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
     held_to(
@@ -136,10 +136,10 @@ test "a block is encrypted as in FIPS 197, alone and among eight" fn(heap: Heap)
 }
 
 @when(test)
-fn held_to(heap: Heap, block: &Block, clear: &Array[u8, 16], sealed: &Str) {
+fn held_to(heap: Heap, block: &Block, clear: &Array<u8, 16>, sealed: &Str) {
     assert(hex(heap, &block.encrypt(Simd.of(*clear)).to_array()).as_str() == sealed)
 
-    mut blocks = Array[Simd[u8, 16], 8].filled(Simd.of(*clear))
+    mut blocks = Array<Simd<u8, 16>, 8>.filled(Simd.of(*clear))
     for i in 1..8_usize {
         blocks[i] = Simd.filled(u8.from(i))
     }

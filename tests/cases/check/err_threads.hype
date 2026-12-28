@@ -11,10 +11,10 @@ use lib.Send
 use lib.Sync
 use lib.Vec
 
-fn send[@must_close @unsized T: Send]() { }
-fn sync[@must_close @unsized T: Sync]() { }
+fn send<@must_close @unsized T: Send>() { }
+fn sync<@must_close @unsized T: Sync>() { }
 
-struct Plain { x: i32, y: (a: bool, b: Array[f32, 2]) }
+struct Plain { x: i32, y: (a: bool, b: Array<f32, 2>) }
 
 struct Pointed { at: *mut u8 }
 
@@ -25,16 +25,16 @@ unsafe impl Send for Handle { }
 struct Held { name: &Str, handle: Handle }
 
 // It holds itself, and so is what the rest of it is.
-struct Node { value: i64, next: Option[Box[Node]] }
+struct Node { value: i64, next: Option<Box<Node>> }
 
-struct Looped { at: *u8, next: Option[Box[Looped]] }
+struct Looped { at: *u8, next: Option<Box<Looped>> }
 
 enum Shape { Dot, Line(to: Pointed) }
 
-struct Pair[A, B] { a: A, b: B }
+struct Pair<A, B> { a: A, b: B }
 
 // Its fields are those of its argument, and may be on no other thread where a value of it may.
-struct Bare[T] { comptime for f in T.fields { f.name: f.type } }
+struct Bare<T> { comptime for f in T.fields { f.name: f.type } }
 
 @must_close
 struct File { fd: i32 }
@@ -43,72 +43,72 @@ trait Named { fn name(self: &Self) -> &Str }
 
 trait Crossing: Send { fn go(self: &Self) }
 
-fn derived[T: Send]() { send[Bare[T]]() }
+fn derived<T: Send>() { send<Bare<T>>() }
 
 fn plain() {
-    send[i32]()
-    sync[i32]()
-    send[&Str]()
-    sync[&Str]()
-    send[Plain]()
-    sync[Plain]()
-    send[&mut [Plain]]()
-    send[Bare[Plain]]()
-    send[Bare[Handle]]()
-    sync[&mut [Plain]]()
-    send[Array[Node, 3]]()
-    sync[Array[Node, 3]]()
-    send[File]()
-    sync[File]()
-    send[Vec[&Str]]()
-    sync[Vec[&Str]]()
-    send[Pair[i32, Box[Node]]]()
-    sync[dyn Named + Sync]()
-    send[&(dyn Named + Sync)]()
-    send[fn(i32) + Send]()
-    send[Box[fn() + Send + Sync]]()
-    sync[Box[fn() + Send + Sync]]()
-    send[dyn Crossing]()
-    send[Arena[Heap]]()
-    send[Handle]()
-    send[&mut Handle]()
-    send[Held]()
+    send<i32>()
+    sync<i32>()
+    send<&Str>()
+    sync<&Str>()
+    send<Plain>()
+    sync<Plain>()
+    send<&mut [Plain]>()
+    send<Bare<Plain>>()
+    send<Bare<Handle>>()
+    sync<&mut [Plain]>()
+    send<Array<Node, 3>>()
+    sync<Array<Node, 3>>()
+    send<File>()
+    sync<File>()
+    send<Vec<&Str>>()
+    sync<Vec<&Str>>()
+    send<Pair<i32, Box<Node>>>()
+    sync<dyn Named + Sync>()
+    send<&(dyn Named + Sync)>()
+    send<fn(i32) + Send>()
+    send<Box<fn() + Send + Sync>>()
+    sync<Box<fn() + Send + Sync>>()
+    send<dyn Crossing>()
+    send<Arena<Heap>>()
+    send<Handle>()
+    send<&mut Handle>()
+    send<Held>()
 }
 
 fn refused() {
-    send[*u8]()
-    sync[*mut i32]()
-    send[Pointed]()
-    sync[Handle]()
-    send[&Handle]()
-    sync[&mut Handle]()
-    send[Looped]()
-    send[Shape]()
-    send[Pair[i32, Vec[Pointed]]]()
-    sync[Arena[Heap]]()
-    send[Vec[i32, &Arena[Heap]]]()
-    send[dyn Named]()
-    send[dyn Named + Sync]()
-    sync[&(dyn Named + Send)]()
-    sync[dyn Crossing]()
-    send[Box[fn()]]()
-    sync[fn(i32) -> i32 + Send]()
+    send<*u8>()
+    sync<*mut i32>()
+    send<Pointed>()
+    sync<Handle>()
+    send<&Handle>()
+    sync<&mut Handle>()
+    send<Looped>()
+    send<Shape>()
+    send<Pair<i32, Vec<Pointed>>>()
+    sync<Arena<Heap>>()
+    send<Vec<i32, &Arena<Heap>>>()
+    send<dyn Named>()
+    send<dyn Named + Sync>()
+    sync<&(dyn Named + Send)>()
+    sync<dyn Crossing>()
+    send<Box<fn()>>()
+    sync<fn(i32) -> i32 + Send>()
 }
 
 // A type parameter is either by its bound alone.
-fn bounds[A: Send, B: Sync, C]() {
-    send[A]()
-    sync[&B]()
-    send[&B]()
-    send[(a: A, b: B)]()
-    sync[A]()
-    send[C]()
+fn bounds<A: Send, B: Sync, C>() {
+    send<A>()
+    sync<&B>()
+    send<&B>()
+    send<(a: A, b: B)>()
+    sync<A>()
+    send<C>()
 }
 
-struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
+struct Deep<T> { next: Option<Box<Deep<Vec<T>>>> }
 
 fn endless() {
-    send[Deep[i32]]()
+    send<Deep<i32>>()
 }
 
 effect Clock { fn now(self: &mut Self) -> i64 }
@@ -119,8 +119,8 @@ effect Log { fn put(self: &Self, x: i64) }
 struct Logged { log: &dyn Log }
 
 fn of_reference() {
-    send[Logged]()
-    sync[Logged]()
+    send<Logged>()
+    sync<Logged>()
 }
 
 fn marked_effect(log: &dyn Log + Send) { }
@@ -131,7 +131,7 @@ fn change(f: &mut fn() + Send) { f() }
 
 fn own(f: fn() + Send) { f() }
 
-fn keep(heap: Heap, f: Box[fn() -> i64 + Send + Sync]) { }
+fn keep(heap: Heap, f: Box<fn() -> i64 + Send + Sync>) { }
 
 fn tick() uses Clock { let at = Clock.now() }
 
@@ -170,9 +170,9 @@ impl Clock for Alone {
     fn now(self: &mut Self) -> i64 { 1 }
 }
 
-fn taken(named: &dyn Named, sent: &dyn Named + Send, f: &fn() + Send, both: Box[dyn Named + Send + Sync]) {
+fn taken(named: &dyn Named, sent: &dyn Named + Send, f: &fn() + Send, both: Box<dyn Named + Send + Sync>) {
     let fewer: &dyn Named = sent
-    let boxed: Box[dyn Named + Sync] = both.move()
+    let boxed: Box<dyn Named + Sync> = both.move()
     let bare: &fn() = f
     let more: &dyn Named + Send = named
     let other: &dyn Named + Sync = sent
@@ -206,31 +206,31 @@ unsafe impl Zeroed for Handle { fn size(self: &Self) -> usize { 0 } }
 
 impl Zeroed for Name { fn size(self: &Self) -> usize { 0 } }
 
-unsafe impl[T: Zeroed] Zeroed for &T { fn size(self: &Self) -> usize { (**self).size() } }
+unsafe impl<T: Zeroed> Zeroed for &T { fn size(self: &Self) -> usize { (**self).size() } }
 
 fn of_zeroed(value: &Handle) -> usize { value.size() }
 
-unsafe impl[T] Send for &Pair[T, i32] { }
+unsafe impl<T> Send for &Pair<T, i32> { }
 
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
 // Each direction asks again of the type the other one assumed.
-struct First { next: Option[Box[Second]], at: *mut u8 }
-struct Second { next: Option[Box[First]] }
+struct First { next: Option<Box<Second>>, at: *mut u8 }
+struct Second { next: Option<Box<First>> }
 
 fn both_ways() {
-    send[First]()
-    send[Second]()
-    sync[Second]()
-    sync[First]()
+    send<First>()
+    send<Second>()
+    sync<Second>()
+    sync<First>()
 }
 
 struct Unread { field: Missing }
 
 fn unread() {
-    send[Unread]()
-    sync[Unread]()
-    sync[dyn Named + Missing]()
-    send[Box[fn() + Named]]()
+    send<Unread>()
+    sync<Unread>()
+    sync<dyn Named + Missing>()
+    send<Box<fn() + Named>>()
 }
 
 // The effect is told of, wherever the pointer stands.
@@ -256,7 +256,7 @@ pub unsafe trait Send { }
 pub unsafe trait Sync { }
 
 @lang(option)
-pub enum Option[T] { Some(value: T), None }
+pub enum Option<T> { Some(value: T), None }
 
 @derive(Copy)
 pub struct Heap { private: () }
@@ -265,28 +265,28 @@ pub struct Heap { private: () }
 pub trait Copy { }
 
 @lang(box)
-pub struct Box[@unsized T, A = Heap] { pointer: *mut T, alloc: A }
+pub struct Box<@unsized T, A = Heap> { pointer: *mut T, alloc: A }
 
-unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
+unsafe impl<@unsized T: Send, A: Send> Send for Box<T, A> { }
 
-unsafe impl[@unsized T: Sync, A: Sync] Sync for Box[T, A] { }
+unsafe impl<@unsized T: Sync, A: Sync> Sync for Box<T, A> { }
 
-impl[T, A] Box[T, A] {
-    pub fn new(alloc: A, value: T) -> Box[T, A] { Box.new(alloc.move(), value.move()) }
+impl<T, A> Box<T, A> {
+    pub fn new(alloc: A, value: T) -> Box<T, A> { Box.new(alloc.move(), value.move()) }
 }
 
-pub struct Vec[T, A = Heap] { start: *mut T, alloc: A }
+pub struct Vec<T, A = Heap> { start: *mut T, alloc: A }
 
-unsafe impl[T: Send, A: Send] Send for Vec[T, A] { }
+unsafe impl<T: Send, A: Send> Send for Vec<T, A> { }
 
-unsafe impl[T: Sync, A: Sync] Sync for Vec[T, A] { }
+unsafe impl<T: Sync, A: Sync> Sync for Vec<T, A> { }
 
-pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
+pub struct Arena<A = Heap> { cursor: *mut u8, alloc: A }
 
-unsafe impl[A: Send] Send for Arena[A] { }
+unsafe impl<A: Send> Send for Arena<A> { }
 
-impl[A] Arena[A] {
-    pub fn new(alloc: A) -> Arena[A] { Arena.new(alloc.move()) }
+impl<A> Arena<A> {
+    pub fn new(alloc: A) -> Arena<A> { Arena.new(alloc.move()) }
 
     pub fn next(self: &Self) -> *mut u8 { self.cursor }
 }

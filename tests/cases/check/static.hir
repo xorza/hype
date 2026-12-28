@@ -23,7 +23,7 @@ main.WORD() -> &Str
 main.behind(shape: &mut T, other: T) -> &Str
   Block: &Str
     Let name: &Str
-      Call Shape.name[T]: &Str
+      Call Shape.name<T>: &Str
         Ref: &T
           Deref: T
             Binding shape: &mut T
@@ -68,7 +68,7 @@ main.in_use(shape: &mut Circle, Words: &impl Words) -> ()
           Deref: Circle
             Binding shape: &mut Circle
     Let name: &Str
-      Call Shape.name[Circle]: &Str
+      Call Shape.name<Circle>: &Str
         Ref: &Circle
           Deref: Circle
             Binding shape: &mut Circle
@@ -79,7 +79,7 @@ main.in_use(shape: &mut Circle, Words: &impl Words) -> ()
             Deref: Circle
               Binding shape: &mut Circle
     Let next: &Str
-      Call Words.next[impl Words]: &Str
+      Call Words.next<impl Words>: &Str
         Implementation: &mut impl Words
           Binding Words: &impl Words
         Ref: &i64
@@ -111,7 +111,7 @@ main.made_from_own() -> Named
             size: Literal 1: i64
 main.outlives() -> &Str
   Block: &Str
-    value: Call Shape.name[Circle]: &Str
+    value: Call Shape.name<Circle>: &Str
       Ref: &Circle
         Struct: Circle
           size: Literal 1: i64

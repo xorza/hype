@@ -74,13 +74,13 @@ src/main.hype:18:56: error: `Big` is not copyable: `.move()` gives it away
 fn m(it: Big) { let a: Missing = if true { it } else { it } }
                                                        ^^
 src/main.hype:19:30: error: `Missing` is not declared
-fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+fn n(it: Big) { let a: Array<Missing, 2> = [it, it] }
                              ^^^^^^^
 src/main.hype:19:45: error: `Big` is not copyable: `.move()` gives it away
-fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+fn n(it: Big) { let a: Array<Missing, 2> = [it, it] }
                                             ^^
 src/main.hype:19:49: error: `Big` is not copyable: `.move()` gives it away
-fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+fn n(it: Big) { let a: Array<Missing, 2> = [it, it] }
                                                 ^^
 src/main.hype:20:26: error: `Missing` is not declared
 fn o(it: Big) { let a: &[Missing] = &[it, it] }
@@ -128,10 +128,10 @@ src/main.hype:26:58: error: `Big` is not copyable: `.move()` gives it away
 fn u(it: Big) { let a: (a: Missing, b: Big) = (a: it, b: it) }
                                                          ^^
 src/main.hype:27:31: error: `Missing` is not declared
-fn v(it: Big) { let a: Option[Missing] = Some(it) }
+fn v(it: Big) { let a: Option<Missing> = Some(it) }
                               ^^^^^^^
 src/main.hype:27:47: error: `Big` is not copyable: `.move()` gives it away
-fn v(it: Big) { let a: Option[Missing] = Some(it) }
+fn v(it: Big) { let a: Option<Missing> = Some(it) }
                                               ^^
 src/main.hype:28:13: error: `Missing` is not declared
 comptime W: Missing = Big(a: 1)

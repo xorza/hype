@@ -242,7 +242,7 @@ impl Show for () {
 }
 
 /// `[1, 2, 3]`, each value as it shows inside another.
-impl[T: Show] Show for [T] {
+impl<T: Show> Show for [T] {
     fn show(self: &Self, out: &mut Writer) {
         out.put("[")
         mut is_first = true
@@ -257,19 +257,19 @@ impl[T: Show] Show for [T] {
     }
 }
 
-impl[T: Show, comptime N: usize] Show for Array[T, N] {
+impl<T: Show, comptime N: usize> Show for Array<T, N> {
     fn show(self: &Self, out: &mut Writer) {
         self.as_slice().show(out)
     }
 }
 
-impl[@unsized T: Show] Show for &T {
+impl<@unsized T: Show> Show for &T {
     fn show(self: &Self, out: &mut Writer) {
         (*self).show(out)
     }
 }
 
-impl[@unsized T: Show] Show for &mut T {
+impl<@unsized T: Show> Show for &mut T {
     fn show(self: &Self, out: &mut Writer) {
         (*self).show(out)
     }
@@ -343,7 +343,7 @@ fn show_integer(
     out: &mut Writer,
 ) {
     // `u64`'s largest number has 20 digits.
-    mut bytes: Array[u8, 20] = Array.filled(0)
+    mut bytes: Array<u8, 20> = Array.filled(0)
     mut start = bytes.len()
     mut rest = magnitude
     loop {

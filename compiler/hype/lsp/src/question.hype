@@ -52,7 +52,7 @@ pub enum HereQuestion {
     Hints(range: Range),
     OfPlace(at: Position, what: PlaceQuestion),
     /// What may be written between two places.
-    Actions(range: Range, only: Option[Vec[String]]),
+    Actions(range: Range, only: Option<Vec<String>>),
 }
 
 @derive(Eq)
@@ -84,7 +84,7 @@ pub enum PickedChanges {
     Action(
         range: Range,
         title: String,
-        version: Option[i32],
+        version: Option<i32>,
         /// What is checked before it is known what it does.
         reach: Reach,
     ),
@@ -103,7 +103,7 @@ impl PickedChanges {
 impl Asked {
     /// What `method` asks with the parameters in `message`. `None` where it is no method of these, and an error where
     /// the parameters lack what it takes.
-    pub fn of_method(heap: Heap, method: &Str, message: &Str) -> Result[Option[Asked], Failure] {
+    pub fn of_method(heap: Heap, method: &Str, message: &Str) -> Result<Option<Asked>, Failure> {
         let what = match method {
             "workspace/symbol" => {
                 let OfSearch(query:) = params(heap, message)?
@@ -161,7 +161,7 @@ impl Asked {
     }
 
     /// The document it is of.
-    pub fn name(self: &Self) -> Option[&Str] {
+    pub fn name(self: &Self) -> Option<&Str> {
         match self {
             .Here(name:, ..) | .Completion(name:, ..) => Some(name.as_str()),
             .Changes(asked) => Some(asked.name.as_str()),
@@ -170,12 +170,12 @@ impl Asked {
     }
 }
 
-fn here(document: TextDocument, what: HereQuestion) -> Result[Option[Asked], Failure] {
+fn here(document: TextDocument, what: HereQuestion) -> Result<Option<Asked>, Failure> {
     let TextDocument(uri: name, ..) = document.move()
     Ok(Some(Asked.Here(name: name.move(), what: what.move())))
 }
 
-fn changes(document: TextDocument, picked: PickedChanges) -> Result[Option[Asked], Failure] {
+fn changes(document: TextDocument, picked: PickedChanges) -> Result<Option<Asked>, Failure> {
     let TextDocument(uri: name, ..) = document.move()
     let asked = AskedChanges(name: name.move(), picked: picked.move(), outdated_count: 0)
     Ok(Some(Asked.Changes(asked.move())))
@@ -211,7 +211,7 @@ impl HereQuestion {
         documents: &Documents,
         encoding: Encoding,
         out: &mut String,
-    ) -> Result[(), String] {
+    ) -> Result<(), String> {
         let Checked(program:, file:, folder:) = checked
         let heap = program.heap
         let source = &program.sources.files()[file]
@@ -263,7 +263,7 @@ impl HereQuestion {
             },
             .Uses => {
                 let places = uses_in_file(program, file, at)
-                mut highlights: Vec[DocumentHighlight] = Vec.new(heap)
+                mut highlights: Vec<DocumentHighlight> = Vec.new(heap)
                 for place in &places {
                     highlights.push(DocumentHighlight(range: range(source, *place, encoding)))
                 }
@@ -297,8 +297,8 @@ fn file_places(
     places: &[Location],
     documents: &Documents,
     encoding: Encoding,
-) -> Vec[FilePlace] {
-    mut all: Vec[FilePlace] = Vec.new(program.heap)
+) -> Vec<FilePlace> {
+    mut all: Vec<FilePlace> = Vec.new(program.heap)
     for place in places {
         let source = &program.sources.files()[place.file]
         let uri = documents.name_of(source) else { continue }

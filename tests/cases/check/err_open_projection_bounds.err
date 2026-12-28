@@ -1,26 +1,26 @@
-src/main.hype:15:23: error: expected `i32`, found `(a: Kept[{integer}], b: i32)`
+src/main.hype:15:23: error: expected `i32`, found `(a: Kept<{integer}>, b: i32)`
 fn a() { let b: i32 = here_of(&Kept(value: 1)) }
                       ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:16:23: error: `Kept[i32]` does not implement `Plain`
+src/main.hype:16:23: error: `Kept<i32>` does not implement `Plain`
 fn b() { let b: i32 = here_of(&Kept(value: 1_i32)) }
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:13:15: note: required by this bound
-fn here_of[T: Here](from: &T) -> T.Out { from.here() }
+fn here_of<T: Here>(from: &T) -> T.Out { from.here() }
               ^^^^
 src/main.hype:7:24: note: required by this impl
-impl[T: Plain + There] Here for T { type Out = (a: T, b: i32)
+impl<T: Plain + There> Here for T { type Out = (a: T, b: i32)
                        ^^^^
-src/main.hype:16:23: error: expected `i32`, found `(a: Kept[i32], b: i32)`
+src/main.hype:16:23: error: expected `i32`, found `(a: Kept<i32>, b: i32)`
 fn b() { let b: i32 = here_of(&Kept(value: 1_i32)) }
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:17:23: error: `i32` does not implement `There`
 fn c() { let b: i32 = second_of(&Kept(value: 1)) }
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:14:17: note: required by this bound
-fn second_of[T: Second](from: &T) -> T.Out { from.here() }
+fn second_of<T: Second>(from: &T) -> T.Out { from.here() }
                 ^^^^^^
 src/main.hype:11:16: note: required by this impl
-impl[T: There] Second for Kept[T] { type Out = T
+impl<T: There> Second for Kept<T> { type Out = T
                ^^^^^^
 src/main.hype:18:24: error: expected `bool`, found an integer
 fn d() { let b: bool = second_of(&Kept(value: 1)) }
@@ -29,10 +29,10 @@ src/main.hype:19:24: error: `i32` does not implement `There`
 fn e() { let b: bool = second_of(&Kept(value: 1_i32)) }
                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:14:17: note: required by this bound
-fn second_of[T: Second](from: &T) -> T.Out { from.here() }
+fn second_of<T: Second>(from: &T) -> T.Out { from.here() }
                 ^^^^^^
 src/main.hype:11:16: note: required by this impl
-impl[T: There] Second for Kept[T] { type Out = T
+impl<T: There> Second for Kept<T> { type Out = T
                ^^^^^^
 src/main.hype:19:24: error: expected `bool`, found `i32`
 fn e() { let b: bool = second_of(&Kept(value: 1_i32)) }

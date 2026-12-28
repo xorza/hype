@@ -86,7 +86,7 @@ comptime LINE_HIDDEN: usize = 0xfe_efee
 comptime LINE_IS_STATEMENT: usize = 1 << 31
 
 /// What the module's stream holds, and where in it each function's symbol starts.
-struct Module { symbols: File, lines: File, functions: Vec[usize] }
+struct Module { symbols: File, lines: File, functions: Vec<usize> }
 
 /// The records of the symbols' stream, and the two tables over them.
 struct SymbolStreams { records: File, globals: File, publics: File }
@@ -96,7 +96,7 @@ struct SymbolStreams { records: File, globals: File, publics: File }
 struct Symbol { name: &[u8], code: usize, place: usize }
 
 /// The PDB of an executable. `section_headers` are the executable's, of 40 bytes each, the first the code's.
-pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[DebugFile, LinkError] {
+pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<DebugFile, LinkError> {
     // A module counts its files in 16 bits.
     if object.sources.len() > 0xffff {
         fail LinkError.TooLarge
@@ -204,7 +204,7 @@ fn info_stream(heap: Heap) -> File {
 @derive(Copy)
 struct NamedStream { name: usize, stream: usize }
 
-comptime NO_NAME: Option[NamedStream] = None
+comptime NO_NAME: Option<NamedStream> = None
 
 /// What the PDB holds of files beside the program's, by their names among the strings: `file` alone, as LLVM's linker
 /// [writes it](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/PDBFileBuilder.cpp).
@@ -256,7 +256,7 @@ fn function_ids(heap: Heap, object: &Object) -> Records {
 struct Strings {
     file: File,
     /// Where each name it was made of starts.
-    offsets: Vec[usize],
+    offsets: Vec<usize>,
 }
 
 impl Strings {
@@ -299,7 +299,7 @@ impl Module {
         object: &Object,
         types: &[usize],
         names: &[usize],
-    ) -> Result[Self, LinkError] {
+    ) -> Result<Self, LinkError> {
         mut symbols = File.new(heap)
         // The format of what follows, `CV_SIGNATURE_C13`.
         symbols.put_u32(4)
@@ -357,7 +357,7 @@ impl Module {
 }
 
 /// The line a row states, or the one that is of no source line.
-fn line_of(place: Option[SourcePlace]) -> usize {
+fn line_of(place: Option<SourcePlace>) -> usize {
     match place {
         Some(place) => if place.line < LINE_SPECIAL_MIN { place.line } else { LINE_HIDDEN },
         None => LINE_HIDDEN,
@@ -683,7 +683,7 @@ test "a line past what the format counts is of no source" {
         (line: LINE_SPECIAL_MIN - 1, expected: 0xf0_0eff),
         (line: LINE_SPECIAL_MIN, expected: LINE_HIDDEN),
     ] {
-        let place = SourcePlace(source: Id[Source].new(0), line: *line, col: 1)
+        let place = SourcePlace(source: Id<Source>.new(0), line: *line, col: 1)
         assert(line_of(Some(place)) == *expected)
     }
     assert(line_of(None) == LINE_HIDDEN)

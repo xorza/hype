@@ -29,7 +29,7 @@ fn halvings(n: u32) -> u32 {
 }
 
 // Its memory is its own at each call, in a loop too: what one call wrote, the next does not see.
-fn first_of(values: &Array[i64, 3], at: usize) -> i64 {
+fn first_of(values: &Array<i64, 3>, at: usize) -> i64 {
     mut kept = [0_i64, 0, 0]
     let before = kept[at]
     kept[at] = values[at]
@@ -48,7 +48,7 @@ fn four_times(f: &mut fn(i64)) {
 }
 
 // The way out of the callee is not that of its caller.
-fn found(values: &Array[i64, 3], wanted: i64) -> Option[usize] {
+fn found(values: &Array<i64, 3>, wanted: i64) -> Option<usize> {
     for at in 0_usize..3 {
         if values[at] == wanted {
             return Some(at)

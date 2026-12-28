@@ -30,7 +30,7 @@ Type read_array(Checker *c, const Node *n) {
         Buffer msg = {.arena = c->arena};
         write_string(
             &msg,
-            "`Array` takes the type of its values and their number, as `Array[u8, 64]`, and ");
+            "`Array` takes the type of its values and their number, as `Array<u8, 64>`, and ");
         decimal(&msg, count);
         write_string(&msg, count == 1 ? " is written" : " are written");
         repeat(&msg, 0, 1);
@@ -70,7 +70,7 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     if (!values && item.kind == UNKNOWN && !invalid_place(expect)) {
         check_error(c, n,
                     "nothing states the type of this array's values: state it, as `let a: "
-                    "Array[u8, 0] = []`");
+                    "Array<u8, 0> = []`");
     }
     Expr *result = make_expr(c, n, ARRAY, unknown_type(), NULL);
     // Until a value that is no `Never`, which fits any type, states it. What is reported states

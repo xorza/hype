@@ -24,61 +24,61 @@ use tasks.place.Original
 /// The sockets of the system. An implementation names an open one by a number of its own, which
 /// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.
 export effect Net {
-    fn listen_tcp(self: &Self, at: Address) -> Result[Bound, NetError]
+    fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError>
 
-    fn bind_udp(self: &Self, at: Address) -> Result[Bound, NetError]
+    fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError>
 
-    async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError]
+    async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError>
 
-    async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError]
+    async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError>
 
-    fn listen_unix(self: &Self, path: &Str) -> Result[usize, NetError]
+    fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError>
 
-    async fn accept_unix(self: &Self, listener: usize) -> Result[usize, NetError]
+    async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError>
 
-    async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError]
+    async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError>
 
     /// The addresses of a name, `example.org`, or of an address as a text, in the order they are to be tried.
     /// There is one at least, and 16 of each kind at the most.
-    export async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError]
+    export async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError>
 
     /// Fills `into` from its start and gives how many bytes were read: 0 once the other end wrote its last.
-    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result[usize, NetError]
+    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError>
 
     /// Writes every byte.
-    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result[(), NetError]
+    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError>
 
     /// Writes the first of the bytes, one at least where there are any, and gives how many. One that is stopped
     /// has written none.
-    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError]
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError>
 
     /// Writes the first of the bytes, as many as there is room for now, and gives how many: 0 where there is none, or another task
     /// writes.
-    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError]
+    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError>
 
-    fn finish(self: &Self, stream: usize) -> Result[(), NetError]
+    fn finish(self: &Self, stream: usize) -> Result<(), NetError>
 
-    fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError]
+    fn keep_alive(self: &Self, stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError>
 
     /// The next message, written to `into` from its start. One that is longer is `TooLong`, and lost.
-    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError]
+    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError>
 
     /// Sends one message.
-    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError]
+    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError>
 
     fn close(self: &Self, number: usize)
 }
 
 impl Net {
     /// Takes the connections that are made to `at`, from here on.
-    export fn listen(at: Address) -> Result[TcpListener, NetError] from Net
+    export fn listen(at: Address) -> Result<TcpListener, NetError> from Net
             uses Net {
         let Bound(socket:, address:) = Net.listen_tcp(at.plain())?
         Ok(TcpListener(number: socket, address:, net: Net))
     }
 
     /// A socket that sends messages from `at` and receives those sent there, from here on.
-    export fn bind(at: Address) -> Result[UdpSocket, NetError] from Net
+    export fn bind(at: Address) -> Result<UdpSocket, NetError> from Net
             uses Net {
         let Bound(socket:, address:) = Net.bind_udp(at.plain())?
         Ok(UdpSocket(number: socket, address:, net: Net))
@@ -87,13 +87,13 @@ impl Net {
     /// Takes the connections programs of this machine make to a path, where it makes a file. One that is there
     /// already is `AddressInUse`, also where its listener is gone, so the program removes what it left:
     /// `close` does not, as the file may be another's by then.
-    export fn listen_at(path: &Str) -> Result[UnixListener, NetError] from Net
+    export fn listen_at(path: &Str) -> Result<UnixListener, NetError> from Net
             uses Net {
         Ok(UnixListener(number: Net.listen_unix(path)?, net: Net))
     }
 
     /// A connection to who listens at a path.
-    export async fn connect_at(path: &Str) -> Result[UnixStream, NetError] from Net
+    export async fn connect_at(path: &Str) -> Result<UnixStream, NetError> from Net
             uses Net {
         Ok(UnixStream(number: Net.connect_unix(path).await()?, net: Net))
     }
@@ -105,14 +105,14 @@ impl Net {
         heap: Heap,
         name: &Str,
         port: u16,
-    ) -> Result[TcpStream, NetError] from Net
+    ) -> Result<TcpStream, NetError> from Net
             uses Net, Tasks {
         Connector.new().connect(heap, name, port).await()
     }
 
     /// A connection to `to`, once it is there. To an address that is no machine's it is one to this machine,
     /// so what a listener at any address gives as its own can be connected to.
-    export async fn connect_to(to: Address) -> Result[TcpStream, NetError] from Net
+    export async fn connect_to(to: Address) -> Result<TcpStream, NetError> from Net
             uses Net {
         let to = to.reached()
         let number = Net.connect_tcp(to).await()?
@@ -121,10 +121,10 @@ impl Net {
 
     /// As `Tasks.each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
     /// caller's, and what it is given may ask the clock, the network, chance and the tasks that the library uses.
-    export async fn serve[@must_close T: Send](
+    export async fn serve<@must_close T: Send>(
         heap: Heap,
         at_most: usize,
-        next: &mut async fn() -> Option[T],
+        next: &mut async fn() -> Option<T>,
         job: &async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
     )
             uses Clock, Net, Random, Tasks {
@@ -153,7 +153,7 @@ impl Connector {
         heap: Heap,
         name: &Str,
         port: u16,
-    ) -> Result[TcpStream, NetError] from inner(self)
+    ) -> Result<TcpStream, NetError> from inner(self)
             uses Net, Tasks {
         let ips = self.net.resolve(heap, name).await()?
         let ips = in_turns(heap, ips.as_slice())
@@ -166,8 +166,8 @@ impl Connector {
 comptime NEXT_AFTER: Duration = Duration.from_ms(250)
 
 /// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
-fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
-    mut given: Vec[Ip] = Vec.new(heap)
+fn in_turns(heap: Heap, ips: &[Ip]) -> Vec<Ip> {
+    mut given: Vec<Ip> = Vec.new(heap)
     let is_v6 = ips.len() > 0 && ips[0] is .V6(_)
     mut first = 0_usize
     mut other = 0_usize
@@ -179,7 +179,7 @@ fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
 }
 
 /// Adds the first of a kind from `at` on, if any, and gives where the next is looked for.
-fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec[Ip]) -> usize {
+fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec<Ip>) -> usize {
     for nth in at..ips.len() {
         if (ips[nth] is .V6(_)) == is_v6 {
             given.push(ips[nth])
@@ -190,19 +190,19 @@ fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec[Ip]) -> usize {
 }
 
 /// How several tries for one connection stand.
-struct Tries { won: Option[(number: usize, peer: Address)], error: Option[NetError] }
+struct Tries { won: Option<(number: usize, peer: Address)>, error: Option<NetError> }
 
 async fn connect_first(
     net: &dyn Net,
     heap: Heap,
     ips: &[Ip],
     port: u16,
-) -> Result[TcpStream, NetError] from net
+) -> Result<TcpStream, NetError> from net
         uses Net, Tasks {
     let tries = Mutex.new(Tries(won: None, error: None))
     // Told of each that failed, so the next does not wait, and closed by the first that is there.
-    let failed: Channel[()] = Channel.new(heap, ips.len())
-    let won: Channel[()] = Channel.new(heap, 0)
+    let failed: Channel<()> = Channel.new(heap, ips.len())
+    let won: Channel<()> = Channel.new(heap, 0)
     mut nth = 0_usize
     Tasks.race(
         async || Tasks.each(
@@ -253,7 +253,7 @@ async fn connect_first(
     fail error else { NetError.Stopped }
 }
 
-async fn told(channel: &Channel[()]) -> Result[(), NetError] {
+async fn told(channel: &Channel<()>) -> Result<(), NetError> {
     channel.receive().await() catch _ { fail NetError.Stopped }
     Ok(())
 }
@@ -274,7 +274,7 @@ impl TcpListener {
     }
 
     /// The next connection, once one is made.
-    export async fn accept(self: &Self) -> Result[TcpStream, NetError]
+    export async fn accept(self: &Self) -> Result<TcpStream, NetError>
             uses Net {
         let Accepted(socket:, from:) = self.net.accept(self.number).await()?
         Ok(TcpStream(number: socket, peer: from, net: self.net))
@@ -295,14 +295,14 @@ impl TcpStream {
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that
     /// is: 0 once the other end has said that it writes no more.
-    export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, NetError]
+    export async fn read(self: &Self, into: &mut [u8]) -> Result<usize, NetError>
             uses Net {
         self.net.read(self.number, into).await()
     }
 
     /// Writes every byte: each is on its way, and none is known to have come. After an error some may have
     /// been written, so the stream is of use to nothing but `close`.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), NetError]
+    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), NetError>
             uses Net {
         self.net.write(self.number, bytes).await()
     }
@@ -310,21 +310,21 @@ impl TcpStream {
     /// Writes the first of `bytes`, as many as the system takes once it takes any, and gives how many: 0 where
     /// there are none. Where it was stopped, or failed, it has written nothing, so what is left is known, and who
     /// writes after goes on from there.
-    export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+    export async fn write_some(self: &Self, bytes: &[u8]) -> Result<usize, NetError>
             uses Net {
         self.net.write_some(self.number, bytes).await()
     }
 
     /// Writes the first of `bytes`, as many as the system takes now, and gives how many: 0 where it takes none, or where another
     /// task writes. It waits for nothing, so a task that was stopped may call it.
-    export fn try_write(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+    export fn try_write(self: &Self, bytes: &[u8]) -> Result<usize, NetError>
             uses Net {
         self.net.try_write(self.number, bytes)
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
     /// Where the other end is gone there is none to be told, which is no error.
-    export fn finish(self: &Self) -> Result[(), NetError]
+    export fn finish(self: &Self) -> Result<(), NetError>
             uses Net {
         self.net.finish(self.number)
     }
@@ -332,7 +332,7 @@ impl TcpStream {
     /// Has it ask by itself whether the other end is there, so that what waits for one that is gone ends, with
     /// `TimedOut`: by `None` it never does. From the start it asks after 15 s with nothing from there, 9 times. Where
     /// what was written has not come, a system gives up after a time of its own, and `Tasks.timeout` ends a wait sooner.
-    export fn keep_alive(self: &Self, keep: Option[KeepAlive]) -> Result[(), NetError]
+    export fn keep_alive(self: &Self, keep: Option<KeepAlive>) -> Result<(), NetError>
             uses Net {
         self.net.keep_alive(self.number, keep)
     }
@@ -355,7 +355,7 @@ export struct UnixStream { number: usize, net: &dyn Net }
 
 impl UnixListener {
     /// The next connection, once one is made.
-    export async fn accept(self: &Self) -> Result[UnixStream, NetError]
+    export async fn accept(self: &Self) -> Result<UnixStream, NetError>
             uses Net {
         Ok(UnixStream(number: self.net.accept_unix(self.number).await()?, net: self.net))
     }
@@ -370,31 +370,31 @@ impl UnixListener {
 
 impl UnixStream {
     /// As `TcpStream.read`.
-    export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, NetError]
+    export async fn read(self: &Self, into: &mut [u8]) -> Result<usize, NetError>
             uses Net {
         self.net.read(self.number, into).await()
     }
 
     /// As `TcpStream.write`.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), NetError]
+    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), NetError>
             uses Net {
         self.net.write(self.number, bytes).await()
     }
 
     /// As `TcpStream.write_some`.
-    export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+    export async fn write_some(self: &Self, bytes: &[u8]) -> Result<usize, NetError>
             uses Net {
         self.net.write_some(self.number, bytes).await()
     }
 
     /// As `TcpStream.try_write`.
-    export fn try_write(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+    export fn try_write(self: &Self, bytes: &[u8]) -> Result<usize, NetError>
             uses Net {
         self.net.try_write(self.number, bytes)
     }
 
     /// As `TcpStream.finish`.
-    export fn finish(self: &Self) -> Result[(), NetError]
+    export fn finish(self: &Self) -> Result<(), NetError>
             uses Net {
         self.net.finish(self.number)
     }
@@ -419,13 +419,13 @@ impl UdpSocket {
 
     /// The next message, written to `into` from its start, once one comes. One that `into` has no room for is
     /// lost, and gives `TooLong`.
-    export async fn receive(self: &Self, into: &mut [u8]) -> Result[Received, NetError]
+    export async fn receive(self: &Self, into: &mut [u8]) -> Result<Received, NetError>
             uses Net {
         self.net.receive(self.number, into).await()
     }
 
     /// Sends one message. None is told of that does not come.
-    export async fn send(self: &Self, bytes: &[u8], to: Address) -> Result[(), NetError]
+    export async fn send(self: &Self, bytes: &[u8], to: Address) -> Result<(), NetError>
             uses Net {
         self.net.send(self.number, bytes, to.reached()).await()
     }
@@ -437,7 +437,7 @@ impl UdpSocket {
     }
 }
 
-async unsafe fn accept(listener: usize, from: &mut RawAddress) -> Result[usize, NetError] {
+async unsafe fn accept(listener: usize, from: &mut RawAddress) -> Result<usize, NetError> {
     unsafe {
         let source = source_of(listener)
         let stream = comptime if target.os == Os.Windows {
@@ -449,7 +449,7 @@ async unsafe fn accept(listener: usize, from: &mut RawAddress) -> Result[usize, 
     }
 }
 
-fn connect_at(path: &Str) -> Result[usize, NetError] {
+fn connect_at(path: &Str) -> Result<usize, NetError> {
     unsafe { Ok(socket.connect_to_path(path)?.address()) }
 }
 
@@ -457,29 +457,29 @@ struct SystemNet { }
 
 @default
 impl Net for SystemNet {
-    fn listen_tcp(self: &Self, at: Address) -> Result[Bound, NetError] {
+    fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
         unsafe { socket.bind(at, Kind.Stream) }
     }
 
-    fn bind_udp(self: &Self, at: Address) -> Result[Bound, NetError] {
+    fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError> {
         unsafe { socket.bind(at, Kind.Datagram) }
     }
 
-    async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError] {
+    async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
         mut from = RawAddress.new()
         let stream = unsafe { accept(listener, &mut from).await()? }
         Ok(Accepted(socket: stream, from: from.address()))
     }
 
-    fn listen_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+    fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         unsafe { Ok(socket.listen_at_path(path)?.address()) }
     }
 
-    async fn accept_unix(self: &Self, listener: usize) -> Result[usize, NetError] {
+    async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError> {
         unsafe { accept(listener, &mut RawAddress.new()).await() }
     }
 
-    async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+    async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         socket.begin().await()?
         comptime if target.os == Os.Windows {
             with Tasks = SystemTasks() { Tasks.blocking(|| connect_at(path)).await() }
@@ -488,7 +488,7 @@ impl Net for SystemNet {
         }
     }
 
-    async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
+    async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
         socket.begin().await()?
         unsafe {
             let source = comptime if target.os == Os.Windows {
@@ -500,12 +500,12 @@ impl Net for SystemNet {
         }
     }
 
-    async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+    async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
         socket.begin().await()?
         unsafe { names.resolve(heap, name).await() }
     }
 
-    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result[usize, NetError] {
+    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
         unsafe {
             let source = source_of(stream)
             comptime if target.os == Os.Windows {
@@ -516,7 +516,7 @@ impl Net for SystemNet {
         }
     }
 
-    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result[(), NetError] {
+    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> {
         unsafe {
             let source = source_of(stream)
             comptime if target.os == Os.Windows {
@@ -527,7 +527,7 @@ impl Net for SystemNet {
         }
     }
 
-    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         unsafe {
             let source = source_of(stream)
             comptime if target.os == Os.Windows {
@@ -538,11 +538,11 @@ impl Net for SystemNet {
         }
     }
 
-    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         unsafe { socket.try_write(source_of(stream), bytes) }
     }
 
-    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {
+    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
         unsafe {
             let source = source_of(socket)
             comptime if target.os == Os.Windows {
@@ -553,7 +553,7 @@ impl Net for SystemNet {
         }
     }
 
-    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
+    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
         unsafe {
             let source = source_of(socket)
             comptime if target.os == Os.Windows {
@@ -564,11 +564,11 @@ impl Net for SystemNet {
         }
     }
 
-    fn finish(self: &Self, stream: usize) -> Result[(), NetError] {
+    fn finish(self: &Self, stream: usize) -> Result<(), NetError> {
         unsafe { socket.finish(source_of(stream)) }
     }
 
-    fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError] {
+    fn keep_alive(self: &Self, stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError> {
         unsafe { socket.keep_alive(source_of(stream), keep) }
     }
 

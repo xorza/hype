@@ -10,10 +10,10 @@ fn no_result(a: &i64, b: i64) -> i64 from a { b }
 fn no_reference(a: &i64, b: i64) -> &i64 from b { a }
 fn twice(a: &i64, b: &i64, c: &i64) -> &i64 from (a, a) { a }
 fn known(a: &i64, b: i64) -> &i64 from a { a }
-fn generic[T](a: T, b: &T) -> T from a { a }
+fn generic<T>(a: T, b: &T) -> T from a { a }
 
 fn body(a: &i64, b: &i64) -> &i64 from b { a }
-fn by_rule[T: Named](view: T, a: &Str) -> &Str { view.into_name() }
+fn by_rule<T: Named>(view: T, a: &Str) -> &Str { view.into_name() }
 
 impl View {
     fn known(self: &Self) -> &Str from self { self.text }
@@ -65,10 +65,10 @@ impl Named for Reader {
 
 // What is taken out of a value of a type parameter lives no longer than what that refers to,
 // which only a parameter that holds such a value says.
-fn unsaid[T: Named](of: T) -> &Str { of.into_name() }
-fn other[T: Named](of: &T, text: &Str) -> &Str from text { of.name() }
-fn stored[T: Named](of: &T, out: &mut &Str) { *out = of.name() }
-fn stored_value[T: Named](of: T, out: &mut &Str) { *out = of.into_name() }
+fn unsaid<T: Named>(of: T) -> &Str { of.into_name() }
+fn other<T: Named>(of: &T, text: &Str) -> &Str from text { of.name() }
+fn stored<T: Named>(of: &T, out: &mut &Str) { *out = of.name() }
+fn stored_value<T: Named>(of: T, out: &mut &Str) { *out = of.into_name() }
 
 trait Pick {
     fn pick(self: &Self, a: &i64) -> &i64 from a

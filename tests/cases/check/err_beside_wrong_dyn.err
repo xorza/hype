@@ -107,5 +107,5 @@ src/main.hype:60:31: error: this is behind a reference, and what is not copyable
 fn deref12(it: &Big) -> Big { *it }
                               ^^^
 src/main.hype:61:32: error: expected `i32`, found `T`
-fn deref13[T](it: &T) -> i32 { *it }
+fn deref13<T>(it: &T) -> i32 { *it }
                                ^^^

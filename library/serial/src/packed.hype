@@ -28,21 +28,21 @@ use packed.byte_sink.ByteSink
 use packed.byte_source.ByteSource
 use read_error.ReadError
 
-export fn write[T: Encode](heap: Heap, value: &T, lists: Lists) -> Vec[u8] {
+export fn write<T: Encode>(heap: Heap, value: &T, lists: Lists) -> Vec<u8> {
     mut out = Vec.new(heap)
     write_to(heap, value, lists, &mut out)
     out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next. `heap` is for columns alone.
-export fn write_to[T: Encode](heap: Heap, value: &T, lists: Lists, out: &mut Vec[u8]) {
+export fn write_to<T: Encode>(heap: Heap, value: &T, lists: Lists, out: &mut Vec<u8>) {
     mut to = ByteSink.new(heap, replace(out, Vec.new(heap)), lists)
     value.encode(&mut to)
     *out = to.finish()
 }
 
 /// The value that `bytes` are, all of them, where a `T` was written by the same `lists`.
-export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, ReadError] {
+export fn read<T: Decode>(heap: Heap, bytes: &[u8], lists: Lists) -> Result<T, ReadError> {
     mut from = ByteSource.new(heap, bytes, 0, lists)
     let value = T.decode(&mut from)?
     from.finish()?

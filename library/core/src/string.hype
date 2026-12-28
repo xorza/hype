@@ -8,23 +8,23 @@ use hash.{Hash, Hasher}
 use vec.Vec
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
-export struct String[A: Alloc = Heap] { bytes: Vec[u8, A] }
+export struct String<A: Alloc = Heap> { bytes: Vec<u8, A> }
 
-impl[A: Alloc] String[A] {
+impl<A: Alloc> String<A> {
     /// A text of no byte, which holds no memory yet.
-    export fn new(alloc: A) -> String[A] {
+    export fn new(alloc: A) -> String<A> {
         String(bytes: Vec.new(alloc.move()))
     }
 
     /// The text of `value`: `String.from(heap, "${name}: ${hp}")`.
-    export fn from[T: Show](alloc: A, value: T) -> String[A] {
+    export fn from<T: Show>(alloc: A, value: T) -> String<A> {
         mut string = String.new(alloc.move())
         string.append(value.move())
         string.move()
     }
 
     /// The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
-    export fn from_bytes(bytes: Vec[u8, A]) -> Option[String[A]] {
+    export fn from_bytes(bytes: Vec<u8, A>) -> Option<String<A>> {
         if Str.from_bytes(bytes.as_slice()) is None {
             return None
         }
@@ -32,7 +32,7 @@ impl[A: Alloc] String[A] {
     }
 
     /// The text of `bytes`, which are UTF-8: anything else is undefined.
-    pub unsafe fn from_bytes_unchecked(bytes: Vec[u8, A]) -> String[A] {
+    pub unsafe fn from_bytes_unchecked(bytes: Vec<u8, A>) -> String<A> {
         String(bytes: bytes.move())
     }
 
@@ -42,7 +42,7 @@ impl[A: Alloc] String[A] {
     }
 
     /// The text in memory that has room for no more.
-    export fn into_box(self: Self) -> Box[Str, A] {
+    export fn into_box(self: Self) -> Box<Str, A> {
         let String(bytes:) = self.move()
         let (pointer:, alloc:) = bytes.into_box().into_parts()
         // The bytes are of a `Str`, or were read as one.
@@ -60,7 +60,7 @@ impl[A: Alloc] String[A] {
     }
 
     /// Puts the text of `value` after its end: `log.append("${name} died")`.
-    export fn append[T: Show](self: &mut Self, value: T) {
+    export fn append<T: Show>(self: &mut Self, value: T) {
         value.show(&mut Writer.new(|text| self.push_text(text)))
     }
 
@@ -74,26 +74,26 @@ impl[A: Alloc] String[A] {
     }
 }
 
-impl[A: Alloc] Eq for String[A] {
+impl<A: Alloc> Eq for String<A> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.as_str().eq(other.as_str())
     }
 }
 
-impl[A: Alloc] Show for String[A] {
+impl<A: Alloc> Show for String<A> {
     fn show(self: &Self, out: &mut Writer) {
         self.as_str().show(out)
     }
 }
 
 /// As its text does, so a `Map` is searched by either.
-impl[A: Alloc] Hash for String[A] {
+impl<A: Alloc> Hash for String<A> {
     fn hash(self: &Self, into: &mut Hasher) {
         self.as_str().hash(into)
     }
 }
 
-impl[A: Alloc] Ord for String[A] {
+impl<A: Alloc> Ord for String<A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.as_str().cmp(other.as_str())
     }

@@ -144,7 +144,7 @@ fn is_ecdsa(curve: ecdsa.Curve, public_key: &[u8], digest: &[u8], signature: &[u
     ecdsa.PublicKey.from_bytes(curve, public_key) is Some(key) && key.verify(digest, signature)
 }
 
-fn is_pss[H: Hash](public_key: &[u8], hash: H, digest: &[u8], signature: &[u8]) -> bool {
+fn is_pss<H: Hash>(public_key: &[u8], hash: H, digest: &[u8], signature: &[u8]) -> bool {
     rsa.PublicKey.from_der(public_key) is Some(key) &&
         key.verify_pss(hash.move(), digest, signature)
 }
@@ -153,12 +153,12 @@ fn is_pkcs1(public_key: &[u8], hash: HashName, digest: &[u8], signature: &[u8]) 
     rsa.PublicKey.from_der(public_key) is Some(key) && key.verify_pkcs1v15(hash, digest, signature)
 }
 
-comptime RSA_PKCS1_SHA256_ABSENT_PARAMS: Array[u8, 11] = [
+comptime RSA_PKCS1_SHA256_ABSENT_PARAMS: Array<u8, 11> = [
     0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b,
 ]
-comptime RSA_PKCS1_SHA384_ABSENT_PARAMS: Array[u8, 11] = [
+comptime RSA_PKCS1_SHA384_ABSENT_PARAMS: Array<u8, 11> = [
     0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c,
 ]
-comptime RSA_PKCS1_SHA512_ABSENT_PARAMS: Array[u8, 11] = [
+comptime RSA_PKCS1_SHA512_ABSENT_PARAMS: Array<u8, 11> = [
     0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d,
 ]

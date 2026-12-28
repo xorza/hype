@@ -6,9 +6,9 @@ use core.iter.{IntoIterator, Iterator}
 use core.ops.Destroy
 use core.string.String
 
-struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+struct Peek<I: Iterator> { iter: I, held: Option<I.Item> }
 
-impl[I: Iterator] Peek[I] {
+impl<I: Iterator> Peek<I> {
     fn new(iter: I) -> Self { Peek(iter: iter.move(), held: None) }
 }
 
@@ -17,7 +17,7 @@ struct Count { }
 impl Iterator for Count {
     type Item = i32
 
-    fn next(self: &mut Self) -> Option[i32] { None }
+    fn next(self: &mut Self) -> Option<i32> { None }
 }
 
 struct Digits { }
@@ -25,61 +25,61 @@ struct Digits { }
 impl Iterator for Digits {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option[&Str] { None }
+    fn next(self: &mut Self) -> Option<&Str> { None }
 }
 
 // Each place that names the type.
-struct Field { peek: Peek[i32] }
+struct Field { peek: Peek<i32> }
 
-struct Repeats[I] { peek: Peek[I] }
+struct Repeats<I> { peek: Peek<I> }
 
-struct Whole[I: Iterator] { peek: Peek[I] }
+struct Whole<I: Iterator> { peek: Peek<I> }
 
-fn param(peek: &Peek[Str]) { }
+fn param(peek: &Peek<Str>) { }
 
-fn unbounded[I](peek: &Peek[I]) { }
+fn unbounded<I>(peek: &Peek<I>) { }
 
-impl[I] Peek[I] {
+impl<I> Peek<I> {
     fn count(self: &Self) -> i32 { 0 }
 }
 
 trait Seen { }
 
-impl Seen for Peek[bool] { }
+impl Seen for Peek<bool> { }
 
-trait Has[T] { }
+trait Has<T> { }
 
-fn bounded[T: Has[Peek[char]]](value: &T) { }
+fn bounded<T: Has<Peek<char>>>(value: &T) { }
 
-struct Default[T, P = Peek[T]] { value: T, peek: P }
+struct Default<T, P = Peek<T>> { value: T, peek: P }
 
-comptime Row = Peek[u8]
+comptime Row = Peek<u8>
 
 comptime WIDE = 2_usize
 
 trait Three { }
 
-impl Three for Array[u8, 3] { }
+impl Three for Array<u8, 3> { }
 
-struct Rows[T: Three] { rows: T }
+struct Rows<T: Three> { rows: T }
 
-struct Named { rows: Rows[Array[u8, WIDE]] }
+struct Named { rows: Rows<Array<u8, WIDE>> }
 
-fn named(rows: Rows[Array[u8, WIDE]]) { }
+fn named(rows: Rows<Array<u8, WIDE>>) { }
 
 fn body() {
-    let value: Option[Peek[u16]] = None
+    let value: Option<Peek<u16>> = None
     let made = Peek(iter: 1_i64, held: None)
     let fits = Peek(iter: Count(), held: Some(3))
     let wrong = Peek(iter: Count(), held: Some(true))
 }
 
-enum Either[I: Iterator] { Left(item: I.Item), Right }
+enum Either<I: Iterator> { Left(item: I.Item), Right }
 
 fn variants() {
-    let left: Either[Count] = Either.Left(1_i32)
-    let right: Either[f32] = Either.Right
-    let own = Either[f64].Right
+    let left: Either<Count> = Either.Left(1_i32)
+    let right: Either<f32> = Either.Right
+    let own = Either<f64>.Right
 }
 
 // What an impl gives with no reference is constant data.
@@ -96,12 +96,12 @@ fn kept(heap: Heap) {
     }
 }
 
-struct Refs[T] { value: T }
+struct Refs<T> { value: T }
 
-impl[T] Iterator for Refs[&T] {
+impl<T> Iterator for Refs<&T> {
     type Item = &T
 
-    fn next(self: &mut Self) -> Option[&T] { Some(self.value) }
+    fn next(self: &mut Self) -> Option<&T> { Some(self.value) }
 }
 
 fn lent(first: &i32) {
@@ -125,7 +125,7 @@ struct Louds { value: &i32 }
 impl Iterator for Louds {
     type Item = Loud
 
-    fn next(self: &mut Self) -> Option[Loud] { Some(Loud(value: self.value)) }
+    fn next(self: &mut Self) -> Option<Loud> { Some(Loud(value: self.value)) }
 }
 
 fn destroyed() {
@@ -136,12 +136,12 @@ fn destroyed() {
 }
 
 // What an item refers to may be any that the header does, so all of them are one.
-struct Of[A, B] { a: A, b: B }
+struct Of<A, B> { a: A, b: B }
 
-impl Iterator for Of[&i32, &u8] {
+impl Iterator for Of<&i32, &u8> {
     type Item = &i32
 
-    fn next(self: &mut Self) -> Option[&i32] { Some(self.a) }
+    fn next(self: &mut Self) -> Option<&i32> { Some(self.a) }
 }
 
 fn of_two(first: &i32) -> &i32 {
@@ -151,22 +151,22 @@ fn of_two(first: &i32) -> &i32 {
 }
 
 // What a loop gives is held to the bound where it is known.
-struct Pair[T] { a: Count, b: T }
+struct Pair<T> { a: Count, b: T }
 
 struct Bare { x: i32 }
 
-struct Peeks[T] {
+struct Peeks<T> {
     comptime for f in T.fields {
-        f.name: Peek[f.type],
+        f.name: Peek<f.type>,
     }
 }
 
 fn reflected() {
-    let peeks: Option[Peeks[Bare]] = None
+    let peeks: Option<Peeks<Bare>> = None
 }
 
 fn each_lent(first: &i32) {
-    mut peeks = Peeks[Pair[Refs[&i32]]](
+    mut peeks = Peeks<Pair<Refs<&i32>>>(
         a: Peek(iter: Count(), held: None),
         b: Peek(iter: Refs(value: first), held: None),
     )
@@ -178,29 +178,29 @@ fn each_lent(first: &i32) {
 }
 
 // A bound that names nothing is told once.
-struct Unread[T: Missing] { item: T.Item }
+struct Unread<T: Missing> { item: T.Item }
 
-impl[T: Missing] Unread[T] { }
+impl<T: Missing> Unread<T> { }
 
 // A value of it holds one of itself.
 struct Chain { }
 
 impl Iterator for Chain {
-    type Item = Peek[Chain]
+    type Item = Peek<Chain>
 
-    fn next(self: &mut Self) -> Option[Peek[Chain]] { None }
+    fn next(self: &mut Self) -> Option<Peek<Chain>> { None }
 }
 
 fn chained() {
     let peek = Peek.new(Chain())
 }
 
-struct Grows[T] { value: T }
+struct Grows<T> { value: T }
 
-impl[T] Iterator for Grows[T] {
-    type Item = Peek[Grows[Grows[T]]]
+impl<T> Iterator for Grows<T> {
+    type Item = Peek<Grows<Grows<T>>>
 
-    fn next(self: &mut Self) -> Option[Peek[Grows[Grows[T]]]] { None }
+    fn next(self: &mut Self) -> Option<Peek<Grows<Grows<T>>>> { None }
 }
 
 fn grown() {
@@ -208,17 +208,17 @@ fn grown() {
 }
 
 // An argument left out that is an associated type by its default.
-struct Cached[I: Iterator, V = I.Item] { iter: I, value: V }
+struct Cached<I: Iterator, V = I.Item> { iter: I, value: V }
 
-impl[I: Iterator] Drained for Cached[I] { }
+impl<I: Iterator> Drained for Cached<I> { }
 
-impl[I: Iterator] Cached[I] { fn value(self: &Self) { } }
+impl<I: Iterator> Cached<I> { fn value(self: &Self) { } }
 
 trait Drained { }
 
-trait Holds[T] { }
+trait Holds<T> { }
 
-fn holds[T: Holds[Cached[Count]]](value: &T) { }
+fn holds<T: Holds<Cached<Count>>>(value: &T) { }
 
 fn main() { }
 
@@ -227,36 +227,36 @@ trait Next {
     type A
     type B
 }
-struct Left[T] { t: T }
-struct Right[T] { t: T }
-struct Endless[T: Next] { a: T.A, b: T.B }
-impl[T] Next for Left[T] {
-    type A = Endless[Left[Left[T]]]
-    type B = Endless[Right[Left[T]]]
+struct Left<T> { t: T }
+struct Right<T> { t: T }
+struct Endless<T: Next> { a: T.A, b: T.B }
+impl<T> Next for Left<T> {
+    type A = Endless<Left<Left<T>>>
+    type B = Endless<Right<Left<T>>>
 }
-impl[T] Next for Right[T] {
-    type A = Endless[Left[Right[T]]]
-    type B = Endless[Right[Right[T]]]
+impl<T> Next for Right<T> {
+    type A = Endless<Left<Right<T>>>
+    type B = Endless<Right<Right<T>>>
 }
-fn endless(n: Endless[Left[u8]]) { }
+fn endless(n: Endless<Left<u8>>) { }
 
 // An iterator but for a bound of its impl: it is that bound that is not met.
 trait Bright { }
 struct Dull { }
-struct Shown[T] { value: T }
-impl[T: Bright] Iterator for Shown[T] {
+struct Shown<T> { value: T }
+impl<T: Bright> Iterator for Shown<T> {
     type Item = T
 
-    fn next(self: &mut Self) -> Option[T] { None }
+    fn next(self: &mut Self) -> Option<T> { None }
 }
-fn each[I: IntoIterator](items: I) { }
+fn each<I: IntoIterator>(items: I) { }
 fn each_shown() { each(Shown(value: Dull())) }
 
 // Of a must-close argument and a bound that both fail, the first is told of, wherever each stands.
 @must_close
 struct Open { value: i32 }
 trait Good { }
-struct Two[@must_close A, @must_close B] { first: A, second: B }
-impl[A: Bright, B] Good for Two[A, B] { }
-fn good[@must_close T: Good](value: &T) { }
-fn both_wrong(two: &Two[Dull, Open]) { good(two) }
+struct Two<@must_close A, @must_close B> { first: A, second: B }
+impl<A: Bright, B> Good for Two<A, B> { }
+fn good<@must_close T: Good>(value: &T) { }
+fn both_wrong(two: &Two<Dull, Open>) { good(two) }

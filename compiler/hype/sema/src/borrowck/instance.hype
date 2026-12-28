@@ -16,7 +16,7 @@ use types.regions.declared_regions
 /// What a caller knows a body's function by: the trait's where it is of an impl, or else the
 /// one it is an instance of. A closure's own signature, and a comptime value's, declares no
 /// parameter.
-pub(parent) fn declared(body: Body, program: &Program) -> Option[Instance] {
+pub(parent) fn declared(body: Body, program: &Program) -> Option<Instance> {
     if program.defs.signatures[body.def] != Lazy.Done(Ok(body.signature)) {
         return None
     }
@@ -28,7 +28,7 @@ pub(parent) fn declared(body: Body, program: &Program) -> Option[Instance] {
 
 /// What the region at a position of the result's is by the signature a caller knows, where that
 /// states no parameter for it: of a type parameter's argument or of an associated type.
-pub(parent) fn param_region(of: CheckedBody, position: usize) -> Option[DeclaredRegion] {
+pub(parent) fn param_region(of: CheckedBody, position: usize) -> Option<DeclaredRegion> {
     match declared_region(of, RESULT, position) {
         .Written(..) => None,
         region => Some(region),

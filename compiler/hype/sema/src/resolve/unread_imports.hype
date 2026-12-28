@@ -31,15 +31,15 @@ pub fn warn_unread_imports(program: &mut Program) {
 fn find_unread(
     program: &Program,
     module: &Module,
-    unread: &mut Vec[(file: FileId, name: Symbol, token: TokenId)],
+    unread: &mut Vec<(file: FileId, name: Symbol, token: TokenId)>,
 ) {
     let ast = program.sources.ast(module.file)
     let text = program.sources.files()[module.file].text()
     let symbol = |token: TokenId| program.symbols.find(token_text(ast.tokens(), text, token))
     // Those that stand by themselves or first in a path, and those after a dot.
-    mut names: Set[Symbol] = Set.new(program.heap)
-    mut members: Set[Symbol] = Set.new(program.heap)
-    mut left: Vec[NodeId] = Vec.new(program.heap)
+    mut names: Set<Symbol> = Set.new(program.heap)
+    mut members: Set<Symbol> = Set.new(program.heap)
+    mut left: Vec<NodeId> = Vec.new(program.heap)
     ast.children(ast.root(), &mut left)
     while left.pop() is Some(node) {
         match ast.node(node) {

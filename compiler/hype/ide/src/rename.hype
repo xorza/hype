@@ -34,7 +34,7 @@ export fn renamable(
     folder: &Str,
     file: FileId,
     offset: usize,
-) -> Result[Renamable, String] {
+) -> Result<Renamable, String> {
     let heap = program.heap
     let named = named(program, file, offset) else {
         fail String.from(heap, "nothing here has a name to change")
@@ -78,7 +78,7 @@ export fn rename(
     file: FileId,
     offset: usize,
     name: &Str,
-) -> Result[Tried, String] {
+) -> Result<Tried, String> {
     let heap = program.heap
     if !is_name(name) {
         fail String.from(heap, "`${name}` is not a name")
@@ -88,8 +88,8 @@ export fn rename(
     let meant = with_its_kin(program, of.meaning)
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
-    mut changes: Vec[Change] = Vec.new(heap)
-    mut places: Vec[TokenId] = Vec.new(heap)
+    mut changes: Vec<Change> = Vec.new(heap)
+    mut places: Vec<TokenId> = Vec.new(heap)
     for in_file in program.sources.files().ids() {
         let source = &program.sources.files()[in_file]
         let tokens = program.sources.ast(in_file).tokens()
@@ -145,7 +145,7 @@ export fn rename(
 }
 
 /// Whether the names of all files are known, or why not.
-pub fn names_known(program: &Program) -> Result[(), String] {
+pub fn names_known(program: &Program) -> Result<(), String> {
     for one in program.sources.files().ids() {
         if !program.sources.ast(one).errors().is_empty() {
             let source = program.sources.files()[one].name()
@@ -159,7 +159,7 @@ pub fn names_known(program: &Program) -> Result[(), String] {
 }
 
 /// The part of a file in which a name may stand for one of `meant`. `None` where none may.
-fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] {
+fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option<Span> {
     let text = program.sources.files()[file].text()
     let package = program.sources.modules[program.sources.module_of(file)?].package
     for one in meant {
@@ -204,12 +204,12 @@ fn is_private(program: &Program, node: NodeKey) -> bool {
 
 /// Where a file has a name written `name` that the check says nothing of: in code for another machine, in a
 /// function that reflects and that nothing calls, or where something is wrong.
-fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Option[usize] {
+fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Option<usize> {
     let text = program.sources.files()[file].text()
     if !text.contains(name) {
         return None
     }
-    mut known: Vec[usize] = Vec.new(program.heap)
+    mut known: Vec<usize> = Vec.new(program.heap)
     if names_of(program, file) is Some(names) {
         for one in names {
             known.push(one.start)

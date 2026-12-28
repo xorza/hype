@@ -90,7 +90,7 @@ pub(parent) fn literal(
     expr
 }
 
-fn number(checker: &Checker, literal: NodeId) -> Option[NumberLiteral] {
+fn number(checker: &Checker, literal: NodeId) -> Option<NumberLiteral> {
     NumberLiteral.read(checker.names.token_text(checker.names.first_token(literal)))
 }
 

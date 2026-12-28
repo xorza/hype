@@ -27,24 +27,24 @@ use std.random.Random
 trait Slot {
     fn is_used(self: &Self) -> bool
 
-    fn encode_to(self: &Self, bytes: &mut Vec[u8])
+    fn encode_to(self: &Self, bytes: &mut Vec<u8>)
 
     /// Whether it was not there yet: `false` where it was read before.
-    fn read_once(self: &mut Self, r: &mut Reader) -> Result[bool, InvalidMessage]
+    fn read_once(self: &mut Self, r: &mut Reader) -> Result<bool, InvalidMessage>
 }
 
-impl[T: Codec] Slot for Option[T] {
+impl<T: Codec> Slot for Option<T> {
     fn is_used(self: &Self) -> bool {
         self is Some(_)
     }
 
-    fn encode_to(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode_to(self: &Self, bytes: &mut Vec<u8>) {
         if self is Some(value) {
             value.encode(bytes)
         }
     }
 
-    fn read_once(self: &mut Self, r: &mut Reader) -> Result[bool, InvalidMessage] {
+    fn read_once(self: &mut Self, r: &mut Reader) -> Result<bool, InvalidMessage> {
         if self is Some(_) {
             return false
         }
@@ -56,13 +56,13 @@ impl[T: Codec] Slot for Option[T] {
 /// The extensions of a message: a struct with an `Option` for each.
 pub trait ExtensionStruct {
     /// The type of the extension that a field holds, and `None` for a field that holds none.
-    fn type_of(field: &Str) -> Option[ExtensionType]
+    fn type_of(field: &Str) -> Option<ExtensionType>
 
     /// Reads one extension, `typ`, and whether it is one that has a field here. The type is checked by the caller where it has none.
     fn read_one(
         self: &mut Self,
         r: &mut Reader,
-    ) -> Result[(typ: ExtensionType, known: bool), InvalidMessage] {
+    ) -> Result<(typ: ExtensionType, known: bool), InvalidMessage> {
         let typ = ExtensionType.read(r)?
         let len = usize.from(u16.read(r)?)
         mut ext_body = r.sub(len)?
@@ -81,7 +81,7 @@ pub trait ExtensionStruct {
     }
 
     /// Encodes one extension, if it is there.
-    fn encode_one(self: &Self, typ: ExtensionType, output: &mut Vec[u8]) {
+    fn encode_one(self: &Self, typ: ExtensionType, output: &mut Vec<u8>) {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) == Some(typ) && self.get(f).is_used() {
@@ -94,7 +94,7 @@ pub trait ExtensionStruct {
     }
 
     /// Encodes every extension that is there, in the order of the fields, with the length of all before them.
-    fn encode_all(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode_all(self: &Self, bytes: &mut Vec<u8>) {
         let extensions = LengthPrefixedBuffer.new(ListLength.U16, bytes)
         comptime for f in Self.fields {
             if Self.type_of(f.name) is Some(typ) {
@@ -104,7 +104,7 @@ pub trait ExtensionStruct {
     }
 
     /// The types of the extensions that are there.
-    fn collect_used(self: &Self, heap: Heap) -> Vec[ExtensionType] {
+    fn collect_used(self: &Self, heap: Heap) -> Vec<ExtensionType> {
         mut r = Vec.new(heap)
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
@@ -146,7 +146,7 @@ pub trait ExtensionStruct {
 }
 
 @derive(Copy, Eq)
-pub struct HelloRandom { pub bytes: Array[u8, 32] }
+pub struct HelloRandom { pub bytes: Array<u8, 32> }
 
 pub comptime HELLO_RETRY_REQUEST_RANDOM: HelloRandom = HelloRandom(
     bytes: [
@@ -156,16 +156,16 @@ pub comptime HELLO_RETRY_REQUEST_RANDOM: HelloRandom = HelloRandom(
     ],
 )
 
-comptime ZERO_RANDOM: HelloRandom = HelloRandom(bytes: Array[u8, 32].filled(0))
+comptime ZERO_RANDOM: HelloRandom = HelloRandom(bytes: Array<u8, 32>.filled(0))
 
 impl Codec for HelloRandom {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         bytes.push_all(&self.bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let bytes = r.take(32) else { fail InvalidMessage.MissingData }
-        mut opaque = Array[u8, 32].filled(0)
+        mut opaque = Array<u8, 32>.filled(0)
         opaque.as_mut_slice().copy_from(bytes)
         HelloRandom(bytes: opaque)
     }
@@ -174,14 +174,14 @@ impl Codec for HelloRandom {
 impl HelloRandom {
     pub fn new() -> HelloRandom
             uses Random {
-        mut data = Array[u8, 32].filled(0)
+        mut data = Array<u8, 32>.filled(0)
         Random.fill(&mut data)
         HelloRandom(bytes: data)
     }
 }
 
 @derive(Copy)
-pub struct SessionId { len: usize, data: Array[u8, 32] }
+pub struct SessionId { len: usize, data: Array<u8, 32> }
 
 impl Eq for SessionId {
     fn eq(self: &Self, other: &Self) -> bool {
@@ -199,12 +199,12 @@ impl Eq for SessionId {
 }
 
 impl Codec for SessionId {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         bytes.push(u8.from(self.len))
         bytes.push_all(self.as_slice())
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let len = usize.from(u8.read(r)?)
         if len > 32 {
             fail InvalidMessage.TrailingData
@@ -212,7 +212,7 @@ impl Codec for SessionId {
 
         let bytes = r.take(len) else { fail InvalidMessage.MissingData }
 
-        mut out = Array[u8, 32].filled(0)
+        mut out = Array<u8, 32>.filled(0)
         (&mut out[..len]).copy_from(bytes)
         SessionId(data: out, len:)
     }
@@ -221,13 +221,13 @@ impl Codec for SessionId {
 impl SessionId {
     pub fn random() -> SessionId
             uses Random {
-        mut data = Array[u8, 32].filled(0)
+        mut data = Array<u8, 32>.filled(0)
         Random.fill(&mut data)
         SessionId(data:, len: 32)
     }
 
     pub fn empty() -> SessionId {
-        SessionId(data: Array[u8, 32].filled(0), len: 0)
+        SessionId(data: Array<u8, 32>.filled(0), len: 0)
     }
 
     pub fn is_empty(self: &Self) -> bool {
@@ -243,7 +243,7 @@ impl SessionId {
 pub struct SupportedEcPointFormats { pub uncompressed: bool }
 
 impl Codec for SupportedEcPointFormats {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let inner = LengthPrefixedBuffer.new(EcPointFormat.size_len(), bytes)
 
         if self.uncompressed {
@@ -251,10 +251,10 @@ impl Codec for SupportedEcPointFormats {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut uncompressed = false
 
-        for pf in TlsListIter[EcPointFormat].new(r)? {
+        for pf in TlsListIter<EcPointFormat>.new(r)? {
             if pf? is .Uncompressed {
                 uncompressed = true
             }
@@ -287,7 +287,7 @@ comptime SERVER_NAMES: ListLength = ListLength.NonZeroU16(InvalidMessage.Illegal
 /// - name types other than ServerNameType::HostName are not defined, and they and any data
 ///   that follows them cannot be skipped over.
 impl Codec for ServerNamePayload {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let server_name_list = LengthPrefixedBuffer.new(SERVER_NAMES, bytes)
 
         if self is .SingleDnsName(name) {
@@ -298,7 +298,7 @@ impl Codec for ServerNamePayload {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut found = None
 
         let heap = r.heap
@@ -307,7 +307,7 @@ impl Codec for ServerNamePayload {
 
         while sub.any_left() {
             if ServerNameType.read(&mut sub)? is .HostName {
-                let raw = PayloadU16[NonEmpty].read(&mut sub)?
+                let raw = PayloadU16<NonEmpty>.read(&mut sub)?
                 // "The ServerNameList MUST NOT contain more than one name of the same name_type."
                 // - RFC6066
                 if found is Some(_) {
@@ -345,7 +345,7 @@ impl ServerNamePayload {
 }
 
 /// RFC7301: `opaque ProtocolName<1..2^8-1>;`
-pub comptime ProtocolName = PayloadU8[NonEmpty]
+pub comptime ProtocolName = PayloadU8<NonEmpty>
 
 /// The name `protocol`, which a program gave.
 pub fn protocol_name(heap: Heap, protocol: &Str) -> ProtocolName {
@@ -359,12 +359,12 @@ pub struct SingleProtocolName { pub name: ProtocolName }
 
 /// RFC7301: `ProtocolName protocol_name_list<2..2^16-1>`
 impl Codec for SingleProtocolName {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let body = LengthPrefixedBuffer.new(ProtocolName.size_len(), bytes)
         self.name.encode(body.buf)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let len = ProtocolName.size_len().read(r)?
         mut sub = r.sub(len)?
 
@@ -376,7 +376,7 @@ impl Codec for SingleProtocolName {
 }
 
 // --- TLS 1.3 Key shares ---
-pub struct KeyShareEntry { pub group: NamedGroup, pub payload: PayloadU16[NonEmpty] }
+pub struct KeyShareEntry { pub group: NamedGroup, pub payload: PayloadU16<NonEmpty> }
 
 impl KeyShareEntry {
     pub fn new(heap: Heap, group: NamedGroup, payload: &[u8]) -> KeyShareEntry {
@@ -385,32 +385,32 @@ impl KeyShareEntry {
 }
 
 impl Codec for KeyShareEntry {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.group.encode(bytes)
         self.payload.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let group = NamedGroup.read(r)?
-        KeyShareEntry(group:, payload: PayloadU16[NonEmpty].read(r)?)
+        KeyShareEntry(group:, payload: PayloadU16<NonEmpty>.read(r)?)
     }
 }
 
 // --- TLS 1.3 PresharedKey offers ---
 pub struct PresharedKeyIdentity {
     /// RFC8446: `opaque identity<1..2^16-1>;`
-    pub identity: PayloadU16[NonEmpty],
+    pub identity: PayloadU16<NonEmpty>,
     pub obfuscated_ticket_age: u32,
 }
 
 impl Codec for PresharedKeyIdentity {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.identity.encode(bytes)
         self.obfuscated_ticket_age.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
-        let identity = PayloadU16[NonEmpty].read(r)?
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+        let identity = PayloadU16<NonEmpty>.read(r)?
         PresharedKeyIdentity(identity: identity.move(), obfuscated_ticket_age: u32.read(r)?)
     }
 }
@@ -423,11 +423,11 @@ impl TlsListElement for PresharedKeyIdentity {
 }
 
 /// RFC8446: `opaque PskBinderEntry<32..255>;`
-pub comptime PresharedKeyBinder = PayloadU8[NonEmpty]
+pub comptime PresharedKeyBinder = PayloadU8<NonEmpty>
 
 pub struct PresharedKeyOffer {
-    pub identities: Vec[PresharedKeyIdentity],
-    pub binders: Vec[PresharedKeyBinder],
+    pub identities: Vec<PresharedKeyIdentity>,
+    pub binders: Vec<PresharedKeyBinder>,
 }
 
 impl PresharedKeyOffer {
@@ -445,37 +445,37 @@ impl PresharedKeyOffer {
 }
 
 impl Codec for PresharedKeyOffer {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.identities.encode(bytes)
         self.binders.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
-        let identities = Vec[PresharedKeyIdentity].read(r)?
-        PresharedKeyOffer(identities: identities.move(), binders: Vec[PresharedKeyBinder].read(r)?)
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+        let identities = Vec<PresharedKeyIdentity>.read(r)?
+        PresharedKeyOffer(identities: identities.move(), binders: Vec<PresharedKeyBinder>.read(r)?)
     }
 }
 
 /// --- RFC6066 certificate status request ---
-pub comptime ResponderId = PayloadU16[MaybeEmpty]
+pub comptime ResponderId = PayloadU16<MaybeEmpty>
 
 pub struct OcspCertificateStatusRequest {
-    pub responder_ids: Vec[ResponderId],
+    pub responder_ids: Vec<ResponderId>,
     pub extensions: PayloadU16,
 }
 
 impl Codec for OcspCertificateStatusRequest {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         CertificateStatusType.Ocsp.encode(bytes)
         self.responder_ids.encode(bytes)
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
-        let responder_ids = Vec[ResponderId].read(r)?
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+        let responder_ids = Vec<ResponderId>.read(r)?
         OcspCertificateStatusRequest(
             responder_ids: responder_ids.move(),
-            extensions: PayloadU16[MaybeEmpty].read(r)?,
+            extensions: PayloadU16<MaybeEmpty>.read(r)?,
         )
     }
 }
@@ -486,7 +486,7 @@ pub enum CertificateStatusRequest {
 }
 
 impl Codec for CertificateStatusRequest {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         match self {
             .Ocsp(r) => r.encode(bytes),
             .Unknown(typ:, payload:) => {
@@ -496,7 +496,7 @@ impl Codec for CertificateStatusRequest {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let typ = CertificateStatusType.read(r)?
 
         if typ is .Ocsp {
@@ -522,7 +522,7 @@ impl CertificateStatusRequest {
 pub struct PskKeyExchangeModes { pub psk_dhe: bool, pub psk: bool }
 
 impl Codec for PskKeyExchangeModes {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let inner = LengthPrefixedBuffer.new(PskKeyExchangeMode.size_len(), bytes)
         if self.psk_dhe {
             PskKeyExchangeMode.PskDheKe.encode(inner.buf)
@@ -532,11 +532,11 @@ impl Codec for PskKeyExchangeModes {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut psk_dhe = false
         mut psk = false
 
-        for ke in TlsListIter[PskKeyExchangeMode].new(r)? {
+        for ke in TlsListIter<PskKeyExchangeMode>.new(r)? {
             match ke? {
                 .PskDheKe => psk_dhe = true,
                 .PskKe => psk = true,
@@ -564,7 +564,7 @@ impl TlsListElement for KeyShareEntry {
 pub struct SupportedProtocolVersions { pub tls13: bool, pub tls12: bool }
 
 impl Codec for SupportedProtocolVersions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         let inner = LengthPrefixedBuffer.new(ProtocolVersion.size_len(), bytes)
         if self.tls13 {
             ProtocolVersion.Tls13.encode(inner.buf)
@@ -574,11 +574,11 @@ impl Codec for SupportedProtocolVersions {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut tls12 = false
         mut tls13 = false
 
-        for pv in TlsListIter[ProtocolVersion].new(r)? {
+        for pv in TlsListIter<ProtocolVersion>.new(r)? {
             match pv? {
                 .Tls13 => tls13 = true,
                 .Tls12 => tls12 = true,
@@ -593,59 +593,59 @@ impl Codec for SupportedProtocolVersions {
 /// A representation of extensions present in a `ClientHello` message
 pub struct ClientExtensions {
     /// Requested server name indication (RFC6066)
-    pub server_name: Option[ServerNamePayload],
+    pub server_name: Option<ServerNamePayload>,
 
     /// Certificate status is requested (RFC6066)
-    pub certificate_status_request: Option[CertificateStatusRequest],
+    pub certificate_status_request: Option<CertificateStatusRequest>,
 
     /// Supported groups (RFC4492/RFC8446)
-    pub named_groups: Option[Vec[NamedGroup]],
+    pub named_groups: Option<Vec<NamedGroup>>,
 
     /// Supported EC point formats (RFC4492)
-    pub ec_point_formats: Option[SupportedEcPointFormats],
+    pub ec_point_formats: Option<SupportedEcPointFormats>,
 
     /// Supported signature schemes (RFC5246/RFC8446)
-    pub signature_schemes: Option[Vec[SignatureScheme]],
+    pub signature_schemes: Option<Vec<SignatureScheme>>,
 
     /// Offered ALPN protocols (RFC6066)
-    pub protocols: Option[Vec[ProtocolName]],
+    pub protocols: Option<Vec<ProtocolName>>,
 
     /// Extended master secret is requested (RFC7627)
-    pub extended_master_secret_request: Option[()],
+    pub extended_master_secret_request: Option<()>,
 
     /// Session ticket offer or request (RFC5077/RFC8446)
-    pub session_ticket: Option[ClientSessionTicket],
+    pub session_ticket: Option<ClientSessionTicket>,
 
     /// Offered preshared keys (RFC8446)
-    pub preshared_key_offer: Option[PresharedKeyOffer],
+    pub preshared_key_offer: Option<PresharedKeyOffer>,
 
     /// Early data is requested (RFC8446)
-    pub early_data_request: Option[()],
+    pub early_data_request: Option<()>,
 
     /// Supported TLS versions (RFC8446)
-    pub supported_versions: Option[SupportedProtocolVersions],
+    pub supported_versions: Option<SupportedProtocolVersions>,
 
     /// Stateless HelloRetryRequest cookie (RFC8446)
-    pub cookie: Option[PayloadU16[NonEmpty]],
+    pub cookie: Option<PayloadU16<NonEmpty>>,
 
     /// Offered preshared key modes (RFC8446)
-    pub preshared_key_modes: Option[PskKeyExchangeModes],
+    pub preshared_key_modes: Option<PskKeyExchangeModes>,
 
     /// Certificate authority names (RFC8446)
-    pub certificate_authority_names: Option[Vec[DistinguishedName]],
+    pub certificate_authority_names: Option<Vec<DistinguishedName>>,
 
     /// Offered key exchange shares (RFC8446)
-    pub key_shares: Option[Vec[KeyShareEntry]],
+    pub key_shares: Option<Vec<KeyShareEntry>>,
 
     /// Secure renegotiation (RFC5746)
-    pub renegotiation_info: Option[PayloadU8],
+    pub renegotiation_info: Option<PayloadU8>,
 
     /// Randomize encoding order of extensions.
     pub order_seed: u16,
 }
 
 impl ExtensionStruct for ClientExtensions {
-    fn type_of(field: &Str) -> Option[ExtensionType] {
+    fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "server_name" => ExtensionType.ServerName,
             "certificate_status_request" => ExtensionType.StatusRequest,
@@ -696,8 +696,8 @@ impl ClientExtensions {
     /// The extensions that are there into `bytes`: those that may stand anywhere in an order by `order_seed`, and last that which must be.
     ///
     /// We are free to randomize the order of the others, which prevents servers and middleboxes from relying on it.
-    fn encode_in_order(self: &Self, bytes: &mut Vec[u8]) {
-        mut order = Array[(key: u32, ext: ExtensionType), Self.FIELD_COUNT].filled(
+    fn encode_in_order(self: &Self, bytes: &mut Vec<u8>) {
+        mut order = Array<(key: u32, ext: ExtensionType), Self.FIELD_COUNT>.filled(
             (key: 0, ext: ExtensionType.PreSharedKey),
         )
         mut count = 0_usize
@@ -722,7 +722,7 @@ impl ClientExtensions {
 }
 
 impl Codec for ClientExtensions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         // extensions length can be absent if no extensions
         let start = bytes.len()
         {
@@ -734,7 +734,7 @@ impl Codec for ClientExtensions {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut out = ClientExtensions.empty()
 
         // extensions length can be absent if no extensions
@@ -766,14 +766,14 @@ impl Codec for ClientExtensions {
 pub enum ClientSessionTicket { Request, Offer(ticket: Payload) }
 
 impl Codec for ClientSessionTicket {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         match self {
             .Request => { },
             .Offer(p) => p.encode(bytes),
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() == 0 {
             return ClientSessionTicket.Request
         }
@@ -784,42 +784,42 @@ impl Codec for ClientSessionTicket {
 /// A representation of extensions present in a `ServerHello` or `EncryptedExtensions` message
 pub struct ServerExtensions {
     /// Supported EC point formats (RFC4492)
-    pub ec_point_formats: Option[SupportedEcPointFormats],
+    pub ec_point_formats: Option<SupportedEcPointFormats>,
 
     /// Server name indication acknowledgement (RFC6066)
-    pub server_name_ack: Option[()],
+    pub server_name_ack: Option<()>,
 
     /// Session ticket acknowledgement (RFC5077)
-    pub session_ticket_ack: Option[()],
-    pub renegotiation_info: Option[PayloadU8],
+    pub session_ticket_ack: Option<()>,
+    pub renegotiation_info: Option<PayloadU8>,
 
     /// Selected ALPN protocol (RFC7301)
-    pub selected_protocol: Option[SingleProtocolName],
+    pub selected_protocol: Option<SingleProtocolName>,
 
     /// Key exchange server share (RFC8446)
-    pub key_share: Option[KeyShareEntry],
+    pub key_share: Option<KeyShareEntry>,
 
     /// Selected preshared key index (RFC8446)
-    pub preshared_key: Option[u16],
+    pub preshared_key: Option<u16>,
 
     /// Extended master secret is in use (RFC7627)
-    pub extended_master_secret_ack: Option[()],
+    pub extended_master_secret_ack: Option<()>,
 
     /// Certificate status acknowledgement (RFC6066)
-    pub certificate_status_request_ack: Option[()],
+    pub certificate_status_request_ack: Option<()>,
 
     /// Selected TLS version (RFC8446)
-    pub selected_version: Option[ProtocolVersion],
+    pub selected_version: Option<ProtocolVersion>,
 
     /// Early data is accepted (RFC8446)
-    pub early_data_ack: Option[()],
+    pub early_data_ack: Option<()>,
 
     /// The types of those that have no field here.
-    pub unknown_extensions: Set[u16],
+    pub unknown_extensions: Set<u16>,
 }
 
 impl ExtensionStruct for ServerExtensions {
-    fn type_of(field: &Str) -> Option[ExtensionType] {
+    fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "ec_point_formats" => ExtensionType.EcPointFormats,
             "server_name_ack" => ExtensionType.ServerName,
@@ -857,11 +857,11 @@ impl ServerExtensions {
 }
 
 impl Codec for ServerExtensions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut out = ServerExtensions.empty(r.heap)
         mut checker = DuplicateExtensionChecker.new(r.heap)
 
@@ -884,8 +884,8 @@ pub struct ClientHelloPayload {
     pub client_version: ProtocolVersion,
     pub random: HelloRandom,
     pub session_id: SessionId,
-    pub cipher_suites: Vec[CipherSuite],
-    pub compression_methods: Vec[Compression],
+    pub cipher_suites: Vec<CipherSuite>,
+    pub compression_methods: Vec<Compression>,
     pub extensions: ClientExtensions,
 }
 
@@ -904,7 +904,7 @@ impl ClientHelloPayload {
 }
 
 impl Codec for ClientHelloPayload {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.client_version.encode(bytes)
         self.random.encode(bytes)
         self.session_id.encode(bytes)
@@ -913,12 +913,12 @@ impl Codec for ClientHelloPayload {
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let client_version = ProtocolVersion.read(r)?
         let random = HelloRandom.read(r)?
         let session_id = SessionId.read(r)?
-        let cipher_suites = Vec[CipherSuite].read(r)?
-        let compression_methods = Vec[Compression].read(r)?
+        let cipher_suites = Vec<CipherSuite>.read(r)?
+        let compression_methods = Vec<Compression>.read(r)?
         let extensions = ClientExtensions.read(r)?
         r.expect_empty()?
 
@@ -936,17 +936,17 @@ impl Codec for ClientHelloPayload {
 /// A representation of extensions present in a `HelloRetryRequest` message
 pub struct HelloRetryRequestExtensions {
     /// (RFC8446)
-    pub key_share: Option[NamedGroup],
+    pub key_share: Option<NamedGroup>,
 
     /// (RFC8446)
-    pub cookie: Option[PayloadU16[NonEmpty]],
+    pub cookie: Option<PayloadU16<NonEmpty>>,
 
     /// (RFC8446)
-    pub supported_versions: Option[ProtocolVersion],
+    pub supported_versions: Option<ProtocolVersion>,
 }
 
 impl ExtensionStruct for HelloRetryRequestExtensions {
-    fn type_of(field: &Str) -> Option[ExtensionType] {
+    fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "key_share" => ExtensionType.KeyShare,
             "cookie" => ExtensionType.Cookie,
@@ -957,11 +957,11 @@ impl ExtensionStruct for HelloRetryRequestExtensions {
 }
 
 impl Codec for HelloRetryRequestExtensions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut out = HelloRetryRequestExtensions(
             key_share: None,
             cookie: None,
@@ -989,7 +989,7 @@ pub struct HelloRetryRequest {
 }
 
 impl Codec for HelloRetryRequest {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.legacy_version.encode(bytes)
         HELLO_RETRY_REQUEST_RANDOM.encode(bytes)
         self.session_id.encode(bytes)
@@ -999,7 +999,7 @@ impl Codec for HelloRetryRequest {
     }
 
     /// The version is read by the caller, before it is known to be one.
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let session_id = SessionId.read(r)?
         let cipher_suite = CipherSuite.read(r)?
         let compression = Compression.read(r)?
@@ -1027,7 +1027,7 @@ pub struct ServerHelloPayload {
 }
 
 impl Codec for ServerHelloPayload {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.legacy_version.encode(bytes)
         self.random.encode(bytes)
         self.session_id.encode(bytes)
@@ -1037,7 +1037,7 @@ impl Codec for ServerHelloPayload {
     }
 
     /// minus version and random, which have already been read.
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let session_id = SessionId.read(r)?
         let suite = CipherSuite.read(r)?
         let compression = Compression.read(r)?
@@ -1065,7 +1065,7 @@ impl Codec for ServerHelloPayload {
 }
 
 /// A certificate, in DER.
-pub comptime CertificateDer = PayloadU24[MaybeEmpty]
+pub comptime CertificateDer = PayloadU24<MaybeEmpty>
 
 /// RFC8446: `CertificateEntry certificate_list<0..2^24-1>;`
 /// RFC5246: `ASN.1Cert certificate_list<0..2^24-1>;`
@@ -1075,7 +1075,7 @@ comptime CERTIFICATE_LIST: ListLength = ListLength.U24(
 )
 
 /// The certificates of a peer, its own first.
-pub comptime CertificateChain = Vec[CertificateDer]
+pub comptime CertificateChain = Vec<CertificateDer>
 
 pub fn clone_chain(heap: Heap, chain: &CertificateChain) -> CertificateChain {
     mut copy = Vec.new(heap)
@@ -1093,10 +1093,10 @@ pub fn clone_chain(heap: Heap, chain: &CertificateChain) -> CertificateChain {
 pub comptime CERTIFICATE_MAX_SIZE_LIMIT = 0x1_0000_usize
 
 /// A representation of extensions present in a TLS1.3 `Certificate` message
-pub struct CertificateExtensions { pub status: Option[CertificateStatus] }
+pub struct CertificateExtensions { pub status: Option<CertificateStatus> }
 
 impl ExtensionStruct for CertificateExtensions {
-    fn type_of(field: &Str) -> Option[ExtensionType] {
+    fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "status" => ExtensionType.StatusRequest,
             _ => return None,
@@ -1105,11 +1105,11 @@ impl ExtensionStruct for CertificateExtensions {
 }
 
 impl Codec for CertificateExtensions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut out = CertificateExtensions(status: None)
 
         let len = usize.from(u16.read(r)?)
@@ -1128,12 +1128,12 @@ impl Codec for CertificateExtensions {
 pub struct CertificateEntry { pub cert: CertificateDer, pub extensions: CertificateExtensions }
 
 impl Codec for CertificateEntry {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.cert.encode(bytes)
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let cert = CertificateDer.read(r)?
         CertificateEntry(cert: cert.move(), extensions: CertificateExtensions.read(r)?)
     }
@@ -1145,17 +1145,17 @@ impl TlsListElement for CertificateEntry {
     }
 }
 
-pub struct CertificatePayloadTls13 { pub context: PayloadU8, pub entries: Vec[CertificateEntry] }
+pub struct CertificatePayloadTls13 { pub context: PayloadU8, pub entries: Vec<CertificateEntry> }
 
 impl Codec for CertificatePayloadTls13 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.context.encode(bytes)
         self.entries.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
-        let context = PayloadU8[MaybeEmpty].read(r)?
-        CertificatePayloadTls13(context: context.move(), entries: Vec[CertificateEntry].read(r)?)
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+        let context = PayloadU8<MaybeEmpty>.read(r)?
+        CertificatePayloadTls13(context: context.move(), entries: Vec<CertificateEntry>.read(r)?)
     }
 }
 
@@ -1178,7 +1178,7 @@ impl CertificatePayloadTls13 {
     pub fn into_certificate_chain(
         self: Self,
         heap: Heap,
-    ) -> (chain: CertificateChain, ocsp: Vec[u8]) {
+    ) -> (chain: CertificateChain, ocsp: Vec<u8>) {
         mut chain = Vec.new(heap)
         mut ocsp = Vec.new(heap)
         for entry in self.entries.move() {
@@ -1195,34 +1195,34 @@ impl CertificatePayloadTls13 {
 }
 
 /// The parameters of a server's key exchange. We only support curves by their names.
-pub struct ServerEcdhParams { pub named_group: NamedGroup, pub public: PayloadU8[NonEmpty] }
+pub struct ServerEcdhParams { pub named_group: NamedGroup, pub public: PayloadU8<NonEmpty> }
 
 impl Codec for ServerEcdhParams {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         EcCurveType.NamedCurve.encode(bytes)
         self.named_group.encode(bytes)
         self.public.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if EcCurveType.read(r)? != EcCurveType.NamedCurve {
             fail InvalidMessage.UnsupportedCurveType
         }
 
         let named_group = NamedGroup.read(r)?
-        ServerEcdhParams(named_group:, public: PayloadU8[NonEmpty].read(r)?)
+        ServerEcdhParams(named_group:, public: PayloadU8<NonEmpty>.read(r)?)
     }
 }
 
 pub struct ServerKeyExchange { pub params: ServerEcdhParams, pub dss: DigitallySignedStruct }
 
 impl Codec for ServerKeyExchange {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.params.encode(bytes)
         self.dss.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let params = ServerEcdhParams.read(r)?
         ServerKeyExchange(params: params.move(), dss: DigitallySignedStruct.read(r)?)
     }
@@ -1234,28 +1234,28 @@ impl Codec for ServerKeyExchange {
 /// for a single certificate.
 ///
 /// RFC5246: `opaque DistinguishedName<1..2^16-1>;`
-pub comptime DistinguishedName = PayloadU16[NonEmpty]
+pub comptime DistinguishedName = PayloadU16<NonEmpty>
 
 pub struct CertificateRequestPayload {
-    pub certtypes: Vec[ClientCertificateType],
-    pub sigschemes: Vec[SignatureScheme],
-    pub canames: Vec[DistinguishedName],
+    pub certtypes: Vec<ClientCertificateType>,
+    pub sigschemes: Vec<SignatureScheme>,
+    pub canames: Vec<DistinguishedName>,
 }
 
 impl Codec for CertificateRequestPayload {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.certtypes.encode(bytes)
         self.sigschemes.encode(bytes)
         self.canames.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
-        let certtypes = Vec[ClientCertificateType].read(r)?
-        let sigschemes = Vec[SignatureScheme].read(r)?
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+        let certtypes = Vec<ClientCertificateType>.read(r)?
+        let sigschemes = Vec<SignatureScheme>.read(r)?
         CertificateRequestPayload(
             certtypes: certtypes.move(),
             sigschemes: sigschemes.move(),
-            canames: Vec[DistinguishedName].read(r)?,
+            canames: Vec<DistinguishedName>.read(r)?,
         )
     }
 }
@@ -1263,14 +1263,14 @@ impl Codec for CertificateRequestPayload {
 /// A representation of extensions present in a `CertificateRequest` message
 pub struct CertificateRequestExtensions {
     /// `SignatureScheme supported_signature_algorithms<2..2^16-2>` (RFC8446)
-    pub signature_algorithms: Option[Vec[SignatureScheme]],
+    pub signature_algorithms: Option<Vec<SignatureScheme>>,
 
     /// `DistinguishedName authorities<3..2^16-1>` (RFC8446)
-    pub authority_names: Option[Vec[DistinguishedName]],
+    pub authority_names: Option<Vec<DistinguishedName>>,
 }
 
 impl ExtensionStruct for CertificateRequestExtensions {
-    fn type_of(field: &Str) -> Option[ExtensionType] {
+    fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "signature_algorithms" => ExtensionType.SignatureAlgorithms,
             "authority_names" => ExtensionType.CertificateAuthorities,
@@ -1280,11 +1280,11 @@ impl ExtensionStruct for CertificateRequestExtensions {
 }
 
 impl Codec for CertificateRequestExtensions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut out = CertificateRequestExtensions(signature_algorithms: None, authority_names: None)
         mut checker = DuplicateExtensionChecker.new(r.heap)
 
@@ -1308,13 +1308,13 @@ pub struct CertificateRequestPayloadTls13 {
 }
 
 impl Codec for CertificateRequestPayloadTls13 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.context.encode(bytes)
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
-        let context = PayloadU8[MaybeEmpty].read(r)?
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
+        let context = PayloadU8<MaybeEmpty>.read(r)?
         CertificateRequestPayloadTls13(
             context: context.move(),
             extensions: CertificateRequestExtensions.read(r)?,
@@ -1326,22 +1326,22 @@ impl Codec for CertificateRequestPayloadTls13 {
 pub struct NewSessionTicketPayload { pub lifetime_hint: u32, pub ticket: PayloadU16 }
 
 impl Codec for NewSessionTicketPayload {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.lifetime_hint.encode(bytes)
         self.ticket.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let lifetime_hint = u32.read(r)?
-        NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16[MaybeEmpty].read(r)?)
+        NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16<MaybeEmpty>.read(r)?)
     }
 }
 
 /// A representation of extensions present in a `NewSessionTicket` message
-pub struct NewSessionTicketExtensions { pub max_early_data_size: Option[u32] }
+pub struct NewSessionTicketExtensions { pub max_early_data_size: Option<u32> }
 
 impl ExtensionStruct for NewSessionTicketExtensions {
-    fn type_of(field: &Str) -> Option[ExtensionType] {
+    fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
             "max_early_data_size" => ExtensionType.EarlyData,
             _ => return None,
@@ -1350,11 +1350,11 @@ impl ExtensionStruct for NewSessionTicketExtensions {
 }
 
 impl Codec for NewSessionTicketExtensions {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.encode_all(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         mut out = NewSessionTicketExtensions(max_early_data_size: None)
         mut checker = DuplicateExtensionChecker.new(r.heap)
 
@@ -1376,12 +1376,12 @@ pub struct NewSessionTicketPayloadTls13 {
     pub lifetime: u32,
     pub age_add: u32,
     pub nonce: PayloadU8,
-    pub ticket: PayloadU16[NonEmpty],
+    pub ticket: PayloadU16<NonEmpty>,
     pub extensions: NewSessionTicketExtensions,
 }
 
 impl Codec for NewSessionTicketPayloadTls13 {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.lifetime.encode(bytes)
         self.age_add.encode(bytes)
         self.nonce.encode(bytes)
@@ -1389,12 +1389,12 @@ impl Codec for NewSessionTicketPayloadTls13 {
         self.extensions.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let lifetime = u32.read(r)?
         let age_add = u32.read(r)?
-        let nonce = PayloadU8[MaybeEmpty].read(r)?
+        let nonce = PayloadU8<MaybeEmpty>.read(r)?
         // nb. RFC8446: `opaque ticket<1..2^16-1>;`
-        let ticket = PayloadU16[NonEmpty].read(r) catch e {
+        let ticket = PayloadU16<NonEmpty>.read(r) catch e {
             fail match e {
                 .IllegalEmptyValue => InvalidMessage.EmptyTicketValue,
                 _ => e,
@@ -1416,18 +1416,18 @@ impl Codec for NewSessionTicketPayloadTls13 {
 /// Only supports OCSP
 pub struct CertificateStatus {
     /// `opaque OCSPResponse<1..2^24-1>;`
-    pub ocsp_response: PayloadU24[NonEmpty],
+    pub ocsp_response: PayloadU24<NonEmpty>,
 }
 
 impl Codec for CertificateStatus {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         CertificateStatusType.Ocsp.encode(bytes)
         self.ocsp_response.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if CertificateStatusType.read(r)? is .Ocsp {
-            return CertificateStatus(ocsp_response: PayloadU24[NonEmpty].read(r)?)
+            return CertificateStatus(ocsp_response: PayloadU24<NonEmpty>.read(r)?)
         }
         fail InvalidMessage.InvalidCertificateStatusType
     }
@@ -1443,7 +1443,7 @@ impl CertificateStatus {
 pub struct DigitallySignedStruct { pub scheme: SignatureScheme, sig: PayloadU16 }
 
 impl DigitallySignedStruct {
-    pub fn new(scheme: SignatureScheme, sig: Vec[u8]) -> DigitallySignedStruct {
+    pub fn new(scheme: SignatureScheme, sig: Vec<u8>) -> DigitallySignedStruct {
         DigitallySignedStruct(scheme:, sig: PayloadU16.new(sig.move()))
     }
 
@@ -1454,14 +1454,14 @@ impl DigitallySignedStruct {
 }
 
 impl Codec for DigitallySignedStruct {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         self.scheme.encode(bytes)
         self.sig.encode(bytes)
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let scheme = SignatureScheme.read(r)?
-        DigitallySignedStruct(scheme:, sig: PayloadU16[MaybeEmpty].read(r)?)
+        DigitallySignedStruct(scheme:, sig: PayloadU16<MaybeEmpty>.read(r)?)
     }
 }
 
@@ -1527,7 +1527,7 @@ impl HandshakePayload {
     pub fn read_version(
         r: &mut Reader,
         vers: ProtocolVersion,
-    ) -> Result[HandshakePayload, InvalidMessage] {
+    ) -> Result<HandshakePayload, InvalidMessage> {
         let typ = HandshakeType.read(r)?
         let len = usize.from(U24.read(r)?.value)
         mut sub = r.sub(len)?
@@ -1599,7 +1599,7 @@ impl HandshakePayload {
         payload
     }
 
-    pub fn encoding_for_binder_signing(self: &Self, heap: Heap) -> Vec[u8] {
+    pub fn encoding_for_binder_signing(self: &Self, heap: Heap) -> Vec<u8> {
         mut ret = self.get_encoding(heap)
         ret.truncate(ret.len() - self.total_binder_length(heap))
         ret
@@ -1622,7 +1622,7 @@ impl HandshakePayload {
 
 /// rustls' `HandshakeMessagePayload`: the type and the length before what is in it.
 impl Codec for HandshakePayload {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         // encode type, length, and encoding of payload
         self.wire_handshake_type().encode(bytes)
 
@@ -1654,19 +1654,19 @@ impl Codec for HandshakePayload {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         HandshakePayload.read_version(r, ProtocolVersion.Tls12)
     }
 }
 
-struct DuplicateExtensionChecker { seen: Set[u16] }
+struct DuplicateExtensionChecker { seen: Set<u16> }
 
 impl DuplicateExtensionChecker {
     fn new(heap: Heap) -> DuplicateExtensionChecker {
         DuplicateExtensionChecker(seen: Set.new(heap))
     }
 
-    fn check(self: &mut Self, typ: ExtensionType) -> Result[(), InvalidMessage] {
+    fn check(self: &mut Self, typ: ExtensionType) -> Result<(), InvalidMessage> {
         let u = typ.number()
         if !self.seen.insert(u) {
             fail InvalidMessage.DuplicateExtension(u)

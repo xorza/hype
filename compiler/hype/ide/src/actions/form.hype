@@ -78,7 +78,7 @@ impl Form {
         file: FileId,
         selection: Span,
         is_one: &fn(Node) -> bool,
-    ) -> Option[Form] from program {
+    ) -> Option<Form> from program {
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
         for node in ast.ids() {
@@ -128,7 +128,7 @@ impl Form {
     }
 
     /// The one value that a block is, where no comment stands beside it and it may be a value with no block.
-    pub fn alone(self: &Self, block: NodeId) -> Option[NodeId] {
+    pub fn alone(self: &Self, block: NodeId) -> Option<NodeId> {
         let ast = self.ast()
         let one = match ast.node(block) {
             .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
@@ -143,7 +143,7 @@ impl Form {
 }
 
 /// What is written in the place of a form.
-pub struct Written { form: &Form, pieces: Vec[Piece] }
+pub struct Written { form: &Form, pieces: Vec<Piece> }
 
 impl Written {
     pub fn new(form: &Form) -> Written {

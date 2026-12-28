@@ -8,9 +8,9 @@ use sema.program.entry.TestRuns
 /// The tests of a package that is asked for, as its check finds them.
 export struct DeclaredTests {
     /// What the package is called in a run of several, and `None` where it is the one.
-    export package: Option[String],
+    export package: Option<String>,
     /// In the order they are declared.
-    export tests: Vec[DeclaredTest],
+    export tests: Vec<DeclaredTest>,
 }
 
 export struct DeclaredTest {
@@ -23,7 +23,7 @@ export struct DeclaredTest {
 
 /// The tests of a package that are asked for.
 export struct PackageTests {
-    export tests: Vec[PackageTest],
+    export tests: Vec<PackageTest>,
     /// Runs the test its first argument names.
     export executable: String,
     /// Where each test runs: the package's folder.
@@ -41,7 +41,7 @@ export struct TestLabel {
 }
 
 impl TestLabel {
-    export fn new(heap: Heap, package: Option[&Str], name: String) -> TestLabel {
+    export fn new(heap: Heap, package: Option<&Str>, name: String) -> TestLabel {
         let shown = match package {
             Some(package) => String.from(heap, "${package}/${name}"),
             None => String.from(heap, name.as_str()),

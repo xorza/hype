@@ -8,7 +8,7 @@ src/main.hype:11:1: note: it ends here
 }
 ^
 src/main.hype:12:11: error: `Missing` is not declared
-fn two[K: Missing](keep: &K) { }
+fn two<K: Missing>(keep: &K) { }
           ^^^^^^^
 src/main.hype:18:12: error: `Missing` is not declared
 trait Sub: Missing { }
@@ -17,7 +17,7 @@ src/main.hype:22:5: error: `Digits` does not implement `Sub`
     three(k)
     ^^^^^^^^
 src/main.hype:19:13: note: required by this bound
-fn three[K: Sub](keep: &K) { }
+fn three<K: Sub>(keep: &K) { }
             ^^^
 src/main.hype:29:5: error: the result refers to `x`, which ends with the call
     &x

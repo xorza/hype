@@ -2,13 +2,13 @@ fn area(w: i32, h: i32) -> i32 { w * h }
 
 fn count(mut n: i32) -> i32
 
-pub fn load(path: &Str) -> Result[Config, Error] uses Fs, dyn Net {
+pub fn load(path: &Str) -> Result<Config, Error> uses Fs, dyn Net {
     parse(path)
 }
 
-fn total[T: Shape, A](xs: &[T]) -> f32
+fn total<T: Shape, A>(xs: &[T]) -> f32
 
-fn fill[T, comptime N: usize](buf: &mut Array[T, N])
+fn fill<T, comptime N: usize>(buf: &mut Array<T, N>)
 
 unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out, std.io.Err
 
@@ -33,7 +33,7 @@ fn log()
 
 fn get(map: &Map, key: &Str) -> &Value from map { map.from(key) }
 
-fn any(a: &A, b: &B, c: &C) -> Option[&D] from (a, c) uses Out { from }
+fn any(a: &A, b: &B, c: &C) -> Option<&D> from (a, c) uses Out { from }
 
 // `inner` is a word after `from` alone: in the body it is the name of a function.
 fn word(self: &mut Self) -> &Str from inner(self) { inner(self) }
@@ -48,7 +48,7 @@ pub async unsafe extern fn wait(fd: i32) -> i32
 
 /// Each part a function may have.
 @inline
-pub async unsafe extern fn whole[T: Shape, comptime N: usize](a: &T, mut b: i32, ...) -> &T from (a, b)
+pub async unsafe extern fn whole<T: Shape, comptime N: usize>(a: &T, mut b: i32, ...) -> &T from (a, b)
         uses Net, dyn Out {
     a
 }
@@ -90,4 +90,4 @@ pub extern fn ended()
 
 unsafe extern "libc.so.6" fn qsort(base: *mut u8, order: extern fn(*u8, *u8) -> i32)
 
-struct Hooks { notify: Option[extern fn()], again: extern fn(Option[extern fn(i32,)],) -> *mut u8 }
+struct Hooks { notify: Option<extern fn()>, again: extern fn(Option<extern fn(i32,)>,) -> *mut u8 }

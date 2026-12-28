@@ -19,7 +19,7 @@ pub(parent) fn signature_with(
     program: &mut Program,
     def: DefId,
     args: ArgsId,
-) -> Result[Signature, Reported] {
+) -> Result<Signature, Reported> {
     let signature = match program.defs.signatures[def] {
         .Done(signature) => signature?,
         _ => { panic("the signatures are read before an instance is made") },

@@ -9,22 +9,22 @@ use vec3.Vec3
 
 /// Four numbers: a color with its opacity, a place before the division by `w`.
 @derive(Copy, Eq, Hash, Show)
-export struct Vec4[T: Part = f32] { export x: T, export y: T, export z: T, export w: T }
+export struct Vec4<T: Part = f32> { export x: T, export y: T, export z: T, export w: T }
 
-impl[T: Part] Parts for Vec4[T] {
+impl<T: Part> Parts for Vec4<T> {
     type Number = T
 }
 
-impl[T: Part] Vec4[T] {
-    export comptime ZERO: Self = Self.filled(number[T](0))
-    export comptime ONE: Self = Self.filled(number[T](1))
+impl<T: Part> Vec4<T> {
+    export comptime ZERO: Self = Self.filled(number<T>(0))
+    export comptime ONE: Self = Self.filled(number<T>(1))
     export comptime X: Self = Vec4(x: number(1), y: number(0), z: number(0), w: number(0))
     export comptime Y: Self = Vec4(x: number(0), y: number(1), z: number(0), w: number(0))
     export comptime Z: Self = Vec4(x: number(0), y: number(0), z: number(1), w: number(0))
     export comptime W: Self = Vec4(x: number(0), y: number(0), z: number(0), w: number(1))
 
     /// Each part as `T.from` gives it: a panic where one does not fit.
-    export fn from_each[U: Part](from: Vec4[U]) -> Self {
+    export fn from_each<U: Part>(from: Vec4<U>) -> Self {
         Self.converted(from)
     }
 
@@ -42,19 +42,19 @@ impl[T: Part] Vec4[T] {
         self.most(b)
     }
 
-    export fn xyz(self: Self) -> Vec3[T] {
+    export fn xyz(self: Self) -> Vec3<T> {
         Vec3(x: self.x, y: self.y, z: self.z)
     }
 }
 
-impl[T: Part + Neg] Vec4[T] {
+impl<T: Part + Neg> Vec4<T> {
     /// Each part without its sign.
     export fn abs(self: Self) -> Self {
         self.sizes()
     }
 }
 
-impl[T: FloatPart] Vec4[T] {
+impl<T: FloatPart> Vec4<T> {
     /// Right for parts whose squares are past what `T` holds as well.
     export fn length(self: Self) -> T {
         self.norm()
@@ -70,7 +70,7 @@ impl[T: FloatPart] Vec4[T] {
     }
 
     /// It with a length of 1: `None` where it is zero or a part is not finite, which has no direction.
-    export fn normalized(self: Self) -> Option[Self] {
+    export fn normalized(self: Self) -> Option<Self> {
         self.direction()
     }
 
@@ -89,7 +89,7 @@ impl[T: FloatPart] Vec4[T] {
     }
 }
 
-impl[T: Part] Add[Vec4[T]] for Vec4[T] {
+impl<T: Part> Add<Vec4<T>> for Vec4<T> {
     type Output = Self
 
     fn add(self: Self, b: Self) -> Self {
@@ -97,7 +97,7 @@ impl[T: Part] Add[Vec4[T]] for Vec4[T] {
     }
 }
 
-impl[T: Part] Sub[Vec4[T]] for Vec4[T] {
+impl<T: Part> Sub<Vec4<T>> for Vec4<T> {
     type Output = Self
 
     fn sub(self: Self, b: Self) -> Self {
@@ -105,7 +105,7 @@ impl[T: Part] Sub[Vec4[T]] for Vec4[T] {
     }
 }
 
-impl[T: Part] Mul[Vec4[T]] for Vec4[T] {
+impl<T: Part> Mul<Vec4<T>> for Vec4<T> {
     type Output = Self
 
     /// Part by part, as in GLSL. `dot` and `cross` have names.
@@ -114,7 +114,7 @@ impl[T: Part] Mul[Vec4[T]] for Vec4[T] {
     }
 }
 
-impl[T: Part] Div[Vec4[T]] for Vec4[T] {
+impl<T: Part> Div<Vec4<T>> for Vec4<T> {
     type Output = Self
 
     /// Part by part.
@@ -123,7 +123,7 @@ impl[T: Part] Div[Vec4[T]] for Vec4[T] {
     }
 }
 
-impl[T: Part] Mul[T] for Vec4[T] {
+impl<T: Part> Mul<T> for Vec4<T> {
     type Output = Self
 
     fn mul(self: Self, by: T) -> Self {
@@ -131,7 +131,7 @@ impl[T: Part] Mul[T] for Vec4[T] {
     }
 }
 
-impl[T: Part] Div[T] for Vec4[T] {
+impl<T: Part> Div<T> for Vec4<T> {
     type Output = Self
 
     fn div(self: Self, by: T) -> Self {
@@ -139,7 +139,7 @@ impl[T: Part] Div[T] for Vec4[T] {
     }
 }
 
-impl[T: Part + Neg] Neg for Vec4[T] {
+impl<T: Part + Neg> Neg for Vec4<T> {
     type Output = Self
 
     fn neg(self: Self) -> Self {
@@ -147,25 +147,25 @@ impl[T: Part + Neg] Neg for Vec4[T] {
     }
 }
 
-impl[T: Part] AddAssign[Vec4[T]] for Vec4[T] {
+impl<T: Part> AddAssign<Vec4<T>> for Vec4<T> {
     fn add_assign(self: &mut Self, b: Self) {
         *self = *self + b
     }
 }
 
-impl[T: Part] SubAssign[Vec4[T]] for Vec4[T] {
+impl<T: Part> SubAssign<Vec4<T>> for Vec4<T> {
     fn sub_assign(self: &mut Self, b: Self) {
         *self = *self - b
     }
 }
 
-impl[T: Part] MulAssign[T] for Vec4[T] {
+impl<T: Part> MulAssign<T> for Vec4<T> {
     fn mul_assign(self: &mut Self, by: T) {
         *self = *self * by
     }
 }
 
-impl[T: Part] DivAssign[T] for Vec4[T] {
+impl<T: Part> DivAssign<T> for Vec4<T> {
     fn div_assign(self: &mut Self, by: T) {
         *self = *self / by
     }

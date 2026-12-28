@@ -18,7 +18,7 @@ use tls.authorities.Authorities
 use tls.server_name.ServerName
 use tls.trust.Trust
 
-fn main(heap: Heap) -> Result[(), IoError]
+fn main(heap: Heap) -> Result<(), IoError>
         uses In, Out {
     let input = In.read_text(heap)?
     mut output = String.new(heap)
@@ -56,7 +56,7 @@ fn answer(heap: Heap, line: &Str) -> &Str from static {
     }
 }
 
-fn name_of[E](error: &E) -> &Str from static {
+fn name_of<E>(error: &E) -> &Str from static {
     match error {
         comptime for v in E.variants {
             v(_) => v.name,
@@ -65,7 +65,7 @@ fn name_of[E](error: &E) -> &Str from static {
 }
 
 /// `None` where one is no whole number of bytes.
-fn certificates(heap: Heap, word: &Str) -> Option[Vec[Vec[u8]]] {
+fn certificates(heap: Heap, word: &Str) -> Option<Vec<Vec<u8>>> {
     mut all = Vec.new(heap)
     if word == "-" {
         return Some(all.move())

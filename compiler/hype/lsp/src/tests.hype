@@ -816,7 +816,7 @@ test "a change has the version of the text that it is of" fn(heap: Heap) {
 /// files of its program changed as long as there is a next one, and has it be that.
 fn said_outdated(
     heap: Heap,
-    disks: &[Array[(path: &Str, text: &Str), 3]],
+    disks: &[Array<(path: &Str, text: &Str), 3>],
     text: &Str,
     message: &Str,
 ) -> String {
@@ -1015,7 +1015,7 @@ test "a dependency that is right is checked where what is asked for may be in it
 
 /// One to a request, or a message that is none.
 @derive(Decode)
-struct Answer { id: Option[u32], result: Json }
+struct Answer { id: Option<u32>, result: Json }
 
 test "a question waits for its program" fn(heap: Heap) {
     let files = [MANIFEST, (path: "/w/src/a.hype", text: ""), (path: "/w/src/b.hype", text: "")]

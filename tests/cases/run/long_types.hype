@@ -8,14 +8,14 @@ use core.marker.Copy
 use core.mem.size_of
 use std.out.Out
 
-struct Of[T] { it: T }
+struct Of<T> { it: T }
 
-fn size[T](x: &T) -> usize {
-    size_of[T]()
+fn size<T>(x: &T) -> usize {
+    size_of<T>()
 }
 
 /// The size of three times 2^9 values of the type of `first`.
-fn doubled[T: Copy](first: T) -> usize {
+fn doubled<T: Copy>(first: T) -> usize {
     let t = (a: first, b: first)
     let t = (a: t, b: t)
     let t = (a: t, b: t)

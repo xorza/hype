@@ -21,7 +21,7 @@ use tasks.task.{spend, this_task}
 pub(parent) async unsafe fn accept(
     source: *mut Source,
     from: &mut RawAddress,
-) -> Result[*mut Source, NetError] {
+) -> Result<*mut Source, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -35,7 +35,7 @@ pub(parent) async unsafe fn accept(
     }
 }
 
-pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
+pub(parent) async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
     let family = to.ip.family()
     unsafe { connect_to(&mut RawAddress.of(to, family), family).await() }
 }
@@ -43,7 +43,7 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
 pub(parent) async unsafe fn connect_to(
     to: &mut RawAddress,
     family: Family,
-) -> Result[*mut Source, NetError] {
+) -> Result<*mut Source, NetError> {
     unsafe {
         let socket = calls.new_socket(family, Kind.Stream)?
         let is_there = match calls.connect_to(socket, to) {
@@ -64,7 +64,7 @@ pub(parent) async unsafe fn connect_to(
 }
 
 /// Waits until a connection is there, or is not to be had.
-async unsafe fn connected(source: *mut Source) -> Result[(), NetError] {
+async unsafe fn connected(source: *mut Source) -> Result<(), NetError> {
     unsafe {
         loop {
             wait(source, Side.Write, Failure.NotYet).await()?
@@ -78,7 +78,7 @@ async unsafe fn connected(source: *mut Source) -> Result[(), NetError] {
     }
 }
 
-pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result[usize, NetError] {
+pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result<usize, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -91,7 +91,7 @@ pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result
     }
 }
 
-pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(), NetError] {
+pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result<(), NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -113,7 +113,7 @@ pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(
 pub(parent) async unsafe fn write_some(
     source: *mut Source,
     bytes: &[u8],
-) -> Result[usize, NetError] {
+) -> Result<usize, NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -130,7 +130,7 @@ pub(parent) async unsafe fn write_some(
 pub(parent) async unsafe fn receive(
     source: *mut Source,
     into: &mut [u8],
-) -> Result[Received, NetError] {
+) -> Result<Received, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -153,7 +153,7 @@ pub(parent) async unsafe fn send(
     source: *mut Source,
     bytes: &[u8],
     to: Address,
-) -> Result[(), NetError] {
+) -> Result<(), NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -168,7 +168,7 @@ pub(parent) async unsafe fn send(
 }
 
 /// Waits after a call failed, until asking again may give something else.
-async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result[(), NetError] {
+async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result<(), NetError> {
     match failure {
         .NotYet => unsafe { Source.ready(source, side).await() }?,
         .Again => Ok(()),

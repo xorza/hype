@@ -11,12 +11,12 @@ pub comptime COPY_MAX = 273_usize
 
 pub struct Lzma {
     /// How likely the next bit is a 0, of 2048, by what is asked and what was before it.
-    odds: Vec[u16],
+    odds: Vec<u16>,
     bits: Bits,
     /// What the last steps were, of `STATES`: below 7 the last was a literal.
     state: usize,
     /// The last four distances, the latest first.
-    distances: Array[u32, 4],
+    distances: Array<u32, 4>,
     /// How many of the highest bits of the byte before choose the odds of a literal.
     before_bits: u32,
     /// Masks of where it is, by which the odds of a literal are chosen, and those of the other steps.
@@ -258,7 +258,7 @@ impl Lzma {
         place: Place,
         until: usize,
         end: usize,
-    ) -> Option[Place] {
+    ) -> Option<Place> {
         let odds = self.odds.as_mut_slice()
         let (before_bits:, literal_mask:, step_mask:) = (
             before_bits: usize.from(self.before_bits),

@@ -4,79 +4,79 @@ name = "corpus.err_several_circles"
 // Of circles that share a value or a struct each is told of once, at the place that both compilers come by first.
 use core.mem.size_of
 // Two structs hold each other by lengths of which one is the other's value.
-struct Ahead { cells: Array[Behind, AHEAD] }
-struct Behind { cells: Array[Ahead, BEHIND] }
-comptime AHEAD = size_of[Ahead]()
+struct Ahead { cells: Array<Behind, AHEAD> }
+struct Behind { cells: Array<Ahead, BEHIND> }
+comptime AHEAD = size_of<Ahead>()
 comptime BEHIND = AHEAD
 
 // A value is in a circle by a name for a type and by the struct that writes the name.
-comptime CELL = size_of[Celled]()
-comptime Cells = Array[u8, CELL]
-struct Celled { cells: Array[Array[Cells, CELLS], 3] }
-comptime CELLS = size_of[Cells]()
+comptime CELL = size_of<Celled>()
+comptime Cells = Array<u8, CELL>
+struct Celled { cells: Array<Array<Cells, CELLS>, 3> }
+comptime CELLS = size_of<Cells>()
 
 // One struct has lengths that need what holds it, by several values.
 comptime OUTSIDE = BY_NAME
-comptime ASIDE = size_of[Outmost]()
+comptime ASIDE = size_of<Outmost>()
 struct Outmost { middle: Middle }
-struct Middle { inmost: Inmost, cells: Array[u8, ASIDE] }
-struct Inmost { cells: Array[Array[u8, INSIDE], OUTSIDE] }
-comptime BY_NAME = size_of[Outmost]()
-comptime INSIDE = size_of[Outmost]()
+struct Middle { inmost: Inmost, cells: Array<u8, ASIDE> }
+struct Inmost { cells: Array<Array<u8, INSIDE>, OUTSIDE> }
+comptime BY_NAME = size_of<Outmost>()
+comptime INSIDE = size_of<Outmost>()
 
 // The same through one struct alone, beside a name for a type that nothing uses.
 struct Holder { part: Part }
-comptime LAST = size_of[Holder]()
-comptime LENGTH = size_of[Holder]()
-struct Part { first: Array[u8, FRONT], last: Array[u8, LAST] }
-comptime FRONT = size_of[Holder]()
-comptime Lengths = Array[u8, LENGTH]
+comptime LAST = size_of<Holder>()
+comptime LENGTH = size_of<Holder>()
+struct Part { first: Array<u8, FRONT>, last: Array<u8, LAST> }
+comptime FRONT = size_of<Holder>()
+comptime Lengths = Array<u8, LENGTH>
 
 // The struct is an argument of a generic one that a name for a type stands for.
-comptime TOTAL = size_of[Table]()
+comptime TOTAL = size_of<Table>()
 comptime ROWS = TOTAL
-struct Row { first: Array[u8, ROWS], rest: Array[Array[u8, WIDTH], HEIGHT] }
-comptime HEIGHT = size_of[Table]()
-comptime Table = Grid[Row, 3]
-comptime WIDTH = size_of[Table]()
-struct Grid[T, comptime N: usize] { cells: Array[T, N] }
+struct Row { first: Array<u8, ROWS>, rest: Array<Array<u8, WIDTH>, HEIGHT> }
+comptime HEIGHT = size_of<Table>()
+comptime Table = Grid<Row, 3>
+comptime WIDTH = size_of<Table>()
+struct Grid<T, comptime N: usize> { cells: Array<T, N> }
 
 // A struct is in a circle by one field and has a length that is no value in another.
-comptime WHOLE = size_of[Whole]()
+comptime WHOLE = size_of<Whole>()
 comptime COPY = WHOLE
-struct Half { cells: Array[Half, COPY] }
-struct Whole { cells: Array[u8, ABSENT], half: Half }
-comptime ABSENT = size_of[Missing]()
+struct Half { cells: Array<Half, COPY> }
+struct Whole { cells: Array<u8, ABSENT>, half: Half }
+comptime ABSENT = size_of<Missing>()
 
 // What is behind a pointer or a reference is in no circle of what points to it.
-struct Pointing { cells: Array[Pointed, POINTER] }
-comptime POINTER = size_of[Points]()
-struct Pointed { cells: Array[&u8, POINTED] }
-comptime POINTED = size_of[Pointing]()
-comptime Endless = Array[&Endless, 3]
-struct Points { cells: *Array[Endless, 3] }
+struct Pointing { cells: Array<Pointed, POINTER> }
+comptime POINTER = size_of<Points>()
+struct Pointed { cells: Array<&u8, POINTED> }
+comptime POINTED = size_of<Pointing>()
+comptime Endless = Array<&Endless, 3>
+struct Points { cells: *Array<Endless, 3> }
 
 // Through the fields of a tuple, by names for types.
-struct Two { cells: Array[(one: u8, two: u8), OF_TWO] }
-comptime Both = Array[(one: Other, two: Two), 3]
-comptime OF_BOTH = size_of[Both]()
-struct Tupled { cells: Array[(one: u8, two: u8), OF_BOTH] }
+struct Two { cells: Array<(one: u8, two: u8), OF_TWO> }
+comptime Both = Array<(one: Other, two: Two), 3>
+comptime OF_BOTH = size_of<Both>()
+struct Tupled { cells: Array<(one: u8, two: u8), OF_BOTH> }
 comptime Other = Tupled
-comptime OF_TWO = size_of[Both]()
+comptime OF_TWO = size_of<Both>()
 
 // Through the default of a parameter, which brings a value to who leaves the argument out.
-struct Taken[T = Array[u8, TAKEN]] { value: T }
+struct Taken<T = Array<u8, TAKEN>> { value: T }
 struct Takes { it: Taken }
-comptime TAKEN = size_of[Takes]()
-struct Itself[T = Array[u8, ITSELF]] { value: T }
-comptime ITSELF = size_of[Itself]()
-struct Refers[T = Array[u8, REFERS]] { value: &T }
+comptime TAKEN = size_of<Takes>()
+struct Itself<T = Array<u8, ITSELF>> { value: T }
+comptime ITSELF = size_of<Itself>()
+struct Refers<T = Array<u8, REFERS>> { value: &T }
 struct Referring { cells: *[Refers], whole: Refers }
-comptime REFERS = size_of[Refers]()
+comptime REFERS = size_of<Refers>()
 
 // Of a generic struct whose field is wrong nothing goes on to what its argument is.
-comptime Sized = Boxed[Boxing]
-struct Boxing { next: *Sized, boxes: Array[Boxed[Boxing], BOXED] }
-struct Boxed[T] { cells: Array[T, BOXED] }
-comptime BOXED = size_of[Sized]()
+comptime Sized = Boxed<Boxing>
+struct Boxing { next: *Sized, boxes: Array<Boxed<Boxing>, BOXED> }
+struct Boxed<T> { cells: Array<T, BOXED> }
+comptime BOXED = size_of<Sized>()
 fn main() { }

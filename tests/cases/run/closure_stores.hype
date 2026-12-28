@@ -12,20 +12,20 @@ use core.sync.Mutex
 use core.vec.Vec
 use std.out.Out
 
-struct Item { name: &Str, seen: Option[Id[Item]] }
+struct Item { name: &Str, seen: Option<Id<Item>> }
 
 fn run(f: fn()) {
     f()
 }
 
-fn both[T](a: &mut T, b: T, f: fn(&mut T, T)) {
+fn both<T>(a: &mut T, b: T, f: fn(&mut T, T)) {
     f(a, b.move())
 }
 
 fn captured(heap: Heap)
         uses Out {
     let text = String.from(heap, "text")
-    mut kept: Vec[&Str] = Vec.new(heap)
+    mut kept: Vec<&Str> = Vec.new(heap)
     run(|| kept.push(text.as_str()))
     run(|| run(|| kept.push(text.as_str())))
     mut add = |count: usize| {
@@ -40,8 +40,8 @@ fn captured(heap: Heap)
 fn given(heap: Heap)
         uses Out {
     let text = String.from(heap, "text")
-    mut kept: Vec[&Str] = Vec.new(heap)
-    let names: Mutex[Vec[&Str]] = Mutex.new(Vec.new(heap))
+    mut kept: Vec<&Str> = Vec.new(heap)
+    let names: Mutex<Vec<&Str>> = Mutex.new(Vec.new(heap))
     names.lock(|names| names.push(text.as_str()))
     names.lock(|names| kept.push(names[0]))
     mut last = "none"
@@ -49,14 +49,14 @@ fn given(heap: Heap)
     Out.print(last)
 }
 
-fn gives(items: &[Item]) -> Option[&Str] {
+fn gives(items: &[Item]) -> Option<&Str> {
     items.first().map(|item| item.name)
 }
 
 fn updated(heap: Heap)
         uses Out {
     let text = String.from(heap, "imp")
-    mut items: SlotMap[Item] = SlotMap.new(heap)
+    mut items: SlotMap<Item> = SlotMap.new(heap)
     let orc = items.add(Item(name: "orc", seen: None))
     let elf = items.add(Item(name: "elf", seen: None))
     let imp = items.update(orc, |item, others| {

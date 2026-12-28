@@ -42,7 +42,7 @@ pub unsafe fn screens(methods: &AppKitMethods) -> (list: Id, count: usize) {
 }
 
 /// The one of this number, or None where it is gone.
-pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option[Id] {
+pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option<Id> {
     unsafe {
         let (list:, count:) = screens(methods)
         for at in 0..count {
@@ -55,7 +55,7 @@ pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option[Id] {
     None
 }
 
-pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Vec[Monitor] {
+pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Vec<Monitor> {
     let asked = &methods.foundation
     mut monitors = Vec.new(heap)
     unsafe {

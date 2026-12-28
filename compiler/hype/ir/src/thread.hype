@@ -20,31 +20,31 @@ pub struct Threader {
     preds: Preds,
     dominators: Dominators,
     /// How each block went on as the walk began, by its index.
-    ends: Vec[End],
+    ends: Vec<End>,
     /// The nearest block that a single way leads to among each and those that dominate it, by its index: on
     /// that way the test before it is known.
-    alone: Vec[Option[BlockId]],
+    alone: Vec<Option<BlockId>>,
     /// The block of each instruction, by its index.
-    homes: Vec[BlockId],
+    homes: Vec<BlockId>,
     /// The nearest block that dominates all those that read a value, but the one that gives it.
-    readers: Vec[Option[BlockId]],
+    readers: Vec<Option<BlockId>>,
     /// The tests that a `Holds` says hold, of each block those from its place in `holds_of` on.
-    holds: Vec[Test],
-    holds_of: Vec[usize],
+    holds: Vec<Test>,
+    holds_of: Vec<usize>,
     /// What reads a value in another block now, where that is not the value.
-    stands: Vec[Option[Stand]],
+    stands: Vec<Option<Stand>>,
     /// What each instruction of the block is in a copy of it, by its place there.
-    copies: Vec[ValueId],
+    copies: Vec<ValueId>,
     /// The values of the block that those after it read, first those of one way on.
-    read: Vec[ValueId],
-    values: Vec[ValueId],
+    read: Vec<ValueId>,
+    values: Vec<ValueId>,
     /// The new blocks that give what the block before them does, in their order.
-    between: Vec[BlockId],
+    between: Vec<BlockId>,
     order: Order,
     /// Whether a way leads to a copy of each block now, by its index.
-    is_copied: Vec[bool],
+    is_copied: Vec<bool>,
     /// The blocks that a way is led past.
-    passed: Vec[BlockId],
+    passed: Vec<BlockId>,
 }
 
 /// A parameter that stands for a value, and its block.
@@ -326,7 +326,7 @@ impl Threader {
     }
 
     /// Whether a test holds on a way, by the tests that lead there.
-    fn decided(self: &Self, function: &Function, way: WayTo, test: Test) -> Option[bool] {
+    fn decided(self: &Self, function: &Function, way: WayTo, test: Test) -> Option<bool> {
         mut way = way
         for _ in 0..ABOVE_MAX {
             let from = way.from.index()
@@ -389,7 +389,7 @@ impl Threader {
         id: BlockId,
         way: BlockId,
         test: Test,
-    ) -> Option[bool] {
+    ) -> Option<bool> {
         let args = args_of(function, way)
         let start = block.params.start()
         mut test = test.by(|value| {
@@ -418,7 +418,7 @@ impl Threader {
         block: Block,
         yes: BlockId,
         no: BlockId,
-    ) -> Option[usize] {
+    ) -> Option<usize> {
         mut of_yes = 0_usize
         for to in &[yes, no] {
             let to = *to
@@ -657,7 +657,7 @@ struct Idle {
 }
 
 /// The loop that starts at a block, where it counts by one while it is below a number that stays: that has an end and no panic.
-fn idle(function: &Function, id: BlockId) -> Option[Idle] {
+fn idle(function: &Function, id: BlockId) -> Option<Idle> {
     let block = function.blocks[id]
     if block.params.len() != 1 || !is_silent(function, block) {
         return None
@@ -712,7 +712,7 @@ fn is_silent(function: &Function, block: Block) -> bool {
 }
 
 /// The test of a block that does nothing else and takes nothing: of a word and a constant.
-fn tested(function: &Function, id: BlockId) -> Option[Test] {
+fn tested(function: &Function, id: BlockId) -> Option<Test> {
     let block = function.blocks[id]
     let test = match block.end {
         .Branch(test:, ..) => test,
@@ -725,7 +725,7 @@ fn tested(function: &Function, id: BlockId) -> Option[Test] {
 }
 
 /// Whether a test of words holds where another one does.
-fn implied(function: &Function, known: Test, test: Test) -> Option[bool] {
+fn implied(function: &Function, known: Test, test: Test) -> Option<bool> {
     if known.lhs != test.lhs {
         return None
     }

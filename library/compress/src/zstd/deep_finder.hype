@@ -10,12 +10,12 @@ use zstd.steps.Steps
 
 /// The places where each four or five bytes were, by a hash of them, the last one first. A place is its low 32 bits.
 pub struct DeepFinder {
-    heads: Vec[u32],
+    heads: Vec<u32>,
     head_bits: u32,
     /// How many bits of eight bytes are not hashed.
     past: u64,
     /// The place before each with its hash, by as many of its low bits as the window has.
-    before: Vec[u32],
+    before: Vec<u32>,
     window: usize,
     /// Up to where the places are known.
     known: usize,

@@ -1,5 +1,5 @@
 src/main.hype:4:14: error: `Missing` is not declared
-fn unread[M: Missing](x: M) {
+fn unread<M: Missing>(x: M) {
              ^^^^^^^
 src/main.hype:5:10: error: `M` is not copyable: `.move()` gives it away
     take(x)
@@ -8,28 +8,28 @@ src/main.hype:6:10: error: `M` is not copyable: `.move()` gives it away
     take(x)
          ^
 src/main.hype:8:29: error: this is behind a reference, and what is not copyable is not moved out of one
-fn unbound[M](x: &M) { take(*x) }
+fn unbound<M>(x: &M) { take(*x) }
                             ^^
 src/main.hype:9:14: error: `Missing` is not declared
 trait Built: Missing { }
              ^^^^^^^
 src/main.hype:10:34: error: this is behind a reference, and what is not copyable is not moved out of one
-fn built[M: Built](x: &M) { take(*x) }
+fn built<M: Built>(x: &M) { take(*x) }
                                  ^^
 src/main.hype:11:7: error: `Circle` is bounded by itself, through its own bounds
 trait Circle: Circle { }
       ^^^^^^
 src/main.hype:12:38: error: this is behind a reference, and what is not copyable is not moved out of one
-fn circular[M: Circle](x: &M) { take(*x) }
+fn circular<M: Circle>(x: &M) { take(*x) }
                                      ^^
 src/main.hype:13:27: error: `Missing` is not declared
 trait Listed { type Item: Missing }
                           ^^^^^^^
 src/main.hype:14:39: error: this is behind a reference, and what is not copyable is not moved out of one
-fn item[M: Listed](x: &M.Item) { take(*x) }
+fn item<M: Listed>(x: &M.Item) { take(*x) }
                                       ^^
 src/main.hype:16:9: error: `Missing` is not declared
-impl[T: Missing] Held[T] {
+impl<T: Missing> Held<T> {
         ^^^^^^^
 src/main.hype:17:33: error: this is behind a reference, and what is not copyable is not moved out of one
     fn read(self: &Self) -> T { self.value }

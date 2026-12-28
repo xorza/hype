@@ -39,14 +39,14 @@ use syntax.name.is_name
 pub struct Wanted {
     pub repository: Repository,
     /// Its folder from the repository's root.
-    pub folder: Option[&Str],
+    pub folder: Option<&Str>,
     /// What the dependency is named: the package's part of its name where nothing is given.
-    pub label: Option[&Str],
+    pub label: Option<&Str>,
     /// The version or the commit: the highest version where none is given.
-    pub at: Option[At],
+    pub at: Option<At>,
 }
 
-pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
+pub fn add(heap: Heap, wanted: Wanted) -> Result<(), LoadError>
         uses Clock, Env, Fs, Out, Processes {
     mut listing = Listing.read(heap, ".")?
     let path = listing.path(heap, listing.here)
@@ -124,12 +124,12 @@ fn package_folder(
     kept: &Kept,
     address: &Str,
     by: &Str,
-) -> Result[String, LoadError]
+) -> Result<String, LoadError>
         uses Fs {
     if kept.list.has(MANIFEST_FILE) {
         return Ok(String.new(heap))
     }
-    mut folders: Vec[String] = Vec.new(heap)
+    mut folders: Vec<String> = Vec.new(heap)
     // A repository says by its workspace which of its packages are for others to see.
     if kept.list.has(WORKSPACE_FILE) {
         let place = graph.read_kept_workspace(kept, "", address)?
@@ -159,7 +159,7 @@ fn package_folder(
 }
 
 /// Writes a manifest's text in the one style, over the text `before` that it was made of.
-pub fn write_formatted(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[(), LoadError]
+pub fn write_formatted(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result<(), LoadError>
         uses Clock, Fs {
     let ast = Ast.parse_manifest(heap, text)
     assert(ast.errors().is_empty())
@@ -178,7 +178,7 @@ fn shared_label(
     label: &Str,
     name: &Str,
     by: &Str,
-) -> Result[Option[String], LoadError]
+) -> Result<Option<String>, LoadError>
         uses Fs {
     let here = listing.here
     if label_of(heap, listing, here, name)? is Some(label) {
@@ -202,7 +202,7 @@ fn shared_label(
 }
 
 /// Holds that `label` is a name for a dependency.
-fn named(heap: Heap, label: &Str, by: &Str) -> Result[(), LoadError] {
+fn named(heap: Heap, label: &Str, by: &Str) -> Result<(), LoadError> {
     if label == CORE {
         fail refused(heap, by, EditError.Core)
     }
@@ -213,7 +213,7 @@ fn named(heap: Heap, label: &Str, by: &Str) -> Result[(), LoadError] {
 }
 
 /// Holds that no dependency has the name `label`, here or where a name is one with those here.
-fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result[(), LoadError] {
+fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result<(), LoadError> {
     let here = listing.here
     // A name of the workspace is one for all its members, so none of them may have it for another.
     let is_taken = listing.files.iter().any(|file| {
@@ -232,7 +232,7 @@ fn label_of(
     listing: &mut Listing,
     of: Stating,
     name: &Str,
-) -> Result[Option[String], LoadError]
+) -> Result<Option<String>, LoadError>
         uses Fs {
     for nth in 0..listing.dependencies(of).len() {
         if listing.package_name(heap, of, nth)?.as_str() == name {

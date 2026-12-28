@@ -3,7 +3,7 @@ name = "corpus.err_beside_wrong_counts"
 //- src/main.hype
 // Of a call with another number of arguments than its function takes, each that has a parameter is held to
 // it, a closure is checked as it stands, and the bounds of what is known are asked.
-fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a { (a:, t:) }
+fn in_tuple<T>(f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a { (a:, t:) }
 fn change_each(v: &mut i32, f: &fn(&mut i32)) { f(v) }
 fn a(captured: &i64) {
     let kept = 1_i64
@@ -35,12 +35,12 @@ fn g(mut v: i32) {
 fn h(mut v: i32) {
     change_each(&mut v, |n| *runs *= 2)
 }
-fn run[T](f: T) { }
+fn run<T>(f: T) { }
 fn runs(x: i32) { }
 fn one(f: &fn(&i64) -> i64, a: i64) { }
-fn gen[T](f: &fn(&i64, T) -> T, a: T, b: i64) { }
-fn par[T](f: &fn(&i64, T) -> i64, a: T, b: i64) { }
-fn ret[T](f: &fn(&i64) -> T, a: T, b: i64) { }
+fn gen<T>(f: &fn(&i64, T) -> T, a: T, b: i64) { }
+fn par<T>(f: &fn(&i64, T) -> i64, a: T, b: i64) { }
+fn ret<T>(f: &fn(&i64) -> T, a: T, b: i64) { }
 fn a4() { one(|a| missing) }
 fn b4() { gen(|a, t| missing, 1_i32) }
 fn c4() { par(|a, t| missing, 1_i32) }
@@ -49,21 +49,21 @@ fn e4() { ret(|a| { let x = missing
     x }, 1_i32) }
 fn f4() { gen(|a, t| { let x = missing
     x }, 1_i32) }
-struct V[T] { a: T }
-impl[T] V[T] {
+struct V<T> { a: T }
+impl<T> V<T> {
     fn put(self: &mut Self, x: T) { }
     fn own(self: Self, x: T) { }
     fn see(self: &Self, x: T) { }
 }
-fn two[T](a: &mut V[T], x: T) { }
-fn owned[T](a: V[T], x: T) { }
+fn two<T>(a: &mut V<T>, x: T) { }
+fn owned<T>(a: V<T>, x: T) { }
 fn a6() { V.put(1_i32) }
 fn b6(x: i32) { V.put(x) }
 fn c6(x: i32) { V.own(x) }
 fn d6(x: i32) { V.see(x) }
 fn e6(x: i32) { two(x) }
 fn f6(x: i32) { owned(x) }
-fn g6(x: i32) { V[i32].own(x) }
-fn h6(x: i32) { V[i32].see(x) }
-fn i(x: i32) { two[i32](x) }
+fn g6(x: i32) { V<i32>.own(x) }
+fn h6(x: i32) { V<i32>.see(x) }
+fn i(x: i32) { two<i32>(x) }
 fn main() { }

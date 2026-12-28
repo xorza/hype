@@ -18,7 +18,7 @@ use source.source_file.SourceFile
 comptime VERSION: &Str = "2.0"
 
 @derive(Encode)
-struct Answer[T] { jsonrpc: &Str, id: &Json, result: T }
+struct Answer<T> { jsonrpc: &Str, id: &Json, result: T }
 
 @derive(Encode)
 struct Refusal { jsonrpc: &Str, id: &Json, error: RefusalError }
@@ -27,13 +27,13 @@ struct Refusal { jsonrpc: &Str, id: &Json, error: RefusalError }
 struct RefusalError { code: i32, message: &Str }
 
 @derive(Encode)
-struct Notice[T] { jsonrpc: &Str, method: &Str, params: T }
+struct Notice<T> { jsonrpc: &Str, method: &Str, params: T }
 
 @derive(Encode)
-struct Request[I, T] { jsonrpc: &Str, id: I, method: &Str, @JsonOmit params: Option[T] }
+struct Request<I, T> { jsonrpc: &Str, id: I, method: &Str, @JsonOmit params: Option<T> }
 
 /// Appends the message `value` to `out`.
-fn say[T: Encode](heap: Heap, value: &T, out: &mut String) {
+fn say<T: Encode>(heap: Heap, value: &T, out: &mut String) {
     let text = json.write(heap, value, Layout.OneLine) catch _ {
         panic("no number of the protocol is a float")
     }
@@ -41,7 +41,7 @@ fn say[T: Encode](heap: Heap, value: &T, out: &mut String) {
 }
 
 /// Answers the request `id`.
-pub fn answer[T: Encode](heap: Heap, id: &Json, result: T, out: &mut String) {
+pub fn answer<T: Encode>(heap: Heap, id: &Json, result: T, out: &mut String) {
     say(heap, &Answer(jsonrpc: VERSION, id:, result: result.move()), out)
 }
 
@@ -57,16 +57,16 @@ pub fn refuse(heap: Heap, id: &Json, code: i32, message: &Str, out: &mut String)
     say(heap, &Refusal(jsonrpc: VERSION, id:, error: RefusalError(code:, message:)), out)
 }
 
-pub fn notify[T: Encode](heap: Heap, method: &Str, params: T, out: &mut String) {
+pub fn notify<T: Encode>(heap: Heap, method: &Str, params: T, out: &mut String) {
     say(heap, &Notice(jsonrpc: VERSION, method:, params: params.move()), out)
 }
 
 /// Asks the editor for what `method` is.
-pub fn ask[I: Encode, T: Encode](
+pub fn ask<I: Encode, T: Encode>(
     heap: Heap,
     id: I,
     method: &Str,
-    params: Option[T],
+    params: Option<T>,
     out: &mut String,
 ) {
     say(heap, &Request(jsonrpc: VERSION, id: id.move(), method:, params: params.move()), out)

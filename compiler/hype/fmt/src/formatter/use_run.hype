@@ -16,12 +16,12 @@ struct Keyed { key: String, line: UseLine }
 
 /// Neighbouring `use` lines: those of one module are one, and they and the names in each are in
 /// order.
-pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
+pub(parent) fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
     let heap = f.heap
     let ast = f.ast
     let text = f.text
-    mut lines: Vec[UseLine] = Vec.new(heap)
-    mut plain: Vec[Keyed] = Vec.new(heap)
+    mut lines: Vec<UseLine> = Vec.new(heap)
+    mut plain: Vec<Keyed> = Vec.new(heap)
     for line in run.move() {
         if line.line.is_alone() {
             lines.push(line.move())
@@ -31,7 +31,7 @@ pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
         }
     }
     plain.as_mut_slice().sort_by(|a, b| a.key.cmp(&b.key))
-    mut last_module: Option[String] = None
+    mut last_module: Option<String> = None
     for each in plain.move() {
         let Keyed(key: module, line:) = each.move()
         // What is in no module has no path to stand after.
@@ -47,7 +47,7 @@ pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
             last_module = Some(module.move())
         }
     }
-    mut sorted: Vec[Keyed] = Vec.new(heap)
+    mut sorted: Vec<Keyed> = Vec.new(heap)
     for each in lines.move() {
         mut line = each.move()
         if !line.line.is_commented() {

@@ -5,28 +5,28 @@ src/main.hype:8:33: error: `Missing` is not declared
 impl Gives for Made { type Of = Missing }
                                 ^^^^^^^
 src/main.hype:9:20: error: `Missing` is not declared
-fn both[T: Plain + Missing](it: T) { }
+fn both<T: Plain + Missing>(it: T) { }
                    ^^^^^^^
 src/main.hype:10:10: error: `Other` does not implement `Plain`
 fn a() { both(Other()) }
          ^^^^^^^^^^^^^
 src/main.hype:9:12: note: required by this bound
-fn both[T: Plain + Missing](it: T) { }
+fn both<T: Plain + Missing>(it: T) { }
            ^^^^^
 src/main.hype:12:12: error: `Missing` is not declared
-fn lent[T: Missing](it: &T) { }
+fn lent<T: Missing>(it: &T) { }
            ^^^^^^^
 src/main.hype:13:15: error: expected `&_`, found an integer
 fn c() { lent(1) }
               ^
 src/main.hype:15:17: error: `Str` has no size of its own, and `T` of `copied` takes no such type: a parameter marked `@unsized` does
-fn d() { copied[Str]("a", true) }
+fn d() { copied<Str>("a", true) }
                 ^^^
 src/main.hype:15:22: error: expected `Str`, found `&Str`
-fn d() { copied[Str]("a", true) }
+fn d() { copied<Str>("a", true) }
                      ^^^
 src/main.hype:17:29: error: `Missing` is not declared
-fn unread[T](it: &T, other: Missing) { }
+fn unread<T>(it: &T, other: Missing) { }
                             ^^^^^^^
 src/main.hype:19:10: error: expected 2 arguments, found 1
 fn g() { unread(1) }

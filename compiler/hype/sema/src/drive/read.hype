@@ -91,7 +91,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
 }
 
 /// The packages that `is_left` says are to be checked, each before those it depends on, as they are taken from the end.
-pub(parent) fn in_order(program: &Program, is_left: &mut fn(PackageId) -> bool) -> Vec[PackageId] {
+pub(parent) fn in_order(program: &Program, is_left: &mut fn(PackageId) -> bool) -> Vec<PackageId> {
     mut left = Vec.new(program.heap)
     for package in program.sources.packages.ids() {
         if is_left(package) {
@@ -114,7 +114,7 @@ fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
 
 /// Reads what every module declares, and says which structs hold others, each after those it
 /// holds, or `None` where what the library declares is not what the compiler asks of it.
-fn read_declarations(program: &mut Program, first: ModuleId) -> Option[Vec[DefId]] {
+fn read_declarations(program: &mut Program, first: ModuleId) -> Option<Vec<DefId>> {
     mut resolver = Resolver.new(program, first)
     resolver.declarations = Some(Declarations.new(resolver.program.heap))
     generics(&mut resolver)

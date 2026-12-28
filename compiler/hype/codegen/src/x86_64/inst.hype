@@ -202,7 +202,7 @@ impl RoundMode {
 }
 
 /// The instructions that do nothing which Intel's manual recommends, by how long they are less one.
-comptime NOPS: Array[Array[u8, 9], 9] = [
+comptime NOPS: Array<Array<u8, 9>, 9> = [
     [0x90, 0, 0, 0, 0, 0, 0, 0, 0],
     [0x66, 0x90, 0, 0, 0, 0, 0, 0, 0],
     [0x0f, 0x1f, 0, 0, 0, 0, 0, 0, 0],
@@ -405,7 +405,7 @@ fn load_opcode(width: Width, extension: Extension) -> (is_wide: bool, is_second:
 impl Inst {
     /// Appends the bytes of the instruction. A distance the linker or a label fills in is its
     /// last four.
-    pub(parent) fn encode(self: Self, bytes: &mut Vec[u8]) {
+    pub(parent) fn encode(self: Self, bytes: &mut Vec<u8>) {
         mut out = Encoding.of(bytes)
         match self {
             .MovImm(rd:, imm:) => {

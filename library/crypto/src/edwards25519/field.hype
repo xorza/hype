@@ -141,7 +141,7 @@ impl Element {
     /// Consistent with RFC 7748, the most significant bit (the high bit of the last byte) is ignored, and non-canonical
     /// values (2²⁵⁵-19 through 2²⁵⁵-1) are accepted. Note that this is laxer than specified by RFC 8032, but consistent with
     /// most Ed25519 implementations.
-    pub fn from_bytes(x: &Array[u8, 32]) -> Element {
+    pub fn from_bytes(x: &Array<u8, 32>) -> Element {
         Element(
             // Bits 0:51 (bytes 0:8, bits 0:64, shift 0, mask 51).
             l0: le_u64(&x[0..8]) & MASK_LOW_51_BITS,
@@ -158,7 +158,7 @@ impl Element {
     }
 
     /// The canonical 32-byte little-endian encoding.
-    pub fn bytes(self: &Self) -> Array[u8, 32] {
+    pub fn bytes(self: &Self) -> Array<u8, 32> {
         let t = self.reduce()
 
         // Pack five 51-bit limbs into four 64-bit words:
@@ -167,7 +167,7 @@ impl Element {
         //    ├──l4──┼──l3──┼──l2──┼──l1──┼──l0──┤
         //   ├───u3───┼───u2───┼───u1───┼───u0───┤
         // 256      192      128       64        0
-        mut out = Array[u8, 32].filled(0)
+        mut out = Array<u8, 32>.filled(0)
         le_put_u64(&mut out, (t.l1 << 51) | t.l0)
         le_put_u64(&mut out[8..], (t.l2 << (102 - 64)) | (t.l1 >> (64 - 51)))
         le_put_u64(&mut out[16..], (t.l3 << (153 - 128)) | (t.l2 >> (128 - 102)))

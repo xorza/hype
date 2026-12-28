@@ -12,7 +12,7 @@ comptime K2 = 0x8F1BBCDC_u32
 comptime K3 = 0xCA62C1D6_u32
 
 pub(parent) fn block(dig: &mut Digest, p: &[u8]) {
-    mut w = Array[u32, 16].filled(0)
+    mut w = Array<u32, 16>.filled(0)
 
     mut p = p
     while p.len() >= BLOCK_SIZE {

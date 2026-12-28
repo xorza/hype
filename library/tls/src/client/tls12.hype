@@ -47,7 +47,7 @@ pub enum Tls12State {
 
 impl Tls12State {
     /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result<(), Error>
             uses Clock, Random {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
@@ -64,7 +64,7 @@ impl Tls12State {
         return ()
     }
 
-    pub fn awaited_verdict(self: &Self) -> Option[AwaitedVerdict] {
+    pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict> {
         match self {
             .AwaitVerdict(state) => Some(state.awaited()),
             _ => None,
@@ -74,8 +74,8 @@ impl Tls12State {
     pub fn handle_verdict(
         self: &mut Self,
         common: &mut CommonState,
-        verdict: Result[(), CertificateError],
-    ) -> Result[(), Error]
+        verdict: Result<(), CertificateError>,
+    ) -> Result<(), Error>
             uses Clock, Random {
         *self = match replace(self, Tls12State.Failed) {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
@@ -92,7 +92,7 @@ impl Tls12State {
         }
     }
 
-    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+    pub fn traffic(self: &mut Self) -> Option<&mut Traffic> {
         match self {
             .ExpectTraffic(traffic) => Some(traffic),
             _ => None,
@@ -125,7 +125,7 @@ pub fn handle_server_hello(
     suite: Tls12CipherSuite,
     transcript: HandshakeHash,
     input: ClientHelloInput,
-) -> Result[Tls12State, Error] from input {
+) -> Result<Tls12State, Error> from input {
     let exts: &ServerExtensions = &server_hello.extensions
     let illegal = AlertDescription.IllegalParameter
     let randoms = ConnectionRandoms(client: input.random, server: server_hello.random)
@@ -214,7 +214,7 @@ pub fn handle_server_hello(
 pub struct ExpectCertificate { hs: Handshake, may_send_cert_status: bool }
 
 impl ExpectCertificate {
-    fn handle(self: Self, common: &CommonState, m: Message) -> Result[Tls12State, Error] {
+    fn handle(self: Self, common: &CommonState, m: Message) -> Result<Tls12State, Error> {
         let ExpectCertificate(hs:, may_send_cert_status:) = self.move()
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
@@ -246,7 +246,7 @@ pub struct ExpectServerKx {
 }
 
 impl ExpectServerKx {
-    fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[Tls12State, Error] {
+    fn handle(self: Self, common: &mut CommonState, m: Message) -> Result<Tls12State, Error> {
         let ExpectServerKx(hs:, server_cert:, may_send_cert_status:) = self.move()
         mut hs = hs.move()
         mut server_cert = server_cert.move()
@@ -294,11 +294,11 @@ pub struct ExpectServerDone {
     hs: Handshake,
     server_cert: ServerCertDetails,
     server_kx: ServerKeyExchange,
-    client_auth: Option[ClientAuthDetails],
+    client_auth: Option<ClientAuthDetails>,
 }
 
 impl ExpectServerDone {
-    fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[Tls12State, Error] {
+    fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<Tls12State, Error> {
         mut state = self.move()
         let is_asked = state.client_auth is Some(_)
         match &m.payload {
@@ -335,8 +335,8 @@ impl ExpectServerDone {
     fn handle_verdict(
         self: Self,
         common: &mut CommonState,
-        verdict: Result[(), CertificateError],
-    ) -> Result[Tls12State, Error]
+        verdict: Result<(), CertificateError>,
+    ) -> Result<Tls12State, Error>
             uses Clock, Random {
         // 1. Verify the cert chain.
         verdict catch error {
@@ -388,7 +388,7 @@ impl ExpectServerDone {
             fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
         }
         mut client_kx = Vec.new(common.heap)
-        PayloadU8[NonEmpty].new(pub_key.move()).encode(&mut client_kx)
+        PayloadU8<NonEmpty>.new(pub_key.move()).encode(&mut client_kx)
         let client_kx = Payload(bytes: client_kx.move())
         emit(common, &mut transcript, &HandshakePayload.ClientKeyExchange(client_kx.move()))
         // Note: EMS handshake hash only runs up to ClientKeyExchange.
@@ -426,7 +426,7 @@ fn verify_server_kx(
     hs: &Handshake,
     server_cert: &ServerCertDetails,
     server_kx: &ServerKeyExchange,
-) -> Result[(), Error] {
+) -> Result<(), Error> {
     // Check the signature is compatible with the ciphersuite.
     if !hs.suite.sign().contains(&server_kx.dss.scheme) {
         fail common.misbehaved(
@@ -455,7 +455,7 @@ pub struct Ending {
 }
 
 /// `ticket` is the new one of the server, if it sent one.
-pub struct ExpectCcs { ending: Ending, ticket: Option[NewSessionTicketPayload] }
+pub struct ExpectCcs { ending: Ending, ticket: Option<NewSessionTicketPayload> }
 
 impl Ending {
     fn next(self: Self, must_issue_new_ticket: bool) -> Tls12State {
@@ -466,7 +466,7 @@ impl Ending {
         }
     }
 
-    fn handle_new_ticket(self: Self, m: Message) -> Result[Tls12State, Error] {
+    fn handle_new_ticket(self: Self, m: Message) -> Result<Tls12State, Error> {
         mut ending = self.move()
         let unexpected = inappropriate_message(&m)
         let (nst:, encoded:) = match m.payload.move() {
@@ -478,7 +478,7 @@ impl Ending {
     }
 
     /// Keeps the session for other connections by the same settings.
-    fn save_session(self: &Self, common: &CommonState, ticket: Option[NewSessionTicketPayload])
+    fn save_session(self: &Self, common: &CommonState, ticket: Option<NewSessionTicketPayload>)
             uses Clock {
         // "the client SHOULD NOT offer an abbreviated handshake to resume a session that does not use an extended master secret"
         // - RFC7627 5.3
@@ -515,7 +515,7 @@ impl Ending {
 }
 
 impl ExpectCcs {
-    fn handle_ccs(self: Self, common: &mut CommonState, m: &Message) -> Result[Tls12State, Error] {
+    fn handle_ccs(self: Self, common: &mut CommonState, m: &Message) -> Result<Tls12State, Error> {
         receive_ccs(common, &self.ending.secrets, m)?
         Tls12State.ExpectFinished(self.move())
     }
@@ -524,7 +524,7 @@ impl ExpectCcs {
         self: Self,
         common: &mut CommonState,
         m: &Message,
-    ) -> Result[Tls12State, Error]
+    ) -> Result<Tls12State, Error>
             uses Clock {
         let ExpectCcs(ending:, ticket:) = self.move()
         mut ending = ending.move()

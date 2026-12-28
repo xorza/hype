@@ -27,7 +27,7 @@ fn if_asked(f: fn(), is_asked: bool) {
         f()
     }
 }
-fn never_generic[T](f: T) { }
+fn never_generic<T>(f: T) { }
 // The `fn` is what another closure holds.
 fn passed_never(f: fn()) {
     never(move || f())

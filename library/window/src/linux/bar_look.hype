@@ -42,7 +42,7 @@ pub struct Look {
     pub is_maximized: bool,
     pub can: Abilities,
     /// Where the pointer is.
-    pub hovered: Option[BarButton],
+    pub hovered: Option<BarButton>,
 }
 
 /// Colors as `wl_shm`'s first format has them: alpha, red, green, blue.
@@ -58,7 +58,7 @@ impl Look {
     }
 
     /// The button that is the `nth` from the right.
-    fn button(self: &Self, nth: usize) -> Option[BarButton] {
+    fn button(self: &Self, nth: usize) -> Option<BarButton> {
         match nth {
             0 => Some(BarButton.Close),
             1 if self.can.maximize => Some(BarButton.Maximize),
@@ -70,7 +70,7 @@ impl Look {
 
     /// The button at `place` of a bar that is `width` points wide, or None beside them. The corner is the last button's, so a maximized window is closed
     /// by a pointer that is thrown there.
-    pub fn button_at(self: &Self, place: Place, width: i32) -> Option[BarButton] {
+    pub fn button_at(self: &Self, place: Place, width: i32) -> Option<BarButton> {
         let from_right = greater(f64.from(width) - MARGIN - place.x, 0.0)
         let nth = (from_right / CELL).floor()
         if nth > 2.0 {
@@ -276,7 +276,7 @@ test "a part of a color is a color between" {
 }
 
 @when(test)
-fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Vec[u32] {
+fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Vec<u32> {
     let size = Pixels(width:, height: 36 * scale)
     mut pixels = Vec.filled(heap, usize.from(width * size.height), 0_u32)
     look.paint(pixels.as_mut_slice(), size, f64.from(scale))
@@ -284,7 +284,7 @@ fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Vec[u32] {
 }
 
 test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {
-    let at = |pixels: &Vec[u32], x: usize, y: usize| pixels[y * 200 + x]
+    let at = |pixels: &Vec<u32>, x: usize, y: usize| pixels[y * 200 + x]
     let bar = painted(heap, PLAIN, 200, 1)
     assert(at(&bar, 0, 0) == 0xff2e_2e32)
     assert(at(&bar, 199, 35) == 0xff2e_2e32)

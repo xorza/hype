@@ -9,7 +9,7 @@ use core.slot_map.SlotMap
 struct Item { health: i32 }
 
 fn changed(heap: Heap) {
-    mut items: SlotMap[Item] = SlotMap.new(heap)
+    mut items: SlotMap<Item> = SlotMap.new(heap)
     let one = items.add(Item(health: 1))
     let held = &items[one]
     items.remove(one).drop()
@@ -18,7 +18,7 @@ fn changed(heap: Heap) {
     for (id:, ..) in &items {
         items.remove(id).drop()
     }
-    mut table: SideTable[Item, i32] = SideTable.new(heap)
+    mut table: SideTable<Item, i32> = SideTable.new(heap)
     table.insert(one, 1).drop()
     for (id:, ..) in &table {
         table.remove(id).drop()

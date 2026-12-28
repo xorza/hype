@@ -17,19 +17,19 @@ use process.find_program
 struct Paths { list: String }
 
 impl Env for Paths {
-    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+    fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         let none: &[&Str] = &[]
         Ok(none)
     }
 
-    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+    fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         assert(name == "PATH")
         let list: *Str = self.list.as_str()
         // It lives as long as the test.
         Ok(Some(unsafe { &*list }))
     }
 
-    fn executable(self: &Self, _heap: Heap) -> Result[String, IoError] {
+    fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
         panic("nobody asks for it")
     }
 }
@@ -38,7 +38,7 @@ fn at(heap: Heap, folder: &String, inner: &Str) -> String {
     path.join(heap, folder.as_str(), inner)
 }
 
-test "a program is the first file of the name that may be run" fn(heap: Heap) -> Result[(), IoError]
+test "a program is the first file of the name that may be run" fn(heap: Heap) -> Result<(), IoError>
         uses Fs {
     let whole = "build/find-program"
     make_empty(heap, whole)?
@@ -71,7 +71,7 @@ test "a program is the first file of the name that may be run" fn(heap: Heap) ->
     let found = with Env = Paths(list: list.move()) { find_program(heap, "tool") }
     // On Windows a file is one that may be run.
     let expected = at(heap, &real, if is_windows { "data/tool.exe" } else { "program/tool" })
-    let expected: Result[Option[String], VarError] = Ok(Some(expected.move()))
+    let expected: Result<Option<String>, VarError> = Ok(Some(expected.move()))
     assert(found == expected)
     Fs.remove_all(heap, whole)
 }

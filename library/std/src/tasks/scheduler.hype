@@ -34,20 +34,20 @@ pub struct Scheduler {
     /// One for each processor. The first is `main`'s thread, and `Idle.started` says how many run.
     pub workers: *mut Worker,
     worker_count: usize,
-    idle: Mutex[Idle],
+    idle: Mutex<Idle>,
     /// The lock of what links the tasks to each other, their scopes and groups, and of whatever stops one.
-    pub waits: Mutex[Waits],
+    pub waits: Mutex<Waits>,
     pub pool: Pool,
     pub poller: Poller,
     pub requests: Requests,
     /// The records of sockets that are of none.
-    sources: Mutex[Option[*mut Source]],
+    sources: Mutex<Option<*mut Source>>,
     /// The time until which the keeper waits in the poller, `NEVER` where it waits for no timer, and 0 while
     /// nobody waits there. As the `pollUntil` of
     /// [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go).
-    kept_until_ns: Atomic[i64],
+    kept_until_ns: Atomic<i64>,
     /// The clock of the `World` whose tasks it runs, or `None` where they are the program's.
-    pub world_ns: Option[*Atomic[i64]],
+    pub world_ns: Option<*Atomic<i64>>,
 }
 
 /// What the lock of the scopes and groups guards beside the links that run through the tasks.
@@ -62,9 +62,9 @@ unsafe impl Sync for Scheduler { }
 /// The bytes of each of the parts that lie one after another, whole pages.
 fn sizes(count: usize) -> (scheduler: usize, workers: usize, standings: usize) {
     (
-        scheduler: whole_pages(size_of[Scheduler]()),
-        workers: whole_pages(count * size_of[Worker]()),
-        standings: whole_pages(count * size_of[Standing]()),
+        scheduler: whole_pages(size_of<Scheduler>()),
+        workers: whole_pages(count * size_of<Worker>()),
+        standings: whole_pages(count * size_of<Standing>()),
     )
 }
 
@@ -97,7 +97,7 @@ impl Scheduler {
         worker_count: usize,
         idle: Idle,
         poller: Poller,
-        world_ns: Option[*Atomic[i64]],
+        world_ns: Option<*Atomic<i64>>,
     ) -> Scheduler {
         Scheduler(
             workers:,
@@ -168,18 +168,18 @@ impl Scheduler {
 
     /// As `open`, of a file that is no socket.
     @when(target.os != Os.Macos)
-    pub unsafe fn open_file(self: &Self, number: usize) -> Result[*mut Source, i32] {
+    pub unsafe fn open_file(self: &Self, number: usize) -> Result<*mut Source, i32> {
         unsafe { self.open(number, Family.V4) }
     }
 
     /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
-    pub unsafe fn open(self: &Self, number: usize, family: Family) -> Result[*mut Source, i32] {
+    pub unsafe fn open(self: &Self, number: usize, family: Family) -> Result<*mut Source, i32> {
         unsafe {
             let scheduler: *Scheduler = self
             let scheduler = scheduler.cast_mut()
             let source = self.sources.lock(|free| unsafe {
                 if *free is None {
-                    let count = SOURCES_SIZE / size_of[Source]()
+                    let count = SOURCES_SIZE / size_of<Source>()
                     let made: *mut Source = room(SOURCES_SIZE).cast()
                     for nth in 0..count {
                         made.add(nth).write(Source.new(scheduler, 0))
@@ -393,7 +393,7 @@ impl Scheduler {
 
     /// Notes that the keeper is to wait until the first timer, and gives the nanoseconds until then. `now` is the time, asked
     /// for where it is not known.
-    pub fn start_wait(self: &Self, now: &mut Option[i64]) -> Option[i64] {
+    pub fn start_wait(self: &Self, now: &mut Option<i64>) -> Option<i64> {
         let until = self.first_ns()
         self.kept_until_ns.store(until)
         // Of a timer set meanwhile either this sees the time, or who set it sees that the keeper waits longer.
@@ -401,7 +401,7 @@ impl Scheduler {
         if first == NEVER { None } else { Some(first - self.known_ns(now)) }
     }
 
-    fn known_ns(self: &Self, now: &mut Option[i64]) -> i64 {
+    fn known_ns(self: &Self, now: &mut Option<i64>) -> i64 {
         let ns = *now else unsafe { self.now_ns() }
         *now = Some(ns)
         ns
@@ -447,7 +447,7 @@ impl Scheduler {
 
     /// Calls what waits for each timer whose time is up, for `worker` to run. `now` is the time, asked for where it is not
     /// known and there is a timer.
-    pub unsafe fn call_due(self: &Self, worker: *mut Worker, now: &mut Option[i64]) {
+    pub unsafe fn call_due(self: &Self, worker: *mut Worker, now: &mut Option<i64>) {
         let first = self.first_ns()
         if first == NEVER {
             return

@@ -15,8 +15,8 @@ use std.time.Time
 export struct ListedFs {
     pub heap: Heap,
     pub folder: String,
-    files: Vec[Listed],
-    opened: Mutex[Vec[Opened]],
+    files: Vec<Listed>,
+    opened: Mutex<Vec<Opened>>,
 }
 
 /// A file, by its path from the root.
@@ -30,7 +30,7 @@ impl ListedFs {
     export fn new(heap: Heap, folder: &Str, files: &[(path: &Str, text: &Str)]) -> ListedFs {
         // The system's own path of a folder may part its names by another sign than `join` does.
         let folder = folded(heap, folder)
-        mut listed: Vec[Listed] = Vec.new(heap)
+        mut listed: Vec<Listed> = Vec.new(heap)
         for (path:, text:) in files {
             listed.push(
                 Listed(path: whole(heap, folder.as_str(), *path), text: String.from(heap, *text)),
@@ -55,7 +55,7 @@ impl ListedFs {
         )
     }
 
-    fn at(self: &Self, path: &Str) -> Option[usize] {
+    fn at(self: &Self, path: &Str) -> Option<usize> {
         let whole = self.whole(self.heap, path)
         self.files.iter().position(|file| file.path == whole)
     }
@@ -82,7 +82,7 @@ fn whole(heap: Heap, folder: &Str, path: &Str) -> String {
 }
 
 impl Fs for &ListedFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         if !(mode is .Read) {
             fail IoError.NoPermission
         }
@@ -95,7 +95,7 @@ impl Fs for &ListedFs {
         })
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
         self.opened.lock(|opened| {
             let one = &mut opened[usize.wrapping_from(file)]
             let rest = &self.files[one.file].text.as_str().as_bytes()[one.read_size..]
@@ -112,31 +112,31 @@ impl Fs for &ListedFs {
         file.drop()
     }
 
-    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+    fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
         fail IoError.NotFound
     }
 
-    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+    fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         let modified = Time.from_unix(0, 0)
         if self.at(path) is Some(file) {
             let size = u64.from(self.files[file].text.len())
@@ -148,14 +148,14 @@ impl Fs for &ListedFs {
         fail IoError.NotFound
     }
 
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         if self.at(path) is None && !self.has_folder(path) {
             fail IoError.NotFound
         }
         Ok(self.whole(heap, path))
     }
 
-    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+    fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         Ok(false)
     }
 
@@ -163,12 +163,12 @@ impl Fs for &ListedFs {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         if !self.has_folder(path) {
             fail if self.at(path) is Some(_) { IoError.NotAFolder } else { IoError.NotFound }
         }
         let folder = self.whole(heap, path)
-        mut names: Vec[String] = Vec.new(heap)
+        mut names: Vec<String> = Vec.new(heap)
         for file in &self.files {
             mut below = file.path.as_str()
             while parent(below) is Some(above) {
@@ -182,34 +182,34 @@ impl Fs for &ListedFs {
             }
         }
         names.as_mut_slice().sort()
-        mut listed: Vec[Result[String, NotUtf8Name]] = Vec.new(heap)
+        mut listed: Vec<Result<String, NotUtf8Name>> = Vec.new(heap)
         for name in names.move() {
             listed.push(Ok(name.move()))
         }
         Ok(listed.move())
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 }

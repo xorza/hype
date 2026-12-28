@@ -18,7 +18,7 @@ use syntax.token.TokenId
 use value.symbol.Symbol
 
 /// The module a `use` brought in under `name`.
-pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option[ModuleId] {
+pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option<ModuleId> {
     match resolver.program.sources.modules[resolver.scope.module].imports.get(&name)?.target {
         Ok(.Module(module)) => Some(module),
         Ok(.Def(..)) | Err(_) => None,
@@ -145,7 +145,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
     let modules = &resolver.program.sources.packages[package].modules
     let whole = resolver.program.paths.intern(&path[start..])
     let parent = resolver.program.paths.intern(&path[start..path.len() - 1])
-    let target: Result[Entity, Reported] = if modules.get(&whole) is Some(module) {
+    let target: Result<Entity, Reported> = if modules.get(&whole) is Some(module) {
         Ok(Entity.Module(*module))
     } else {
         if modules.get(&parent) is Some(parent) {

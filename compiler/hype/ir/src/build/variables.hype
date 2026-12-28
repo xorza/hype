@@ -15,7 +15,7 @@ use variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
 
 /// A part of a parameter, and where in a slot it is stored.
 @derive(Copy)
-pub struct Given { pub slot: Id[Slot], pub bytes: Bytes, pub value: ValueId }
+pub struct Given { pub slot: Id<Slot>, pub bytes: Bytes, pub value: ValueId }
 
 /// Adds them, once each local has its memory.
 pub(parent) fn add(b: &mut Building) {
@@ -57,7 +57,7 @@ fn push(b: &mut Building, named: Named, at: Reached) {
 }
 
 /// How a place is reached, but for one behind more references than a variable has.
-fn reached(b: &Building, place: Place) -> Option[Reached] {
+fn reached(b: &Building, place: Place) -> Option<Reached> {
     let program = b.program
     let (home:, reach: of_home) = home(b, b.by.homes[place.local.index()])
     mut home = home
@@ -108,7 +108,7 @@ fn home(b: &Building, address: ValueId) -> (home: Home, reach: Reach) {
 }
 
 /// Says from the instruction `before` on what those bytes of a slot are to the variables in it.
-fn mark(b: &mut Building, before: usize, slot: Id[Slot], bytes: Bytes, shown: Shown) {
+fn mark(b: &mut Building, before: usize, slot: Id<Slot>, bytes: Bytes, shown: Shown) {
     // One added since is of no variable.
     if slot.index() >= b.by.in_slots.count() {
         return

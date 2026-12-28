@@ -31,7 +31,7 @@ comptime ALIGN = 256_u64
 /// A `VkAccelerationStructureInstanceKHR`, two fields of which are parts of a number.
 @derive(Copy, GpuData)
 struct InstanceBytes {
-    transform: Array[Array[f32, 4], 3],
+    transform: Array<Array<f32, 4>, 3>,
     /// Its id in the lower 24 bits, and its mask above.
     id_and_mask: u32,
     /// How it is met, of which nothing is changed.
@@ -95,7 +95,7 @@ pub unsafe fn new(
     size: u64,
     block: &BlockHandles,
     offset: u64,
-) -> Result[RayHandle, GpuError] {
+) -> Result<RayHandle, GpuError> {
     let commands = commands_of(of)
     let info = vulkan.VkAccelerationStructureCreateInfoKHR(
         buffer: VkBuffer(handle: block.buffer.number),
@@ -205,7 +205,7 @@ fn info_of(
     )
 }
 
-fn triangles(shape: &MeshShape, places: Option[&RayPlaces]) -> VkAccelerationStructureGeometryKHR {
+fn triangles(shape: &MeshShape, places: Option<&RayPlaces>) -> VkAccelerationStructureGeometryKHR {
     let (from:, stride:, indices:, size:) = match places {
         Some(RayPlaces(vertices:, stride:, indices: Indices(place:, size:))) => (
             from: vertices.address,
@@ -248,8 +248,8 @@ fn instances(from: u64) -> VkAccelerationStructureGeometryKHR {
     )
 }
 
-fn in_union[T: Copy](data: T) -> VkAccelerationStructureGeometryDataKHR {
-    assert(size_of[T]() <= size_of[VkAccelerationStructureGeometryDataKHR]())
+fn in_union<T: Copy>(data: T) -> VkAccelerationStructureGeometryDataKHR {
+    assert(size_of<T>() <= size_of<VkAccelerationStructureGeometryDataKHR>())
     mut union = VkAccelerationStructureGeometryDataKHR(words: Array.filled(0))
     let to: *mut VkAccelerationStructureGeometryDataKHR = &mut union
     unsafe { to.cast().write(data) }

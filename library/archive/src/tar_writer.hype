@@ -8,7 +8,7 @@ use tar.extended.write_line
 use tar.head.{BLOCK, Head, Kind, More, filling_of}
 
 /// Writes a tar as POSIX has it, which every program reads. The same entries give the same bytes, as nothing is said of who made it, where or when.
-export struct TarWriter { heap: Heap, out: Vec[u8] }
+export struct TarWriter { heap: Heap, out: Vec<u8> }
 
 /// What a head has no room for is told in lines before it.
 comptime NAME_MAX: usize = 100
@@ -70,7 +70,7 @@ impl TarWriter {
     }
 
     /// The whole, with its end.
-    export fn end(self: Self) -> Vec[u8] {
+    export fn end(self: Self) -> Vec<u8> {
         mut out = self.out.move()
         out.resize(out.len() + 2 * BLOCK, 0)
         out.move()
@@ -86,8 +86,8 @@ impl TarWriter {
 }
 
 /// What a head has no room for, in the order that Python has.
-pub fn lines_of(heap: Heap, name: &Str, link: &Str, size: u64, modified: Time) -> Vec[u8] {
-    mut lines: Vec[u8] = Vec.new(heap)
+pub fn lines_of(heap: Heap, name: &Str, link: &Str, size: u64, modified: Time) -> Vec<u8> {
+    mut lines: Vec<u8> = Vec.new(heap)
     if !fits(name) {
         write_line(&mut lines, heap, "path", name)
     }
@@ -113,8 +113,8 @@ fn fits(name: &Str) -> bool {
 }
 
 /// As much of a name as a head has room for, for who does not read the lines before it.
-fn cut(heap: Heap, name: &Str) -> Vec[u8] {
-    mut out: Vec[u8] = Vec.new(heap)
+fn cut(heap: Heap, name: &Str) -> Vec<u8> {
+    mut out: Vec<u8> = Vec.new(heap)
     for each in name.chars() {
         if out.len() == NAME_MAX {
             break

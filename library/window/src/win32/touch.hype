@@ -13,7 +13,7 @@ use event.Event
 use pointer.{Place, TouchPhase}
 use window.WindowId
 
-pub struct Touch { fingers: Vec[Finger] }
+pub struct Touch { fingers: Vec<Finger> }
 
 @derive(Copy)
 struct Finger { number: u32, window: WindowId, place: Place }
@@ -29,7 +29,7 @@ impl Touch {
         window: WindowId,
         phase: TouchPhase,
         place: Place,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let known = self.fingers.iter().position(|it| it.number == number)
         let finger = Finger(number:, window:, place:)
@@ -56,7 +56,7 @@ impl Touch {
     }
 
     /// The system took the finger away, and says no place.
-    pub fn cancel(self: &mut Self, number: u32, events: &mut Deque[Event]) {
+    pub fn cancel(self: &mut Self, number: u32, events: &mut Deque<Event>) {
         if self.fingers.iter().find(|it| it.number == number) is Some(finger) {
             let Finger(window:, place:, ..) = *finger
             self.tell(number, window, TouchPhase.Cancelled, place, events)

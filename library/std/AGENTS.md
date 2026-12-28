@@ -187,7 +187,7 @@ and all that waits goes on by `Task.call`.
 - **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is
   not asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.
 - **`timeout` hands back an `Ok` however late, and an error that comes once the time is up is `TimedOut`**, by the error's
-  `From[TimedOut]`. So one `?` is enough, the value may be must-close, and its own end is told from a stop that came from
+  `From<TimedOut>`. So one `?` is enough, the value may be must-close, and its own end is told from a stop that came from
   outside, which stays `Stopped`. As
   [Trio's `fail_after`](https://trio.readthedocs.io/en/stable/reference-core.html#cancellation-and-timeouts) raises only where work
   was cut short. Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which

@@ -58,7 +58,7 @@ impl Checked {
         self.program.sources.files()[self.program.def_file(def)].text()
     }
 
-    fn at_offset(self: &Self, found: Option[usize], text: &Str) -> Location {
+    fn at_offset(self: &Self, found: Option<usize>, text: &Str) -> Location {
         let file = self.program.def_file(instance(&self.program, self.entry).def)
         let start = found else { panic("the module has it") }
         Location(file:, span: Span.new(start, start + text.len()))
@@ -142,7 +142,7 @@ test "a run takes as many steps as its fuel" fn(heap: Heap) {
 test "a run pays for the bytes it writes" fn(heap: Heap) {
     // Beside a step for each thing it does, `main` pays 100 for the 6400 bytes that its frame begins with.
     let main = "
-        fn row() -> Array[u8, 6_400] { loop { } }
+        fn row() -> Array<u8, 6_400> { loop { } }
 
         fn main() {
             let has_row = false

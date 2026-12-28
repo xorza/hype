@@ -10,19 +10,19 @@ use core.vec.Vec
 /// Values that must be closed, as the connections of a client, kept behind a `&` for whoever needs one. A `Lease` is the use
 /// of a value, by one or by several, and it stays where it is until none has one.
 @must_close
-export struct Leases[@must_close T] {
+export struct Leases<@must_close T> {
     heap: Heap,
     count_max: usize,
-    /// Each a `Place[T]` in memory of its own, so none moves as the list changes.
-    places: Mutex[Vec[*mut u8]],
+    /// Each a `Place<T>` in memory of its own, so none moves as the list changes.
+    places: Mutex<Vec<*mut u8>>,
 }
 
 /// The use of a value of a `Leases`, which stays until this ends. It only reads and gives a `T`, so it may be taken for one of a
 /// value that lives shorter, and its fields say so.
 @must_close
-export struct Lease[@must_close T] { heap: Heap, places: &Mutex[Vec[*mut u8]], place: *Place[T] }
+export struct Lease<@must_close T> { heap: Heap, places: &Mutex<Vec<*mut u8>>, place: *Place<T> }
 
-struct Place[@must_close T] {
+struct Place<@must_close T> {
     value: T,
     /// How many leases there are of it.
     holders: usize,
@@ -31,20 +31,20 @@ struct Place[@must_close T] {
 
 // The list, and what a place counts, are reached under the lock. The value is shared by those who have a lease of it, each
 // of which may be the one that ends it.
-unsafe impl[@must_close T: Send + Sync] Send for Leases[T] { }
-unsafe impl[@must_close T: Send + Sync] Sync for Leases[T] { }
-unsafe impl[@must_close T: Send + Sync] Send for Lease[T] { }
-unsafe impl[@must_close T: Send + Sync] Sync for Lease[T] { }
+unsafe impl<@must_close T: Send + Sync> Send for Leases<T> { }
+unsafe impl<@must_close T: Send + Sync> Sync for Leases<T> { }
+unsafe impl<@must_close T: Send + Sync> Send for Lease<T> { }
+unsafe impl<@must_close T: Send + Sync> Sync for Lease<T> { }
 
-impl[@must_close T] Leases[T] {
+impl<@must_close T> Leases<T> {
     /// None yet, and `count_max` at the most.
-    export fn new(heap: Heap, count_max: usize) -> Leases[T] {
+    export fn new(heap: Heap, count_max: usize) -> Leases<T> {
         Leases(heap:, count_max:, places: Mutex.new(Vec.new(heap)))
     }
 
     /// Keeps `value`, and gives the first lease of it, or `value` back where there are as many as there may be.
-    export fn put(self: &Self, value: T) -> Result[Lease[T], T] {
-        let place: *mut Place[T] = self.heap.alloc(size_of[Place[T]](), align_of[Place[T]]()).cast()
+    export fn put(self: &Self, value: T) -> Result<Lease<T>, T> {
+        let place: *mut Place<T> = self.heap.alloc(size_of<Place<T>>(), align_of<Place<T>>()).cast()
         unsafe { place.write(Place(value: value.move(), holders: 1, is_retired: false)) }
         let has_room = self.places.lock(|places| {
             let has_room = places.len() < self.count_max
@@ -63,10 +63,10 @@ impl[@must_close T] Leases[T] {
     /// A lease of the first value that `suits`, which others may have one of too, but not of one that is retired. `suits` is
     /// told how many leases there are of the value, and is asked by one task at a time, so a value of which it takes the first lease no
     /// other sees free. It uses none of these values otherwise.
-    export fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option[Lease[T]] {
-        let found: Option[*mut Place[T]] = self.places.lock(|places| unsafe {
+    export fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option<Lease<T>> {
+        let found: Option<*mut Place<T>> = self.places.lock(|places| unsafe {
             for place in places.iter() {
-                let place: *mut Place[T] = (*place).cast()
+                let place: *mut Place<T> = (*place).cast()
                 if !(*place).is_retired && suits(&(*place).value, (*place).holders) {
                     (*place).holders += 1
                     return Some(place)
@@ -78,10 +78,10 @@ impl[@must_close T] Leases[T] {
     }
 
     /// Takes out the first value that nobody has a lease of and that `suits`.
-    export fn take(self: &Self, suits: &mut fn(&T) -> bool) -> Option[T] {
-        let found: Option[*mut Place[T]] = self.places.lock(|places| unsafe {
+    export fn take(self: &Self, suits: &mut fn(&T) -> bool) -> Option<T> {
+        let found: Option<*mut Place<T>> = self.places.lock(|places| unsafe {
             for nth in 0..places.len() {
-                let place: *mut Place[T] = places[nth].cast()
+                let place: *mut Place<T> = places[nth].cast()
                 if (*place).holders == 0 && suits(&(*place).value) {
                     let _ = places.remove(nth)
                     return Some(place)
@@ -103,12 +103,12 @@ impl[@must_close T] Leases[T] {
     }
 
     /// The lease was counted among the holders of `place`, one of these.
-    unsafe fn lease(self: &Self, place: *mut Place[T]) -> Lease[T] {
+    unsafe fn lease(self: &Self, place: *mut Place<T>) -> Lease<T> {
         Lease(heap: self.heap, places: &self.places, place:)
     }
 }
 
-impl[@must_close T] Lease[T] {
+impl<@must_close T> Lease<T> {
     export fn value(self: &Self) -> &T {
         unsafe { &(*self.place).value }
     }
@@ -120,7 +120,7 @@ impl[@must_close T] Lease[T] {
     }
 
     /// Ends the use. It gives the value where that is retired and no other uses it, to be ended.
-    export fn end(self: Self) -> Option[T] {
+    export fn end(self: Self) -> Option<T> {
         let Lease(heap:, places:, place:) = self.move()
         let place = place.cast_mut()
         let is_over = places.lock(|places| unsafe {
@@ -140,17 +140,17 @@ impl[@must_close T] Lease[T] {
 }
 
 /// The value of a place that is in the list no more, whose memory is given back.
-unsafe fn ended[@must_close T](heap: Heap, place: *mut Place[T]) -> T {
+unsafe fn ended<@must_close T>(heap: Heap, place: *mut Place<T>) -> T {
     unsafe {
         let Place(value:, ..) = place.read()
-        heap.free(place.cast(), size_of[Place[T]](), align_of[Place[T]]())
+        heap.free(place.cast(), size_of<Place<T>>(), align_of<Place<T>>())
         value.move()
     }
 }
 
 @when(test)
 @must_close
-struct Door { number: u32, ended: &Mutex[Vec[u32]] }
+struct Door { number: u32, ended: &Mutex<Vec<u32>> }
 
 @when(test)
 impl Door {
@@ -161,12 +161,12 @@ impl Door {
 }
 
 @when(test)
-fn ended_is(ended: &Mutex[Vec[u32]], numbers: &[u32]) -> bool {
+fn ended_is(ended: &Mutex<Vec<u32>>, numbers: &[u32]) -> bool {
     ended.lock(|ended| ended.as_slice() == numbers)
 }
 
 @when(test)
-fn kept(put: Result[Lease[Door], Door]) -> Lease[Door] {
+fn kept(put: Result<Lease<Door>, Door>) -> Lease<Door> {
     put.move() catch door {
         door.end()
         panic("there is room")
@@ -175,7 +175,7 @@ fn kept(put: Result[Lease[Door], Door]) -> Lease[Door] {
 
 /// Ends a lease of a value that is to stay.
 @when(test)
-fn end_kept(lease: Lease[Door]) {
+fn end_kept(lease: Lease<Door>) {
     if lease.end() is Some(door) {
         door.end()
         panic("the value is kept")
@@ -184,7 +184,7 @@ fn end_kept(lease: Lease[Door]) {
 
 test "a value is used by several, and found by what it is" fn(heap: Heap) {
     let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases[Door] = Leases.new(heap, 2)
+    let doors: Leases<Door> = Leases.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let second = kept(doors.put(Door(number: 2, ended: &ended)))
     // There is room for two.
@@ -209,7 +209,7 @@ test "a value is used by several, and found by what it is" fn(heap: Heap) {
 
 test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
     let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases[Door] = Leases.new(heap, 2)
+    let doors: Leases<Door> = Leases.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let same = doors.find(|_, _| true) else { panic("it is there") }
     first.retire()
@@ -230,7 +230,7 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
 
 test "one that is used is not taken" fn(heap: Heap) {
     let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases[Door] = Leases.new(heap, 2)
+    let doors: Leases<Door> = Leases.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let second = kept(doors.put(Door(number: 2, ended: &ended)))
     end_kept(second.move())
@@ -248,7 +248,7 @@ test "one that is used is not taken" fn(heap: Heap) {
 
 test "who asks for a value is told how many have it" fn(heap: Heap) {
     let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases[Door] = Leases.new(heap, 2)
+    let doors: Leases<Door> = Leases.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let same = doors.find(|_, _| true) else { panic("it is there") }
     end_kept(kept(doors.put(Door(number: 2, ended: &ended))))

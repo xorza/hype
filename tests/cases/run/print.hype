@@ -18,7 +18,7 @@ struct Written { count: *mut usize, longest: *mut usize }
 unsafe impl Sync for Written { }
 
 impl Out for Written {
-    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         unsafe {
             *self.count += 1
             if bytes.len() > *self.longest {
@@ -28,7 +28,7 @@ impl Out for Written {
         Ok(())
     }
 
-    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         Ok(())
     }
 }

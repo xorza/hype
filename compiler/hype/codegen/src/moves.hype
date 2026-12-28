@@ -11,9 +11,9 @@ use plan.Action
 /// Moves that run at once: each reads what was there before any of them.
 pub struct Moves {
     /// Those to registers and to the memory of values.
-    list: Vec[Move],
+    list: Vec<Move>,
     /// Those to the stack, whose places none reads.
-    passed: Vec[Pass],
+    passed: Vec<Pass>,
 }
 
 @derive(Copy, Eq)
@@ -78,14 +78,14 @@ impl Moves {
     ///
     /// A move goes once nothing left reads the place it goes to. Where none can, those left go round
     /// in rings, and one place of a ring is kept aside.
-    pub fn write(self: &mut Self, scratch: Scratch, out: &mut Vec[Action]) {
+    pub fn write(self: &mut Self, scratch: Scratch, out: &mut Vec<Action>) {
         // What is passed on the stack goes while the scratch registers are free.
         for Pass(offset:, bytes:, from:, class:) in &self.passed {
             let from = in_register(*from, scratch.of(*class), out)
             out.push(Action.Pass(offset: *offset, bytes: *bytes, from:))
         }
         self.passed.clear()
-        mut held: Option[AnyReg] = None
+        mut held: Option<AnyReg> = None
         loop {
             while self.write_ready(scratch, held, out, |next| !(next.from is .Nowhere(..))) { }
             // Those of the ring before have read what was kept.
@@ -110,8 +110,8 @@ impl Moves {
     fn write_ready(
         self: &mut Self,
         scratch: Scratch,
-        held: Option[AnyReg],
-        out: &mut Vec[Action],
+        held: Option<AnyReg>,
+        out: &mut Vec<Action>,
         may_go: &fn(Move) -> bool,
     ) -> bool {
         mut is_any = false
@@ -134,7 +134,7 @@ impl Moves {
 
     /// Where the first move goes that is not of a value made again: when none can go, what another
     /// one reads.
-    fn place_in_a_ring(self: &Self) -> Option[From] {
+    fn place_in_a_ring(self: &Self) -> Option<From> {
         for next in &self.list {
             if next.from is .Nowhere(..) {
                 continue
@@ -167,7 +167,7 @@ impl Moves {
 }
 
 /// The register a value is in, brought to `scratch` where it is in none.
-fn in_register(from: From, scratch: AnyReg, out: &mut Vec[Action]) -> AnyReg {
+fn in_register(from: From, scratch: AnyReg, out: &mut Vec<Action>) -> AnyReg {
     match from {
         .Reg(reg) => return reg,
         .Memory(value) => out.push(Action.Load(to: scratch, value:)),
@@ -177,7 +177,7 @@ fn in_register(from: From, scratch: AnyReg, out: &mut Vec[Action]) -> AnyReg {
 }
 
 /// One move, by itself.
-fn write_move(next: Move, scratch: Scratch, held: Option[AnyReg], out: &mut Vec[Action]) {
+fn write_move(next: Move, scratch: Scratch, held: Option<AnyReg>, out: &mut Vec<Action>) {
     let Move(to:, from:, class:) = next
     match to, from {
         .Reg(to), .Reg(from) => out.push(Action.Move(to:, from:, class:)),

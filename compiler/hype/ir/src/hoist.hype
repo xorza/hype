@@ -19,10 +19,10 @@ pub struct Hoister {
     preds: Preds,
     loops: Loops,
     /// What is taken of the loop looked at, in the order it stands there.
-    taken: Vec[ValueId],
-    values: Vec[ValueId],
+    taken: Vec<ValueId>,
+    values: Vec<ValueId>,
     /// What stands for each value, by its index.
-    stands: Vec[ValueId],
+    stands: Vec<ValueId>,
     order: Order,
 }
 
@@ -169,7 +169,7 @@ impl Hoister {
         let params = function.blocks[header].params
         let count = function.blocks.len()
         let start = function.insts.len()
-        mut origin: Option[Id[Origin]] = None
+        mut origin: Option<Id<Origin>> = None
         for nth in 0..self.preds.of(header).len() {
             let way = self.preds.of(header)[nth]
             // The others are the ends of its turns.
@@ -230,7 +230,7 @@ fn is_costly(function: &Function, op: Op) -> bool {
 
 /// What a product is of that panics where its higher half is not zero. It is taken as its two halves, and the higher says whether it
 /// panics where it stood in the loop: something before it there may panic first, and a loop that is entered no time does not.
-fn factors(function: &Function, op: Op) -> Option[(lhs: ValueId, rhs: ValueId)] {
+fn factors(function: &Function, op: Op) -> Option<(lhs: ValueId, rhs: ValueId)> {
     match op {
         .Int(op: .Mul, ty:, lhs:, rhs:) if ty.bits() == 64 &&
                 ty.signedness() is .Unsigned &&

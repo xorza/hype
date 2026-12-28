@@ -106,16 +106,16 @@ impl Going {
 /// The functions of a program, each in its first form and, once a thread made it, with others in it. By their places.
 pub struct Finished {
     /// The place of each instance's.
-    pub places: Map[InstanceId, usize],
-    pub first: Vec[Function],
-    pub going: Vec[Going],
-    pub made: Vec[Once[Made]],
+    pub places: Map<InstanceId, usize>,
+    pub first: Vec<Function>,
+    pub going: Vec<Going>,
+    pub made: Vec<Once<Made>>,
 }
 
 /// A function that nothing more goes into.
 pub struct Made {
     /// `None` where it is what it was.
-    pub function: Option[Function],
+    pub function: Option<Function>,
     pub facts: Facts,
 }
 
@@ -136,15 +136,15 @@ impl Finished {
 /// What a thread puts functions into others with, one after another.
 pub struct Inliner {
     /// The calls that are replaced, in their order, and the place of the function each runs.
-    picked: Vec[(call: ValueId, callee: usize)],
+    picked: Vec<(call: ValueId, callee: usize)>,
     /// The block each of the function's is now, by its index.
-    blocks: Vec[BlockId],
+    blocks: Vec<BlockId>,
     /// What stands for each value, by its index.
-    now: Vec[ValueId],
+    now: Vec<ValueId>,
     /// The same of the callee's.
-    inner: Vec[ValueId],
-    values: Vec[ValueId],
-    classes: Vec[Class],
+    inner: Vec<ValueId>,
+    values: Vec<ValueId>,
+    classes: Vec<Class>,
 }
 
 impl Inliner {
@@ -167,7 +167,7 @@ impl Inliner {
         program: &Program,
         finished: &Finished,
         function: &Function,
-        room: &mut Option[u64],
+        room: &mut Option<u64>,
         out: &mut Function,
     ) -> bool {
         if !self.pick(program, finished, function, room) {
@@ -225,7 +225,7 @@ impl Inliner {
         program: &Program,
         finished: &Finished,
         function: &Function,
-        room: &mut Option[u64],
+        room: &mut Option<u64>,
     ) -> bool {
         self.picked.clear()
         self.blocks.clear()
@@ -373,11 +373,11 @@ struct Shift { slots: usize, origins: usize, variables: usize }
 comptime NO_SHIFT: Shift = Shift(slots: 0, origins: 0, variables: 0)
 
 impl Shift {
-    fn origin(self: Self, origin: Id[Origin]) -> Id[Origin] {
+    fn origin(self: Self, origin: Id<Origin>) -> Id<Origin> {
         Id.new(self.origins + origin.index())
     }
 
-    fn slot(self: Self, slot: Id[Slot]) -> Id[Slot] {
+    fn slot(self: Self, slot: Id<Slot>) -> Id<Slot> {
         Id.new(self.slots + slot.index())
     }
 }
@@ -385,7 +385,7 @@ impl Shift {
 /// Copies those of the marks of `from` in `run` that stand before the instruction `before` or an earlier
 /// one, and gives where the others start.
 fn copy_marks(
-    now: &Vec[ValueId],
+    now: &Vec<ValueId>,
     from: &Function,
     run: Run,
     before: usize,
@@ -410,7 +410,7 @@ fn copy_marks(
 }
 
 /// A variable whose home is by the values and the slots as they are in the function it goes to.
-fn placed(now: &Vec[ValueId], variable: Variable, shift: Shift) -> Variable {
+fn placed(now: &Vec<ValueId>, variable: Variable, shift: Shift) -> Variable {
     mut variable = variable
     if variable.home is Some(Home(base:, offset:)) {
         let base = match base {
@@ -425,8 +425,8 @@ fn placed(now: &Vec[ValueId], variable: Variable, shift: Shift) -> Variable {
 
 /// Begins a block of `from`, whose parameters `now` tells from then on.
 fn start(
-    classes: &mut Vec[Class],
-    now: &mut Vec[ValueId],
+    classes: &mut Vec<Class>,
+    now: &mut Vec<ValueId>,
     from: &Function,
     block: Block,
     shift: Shift,
@@ -446,8 +446,8 @@ fn start(
 
 /// An instruction of `from` as it is in `out`.
 fn copied(
-    values: &mut Vec[ValueId],
-    now: &Vec[ValueId],
+    values: &mut Vec<ValueId>,
+    now: &Vec<ValueId>,
     from: &Function,
     inst: Inst,
     shift: Shift,
@@ -478,8 +478,8 @@ fn known_callee(program: &Program, function: &Function, callee: Callee) -> Calle
 
 /// The values of a list of `from` as they are in `out`, by `buffer`.
 fn listed(
-    buffer: &mut Vec[ValueId],
-    now: &Vec[ValueId],
+    buffer: &mut Vec<ValueId>,
+    now: &Vec<ValueId>,
     from: &Function,
     values: Run,
     out: &mut Function,
@@ -493,8 +493,8 @@ fn listed(
 
 /// The end of a block of `from` with its values as they are in `out`, and its blocks as they were.
 fn ended(
-    buffer: &mut Vec[ValueId],
-    now: &Vec[ValueId],
+    buffer: &mut Vec<ValueId>,
+    now: &Vec<ValueId>,
     from: &Function,
     end: End,
     out: &mut Function,

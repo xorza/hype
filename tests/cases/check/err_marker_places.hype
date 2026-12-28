@@ -29,8 +29,8 @@ struct Members {
 fn member(m: &Members) -> bool { m.a }
 enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
 
-struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
-fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
+fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
 
 @exact @layout(c) @default @Skip @inline
 trait Same {
@@ -66,7 +66,7 @@ struct Closed { }
 struct Laid { }
 @deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
 fn twice() { }
-struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
 @must_close @must_close @unsized @unsized
 trait Wide { @unsized @unsized type Out }
 @default @default

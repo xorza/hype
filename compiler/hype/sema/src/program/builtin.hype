@@ -12,7 +12,7 @@ export enum Builtin {
     Char,
     NeverTy,
     StrTy,
-    /// `Array[T, N]`
+    /// `Array<T, N>`
     ArrayTy,
     /// `Self`: in an `impl` block, the type the block is for.
     SelfType,
@@ -24,7 +24,7 @@ export enum Builtin {
 }
 
 /// The names a program may write anywhere, but for the integers of an odd size.
-export comptime NAMES: Array[&Str, 26] = [
+export comptime NAMES: Array<&Str, 26> = [
     "Array",
     "Err",
     "Fmt",
@@ -60,7 +60,7 @@ test "each listed name is the language's" {
 }
 
 impl Builtin {
-    export fn from_name(name: &Str) -> Option[Self] {
+    export fn from_name(name: &Str) -> Option<Self> {
         Some(match name {
             "bool" => Builtin.Bool,
             "char" => Builtin.Char,

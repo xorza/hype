@@ -43,7 +43,7 @@ pub struct Deadline {
 }
 
 @derive(Copy)
-struct Links { left: Option[*mut Timer], right: Option[*mut Timer], parent: Option[*mut Timer] }
+struct Links { left: Option<*mut Timer>, right: Option<*mut Timer>, parent: Option<*mut Timer> }
 
 comptime NO_LINKS: Links = Links(left: None, right: None, parent: None)
 
@@ -52,7 +52,7 @@ pub comptime NEVER = 0x7fff_ffff_ffff_ffff_i64
 
 /// A binary tree, whole but for the end of its last row, where none is before its parent.
 pub struct Timers {
-    first: Option[*mut Timer],
+    first: Option<*mut Timer>,
     count: usize,
     /// How many were ever set.
     set_count: u64,
@@ -76,7 +76,7 @@ impl Timers {
         Timers(first: None, count: 0, set_count: 0)
     }
 
-    pub fn first(self: &Self) -> Option[*mut Timer] {
+    pub fn first(self: &Self) -> Option<*mut Timer> {
         self.first
     }
 
@@ -136,13 +136,13 @@ impl Timers {
     unsafe fn place(
         self: &mut Self,
         nth: usize,
-    ) -> (parent: Option[*mut Timer], place: *mut Option[*mut Timer]) {
+    ) -> (parent: Option<*mut Timer>, place: *mut Option<*mut Timer>) {
         mut bit = 1_usize
         while bit <= nth / 2 {
             bit *= 2
         }
-        mut parent: Option[*mut Timer] = None
-        mut place: *mut Option[*mut Timer] = &mut self.first
+        mut parent: Option<*mut Timer> = None
+        mut place: *mut Option<*mut Timer> = &mut self.first
         while bit > 1 {
             bit /= 2
             unsafe {
@@ -217,7 +217,7 @@ impl Timers {
 test "timers come in the order of their times" fn(heap: Heap) {
     unsafe {
         let nobody = Calls.Task(dangling())
-        mut all: Vec[Timer] = Vec.new(heap)
+        mut all: Vec<Timer> = Vec.new(heap)
         // 7 steps through 101 numbers come to each once, in no order, and to the first ten twice.
         for nth in 0..111_i64 {
             all.push(Timer.new(nth * 7 % 101, nobody))

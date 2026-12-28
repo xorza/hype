@@ -14,7 +14,7 @@ pub fn set_floats32(values: &mut [f32], bytes: &[u8]) {
     let whole = values.len() - values.len() % LANES
     mut at = 0_usize
     while at < whole {
-        Simd[f32, LANES].from_bits(Simd[u8, 32].load(&bytes[at * 4..])).store(&mut values[at..])
+        Simd<f32, LANES>.from_bits(Simd<u8, 32>.load(&bytes[at * 4..])).store(&mut values[at..])
         at += LANES
     }
     for at in whole..values.len() {

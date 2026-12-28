@@ -45,7 +45,7 @@ impl Status {
     export comptime VERSION_NOT_SUPPORTED: Status = Status(code: 505)
 
     /// The status of a number: `None` where it is none from 200 to 999.
-    export fn new(code: u16) -> Option[Status] {
+    export fn new(code: u16) -> Option<Status> {
         (200 <= code && code <= 999).then(|| Status(code:))
     }
 

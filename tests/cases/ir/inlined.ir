@@ -3,7 +3,7 @@ b0:
     v2: word = Call main.small(1)
     v5: word = Call main.signs(1, 2)
     v8: word = Call main.rings(5)
-    v11: word = Call main.total(const Array[i64, 3] "010000000000000002000000000000000300000000000000")
+    v11: word = Call main.total(const Array<i64, 3> "010000000000000002000000000000000300000000000000")
     v13: word = Call main.checked(1)
     v15: word = Call main.deep(1)
     v17: word = Call main.flat(1)

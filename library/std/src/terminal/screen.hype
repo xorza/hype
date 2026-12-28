@@ -12,16 +12,16 @@ use terminal.screen.shown.Shown
 
 /// What opens the program's terminal. An implementation names a `Screen` by a number of its own, which that alone passes to it.
 export effect Screens {
-    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result[usize, OpenError]
+    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError>
 
-    async fn next(self: &Self, number: usize) -> Result[Event, Stopped]
+    async fn next(self: &Self, number: usize) -> Result<Event, Stopped>
 
     fn end(self: &Self, number: usize)
 }
 
 impl Screens {
     /// Has the terminal give each key as it is pressed, until `close`.
-    export fn open(heap: Heap, options: ScreenOptions) -> Result[Screen, OpenError] from Screens
+    export fn open(heap: Heap, options: ScreenOptions) -> Result<Screen, OpenError> from Screens
             uses Screens {
         Ok(Screen(number: Screens.start(heap, options)?, screens: Screens))
     }
@@ -65,7 +65,7 @@ export struct Screen { number: usize, screens: &dyn Screens }
 
 impl Screen {
     /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
-    export async fn next(self: &mut Self) -> Result[Event, Stopped]
+    export async fn next(self: &mut Self) -> Result<Event, Stopped>
             uses Screens {
         self.screens.next(self.number).await()
     }
@@ -82,12 +82,12 @@ struct SystemScreens { }
 
 @default
 impl Screens for SystemScreens {
-    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result[usize, OpenError] {
+    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError> {
         unsafe { Shown.open(heap, options) }?
         Ok(0)
     }
 
-    async fn next(self: &Self, _number: usize) -> Result[Event, Stopped] {
+    async fn next(self: &Self, _number: usize) -> Result<Event, Stopped> {
         unsafe { Shown.next().await() }
     }
 

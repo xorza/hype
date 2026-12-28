@@ -45,7 +45,7 @@ main.TWICE() -> i32
   Mul: i32
     Literal 3: i32
     Literal 2: i32
-main.every[Size](x: &Size) -> ()
+main.every<Size>(x: &Size) -> ()
   Block: ()
     value: Block: ()
       Block: ()
@@ -77,7 +77,7 @@ main.main() -> ()
       Struct: Size
         width: Literal 1: i32
         w: Literal 2: i32
-    value: Call every[Size]: ()
+    value: Call every<Size>: ()
       Ref: &Size
         Binding size: Size
 main.meters(m: Meter) -> i32
@@ -136,23 +136,23 @@ main.sizes(s: Size, e: Extent) -> i32
         Binding w: i32
       Call plus: i32
         Binding wide: i32
-        Call Surface.surface[Extent]: i32
+        Call Surface.surface<Extent>: i32
           Ref: &Extent
             Binding e: Extent
 main.time(Timer: &impl Timer, Clock: &impl Clock) -> i32
   Block: i32
     value: Add: i32
-      Call Clock.now[impl Clock]: i32
+      Call Clock.now<impl Clock>: i32
         Binding Clock: &impl Clock
-      Call Timer.now[impl Timer]: i32
+      Call Timer.now<impl Timer>: i32
         Binding Timer: &impl Timer
 main.total(x: &T, y: &Size) -> i32
   Block: i32
     value: Add: i32
       Add: i32
-        Call Area.area[T]: i32
+        Call Area.area<T>: i32
           Binding x: &T
-        Call Area.area[Size]: i32
+        Call Area.area<Size>: i32
           Binding y: &Size
-      Call Area.area[Size]: i32
+      Call Area.area<Size>: i32
         Binding y: &Size

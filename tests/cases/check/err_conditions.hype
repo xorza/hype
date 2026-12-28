@@ -3,7 +3,7 @@ name = "hype.core"
 unsafe = true
 //- src/main.hype
 @lang(option)
-enum Option[@must_close T] { Some(value: T), None }
+enum Option<@must_close T> { Some(value: T), None }
 
 @must_close
 struct File { fd: i32 }
@@ -13,8 +13,8 @@ impl File {
 }
 struct Pack { weight: u32 }
 
-fn find(id: u32) -> Option[i32] { Option.None }
-fn open(id: u32) -> Option[File] { Option.None }
+fn find(id: u32) -> Option<i32> { Option.None }
+fn open(id: u32) -> Option<File> { Option.None }
 
 // A pattern every value matches, one by itself and one after others.
 fn total(id: u32) {
@@ -56,14 +56,14 @@ fn closes(id: u32) {
 }
 
 // A part that is not copied is taken from a value given with `.move()`.
-fn moved(pack: Option[Pack]) -> u32 {
+fn moved(pack: Option<Pack>) -> u32 {
     if pack is Option.Some(p) { return p.weight }
     if pack.move() is Option.Some(p) { return p.weight }
     if pack is Option.None { 1 } else { 0 }
 }
 
 // What is lent by a test may not change in what it guards.
-fn lent(pack: Option[Pack]) -> u32 {
+fn lent(pack: Option<Pack>) -> u32 {
     mut held = pack.move()
     if &held is Option.Some(p) {
         held = Option.None

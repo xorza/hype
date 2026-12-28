@@ -71,7 +71,7 @@ impl Window {
     }
 
     /// The monitor that it came to last of those it is on, or None where it is on none.
-    export fn monitor(self: &Self, session: &Session) -> Option[MonitorId] {
+    export fn monitor(self: &Self, session: &Session) -> Option<MonitorId> {
         session.windows.monitor(self.id)
     }
 
@@ -82,7 +82,7 @@ impl Window {
     }
 
     /// Asks for the whole of `monitor`, or of the one that the desktop picks.
-    export fn enter_fullscreen(self: &Self, session: &mut Session, monitor: Option[MonitorId]) {
+    export fn enter_fullscreen(self: &Self, session: &mut Session, monitor: Option<MonitorId>) {
         session.windows.enter_fullscreen(self.id, monitor)
     }
 
@@ -107,7 +107,7 @@ impl Window {
     /// Where the person types in the window, or None where they do not. It turns a method of input on, which then may send
     /// `Event.Text`, `Event.Composing` and `Event.DeleteAround`; what the keys type comes without it too. Said again
     /// whenever the caret moves or the text changes.
-    export fn set_text_area(self: &Self, session: &mut Session, area: Option[&TextArea]) {
+    export fn set_text_area(self: &Self, session: &mut Session, area: Option<&TextArea>) {
         session.windows.set_text_area(self.id, area)
     }
 

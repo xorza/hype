@@ -25,13 +25,13 @@ fn code(v: &Code) -> i7 {
     }
 }
 
-fn byte[T](value: &T, at: usize) -> u8 {
+fn byte<T>(value: &T, at: usize) -> u8 {
     let raw: *T = value
     let bytes: *u8 = raw.cast()
     unsafe { *bytes.add(at) }
 }
-fn measure[T]() -> usize {
-    size_of[T]() + align_of[T]()
+fn measure<T>() -> usize {
+    size_of<T>() + align_of<T>()
 }
 
 fn main() -> u8 {
@@ -52,28 +52,28 @@ fn main() -> u8 {
     if unsafe { *read.add(1) } != 7 {
         return 3
     }
-    if measure[Pair]() != 12 || measure[Array[u32, 3]]() != 16 {
+    if measure<Pair>() != 12 || measure<Array<u32, 3>>() != 16 {
         return 4
     }
     let packed = Packed(first: 1, word: 2, last: 3)
     let external = External(first: 1, word: 2, last: 3)
-    if size_of[Packed]() != 8 ||
+    if size_of<Packed>() != 8 ||
             byte(&packed, 0) != 2 ||
             byte(&packed, 4) != 3 ||
             byte(&packed, 6) != 1 {
         return 5
     }
-    if size_of[External]() != 12 ||
+    if size_of<External>() != 12 ||
             byte(&external, 0) != 1 ||
             byte(&external, 4) != 2 ||
             byte(&external, 8) != 3 {
         return 6
     }
     let row = Row.Large(a: 17, b: 11)
-    if size_of[Row]() != 8 || byte(&row, 0) != 11 || byte(&row, 4) != 17 || byte(&row, 5) != 2 {
+    if size_of<Row>() != 8 || byte(&row, 0) != 11 || byte(&row, 4) != 17 || byte(&row, 5) != 2 {
         return 7
     }
-    if size_of[Code]() != 1 || size_of[Option[Code]]() != 1 || size_of[Option[*u32]]() != 8 {
+    if size_of<Code>() != 1 || size_of<Option<Code>>() != 1 || size_of<Option<*u32>>() != 8 {
         return 8
     }
     if code(&KEPT[0]) != 3 ||
@@ -90,24 +90,24 @@ fn main() -> u8 {
             byte(&KEPT[3], 0) != 65 {
         return 10
     }
-    let some: Option[Code] = Some(Code.Data(-2))
-    let missing: Option[Code] = None
+    let some: Option<Code> = Some(Code.Data(-2))
+    let missing: Option<Code> = None
     if byte(&some, 0) != 254 ||
             byte(&missing, 0) != 67 ||
             !(some is Some(.Data(-2))) ||
             !(missing is None) {
         return 11
     }
-    let addr: Option[*u32] = Some(read)
-    let none: Option[*u32] = None
+    let addr: Option<*u32> = Some(read)
+    let none: Option<*u32> = None
     if !(addr is Some(_)) || !(none is None) {
         return 12
     }
-    let none_raw: Option[*mut u32] = from_address(0)
+    let none_raw: Option<*mut u32> = from_address(0)
     if !(none_raw is None) {
         return 13
     }
-    if !(from_address[u32](1 << 63) is Some(_)) {
+    if !(from_address<u32>(1 << 63) is Some(_)) {
         return 14
     }
     let converted: *u8 = start.cast()

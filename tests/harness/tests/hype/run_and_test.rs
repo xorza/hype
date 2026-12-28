@@ -42,16 +42,16 @@ use std.fs.OpenMode
 use core.io_error.IoError
 use std.out.Out
 
-test "fails" fn() -> Result[(), i64] { fail 7 }
+test "fails" fn() -> Result<(), i64> { fail 7 }
 
-test "finds the file of its package" fn() -> Result[(), IoError] uses Fs {
+test "finds the file of its package" fn() -> Result<(), IoError> uses Fs {
     let mark = File.open("mark", OpenMode.Read)?
     mark.close()
 }
 
 test "prints" fn() uses Out { Out.print("a line\nand the start of one") }
 
-test "prints and fails" fn() -> Result[(), &Str] uses Out {
+test "prints and fails" fn() -> Result<(), &Str> uses Out {
     Out.print("a line\nand the start of one")
     fail "no more"
 }
@@ -59,11 +59,11 @@ test "prints and fails" fn() -> Result[(), &Str] uses Out {
 use std.clock.Duration
 use std.tasks.{Stopped, Tasks}
 
-test "waits" async fn() -> Result[(), Stopped] uses Tasks {
+test "waits" async fn() -> Result<(), Stopped> uses Tasks {
     Tasks.sleep(Duration.from_us(1)).await()
 }
 
-test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
+test "waits and fails" async fn() -> Result<(), u8> uses Tasks {
     Tasks.sleep(Duration.from_us(1)).await().drop()
     fail 9
 }
@@ -89,7 +89,7 @@ use serial.sink.Sink
 struct Color { red: u8 }
 
 impl Encode for Color {
-    fn encode[S: Sink](self: &Self, to: &mut S) { to.text("red") }
+    fn encode<S: Sink>(self: &Self, to: &mut S) { to.text("red") }
 }
 
 fn main(heap: Heap) {
@@ -376,7 +376,7 @@ use std.bench.Bench
 
 bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
 
-bench "fails" fn(bench: Bench) -> Result[(), i64] { fail 7 }
+bench "fails" fn(bench: Bench) -> Result<(), i64> { fail 7 }
 
 bench "times nothing" fn(bench: Bench) { }
 

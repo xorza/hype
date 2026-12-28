@@ -58,7 +58,7 @@ fn scope_of(purpose: TextPurpose) -> i32 {
 }
 
 /// Lets a method of input write in the window where it has a text area, and in no other.
-pub unsafe fn show(window: isize, area: Option[KeptArea]) {
+pub unsafe fn show(window: isize, area: Option<KeptArea>) {
     unsafe {
         let area = area else {
             with_context(window, |context| {
@@ -112,12 +112,12 @@ impl Composition {
         what: isize,
         handle: isize,
         window: WindowId,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         let what = u32.wrapping_from(what)
         let heap = self.heap
-        mut text: Option[String] = None
-        mut composing: Option[(text: String, caret: Caret)] = None
+        mut text: Option<String> = None
+        mut composing: Option<(text: String, caret: Caret)> = None
         with_context(handle, |context| unsafe {
             if what & imm32.GCS_RESULTSTR != 0 {
                 text = Some(narrow(heap, units_of(heap, context, imm32.GCS_RESULTSTR).as_slice()))
@@ -150,7 +150,7 @@ impl Composition {
     }
 
     /// Nothing is composed any more.
-    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
         if self.is_shown {
             self.is_shown = false
             events.push_back(Event.Composing(window:, text: String.new(self.heap), caret: None))
@@ -158,7 +158,7 @@ impl Composition {
     }
 }
 
-unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Vec[u8] {
+unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Vec<u8> {
     unsafe {
         let size = ImmGetCompositionStringW(context, index, None, 0)
         if size <= 0 {
@@ -172,7 +172,7 @@ unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Vec[u8] {
     }
 }
 
-unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Vec[u16] {
+unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Vec<u16> {
     let bytes = unsafe { bytes_of(heap, context, index) }
     mut units = Vec.filled(heap, bytes.len() / 2, 0_u16)
     for at in 0..units.len() {

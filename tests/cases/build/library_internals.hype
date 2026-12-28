@@ -8,7 +8,7 @@ dependencies = (std: (path: "{repo}/library/std"))
 use std.platform.{linux, system}
 use core.sync.Mutex
 
-fn look[T](x: &T) -> &i32 {
+fn look<T>(x: &T) -> &i32 {
     comptime for f in T.fields {
         comptime if f.name == "value" { return &x.get(f) }
     }

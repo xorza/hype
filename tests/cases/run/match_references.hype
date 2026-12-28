@@ -33,10 +33,10 @@ fn grow(s: &mut Shape, heap: Heap) {
         _ => { },
     }
 }
-fn longest(o: &Option[String]) -> usize {
+fn longest(o: &Option<String>) -> usize {
     if o is Some(s) { s.len() } else { 0 }
 }
-fn part(o: &Option[&mut Vec2]) -> f32 {
+fn part(o: &Option<&mut Vec2>) -> f32 {
     match o {
         Some(Vec2(x:, y:)) => *x + *y,
         None => 0.0,

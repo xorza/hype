@@ -20,7 +20,7 @@ effect Clock {
 }
 
 // What is put is printed at the end.
-struct Kept { values: *mut Vec[i64] }
+struct Kept { values: *mut Vec<i64> }
 
 impl Out for Kept {
     fn put(self: &mut Self, x: i64) {
@@ -65,9 +65,9 @@ impl Clock for Fake {
 }
 
 // Generic over what holds the time, with a value beside it.
-struct Shifted[T] { by: i64, tag: T }
+struct Shifted<T> { by: i64, tag: T }
 
-impl[T] Clock for Shifted[T] {
+impl<T> Clock for Shifted<T> {
     fn now(self: &mut Self) -> i64 {
         self.by
     }
@@ -206,7 +206,7 @@ impl Stepped for Ticks {
     }
 }
 
-fn read[T: Stepped](x: &T, ticks: &Ticks) -> i64
+fn read<T: Stepped>(x: &T, ticks: &Ticks) -> i64
         uses Clock {
     mut fields = 0_i64
     comptime for _field in T.fields {
@@ -229,7 +229,7 @@ fn main(heap: Heap)
     with Clock = Fake(t: 0) {
         out.Out.print(read(&ticks, &ticks))
     }
-    mut values: Vec[i64] = Vec.new(heap)
+    mut values: Vec<i64> = Vec.new(heap)
     with Out = Kept(values: &mut values) {
         all()
     }

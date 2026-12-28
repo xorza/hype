@@ -11,10 +11,10 @@ use std.input.In
 use std.out.Out
 
 /// Gives `bytes` two at a time.
-struct Given { bytes: &[u8], at: Atomic[usize] }
+struct Given { bytes: &[u8], at: Atomic<usize> }
 
 impl In for Given {
-    fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
+    fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
         let at = self.at.add(2)
         if at >= self.bytes.len() {
             return Ok(0)
@@ -24,7 +24,7 @@ impl In for Given {
         Ok(2)
     }
 
-    fn is_ready(self: &Self) -> Result[bool, IoError] {
+    fn is_ready(self: &Self) -> Result<bool, IoError> {
         Ok(true)
     }
 }

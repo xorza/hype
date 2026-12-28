@@ -47,7 +47,7 @@ pub struct X64Assembler {
     pub(parent) code: Code,
     stretches: Stretches,
     /// The result of the last `and`, and where it ends: the flags after it say whether that is zero.
-    masked: Option[(reg: Reg, at: usize)],
+    masked: Option<(reg: Reg, at: usize)>,
 }
 
 /// What an instruction needs on its way, which no value is in.
@@ -67,7 +67,7 @@ comptime SIGN: u64 = 1 << 63
 
 /// The registers that pass the integers of a function of Hype, by System V's convention for scalars
 /// ([psABI](https://gitlab.com/x86-psABIs/x86-64-ABI)), on every system.
-comptime INTEGERS: Array[Reg, 6] = [RDI, RSI, RDX, RCX, R8, R9]
+comptime INTEGERS: Array<Reg, 6> = [RDI, RSI, RDX, RCX, R8, R9]
 
 /// When a test holds, by the flags of its comparison.
 @derive(Copy)
@@ -83,18 +83,18 @@ enum Holds {
 @derive(Copy)
 pub(parent) enum Fused { One, Lanes }
 
-fn general(heap: Heap, regs: &[Reg]) -> Vec[AnyReg] {
+fn general(heap: Heap, regs: &[Reg]) -> Vec<AnyReg> {
     let list = regs.iter().map(|reg| AnyReg.general(*reg)).collect(heap)
     list
 }
 
-fn floats(heap: Heap, count: u8) -> Vec[AnyReg] {
+fn floats(heap: Heap, count: u8) -> Vec<AnyReg> {
     let list = (0..count).map(|number| AnyReg.float(FpReg(number:))).collect(heap)
     list
 }
 
 /// The number, where an instruction holds it: it is extended with its sign from 32 bits.
-fn held(function: &Function, value: ValueId) -> Option[i64] {
+fn held(function: &Function, value: ValueId) -> Option<i64> {
     let bits = constant(function, value) else { return None }
     let signed = i64.wrapping_from(bits)
     is_imm32(signed).then(|| signed)
@@ -191,7 +191,7 @@ impl Machine for X64Assembler {
         )
     }
 
-    fn reaches(self: &Self, access: Access, scale: Option[u8], offset: i32) -> bool {
+    fn reaches(self: &Self, access: Access, scale: Option<u8>, offset: i32) -> bool {
         true
     }
 
@@ -642,19 +642,19 @@ impl Machine for X64Assembler {
         self.address(to, Mem(base: RSP, offset: i64.from(offset)))
     }
 
-    fn address_of(self: &mut Self, to: Reg, target: Id[Named]) {
+    fn address_of(self: &mut Self, to: Reg, target: Id<Named>) {
         self.push_linked(Inst.LeaRip(to), target)
     }
 
-    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named]) {
+    fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>) {
         self.push_linked(Inst.LoadRip(to), import)
     }
 
-    fn call(self: &mut Self, target: Id[Named]) {
+    fn call(self: &mut Self, target: Id<Named>) {
         self.push_linked(Inst.Call, target)
     }
 
-    fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
+    fn call_import(self: &mut Self, import: Id<Named>, variadic_floats: Option<usize>) {
         self.hand_to_c()
         // In `al`, by which a variadic function of System V saves the registers of floats.
         if variadic_floats is Some(count) {
@@ -686,7 +686,7 @@ impl Machine for X64Assembler {
 
     /// The new thread shares every register with the one that started it but the stack pointer, which
     /// is at a multiple of 16, as before any call.
-    fn run_thread(self: &mut Self, run: Id[Named]) {
+    fn run_thread(self: &mut Self, run: Id<Named>) {
         let started = self.code.label()
         self.arith_imm(BinaryOp.Cmp, RAX, 0)
         self.branch_if(Cond.Ne, started)
@@ -703,17 +703,17 @@ impl Machine for X64Assembler {
         runtime.start(start)
     }
 
-    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]]) {
+    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option<Id<Named>>) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
 
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id<Named>) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
@@ -746,12 +746,12 @@ impl X64Assembler {
     }
 
     /// As `call_import`, by the runtime, which also runs where the processor has no such registers.
-    pub(parent) fn call_system(self: &mut Self, import: Id[Named]) {
+    pub(parent) fn call_system(self: &mut Self, import: Id<Named>) {
         self.push_linked(Inst.CallRip, import)
     }
 
     /// Writes an instruction that ends with the distance to something of the program.
-    fn push_linked(self: &mut Self, inst: Inst, target: Id[Named]) {
+    fn push_linked(self: &mut Self, inst: Inst, target: Id<Named>) {
         self.push(inst)
         self.code.link(self.code.here() - DISTANCE_LEN, RelocationKind.Rel32, target)
     }
@@ -978,7 +978,7 @@ impl X64Assembler {
         ty: IntType,
         rd: Reg,
         places: Places,
-        known: Option[u64],
+        known: Option<u64>,
         site: &mut Site,
     ) {
         let (lhs:, rhs:) = (lhs: places[0], rhs: places[1])
@@ -1098,7 +1098,7 @@ impl X64Assembler {
         op: BinOp,
         ty: IntType,
         rhs: Reg,
-        known: Option[u64],
+        known: Option<u64>,
         site: &mut Site,
     ) {
         if known is None | Some(0) {

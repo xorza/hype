@@ -318,7 +318,7 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [CASES_REF] = "&Cases",
                                          [CASES_MUT] = "&mut Cases",
                                          [BENCH_FORM] = "Bench",
-                                         [PARTS_FORM] = "Array[T, N]",
+                                         [PARTS_FORM] = "Array<T, N>",
                                          [F32_FORM] = "f32",
                                          [F64_FORM] = "f64",
                                          [SIZE_FORM] = "usize",
@@ -329,7 +329,7 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [OUTPUT] = "Self.Output",
                                          [OUTPUT_REF] = "&Self.Output",
                                          [OUTPUT_MUT] = "&mut Self.Output",
-                                         [NEXT_ITEM] = "Option[Self.Item]",
+                                         [NEXT_ITEM] = "Option<Self.Item>",
                                          [INTO_ITER] = "Self.IntoIter",
                                          [ORDERING] = "Ordering",
                                          [TEXT] = "&Str",
@@ -337,10 +337,10 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [BYTES_PTR] = "*u8",
                                          [BYTES_MUT] = "*mut u8",
                                          [WORD_MUT] = "*mut u64",
-                                         [ALLOCATION] = "Option[*mut u8]",
+                                         [ALLOCATION] = "Option<*mut u8>",
                                          [VALUE_PTR] = "*mut T",
-                                         [BOX_REF] = "&Box[T, A]",
-                                         [BOX_MUT] = "&mut Box[T, A]",
+                                         [BOX_REF] = "&Box<T, A>",
+                                         [BOX_MUT] = "&mut Box<T, A>",
                                          [VALUE_REF] = "&T",
                                          [VALUE_MUT] = "&mut T",
                                          [WRITER_MUT] = "&mut Writer",
@@ -351,8 +351,8 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [FILL] = "Fill",
                                          [FORMAT] = "Fmt",
                                          [SHOWN] = "&dyn Show",
-                                         [PARSED] = "Result[Self, Self.Error]",
-                                         [NUMBER_RESULT] = "Result[T, ParseError]",
+                                         [PARSED] = "Result<Self, Self.Error>",
+                                         [NUMBER_RESULT] = "Result<T, ParseError>",
                                          [ARGUMENT_REF] = "&T",
                                          [HASHER_MUT] = "&mut Hasher"};
     if (form == FIRST || form == SECOND) {
@@ -365,16 +365,16 @@ static void write_parameters(Buffer *out, Lang which) {
     const LangShape *shape = &shapes[which];
     const size_t count = parameters_of(shape);
     if (which == LI_MADE_VALUE) {
-        write_string(out, "[T: Made + Show]");
+        write_string(out, "<T: Made + Show>");
     } else if (count) {
-        write_string(out, which == LI_BOX_GET || which == LI_BOX_GET_MUT ? "[@unsized " : "[");
+        write_string(out, which == LI_BOX_GET || which == LI_BOX_GET_MUT ? "<@unsized " : "<");
         for (size_t i = 0; i < count; ++i) {
             if (i) {
                 write_string(out, ", ");
             }
             write_string(out, shape->parameters[i]);
         }
-        write_string(out, "]");
+        write_string(out, ">");
     }
 }
 static void write_slot(Buffer *out, const LangShape *shape, Slot slot) {

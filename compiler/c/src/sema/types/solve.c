@@ -757,8 +757,8 @@ static bool stated_by_bound(Generics g, const Parameter *p) {
     }
     return false;
 }
-// Whether one of `args` is wrong that no bound of the others states: `T` of `[T, I: Iterator[Item =
-// T]]` is where `I` is no `Iterator`, which nothing tells but the bound.
+// Whether one of `args` is wrong that no bound of the others states: `T` of `<T, I: Iterator<Item =
+// T>>` is where `I` is no `Iterator`, which nothing tells but the bound.
 bool wrong_argument(Generics args) {
     for (size_t i = 0; i < args.count; ++i) {
         const Generics one = {.params = args.params + i, .args = args.args + i, .count = 1};

@@ -18,7 +18,7 @@ fn in_tuple(pair: (a: &Str, n: i64)) -> &Str { pair.a }
 fn unsized(shape: &dyn Shape) -> &Str { shape.name() }
 
 // A type parameter counts for nothing, whatever is put in for it, and nor does an effect.
-fn beside_generic[T](a: &Str, t: T) -> &Str { a }
+fn beside_generic<T>(a: &Str, t: T) -> &Str { a }
 fn beside_effect(a: &Str) -> &Str uses Names { if Names.count() > 0 { "many" } else { a } }
 
 // A method's is `self`'s whatever else it is given, and an operation's is not.
@@ -45,8 +45,8 @@ fn of_type(f: &fn(View, i64) -> &Str, view: View) -> &Str from view { f(view.mov
 fn passed(view: View) -> &Str { of_type(|view, n| view.text, view.move()) }
 
 // An impl's function whose trait writes no reference needs no word for those of the types put in.
-trait Pick[T] { fn pick(a: T, b: T) -> T }
+trait Pick<T> { fn pick(a: T, b: T) -> T }
 
 struct First { }
 
-impl Pick[&Str] for First { fn pick(a: &Str, b: &Str) -> &Str { "first" } }
+impl Pick<&Str> for First { fn pick(a: &Str, b: &Str) -> &Str { "first" } }

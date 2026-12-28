@@ -9,8 +9,8 @@ use syntax.node.Linkage
 pub struct Registers {
     /// Those a value may be in, of each kind, in the order they are taken: the ones a call loses
     /// first.
-    pub general: Vec[AnyReg],
-    pub floats: Vec[AnyReg],
+    pub general: Vec<AnyReg>,
+    pub floats: Vec<AnyReg>,
     /// Those a call keeps, so a function gives them back as it found them.
     pub kept: RegSet,
     /// Those that C keeps besides, where the system's rule is another one: a function that C calls
@@ -25,17 +25,17 @@ pub struct Registers {
     pub table: AnyReg,
     /// Where C takes the address that a result in memory goes to, or `None` where that is its first
     /// argument.
-    pub result_address: Option[AnyReg],
+    pub result_address: Option<AnyReg>,
     /// How a function of Hype is called, on every system.
     pub hype: Convention,
     /// How a function of a library is called.
     pub external: Convention,
     /// What the results of a call are in, of each kind in turn.
-    pub results: Vec[AnyReg],
-    pub float_results: Vec[AnyReg],
+    pub results: Vec<AnyReg>,
+    pub float_results: Vec<AnyReg>,
     /// What a system call of Linux takes: its number, then its six words. It gives the first of
     /// `results`, and loses `syscall_lost`.
-    pub syscall: Vec[AnyReg],
+    pub syscall: Vec<AnyReg>,
     pub syscall_lost: RegSet,
 }
 

@@ -78,7 +78,7 @@ pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
 }
 
 /// The default of the field at the position `nth` of `of`, whose fields are read: a struct's alone has one.
-pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option[DefId] {
+pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option<DefId> {
     let ty = match of {
         .Ty(ty) => ty,
         .Variant(..) => { return None },

@@ -29,40 +29,40 @@ fn imported(square: &Square) -> i32 { square.area() + square.side() }
 // An argument left out, which several impls may state, one does, and none does.
 trait Coded { fn code() -> i32 }
 
-struct Pair[T, U = i32] { first: T, second: U }
+struct Pair<T, U = i32> { first: T, second: U }
 
-impl[T] Coded for Pair[T, i32] { fn code() -> i32 { 32 } }
+impl<T> Coded for Pair<T, i32> { fn code() -> i32 { 32 } }
 
-impl[T] Coded for Pair[T, i64] { fn code() -> i32 { 64 } }
+impl<T> Coded for Pair<T, i64> { fn code() -> i32 { 64 } }
 
-struct Lone[T, U = i32] { first: T, second: U }
+struct Lone<T, U = i32> { first: T, second: U }
 
-impl Coded for Lone[i32, i64] { fn code() -> i32 { 64 } }
+impl Coded for Lone<i32, i64> { fn code() -> i32 { 64 } }
 
 // Alike in the second argument, and not in the third.
-struct Trio[T, U = i32, V = i32] { first: T, second: U, third: V }
+struct Trio<T, U = i32, V = i32> { first: T, second: U, third: V }
 
-impl[T] Coded for Trio[T, i64, i32] { fn code() -> i32 { 32 } }
+impl<T> Coded for Trio<T, i64, i32> { fn code() -> i32 { 32 } }
 
-impl[T] Coded for Trio[T, i64, i64] { fn code() -> i32 { 64 } }
+impl<T> Coded for Trio<T, i64, i64> { fn code() -> i32 { 64 } }
 
-fn of_several() -> i32 { Pair[i32].code() }
+fn of_several() -> i32 { Pair<i32>.code() }
 
-fn of_alike() -> i32 { Trio[i32].code() }
+fn of_alike() -> i32 { Trio<i32>.code() }
 
-fn of_one() -> i32 { Lone[i32].code() }
+fn of_one() -> i32 { Lone<i32>.code() }
 
-fn of_none() -> i32 { Lone[i64].code() }
+fn of_none() -> i32 { Lone<i64>.code() }
 
-struct Row[T, comptime N: usize] { cells: Array[T, N] }
+struct Row<T, comptime N: usize> { cells: Array<T, N> }
 
-impl Coded for Row[u8, 2] { fn code() -> i32 { 2 } }
+impl Coded for Row<u8, 2> { fn code() -> i32 { 2 } }
 
-impl Coded for Row[u8, 3] { fn code() -> i32 { 3 } }
+impl Coded for Row<u8, 3> { fn code() -> i32 { 3 } }
 
 fn missing_length() -> i32 { Row.code() }
 
-fn wrong_element() -> i32 { Row[u16].code() }
+fn wrong_element() -> i32 { Row<u16>.code() }
 
 trait Unread { fn broken(self: &Missing) -> i32 }
 
@@ -71,16 +71,16 @@ impl Unread for Point { fn broken(self: &Self) -> i32 { 1 } }
 fn bad_receiver(p: Point) -> i32 { p.broken() }
 
 trait Label { fn label(self: &Self) -> i32 }
-struct Holder[T] { count: i32 }
+struct Holder<T> { count: i32 }
 
-impl[T: Label] Label for Holder[T] {
+impl<T: Label> Label for Holder<T> {
     fn label(self: &Self) -> i32 { self.count }
 }
 
 fn infer() {
     let h = Holder(count: 1)
     h.label().drop()
-    let x = Holder[u8](count: 1)
+    let x = Holder<u8>(count: 1)
     x.label().drop()
 }
 
@@ -134,16 +134,16 @@ trait Runs { fn go(self: &Self) }
 
 trait Moves: Goes + Runs { }
 
-trait Put[T] { fn put(self: &Self, value: T) }
+trait Put<T> { fn put(self: &Self, value: T) }
 
-trait Puts: Put[i32] + Put[u8] { }
+trait Puts: Put<i32> + Put<u8> { }
 
 fn by_dyn(moves: &dyn Moves, puts: &dyn Puts) {
     moves.go()
     puts.put(1_u8)
 }
 
-fn by_bound[T: Moves, U: Put[i32] + Put[u8]](moves: &T, puts: &U) {
+fn by_bound<T: Moves, U: Put<i32> + Put<u8>>(moves: &T, puts: &U) {
     moves.go()
     puts.put(1_u8)
     Goes.go(moves)
@@ -157,7 +157,7 @@ trait Right: Goes { }
 
 trait Joined: Left + Right { }
 
-fn by_diamond[T: Joined](one: &T, other: &dyn Joined) {
+fn by_diamond<T: Joined>(one: &T, other: &dyn Joined) {
     one.go()
     other.go()
 }

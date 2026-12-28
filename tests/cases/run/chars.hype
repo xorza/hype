@@ -21,7 +21,7 @@ fn say_bool(x: bool)
 }
 
 // The number of a character checked, or -1 where there is none.
-fn say_checked(c: Option[char])
+fn say_checked(c: Option<char>)
         uses Out {
     say(match c {
         Some(c) => i64.from(u32.from(c)),

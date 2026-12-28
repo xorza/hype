@@ -33,31 +33,31 @@ pub struct Parser {
     /// How many `else if` are being read, one after another.
     links: usize,
     /// How many levels nest in each node built, the links of a chain one level together.
-    nested: Vec[u8],
+    nested: Vec<u8>,
     /// The children of the lists being built, the innermost list last.
-    scratch: Vec[NodeId],
+    scratch: Vec<NodeId>,
     /// The furthest token with an error: a second one at the same token says nothing new.
-    last_error: Option[TokenId],
+    last_error: Option<TokenId>,
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
     /// The token after the last block that is an expression, an `if` or a `match` among them.
-    block_end: Option[usize],
+    block_end: Option<usize>,
     pub unreadable: Unreadable,
     /// How many errors are of an item that is built, those the lexer found left out: each is of the
     /// innermost it is in.
     claimed_count: usize,
     /// The items built, one inside another before it.
-    items: Vec[NodeId],
+    items: Vec<NodeId>,
     /// Those that hold an error themselves, one in several places once for each.
-    broken: Vec[Span],
+    broken: Vec<Span>,
     unclosed: Unclosed,
     limit: Limit,
     pub naming: Naming,
     pub reads: Reads,
     type_lists: TypeLists,
     /// Where the last item with a `{` that nothing closes was left.
-    cut_at: Option[usize],
+    cut_at: Option<usize>,
 }
 
 /// Where what is read ends.
@@ -67,7 +67,7 @@ struct Limit {
     at: usize,
     /// The first token at which an error is not reported: past a `{` that nothing closes, what
     /// stands in what is not known. `None` where each is.
-    sure_end: Option[usize],
+    sure_end: Option<usize>,
 }
 
 /// The words before a function's `fn`.
@@ -77,7 +77,7 @@ struct FnWords {
     asyncness: Asyncness,
     safety: Safety,
     linkage: Linkage,
-    library: Option[TokenId],
+    library: Option<TokenId>,
 }
 
 /// What stands before an item's first word: its documentation and its attributes.
@@ -86,7 +86,7 @@ pub struct Marks {
     pub docs: NodeList,
     pub attributes: NodeList,
     /// The `@when(…)`.
-    pub when: Option[NodeId],
+    pub when: Option<NodeId>,
 }
 
 /// What a `uses` list is written on, which says where it ends.
@@ -96,7 +96,7 @@ pub enum UsesOf {
     Item,
     /// A function type, which may stand in a list: a comma is the effects' only before
     /// `dyn`, so `f: fn() uses dyn Out, n: i32` is two parameters and
-    /// `Box[fn() uses dyn Out, dyn Net]` one type.
+    /// `Box<fn() uses dyn Out, dyn Net>` one type.
     FnType,
 }
 
@@ -186,7 +186,7 @@ impl Parser {
     }
 
     /// `@when(condition) module`, a line above every item: where the whole file is there.
-    fn module_when(self: &mut Self) -> Option[NodeId] {
+    fn module_when(self: &mut Self) -> Option<NodeId> {
         self.skip_newlines()
         if !self.at_when() {
             return None
@@ -317,7 +317,7 @@ impl Parser {
         is_next
     }
 
-    pub fn name(self: &mut Self) -> Option[TokenId] {
+    pub fn name(self: &mut Self) -> Option<TokenId> {
         if self.at(TokenKind.Ident) {
             return self.bump()
         }
@@ -417,7 +417,7 @@ impl Parser {
     /// The link that `node` goes on from in a chain: what stands to the left of an operator where that is one as
     /// tight, what a call, a field, an index or a `?` is of where it is another of these, or the `if` after an
     /// `else`.
-    fn link_before(self: &Self, node: &Node) -> Option[NodeId] {
+    fn link_before(self: &Self, node: &Node) -> Option<NodeId> {
         match *node {
             .Binary(op:, lhs:, ..) => match self.node(lhs) {
                 .Binary(op: before, ..) if Power.of(op) == Power.of(before) => Some(lhs),
@@ -481,7 +481,7 @@ impl Parser {
     }
 
     /// Reports the result `ret` of a function where it is `()`, which is what no result is.
-    pub fn refuse_unit(self: &mut Self, ret: Option[NodeId]) {
+    pub fn refuse_unit(self: &mut Self, ret: Option<NodeId>) {
         if ret is Some(ret) && self.node(ret) == Node.Unit {
             self.error_at(self.first_token(ret), SyntaxErrorKind.UnitResult)
         }
@@ -541,7 +541,7 @@ impl Parser {
     }
 
     /// Runs `parse`, which reads a `<` after a name by `reads`.
-    pub fn reading[T](self: &mut Self, reads: Reads, parse: &mut fn(&mut Parser) -> T) -> T {
+    pub fn reading<T>(self: &mut Self, reads: Reads, parse: &mut fn(&mut Parser) -> T) -> T {
         let around = replace(&mut self.reads, reads)
         let read = parse(self)
         self.reads = around
@@ -695,7 +695,7 @@ impl Parser {
         }
         // Where each error starts that no item so far holds. An item is after those in it, so the
         // errors are in the order of their items' ends, and those of an item are the last.
-        mut open: Vec[usize] = Vec.new(heap)
+        mut open: Vec<usize> = Vec.new(heap)
         let errors = self.ast.errors()
         for nth in 1..count {
             assert(errors[nth - 1].at.start() <= errors[nth].at.start())
@@ -764,9 +764,9 @@ impl Parser {
     }
 
     /// The attributes before an item, and the `@when` among them.
-    fn item_attributes(self: &mut Self) -> (attributes: NodeList, when: Option[NodeId]) {
+    fn item_attributes(self: &mut Self) -> (attributes: NodeList, when: Option<NodeId>) {
         let mark = self.scratch.len()
-        mut when: Option[NodeId] = None
+        mut when: Option<NodeId> = None
         while self.at(TokenKind.At) {
             let start = self.pos
             if self.at_when() {
@@ -838,7 +838,7 @@ impl Parser {
 
     /// Which `test "name"` or `bench "name"` starts here: each is a word only there, as a module may
     /// have the name.
-    fn at_test(self: &Self) -> Option[TestKind] {
+    fn at_test(self: &Self) -> Option<TestKind> {
         if !self.at(TokenKind.Ident) || !(self.nth(1) is .StrStart | .BlockStart) {
             return None
         }
@@ -1108,7 +1108,7 @@ impl Parser {
     }
 
     /// The type after `mark`, or `None` where the next token is another.
-    pub fn ty_after(self: &mut Self, mark: TokenKind) -> Option[NodeId] {
+    pub fn ty_after(self: &mut Self, mark: TokenKind) -> Option<NodeId> {
         self.eat(mark).then(|| expression.ty(self))
     }
 
@@ -1177,7 +1177,7 @@ impl Parser {
         let name = self.plain_text(SyntaxErrorKind.TestName(kind)) else { start_of_name }
         mut asyncness = Asyncness.Plain
         mut params = NO_NODES
-        mut ret: Option[NodeId] = None
+        mut ret: Option<NodeId> = None
         mut used_effects = NO_NODES
         if self.kind() is .KwFn | .KwAsync {
             if self.eat(TokenKind.KwAsync) {
@@ -1214,7 +1214,7 @@ impl Parser {
     }
 
     /// The text of the string here, which is plain, or `wrong`.
-    fn plain_text(self: &mut Self, wrong: SyntaxErrorKind) -> Option[TokenId] {
+    fn plain_text(self: &mut Self, wrong: SyntaxErrorKind) -> Option<TokenId> {
         if self.nth(1) == TokenKind.StrText &&
                 self.nth(2) == TokenKind.StrEnd &&
                 self.is_plain(self.pos + 1) {
@@ -1260,7 +1260,7 @@ impl Parser {
     }
 
     /// The comma right before the `)` that was read, if there is one.
-    pub fn last_comma(self: &Self) -> Option[TokenId] {
+    pub fn last_comma(self: &Self) -> Option<TokenId> {
         let comma = TokenId.new(self.pos - 2)
         let tokens = self.ast.tokens()
         let ends_so = tokens.get(TokenId.new(self.pos - 1)).kind == TokenKind.RParen &&
@@ -1301,7 +1301,7 @@ impl Parser {
 
     /// `from map` or `from (a, b)` after the type `ret` of a result, or nothing. `from` is a name
     /// anywhere else.
-    pub fn from(self: &mut Self, ret: Option[NodeId]) -> NodeList {
+    pub fn from(self: &mut Self, ret: Option<NodeId>) -> NodeList {
         if ret is None || !self.at_word("from") {
             return NO_NODES
         }
@@ -1451,7 +1451,7 @@ impl Parser {
     fn implementation(self: &mut Self, start: usize, marks: Marks, safety: Safety) -> NodeId {
         self.skip()
         // A `[` here is always the block's generics, so a slice type is implemented as
-        // `impl[T] [T]`.
+        // `impl<T> [T]`.
         let generics = self.generics()
         let first = expression.ty(self)
         let second = self.ty_after(TokenKind.KwFor)
@@ -1596,7 +1596,7 @@ impl Parser {
     fn comma_list_with(
         self: &mut Self,
         close: TokenKind,
-        item: &mut fn(&mut Parser) -> Option[NodeId],
+        item: &mut fn(&mut Parser) -> Option<NodeId>,
     ) -> NodeList {
         let reads = if close == TokenKind.Gt { Reads.Type } else { Reads.Value }
         self.reading(reads, |parser| parser.comma_list_unguarded(close, item))
@@ -1605,7 +1605,7 @@ impl Parser {
     fn comma_list_unguarded(
         self: &mut Self,
         close: TokenKind,
-        item: &mut fn(&mut Parser) -> Option[NodeId],
+        item: &mut fn(&mut Parser) -> Option<NodeId>,
     ) -> NodeList {
         let mark = self.scratch.len()
         while !self.at(close) && !self.at(TokenKind.Eof) {

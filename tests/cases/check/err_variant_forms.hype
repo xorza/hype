@@ -4,7 +4,7 @@ name = "corpus.err_variant_forms"
 // A pattern that writes a variant in another form is told of that, and not of the type it is of.
 enum Shape { Dot, Circle(r: i32), Box(w: i32, h: i32) }
 fn a(n: i32) -> i32 { match n { Shape.Circle => 1, Shape.Dot() => 2, Shape.Circle() => 3, Shape.Circle(1, 2) => 4, Shape.Circle(r: 1) => 5, Shape.Dot => 6, _ => 0 } }
-fn b(n: Option[i32]) -> i32 { match n { Shape.Circle => 1, Some(x: 1) => 2, Some => 3, None() => 4, Ok() => 5, _ => 0 } }
-fn open(id: u32) -> Result[i32, u32] { Ok(1) }
+fn b(n: Option<i32>) -> i32 { match n { Shape.Circle => 1, Some(x: 1) => 2, Some => 3, None() => 4, Ok() => 5, _ => 0 } }
+fn open(id: u32) -> Result<i32, u32> { Ok(1) }
 fn c() { let Err = open(1) catch _ { 0_i32 } }
 fn main() { }

@@ -6,7 +6,7 @@
 /// and the others need no telling. It holds for this thread until `run` returns.
 ///
 /// It does not make `run` keep its secrets: a branch, an index and a division still tell of what they are given.
-export fn even_timing[@must_close T](run: fn() -> T) -> T {
+export fn even_timing<@must_close T>(run: fn() -> T) -> T {
     let was = set_even_timing(true)
     let given = run()
     if !was {

@@ -13,7 +13,7 @@ use net.family.Family
 
 /// The address of a machine, its bytes in the order they are written. The internet has these two kinds and gets no third.
 @derive(Copy, Eq, Hash)
-export enum Ip { V4(bytes: Array[u8, 4]), V6(bytes: Array[u8, 16]) }
+export enum Ip { V4(bytes: Array<u8, 4>), V6(bytes: Array<u8, 16>) }
 
 /// A machine, and one of its ports.
 @derive(Copy, Eq, Hash)
@@ -41,7 +41,7 @@ impl Ip {
         self == ANY || self == Ip.V4([0, 0, 0, 0])
     }
 
-    fn of_text(text: &Str) -> Option[Ip] {
+    fn of_text(text: &Str) -> Option<Ip> {
         if text.contains(":") {
             return Some(parse_v6(text)?.plain())
         }
@@ -94,7 +94,7 @@ impl Ip {
 impl Parse for Ip {
     type Error = AddressError
 
-    fn parse(text: &Str) -> Result[Ip, AddressError] {
+    fn parse(text: &Str) -> Result<Ip, AddressError> {
         let ip = Ip.of_text(text) else { fail AddressError() }
         Ok(ip)
     }
@@ -104,14 +104,14 @@ impl Parse for Ip {
 impl Parse for Address {
     type Error = AddressError
 
-    fn parse(text: &Str) -> Result[Address, AddressError] {
+    fn parse(text: &Str) -> Result<Address, AddressError> {
         let address = Address.of_text(text) else { fail AddressError() }
         Ok(address)
     }
 }
 
 impl Address {
-    fn of_text(text: &Str) -> Option[Address] {
+    fn of_text(text: &Str) -> Option<Address> {
         let (ip:, port:) = match text.strip_prefix("[") {
             Some(rest) => {
                 let (before:, after:) = rest.split_once("]:")?
@@ -147,7 +147,7 @@ impl Address {
 }
 
 /// A number with no zero before it, which some read as the mark of base 8.
-fn parse_decimal(text: &Str) -> Option[u64] {
+fn parse_decimal(text: &Str) -> Option<u64> {
     if text.len() > 1 && text.starts_with("0") {
         return None
     }
@@ -155,8 +155,8 @@ fn parse_decimal(text: &Str) -> Option[u64] {
     Some(value)
 }
 
-fn parse_v6(text: &Str) -> Option[Ip] {
-    mut bytes: Array[u8, 16] = Array.filled(0)
+fn parse_v6(text: &Str) -> Option<Ip> {
+    mut bytes: Array<u8, 16> = Array.filled(0)
     let (before: start, after: end) = text.split_once("::") else {
         return if parse_groups(text, &mut bytes)? == 16 { Some(Ip.V6(bytes)) } else { None }
     }
@@ -165,7 +165,7 @@ fn parse_v6(text: &Str) -> Option[Ip] {
         return None
     }
     let started = if start.is_empty() { 0 } else { parse_groups(start, &mut bytes)? }
-    mut last: Array[u8, 16] = Array.filled(0)
+    mut last: Array<u8, 16> = Array.filled(0)
     let ended = if end.is_empty() { 0 } else { parse_groups(end, &mut last)? }
     // `::` stands for one group at least.
     if started + ended > 14 {
@@ -176,7 +176,7 @@ fn parse_v6(text: &Str) -> Option[Ip] {
 }
 
 /// Writes groups of two bytes, of which the last two may be an IPv4 address, and gives how many bytes.
-fn parse_groups(text: &Str, bytes: &mut Array[u8, 16]) -> Option[usize] {
+fn parse_groups(text: &Str, bytes: &mut Array<u8, 16>) -> Option<usize> {
     mut count = 0_usize
     mut is_ended = false
     for part in text.split(":") {
@@ -218,7 +218,7 @@ impl Show for Ip {
     }
 }
 
-fn show_v6(bytes: &Array[u8, 16], out: &mut Writer) {
+fn show_v6(bytes: &Array<u8, 16>, out: &mut Writer) {
     // The first of the longest runs, of two groups at least.
     mut start = 8_usize
     mut len = 1_usize
@@ -249,7 +249,7 @@ fn show_v6(bytes: &Array[u8, 16], out: &mut Writer) {
     }
 }
 
-fn group(bytes: &Array[u8, 16], nth: usize) -> u16 {
+fn group(bytes: &Array<u8, 16>, nth: usize) -> u16 {
     u16.from(bytes[nth * 2]) << 8 | u16.from(bytes[nth * 2 + 1])
 }
 
@@ -274,7 +274,7 @@ test "an address is written as RFC 5952 has it" fn(heap: Heap) {
         (groups: [0x2001, 0xdb8, 0, 1, 1, 1, 1, 0xa00], text: "2001:db8:0:1:1:1:1:a00"),
     ]
     for (groups:, text:) in &cases {
-        mut bytes: Array[u8, 16] = Array.filled(0)
+        mut bytes: Array<u8, 16> = Array.filled(0)
         for nth in 0..8_usize {
             bytes[nth * 2] = u8.from(groups[nth] >> 8)
             bytes[nth * 2 + 1] = u8.from(groups[nth] & 0xff)
@@ -387,7 +387,7 @@ test "an address with its port is what is written of it" fn(heap: Heap) {
 }
 
 test "an address made anew is the same key" fn(heap: Heap) {
-    mut ports: Map[Address, u32] = Map.new(heap)
+    mut ports: Map<Address, u32> = Map.new(heap)
     ports.insert(Address.local(1), 7).drop()
     ports.insert(Address.any(1), 8).drop()
     ports.insert(Address.local(2), 9).drop()

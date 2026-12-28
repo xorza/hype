@@ -86,7 +86,7 @@ impl Runtime {
 
     /// Prints the line at `rdi`, its length before it, to the standard error and ends the program, once `lock`
     /// returns.
-    pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
+    pub(parent) fn panic(self: &mut Self, lock: Option<Id<Named>>) {
         let frame_size = self.frame_size()
         // What a debugger shows of the caller is right with the two that this writes to.
         self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], frame_size)
@@ -113,7 +113,7 @@ impl Runtime {
     /// Where a library starts a thread, with a word: runs `run`, given the word, and ends the thread.
     /// glibc's thread ends as this returns 0, and a function of Hype keeps every register it has kept.
     /// Windows' ends here, so the registers it would have back are never missed.
-    pub(parent) fn thread_entry(self: &mut Self, run: Id[Named]) {
+    pub(parent) fn thread_entry(self: &mut Self, run: Id<Named>) {
         match self.system {
             .Linux => {
                 self.asm.enter(&[], 0)
@@ -132,7 +132,7 @@ impl Runtime {
     }
 
     /// What the system calls at a fault, on a stack that has room.
-    pub(parent) fn fault_entry(self: &mut Self, run: Id[Named]) {
+    pub(parent) fn fault_entry(self: &mut Self, run: Id<Named>) {
         match self.system {
             .Linux => {
                 // The number of the signal, what is said of it, and the registers.

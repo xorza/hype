@@ -27,7 +27,7 @@ fn first(holds: bool) -> i32 { if holds { 1 } else { unreachable() } }
 fn second(holds: bool) -> i32 { if holds { not_implemented() } else { 1 } }
 fn divide(a: i32, b: i32) -> i32 { a / b }
 fn broken() -> i32 { missing }
-fn keep[T](value: T) -> T { value.move() }
+fn keep<T>(value: T) -> T { value.move() }
 
 fn itself() -> i32 {
     comptime AGAIN = itself()
@@ -48,14 +48,14 @@ fn locals() {
 comptime WIDE = 4_u8
 comptime TEXT = "four"
 
-struct Sized { cells: Array[u8, WIDE] }
+struct Sized { cells: Array<u8, WIDE> }
 
 fn lengths() {
     let n = 2_usize
-    let a: Array[u8, n] = [1, 2]
-    let b: Array[u8, WIDE] = [1, 2, 3, 4]
-    let c: Array[u8, TEXT] = [1]
-    let d: Array[u8, divide] = [1]
+    let a: Array<u8, n> = [1, 2]
+    let b: Array<u8, WIDE> = [1, 2, 3, 4]
+    let c: Array<u8, TEXT> = [1]
+    let d: Array<u8, divide> = [1]
 }
 
 comptime DEEP = forever(1)

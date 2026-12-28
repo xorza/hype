@@ -22,7 +22,7 @@ use tls13.key_schedule.{KeyScheduleResumption, KeyScheduleTraffic}
 pub struct Traffic {
     pub key_schedule: KeyScheduleTraffic,
     /// There for a client alone.
-    pub tickets: Option[Tickets],
+    pub tickets: Option<Tickets>,
 }
 
 /// The sessions that a server's tickets are for.
@@ -34,11 +34,11 @@ pub struct Tickets {
     /// When the server showed its certificates, in seconds since 1970.
     verified_s: i64,
     /// The latest, which nobody took yet.
-    oldest_first: Deque[Tls13ClientSessionValue],
+    oldest_first: Deque<Tls13ClientSessionValue>,
 }
 
 impl Traffic {
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: &Message) -> Result[(), Error]
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: &Message) -> Result<(), Error>
             uses Clock {
         match &m.payload {
             .ApplicationData(payload) => common.take_received_plaintext(*payload),
@@ -58,7 +58,7 @@ impl Traffic {
         self: &mut Self,
         common: &mut CommonState,
         key_update_request: KeyUpdateRequest,
-    ) -> Result[(), Error] {
+    ) -> Result<(), Error> {
         // Mustn't be interleaved with other handshake messages.
         common.check_aligned_handshake()?
 
@@ -122,7 +122,7 @@ impl Tickets {
     }
 
     /// The first of the sessions that came and were not taken.
-    pub fn take(self: &mut Self) -> Option[Tls13ClientSessionValue] {
+    pub fn take(self: &mut Self) -> Option<Tls13ClientSessionValue> {
         self.oldest_first.pop_front()
     }
 }

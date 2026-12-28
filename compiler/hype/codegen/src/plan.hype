@@ -11,33 +11,33 @@ use ir.inst.{Class, ValueId}
 /// they are.
 pub struct Plan {
     /// What is written, in runs: that of a block up to its end, and that of a way on.
-    pub actions: Vec[Action],
+    pub actions: Vec<Action>,
     /// The run of each block, by its index.
-    pub blocks: Vec[Run],
+    pub blocks: Vec<Run>,
     /// The run of each way on, two a block, by twice its index and the way's.
-    pub ways: Vec[Run],
+    pub ways: Vec<Run>,
     /// What the registers hold as each block begins, in runs by its index.
-    pub starts: Vec[Run],
-    pub held: Vec[Held],
+    pub starts: Vec<Run>,
+    pub held: Vec<Held>,
     /// The register each value is given in, by its index, or `None` for one that is in none: it is
     /// made again wherever it is read, comes in memory, or nothing reads it.
-    pub given: Vec[Option[AnyReg]],
+    pub given: Vec<Option<AnyReg>>,
     /// The register of each value an instruction reads by itself, by the instruction's index.
-    pub reads: Vec[Reads],
+    pub reads: Vec<Reads>,
     /// Of those a block's end reads, by the block's index.
-    pub ends: Vec[Reads],
+    pub ends: Vec<Reads>,
     /// The values that leave their registers before all read them, so each has a place in memory, and
     /// is written there where it is given.
-    pub spilled: Vec[ValueId],
+    pub spilled: Vec<ValueId>,
     /// Whether each value is in memory, by its index: one of `spilled` or of `came_on_stack`.
-    pub is_in_memory: Vec[bool],
+    pub is_in_memory: Vec<bool>,
     /// The parameters of the function that its caller passed on the stack, and how many bytes above
     /// the caller's stack pointer.
-    pub came_on_stack: Vec[(value: ValueId, offset: u64)],
+    pub came_on_stack: Vec<(value: ValueId, offset: u64)>,
     /// The registers it writes, or a call in it loses, that its caller has back: the general ones, and
     /// those of floats, which C alone has kept.
-    pub saved: Vec[AnyReg],
-    pub saved_floats: Vec[AnyReg],
+    pub saved: Vec<AnyReg>,
+    pub saved_floats: Vec<AnyReg>,
 }
 
 /// A register and the value in it.
@@ -46,7 +46,7 @@ pub struct Held { pub reg: AnyReg, pub value: ValueId }
 
 /// The register of each value an instruction reads by itself, in turn, or `None` for one it holds
 /// itself.
-pub comptime Reads = Array[Option[AnyReg], 3]
+pub comptime Reads = Array<Option<AnyReg>, 3>
 
 pub comptime NO_READS: Reads = [None, None, None]
 

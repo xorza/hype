@@ -1,5 +1,5 @@
 src/main.hype:6:21: error: `Absent` is not declared
-fn unknown_bound[T: Absent](value: T) { take("${value}") }
+fn unknown_bound<T: Absent>(value: T) { take("${value}") }
                     ^^^^^^
 src/main.hype:10:14: error: digits after the point are for a float, and this is `i32`
     take("${n:.2}")
@@ -92,5 +92,5 @@ src/main.hype:47:40: error: `Never` does not implement `Show`
 fn impossible(value: &Never) { take("${value}") }
                                        ^^^^^
 src/fmt.hype:32:24: note: required by this impl
-impl[@unsized T: Show] Show for &T {
+impl<@unsized T: Show> Show for &T {
                        ^^^^

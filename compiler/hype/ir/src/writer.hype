@@ -29,20 +29,20 @@ pub struct Writer {
     /// The function, but its blocks, which are here until the last is written.
     pub out: Function,
     /// What each leads to is as `finish` is told.
-    blocks: Vec[Block],
+    blocks: Vec<Block>,
     /// The block begun last has no end yet.
     is_open: bool,
     known: KnownValues,
     bounds: KnownBounds,
     pub memory: Memory,
     /// Where what is written now was in the program.
-    pub origin: Id[Origin],
+    pub origin: Id<Origin>,
     /// The block that stands for each once those that do nothing are gone.
-    stands: Vec[BlockId],
+    stands: Vec<BlockId>,
     /// The place of each among those that are left.
-    numbers: Vec[usize],
+    numbers: Vec<usize>,
     /// The marks of the blocks that are gone.
-    pub lost: Vec[Lost],
+    pub lost: Vec<Lost>,
 }
 
 /// A mark of a block that is gone, and the one that stands for it.
@@ -191,7 +191,7 @@ impl Writer {
     }
 
     /// The block that one goes on to which does nothing else.
-    fn leads_on(self: &Self, nth: usize) -> Option[BlockId] {
+    fn leads_on(self: &Self, nth: usize) -> Option<BlockId> {
         let block = self.blocks[nth]
         if nth == ENTRY.index() || !block.params.is_empty() || !block.insts.is_empty() {
             return None
@@ -203,7 +203,7 @@ impl Writer {
     }
 
     /// Says from the next instruction on what some bytes of a variable are.
-    pub fn mark(self: &mut Self, of: Id[Variable], bytes: Bytes, shown: Shown) {
+    pub fn mark(self: &mut Self, of: Id<Variable>, bytes: Bytes, shown: Shown) {
         let before = self.out.insts.len()
         self.out.marks.push(variable.Mark(before:, variable: of, bytes:, shown:))
     }
@@ -229,7 +229,7 @@ impl Writer {
         self.out.insts.push(Inst(op:, class:, origin: self.origin))
     }
 
-    fn write(self: &mut Self, written: Option[Written]) {
+    fn write(self: &mut Self, written: Option<Written>) {
         // The first block has what the function is given.
         self.memory.write(&self.out, self.blocks[ENTRY.index()].params.end(), written)
     }
@@ -527,7 +527,7 @@ comptime CONDS = [
 
 /// Numbers of a type at its ends and at each change of what an operator is made to.
 @when(test)
-fn edges(ty: IntType) -> Array[u64, 10] {
+fn edges(ty: IntType) -> Array<u64, 10> {
     let ends = int.range(ty)
     let least = int.bits(ty, ends.min) else { panic("a type holds its least number") }
     let most = int.bits(ty, ends.max) else { panic("a type holds its largest number") }
@@ -542,7 +542,7 @@ fn edges(ty: IntType) -> Array[u64, 10] {
 /// What the interpreter says of an operator of a number and a word, in the order the test below writes
 /// them, or of the first that panics.
 @when(test)
-fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result[Array[u64, 6], PanicKind] {
+fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result<Array<u64, 6>, PanicKind> {
     let left = op.eval_int(ty, number, given)?
     let right = op.eval_int(ty, given, number)?
     let twice = op.eval_int(ty, right, number)?

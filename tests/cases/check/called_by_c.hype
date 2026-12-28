@@ -10,9 +10,9 @@ struct Handed { out: &dyn Out }
 struct Callback { echo: extern fn(Hooks) -> Hooks }
 
 @layout(c)
-struct Hooks { notify: Option[extern fn(*mut u8, i32)], data: *mut u8 }
+struct Hooks { notify: Option<extern fn(*mut u8, i32)>, data: *mut u8 }
 
-unsafe extern fn sort(base: *mut u8, count: usize, order: extern fn(*u8, *u8) -> i32) -> Option[extern fn()]
+unsafe extern fn sort(base: *mut u8, count: usize, order: extern fn(*u8, *u8) -> i32) -> Option<extern fn()>
 unsafe extern fn seek(at: i64) -> i64
 unsafe extern fn tell(x: i64, ...)
 unsafe extern fn asks() uses Out
@@ -62,7 +62,7 @@ struct Point { x: f64, y: f64 }
 unsafe extern fn moved(by: extern fn(Point, u8) -> Point, points: Array3) -> Point
 
 @layout(c)
-struct Array3 { of: Array[Point, 3] }
+struct Array3 { of: Array<Point, 3> }
 
 extern fn mirrored(p: Point, n: u8) -> Point { Point(x: p.y, y: p.x) }
 
@@ -73,7 +73,7 @@ fn passes_structs(points: Array3) -> Point {
 }
 
 extern fn of_u8(p: *u8) -> i32 { 1 }
-fn same[T](f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
+fn same<T>(f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
 
 // What the function takes is known once it is given.
 fn kept_of_u8() {

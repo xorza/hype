@@ -40,12 +40,12 @@ use testing.test_run.TestOptions
 pub struct Made {
     heap: Heap,
     /// `None` where nothing is kept.
-    open: Option[(store: MadeStore, compiler: Array[u8, ID_LEN])],
+    open: Option<(store: MadeStore, compiler: Array<u8, ID_LEN>)>,
 }
 
 /// What is kept of a package that is right.
 @derive(Decode, Encode)
-struct KeptProof { effects: Vec[KeptEffect], bodies: Vec[u8] }
+struct KeptProof { effects: Vec<KeptEffect>, bodies: Vec<u8> }
 
 /// An effect that it uses, and where it does first: in which of its files, from its manifest on, and there from which byte
 /// to which.
@@ -56,7 +56,7 @@ struct KeptEffect { name: String, file: u32, start: u32, end: u32 }
 @derive(Decode, Encode)
 struct KeptProgram {
     /// The key of what it was built of.
-    asked: Vec[u8],
+    asked: Vec<u8>,
     executable: Written,
     /// What a debugger reads, and where it is.
     debug_path: String,
@@ -65,10 +65,10 @@ struct KeptProgram {
 
 /// What is kept of what is asked for to test, where a check found it right and had nothing to tell.
 @derive(Decode, Encode)
-struct KeptTests { packages: Vec[KeptPackageTests] }
+struct KeptTests { packages: Vec<KeptPackageTests> }
 
 @derive(Decode, Encode)
-struct KeptPackageTests { package: Option[String], tests: Vec[KeptTest] }
+struct KeptPackageTests { package: Option<String>, tests: Vec<KeptTest> }
 
 @derive(Decode, Encode)
 struct KeptTest { name: String, runs: KeptRuns, has_effects: bool }
@@ -78,7 +78,7 @@ enum KeptRuns { Alike, Drawn, Cases(count: u32) }
 
 /// What is kept of the tests of a package that passed.
 @derive(Decode, Encode)
-struct KeptPassed { names: Vec[String] }
+struct KeptPassed { names: Vec<String> }
 
 /// By what a file that the compiler wrote is known to be as it was.
 @derive(Copy, Decode, Encode, Eq)
@@ -86,7 +86,7 @@ struct Written { size: u64, modified_s: i64, modified_ns: u32 }
 
 impl Written {
     /// `None` where there is no file.
-    fn at(path: &Str) -> Option[Written]
+    fn at(path: &Str) -> Option<Written>
             uses Fs {
         let FileInfo(size:, modified:, ..) = Fs.info(path) catch _ { return None }
         Some(Written(size:, modified_s: modified.unix_s(), modified_ns: modified.ns()))
@@ -118,7 +118,7 @@ impl Made {
         graph: &PackageGraph,
         texts: &PackageTexts,
         target: Target,
-    ) -> Option[DependencyKeys]
+    ) -> Option<DependencyKeys>
             uses Fs, Threads {
         let compiler = self.open.as_ref()?.compiler
         Some(DependencyKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests: None)))
@@ -130,22 +130,22 @@ impl Made {
         graph: &PackageGraph,
         texts: &PackageTexts,
         target: Target,
-        tests: Option[TestKind],
-    ) -> Option[PackageKeys]
+        tests: Option<TestKind>,
+    ) -> Option<PackageKeys>
             uses Fs, Threads {
         let compiler = self.open.as_ref()?.compiler
         Some(PackageKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests:)))
     }
 
     /// Whether a check of what is asked for found it right, and had nothing to tell.
-    pub fn is_right(self: &Self, keys: &Option[PackageKeys]) -> bool
+    pub fn is_right(self: &Self, keys: &Option<PackageKeys>) -> bool
             uses Clock, Fs {
         let keys = keys.as_ref() else { return false }
         self.take(MadeKind.Package, keys.asked) is Some(_)
     }
 
     /// Keeps that a check of what is asked for has nothing to tell.
-    pub fn keep_right(self: &mut Self, keys: &Option[PackageKeys])
+    pub fn keep_right(self: &mut Self, keys: &Option<PackageKeys>)
             uses Clock, Fs {
         let keys = keys.as_ref() else { return }
         self.keep(MadeKind.Package, keys.asked, Vec.new(self.heap))
@@ -155,7 +155,7 @@ impl Made {
     pub fn prove(self: &Self, keys: &DependencyKeys, program: &mut Program)
             uses Clock, Fs, Threads {
         // One is some megabytes, whose hash takes most of the time.
-        mut entries: Vec[(package: PackageId, key: Key, proof: Option[KeptProof])] = Vec.new(
+        mut entries: Vec<(package: PackageId, key: Key, proof: Option<KeptProof>)> = Vec.new(
             self.heap,
         )
         for (at: nth, item: key) in keys.packages.iter().enumerate() {
@@ -173,7 +173,7 @@ impl Made {
         for (package:, proof:, ..) in entries.move() {
             let KeptProof(effects: kept, bodies:) = proof.move() else { continue }
             let first = program.sources.packages[package].manifest_file.index()
-            mut effects: Vec[ProvenEffect] = Vec.new(self.heap)
+            mut effects: Vec<ProvenEffect> = Vec.new(self.heap)
             for KeptEffect(name:, file:, start:, end:) in &kept {
                 let file: FileId = Id.new(first + usize.from(*file))
                 let span = Span.new(usize.from(*start), usize.from(*end))
@@ -191,7 +191,7 @@ impl Made {
         let found = proofs(program)
         for PackageProof(package:, effects: proven, bodies:, ..) in found.move() {
             let first = program.sources.packages[package].manifest_file.index()
-            mut effects: Vec[KeptEffect] = Vec.new(self.heap)
+            mut effects: Vec<KeptEffect> = Vec.new(self.heap)
             for ProvenEffect(name:, at:, ..) in &proven {
                 effects.push(
                     KeptEffect(
@@ -210,12 +210,12 @@ impl Made {
     }
 
     /// Whether the executable at `output` is the one that is built of what is asked for.
-    pub fn has_program(self: &Self, keys: &Option[PackageKeys], output: &Str) -> bool
+    pub fn has_program(self: &Self, keys: &Option<PackageKeys>, output: &Str) -> bool
             uses Clock, Fs {
         self.program_at(keys, output) is Some(_)
     }
 
-    fn program_at(self: &Self, keys: &Option[PackageKeys], output: &Str) -> Option[()]
+    fn program_at(self: &Self, keys: &Option<PackageKeys>, output: &Str) -> Option<()>
             uses Clock, Fs {
         let keys = keys.as_ref()?
         let bytes = self.take(MadeKind.Program, self.key_of_path(output)?)?
@@ -232,7 +232,7 @@ impl Made {
     /// reads.
     pub fn keep_program(
         self: &mut Self,
-        keys: &Option[PackageKeys],
+        keys: &Option<PackageKeys>,
         output: &Str,
         debug_path: String,
     )
@@ -252,15 +252,15 @@ impl Made {
     }
 
     /// The tests, or the benches, of each package that is asked for, where a check found them right and had nothing to tell.
-    pub fn tests(self: &Self, keys: &Option[PackageKeys]) -> Option[Vec[DeclaredTests]]
+    pub fn tests(self: &Self, keys: &Option<PackageKeys>) -> Option<Vec<DeclaredTests>>
             uses Clock, Fs {
         let bytes = self.take(MadeKind.Package, keys.as_ref()?.asked)?
         let kept: KeptTests = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
             return None
         }
-        mut declared: Vec[DeclaredTests] = Vec.new(self.heap)
+        mut declared: Vec<DeclaredTests> = Vec.new(self.heap)
         for KeptPackageTests(package:, tests: kept) in kept.packages.move() {
-            mut tests: Vec[DeclaredTest] = Vec.new(self.heap)
+            mut tests: Vec<DeclaredTest> = Vec.new(self.heap)
             for KeptTest(name:, runs:, has_effects:) in kept.move() {
                 let runs = match runs {
                     .Alike => TestRuns.Alike,
@@ -274,13 +274,13 @@ impl Made {
         Some(declared.move())
     }
 
-    pub fn keep_tests(self: &mut Self, keys: &Option[PackageKeys], declared: &[DeclaredTests])
+    pub fn keep_tests(self: &mut Self, keys: &Option<PackageKeys>, declared: &[DeclaredTests])
             uses Clock, Fs {
         let keys = keys.as_ref() else { return }
         let copy = |text: &String| String.from(self.heap, text.as_str())
-        mut packages: Vec[KeptPackageTests] = Vec.new(self.heap)
+        mut packages: Vec<KeptPackageTests> = Vec.new(self.heap)
         for DeclaredTests(package:, tests: declared, ..) in declared {
-            mut tests: Vec[KeptTest] = Vec.new(self.heap)
+            mut tests: Vec<KeptTest> = Vec.new(self.heap)
             for DeclaredTest(name:, runs:, has_effects:, ..) in declared {
                 let runs = match runs {
                     .Alike => KeptRuns.Alike,
@@ -299,10 +299,10 @@ impl Made {
     /// The names of the tests that are known to pass by the numbers of `options`, of the package that is the `nth` asked for.
     pub fn passed(
         self: &Self,
-        keys: &Option[PackageKeys],
+        keys: &Option<PackageKeys>,
         nth: usize,
         options: TestOptions,
-    ) -> Vec[String]
+    ) -> Vec<String>
             uses Clock, Fs {
         let none = Vec.new(self.heap)
         let keys = keys.as_ref() else { return none.move() }
@@ -316,7 +316,7 @@ impl Made {
 
     pub fn keep_passed(
         self: &mut Self,
-        keys: &Option[PackageKeys],
+        keys: &Option<PackageKeys>,
         nth: usize,
         options: TestOptions,
         names: &[String],
@@ -354,7 +354,7 @@ impl Made {
     }
 
     /// The key of the file at `path`, which is there.
-    fn key_of_path(self: &Self, path: &Str) -> Option[Key]
+    fn key_of_path(self: &Self, path: &Str) -> Option<Key>
             uses Fs {
         let real = Fs.real_path(self.heap, path) catch _ { return None }
         mut writer = KeyWriter.new(self.heap)
@@ -362,12 +362,12 @@ impl Made {
         Some(writer.key())
     }
 
-    fn take(self: &Self, kind: MadeKind, key: Key) -> Option[Vec[u8]]
+    fn take(self: &Self, kind: MadeKind, key: Key) -> Option<Vec<u8>>
             uses Clock, Fs {
         self.open.as_ref()?.store.take(kind, key)
     }
 
-    fn keep(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec[u8])
+    fn keep(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec<u8>)
             uses Clock, Fs {
         if self.open.as_mut() is Some(open) {
             open.store.keep(kind, key, bytes.move())

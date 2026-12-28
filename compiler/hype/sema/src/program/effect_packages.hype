@@ -51,8 +51,8 @@ fn order(a: &Location, b: &Location) -> Ordering {
 /// Reports each package that uses an effect it is not to use, once for each list that leaves it out. In a program
 /// with no error, each use is known, and a package listed for an effect it does not use is told of.
 pub fn hold_to_effect_lists(program: &mut Program) {
-    mut errors: Vec[SemaError] = Vec.new(program.heap)
-    mut warnings: Vec[Warning] = Vec.new(program.heap)
+    mut errors: Vec<SemaError> = Vec.new(program.heap)
+    mut warnings: Vec<Warning> = Vec.new(program.heap)
     for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.
         let rules = rules_of(program, listing.built[0]) catch _ { continue }
@@ -80,13 +80,13 @@ fn hold_to_effect_list(
     program: &Program,
     listing: &Listing,
     taken: Taken,
-    allowed: Option[&EffectLists],
-    errors: &mut Vec[SemaError],
+    allowed: Option<&EffectLists>,
+    errors: &mut Vec<SemaError>,
 ) {
     let package = taken.package
     let file = listing.file
     let manifest = program.sources.packages[package].manifest() catch _ { return }
-    mut found: Vec[(effect_name: Symbol, at: Location)] = Vec.new(program.heap)
+    mut found: Vec<(effect_name: Symbol, at: Location)> = Vec.new(program.heap)
     for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
             found.push((effect_name: used.effect_name, at: *at))
@@ -129,7 +129,7 @@ fn tell_unused(
     listing: &Listing,
     taken: &[Taken],
     allowed: &EffectLists,
-    warnings: &mut Vec[Warning],
+    warnings: &mut Vec<Warning>,
 ) {
     for list in &allowed.lists {
         let effect_name = list.effect_name

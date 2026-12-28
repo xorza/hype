@@ -15,11 +15,11 @@ comptime MORE_MAX = 1_048_576_usize
 comptime READ_MIN = 4_usize
 
 /// Every byte `read` gives: it fills 4 bytes or more from their start and says of how many, 0 at the end.
-pub fn all_bytes[A: Alloc](
+pub fn all_bytes<A: Alloc>(
     alloc: A,
-    read: &mut fn(&mut [u8]) -> Result[usize, IoError],
-) -> Result[Vec[u8, A], IoError] {
-    mut bytes: Vec[u8, A] = Vec.new(alloc.move())
+    read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
+) -> Result<Vec<u8, A>, IoError> {
+    mut bytes: Vec<u8, A> = Vec.new(alloc.move())
     // Those after `len` are zeros to read into.
     mut len = 0_usize
     mut more = MORE_MIN
@@ -38,10 +38,10 @@ pub fn all_bytes[A: Alloc](
 }
 
 /// As `all_bytes`, a text: bytes that are not UTF-8 are an error.
-pub fn all_text[A: Alloc](
+pub fn all_text<A: Alloc>(
     alloc: A,
-    read: &mut fn(&mut [u8]) -> Result[usize, IoError],
-) -> Result[String[A], IoError] {
+    read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
+) -> Result<String<A>, IoError> {
     match String.from_bytes(all_bytes(alloc.move(), read)?) {
         Some(text) => Ok(text.move()),
         None => fail IoError.NotUtf8,
@@ -50,7 +50,7 @@ pub fn all_text[A: Alloc](
 
 /// Reads `whole` by at most `most` bytes a call, and gives what came and how many calls it took.
 @when(test)
-fn read_by(heap: Heap, whole: &[u8], most: usize) -> (bytes: Vec[u8], calls: usize) {
+fn read_by(heap: Heap, whole: &[u8], most: usize) -> (bytes: Vec<u8>, calls: usize) {
     mut at = 0_usize
     mut calls = 0_usize
     let bytes = all_bytes(heap, |into| {
@@ -65,7 +65,7 @@ fn read_by(heap: Heap, whole: &[u8], most: usize) -> (bytes: Vec[u8], calls: usi
 }
 
 test "what is read is whole, however much comes at once" fn(heap: Heap) {
-    mut whole: Vec[u8] = Vec.new(heap)
+    mut whole: Vec<u8> = Vec.new(heap)
     for nth in 0..10_485_760_u32 {
         whole.push(u8.wrapping_from(nth * 31 >> 8 ^ nth))
     }

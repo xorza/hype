@@ -19,12 +19,12 @@ main.File.open(fd: i32) -> File
       fd: Binding fd: i32
 main.close_any(x: T) -> ()
   Block: ()
-    value: Call Close.close_it[T]: ()
+    value: Call Close.close_it<T>: ()
       Move: T
         Binding x: T
 main.closes() -> ()
   Block: ()
-    value: Call close_any[File]: ()
+    value: Call close_any<File>: ()
       Call File.open: File
         Literal 5: i32
 main.logs() -> u32

@@ -31,33 +31,33 @@ pub struct Rewriter {
     joins: Joins,
     /// The blocks, each before those it dominates and after those that lead to it but from a loop's
     /// end: a walk down the tree they make.
-    order: Vec[BlockId],
+    order: Vec<BlockId>,
     /// The value of each instruction as it is written now, by its index.
-    now: Vec[Option[ValueId]],
+    now: Vec<Option<ValueId>>,
     /// The slot of each as it is now, by its index: only one that is still used has one.
-    slots: Vec[Option[Id[Slot]]],
+    slots: Vec<Option<Id<Slot>>>,
     /// The value in each piece where the walk is, or `None` where nothing was written to it.
-    held: Vec[Option[ValueId]],
+    held: Vec<Option<ValueId>>,
     /// What each piece held before it was written, for the walk to leave a block by.
-    before: Vec[(piece: Id[Piece], held: Option[ValueId])],
+    before: Vec<(piece: Id<Piece>, held: Option<ValueId>)>,
     /// The blocks the walk is under.
-    scopes: Vec[Scope],
+    scopes: Vec<Scope>,
     /// What each block takes, in runs by the block's index.
-    takes: Vec[Take],
-    takes_of: Vec[Run],
+    takes: Vec<Take>,
+    takes_of: Vec<Run>,
     /// The block that each is now, by its index.
-    blocks: Vec[Option[BlockId]],
+    blocks: Vec<Option<BlockId>>,
     /// Where in the program's text each origin is now, by its index: only one that is still used.
-    origins: Vec[Option[Id[Origin]]],
+    origins: Vec<Option<Id<Origin>>>,
     /// The ways to each block that were written before it, in lists by their next one.
-    ways: Vec[Way],
-    ways_of: Vec[Option[usize]],
+    ways: Vec<Way>,
+    ways_of: Vec<Option<usize>>,
     /// The values of a list being made.
-    values: Vec[ValueId],
-    classes: Vec[Class],
+    values: Vec<ValueId>,
+    classes: Vec<Class>,
     /// What each parameter of a block is in place of one.
-    stands: Vec[Option[ValueId]],
-    open: Option[Open],
+    stands: Vec<Option<ValueId>>,
+    open: Option<Open>,
     /// A block was written before all that may lead to it.
     is_early: bool,
     order_of: Order,
@@ -73,7 +73,7 @@ struct Scope { end: usize, known: Mark, before: usize }
 struct Take { what: What, is_param: bool }
 
 @derive(Copy)
-enum What { Param(value: ValueId), Piece(id: Id[Piece]) }
+enum What { Param(value: ValueId), Piece(id: Id<Piece>) }
 
 /// A way to a block.
 @derive(Copy)
@@ -81,17 +81,17 @@ struct Way {
     /// Where in the list what it gives starts.
     args: usize,
     /// A test that holds on it.
-    test: Option[Test],
+    test: Option<Test>,
     /// The block it is from goes on as the one it leads to.
     is_open: bool,
     /// What is known to be in memory as it is taken.
     memory: Cells,
-    next: Option[usize],
+    next: Option<usize>,
 }
 
 /// The block written last, which goes on as the one that it alone leads to, with what it would jump there by.
 @derive(Copy)
-struct Open { to: BlockId, args: Run, way: usize, origin: Id[Origin] }
+struct Open { to: BlockId, args: Run, way: usize, origin: Id<Origin> }
 
 impl Rewriter {
     pub fn new(heap: Heap) -> Self {
@@ -214,7 +214,7 @@ impl Rewriter {
         }
     }
 
-    fn hold(self: &mut Self, piece: Id[Piece], value: ValueId) {
+    fn hold(self: &mut Self, piece: Id<Piece>, value: ValueId) {
         self.before.push((piece:, held: self.held[piece.index()]))
         self.held[piece.index()] = Some(value)
     }
@@ -279,7 +279,7 @@ impl Rewriter {
 
     /// An origin as it is now. It calls itself for each call that what is written there was put in the
     /// place of, one in another.
-    fn origin(self: &mut Self, old: &Function, id: Id[Origin]) -> Id[Origin] {
+    fn origin(self: &mut Self, old: &Function, id: Id<Origin>) -> Id<Origin> {
         if self.origins[id.index()] is Some(now) {
             return now
         }
@@ -363,9 +363,9 @@ impl Rewriter {
     }
 
     /// The value that every way to a block gives as its `nth`.
-    fn same(self: &Self, id: BlockId, nth: usize) -> Option[ValueId] {
+    fn same(self: &Self, id: BlockId, nth: usize) -> Option<ValueId> {
         let insts = &self.writer.out.insts
-        mut same: Option[ValueId] = None
+        mut same: Option<ValueId> = None
         mut next = self.ways_of[id.index()]
         // The ways written before.
         while next is Some(at) {
@@ -389,9 +389,9 @@ impl Rewriter {
     }
 
     /// The value that a parameter of a loop has each time around.
-    fn same_around(self: &Self, old: &Function, id: BlockId, param: ValueId) -> Option[ValueId] {
+    fn same_around(self: &Self, old: &Function, id: BlockId, param: ValueId) -> Option<ValueId> {
         let nth = param.index() - old.blocks[id].params.start()
-        mut same: Option[ValueId] = None
+        mut same: Option<ValueId> = None
         for way in self.preds.of(id) {
             let value = match old.blocks[*way].end {
                 .Jump(args:, ..) => old.list(args)[nth],
@@ -719,7 +719,7 @@ impl Rewriter {
     }
 
     /// Notes a way to a block, where that is not written yet.
-    fn way(self: &mut Self, to: BlockId, args: usize, test: Option[Test], is_open: bool) {
+    fn way(self: &mut Self, to: BlockId, args: usize, test: Option<Test>, is_open: bool) {
         if self.blocks[to.index()] is Some(_) {
             return
         }

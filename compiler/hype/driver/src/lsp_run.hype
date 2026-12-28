@@ -36,7 +36,7 @@ pub fn serve(heap: Heap) -> u8
     mut server = Server.new(heap)
     mut frames = Frames.new(heap)
     mut out = String.new(heap)
-    mut piece: Vec[u8] = Vec.filled(heap, PIECE_BYTES, 0)
+    mut piece: Vec<u8> = Vec.filled(heap, PIECE_BYTES, 0)
     loop {
         if Out.write(out.as_str().as_bytes()) is Err(_) {
             return GONE
@@ -87,7 +87,7 @@ struct Disk {
     core: ContentHash,
     made: Made,
     /// By its folder, the keys of each program whose check is not through: the last that was read there.
-    keys: Map[String, DependencyKeys],
+    keys: Map<String, DependencyKeys>,
 }
 
 impl Disk {

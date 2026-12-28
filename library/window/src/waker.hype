@@ -11,7 +11,7 @@ use system.Alarm
 /// `Channel` or a `Mutex`. Of several calls before the event, one is told. After the session it does nothing.
 export struct Waker { shared: *mut Shared, heap: Heap }
 
-struct Shared { holders: Atomic[u64], alarm: Alarm }
+struct Shared { holders: Atomic<u64>, alarm: Alarm }
 
 // The count is an `Atomic`, and an alarm is raised from any thread.
 unsafe impl Send for Waker { }

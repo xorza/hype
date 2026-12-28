@@ -13,23 +13,23 @@ use schema.{Member, Node, Schema}
 export struct Shape { pub at: usize }
 
 /// The types that one is made of, as they are told.
-export struct Shapes[A: Alloc] {
-    pub nodes: Vec[Node, A],
-    pub members: Vec[Member, A],
+export struct Shapes<A: Alloc> {
+    pub nodes: Vec<Node, A>,
+    pub members: Vec<Member, A>,
     /// Those that may hold themselves.
-    known: Vec[Known, A],
+    known: Vec<Known, A>,
 }
 
 @derive(Copy)
 struct Known { id: u64, at: usize }
 
-impl[A: Alloc + Copy] Shapes[A] {
-    pub fn new(alloc: A) -> Shapes[A] {
+impl<A: Alloc + Copy> Shapes<A> {
+    pub fn new(alloc: A) -> Shapes<A> {
         Shapes(nodes: Vec.new(alloc), members: Vec.new(alloc), known: Vec.new(alloc))
     }
 }
 
-impl[A: Alloc] Shapes[A] {
+impl<A: Alloc> Shapes<A> {
     pub fn schema(self: &Self, root: Shape) -> Schema {
         Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: root.at)
     }
@@ -64,7 +64,7 @@ impl[A: Alloc] Shapes[A] {
     }
 
     /// The type `id`, where it is told already, or is being told.
-    pub fn known(self: &Self, id: u64) -> Option[Shape] {
+    pub fn known(self: &Self, id: u64) -> Option<Shape> {
         for known in &self.known {
             if known.id == id {
                 return Some(Shape(at: known.at))

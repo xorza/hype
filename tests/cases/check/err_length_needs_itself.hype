@@ -3,63 +3,63 @@ name = "corpus.err_length_needs_itself"
 //- src/main.hype
 // A length that needs the struct whose field it is of is told of where nothing else is wrong with
 // what computes it, and beside a wrong element too.
-struct Plain { cells: Array[u8, PLAIN] }
-comptime PLAIN = size_of[Plain]()
-struct Called { cells: Array[u8, CALLED] }
-comptime CALLED = size_of[Called](1, 2)
-struct Added { cells: Array[u8, ADDED] }
-comptime ADDED = size_of[Added]() + true
-struct Unnamed { cells: Array[u8, UNNAMED] }
-comptime UNNAMED = missing[Unnamed]()
+struct Plain { cells: Array<u8, PLAIN> }
+comptime PLAIN = size_of<Plain>()
+struct Called { cells: Array<u8, CALLED> }
+comptime CALLED = size_of<Called>(1, 2)
+struct Added { cells: Array<u8, ADDED> }
+comptime ADDED = size_of<Added>() + true
+struct Unnamed { cells: Array<u8, UNNAMED> }
+comptime UNNAMED = missing<Unnamed>()
 // Through another, of which one is wrong.
-struct Left { cells: Array[u8, OF_RIGHT] }
-struct Right { cells: Array[u8, OF_LEFT] }
-comptime OF_RIGHT = size_of[Right]()
-comptime OF_LEFT = size_of[Left](1)
-struct Near { cells: Array[u8, OF_FAR] }
-struct Far { cells: Array[u8, OF_NEAR] }
-comptime OF_FAR = size_of[Far]()
-comptime OF_NEAR = size_of[Near]()
+struct Left { cells: Array<u8, OF_RIGHT> }
+struct Right { cells: Array<u8, OF_LEFT> }
+comptime OF_RIGHT = size_of<Right>()
+comptime OF_LEFT = size_of<Left>(1)
+struct Near { cells: Array<u8, OF_FAR> }
+struct Far { cells: Array<u8, OF_NEAR> }
+comptime OF_FAR = size_of<Far>()
+comptime OF_NEAR = size_of<Near>()
 // Beside an element that is wrong.
-struct Element { cells: Array[Missing, ELEMENT] }
-comptime ELEMENT = size_of[Element]()
-comptime Alias = Array[u8, SMALL]
+struct Element { cells: Array<Missing, ELEMENT> }
+comptime ELEMENT = size_of<Element>()
+comptime Alias = Array<u8, SMALL>
 comptime SMALL = 3_u8
-struct Aliased { cells: Array[Alias, ALIASED] }
-comptime ALIASED = size_of[Aliased]()
-struct Inner { cells: Array[Array[u8, SMALL], INNER] }
-comptime INNER = size_of[Inner]()
-struct Pair { both: (a: Array[u8, SMALL], b: Array[u8, PAIR]) }
-comptime PAIR = size_of[Pair]()
+struct Aliased { cells: Array<Alias, ALIASED> }
+comptime ALIASED = size_of<Aliased>()
+struct Inner { cells: Array<Array<u8, SMALL>, INNER> }
+comptime INNER = size_of<Inner>()
+struct Pair { both: (a: Array<u8, SMALL>, b: Array<u8, PAIR>) }
+comptime PAIR = size_of<Pair>()
 // An array holds its element however wrong its length is, but where that may be no value at all.
-struct Bare { a: Array[Bare, BARE] }
+struct Bare { a: Array<Bare, BARE> }
 comptime BARE = nope
-struct Stated { a: Array[Stated, STATED] }
+struct Stated { a: Array<Stated, STATED> }
 comptime STATED: usize = nope
-struct Unknown { a: Array[Unknown, UNKNOWN] }
+struct Unknown { a: Array<Unknown, UNKNOWN> }
 comptime UNKNOWN = nope()
-struct Typed { a: Array[Typed, TYPED] }
+struct Typed { a: Array<Typed, TYPED> }
 comptime TYPED = true
-struct Unsure { a: Array[Unsure, UNSURE] }
+struct Unsure { a: Array<Unsure, UNSURE> }
 comptime UNSURE: Nah = 1
 // Beside anything else that is wrong with the type of the field.
-struct Tuple { x: (a: Missing, b: Array[u8, TUPLE]) }
-comptime TUPLE = size_of[Tuple]()
-struct Around { x: Array[Array[u8, AROUND], nope] }
-comptime AROUND = size_of[Around]()
-struct Function { x: fn(Missing) -> Array[u8, FUNCTION] }
-comptime FUNCTION = size_of[Function]()
+struct Tuple { x: (a: Missing, b: Array<u8, TUPLE>) }
+comptime TUPLE = size_of<Tuple>()
+struct Around { x: Array<Array<u8, AROUND>, nope> }
+comptime AROUND = size_of<Around>()
+struct Function { x: fn(Missing) -> Array<u8, FUNCTION> }
+comptime FUNCTION = size_of<Function>()
 // What is wrong with a struct that the value names is not of the value.
-struct Outer { cells: Array[u8, OF_INNER] }
-struct Within { cells: Array[missing, OF_OUTER] }
-comptime OF_INNER = size_of[Within]()
-comptime OF_OUTER = size_of[Outer]()
+struct Outer { cells: Array<u8, OF_INNER> }
+struct Within { cells: Array<missing, OF_OUTER> }
+comptime OF_INNER = size_of<Within>()
+comptime OF_OUTER = size_of<Outer>()
 // Of a function that is wrong nothing is computed.
-struct Wrong { cells: Array[u8, WRONG] }
-comptime WRONG = wrong[Wrong]()
-struct Untyped { cells: Array[u8, UNTYPED] }
-comptime UNTYPED = untyped[Untyped]()
-fn wrong[T]() -> usize { true }
-fn untyped[T]() -> Missing { 1 }
-fn size_of[T]() -> usize { 1 }
+struct Wrong { cells: Array<u8, WRONG> }
+comptime WRONG = wrong<Wrong>()
+struct Untyped { cells: Array<u8, UNTYPED> }
+comptime UNTYPED = untyped<Untyped>()
+fn wrong<T>() -> usize { true }
+fn untyped<T>() -> Missing { 1 }
+fn size_of<T>() -> usize { 1 }
 fn main() { }

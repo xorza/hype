@@ -15,7 +15,7 @@ export fn of_path(heap: Heap, path: &Str) -> String {
 }
 
 /// The path of the file that `uri` names, or `None` for what is on no disk.
-export fn path_of(heap: Heap, uri: &Str) -> Option[String] {
+export fn path_of(heap: Heap, uri: &Str) -> Option<String> {
     path_on(&target.os, heap, uri)
 }
 
@@ -38,7 +38,7 @@ fn of_path_on(os: &Os, heap: Heap, path: &Str) -> String {
     uri
 }
 
-fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option[String] {
+fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option<String> {
     let path = uri.strip_prefix(SCHEME)?
     // What is before it is a machine's name.
     if !path.starts_with('/') {

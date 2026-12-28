@@ -21,7 +21,7 @@ pub comptime NO_PICTURE =
 /// The pictures that a window shows. Whoever draws has the pace from the window: presenting waits for nothing, and a picture that
 /// a later one overtakes is not shown.
 @must_close
-export struct Swapchain { presenter: Box[dyn Presenter] }
+export struct Swapchain { presenter: Box<dyn Presenter> }
 
 /// What the colors of a window's pictures may be. They are linear for a shader in both, with the red, green and blue of sRGB.
 @derive(Copy, Eq)
@@ -40,7 +40,7 @@ impl Swapchain {
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Swapchain, GpuError]
+    ) -> Result<Swapchain, GpuError>
             uses Gpu {
         Gpu.new_swapchain(device, window.move(), range)
     }
@@ -57,7 +57,7 @@ impl Swapchain {
     /// Goes on to the next picture, as large as the window now is. It waits while the GPU is more than a frame behind.
     /// Where the last one was not presented, it is given again. A window that is minimized may have no picture, and gives one that
     /// nobody sees.
-    export fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError]
+    export fn next(self: &mut Self, size: Pixels) -> Result<(), GpuError>
             uses Gpu {
         Gpu.next_frame(self, size)
     }
@@ -68,7 +68,7 @@ impl Swapchain {
     }
 
     /// Submits `commands`, and has the window show the picture once they are done.
-    export fn present(self: &mut Self, commands: Commands) -> Result[(), GpuError]
+    export fn present(self: &mut Self, commands: Commands) -> Result<(), GpuError>
             uses Gpu {
         Gpu.present(self, commands.move())
     }
@@ -83,15 +83,15 @@ impl Swapchain {
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Swapchain, GpuError] {
+    ) -> Result<Swapchain, GpuError> {
         Swapchain(presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? })
     }
 
-    pub fn advance(self: &mut Self, size: Pixels) -> Result[(), GpuError] {
+    pub fn advance(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
         self.presenter.next(size)
     }
 
-    pub fn submit(self: &mut Self, commands: Commands) -> Result[(), GpuError] {
+    pub fn submit(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
         self.presenter.present(commands.move())
     }
 

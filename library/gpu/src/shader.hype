@@ -16,7 +16,7 @@ export struct ShaderForms {
     /// textures at 1, the samplers at 2, and at 3 the number that is `gl_DrawID` in GLSL. A program that has none runs on no Mac.
     export metal: &Str = "",
     /// How many threads a group of a compute, a mesh or a task shader has along x, y and z, which Metal's compiler does not tell.
-    export group: Array[u32, 3] = [1, 1, 1],
+    export group: Array<u32, 3> = [1, 1, 1],
 }
 
 /// A program of the GPU.
@@ -48,7 +48,7 @@ impl Shader {
         self.forms.metal
     }
 
-    pub fn group(self: Self) -> Array[u32, 3] {
+    pub fn group(self: Self) -> Array<u32, 3> {
         self.forms.group
     }
 }

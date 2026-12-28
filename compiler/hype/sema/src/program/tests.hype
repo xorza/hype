@@ -93,12 +93,12 @@ test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
     // Two fields, and inside each turn the two again: 2 + 2 * 2 turns.
     let main = "
         struct Pair { a: i32, b: i32 }
-        fn both[T]() {
+        fn both<T>() {
             comptime for f in T.fields {
                 comptime for g in T.fields { }
             }
         }
-        fn main() { both[Pair]() }
+        fn main() { both<Pair>() }
     "
     mut limits = RUN
     limits.turn_count_max = 6
@@ -108,8 +108,8 @@ test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
         src/main.hype:4:27: error: the `comptime for` loops of one body take more than 5 turns
                 comptime for g in T.fields { }
                                   ^^^^^^^^
-        src/main.hype:7:13: note: found in the instance `both[Pair]`
-        fn main() { both[Pair]() }
+        src/main.hype:7:13: note: found in the instance `both<Pair>`
+        fn main() { both<Pair>() }
                     ^^^^^^^^^^^^
 
     "
@@ -120,12 +120,12 @@ test "instances past the bound are reported at the call that makes the next" fn(
     // `main` makes three and is none itself: `both[i64]` makes the fourth, and one more is the whole
     // program.
     let main = "
-        struct Pair[A, B] { first: A, second: B }
-        fn pair[A, B](first: A, second: B) -> Pair[A, B] {
+        struct Pair<A, B> { first: A, second: B }
+        fn pair<A, B>(first: A, second: B) -> Pair<A, B> {
             Pair(first: first.move(), second: second.move())
         }
-        fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
-        fn unused[T](x: T) -> T { x }
+        fn both<T>(x: T, y: T) -> Pair<T, T> { pair(x.move(), y.move()) }
+        fn unused<T>(x: T) -> T { x }
         fn main() {
             let a = both(1_i64, 2)
             let b = both(3_i64, 4)
@@ -139,7 +139,7 @@ test "instances past the bound are reported at the call that makes the next" fn(
     limits.instance_count_max = 3
     let error = "
         src/main.hype:5:40: error: this call makes an instance of a generic function past the 3 a program may have
-        fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
+        fn both<T>(x: T, y: T) -> Pair<T, T> { pair(x.move(), y.move()) }
                                                ^^^^^^^^^^^^^^^^^^^^^^^^
 
     "
@@ -148,7 +148,7 @@ test "instances past the bound are reported at the call that makes the next" fn(
 
 test "the bound on instances is of the program, and of the rest of each dependency" fn(heap: Heap) {
     let main = "
-        fn same[T](x: T) -> T { x }
+        fn same<T>(x: T) -> T { x }
         fn main() {
             same(1_u8).drop()
             same(1_i8).drop()
@@ -156,7 +156,7 @@ test "the bound on instances is of the program, and of the rest of each dependen
     "
     // Two as well, of its own.
     let lib = "
-        fn same[T](x: T) -> T { x }
+        fn same<T>(x: T) -> T { x }
         fn first() { same(1_u8).drop() }
         fn second() { same(1_i8).drop() }
     "

@@ -35,7 +35,7 @@ comptime BLOCK_SIZE = 67_108_864_u64
 pub struct Pools {
     heap: Heap,
     /// As many as there are kinds.
-    pools: Vec[Pool],
+    pools: Vec<Pool>,
 }
 
 /// What is never beside each other in a block. An image and a buffer would have to be apart by more than two buffers.
@@ -49,13 +49,13 @@ pub enum Kind {
 struct Pool {
     kind: Kind,
     /// One that was given back leaves its place to another.
-    blocks: Vec[Option[Block]],
+    blocks: Vec<Option<Block>>,
 }
 
 struct Block {
     handles: BlockHandles,
     /// None where it holds one thing alone.
-    ranges: Option[Ranges],
+    ranges: Option<Ranges>,
 }
 
 // What is behind the pointer is the driver's, which gives it to any thread.
@@ -63,7 +63,7 @@ unsafe impl Send for Block { }
 
 /// Where in the memory something is, which gives it back.
 @derive(Copy)
-pub struct Place { pool: usize, block: usize, range: Option[Range] }
+pub struct Place { pool: usize, block: usize, range: Option<Range> }
 
 /// A part of a buffer.
 @derive(Copy)
@@ -73,7 +73,7 @@ pub struct BufferPlace {
     /// How far it is in `buffer`.
     pub offset: u64,
     pub address: u64,
-    pub mapped: Option[*mut u8],
+    pub mapped: Option<*mut u8>,
 }
 
 unsafe impl Send for BufferPlace { }
@@ -114,7 +114,7 @@ impl Pools {
         driver: &dyn Driver,
         size: u64,
         memory: Memory,
-    ) -> Result[BufferPlace, GpuError] {
+    ) -> Result<BufferPlace, GpuError> {
         let place = unsafe { self.take(driver, Kind.Buffers(memory), size)? }
         let BlockHandles(buffer:, address:, mapped:, ..) = self.block(place).handles
         BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(offset_of(place))
@@ -125,7 +125,7 @@ impl Pools {
         self: &mut Self,
         driver: &dyn Driver,
         image: ImageHandle,
-    ) -> Result[Place, GpuError] {
+    ) -> Result<Place, GpuError> {
         let ImageNeeds(size:, align:, memory_type:) = unsafe { driver.image_needs(image) }
         let (place:, offset:) = unsafe {
             self.take_aligned(driver, Kind.Images(memory_type), size, align)?
@@ -142,7 +142,7 @@ impl Pools {
         self: &mut Self,
         driver: &dyn Driver,
         shape: &RayShape,
-    ) -> Result[(handle: RayHandle, place: Place), GpuError] {
+    ) -> Result<(handle: RayHandle, place: Place), GpuError> {
         let RayNeeds(size:, align:, kind:, ..) = unsafe { driver.ray_needs(shape) }
         let (place:, offset:) = unsafe { self.take_aligned(driver, kind, size, align)? }
         let block = self.block(place).handles
@@ -162,7 +162,7 @@ impl Pools {
         kind: Kind,
         size: u64,
         align: u64,
-    ) -> Result[(place: Place, offset: u64), GpuError] {
+    ) -> Result<(place: Place, offset: u64), GpuError> {
         // Where it has to be aligned to more than a unit, there is room to move it up.
         let place = unsafe { self.take(driver, kind, size + max(align, UNIT) - UNIT)? }
         (place:, offset: (offset_of(place) + align - 1) / align * align)
@@ -173,7 +173,7 @@ impl Pools {
         driver: &dyn Driver,
         kind: Kind,
         size: u64,
-    ) -> Result[Place, GpuError] {
+    ) -> Result<Place, GpuError> {
         assert(size > 0)
         let units = u32.from((size + UNIT - 1) / UNIT)
         let at = match self.pools.iter().position(|it| it.kind == kind) {

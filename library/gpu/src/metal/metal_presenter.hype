@@ -36,13 +36,13 @@ pub struct MetalPresenter {
     format: Format,
     size: Pixels,
     /// The number of the last submission of each frame that the GPU may still be at.
-    done_at: Array[u64, FRAMES_AHEAD],
+    done_at: Array<u64, FRAMES_AHEAD>,
     /// How many frames were begun, which numbers the one that is being drawn.
     frames: u64,
     /// What a frame was given and that was not presented yet.
-    acquired: Option[Acquired],
+    acquired: Option<Acquired>,
     /// Drawn to while the layer has no picture to give.
-    unseen: Option[Texture],
+    unseen: Option<Texture>,
 }
 
 enum Acquired {
@@ -58,7 +58,7 @@ impl MetalPresenter {
         of: *MetalDriver,
         window: Surface,
         range: ColorRange,
-    ) -> Result[MetalPresenter, GpuError] {
+    ) -> Result<MetalPresenter, GpuError> {
         let layer = match window.system() {
             .Metal(layer) => Id(number: layer),
             _ => fail GpuError.CannotPresent(Lack.Surface),
@@ -130,7 +130,7 @@ impl MetalPresenter {
     }
 
     /// Has the frame draw to a picture that no window has, as one that nobody sees may have none.
-    fn take_unseen(self: &mut Self) -> Result[(), GpuError] {
+    fn take_unseen(self: &mut Self) -> Result<(), GpuError> {
         if self.unseen is None {
             let options = TextureOptions(
                 label: "a picture that no window has",
@@ -161,7 +161,7 @@ impl Presenter for MetalPresenter {
         self.format
     }
 
-    fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError] {
+    fn next(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
         if self.acquired is Some(_) && self.size == size {
             return Ok(())
         }
@@ -187,7 +187,7 @@ impl Presenter for MetalPresenter {
         Ok(())
     }
 
-    fn picture(self: &Self) -> Option[&Picture] {
+    fn picture(self: &Self) -> Option<&Picture> {
         match &self.acquired {
             Some(.Shown(picture:, ..)) => Some(picture),
             Some(.Unseen) => {
@@ -198,7 +198,7 @@ impl Presenter for MetalPresenter {
         }
     }
 
-    fn present(self: &mut Self, commands: Commands) -> Result[(), GpuError] {
+    fn present(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
         if commands.frame() is Some(frame) && frame != self.frames {
             panic("the commands draw to another frame than the one they are presented with")
         }

@@ -19,7 +19,7 @@ pub struct Number {
     pub digits: Span,
     pub end: usize,
     /// The first thing wrong with it.
-    pub error: Option[SyntaxError],
+    pub error: Option<SyntaxError>,
 }
 
 @derive(Copy, Eq)
@@ -104,7 +104,7 @@ fn check(
     kind: TokenKind,
     runs: &[Span],
     rest: Span,
-) -> Option[SyntaxError] {
+) -> Option<SyntaxError> {
     if scan.end_while(text, runs[0].start(), |byte| byte == '_') == runs[0].end() {
         return Some(SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span.new(start, rest.end())))
     }

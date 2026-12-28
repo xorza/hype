@@ -13,8 +13,8 @@ use linux.wayland_protocol.{Object, WlRegistry}
 
 /// The connection to the compositor that `name` says, or the one of the environment. Of `None`, `errno` says why.
 export unsafe extern "libwayland-client.so.0" fn wl_display_connect(
-    name: Option[*u8],
-) -> Option[*mut u8]
+    name: Option<*u8>,
+) -> Option<*mut u8>
 export unsafe extern "libwayland-client.so.0" fn wl_display_disconnect(display: *mut u8)
 export unsafe extern "libwayland-client.so.0" fn wl_display_get_fd(display: *mut u8) -> i32
 /// The code of the error that ended the connection, or 0.
@@ -35,27 +35,27 @@ export unsafe extern "libwayland-client.so.0" fn wl_display_roundtrip(display: *
 pub unsafe extern "libwayland-client.so.0" fn wl_proxy_marshal_flags(
     proxy: *mut u8,
     opcode: u32,
-    interface: Option[*wl_interface],
+    interface: Option<*wl_interface>,
     version: u32,
     flags: u32,
     ...
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 unsafe extern "libwayland-client.so.0" fn wl_proxy_add_dispatcher(
     proxy: *mut u8,
     dispatcher: Dispatcher,
-    implementation: Option[*mut u8],
+    implementation: Option<*mut u8>,
     data: *mut u8,
 ) -> i32
 pub unsafe extern "libwayland-client.so.0" fn wl_proxy_destroy(proxy: *mut u8)
 pub unsafe extern "libwayland-client.so.0" fn wl_proxy_get_version(proxy: *mut u8) -> u32
-unsafe extern "libwayland-client.so.0" fn wl_proxy_get_user_data(proxy: *mut u8) -> Option[*mut u8]
+unsafe extern "libwayland-client.so.0" fn wl_proxy_get_user_data(proxy: *mut u8) -> Option<*mut u8>
 
 pub comptime WL_MARSHAL_FLAG_DESTROY = 1_u32
 
 /// What is called with each event of an object: the number that `listen` gave it, the object, which of its
 /// events it is, and what the event holds. It gives 0.
 export comptime Dispatcher = extern fn(
-    Option[*mut u8],
+    Option<*mut u8>,
     *mut u8,
     u32,
     *wl_message,
@@ -78,12 +78,12 @@ export struct wl_interface {
 export struct wl_message {
     export name: *u8,
     export signature: *u8,
-    export types: *Option[*wl_interface],
+    export types: *Option<*wl_interface>,
 }
 
 @layout(c)
 @derive(Copy)
-export struct wl_array { export size: usize, export alloc: usize, export data: Option[*mut u8] }
+export struct wl_array { export size: usize, export alloc: usize, export data: Option<*mut u8> }
 
 /// A union, by its word.
 @layout(c)
@@ -114,11 +114,11 @@ impl wl_argument {
         f64.from(self.as_i32()) / 256.0
     }
 
-    pub fn as_optional_mut(self: Self) -> Option[*mut u8] {
+    pub fn as_optional_mut(self: Self) -> Option<*mut u8> {
         ptr.from_address(usize.from(self.word))
     }
 
-    pub fn as_optional(self: Self) -> Option[*u8] {
+    pub fn as_optional(self: Self) -> Option<*u8> {
         match self.as_optional_mut() {
             Some(pointer) => {
                 let pointer: *u8 = pointer
@@ -143,7 +143,7 @@ pub fn to_fixed(number: f64) -> i32 {
 }
 
 /// A message of an interface, whose texts end with a zero.
-pub fn message(name: &Str, signature: &Str, types: &[Option[*wl_interface]]) -> wl_message {
+pub fn message(name: &Str, signature: &Str, types: &[Option<*wl_interface>]) -> wl_message {
     wl_message(
         name: name.as_bytes().as_ptr(),
         signature: signature.as_bytes().as_ptr(),
@@ -167,18 +167,18 @@ pub fn interface(
     )
 }
 
-pub fn some(interface: &wl_interface) -> Option[*wl_interface] {
+pub fn some(interface: &wl_interface) -> Option<*wl_interface> {
     let interface: *wl_interface = interface
     Some(interface)
 }
 
 /// The object a request made: there is none only where the machine has no memory left.
-pub fn made(proxy: Option[*mut u8]) -> *mut u8 {
+pub fn made(proxy: Option<*mut u8>) -> *mut u8 {
     proxy else { panic("libwayland has no memory for an object") }
 }
 
 /// The kind that `listen` gave the object of an event to its dispatcher.
-export fn kind_of(implementation: Option[*mut u8]) -> usize {
+export fn kind_of(implementation: Option<*mut u8>) -> usize {
     match implementation {
         Some(kind) => kind.address(),
         None => 0,
@@ -186,7 +186,7 @@ export fn kind_of(implementation: Option[*mut u8]) -> usize {
 }
 
 /// Has `dispatcher` called with each event of `object`, given its `kind`, and keeps `data` with it. Once for each.
-export unsafe fn listen[T: Object](object: T, dispatcher: Dispatcher, data: *mut u8) {
+export unsafe fn listen<T: Object>(object: T, dispatcher: Dispatcher, data: *mut u8) {
     let is_first = unsafe {
         wl_proxy_add_dispatcher(object.proxy(), dispatcher, ptr.from_address(T.kind()), data) == 0
     }
@@ -194,12 +194,12 @@ export unsafe fn listen[T: Object](object: T, dispatcher: Dispatcher, data: *mut
 }
 
 /// What `listen` keeps with the object of `proxy`.
-export unsafe fn data_of(proxy: *mut u8) -> Option[*mut u8] {
+export unsafe fn data_of(proxy: *mut u8) -> Option<*mut u8> {
     unsafe { wl_proxy_get_user_data(proxy) }
 }
 
 /// An object for the global `name` of the registry, of the newest version that both ends know, where it has `version`.
-export unsafe fn bind[T: Object](registry: WlRegistry, name: u32, version: u32) -> T {
+export unsafe fn bind<T: Object>(registry: WlRegistry, name: u32, version: u32) -> T {
     let interface = T.interface()
     let version = min(version, T.version_max())
     unsafe {
@@ -245,7 +245,7 @@ test "a number goes over the wire as the nearest that it has" {
 
 test "an array holds as many numbers as its bytes make" {
     mut held = [5_u32, 6, 7]
-    let data: *mut Array[u32, 3] = &mut held
+    let data: *mut Array<u32, 3> = &mut held
     let array = wl_array(size: 8, alloc: 12, data: Some(data.cast()))
     assert(unsafe { array.numbers() } == &[5, 6])
     assert(unsafe { wl_array(size: 0, alloc: 0, data: None).numbers() }.is_empty())

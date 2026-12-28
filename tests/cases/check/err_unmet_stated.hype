@@ -8,26 +8,26 @@ struct Other { }
 struct Bad { }
 impl Has for Crate { type Of = i32 }
 impl Has for Bad { type Of = Missing }
-fn some[T, B: Has[Of = T]](it: &B) { }
-fn gives[T, B: Has[Of = T]](it: &B) -> Option[T] { None }
-fn free[T](it: i32) { }
-fn deep[T, U: Has[Of = T], B: Has[Of = U]](it: &B) { }
-struct Pair[T, B: Has[Of = T]] { it: Option[B], at: Option[T] }
+fn some<T, B: Has<Of = T>>(it: &B) { }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn free<T>(it: i32) { }
+fn deep<T, U: Has<Of = T>, B: Has<Of = U>>(it: &B) { }
+struct Pair<T, B: Has<Of = T>> { it: Option<B>, at: Option<T> }
 fn a() { let k: fn(&Other) = some }
-fn b() { let k: fn(&Other) -> Option[i32] = gives }
+fn b() { let k: fn(&Other) -> Option<i32> = gives }
 fn c() { let k: fn(i32) = free }
 fn d() { let k = free }
 fn e() { let k: fn(i32) = free[i32] }
-fn f() { let k: fn(&Crate) -> Option[u8] = gives }
+fn f() { let k: fn(&Crate) -> Option<u8> = gives }
 fn g(it: &Other) { some(it) }
 fn h(it: &Other) { gives(it).drop() }
-fn i(it: &Other) { let k: Option[i32] = gives(it) }
+fn i(it: &Other) { let k: Option<i32> = gives(it) }
 fn j(it: &Other) { let k = |x: &Other| some(x) }
 fn k(it: &Bad) { some(it) }
-fn l(it: &Bad) { let k: Option[i32] = gives(it) }
+fn l(it: &Bad) { let k: Option<i32> = gives(it) }
 fn m(it: &Crate) { deep(it) }
 fn n(it: &Other) { deep(it) }
-fn o[X](it: &X) { some(it) }
+fn o<X>(it: &X) { some(it) }
 fn p(it: Other) { let k = Pair(it: Some(it.move()), at: None) }
 fn q(it: Other) { let k = Pair(it: Some(it.move()), at: Some(1_i32)) }
 fn r(it: Bad) { let k = Pair(it: Some(it.move()), at: None) }

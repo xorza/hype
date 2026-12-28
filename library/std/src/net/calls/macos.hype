@@ -33,7 +33,7 @@ comptime MESSAGE_ROOM = 65535_i32
 
 comptime EINVAL = 22_i32
 
-pub unsafe fn new_socket(family: Family, kind: Kind) -> Result[usize, Failure] {
+pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
     let number = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
     unsafe {
         let socket = prepared(
@@ -50,7 +50,7 @@ pub unsafe fn new_socket(family: Family, kind: Kind) -> Result[usize, Failure] {
 }
 
 /// The socket, set up as each is. It is closed where that fails.
-unsafe fn prepared(socket: usize) -> Result[usize, Failure] {
+unsafe fn prepared(socket: usize) -> Result<usize, Failure> {
     unsafe {
         let set = set_up(socket)
         if set is Err(_) {
@@ -61,7 +61,7 @@ unsafe fn prepared(socket: usize) -> Result[usize, Failure] {
     }
 }
 
-unsafe fn set_up(socket: usize) -> Result[(), Failure] {
+unsafe fn set_up(socket: usize) -> Result<(), Failure> {
     unsafe {
         done(c.fcntl(i32.from(socket), F_SETFD, FD_CLOEXEC))?
         done(c.fcntl(i32.from(socket), F_SETFL, O_NONBLOCK))
@@ -73,7 +73,7 @@ pub unsafe fn set_option(
     level: i32,
     option: i32,
     value: i32,
-) -> Result[(), Failure] {
+) -> Result<(), Failure> {
     unsafe {
         let given = libsystem.setsockopt(i32.from(socket), level, option, &value, 4)
         // So it says of any value where the connection is gone.
@@ -84,21 +84,21 @@ pub unsafe fn set_option(
     }
 }
 
-pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     let len = to.len
     unsafe { done(libsystem.bind(i32.from(socket), to.pointer(), len)) }
 }
 
-pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
+pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result<(), Failure> {
     unsafe { done(libsystem.listen(i32.from(socket), waiting_max)) }
 }
 
-pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     let len = to.len
     unsafe { done(libsystem.connect(i32.from(socket), to.pointer(), len)) }
 }
 
-pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize, Failure] {
+pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
     let len: *mut u32 = &mut from.len
     unsafe {
         let given = libsystem.accept(i32.from(socket), from.pointer(), len)
@@ -117,17 +117,17 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize,
     }
 }
 
-pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     let len: *mut u32 = &mut into.len
     unsafe { done(libsystem.getsockname(i32.from(socket), into.pointer(), len)) }
 }
 
-pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     let len: *mut u32 = &mut into.len
     unsafe { done(libsystem.getpeername(i32.from(socket), into.pointer(), len)) }
 }
 
-pub unsafe fn error_of(socket: usize) -> Result[(), Failure] {
+pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     mut error = 0_i32
     mut len = 4_u32
     unsafe {
@@ -137,16 +137,16 @@ pub unsafe fn error_of(socket: usize) -> Result[(), Failure] {
     if error != 0 { fail failure(error) } else { Ok(()) }
 }
 
-pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize, Failure] {
+pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let len = into.len()
     unsafe { result(libsystem.recv(i32.from(socket), into.as_mut_ptr(), len, 0)) }
 }
 
-pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
+pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
     unsafe { result(libsystem.send(i32.from(socket), bytes.as_ptr(), bytes.len(), 0)) }
 }
 
-pub unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
+pub unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     unsafe { done(libsystem.shutdown(i32.from(socket), 1)) }
 }
 
@@ -154,7 +154,7 @@ pub unsafe fn receive_from(
     socket: usize,
     into: &mut [u8],
     from: &mut RawAddress,
-) -> Result[Message, Failure] {
+) -> Result<Message, Failure> {
     // An `iovec`: where, and how many bytes.
     let room = [u64.from(into.as_mut_ptr().address()), u64.from(into.len())]
     let room = room.as_slice().as_ptr().address()
@@ -166,7 +166,7 @@ pub unsafe fn receive_from(
     Ok(Message(count:, is_cut: message[5] >> 32 & MSG_TRUNC != 0))
 }
 
-pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result[usize, Failure] {
+pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result<usize, Failure> {
     let len = to.len
     let to = to.pointer()
     unsafe { result(libsystem.sendto(i32.from(socket), bytes.as_ptr(), bytes.len(), 0, to, len)) }
@@ -176,11 +176,11 @@ pub unsafe fn close_socket(socket: usize) {
     unsafe { system.close(i32.from(socket)) }
 }
 
-unsafe fn done(given: i32) -> Result[(), Failure] {
+unsafe fn done(given: i32) -> Result<(), Failure> {
     if given < 0 { fail failure(unsafe { *c.__error() }) } else { Ok(()) }
 }
 
-unsafe fn result(given: isize) -> Result[usize, Failure] {
+unsafe fn result(given: isize) -> Result<usize, Failure> {
     if given < 0 { fail failure(unsafe { *c.__error() }) } else { Ok(usize.from(given)) }
 }
 

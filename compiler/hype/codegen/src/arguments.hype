@@ -25,9 +25,9 @@ pub struct Arguments {
 /// How a function is called.
 pub struct Convention {
     /// What passes the integers and pointers, in order.
-    pub integers: Vec[AnyReg],
+    pub integers: Vec<AnyReg>,
     /// What passes the floats.
-    pub floats: Vec[AnyReg],
+    pub floats: Vec<AnyReg>,
     pub order: RegisterOrder,
     pub stack: StackSlots,
     pub past_params: PastParams,
@@ -122,7 +122,7 @@ impl Arguments {
 
     /// Where the next argument past a variadic function's parameters travels, and the second register
     /// it is in, where it is in two.
-    pub fn next_variadic(self: &mut Self, class: Class) -> (loc: ArgLoc, also: Option[AnyReg]) {
+    pub fn next_variadic(self: &mut Self, class: Class) -> (loc: ArgLoc, also: Option<AnyReg>) {
         match self.convention.past_params {
             .AsParam => (loc: self.next(class, STACK_SLOT), also: None),
             .OnStack => {
@@ -142,7 +142,7 @@ impl Arguments {
 
     /// Adds where the next argument travels, a struct in these parts: each in a register, or all on the stack as
     /// they lie in it.
-    pub fn next_struct(self: &mut Self, parts: &[Leaf], into: &mut Vec[ArgLoc]) {
+    pub fn next_struct(self: &mut Self, parts: &[Leaf], into: &mut Vec<ArgLoc>) {
         let convention = self.convention
         let words = parts
             .iter()

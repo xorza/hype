@@ -20,7 +20,7 @@ pub fn put_value(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let Named(at:, meanings:, ..) = named_whole(program, file, selection)?
     let token = match meanings.iter().find(|one| one is .Binding(_))? {
         .Binding(place) if place.file == file => place.token,

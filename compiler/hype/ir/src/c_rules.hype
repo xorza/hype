@@ -59,7 +59,7 @@ impl CRules {
         program: &Program,
         ty: TyId,
         way: Way,
-        parts: &mut Vec[Leaf],
+        parts: &mut Vec<Leaf>,
     ) -> bool {
         let size = known_layout(program, ty).size
         match self {
@@ -103,14 +103,14 @@ fn word(left: u64) -> Access {
     if left is 1 | 2 | 4 { Access.raw(left) } else { Access.Word }
 }
 
-fn add_words(size: u64, parts: &mut Vec[Leaf]) {
+fn add_words(size: u64, parts: &mut Vec<Leaf>) {
     for nth in 0..words(size) {
         parts.push(Leaf(offset: 8 * nth, access: word(size - 8 * nth)))
     }
 }
 
 /// Each 8 bytes of a struct of up to 16: a float where they hold nothing else.
-fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec[Leaf]) {
+fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec<Leaf>) {
     mut has_word = [false, false]
     each_scalar(program, ty, 0, |scalar| {
         if scalar.access.class() == Class.Word {
@@ -133,12 +133,12 @@ fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec[Leaf]) {
 }
 
 /// The type of the floats a struct is made of, where it is up to four of one type and nothing else.
-fn alike_floats(program: &Program, ty: TyId, size: u64) -> Option[Access] {
+fn alike_floats(program: &Program, ty: TyId, size: u64) -> Option<Access> {
     // A larger one is not looked into, however long its arrays are.
     if size > u64.from(ALIKE_MAX) * Access.F64.bytes() {
         return None
     }
-    mut first: Option[Access] = None
+    mut first: Option<Access> = None
     mut count = 0_usize
     mut is_alike = true
     each_scalar(program, ty, 0, |scalar| {
@@ -174,13 +174,13 @@ fn each_scalar(program: &Program, ty: TyId, offset: u64, then: &mut fn(Leaf)) {
 @when(test)
 comptime TYPES: &Str = "
     @layout(c)
-    struct Floats { a: f32, b: Array[f32, 2] }
+    struct Floats { a: f32, b: Array<f32, 2> }
     @layout(c)
     struct Four { a: Floats, b: f32 }
     @layout(c)
     struct Five { a: Four, b: f32 }
     @layout(c)
-    struct Doubles { a: Array[f64, 4] }
+    struct Doubles { a: Array<f64, 4> }
     @layout(c)
     struct Both { a: f32, b: f64 }
     @layout(c)
@@ -188,13 +188,13 @@ comptime TYPES: &Str = "
     @layout(c)
     struct Pointers { a: *u8, b: extern fn() }
     @layout(c)
-    struct Bytes { a: Array[u8, 11] }
+    struct Bytes { a: Array<u8, 11> }
     @layout(c)
     struct Large { a: i64, b: Mixed, c: u8, d: bool }
     @layout(c)
-    struct Small { a: u8, b: Array[bool, 3] }
+    struct Small { a: u8, b: Array<bool, 3> }
     @layout(c)
-    struct Long { a: Array[u8, 100_000_000] }
+    struct Long { a: Array<u8, 100_000_000> }
 
     fn floats(a: Floats) { }
     fn four(a: Four) { }

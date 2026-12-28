@@ -62,9 +62,9 @@ pub struct VulkanDriver {
     pub queue: VkQueue,
     pub types: VkPhysicalDeviceMemoryProperties,
     /// What presents, where both the system and the device have it.
-    pub presenting: Option[Presenting],
-    pub meshes: Option[MeshCommands],
-    pub rays: Option[RayCommands],
+    pub presenting: Option<Presenting>,
+    pub meshes: Option<MeshCommands>,
+    pub rays: Option<RayCommands>,
     pub layout: VkPipelineLayout,
     /// Counts what was submitted: it stands at `n` once the `n`th is done.
     pub timeline: VkSemaphore,
@@ -81,7 +81,7 @@ impl Driver for VulkanDriver {
             (commands.vkDestroyDevice)(self.handle, None)
             (self.instance_commands.vkDestroyInstance)(self.instance, None)
             let own: *VulkanDriver = self
-            self.heap.free(own.cast_mut().cast(), size_of[VulkanDriver](), align_of[VulkanDriver]())
+            self.heap.free(own.cast_mut().cast(), size_of<VulkanDriver>(), align_of<VulkanDriver>())
         }
     }
 
@@ -92,7 +92,7 @@ impl Driver for VulkanDriver {
         }
     }
 
-    fn done(self: &Self) -> Result[u64, GpuError] {
+    fn done(self: &Self) -> Result<u64, GpuError> {
         mut now = 0_u64
         check(unsafe {
             (self.commands.vkGetSemaphoreCounterValue)(self.handle, self.timeline, &mut now)
@@ -100,7 +100,7 @@ impl Driver for VulkanDriver {
         now
     }
 
-    fn wait(self: &Self, submitted: u64) -> Result[(), GpuError] {
+    fn wait(self: &Self, submitted: u64) -> Result<(), GpuError> {
         let info = VkSemaphoreWaitInfo(
             semaphoreCount: 1,
             pSemaphores: &self.timeline,
@@ -109,7 +109,7 @@ impl Driver for VulkanDriver {
         check(unsafe { (self.commands.vkWaitSemaphores)(self.handle, &info, FOREVER_NS) })
     }
 
-    fn wait_idle(self: &Self) -> Result[(), GpuError] {
+    fn wait_idle(self: &Self) -> Result<(), GpuError> {
         check(unsafe { (self.commands.vkDeviceWaitIdle)(self.handle) })
     }
 
@@ -117,11 +117,11 @@ impl Driver for VulkanDriver {
         self: &Self,
         commands: &[CommandsHandle],
         number: u64,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         unsafe { self.submit_between(commands, number, None, None) }
     }
 
-    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result[BlockHandles, GpuError] {
+    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result<BlockHandles, GpuError> {
         unsafe { vulkan_memory.new_block(self, kind, size) }
     }
 
@@ -129,7 +129,7 @@ impl Driver for VulkanDriver {
         unsafe { vulkan_memory.end_block(self, block) }
     }
 
-    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result[ImageHandle, GpuError] {
+    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result<ImageHandle, GpuError> {
         ImageHandle(number: unsafe { vulkan_image.new_image(self, options)? }.handle)
     }
 
@@ -155,7 +155,7 @@ impl Driver for VulkanDriver {
         image: ImageHandle,
         memory: MemoryHandle,
         offset: u64,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         check(unsafe {
             (self.commands.vkBindImageMemory)(
                 self.handle,
@@ -170,7 +170,7 @@ impl Driver for VulkanDriver {
         unsafe { (self.commands.vkDestroyImage)(self.handle, VkImage(handle: image.number), None) }
     }
 
-    unsafe fn new_view(self: &Self, texture: &Texture) -> Result[ViewHandle, GpuError] {
+    unsafe fn new_view(self: &Self, texture: &Texture) -> Result<ViewHandle, GpuError> {
         ViewHandle(number: unsafe { vulkan_image.new_whole_view(self, texture)? }.handle)
     }
 
@@ -179,7 +179,7 @@ impl Driver for VulkanDriver {
         texture: &Texture,
         level: u32,
         layer: u32,
-    ) -> Result[ViewHandle, GpuError] {
+    ) -> Result<ViewHandle, GpuError> {
         let range = vulkan.VkImageSubresourceRange(
             aspectMask: aspect_of(texture.format),
             baseMipLevel: level,
@@ -222,7 +222,7 @@ impl Driver for VulkanDriver {
     unsafe fn new_sampler(
         self: &Self,
         options: &SamplerOptions,
-    ) -> Result[SamplerHandle, GpuError] {
+    ) -> Result<SamplerHandle, GpuError> {
         let info = sampler_info(options)
         mut sampler = VkSampler()
         check(unsafe { (self.commands.vkCreateSampler)(self.handle, &info, None, &mut sampler) })?
@@ -254,7 +254,7 @@ impl Driver for VulkanDriver {
         size: u64,
         block: &BlockHandles,
         offset: u64,
-    ) -> Result[RayHandle, GpuError] {
+    ) -> Result<RayHandle, GpuError> {
         unsafe { vulkan_rays.new(self, shape, size, block, offset) }
     }
 
@@ -274,7 +274,7 @@ impl Driver for VulkanDriver {
         self: &Self,
         options: &DrawPipelineOptions,
         formats: &Formats,
-    ) -> Result[PipelineHandle, GpuError] {
+    ) -> Result<PipelineHandle, GpuError> {
         PipelineHandle(
             number: unsafe { vulkan_pipeline.new_draw_pipeline(self, options, formats)? }.handle,
         )
@@ -283,7 +283,7 @@ impl Driver for VulkanDriver {
     unsafe fn new_compute_pipeline(
         self: &Self,
         shader: Shader,
-    ) -> Result[PipelineHandle, GpuError] {
+    ) -> Result<PipelineHandle, GpuError> {
         PipelineHandle(
             number: unsafe { vulkan_pipeline.new_compute_pipeline(self, shader)? }.handle,
         )
@@ -299,7 +299,7 @@ impl Driver for VulkanDriver {
         }
     }
 
-    fn new_recorder(self: &Self) -> Result[RecorderHandles, GpuError] {
+    fn new_recorder(self: &Self) -> Result<RecorderHandles, GpuError> {
         let pool = self.new_pool()?
         mut whole = [VkCommandBuffer()]
         mut part = [VkCommandBuffer()]
@@ -335,7 +335,7 @@ impl Driver for VulkanDriver {
         unsafe { (self.commands.vkDestroyCommandPool)(self.handle, pool, None) }
     }
 
-    unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result[(), GpuError] {
+    unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result<(), GpuError> {
         unsafe { recording.begin(self, buffer_of(commands)) }
     }
 
@@ -344,11 +344,11 @@ impl Driver for VulkanDriver {
         commands: CommandsHandle,
         formats: &Formats,
         _part: PassPart,
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         unsafe { recording.begin_part(self, buffer_of(commands), formats) }
     }
 
-    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError] {
+    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result<(), GpuError> {
         check(unsafe { (self.commands.vkEndCommandBuffer)(buffer_of(commands)) })
     }
 
@@ -531,7 +531,7 @@ impl Driver for VulkanDriver {
         }
     }
 
-    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>) {
         let own = self.meshes else { unreachable() }
         unsafe { (own.vkCmdDrawMeshTasksEXT)(buffer_of(commands), groups[0], groups[1], groups[2]) }
     }
@@ -544,12 +544,12 @@ impl Driver for VulkanDriver {
                 VkBuffer(handle: groups.buffer.number),
                 groups.offset,
                 1,
-                u32.from(size_of[DispatchArguments]()),
+                u32.from(size_of<DispatchArguments>()),
             )
         }
     }
 
-    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>) {
         unsafe {
             (self.commands.vkCmdDispatch)(buffer_of(commands), groups[0], groups[1], groups[2])
         }
@@ -655,9 +655,9 @@ impl Driver for VulkanDriver {
         device: &Device,
         window: Surface,
         range: ColorRange,
-    ) -> Result[Box[dyn Presenter], GpuError] from device {
+    ) -> Result<Box<dyn Presenter>, GpuError> from device {
         let swapchain = VulkanSwapchain.open(device, *self, window.move(), range)?
-        let presenter: Box[dyn Presenter] = Box.new(self.heap, swapchain.move())
+        let presenter: Box<dyn Presenter> = Box.new(self.heap, swapchain.move())
         Ok(presenter.move())
     }
 }
@@ -667,7 +667,7 @@ impl VulkanDriver {
         Calls(commands: &self.commands, device: self.handle)
     }
 
-    pub fn new_pool(self: &Self) -> Result[VkCommandPool, GpuError] {
+    pub fn new_pool(self: &Self) -> Result<VkCommandPool, GpuError> {
         let info = vulkan.VkCommandPoolCreateInfo(queueFamilyIndex: self.family)
         mut pool = VkCommandPool()
         check(unsafe { (self.commands.vkCreateCommandPool)(self.handle, &info, None, &mut pool) })?
@@ -679,7 +679,7 @@ impl VulkanDriver {
         pool: VkCommandPool,
         level: i32,
         buffers: &mut [VkCommandBuffer],
-    ) -> Result[(), GpuError] {
+    ) -> Result<(), GpuError> {
         let info = vulkan.VkCommandBufferAllocateInfo(
             commandPool: pool,
             level:,
@@ -690,7 +690,7 @@ impl VulkanDriver {
         })
     }
 
-    pub fn new_semaphore(self: &Self) -> Result[VkSemaphore, GpuError] {
+    pub fn new_semaphore(self: &Self) -> Result<VkSemaphore, GpuError> {
         let info = VkSemaphoreCreateInfo()
         mut semaphore = VkSemaphore()
         check(unsafe {
@@ -704,15 +704,15 @@ impl VulkanDriver {
         self: &Self,
         commands: &[CommandsHandle],
         number: u64,
-        after: Option[VkSemaphore],
-        then: Option[VkSemaphore],
-    ) -> Result[(), GpuError] {
+        after: Option<VkSemaphore>,
+        then: Option<VkSemaphore>,
+    ) -> Result<(), GpuError> {
         assert(commands.len() <= SUBMITTED_MAX)
         let waits = match after {
             Some(semaphore) => [at_all_commands(semaphore, 0)],
             None => [at_all_commands(VkSemaphore(), 0)],
         }
-        mut infos: Array[VkCommandBufferSubmitInfo, SUBMITTED_MAX] = Array.filled(
+        mut infos: Array<VkCommandBufferSubmitInfo, SUBMITTED_MAX> = Array.filled(
             VkCommandBufferSubmitInfo(commandBuffer: VkCommandBuffer(), deviceMask: 0),
         )
         for at in 0..commands.len() {

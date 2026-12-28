@@ -5,52 +5,52 @@ src/main.hype:4:10: note: declared here
 comptime FIRST = SECOND
          ^^^^^
 src/main.hype:8:28: error: `SMALL` needs its own value
-comptime Alias = Array[u8, SMALL]
+comptime Alias = Array<u8, SMALL>
                            ^^^^^
 src/main.hype:10:10: note: declared here
-comptime SMALL = size_of[Small]()
+comptime SMALL = size_of<Small>()
          ^^^^^
 src/main.hype:14:27: error: `OF_NAME` needs its own value
-comptime Name = Array[u8, OF_NAME]
+comptime Name = Array<u8, OF_NAME>
                           ^^^^^^^
 src/main.hype:13:10: note: declared here
-comptime OF_NAME = size_of[Name]()
+comptime OF_NAME = size_of<Name>()
          ^^^^^^^
 src/main.hype:16:27: error: `NEXT` needs its own value
-comptime Next = Array[u8, NEXT]
+comptime Next = Array<u8, NEXT>
                           ^^^^
 src/main.hype:17:10: note: declared here
 comptime NEXT = ALIASED
          ^^^^
 src/main.hype:18:37: error: `ALIASED` needs its own value
-struct Aliased { cells: Array[Next, ALIASED] }
+struct Aliased { cells: Array<Next, ALIASED> }
                                     ^^^^^^^
 src/main.hype:19:10: note: declared here
-comptime ALIASED = size_of[Aliased]()
+comptime ALIASED = size_of<Aliased>()
          ^^^^^^^
 src/main.hype:23:10: error: the type `Lost` names needs itself
-comptime Lost = Array[Lost, LOST]
+comptime Lost = Array<Lost, LOST>
          ^^^^
 src/main.hype:23:29: error: `LOST` needs its own value
-comptime Lost = Array[Lost, LOST]
+comptime Lost = Array<Lost, LOST>
                             ^^^^
 src/main.hype:24:10: note: declared here
-comptime LOST = size_of[Beside]()
+comptime LOST = size_of<Beside>()
          ^^^^
 src/main.hype:25:30: error: `missing` is not declared
-struct Missed { cells: Array[missing, MISSED] }
+struct Missed { cells: Array<missing, MISSED> }
                              ^^^^^^^
 src/main.hype:25:39: error: `MISSED` needs its own value
-struct Missed { cells: Array[missing, MISSED] }
+struct Missed { cells: Array<missing, MISSED> }
                                       ^^^^^^
 src/main.hype:26:10: note: declared here
-comptime MISSED = size_of[Missed]()
+comptime MISSED = size_of<Missed>()
          ^^^^^^
 src/main.hype:29:10: error: the type `Fifth` names needs itself
-comptime Fifth = Array[u8, Fifth]
+comptime Fifth = Array<u8, Fifth>
          ^^^^^
 src/main.hype:32:34: error: `CLOSED` needs its own value
-struct Closed { cells: Array[u8, CLOSED] }
+struct Closed { cells: Array<u8, CLOSED> }
                                  ^^^^^^
 src/main.hype:33:10: note: declared here
 comptime CLOSED = made(|x: missing| 1)

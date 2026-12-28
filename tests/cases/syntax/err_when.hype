@@ -9,5 +9,5 @@ enum B { @when(a) C }
 trait C {
     @when(a) type D
 }
-fn f[@when(a) T]() { }
+fn f<@when(a) T>() { }
 @when(a) module

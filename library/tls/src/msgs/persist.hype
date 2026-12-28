@@ -20,7 +20,7 @@ use tls13.Tls13CipherSuite
 
 /// What a client has of a session, whatever the version.
 pub struct ClientSessionCommon {
-    pub ticket: Vec[u8],
+    pub ticket: Vec<u8>,
     pub secret: SecretBlock,
     /// When it was kept, in seconds since 1970, and for how many the server says that its ticket counts: 0 where it says nothing.
     pub epoch_s: i64,
@@ -107,24 +107,24 @@ impl Tls12ClientSessionValue {
 
 /// What a server knows of a session, which the client keeps for it as a ticket that only the server opens.
 pub struct ServerSessionValue {
-    pub sni: Option[String],
+    pub sni: Option<String>,
     /// Of which the version is one too.
     pub cipher_suite: CipherSuite,
     pub master_secret: SecretBlock,
-    pub client_cert_chain: Option[CertificateChain],
+    pub client_cert_chain: Option<CertificateChain>,
 }
 
 impl Codec for ServerSessionValue {
-    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+    fn encode(self: &Self, bytes: &mut Vec<u8>) {
         match &self.sni {
             Some(sni) => {
                 1_u8.encode(bytes)
-                PayloadU8[MaybeEmpty].encode_slice(sni.as_str().as_bytes(), bytes)
+                PayloadU8<MaybeEmpty>.encode_slice(sni.as_str().as_bytes(), bytes)
             },
             None => 0_u8.encode(bytes),
         }
         self.cipher_suite.encode(bytes)
-        PayloadU8[MaybeEmpty].encode_slice(self.master_secret.as_slice(), bytes)
+        PayloadU8<MaybeEmpty>.encode_slice(self.master_secret.as_slice(), bytes)
         match &self.client_cert_chain {
             Some(chain) => {
                 1_u8.encode(bytes)
@@ -134,11 +134,11 @@ impl Codec for ServerSessionValue {
         }
     }
 
-    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+    fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let heap = r.heap
-        mut sni: Option[String] = None
+        mut sni: Option<String> = None
         if u8.read(r)? == 1 {
-            let bytes = PayloadU8[MaybeEmpty].read(r)?
+            let bytes = PayloadU8<MaybeEmpty>.read(r)?
             let name = Str.from_bytes(bytes.bytes.as_slice()) else {
                 fail InvalidMessage.InvalidServerName
             }
@@ -151,7 +151,7 @@ impl Codec for ServerSessionValue {
         }
         let secret = r.take(len) else { fail InvalidMessage.MissingData }
         let master_secret = SecretBlock.from_slice(secret)
-        mut client_cert_chain: Option[CertificateChain] = None
+        mut client_cert_chain: Option<CertificateChain> = None
         if u8.read(r)? == 1 {
             client_cert_chain = Some(CertificateChain.read(r)?)
         }
@@ -228,7 +228,7 @@ test "what a server knows of a session is read back, and is refused where it is 
     mut session = ServerSessionValue(
         sni: Some(String.from(heap, "example.com")),
         cipher_suite: CipherSuite.Tls13Aes256GcmSha384,
-        master_secret: SecretBlock.from_slice(&Array[u8, 48].filled(7)),
+        master_secret: SecretBlock.from_slice(&Array<u8, 48>.filled(7)),
         client_cert_chain: Some(
             Vec.from(heap, [CertificateDer(bytes: Vec.from(heap, [1_u8, 2, 3]))]),
         ),

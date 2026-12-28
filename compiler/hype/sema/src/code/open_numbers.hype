@@ -20,7 +20,7 @@ export struct OpenNumber {
 }
 
 /// Those of the value at `node` that say its type once they say theirs. None where something else in it does.
-export fn open_numbers(code: &Code, node: NodeId) -> Vec[OpenNumber] {
+export fn open_numbers(code: &Code, node: NodeId) -> Vec<OpenNumber> {
     let heap = code.program.heap
     mut open = Open(code:, numbers: Vec.new(heap), by_node: Vec.new(heap))
     open.said(node).drop()
@@ -29,9 +29,9 @@ export fn open_numbers(code: &Code, node: NodeId) -> Vec[OpenNumber] {
 
 struct Open {
     code: &Code,
-    numbers: Vec[OpenNumber],
+    numbers: Vec<OpenNumber>,
     /// The expressions of the body in the order of their nodes, once one is asked for.
-    by_node: Vec[ExprId],
+    by_node: Vec<ExprId>,
 }
 
 /// What a value says of its type.
@@ -241,14 +241,14 @@ impl Open {
         }
         let params = &types.lists[signature.params]
         let start = self.numbers.len()
-        mut said: Vec[(what: Said, end: usize)] = Vec.new(program.heap)
+        mut said: Vec<(what: Said, end: usize)> = Vec.new(program.heap)
         for one in given {
             let at = self.code.body.hir.tables.nodes[*one]
             // What is passed for an effect is written nowhere.
             let what = if at == node { Said.Type } else { self.said(at) }
             said.push((what:, end: self.numbers.len()))
         }
-        mut is_open: Vec[bool] = Vec.new(program.heap)
+        mut is_open: Vec<bool> = Vec.new(program.heap)
         for _ in 0..given.len() {
             is_open.push(false)
         }
@@ -264,7 +264,7 @@ impl Open {
                 }
             }
         }
-        mut kept: Vec[OpenNumber] = Vec.new(program.heap)
+        mut kept: Vec<OpenNumber> = Vec.new(program.heap)
         for nth in 0..given.len() {
             let from = if nth == 0 { start } else { said[nth - 1].end }
             if is_open[nth] {
@@ -281,7 +281,7 @@ impl Open {
     }
 
     /// The expression written at `node` that `is_one` says it is, as the language may add others there.
-    fn expr_at(self: &mut Self, node: NodeId, is_one: &fn(Expr) -> bool) -> Option[ExprId] {
+    fn expr_at(self: &mut Self, node: NodeId, is_one: &fn(Expr) -> bool) -> Option<ExprId> {
         let hir = &self.code.body.hir
         if self.by_node.is_empty() {
             for expr in hir.tables.exprs.ids() {

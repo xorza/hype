@@ -4,12 +4,12 @@ use cmp.min
 use iter.{DoubleEndedIterator, Iterator}
 
 /// What `Iterator.map` gives.
-export struct Mapped[I: Iterator, R] { pub iter: I, pub f: &mut fn(I.Item) -> R }
+export struct Mapped<I: Iterator, R> { pub iter: I, pub f: &mut fn(I.Item) -> R }
 
-impl[I: Iterator, R] Iterator for Mapped[I, R] {
+impl<I: Iterator, R> Iterator for Mapped<I, R> {
     type Item = R
 
-    fn next(self: &mut Self) -> Option[R] {
+    fn next(self: &mut Self) -> Option<R> {
         let item = self.iter.next()?
         Some((self.f)(item.move()))
     }
@@ -19,20 +19,20 @@ impl[I: Iterator, R] Iterator for Mapped[I, R] {
     }
 }
 
-impl[I: DoubleEndedIterator, R] DoubleEndedIterator for Mapped[I, R] {
-    fn next_back(self: &mut Self) -> Option[R] {
+impl<I: DoubleEndedIterator, R> DoubleEndedIterator for Mapped<I, R> {
+    fn next_back(self: &mut Self) -> Option<R> {
         let item = self.iter.next_back()?
         Some((self.f)(item.move()))
     }
 }
 
 /// What `Iterator.filter` gives.
-export struct Filtered[I: Iterator] { pub iter: I, pub holds: &mut fn(&I.Item) -> bool }
+export struct Filtered<I: Iterator> { pub iter: I, pub holds: &mut fn(&I.Item) -> bool }
 
-impl[I: Iterator] Iterator for Filtered[I] {
+impl<I: Iterator> Iterator for Filtered<I> {
     type Item = I.Item
 
-    fn next(self: &mut Self) -> Option[I.Item] {
+    fn next(self: &mut Self) -> Option<I.Item> {
         loop {
             let item = self.iter.next()?
             if (self.holds)(&item) {
@@ -42,8 +42,8 @@ impl[I: Iterator] Iterator for Filtered[I] {
     }
 }
 
-impl[I: DoubleEndedIterator] DoubleEndedIterator for Filtered[I] {
-    fn next_back(self: &mut Self) -> Option[I.Item] {
+impl<I: DoubleEndedIterator> DoubleEndedIterator for Filtered<I> {
+    fn next_back(self: &mut Self) -> Option<I.Item> {
         loop {
             let item = self.iter.next_back()?
             if (self.holds)(&item) {
@@ -54,12 +54,12 @@ impl[I: DoubleEndedIterator] DoubleEndedIterator for Filtered[I] {
 }
 
 /// What `Iterator.enumerate` gives.
-export struct Enumerated[I] { pub iter: I, pub next: usize }
+export struct Enumerated<I> { pub iter: I, pub next: usize }
 
-impl[I: Iterator] Iterator for Enumerated[I] {
+impl<I: Iterator> Iterator for Enumerated<I> {
     type Item = (at: usize, item: I.Item)
 
-    fn next(self: &mut Self) -> Option[(at: usize, item: I.Item)] {
+    fn next(self: &mut Self) -> Option<(at: usize, item: I.Item)> {
         let item = self.iter.next()?
         let at = self.next
         self.next += 1
@@ -72,12 +72,12 @@ impl[I: Iterator] Iterator for Enumerated[I] {
 }
 
 /// What `Iterator.zip` gives.
-export struct Zipped[I, J] { pub first: I, pub second: J }
+export struct Zipped<I, J> { pub first: I, pub second: J }
 
-impl[I: Iterator, J: Iterator] Iterator for Zipped[I, J] {
+impl<I: Iterator, J: Iterator> Iterator for Zipped<I, J> {
     type Item = (first: I.Item, second: J.Item)
 
-    fn next(self: &mut Self) -> Option[(first: I.Item, second: J.Item)] {
+    fn next(self: &mut Self) -> Option<(first: I.Item, second: J.Item)> {
         let first = self.first.next()?
         let second = self.second.next()?
         Some((first: first.move(), second: second.move()))
@@ -89,12 +89,12 @@ impl[I: Iterator, J: Iterator] Iterator for Zipped[I, J] {
 }
 
 /// What `Iterator.take` gives.
-export struct Taken[I] { pub iter: I, pub left: usize }
+export struct Taken<I> { pub iter: I, pub left: usize }
 
-impl[I: Iterator] Iterator for Taken[I] {
+impl<I: Iterator> Iterator for Taken<I> {
     type Item = I.Item
 
-    fn next(self: &mut Self) -> Option[I.Item] {
+    fn next(self: &mut Self) -> Option<I.Item> {
         if self.left == 0 {
             return None
         }
@@ -108,12 +108,12 @@ impl[I: Iterator] Iterator for Taken[I] {
 }
 
 /// What `Iterator.skip` gives.
-export struct Skipped[I] { pub iter: I, pub count: usize }
+export struct Skipped<I> { pub iter: I, pub count: usize }
 
-impl[I: Iterator] Iterator for Skipped[I] {
+impl<I: Iterator> Iterator for Skipped<I> {
     type Item = I.Item
 
-    fn next(self: &mut Self) -> Option[I.Item] {
+    fn next(self: &mut Self) -> Option<I.Item> {
         while self.count > 0 {
             self.count -= 1
             self.iter.next()?.drop()
@@ -128,12 +128,12 @@ impl[I: Iterator] Iterator for Skipped[I] {
 }
 
 /// What `DoubleEndedIterator.rev` gives.
-export struct Reversed[I] { pub iter: I }
+export struct Reversed<I> { pub iter: I }
 
-impl[I: DoubleEndedIterator] Iterator for Reversed[I] {
+impl<I: DoubleEndedIterator> Iterator for Reversed<I> {
     type Item = I.Item
 
-    fn next(self: &mut Self) -> Option[I.Item] {
+    fn next(self: &mut Self) -> Option<I.Item> {
         self.iter.next_back()
     }
 
@@ -142,8 +142,8 @@ impl[I: DoubleEndedIterator] Iterator for Reversed[I] {
     }
 }
 
-impl[I: DoubleEndedIterator] DoubleEndedIterator for Reversed[I] {
-    fn next_back(self: &mut Self) -> Option[I.Item] {
+impl<I: DoubleEndedIterator> DoubleEndedIterator for Reversed<I> {
+    fn next_back(self: &mut Self) -> Option<I.Item> {
         self.iter.next()
     }
 }

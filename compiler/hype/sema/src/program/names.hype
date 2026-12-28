@@ -75,7 +75,7 @@ export fn instance_path(program: &Program, instance: Instance) -> InstancePath {
 }
 
 /// An instance as an error names it, by its definition's path and its arguments as a program
-/// writes them: `world.map.Grid.new[Tile]`.
+/// writes them: `world.map.Grid.new<Tile>`.
 export fn instance_name(program: &Program, instance: Instance) -> InstancePath {
     InstancePath(program:, instance:, naming: Naming.Name)
 }
@@ -87,13 +87,13 @@ pub fn item_name(program: &Program, def: DefId) -> ItemName {
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
-pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
+pub fn owner(program: &Program, def: DefId) -> Option<Owner> {
     Some(owner_ref(program, def)?.owner)
 }
 
 /// The type, as its header writes it, of the `impl` block of functions that declares a function,
 /// where one does.
-pub fn owner_ref(program: &Program, def: DefId) -> Option[OwnerRef] {
+pub fn owner_ref(program: &Program, def: DefId) -> Option<OwnerRef> {
     let block = program.defs[def].parent.block()?
     match program.defs.impls[block].of {
         .Ty(target: .Done(Ok(target)), ..) => Some(target),
@@ -102,7 +102,7 @@ pub fn owner_ref(program: &Program, def: DefId) -> Option[OwnerRef] {
     }
 }
 
-/// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
+/// A trait with its arguments but `Self`, as a program writes it: `` `Mul<Vec2>` ``.
 pub(parent) fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
     let of = TraitName(program:, of: trait_ref, naming: Naming.Name)
     String.from(program.heap, "`${of}`")
@@ -145,7 +145,7 @@ export fn ty_name(program: &Program, ty: TyId) -> TyName {
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
-/// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
+/// of each struct, enum and trait in it: `ids.Id<world.Tile>`.
 pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path, tail: Tail.Open)
 }
@@ -162,7 +162,7 @@ export fn ty_source(program: &Program, ty: TyId) -> TyName {
 
 /// Pushes the struct, enum and trait of each name in the text of [`ty_source`](ty_source). `false` where a program cannot
 /// write that text, as that of a closure's type.
-export fn push_named(program: &Program, ty: TyId, out: &mut Vec[DefId]) -> bool {
+export fn push_named(program: &Program, ty: TyId, out: &mut Vec<DefId>) -> bool {
     let facts = program.types.facts(ty)
     if facts.holds_infer ||
             facts.holds_error ||
@@ -174,7 +174,7 @@ export fn push_named(program: &Program, ty: TyId, out: &mut Vec[DefId]) -> bool 
     true
 }
 
-fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
+fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) {
     match program.types[ty] {
         .Bool |
         .Char |
@@ -213,7 +213,7 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
     }
 }
 
-fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec[DefId]) {
+fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec<DefId>) {
     for arg in args {
         if *arg is .Ty(ty) {
             push_defs(program, ty, out)
@@ -334,7 +334,7 @@ impl Show for DefPath {
 }
 
 /// Which `def` is, where it is a test or a bench.
-pub fn test_kind(program: &Program, def: DefId) -> Option[TestKind] {
+pub fn test_kind(program: &Program, def: DefId) -> Option<TestKind> {
     // What starts one has its node, and a name of its own.
     let Def(module:, name:, node:, ..) = program.defs[def]
     if program.sources.modules[module].tests.get(&name) != Some(&def) {
@@ -465,7 +465,7 @@ impl Show for ArgsText {
         let args = self.args
         for nth in 0..args.len() {
             let arg = args[nth]
-            out.put(if nth == 0 { "[" } else { ", " })
+            out.put(if nth == 0 { "<" } else { ", " })
             let first_stated = args.len() - self.stated.len()
             if nth >= first_stated {
                 out.write("${self.program.name(self.stated[nth - first_stated])} = ")
@@ -482,7 +482,7 @@ impl Show for ArgsText {
         if args.is_empty() {
             return
         }
-        out.put("]")
+        out.put(">")
     }
 }
 
@@ -560,7 +560,7 @@ impl Show for TyName {
             .StrTy => out.put("Str"),
             .ArrayTy(elem:, len:) => {
                 let program = self.program
-                out.write("Array[${self.part(elem)}, ${value_text(program, len)}]")
+                out.write("Array<${self.part(elem)}, ${value_text(program, len)}>")
             },
             .Slice(elem) => out.write("[${self.part(elem)}]"),
             .Ptr(mutability:, pointee:) => {

@@ -8,7 +8,7 @@ use core.target.Os
 
 /// Where in the folder an entry of this name is, with a `/` between names: nothing for the folder itself, and `None` where it leads out or
 /// `os` takes it for something else than a name. Nothing is mended but a `.`, which says no more.
-pub fn place(heap: Heap, name: &Str, os: Os) -> Option[String] {
+pub fn place(heap: Heap, name: &Str, os: Os) -> Option<String> {
     if name.is_empty() || name.starts_with("/") {
         return None
     }

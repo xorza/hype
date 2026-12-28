@@ -18,13 +18,13 @@ use types.ownership.needs_drop
 pub struct Scopes {
     /// The locals whose storage is live where the lowering stands, in the order begun: the
     /// innermost scope's last.
-    live: Vec[LocalId],
+    live: Vec<LocalId>,
     /// The blocks and the arms of a `match`, the innermost last.
-    scopes: Vec[Scope],
+    scopes: Vec<Scope>,
     /// The calls deferred by the blocks of `scopes`, each one's a run in the order written.
-    defers: Vec[ExprId],
+    defers: Vec<ExprId>,
     /// The innermost last.
-    loops: Vec[Loop],
+    loops: Vec<Loop>,
 }
 
 /// A block, or an arm of a `match`, whose locals end together where it is left.

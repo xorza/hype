@@ -1,3 +1,3 @@
 src/main.hype:11:9: error: this call makes an instance of a generic function past the 262144 a program may have
-        f[Both[field.type]]()
+        f<Both<field.type>>()
         ^^^^^^^^^^^^^^^^^^^^^

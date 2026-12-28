@@ -71,12 +71,12 @@ fn parts(bits: u64, fraction_bits: u64, exponent_bits: u64) -> Parts {
 
 /// A whole number of the 1280 bits every product here is below: the largest float is below
 /// `2^1024`, and the smallest is `2^-1074`, each times a digit and a mantissa at most.
-fn wide(value: u64) -> Big[40] {
+fn wide(value: u64) -> Big<40> {
     Big.new(value)
 }
 
 /// The digits of a number, `0.d1d2d3 * 10^point`.
-struct Digits { bytes: Array[u8, 20], len: usize, point: i64 }
+struct Digits { bytes: Array<u8, 20>, len: usize, point: i64 }
 
 impl Digits {
     /// The fewest digits that read back as `of`, which is above zero, the nearest to it of
@@ -156,7 +156,7 @@ impl Digits {
 }
 
 /// Whether `value + above` is past `unit`, or is it where `is_even`.
-fn reaches(value: &Big[40], above: &Big[40], unit: &Big[40], is_even: bool) -> bool {
+fn reaches(value: &Big<40>, above: &Big<40>, unit: &Big<40>, is_even: bool) -> bool {
     mut sum = *value
     sum.add(above)
     let order = sum.compare(unit)
@@ -236,7 +236,7 @@ pub fn show_fixed(parts: Parts, precision: usize, width: usize, fill: Fill, out:
     }
 
     // Nine digits each, the lowest first.
-    mut groups: Array[u32, 40] = Array.filled(0)
+    mut groups: Array<u32, 40> = Array.filled(0)
     mut group_count = 0_usize
     loop {
         groups[group_count] = split.whole.divide(1_000_000_000)
@@ -280,7 +280,7 @@ enum Rounding {
 }
 
 /// A number as its whole part and `rest / unit`, which is below one.
-struct Split { whole: Big[40], rest: Big[40], unit: Big[40] }
+struct Split { whole: Big<40>, rest: Big<40>, unit: Big<40> }
 
 impl Split {
     fn new(of: &Binary) -> Split {
@@ -309,7 +309,7 @@ impl Split {
 
     fn rounding(self: &Self, precision: usize) -> Rounding {
         mut left = Split(whole: self.whole, rest: self.rest, unit: self.unit)
-        mut raised: Option[usize] = None
+        mut raised: Option<usize> = None
         // The whole part's last bit says of its last digit what this digit's would.
         mut is_odd = self.whole.is_odd()
         for nth in 0..precision {
@@ -342,7 +342,7 @@ impl Parts {
         self: Self,
         width: usize,
         out: &mut Writer,
-    ) -> Option[(is_negative: bool, of: Binary)] {
+    ) -> Option<(is_negative: bool, of: Binary)> {
         match self {
             .Number(is_negative:, of:) => return Some((is_negative:, of:)),
             .Infinite(is_negative) => {
@@ -376,7 +376,7 @@ fn count_digits(value: u32) -> usize {
 
 /// Writes the last `len` digits of `value`, 9 at most, with the zeros before them.
 fn put_group(value: u32, len: usize, out: &mut Writer) {
-    mut bytes: Array[u8, 9] = Array.filled(0)
+    mut bytes: Array<u8, 9> = Array.filled(0)
     mut rest = value
     mut at = len
     while at > 0 {

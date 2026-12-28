@@ -62,7 +62,7 @@ fn first_overlapped(
     index: &ImplIndex,
     def: DefId,
     block: ImplId,
-) -> Option[ImplId] {
+) -> Option<ImplId> {
     let header = header_of(program, block)
     let count = program.defs.impl_generics[block].len()
     let fits_with = |other: ImplId| {
@@ -82,7 +82,7 @@ fn first_overlapped(
         return None
     }
     // Those of its head and those for any type are each in order.
-    mut first: Option[ImplId] = None
+    mut first: Option<ImplId> = None
     for others in &[index.at_head(def, head), index.at_head(def, Head.Any)] {
         for other in *others {
             if *other >= block || first is Some(found) && *other > found {
@@ -103,7 +103,7 @@ fn converted_iterators(resolver: &mut Resolver) {
     let iterator = resolver.program.lang.get(LangItem.Iterator) else { return }
     let into_iterator = resolver.program.lang.get(LangItem.IntoIterator) else { return }
     let iterators = headers_of(resolver, iterator)
-    mut refused: Vec[ImplId] = Vec.new(resolver.program.heap)
+    mut refused: Vec<ImplId> = Vec.new(resolver.program.heap)
     for (block:, header:) in headers_of(resolver, into_iterator) {
         let count = resolver.program.defs.impl_generics[block].len()
         for (block: other, header: iterated) in &iterators {
@@ -122,7 +122,7 @@ fn converted_iterators(resolver: &mut Resolver) {
     if refused.is_empty() {
         return
     }
-    mut kept: Vec[(def: DefId, block: ImplId)] = Vec.new(resolver.program.heap)
+    mut kept: Vec<(def: DefId, block: ImplId)> = Vec.new(resolver.program.heap)
     for row in resolver.program.solver.impls().rows() {
         if !refused.as_slice().contains(&row.block) {
             kept.push(*row)
@@ -133,8 +133,8 @@ fn converted_iterators(resolver: &mut Resolver) {
 }
 
 /// The impls of the trait `def`, each with its header.
-fn headers_of(resolver: &Resolver, def: DefId) -> Vec[(block: ImplId, header: TraitRef)] {
-    mut all: Vec[(block: ImplId, header: TraitRef)] = Vec.new(resolver.program.heap)
+fn headers_of(resolver: &Resolver, def: DefId) -> Vec<(block: ImplId, header: TraitRef)> {
+    mut all: Vec<(block: ImplId, header: TraitRef)> = Vec.new(resolver.program.heap)
     for row in resolver.program.solver.impls().of_trait(def) {
         all.push((block: row.block, header: header_of(resolver.program, row.block)))
     }

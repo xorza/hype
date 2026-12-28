@@ -57,7 +57,7 @@ pub fn code_of(scan: u32, is_extended: bool) -> KeyCode {
 }
 
 /// What a key with no character does, by its `VK_` number.
-pub fn named_of(key: u32) -> Option[NamedKey] {
+pub fn named_of(key: u32) -> Option<NamedKey> {
     let named = match key {
         // Pause with Control.
         0x03 => NamedKey.Pause,

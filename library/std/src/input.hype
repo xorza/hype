@@ -12,22 +12,22 @@ use reading.{all_bytes, all_text}
 export effect In {
     /// Fills `into`, which has 4 bytes or more, from its start, and gives how many bytes were
     /// read: 0 at the end. A console gives whole characters, and one has 4 bytes at most.
-    export fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
+    export fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError>
 
     /// Whether `read` is known to give something, or the end, without a wait for who writes it. That is
     /// never known of a console of Windows.
-    export fn is_ready(self: &Self) -> Result[bool, IoError]
+    export fn is_ready(self: &Self) -> Result<bool, IoError>
 }
 
 impl In {
     /// The bytes that are left of the standard input.
-    export fn read_all[A: Alloc](alloc: A) -> Result[Vec[u8, A], IoError]
+    export fn read_all<A: Alloc>(alloc: A) -> Result<Vec<u8, A>, IoError>
             uses In {
         all_bytes(alloc.move(), |into| In.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
-    export fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
+    export fn read_text<A: Alloc>(alloc: A) -> Result<String<A>, IoError>
             uses In {
         all_text(alloc.move(), |into| In.read(into))
     }
@@ -38,12 +38,12 @@ struct SystemIn { }
 
 @default
 impl In for SystemIn {
-    fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
+    fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
         assert(into.len() >= 4)
         unsafe { system.read_input(into) }
     }
 
-    fn is_ready(self: &Self) -> Result[bool, IoError] {
+    fn is_ready(self: &Self) -> Result<bool, IoError> {
         unsafe { system.is_ready(0) }
     }
 }

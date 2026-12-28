@@ -20,21 +20,21 @@ use test_data.{array, hex, unhex}
 pub comptime TAG_SIZE = 16_usize
 
 /// An authentication tag of all data written to it. Nothing is written after the tag was taken, as `sum` takes it.
-pub struct Mac { state: MacState, buffer: Array[u8, TAG_SIZE], offset: usize }
+pub struct Mac { state: MacState, buffer: Array<u8, TAG_SIZE>, offset: usize }
 
 /// Numbers in saturated 64-bit little-endian limbs. That is, the value of [x0, x1, x2] is
 /// x[0] + x[1] * 2⁶⁴ + x[2] * 2¹²⁸.
 struct MacState {
     /// The main accumulator. It is to be interpreted modulo 2¹³⁰ - 5, but can grow larger during and after rounds. It
     /// must, however, remain below 2 * (2¹³⁰ - 5).
-    h: Array[u64, 3],
+    h: Array<u64, 3>,
     // r and s are the private key components.
-    r: Array[u64, 2],
-    s: Array[u64, 2],
+    r: Array<u64, 2>,
+    s: Array<u64, 2>,
 }
 
 impl Mac {
-    pub fn new(key: &Array[u8, 32]) -> Mac {
+    pub fn new(key: &Array<u8, 32>) -> Mac {
         Mac(state: MacState.new(key), buffer: Array.filled(0), offset: 0)
     }
 
@@ -62,7 +62,7 @@ impl Mac {
     }
 
     /// Flushes the last incomplete chunk from the buffer, if any, and generates the MAC output.
-    pub fn sum(self: Self) -> Array[u8, TAG_SIZE] {
+    pub fn sum(self: Self) -> Array<u8, TAG_SIZE> {
         mut state = self.state.move()
         if self.offset > 0 {
             state.update(&self.buffer[..self.offset])
@@ -105,7 +105,7 @@ comptime P2 = 0x0000000000000003_u64
 
 impl MacState {
     /// Loads the 256-bit key into the two 128-bit secret values r and s.
-    fn new(key: &Array[u8, 32]) -> MacState {
+    fn new(key: &Array<u8, 32>) -> MacState {
         MacState(
             h: [0, 0, 0],
             r: [le_u64(key) & R_MASK0, le_u64(&key[8..]) & R_MASK1],
@@ -141,7 +141,7 @@ impl MacState {
 
                 msg = &msg[TAG_SIZE..]
             } else {
-                mut buf = Array[u8, TAG_SIZE].filled(0)
+                mut buf = Array<u8, TAG_SIZE>.filled(0)
                 copy(&mut buf, msg).drop()
                 buf[msg.len()] = 1
 
@@ -233,7 +233,7 @@ impl MacState {
     /// Completes the modular reduction of h and computes
     ///
     ///     out = h + s  mod  2¹²⁸
-    fn finalize(self: Self) -> Array[u8, TAG_SIZE] {
+    fn finalize(self: Self) -> Array<u8, TAG_SIZE> {
         mut h0 = self.h[0]
         mut h1 = self.h[1]
         let h2 = self.h[2]
@@ -257,7 +257,7 @@ impl MacState {
         let t0 = add_64(h0, self.s[0], 0)
         let t1 = add_64(h1, self.s[1], t0.carry_out)
 
-        mut out = Array[u8, TAG_SIZE].filled(0)
+        mut out = Array<u8, TAG_SIZE>.filled(0)
         le_put_u64(&mut out, t0.sum)
         le_put_u64(&mut out[8..], t1.sum)
         out
@@ -267,7 +267,7 @@ impl MacState {
 struct Vector { key: &Str, text: &Str, tag: &Str }
 
 /// Those of Go's `vectors_test.go` of 64 bytes and less: the edges of the reduction, and those of RFC 8439.
-comptime VECTORS: Array[Vector, 23] = [
+comptime VECTORS: Array<Vector, 23> = [
     Vector(
         key: "3b3a29e93b213a5c5c3b3b053a3a8c0d00000000000000000000000000000000",
         text: "81d8b2e46a25213b58fee4213a2a28e921c12a9632516d3b73272727becf2129",
@@ -391,7 +391,7 @@ comptime VECTORS: Array[Vector, 23] = [
 test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(heap: Heap) {
     for vector in &VECTORS {
         let text = unhex(heap, vector.text)
-        let key: Array[u8, 32] = array(unhex(heap, vector.key).as_slice())
+        let key: Array<u8, 32> = array(unhex(heap, vector.key).as_slice())
         for cut in 0..=text.len() {
             mut mac = Mac.new(&key)
             mac.write(&text[..cut])

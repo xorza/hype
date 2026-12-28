@@ -16,7 +16,7 @@ export struct TarReader {
     heap: Heap,
     doing: Doing,
     /// What has to be there as a whole, and is not yet.
-    held: Vec[u8],
+    held: Vec<u8>,
     /// How many bytes were read, and how many before the head that is read or was last.
     read: u64,
     at: u64,
@@ -25,7 +25,7 @@ export struct TarReader {
     filling: u64,
     /// What is said of all files from there on, and of the next one alone.
     all: Extended,
-    next: Option[Extended],
+    next: Option<Extended>,
 }
 
 @derive(Copy)
@@ -76,7 +76,7 @@ impl TarReader {
     }
 
     /// What is next in `input`. After an error there is nothing more.
-    export fn step(self: &mut Self, input: &[u8]) -> Result[TarStep, ArchiveError] from input {
+    export fn step(self: &mut Self, input: &[u8]) -> Result<TarStep, ArchiveError> from input {
         mut read = 0_usize
         let part = match self.part(input, &mut read) {
             Err(.Malformed(_)) => fail ArchiveError.Malformed(self.at),
@@ -90,7 +90,7 @@ impl TarReader {
         self: &mut Self,
         input: &[u8],
         read: &mut usize,
-    ) -> Result[TarPart, ArchiveError] from input {
+    ) -> Result<TarPart, ArchiveError> from input {
         loop {
             match self.doing {
                 .Head => {
@@ -190,7 +190,7 @@ impl TarReader {
     }
 
     /// Takes what is held for what is said of the next file, or of all.
-    fn extend(self: &mut Self, more: More) -> Result[(), ArchiveError] {
+    fn extend(self: &mut Self, more: More) -> Result<(), ArchiveError> {
         let bytes = &self.held.as_slice()[..usize.from(self.left)]
         if more is .LinesOfAll {
             if self.next is Some(_) {
@@ -229,7 +229,7 @@ impl TarReader {
     }
 
     /// The file that a head is of, by all that was said of it. The one place that tells its name and how long it is.
-    fn entry(self: &mut Self, head: Head) -> Result[Entry, ArchiveError] {
+    fn entry(self: &mut Self, head: Head) -> Result<Entry, ArchiveError> {
         mut said = Extended.new()
         said.name = self.all.name.as_ref().map(|name| String.from(self.heap, name.as_str()))
         said.link = self.all.link.as_ref().map(|link| String.from(self.heap, link.as_str()))

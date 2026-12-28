@@ -153,7 +153,7 @@ class Dumper:
 
         line = "  " * indent + (f"{label}: " if label else "") + kind
         for name, ty in fields:
-            if ty in ("TokenId", "Option[TokenId]"):
+            if ty in ("TokenId", "Option<TokenId>"):
                 if name in children:
                     (token,) = children[name]
                     line += f" {name}={self.slice(token)}"
@@ -185,7 +185,7 @@ class Dumper:
                 (op,) = tokens
                 line += f" {name}={BINARY[op]}"
             else:
-                assert ty in ("NodeId", "Option[NodeId]", "NodeList"), f"{kind}.{name}: {ty}"
+                assert ty in ("NodeId", "Option<NodeId>", "NodeList"), f"{kind}.{name}: {ty}"
         if not fields and kind not in ("Unit", "LineEnd"):
             line += " " + self.slice(el)
         self.out.append(line)
@@ -195,7 +195,7 @@ class Dumper:
             # `x:` alone, whose value the compiler has at the token of the name.
             if kind in ("Labeled", "FieldValue") and name == "value" and not nodes:
                 nodes = children["name"]
-            if ty in ("NodeId", "Option[NodeId]"):
+            if ty in ("NodeId", "Option<NodeId>"):
                 assert len(nodes) <= 1, f"{kind}.{name} holds one node"
                 if nodes:
                     self.dump(nodes[0], indent + 1, name, self.word_of(kind, name, el, nodes[0], word))

@@ -8,7 +8,7 @@ src/main.hype:9:29: error: `Missing` is not declared
 fn beside(x: i32) uses Net, Missing { }
                             ^^^^^^^
 src/main.hype:10:28: error: `Missing` is not declared
-fn generic[T](x: i32) uses Missing { }
+fn generic<T>(x: i32) uses Missing { }
                            ^^^^^^^
 src/main.hype:11:31: error: `Missing` is not declared
 fn gives(x: i32) -> bool uses Missing { true }

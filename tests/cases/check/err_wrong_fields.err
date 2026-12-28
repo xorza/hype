@@ -1,13 +1,13 @@
 src/main.hype:3:26: error: `Missing` is not declared
-struct Alone[T] { field: Missing }
+struct Alone<T> { field: Missing }
                          ^^^^^^^
 src/main.hype:4:37: error: `Missing` is not declared
-struct Beside[T] { field: T, other: Missing }
+struct Beside<T> { field: T, other: Missing }
                                     ^^^^^^^
 src/main.hype:6:41: error: `Missing` is not declared
-enum Either[T] { Left(it: T), Right(it: Missing) }
+enum Either<T> { Left(it: T), Right(it: Missing) }
                                         ^^^^^^^
-src/main.hype:12:35: error: expected `Beside[_]`, found an integer
+src/main.hype:12:35: error: expected `Beside<_>`, found an integer
 fn holds() { let _ = Holds(field: 1) }
                                   ^
 src/main.hype:17:19: error: a variant's fields are seen wherever its enum is, and take no `pub`

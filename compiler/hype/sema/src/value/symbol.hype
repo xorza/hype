@@ -3,4 +3,4 @@
 use collections.id.Id
 
 /// A name, interned: two are equal exactly when their texts are.
-export comptime Symbol = Id[Str]
+export comptime Symbol = Id<Str>

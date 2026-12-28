@@ -23,7 +23,7 @@ pub struct Shape {
     /// What it was as it last had its own size, which it goes back to.
     extent_own: Extent,
     scale_120ths: u32,
-    asked: Option[Extent],
+    asked: Option<Extent>,
 }
 
 impl Extent {

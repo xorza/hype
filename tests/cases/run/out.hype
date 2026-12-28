@@ -24,15 +24,15 @@ fn warn()
     Out.write_error("careful\n".as_bytes()) catch _ { }
 }
 
-struct Buffer { text: &Mutex[String] }
+struct Buffer { text: &Mutex<String> }
 
 impl Out for Buffer {
-    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.text.lock(|t| t.append(Str.from_bytes(bytes) else "?"))
         Ok(())
     }
 
-    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.text.lock(|t| {
             t.append("! ")
             t.append(Str.from_bytes(bytes) else "?")

@@ -32,7 +32,7 @@ pub struct FileChooser {
 
 impl FileChooser {
     /// One that is still to be shown, or None where Windows makes none.
-    pub unsafe fn new(heap: Heap, window: WindowId, dialog: &FileDialog) -> Option[FileChooser] {
+    pub unsafe fn new(heap: Heap, window: WindowId, dialog: &FileDialog) -> Option<FileChooser> {
         let is_open = !(dialog.kind is .Save(_))
         let class = if is_open {
             shobjidl.CLSID_FileOpenDialog
@@ -40,7 +40,7 @@ impl FileChooser {
             shobjidl.CLSID_FileSaveDialog
         }
         unsafe {
-            mut made: Option[*mut u8] = None
+            mut made: Option<*mut u8> = None
             let kind = shobjidl.IID_IFileDialog
             CoCreateInstance(&class, 0, CLSCTX_INPROC_SERVER, &kind, &mut made).drop()
             let made: *mut IFileDialog = made?.cast()
@@ -59,7 +59,7 @@ impl FileChooser {
     /// [Chromium does it](https://chromium.googlesource.com/chromium/src/+/main/ui/shell_dialogs/auto_close_dialog_event_handler_win.cc).
     pub unsafe fn cancel(self: &Self) {
         unsafe {
-            mut made: Option[*mut u8] = None
+            mut made: Option<*mut u8> = None
             let kind = IID_IOleWindow
             ((*(*self.dialog).lpVtbl).QueryInterface)(self.dialog, &kind, &mut made).drop()
             let made = made else { return }
@@ -84,7 +84,7 @@ pub struct Shower { dialog: *mut IFileDialog, is_open: bool }
 
 impl Shower {
     /// Shows it before the window of `owner`, and gives what the person picked. A path that is no UTF-16 is not among it.
-    pub unsafe fn show(self: Self, heap: Heap, owner: isize) -> Vec[String] {
+    pub unsafe fn show(self: Self, heap: Heap, owner: isize) -> Vec<String> {
         mut paths = Vec.new(heap)
         let dialog = self.dialog
         unsafe {
@@ -94,12 +94,12 @@ impl Shower {
             }
             if self.is_open {
                 // The dialog has another table for it, though the class is one that opens files.
-                mut made: Option[*mut u8] = None
+                mut made: Option<*mut u8> = None
                 let kind = shobjidl.IID_IFileOpenDialog
                 ((*table).QueryInterface)(dialog, &kind, &mut made).drop()
                 let made = made else { return paths.move() }
                 let open: *mut IFileOpenDialog = made.cast()
-                mut items: Option[*mut IShellItemArray] = None
+                mut items: Option<*mut IShellItemArray> = None
                 ((*(*open).lpVtbl).GetResults)(open, &mut items).drop()
                 ((*(*open).lpVtbl).Release)(open).drop()
                 let items = items else { return paths.move() }
@@ -107,13 +107,13 @@ impl Shower {
                 mut count = 0_u32
                 ((*of).GetCount)(items, &mut count).drop()
                 for nth in 0..count {
-                    mut item: Option[*mut IShellItem] = None
+                    mut item: Option<*mut IShellItem> = None
                     ((*of).GetItemAt)(items, nth, &mut item).drop()
                     take_path(heap, item, &mut paths)
                 }
                 ((*of).Release)(items).drop()
             } else {
-                mut item: Option[*mut IShellItem] = None
+                mut item: Option<*mut IShellItem> = None
                 ((*table).GetResult)(dialog, &mut item).drop()
                 take_path(heap, item, &mut paths)
             }
@@ -123,11 +123,11 @@ impl Shower {
 }
 
 /// Adds the path of an item, and gives the item back.
-unsafe fn take_path(heap: Heap, item: Option[*mut IShellItem], paths: &mut Vec[String]) {
+unsafe fn take_path(heap: Heap, item: Option<*mut IShellItem>, paths: &mut Vec<String>) {
     let item = item else { return }
     unsafe {
         let of = (*item).lpVtbl
-        mut name: Option[*mut u16] = None
+        mut name: Option<*mut u16> = None
         ((*of).GetDisplayName)(item, shobjidl.SIGDN_FILESYSPATH, &mut name).drop()
         if name is Some(name) {
             mut units = Vec.new(heap)
@@ -173,7 +173,7 @@ unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
         }
         if !dialog.folder.is_empty() {
             let folder = wide(heap, dialog.folder.replace(heap, '/', "\\").as_str())
-            mut item: Option[*mut IShellItem] = None
+            mut item: Option<*mut IShellItem> = None
             let kind = shobjidl.IID_IShellItem
             let from = folder.as_slice().as_ptr()
             SHCreateItemFromParsingName(from, 0, &kind, &mut item).drop()
@@ -189,12 +189,12 @@ unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
 }
 
 unsafe fn set_filters(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
-    mut texts: Vec[(name: Vec[u16], patterns: Vec[u16])] = Vec.new(heap)
+    mut texts: Vec<(name: Vec<u16>, patterns: Vec<u16>)> = Vec.new(heap)
     for filter in dialog.filters {
         let patterns = patterns_of(heap, filter.extensions)
         texts.push((name: wide(heap, filter.name), patterns: wide(heap, patterns.as_str())))
     }
-    mut filters: Vec[COMDLG_FILTERSPEC] = Vec.new(heap)
+    mut filters: Vec<COMDLG_FILTERSPEC> = Vec.new(heap)
     for (name:, patterns:) in &texts {
         filters.push(
             COMDLG_FILTERSPEC(

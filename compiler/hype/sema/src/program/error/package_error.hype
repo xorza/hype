@@ -26,7 +26,7 @@ pub enum PackageError {
     UnsafeNotAllowed(
         package: PackageId,
         file: FileId,
-        list: Option[Span],
+        list: Option<Span>,
         /// Where a manifest names it as a dependency.
         taken: Location,
     ),
@@ -40,7 +40,7 @@ pub enum PackageError {
         effect_name: Symbol,
         file: FileId,
         /// The list of the name, or all of them where it has none, where the file has any.
-        list: Option[Span],
+        list: Option<Span>,
         /// The first use.
         used: Location,
     ),

@@ -23,9 +23,9 @@ main.Made.comptime
 bb0:
     _0 = true
     return
-main.Made.made[main.Test]
+main.Made.made<main.Test>
     _0: Test
-    _1: Option[u8] seed
+    _1: Option<u8> seed
     _2: u8
     _3: u8 value
     _4: u8
@@ -135,12 +135,12 @@ bb0:
 main.main
     _0: u8
     _1: Test
-    _2: Option[u8]
+    _2: Option<u8>
 bb0:
     StorageLive(_1)
     StorageLive(_2)
-    _2 = Option[u8].None
-    _1 = call main.Made.made[main.Test](_2) -> bb1
+    _2 = Option<u8>.None
+    _1 = call main.Made.made<main.Test>(_2) -> bb1
 bb1:
     _0 = _1.c
     drop _2 -> bb2

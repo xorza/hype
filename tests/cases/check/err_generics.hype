@@ -2,46 +2,46 @@
 name = "corpus.err_generics"
 //- src/main.hype
 struct Heap { }
-struct Boxed[T, A = Heap] { value: T, alloc: A }
+struct Boxed<T, A = Heap> { value: T, alloc: A }
 
 // A default on a function's parameter, which an expression would never take.
-fn defaulted[T = i32](x: T) { }
-struct Late[A = Heap, B] { a: A, b: B }
-struct Circle[A = Circle] { a: A }
-struct Flag[comptime N: bool] { }
+fn defaulted<T = i32>(x: T) { }
+struct Late<A = Heap, B> { a: A, b: B }
+struct Circle<A = Circle> { a: A }
+struct Flag<comptime N: bool> { }
 
-fn too_many(b: Boxed[i32, Heap, Heap]) { }
+fn too_many(b: Boxed<i32, Heap, Heap>) { }
 fn too_few(b: Boxed) { }
-fn not_generic(x: Heap[u8]) { }
-fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
-fn missing_fields[T](x: Boxed[T]) {
+fn not_generic(x: Heap<u8>) { }
+fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
+fn missing_fields<T>(x: Boxed<T>) {
     let bad = x.wrong
     let Boxed(A:, ..) = x.move()
-    let heap = Heap[u8]()
+    let heap = Heap<u8>()
 }
 fn unknown_input(n: NoType) { }
-struct Buffer[comptime N: usize] { used: usize }
-fn value_arg(b: Buffer[i32]) { }
-fn missing_value(b: Buffer[CAPACITY]) { }
-fn named_count[comptime N: usize](x: &Array[u8, M]) { }
-fn ignored[T](arg: Never) -> T { loop { } }
+struct Buffer<comptime N: usize> { used: usize }
+fn value_arg(b: Buffer<i32>) { }
+fn missing_value(b: Buffer<CAPACITY>) { }
+fn named_count<comptime N: usize>(x: &Array<u8, M>) { }
+fn ignored<T>(arg: Never) -> T { loop { } }
 fn unknown_value() {
     let missing = ignored(1)
     named_count(&[1_u8])
     unknown_input(1)
 }
-fn ty_arg(b: Boxed[4]) { }
+fn ty_arg(b: Boxed<4>) { }
 
 // A private type in what a `pub` item declares, as an argument too.
 struct Secret { }
-pub struct List[T] { first: T }
-pub fn leak(list: List[Secret]) { }
+pub struct List<T> { first: T }
+pub fn leak(list: List<Secret>) { }
 
-enum Maybe[T] { Just(value: T), Nothing }
+enum Maybe<T> { Just(value: T), Nothing }
 
-fn id[T](x: T) -> T { x }
+fn id<T>(x: T) -> T { x }
 
-fn named[T, comptime N: usize](x: T) -> usize {
+fn named<T, comptime N: usize>(x: T) -> usize {
     let t = T
     N
 }
@@ -49,19 +49,19 @@ fn named[T, comptime N: usize](x: T) -> usize {
 fn main() {
     let none = Maybe.Nothing
     let x = id(5)
-    let y = id[i32, i32](5)
-    let z = id[4](5)
+    let y = id<i32, i32>(5)
+    let z = id<4>(5)
 }
 
 // An instance of `deep` inside each one before, past the depth an instance is made in.
-struct Wrap[T] { inner: T }
-fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
+struct Wrap<T> { inner: T }
+fn deep<T>(x: T) { deep(Wrap(inner: x.move())) }
 fn start() { deep(1_i32) }
 
 // A generic body keeps a `T` in another, and the call holds what it is to that: a reference
 // stored so outlives the place it refers to.
-struct Cell[T] { value: T }
-fn put[T](cell: &mut Cell[T], x: T) { cell.value = x.move() }
+struct Cell<T> { value: T }
+fn put<T>(cell: &mut Cell<T>, x: T) { cell.value = x.move() }
 fn dangling() -> i64 {
     let a = 1_i64
     mut cell = Cell(value: &a)
@@ -72,8 +72,8 @@ fn dangling() -> i64 {
     *cell.value
 }
 
-fn related[T, U](first: Maybe[T], second: T, third: U) { }
-fn shared[T](first: T, second: T) { }
+fn related<T, U>(first: Maybe<T>, second: T, third: U) { }
+fn shared<T>(first: T, second: T) { }
 
 fn bad_arguments() {
     related(Maybe.Other(3_i64), 4, 5)
@@ -81,22 +81,22 @@ fn bad_arguments() {
     shared(7, missing())
 }
 
-fn written_patterns(item: Maybe[i64], boxed: Boxed[i32, bool]) -> i64 {
+fn written_patterns(item: Maybe<i64>, boxed: Boxed<i32, bool>) -> i64 {
     let Boxed(A:, ..) = missing
-    let Boxed[u8](value:, ..) = boxed.move()
+    let Boxed<u8>(value:, ..) = boxed.move()
     let number: i32 = value
     match item.move() {
-        Maybe[u8].Just(v) => v,
-        Maybe[u16].Nothing => 0,
+        Maybe<u8>.Just(v) => v,
+        Maybe<u16>.Nothing => 0,
     }
 }
 
-fn too_many_arguments(item: Maybe[i64]) {
-    let Maybe[i64, bool].Just(x) = item.move()
+fn too_many_arguments(item: Maybe<i64>) {
+    let Maybe<i64, bool>.Just(x) = item.move()
     x.drop()
 }
 
 // A default names the parameters before its own, and not itself or one after it.
-struct Itself[T = T] { value: T }
+struct Itself<T = T> { value: T }
 
-struct Ahead[A = B, B = i32] { a: A, b: B }
+struct Ahead<A = B, B = i32> { a: A, b: B }

@@ -10,16 +10,16 @@ use platform.system
 export effect Out {
     /// Writes each of the bytes to the standard output. What a console is given is to be UTF-8 from the first to the
     /// last: it shows U+FFFD for the rest.
-    export fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
+    export fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError>
 
     /// As `write`, to the standard error, which is for what is not the result.
-    export fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError]
+    export fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError>
 }
 
 impl Out {
     /// Prints the text of `value` and a line end on the standard output: `Out.print("${name}: ${hp}")`.
     /// It panics where that cannot be written.
-    export fn print[T: Show](value: T)
+    export fn print<T: Show>(value: T)
             uses Out {
         show_buffered("${value}\n", |text| match Out.write(text.as_bytes()) {
             Ok(_) => (),
@@ -33,11 +33,11 @@ struct SystemOut { }
 
 @default
 impl Out for SystemOut {
-    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         unsafe { system.print(1, bytes) }
     }
 
-    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         unsafe { system.print(2, bytes) }
     }
 }

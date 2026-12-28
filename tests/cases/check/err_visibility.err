@@ -176,13 +176,13 @@ src/world/map.hype:3:20: note: declared here
 pub(parent) struct Kept { a: i32 }
                    ^^^^
 src/world/map.hype:29:43: error: `Kept` is private to `world` and the modules under it, and what is `pub` names it
-impl Gives[&Grid] for Grid { type Given = Kept }
+impl Gives<&Grid> for Grid { type Given = Kept }
                                           ^^^^
 src/world/map.hype:3:20: note: declared here
 pub(parent) struct Kept { a: i32 }
                    ^^^^
 src/world/map.hype:30:38: error: `Grid` is private to its package, and what is `export` names it
-impl Gives[u8] for u8 { type Given = Grid }
+impl Gives<u8> for u8 { type Given = Grid }
                                      ^^^^
 src/world/map.hype:4:12: note: declared here
 pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }

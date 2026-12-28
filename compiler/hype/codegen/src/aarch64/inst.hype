@@ -320,7 +320,7 @@ impl ImmOp {
 
 impl Mask {
     /// The one of a number, or `None` where there is none: of all zeros, all ones and most others.
-    pub(parent) fn new(bits: u64) -> Option[Self] {
+    pub(parent) fn new(bits: u64) -> Option<Self> {
         if bits == 0 || bits == 0xffff_ffff_ffff_ffff {
             return None
         }

@@ -28,7 +28,7 @@ src/main.hype:17:6: error: a marker is a value of a struct: `@Range(min: 0, max:
 src/main.hype:18:11: error: `Skip` has no field `a`
     @Skip(a: 1) f: i32,
           ^
-src/main.hype:19:41: error: two markers of the type `Of[i32]`
+src/main.hype:19:41: error: two markers of the type `Of<i32>`
     @Of(value: 1_i32) @Of(value: true) @Of(value: 2_i32) g: i32,
                                         ^^
 src/main.hype:19:6: note: the first is here
@@ -73,67 +73,67 @@ fn invalid_variant() -> Marked { Marked.B(1) }
 src/main.hype:41:22: error: there is no marker of the type `Skip` here: `has` asks whether there is
         comptime s = v.attr(Skip)
                      ^^^^^^^^^^^^
-src/main.hype:45:21: note: found in the instance `asks_variants[Asked]`
-fn ask_variants() { asks_variants[Asked]() }
+src/main.hype:45:21: note: found in the instance `asks_variants<Asked>`
+fn ask_variants() { asks_variants<Asked>() }
                     ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:42:51: error: there is no marker of the type `Skip` here: `has` asks whether there is
         comptime for f in v.fields { comptime s = f.attr(Skip) }
                                                   ^^^^^^^^^^^^
-src/main.hype:45:21: note: found in the instance `asks_variants[Asked]`
-fn ask_variants() { asks_variants[Asked]() }
+src/main.hype:45:21: note: found in the instance `asks_variants<Asked>`
+fn ask_variants() { asks_variants<Asked>() }
                     ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:52:22: error: there is no marker of the type `Range` here: `has` asks whether there is
         comptime r = f.attr(Range)
                      ^^^^^^^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:53:23: error: `Nothing` is not declared
         let m = f.has(Nothing)
                       ^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:54:23: error: expected a type
         let n = f.has(1)
                       ^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:55:17: error: expected a value
         let o = f.has()
                 ^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:56:17: error: expected a value
         let p = f.other(Range)
                 ^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:56:25: error: expected a value
         let p = f.other(Range)
                         ^^^^^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:58:18: error: there is no marker of the type `Range` here: `has` asks whether there is
     comptime r = T.attr(Range)
                  ^^^^^^^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks[Fine]`
-fn ask() { asks[Fine]() }
+src/main.hype:60:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:69:28: error: `Choice` is an enum: which fields a value of it has, its variant says
     comptime for f in Self.fields {
                            ^^^^^^
-src/main.hype:82:9: note: found in the instance `Same.same[Choice]`
+src/main.hype:82:9: note: found in the instance `Same.same<Choice>`
 @derive(Same)
         ^^^^
 src/main.hype:70:25: error: `Opaque` has no method `same`
         if !self.get(f).same(&other.get(f)) { return false }
                         ^^^^
-src/main.hype:80:9: note: found in the instance `Same.same[Bad]`
+src/main.hype:80:9: note: found in the instance `Same.same<Bad>`
 @derive(Same)
         ^^^^
 src/main.hype:88:2: error: expected a type
@@ -145,20 +145,20 @@ src/main.hype:88:6: error: `name` is not declared
 src/main.hype:96:16: error: `T.attr(Range)` is known at compile time and never changes: `mut copy = T.attr(Range)` makes a value that does
     widen(&mut T.attr(Range))
                ^^^^^^^^^^^^^
-src/main.hype:102:15: note: found in the instance `changes[Wide]`
-fn change() { changes[Wide]() }
+src/main.hype:102:15: note: found in the instance `changes<Wide>`
+fn change() { changes<Wide>() }
               ^^^^^^^^^^^^^^^
 src/main.hype:97:5: error: `T.attr(Range)` is known at compile time and never changes: `mut copy = T.attr(Range)` makes a value that does
     T.attr(Range).max = 2
     ^^^^^^^^^^^^^
-src/main.hype:102:15: note: found in the instance `changes[Wide]`
-fn change() { changes[Wide]() }
+src/main.hype:102:15: note: found in the instance `changes<Wide>`
+fn change() { changes<Wide>() }
               ^^^^^^^^^^^^^^^
 src/main.hype:98:45: error: `f.attr(Range)` is known at compile time and never changes: `mut copy = f.attr(Range)` makes a value that does
     comptime for f in T.fields { widen(&mut f.attr(Range)) }
                                             ^^^^^^^^^^^^^
-src/main.hype:102:15: note: found in the instance `changes[Wide]`
-fn change() { changes[Wide]() }
+src/main.hype:102:15: note: found in the instance `changes<Wide>`
+fn change() { changes<Wide>() }
               ^^^^^^^^^^^^^^^
 src/main.hype:106:24: error: the field `size` is missing
 struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }

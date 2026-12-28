@@ -11,16 +11,16 @@ src/main.hype:6:8: note: declared here
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
        ^^
 src/main.hype:30:24: error: `of` is not of the shape its trait declares, with the impl's arguments put in
-impl Bound for Os { fn of[T: Eq + Bound](self: &Self, x: &T) { } }
+impl Bound for Os { fn of<T: Eq + Bound>(self: &Self, x: &T) { } }
                        ^^
 src/main.hype:27:18: note: declared here
-trait Bound { fn of[T: Eq](self: &Self, x: &T) }
+trait Bound { fn of<T: Eq>(self: &Self, x: &T) }
                  ^^
 src/main.hype:32:26: error: `of` is not of the shape its trait declares, with the impl's arguments put in
-impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
+impl Bound for Arch { fn of<T>(self: &Self, x: &T) { } }
                          ^^
 src/main.hype:27:18: note: declared here
-trait Bound { fn of[T: Eq](self: &Self, x: &T) }
+trait Bound { fn of<T: Eq>(self: &Self, x: &T) }
                  ^^
 src/main.hype:41:8: error: `by_ref` is not of the shape its trait declares, with the impl's arguments put in
     fn by_ref(value: &Self) { }
@@ -68,16 +68,16 @@ src/main.hype:67:6: error: `Missing` is not declared
 impl Missing for Os {
      ^^^^^^^
 src/main.hype:68:14: error: `MissingBound` is not declared
-    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+    fn of<T: MissingBound>(self: &Self) uses MissingEffect {}
              ^^^^^^^^^^^^
 src/main.hype:68:46: error: `MissingEffect` is not declared
-    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+    fn of<T: MissingBound>(self: &Self) uses MissingEffect {}
                                              ^^^^^^^^^^^^^
 src/main.hype:69:8: error: `of` is already declared
     fn of() {}
        ^^
 src/main.hype:68:8: note: declared here
-    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+    fn of<T: MissingBound>(self: &Self) uses MissingEffect {}
        ^^
 src/main.hype:70:5: error: an impl of a trait holds the functions and the associated types of the trait
     struct Inner { }
@@ -89,10 +89,10 @@ src/main.hype:74:6: error: `Lost` is not declared
 impl Lost {
      ^^^^
 src/main.hype:75:16: error: `MissingBound` is not declared
-    fn call[T: MissingBound]() uses MissingEffect {}
+    fn call<T: MissingBound>() uses MissingEffect {}
                ^^^^^^^^^^^^
 src/main.hype:75:37: error: `MissingEffect` is not declared
-    fn call[T: MissingBound]() uses MissingEffect {}
+    fn call<T: MissingBound>() uses MissingEffect {}
                                     ^^^^^^^^^^^^^
 src/main.hype:76:5: error: an `impl` block of no trait holds functions and `comptime` values alone
     trait Nested { }
@@ -110,37 +110,37 @@ src/main.hype:80:10: note: declared here
     type Item = u8
          ^^^^
 src/main.hype:89:9: error: this impl of `Mark` overlaps another: some type fits both
-impl[T] Mark for Pair[T, u8] { }
+impl<T> Mark for Pair<T, u8> { }
         ^^^^
 src/main.hype:88:9: note: the other impl
-impl[T] Mark for Pair[i32, T] { }
+impl<T> Mark for Pair<i32, T> { }
         ^^^^
 src/main.hype:90:6: error: this impl of `Mark` overlaps another: some type fits both
-impl Mark for Pair[i32, u8] { }
+impl Mark for Pair<i32, u8> { }
      ^^^^
 src/main.hype:88:9: note: the other impl
-impl[T] Mark for Pair[i32, T] { }
+impl<T> Mark for Pair<i32, T> { }
         ^^^^
-src/main.hype:98:9: error: this impl of `Cast[T]` overlaps another: some type fits both
-impl[T] Cast[T] for Pair[i32, i32] { }
+src/main.hype:98:9: error: this impl of `Cast<T>` overlaps another: some type fits both
+impl<T> Cast<T> for Pair<i32, i32> { }
         ^^^^^^^
 src/main.hype:97:9: note: the other impl
-impl[T] Cast[bool] for Pair[T, T] { }
+impl<T> Cast<bool> for Pair<T, T> { }
         ^^^^^^^^^^
 src/main.hype:106:9: error: this impl of `Steps` overlaps another: some type fits both
-impl[T] Steps for Pair[Array[T, 3], u8] { }
+impl<T> Steps for Pair<Array<T, 3>, u8> { }
         ^^^^^
 src/main.hype:105:25: note: the other impl
-impl[comptime N: usize] Steps for Pair[Array[i32, N], u8] { }
+impl<comptime N: usize> Steps for Pair<Array<i32, N>, u8> { }
                         ^^^^^
-src/main.hype:110:9: error: this impl of `Count[7]` overlaps another: some type fits both
-impl[T] Count[7] for Pair[u8, T] { }
+src/main.hype:110:9: error: this impl of `Count<7>` overlaps another: some type fits both
+impl<T> Count<7> for Pair<u8, T> { }
         ^^^^^^^^
 src/main.hype:109:25: note: the other impl
-impl[comptime N: usize] Count[N] for Pair[u8, bool] { }
+impl<comptime N: usize> Count<N> for Pair<u8, bool> { }
                         ^^^^^^^^
 src/main.hype:120:9: error: this impl of `Every` overlaps another: some type fits both
-impl[T] Every for T { }
+impl<T> Every for T { }
         ^^^^^
 src/main.hype:118:6: note: the other impl
 impl Every for i32 { }
@@ -149,10 +149,10 @@ src/main.hype:121:6: error: this impl of `Every` overlaps another: some type fit
 impl Every for bool { }
      ^^^^^
 src/main.hype:120:9: note: the other impl
-impl[T] Every for T { }
+impl<T> Every for T { }
         ^^^^^
 src/main.hype:122:9: error: this impl of `Every` overlaps another: some type fits both
-impl[T] Every for T { }
+impl<T> Every for T { }
         ^^^^^
 src/main.hype:118:6: note: the other impl
 impl Every for i32 { }
@@ -161,11 +161,11 @@ src/main.hype:123:6: error: this impl of `Every` overlaps another: some type fit
 impl Every for bool { }
      ^^^^^
 src/main.hype:120:9: note: the other impl
-impl[T] Every for T { }
+impl<T> Every for T { }
         ^^^^^
-src/main.hype:129:6: error: this impl of `Into[u8]` overlaps another: some type fits both
-impl Into[u8] for bool { }
+src/main.hype:129:6: error: this impl of `Into<u8>` overlaps another: some type fits both
+impl Into<u8> for bool { }
      ^^^^^^^^
 src/main.hype:127:9: note: the other impl
-impl[T] Into[u8] for T { }
+impl<T> Into<u8> for T { }
         ^^^^^^^^

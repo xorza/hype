@@ -3,10 +3,10 @@ name = "corpus.err_wrong_fields"
 //- src/main.hype
 // A struct or an enum with a field that is wrong is told of where the field is: that nothing states
 // an argument of it may be for that.
-struct Alone[T] { field: Missing }
-struct Beside[T] { field: T, other: Missing }
-struct Holds[T] { field: Beside[T] }
-enum Either[T] { Left(it: T), Right(it: Missing) }
+struct Alone<T> { field: Missing }
+struct Beside<T> { field: T, other: Missing }
+struct Holds<T> { field: Beside<T> }
+enum Either<T> { Left(it: T), Right(it: Missing) }
 
 fn alone() { let _ = Alone(field: 1) }
 

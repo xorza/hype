@@ -41,11 +41,11 @@ impl Level {
 pub struct Layout {
     source: Id,
     /// A `UCKeyboardLayout`, or None where the system has none for it.
-    data: Option[*u8],
+    data: Option<*u8>,
 }
 
 /// What a key gives.
-struct Typed { units: Array[u16, 16], len: usize, dead: u32 }
+struct Typed { units: Array<u16, 16>, len: usize, dead: u32 }
 
 impl Layout {
     /// The one by which the keys type now. It is asked for at each key, as to hold it says nothing of a change.

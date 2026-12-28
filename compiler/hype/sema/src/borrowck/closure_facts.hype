@@ -7,8 +7,8 @@ use core.vec.Vec
 
 pub struct ClosureFacts {
     /// What it asks of what it did not make.
-    pub(parent) asked: Vec[Asked],
-    pub(parent) ties: Vec[ClosureTie],
+    pub(parent) asked: Vec<Asked>,
+    pub(parent) ties: Vec<ClosureTie>,
 }
 
 /// That the region `long` outlives `short` in the body.

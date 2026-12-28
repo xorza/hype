@@ -33,7 +33,7 @@ impl Count for NewPoint {
 }
 
 // By the bound, whatever else the type has.
-fn counted[T: Count](of: &T) -> i32 {
+fn counted<T: Count>(of: &T) -> i32 {
     of.score()
 }
 

@@ -91,7 +91,7 @@ pub(parent) fn put(
     placed: Placed,
     named: Named,
     unit: &mut Written,
-) -> Result[(), LinkError]
+) -> Result<(), LinkError>
         uses Threads {
     let count = placed.object.functions.len()
     mut parts = Vec.new(heap)
@@ -141,7 +141,7 @@ fn fit_joined(
     unit: &Written,
     parts: &[Part],
     len_of: &fn(&Written) -> usize,
-) -> Result[(), LinkError] {
+) -> Result<(), LinkError> {
     mut lens = Vec.new(heap)
     lens.push(len_of(unit))
     for part in parts {
@@ -204,7 +204,7 @@ impl Writer {
         }
     }
 
-    fn open(self: &mut Self, function: &Function, scope: Id[Scope], has_inside: bool) {
+    fn open(self: &mut Self, function: &Function, scope: Id<Scope>, has_inside: bool) {
         let object = self.placed.object
         let call = object.scopes[scope].call()
         if call is Some(call) {
@@ -231,7 +231,7 @@ impl Writer {
         self.put_variables(function, Some(scope))
     }
 
-    fn put_variables(self: &mut Self, function: &Function, scope: Option[Id[Scope]]) {
+    fn put_variables(self: &mut Self, function: &Function, scope: Option<Id<Scope>>) {
         for variable in self.placed.object.variables_of(function, scope) {
             self.variables.put(
                 self.placed,

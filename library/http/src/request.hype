@@ -31,7 +31,7 @@ export struct Request {
     export host: String,
     export headers: Headers,
     /// How long the client said that the body is, or `None` where it did not say.
-    export length: Option[u64],
+    export length: Option<u64>,
     export body: Body,
     /// The headers that the answer will have. Its length and its `date` need not be there.
     export answer_headers: Headers,
@@ -71,32 +71,32 @@ impl Request {
     }
 
     /// What stands behind the `?` of `target`, if there is one.
-    export fn query(self: &Self) -> Option[&Str] {
+    export fn query(self: &Self) -> Option<&Str> {
         let parts = self.target.as_str().split_once("?")?
         Some(parts.after)
     }
 
     /// The address of the other end, which a proxy is where one passes requests on, or `None` where it has none.
-    export fn peer(self: &Self) -> Option[Address] {
+    export fn peer(self: &Self) -> Option<Address> {
         self.body.way().peer()
     }
 
     /// The certificates that the client showed, each in DER and its own first, where the server asks for them by `ask_certificate`
     /// of its settings of TLS.
-    export fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+    export fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
         self.body.way().peer_certificates(heap)
     }
 
     /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is
     /// counted and not sent.
-    export async fn answer(self: Self, status: Status, body: &[u8]) -> Result[(), HttpError]
+    export async fn answer(self: Self, status: Status, body: &[u8]) -> Result<(), HttpError>
             uses Clock, Net, Random, Tasks {
         let result = self.write_whole(status, body).await()
         self.close()
         result
     }
 
-    async fn write_whole(self: &Self, status: Status, body: &[u8]) -> Result[(), HttpError]
+    async fn write_whole(self: &Self, status: Status, body: &[u8]) -> Result<(), HttpError>
             uses Clock, Net, Random, Tasks {
         let way = self.body.way()
         let length = Length.Known(u64.from(body.len()))
@@ -107,7 +107,7 @@ impl Request {
     }
 
     /// Sends the start of an answer whose body is written after, `length` bytes of it.
-    export async fn start(self: Self, status: Status, length: Length) -> Result[Reply, HttpError]
+    export async fn start(self: Self, status: Status, length: Length) -> Result<Reply, HttpError>
             uses Clock, Net, Random, Tasks {
         let started = self.reply(status, length, "".as_bytes()).await()
         let Request(body:, ..) = self.move()
@@ -123,7 +123,7 @@ impl Request {
         status: Status,
         length: Length,
         first: &[u8],
-    ) -> Result[(), HttpError]
+    ) -> Result<(), HttpError>
             uses Clock, Net, Random, Tasks {
         let is_last = self.stop.is_on()
         self.body.way().reply(status, &self.answer_headers, length, first, is_last).await()
@@ -144,19 +144,19 @@ impl Reply {
     }
 
     /// Writes more of the body. It is on its way then, but is not known to have come.
-    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
+    export async fn write(self: &Self, bytes: &[u8]) -> Result<(), HttpError>
             uses Clock, Net, Random, Tasks {
         self.body.way().write(bytes).await()
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
-    export async fn finish(self: &Self) -> Result[(), HttpError]
+    export async fn finish(self: &Self) -> Result<(), HttpError>
             uses Net, Tasks {
         self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
+    export async fn finish_with(self: &Self, trailers: &Headers) -> Result<(), HttpError>
             uses Net, Tasks {
         self.body.way().finish(Some(trailers)).await()
     }

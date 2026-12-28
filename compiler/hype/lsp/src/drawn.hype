@@ -13,7 +13,7 @@ use source.source_file.SourceFile
 use told.text_of
 
 /// The types of the protocol that the server gives, which an answer says by their places here.
-comptime TOKEN_TYPES: Array[&Str, 12] = [
+comptime TOKEN_TYPES: Array<&Str, 12> = [
     "namespace",
     "struct",
     "enum",
@@ -29,7 +29,7 @@ comptime TOKEN_TYPES: Array[&Str, 12] = [
 ]
 
 /// A bit of an answer each, the first the lowest.
-comptime TOKEN_MODIFIERS: Array[&Str, 3] = ["declaration", "readonly", "deprecated"]
+comptime TOKEN_MODIFIERS: Array<&Str, 3> = ["declaration", "readonly", "deprecated"]
 
 fn token_type(kind: NameKind) -> &Str {
     match kind {
@@ -62,7 +62,7 @@ pub comptime COLOR_OPTIONS: SemanticTokensOptions = SemanticTokensOptions(
 
 /// Five numbers for each color, the first two from the place of the one before.
 @derive(Encode)
-pub struct SemanticTokens { data: Vec[usize] }
+pub struct SemanticTokens { data: Vec<usize> }
 
 pub fn drawn_colors(
     heap: Heap,
@@ -70,7 +70,7 @@ pub fn drawn_colors(
     colors: &[NameColor],
     encoding: Encoding,
 ) -> SemanticTokens {
-    mut data: Vec[usize] = Vec.new(heap)
+    mut data: Vec<usize> = Vec.new(heap)
     data.reserve(colors.len() * 5)
     mut last = Position(line: 0, character: 0)
     for color in colors {
@@ -102,15 +102,15 @@ pub fn drawn_colors(
 }
 
 @derive(Encode)
-pub struct InlayHint { position: Position, label: &Str, kind: u8, @JsonOmit tooltip: Option[&Str] }
+pub struct InlayHint { position: Position, label: &Str, kind: u8, @JsonOmit tooltip: Option<&Str> }
 
 pub fn drawn_hints(
     heap: Heap,
     source: &SourceFile,
     hints: &[Hint],
     encoding: Encoding,
-) -> Vec[InlayHint] from hints {
-    mut drawn: Vec[InlayHint] = Vec.new(heap)
+) -> Vec<InlayHint> from hints {
+    mut drawn: Vec<InlayHint> = Vec.new(heap)
     for hint in hints {
         drawn.push(
             InlayHint(

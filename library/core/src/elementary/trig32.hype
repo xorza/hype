@@ -4,7 +4,7 @@ use elementary.{INFINITE32, TWO_OVER_PI, with_sign32}
 use float.f64_bits
 
 /// `sin(n * pi / 16)`.
-comptime SINES: Array[f64, 32] = [
+comptime SINES: Array<f64, 32> = [
     0.0, 0.19509032201612828, 0.3826834323650898, 0.5555702330196022, 0.7071067811865476,
     0.8314696123025452, 0.9238795325112867, 0.9807852804032304, 1.0, 0.9807852804032304,
     0.9238795325112867, 0.8314696123025452, 0.7071067811865476, 0.5555702330196022,
@@ -14,17 +14,17 @@ comptime SINES: Array[f64, 32] = [
     -0.7071067811865476, -0.5555702330196022, -0.3826834323650898, -0.19509032201612828,
 ]
 
-comptime ODD: Array[f64, 4] = [
+comptime ODD: Array<f64, 4> = [
     0.19634954084936204, -0.0012616486279372187, 2.432025854080733e-6, -2.2318367225754577e-9,
 ]
-comptime EVEN: Array[f64, 4] = [
+comptime EVEN: Array<f64, 4> = [
     0.019276571095877645, -6.193103220211784e-5, 7.958785981094399e-8, -5.4777514393633976e-11,
 ]
 
-comptime TAN_ABOVE: Array[f64, 4] = [
+comptime TAN_ABOVE: Array<f64, 4> = [
     1.5707963267948966, -0.49720165641032027, 0.02683402276915988, -0.00017660096093977045,
 ]
-comptime TAN_BELOW: Array[f64, 4] = [
+comptime TAN_BELOW: Array<f64, 4> = [
     1.0, -1.1389954387488281, 0.1421268437745497, -0.0031314039049681057,
 ]
 
@@ -62,7 +62,7 @@ impl Reduced {
         let mantissa = bits >> 29 & 0x7f_ffff | 0x80_0000
         // The product has 256 bits after its point, `scale` of which stand before that of the angle.
         let scale = usize.from((bits >> 52) - 1023 - 23)
-        mut product: Array[u64, 10] = Array.filled(0)
+        mut product: Array<u64, 10> = Array.filled(0)
         mut carry = 0_u64
         for at in 0..8_usize {
             let sum = mantissa * TWO_OVER_PI[7 - at] + carry
@@ -78,7 +78,7 @@ impl Reduced {
 }
 
 /// The 64 bits of `words`, 32 in each, from the bit `at` on.
-fn bits_from(words: &Array[u64, 10], at: usize) -> u64 {
+fn bits_from(words: &Array<u64, 10>, at: usize) -> u64 {
     let word = at / 32
     let shift = u64.from(at % 32)
     let low = words[word] | words[word + 1] << 32

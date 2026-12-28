@@ -10,7 +10,7 @@ use webpki.error.Error
 use webpki.reader.Reader
 use webpki.subject_name.{NameIterator, Subtrees}
 
-pub fn verify_dns_names(reference: DnsName, subject_alt_name: Option[&[u8]]) -> Result[(), Error] {
+pub fn verify_dns_names(reference: DnsName, subject_alt_name: Option<&[u8]>) -> Result<(), Error> {
     let dns_name = reference.as_str().as_bytes()
     for name in NameIterator.new(subject_alt_name) {
         let presented_id = if name? is .DnsName(presented) { presented } else { continue }
@@ -152,7 +152,7 @@ pub(parent) fn presented_id_matches_reference_id(
     presented_dns_id: &[u8],
     reference_dns_id_role: IdRole,
     reference_dns_id: &[u8],
-) -> Result[bool, Error] {
+) -> Result<bool, Error> {
     if !is_valid_dns_id(presented_dns_id, IdRole.Presented, Wildcards.Allow) {
         fail Error.MalformedDnsIdentifier
     }

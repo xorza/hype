@@ -31,12 +31,12 @@ trait Two {
     fn a(self: &Self) -> Self.A
 }
 
-trait Conv[T] {
+trait Conv<T> {
     type Out
     fn conv(self: &Self, x: T) -> Self.Out
 }
 
-trait Both: Conv[i32] + Conv[u8] { }
+trait Both: Conv<i32> + Conv<u8> { }
 
 struct Crate { side: i64 }
 
@@ -47,52 +47,52 @@ impl Tagged for Crate {
 
 impl Labelled for Crate { }
 
-impl Conv[i32] for Crate {
+impl Conv<i32> for Crate {
     type Out = i32
     fn conv(self: &Self, x: i32) -> i32 { x }
 }
 
-impl Conv[u8] for Crate {
+impl Conv<u8> for Crate {
     type Out = u8
     fn conv(self: &Self, x: u8) -> u8 { x }
 }
 
 impl Both for Crate { }
 
-fn unsaid(none: &dyn Tagged, one: &dyn Two[B = u8], above: &dyn Labelled) { }
-fn unknown(name: &dyn Tagged[Tog = i32], ty: &dyn Tagged[Tag = Nothing]) { }
-fn twice(tagged: &dyn Tagged[Tag = i32, Tag = i64]) { }
-fn of_two(both: &dyn Twice[Tag = i32]) { }
-fn miscounted(conv: &dyn Conv[Out = i32]) { }
+fn unsaid(none: &dyn Tagged, one: &dyn Two<B = u8>, above: &dyn Labelled) { }
+fn unknown(name: &dyn Tagged<Tog = i32>, ty: &dyn Tagged<Tag = Nothing>) { }
+fn twice(tagged: &dyn Tagged<Tag = i32, Tag = i64>) { }
+fn of_two(both: &dyn Twice<Tag = i32>) { }
+fn miscounted(conv: &dyn Conv<Out = i32>) { }
 
 // What it states is held to the bound of the associated type, and to its marks.
 @must_close
 struct File { }
 trait Shown { type Of: Show }
-fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
-fn closed(tagged: &dyn Tagged[Tag = File]) { }
-fn unbounded_param[T](x: &dyn Shown[Of = T]) { }
-fn bounded_param[T: Show](x: &dyn Shown[Of = T]) { }
-struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
+fn unbounded(one: &dyn Counted<Tag = i32>, two: &dyn Counted<Tag = Str>) { }
+fn closed(tagged: &dyn Tagged<Tag = File>) { }
+fn unbounded_param<T>(x: &dyn Shown<Of = T>) { }
+fn bounded_param<T: Show>(x: &dyn Shown<Of = T>) { }
+struct Holds<T> { tagged: &dyn Tagged<Tag = T>, shown: &dyn Shown<Of = File> }
 
 // No other brackets state one.
-fn elsewhere(list: &Vec[T = u8], array: Array[u8, N = 4]) { }
+fn elsewhere(list: &Vec<T = u8>, array: Array<u8, N = 4>) { }
 fn indexed(xs: &[i32]) -> i32 { xs[i = i32] }
 
 // What is behind the `dyn` has each as it is stated, be it a `dyn` itself, and by every trait that
 // has the type.
-fn other(it: &Crate, labelled: &dyn Labelled[Tag = i64]) {
-    let one: &dyn Tagged[Tag = i32] = it
-    let two: &dyn Tagged[Tag = i32] = labelled
-    let three: &dyn Tagged[Tag = i64] = labelled
-    let four: &dyn Labelled[Tag = i32] = labelled
-    let five: &dyn Both[Out = i32] = it
+fn other(it: &Crate, labelled: &dyn Labelled<Tag = i64>) {
+    let one: &dyn Tagged<Tag = i32> = it
+    let two: &dyn Tagged<Tag = i32> = labelled
+    let three: &dyn Tagged<Tag = i64> = labelled
+    let four: &dyn Labelled<Tag = i32> = labelled
+    let five: &dyn Both<Out = i32> = it
 }
-fn boxed(heap: Heap) -> Box[dyn Tagged[Tag = i32]] { Box.new(heap, Crate(side: 1)) }
-fn boxed_up(of: Box[dyn Labelled[Tag = i64]]) -> Box[dyn Tagged[Tag = i32]] { of.move() }
-fn read[T](it: &dyn Tagged[Tag = T]) -> T { it.tag() }
+fn boxed(heap: Heap) -> Box<dyn Tagged<Tag = i32>> { Box.new(heap, Crate(side: 1)) }
+fn boxed_up(of: Box<dyn Labelled<Tag = i64>>) -> Box<dyn Tagged<Tag = i32>> { of.move() }
+fn read<T>(it: &dyn Tagged<Tag = T>) -> T { it.tag() }
 fn read_as(it: &Crate) {
-    read[i32](it).drop()
+    read<i32>(it).drop()
 }
 
 // In whatever order they are written they are of one type, which is named in the order of their
@@ -101,19 +101,19 @@ trait Sub: Low {
     type Own
     fn low(self: &Self) -> i32
 }
-fn same(it: &dyn Two[B = u8, A = i32]) -> &dyn Two[A = i32, B = u8] { it }
-fn ordered(it: &dyn Sub[Own = i64, Zed = i32]) -> i32 { it }
+fn same(it: &dyn Two<B = u8, A = i32>) -> &dyn Two<A = i32, B = u8> { it }
+fn ordered(it: &dyn Sub<Own = i64, Zed = i32>) -> i32 { it }
 
 // The header of an `impl` and a bound state them too, and are read before what a trait builds on is.
 trait Wrong: Missing + Low { type Own }
-trait Takes[T] { }
-impl Takes[&dyn Wrong[Zed = i32, Own = i32]] for Crate { }
-trait Early: Takes[&dyn Sub[Own = i64, Zed = i32]] + Takes[&dyn Sub[Other = i64]] { }
-fn bound[T: Takes[&dyn Sub[Own = i64, Zed = T]]](it: &T) { }
+trait Takes<T> { }
+impl Takes<&dyn Wrong<Zed = i32, Own = i32>> for Crate { }
+trait Early: Takes<&dyn Sub<Own = i64, Zed = i32>> + Takes<&dyn Sub<Other = i64>> { }
+fn bound<T: Takes<&dyn Sub<Own = i64, Zed = T>>>(it: &T) { }
 
 // A `dyn` has what is called through a table alone.
-trait Puts { fn put[T](self: &mut Self, value: T) }
-fn mapped(it: &mut dyn Iterator[Item = i32]) { (*it).map(|x| x + 1_i32).drop() }
+trait Puts { fn put<T>(self: &mut Self, value: T) }
+fn mapped(it: &mut dyn Iterator<Item = i32>) { (*it).map(|x| x + 1_i32).drop() }
 fn puts(it: &mut dyn Puts) { }
 
 // A `dyn` has its trait and those that this builds on from what is behind it, and no impl gives it one
@@ -128,25 +128,25 @@ trait Over: Rooted { }
 @unsized
 trait Plain { fn plain(self: &Self) }
 @unsized
-trait Gen[T] { type Of }
+trait Gen<T> { type Of }
 @unsized
-trait Given[T] { type Of }
+trait Given<T> { type Of }
 @unsized
 trait Undone {
     type Of
-    fn undone[T](self: &Self, value: T)
+    fn undone<T>(self: &Self, value: T)
 }
-impl Rooted for dyn Over[Of = i32] {
+impl Rooted for dyn Over<Of = i32> {
     type Of = i32
     fn of(self: &Self) -> i32 { 1 }
 }
 impl Plain for dyn Plain { fn plain(self: &Self) { } }
-impl Plain for dyn Over[Of = i32] { fn plain(self: &Self) { } }
-impl Gen[u8] for dyn Gen[i8, Of = u8] { type Of = i32 }
-impl Gen[u16] for dyn Gen[u16, Of = u8] { type Of = i32 }
-impl[@unsized T: Plain] Given[i32] for T { type Of = i32 }
-impl[T: Plain] Given[u8] for T { type Of = i32 }
-impl[@unsized T: Plain] Undone for T {
+impl Plain for dyn Over<Of = i32> { fn plain(self: &Self) { } }
+impl Gen<u8> for dyn Gen<i8, Of = u8> { type Of = i32 }
+impl Gen<u16> for dyn Gen<u16, Of = u8> { type Of = i32 }
+impl<@unsized T: Plain> Given<i32> for T { type Of = i32 }
+impl<T: Plain> Given<u8> for T { type Of = i32 }
+impl<@unsized T: Plain> Undone for T {
     type Of = i32
-    fn undone[V](self: &Self, value: V) { }
+    fn undone<V>(self: &Self, value: V) { }
 }

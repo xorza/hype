@@ -29,12 +29,12 @@ use target.platform.Os
 
 pub struct Types {
     system: Os,
-    ids: Map[Key, Id[Type]],
+    ids: Map<Key, Id<Type>>,
     /// Those that are named and not described yet.
-    queue: Vec[(key: Key, id: Id[Type])],
+    queue: Vec<(key: Key, id: Id<Type>)>,
     /// Buffers for one of them.
-    fields: Vec[Field],
-    variants: Vec[Variant],
+    fields: Vec<Field>,
+    variants: Vec<Variant>,
     name: String,
 }
 
@@ -69,7 +69,7 @@ impl Types {
     }
 
     /// The type of a variable.
-    pub fn of(self: &mut Self, program: &Program, object: &mut Object, ty: TyId) -> Id[Type] {
+    pub fn of(self: &mut Self, program: &Program, object: &mut Object, ty: TyId) -> Id<Type> {
         self.id(program, object, Key.Ty(ty))
     }
 
@@ -90,7 +90,7 @@ impl Types {
         }
     }
 
-    fn id(self: &mut Self, program: &Program, object: &mut Object, key: Key) -> Id[Type] {
+    fn id(self: &mut Self, program: &Program, object: &mut Object, key: Key) -> Id<Type> {
         if self.ids.get(&key) is Some(id) {
             return *id
         }
@@ -191,7 +191,7 @@ impl Types {
     fn enum_kind(self: &mut Self, program: &Program, object: &mut Object, ty: TyId) -> TypeKind {
         let count = variants_of(program, ty).len()
         let tag = tag(program, ty)
-        mut tag_place: Option[Tag] = None
+        mut tag_place: Option<Tag> = None
         self.variants.clear()
         for variant in 0..count {
             self.fields.clear()

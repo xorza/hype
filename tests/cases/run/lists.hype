@@ -28,19 +28,19 @@ impl Ord for Named {
 }
 
 /// Pushes what it is lent a list for, and says how long the list became.
-fn give(list: &mut Vec[i32], value: i32, twice: &i32) -> usize {
+fn give(list: &mut Vec<i32>, value: i32, twice: &i32) -> usize {
     list.push(value)
     list.push(*twice * 2)
     list.len()
 }
 
-fn holds(list: &Vec[i32], values: &[i32]) {
+fn holds(list: &Vec<i32>, values: &[i32]) {
     assert(list.as_slice() == values)
 }
 
 /// Values put into a list and taken out of it, at its ends and between.
 fn changed_inside(heap: Heap) {
-    mut list: Vec[i32] = Vec.new(heap)
+    mut list: Vec<i32> = Vec.new(heap)
     list.insert(0, 2)
     list.insert(0, 1)
     list.insert(2, 4)
@@ -54,7 +54,7 @@ fn changed_inside(heap: Heap) {
     assert(list.is_empty())
 
     // Values that own memory, and more bytes than are moved at once.
-    mut names: Vec[String] = Vec.new(heap)
+    mut names: Vec<String> = Vec.new(heap)
     for nth in 0..40_i32 {
         names.push(String.from(heap, nth))
     }
@@ -73,7 +73,7 @@ fn changed_inside(heap: Heap) {
 
 fn main(heap: Heap)
         uses Out {
-    mut list: Vec[i32] = Vec.filled(heap, 2, 7)
+    mut list: Vec<i32> = Vec.filled(heap, 2, 7)
     list.push_all(&[1, 2, 3])
     holds(&list, &[7, 7, 1, 2, 3])
     list.resize(3, 9)

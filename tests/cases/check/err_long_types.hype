@@ -2,7 +2,7 @@
 name = "corpus.err_long_types"
 //- src/main.hype
 // A part of a type is written where it is made of 256 types at most, and as `…` where of more.
-struct Of[T] { it: T }
+struct Of<T> { it: T }
 fn give(x: &fn(i32) -> i32) { }
 fn grown() {
     let t = 0_u8
@@ -24,9 +24,9 @@ fn grown() {
     let x: i32 = [t]
     let x: i32 = |y: i32| t
     let x: i32 = Some(t)
-    let u: Array[u8, 3] = t
+    let u: Array<u8, 3> = t
     let v: fn(i32) = |y: i32| t
-    let o: Option[u8] = Some(t)
+    let o: Option<u8> = Some(t)
     let r: &[u8] = &[t, t]
     let (a: b) = t
     give(|x| t)

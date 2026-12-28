@@ -55,11 +55,11 @@ comptime NEVER_WRITTEN: usize = 31
 /// The floats are of a class, which may be that of vectors.
 fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     mut draft = Draft.new(heap)
-    mut params: Vec[Class] = Vec.filled(heap, 10, Class.Word)
+    mut params: Vec<Class> = Vec.filled(heap, 10, Class.Word)
     params.resize(20, class)
     draft.block(params.as_slice()).drop()
-    mut words: Vec[ValueId] = Vec.new(heap)
-    mut floats: Vec[ValueId] = Vec.new(heap)
+    mut words: Vec<ValueId> = Vec.new(heap)
+    mut floats: Vec<ValueId> = Vec.new(heap)
     for nth in 0..MANY {
         let word = draft.int(BinOp.Add, ValueId.new(nth % 10), ValueId.new(nth * 3 % 10))
         words.push(word)
@@ -76,7 +76,7 @@ fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     let divided = draft.int(BinOp.Div, a, b)
     let left = draft.int(BinOp.Rem, divided, words[2])
     let c = draft.int(BinOp.Shl, left, words[3])
-    mut args: Vec[ValueId] = Vec.new(heap)
+    mut args: Vec<ValueId> = Vec.new(heap)
     args.push_all(words.as_slice())
     args.push_all(floats.as_slice())
     args.push(c)
@@ -139,7 +139,7 @@ struct Planned { registers: Registers, selected: Selected, plan: Plan }
 
 /// Plans the function with the first registers of each kind alone, or with all where there are fewer,
 /// and holds that each value is where it is read.
-fn planned[M: Machine](heap: Heap, function: &Function, by: Setting) -> Planned {
+fn planned<M: Machine>(heap: Heap, function: &Function, by: Setting) -> Planned {
     let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
         panic("the compiler names the target")
     })
@@ -166,8 +166,8 @@ fn planned[M: Machine](heap: Heap, function: &Function, by: Setting) -> Planned 
 }
 
 /// Holds besides that the checker sees each step that brings something else.
-fn is_planned[M: Machine](heap: Heap, function: &Function, by: Setting) {
-    let Planned(registers:, selected:, plan: of) = planned[M](heap, function, by)
+fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
+    let Planned(registers:, selected:, plan: of) = planned<M>(heap, function, by)
     mut plan = of.move()
     let count = by.count
     // What a register nothing writes has.
@@ -238,12 +238,12 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, by: Setting) {
 
 test "a plan has each value where it is read" fn(heap: Heap) {
     for class in &[Class.F64, Class.V128] {
-        is_planned_crowded[X64Assembler](heap, *class, Arch.X86_64, &[Os.Linux, Os.Windows])
-        is_planned_crowded[A64Assembler](heap, *class, Arch.Aarch64, &[Os.Linux, Os.Macos])
+        is_planned_crowded<X64Assembler>(heap, *class, Arch.X86_64, &[Os.Linux, Os.Windows])
+        is_planned_crowded<A64Assembler>(heap, *class, Arch.Aarch64, &[Os.Linux, Os.Macos])
     }
 }
 
-fn is_planned_crowded[M: Machine](heap: Heap, class: Class, arch: Arch, systems: &[Os]) {
+fn is_planned_crowded<M: Machine>(heap: Heap, class: Class, arch: Arch, systems: &[Os]) {
     let function = crowded(heap, class, arch)
     if verify(heap, &function, Stage.Finished) is Err(fault) {
         panic("${fault}")
@@ -253,7 +253,7 @@ fn is_planned_crowded[M: Machine](heap: Heap, class: Class, arch: Arch, systems:
         for count in 4..max(general.len(), floats.len()) + 1 {
             for linkage in &[Linkage.Own, Linkage.Extern] {
                 let by = Setting(system: *system, linkage: *linkage, count:)
-                is_planned[M](heap, &function, by)
+                is_planned<M>(heap, &function, by)
             }
         }
     }
@@ -274,7 +274,7 @@ test "a scratch register holds nothing over an instruction" fn(heap: Heap) {
     let values = draft.function.push_list(&[twice])
     draft.end(End.Return(values))
     let by = Setting(system: Os.Linux, linkage: Linkage.Own, count: MANY)
-    let Planned(registers:, selected:, plan:) = planned[X64Assembler](heap, &draft.function, by)
+    let Planned(registers:, selected:, plan:) = planned<X64Assembler>(heap, &draft.function, by)
     mut plan = plan.move()
     let from = plan.reads[twice.index()][1] else { panic("it is read from a register") }
     let scratch = registers.scratch
@@ -301,12 +301,12 @@ test "a function that C calls gives back each register it writes" fn(heap: Heap)
     let values = draft.function.push_list(&[less])
     draft.end(End.Return(values))
     // `xmm15` is on the way of any instruction, and this one asks for another besides.
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Windows))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Windows))
     assert(
         plan.saved_floats.as_slice() ==
             &[AnyReg.float(FpReg(number: 14)), AnyReg.float(FpReg(number: 15))],
     )
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Linux))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Linux))
     assert(plan.saved_floats.is_empty())
 
     // A call that does not return loses nothing, and is passed what it takes in `rdi` and `rsi`.
@@ -314,10 +314,10 @@ test "a function that C calls gives back each register it writes" fn(heap: Heap)
     draft.block(&[Class.Word, Class.Word]).drop()
     draft.call(&[ValueId.new(1), ValueId.new(0)]).drop()
     draft.end(End.Stop)
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Windows))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Windows))
     assert(
         plan.saved.as_slice() == &[AnyReg.general(Reg(number: 6)), AnyReg.general(Reg(number: 7))],
     )
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Linux))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Linux))
     assert(plan.saved.is_empty())
 }

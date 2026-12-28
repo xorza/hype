@@ -2,53 +2,53 @@ src/main.hype:6:18: error: `missing` is not declared
 comptime Named = missing
                  ^^^^^^^
 src/main.hype:8:27: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-comptime Late = Array[u8, SMALL]
+comptime Late = Array<u8, SMALL>
                           ^^^^^
 src/main.hype:9:49: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-struct Holds { x: Array[u8, Late], y: Array[u8, Right], z: Array[u8, Named] }
+struct Holds { x: Array<u8, Late>, y: Array<u8, Right>, z: Array<u8, Named> }
                                                 ^^^^^
 src/main.hype:10:20: error: this field makes `Itself` hold itself
-struct Itself { x: Array[Itself, Right] }
+struct Itself { x: Array<Itself, Right> }
                    ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:10:34: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-struct Itself { x: Array[Itself, Right] }
+struct Itself { x: Array<Itself, Right> }
                                  ^^^^^
 src/main.hype:14:24: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-impl T1 for Array[u16, Right] { fn a() { } }
+impl T1 for Array<u16, Right> { fn a() { } }
                        ^^^^^
 src/main.hype:16:24: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-impl T1 for Array[u64, SMALL] { fn a() { } }
+impl T1 for Array<u64, SMALL> { fn a() { } }
                        ^^^^^
 src/main.hype:17:23: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-impl T1 for Array[i8, FINE] { fn a() { } }
+impl T1 for Array<i8, FINE> { fn a() { } }
                       ^^^^
 src/main.hype:19:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-impl T1 for Grid[u8, Right] { fn a() { } }
+impl T1 for Grid<u8, Right> { fn a() { } }
                      ^^^^^
 src/main.hype:21:19: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-impl Of[Array[u8, Right]] for u16 { fn b() { } }
+impl Of<Array<u8, Right>> for u16 { fn b() { } }
                   ^^^^^
 src/main.hype:23:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn g[A: Of[Array[u8, Right]]](x: A) { }
+fn g<A: Of<Array<u8, Right>>>(x: A) { }
                      ^^^^^
 src/main.hype:26:10: error: the type `First` names needs itself
-comptime First = Array[u8, Second]
+comptime First = Array<u8, Second>
          ^^^^^
 src/main.hype:28:10: error: the type `Alone` names needs itself
-comptime Alone = Array[u8, Alone]
+comptime Alone = Array<u8, Alone>
          ^^^^^
 src/main.hype:29:10: error: the type `Beside` names needs itself
-comptime Beside = Array[missing, Beside]
+comptime Beside = Array<missing, Beside>
          ^^^^^^
 src/main.hype:29:25: error: `missing` is not declared
-comptime Beside = Array[missing, Beside]
+comptime Beside = Array<missing, Beside>
                         ^^^^^^^
 src/main.hype:30:52: error: `MISSING` is not declared
-struct Uses { a: First, b: Second, c: Array[Alone, MISSING] }
+struct Uses { a: First, b: Second, c: Array<Alone, MISSING> }
                                                    ^^^^^^^
 src/main.hype:35:20: error: this takes no generic arguments
-comptime Refused = OfRight[u8, 2]
+comptime Refused = OfRight<u8, 2>
                    ^^^^^^^^^^^^^^
 src/main.hype:36:40: error: this takes no generic arguments
-struct Holding { a: OfWrong[u8, 2], b: OfRight[u8, 2], c: Refused }
+struct Holding { a: OfWrong<u8, 2>, b: OfRight<u8, 2>, c: Refused }
                                        ^^^^^^^^^^^^^^

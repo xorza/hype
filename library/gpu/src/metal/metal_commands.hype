@@ -32,14 +32,14 @@ pub struct MetalCommands {
     /// Where shaders find what they are given, as each draw and dispatch is recorded.
     pub arguments: Id,
     /// Buffers of commands, of which the first `used` have something recorded.
-    buffers: Vec[Id],
+    buffers: Vec<Id>,
     used: usize,
     /// What is submitted, in the order it runs.
-    pub order: Vec[Step],
+    pub order: Vec<Step>,
     /// The last of `order`, while it still takes commands.
-    open: Option[Id],
+    open: Option<Id>,
     /// What `order` has parts of.
-    pub builds: Vec[Build],
+    pub builds: Vec<Build>,
     encoder: Encoder,
     /// Whether what comes next has to wait for all before it.
     is_waiting: bool,
@@ -54,7 +54,7 @@ pub struct MetalCommands {
     /// Where the bytes are that the shaders of what comes next are given.
     pub root: u64,
     pub indirect: IndirectDraws,
-    pub error: Option[GpuError],
+    pub error: Option<GpuError>,
 }
 
 @derive(Copy)
@@ -70,9 +70,9 @@ pub enum Step {
 }
 
 /// The descriptor of a pass, used for one after another, and what it has for each picture.
-struct PassTargets { descriptor: Id, colors: Array[Id, COLORS_MAX], depth: Id }
+struct PassTargets { descriptor: Id, colors: Array<Id, COLORS_MAX>, depth: Id }
 
-pub fn new_recorder(driver: &MetalDriver) -> Result[RecorderHandles, GpuError] {
+pub fn new_recorder(driver: &MetalDriver) -> Result<RecorderHandles, GpuError> {
     let methods = &driver.methods
     let (device:, set:) = (device: &methods.device, set: &methods.descriptor)
     unsafe {
@@ -150,7 +150,7 @@ pub unsafe fn end_recorder(driver: &MetalDriver, number: u64) {
         objc_release(own.targets.descriptor)
         objc_release(own.arguments)
         objc_release(own.allocator)
-        metal_handles.end[MetalCommands](driver.heap, number)
+        metal_handles.end<MetalCommands>(driver.heap, number)
     }
 }
 
@@ -177,7 +177,7 @@ impl MetalCommands {
     }
 
     /// The encoder for dispatches and copies, which waits as it has to.
-    pub unsafe fn compute(self: &mut Self, driver: &MetalDriver) -> Option[Id] {
+    pub unsafe fn compute(self: &mut Self, driver: &MetalDriver) -> Option<Id> {
         let commands = &driver.methods.commands
         unsafe {
             let encoder = match self.encoder {
@@ -246,7 +246,7 @@ impl MetalCommands {
     }
 
     /// The encoder of the pass, whose commands are being recorded. None where there was no memory for one.
-    pub fn pass(self: &Self) -> Option[Id] {
+    pub fn pass(self: &Self) -> Option<Id> {
         match self.encoder {
             .Pass(encoder) => Some(encoder),
             _ => None,
@@ -355,7 +355,7 @@ impl MetalCommands {
     }
 
     /// Ends the recording.
-    pub unsafe fn finish(self: &mut Self, driver: &MetalDriver) -> Result[(), GpuError] {
+    pub unsafe fn finish(self: &mut Self, driver: &MetalDriver) -> Result<(), GpuError> {
         unsafe {
             self.close(driver)
             self.indirect.close(driver)
@@ -378,7 +378,7 @@ impl MetalCommands {
     }
 
     /// The buffer of commands that is being recorded, or a new one.
-    unsafe fn buffer(self: &mut Self, driver: &MetalDriver) -> Option[Id] {
+    unsafe fn buffer(self: &mut Self, driver: &MetalDriver) -> Option<Id> {
         if self.open is Some(buffer) {
             return Some(buffer)
         }

@@ -42,7 +42,7 @@ pub unsafe fn has_files(methods: &AppKitMethods, info: Id) -> bool {
     }
 }
 
-pub unsafe fn paths(heap: Heap, methods: &AppKitMethods, info: Id) -> Vec[String] {
+pub unsafe fn paths(heap: Heap, methods: &AppKitMethods, info: Id) -> Vec<String> {
     let read = methods.drag.readObjectsForClasses_options_
     unsafe {
         let Asked(board:, classes:, options:) = asked_of(methods, info)
@@ -51,7 +51,7 @@ pub unsafe fn paths(heap: Heap, methods: &AppKitMethods, info: Id) -> Vec[String
 }
 
 /// The paths of a list of `NSURL`s, or of no list.
-pub unsafe fn paths_of(heap: Heap, methods: &AppKitMethods, urls: Id) -> Vec[String] {
+pub unsafe fn paths_of(heap: Heap, methods: &AppKitMethods, urls: Id) -> Vec<String> {
     let count = methods.foundation.count
     let path = methods.drag.path
     mut paths = Vec.new(heap)

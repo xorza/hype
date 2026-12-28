@@ -32,10 +32,10 @@ src/main.hype:45:7: error: a test takes the heap, `heap: Heap`, and values made 
 test "takes two heaps" fn(heap: Heap, a: u8, other: Heap) { }
       ^^^^^^^^^^^^^^^
 src/main.hype:48:30: error: a test is given a value that is made and shown, and `Bare` has no impl of `Made`
-test "is not made" fn(a: u8, bare: Bare, rest: Vec[Bare]) { }
+test "is not made" fn(a: u8, bare: Bare, rest: Vec<Bare>) { }
                              ^^^^^^^^^^
-src/main.hype:48:42: error: a test is given a value that is made and shown, and `Vec[Bare, Heap]` has no impl of `Made`
-test "is not made" fn(a: u8, bare: Bare, rest: Vec[Bare]) { }
+src/main.hype:48:42: error: a test is given a value that is made and shown, and `Vec<Bare, Heap>` has no impl of `Made`
+test "is not made" fn(a: u8, bare: Bare, rest: Vec<Bare>) { }
                                          ^^^^^^^^^^^^^^^
 src/main.hype:51:24: error: a test is given a value that is made and shown, and `Unseen` has no impl of `Show`
 test "is not shown" fn(unseen: Unseen) { }

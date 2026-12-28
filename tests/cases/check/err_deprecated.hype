@@ -21,7 +21,7 @@ name = "hype.core"
 @deprecated("a") impl A { }
 @deprecated("a") impl C for A { fn c(self: &Self) { } }
 impl C for B { @deprecated("a") fn c(self: &Self) { } }
-fn param[@deprecated("a") T](x: &T) { }
+fn param<@deprecated("a") T>(x: &T) { }
 
 @inline comptime F = 1_i32
 @lang(option) comptime G = 1_i32

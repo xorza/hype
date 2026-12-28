@@ -29,8 +29,8 @@ export struct Turn {
 
 impl Turn {
     /// What the last line for this program tells in what a bench wrote. `None` where there is none.
-    export fn of_text(text: &Str) -> Option[Turn] {
-        mut line: Option[&Str] = None
+    export fn of_text(text: &Str) -> Option<Turn> {
+        mut line: Option<&Str> = None
         for later in told(text) {
             line = Some(later)
         }
@@ -52,7 +52,7 @@ export struct Told { rest: &Str }
 impl Iterator for Told {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option[&Str] {
+    fn next(self: &mut Self) -> Option<&Str> {
         let start = self.rest.find(LINE_START)? + 1
         let line = &self.rest[start..]
         let end = line.find('\n')?
@@ -154,7 +154,7 @@ pub enum Older {
     Had(turns: &[Turn]),
 }
 
-fn sorted_times(heap: Heap, turns: &[Turn]) -> Vec[f64] {
+fn sorted_times(heap: Heap, turns: &[Turn]) -> Vec<f64> {
     mut times = turns.iter().map(|turn| turn.call_ns).collect(heap)
     // None is a NaN, as each is a time divided by a count.
     times.as_mut_slice().sort_by(|a, b| {
@@ -299,7 +299,7 @@ fn orders(heap: Heap, count: usize, pairs: usize) -> Orders {
     // By how many of the second kind stand before, `ways[n][p]` is how many orders of those have `p` pairs: one more of
     // the first kind stands after all `n`, or the last of them after it.
     let width = count * count + 1
-    mut ways: Vec[u64] = Vec.filled(heap, (count + 1) * width, 0)
+    mut ways: Vec<u64> = Vec.filled(heap, (count + 1) * width, 0)
     for n in 0..=count {
         ways[n * width] = 1
     }
@@ -338,7 +338,7 @@ test "the chances of an order are exact" fn(heap: Heap) {
 
 /// Turns of 1 call each that took these times, in tenths.
 @when(test)
-fn turns_of(heap: Heap, tenths: &[u32]) -> Vec[Turn] {
+fn turns_of(heap: Heap, tenths: &[u32]) -> Vec<Turn> {
     tenths.iter().map(|tenths| turn(f64.from(*tenths) / 10.0)).collect(heap)
 }
 

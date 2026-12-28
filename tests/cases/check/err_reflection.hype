@@ -4,14 +4,14 @@ name = "corpus.err_reflection"
 struct Vec2 { x: f32, y: f32 }
 enum Shape { Dot, Circle(r: f32) }
 
-fn total[T](x: &T) -> i32 {
+fn total<T>(x: &T) -> i32 {
     mut sum = 0_i32
     comptime for f in T.fields { sum += x.get(f) }
     sum
 }
-fn outer[T](x: &T) -> i32 { total(x) }
+fn outer<T>(x: &T) -> i32 { total(x) }
 
-fn jumps[T]() {
+fn jumps<T>() {
     loop {
         comptime for f in T.fields { break }
         comptime for v in T.variants { continue }
@@ -22,7 +22,7 @@ fn jumps[T]() {
     }
 }
 
-fn forms[T](x: &T) {
+fn forms<T>(x: &T) {
     comptime for f in T.nothing { }
     comptime for f in x { }
     comptime for f in T { }
@@ -47,13 +47,13 @@ fn forms[T](x: &T) {
         let k = x.get(T)
     }
 }
-fn of_enum[E]() {
+fn of_enum<E>() {
     comptime for v in E.variants { let a = v.type }
     comptime for f in E.fields { }
 }
 // A default is a struct's field's, where it is written.
 struct Given { given: i32 = 2, without: i32, wrong: i32 = missing }
-fn defaults[T]() {
+fn defaults<T>() {
     comptime for f in T.fields {
         let a: bool = f.default
         comptime D = f.default
@@ -62,44 +62,44 @@ fn defaults[T]() {
         let d: f.default = 1
     }
 }
-fn variant_defaults[T]() {
+fn variant_defaults<T>() {
     comptime for v in T.variants {
         comptime for f in v.fields { let a = f.default }
     }
 }
-fn ids[T]() {
+fn ids<T>() {
     let a: u32 = T.id
     let b = T.id.size
     comptime for f in T.fields { let c = f.id }
 }
 // A list is counted by `len()`, and gives nothing else.
-fn lists[E]() {
+fn lists<E>() {
     let a = E.variants.count()
     let b = E.variants.len
     let c = E.variants.len(1)
     comptime for v in E.variants { let d: u32 = v.index }
     comptime for v in E.variants { let e = v.fields.first }
 }
-fn mix[T, U](a: &T, b: &U) {
+fn mix<T, U>(a: &T, b: &U) {
     comptime for f in T.fields { let a = b.get(f) }
 }
 
 // What a result or a parameter holds of a type parameter comes from values of that type.
-fn pick[T, U](a: T, b: U) -> T {
+fn pick<T, U>(a: T, b: U) -> T {
     comptime if T.is_number { a } else { b }
 }
-fn keep[T](to: &mut T, from: T) {
+fn keep<T>(to: &mut T, from: T) {
     comptime if T.is_number { } else { *to = from }
 }
-fn keep_other[T, U](to: &mut T, from: U) {
+fn keep_other<T, U>(to: &mut T, from: U) {
     comptime if T.is_number { } else { *to = from }
 }
 
 // Never called, so never checked.
-fn unused[T](x: T) -> i32 { T.name }
+fn unused<T>(x: T) -> i32 { T.name }
 
-fn circle[T]() -> i32 {
-    comptime N = circle[T]()
+fn circle<T>() -> i32 {
+    comptime N = circle<T>()
     N
 }
 
@@ -114,20 +114,20 @@ fn main() {
     outer(&v).drop()
     outer(&(a: 1_i32, b: 2_i32)).drop()
     total(&v).drop()
-    jumps[Vec2]()
+    jumps<Vec2>()
     forms(&v)
-    of_enum[Shape]()
-    lists[Shape]()
-    defaults[Given]()
-    defaults[(a: i32)]()
-    variant_defaults[Shape]()
-    ids[Vec2]()
+    of_enum<Shape>()
+    lists<Shape>()
+    defaults<Given>()
+    defaults<(a: i32)>()
+    variant_defaults<Shape>()
+    ids<Vec2>()
     mix(&v, &(a: 1_i32))
     pick("a", "b").drop()
     mut t = "x"
     keep(&mut t, "a")
     keep_other(&mut t, "a")
-    circle[i32]().drop()
+    circle<i32>().drop()
 }
 //- src/shapes.hype
 pub struct Shut { pub open: i32, own: i32, held: Held }
@@ -141,13 +141,13 @@ impl Peek for Nest { }
 use shapes.shut
 use shapes.Shut
 
-fn set[T](x: &mut T, y: T) {
+fn set<T>(x: &mut T, y: T) {
     comptime for f in T.fields { x.get(f) = y.get(f).move() }
 }
-fn by_name[T](x: &T) {
+fn by_name<T>(x: &T) {
     comptime for f in T.fields { let a = x.field(f.name) }
 }
-fn read[T](x: &T) {
+fn read<T>(x: &T) {
     comptime for f in T.fields { let a = &x.get(f) }
 }
 fn all() {
@@ -176,7 +176,7 @@ pub trait Peek {
 // The turns of a body are those of its closures too, 5625 in each.
 struct Many { a0: (), a1: (), a2: (), a3: (), a4: (), a5: (), a6: (), a7: (), a8: (), a9: (), a10: (), a11: (), a12: (), a13: (), a14: (), a15: (), a16: (), a17: (), a18: (), a19: (), a20: (), a21: (), a22: (), a23: (), a24: (), a25: (), a26: (), a27: (), a28: (), a29: (), a30: (), a31: (), a32: (), a33: (), a34: (), a35: (), a36: (), a37: (), a38: (), a39: (), a40: (), a41: (), a42: (), a43: (), a44: (), a45: (), a46: (), a47: (), a48: (), a49: (), a50: (), a51: (), a52: (), a53: (), a54: (), a55: (), a56: (), a57: (), a58: (), a59: (), a60: (), a61: (), a62: (), a63: (), a64: (), a65: (), a66: (), a67: (), a68: (), a69: (), a70: (), a71: (), a72: (), a73: (), a74: () }
 
-fn walk[T](of: &T) {
+fn walk<T>(of: &T) {
     let first = || {
         comptime for a in T.fields {
             comptime for b in T.fields { }

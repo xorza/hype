@@ -38,6 +38,6 @@ impl Shape for Square {
     }
 }
 
-export fn load(path: &Str) -> Result[i64, bool] {
+export fn load(path: &Str) -> Result<i64, bool> {
     not_implemented()
 }

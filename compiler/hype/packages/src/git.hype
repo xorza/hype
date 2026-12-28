@@ -94,10 +94,10 @@ pub struct Git {
 }
 
 /// The `.hype` files of a commit, and which commit that is.
-pub struct CommitFiles { pub commit: CommitId, pub files: Vec[ContentFile] }
+pub struct CommitFiles { pub commit: CommitId, pub files: Vec<ContentFile> }
 
 /// What a command gave.
-struct Given { ended: Ended, output: Vec[u8], error: String }
+struct Given { ended: Ended, output: Vec<u8>, error: String }
 
 /// How much of a repository is fetched beside the commits asked for.
 @derive(Copy, Eq)
@@ -112,7 +112,7 @@ enum Extent {
 struct Listed { object: String, len: usize, path: String }
 
 impl Git {
-    pub fn find(heap: Heap) -> Result[Git, LoadError]
+    pub fn find(heap: Heap) -> Result<Git, LoadError>
             uses Env, Fs {
         let program = match find_program(heap, "git") {
             Ok(program) => program.move(),
@@ -137,7 +137,7 @@ impl Git {
         scratch: &Str,
         repository: &Repository,
         at: At,
-    ) -> Result[CommitFiles, ReleaseError]
+    ) -> Result<CommitFiles, ReleaseError>
             uses Processes {
         self.make(scratch)?
         self.fetch(scratch, repository, &[at], Extent.Files)?
@@ -151,7 +151,7 @@ impl Git {
             &["ls-tree", "-r", "-l", "-z", "--full-tree", revision.as_str()],
         )?
         let listed = listed_in(self.heap, listed.as_slice())?
-        mut files: Vec[ContentFile] = Vec.new(self.heap)
+        mut files: Vec<ContentFile> = Vec.new(self.heap)
         mut start = 0_usize
         while start < listed.len() {
             let left = listed.len() - start
@@ -163,7 +163,7 @@ impl Git {
     }
 
     /// The commit that a tag which was fetched names.
-    fn tagged(self: &Self, scratch: &Str, tag: At) -> Result[CommitId, ReleaseError]
+    fn tagged(self: &Self, scratch: &Str, tag: At) -> Result<CommitId, ReleaseError>
             uses Processes {
         let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")
         let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", revision.as_str()])?
@@ -181,7 +181,7 @@ impl Git {
         repository: &Repository,
         commit: CommitId,
         other: CommitId,
-    ) -> Result[bool, ReleaseError]
+    ) -> Result<bool, ReleaseError>
             uses Processes {
         self.make(scratch)?
         self.fetch(scratch, repository, &[At.Commit(other), At.Commit(commit)], Extent.History)?
@@ -198,7 +198,7 @@ impl Git {
         }
     }
 
-    fn make(self: &Self, scratch: &Str) -> Result[(), ReleaseError]
+    fn make(self: &Self, scratch: &Str) -> Result<(), ReleaseError>
             uses Processes {
         self.asked(scratch, &["init", "--quiet", "--bare", "--template=", scratch])?.drop()
     }
@@ -208,13 +208,13 @@ impl Git {
         self: &Self,
         scratch: &Str,
         repository: &Repository,
-    ) -> Result[Vec[Version], ReleaseError]
+    ) -> Result<Vec<Version>, ReleaseError>
             uses Processes {
         self.make(scratch)?
         mut args = self.transport(scratch)?
         args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])
         let output = self.asked(scratch, args.as_slice())?
-        mut versions: Vec[Version] = Vec.new(self.heap)
+        mut versions: Vec<Version> = Vec.new(self.heap)
         // `0a1b…\trefs/tags/v1.4.0`, a line for each. A name that is not UTF-8 is no version's.
         mut start = 0_usize
         for end in 0..output.len() {
@@ -234,9 +234,9 @@ impl Git {
     }
 
     /// The options, before the command, by which a server is reached.
-    fn transport(self: &Self, scratch: &Str) -> Result[Vec[&Str], ReleaseError]
+    fn transport(self: &Self, scratch: &Str) -> Result<Vec<&Str>, ReleaseError>
             uses Processes {
-        mut options: Vec[&Str] = Vec.new(self.heap)
+        mut options: Vec<&Str> = Vec.new(self.heap)
         // `ssh` asks for a password by itself, unless who set it up says how it is run. A `url.insteadOf` has
         // `git` run it for an address of `https` too.
         if self.is_ssh_free &&
@@ -253,10 +253,10 @@ impl Git {
         repository: &Repository,
         commits: &[At],
         extent: Extent,
-    ) -> Result[(), ReleaseError]
+    ) -> Result<(), ReleaseError>
             uses Processes {
         let heap = self.heap
-        mut wanted: Vec[String] = Vec.new(heap)
+        mut wanted: Vec<String> = Vec.new(heap)
         for at in commits {
             wanted.push(match *at {
                 .Tag(_) => String.from(heap, "+refs/tags/${*at}:refs/tags/${*at}"),
@@ -296,10 +296,10 @@ impl Git {
         self: &Self,
         scratch: &Str,
         listed: &[Listed],
-        files: &mut Vec[ContentFile],
-    ) -> Result[(), ReleaseError]
+        files: &mut Vec<ContentFile>,
+    ) -> Result<(), ReleaseError>
             uses Processes {
-        mut args: Vec[&Str] = Vec.new(self.heap)
+        mut args: Vec<&Str> = Vec.new(self.heap)
         args.push("show")
         mut len = 0_usize
         for file in listed {
@@ -325,7 +325,7 @@ impl Git {
     }
 
     /// What a command prints. One that fails is an error.
-    fn asked(self: &Self, scratch: &Str, args: &[&Str]) -> Result[Vec[u8], ReleaseError]
+    fn asked(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Vec<u8>, ReleaseError>
             uses Processes {
         let given = self.run(scratch, args)?
         if !given.is_well() {
@@ -334,7 +334,7 @@ impl Git {
         Ok(given.output.move())
     }
 
-    fn run(self: &Self, scratch: &Str, args: &[&Str]) -> Result[Given, ReleaseError]
+    fn run(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError>
             uses Processes {
         match self.output_of(scratch, args) {
             Ok(given) => given.move(),
@@ -349,15 +349,15 @@ impl Git {
         self: &Self,
         scratch: &Str,
         args: &[&Str],
-    ) -> Result[Result[Given, ReleaseError], IoError]
+    ) -> Result<Result<Given, ReleaseError>, IoError>
             uses Processes {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
-        mut all: Vec[&Str] = Vec.new(heap)
+        mut all: Vec<&Str> = Vec.new(heap)
         all.push(git_dir.as_str())
         all.push_all(OPTIONS)
         all.push_all(args)
-        mut vars: Vec[Variable] = Vec.new(heap)
+        mut vars: Vec<Variable> = Vec.new(heap)
         vars.push_all(
             &[
                 Variable(name: "GIT_TERMINAL_PROMPT", value: Some("0")),
@@ -380,8 +380,8 @@ impl Git {
             streams: Streams.Read(&[]),
         )
         mut child = Child.start(&command)?
-        mut output: Vec[u8] = Vec.new(heap)
-        mut error: Vec[u8] = Vec.new(heap)
+        mut output: Vec<u8> = Vec.new(heap)
+        mut error: Vec<u8> = Vec.new(heap)
         mut room = Vec.filled(heap, 0x1_0000, 0_u8)
         loop {
             match child.read(room.as_mut_slice(), None) {
@@ -414,8 +414,8 @@ impl Given {
 
 /// The `.hype` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
 /// byte, for each.
-fn listed_in(heap: Heap, output: &[u8]) -> Result[Vec[Listed], ReleaseError] {
-    mut files: Vec[Listed] = Vec.new(heap)
+fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
+    mut files: Vec<Listed> = Vec.new(heap)
     mut names = PortableNames.new(heap)
     mut len = 0_usize
     mut start = 0_usize
@@ -481,7 +481,7 @@ struct Line { mode: &Str, len: usize, path: &Str }
 
 /// The paths of the files among those that `ls-tree` prints the lines of, or why they are not taken.
 @when(test)
-fn paths_in(heap: Heap, lines: &[Line]) -> Result[String, ReleaseError] {
+fn paths_in(heap: Heap, lines: &[Line]) -> Result<String, ReleaseError> {
     mut text = String.new(heap)
     let object = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
     for line in lines {

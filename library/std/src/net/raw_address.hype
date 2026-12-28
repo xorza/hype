@@ -9,7 +9,7 @@ use net.address.{Address, Ip}
 use net.family.{AF_INET, AF_INET6, Family}
 
 /// Its bytes, at a multiple of 8, with the room every system has for any, a `sockaddr_storage`.
-pub struct RawAddress { words: Array[u64, 16], pub len: u32 }
+pub struct RawAddress { words: Array<u64, 16>, pub len: u32 }
 
 comptime SIZE_V4 = 16_usize
 comptime SIZE_V6 = 28_usize
@@ -78,7 +78,7 @@ impl RawAddress {
     }
 
     /// The path of a file. `None` is one that no system has room for, or that has a byte 0, where it would end.
-    pub(parent) fn at_path(path: &Str) -> Option[RawAddress] {
+    pub(parent) fn at_path(path: &Str) -> Option<RawAddress> {
         if path.is_empty() || path.len() >= SIZE_UNIX - PATH_START {
             return None
         }
@@ -114,7 +114,7 @@ impl RawAddress {
             return Address(ip:, port:)
         }
         assert(kind == AF_INET6)
-        mut bytes: Array[u8, 16] = Array.filled(0)
+        mut bytes: Array<u8, 16> = Array.filled(0)
         for nth in 0..16_usize {
             bytes[nth] = self.byte(8 + nth)
         }
@@ -122,7 +122,7 @@ impl RawAddress {
     }
 
     pub fn pointer(self: &mut Self) -> *mut u8 {
-        let words: *mut Array[u64, 16] = &mut self.words
+        let words: *mut Array<u64, 16> = &mut self.words
         words.cast()
     }
 

@@ -11,16 +11,16 @@ use value.layout.Layout
 
 export struct Frames {
     /// Of each instance that may wait.
-    of: Map[InstanceId, Frame],
+    of: Map<InstanceId, Frame>,
     /// The room each type of an `async` closure has for its run. None is made of one that nothing
     /// runs.
-    rooms: Map[TyId, Layout],
+    rooms: Map<TyId, Layout>,
     /// The instances that have none, for what is reported.
-    pub failed: Set[InstanceId],
+    pub failed: Set<InstanceId>,
     /// The packages of those that have none as what is wrong elsewhere kept them from being laid out.
-    pub left_out: Set[PackageId],
+    pub left_out: Set<PackageId>,
     /// The types whose layout is the last one.
-    pub settled: Set[TyId],
+    pub settled: Set<TyId>,
     /// How many of the instances made have their frames, and of the types laid out are settled.
     pub made_count: usize,
     pub laid_count: usize,
@@ -39,7 +39,7 @@ impl Frames {
         )
     }
 
-    export fn get(self: &Self, instance: InstanceId) -> Option[&Frame] {
+    export fn get(self: &Self, instance: InstanceId) -> Option<&Frame> {
         self.of.get(&instance)
     }
 
@@ -47,11 +47,11 @@ impl Frames {
         self.of.insert(instance, frame.move()).drop()
     }
 
-    pub fn all(self: &Self) -> &Map[InstanceId, Frame] {
+    pub fn all(self: &Self) -> &Map<InstanceId, Frame> {
         &self.of
     }
 
-    pub fn room(self: &Self, closure: TyId) -> Option[Layout] {
+    pub fn room(self: &Self, closure: TyId) -> Option<Layout> {
         self.rooms.get(&closure).map(|room| *room)
     }
 

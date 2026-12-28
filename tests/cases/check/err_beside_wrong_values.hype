@@ -21,7 +21,7 @@ impl S {
         Self
     }
 }
-struct Of { a: Array[u8, Never.NONE], b: Array[u8, bool.NONE], c: Array[u8, Str.NONE], d: Array[u8, Array.NONE], e: Array[u8, f64.NONE], f: Array[u8, u8.NONE] }
+struct Of { a: Array<u8, Never.NONE>, b: Array<u8, bool.NONE>, c: Array<u8, Str.NONE>, d: Array<u8, Array.NONE>, e: Array<u8, f64.NONE>, f: Array<u8, u8.NONE> }
 fn uses_() {
     let a = Never.NONE
     let b = bool.NONE

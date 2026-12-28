@@ -19,7 +19,7 @@ impl Rect {
     }
 
     // The rectangle of a text as `4x3`. A `?` takes the number out of a `Result`, or returns the error from here.
-    pub fn parse(text: &Str) -> Result[Rect, ParseError] {
+    pub fn parse(text: &Str) -> Result<Rect, ParseError> {
         let sides = text.split_once("x") else { fail ParseError.NotANumber(text.len()) }
         let width = i64.parse(sides.before)?
         Rect(width:, height: i64.parse(sides.after)?)

@@ -14,7 +14,7 @@ trait Told {
     fn told(self: &Self) -> i32
 }
 
-impl[T: Near] Told for &T {
+impl<T: Near> Told for &T {
     fn told(self: &Self) -> i32 {
         1
     }

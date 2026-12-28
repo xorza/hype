@@ -20,16 +20,16 @@ pub struct Searcher {
     preds: Preds,
     order: Order,
     /// Where each value of a chain leads.
-    cases: Vec[Case],
+    cases: Vec<Case>,
     /// The different things that cases do.
-    kinds: Vec[Kind],
+    kinds: Vec<Kind>,
     /// Where all words lead, each part of them from the least one it has to the next part.
-    parts: Vec[Case],
+    parts: Vec<Case>,
     /// The blocks of the chain after its first.
-    later: Vec[BlockId],
+    later: Vec<BlockId>,
     /// Whether each block is one after the first of a chain that was taken, by its index: nothing
     /// leads to it any more.
-    are_parts: Vec[bool],
+    are_parts: Vec<bool>,
 }
 
 @derive(Copy)
@@ -80,7 +80,7 @@ impl Searcher {
     }
 
     /// Changes the chains of so many cases at least, and those of which some are joined.
-    fn run(self: &mut Self, function: &mut Function, tests_min: Option[usize]) -> bool {
+    fn run(self: &mut Self, function: &mut Function, tests_min: Option<usize>) -> bool {
         self.preds.find(function)
         self.are_parts.refill(function.blocks.len(), false)
         mut is_any = false
@@ -156,7 +156,7 @@ impl Searcher {
         mut is_any = false
         for nth in 0..self.cases.len() {
             let case = self.cases[nth]
-            mut found: Option[usize] = None
+            mut found: Option<usize> = None
             for kind in 0..self.kinds.len() {
                 if found is None && is_alike(function, &self.preds, self.kinds[kind].case, case) {
                     found = Some(kind)
@@ -194,7 +194,7 @@ impl Searcher {
     fn divide(self: &mut Self, other: BlockId) {
         self.parts.clear()
         // The least word of no case yet.
-        mut next: Option[u64] = Some(0)
+        mut next: Option<u64> = Some(0)
         for case in &self.cases {
             // The first test of a word is the one that holds.
             let from = next else { break }
@@ -217,7 +217,7 @@ impl Searcher {
         self: &Self,
         function: &mut Function,
         value: ValueId,
-        origin: Id[Origin],
+        origin: Id<Origin>,
         start: usize,
         end: usize,
     ) -> End {
@@ -245,7 +245,7 @@ impl Searcher {
         self: &Self,
         function: &mut Function,
         value: ValueId,
-        origin: Id[Origin],
+        origin: Id<Origin>,
         start: usize,
         end: usize,
     ) -> BlockId {
@@ -258,14 +258,14 @@ impl Searcher {
     }
 
     /// A constant, which is made again where it is read, so it stands in no block.
-    fn word(self: &Self, function: &mut Function, bits: u64, origin: Id[Origin]) -> ValueId {
+    fn word(self: &Self, function: &mut Function, bits: u64, origin: Id<Origin>) -> ValueId {
         function.insts.push(Inst(op: Op.Const(bits), class: Class.Word, origin:))
     }
 }
 
 /// The test that a case ends with where it leads, where that is of another value and its own word, and
 /// nothing else leads there.
-fn own_test(function: &Function, preds: &Preds, case: Case) -> Option[Test] {
+fn own_test(function: &Function, preds: &Preds, case: Case) -> Option<Test> {
     if preds.of(case.to).len() != 1 || !function.blocks[case.to].params.is_empty() {
         return None
     }
@@ -318,7 +318,7 @@ fn is_short(function: &Function, id: BlockId) -> bool {
 }
 
 /// The value a block loads first.
-fn loaded(function: &Function, id: BlockId) -> Option[ValueId] {
+fn loaded(function: &Function, id: BlockId) -> Option<ValueId> {
     for nth in function.blocks[id].insts {
         let value = ValueId.new(nth)
         let op = function.insts[value].op
@@ -365,7 +365,7 @@ fn is_empty(function: &Function, id: BlockId) -> bool {
 }
 
 /// Adds a part, or makes the last one larger where both lead to one block.
-fn add(parts: &mut Vec[Case], part: Case) {
+fn add(parts: &mut Vec<Case>, part: Case) {
     if parts.last() is Some(last) && last.to == part.to {
         return
     }
@@ -373,7 +373,7 @@ fn add(parts: &mut Vec[Case], part: Case) {
 }
 
 /// The test a block ends with, where it is of a word and a constant alone.
-fn link(function: &Function, id: BlockId) -> Option[Link] {
+fn link(function: &Function, id: BlockId) -> Option<Link> {
     let (test:, yes:, no:) = match function.blocks[id].end {
         .Branch(test:, yes:, no:) => (test:, yes:, no:),
         _ => return None,

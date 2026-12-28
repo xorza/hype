@@ -26,7 +26,7 @@ File
                     base: Name e
           Call
             callee: Field name=new
-              base: Bracket
+              base: Generic
                 base: Name Vec
                 args:
                   Name i32
@@ -79,7 +79,7 @@ File
             args:
               Name a
               Name b
-          Bracket
+          Generic
             base: Name Array
             args:
               Name u8

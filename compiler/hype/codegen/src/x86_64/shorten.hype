@@ -27,9 +27,9 @@ comptime ROUNDS_MAX = 16_u32
 pub struct Stretches {
     heap: Heap,
     /// In the order they are written.
-    list: Vec[Stretch],
+    list: Vec<Stretch>,
     /// A buffer for the code.
-    bytes: Vec[u8],
+    bytes: Vec<u8>,
 }
 
 @derive(Copy)
@@ -47,7 +47,7 @@ struct Stretch {
 @derive(Copy)
 enum Kind {
     /// A branch where the condition holds, or always.
-    Branch(cond: Option[Cond], to: Label),
+    Branch(cond: Option<Cond>, to: Label),
     /// What is run and does nothing, before a loop.
     Filling,
 }
@@ -68,7 +68,7 @@ impl Stretches {
     }
 
     /// Writes a branch to a label, or one where the condition holds, whose distance is not known yet.
-    pub(parent) fn branch(self: &mut Self, code: &mut Code, cond: Option[Cond], to: Label) {
+    pub(parent) fn branch(self: &mut Self, code: &mut Code, cond: Option<Cond>, to: Label) {
         self.push(code, Kind.Branch(cond:, to:), |bytes| long_branch(cond).encode(bytes))
     }
 
@@ -78,7 +78,7 @@ impl Stretches {
         self.push(code, Kind.Filling, |bytes| fill(bytes, len))
     }
 
-    fn push(self: &mut Self, code: &mut Code, kind: Kind, write: &mut fn(&mut Vec[u8])) {
+    fn push(self: &mut Self, code: &mut Code, kind: Kind, write: &mut fn(&mut Vec<u8>)) {
         let start = code.here()
         write(&mut code.bytes)
         let written = code.here() - start
@@ -178,11 +178,11 @@ fn distance(code: &Code, branch: &Stretch, to: Label) -> i64 {
     i64.from(code.shifts.now(code.place(to))) - i64.from(branch.end() - branch.gone)
 }
 
-fn long_branch(cond: Option[Cond]) -> Inst {
+fn long_branch(cond: Option<Cond>) -> Inst {
     cond.map(|cond| Inst.Jcc(cond)) else Inst.Jmp
 }
 
-fn short_branch(cond: Option[Cond], distance: i64) -> Inst {
+fn short_branch(cond: Option<Cond>, distance: i64) -> Inst {
     let distance = i8.from(distance)
     match cond {
         Some(cond) => Inst.JccShort(cond:, distance:),
@@ -195,7 +195,7 @@ fn filling(at: usize) -> usize {
     0_usize.wrapping_sub(at) % LOOP_ALIGN
 }
 
-fn fill(bytes: &mut Vec[u8], len: usize) {
+fn fill(bytes: &mut Vec<u8>, len: usize) {
     for _ in 0..len / NOP_LEN_MAX {
         Inst.Nop(NOP_LEN_MAX).encode(bytes)
     }

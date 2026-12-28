@@ -7,7 +7,7 @@ src/main.hype:30:13: error: `?` takes an `Option` or a `Result`, and this is `u3
 src/main.hype:31:12: error: `?` takes an `Option` or a `Result`, and this is `Never`
     loop { continue? }
            ^^^^^^^^
-src/main.hype:32:13: error: `Error` does not implement `From[ParseError]`
+src/main.hype:32:13: error: `Error` does not implement `From<ParseError>`
     let c = parse(id)?
             ^^^^^^^^^^
 src/main.hype:38:23: error: `Absent` is not declared
@@ -22,13 +22,13 @@ src/main.hype:40:22: error: `?` on a `Result` returns its error, and what it lea
 src/main.hype:41:5: error: `fail` returns an error, and what it leaves returns no `Result`
     fail Error.Empty
     ^^^^
-src/main.hype:47:13: error: `else` takes an `Option`, and this is `Result[i32, ParseError]`, which `catch _ { ... }` takes
+src/main.hype:47:13: error: `else` takes an `Option`, and this is `Result<i32, ParseError>`, which `catch _ { ... }` takes
     let a = parse(id) else 0_i32
             ^^^^^^^^^
 src/main.hype:48:13: error: `else` takes an `Option`, and this is `u32`
     let b = id else 0
             ^^
-src/main.hype:49:13: error: `catch` takes a `Result`, and this is `Option[i32]`, which `else` takes
+src/main.hype:49:13: error: `catch` takes a `Result`, and this is `Option<i32>`, which `else` takes
     let c = find(id) catch _ { 0_i32 }
             ^^^^^^^^
 src/main.hype:50:13: error: `catch` takes a `Result`, and this is `u32`
@@ -49,7 +49,7 @@ src/main.hype:61:16: error: an error is returned by `fail`, as `fail e` in place
 src/main.hype:62:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         3 => Result.Err(id),
              ^^^^^^^^^^^^^^
-src/main.hype:72:5: error: expected `Option[i32]`, found `bool`
+src/main.hype:72:5: error: expected `Option<i32>`, found `bool`
     true
     ^^^^
 src/main.hype:77:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
@@ -67,13 +67,13 @@ src/main.hype:97:29: error: an error is returned by `fail`, as `fail e` in place
 src/main.hype:98:17: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
         find(id)?
                 ^
-src/main.hype:100:41: error: `Error` does not implement `From[ParseError]`
-    let a: Result[i32, Error] = made(|| parse(id)? + 1)
+src/main.hype:100:41: error: `Error` does not implement `From<ParseError>`
+    let a: Result<i32, Error> = made(|| parse(id)? + 1)
                                         ^^^^^^^^^^
 src/main.hype:102:25: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
         let File(fd:) = file.move()
                         ^^^^
-src/main.hype:105:27: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:105:27: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
     take(made(|| parse(id)? + 1))
                           ^
 src/main.hype:112:17: error: `held` is must-close, and is neither closed nor passed on here
@@ -103,39 +103,39 @@ src/main.hype:140:16: error: `fail` cannot leave a deferred call
 src/main.hype:140:21: error: expected `bool`, found `i32`
     defer wait(fail 1_i32)
                     ^^^^^
-src/main.hype:144:44: error: expected `Option[*u8]`, found `*i32`
-fn wrong_pointer(p: *i32) -> Option[*u8] { p }
+src/main.hype:144:44: error: expected `Option<*u8>`, found `*i32`
+fn wrong_pointer(p: *i32) -> Option<*u8> { p }
                                            ^
-src/main.hype:146:54: error: expected `Option[&[u8]]`, found `&Array[i32, 2]`
-fn wrong_slice(b: &Array[i32, 2]) -> Option[&[u8]] { b }
+src/main.hype:146:54: error: expected `Option<&[u8]>`, found `&Array<i32, 2>`
+fn wrong_slice(b: &Array<i32, 2>) -> Option<&[u8]> { b }
                                                      ^
-src/main.hype:149:62: error: expected `Option[&[i32]]`, found `Option[&Array[i32, 2]]`
-fn held_slice(b: Option[&Array[i32, 2]]) -> Option[&[i32]] { b }
+src/main.hype:149:62: error: expected `Option<&[i32]>`, found `Option<&Array<i32, 2>>`
+fn held_slice(b: Option<&Array<i32, 2>>) -> Option<&[i32]> { b }
                                                              ^
 src/main.hype:152:55: error: `Unknown` is not declared
-fn of_unknown(text: Result[i32, bool]) -> Result[i32, Unknown] {
+fn of_unknown(text: Result<i32, bool>) -> Result<i32, Unknown> {
                                                       ^^^^^^^
 src/main.hype:156:51: error: `Unknown` is not declared
-fn of_unknown_value(value: Option[i32]) -> Option[Unknown] { value? }
+fn of_unknown_value(value: Option<i32>) -> Option<Unknown> { value? }
                                                   ^^^^^^^
-src/main.hype:163:18: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:163:18: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
         parse(id)?
                  ^
-src/main.hype:167:22: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:167:22: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
         if id == 1 { fail ParseError(at: 1) }
                      ^^^^
-src/main.hype:173:18: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:173:18: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
         parse(id)?
                  ^
 src/main.hype:177:26: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
     let d = part(|| value? + 1)
                          ^
-src/main.hype:182:49: error: `Error` does not implement `From[ParseError]`
-    let h: Result[i32, Error] = made(|| part(|| parse(id)? + 1))
+src/main.hype:182:49: error: `Error` does not implement `From<ParseError>`
+    let h: Result<i32, Error> = made(|| part(|| parse(id)? + 1))
                                                 ^^^^^^^^^^
-src/main.hype:183:13: error: `Error` does not implement `From[ParseError]`
+src/main.hype:183:13: error: `Error` does not implement `From<ParseError>`
     part(|| parse(id)? + 1)
             ^^^^^^^^^^
-src/main.hype:191:32: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:191:32: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
     let a = of_held(|| held(id)? + held(id)?)
                                ^

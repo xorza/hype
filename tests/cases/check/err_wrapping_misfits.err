@@ -1,9 +1,9 @@
-src/main.hype:2:38: error: expected `Option[Result[i32, u32]]`, found `Result[_, bool]`
-fn a() -> Option[Result[i32, u32]] { Err(true) }
+src/main.hype:2:38: error: expected `Option<Result<i32, u32>>`, found `Result<_, bool>`
+fn a() -> Option<Result<i32, u32>> { Err(true) }
                                      ^^^^^^^^^
-src/main.hype:3:38: error: expected `Option[Result[i32, u32]]`, found `Result[bool, _]`
-fn b() -> Option[Result[i32, u32]] { Ok(true) }
+src/main.hype:3:38: error: expected `Option<Result<i32, u32>>`, found `Result<bool, _>`
+fn b() -> Option<Result<i32, u32>> { Ok(true) }
                                      ^^^^^^^^
-src/main.hype:5:38: error: expected `Result[Option[i32], u32]`, found `Option[bool]`
-fn d() -> Result[Option[i32], u32] { Some(true) }
+src/main.hype:5:38: error: expected `Result<Option<i32>, u32>`, found `Option<bool>`
+fn d() -> Result<Option<i32>, u32> { Some(true) }
                                      ^^^^^^^^^^

@@ -29,10 +29,10 @@ impl Keep for Again {
     fn pick(self: &Self, item: &Str) -> &Str { pick(&Digits(), item) }
 }
 
-struct One[T] { value: T }
+struct One<T> { value: T }
 
 // Its header writes one, which an item is as long as.
-impl[T] Keep for One[&T] {
+impl<T> Keep for One<&T> {
     type Item = &T
 
     fn pick(self: &Self, item: &T) -> &T { item }
@@ -62,9 +62,9 @@ impl Keep for Invalid {
     fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
 }
 
-fn pick[K: Keep](keep: &K, item: K.Item) -> K.Item { keep.pick(item) }
+fn pick<K: Keep>(keep: &K, item: K.Item) -> K.Item { keep.pick(item) }
 
-fn fill[K: Keep](keep: &K, slot: &mut K.Item, item: K.Item) { *slot = keep.pick(item) }
+fn fill<K: Keep>(keep: &K, slot: &mut K.Item, item: K.Item) { *slot = keep.pick(item) }
 
 fn local(heap: Heap) -> usize {
     mut slot = "none"
@@ -85,7 +85,7 @@ fn changed(heap: Heap) {
 
 fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
 
-fn hidden[T: Show](value: &T) -> i32 { pick(&Shown(), value).show() }
+fn hidden<T: Show>(value: &T) -> i32 { pick(&Shown(), value).show() }
 
 fn fits(value: &i32) -> i32 {
     let one = 1_i32

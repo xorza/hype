@@ -2,9 +2,9 @@
 struct File { fd: i32 }
 
 @lang(option) @derive(Copy)
-pub enum Option[T] { None }
+pub enum Option<T> { None }
 
-@intrinsic fn size_of[T]() -> usize
+@intrinsic fn size_of<T>() -> usize
 
 @intrinsic
 fn syscall(number: usize, a: usize) -> isize

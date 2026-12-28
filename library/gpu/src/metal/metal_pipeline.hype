@@ -38,7 +38,7 @@ pub unsafe fn new_draw_pipeline(
     driver: &MetalDriver,
     options: &DrawPipelineOptions,
     formats: &Formats,
-) -> Result[PipelineHandle, GpuError] {
+) -> Result<PipelineHandle, GpuError> {
     let methods = &driver.methods
     let set = &methods.descriptor
     let (is_blended:, under:) = match options.blend {
@@ -164,7 +164,7 @@ unsafe fn of_meshes(
     driver: &MetalDriver,
     label: &Str,
     shader: Shader,
-    task: Option[Shader],
+    task: Option<Shader>,
 ) -> (info: Id, pipeline: MetalPipeline) {
     let set = &driver.methods.descriptor
     mut pipeline = MetalPipeline(state: Id(), group: size_of_sides(shader.group()))
@@ -200,7 +200,7 @@ unsafe fn of_meshes(
 pub unsafe fn new_compute_pipeline(
     driver: &MetalDriver,
     shader: Shader,
-) -> Result[PipelineHandle, GpuError] {
+) -> Result<PipelineHandle, GpuError> {
     let group = size_of_sides(shader.group())
     unsafe {
         let state = compute_state(driver, "a compute shader", shader.metal(), group)
@@ -242,7 +242,7 @@ pub unsafe fn end_pipeline(driver: &MetalDriver, pipeline: PipelineHandle) {
         let MetalPipeline(state:, depth:, ..) = *pipeline_at(pipeline)
         objc_release(state)
         objc_release(depth)
-        metal_handles.end[MetalPipeline](driver.heap, pipeline.number)
+        metal_handles.end<MetalPipeline>(driver.heap, pipeline.number)
     }
 }
 

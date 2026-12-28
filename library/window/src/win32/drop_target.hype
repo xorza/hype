@@ -36,9 +36,9 @@ pub struct DropTarget {
     handle: isize,
     window: WindowId,
     /// Whom it tells, until the window is closed.
-    events: Option[*mut Deque[Event]],
+    events: Option<*mut Deque<Event>>,
     /// Where files are held over the window now.
-    over: Option[Place],
+    over: Option<Place>,
 }
 
 /// What is asked of something that is dragged: the names of files, in a block of memory.
@@ -50,8 +50,8 @@ impl DropTarget {
         heap: Heap,
         handle: isize,
         window: WindowId,
-        events: *mut Deque[Event],
-    ) -> Result[*mut DropTarget, i32] {
+        events: *mut Deque<Event>,
+    ) -> Result<*mut DropTarget, i32> {
         unsafe {
             let table = IDropTargetVtbl(
                 QueryInterface: query,
@@ -119,7 +119,7 @@ unsafe fn target_of(this: *mut u8) -> *mut DropTarget {
     unsafe { (*object).target.cast() }
 }
 
-extern fn query(this: *mut u8, kind: *GUID, given: *mut Option[*mut u8]) -> i32 {
+extern fn query(this: *mut u8, kind: *GUID, given: *mut Option<*mut u8>) -> i32 {
     unsafe {
         if *kind == IID_IUnknown || *kind == IID_IDropTarget {
             hold(this).drop()
@@ -224,7 +224,7 @@ extern fn drop_files(
 }
 
 /// The paths of what is dragged, but those that are no UTF-16.
-unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Vec[String] {
+unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Vec<String> {
     mut paths = Vec.new(heap)
     mut medium = STGMEDIUM()
     unsafe {

@@ -30,7 +30,7 @@ pub struct CheckedBody {
     pub mir: &Mir,
     pub same: &SameRegions,
     /// The blocks that end in a drop that may run a destructor.
-    pub destroying: &BitSet[Block],
+    pub destroying: &BitSet<Block>,
     /// The file the body is written in.
     pub file: FileId,
 }

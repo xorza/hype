@@ -26,7 +26,7 @@ enum Key { Nothing, At(place: Place), Named(name: String) }
 @derive(Copy, Eq, Hash)
 struct Marked { bits: u3, mark: char, is_set: bool }
 
-struct Counted { ended: &Atomic[i64], by: i64 }
+struct Counted { ended: &Atomic<i64>, by: i64 }
 
 impl Destroy for Counted {
     fn destroy(self: &mut Self) {
@@ -50,10 +50,10 @@ fn hash_of(value: &dyn Hash) -> u64 {
     into.finish()
 }
 
-fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
-    mut map: Map[K, u32] = Map.new(heap)
-    mut keys: Vec[u32] = Vec.new(heap)
-    mut values: Vec[u32] = Vec.new(heap)
+fn agrees<K: Hash + Eq + Copy>(heap: Heap, key_of: &fn(u32) -> K) -> bool {
+    mut map: Map<K, u32> = Map.new(heap)
+    mut keys: Vec<u32> = Vec.new(heap)
+    mut values: Vec<u32> = Vec.new(heap)
     mut state = 1_u64
     for step in 0..400_u32 {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
@@ -112,7 +112,7 @@ fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
 
 fn main(heap: Heap)
         uses Out {
-    mut ages: Map[String, i64] = Map.new(heap)
+    mut ages: Map<String, i64> = Map.new(heap)
     Out.print(ages.get("Ann") is None)
     ages.insert(String.from(heap, "Bob"), 40).drop()
     ages.insert(String.from(heap, "Ann"), 30).drop()
@@ -142,7 +142,7 @@ fn main(heap: Heap)
     Out.print("${ages.is_empty()} ${has_cid}")
 
     let none = 0_i64
-    mut keys: Map[Key, i64] = Map.new(heap)
+    mut keys: Map<Key, i64> = Map.new(heap)
     keys.insert(Key.Nothing, 1).drop()
     keys.insert(Key.At(Place(x: 1, y: 2)), 2).drop()
     keys.insert(Key.At(Place(x: 2, y: 1)), 3).drop()
@@ -151,16 +151,16 @@ fn main(heap: Heap)
     Out.print(keys.get(&Key.Named(String.from(heap, "a"))) else &none)
     Out.print(keys.get(&Key.At(Place(x: 2, y: 2))) else &none)
 
-    mut maybe: Map[Option[i64], i64] = Map.new(heap)
+    mut maybe: Map<Option<i64>, i64> = Map.new(heap)
     maybe.insert(None, 5).drop()
     maybe.insert(Some(0), 6).drop()
-    let absent: Option[i64] = None
+    let absent: Option<i64> = None
     Out.print(maybe.get(&absent) else &none)
     Out.print(maybe.get(&Some(0_i64)) else &none)
     Out.print(maybe.get(&Some(1_i64)) else &none)
 
     // A text that lives shorter than the keys looks for one.
-    mut counts: Map[&Str, i64] = Map.new(heap)
+    mut counts: Map<&Str, i64> = Map.new(heap)
     counts.insert("a", 7).drop()
     counts.insert("b", 8).drop()
     {
@@ -175,13 +175,13 @@ fn main(heap: Heap)
     Out.print(agrees(heap, |n| Same(n:)))
 
     // An integer of any width is a key, alone and in a struct.
-    mut odd: Map[u24, u8] = Map.new(heap)
+    mut odd: Map<u24, u8> = Map.new(heap)
     for n in 0..200_u24 {
         odd.insert(n * 70_000, u8.wrapping_from(n)).drop()
     }
     Out.print("${odd.len()} ${odd.get(&70_000_u24)} ${odd.get(&13_930_000_u24)} ${odd.get(&1_u24)}")
     let marked = |bits: u3, is_set: bool| Marked(bits:, mark: 'x', is_set:)
-    mut few: Map[Marked, u32] = Map.new(heap)
+    mut few: Map<Marked, u32> = Map.new(heap)
     few.insert(marked(5, true), 1).drop()
     few.insert(marked(5, false), 2).drop()
     Out.print(
@@ -196,7 +196,7 @@ fn main(heap: Heap)
     // Each value ends once: the one taken over, the one taken out, and with the map the last.
     let ended = Atomic.new(0_i64)
     {
-        mut counted: Map[i32, Counted] = Map.new(heap)
+        mut counted: Map<i32, Counted> = Map.new(heap)
         counted.insert(1, Counted(ended: &ended, by: 1)).drop()
         counted.insert(1, Counted(ended: &ended, by: 10)).drop()
         Out.print(ended.load())

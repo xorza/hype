@@ -18,7 +18,7 @@ use vec.Vec
 /// A key as one is searched by: a `Map` of `String` is searched by a `&Str`. It hashes as the key
 /// it stands for.
 @unsized
-export trait KeyOf[K]: Hash {
+export trait KeyOf<K>: Hash {
     fn is_key(self: &Self, key: &K) -> bool
 }
 
@@ -27,22 +27,22 @@ export trait KeyOf[K]: Hash {
 /// however many there are.
 ///
 /// A key that is removed leaves its place empty until as many are empty as are not.
-export struct Map[K, V, A: Alloc = Heap] {
-    entries: Vec[Option[Entry[K, V]], A],
+export struct Map<K, V, A: Alloc = Heap> {
+    entries: Vec<Option<Entry<K, V>>, A>,
     /// How many of the entries are there.
     len: usize,
     /// A power of two of places, or none, at most three in four of them taken. A place holds 0 where
     /// it is free, or an entry's number and 1 more in its low half and the high half of the key's
     /// hash in its own. An entry is at the place its hash says or after it, with none free between.
-    places: Vec[u64, A],
+    places: Vec<u64, A>,
     /// How many places of each `BLOCK` are taken: of more places than one block, while there is no `key`.
-    taken: Vec[u16, A],
+    taken: Vec<u16, A>,
     /// What the keys are hashed with, once a block was full without one.
-    key: Option[HashKey],
+    key: Option<HashKey>,
     alloc: A,
 }
 
-struct Entry[K, V] { key: K, value: V }
+struct Entry<K, V> { key: K, value: V }
 
 comptime PLACES_MIN = 8_usize
 
@@ -53,8 +53,8 @@ comptime PLACES_MIN = 8_usize
 comptime BLOCK = 512_usize
 comptime LOST = "a place of a map says an entry that is none"
 
-impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
-    export fn new(alloc: A) -> Map[K, V, A] {
+impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
+    export fn new(alloc: A) -> Map<K, V, A> {
         Map(
             entries: Vec.new(alloc),
             len: 0,
@@ -75,7 +75,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
 
     /// Puts `value` under `key` and gives the one that was there. A key already there is kept, with
     /// its place in the order.
-    export fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
+    export fn insert(self: &mut Self, key: K, value: V) -> Option<V> {
         let hash = hash_of(&key, self.key)
         if self.place_of(hash, |there| *there == key) is Some(at) {
             let nth = entry_at(self.places[at])
@@ -113,24 +113,24 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
         }
     }
 
-    export fn get[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[&V] {
+    export fn get<@unsized Q: KeyOf<K>>(self: &Self, key: &Q) -> Option<&V> {
         let nth = self.find(key)?
         let entry = self.entry(nth)
         Some(&entry.value)
     }
 
-    export fn get_mut[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[&mut V] {
+    export fn get_mut<@unsized Q: KeyOf<K>>(self: &mut Self, key: &Q) -> Option<&mut V> {
         let nth = self.find(key)?
         let entry = self.entry_mut(nth)
         Some(&mut entry.value)
     }
 
-    export fn contains[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> bool {
+    export fn contains<@unsized Q: KeyOf<K>>(self: &Self, key: &Q) -> bool {
         self.find(key) is Some(_)
     }
 
     /// Takes the value of `key` out, or `None` where there is none.
-    export fn remove[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[V] {
+    export fn remove<@unsized Q: KeyOf<K>>(self: &mut Self, key: &Q) -> Option<V> {
         let at = self.place_of(hash_of(key, self.key), |there| key.is_key(there))?
         let entry = replace(&mut self.entries[entry_at(self.places[at])], None) else {
             panic("${LOST}")
@@ -156,33 +156,33 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     }
 }
 
-impl[K, V, A: Alloc + Copy] Map[K, V, A] {
+impl<K, V, A: Alloc + Copy> Map<K, V, A> {
     /// Each key with its value, in the order the keys came in: `for (key:, value:) in &map`.
-    export fn iter(self: &Self) -> Iter[K, V] {
+    export fn iter(self: &Self) -> Iter<K, V> {
         Iter(entries: self.entries.iter(), left: self.len)
     }
 
     /// As `iter`, each value to change.
-    export fn iter_mut(self: &mut Self) -> IterMut[K, V] {
+    export fn iter_mut(self: &mut Self) -> IterMut<K, V> {
         IterMut(entries: self.entries.iter_mut(), left: self.len)
     }
 
     /// The number of the entry a key is in.
-    fn find[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[usize] {
+    fn find<@unsized Q: KeyOf<K>>(self: &Self, key: &Q) -> Option<usize> {
         let at = self.place_of(hash_of(key, self.key), |there| key.is_key(there))?
         Some(entry_at(self.places[at]))
     }
 
-    fn entry(self: &Self, nth: usize) -> &Entry[K, V] {
+    fn entry(self: &Self, nth: usize) -> &Entry<K, V> {
         self.entries[nth].as_ref() else { panic("${LOST}") }
     }
 
-    fn entry_mut(self: &mut Self, nth: usize) -> &mut Entry[K, V] {
+    fn entry_mut(self: &mut Self, nth: usize) -> &mut Entry<K, V> {
         self.entries[nth].as_mut() else { panic("${LOST}") }
     }
 
     /// The place of the entry of a key that hashes to `hash` and `is_key` is true for.
-    fn place_of(self: &Self, hash: u64, is_key: &fn(&K) -> bool) -> Option[usize] {
+    fn place_of(self: &Self, hash: u64, is_key: &fn(&K) -> bool) -> Option<usize> {
         let places = self.places.as_slice()
         if places.is_empty() {
             return None
@@ -232,9 +232,9 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
             }
         }
         let count = if self.places.is_empty() { PLACES_MIN } else { self.places.len() * 2 }
-        mut places: Vec[u64, A] = Vec.filled(self.alloc, count, 0)
+        mut places: Vec<u64, A> = Vec.filled(self.alloc, count, 0)
         let is_counted = self.key is None && count > BLOCK
-        mut taken: Vec[u16, A] = Vec.filled(
+        mut taken: Vec<u16, A> = Vec.filled(
             self.alloc,
             if is_counted { count / BLOCK } else { 0 },
             0,
@@ -256,7 +256,7 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
     /// Moves each entry to the front, over what was removed before it. The list keeps its room.
     fn close_gaps(self: &mut Self) {
         // Where each entry goes, by where it is.
-        mut to: Vec[u32, A] = Vec.new(self.alloc)
+        mut to: Vec<u32, A> = Vec.new(self.alloc)
         to.reserve(self.entries.len())
         mut len = 0_usize
         for nth in 0..self.entries.len() {
@@ -277,7 +277,7 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
     }
 }
 
-fn hash_of[@unsized T: Hash](value: &T, key: Option[HashKey]) -> u64 {
+fn hash_of<@unsized T: Hash>(value: &T, key: Option<HashKey>) -> u64 {
     mut hasher = match key {
         Some(key) => Hasher.keyed(key),
         None => Hasher.new(),
@@ -325,7 +325,7 @@ fn put(places: &mut [u64], hash: u64, entry: usize) -> usize {
     at
 }
 
-impl[K: Hash + Eq] KeyOf[K] for K {
+impl<K: Hash + Eq> KeyOf<K> for K {
     fn is_key(self: &Self, key: &K) -> bool {
         *key == *self
     }
@@ -333,40 +333,40 @@ impl[K: Hash + Eq] KeyOf[K] for K {
 
 /// So a key that lives shorter than the map's looks for one: a `&K` itself is `KeyOf` those that live
 /// as long alone.
-impl[@unsized K: Hash + Eq] KeyOf[&K] for K {
+impl<@unsized K: Hash + Eq> KeyOf<&K> for K {
     fn is_key(self: &Self, key: &&K) -> bool {
         **key == *self
     }
 }
 
-impl[A: Alloc] KeyOf[String[A]] for Str {
-    fn is_key(self: &Self, key: &String[A]) -> bool {
+impl<A: Alloc> KeyOf<String<A>> for Str {
+    fn is_key(self: &Self, key: &String<A>) -> bool {
         key.as_str() == self
     }
 }
 
 /// So a list is looked for by the values of one, with none of its own to make.
-impl[T: Hash + Eq, A: Alloc] KeyOf[Vec[T, A]] for [T] {
-    fn is_key(self: &Self, key: &Vec[T, A]) -> bool {
+impl<T: Hash + Eq, A: Alloc> KeyOf<Vec<T, A>> for [T] {
+    fn is_key(self: &Self, key: &Vec<T, A>) -> bool {
         key.as_slice() == self
     }
 }
 
-impl[@unsized K: Hash + Eq, A: Alloc] KeyOf[Box[K, A]] for K {
-    fn is_key(self: &Self, key: &Box[K, A]) -> bool {
+impl<@unsized K: Hash + Eq, A: Alloc> KeyOf<Box<K, A>> for K {
+    fn is_key(self: &Self, key: &Box<K, A>) -> bool {
         **key == *self
     }
 }
 
 /// Maps are equal where each key of one is in the other with an equal value, whatever their order.
-impl[K: Hash + Eq, V: Eq, A: Alloc + Copy] Eq for Map[K, V, A] {
+impl<K: Hash + Eq, V: Eq, A: Alloc + Copy> Eq for Map<K, V, A> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.len == other.len && self.iter().all(|(key:, value:)| other.get(key) == Some(value))
     }
 }
 
 /// `{"a": 1, "b": 2}`, in the order the keys came in.
-impl[K: Show, V: Show, A: Alloc + Copy] Show for Map[K, V, A] {
+impl<K: Show, V: Show, A: Alloc + Copy> Show for Map<K, V, A> {
     fn show(self: &Self, out: &mut Writer) {
         out.put("{")
         for (at:, item: (key:, value:)) in self.iter().enumerate() {
@@ -387,16 +387,16 @@ pub fn show_pair(at: usize, key: &dyn Show, value: &dyn Show, out: &mut Writer) 
 }
 
 /// The entries of a map from one on.
-export struct Iter[K, V] {
-    entries: slice.Iter[Option[Entry[K, V]]],
+export struct Iter<K, V> {
+    entries: slice.Iter<Option<Entry<K, V>>>,
     /// How many keys are left: a place that is empty is none.
     left: usize,
 }
 
-impl[K, V] Iterator for Iter[K, V] {
+impl<K, V> Iterator for Iter<K, V> {
     type Item = (key: &K, value: &V)
 
-    fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {
+    fn next(self: &mut Self) -> Option<(key: &K, value: &V)> {
         loop {
             match self.entries.next()? {
                 Some(entry) => {
@@ -413,8 +413,8 @@ impl[K, V] Iterator for Iter[K, V] {
     }
 }
 
-impl[K, V] DoubleEndedIterator for Iter[K, V] {
-    fn next_back(self: &mut Self) -> Option[(key: &K, value: &V)] {
+impl<K, V> DoubleEndedIterator for Iter<K, V> {
+    fn next_back(self: &mut Self) -> Option<(key: &K, value: &V)> {
         loop {
             match self.entries.next_back()? {
                 Some(entry) => {
@@ -427,16 +427,16 @@ impl[K, V] DoubleEndedIterator for Iter[K, V] {
     }
 }
 
-export struct IterMut[K, V] {
-    entries: slice.IterMut[Option[Entry[K, V]]],
+export struct IterMut<K, V> {
+    entries: slice.IterMut<Option<Entry<K, V>>>,
     /// As that of `Iter`.
     left: usize,
 }
 
-impl[K, V] Iterator for IterMut[K, V] {
+impl<K, V> Iterator for IterMut<K, V> {
     type Item = (key: &K, value: &mut V)
 
-    fn next(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
+    fn next(self: &mut Self) -> Option<(key: &K, value: &mut V)> {
         loop {
             match self.entries.next()? {
                 Some(entry) => {
@@ -453,8 +453,8 @@ impl[K, V] Iterator for IterMut[K, V] {
     }
 }
 
-impl[K, V] DoubleEndedIterator for IterMut[K, V] {
-    fn next_back(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
+impl<K, V> DoubleEndedIterator for IterMut<K, V> {
+    fn next_back(self: &mut Self) -> Option<(key: &K, value: &mut V)> {
         loop {
             match self.entries.next_back()? {
                 Some(entry) => {
@@ -467,43 +467,43 @@ impl[K, V] DoubleEndedIterator for IterMut[K, V] {
     }
 }
 
-impl[K, V, A: Alloc + Copy] IntoIterator for &Map[K, V, A] {
-    type IntoIter = Iter[K, V]
+impl<K, V, A: Alloc + Copy> IntoIterator for &Map<K, V, A> {
+    type IntoIter = Iter<K, V>
 
-    fn into_iter(self: Self) -> Iter[K, V] {
+    fn into_iter(self: Self) -> Iter<K, V> {
         self.iter()
     }
 }
 
-impl[K, V, A: Alloc + Copy] IntoIterator for &mut Map[K, V, A] {
-    type IntoIter = IterMut[K, V]
+impl<K, V, A: Alloc + Copy> IntoIterator for &mut Map<K, V, A> {
+    type IntoIter = IterMut<K, V>
 
-    fn into_iter(self: Self) -> IterMut[K, V] {
+    fn into_iter(self: Self) -> IterMut<K, V> {
         self.iter_mut()
     }
 }
 
 /// Each key and its value given away, in the order the keys came in.
-impl[K, V, A: Alloc + Copy] IntoIterator for Map[K, V, A] {
-    type IntoIter = Drain[K, V, A]
+impl<K, V, A: Alloc + Copy> IntoIterator for Map<K, V, A> {
+    type IntoIter = Drain<K, V, A>
 
-    fn into_iter(self: Self) -> Drain[K, V, A] {
+    fn into_iter(self: Self) -> Drain<K, V, A> {
         let Map(entries:, len:, ..) = self.move()
         Drain(entries: entries.move().into_iter(), left: len)
     }
 }
 
 /// The entries of a map given away.
-export struct Drain[K, V, A: Alloc] {
-    entries: vec.Drain[Option[Entry[K, V]], A],
+export struct Drain<K, V, A: Alloc> {
+    entries: vec.Drain<Option<Entry<K, V>>, A>,
     /// How many keys are left: a place that is empty is none.
     left: usize,
 }
 
-impl[K, V, A: Alloc] Iterator for Drain[K, V, A] {
+impl<K, V, A: Alloc> Iterator for Drain<K, V, A> {
     type Item = (key: K, value: V)
 
-    fn next(self: &mut Self) -> Option[(key: K, value: V)] {
+    fn next(self: &mut Self) -> Option<(key: K, value: V)> {
         loop {
             if self.entries.next()? is Some(entry) {
                 self.left -= 1
@@ -518,8 +518,8 @@ impl[K, V, A: Alloc] Iterator for Drain[K, V, A] {
     }
 }
 
-impl[K, V, A: Alloc] DoubleEndedIterator for Drain[K, V, A] {
-    fn next_back(self: &mut Self) -> Option[(key: K, value: V)] {
+impl<K, V, A: Alloc> DoubleEndedIterator for Drain<K, V, A> {
+    fn next_back(self: &mut Self) -> Option<(key: K, value: V)> {
         loop {
             if self.entries.next_back()? is Some(entry) {
                 self.left -= 1
@@ -531,7 +531,7 @@ impl[K, V, A: Alloc] DoubleEndedIterator for Drain[K, V, A] {
 }
 
 test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
-    mut map: Map[u64, u64] = Map.new(heap)
+    mut map: Map<u64, u64> = Map.new(heap)
     // Of 16 places 12 are taken at most.
     for key in 0..12_u64 {
         map.insert(key, key).drop()
@@ -569,7 +569,7 @@ fn chosen(hash: u64) -> u64 {
 test "a full block of places has the keys hashed anew" fn(heap: Heap) {
     for apart in [0_u64, 1 << 54].as_slice() {
         let key_of = |nth: u64| chosen(nth.wrapping_mul(*apart).wrapping_add(nth))
-        mut map: Map[u64, u64] = Map.new(heap)
+        mut map: Map<u64, u64> = Map.new(heap)
         for nth in 0..511_u64 {
             assert(map.insert(key_of(nth), nth) is None)
         }
@@ -633,7 +633,7 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
 
 /// 1,000 keys nobody chose, which no block of 2,048 places is full of.
 test "a map of other keys keeps the fast hash" fn(heap: Heap) {
-    mut map: Map[u64, u64] = Map.new(heap)
+    mut map: Map<u64, u64> = Map.new(heap)
     for nth in 0..1000_u64 {
         map.insert(nth, nth).drop()
     }

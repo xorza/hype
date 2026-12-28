@@ -39,7 +39,7 @@ comptime DEVICES: &[&Str] = &[
 export struct PortableNames {
     heap: Heap,
     /// Each path and each folder above it, by itself with no capital.
-    known: Map[String, String],
+    known: Map<String, String>,
 }
 
 impl PortableNames {

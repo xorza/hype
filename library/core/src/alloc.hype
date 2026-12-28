@@ -42,7 +42,7 @@ unsafe impl Alloc for Heap {
     }
 }
 
-unsafe impl[A: Alloc] Alloc for &A {
+unsafe impl<A: Alloc> Alloc for &A {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         (**self).alloc(size, align)
     }
@@ -53,10 +53,10 @@ unsafe impl[A: Alloc] Alloc for &A {
 }
 
 /// Gives back the memory at `start` that `alloc` gave for `room` values: where that is 0, none was asked for.
-pub unsafe fn free_room[T, A: Alloc](alloc: &A, start: *mut T, room: usize) {
+pub unsafe fn free_room<T, A: Alloc>(alloc: &A, start: *mut T, room: usize) {
     if room > 0 {
         // The same product was asked for, so it is no greater than a `usize`.
-        let size = room.wrapping_mul(size_of[T]())
-        unsafe { alloc.free(start.cast(), size, align_of[T]()) }
+        let size = room.wrapping_mul(size_of<T>())
+        unsafe { alloc.free(start.cast(), size, align_of<T>()) }
     }
 }

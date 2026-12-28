@@ -15,7 +15,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   promises to find.
 - **A driver is asked by `dyn Driver`, and what it has made is a number of a type of its own**, a `ViewHandle` or a `PipelineHandle`. What goes by the
   system can't be a field's type, as a name is declared once, whatever its condition. A call goes through one more table, some nanoseconds beside the
-  driver's own. Refused: `Device[D]`, by which each signature of a program names the system; a second `Commands` and `DrawPass` for each driver, by which
+  driver's own. Refused: `Device<D>`, by which each signature of a program names the system; a second `Commands` and `DrawPass` for each driver, by which
   what is a wrong use differs from one to the next.
 - **The effect `Gpu` is what asks a device or waits for one**: to open it, to submit, to present. Making a pipeline and recording commands
   are plain code, so a function that records has no effect in its signature.

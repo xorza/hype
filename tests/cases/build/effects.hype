@@ -17,11 +17,11 @@ impl Clock for System {
     fn now(self: &mut Self) -> i64 { 5 }
 }
 
-fn escapes(heap: Heap) -> Box[fn() -> i64] uses Clock {
+fn escapes(heap: Heap) -> Box<fn() -> i64> uses Clock {
     Box.new(heap, || Clock.now())
 }
 
-fn names(heap: Heap) -> Box[fn() -> i64 uses dyn Clock] {
+fn names(heap: Heap) -> Box<fn() -> i64 uses dyn Clock> {
     Box.new(heap, || Clock.now())
 }
 

@@ -41,7 +41,7 @@ impl Net for Fake { fn send(self: &Self, x: i64) { } }
 export fn send_all() uses Net { Net.send(2) }
 
 // What a function of another package's is written into.
-export struct Hook { export run: Box[fn() uses dyn Net] }
+export struct Hook { export run: Box<fn() uses dyn Net> }
 
 // Keeps the implementation that opened it.
 export struct Line { net: &dyn Net }
@@ -128,7 +128,7 @@ dependencies = (world: (path: "../world"))
 use world.net.Net
 
 // Its body is each instance's own, and nobody makes one.
-export fn run[T](x: &T) uses Net {
+export fn run<T>(x: &T) uses Net {
     comptime for field in T.fields { Net.send(7) }
 }
 //- optional/package.hype

@@ -12,7 +12,7 @@ use tasks.task.Task
 pub struct Ready {
     pub queue: Queue,
     /// No other worker takes it.
-    next: Option[*mut Task],
+    next: Option<*mut Task>,
     /// How many turns in a row were of one that came before the line.
     ahead_count: u32,
 }
@@ -51,7 +51,7 @@ impl Ready {
         true
     }
 
-    pub unsafe fn pop(self: &mut Self) -> Option[Popped] {
+    pub unsafe fn pop(self: &mut Self) -> Option<Popped> {
         mut is_moved = false
         if self.next is Some(task) {
             if self.ahead_count < AHEAD_MAX {

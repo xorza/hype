@@ -22,5 +22,5 @@ fn no_function() { let f = Shape.nope }
 fn called() { Shape(side: 1) }
 fn assigned() { Shape = 1 }
 fn stated() { let x: Shape = 1 }
-fn generic[T]() { }
-fn argument() { generic[Shape]() }
+fn generic<T>() { }
+fn argument() { generic<Shape>() }

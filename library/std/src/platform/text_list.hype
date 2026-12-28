@@ -9,7 +9,7 @@ use process.Command
 
 /// A list of pointers, `None` after them, each to a text that a zero ends.
 pub(parent) struct TextList {
-    pub start: *mut Option[*mut u8],
+    pub start: *mut Option<*mut u8>,
     count: usize,
     /// How many pointers there is room for, less the `None`.
     room: usize,
@@ -21,9 +21,9 @@ pub(parent) struct TextList {
 impl TextList {
     /// Room for `room` pointers and for `bytes` of texts, their zeros among them.
     fn new(room: usize, bytes: usize) -> TextList {
-        let pointers = (room + 1) * size_of[*mut u8]()
+        let pointers = (room + 1) * size_of<*mut u8>()
         let size = pointers + bytes
-        let block = match unsafe { heap_alloc(size, align_of[*mut u8]()) } {
+        let block = match unsafe { heap_alloc(size, align_of<*mut u8>()) } {
             Some(block) => block,
             None => out_of_memory(),
         }
@@ -102,6 +102,6 @@ impl TextList {
 
 impl Destroy for TextList {
     fn destroy(self: &mut Self) {
-        unsafe { heap_free(self.start.cast(), self.size, align_of[*mut u8]()) }
+        unsafe { heap_free(self.start.cast(), self.size, align_of<*mut u8>()) }
     }
 }

@@ -2,17 +2,17 @@
 name = "hype.core"
 //- src/main.hype
 @lang(option)
-enum Option[T] { Some(value.move(): T), None }
+enum Option<T> { Some(value.move(): T), None }
 
 @lang(index)
-trait Index[Idx] {
+trait Index<Idx> {
     type Output
     fn index(self: &Cell, index: Idx) -> &Self.Output
 }
 
 struct Cell { value: i32 }
 
-fn bound[T: Missing](item: T) { item.absent() }
+fn bound<T: Missing>(item: T) { item.absent() }
 
 effect Clock { fn now(self: &Self) }
 @when(test)
@@ -30,7 +30,7 @@ fn main() { }
 
 @lang(iterator)
 trait Iterator {
-    fn next(self: &Cell) -> Option[Self.Item]
+    fn next(self: &Cell) -> Option<Self.Item>
 }
 
 @lang(into_iterator)
@@ -48,13 +48,13 @@ effect Alarm { fn ring(self: &Self) }
 
 test "not an effect" fn() uses dyn i32 { }
 
-struct Defaulted[T = Absent, U = Defaulted] { value: T, other: U }
-struct Sizeless[T = [i32]] { value: &T }
+struct Defaulted<T = Absent, U = Defaulted> { value: T, other: U }
+struct Sizeless<T = [i32]> { value: &T }
 @must_close
 struct Open { n: i32 }
-struct Shut { value: Sizeless[Open] }
+struct Shut { value: Sizeless<Open> }
 // What a value is remains unread.
-struct Counted[T = Array[i32, COUNT]] { value: T }
+struct Counted<T = Array<i32, COUNT>> { value: T }
 comptime COUNT = absent()
 
 //- src/shadow.hype

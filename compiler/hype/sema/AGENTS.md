@@ -34,7 +34,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **What a number has, `wrapping_add` or `sqrt`, the checker gives**, as an operator of the `Hir`. Refused: functions of
   `core`, as an `impl` block names one type and there are 130 integer types; a trait of the integers with an intrinsic
   behind each, two ways to say what one operator does.
-- **What of a number is written in Hype is one block of `core`, `@lang(integer) impl[T: …] T`**, for every integer, and a block of each float type,
+- **What of a number is written in Hype is one block of `core`, `@lang(integer) impl<T: …> T`**, for every integer, and a block of each float type,
   so such a function needs no change of a compiler. Refused: each as an operation of the compiler and of the bootstrap, as `count_ones`,
   whose bodies would be written twice; a block for each of the 130 types; a trait for integers, which each file would bring in by `use`, as
   [`num`](https://docs.rs/num-traits) has it in Rust.
@@ -66,7 +66,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   a type may be `Sync` and its operations still take `&mut Self`.
 - **What a derived struct may hold is told from its declaration**, every branch counted, so it is known
   before any condition is computed. It may say more than one type holds, never less. The type stays
-  `Columns[Player]`: refused, a new type for each as Zig's
+  `Columns<Player>`: refused, a new type for each as Zig's
   [`@Type`](https://ziglang.org/documentation/0.14.1/#Type) makes, which no impl of the generic one fits.
 - **A type read before a comptime value may be computed holds the value's name**, which each reader of the declaration puts the
   value in place of: what a value's body computes may name any type and call any impl. What every struct is asked before that,
@@ -94,7 +94,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   variants have fields.
 - **A closure and a `Shared` have no such number**: one that waits writes over what it captured, and another thread may write
   what a `Shared` holds while the tag is read. Cost: an `Option` of one keeps a tag of its own.
-- **An enum that is one address, or 0, is held as an address**, by which an external function is passed an `Option[*T]` as C
+- **An enum that is one address, or 0, is held as an address**, by which an external function is passed an `Option<*T>` as C
   passes a pointer that may be null.
 - **Which numbers are which variants is `Spare` and `HiddenTag`, and all that reads or writes a tag asks them**: the
   interpreter, the constants and the backend.
@@ -164,7 +164,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 
 ## The interpreter
 
-- **What a comptime value may keep is asked of the value and not of its type**: `None` of an `Option[&Atomic[i32]]` is kept, as in
+- **What a comptime value may keep is asked of the value and not of its type**: `None` of an `Option<&Atomic<i32>>` is kept, as in
   [Rust](https://doc.rust-lang.org/reference/const_eval.html), which refuses a borrow of what may change behind a `&` and no `None`.
 - **It is comptime's alone, reads the program and never changes it, and returns where it needs the outside**, which ends the
   value: `Outcome.Extern`. Refused: a trait of the host it calls, a generic over all of it or a `dyn` in its loop, for

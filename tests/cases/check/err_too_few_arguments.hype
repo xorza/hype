@@ -2,26 +2,26 @@
 name = "corpus.err_too_few_arguments"
 //- src/main.hype
 // How many arguments are written is told, whatever is wrong with one of them.
-struct Hold[X, Y] { a: X, b: Y }
-trait Of[X] { fn of(self: &Self) }
-fn two[X, Y](x: i32) { }
-fn a(x: Hold[Missing]) { }
-fn b[T: Of[Missing, Nope]](x: T) { }
-fn c() { two[Missing](1) }
-fn d() { two[Missing, u8, u8](1) }
-fn e() { let x = Hold[Missing](a: 1, b: 2) }
-fn f(x: &dyn Of[Missing, u8]) { }
-fn g(x: Hold[u8, Missing, u8]) { }
-impl Of[Missing, u8] for u8 { fn of(self: &Self) { } }
-fn h(x: Hold[Missing[u8]]) { }
-fn i(x: Hold[Hold[u8]]) { }
-struct Late { x: Hold[Array[u8, WIDE]] }
-struct Itself { x: Hold[Array[u8, ITSELF]] }
+struct Hold<X, Y> { a: X, b: Y }
+trait Of<X> { fn of(self: &Self) }
+fn two<X, Y>(x: i32) { }
+fn a(x: Hold<Missing>) { }
+fn b<T: Of<Missing, Nope>>(x: T) { }
+fn c() { two<Missing>(1) }
+fn d() { two<Missing, u8, u8>(1) }
+fn e() { let x = Hold<Missing>(a: 1, b: 2) }
+fn f(x: &dyn Of<Missing, u8>) { }
+fn g(x: Hold<u8, Missing, u8>) { }
+impl Of<Missing, u8> for u8 { fn of(self: &Self) { } }
+fn h(x: Hold<Missing<u8>>) { }
+fn i(x: Hold<Hold<u8>>) { }
+struct Late { x: Hold<Array<u8, WIDE>> }
+struct Itself { x: Hold<Array<u8, ITSELF>> }
 comptime WIDE = true
-comptime ITSELF = size_of[Itself]()
-fn size_of[T]() -> usize { 1 }
-struct Between[A, B = i32, C] { a: A, b: B, c: C }
-fn between(x: Between[Missing], y: Between[u8, Missing]) { }
-struct Given[X = u8] { x: X }
-fn given(x: Given[u8, u8]) { }
+comptime ITSELF = size_of<Itself>()
+fn size_of<T>() -> usize { 1 }
+struct Between<A, B = i32, C> { a: A, b: B, c: C }
+fn between(x: Between<Missing>, y: Between<u8, Missing>) { }
+struct Given<X = u8> { x: X }
+fn given(x: Given<u8, u8>) { }
 fn main() { }

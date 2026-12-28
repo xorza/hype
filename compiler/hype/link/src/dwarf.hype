@@ -27,7 +27,7 @@ use std.threads.Threads
 pub struct DebugSection {
     /// As `debug_line`, after what a format starts a section's name with.
     pub name: &Str,
-    pub bytes: Vec[u8],
+    pub bytes: Vec<u8>,
 }
 
 pub comptime VERSION: usize = 5
@@ -79,7 +79,7 @@ comptime DW_LNE_END_SEQUENCE: u8 = 1
 comptime DW_LNE_SET_ADDRESS: u8 = 2
 
 /// How many numbers follow each of the standard opcodes, from 1.
-comptime STANDARD_OPCODE_LENS: Array[u8, 12] = [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1]
+comptime STANDARD_OPCODE_LENS: Array<u8, 12> = [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1]
 
 /// The first opcode that is a row by itself: one of a line and an address each a little past
 /// the row before. The line is one of `LINE_RANGE`, from `LINE_BASE` on, as LLVM has them.
@@ -90,7 +90,7 @@ comptime LINE_BASE: i64 = -5
 comptime LINE_RANGE: i64 = 14
 
 /// The debug info of the object, whose code and data, laid out as `data`, are at `addrs`.
-pub fn sections(heap: Heap, placed: Placed) -> Result[Vec[DebugSection], LinkError] from static
+pub fn sections(heap: Heap, placed: Placed) -> Result<Vec<DebugSection>, LinkError> from static
         uses Threads {
     let Placed(object:, arch:, addrs:, ..) = placed
     let text = addrs.text
@@ -112,7 +112,7 @@ pub fn sections(heap: Heap, placed: Placed) -> Result[Vec[DebugSection], LinkErr
 /// Which code the one unit is of, as the unit says itself: LLDB
 /// [asks no unit](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp)
 /// of a `dSYM` for it.
-fn address_ranges(heap: Heap, object: &Object, text: usize) -> Result[Vec[u8], LinkError] {
+fn address_ranges(heap: Heap, object: &Object, text: usize) -> Result<Vec<u8>, LinkError> {
     mut file = File.new(heap)
     let start = file.begin_counted()
     // The version, which DWARF 5 left as it was, and the first unit of its section.
@@ -132,7 +132,7 @@ fn address_ranges(heap: Heap, object: &Object, text: usize) -> Result[Vec[u8], L
 }
 
 /// What the entry of each kind holds, in what form.
-fn abbreviations(heap: Heap) -> Vec[u8] {
+fn abbreviations(heap: Heap) -> Vec<u8> {
     let unit = [
         (name: DW_AT_PRODUCER, form: DW_FORM_STRING),
         (name: DW_AT_LANGUAGE, form: DW_FORM_DATA1),
@@ -160,7 +160,7 @@ fn abbreviations(heap: Heap) -> Vec[u8] {
 }
 
 /// The program's one unit, whose children are its functions, and the lists that its entries name.
-fn unit(heap: Heap, placed: Placed) -> Result[Written, LinkError]
+fn unit(heap: Heap, placed: Placed) -> Result<Written, LinkError>
         uses Threads {
     let object = placed.object
     mut written = Written.new(heap)
@@ -216,7 +216,7 @@ fn unit(heap: Heap, placed: Placed) -> Result[Written, LinkError]
     Ok(written.move())
 }
 
-fn line_table(heap: Heap, object: &Object, text: usize) -> Result[File, LinkError] {
+fn line_table(heap: Heap, object: &Object, text: usize) -> Result<File, LinkError> {
     mut file = File.new(heap)
     let start = file.begin_counted()
     file.put_u16(VERSION)
@@ -257,7 +257,7 @@ fn line_table(heap: Heap, object: &Object, text: usize) -> Result[File, LinkErro
 }
 
 /// The opcode of a row `lines` on from the one before and `bytes` past it, where one says both.
-fn opcode(lines: i64, bytes: usize) -> Option[u8] {
+fn opcode(lines: i64, bytes: usize) -> Option<u8> {
     u8.checked_from(i64.from(bytes) * LINE_RANGE + lines - LINE_BASE + OPCODE_BASE)
 }
 

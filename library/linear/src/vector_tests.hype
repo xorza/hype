@@ -43,15 +43,15 @@ test "a vector is changed in its place" {
 }
 
 test "the constants are what they are named" {
-    assert(Vec2[i32].ZERO + Vec2.X + Vec2[i32].Y * 2 == Vec2(x: 1, y: 2))
-    assert(Vec3[i32].X + Vec3[i32].Y * 2 + Vec3[i32].Z * 3 == Vec3(x: 1, y: 2, z: 3))
-    let each = Vec4[f16].X + Vec4[f16].Y * 2.0 + Vec4[f16].Z * 3.0 + Vec4[f16].W * 4.0
+    assert(Vec2<i32>.ZERO + Vec2.X + Vec2<i32>.Y * 2 == Vec2(x: 1, y: 2))
+    assert(Vec3<i32>.X + Vec3<i32>.Y * 2 + Vec3<i32>.Z * 3 == Vec3(x: 1, y: 2, z: 3))
+    let each = Vec4<f16>.X + Vec4<f16>.Y * 2.0 + Vec4<f16>.Z * 3.0 + Vec4<f16>.W * 4.0
     assert(each == Vec4(x: 1.0, y: 2.0, z: 3.0, w: 4.0))
 }
 
 test "a vector becomes one of other numbers or of another length" {
-    assert(Vec3[i32].from_each(Vec3(x: 1.9_f32, y: -1.9, z: 0.0)) == Vec3(x: 1, y: -1, z: 0))
-    assert(Vec2[f32].from_each(Vec2(x: 255_u8, y: 0)) == Vec2(x: 255.0, y: 0.0))
+    assert(Vec3<i32>.from_each(Vec3(x: 1.9_f32, y: -1.9, z: 0.0)) == Vec3(x: 1, y: -1, z: 0))
+    assert(Vec2<f32>.from_each(Vec2(x: 255_u8, y: 0)) == Vec2(x: 255.0, y: 0.0))
     let v = Vec2(x: 1_u8, y: 2).with_z(3).with_w(4)
     assert(v == Vec4(x: 1, y: 2, z: 3, w: 4))
     assert(v.xyz() == Vec3(x: 1, y: 2, z: 3))
@@ -66,7 +66,7 @@ test "a length" {
     // 1 + 16 + 16 + 256
     assert(Vec4(x: 1.0_f32, y: 4.0, z: 4.0, w: 16.0).length() == 17.0)
     assert(Vec2(x: 1.0_f32, y: 1.0).distance(Vec2(x: 4.0, y: 5.0)) == 5.0)
-    assert(Vec3[f32].ZERO.length() == 0.0)
+    assert(Vec3<f32>.ZERO.length() == 0.0)
 }
 
 test "a length is right where the squares are too large or too small" {
@@ -120,9 +120,9 @@ test "floats are rounded part by part, and a NaN stays one" {
 }
 
 test "a cross product is at right angles, by the right hand" {
-    assert(Vec3[f32].X.cross(Vec3.Y) == Vec3.Z)
-    assert(Vec3[f32].Y.cross(Vec3.Z) == Vec3.X)
-    assert(Vec3[f32].Z.cross(Vec3.X) == Vec3.Y)
+    assert(Vec3<f32>.X.cross(Vec3.Y) == Vec3.Z)
+    assert(Vec3<f32>.Y.cross(Vec3.Z) == Vec3.X)
+    assert(Vec3<f32>.Z.cross(Vec3.X) == Vec3.Y)
     // 2 * 6 - 3 * 5, 3 * 4 - 1 * 6, 1 * 5 - 2 * 4
     let crossed = Vec3(x: 1.0_f32, y: 2.0, z: 3.0).cross(Vec3(x: 4.0, y: 5.0, z: 6.0))
     assert(crossed == Vec3(x: -3.0, y: 6.0, z: -3.0))

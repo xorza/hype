@@ -12,10 +12,10 @@ use types.Type
 export struct Variable {
     /// In the object's names.
     pub name: Run,
-    export ty: Id[Type],
+    export ty: Id<Type>,
     export kind: VariableKind,
     /// The innermost scope of its function's code it is of, or `None` for the function itself.
-    export scope: Option[Id[Scope]],
+    export scope: Option<Id<Scope>>,
     /// Those of the object's shown spans that say where it is: by the bytes of it that each has, then by
     /// where that starts.
     pub shown: Run,
@@ -60,7 +60,7 @@ export comptime LOADS_MAX: usize = 3
 export struct Address {
     export base: Base,
     export offset: i64,
-    export loads: Array[i32, LOADS_MAX],
+    export loads: Array<i32, LOADS_MAX>,
     export load_count: u8,
 }
 

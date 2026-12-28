@@ -33,7 +33,7 @@ export enum Geometry {
     /// A shader that runs in groups of up to 128 threads, as a compute shader does, each of which gives up to 256 corners and up to 256
     /// points, lines or triangles between them. A `task` runs before it in groups of its own, each of which starts up to 1,024 of the
     /// others and gives them up to 16 KiB. Only a device with `GpuFeature.MeshShaders` has it.
-    Meshes(shader: Shader, task: Option[Shader]),
+    Meshes(shader: Shader, task: Option<Shader>),
 }
 
 @derive(Copy)
@@ -46,10 +46,10 @@ export struct DrawPipelineOptions {
     /// Of the pictures it draws to, in the order of the shader's outputs.
     export colors: &[Format],
     /// What it does with the picture of depths that a pass has. None is for a pass without one.
-    export depth: Option[Depth] = None,
+    export depth: Option<Depth> = None,
     export blend: Blend = Blend.Replace,
     /// Which side of a triangle is not drawn, if either. It is seen from its front where its corners go around against the clock.
-    export cull: Option[Side] = None,
+    export cull: Option<Side> = None,
     /// Of the pictures it draws to.
     export samples: Samples = Samples.One,
 }
@@ -92,8 +92,8 @@ export enum Topology { Points, Lines, Triangles }
 @derive(Copy, Eq)
 pub struct Formats {
     pub count: usize,
-    pub formats: Array[Format, COLORS_MAX],
-    pub depth: Option[Format],
+    pub formats: Array<Format, COLORS_MAX>,
+    pub depth: Option<Format>,
     pub samples: Samples,
 }
 
@@ -117,7 +117,7 @@ impl DrawPipeline {
     export fn new(
         device: &Device,
         options: DrawPipelineOptions,
-    ) -> Result[DrawPipeline, GpuError] from (device, options) {
+    ) -> Result<DrawPipeline, GpuError> from (device, options) {
         mut formats = Formats.none()
         for format in options.colors {
             formats.push(*format)

@@ -44,18 +44,18 @@ comptime BODY_MAX = 100_000_000_usize
 struct Line {
     @Place @Arg(help: "The method") method: String,
     @Place @Arg(help: "The address") url: String,
-    @Arg(help: "The file of the certificate that is trusted", value: "file") trusted: Option[
+    @Arg(help: "The file of the certificate that is trusted", value: "file") trusted: Option<
         String,
-    ],
-    @Arg(help: "The file of a certificate to show", value: "file") certificate: Option[String],
-    @Arg(help: "The file of its key", value: "file") key: Option[String],
+    >,
+    @Arg(help: "The file of a certificate to show", value: "file") certificate: Option<String>,
+    @Arg(help: "The file of its key", value: "file") key: Option<String>,
     @Arg(help: "How the body goes out", value: "way") body: Way = Way.Whole,
     @Arg(help: "Ask for what is packed, and unpack it") unpack: bool,
     @Arg(
         help:
             "An address to get between the head of an answer and its body, which is then read in pieces",
         value: "address",
-    ) beside: Option[String],
+    ) beside: Option<String>,
     @Arg(help: "How many requests there are") count: u32 = 1,
     @Arg(help: "How many of them at once", value: "count") at_once: usize = 1,
 }
@@ -75,11 +75,11 @@ comptime ABOUT: About = About(name: "client", version: "0.1.0", says: "Asks by `
 struct Asked {
     method: Method,
     url: &Url,
-    length: Option[Length],
+    length: Option<Length>,
     input: &Str,
-    beside: Option[&Url],
+    beside: Option<&Url>,
     /// Who has it prints.
-    turn: &Mutex[()],
+    turn: &Mutex<()>,
 }
 
 async fn main(heap: Heap) -> u8
@@ -147,7 +147,7 @@ async fn main(heap: Heap) -> u8
     if has_failed.load() { 1 } else { 0 }
 }
 
-async fn ask(heap: Heap, client: &Client, asked: Asked) -> Result[(), HttpError]
+async fn ask(heap: Heap, client: &Client, asked: Asked) -> Result<(), HttpError>
         uses Clock, Net, Out, Random, Tasks {
     let headers = Headers.new(heap)
     let bytes = asked.input.as_bytes()
@@ -167,7 +167,7 @@ async fn ask(heap: Heap, client: &Client, asked: Asked) -> Result[(), HttpError]
     both.right
 }
 
-async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result[(), HttpError]
+async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result<(), HttpError>
         uses Clock, Net, Random, Tasks {
     mut left = bytes
     while !left.is_empty() {
@@ -183,7 +183,7 @@ async fn tell_answer(
     client: &Client,
     exchange: &Exchange,
     asked: Asked,
-) -> Result[(), HttpError]
+) -> Result<(), HttpError>
         uses Clock, Net, Out, Random, Tasks {
     let head = exchange.answer().await()?
     let beside = asked.beside else {
@@ -194,7 +194,7 @@ async fn tell_answer(
     answer.close()
     told?
     mut room = Vec.filled(heap, LATE_PIECE, 0_u8)
-    mut came: Vec[u8] = Vec.new(heap)
+    mut came: Vec<u8> = Vec.new(heap)
     loop {
         let count = exchange.body().read(room.as_mut_slice()).await()?
         if count == 0 {
@@ -208,7 +208,7 @@ async fn tell_answer(
 }
 
 /// Prints an answer once all of it has come.
-async fn tell(heap: Heap, status: Status, body: &Body, turn: &Mutex[()]) -> Result[(), HttpError]
+async fn tell(heap: Heap, status: Status, body: &Body, turn: &Mutex<()>) -> Result<(), HttpError>
         uses Clock, Net, Out, Random, Tasks {
     let came = body.read_all(heap, BODY_MAX).await()?
     let trailers = body.trailers(heap).await()?
@@ -216,7 +216,7 @@ async fn tell(heap: Heap, status: Status, body: &Body, turn: &Mutex[()]) -> Resu
     Ok(())
 }
 
-fn print_answer(status: Status, came: Vec[u8], trailers: &Headers, turn: &Mutex[()])
+fn print_answer(status: Status, came: Vec<u8>, trailers: &Headers, turn: &Mutex<()>)
         uses Out {
     let text = String.from_bytes(came.move()) else { panic("no text came") }
     let sum = trailers.get("sum") else { "-" }

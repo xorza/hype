@@ -49,7 +49,7 @@ impl News {
     }
 
     /// What the program is to be told next.
-    pub fn next_event(self: &mut Self) -> Option[Event] {
+    pub fn next_event(self: &mut Self) -> Option<Event> {
         if self.is_close_asked {
             self.is_close_asked = false
             return Some(Event.CloseAsked(self.id))

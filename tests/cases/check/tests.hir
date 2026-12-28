@@ -11,14 +11,14 @@ main."returns nothing"() -> ()
 main."same"(Clock: &impl Clock) -> ()
   Block: ()
     Let _now: i64
-      Call same[impl Clock]: i64
+      Call same<impl Clock>: i64
         Binding Clock: &impl Clock
 main.<SystemClock as Clock>.now(self: &mut SystemClock) -> i64
   Block: i64
     value: Literal 1: i64
 main.same(Clock: &impl Clock) -> i64
   Block: i64
-    value: Call Clock.now[impl Clock]: i64
+    value: Call Clock.now<impl Clock>: i64
       Implementation: &mut impl Clock
         Binding Clock: &impl Clock
 other."same"() -> ()

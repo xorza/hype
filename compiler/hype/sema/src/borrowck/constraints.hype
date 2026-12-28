@@ -18,7 +18,7 @@ use program.ty.TyId
 use syntax.node.Mutability
 use types.regions.field_regions
 
-pub comptime LoanId = Id[Loan]
+pub comptime LoanId = Id<Loan>
 
 /// A place a reference is made to, which it forbids others to use as it does while it may
 /// be used.
@@ -57,18 +57,18 @@ pub(parent) struct Constraints {
     pub regions: Regions,
     /// The locals', the loans' and the calls'.
     pub region_count: usize,
-    pub all: Vec[Outlives],
+    pub all: Vec<Outlives>,
     /// In the order of what makes them.
-    pub loans: Table[Loan],
+    pub loans: Table<Loan>,
     /// The region of each type parameter in scope, by its position: of what a value of it refers to,
     /// which the body does not see. Such a value goes where a `dyn` or a `fn` hides it, and a call
     /// takes references out of it.
-    pub params: Vec[(param: usize, region: RegionId)],
+    pub params: Vec<(param: usize, region: RegionId)>,
     /// Each part of a local read so far. Two regions of what a part is of may be one of the part's, so
     /// a read holds them to each other: the first does, for every other.
-    pub parts: Map[Place, TypedPlace],
+    pub parts: Map<Place, TypedPlace>,
     /// What each region of the part being read is of.
-    pub(parent) found: Vec[OfRegion[usize]],
+    pub(parent) found: Vec<OfRegion<usize>>,
 }
 
 impl Constraints {
@@ -194,7 +194,7 @@ impl Constraints {
         self: &mut Self,
         of: CheckedBody,
         place: Place,
-        derefs: &mut Vec[(region: RegionId, mutability: Mutability)],
+        derefs: &mut Vec<(region: RegionId, mutability: Mutability)>,
         at: Point,
     ) -> TypedPlace {
         let program = of.program

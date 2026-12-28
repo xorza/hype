@@ -17,7 +17,7 @@ fn sum(xs: &[i32]) -> i32 {
     sum
 }
 
-fn count(range: RangeInclusive[i32]) -> i32 {
+fn count(range: RangeInclusive<i32>) -> i32 {
     mut count = 0_i32
     for _ in range.move() {
         count += 1

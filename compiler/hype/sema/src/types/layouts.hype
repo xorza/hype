@@ -91,7 +91,7 @@ export fn room_offset(program: &Program, closure: TyId) -> u64 {
 
 /// How a type's values lie, or `None` also for one that [is not of the program](Layouts.is_of_program), as what a
 /// pointer leads to may be.
-export fn layout_in_program(program: &Program, ty: TyId) -> Option[Layout] {
+export fn layout_in_program(program: &Program, ty: TyId) -> Option<Layout> {
     mut of = ty
     while program.types[of] is .ArrayTy(elem:, ..) {
         of = elem
@@ -138,7 +138,7 @@ export fn position(program: &Program, ty: TyId) -> IntType {
 
 /// How a type's values lie in memory, or `None` for a type that is an error or holds one, and for one that
 /// has fields and that no body holds, as what a pointer leads to may be.
-export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
+export fn layout(program: &Program, ty: TyId) -> Option<Layout> {
     match program.types[ty] {
         .Bool => Some(BOOL),
         .Char => Some(CHAR),
@@ -158,7 +158,7 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         },
         .Fn(..) => Some(WIDE_POINTER),
         .ExternFn(..) => Some(POINTER),
-        // One held as a value, `Option[Str]`, is reported where it is written.
+        // One held as a value, `Option<Str>`, is reported where it is written.
         .StrTy | .Slice(..) | .Dyn(..) => None,
         .Infer(..) | .Error => None,
     }
@@ -166,7 +166,7 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
 
 /// What the values of a type, which has a layout, never are, or `None` where the compiler knows of
 /// nothing such.
-fn spare(program: &Program, ty: TyId) -> Option[Spare] {
+fn spare(program: &Program, ty: TyId) -> Option<Spare> {
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => known(program, ty).laid.spare,
         .ArrayTy(elem:, ..) if array_len(program, ty) != Some(0) => spare(program, elem),
@@ -180,7 +180,7 @@ fn spare(program: &Program, ty: TyId) -> Option[Spare] {
 }
 
 /// What a value with the field `slot` never is, by that field.
-fn spare_at(program: &Program, slot: Slot) -> Option[Spare] {
+fn spare_at(program: &Program, slot: Slot) -> Option<Spare> {
     Some(spare(program, slot.ty)?.moved(slot.offset))
 }
 
@@ -192,7 +192,7 @@ export fn stride(program: &Program, ty: TyId) -> u64 {
 
 /// The number of values of an array or a slice type, `ty`, that the type states: an
 /// array's, and none for a slice or the bytes of a `Str`, whose number its reference holds.
-export fn array_len(program: &Program, ty: TyId) -> Option[u64] {
+export fn array_len(program: &Program, ty: TyId) -> Option<u64> {
     match program.types[ty] {
         .ArrayTy(len:, ..) => {
             let bits = match program.types.values[len] {
@@ -272,7 +272,7 @@ pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
 }
 
 /// What [`lay_out`] finds, or `None` where a field has no layout, or all of them are too large.
-fn parts_of(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
+fn parts_of(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec<u64>) -> Option<Parts> {
     let parts = match program.types[ty] {
         .Adt(def:, ..) => {
             let parts = match program.defs[def].kind {
@@ -306,7 +306,7 @@ fn parts_of(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec[u64]) ->
 
 /// Lays out `fields` one after another from the largest alignment to the smallest, those of one in the order
 /// declared, their offsets pushed: the struct, not padded at its end, and what it never is.
-fn lay_out_fields(program: &Program, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
+fn lay_out_fields(program: &Program, fields: Run, offsets: &mut Vec<u64>) -> Option<Parts> {
     let start = offsets.len()
     mut whole = EMPTY
     for nth in fields {
@@ -331,7 +331,7 @@ fn lay_out_fields(program: &Program, fields: Run, offsets: &mut Vec[u64]) -> Opt
 
 /// Lays out the fields of a struct marked `@layout(c)`, as `lay_out_fields` does others: each at the next
 /// multiple of its alignment, in the order declared.
-fn lay_out_as_c(program: &Program, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
+fn lay_out_as_c(program: &Program, fields: Run, offsets: &mut Vec<u64>) -> Option<Parts> {
     mut whole = EMPTY
     for nth in fields {
         let (layout:, offset:) = whole.extend(layout(program, program.layouts.field_ty(nth))?)?
@@ -342,8 +342,8 @@ fn lay_out_as_c(program: &Program, fields: Run, offsets: &mut Vec[u64]) -> Optio
 }
 
 /// What a value with `fields`, which start at `offsets`, never is.
-fn fields_spare(program: &Program, fields: Run, offsets: &[u64]) -> Option[Spare] {
-    mut found: Option[Spare] = None
+fn fields_spare(program: &Program, fields: Run, offsets: &[u64]) -> Option<Spare> {
+    mut found: Option<Spare> = None
     for nth in 0..fields.len() {
         let ty = program.layouts.field_ty(fields.start() + nth)
         found = most(found, spare_at(program, Slot(offset: offsets[nth], ty:)))
@@ -363,11 +363,11 @@ pub fn has_reported(program: &Program, ty: TyId) -> bool {
     }
 }
 
-fn lay_out_enum(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
+fn lay_out_enum(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec<u64>) -> Option<Parts> {
     let variant_count = variants_of(program, ty).len()
     mut payload = EMPTY
     mut with_bytes = 0_usize
-    mut hidden: Option[HiddenTag] = None
+    mut hidden: Option<HiddenTag> = None
     for variant in 0..variant_count {
         let own = own_fields(program, ty, variant)
         let own = Run.new(fields.start() + own.start(), fields.start() + own.end())
@@ -461,7 +461,7 @@ pub fn has_c_layout(program: &Program, def: DefId) -> bool {
 
 /// What a struct or an enum is found to be, its fields' offsets apart.
 @derive(Copy)
-struct Parts { layout: Layout, spare: Option[Spare], tag: Option[Tag] = None }
+struct Parts { layout: Layout, spare: Option<Spare>, tag: Option<Tag> = None }
 
 /// The fields of the variant `nth` of the enum `ty`, by their positions among all of its fields.
 fn own_fields(program: &Program, ty: TyId, nth: usize) -> Run {

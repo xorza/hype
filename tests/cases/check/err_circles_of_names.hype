@@ -3,36 +3,36 @@ name = "corpus.err_circles_of_names"
 //- src/main.hype
 // Of a circle with a value in it the first declared value is told of, wherever it is entered.
 use core.mem.size_of
-struct Entered { cells: Array[u8, SECOND] }
+struct Entered { cells: Array<u8, SECOND> }
 comptime FIRST = SECOND
 comptime SECOND = THIRD
 comptime THIRD = FIRST
 
-comptime Alias = Array[u8, SMALL]
-struct Small { cells: Array[Alias, SMALL] }
-comptime SMALL = size_of[Small]()
+comptime Alias = Array<u8, SMALL>
+struct Small { cells: Array<Alias, SMALL> }
+comptime SMALL = size_of<Small>()
 
-struct Named { cells: Array[u8, OF_NAME] }
-comptime OF_NAME = size_of[Name]()
-comptime Name = Array[u8, OF_NAME]
+struct Named { cells: Array<u8, OF_NAME> }
+comptime OF_NAME = size_of<Name>()
+comptime Name = Array<u8, OF_NAME>
 
-comptime Next = Array[u8, NEXT]
+comptime Next = Array<u8, NEXT>
 comptime NEXT = ALIASED
-struct Aliased { cells: Array[Next, ALIASED] }
-comptime ALIASED = size_of[Aliased]()
+struct Aliased { cells: Array<Next, ALIASED> }
+comptime ALIASED = size_of<Aliased>()
 
 // What is wrong beside a length is told of too.
 struct Beside { cells: Lost }
-comptime Lost = Array[Lost, LOST]
-comptime LOST = size_of[Beside]()
-struct Missed { cells: Array[missing, MISSED] }
-comptime MISSED = size_of[Missed]()
+comptime Lost = Array<Lost, LOST>
+comptime LOST = size_of<Beside>()
+struct Missed { cells: Array<missing, MISSED> }
+comptime MISSED = size_of<Missed>()
 
 struct Fourth { cells: Wrong }
-comptime Fifth = Array[u8, Fifth]
-comptime Wrong = Fifth[u8, 2]
+comptime Fifth = Array<u8, Fifth>
+comptime Wrong = Fifth<u8, 2>
 
-struct Closed { cells: Array[u8, CLOSED] }
+struct Closed { cells: Array<u8, CLOSED> }
 comptime CLOSED = made(|x: missing| 1)
 fn made(x: &fn(Closed) -> i32) -> usize { 2 }
 fn main() { }

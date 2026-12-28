@@ -6,14 +6,14 @@ struct Item { name: &Str }
 struct Own { n: i32 }
 fn name_of(item: &Item) -> &Str { item.name }
 fn own_of(item: &Own) -> &i32 { &item.n }
-fn same[T](it: T) -> T { it.move() }
-fn call[A, B](a: A, f: fn(A) -> B) -> B { f(a.move()) }
-fn lent[A, B](a: &A, f: &fn(&A) -> B) -> B { f(a) }
+fn same<T>(it: T) -> T { it.move() }
+fn call<A, B>(a: A, f: fn(A) -> B) -> B { f(a.move()) }
+fn lent<A, B>(a: &A, f: &fn(&A) -> B) -> B { f(a) }
 fn g(it: &Item) -> &Str { lent(it, name_of) }
 fn h(it: &Item) -> &Str { lent(it, |i| name_of(i)) }
 struct Held { a: &Str, n: i32 }
 fn hold(item: &Item) -> Held { Held(a: item.name, n: 1) }
-fn two[A, B, C](a: A, b: B, f: fn(A, B) -> C) -> C { f(a.move(), b.move()) }
+fn two<A, B, C>(a: A, b: B, f: fn(A, B) -> C) -> C { f(a.move(), b.move()) }
 fn first(a: &Str, b: &Str) -> &Str from a { a }
 fn either(a: &Str, b: &Str) -> &Str from (a, b) { if a == b { a } else { b } }
 fn l(a: &Str, b: &Str) -> &Str from a { two(a, b, either) }
@@ -24,7 +24,7 @@ fn p() -> &i32 { let own = Own(n: 1)
     call(&own, own_of) }
 fn q() -> &i32 { let own = Own(n: 1)
     call(&own, |o| own_of(o)) }
-fn mixed[A](a: A, f: &fn(A, &Str) -> A) -> A { f(a.move(), "b") }
+fn mixed<A>(a: A, f: &fn(A, &Str) -> A) -> A { f(a.move(), "b") }
 fn t(a: &Str) -> &Str { mixed(a, either) }
 fn u(a: &Str) -> &Str { mixed(a, |a, b| either(a, b)) }
 fn grown(a: &mut Own) -> &mut i32 { &mut a.n }
@@ -34,7 +34,7 @@ fn w(mut a: Own) { let x = call(&mut a, grown)
 fn x(mut a: Own) { let x = call(&mut a, |a| grown(a))
     a.n = 2
     *x = 3 }
-fn hold_result[T, U](x: T, f: &fn(&T) -> U) -> U { f(&x) }
+fn hold_result<T, U>(x: T, f: &fn(&T) -> U) -> U { f(&x) }
 fn y() { let b = hold_result(5_i32, same) }
 fn z() { let b = hold_result(5_i32, |x| same(x)) }
 fn main() { }

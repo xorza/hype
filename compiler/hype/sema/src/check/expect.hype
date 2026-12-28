@@ -38,7 +38,7 @@ pub enum Expect {
 
 impl Expect {
     /// The type the place states, where it states one.
-    pub fn ty(self: Self) -> Option[TyId] {
+    pub fn ty(self: Self) -> Option<TyId> {
         match self {
             .Ty(ty) | .Returned(ty) | .Boxed(ty:, ..) => Some(ty),
             .Anything | .Discard => None,
@@ -122,7 +122,7 @@ pub enum StatedArgs {
 }
 
 impl StatedArgs {
-    pub fn own(args: Option[ArgsId]) -> Self {
+    pub fn own(args: Option<ArgsId>) -> Self {
         match args {
             Some(args) => StatedArgs.Own(args),
             None => StatedArgs.Unstated,
@@ -130,7 +130,7 @@ impl StatedArgs {
     }
 
     /// Those in `[]`, where any are.
-    pub fn first(self: Self) -> Option[WrittenArgs] {
+    pub fn first(self: Self) -> Option<WrittenArgs> {
         match self {
             .First(args) => Some(args),
             .Unstated | .Own(..) => None,
@@ -139,9 +139,9 @@ impl StatedArgs {
 }
 
 /// The name of a function after a dot, where it is called, and the generic arguments written after it:
-/// `pair[u8]` of `x.pair[u8](1)`.
+/// `pair[u8]` of `x.pair<u8>(1)`.
 @derive(Copy)
-pub struct MethodName { pub at: TokenId, pub written: Option[WrittenArgs] }
+pub struct MethodName { pub at: TokenId, pub written: Option<WrittenArgs> }
 
 /// Whether generic arguments of something named are left to infer.
 @derive(Copy, Eq)

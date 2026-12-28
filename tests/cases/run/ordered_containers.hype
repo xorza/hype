@@ -18,7 +18,7 @@ use core.sync.Atomic
 use core.vec.Vec
 use std.out.Out
 
-struct Counted { ended: &Atomic[i64], by: i64 }
+struct Counted { ended: &Atomic<i64>, by: i64 }
 
 impl Destroy for Counted {
     fn destroy(self: &mut Self) {
@@ -26,7 +26,7 @@ impl Destroy for Counted {
     }
 }
 
-fn set_of(heap: Heap, values: &[i32]) -> Set[i32] {
+fn set_of(heap: Heap, values: &[i32]) -> Set<i32> {
     mut set = Set.new(heap)
     for value in values {
         set.insert(*value).drop()
@@ -49,7 +49,7 @@ fn sets(heap: Heap) {
     assert(set_of(heap, &[]).is_subset(&right))
     assert(!set_of(heap, &[3, 4]).is_subset(&right))
 
-    mut names: Set[String] = Set.new(heap)
+    mut names: Set<String> = Set.new(heap)
     assert(names.insert(String.from(heap, "one")))
     assert(!names.insert(String.from(heap, "one")))
     assert(names.contains("one"))
@@ -59,7 +59,7 @@ fn sets(heap: Heap) {
     assert(names.is_empty())
 }
 
-fn hash_of[T: Hash](value: &T) -> u64 {
+fn hash_of<T: Hash>(value: &T) -> u64 {
     mut hasher = Hasher.new()
     value.hash(&mut hasher)
     hasher.finish()
@@ -68,8 +68,8 @@ fn hash_of[T: Hash](value: &T) -> u64 {
 fn deques(heap: Heap)
         uses Out {
     // The ring starts at each place, and is full at some of them.
-    mut deque: Deque[u32] = Deque.new(heap)
-    mut list: Vec[u32] = Vec.new(heap)
+    mut deque: Deque<u32> = Deque.new(heap)
+    mut list: Vec<u32> = Vec.new(heap)
     mut state = 1_u64
     for step in 0..3000_u32 {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
@@ -98,7 +98,7 @@ fn deques(heap: Heap)
             assert(back == list)
         }
     }
-    mut few: Deque[u32] = Deque.new(heap)
+    mut few: Deque<u32> = Deque.new(heap)
     few.push_back(2)
     few.push_front(1)
     for x in &mut few {
@@ -108,7 +108,7 @@ fn deques(heap: Heap)
     Out.print("${few} ${few[1]} ${few.len()}")
 
     // Alike wherever in its ring each starts.
-    mut other: Deque[u32] = Deque.new(heap)
+    mut other: Deque<u32> = Deque.new(heap)
     other.push_back(10)
     assert(other != few)
     assert(other < few)
@@ -124,7 +124,7 @@ fn deques(heap: Heap)
 
 fn ordered(heap: Heap)
         uses Out {
-    mut ages: OrderedMap[String, i32] = OrderedMap.new(heap)
+    mut ages: OrderedMap<String, i32> = OrderedMap.new(heap)
     for (at:, item:) in ["mary", "ann", "zoe", "bob", "kim"].iter().enumerate() {
         assert(ages.insert(String.from(heap, *item), i32.from(at)) is None)
     }
@@ -175,7 +175,7 @@ fn ends(heap: Heap)
         uses Out {
     let ended = Atomic.new(0_i64)
     {
-        mut deque: Deque[Counted] = Deque.new(heap)
+        mut deque: Deque<Counted> = Deque.new(heap)
         for _ in 0..6_u32 {
             deque.push_front(Counted(ended: &ended, by: 1))
         }
@@ -184,7 +184,7 @@ fn ends(heap: Heap)
     }
     Out.print(ended.load())
     {
-        mut map: OrderedMap[i64, Counted] = OrderedMap.new(heap)
+        mut map: OrderedMap<i64, Counted> = OrderedMap.new(heap)
         for key in 0..500_i64 {
             map.insert(key * 7 % 500, Counted(ended: &ended, by: 10)).drop()
         }
@@ -200,7 +200,7 @@ fn ends(heap: Heap)
 // Keys and values given away: in the order of each, from both ends, and each ended once.
 fn given(heap: Heap)
         uses Out {
-    mut ages: Map[String, u32] = Map.new(heap)
+    mut ages: Map<String, u32> = Map.new(heap)
     for (name:, age:) in &[
         (name: "kim", age: 41_u32),
         (name: "bo", age: 7),
@@ -223,15 +223,15 @@ fn given(heap: Heap)
 
     let ended = Atomic.new(0_i64)
     {
-        mut map: Map[u32, Counted] = Map.new(heap)
-        mut in_order: OrderedMap[u32, Counted] = OrderedMap.new(heap)
-        mut deque: Deque[Counted] = Deque.new(heap)
+        mut map: Map<u32, Counted> = Map.new(heap)
+        mut in_order: OrderedMap<u32, Counted> = OrderedMap.new(heap)
+        mut deque: Deque<Counted> = Deque.new(heap)
         for key in 0..40_u32 {
             map.insert(key, Counted(ended: &ended, by: 1)).drop()
             in_order.insert(39 - key, Counted(ended: &ended, by: 100)).drop()
             deque.push_front(Counted(ended: &ended, by: 10_000))
         }
-        mut keys: Vec[u32] = Vec.new(heap)
+        mut keys: Vec<u32> = Vec.new(heap)
         for (key:, ..) in map.move() {
             keys.push(key)
         }
@@ -261,8 +261,8 @@ fn given(heap: Heap)
     // What nobody took ends with what gives it.
     assert(ended.load() == 404_040)
 
-    mut names: Vec[String] = Vec.new(heap)
-    mut set: Set[String] = Set.new(heap)
+    mut names: Vec<String> = Vec.new(heap)
+    mut set: Set<String> = Set.new(heap)
     for name in &["b", "a, c", "b"] {
         set.insert(String.from(heap, *name)).drop()
     }
@@ -273,7 +273,7 @@ fn given(heap: Heap)
     Out.print("${names}")
 }
 
-fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Map[&Str, i32] {
+fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Map<&Str, i32> {
     mut map = Map.new(heap)
     for (key:, value:) in pairs {
         map.insert(*key, *value).drop()
@@ -281,7 +281,7 @@ fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Map[&Str, i32] {
     map.move()
 }
 
-fn ordered_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> OrderedMap[&Str, i32] {
+fn ordered_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> OrderedMap<&Str, i32> {
     mut map = OrderedMap.new(heap)
     for (key:, value:) in pairs {
         map.insert(*key, *value).drop()
@@ -313,8 +313,8 @@ fn compared(heap: Heap)
 // Equal by what is in them, whichever way it came there.
 fn equal(heap: Heap)
         uses Out {
-    mut up: OrderedMap[i32, &Str] = OrderedMap.new(heap)
-    mut down: OrderedMap[i32, &Str] = OrderedMap.new(heap)
+    mut up: OrderedMap<i32, &Str> = OrderedMap.new(heap)
+    mut down: OrderedMap<i32, &Str> = OrderedMap.new(heap)
     Out.print(up == down)
     for key in 0..100_i32 {
         up.insert(key, "a").drop()

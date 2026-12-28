@@ -16,7 +16,7 @@ comptime WIDE_PLACE_LEN: usize = 20
 pub struct End { pub from: usize, pub to: usize, pub count: u64 }
 
 impl End {
-    pub fn find(bytes: &[u8]) -> Result[End, ArchiveError] {
+    pub fn find(bytes: &[u8]) -> Result<End, ArchiveError> {
         if bytes.len() < END_LEN {
             fail ArchiveError.CutShort
         }
@@ -60,7 +60,7 @@ impl End {
 
 /// The end at `at`, and the one with wide numbers that it may have before it.
 @derive(Copy)
-struct Ends { bytes: &[u8], at: usize, wide: Option[usize] }
+struct Ends { bytes: &[u8], at: usize, wide: Option<usize> }
 
 impl Ends {
     /// The number that has `len` bytes at `narrow` of the one, and `wide_len` at `wide` of the other. The first may be all ones, and else says the same.
@@ -70,7 +70,7 @@ impl Ends {
         len: usize,
         wide: usize,
         wide_len: usize,
-    ) -> Result[u64, ArchiveError] {
+    ) -> Result<u64, ArchiveError> {
         let here = number(self.bytes, self.at + narrow, len)
         let from = self.wide else { return Ok(here) }
         let there = number(self.bytes, from + wide, wide_len)
@@ -83,7 +83,7 @@ impl Ends {
 }
 
 /// Where the wide end stands that the one at `at` has before it, or `None` where it has none.
-fn wide_end(bytes: &[u8], at: usize) -> Result[Option[usize], ArchiveError] {
+fn wide_end(bytes: &[u8], at: usize) -> Result<Option<usize>, ArchiveError> {
     if at < WIDE_PLACE_LEN || !is_at(bytes, at - WIDE_PLACE_LEN, WIDE_PLACE) {
         return Ok(None)
     }

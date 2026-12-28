@@ -42,14 +42,14 @@ export fn tell_report(heap: Heap, report: &Report)
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
-export fn print_all(heap: Heap, text: &Str) -> Result[(), LoadError]
+export fn print_all(heap: Heap, text: &Str) -> Result<(), LoadError>
         uses Out {
     of_path(heap, "<stdout>", Out.write(text.as_bytes()))
 }
 
 /// Keeps what is printed.
 @when(test)
-export struct Printed { export text: Mutex[String] }
+export struct Printed { export text: Mutex<String> }
 
 @when(test)
 impl Printed {
@@ -64,11 +64,11 @@ impl Printed {
 }
 
 impl Out for &Printed {
-    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         Ok(self.keep(bytes))
     }
 
-    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         Ok(self.keep(bytes))
     }
 }
@@ -78,11 +78,11 @@ impl Out for &Printed {
 struct Full { }
 
 impl Out for Full {
-    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         fail IoError.NoSpace
     }
 
-    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         fail IoError.NoSpace
     }
 }

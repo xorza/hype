@@ -36,7 +36,7 @@ impl Outcome {
     }
 
     /// What stands before the first `: panic: ` it wrote: the file, the line and the column.
-    fn panic_place(self: &Self, heap: Heap) -> Option[String] {
+    fn panic_place(self: &Self, heap: Heap) -> Option<String> {
         for line in self.error.text(heap).as_str().lines() {
             if line.find(": panic: ") is Some(at) {
                 return Some(String.from(heap, &line[..at]))
@@ -50,7 +50,7 @@ impl Outcome {
 /// that never stops writing fills no memory.
 export struct Tail {
     /// Those that came last, and as many as are kept before them, so no byte is moved.
-    parts: Array[Vec[u8], 2],
+    parts: Array<Vec<u8>, 2>,
     last: usize,
     /// How many came before both.
     dropped: usize,
@@ -95,7 +95,7 @@ impl Tail {
     }
 
     /// The last bytes, `KEPT_MAX` at most.
-    fn kept(self: &Self, heap: Heap) -> Vec[u8] {
+    fn kept(self: &Self, heap: Heap) -> Vec<u8> {
         mut kept = Vec.from_slice(heap, &self.parts[1 - self.last][self.excess()..])
         kept.push_all(self.parts[self.last].as_slice())
         kept.move()

@@ -39,11 +39,11 @@ main.main() -> ()
       Literal (): ()
 main.play() -> ()
   Block: ()
-main.sized(rows: &Array[u8, 8]) -> usize
+main.sized(rows: &Array<u8, 8>) -> usize
   Block: usize
     value: Call depth_of: usize
       Unsize: &[u8]
-        Binding rows: &Array[u8, 8]
+        Binding rows: &Array<u8, 8>
 main.skip() -> ()
   Block: ()
     value: Call skip_comment: ()

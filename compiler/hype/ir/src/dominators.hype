@@ -15,22 +15,22 @@ use syntax.node.NodeId
 /// that dominates it.
 pub struct Dominators {
     /// The nearest one of each block, by its index, but of the first, whose own is itself.
-    above: Vec[BlockId],
+    above: Vec<BlockId>,
     /// The same as far as `find` knows it: what it learns of a block that it was at already changes the
     /// tree of `above` in the next round, as the depths and the jumps below the block are of the old one.
-    found: Vec[Option[BlockId]],
+    found: Vec<Option<BlockId>>,
     /// How many are above each, and one of them to jump to on the way up, so far up that a way takes
     /// steps by the logarithm of its length, as in
     /// [Myers's stack](https://publications.mpi-cbg.de/Myers_1983_6328.pdf). The arms of a `match` are
     /// one way, as long as they are many, and all meet at its end.
-    depths: Vec[usize],
-    jumps: Vec[BlockId],
+    depths: Vec<usize>,
+    jumps: Vec<BlockId>,
     /// The place of each in a walk down the tree they make, and how many are under it, itself among
     /// them: one dominates those whose places are its own and as many after it.
-    places: Vec[usize],
-    counts: Vec[usize],
+    places: Vec<usize>,
+    counts: Vec<usize>,
     /// The place the next block under each has.
-    next: Vec[usize],
+    next: Vec<usize>,
 }
 
 impl Dominators {
@@ -211,7 +211,7 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
     // A way down from each block of which another leaves: the nearest above two is that of the walk up.
     let long = 40_usize
     let parts = (0..long).map(|block| [block + 1, long + 1 + block]).collect(heap)
-    mut ways: Vec[&[usize]] = Vec.new(heap)
+    mut ways: Vec<&[usize]> = Vec.new(heap)
     for part in &parts {
         ways.push(part)
     }
@@ -237,7 +237,7 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
     for _ in 0..400_usize {
         // A block before each leads to it, and what is left of the ways goes anywhere: back into the
         // middle of a loop too.
-        mut parts: Vec[Array[usize, 2]] = Vec.filled(heap, count, [0, 0])
+        mut parts: Vec<Array<usize, 2>> = Vec.filled(heap, count, [0, 0])
         for block in 1..count {
             mut from = random.below(block)
             while parts[from][1] != 0 {
@@ -253,14 +253,14 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
                 }
             }
         }
-        mut ways: Vec[&[usize]] = Vec.new(heap)
+        mut ways: Vec<&[usize]> = Vec.new(heap)
         for part in &parts {
             ways.push(part)
         }
         assert(dominators.find(&graph(heap, ways.as_slice())))
         for by in 0..count {
-            mut is_reached: Vec[bool] = Vec.filled(heap, count, false)
-            mut waiting: Vec[usize] = Vec.new(heap)
+            mut is_reached: Vec<bool> = Vec.filled(heap, count, false)
+            mut waiting: Vec<usize> = Vec.new(heap)
             if by != 0 {
                 waiting.push(0)
             }

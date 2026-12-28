@@ -21,11 +21,11 @@ use syntax.node.Mutability
 /// Every impl of a trait whose header is read without an error.
 pub struct ImplIndex {
     /// By their trait, and those of one in order.
-    rows: Vec[(def: DefId, block: ImplId)],
-    keys: Interner[Key],
+    rows: Vec<(def: DefId, block: ImplId)>,
+    keys: Interner<Key>,
     /// Those of each of `keys`, in order.
-    by_key: Groups[ImplId],
-    kept: BitSet[ImplBlock],
+    by_key: Groups<ImplId>,
+    kept: BitSet<ImplBlock>,
 }
 
 /// What a type is, with nothing said of its parts. Two types of two heads are never one, and an impl for a
@@ -91,7 +91,7 @@ impl ImplIndex {
     }
 
     /// Of `rows`, each a block and the trait of its header, those of one trait in order.
-    pub fn of(program: &Program, mut rows: Vec[(def: DefId, block: ImplId)]) -> ImplIndex {
+    pub fn of(program: &Program, mut rows: Vec<(def: DefId, block: ImplId)>) -> ImplIndex {
         let heap = program.heap
         rows.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
         mut kept = BitSet.new(heap, program.defs.impls.len())
@@ -150,7 +150,7 @@ pub struct OfHead { own: &[ImplId], any: &[ImplId], next: usize }
 impl Iterator for OfHead {
     type Item = ImplId
 
-    fn next(self: &mut Self) -> Option[ImplId] {
+    fn next(self: &mut Self) -> Option<ImplId> {
         self.next += 1
         let nth = self.next - 1
         if nth < self.own.len() {
@@ -165,14 +165,14 @@ test "an impl is found by what its type is outermost, and one for any type by ea
         trait Named { }
         struct A { }
         struct B { }
-        struct C[T] { of: T }
+        struct C<T> { of: T }
         impl Named for u8 { }
         impl Named for A { }
-        impl Named for C[u8] { }
-        impl Named for C[A] { }
-        impl[T] Named for &T { }
+        impl Named for C<u8> { }
+        impl Named for C<A> { }
+        impl<T> Named for &T { }
         trait Every { }
-        impl[T] Every for T { }
+        impl<T> Every for T { }
         fn main() { }
     ")
     let program = &of.program

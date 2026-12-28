@@ -86,7 +86,7 @@ src/main.hype:116:9: error: a reference from `shape` is stored in what `shelf` r
         shelf.last = last
         ^^^^^
 src/main.hype:120:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
-fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
+fn keep_inner<T: Shape>(shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
                                                              ^^^^^
 src/main.hype:129:25: error: `n` ends while a reference to it is still used
     hand(shelf, View(n: &n))

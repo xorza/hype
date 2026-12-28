@@ -23,8 +23,8 @@ use webpki.end_entity.EndEntityCert
 /// all of the same settings.
 export struct ServerConfig {
     /// One at least.
-    certified: Vec[CertifiedKey],
-    pub client_auth: Option[ClientAuth],
+    certified: Vec<CertifiedKey>,
+    pub client_auth: Option<ClientAuth>,
     pub ticketer: TicketRotator,
     /// The highest version that it speaks, which a test alone holds to 1.2.
     pub highest: ProtocolVersion,
@@ -67,7 +67,7 @@ impl ServerConfig {
     }
 
     /// The ticket that a client keeps `session` as, or `None` where it is too long for one.
-    pub fn seal_session(self: &Self, heap: Heap, session: &ServerSessionValue) -> Option[Vec[u8]]
+    pub fn seal_session(self: &Self, heap: Heap, session: &ServerSessionValue) -> Option<Vec<u8>>
             uses Clock, Random {
         mut plain = session.get_encoding(heap)
         let ticket = self.ticketer.encrypt(heap, plain.as_slice())
@@ -76,7 +76,7 @@ impl ServerConfig {
     }
 
     /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
-    pub fn open_session(self: &Self, heap: Heap, ticket: &[u8]) -> Option[ServerSessionValue]
+    pub fn open_session(self: &Self, heap: Heap, ticket: &[u8]) -> Option<ServerSessionValue>
             uses Clock, Random {
         mut plain = self.ticketer.decrypt(heap, ticket)?
         let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
@@ -101,7 +101,7 @@ impl ServerConfig {
     /// The certificate for a client that asks for this name and takes these signatures.
     pub fn certified_for(
         self: &Self,
-        name: Option[&Str],
+        name: Option<&Str>,
         schemes: &[SignatureScheme],
     ) -> &CertifiedKey {
         if self.certified.len() > 1 {
@@ -116,7 +116,7 @@ impl ServerConfig {
 }
 
 /// Whether a client that asks for `name` may be shown it. One that names none takes any.
-fn is_for(certified: &CertifiedKey, name: Option[&Str]) -> bool {
+fn is_for(certified: &CertifiedKey, name: Option<&Str>) -> bool {
     let name = name else { return true }
     let name = DnsName.parse(name) else { return false }
     let cert = EndEntityCert.from_der(certified.cert[0].bytes.as_slice()) catch _ { return false }

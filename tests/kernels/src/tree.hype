@@ -7,10 +7,10 @@ use mixed.mixed
 use std.bench.{Bench, hidden}
 
 /// A binary tree that is not kept even, its nodes in one list.
-pub struct Tree { nodes: Vec[Node] }
+pub struct Tree { nodes: Vec<Node> }
 
 /// A place is the index of a node.
-struct Node { key: u64, less: Option[usize], greater: Option[usize] }
+struct Node { key: u64, less: Option<usize>, greater: Option<usize> }
 
 impl Tree {
     pub fn new(heap: Heap) -> Tree {

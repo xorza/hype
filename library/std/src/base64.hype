@@ -29,10 +29,10 @@ comptime FILL = 0x3d_u8
 
 /// What stands for no letter.
 comptime NONE = 0x80_u8
-comptime VALUES: Array[Array[u8, 256], 2] = [values_of(STANDARD), values_of(URL)]
+comptime VALUES: Array<Array<u8, 256>, 2> = [values_of(STANDARD), values_of(URL)]
 
-fn values_of(letters: &Str) -> Array[u8, 256] {
-    mut values: Array[u8, 256] = Array.filled(NONE)
+fn values_of(letters: &Str) -> Array<u8, 256> {
+    mut values: Array<u8, 256> = Array.filled(NONE)
     for at in 0..64_usize {
         values[usize.from(letters.as_bytes()[at])] = u8.from(at)
     }
@@ -54,7 +54,7 @@ impl Show for Base64 {
             .Standard => STANDARD.as_bytes(),
             .Url => URL.as_bytes(),
         }
-        mut room: Array[u8, PIECE_LETTERS] = Array.filled(0)
+        mut room: Array<u8, PIECE_LETTERS> = Array.filled(0)
         mut at = 0_usize
         while at < self.bytes.len() {
             let piece = &self.bytes[at..at + min(self.bytes.len() - at, PIECE)]
@@ -89,7 +89,7 @@ impl Show for Base64 {
 
 /// The bytes that a text writes. Each value has one text alone, which `of` gives: any other is an error, as one broken into lines
 /// is, one with bits that no byte has, and one whose `=` are missing or not to be there.
-export fn read(heap: Heap, text: &Str, alphabet: Alphabet) -> Result[Vec[u8], TextError] {
+export fn read(heap: Heap, text: &Str, alphabet: Alphabet) -> Result<Vec<u8>, TextError> {
     let all = text.as_bytes()
     let bytes = read_letters(heap, all, alphabet) else {
         fail TextError(at: first_wrong(all, alphabet))
@@ -97,7 +97,7 @@ export fn read(heap: Heap, text: &Str, alphabet: Alphabet) -> Result[Vec[u8], Te
     Ok(bytes.move())
 }
 
-fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option[Vec[u8]] {
+fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option<Vec<u8>> {
     let letters = match alphabet {
         .Url => all,
         .Standard => if all.len() % 4 != 0 {

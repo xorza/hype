@@ -40,10 +40,10 @@ pub enum ParamOrigin {
 pub enum GenericKind {
     /// A type parameter, with the type a type written without its argument takes, where the
     /// parameter has one: `A = Heap`.
-    Ty(default: Option[TyDefault], marks: Marks),
+    Ty(default: Option<TyDefault>, marks: Marks),
     /// A `comptime` parameter, a value of an integer type: none where the type written is
     /// another, which is reported.
-    Value(value: Result[IntType, Reported]),
+    Value(value: Result<IntType, Reported>),
 }
 
 impl GenericKind {
@@ -65,7 +65,7 @@ impl GenericKind {
 /// The type a parameter takes where a type is written without its argument: written at
 /// `node`, read when first taken, in the scope of the parameters before it.
 @derive(Copy, Eq)
-pub struct TyDefault { pub node: NodeId, pub ty: Lazy[TyId] }
+pub struct TyDefault { pub node: NodeId, pub ty: Lazy<TyId> }
 
 /// A parameter of a struct or an enum marked `@exact`, by its place in `Program.generic_params`.
 @derive(Copy, Eq)
@@ -107,7 +107,7 @@ pub comptime NOT_HELD: Held = Held(by_value: false, invariant: false, lent: fals
 
 /// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
 /// parameter as its type, a value parameter as its value.
-pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
+pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result<Arg, Reported> {
     let param = program.defs.generic_params[generics.start() + nth]
     Ok(match param.kind {
         .Ty(marks:, ..) => Arg.Ty(
@@ -122,7 +122,7 @@ pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg
 
 /// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
 /// is reported.
-pub fn own_args(program: &mut Program, owner: DefId) -> Option[ArgsId] {
+pub fn own_args(program: &mut Program, owner: DefId) -> Option<ArgsId> {
     let generics = program.defs.generics[owner]
     mut args = Vec.new(program.heap)
     for nth in 0..generics.len() {

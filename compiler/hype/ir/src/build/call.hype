@@ -23,7 +23,7 @@ use syntax.node.Linkage
 use target.platform.Os
 
 /// Reports a function or a variable of the system's library, `def`, on Linux, which has none.
-pub(parent) fn held_to_library(b: &Building, def: DefId) -> Result[(), Unbuilt] {
+pub(parent) fn held_to_library(b: &Building, def: DefId) -> Result<(), Unbuilt> {
     let program = b.program
     if program.target.os == Os.Linux && program.library_of(def) is None {
         fail Unbuilt.NoExtern(def)
@@ -37,7 +37,7 @@ pub(parent) fn call_any(
     callee: mir.Callee,
     args: &[Operand],
     dest: Place,
-) -> Result[(), Unbuilt] {
+) -> Result<(), Unbuilt> {
     let program = b.program
     let (callee: target, state:) = match callee {
         .Virtual(slot:, ..) => {
@@ -97,7 +97,7 @@ fn instruction(
     intrinsic: Intrinsic,
     args: &[Operand],
     dest: Place,
-) -> Result[bool, Unbuilt] {
+) -> Result<bool, Unbuilt> {
     let program = b.program
     let is_linux = program.target.os == Os.Linux
     let value = match intrinsic {
@@ -204,7 +204,7 @@ fn instruction(
 fn call(
     b: &mut Building,
     callee: Callee,
-    state: Option[Name],
+    state: Option<Name>,
     params: &[TyId],
     ret: TyId,
     args: &[Operand],
@@ -359,7 +359,7 @@ fn runtime(
     program: &Program,
     callee: InstanceId,
     intrinsic: Intrinsic,
-) -> Result[InstanceId, Unbuilt] {
+) -> Result<InstanceId, Unbuilt> {
     match program.runtime_function(intrinsic) {
         Some(runtime) => Ok(runtime),
         None => fail Unbuilt.NoRuntime(program.instances[callee].def),

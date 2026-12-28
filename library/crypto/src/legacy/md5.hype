@@ -14,20 +14,20 @@ export comptime SIZE = 16_usize
 
 export comptime BLOCK_SIZE = 64_usize
 
-comptime INIT: Array[u32, 4] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]
+comptime INIT: Array<u32, 4> = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]
 
 /// An MD5 that is being computed.
-export struct Digest { pub s: Array[u32, 4], x: Array[u8, BLOCK_SIZE], nx: usize, len: u64 }
+export struct Digest { pub s: Array<u32, 4>, x: Array<u8, BLOCK_SIZE>, nx: usize, len: u64 }
 
 impl Digest {
     export fn new() -> Digest {
         Digest(s: INIT, x: Array.filled(0), nx: 0, len: 0)
     }
 
-    fn check_sum(self: &mut Self) -> Array[u8, SIZE] {
+    fn check_sum(self: &mut Self) -> Array<u8, SIZE> {
         let len = self.len
         // Padding. Add a 1 bit and 0 bits until 56 bytes mod 64.
-        mut tmp = Array[u8, 72].filled(0)
+        mut tmp = Array<u8, 72>.filled(0)
         tmp[0] = 0x80
         let t = usize.from(if len % 64 < 56 { 56 - len % 64 } else { 64 + 56 - len % 64 })
 
@@ -36,7 +36,7 @@ impl Digest {
         self.write(&tmp[..t + 8])
         assert(self.nx == 0)
 
-        mut digest = Array[u8, SIZE].filled(0)
+        mut digest = Array<u8, SIZE>.filled(0)
         for i in 0..4_usize {
             le_put_u32(&mut digest[i * 4..], self.s[i])
         }
@@ -95,7 +95,7 @@ impl Hash for Digest {
 }
 
 /// The MD5 of `data`.
-export fn sum(data: &[u8]) -> Array[u8, SIZE] {
+export fn sum(data: &[u8]) -> Array<u8, SIZE> {
     mut d = Digest.new()
     d.write(data)
     d.check_sum()

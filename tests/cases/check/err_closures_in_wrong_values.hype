@@ -3,7 +3,7 @@ name = "corpus.err_closures_in_wrong_values"
 //- src/main.hype
 // What is asked of a whole body is asked of the closures within a wrong value too.
 fn each(f: &fn(i32)) { }
-fn once[T](f: fn() -> T) -> T { f() }
+fn once<T>(f: fn() -> T) -> T { f() }
 fn put(n: i32) { }
 fn b() { k = once(|| (x: put, y: 1_i32)) }
 fn c() { let k = once(|| (x: put, y: 1_i32)) }

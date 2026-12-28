@@ -4,13 +4,13 @@ unsafe = true
 //- src/main.hype
 // Where a place is: a field, an index, a range, and what a reference and a pointer lead to.
 @intrinsic
-fn size_of[T]() -> usize
+fn size_of<T>() -> usize
 
 @intrinsic
 unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)
 
 @lang
-impl[T] *T {
+impl<T> *T {
     @intrinsic
     pub unsafe fn add(self: Self, count: usize) -> *T
 
@@ -19,14 +19,14 @@ impl[T] *T {
 }
 
 @lang
-impl[T] [T] {
+impl<T> [T] {
     @intrinsic
     pub fn len(self: &Self) -> usize
 }
 
-struct Row { cells: Array[u16, 4], next: &u8 }
+struct Row { cells: Array<u16, 4>, next: &u8 }
 
-struct Odd { a: Array[u8, 12] }
+struct Odd { a: Array<u8, 12> }
 
 @cold fn cell(rows: &[Row], y: usize, x: usize) -> u16 { rows[y].cells[x] }
 
@@ -75,7 +75,7 @@ fn main() {
     cell(&rows, 0, 1).drop()
     part(&rows, 0).len().drop()
     next(&&rows[0]).drop()
-    size_of[Row]().drop()
+    size_of<Row>().drop()
     let odd = Odd(a: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
     unsafe {
         between(past(&odd, 1), &odd).drop()

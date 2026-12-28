@@ -160,7 +160,7 @@ pub comptime WHOLE: &[Packed] = &[
 ]
 
 /// Streams with nothing around them, in base 16, and what they give where they are right.
-pub comptime RAW: &[(hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[
+pub comptime RAW: &[(hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[
     (hex: "0000000000", gives: None),
     (hex: "0300", gives: Some((len: 0, sum: 0x00000001))),
     (hex: "06", gives: None),
@@ -189,7 +189,7 @@ pub comptime RAW: &[(hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[
 ]
 
 /// How long zlib's levels 1, 6 and 9 make 2,000 lines of a log, and 40,000 grains.
-pub comptime LOG: Array[usize, 3] = [19492, 12644, 12259]
+pub comptime LOG: Array<usize, 3> = [19492, 12644, 12259]
 pub comptime LOG_SUM = 0x77e66fd1_u32
-pub comptime GRAIN: Array[usize, 3] = [30725, 19387, 19774]
+pub comptime GRAIN: Array<usize, 3> = [30725, 19387, 19774]
 pub comptime GRAIN_SUM = 0xee964e32_u32

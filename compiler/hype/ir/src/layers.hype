@@ -8,13 +8,13 @@ use core.vec.Vec
 /// one calls only what is in the layers before its own, and itself or others of its ring.
 pub struct Layers {
     /// That of each function, by its place in the program.
-    of: Vec[usize],
+    of: Vec<usize>,
     /// Whether each calls itself, by itself or through others.
-    are_rings: Vec[bool],
+    are_rings: Vec<bool>,
 }
 
 /// What each function calls, by its place.
-pub struct Calls { list: Vec[usize], starts: Vec[usize] }
+pub struct Calls { list: Vec<usize>, starts: Vec<usize> }
 
 impl Calls {
     pub fn new(heap: Heap) -> Self {
@@ -57,11 +57,11 @@ impl Layers {
     pub fn find(heap: Heap, calls: &Calls) -> Self {
         let count = calls.len()
         mut met = (0..count).map(|_| Met(at: 0, low: 0, is_on_stack: false)).collect(heap)
-        mut layer_of: Vec[usize] = Vec.filled(heap, count, 0_usize)
-        mut are_rings: Vec[bool] = Vec.filled(heap, count, false)
-        mut stack: Vec[usize] = Vec.new(heap)
+        mut layer_of: Vec<usize> = Vec.filled(heap, count, 0_usize)
+        mut are_rings: Vec<bool> = Vec.filled(heap, count, false)
+        mut stack: Vec<usize> = Vec.new(heap)
         // The functions the walk is in, and how many calls of each it took.
-        mut walk: Vec[(caller: usize, taken: usize)] = Vec.new(heap)
+        mut walk: Vec<(caller: usize, taken: usize)> = Vec.new(heap)
         mut met_count = 0_usize
         for first in 0..count {
             if met[first].at != 0 {
@@ -135,7 +135,7 @@ impl Layers {
 
     /// Every function, those of the first layer first, and of each the largest first, so that the threads that take them in this order do
     /// not end by waiting for one.
-    pub fn order(self: &Self, heap: Heap, size: &fn(usize) -> usize) -> Vec[usize] {
+    pub fn order(self: &Self, heap: Heap, size: &fn(usize) -> usize) -> Vec<usize> {
         mut order = (0..self.of.len()).collect(heap)
         order.as_mut_slice().sort_by(|a, b| {
             match self.of[*a].cmp(&self.of[*b]) {
@@ -155,7 +155,7 @@ impl Layers {
 test "a function is after all it calls but those of its ring" fn(heap: Heap) {
     // 0 starts the program. 1, 2 and 3 are a ring that calls 5; 4 calls itself; 6 calls nothing and
     // nothing calls it; 7 calls both 0 and 4, one of them twice.
-    let callees: Array[&[usize], 8] = [&[1, 5], &[2], &[3, 5], &[1], &[4], &[], &[], &[0, 4, 0]]
+    let callees: Array<&[usize], 8> = [&[1, 5], &[2], &[3, 5], &[1], &[4], &[], &[], &[0, 4, 0]]
     mut calls = Calls.new(heap)
     for callees in &callees {
         calls.start()
@@ -165,7 +165,7 @@ test "a function is after all it calls but those of its ring" fn(heap: Heap) {
     }
     let layers = Layers.find(heap, &calls)
     // Four alone, five and six, then the ring, then what calls into it, and what calls that.
-    let expected: Array[usize, 8] = [2, 1, 1, 1, 0, 0, 0, 3]
+    let expected: Array<usize, 8> = [2, 1, 1, 1, 0, 0, 0, 3]
     for function in 0..callees.len() {
         assert(layers.of(function) == expected[function])
     }

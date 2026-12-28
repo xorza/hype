@@ -41,7 +41,7 @@ pub enum LangOperator {
 @derive(Copy, Eq)
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
-comptime LANG_OPERATORS: Array[LangOperator, 33] = [
+comptime LANG_OPERATORS: Array<LangOperator, 33> = [
     LangOperator.Binary(BinOp.Add),
     LangOperator.Binary(BinOp.Sub),
     LangOperator.Binary(BinOp.Mul),
@@ -79,7 +79,7 @@ comptime LANG_OPERATORS: Array[LangOperator, 33] = [
 
 impl LangOperator {
     /// The trait and the name of its function, where the operator has one.
-    pub fn method(self: Self) -> Option[OperatorMethod] {
+    pub fn method(self: Self) -> Option<OperatorMethod> {
         Some(match self {
             .Binary(.Add) => OperatorMethod(item: LangItem.Add, name: "add"),
             .Binary(.Sub) => OperatorMethod(item: LangItem.Sub, name: "sub"),
@@ -119,7 +119,7 @@ impl LangOperator {
     }
 
     /// The library's function that a call of it on such a type runs, of that type alone, where one does.
-    pub fn runs(self: Self) -> Option[LangItem] {
+    pub fn runs(self: Self) -> Option<LangItem> {
         match self {
             .Parse => Some(LangItem.ParseNumber),
             .Hash => Some(LangItem.HashNumber),
@@ -128,7 +128,7 @@ impl LangOperator {
     }
 
     /// The operator whose function is `name` of the trait `item`.
-    pub fn find(item: LangItem, name: &Str) -> Option[Self] {
+    pub fn find(item: LangItem, name: &Str) -> Option<Self> {
         for operator in &LANG_OPERATORS {
             if operator.method() == Some(OperatorMethod(item:, name:)) {
                 return Some(*operator)

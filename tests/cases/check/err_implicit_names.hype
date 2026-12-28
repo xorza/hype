@@ -2,9 +2,9 @@
 name = "corpus.err_implicit_names"
 //- src/main.hype
 // A name of the language's that a program declares is its own there, also where the marker is wrong.
-@lang(T) enum Option[T] { Full(it: T), Empty }
-fn a() -> Option[i32] { None }
-fn b() -> Option[i32] { Some(1) }
-fn c() -> Option[i32] { Option.Full(1) }
-fn d(x: Option[i32]) { x is Some(_) }
+@lang(T) enum Option<T> { Full(it: T), Empty }
+fn a() -> Option<i32> { None }
+fn b() -> Option<i32> { Some(1) }
+fn c() -> Option<i32> { Option.Full(1) }
+fn d(x: Option<i32>) { x is Some(_) }
 fn main() { }

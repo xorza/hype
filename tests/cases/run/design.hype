@@ -19,13 +19,13 @@ use std.out.Out
 // The one field of a variant is given by its place, and `?` converts by `From`.
 enum Error { Empty, Parse(cause: ParseError) }
 
-impl From[ParseError] for Error {
+impl From<ParseError> for Error {
     fn from(e: ParseError) -> Error {
         Error.Parse(e.move())
     }
 }
 
-fn load(text: &Str) -> Result[i32, Error] {
+fn load(text: &Str) -> Result<i32, Error> {
     if text.is_empty() {
         fail Error.Empty
     }
@@ -64,7 +64,7 @@ fn opposite(side: Side) -> Side {
 }
 
 // Digits in the order the values end in.
-struct Digit { n: i32, state: &Atomic[i32] }
+struct Digit { n: i32, state: &Atomic<i32> }
 
 impl Destroy for Digit {
     fn destroy(self: &mut Self) {
@@ -72,7 +72,7 @@ impl Destroy for Digit {
     }
 }
 
-fn digit(n: i32, state: &Atomic[i32]) -> Digit
+fn digit(n: i32, state: &Atomic<i32>) -> Digit
         uses Out {
     Out.print(n)
     Digit(n:, state:)
@@ -80,7 +80,7 @@ fn digit(n: i32, state: &Atomic[i32]) -> Digit
 
 struct Pair { z: Digit, a: Digit }
 
-fn names[T](value: &T)
+fn names<T>(value: &T)
         uses Out {
     comptime for f in T.fields {
         Out.print(f.name)
@@ -88,9 +88,9 @@ fn names[T](value: &T)
 }
 
 // Parentheses end the effects of a `fn` type before a `dyn` that is none.
-struct Handle[@unsized A, @unsized B] { call: &A, shown: &B }
+struct Handle<@unsized A, @unsized B> { call: &A, shown: &B }
 
-fn use_handle(handle: Handle[(fn() uses dyn Out), dyn Show])
+fn use_handle(handle: Handle<(fn() uses dyn Out), dyn Show>)
         uses Out {
     (handle.call)()
     Out.print(handle.shown)

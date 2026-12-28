@@ -78,7 +78,7 @@ impl char {
 
     /// What it stands for as a digit in `base`, 2 to 36: after `9` come the letters, large or
     /// small. `None` where it is no digit of it.
-    export fn digit(self: Self, base: u32) -> Option[u32] {
+    export fn digit(self: Self, base: u32) -> Option<u32> {
         assert(base >= 2)
         assert(base <= 36)
         let number = u32.from(self)
@@ -96,7 +96,7 @@ impl char {
 }
 
 /// The UTF-8 of `value`, in the first of `room`.
-export fn encode(value: char, room: &mut Array[u8, 4]) -> &Str {
+export fn encode(value: char, room: &mut Array<u8, 4>) -> &Str {
     let number = u32.from(value)
     // The bytes after the first, each of six bits.
     let more = if number < 0x80 {

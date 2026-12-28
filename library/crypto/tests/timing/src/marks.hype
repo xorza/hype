@@ -13,7 +13,7 @@ unsafe extern "$ORIGIN/libmarks.so" fn mark_public(bytes: *mut u8, len: usize)
 unsafe extern "$ORIGIN/libmarks.so" fn is_watched() -> i32
 
 /// `bytes`, of which nothing is to be told from now on.
-pub fn secret[comptime N: usize](bytes: Array[u8, N]) -> Array[u8, N] {
+pub fn secret<comptime N: usize>(bytes: Array<u8, N>) -> Array<u8, N> {
     mut bytes = bytes
     secret_part(&mut bytes)
     bytes
@@ -25,7 +25,7 @@ pub fn secret_part(bytes: &mut [u8]) {
 }
 
 /// Numbers that nobody is to be told.
-pub struct SecretRandom { asked: Atomic[u32] }
+pub struct SecretRandom { asked: Atomic<u32> }
 
 impl SecretRandom {
     pub fn new() -> SecretRandom {
@@ -36,7 +36,7 @@ impl SecretRandom {
 impl Random for SecretRandom {
     fn bits(self: &Self) -> u64 {
         mut bits = 0_u64
-        for byte in &secret(Array[u8, 8].filled(u8.wrapping_from(self.asked.add(1)))) {
+        for byte in &secret(Array<u8, 8>.filled(u8.wrapping_from(self.asked.add(1)))) {
             bits = bits << 8 | u64.from(*byte)
         }
         bits

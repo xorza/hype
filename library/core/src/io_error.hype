@@ -36,7 +36,7 @@ export enum IoError {
 impl Copy for IoError { }
 
 /// So what takes any error that this one becomes, as `Fs.replace`, takes this one.
-impl From[IoError] for IoError {
+impl From<IoError> for IoError {
     fn from(why: IoError) -> IoError {
         why
     }

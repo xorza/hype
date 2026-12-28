@@ -48,7 +48,7 @@ comptime FIRST_ROOM = 4096_usize
 pub struct DeframerVecBuffer {
     heap: Heap,
     /// The room, of which the bytes from `start` to `end` were received and are not discarded.
-    buf: Vec[u8],
+    buf: Vec<u8>,
     start: usize,
     end: usize,
 }
@@ -81,7 +81,7 @@ impl DeframerVecBuffer {
     ///
     /// The room doubles each time that all of it was used, so a connection that receives little holds little. One larger than a
     /// record takes was of a handshake, and is given back once it is empty.
-    pub fn unfilled(self: &mut Self, in_handshake: bool) -> Option[&mut [u8]] {
+    pub fn unfilled(self: &mut Self, in_handshake: bool) -> Option<&mut [u8]> {
         let allow_max = if in_handshake { MAX_HANDSHAKE_SIZE } else { MAX_WIRE_SIZE }
         if self.start > 0 {
             self.buf.as_mut_slice().copy_within(self.start..self.end, 0)

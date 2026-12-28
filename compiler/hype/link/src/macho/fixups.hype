@@ -120,7 +120,7 @@ pub(parent) fn filled_places(
     import_count: usize,
     addresses: usize,
     places: &[usize],
-) -> Vec[usize] {
+) -> Vec<usize> {
     mut filled = (0..import_count).map(|nth| SLOT_LEN * nth).collect(heap)
     for place in places {
         filled.push(addresses + *place)

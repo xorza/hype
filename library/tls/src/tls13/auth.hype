@@ -34,7 +34,7 @@ pub fn emit_certificate_verify(
     key: &SigningKey,
     scheme: SignatureScheme,
     message: &VerifyMessage,
-) -> Result[(), Error]
+) -> Result<(), Error>
         uses Random {
     let sig = key.sign(heap, scheme, message.as_slice()) else { fail Error.SigningFailed }
     let verify = DigitallySignedStruct.new(scheme, sig.move())

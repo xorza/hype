@@ -44,12 +44,12 @@ struct Seen {
     kind: HandshakeKind,
     protocol: String,
     /// The certificate of the other end, or nothing.
-    peer: Vec[u8],
+    peer: Vec<u8>,
     text: String,
 }
 
 /// What came of a connection at both ends.
-struct Ends { client: Result[Seen, TlsError], server: Result[Seen, TlsError] }
+struct Ends { client: Result<Seen, TlsError>, server: Result<Seen, TlsError> }
 
 /// Has a client ask for `name` and both ends write and read, once they agreed on keys.
 fn meet(heap: Heap, client: &ClientConfig, server: &ServerConfig, name: &Str) -> Ends
@@ -95,7 +95,7 @@ async fn serve(
     tcp: TcpStream,
     config: &ServerConfig,
     protocols: &[&Str],
-) -> Result[Seen, TlsError]
+) -> Result<Seen, TlsError>
         uses Clock, Net, Random, Tasks {
     let tls = TlsStream.accept(heap, tcp.move(), config, protocols, TIME).await()?
     defer tls.close()
@@ -111,7 +111,7 @@ async fn ask(
     config: &ClientConfig,
     name: &Str,
     protocols: &[&Str],
-) -> Result[Seen, TlsError]
+) -> Result<Seen, TlsError>
         uses Clock, Net, Random, Tasks {
     let name = some(ServerName.parse(name))
     let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols, TIME).await()?
@@ -136,10 +136,10 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
     )
 }
 
-async fn read_all(heap: Heap, tls: &TlsStream) -> Result[String, TlsError]
+async fn read_all(heap: Heap, tls: &TlsStream) -> Result<String, TlsError>
         uses Clock, Net, Random {
     mut all = Vec.new(heap)
-    mut some = Array[u8, 100].filled(0)
+    mut some = Array<u8, 100>.filled(0)
     loop {
         let count = tls.read(&mut some).await()?
         if count == 0 {
@@ -463,7 +463,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
                                 ).await()
                                 let tls = connected catch why { panic("${why}") }
                                 defer tls.close()
-                                mut room: Array[u8, 6] = Array.filled(0)
+                                mut room: Array<u8, 6> = Array.filled(0)
                                 mut count = 0_usize
                                 while count < room.len() {
                                     count += tls.read(
@@ -484,7 +484,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
 }
 
 /// Writes as an end that has no other key does, by a key that seals one record more.
-async fn wear_out(heap: Heap, tcp: TcpStream, config: &ClientConfig) -> Result[(), TlsError]
+async fn wear_out(heap: Heap, tcp: TcpStream, config: &ClientConfig) -> Result<(), TlsError>
         uses Clock, Net, Random, Tasks {
     let name = some(ServerName.parse("example.com"))
     let tls = TlsStream.connect(heap, tcp.move(), config, name, &[], TIME).await()?
@@ -497,7 +497,7 @@ async fn wear_out(heap: Heap, tcp: TcpStream, config: &ClientConfig) -> Result[(
     tls.write("more".as_bytes()).await()
 }
 
-async fn read_whole(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> Result[String, TlsError]
+async fn read_whole(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> Result<String, TlsError>
         uses Clock, Net, Random, Tasks {
     let tls = TlsStream.accept(heap, tcp.move(), config, &[], TIME).await()?
     defer tls.close()
@@ -541,7 +541,7 @@ test "the other end is told that a connection closes as its key wore out" fn(hea
 enum Writes { Whole, InPart }
 
 /// Writes until it was told that a read failed.
-async fn write_until(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed: &Atomic[bool])
+async fn write_until(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed: &Atomic<bool>)
         uses Net {
     while !has_failed.load() {
         match how {
@@ -609,7 +609,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                             defer tls.close()
                             Tasks.sleep(Duration.from_s(1)).await().drop()
                             // A record that no key opens.
-                            mut record: Array[u8, 25] = Array.filled(0)
+                            mut record: Array<u8, 25> = Array.filled(0)
                             record[0] = 23
                             record[1] = 3
                             record[2] = 3

@@ -81,7 +81,7 @@ enum Held {
 }
 
 /// The kinds of data in the order that the file has them.
-comptime KINDS: Array[DatumKind, 3] = [DatumKind.ReadOnly, DatumKind.Addresses, DatumKind.Writable]
+comptime KINDS: Array<DatumKind, 3> = [DatumKind.ReadOnly, DatumKind.Addresses, DatumKind.Writable]
 
 /// Where everything of one file is, and the tables whose sizes say where what follows them is.
 struct Layout {
@@ -89,15 +89,15 @@ struct Layout {
     headers_len: usize,
     note: Part,
     /// The loader's tables, where it starts the program.
-    dynamic: Option[Dynamic],
+    dynamic: Option<Dynamic>,
     moved: Moved,
     protected: Protected,
     text: Part,
-    datas: Vec[DataPart],
+    datas: Vec<DataPart>,
     /// Where the data of each of `KINDS` starts in memory.
-    starts: Array[usize, 3],
+    starts: Array<usize, 3>,
     /// Where the eight bytes of each import are in memory.
-    slots: Vec[usize],
+    slots: Vec<usize>,
 }
 
 impl Layout {
@@ -137,7 +137,7 @@ impl Layout {
         mut last = text
         mut datas = Vec.new(heap)
         mut starts = [text.addr, text.addr, text.addr]
-        mut slots: Vec[usize] = Vec.new(heap)
+        mut slots: Vec<usize> = Vec.new(heap)
         mut protected = Protected(addr: 0, size: 0)
         for nth in 0..KINDS.len() {
             let kind = KINDS[nth]
@@ -198,7 +198,7 @@ impl Layout {
         self.datas.last().map(|data| data.part.end()) else self.text.end()
     }
 
-    fn segments(self: &Self, heap: Heap) -> Vec[Segment] {
+    fn segments(self: &Self, heap: Heap) -> Vec<Segment> {
         mut segments = Vec.new(heap)
         if self.dynamic.as_ref() is Some(dynamic) {
             // Before every other segment, as the format has it.
@@ -281,7 +281,7 @@ impl Executable {
         layout: &Layout,
         headers: Headers,
         debug_name: &Str,
-    ) -> Result[Self, LinkError] {
+    ) -> Result<Self, LinkError> {
         mut Headers(header:, segments:, sections:, names:, ..) = headers.move()
         let link_offset = next_multiple(layout.end(), 4)
         let checksum_at = next_multiple(link_offset + debug_name.len() + 1, 4)
@@ -327,7 +327,7 @@ impl Executable {
 }
 
 /// `name` is that of the executable's file.
-pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[Linked, LinkError]
+pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result<Linked, LinkError>
         uses Threads {
     mut data = lay_out_data(heap, object)
     let layout = Layout.new(heap, object, target, &data)
@@ -364,7 +364,7 @@ struct Said { kind: usize, flags: usize, offset: usize, addr: usize, size: usize
 
 /// The program headers of the executable of an object.
 @when(test)
-fn said_of(heap: Heap, executable: &[u8]) -> Vec[Said] {
+fn said_of(heap: Heap, executable: &[u8]) -> Vec<Said> {
     // Behind the header, which says after 56 bytes how many there are.
     (0..usize.from(executable[56]))
         .map(|nth| {

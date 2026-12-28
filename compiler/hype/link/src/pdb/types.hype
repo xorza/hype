@@ -59,22 +59,22 @@ pub(parent) comptime TAG: &Str = "tag$"
 pub(parent) struct Types {
     pub(parent) records: Records,
     /// The number of each type of the object, by its index.
-    pub(parent) numbers: Vec[usize],
+    pub(parent) numbers: Vec<usize>,
 }
 
 struct Writing {
     object: &Object,
     records: Records,
-    numbers: Vec[Option[usize]],
+    numbers: Vec<Option<usize>>,
     /// The fields of one type, and where those start that go to a record of their own.
     fields: File,
-    parts: Vec[usize],
+    parts: Vec<usize>,
     /// How many there are.
     count: usize,
     /// A name of two parts.
-    name: Vec[u8],
+    name: Vec<u8>,
     /// The numbers of what an enum holds as each variant with fields.
-    held: Vec[usize],
+    held: Vec<usize>,
 }
 
 impl Types {
@@ -102,7 +102,7 @@ impl Types {
 
 impl Writing {
     /// The number of a type, which is written with those that it names, if it is not.
-    fn number(self: &mut Self, id: Id[Type]) -> usize {
+    fn number(self: &mut Self, id: Id<Type>) -> usize {
         if self.numbers[id.index()] is Some(number) {
             return number
         }
@@ -206,7 +206,7 @@ impl Writing {
         }
     }
 
-    fn numbered(self: &Self, ty: Id[Type]) -> usize {
+    fn numbered(self: &Self, ty: Id<Type>) -> usize {
         self.numbers[ty.index()] else { panic("every type has its number by then") }
     }
 
@@ -237,7 +237,7 @@ impl Writing {
     /// Writes the fields that were put, the last ones first, and what the name has them. Gives its number.
     fn end(self: &mut Self, kind: usize, size: usize) -> usize {
         mut end = self.fields.len()
-        mut next: Option[usize] = None
+        mut next: Option<usize> = None
         loop {
             let start = self.parts.pop() else 0
             self.records.begin(LF_FIELDLIST)

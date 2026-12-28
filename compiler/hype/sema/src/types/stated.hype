@@ -1,4 +1,4 @@
-//! The associated types that bounds state: `[Item = i32]` of `I: Iterator[Item = i32]`. Where the bound
+//! The associated types that bounds state: `[Item = i32]` of `I: Iterator<Item = i32>`. Where the bound
 //! holds, `I.Item` is what it states, and who takes a type for `I` holds the type's own to it.
 
 use collections.id.Run
@@ -17,7 +17,7 @@ use types.subst.subst_args_in
 use types.vtable.trait_arg_count
 
 /// The bound `bound` with the arguments `args` put in, where the bounds `env` hold.
-pub fn asked_by(program: &mut Program, bound: Bound, args: ArgsId, env: Option[&Run]) -> Asked {
+pub fn asked_by(program: &mut Program, bound: Bound, args: ArgsId, env: Option<&Run>) -> Asked {
     let Bound(trait_ref: TraitRef(def:, args: own), stated: Stated(items:, tys:), ..) = bound
     let trait_ref = TraitRef(def:, args: subst_args_in(program, own, args, env))
     let tys = if items == NO_ITEMS { tys } else { subst_tys(program, tys, args, env) }
@@ -51,7 +51,7 @@ pub fn stated_by_dyn(program: &mut Program, dyn_ty: DynTy) -> Stated {
 
 /// Each type that `asked` states, with what the type that it asks its trait of has, where the bounds
 /// `env` hold.
-pub fn stated_pairs(program: &mut Program, asked: Asked, env: &Run) -> Vec[StatedPair] {
+pub fn stated_pairs(program: &mut Program, asked: Asked, env: &Run) -> Vec<StatedPair> {
     mut pairs = Vec.new(program.heap)
     let Asked(trait_ref:, stated: Stated(items:, tys:)) = asked
     if items == NO_ITEMS {
@@ -71,7 +71,7 @@ pub fn stated_pairs(program: &mut Program, asked: Asked, env: &Run) -> Vec[State
 
 /// The first associated type that `asked` states as another type than it is. One that is an error is
 /// told of already.
-pub fn stated_other(program: &mut Program, asked: Asked, env: &Run) -> Option[StatedPair] {
+pub fn stated_other(program: &mut Program, asked: Asked, env: &Run) -> Option<StatedPair> {
     for pair in stated_pairs(program, asked, env) {
         let holds_error = program.types.facts(pair.found).holds_error ||
             program.types.facts(pair.stated).holds_error
@@ -83,11 +83,11 @@ pub fn stated_other(program: &mut Program, asked: Asked, env: &Run) -> Option[St
 }
 
 /// What the bounds `env` state `assoc` as, or its own trait's, where it is one of an associated type.
-pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyId] {
+pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option<TyId> {
     if !program.traits.has_stated {
         return None
     }
-    mut held: Vec[Asked] = Vec.new(program.heap)
+    mut held: Vec<Asked> = Vec.new(program.heap)
     for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(Asked(trait_ref: bound.trait_ref, stated: bound.stated))
     }
@@ -104,7 +104,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyI
 }
 
 /// What `held`, or the bounds of a trait of theirs, state `assoc` as.
-pub fn stated_of(program: &mut Program, mut held: Vec[Asked], assoc: AssocTy) -> Option[TyId] {
+pub fn stated_of(program: &mut Program, mut held: Vec<Asked>, assoc: AssocTy) -> Option<TyId> {
     if !program.traits.has_stated {
         return None
     }
@@ -130,7 +130,7 @@ pub fn stated_of(program: &mut Program, mut held: Vec[Asked], assoc: AssocTy) ->
 
 /// Pushes to `held` what the trait of its entry at `nth` is built on, with what it states, but for
 /// what is there already. Taken for each entry in turn, it gives all that the first ones hold.
-pub fn push_built_on(program: &mut Program, held: &mut Vec[Asked], nth: usize) {
+pub fn push_built_on(program: &mut Program, held: &mut Vec<Asked>, nth: usize) {
     let trait_ref = held[nth].trait_ref
     for bound in program.defs.bounds[trait_ref.def] {
         let bound = program.defs.predicates[bound]

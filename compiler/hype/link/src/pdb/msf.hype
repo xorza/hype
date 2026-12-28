@@ -23,7 +23,7 @@ fn block_count(size: usize) -> usize {
 }
 
 /// The blocks after `last` that hold `size` bytes, none of them of a map, appended to `blocks`.
-fn take(last: &mut usize, size: usize, blocks: &mut Vec[usize]) {
+fn take(last: &mut usize, size: usize, blocks: &mut Vec<usize>) {
     for _ in 0..block_count(size) {
         *last += 1
         if is_free_map(*last) {
@@ -48,13 +48,13 @@ fn write_in(file: &mut File, blocks: &[usize], bytes: &[u8]) {
 }
 
 /// A file of streams, and where in it each starts.
-pub(parent) struct Streams { pub(parent) bytes: Vec[u8], pub(parent) starts: Vec[usize] }
+pub(parent) struct Streams { pub(parent) bytes: Vec<u8>, pub(parent) starts: Vec<usize> }
 
 /// A file of streams, Microsoft's
 /// [multi-stream file](https://llvm.org/docs/PDB/MsfFile.html): blocks of 4 KiB, a directory of
 /// which each stream takes, and in every 4096 blocks the second and the third for a map of the
 /// blocks that are free. None is: a program's file is written once.
-pub(parent) fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Streams, LinkError] {
+pub(parent) fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
     mut stream_blocks = 0_usize
     for stream in streams {
         stream_blocks += block_count(stream.len())

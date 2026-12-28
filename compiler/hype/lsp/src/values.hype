@@ -15,10 +15,10 @@ use syntax.ast.Ast
 struct Save {
     name: String,
     level: i64,
-    health: Array[f32, 4],
+    health: Array<f32, 4>,
     mark: char,
-    items: Vec[Item],
-    scores: OrderedMap[u8, Option[Nothing]],
+    items: Vec<Item>,
+    scores: OrderedMap<u8, Option<Nothing>>,
     none: (),
 }
 
@@ -26,7 +26,7 @@ struct Save {
 struct Nothing { }
 
 @derive(Encode)
-enum Item { Key, Potion(heals: f64), Map(of: String, folds: Option[u32]) }
+enum Item { Key, Potion(heals: f64), Map(of: String, folds: Option<u32>) }
 
 test "a value in the language's syntax is an expression to its parser" fn(heap: Heap) {
     mut scores = OrderedMap.new(heap)

@@ -53,26 +53,26 @@ struct State {
     registry: WlRegistry,
     globals: Globals,
     /// The first there is: a second one is for a second person at the same screen.
-    seat: Option[Seat],
+    seat: Option<Seat>,
     monitors: Monitors,
     pads: Pads,
     /// Once the program asked for them.
-    pad_devices: Option[PadDevices],
+    pad_devices: Option<PadDevices>,
     /// Once the program asked for a dialog or whether there are any.
-    portal: Option[Portal],
+    portal: Option<Portal>,
     /// What the compositor calls the last window that was exported, once it said it.
-    exported: Option[String],
-    windows: Vec[Toplevel],
-    events: Deque[Event],
+    exported: Option<String>,
+    windows: Vec<Toplevel>,
+    events: Deque<Event>,
     waker: Waker,
     /// What `poll` waits for, refilled at each turn.
-    files: Vec[system.pollfd],
+    files: Vec<system.pollfd>,
     window_next: u64,
     is_stopped: bool,
 }
 
 /// A session with the compositor that the environment names.
-pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
+pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     unsafe {
         let display = wayland.wl_display_connect(None) else { fail DesktopError.NoDesktop }
         let alarm_file = alarm.open() catch code {
@@ -88,13 +88,13 @@ pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
         (*windows.state).globals.check()?
         // What is there from the start did not change.
         (*windows.state).events.clear()
-        let windows: Box[dyn Windows] = Box.new(heap, windows.move())
+        let windows: Box<dyn Windows> = Box.new(heap, windows.move())
         windows.move()
     }
 }
 
 /// Dispatches until the compositor has done all that it was asked.
-unsafe fn roundtrip(state: *mut State) -> Result[(), DesktopError] {
+unsafe fn roundtrip(state: *mut State) -> Result<(), DesktopError> {
     unsafe {
         let display = (*state).display
         if wayland.wl_display_roundtrip(display) < 0 {
@@ -109,7 +109,7 @@ unsafe fn lost(display: *mut u8) -> DesktopError {
 
 /// Sends what is to be sent, and dispatches what came. It waits for an event of the compositor or a `Waker`, but not where
 /// `is_done` holds.
-unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), DesktopError] {
+unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), DesktopError> {
     unsafe {
         let display = (*state).display
         // Who reads has dispatched all that was read before.
@@ -176,7 +176,7 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
 
 /// What libwayland calls with each event of each object.
 extern fn dispatch(
-    kind: Option[*mut u8],
+    kind: Option<*mut u8>,
     object: *mut u8,
     opcode: u32,
     _message: *wl_message,
@@ -333,7 +333,7 @@ impl State {
     }
 
     /// What is to be told next.
-    fn next_event(self: &mut Self) -> Option[Event] {
+    fn next_event(self: &mut Self) -> Option<Event> {
         while self.events.pop_front() is Some(event) {
             // Not of a window that was closed since.
             let is_told = match event.window() {
@@ -393,7 +393,7 @@ impl Destroy for LinuxWindows {
 }
 
 impl Windows for LinuxWindows {
-    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError] {
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError> {
         unsafe {
             (*self.state).is_stopped = false
             loop {
@@ -438,7 +438,7 @@ impl Windows for LinuxWindows {
         }
     }
 
-    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+    fn monitors(self: &Self, heap: Heap) -> Vec<Monitor> {
         unsafe { (*self.state).monitors.list(heap) }
     }
 
@@ -468,7 +468,7 @@ impl Windows for LinuxWindows {
         }
     }
 
-    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
+    fn open(self: &mut Self, options: &WindowOptions) -> Result<WindowId, DesktopError> {
         unsafe {
             let state = &mut *self.state
             let id = WindowId(number: state.window_next)
@@ -545,7 +545,7 @@ impl Windows for LinuxWindows {
         unsafe { (*self.state).window(window).state }
     }
 
-    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId] {
+    fn monitor(self: &Self, window: WindowId) -> Option<MonitorId> {
         unsafe {
             let state = &*self.state
             state.monitors.id_of(state.window(window).output()?)
@@ -556,7 +556,7 @@ impl Windows for LinuxWindows {
         unsafe { (*self.state).window(window).set_maximized(is_maximized) }
     }
 
-    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId]) {
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option<MonitorId>) {
         unsafe {
             let state = &*self.state
             // One that is gone is the desktop's choice again.
@@ -576,7 +576,7 @@ impl Windows for LinuxWindows {
         unsafe { (*self.state).window(window).minimize() }
     }
 
-    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
         unsafe {
             let state = &mut *self.state
             let kept = area.map(|area| KeptArea.new(state.heap, area))

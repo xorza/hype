@@ -5,12 +5,12 @@ name = "hype.core"
 // marked `@unsized`. An iterator is given no other `IntoIterator`, and a range in the brackets needs
 // an impl of its kind.
 @lang(option)
-pub enum Option[@must_close T] { Some(value: T), None }
+pub enum Option<@must_close T> { Some(value: T), None }
 
 @lang(iterator)
 pub trait Iterator {
     type Item
-    fn next(self: &mut Self) -> Option[Self.Item]
+    fn next(self: &mut Self) -> Option<Self.Item>
 }
 
 @lang(into_iterator)
@@ -20,23 +20,23 @@ pub trait IntoIterator {
 }
 
 @lang(range)
-pub struct Range[T] { pub start: T, pub end: T }
+pub struct Range<T> { pub start: T, pub end: T }
 
 @lang(range_inclusive)
-pub struct RangeInclusive[T] { pub start: T, pub end: T }
+pub struct RangeInclusive<T> { pub start: T, pub end: T }
 
 @lang(range_from)
-pub struct RangeFrom[T] { pub start: T }
+pub struct RangeFrom<T> { pub start: T }
 
 @lang(index)
-pub trait Index[Idx] {
+pub trait Index<Idx> {
     @unsized
     type Output
     fn index(self: &Self, index: Idx) -> &Self.Output
 }
 
 @lang(index_mut)
-pub trait IndexMut[Idx]: Index[Idx] {
+pub trait IndexMut<Idx>: Index<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 
@@ -51,7 +51,7 @@ struct Down { left: i32 }
 
 impl Iterator for Down {
     type Item = Str
-    fn next(self: &mut Self) -> Option[Str] { None }
+    fn next(self: &mut Self) -> Option<Str> { None }
 }
 
 impl IntoIterator for Down {
@@ -59,14 +59,14 @@ impl IntoIterator for Down {
     fn into_iter(self: Self) -> Down { self }
 }
 
-struct Wrapped[I] { inner: I }
+struct Wrapped<I> { inner: I }
 
-impl[I: Iterator] Iterator for Wrapped[I] {
+impl<I: Iterator> Iterator for Wrapped<I> {
     type Item = I.Item
-    fn next(self: &mut Self) -> Option[I.Item] { self.inner.next() }
+    fn next(self: &mut Self) -> Option<I.Item> { self.inner.next() }
 }
 
-impl[I] IntoIterator for Wrapped[I] {
+impl<I> IntoIterator for Wrapped<I> {
     type IntoIter = I
     fn into_iter(self: Self) -> I { self.inner }
 }
@@ -78,15 +78,15 @@ trait Set {
     type Other: Missing
 }
 
-struct Row { cells: Array[i32, 4] }
+struct Row { cells: Array<i32, 4> }
 
-impl Index[Range[usize]] for Row {
+impl Index<Range<usize>> for Row {
     @unsized
     type Output = [i32]
-    fn index(self: &Self, index: Range[usize]) -> &[i32] { &self.cells[index.start..index.end] }
+    fn index(self: &Self, index: Range<usize>) -> &[i32] { &self.cells[index.start..index.end] }
 }
 
-impl Index[usize] for Row {
+impl Index<usize> for Row {
     type Output: Iterator = i32
     fn index(self: &Self, index: usize) -> &i32 { &self.cells[index] }
 }
@@ -105,26 +105,26 @@ fn no_index(text: Text) {
     let tail = &text[1..]
 }
 
-fn held[C: Index[usize]](from: &C) {
+fn held<C: Index<usize>>(from: &C) {
     let one = &from[0_usize]
     let value: C.Output = from[0_usize]
 }
 
-fn no_iterator[I: IntoIterator](from: I) -> I { from.move().into_iter() }
+fn no_iterator<I: IntoIterator>(from: I) -> I { from.move().into_iter() }
 
-fn unbound[I: IntoIterator](from: I) {
-    let a: Option[I.IntoIter.Missing] = Option.None
+fn unbound<I: IntoIterator>(from: I) {
+    let a: Option<I.IntoIter.Missing> = Option.None
 }
 
 trait Walk { type Item }
 
 trait Both: Iterator + Walk { }
 
-trait Same[T] { type Item }
+trait Same<T> { type Item }
 
 // Two bounds with an `Item` each: of two traits, of what one trait builds on, and of one trait
 // with two arguments. Two ways to one bound are one.
-fn of_two[A: Iterator + Walk, B: Both, C: Same[i32] + Same[u8], D: IntoIterator, E: Walk + Walk](
+fn of_two<A: Iterator + Walk, B: Both, C: Same<i32> + Same<u8>, D: IntoIterator, E: Walk + Walk>(
     a: A.Item,
     b: B.Item,
     c: C.Item,
@@ -133,18 +133,18 @@ fn of_two[A: Iterator + Walk, B: Both, C: Same[i32] + Same[u8], D: IntoIterator,
 ) { }
 
 // The header of an impl is read before the bounds of its parameters.
-struct Held[T] { value: T }
+struct Held<T> { value: T }
 
-trait Holds[T] { }
+trait Holds<T> { }
 
-impl[I: Iterator] Holds[I.Item] for Held[I] { }
+impl<I: Iterator> Holds<I.Item> for Held<I> { }
 
-impl[I: Iterator] Held[I.Item] { }
-@derive(Holds[I.Item])
-struct Derives[I: Iterator] { iter: I }
+impl<I: Iterator> Held<I.Item> { }
+@derive(Holds<I.Item>)
+struct Derives<I: Iterator> { iter: I }
 
 // A trait with a parameter that is wrong bounds nothing, so it alone is reported.
-trait Sized[comptime N: Missing] {
+trait Sized<comptime N: Missing> {
     type Item
     fn first(self: &Self) -> Self.Item
 }
@@ -157,41 +157,41 @@ trait Paired {
     fn standing(self: &Self) -> Self.Out { 1 }
 }
 
-impl[I: Iterator] Paired for I {
+impl<I: Iterator> Paired for I {
     type Out = i32
     fn paired(self: &Self) -> i32 { 1 }
 }
 
 trait Wrong {
     type Out
-    fn wrong(self: &Self) -> Option[Self.Out]
+    fn wrong(self: &Self) -> Option<Self.Out>
 }
 
-impl[I: Iterator] Wrong for I {
+impl<I: Iterator> Wrong for I {
     type Out = i32
-    fn wrong(self: &Self) -> Option[u8] { None }
+    fn wrong(self: &Self) -> Option<u8> { None }
 }
 
-fn pair_of[P: Paired](from: &P) -> P.Out { from.paired() }
+fn pair_of<P: Paired>(from: &P) -> P.Out { from.paired() }
 
-fn of_iterator[I: Iterator](from: &I) -> i32 { pair_of(from) }
+fn of_iterator<I: Iterator>(from: &I) -> i32 { pair_of(from) }
 
-fn of_paired[P: Paired](from: &P) -> i32 { from.paired() }
+fn of_paired<P: Paired>(from: &P) -> i32 { from.paired() }
 
 // A bound that names no trait is told of alone, wherever it is stated: what it would give is not
 // known. Another parameter's is.
-fn lost[T: Missing](a: T.Item, b: T) {
+fn lost<T: Missing>(a: T.Item, b: T) {
     a.go()
     b.go()
     T.go()
     pair_of(&b).drop()
 }
 
-fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
+fn found<T: Missing, U: Walk>(a: T, b: U.Missing, c: U) { c.go() }
 
-struct Kept[T] { value: T }
+struct Kept<T> { value: T }
 
-impl[T: Missing] Kept[T] {
+impl<T: Missing> Kept<T> {
     fn go(self: &Self) { self.value.go() }
 }
 
@@ -199,13 +199,13 @@ trait Leads: Missing {
     fn lead(self: &Self) { self.go() }
 }
 
-fn led[T: Leads](a: T) { a.go() }
+fn led<T: Leads>(a: T) { a.go() }
 
-fn other[S: Set](a: S.Other) { a.go() }
+fn other<S: Set>(a: S.Other) { a.go() }
 
 // What a type without the trait has for its associated type is not told of: that it has not the trait
 // is, once.
-fn first_of[I: Iterator](from: &mut I) -> Option[I.Item] { from.next() }
+fn first_of<I: Iterator>(from: &mut I) -> Option<I.Item> { from.next() }
 
 fn of_none(row: &mut Row, text: Text) {
     let a: i32 = first_of(row)
@@ -229,21 +229,21 @@ trait Plain { }
 
 impl Plain for u8 { }
 
-impl[T: Plain] Plain for Kept[T] { }
+impl<T: Plain> Plain for Kept<T> { }
 
-impl[T: Plain + There] Here for T {
-    type Out = (a: T.Out, b: Kept[T.Out])
-    fn here(self: &Self) -> (a: T.Out, b: Kept[T.Out]) { loop { } }
+impl<T: Plain + There> Here for T {
+    type Out = (a: T.Out, b: Kept<T.Out>)
+    fn here(self: &Self) -> (a: T.Out, b: Kept<T.Out>) { loop { } }
 }
 
-impl[T: Plain + Here] There for T {
+impl<T: Plain + Here> There for T {
     type Out = (a: T.Out, b: T.Out)
     fn there(self: &Self) -> (a: T.Out, b: T.Out) { loop { } }
 }
 
-fn here_of[T: Here](from: &T) -> T.Out { from.here() }
+fn here_of<T: Here>(from: &T) -> T.Out { from.here() }
 
-fn endless(from: Kept[u8]) {
+fn endless(from: Kept<u8>) {
     let a: i32 = here_of(&from)
     let b: i32 = here_of(&Kept(value: 1))
 }
@@ -257,7 +257,7 @@ trait Chain {
 
 impl Chain for i32 {
     type First = Self.Second
-    type Second = Option[Self.First]
+    type Second = Option<Self.First>
     type Third = Self.Third
 }
 
@@ -269,5 +269,5 @@ impl IntoIterator for Already {
 
 impl Iterator for Already {
     type Item = i32
-    fn next(self: &mut Self) -> Option[i32] { None }
+    fn next(self: &mut Self) -> Option<i32> { None }
 }

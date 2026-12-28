@@ -21,7 +21,7 @@ comptime MARK: &Str = "//- "
 
 /// The files of the standard input, which are all that the current folder holds. A line `//- path` starts the one at that path,
 /// which runs to the next such line, as `tests/AGENTS.md` has the files of a case.
-export fn given_files(heap: Heap) -> Result[ListedFs, LoadError]
+export fn given_files(heap: Heap) -> Result<ListedFs, LoadError>
         uses Fs, In {
     let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
     let text = of_path(heap, INPUT, In.read_text(heap))?
@@ -30,9 +30,9 @@ export fn given_files(heap: Heap) -> Result[ListedFs, LoadError]
 }
 
 /// The files that stand in one text. `None` where it is none of such.
-fn split(heap: Heap, text: &Str) -> Option[Vec[(path: &Str, text: &Str)]] {
-    mut files: Vec[(path: &Str, text: &Str)] = Vec.new(heap)
-    mut last: Option[&Str] = None
+fn split(heap: Heap, text: &Str) -> Option<Vec<(path: &Str, text: &Str)>> {
+    mut files: Vec<(path: &Str, text: &Str)> = Vec.new(heap)
+    mut last: Option<&Str> = None
     // Where the text of the last file starts, and where the line does.
     mut start = 0_usize
     mut at = 0_usize
@@ -68,11 +68,11 @@ fn is_within(path: &Str) -> bool {
 }
 
 /// The files of `given` in their folder, and outside it those of `disk`. They are only read.
-export struct GivenFs { given: &ListedFs, disk: &dyn Fs, opened: Mutex[Vec[Opened]] }
+export struct GivenFs { given: &ListedFs, disk: &dyn Fs, opened: Mutex<Vec<Opened>> }
 
 /// A file that was opened, whose number is its place, and how much of it was read. A command reads the whole of each, and what
 /// `disk` has is read as it is opened.
-struct Opened { bytes: Vec[u8], read_size: usize }
+struct Opened { bytes: Vec<u8>, read_size: usize }
 
 impl GivenFs {
     export fn new(heap: Heap, given: &ListedFs, disk: &dyn Fs) -> GivenFs from (given, disk) {
@@ -81,7 +81,7 @@ impl GivenFs {
 
     /// How `disk` finds what is at `path`, or `None` where that is in the folder of what is given, of whose folders `disk`
     /// knows none: a path through them is told from where it leaves.
-    fn on_disk(self: &Self, path: &Str) -> Option[String] {
+    fn on_disk(self: &Self, path: &Str) -> Option<String> {
         if self.given.is_inside(path) {
             return None
         }
@@ -98,7 +98,7 @@ impl GivenFs {
 
 impl Fs for GivenFs
         uses Fs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         if !(mode is .Read) {
             fail IoError.NoPermission
         }
@@ -113,7 +113,7 @@ impl Fs for GivenFs
         })
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
         self.opened.lock(|opened| {
             let one = &mut opened[usize.wrapping_from(file)]
             let rest = &one.bytes.as_slice()[one.read_size..]
@@ -132,14 +132,14 @@ impl Fs for GivenFs
         })
     }
 
-    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+    fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         match self.on_disk(path) {
             Some(path) => self.disk.info(path.as_str()),
             None => with Fs = self.given { Fs.info(path) },
         }
     }
 
-    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+    fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         match self.on_disk(path) {
             Some(path) => self.disk.is_program(path.as_str()),
             None => with Fs = self.given { Fs.is_program(path) },
@@ -150,65 +150,65 @@ impl Fs for GivenFs
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         match self.on_disk(path) {
             Some(path) => self.disk.list(heap, path.as_str()),
             None => with Fs = self.given { Fs.list(heap, path) },
         }
     }
 
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         match self.on_disk(path) {
             Some(path) => self.disk.real_path(heap, path.as_str()),
             None => with Fs = self.given { Fs.real_path(heap, path) },
         }
     }
 
-    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+    fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
         fail IoError.NotFound
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+    fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 }

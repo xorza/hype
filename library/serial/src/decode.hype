@@ -31,21 +31,21 @@ comptime ROOM_MAX: usize = 1 << 20
 /// A type whose values are read: `@derive(Decode)` reads each field of a struct, in any order where they have names, and a variant with
 /// its own. A field that is not there is what its default is, `None` where it is an `Option`, and an error else.
 export trait Decode {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         Self.decode_fields(from)
     }
 
     /// Reads what the type is made of, for a `decode` that then holds it to a rule.
-    fn decode_fields[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode_fields<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime if Self.is_enum {
-            comptime TAG: &Str = tag_of[Self]()
-            comptime NAME: TypeName = type_name[Self]()
+            comptime TAG: &Str = tag_of<Self>()
+            comptime NAME: TypeName = type_name<Self>()
             let start = from.at()
             let found = from.variant(
                 &NAME,
                 TAG,
                 Self.variants.len(),
-                |name| variant_named[Self](name, S.names()),
+                |name| variant_named<Self>(name, S.names()),
             )?
             let tag = match found.tag_at {
                 Some(at) => Some(Tag(name: TAG, at:)),
@@ -54,16 +54,16 @@ export trait Decode {
             comptime for v in Self.variants {
                 if found.place == v.index {
                     comptime AT: usize = v.index
-                    comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
+                    comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
                     let has_fields = from.variant_fields(&found, v.fields.len())?
                     if S.is_in_order() {
                         let value = v(comptime for f in v.fields {
-                            f.name: next_field[f.type, S](from, f.name)?,
+                            f.name: next_field<f.type, S>(from, f.name)?,
                         })
                         from.variant_end(&found)?
                         return Ok(value.move())
                     }
-                    mut slots = VariantSlots[Self, AT](comptime for f in v.fields { f.name: None })
+                    mut slots = VariantSlots<Self, AT>(comptime for f in v.fields { f.name: None })
                     while has_fields {
                         let place = from.next_field(tag, |name| {
                             mut place = 0_usize
@@ -100,20 +100,20 @@ export trait Decode {
             }
             panic("a source gives the place of a variant")
         } else {
-            comptime FIELDS: FieldNames[Self] = field_names[Self]()
-            comptime NAME: TypeName = type_name[Self]()
+            comptime FIELDS: FieldNames<Self> = field_names<Self>()
+            comptime NAME: TypeName = type_name<Self>()
             let start = from.at()
             from.fields(&NAME, Self.fields.len())?
             if S.is_in_order() {
                 let value = Self(comptime for f in Self.fields {
-                    f.name: next_field[f.type, S](from, f.name)?,
+                    f.name: next_field<f.type, S>(from, f.name)?,
                 })
                 from.fields_end()?
                 return Ok(value.move())
             }
-            mut slots = Slots[Self](comptime for f in Self.fields { f.name: None })
+            mut slots = Slots<Self>(comptime for f in Self.fields { f.name: None })
             loop {
-                let place = from.next_field(None, |name| field_named[Self](name, S.names()))?
+                let place = from.next_field(None, |name| field_named<Self>(name, S.names()))?
                 let place = place else { break }
                 mut at = 0_usize
                 comptime for f in Self.fields {
@@ -139,30 +139,30 @@ export trait Decode {
     }
 
     /// The items of a list that says it has `len`.
-    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+    fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         each_item(from, len)
     }
 
     /// The items of an array of `N`, which starts at `at`.
-    fn decode_array[S: Source, comptime N: usize](
+    fn decode_array<S: Source, comptime N: usize>(
         from: &mut S,
         at: usize,
-    ) -> Result[Array[Self, N], ReadError] {
+    ) -> Result<Array<Self, N>, ReadError> {
         each_of_array(from, at)
     }
 
     /// Tells `saved` what a value is made of. A type whose `decode` does not go by its fields gives here the shape of what it goes by, as
-    /// `decode.shape_of[String, A](to)` for one that is a text.
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    /// `decode.shape_of<String, A>(to)` for one that is a text.
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         if to.known(Self.id) is Some(known) {
             return known
         }
         comptime if Self.is_enum {
-            comptime VARIANTS: VariantNames[Self] = variant_names[Self]()
+            comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
             let whole = to.start_enum(Self.id, Self.variants.len())
             comptime for v in Self.variants {
                 comptime AT: usize = v.index
-                comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
+                comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
                 let fields = to.start_fields(v.fields.len())
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
@@ -172,7 +172,7 @@ export trait Decode {
                 )
                 mut nth = 0_usize
                 comptime for f in v.fields {
-                    let of = shape_of[f.type, A](to)
+                    let of = shape_of<f.type, A>(to)
                     let at = to.member_at(fields, nth)
                     to.members[at] = Member(
                         name: FIELDS.field(f.name).own,
@@ -184,11 +184,11 @@ export trait Decode {
             }
             whole
         } else {
-            comptime FIELDS: FieldNames[Self] = field_names[Self]()
+            comptime FIELDS: FieldNames<Self> = field_names<Self>()
             let whole = to.start_struct(Self.id, Self.fields.len())
             mut nth = 0_usize
             comptime for f in Self.fields {
-                let of = shape_of[f.type, A](to)
+                let of = shape_of<f.type, A>(to)
                 let at = to.member_at(whole, nth)
                 to.members[at] = Member(
                     name: FIELDS.field(f.name).own,
@@ -202,7 +202,7 @@ export trait Decode {
     }
 
     /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
-    fn where_missing() -> Option[Self] {
+    fn where_missing() -> Option<Self> {
         None
     }
 
@@ -213,38 +213,38 @@ export trait Decode {
 
     /// Whether it is a key in JSON, a text, a whole number or a variant with no field.
     fn is_key() -> bool {
-        comptime if Self.is_enum { has_only_names[Self]() } else { false }
+        comptime if Self.is_enum { has_only_names<Self>() } else { false }
     }
 }
 
 /// The shape of a `T`, for the `shape` of a type that goes by one.
-export fn shape_of[T: Decode, A: Alloc](to: &mut Shapes[A]) -> Shape {
+export fn shape_of<T: Decode, A: Alloc>(to: &mut Shapes<A>) -> Shape {
     T.shape(to)
 }
 
 /// The fields of a struct as they are found.
-struct Slots[T] { comptime for f in T.fields { f.name: Option[f.type] } }
+struct Slots<T> { comptime for f in T.fields { f.name: Option<f.type> } }
 
 /// Those of its variant at `N`.
-struct VariantSlots[T, comptime N: usize] { comptime for v in T.variants {
-    comptime if v.index == N { comptime for f in v.fields { f.name: Option[f.type] } }
+struct VariantSlots<T, comptime N: usize> { comptime for v in T.variants {
+    comptime if v.index == N { comptime for f in v.fields { f.name: Option<f.type> } }
 } }
 
-fn field[T: Decode, S: Source](from: &mut S, name: &Str) -> Result[T, ReadError] {
+fn field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
     T.decode(from) catch error { fail error.in_field(from.heap(), name) }
 }
 
-fn next_field[T: Decode, S: Source](from: &mut S, name: &Str) -> Result[T, ReadError] {
+fn next_field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
     from.field()?
     field(from, name)
 }
 
 /// Reads the field `name` to `slot`, where nothing is yet.
-fn fill[T: Decode, S: Source](
+fn fill<T: Decode, S: Source>(
     from: &mut S,
     name: &Str,
-    slot: &mut Option[T],
-) -> Result[(), ReadError] {
+    slot: &mut Option<T>,
+) -> Result<(), ReadError> {
     if *slot is Some(_) {
         let error = ReadError.new(from.heap(), ReadErrorKind.Twice, from.at())
         fail error.in_field(from.heap(), name)
@@ -254,14 +254,14 @@ fn fill[T: Decode, S: Source](
 }
 
 /// What the field `name` of a value that starts at `start` is where nothing was written of it.
-fn of_nothing[T: Decode, S: Source](from: &S, start: usize, name: &Str) -> Result[T, ReadError] {
+fn of_nothing<T: Decode, S: Source>(from: &S, start: usize, name: &Str) -> Result<T, ReadError> {
     Ok(T.where_missing() else {
         fail ReadError.new(from.heap(), ReadErrorKind.Missing, start).in_field(from.heap(), name)
     })
 }
 
-fn field_named[T](name: &Str, names: Names) -> Option[usize] {
-    comptime FIELDS: FieldNames[T] = field_names[T]()
+fn field_named<T>(name: &Str, names: Names) -> Option<usize> {
+    comptime FIELDS: FieldNames<T> = field_names<T>()
     mut place = 0_usize
     comptime for f in T.fields {
         if FIELDS.field(f.name).is_it(name, names) {
@@ -272,8 +272,8 @@ fn field_named[T](name: &Str, names: Names) -> Option[usize] {
     None
 }
 
-fn variant_named[T](name: &Str, names: Names) -> Option[usize] {
-    comptime VARIANTS: VariantNames[T] = variant_names[T]()
+fn variant_named<T>(name: &Str, names: Names) -> Option<usize> {
+    comptime VARIANTS: VariantNames<T> = variant_names<T>()
     comptime for v in T.variants {
         if VARIANTS.field(v.name).is_it(name, names) {
             return Some(v.index)
@@ -283,27 +283,27 @@ fn variant_named[T](name: &Str, names: Names) -> Option[usize] {
 }
 
 impl Decode for bool {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.boolean()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Bool)
     }
 }
 
 impl Decode for char {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.character()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Char)
     }
 }
 
 impl Decode for String {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.text()
     }
 
@@ -311,17 +311,17 @@ impl Decode for String {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Text)
     }
 }
 
 impl Decode for f32 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.float32()
     }
 
-    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+    fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
         let bytes = from.run(Run.Floats32, len)? else { return each_item(from, len) }
         mut list = Vec.filled(heap, len, 0.0_f32)
@@ -329,27 +329,27 @@ impl Decode for f32 {
         Ok(list.move())
     }
 
-    fn decode_array[S: Source, comptime N: usize](
+    fn decode_array<S: Source, comptime N: usize>(
         from: &mut S,
         at: usize,
-    ) -> Result[Array[Self, N], ReadError] {
-        mut items: Array[Self, N] = Array.filled(0.0)
+    ) -> Result<Array<Self, N>, ReadError> {
+        mut items: Array<Self, N> = Array.filled(0.0)
         let bytes = from.run(Run.Floats32, N)? else { return each_of_array(from, at) }
         set_floats32(items.as_mut_slice(), bytes)
         Ok(items)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Float(32))
     }
 }
 
 impl Decode for f64 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.float64()
     }
 
-    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+    fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
         let bytes = from.run(Run.Floats64, len)? else { return each_item(from, len) }
         mut list = Vec.filled(heap, len, 0.0_f64)
@@ -357,23 +357,23 @@ impl Decode for f64 {
         Ok(list.move())
     }
 
-    fn decode_array[S: Source, comptime N: usize](
+    fn decode_array<S: Source, comptime N: usize>(
         from: &mut S,
         at: usize,
-    ) -> Result[Array[Self, N], ReadError] {
-        mut items: Array[Self, N] = Array.filled(0.0)
+    ) -> Result<Array<Self, N>, ReadError> {
+        mut items: Array<Self, N> = Array.filled(0.0)
         let bytes = from.run(Run.Floats64, N)? else { return each_of_array(from, at) }
         set_floats64(items.as_mut_slice(), bytes)
         Ok(items)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Float(64))
     }
 }
 
 impl Decode for u8 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.byte()
     }
 
@@ -381,29 +381,29 @@ impl Decode for u8 {
         true
     }
 
-    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+    fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
         let bytes = from.run(Run.Bytes, len)? else { return each_item(from, len) }
         Ok(Vec.from_slice(heap, bytes))
     }
 
-    fn decode_array[S: Source, comptime N: usize](
+    fn decode_array<S: Source, comptime N: usize>(
         from: &mut S,
         at: usize,
-    ) -> Result[Array[Self, N], ReadError] {
-        mut items: Array[Self, N] = Array.filled(0)
+    ) -> Result<Array<Self, N>, ReadError> {
+        mut items: Array<Self, N> = Array.filled(0)
         let bytes = from.run(Run.Bytes, N)? else { return each_of_array(from, at) }
         items.as_mut_slice().copy_from(bytes)
         Ok(items)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(8))
     }
 }
 
 impl Decode for u16 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
         Ok(u16.checked_from(value) else {
@@ -415,13 +415,13 @@ impl Decode for u16 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(16))
     }
 }
 
 impl Decode for u32 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
         Ok(u32.checked_from(value) else {
@@ -433,13 +433,13 @@ impl Decode for u32 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(32))
     }
 }
 
 impl Decode for u64 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.unsigned()
     }
 
@@ -447,13 +447,13 @@ impl Decode for u64 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(64))
     }
 }
 
 impl Decode for usize {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
         Ok(usize.checked_from(value) else {
@@ -465,13 +465,13 @@ impl Decode for usize {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(64))
     }
 }
 
 impl Decode for i8 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.signed_byte()
     }
 
@@ -479,13 +479,13 @@ impl Decode for i8 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(8))
     }
 }
 
 impl Decode for i16 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
         Ok(i16.checked_from(value) else {
@@ -497,13 +497,13 @@ impl Decode for i16 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(16))
     }
 }
 
 impl Decode for i32 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
         Ok(i32.checked_from(value) else {
@@ -515,13 +515,13 @@ impl Decode for i32 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(32))
     }
 }
 
 impl Decode for i64 {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         from.signed()
     }
 
@@ -529,13 +529,13 @@ impl Decode for i64 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(64))
     }
 }
 
 impl Decode for isize {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
         Ok(isize.checked_from(value) else {
@@ -547,13 +547,13 @@ impl Decode for isize {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(64))
     }
 }
 
 impl Decode for () {
-    fn decode[S: Source](from: &mut S) -> Result[(), ReadError] {
+    fn decode<S: Source>(from: &mut S) -> Result<(), ReadError> {
         from.fields(&NAMELESS, 0)?
         if !S.is_in_order() {
             // One that holds a name is of another type, and what the format does with it is its own.
@@ -562,15 +562,15 @@ impl Decode for () {
         Ok(())
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.start_fields(0)
     }
 }
 
-impl[T: Decode, E: Decode] Decode for Result[T, E] { }
+impl<T: Decode, E: Decode> Decode for Result<T, E> { }
 
-impl[T: Decode] Decode for Box[T] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<T: Decode> Decode for Box<T> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         Ok(Box.new(from.heap(), T.decode(from)?))
     }
 
@@ -582,13 +582,13 @@ impl[T: Decode] Decode for Box[T] {
         T.is_key()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         T.shape(to)
     }
 }
 
-impl[T: Decode] Decode for Option[T] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<T: Decode> Decode for Option<T> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime CHECKED: () = hold_option(T.is_like_none())
         if !from.is_some()? {
             return Ok(None)
@@ -598,7 +598,7 @@ impl[T: Decode] Decode for Option[T] {
         Ok(Some(value.move()))
     }
 
-    fn where_missing() -> Option[Self] {
+    fn where_missing() -> Option<Self> {
         Some(None)
     }
 
@@ -606,26 +606,26 @@ impl[T: Decode] Decode for Option[T] {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.maybe(of)
     }
 }
 
-impl[T: Decode] Decode for Vec[T] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<T: Decode> Decode for Vec<T> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
         T.decode_items(from, len)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-impl[T: Decode] Decode for Deque[T] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<T: Decode> Decode for Deque<T> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
         mut list = Deque.new(from.heap())
         while from.has_item(list.len(), len)? {
@@ -635,27 +635,27 @@ impl[T: Decode] Decode for Deque[T] {
         Ok(list.move())
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-impl[T: Decode, comptime N: usize] Decode for Array[T, N] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<T: Decode, comptime N: usize> Decode for Array<T, N> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         from.array(N)?
         T.decode_array(from, at)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.row(of, N)
     }
 }
 
-impl[T: Decode + Hash + Eq] Decode for Set[T] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<T: Decode + Hash + Eq> Decode for Set<T> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
         mut values = Set.new(from.heap())
         while from.has_item(values.len(), len)? {
@@ -668,14 +668,14 @@ impl[T: Decode + Hash + Eq] Decode for Set[T] {
         Ok(values.move())
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-impl[K: Decode + Hash + Eq, V: Decode] Decode for Map[K, V] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
         mut map = Map.new(from.heap())
@@ -692,15 +692,15 @@ impl[K: Decode + Hash + Eq, V: Decode] Decode for Map[K, V] {
         Ok(map.move())
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let key = K.shape(to)
         let value = V.shape(to)
         to.map(key, value)
     }
 }
 
-impl[K: Decode + Ord, V: Decode] Decode for OrderedMap[K, V] {
-    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
+    fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
         mut map = OrderedMap.new(from.heap())
@@ -717,16 +717,16 @@ impl[K: Decode + Ord, V: Decode] Decode for OrderedMap[K, V] {
         Ok(map.move())
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let key = K.shape(to)
         let value = V.shape(to)
         to.map(key, value)
     }
 }
 
-fn each_item[T: Decode, S: Source](from: &mut S, len: usize) -> Result[Vec[T], ReadError] {
+fn each_item<T: Decode, S: Source>(from: &mut S, len: usize) -> Result<Vec<T>, ReadError> {
     mut list = Vec.new(from.heap())
-    list.reserve(min(len, ROOM_MAX / max(size_of[T](), 1)))
+    list.reserve(min(len, ROOM_MAX / max(size_of<T>(), 1)))
     while from.has_item(list.len(), len)? {
         let nth = list.len()
         list.push(item(from, nth)?)
@@ -734,14 +734,14 @@ fn each_item[T: Decode, S: Source](from: &mut S, len: usize) -> Result[Vec[T], R
     Ok(list.move())
 }
 
-fn each_of_array[T: Decode, S: Source, comptime N: usize](
+fn each_of_array<T: Decode, S: Source, comptime N: usize>(
     from: &mut S,
     at: usize,
-) -> Result[Array[T, N], ReadError] {
-    let items: Vec[T] = each_item(from, N)?
+) -> Result<Array<T, N>, ReadError> {
+    let items: Vec<T> = each_item(from, N)?
     Ok(items.into_array() else { fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at) })
 }
 
-fn item[T: Decode, S: Source](from: &mut S, nth: usize) -> Result[T, ReadError] {
+fn item<T: Decode, S: Source>(from: &mut S, nth: usize) -> Result<T, ReadError> {
     T.decode(from) catch error { fail error.in_item(from.heap(), nth) }
 }

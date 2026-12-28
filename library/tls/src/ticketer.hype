@@ -28,11 +28,11 @@ comptime KEY_NAME_SIZE = 16_usize
 
 /// A ticketer that has a 'current' sub-ticketer and a single 'previous' ticketer. It creates a new ticketer every so often,
 /// demoting the current ticketer.
-pub struct TicketRotator { state: Mutex[TicketRotatorState] }
+pub struct TicketRotator { state: Mutex<TicketRotatorState> }
 
 struct TicketRotatorState {
     current: AeadTicketer,
-    previous: Option[AeadTicketer],
+    previous: Option<AeadTicketer>,
     next_switch_time_s: i64,
 }
 
@@ -51,7 +51,7 @@ impl TicketRotator {
     }
 
     /// The ticket of `message`, or `None` where that is too long for one.
-    pub fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Option[Vec[u8]]
+    pub fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Option<Vec<u8>>
             uses Clock, Random {
         if message.len() + KEY_NAME_SIZE + NONCE_SIZE + TAG_SIZE > TICKET_LEN_MAX {
             return None
@@ -64,7 +64,7 @@ impl TicketRotator {
     }
 
     /// What was sealed as `ticket`, where that was done here and not too long ago.
-    pub fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option[Vec[u8]]
+    pub fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option<Vec<u8>>
             uses Clock, Random {
         let now_s = Clock.time().unix_s()
         self.state.lock(|state| {
@@ -103,14 +103,14 @@ impl TicketRotatorState {
 }
 
 /// This is a ticketer whose tickets are a name of its key, a random nonce, and what ChaCha20-Poly1305 seals, with its tag.
-struct AeadTicketer { key: ChaCha20Poly1305, key_name: Array[u8, KEY_NAME_SIZE] }
+struct AeadTicketer { key: ChaCha20Poly1305, key_name: Array<u8, KEY_NAME_SIZE> }
 
 impl AeadTicketer {
     fn new() -> AeadTicketer
             uses Random {
-        mut key = Array[u8, 32].filled(0)
+        mut key = Array<u8, 32>.filled(0)
         Random.fill(&mut key)
-        mut key_name = Array[u8, KEY_NAME_SIZE].filled(0)
+        mut key_name = Array<u8, KEY_NAME_SIZE>.filled(0)
         Random.fill(&mut key_name)
         let ticketer = AeadTicketer(key: ChaCha20Poly1305.new(&key), key_name:)
         wipe(&mut key, 0)
@@ -118,10 +118,10 @@ impl AeadTicketer {
     }
 
     /// Encrypt `message` and return the ciphertext.
-    fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Vec[u8]
+    fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Vec<u8>
             uses Random {
         // Random nonce, because a counter is a privacy leak.
-        mut nonce = Array[u8, NONCE_SIZE].filled(0)
+        mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         Random.fill(&mut nonce)
         mut ticket = Vec.new(heap)
         ticket.reserve(KEY_NAME_SIZE + NONCE_SIZE + message.len() + TAG_SIZE)
@@ -136,7 +136,7 @@ impl AeadTicketer {
     }
 
     /// Decrypt `ticket` and recover the original message.
-    fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option[Vec[u8]] {
+    fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option<Vec<u8>> {
         let start = KEY_NAME_SIZE + NONCE_SIZE
         if ticket.len() < start + TAG_SIZE {
             return None
@@ -145,9 +145,9 @@ impl AeadTicketer {
             return None
         }
         let end = ticket.len() - TAG_SIZE
-        mut nonce = Array[u8, NONCE_SIZE].filled(0)
+        mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         nonce.as_mut_slice().copy_from(&ticket[KEY_NAME_SIZE..start])
-        mut tag = Array[u8, TAG_SIZE].filled(0)
+        mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&ticket[end..])
         mut plain = Vec.from_slice(heap, &ticket[start..end])
         self.key.open(&nonce, plain.as_mut_slice(), &tag, &self.key_name) catch _ { return None }
@@ -163,7 +163,7 @@ test "a ticket is opened by the key that sealed it and until the one after it is
     let seal_at = |unix_s: i64| {
         with Clock = At(unix_s:) { some(tickets.encrypt(heap, &[1, 2, 3])) }
     }
-    let opens_at = |ticket: &Vec[u8], unix_s: i64| {
+    let opens_at = |ticket: &Vec<u8>, unix_s: i64| {
         with Clock = At(unix_s:) {
             match tickets.decrypt(heap, ticket.as_slice()) {
                 Some(plain) => {

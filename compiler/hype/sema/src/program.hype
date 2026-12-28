@@ -90,7 +90,7 @@ export struct Program {
     export sources: Sources,
     /// Every name, and the text of every string literal.
     export symbols: StrInterner,
-    export paths: SliceInterner[Symbol],
+    export paths: SliceInterner<Symbol>,
     export defs: Defs,
     pub members: Members,
     /// The library items the compiler must find, each where a package declares it.
@@ -118,17 +118,17 @@ export struct Program {
     /// Where each thing is there.
     pub conditions: Conditions,
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
-    export builds: Option[TestKind],
+    export builds: Option<TestKind>,
     pub progress: Progress,
     /// The dependencies whose bodies are known to have nothing wrong: they are checked as they are reached.
-    pub proven: Set[PackageId],
+    pub proven: Set<PackageId>,
     /// Whether they are [checked too](drive.check_proven).
     pub checks_proven: bool,
     /// Those among the rest whose own check found nothing wrong in what it did.
-    pub passed: Set[PackageId],
+    pub passed: Set<PackageId>,
     pub bodies: BodyStore,
     /// What an editor asks, where the program is one's.
-    export editor: Option[Editor],
+    export editor: Option<Editor>,
 }
 
 impl Program {
@@ -176,7 +176,7 @@ impl Program {
     /// A program for an editor: a module with a syntax error is checked but for the items the errors are
     /// in, of which their own errors alone are told. It is read in the place of `before`, where there is
     /// one, whose files may have other texts now.
-    export fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Program {
+    export fn for_editor(heap: Heap, target: Target, before: Option<Program>) -> Program {
         mut program = Program.new(heap, target)
         program.sources.trees = match before.move() {
             Some(before) => before.sources.into_trees(heap),
@@ -289,7 +289,7 @@ impl Program {
 
     /// The tree of the module `file` that the program before this one had, where its text is the same. It is
     /// given once.
-    export fn known_tree(self: &mut Self, file: &SourceFile) -> Option[Ast] {
+    export fn known_tree(self: &mut Self, file: &SourceFile) -> Option<Ast> {
         self.sources.trees.take(file)
     }
 
@@ -326,7 +326,7 @@ impl Program {
         assert(self.progress is .Unread)
         assert(!path.is_empty())
         let names = path
-        mut symbols: Vec[Symbol] = Vec.new(self.heap)
+        mut symbols: Vec<Symbol> = Vec.new(self.heap)
         for name in names {
             symbols.push(self.symbols.intern(*name))
         }
@@ -403,7 +403,7 @@ impl Program {
     }
 
     /// The files of `core`, each one's path in the package before its text, the manifest first.
-    pub fn core_files(self: &Self) -> Vec[String] {
+    pub fn core_files(self: &Self) -> Vec<String> {
         let heap = self.heap
         mut files = Vec.new(heap)
         let core = self.sources.core else { return files }
@@ -477,7 +477,7 @@ impl Program {
         parent: Parent,
         name: Symbol,
         node: NodeId,
-        owner: Option[DefId],
+        owner: Option<DefId>,
     ) -> DefId {
         let kind = DefKind.Comptime
         let def = Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:)
@@ -503,7 +503,7 @@ impl Program {
     }
 
     /// What `of` computes, as far as it is known.
-    pub fn comptime_state(self: &Self, of: ComptimeOf) -> Lazy[Comptime] {
+    pub fn comptime_state(self: &Self, of: ComptimeOf) -> Lazy<Comptime> {
         match of {
             .Def(def) => self.defs.comptimes[def],
             .Instance(instance) => match self.comptimes.of_instances.get(&instance) {
@@ -513,7 +513,7 @@ impl Program {
         }
     }
 
-    fn set_comptime(self: &mut Self, of: ComptimeOf, computed: Lazy[Comptime]) {
+    fn set_comptime(self: &mut Self, of: ComptimeOf, computed: Lazy<Comptime>) {
         match of {
             .Def(def) => { self.defs.comptimes[def] = computed },
             .Instance(instance) => self.comptimes.of_instances.insert(instance, computed).drop(),
@@ -525,8 +525,8 @@ impl Program {
         self: &mut Self,
         of: ComptimeOf,
         at: Location,
-        compute: fn(&mut Self) -> Result[Comptime, Reported],
-    ) -> Result[Comptime, Reported] {
+        compute: fn(&mut Self) -> Result<Comptime, Reported>,
+    ) -> Result<Comptime, Reported> {
         let def = match of {
             .Def(def) => def,
             .Instance(instance) => self.instances[instance].def,
@@ -555,12 +555,12 @@ impl Program {
     /// Does `work`, which `def`, named at `at`, waits on. One under more than
     /// [`COMPTIME_DEPTH_MAX`] others, or that nests deeper with them than
     /// [`COMPTIME_LEVELS_MAX`], is reported there.
-    pub fn nested[T](
+    pub fn nested<T>(
         self: &mut Self,
         def: DefId,
         at: Location,
-        work: fn(&mut Self) -> Result[T, Reported],
-    ) -> Result[T, Reported] {
+        work: fn(&mut Self) -> Result<T, Reported>,
+    ) -> Result<T, Reported> {
         if self.comptimes.depth() > COMPTIME_DEPTH_MAX {
             fail self.report(
                 SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
@@ -632,7 +632,7 @@ impl Program {
     }
 
     /// The name an editor asks about, where one asks.
-    pub fn asked_name(self: &Self) -> Option[Symbol] {
+    pub fn asked_name(self: &Self) -> Option<Symbol> {
         Some(self.editor.as_ref()?.cursor.as_ref()?.name)
     }
 
@@ -682,14 +682,14 @@ impl Program {
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
     /// package has one. For a program that is checked.
-    export fn entry(self: &Self, package: PackageId) -> Option[InstanceId] {
+    export fn entry(self: &Self, package: PackageId) -> Option<InstanceId> {
         assert(self.progress is .Done(_))
         self.sources.packages[package].entry
     }
 
     /// The tests of a package, where it is the one being built and has one. For a program that
     /// is checked.
-    export fn tests(self: &Self, package: PackageId) -> Option[&Tests] {
+    export fn tests(self: &Self, package: PackageId) -> Option<&Tests> {
         assert(self.progress is .Done(_))
         self.sources.packages[package].tests.as_ref()
     }
@@ -708,7 +708,7 @@ impl Program {
 
     /// Every file added, manifests among them, in the order they were.
     /// What a workspace's file states, by the file.
-    export fn workspace(self: &Self, file: FileId) -> Result[&Workspace, Reported] {
+    export fn workspace(self: &Self, file: FileId) -> Result<&Workspace, Reported> {
         match self.sources.workspaces.get(&file) {
             Some(Ok(workspace)) => Ok(workspace),
             Some(Err(reported)) => fail *reported,
@@ -729,7 +729,7 @@ impl Program {
     }
 
     /// The name that a package declares, or `None` for the one package being built.
-    export fn package_name(self: &Self, package: PackageId) -> Option[&Str] {
+    export fn package_name(self: &Self, package: PackageId) -> Option<&Str> {
         let is_the_one = self.sources.packages
             .ids()
             .all(|id| (id == package) == (self.sources.packages[id].is_built()))
@@ -746,7 +746,7 @@ impl Program {
     /// Every error and every warning of the program as a reader sees it, in the one order they
     /// print in: file by file as the files were added, in a file by place, and at one place the
     /// syntax's before the rest and the warnings last.
-    export fn diagnostics(self: &Self) -> Vec[Diagnostic] {
+    export fn diagnostics(self: &Self) -> Vec<Diagnostic> {
         mut diagnostics = Vec.new(self.heap)
         for file in self.sources.files().ids() {
             for error in self.sources.ast(file).errors() {
@@ -780,7 +780,7 @@ impl Program {
         diagnostics.as_mut_slice().sort_by(|a, b| a.order(b))
         // One body checked for several instances, or a loop's for several turns, is wrong in the
         // same way in each: it is told once.
-        mut shown: Vec[Diagnostic] = Vec.new(self.heap)
+        mut shown: Vec<Diagnostic> = Vec.new(self.heap)
         for diagnostic in diagnostics.move() {
             if !is_told(shown.as_slice(), &diagnostic) {
                 shown.push(diagnostic.move())
@@ -790,7 +790,7 @@ impl Program {
     }
 
     /// The names in items with a syntax error, which may declare what is found nowhere else.
-    pub fn broken_names(self: &Self) -> Set[&Str] {
+    pub fn broken_names(self: &Self) -> Set<&Str> {
         mut names = Set.new(self.heap)
         for file in self.sources.files().ids() {
             for name in self.sources
@@ -811,7 +811,7 @@ impl Program {
     }
 
     /// Says that what is wrong is so in `instance` alone, and how the program comes to it.
-    fn note_instance(self: &Self, instance: InstanceId, notes: &mut Vec[Note]) {
+    fn note_instance(self: &Self, instance: InstanceId, notes: &mut Vec<Note>) {
         let Instance(def:, args:) = self.instances[instance]
         let name = item_name(self, def)
         let args = args_text(self, args)
@@ -830,7 +830,7 @@ impl Program {
 
     /// Adds the calls on the way to an instance, from the one that makes the first instance,
     /// each place once: a function that makes a new instance of itself calls from one place.
-    pub fn note_callers(self: &Self, instance: InstanceId, notes: &mut Vec[Note]) {
+    pub fn note_callers(self: &Self, instance: InstanceId, notes: &mut Vec<Note>) {
         mut chain = Vec.new(self.heap)
         mut at = instance
         loop {
@@ -862,7 +862,7 @@ impl Program {
 
     /// The function the compiler supplies an instance is of, where it is one a call of it
     /// runs with no body: `drop_in_place` has one, which a table names.
-    export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option[Intrinsic] {
+    export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option<Intrinsic> {
         match self.intrinsics.get(self.instances[instance].def) {
             Some(Ok(intrinsic)) => (intrinsic != Intrinsic.DropInPlace).then(|| intrinsic),
             _ => None,
@@ -870,7 +870,7 @@ impl Program {
     }
 
     /// What an instance is of the functions of `core` that a backend may have an instruction for.
-    export fn bodied_intrinsic_of(self: &Self, instance: InstanceId) -> Option[BodiedIntrinsic] {
+    export fn bodied_intrinsic_of(self: &Self, instance: InstanceId) -> Option<BodiedIntrinsic> {
         self.intrinsics.bodied(self.instances[instance].def)
     }
 
@@ -884,7 +884,7 @@ impl Program {
     }
 
     /// The type of the parts of a type that is the library's `Simd`.
-    export fn simd_part(self: &Self, ty: TyId) -> Option[TyId] {
+    export fn simd_part(self: &Self, ty: TyId) -> Option<TyId> {
         match self.types[ty] {
             .Adt(def:, args:) if self.lang.get(LangItem.Simd) == Some(def) => {
                 Some(args_ty(self, args, 0))
@@ -895,19 +895,19 @@ impl Program {
 
     /// The instance of the library's function that a call of an intrinsic runs in an executable,
     /// where the library declares it and a call of the intrinsic reached it.
-    export fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option[InstanceId] {
+    export fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option<InstanceId> {
         self.lang_instance(intrinsic.runtime()?)
     }
 
     /// The instance of what an executable's panic calls before it prints, where the library
     /// declares it.
-    export fn panic_lock(self: &Self) -> Option[InstanceId] {
+    export fn panic_lock(self: &Self) -> Option<InstanceId> {
         self.lang_instance(LangItem.RuntimePanicLock)
     }
 
     /// The instance of what an executable calls before its first function, where the library
     /// declares it.
-    export fn runtime_start(self: &Self) -> Option[InstanceId] {
+    export fn runtime_start(self: &Self) -> Option<InstanceId> {
         self.lang_instance(LangItem.RuntimeStart)
     }
 
@@ -915,7 +915,7 @@ impl Program {
     /// stand in their place in a program for Linux that loads a library.
     export fn threads(
         self: &Self,
-    ) -> Array[(alone: Option[InstanceId], linked: Option[InstanceId]), 2] {
+    ) -> Array<(alone: Option<InstanceId>, linked: Option<InstanceId>), 2> {
         [
             (
                 alone: self.lang_instance(LangItem.StartThread),
@@ -929,7 +929,7 @@ impl Program {
     }
 
     /// The instance of a function of the library's with no generic parameter.
-    fn lang_instance(self: &Self, item: LangItem) -> Option[InstanceId] {
+    fn lang_instance(self: &Self, item: LangItem) -> Option<InstanceId> {
         let def = self.lang.get(item)?
         self.instances.find(&Instance(def:, args: NO_ARGS))
     }
@@ -963,7 +963,7 @@ impl Program {
     }
 
     /// The library the declaration of an external function or variable names, or `None` for one of the system's.
-    export fn library_of(self: &Self, def: DefId) -> Option[&Str] {
+    export fn library_of(self: &Self, def: DefId) -> Option<&Str> {
         let def = &self.defs[def]
         let file = self.sources.modules[def.module].file
         let ast = self.sources.ast(file)
@@ -1176,7 +1176,7 @@ impl Program {
         }
     }
 
-    fn is_lang_id(self: &Self, within: Within, ty: TyId, shape: Id[LangTy]) -> bool {
+    fn is_lang_id(self: &Self, within: Within, ty: TyId, shape: Id<LangTy>) -> bool {
         self.is_lang_ty(within, ty, self.lang_shapes.ty(shape))
     }
 
@@ -1186,7 +1186,7 @@ impl Program {
         within: Within,
         args: ArgsId,
         nth: usize,
-        shape: Id[LangTy],
+        shape: Id<LangTy>,
     ) -> bool {
         match self.types.args[args][nth] {
             .Ty(ty) => self.is_lang_id(within, ty, shape),
@@ -1246,7 +1246,7 @@ impl Program {
     }
 
     /// The first macOS that it runs on, where a package of it says one: the latest of them.
-    export fn macos(self: &Self) -> Option[u16] {
+    export fn macos(self: &Self) -> Option<u16> {
         mut latest = None
         for package in &self.sources.packages {
             if package.manifest() is Ok(manifest) && manifest.macos() is Some(version) {

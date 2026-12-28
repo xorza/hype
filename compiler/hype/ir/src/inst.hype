@@ -18,7 +18,7 @@ use sema.value.un_op.UnOp
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
 /// What an instruction gives, by the instruction that gives it.
-export comptime ValueId = Id[Inst]
+export comptime ValueId = Id<Inst>
 
 @derive(Copy, Eq)
 export struct Inst {
@@ -26,7 +26,7 @@ export struct Inst {
     /// How what it gives is held.
     export class: Class,
     /// Where it was written.
-    export origin: Id[Origin],
+    export origin: Id<Origin>,
 }
 
 /// What holds a value.
@@ -58,7 +58,7 @@ export enum Op {
     /// The address of something of the executable.
     Name(name: Name),
     /// The address of a slot.
-    Slot(slot: Id[Slot]),
+    Slot(slot: Id<Slot>),
     /// An operator of two integers of the type, but a comparison. It panics as the language's does.
     Int(op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId),
     /// An operator of two floats of the class, but a comparison.
@@ -107,7 +107,7 @@ export enum Op {
     Widened(is_upper: bool, value: ValueId),
     /// The `f16` nearest each `f32` of `low`, and then of `high`, an infinity past the largest. With no `high`
     /// the parts after are any.
-    Narrowed(low: ValueId, high: Option[ValueId]),
+    Narrowed(low: ValueId, high: Option<ValueId>),
     /// A bit for each part of a mask, the first part's the lowest, those of all the register.
     LaneBits(lanes: Lanes, mask: ValueId),
     Load(access: Access, from: Address),
@@ -144,7 +144,7 @@ export enum Op {
     Given(call: ValueId, nth: u32),
     /// A system call of Linux: its number, then its words. Where there is a function to run, the
     /// call starts a thread or a child, which runs it.
-    Syscall(args: Run, run: Option[InstanceId]),
+    Syscall(args: Run, run: Option<InstanceId>),
 }
 
 /// How aarch64 is told that instructions are to take the same time for all data.
@@ -196,7 +196,7 @@ export struct Leaf { export offset: u64, export access: Access }
 
 impl Access {
     /// How a scalar lies, or `None` for one of no bytes.
-    export fn of(scalar: Scalar) -> Option[Self] {
+    export fn of(scalar: Scalar) -> Option<Self> {
         Some(match scalar {
             .Unit => return None,
             .Bool => Access.U8,
@@ -252,7 +252,7 @@ impl Access {
     }
 
     /// The integer it takes, or `None` for a whole word, a float and a vector.
-    export fn int(self: Self) -> Option[IntType] {
+    export fn int(self: Self) -> Option<IntType> {
         let signedness = match self {
             .I8 | .I16 | .I32 => Signedness.Signed,
             .U8 | .U16 | .U32 => Signedness.Unsigned,
@@ -344,7 +344,7 @@ impl Class {
 
 /// `base + index * scale + offset`.
 @derive(Copy, Eq, Hash)
-export struct Address { export base: ValueId, export index: Option[Scaled], export offset: i32 }
+export struct Address { export base: ValueId, export index: Option<Scaled>, export offset: i32 }
 
 impl Address {
     pub fn of(base: ValueId) -> Self {
@@ -395,7 +395,7 @@ export enum Cond {
 
 impl Cond {
     /// The condition of a comparison of the language, or `None` for another operator.
-    pub fn of(op: BinOp, signedness: Signedness) -> Option[Self] {
+    pub fn of(op: BinOp, signedness: Signedness) -> Option<Self> {
         Some(match op, signedness {
             .Eq, _ => Cond.Eq,
             .Ne, _ => Cond.Ne,
@@ -412,7 +412,7 @@ impl Cond {
     }
 
     /// The operator of the language it is, of numbers with a sign and of floats.
-    pub fn op(self: Self) -> Option[BinOp] {
+    pub fn op(self: Self) -> Option<BinOp> {
         Some(match self {
             .Eq => BinOp.Eq,
             .Ne => BinOp.Ne,
@@ -501,7 +501,7 @@ impl Cond {
 /// The values an instruction or a block's end reads: a few of its own, then a run of the function's
 /// list.
 @derive(Copy)
-export struct Operands { own: Array[ValueId, 3], own_count: usize, pub listed: Run }
+export struct Operands { own: Array<ValueId, 3>, own_count: usize, pub listed: Run }
 
 impl Operands {
     fn none() -> Self {

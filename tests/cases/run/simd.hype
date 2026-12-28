@@ -12,14 +12,14 @@ comptime COMMA = u8.from(u32.from(','))
 comptime SPACE = u8.from(u32.from(' '))
 comptime DOT = u8.from(u32.from('.'))
 
-struct Particle { kind: u8, at: Simd[f32, 4], is_live: bool }
+struct Particle { kind: u8, at: Simd<f32, 4>, is_live: bool }
 
-fn dot[T: FloatPart, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> T {
+fn dot<T: FloatPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> T {
     (a * b).sum()
 }
 
 /// Generic code that takes numbers and vectors alike.
-fn twice[T: Copy + Add[T]](a: T) -> T.Output {
+fn twice<T: Copy + Add<T>>(a: T) -> T.Output {
     a + a
 }
 
@@ -72,7 +72,7 @@ fn floats()
 
 fn masks()
         uses Out {
-    let text = Simd[u8, 16].load("a, bc, d, efg, h".as_bytes())
+    let text = Simd<u8, 16>.load("a, bc, d, efg, h".as_bytes())
     let commas = text.eq_each(Simd.filled(COMMA))
     Out.print("${commas.to_bits():x} ${commas.count()} ${commas.any()} ${commas.all()}")
     let spaces = text.eq_each(Simd.filled(SPACE))
@@ -89,23 +89,23 @@ fn masks()
 fn orders()
         uses Out {
     let a = Simd.of([0_u16, 1, 2, 3, 4, 5, 6, 7])
-    Out.print("${rotated[1](a)} ${rotated[7](a)} ${rotated[0](a) == a}")
+    Out.print("${rotated<1>(a)} ${rotated<7>(a)} ${rotated<0>(a) == a}")
     Out.print("${a.reversed()}")
-    let table = Simd[u8, 16].load("0123456789abcdef".as_bytes())
+    let table = Simd<u8, 16>.load("0123456789abcdef".as_bytes())
     let places = Simd.of([15_u8, 0, 16, 255, 7, 8, 128, 9])
     Out.print("${table.lookup(places)}")
-    Out.print("${Simd[u32, 2].from_bits(Simd.of([1_u8, 2, 3, 4, 5, 6, 7, 8]))}")
-    Out.print("${Simd[f32, 2].from_bits(Simd.of([0x3f800000_u32, 0xc0000000]))}")
-    Out.print("${Simd[f32, 2].from_each(Simd.of([7_u8, 255]))}")
-    Out.print("${Simd[u8, 2].wrapping_from_each(Simd.of([257_i32, -1]))}")
+    Out.print("${Simd<u32, 2>.from_bits(Simd.of([1_u8, 2, 3, 4, 5, 6, 7, 8]))}")
+    Out.print("${Simd<f32, 2>.from_bits(Simd.of([0x3f800000_u32, 0xc0000000]))}")
+    Out.print("${Simd<f32, 2>.from_each(Simd.of([7_u8, 255]))}")
+    Out.print("${Simd<u8, 2>.wrapping_from_each(Simd.of([257_i32, -1]))}")
 }
 
 /// The place of the first `byte`, as a search in a text goes about it.
-fn first(text: &[u8], byte: u8) -> Option[usize] {
-    let wanted = Simd[u8, 32].filled(byte)
+fn first(text: &[u8], byte: u8) -> Option<usize> {
+    let wanted = Simd<u8, 32>.filled(byte)
     mut at = 0_usize
     while text.len() - at >= 32 {
-        let found = Simd[u8, 32].load(&text[at..]).eq_each(wanted).to_bits()
+        let found = Simd<u8, 32>.load(&text[at..]).eq_each(wanted).to_bits()
         if found != 0 {
             return Some(at + usize.from(found.trailing_zeros()))
         }
@@ -122,19 +122,19 @@ fn first(text: &[u8], byte: u8) -> Option[usize] {
 
 fn memory()
         uses Out {
-    mut numbers = Array[i32, 10].filled(0)
+    mut numbers = Array<i32, 10>.filled(0)
     for nth in 0..10_usize {
         numbers[nth] = i32.from(nth)
     }
     // At an address that is no multiple of the size.
-    let middle = Simd[i32, 8].load(&numbers[1..])
+    let middle = Simd<i32, 8>.load(&numbers[1..])
     (middle + middle).store(&mut numbers[2..])
     Out.print("${numbers}")
     mut moved = Particle(kind: 3, at: Simd.of([1.0, 2.0, 3.0, 4.0]), is_live: true)
     moved.at += Simd.filled(0.5)
     moved.at *= Simd.filled(2.0)
     Out.print("${moved.kind} ${moved.at} ${moved.is_live}")
-    mut text = Array[u8, 100].filled(0)
+    mut text = Array<u8, 100>.filled(0)
     Out.print("${first(&text, 120)}")
     text[97] = 120
     Out.print("${first(&text, 120)}")
@@ -145,8 +145,8 @@ fn memory()
 comptime SQUARES = Simd.of([1_u32, 2, 3, 4]) * Simd.of([1, 2, 3, 4])
 
 /// Values of more registers than a function is given.
-fn large(a: Simd[u64, 64], b: Simd[u64, 64]) -> Simd[u64, 64] {
-    a.wrapping_add(b).max(rotated[63](a))
+fn large(a: Simd<u64, 64>, b: Simd<u64, 64>) -> Simd<u64, 64> {
+    a.wrapping_add(b).max(rotated<63>(a))
 }
 
 fn ciphers()
@@ -161,7 +161,7 @@ fn ciphers()
         0x05,
     ]
     let next = Simd.of(state).aes_round(Simd.of(key))
-    Out.print("${Simd[u64, 2].from_bits(next).to_array()[0]:x}")
+    Out.print("${Simd<u64, 2>.from_bits(next).to_array()[0]:x}")
     let last_state = [
         0xeb_u8, 0x40, 0xf2, 0x1e, 0x59, 0x2e, 0x38, 0x84, 0x8b, 0xa1, 0x13, 0xe7, 0x1b, 0xc3, 0x42,
         0xd2,
@@ -171,7 +171,7 @@ fn ciphers()
         0xa6,
     ]
     let text = Simd.of(last_state).aes_last_round(Simd.of(last_key))
-    Out.print("${Simd[u64, 2].from_bits(text).to_array()[0]:x}")
+    Out.print("${Simd<u64, 2>.from_bits(text).to_array()[0]:x}")
     // (x + 1)(x + 1) is x^2 + 1, and x^63 by x is x^64.
     let first = Simd.of([3_u64, 9])
     Out.print("${first.mul_carryless(first)}")
@@ -187,7 +187,7 @@ fn main()
     memory()
     ciphers()
     Out.print("${SQUARES}")
-    mut a = Array[u64, 64].filled(1)
+    mut a = Array<u64, 64>.filled(1)
     a[1] = 9
     let made = large(Simd.of(a), Simd.filled(2)).to_array()
     Out.print("${made[0]} ${made[1]} ${made[2]} ${made[63]}")

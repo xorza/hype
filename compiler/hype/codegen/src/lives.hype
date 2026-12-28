@@ -17,16 +17,16 @@ use select.Selected
 /// end is one past its last instruction's, so each has its own.
 pub struct Lives {
     /// The places each value is read at, by its index, in their order.
-    reads: Groups[Read],
+    reads: Groups<Read>,
     /// The values given in another block that each block holds as it begins, by its index.
-    entering: Groups[ValueId],
+    entering: Groups<ValueId>,
     /// The last place each value is held at in the blocks' order, by its index.
-    reach: Vec[u32],
+    reach: Vec<u32>,
     /// The same as `entering`, by value.
-    found: Vec[(block: BlockId, value: ValueId)],
+    found: Vec<(block: BlockId, value: ValueId)>,
     /// The last value found to be held as a block begins, by the block's index.
-    seen: Vec[Option[ValueId]],
-    waiting: Vec[BlockId],
+    seen: Vec<Option<ValueId>>,
+    waiting: Vec<BlockId>,
 }
 
 @derive(Copy)

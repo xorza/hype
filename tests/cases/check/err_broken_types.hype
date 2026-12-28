@@ -6,7 +6,7 @@ pub trait Copy { }
 @lang(destroy)
 pub trait Destroy { fn destroy(self: &mut Self) }
 @lang
-impl[T] *mut T {
+impl<T> *mut T {
     @intrinsic
     pub unsafe fn drop_in_place(self: Self)
     @intrinsic
@@ -39,23 +39,23 @@ fn seen(s: Seen) { }
 
 // Held by value, in each type that holds one.
 struct Holder { t: Twice, n: i32 }
-struct Pair[T] { of: T, n: i32 }
+struct Pair<T> { of: T, n: i32 }
 fn holder(h: Holder) { }
-fn pair(p: Pair[Twice]) { }
+fn pair(p: Pair<Twice>) { }
 fn tuple(t: (a: Same, b: i32)) { }
-fn array(t: Array[Seen, 2]) { }
+fn array(t: Array<Seen, 2>) { }
 fn gives() -> Twice { loop { } }
 fn runs(f: fn()) { f() }
 fn closes(t: Twice) { runs(move || t.drop()) }
 
 // Behind a pointer, where the end of its owner ends it.
-struct Own[T] { pointer: *mut T }
-impl[T] Destroy for Own[T] { fn destroy(self: &mut Self) { unsafe { self.pointer.drop_in_place() } } }
-fn own(o: Own[Twice]) { }
-fn own_pair(o: Own[Pair[Same]]) { }
+struct Own<T> { pointer: *mut T }
+impl<T> Destroy for Own<T> { fn destroy(self: &mut Self) { unsafe { self.pointer.drop_in_place() } } }
+fn own(o: Own<Twice>) { }
+fn own_pair(o: Own<Pair<Same>>) { }
 
 // Given to a function of any type.
-fn ends[T](t: T) { }
+fn ends<T>(t: T) { }
 fn given(t: *mut Twice) { unsafe { ends(t.read()) } }
 
 // A pattern under a field whose type is an error.
@@ -75,8 +75,8 @@ fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => 
 // A function of an impl whose signature is an error, called through its trait.
 trait Named { fn id(self: &Self) -> i32 }
 impl Named for i32 { fn id(self: &Self) -> i32 { 1 } }
-impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { self.missing } }
-fn id_of[T: Named](t: &T) -> i32 { t.id() }
+impl<T: Named> Named for &T { fn id(self: &usize) -> i32 { self.missing } }
+fn id_of<T: Named>(t: &T) -> i32 { t.id() }
 
 fn main() {
     let n = 1_i32

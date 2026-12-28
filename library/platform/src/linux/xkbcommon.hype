@@ -12,8 +12,8 @@ export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_new_from_buffer(
     len: usize,
     format: i32,
     flags: i32,
-) -> Option[*mut u8]
-export unsafe extern "libxkbcommon.so.0" fn xkb_context_new(flags: i32) -> Option[*mut u8]
+) -> Option<*mut u8>
+export unsafe extern "libxkbcommon.so.0" fn xkb_context_new(flags: i32) -> Option<*mut u8>
 export unsafe extern "libxkbcommon.so.0" fn xkb_context_unref(context: *mut u8)
 export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_unref(keymap: *mut u8)
 export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_key_repeats(keymap: *mut u8, key: u32) -> i32
@@ -27,9 +27,9 @@ export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_key_get_syms_by_level(
     key: u32,
     layout: u32,
     level: u32,
-    syms: *mut Option[*u32],
+    syms: *mut Option<*u32>,
 ) -> i32
-export unsafe extern "libxkbcommon.so.0" fn xkb_state_new(keymap: *mut u8) -> Option[*mut u8]
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_new(keymap: *mut u8) -> Option<*mut u8>
 export unsafe extern "libxkbcommon.so.0" fn xkb_state_unref(state: *mut u8)
 export unsafe extern "libxkbcommon.so.0" fn xkb_state_update_mask(
     state: *mut u8,
@@ -68,12 +68,12 @@ export unsafe extern "libxkbcommon.so.0" fn xkb_compose_table_new_from_locale(
     context: *mut u8,
     locale: *u8,
     flags: i32,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 export unsafe extern "libxkbcommon.so.0" fn xkb_compose_table_unref(table: *mut u8)
 export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_new(
     table: *mut u8,
     flags: i32,
-) -> Option[*mut u8]
+) -> Option<*mut u8>
 export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_unref(state: *mut u8)
 export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_feed(
     state: *mut u8,

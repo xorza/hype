@@ -14,14 +14,14 @@ fn say(x: i64)
 
 comptime COUNT = 5_usize
 // The squares of 0 to 4, computed as the program is compiled and read as it runs.
-comptime SQUARES: Array[i64, 5] = squares()
+comptime SQUARES: Array<i64, 5> = squares()
 comptime TOTAL = sum(&SQUARES)
 comptime ORIGIN = Point(x: 3, y: -4)
 comptime NAME = "comptime"
 
 struct Point { x: i64, y: i64 }
 
-fn squares() -> Array[i64, 5] {
+fn squares() -> Array<i64, 5> {
     mut table = [0_i64, 0, 0, 0, 0]
     mut i = 0_usize
     mut n = 0_i64
@@ -89,18 +89,18 @@ fn all(say_end: &fn(i64))
         _ => say(1),
     }
     say(9)
-    Out.print(kind[f32]())
-    Out.print(kind[i64]())
-    Out.print(sized[u8]())
-    Out.print(sized[i64]())
+    Out.print(kind<f32>())
+    Out.print(kind<i64>())
+    Out.print(sized<u8>())
+    Out.print(sized<i64>())
     comptime if match COUNT {
         5 => true,
         _ => false,
     } {
         say(10)
     }
-    Out.print(guarded[u8]())
-    Out.print(guarded[i64]())
+    Out.print(guarded<u8>())
+    Out.print(guarded<i64>())
     Out.print(place(COUNT))
 }
 
@@ -127,24 +127,24 @@ fn comptime_word(x: i64) -> i64 {
 }
 
 // An arm for each type a function is made for.
-fn kind[T]() -> &Str {
+fn kind<T>() -> &Str {
     comptime match T.name {
         "f32" | "f64" => "a float",
         _ => "no float",
     }
 }
 
-fn sized[T]() -> &Str {
-    comptime match size_of[T]() {
+fn sized<T>() -> &Str {
+    comptime match size_of<T>() {
         1 => "one byte",
         8 if COUNT > 9 => "never",
         _ => "more",
     }
 }
 
-fn guarded[T]() -> &Str {
+fn guarded<T>() -> &Str {
     comptime match COUNT {
-        5 if size_of[T]() == 1 => "one byte",
+        5 if size_of<T>() == 1 => "one byte",
         _ => "more",
     }
 }

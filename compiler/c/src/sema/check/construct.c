@@ -229,7 +229,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             return value;
         }
     }
-    // A marker with no fields may still state the arguments of its type, `@Of[u8]`.
+    // A marker with no fields may still state the arguments of its type, `@Of<u8>`.
     const Node *written = has_types(n) ? NULL : child(n, R_ARGS);
     if (!known_fields_of(record) && !variant) {
         for (const Node *arg = written; arg; arg = arg->next) {

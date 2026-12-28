@@ -26,7 +26,7 @@ File
       params:
         Param mutability=Shared name=heap
           ty: Name Heap
-      ret: Bracket
+      ret: Generic
         base: Name Result
         args:
           Unit
@@ -44,7 +44,7 @@ File
               args:
                 Name heap
     Test kind=Test asyncness=Async name=a page is fetched
-      ret: Bracket
+      ret: Generic
         base: Name Result
         args:
           Unit

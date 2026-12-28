@@ -29,7 +29,7 @@ trait Named { fn name(self: &Self) -> &Str from inner(self) }
 
 impl Named for Parser { fn name(self: &Self) -> &Str from inner(self) { self.text } }
 
-fn name_of[T: Named](other: &i64, of: &T) -> &Str from inner(of) { of.name() }
+fn name_of<T: Named>(other: &i64, of: &T) -> &Str from inner(of) { of.name() }
 fn behind(n: &i64, of: &&i64) -> &i64 from inner(of) { *of }
 
 trait Read { fn read(self: &Self, p: &mut Parser) -> &Str from inner(p) }

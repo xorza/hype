@@ -1,14 +1,14 @@
 src/main.hype:5:31: error: `Nope` is not declared
-fn a(heap: Heap) { let f: Box[Nope] = Box.new(heap, |n| says(n)) }
+fn a(heap: Heap) { let f: Box<Nope> = Box.new(heap, |n| says(n)) }
                               ^^^^
 src/main.hype:6:31: error: expected a type
-fn b(heap: Heap) { let f: Box[Option(i32)] = Box.new(heap, |n| says(n)) }
+fn b(heap: Heap) { let f: Box<Option(i32)> = Box.new(heap, |n| says(n)) }
                               ^^^^^^^^^^^
 src/main.hype:7:25: error: expected a type
-fn c(heap: Heap) -> Box[true(i32)] { Box.new(heap, |n| says(n)) }
+fn c(heap: Heap) -> Box<true(i32)> { Box.new(heap, |n| says(n)) }
                         ^^^^^^^^^
 src/main.hype:8:53: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
-fn d(heap: Heap) { let f: Box[i32] = Box.new(heap, |n| says(n)) }
+fn d(heap: Heap) { let f: Box<i32> = Box.new(heap, |n| says(n)) }
                                                     ^
 src/main.hype:9:27: error: `Nope` is not declared
 fn e(heap: Heap) { let f: Nope = Box.new(heap, |n| says(n)) }
@@ -26,10 +26,10 @@ src/main.hype:12:62: error: `alloc` is not declared
 fn g(heap: Heap) { let f: Nope = Box.new(heap, |n: i32| says(alloc)) }
                                                              ^^^^^
 src/main.hype:13:31: error: `Nope` is not declared
-fn h(heap: Heap) { let f: Box[Nope] = Box.new(heap, |n| says(alloc)) }
+fn h(heap: Heap) { let f: Box<Nope> = Box.new(heap, |n| says(alloc)) }
                               ^^^^
 src/main.hype:13:62: error: `alloc` is not declared
-fn h(heap: Heap) { let f: Box[Nope] = Box.new(heap, |n| says(alloc)) }
+fn h(heap: Heap) { let f: Box<Nope> = Box.new(heap, |n| says(alloc)) }
                                                              ^^^^^
 src/main.hype:14:23: error: expected `i32`, found a closure
 fn i() { let f: i32 = |n| says(alloc) }

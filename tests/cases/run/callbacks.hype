@@ -22,7 +22,7 @@ fn once(f: fn() -> i32) -> i32 {
     f()
 }
 
-fn captured[T](value: T, f: &fn(&T) -> i32) -> i32 {
+fn captured<T>(value: T, f: &fn(&T) -> i32) -> i32 {
     twice(|n| n + f(&value), 1)
 }
 

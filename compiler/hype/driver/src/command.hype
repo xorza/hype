@@ -58,13 +58,13 @@ comptime TARGET: &Str =
 
 @derive(Args)
 pub struct Check {
-    @Place @Arg(help: PACKAGE) pub package: Option[String],
-    @Arg(help: TARGET, value: "arch-os") pub target: Option[TargetName],
+    @Place @Arg(help: PACKAGE) pub package: Option<String>,
+    @Arg(help: TARGET, value: "arch-os") pub target: Option<TargetName>,
     /// What the compilers are compared by.
     @Arg(
         help: "The form of the program to print where nothing is wrong with it",
         is_hidden: true,
-    ) pub dump: Option[Dump],
+    ) pub dump: Option<Dump>,
     /// By which the harness gives thousands of packages and writes none.
     @Arg(
         help: "Take the files of the current folder from the standard input",
@@ -74,39 +74,39 @@ pub struct Check {
 
 @derive(Args)
 pub struct Build {
-    @Place @Arg(help: PACKAGE) pub package: Option[String],
-    @Arg(help: TARGET, value: "arch-os") pub target: Option[TargetName],
+    @Place @Arg(help: PACKAGE) pub package: Option<String>,
+    @Arg(help: TARGET, value: "arch-os") pub target: Option<TargetName>,
     @Arg(
         help:
             "Where the executable is written: build/<target>/<name> in the package's folder, or its workspace's, where none is named",
         value: "path",
-    ) pub output: Option[String],
+    ) pub output: Option<String>,
     /// Asked for by the compiler's own tests.
     @Arg(help: "Hold what the compiler makes to its own rules", is_hidden: true) pub verify: bool,
 }
 
 @derive(Args)
 pub struct Run {
-    @Place @Arg(help: PACKAGE) pub package: Option[String],
-    @Rest @Arg(help: "What the program is given") pub args: Vec[String],
+    @Place @Arg(help: PACKAGE) pub package: Option<String>,
+    @Rest @Arg(help: "What the program is given") pub args: Vec<String>,
 }
 
 @derive(Args)
 pub struct Test {
-    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Place @Arg(help: PACKAGE) pub package: Option<String>,
     @Arg(
         help: "The tests to run: those whose name, as \"world.map: a row is read\", holds the text",
         value: "text",
-    ) pub only: Option[String],
+    ) pub only: Option<String>,
     @Arg(
         help: "How many run at once at most: no more run than this machine has processors",
         value: "count",
-    ) pub jobs: Option[Count],
+    ) pub jobs: Option<Count>,
     @Arg(
         help:
             "Where the numbers begin that a test's values and its random numbers are made of: at one of its own where none is given",
         value: "number",
-    ) pub seed: Option[u64],
+    ) pub seed: Option<u64>,
     @Arg(
         help: "How many times as many cases a test runs as its `@cases` states",
         value: "count",
@@ -128,21 +128,21 @@ impl Test {
 
 @derive(Args)
 pub struct Bench {
-    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Place @Arg(help: PACKAGE) pub package: Option<String>,
     @Arg(
         help: "The benches to run: those whose name holds the text",
         value: "text",
-    ) pub only: Option[String],
+    ) pub only: Option<String>,
     @Arg(
         help:
             "An executable of an older build, a copy of build/<target>/<name>.bench: its benches run in turns with these, and what changed is told",
         value: "path",
-    ) pub against: Option[String],
+    ) pub against: Option<String>,
 }
 
 @derive(Args)
 pub struct Format {
-    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Place @Arg(help: PACKAGE) pub package: Option<String>,
     @Arg(help: "Write nothing, and fail where a file would change") pub check: bool,
     @Arg(
         help: "Format the text of the standard input to the standard output, with no package",
@@ -154,7 +154,7 @@ pub struct Format {
 pub enum Formatted { Package(folder: &Str, mode: FormatMode), Input }
 
 impl Format {
-    pub fn formatted(self: &Self, heap: Heap) -> Result[Formatted, Stop] {
+    pub fn formatted(self: &Self, heap: Heap) -> Result<Formatted, Stop> {
         let mode = if self.check { FormatMode.Check } else { FormatMode.Write }
         if !self.stdin {
             return Formatted.Package(folder: folder(&self.package), mode:)
@@ -178,16 +178,16 @@ pub struct Add {
     @Place @Arg(help: "The repository", value: "address") pub repository: Address,
     @Place @Arg(
         help: "The package's folder in it: its root where none is named",
-    ) pub folder: Option[InnerFolder],
+    ) pub folder: Option<InnerFolder>,
     @Arg(
         help:
             "What the package's paths start with in `use`: the second part of its name where nothing is given",
         value: "name",
-    ) pub as: Option[String],
+    ) pub as: Option<String>,
     @Arg(
         help: "Which of its versions: the newest where nothing is given",
         value: "tag or commit",
-    ) pub at: Option[AtName],
+    ) pub at: Option<AtName>,
 }
 
 impl Add {
@@ -214,7 +214,7 @@ pub struct Update {
     @Place @Arg(
         help: "What to move: every dependency where none is named",
         value: "name",
-    ) pub labels: Vec[String],
+    ) pub labels: Vec<String>,
 }
 
 @derive(Args)
@@ -223,14 +223,14 @@ pub struct CacheOptions {
         help:
             "Keep as much of what the compiler makes, for every project, as 10GB: 5GB where none was set, and with 0 nothing",
         value: "size",
-    ) pub limit: Option[ByteSize],
+    ) pub limit: Option<ByteSize>,
     @Arg(help: "Take away what the compiler made, and leave what was fetched") pub clear: bool,
 }
 
 @derive(Args)
 pub struct Syntax {
     @Arg(help: "Each is a manifest and no module") pub manifest: bool,
-    @Place @Arg(help: "The files") pub files: Vec[String],
+    @Place @Arg(help: "The files") pub files: Vec<String>,
 }
 
 /// A form of the checked program, as text: what the compiler is compared with the bootstrap by.
@@ -249,7 +249,7 @@ pub enum Dump {
 pub struct TargetName { pub target: Target }
 
 impl Value for TargetName {
-    fn read(_heap: Heap, text: &Str) -> Option[TargetName] {
+    fn read(_heap: Heap, text: &Str) -> Option<TargetName> {
         Some(TargetName(target: Target.from_name(text)?))
     }
 
@@ -267,7 +267,7 @@ impl Value for TargetName {
 pub struct Count { pub number: u32 }
 
 impl Value for Count {
-    fn read(_heap: Heap, text: &Str) -> Option[Count] {
+    fn read(_heap: Heap, text: &Str) -> Option<Count> {
         let number = u32.parse(text) catch _ { return None }
         (number > 0).then(|| Count(number:))
     }
@@ -285,7 +285,7 @@ impl Value for Count {
 pub struct Address { pub repository: Repository }
 
 impl Value for Address {
-    fn read(heap: Heap, text: &Str) -> Option[Address] {
+    fn read(heap: Heap, text: &Str) -> Option<Address> {
         Some(Address(repository: Repository.new(heap, text)?))
     }
 
@@ -302,7 +302,7 @@ impl Value for Address {
 pub struct InnerFolder { pub path: String }
 
 impl Value for InnerFolder {
-    fn read(heap: Heap, text: &Str) -> Option[InnerFolder] {
+    fn read(heap: Heap, text: &Str) -> Option<InnerFolder> {
         is_inward(text).then(|| InnerFolder(path: String.from(heap, text)))
     }
 
@@ -320,7 +320,7 @@ impl Value for InnerFolder {
 pub struct AtName { pub at: At }
 
 impl Value for AtName {
-    fn read(_heap: Heap, text: &Str) -> Option[AtName] {
+    fn read(_heap: Heap, text: &Str) -> Option<AtName> {
         Some(AtName(at: At.of_text(text)?))
     }
 
@@ -334,7 +334,7 @@ impl Value for AtName {
 }
 
 /// What is compiled for, where it is named.
-pub fn target(given: Option[TargetName]) -> Option[Target] {
+pub fn target(given: Option<TargetName>) -> Option<Target> {
     match given {
         Some(name) => Some(name.target),
         None => None,
@@ -342,18 +342,18 @@ pub fn target(given: Option[TargetName]) -> Option[Target] {
 }
 
 /// The folder that is named, or the current one.
-pub fn folder(package: &Option[String]) -> &Str {
+pub fn folder(package: &Option<String>) -> &Str {
     text(package) else "."
 }
 
-pub fn text(given: &Option[String]) -> Option[&Str] {
+pub fn text(given: &Option<String>) -> Option<&Str> {
     match given {
         Some(text) => Some(text.as_str()),
         None => None,
     }
 }
 
-pub fn texts(heap: Heap, given: &[String]) -> Vec[&Str] {
+pub fn texts(heap: Heap, given: &[String]) -> Vec<&Str> {
     mut texts = Vec.new(heap)
     texts.reserve(given.len())
     for text in given {

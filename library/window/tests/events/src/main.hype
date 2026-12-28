@@ -34,15 +34,15 @@ struct Asked {
     @Arg(help: "Listen to gamepads, and on Windows move one by the function keys") pads: bool,
     @Arg(help: "On Windows compose text by the function keys") composes: bool,
     @Arg(help: "Show menus in the bar of a Mac") menus: bool,
-    @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option[String],
+    @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option<String>,
 }
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
 
-fn main(heap: Heap) -> Result[u8, DesktopError]
+fn main(heap: Heap) -> Result<u8, DesktopError>
         uses Desktop, Env, Out, Terminal, Threads {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
-    let ran: Result[(), DesktopError] = Desktop.run(heap, |session| {
+    let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
             &WindowOptions(
                 title: "Events",
@@ -68,8 +68,8 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         }
         let waker = session.waker()
         mut is_woken = false
-        mut pad: Array[u8, 32] = Array.filled(0)
-        mut hand: Option[*mut u8] = None
+        mut pad: Array<u8, 32> = Array.filled(0)
+        mut hand: Option<*mut u8> = None
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
         session.run(|session, event| {

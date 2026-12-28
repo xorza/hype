@@ -24,7 +24,7 @@ use ray_scene.RayInstance
 @derive(Copy, GpuData)
 struct InstanceBytes {
     /// By columns. Rows are for the M3 and later.
-    transform: Array[Array[f32, 3], 4],
+    transform: Array<Array<f32, 3>, 4>,
     options: u32 = 0,
     mask: u32,
     functions: u32 = 0,
@@ -40,7 +40,7 @@ pub fn scene_size(count: usize) -> usize {
 pub fn write_scene(instances: &[RayInstance], to: &mut [u8]) {
     let size = InstanceBytes.layout().size
     for (at:, item: instance) in instances.iter().enumerate() {
-        mut transform: Array[Array[f32, 3], 4] = Array.filled(Array.filled(0.0))
+        mut transform: Array<Array<f32, 3>, 4> = Array.filled(Array.filled(0.0))
         for column in 0..4_usize {
             for row in 0..3_usize {
                 transform[column][row] = instance.transform[row][column]
@@ -85,7 +85,7 @@ pub unsafe fn new(
     size: u64,
     block: &BlockHandles,
     offset: u64,
-) -> Result[RayHandle, GpuError] {
+) -> Result<RayHandle, GpuError> {
     let asked = &driver.methods.resource
     let new = asked.newAccelerationStructureWithSize_offset_
     unsafe {
@@ -156,7 +156,7 @@ unsafe fn build(
 unsafe fn mesh_descriptor(
     driver: &MetalDriver,
     shape: &MeshShape,
-    places: Option[&RayPlaces],
+    places: Option<&RayPlaces>,
 ) -> Id {
     let set = &driver.methods.descriptor
     unsafe {
@@ -217,7 +217,7 @@ unsafe fn mesh_descriptor(
 }
 
 /// The caller releases it. How much room it takes, it says without `from`.
-unsafe fn scene_descriptor(driver: &MetalDriver, count: u32, from: Option[BufferPlace]) -> Id {
+unsafe fn scene_descriptor(driver: &MetalDriver, count: u32, from: Option<BufferPlace>) -> Id {
     let set = &driver.methods.descriptor
     let count = usize.from(count)
     let size = InstanceBytes.layout().size

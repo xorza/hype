@@ -281,11 +281,11 @@ static void show_constant(Buffer *out, const Dumped *dumped, DataSource source, 
         return;
     }
     if (source.kind == HEAP_BYTES) {
-        write_string(out, "Array[u");
+        write_string(out, "Array<u");
         decimal(out, 8 * layout.alignment);
         write_string(out, ", ");
         decimal(out, layout.size / layout.alignment);
-        write_string(out, "]");
+        write_string(out, ">");
     } else {
         write_string(out, e->kind == CLOSURE ? "()" : e->type.name);
     }

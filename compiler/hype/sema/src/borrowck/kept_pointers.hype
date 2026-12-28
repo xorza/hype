@@ -20,20 +20,20 @@ struct Held {
     /// before the one that goes on, and end the same locals in the same order.
     is_ended: bool,
     /// The last place where the value ended before its holder, which is in no place either.
-    left: Option[Point],
+    left: Option<Point>,
     /// Where the value had ended before a use of the pointer.
-    kept: Option[Point],
+    kept: Option<Point>,
 }
 
 struct KeptPointers {
     borrowck: &Borrowck,
     /// The loan of a value in no place that each local, a reference, was made by.
-    lent: Vec[Option[LoanId]],
-    held: Vec[Held],
+    lent: Vec<Option<LoanId>>,
+    held: Vec<Held>,
 }
 
 /// Reports each. What a call is given is its own to let go of, and what it gives back is not known.
-pub(parent) fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+pub(parent) fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let mir = borrowck.of.mir
     let has_pointer = mir.statements.iter().any(|one| *one is .Assign(value: .Pointer(_), ..))
     if !has_pointer {
@@ -61,7 +61,7 @@ pub(parent) fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut
             }
         }
     }
-    mut told: BitSet[Loan] = BitSet.new(heap, borrowck.solved.loans.len())
+    mut told: BitSet<Loan> = BitSet.new(heap, borrowck.solved.loans.len())
     for Held(loan:, kept: at, ..) in &kept.held {
         if *at is Some(at) && !told.contains(*loan) {
             told.insert(*loan)

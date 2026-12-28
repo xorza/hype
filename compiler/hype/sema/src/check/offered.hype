@@ -141,7 +141,7 @@ fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
 }
 
 /// The constants that the blocks of a type or an effect hold.
-fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec[DefId]) {
+fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec<DefId>) {
     for (key:, value: def) in &checker.names.program.members.constants {
         if key.owner == owner && may_call(checker, *def) {
             out.push(*def)
@@ -154,10 +154,10 @@ fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec[DefId]) {
 fn own_functions(
     checker: &mut Checker,
     owner: Owner,
-    args: Option[ArgsId],
-    out: &mut Vec[OfferedFunction],
+    args: Option<ArgsId>,
+    out: &mut Vec<OfferedFunction>,
 ) {
-    mut found: Vec[DefId] = Vec.new(checker.heap)
+    mut found: Vec<DefId> = Vec.new(checker.heap)
     for (key:, value: def) in &checker.names.program.members.methods {
         if key.owner != owner || !may_call(checker, *def) {
             continue
@@ -172,7 +172,7 @@ fn own_functions(
 }
 
 /// The functions that the traits of a type give it, brought in or not.
-fn trait_functions(checker: &mut Checker, ty: TyId, on: On, out: &mut Vec[OfferedFunction]) {
+fn trait_functions(checker: &mut Checker, ty: TyId, on: On, out: &mut Vec<OfferedFunction>) {
     let module = checker.names.scope.module
     for candidate in traits_of(checker, ty, Sought.All) {
         // A bound of a parameter is as good as a `use`.
@@ -187,9 +187,9 @@ fn functions_of_trait(
     trait_def: DefId,
     is_in_scope: bool,
     on: On,
-    out: &mut Vec[OfferedFunction],
+    out: &mut Vec<OfferedFunction>,
 ) {
-    mut found: Vec[DefId] = Vec.new(checker.heap)
+    mut found: Vec<DefId> = Vec.new(checker.heap)
     let program = &*checker.names.program
     for def in program.members.items_of(trait_def) {
         if program.defs[*def].kind == DefKind.Fn {
@@ -205,7 +205,7 @@ fn offer_functions(
     defs: &[DefId],
     is_in_scope: bool,
     on: On,
-    out: &mut Vec[OfferedFunction],
+    out: &mut Vec<OfferedFunction>,
 ) {
     for def in defs {
         let name = checker.names.program.defs[*def].name
@@ -260,7 +260,7 @@ pub(parent) fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeLi
 }
 
 /// The fields that this module may name.
-fn offer_fields(checker: &mut Checker, of: FieldsOf, out: &mut Vec[OfferedField]) {
+fn offer_fields(checker: &mut Checker, of: FieldsOf, out: &mut Vec<OfferedField>) {
     let (fields:, owner:, args:) = match of {
         .Struct(def:, args:) => {
             let run = adts.struct_fields(&mut checker.names, def) catch _ { return }

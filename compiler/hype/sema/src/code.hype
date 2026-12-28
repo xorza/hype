@@ -27,7 +27,7 @@ export struct Code {
     export def: DefId,
     pub body: &CheckedBody,
     /// What each expression is a part of: none for the value of the body, and of a closure.
-    pub parents: SideTable[Expr, Option[ExprId]],
+    pub parents: SideTable<Expr, Option<ExprId>>,
 }
 
 /// A value that may be a `let`.
@@ -91,7 +91,7 @@ impl Weight {
 impl Code {
     /// The body in `file` that holds `at`. `None` where none does, or where something is wrong with it, and of a function
     /// that asks what its parameters are, whose names stand for others in each instance.
-    export fn around(program: &Program, file: FileId, at: Span) -> Option[Code] {
+    export fn around(program: &Program, file: FileId, at: Span) -> Option<Code> {
         let module = program.sources.module_of(file)?
         let text = program.sources.files()[file].text()
         let bodies = &program.editor.as_ref()?.record.bodies
@@ -109,7 +109,7 @@ impl Code {
     }
 
     /// The body of `def`. `None` where it has none, or as [`around`](Code.around) has it.
-    pub fn of(program: &Program, def: DefId) -> Option[Code] {
+    pub fn of(program: &Program, def: DefId) -> Option<Code> {
         Some(Code.new(program, def, program.editor.as_ref()?.record.bodies.get(&def)?))
     }
 
@@ -153,7 +153,7 @@ impl Code {
         node: NodeId,
         statement: NodeId,
         block: NodeId,
-    ) -> Option[Named] {
+    ) -> Option<Named> {
         let hir = &self.body.hir
         let Written(outer:, value:) = self.value_at(node)?
         let ty = hir.tables.tys[value]
@@ -202,7 +202,7 @@ impl Code {
     }
 
     /// The place that `node` gives away, as `place.move()`.
-    fn moved(self: &Self, node: NodeId) -> Option[NodeId] {
+    fn moved(self: &Self, node: NodeId) -> Option<NodeId> {
         let ast = self.ast()
         let callee = match ast.node(node) {
             .Call(callee:, args:) if args.is_empty() => callee,
@@ -217,7 +217,7 @@ impl Code {
     }
 
     /// The value written at `node`. `None` where it is a place that is lent, whose value is no copy.
-    pub fn value_at(self: &Self, node: NodeId) -> Option[Written] {
+    pub fn value_at(self: &Self, node: NodeId) -> Option<Written> {
         let hir = &self.body.hir
         // The language knows a value by what is in its parentheses.
         let node = self.ast().unwrapped(node)
@@ -241,9 +241,9 @@ impl Code {
     }
 
     /// The expression that is written at `node`. `None` where none is, or more than one.
-    fn written_at(self: &Self, node: NodeId) -> Option[Written] {
+    fn written_at(self: &Self, node: NodeId) -> Option<Written> {
         let hir = &self.body.hir
-        mut found: Option[ExprId] = None
+        mut found: Option<ExprId> = None
         for expr in hir.tables.exprs.ids() {
             if hir.tables.nodes[expr] != node {
                 continue
@@ -270,7 +270,7 @@ impl Code {
             }
             parts.clear()
             parts_of(hir, value, &mut parts)
-            mut next: Option[ExprId] = None
+            mut next: Option<ExprId> = None
             for Part(part:, ..) in &parts {
                 if hir.tables.nodes[*part] == node {
                     if next is Some(_) {
@@ -423,13 +423,13 @@ impl Code {
     }
 
     /// The effects of which `expr` uses the implementation that is there.
-    pub fn effects_of(self: &Self, expr: ExprId) -> Vec[DefId] {
-        mut effects: Vec[DefId] = Vec.new(self.program.heap)
+    pub fn effects_of(self: &Self, expr: ExprId) -> Vec<DefId> {
+        mut effects: Vec<DefId> = Vec.new(self.program.heap)
         self.push_effects(expr, &mut effects)
         effects
     }
 
-    fn push_effects(self: &Self, expr: ExprId, out: &mut Vec[DefId]) {
+    fn push_effects(self: &Self, expr: ExprId, out: &mut Vec<DefId>) {
         let hir = &self.body.hir
         if hir.tables.exprs[expr] is .Binding(binding) &&
                 hir.tables.bindings[binding].role is .Effect(def) &&
@@ -448,7 +448,7 @@ impl Code {
         self: &Self,
         effects: &[DefId],
         expr: ExprId,
-        outer: Option[ExprId],
+        outer: Option<ExprId>,
     ) -> bool {
         let hir = &self.body.hir
         mut around = Some(expr)
@@ -472,7 +472,7 @@ impl Code {
     }
 
     /// The value of the closure whose body `root` is.
-    pub fn closure_of(self: &Self, root: ExprId) -> Option[ExprId] {
+    pub fn closure_of(self: &Self, root: ExprId) -> Option<ExprId> {
         let hir = &self.body.hir
         let ty = hir.tables.closures.iter().find(|one| one.root == root)?.ty
         hir.tables.exprs

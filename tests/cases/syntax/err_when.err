@@ -29,7 +29,7 @@ err_when.hype:10:5: error: a condition stands before an item that has a name, or
     @when(a) type D
     ^
 err_when.hype:12:6: error: a condition stands before an item that has a name, or an `impl`
-fn f[@when(a) T]() { }
+fn f<@when(a) T>() { }
      ^
 err_when.hype:13:10: error: expected an item, found a name
 @when(a) module

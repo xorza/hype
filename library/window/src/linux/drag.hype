@@ -23,9 +23,9 @@ use window.WindowId
 
 pub struct Drag {
     heap: Heap,
-    over: Option[Over],
+    over: Option<Over>,
     /// The last that was dropped, whose names are still to come.
-    dropped: Option[Dropped],
+    dropped: Option<Dropped>,
 }
 
 @derive(Copy)
@@ -60,10 +60,10 @@ impl Drag {
         self: &mut Self,
         offer: Offer,
         serial: u32,
-        surface: Option[WlSurface],
+        surface: Option<WlSurface>,
         place: Place,
         windows: &[Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe {
             if offer.has_files &&
@@ -81,7 +81,7 @@ impl Drag {
         }
     }
 
-    pub fn move_to(self: &mut Self, place: Place, events: &mut Deque[Event]) {
+    pub fn move_to(self: &mut Self, place: Place, events: &mut Deque<Event>) {
         if &mut self.over is Some(over) {
             over.place = place
             events.push_back(Event.FilesOver(window: over.window, place:))
@@ -95,14 +95,14 @@ impl Drag {
     }
 
     /// It comes after a drop too, of which nothing is over the window any more.
-    pub unsafe fn leave(self: &mut Self, events: &mut Deque[Event]) {
+    pub unsafe fn leave(self: &mut Self, events: &mut Deque<Event>) {
         if mem.replace(&mut self.over, None) is Some(over) {
             unsafe { over.offer.end() }
             events.push_back(Event.FilesLeft(over.window))
         }
     }
 
-    pub unsafe fn drop_files(self: &mut Self, events: &mut Deque[Event]) {
+    pub unsafe fn drop_files(self: &mut Self, events: &mut Deque<Event>) {
         let over = mem.replace(&mut self.over, None) else { return }
         unsafe {
             let reading = if over.is_copied { over.offer.read(self.heap, FILES) } else { None }
@@ -120,13 +120,13 @@ impl Drag {
         }
     }
 
-    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
         if &self.dropped is Some(dropped) {
             files.push(pollfd(fd: dropped.reading.pipe.number, events: system.POLLIN))
         }
     }
 
-    pub unsafe fn go_on(self: &mut Self, events: &mut Deque[Event]) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut Deque<Event>) {
         unsafe {
             let dropped = match &mut self.dropped {
                 Some(dropped) => dropped,

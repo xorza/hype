@@ -16,14 +16,14 @@ pub trait Point: Copy {
 
     /// The point that the uncompressed or infinity value `b` encodes, by SEC 1, Version 2.0, Section 2.3.4,
     /// or `None` where it is not on the curve.
-    fn from_bytes(b: &[u8]) -> Option[Self]
+    fn from_bytes(b: &[u8]) -> Option<Self>
 
     /// The uncompressed or infinity encoding, by SEC 1, Version 2.0, Section 2.3.3. The encoding of the point at infinity
     /// is shorter than all others.
     fn bytes(self: &Self) -> KeyBytes
 
     /// The encoding of the x-coordinate, by SEC 1, Version 2.0, Section 2.3.5, or `None` of the point at infinity.
-    fn bytes_x(self: &Self) -> Option[KeyBytes]
+    fn bytes_x(self: &Self) -> Option<KeyBytes>
 
     fn add(self: &Self, other: &Self) -> Self
 

@@ -44,11 +44,11 @@ impl PublicKey {
     /// encodings and the point at infinity are rejected.
     ///
     /// For X25519, this only checks the length. Adversarially selected public keys can cause `ecdh` to give `None`.
-    export fn from_bytes(curve: Curve, key: &[u8]) -> Option[PublicKey] {
+    export fn from_bytes(curve: Curve, key: &[u8]) -> Option<PublicKey> {
         let valid = match curve {
             .X25519 => key.len() == 32,
-            .P256 => is_point[P256Point](key),
-            .P384 => is_point[P384Point](key),
+            .P256 => is_point<P256Point>(key),
+            .P384 => is_point<P384Point>(key),
         }
         if valid { Some(PublicKey(curve:, key: KeyBytes.from_slice(key))) } else { None }
     }
@@ -83,7 +83,7 @@ impl PrivateKey {
     /// rejected, as the encoding of the corresponding public key would be irregular.
     ///
     /// For X25519, this only checks the scalar length.
-    export fn from_bytes(curve: Curve, key: &[u8]) -> Option[PrivateKey] {
+    export fn from_bytes(curve: Curve, key: &[u8]) -> Option<PrivateKey> {
         if key.len() != scalar_len(curve) {
             return None
         }
@@ -91,12 +91,12 @@ impl PrivateKey {
             .X25519 => {
                 // We don't check for the all-zero public key here because the scalar is never zero because of clamping, and
                 // the basepoint is not the identity in the prime-order subgroup(s).
-                mut basepoint = Array[u8, 32].filled(0)
+                mut basepoint = Array<u8, 32>.filled(0)
                 basepoint[0] = 9
                 KeyBytes.from_slice(&x25519_scalar_mult(key, &basepoint))
             },
-            .P256 => public_key_of[P256Point](key)?,
-            .P384 => public_key_of[P384Point](key)?,
+            .P256 => public_key_of<P256Point>(key)?,
+            .P384 => public_key_of<P384Point>(key)?,
         }
         Some(
             PrivateKey(
@@ -117,13 +117,13 @@ impl PrivateKey {
 
     /// What this side shares with the one that has the private key of `remote`, or `None` where that is of another curve, or
     /// was made by an attacker so that the secret is known.
-    export fn ecdh(self: &Self, remote: &PublicKey) -> Option[SharedSecret] {
+    export fn ecdh(self: &Self, remote: &PublicKey) -> Option<SharedSecret> {
         if self.curve != remote.curve {
             return None
         }
         let bytes = match self.curve {
             .X25519 => {
-                mut point = Array[u8, 32].filled(0)
+                mut point = Array<u8, 32>.filled(0)
                 point.as_mut_slice().copy_from(remote.as_bytes())
                 mut out = x25519_scalar_mult(self.as_bytes(), &point)
                 if is_zero(&out) {
@@ -133,8 +133,8 @@ impl PrivateKey {
                 wipe(&mut out, 0)
                 secret.move()
             },
-            .P256 => shared_secret[P256Point](self.as_bytes(), remote.as_bytes())?,
-            .P384 => shared_secret[P384Point](self.as_bytes(), remote.as_bytes())?,
+            .P256 => shared_secret<P256Point>(self.as_bytes(), remote.as_bytes())?,
+            .P384 => shared_secret<P384Point>(self.as_bytes(), remote.as_bytes())?,
         }
         Some(SharedSecret(bytes: bytes.move()))
     }
@@ -153,7 +153,7 @@ fn scalar_len(curve: Curve) -> usize {
     }
 }
 
-fn is_point[P: Point](key: &[u8]) -> bool {
+fn is_point<P: Point>(key: &[u8]) -> bool {
     // Reject the point at infinity and compressed encodings.
     //
     // from_bytes checks that x and y are in the interval [0, p - 1], and that the point is on the curve. Along with the
@@ -162,7 +162,7 @@ fn is_point[P: Point](key: &[u8]) -> bool {
     key.len() > 0 && key[0] == 4 && P.from_bytes(key) is Some(_)
 }
 
-fn public_key_of[P: Point](key: &[u8]) -> Option[KeyBytes] {
+fn public_key_of<P: Point>(key: &[u8]) -> Option<KeyBytes> {
     // SP 800-56A Rev. 3, Section 5.6.1.2.2 checks that c <= n – 2 and then returns d = c + 1. Note that it follows that
     // 0 < d < n. Equivalently, we check that 0 < d < n, and return d.
     if is_zero(key) || constant_time_less_or_eq_bytes(P.order(), key) == 1 {
@@ -177,7 +177,7 @@ fn public_key_of[P: Point](key: &[u8]) -> Option[KeyBytes] {
 
 /// This applies the Shared Secret Computation of the Ephemeral Unified Model scheme specified in NIST SP 800-56A Rev. 3,
 /// Section 6.1.2.2.
-fn shared_secret[P: Point](key: &[u8], peer: &[u8]) -> Option[SecretBytes] {
+fn shared_secret<P: Point>(key: &[u8], peer: &[u8]) -> Option<SecretBytes> {
     // from_bytes checks that (x, y) are reduced modulo p, and that they are on the curve, performing Steps 2-3 of
     // Section 5.6.2.3.4. The public key was made only where it is not the identity element, which is Step 1.
     //
@@ -189,8 +189,8 @@ fn shared_secret[P: Point](key: &[u8], peer: &[u8]) -> Option[SecretBytes] {
     Some(secret.move())
 }
 
-fn x25519_scalar_mult(scalar: &[u8], point: &Array[u8, 32]) -> Array[u8, 32] {
-    mut e = Array[u8, 32].filled(0)
+fn x25519_scalar_mult(scalar: &[u8], point: &Array<u8, 32>) -> Array<u8, 32> {
+    mut e = Array<u8, 32>.filled(0)
     e.as_mut_slice().copy_from(scalar)
     e[0] &= 248
     e[31] &= 127
@@ -294,7 +294,7 @@ test "the vectors of NIST and of RFC 7748" fn(heap: Heap)
 }
 
 test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) {
-    mut k = Array[u8, 32].filled(0)
+    mut k = Array<u8, 32>.filled(0)
     k[0] = 9
     mut u = k
     for round in 0..1000_u32 {
@@ -380,11 +380,11 @@ test "a key that is none is refused" fn(heap: Heap)
     let key = PrivateKey.generate(Curve.X25519)
     assert(PrivateKey.from_bytes(Curve.X25519, &key.as_bytes()[1..]) is None)
     assert(PublicKey.from_bytes(Curve.X25519, &key.as_bytes()[1..]) is None)
-    let low_order = some(PublicKey.from_bytes(Curve.X25519, &Array[u8, 32].filled(0)))
+    let low_order = some(PublicKey.from_bytes(Curve.X25519, &Array<u8, 32>.filled(0)))
     assert(key.ecdh(&low_order) is None)
 }
 
 bench "X25519 shares a secret" fn(heap: Heap, bench: Bench) {
-    let scalar = Array[u8, 32].filled(0x5a)
+    let scalar = Array<u8, 32>.filled(0x5a)
     bench.run(|| x25519_scalar_mult(&scalar, &scalar))
 }

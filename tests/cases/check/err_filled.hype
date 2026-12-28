@@ -6,19 +6,19 @@ pub trait Copy { }
 
 // Its values are copies of one, so their type is `Copy`; and an array is given, no slice.
 @lang
-impl[T, comptime N: usize] Array[T, N] {
+impl<T, comptime N: usize> Array<T, N> {
     @intrinsic
     pub fn filled(value: T) -> Self
 }
 
 @lang
-impl[T] [T] {
+impl<T> [T] {
     @intrinsic
     pub fn filled(value: T) -> Self
 }
 
 @lang
-impl[T] *T {
+impl<T> *T {
     @intrinsic
     pub unsafe fn read(value: Self) -> T
 
@@ -34,4 +34,4 @@ fn main() { }
 
 // A type that is wrong is told of alone, and not the form of the block it is in.
 @lang
-impl[T, comptime N: usize] Array[missing, N] { }
+impl<T, comptime N: usize> Array<missing, N> { }

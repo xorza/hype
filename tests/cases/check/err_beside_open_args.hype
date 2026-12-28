@@ -2,23 +2,23 @@
 name = "corpus.err_beside_open_args"
 //- src/main.hype
 // An argument that nothing states is asked for once, by the first thing that needs it.
-trait Conv[T] { type Out
+trait Conv<T> { type Out
     fn conv(self: &Self, x: T) -> Self.Out }
-trait Both: Conv[i32] + Conv[u8] { }
+trait Both: Conv<i32> + Conv<u8> { }
 struct Crate { }
-impl Conv[i32] for Crate { type Out = i32
+impl Conv<i32> for Crate { type Out = i32
     fn conv(self: &Self, x: i32) -> i32 { x } }
-impl Conv[u8] for Crate { type Out = u8
+impl Conv<u8> for Crate { type Out = u8
     fn conv(self: &Self, x: u8) -> u8 { x } }
 impl Both for Crate { }
-struct Made[T] { it: Option[T] }
+struct Made<T> { it: Option<T> }
 trait Has { type Of }
-impl[X] Has for Made[X] { type Of = X }
-fn any_both[T, B: Both[Out = T]](it: &B) { }
-fn first[T, B: Has[Of = T]](it: &B) { }
-fn after[B: Has[Of = T], T](it: &B) { }
-fn chain[T, U: Has[Of = T], B: Has[Of = U]](it: &B) { }
-fn none[T, B: Has[Of = T]]() { }
+impl<X> Has for Made<X> { type Of = X }
+fn any_both<T, B: Both<Out = T>>(it: &B) { }
+fn first<T, B: Has<Of = T>>(it: &B) { }
+fn after<B: Has<Of = T>, T>(it: &B) { }
+fn chain<T, U: Has<Of = T>, B: Has<Of = U>>(it: &B) { }
+fn none<T, B: Has<Of = T>>() { }
 fn a(it: &Crate) { any_both(it) }
 fn b(it: &Crate) { any_both.move()(it) }
 fn c() { first(&Made(it: None)) }
@@ -27,18 +27,18 @@ fn e() { none() }
 fn f() { chain(&Made(it: None)) }
 fn g(it: &Crate) { first(it) }
 fn h() { let k = none }
-fn some[T, B: Has[Of = T]](it: &B) { }
-fn gives[T, B: Has[Of = T]](it: &B) -> Option[T] { None }
+fn some<T, B: Has<Of = T>>(it: &B) { }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
 fn i(it: &Crate) { let k: fn(&Crate) = some
     k.move()(it) }
 fn j(it: &Crate) { let k = some
     k.move()(it) }
 fn l(it: &Crate) { let k = gives
-    let a: Option[i32] = k.move()(it)
+    let a: Option<i32> = k.move()(it)
     a.drop() }
-fn m(it: &Crate) { let k: fn(&Crate) -> Option[i32] = gives
+fn m(it: &Crate) { let k: fn(&Crate) -> Option<i32> = gives
     k.move()(it).drop() }
-fn o[C: Has](it: &C) { let k: fn(&C) = some
+fn o<C: Has>(it: &C) { let k: fn(&C) = some
     k.move()(it) }
 impl Has for Crate { type Of = i32 }
 fn main() { }

@@ -68,7 +68,7 @@ src/main.hype:20:16: error: `@deprecated` stands on what the package names: a fu
 impl C for B { @deprecated("a") fn c(self: &Self) { } }
                ^^^^^^^^^^^^^^^^
 src/main.hype:21:10: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
-fn param[@deprecated("a") T](x: &T) { }
+fn param<@deprecated("a") T>(x: &T) { }
          ^^^^^^^^^^^^^^^^
 src/main.hype:23:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline comptime F = 1_i32

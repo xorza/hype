@@ -8,7 +8,7 @@ export effect Log { export fn write(self: &Self, text: &Str) }
 
 impl Log {
     // Its own effect, another's and a type of its caller's.
-    export fn both[T](value: T, first: &Str, second: &Str) -> T
+    export fn both<T>(value: T, first: &Str, second: &Str) -> T
             uses Log {
         Log.write(first)
         Log.write(second)

@@ -12,19 +12,19 @@ use pool.{PAGE, Pages, Pool, SystemPages, is_large, mark_of}
 pub comptime COUNT = 64_usize
 
 /// Every byte is zero where no pool has given a block yet.
-pub struct Pools[P] { slots: Array[Slot[P], 64] }
+pub struct Pools<P> { slots: Array<Slot<P>, 64> }
 
 /// A pool, once a call has made one, for whoever holds the lock.
-struct Slot[P] { lock: u64, is_started: bool, pool: Pool[P] }
+struct Slot<P> { lock: u64, is_started: bool, pool: Pool<P> }
 
 /// What `Pool.alloc` gives, of the pool `nth`, one that maps its pages with `pages` as all do.
-pub unsafe fn alloc[P: Pages + Copy](
-    pools: *mut Pools[P],
+pub unsafe fn alloc<P: Pages + Copy>(
+    pools: *mut Pools<P>,
     nth: usize,
     pages: P,
     size: usize,
     align: usize,
-) -> Option[*mut u8] {
+) -> Option<*mut u8> {
     unsafe {
         let slot = locked(pools, nth, pages)
         let block = (*slot).pool.alloc(size, align)
@@ -35,8 +35,8 @@ pub unsafe fn alloc[P: Pages + Copy](
 
 /// Gives back what `alloc` gave, of the size and the alignment it was asked, to the pool it came
 /// from. Pages of their own came from none, and go through the pool `nth`.
-pub unsafe fn free[P: Pages + Copy](
-    pools: *mut Pools[P],
+pub unsafe fn free<P: Pages + Copy>(
+    pools: *mut Pools<P>,
     nth: usize,
     pages: P,
     pointer: *mut u8,
@@ -52,9 +52,9 @@ pub unsafe fn free[P: Pages + Copy](
 }
 
 /// The slot `nth` once its lock is held, with a pool in it.
-unsafe fn locked[P: Pages + Copy](pools: *mut Pools[P], nth: usize, pages: P) -> *mut Slot[P] {
+unsafe fn locked<P: Pages + Copy>(pools: *mut Pools<P>, nth: usize, pages: P) -> *mut Slot<P> {
     unsafe {
-        let slot: *mut Slot[P] = &mut (*pools).slots[nth]
+        let slot: *mut Slot<P> = &mut (*pools).slots[nth]
         system.lock(&mut (*slot).lock)
         if !(*slot).is_started {
             start(slot, nth, pages)
@@ -65,9 +65,9 @@ unsafe fn locked[P: Pages + Copy](pools: *mut Pools[P], nth: usize, pages: P) ->
 
 /// Makes the pool of a slot, once: its table has no place in the frame of every call.
 @cold
-unsafe fn start[P: Pages](slot: *mut Slot[P], nth: usize, pages: P) {
+unsafe fn start<P: Pages>(slot: *mut Slot<P>, nth: usize, pages: P) {
     unsafe {
-        let pool: *mut Pool[P] = &mut (*slot).pool
+        let pool: *mut Pool<P> = &mut (*slot).pool
         pool.write(Pool.new(pages.move(), nth))
         (*slot).is_started = true
     }
@@ -75,15 +75,15 @@ unsafe fn start[P: Pages](slot: *mut Slot[P], nth: usize, pages: P) {
 
 /// What `alloc` gives, where there is memory.
 @when(test)
-unsafe fn given(pools: *mut Pools[SystemPages], nth: usize, size: usize, align: usize) -> *mut u8 {
+unsafe fn given(pools: *mut Pools<SystemPages>, nth: usize, size: usize, align: usize) -> *mut u8 {
     unsafe { alloc(pools, nth, SystemPages(), size, align) } else panic("no memory")
 }
 
 test "a block goes back to the pool it came from" {
     unsafe {
         let pages = system.map(65536, PAGE) else panic("no memory")
-        let pools: *mut Pools[SystemPages] = pages.cast()
-        assert(size_of[Pools[SystemPages]]() <= 65536)
+        let pools: *mut Pools<SystemPages> = pages.cast()
+        assert(size_of<Pools<SystemPages>>() <= 65536)
         let first = given(pools, 3, 24, 8)
         let other = given(pools, 63, 24, 8)
         assert(mark_of(first) == 3)

@@ -11,10 +11,10 @@ use source.Source
 
 /// A schema that was read, whose names lie in what it was read from.
 pub struct ReadSchema {
-    nodes: Vec[Node],
+    nodes: Vec<Node>,
     /// Where each node stands in what was read.
-    places: Vec[usize],
-    members: Vec[Member],
+    places: Vec<usize>,
+    members: Vec<Member>,
     root: usize,
 }
 
@@ -29,7 +29,7 @@ impl ReadSchema {
 
     /// The schema that is all of `from`. What it says of itself is true: each type that it names is there, and none is made of itself but
     /// through a field.
-    pub fn read(from: ByteSource) -> Result[ReadSchema, ReadError] {
+    pub fn read(from: ByteSource) -> Result<ReadSchema, ReadError> {
         mut from = from.move()
         let heap = from.heap()
         let count = from.list()?
@@ -86,7 +86,7 @@ impl ReadSchema {
     }
 
     /// Each variant of an enum has fields.
-    fn check(self: &Self, heap: Heap, at: usize) -> Result[(), ReadError] {
+    fn check(self: &Self, heap: Heap, at: usize) -> Result<(), ReadError> {
         let node = self.nodes[at]
         if node is .Variants(start:, len:) {
             for member in &self.members[start..start + len] {
@@ -100,7 +100,7 @@ impl ReadSchema {
 }
 
 /// The place of a type below `end`.
-fn below(from: &mut ByteSource, end: usize) -> Result[usize, ReadError] {
+fn below(from: &mut ByteSource, end: usize) -> Result<usize, ReadError> {
     let at = from.at()
     let place = usize.decode(from)?
     if place >= end {

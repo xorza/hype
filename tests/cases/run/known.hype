@@ -60,7 +60,7 @@ fn met(row: &mut Row, is_first: bool) -> i64 {
 
 // A copy holds what was there, whichever of the two is written after it.
 @cold
-fn copied(rows: &mut Array[Array[i64, 10], 2], at: usize) -> i64 {
+fn copied(rows: &mut Array<Array<i64, 10>, 2>, at: usize) -> i64 {
     mut one = rows[at]
     rows[at][7] = 50
     let two = one
@@ -70,7 +70,7 @@ fn copied(rows: &mut Array[Array[i64, 10], 2], at: usize) -> i64 {
 
 // A part of the bytes that were copied is written over.
 @cold
-fn part(of: &Array[i64, 10], at: usize) -> i64 {
+fn part(of: &Array<i64, 10>, at: usize) -> i64 {
     mut one = *of
     one[at] = 77
     let two = one

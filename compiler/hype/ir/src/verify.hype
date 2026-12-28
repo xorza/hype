@@ -65,7 +65,7 @@ export enum Stage {
 }
 
 /// What is wrong with a function first, or nothing.
-export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result[(), Fault] {
+export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result<(), Fault> {
     mut dominators = Dominators.new(heap)
     if !dominators.find(function) {
         for block in function.blocks.ids() {
@@ -85,9 +85,9 @@ export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result[(), Fa
 
 /// The block of each instruction, by its index: each has one at the end, and there each block's stand
 /// after the last one's.
-fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result[Vec[Option[BlockId]], Fault] {
+fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result<Vec<Option<BlockId>>, Fault> {
     let count = function.insts.len()
-    mut blocks: Vec[Option[BlockId]] = Vec.filled(heap, count, None)
+    mut blocks: Vec<Option<BlockId>> = Vec.filled(heap, count, None)
     mut end = 0_usize
     for id in function.blocks.ids() {
         let block = function.blocks[id]
@@ -116,12 +116,12 @@ fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result[Vec[Option
 struct Checked {
     function: &Function,
     stage: Stage,
-    blocks_of: Vec[Option[BlockId]],
+    blocks_of: Vec<Option<BlockId>>,
     dominators: &Dominators,
 }
 
 impl Checked {
-    fn block(self: &Self, id: BlockId) -> Result[(), Fault] {
+    fn block(self: &Self, id: BlockId) -> Result<(), Fault> {
         let function = self.function
         let block = function.blocks[id]
         for nth in block.insts {
@@ -171,7 +171,7 @@ impl Checked {
         Ok(())
     }
 
-    fn marks(self: &Self, id: BlockId, block: Block) -> Result[(), Fault] {
+    fn marks(self: &Self, id: BlockId, block: Block) -> Result<(), Fault> {
         let function = self.function
         mut last = block.insts.start()
         for nth in block.marks {
@@ -192,7 +192,7 @@ impl Checked {
     }
 
     /// Each value is given on every way to the instruction at `at` of a block.
-    fn are_given(self: &Self, block: BlockId, at: usize, values: &[ValueId]) -> Result[(), Fault] {
+    fn are_given(self: &Self, block: BlockId, at: usize, values: &[ValueId]) -> Result<(), Fault> {
         for value in values {
             let is_given = value.index() < self.blocks_of.len() &&
                 (self.stage == Stage.Between && self.function.insts[*value].op.is_remade() ||
@@ -210,7 +210,7 @@ impl Checked {
         Ok(())
     }
 
-    fn reads(self: &Self, block: BlockId, value: ValueId, class: Class) -> Result[(), Fault] {
+    fn reads(self: &Self, block: BlockId, value: ValueId, class: Class) -> Result<(), Fault> {
         if self.function.insts[value].class != class {
             fail Fault.WrongClass(block:, value:)
         }
@@ -218,7 +218,7 @@ impl Checked {
     }
 
     /// Two values of one class, words where their signs are left out.
-    fn test(self: &Self, block: BlockId, test: Test) -> Result[(), Fault] {
+    fn test(self: &Self, block: BlockId, test: Test) -> Result<(), Fault> {
         let class = self.function.insts[test.lhs].class
         if class == Class.Nothing || test.cond.is_unsigned() && class != Class.Word {
             fail Fault.WrongClass(block:, value: test.lhs)
@@ -226,7 +226,7 @@ impl Checked {
         self.reads(block, test.rhs, class)
     }
 
-    fn address(self: &Self, block: BlockId, address: Address) -> Result[(), Fault] {
+    fn address(self: &Self, block: BlockId, address: Address) -> Result<(), Fault> {
         if address.index is Some(index) {
             self.reads(block, index.value, Class.Word)?
         }
@@ -234,7 +234,7 @@ impl Checked {
     }
 
     /// The class of each value an instruction reads.
-    fn classes(self: &Self, block: BlockId, inst: Inst) -> Result[(), Fault] {
+    fn classes(self: &Self, block: BlockId, inst: Inst) -> Result<(), Fault> {
         match inst.op {
             .Compare(test) | .Check(test:, ..) | .Holds(test) => return self.test(block, test),
             .Load(from:, ..) => return self.address(block, from),

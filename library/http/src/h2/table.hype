@@ -14,9 +14,9 @@ comptime ENTRY_COUNT_MAX: usize = TABLE_MAX / COUNTED_MORE
 /// The headers of one direction that were sent last, up to a size.
 pub struct Table {
     /// The names and values of `entries`, one behind another, the oldest first. Before them may stand what is gone.
-    text: Vec[u8],
+    text: Vec<u8>,
     /// A ring, whose oldest is the one at `first`.
-    entries: Vec[Entry],
+    entries: Vec<Entry>,
     first: usize,
     count: usize,
     size: usize,
@@ -73,7 +73,7 @@ impl Table {
     }
 
     /// The header at `index`, counted from 1 through those known from the start, then these with the newest first.
-    pub fn get(self: &Self, index: usize) -> Option[Field] {
+    pub fn get(self: &Self, index: usize) -> Option<Field> {
         if index == 0 {
             return None
         }

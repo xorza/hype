@@ -33,7 +33,7 @@ comptime NAME_LEN = 256_usize
 struct Shared {
     alarm: isize,
     /// Devices that came or went, by their addresses, each held for it.
-    changed: Mutex[Vec[(device: usize, is_there: bool)]],
+    changed: Mutex<Vec<(device: usize, is_there: bool)>>,
 }
 
 pub struct PadDevices {
@@ -42,14 +42,14 @@ pub struct PadDevices {
     shared: *mut Shared,
     of_devices: u64,
     of_readings: u64,
-    open: Vec[Device],
+    open: Vec<Device>,
 }
 
 struct Device {
     id: PadId,
     device: *mut IGameInputDevice,
     /// The one that was taken last.
-    last: Option[*mut IGameInputReading],
+    last: Option<*mut IGameInputReading>,
     reading: PadReading,
 }
 
@@ -64,7 +64,7 @@ pub fn are_there(heap: Heap) -> bool {
 
 impl PadDevices {
     /// `window` is told by `WM_PADS` that there is news.
-    pub unsafe fn new(heap: Heap, window: isize) -> Option[PadDevices] {
+    pub unsafe fn new(heap: Heap, window: isize) -> Option<PadDevices> {
         unsafe {
             let input = game_input.create(heap)?
             let alarm = message_alarm.open(heap, window, message_alarm.WM_PADS)
@@ -116,7 +116,7 @@ impl PadDevices {
     }
 
     /// Takes what is news, which `WM_PADS` told of.
-    pub unsafe fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+    pub unsafe fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
         unsafe {
             message_alarm.take((*self.shared).alarm)
             for (device: address, is_there:) in taken(self.heap, self.shared) {
@@ -139,7 +139,7 @@ impl PadDevices {
     }
 
     /// Takes where each stands now. While the program was not at the front it was told nothing.
-    pub unsafe fn renew(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+    pub unsafe fn renew(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
         for device in &mut *self.open.as_mut_slice() {
             unsafe {
                 device.take_current(self.input).drop()
@@ -149,7 +149,7 @@ impl PadDevices {
     }
 }
 
-unsafe fn taken(heap: Heap, shared: *mut Shared) -> Vec[(device: usize, is_there: bool)] {
+unsafe fn taken(heap: Heap, shared: *mut Shared) -> Vec<(device: usize, is_there: bool)> {
     unsafe { (*shared).changed.lock(|changed| replace(changed, Vec.new(heap))) }
 }
 
@@ -183,7 +183,7 @@ impl Device {
         input: *mut IGameInput,
         device: *mut IGameInputDevice,
         pads: &mut Pads,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) -> Device {
         mut made = Device(id: PadId(number: 0), device:, last: None, reading: PadReading())
         unsafe {
@@ -207,7 +207,7 @@ impl Device {
         self: &mut Self,
         input: *mut IGameInput,
         pads: &mut Pads,
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         for _ in 0..READINGS_MAX {
             let is_new = unsafe { self.take_next(input) }
@@ -222,7 +222,7 @@ impl Device {
     unsafe fn take_next(self: &mut Self, input: *mut IGameInput) -> bool {
         unsafe {
             if self.last is Some(last) {
-                mut next: Option[*mut IGameInputReading] = None
+                mut next: Option<*mut IGameInputReading> = None
                 let get_next = (*(*input).lpVtbl).GetNextReading
                 let result = get_next(input, last, KINDS, self.device, &mut next)
                 if result != game_input.GAMEINPUT_E_REFERENCE_READING_TOO_OLD {
@@ -239,15 +239,15 @@ impl Device {
     unsafe fn oldest_after_last(
         self: &Self,
         input: *mut IGameInput,
-    ) -> Option[*mut IGameInputReading] {
+    ) -> Option<*mut IGameInputReading> {
         unsafe {
             let table = (*input).lpVtbl
             let after = match self.last {
                 Some(last) => ((*(*last).lpVtbl).GetTimestamp)(last),
                 None => 0,
             }
-            mut oldest: Option[*mut IGameInputReading] = None
-            mut found: Option[*mut IGameInputReading] = None
+            mut oldest: Option<*mut IGameInputReading> = None
+            mut found: Option<*mut IGameInputReading> = None
             ((*table).GetCurrentReading)(input, KINDS, self.device, &mut found).drop()
             for _ in 0..READINGS_MAX {
                 let reading = found else { break }
@@ -268,14 +268,14 @@ impl Device {
     }
 
     unsafe fn take_current(self: &mut Self, input: *mut IGameInput) -> bool {
-        mut next: Option[*mut IGameInputReading] = None
+        mut next: Option<*mut IGameInputReading> = None
         unsafe {
             ((*(*input).lpVtbl).GetCurrentReading)(input, KINDS, self.device, &mut next).drop()
             self.keep(next)
         }
     }
 
-    unsafe fn keep(self: &mut Self, next: Option[*mut IGameInputReading]) -> bool {
+    unsafe fn keep(self: &mut Self, next: Option<*mut IGameInputReading>) -> bool {
         let next = next else { return false }
         unsafe {
             let table = (*next).lpVtbl
@@ -329,7 +329,7 @@ fn read_state(state: &GameInputGamepadState, into: &mut PadReading) {
 }
 
 unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> String {
-    mut name: Array[u8, NAME_LEN] = Array.filled(0)
+    mut name: Array<u8, NAME_LEN> = Array.filled(0)
     unsafe {
         let at = name.as_mut_slice().as_mut_ptr()
         ((*(*device).lpVtbl).GetDisplayName)(device, u32.from(NAME_LEN), at).drop()

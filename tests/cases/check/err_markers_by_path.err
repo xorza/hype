@@ -41,7 +41,7 @@ src/main.hype:20:2: error: expected a type
 @fn2.Lost fn n() { }
  ^^^
 src/main.hype:21:26: error: `Nope` is not declared
-comptime Bad = Array[u8, Nope]
+comptime Bad = Array<u8, Nope>
                          ^^^^
 src/main.hype:23:2: error: `M3` is not declared
 @M3.Lost fn p() { }

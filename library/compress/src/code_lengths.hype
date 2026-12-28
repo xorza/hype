@@ -10,14 +10,14 @@ use core.vec.Vec
 /// What finds them, over and over.
 pub struct CodeLengths {
     /// The symbols that are used, the rarest first.
-    used: Vec[Used],
+    used: Vec<Used>,
     /// How often what a level holds comes, each a symbol or two of the level before, the rarest first.
-    counts: Vec[u32],
-    last: Vec[u32],
+    counts: Vec<u32>,
+    last: Vec<u32>,
     /// Of every level, whether each is a symbol.
-    is_symbol: Vec[bool],
+    is_symbol: Vec<bool>,
     /// Where each level starts there.
-    starts: Vec[usize],
+    starts: Vec<usize>,
 }
 
 @derive(Copy)
@@ -111,7 +111,7 @@ impl CodeLengths {
 
 test "the codes are the shortest, up to a length" fn(heap: Heap) {
     mut finder = CodeLengths.new(heap)
-    mut lens: Array[u8, 6] = Array.filled(9)
+    mut lens: Array<u8, 6> = Array.filled(9)
     // How many bits they take in all is the least of every choice of lengths that leaves a code for each, tried one by one.
     for (counts:, len_max:, lens: wanted, bits:) in &[
         (counts: [1_u32, 1, 2, 3, 5, 8], len_max: 15_u8, lens: [5_u8, 5, 4, 3, 2, 1], bits: 45_u32),

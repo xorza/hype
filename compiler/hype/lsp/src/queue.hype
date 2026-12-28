@@ -10,7 +10,7 @@ use question.{Asked, HereQuestion, Question}
 use serial.json.value.Json
 
 /// Those whose program is not read yet, in the order they came in.
-pub struct Queue { heap: Heap, waiting: Vec[Question] }
+pub struct Queue { heap: Heap, waiting: Vec<Question> }
 
 /// How many wait at most: more than an editor asks between two texts.
 pub comptime QUESTION_COUNT_MAX: usize = 256
@@ -21,7 +21,7 @@ impl Queue {
     }
 
     /// Takes a question to the end of the line, or gives it back where as many wait as are kept.
-    pub fn push(self: &mut Self, question: Question) -> Result[(), Question] {
+    pub fn push(self: &mut Self, question: Question) -> Result<(), Question> {
         if self.waiting.len() == QUESTION_COUNT_MAX {
             fail question.move()
         }
@@ -30,7 +30,7 @@ impl Queue {
     }
 
     /// Takes out all that wait. Each that waits on is [put back](Queue.put_back), in the same order.
-    pub fn take(self: &mut Self) -> Vec[Question] {
+    pub fn take(self: &mut Self) -> Vec<Question> {
         replace(&mut self.waiting, Vec.new(self.heap))
     }
 
@@ -40,13 +40,13 @@ impl Queue {
     }
 
     /// Takes out the request `id`. `None` where it has its answer.
-    pub fn cancel(self: &mut Self, id: &Json) -> Option[Question] {
+    pub fn cancel(self: &mut Self, id: &Json) -> Option<Question> {
         let at = self.waiting.iter().position(|question| question.id == *id)?
         Some(self.waiting.remove(at))
     }
 
     /// Takes out those of the document `name`.
-    pub fn end_of(self: &mut Self, name: &Str) -> Vec[Question] {
+    pub fn end_of(self: &mut Self, name: &Str) -> Vec<Question> {
         mut ended = Vec.new(self.heap)
         for question in self.take() {
             if question.asked.name() == Some(name) {
@@ -61,7 +61,7 @@ impl Queue {
 
 /// One of the document `name`, or of none.
 @when(test)
-fn question(heap: Heap, id: usize, name: Option[&Str]) -> Question {
+fn question(heap: Heap, id: usize, name: Option<&Str>) -> Question {
     let id = Json.Text(String.from(heap, "${id}"))
     let asked = match name {
         Some(name) => Asked.Here(name: String.from(heap, name), what: HereQuestion.Colors),

@@ -17,7 +17,7 @@ use edwards25519.scalar_fiat.{
 @derive(Copy)
 pub struct Scalar {
     /// The scalar in the Montgomery domain, in the format of the fiat-crypto implementation.
-    pub s: Array[u64, 4],
+    pub s: Array<u64, 4>,
 }
 
 /// 2¹⁶⁸ and 2³³⁶ modulo l, little-endian 4-limb values in the 2²⁵⁶ Montgomery domain.
@@ -30,7 +30,7 @@ comptime SCALAR_TWO_336 = Scalar(
 )
 
 /// l - 1 in little endian.
-pub comptime SCALAR_MINUS_ONE_BYTES: Array[u8, 32] = [
+pub comptime SCALAR_MINUS_ONE_BYTES: Array<u8, 32> = [
     236, 211, 245, 92, 26, 99, 18, 88, 214, 156, 247, 162, 222, 249, 222, 20, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 16,
 ]
@@ -52,7 +52,7 @@ impl Scalar {
     /// x mod l, where x is a 64-byte little-endian integer.
     ///
     /// It gives a uniformly distributed value of 64 uniformly distributed random bytes.
-    pub fn from_uniform_bytes(x: &Array[u8, 64]) -> Scalar {
+    pub fn from_uniform_bytes(x: &Array<u8, 64>) -> Scalar {
         // We have a value x of 512 bits, but our fiat_scalar_from_bytes function expects an input lower than l, which is a
         // little over 252 bits.
         //
@@ -68,7 +68,7 @@ impl Scalar {
     }
 
     /// The scalar of a 32-byte little-endian encoding, or `None` where it is not the canonical one.
-    pub fn from_canonical_bytes(x: &Array[u8, 32]) -> Option[Scalar] {
+    pub fn from_canonical_bytes(x: &Array<u8, 32>) -> Option<Scalar> {
         if !is_reduced(x) {
             return None
         }
@@ -88,7 +88,7 @@ impl Scalar {
         //
         // We need to use the wide reduction from from_uniform_bytes, since clamping sets the 2²⁵⁴ bit, making the value
         // higher than the order.
-        mut wide_bytes = Array[u8, 64].filled(0)
+        mut wide_bytes = Array<u8, 64>.filled(0)
         (&mut wide_bytes[..32]).copy_from(x)
         wide_bytes[0] &= 248
         wide_bytes[31] &= 63
@@ -97,12 +97,12 @@ impl Scalar {
     }
 
     /// The canonical 32-byte little-endian encoding.
-    pub fn bytes(self: &Self) -> Array[u8, 32] {
+    pub fn bytes(self: &Self) -> Array<u8, 32> {
         fiat_scalar_to_bytes(&fiat_scalar_from_montgomery(&self.s))
     }
 
     /// A width-w non-adjacent form for this scalar. `w` must be between 2 and 8.
-    pub fn non_adjacent_form(self: &Self, w: usize) -> Array[i8, 256] {
+    pub fn non_adjacent_form(self: &Self, w: usize) -> Array<i8, 256> {
         // This implementation is adapted from the one in curve25519-dalek and is documented there:
         // https://github.com/dalek-cryptography/curve25519-dalek/blob/f630041af28e9a405255f98a8a93adca18e4315b/src/scalar.rs#L800-L871
         let b = self.bytes()
@@ -110,8 +110,8 @@ impl Scalar {
         assert(w >= 2)
         assert(w <= 8)
 
-        mut naf = Array[i8, 256].filled(0)
-        mut digits = Array[u64, 5].filled(0)
+        mut naf = Array<i8, 256>.filled(0)
+        mut digits = Array<u64, 5>.filled(0)
         for i in 0..4_usize {
             digits[i] = le_u64(&b[i * 8..])
         }
@@ -160,9 +160,9 @@ impl Scalar {
         naf
     }
 
-    pub fn signed_radix_16(self: &Self) -> Array[i8, 64] {
+    pub fn signed_radix_16(self: &Self) -> Array<i8, 64> {
         let b = self.bytes()
-        mut digits = Array[i8, 64].filled(0)
+        mut digits = Array<i8, 64>.filled(0)
 
         // Compute unsigned radix-16 digits:
         for i in 0..32_usize {
@@ -184,13 +184,13 @@ impl Scalar {
 /// x mod l, where x is a little-endian integer shorter than 32 bytes.
 fn from_short_bytes(x: &[u8]) -> Scalar {
     assert(x.len() < 32)
-    mut buf = Array[u8, 32].filled(0)
+    mut buf = Array<u8, 32>.filled(0)
     (&mut buf[..x.len()]).copy_from(x)
     Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(&buf)))
 }
 
 /// Whether the given scalar in 32-byte little endian encoded form is reduced modulo l.
-fn is_reduced(s: &Array[u8, 32]) -> bool {
+fn is_reduced(s: &Array<u8, 32>) -> bool {
     // Do a constant time subtraction chain SCALAR_MINUS_ONE_BYTES - s. If there is a borrow at the end, then
     // s > SCALAR_MINUS_ONE_BYTES.
     mut b = 0_u64

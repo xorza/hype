@@ -13,7 +13,7 @@ fn c(key: Key) { let b = run(|| takes(key.move()) + true) }
 src/main.hype:8:53: error: expected `i32`, found `bool`
 fn c(key: Key) { let b = run(|| takes(key.move()) + true) }
                                                     ^^^^
-src/main.hype:9:26: error: nothing here states the argument of `E`: a call states it in `[]`
+src/main.hype:9:26: error: nothing here states the argument of `E`: a call states it in `< >`
 fn d(key: Key) { let b = both(|| takes(key.move())) }
                          ^^^^
 src/main.hype:9:40: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
@@ -25,7 +25,7 @@ fn e(key: Key) { let b: bool = run(|| takes(key.move())) }
 src/main.hype:10:45: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn e(key: Key) { let b: bool = run(|| takes(key.move())) }
                                             ^^^
-src/main.hype:11:26: error: nothing here states the argument of `E`: a call states it in `[]`
+src/main.hype:11:26: error: nothing here states the argument of `E`: a call states it in `< >`
 fn f(key: u32) { let b = both(|| takes(Key(id: key.move()))) }
                          ^^^^
 src/main.hype:11:48: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
@@ -37,13 +37,13 @@ fn g(key: u32) { let b = run(|| takes(Key(id: key.move()))) }
 src/main.hype:16:31: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn h(key: Key) { part(|| made(key.move())?) }
                               ^^^
-src/main.hype:16:42: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:16:42: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
 fn h(key: Key) { part(|| made(key.move())?) }
                                          ^
 src/main.hype:17:30: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn i(key: Key) { run(|| made(key.move())?).drop() }
                              ^^^
-src/main.hype:17:41: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:17:41: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result<i32, Error> = ...`
 fn i(key: Key) { run(|| made(key.move())?).drop() }
                                         ^
 src/main.hype:18:25: error: `?` takes an `Option` or a `Result`, and this is `i32`
@@ -52,7 +52,7 @@ fn j(key: Key) { run(|| takes(key.move())?).drop() }
 src/main.hype:18:31: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value
 fn j(key: Key) { run(|| takes(key.move())?).drop() }
                               ^^^
-src/main.hype:19:25: error: `else` takes an `Option`, and this is `Result[i32, u8]`, which `catch _ { ... }` takes
+src/main.hype:19:25: error: `else` takes an `Option`, and this is `Result<i32, u8>`, which `catch _ { ... }` takes
 fn k(key: Key) { run(|| made(key.move()) else 3).drop() }
                         ^^^^^^^^^^^^^^^^
 src/main.hype:19:30: error: the closure captures `key` by reference, and nothing is moved out of one: `move` captures it by value

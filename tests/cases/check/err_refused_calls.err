@@ -26,16 +26,16 @@ src/main.hype:15:15: error: `missing_2` is not declared
     cell.take(missing_2)
               ^^^^^^^^^
 src/main.hype:16:5: error: `same` takes 1 generic argument, and 2 are written
-    same[i32, bool](missing_3)
+    same<i32, bool>(missing_3)
     ^^^^^^^^^^^^^^^
 src/main.hype:16:21: error: `missing_3` is not declared
-    same[i32, bool](missing_3)
+    same<i32, bool>(missing_3)
                     ^^^^^^^^^
 src/main.hype:17:5: error: `Slot` takes 1 generic argument, and 2 are written
-    Slot[i32, bool](value: missing_4)
+    Slot<i32, bool>(value: missing_4)
     ^^^^^^^^^^^^^^^
 src/main.hype:17:28: error: `missing_4` is not declared
-    Slot[i32, bool](value: missing_4)
+    Slot<i32, bool>(value: missing_4)
                            ^^^^^^^^^
 src/main.hype:18:5: error: expected a function
     1_i32(missing_5)

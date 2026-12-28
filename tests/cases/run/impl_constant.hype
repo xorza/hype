@@ -43,19 +43,19 @@ impl Player {
         self.hp == Self.HP_MAX
     }
 
-    fn table() -> &Array[i32, 3] {
+    fn table() -> &Array<i32, 3> {
         &Self.TABLE
     }
 }
 
 // A field of the struct itself takes one.
-struct Packet { bytes: Array[u8, Packet.SIZE], sides: Array[u8, Point.SIDES] }
+struct Packet { bytes: Array<u8, Packet.SIZE>, sides: Array<u8, Point.SIDES> }
 
 impl Packet {
     comptime SIZE = 2_usize + Point.SIDES
 }
 
-comptime Row = Array[u8, shapes.Point.SIDES]
+comptime Row = Array<u8, shapes.Point.SIDES>
 
 comptime TWICE = Packet.SIZE * 2
 
@@ -78,16 +78,16 @@ impl Log {
 }
 
 // One for each list of arguments.
-struct Grid[T, comptime N: usize] { cells: Array[T, N] }
+struct Grid<T, comptime N: usize> { cells: Array<T, N> }
 
-impl[T: Copy, comptime N: usize] Grid[T, N] {
+impl<T: Copy, comptime N: usize> Grid<T, N> {
     pub comptime CELLS = N * N
 
-    comptime BYTES: usize = Self.CELLS * size_of[T]()
+    comptime BYTES: usize = Self.CELLS * size_of<T>()
 
-    comptime EMPTY: Option[T] = None
+    comptime EMPTY: Option<T> = None
 
-    comptime SPAN = [N, Self.CELLS, Grid[T, N].BYTES]
+    comptime SPAN = [N, Self.CELLS, Grid<T, N>.BYTES]
 
     // What it asks of `T` is known in an instance.
     comptime IS_BYTE: bool = T.name == "u8"
@@ -97,7 +97,7 @@ impl[T: Copy, comptime N: usize] Grid[T, N] {
     comptime STEPS = fn(heap: Heap) -> &[usize] {
         mut steps = Vec.new(heap)
         for nth in 0..N {
-            steps.push(nth * size_of[T]())
+            steps.push(nth * size_of<T>())
         }
         steps.into_box().leak()
     }
@@ -131,7 +131,7 @@ impl[T: Copy, comptime N: usize] Grid[T, N] {
     }
 
     fn larger() -> usize {
-        Grid[Array[T, 2], 3].BYTES
+        Grid<Array<T, 2>, 3>.BYTES
     }
 }
 
@@ -139,12 +139,12 @@ fn apply(run: &fn(usize) -> usize, n: usize) -> usize {
     run(n)
 }
 
-impl Grid[u8, 1] {
+impl Grid<u8, 1> {
     comptime ONLY = 7_u8
 }
 
-fn of_any[T: Copy, comptime N: usize](grid: &Grid[T, N]) -> usize {
-    Grid[T, N].CELLS + grid.bytes()
+fn of_any<T: Copy, comptime N: usize>(grid: &Grid<T, N>) -> usize {
+    Grid<T, N>.CELLS + grid.bytes()
 }
 
 // What the block's bounds give is there for its constants.
@@ -164,15 +164,15 @@ impl Named for u16 {
     }
 }
 
-struct Holds[T: Named] { held: Option[T] }
+struct Holds<T: Named> { held: Option<T> }
 
-impl[T: Named] Holds[T] {
+impl<T: Named> Holds<T> {
     comptime ID = T.id() + 1
 
-    comptime TWICE = twice[T]()
+    comptime TWICE = twice<T>()
 }
 
-fn twice[T: Named]() -> i32 {
+fn twice<T: Named>() -> i32 {
     T.id() * 2
 }
 
@@ -194,11 +194,11 @@ fn main(heap: Heap)
     let small = Grid(cells: [1_u8, 2])
     let wide = Grid(cells: [1_u32, 2, 3])
     Out.print("${small.bytes()} ${wide.bytes()} ${of_any(&small)} ${of_any(&wide)}")
-    Out.print("${Grid[u16, 5].CELLS} ${Grid[u16, 5].BYTES} ${Grid[u16, 5].SPAN[2]} ${Grid.ONLY}")
-    Out.print("${Grid[u8, 2].LABEL} ${Grid[u16, 2].LABEL} ${Grid[u8, 2].IS_BYTE}")
+    Out.print("${Grid<u16, 5>.CELLS} ${Grid<u16, 5>.BYTES} ${Grid<u16, 5>.SPAN[2]} ${Grid.ONLY}")
+    Out.print("${Grid<u8, 2>.LABEL} ${Grid<u16, 2>.LABEL} ${Grid<u8, 2>.IS_BYTE}")
     Out.print(
-        "${Grid[u32, 4].steps()} ${Grid[u8, 1].none()} ${Grid[u8, 3].span()[1]} ${wide.last()}",
+        "${Grid<u32, 4>.steps()} ${Grid<u8, 1>.none()} ${Grid<u8, 3>.span()[1]} ${wide.last()}",
     )
-    Out.print("${Grid[u8, 3].larger()} ${Grid[u8, 3].by_closure()}")
-    Out.print("${Holds[u8].ID} ${Holds[u16].ID} ${Holds[u8].TWICE} ${Holds[u16].TWICE}")
+    Out.print("${Grid<u8, 3>.larger()} ${Grid<u8, 3>.by_closure()}")
+    Out.print("${Holds<u8>.ID} ${Holds<u16>.ID} ${Holds<u8>.TWICE} ${Holds<u16>.TWICE}")
 }

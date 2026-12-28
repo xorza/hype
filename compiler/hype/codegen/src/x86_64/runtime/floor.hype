@@ -16,7 +16,7 @@ pub(parent) comptime LACKING: &Str =
 @derive(Copy)
 struct Question { leaf: u64, answer: Reg, bits: i64 }
 
-comptime QUESTIONS: Array[Question, 3] = [
+comptime QUESTIONS: Array<Question, 3> = [
     Question(leaf: 1, answer: RCX, bits: V2 | V3 | CIPHERS),
     Question(leaf: LAST_LEAF, answer: RBX, bits: BMI1 | AVX2 | BMI2),
     Question(leaf: 0x8000_0001, answer: RCX, bits: LAHF | LZCNT),

@@ -14,14 +14,14 @@ use core.marker.Copy
 use core.vec.Vec
 use std.out.Out
 
-fn total(it: &mut dyn Iterator[Item = i32]) -> i32 {
+fn total(it: &mut dyn Iterator<Item = i32>) -> i32 {
     mut sum = 0_i32
     loop {
         sum += it.next() else return sum
     }
 }
 
-fn next_of[T](it: &mut dyn Iterator[Item = T], none: T) -> T {
+fn next_of<T>(it: &mut dyn Iterator<Item = T>, none: T) -> T {
     it.next() else none.move()
 }
 
@@ -30,7 +30,7 @@ trait Measured {
     fn size(self: &Self) -> i64
     fn unit(self: &Self) -> Self.Unit
     // Not called through the `dyn`, whatever parameters it has.
-    fn beside[T](self: Self, other: T) -> T
+    fn beside<T>(self: Self, other: T) -> T
 }
 
 trait Named: Measured {
@@ -41,9 +41,9 @@ trait Named: Measured {
     }
 }
 
-struct Rope[N, U] { name: N, unit: U, length: i64 }
+struct Rope<N, U> { name: N, unit: U, length: i64 }
 
-impl[N, U: Copy] Measured for Rope[N, U] {
+impl<N, U: Copy> Measured for Rope<N, U> {
     type Unit = U
     fn size(self: &Self) -> i64 {
         self.length
@@ -51,35 +51,35 @@ impl[N, U: Copy] Measured for Rope[N, U] {
     fn unit(self: &Self) -> U {
         self.unit
     }
-    fn beside[T](self: Self, other: T) -> T {
+    fn beside<T>(self: Self, other: T) -> T {
         other
     }
 }
 
-impl[N: Copy + Show, U: Copy] Named for Rope[N, U] {
+impl<N: Copy + Show, U: Copy> Named for Rope<N, U> {
     type Name = N
     fn name(self: &Self) -> N {
         self.name
     }
 }
 
-fn unit_of[T](it: &dyn Measured[Unit = T]) -> T {
+fn unit_of<T>(it: &dyn Measured<Unit = T>) -> T {
     it.unit()
 }
 
-fn unit_by_generic[@unsized M: Measured](it: &M) -> M.Unit {
+fn unit_by_generic<@unsized M: Measured>(it: &M) -> M.Unit {
     it.unit()
 }
 
-struct Shelf[T] { first: &dyn Named[Unit = T, Name = &Str], count: usize }
+struct Shelf<T> { first: &dyn Named<Unit = T, Name = &Str>, count: usize }
 
-impl[T] Shelf[T] {
+impl<T> Shelf<T> {
     fn unit(self: &Self) -> T {
         unit_of(self.first)
     }
 }
 
-fn lower(it: Box[dyn Named[Name = i32, Unit = u8]]) -> Box[dyn Measured[Unit = u8]] {
+fn lower(it: Box<dyn Named<Name = i32, Unit = u8>>) -> Box<dyn Measured<Unit = u8>> {
     it
 }
 
@@ -102,7 +102,7 @@ fn main(heap: Heap)
     let none = 9_i32
     let second = {
         mut each = list.iter()
-        let each: &mut dyn Iterator[Item = &i32] = &mut each
+        let each: &mut dyn Iterator<Item = &i32> = &mut each
         next_of(each, &none).drop()
         next_of(each, &none)
     }
@@ -112,12 +112,12 @@ fn main(heap: Heap)
     Out.print("${COMPUTED}")
 
     let rope = Rope(name: "rope", unit: 7_u8, length: 40)
-    let named: &dyn Named[Name = &Str, Unit = u8] = &rope
+    let named: &dyn Named<Name = &Str, Unit = u8> = &rope
     let both = named.both()
     Out.print(
         "${both.name} ${both.unit} ${named.size()} ${unit_of(named)} ${unit_by_generic(named)}",
     )
-    let measured: &dyn Measured[Unit = u8] = named
+    let measured: &dyn Measured<Unit = u8> = named
     Out.print("${measured.size()} ${unit_by_generic(measured)}")
     let shelf = Shelf(first: &rope, count: 1)
     Out.print("${shelf.unit()} ${shelf.first.name()} ${shelf.count}")

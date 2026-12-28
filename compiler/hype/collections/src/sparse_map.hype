@@ -8,29 +8,29 @@ use core.panic.assert
 use core.vec.Vec
 use id.Id
 
-/// What some rows of a `Table[T]` have, a `V` each, in no order that means anything. Whatever is
+/// What some rows of a `Table<T>` have, a `V` each, in no order that means anything. Whatever is
 /// done with all of them costs what those rows cost, and nothing for the others: the
 /// [sparse set](https://doi.org/10.1145/176454.176484) of Briggs and Torczon.
-export struct SparseMap[T, V: Copy] {
-    entries: Vec[Entry[T, V]],
+export struct SparseMap<T, V: Copy> {
+    entries: Vec<Entry<T, V>>,
     /// One past the position of each row's entry, or 0 for a row with none.
-    slots: Vec[u32],
+    slots: Vec<u32>,
 }
 
 /// A row and what it has.
-export struct Entry[T, V: Copy] { export id: Id[T], export value: V }
+export struct Entry<T, V: Copy> { export id: Id<T>, export value: V }
 
-impl[T, V: Copy] Copy for Entry[T, V] { }
+impl<T, V: Copy> Copy for Entry<T, V> { }
 
-impl[T, V: Copy + Eq] Eq for Entry[T, V] {
+impl<T, V: Copy + Eq> Eq for Entry<T, V> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.id == other.id && self.value == other.value
     }
 }
 
-impl[T, V: Copy] SparseMap[T, V] {
+impl<T, V: Copy> SparseMap<T, V> {
     /// The empty map over a table of `row_count` rows.
-    export fn new(heap: Heap, row_count: usize) -> SparseMap[T, V] {
+    export fn new(heap: Heap, row_count: usize) -> SparseMap<T, V> {
         SparseMap(entries: Vec.new(heap), slots: Vec.filled(heap, row_count, 0))
     }
 
@@ -38,16 +38,16 @@ impl[T, V: Copy] SparseMap[T, V] {
         self.entries.len()
     }
 
-    export fn contains(self: &Self, id: Id[T]) -> bool {
+    export fn contains(self: &Self, id: Id<T>) -> bool {
         self.slots[id.index()] != 0
     }
 
-    export fn get(self: &Self, id: Id[T]) -> Option[V] {
+    export fn get(self: &Self, id: Id<T>) -> Option<V> {
         let slot = usize.from(self.slots[id.index()])
         if slot == 0 { None } else { Some(self.entries[slot - 1].value) }
     }
 
-    export fn insert(self: &mut Self, id: Id[T], value: V) {
+    export fn insert(self: &mut Self, id: Id<T>, value: V) {
         let slot = usize.from(self.slots[id.index()])
         if slot != 0 {
             self.entries[slot - 1].value = value
@@ -58,7 +58,7 @@ impl[T, V: Copy] SparseMap[T, V] {
     }
 
     /// Takes a row's value out, and says whether it had one.
-    export fn remove(self: &mut Self, id: Id[T]) -> bool {
+    export fn remove(self: &mut Self, id: Id<T>) -> bool {
         let slot = usize.from(self.slots[id.index()])
         if slot == 0 {
             return false
@@ -74,7 +74,7 @@ impl[T, V: Copy] SparseMap[T, V] {
     }
 
     /// Takes out each row that `keeps` says no to.
-    export fn retain(self: &mut Self, mut keeps: &mut fn(Id[T]) -> bool) {
+    export fn retain(self: &mut Self, mut keeps: &mut fn(Id<T>) -> bool) {
         // The last entry takes the place of one that goes, and was asked about before.
         let count = self.entries.len()
         for back in (0..count).rev() {
@@ -93,7 +93,7 @@ impl[T, V: Copy] SparseMap[T, V] {
     }
 
     /// Makes the map hold `entries`, which name no row twice.
-    export fn set(self: &mut Self, entries: &[Entry[T, V]]) {
+    export fn set(self: &mut Self, entries: &[Entry<T, V>]) {
         self.clear()
         for entry in entries {
             assert(!self.contains(entry.id))
@@ -101,19 +101,19 @@ impl[T, V: Copy] SparseMap[T, V] {
         }
     }
 
-    export fn entries(self: &Self) -> &[Entry[T, V]] {
+    export fn entries(self: &Self) -> &[Entry<T, V>] {
         self.entries.as_slice()
     }
 }
 
 @when(test)
-fn of(row: usize, value: char) -> Entry[u8, char] {
+fn of(row: usize, value: char) -> Entry<u8, char> {
     Entry(id: Id.new(row), value:)
 }
 
 /// The rows of a map and their values, in the rows' order.
 @when(test)
-fn sorted(heap: Heap, map: &SparseMap[u8, char]) -> Vec[Entry[u8, char]] {
+fn sorted(heap: Heap, map: &SparseMap<u8, char>) -> Vec<Entry<u8, char>> {
     mut rows = Vec.new(heap)
     for nth in 0..map.len() {
         let entry = map.entries()[nth]
@@ -125,7 +125,7 @@ fn sorted(heap: Heap, map: &SparseMap[u8, char]) -> Vec[Entry[u8, char]] {
 }
 
 test "a row has the value last given until it is taken out" fn(heap: Heap) {
-    mut map: SparseMap[u8, char] = SparseMap.new(heap, 5)
+    mut map: SparseMap<u8, char> = SparseMap.new(heap, 5)
     assert(map.len() == 0)
     for entry in &[of(4, 'a'), of(0, 'b'), of(2, 'c'), of(0, 'd')] {
         map.insert(entry.id, entry.value)
@@ -151,7 +151,7 @@ test "a row has the value last given until it is taken out" fn(heap: Heap) {
 }
 
 test "each row is asked about once" fn(heap: Heap) {
-    mut map: SparseMap[u8, char] = SparseMap.new(heap, 6)
+    mut map: SparseMap<u8, char> = SparseMap.new(heap, 6)
     for row in 0_usize..6 {
         map.insert(Id.new(row), 'a')
     }

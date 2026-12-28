@@ -37,19 +37,19 @@ comptime YEAR_END = DAYS_MAX / DAYS_PER_ERA * 400 + 2370
 impl Date {
     /// The start of a day: `None` where the calendar has no such one, as of the 30th of February, or no `Time` is of it, as some
     /// 292 billion years from now.
-    export fn new(year: i64, month: u8, day: u8) -> Option[Date] {
+    export fn new(year: i64, month: u8, day: u8) -> Option<Date> {
         Date.checked(Date(year:, month:, day:, hour: 0, minute: 0, second: 0, ns: 0))
     }
 
     /// The same day at a time: `None` where a day has no such one, as at 24:00:00.
-    export fn at(self: Self, hour: u8, minute: u8, second: u8) -> Option[Date] {
+    export fn at(self: Self, hour: u8, minute: u8, second: u8) -> Option<Date> {
         Date.checked(
             Date(year: self.year, month: self.month, day: self.day, hour:, minute:, second:, ns: 0),
         )
     }
 
     /// The date, where the calendar and the clock have it and a `Time` is of it.
-    fn checked(date: Date) -> Option[Date] {
+    fn checked(date: Date) -> Option<Date> {
         let is_there = 1 <= date.month &&
             date.month <= 12 &&
             1 <= date.day &&
@@ -91,7 +91,7 @@ impl Date {
     }
 
     /// The seconds from the start of 1970, where a `Time` has so many.
-    fn unix_s(self: Self) -> Option[i64] {
+    fn unix_s(self: Self) -> Option<i64> {
         if self.year < -YEAR_END || self.year > YEAR_END {
             return None
         }
@@ -168,7 +168,7 @@ impl Date {
         }
     }
 
-    fn of_text(text: &Str) -> Option[Date] {
+    fn of_text(text: &Str) -> Option<Date> {
         let (before: day, after: rest) = text.strip_suffix("Z")?.split_once("T")?
         let (sign:, digits:) = match day.strip_prefix("-") {
             Some(digits) => (sign: -1_i64, digits:),
@@ -229,7 +229,7 @@ impl Show for DateError {
 impl Parse for Date {
     type Error = DateError
 
-    fn parse(text: &Str) -> Result[Date, DateError] {
+    fn parse(text: &Str) -> Result<Date, DateError> {
         let date = Date.of_text(text) else { fail DateError() }
         Ok(date)
     }
@@ -249,7 +249,7 @@ fn days_of(year: i64, month: u8) -> u8 {
     }
 }
 
-fn parse_two(text: &Str) -> Option[u8] {
+fn parse_two(text: &Str) -> Option<u8> {
     if text.len() != 2 {
         return None
     }
@@ -258,7 +258,7 @@ fn parse_two(text: &Str) -> Option[u8] {
 }
 
 /// The nanoseconds that the digits after a second's point are.
-fn parse_part(text: &Str) -> Option[u32] {
+fn parse_part(text: &Str) -> Option<u32> {
     if text.len() > 9 {
         return None
     }

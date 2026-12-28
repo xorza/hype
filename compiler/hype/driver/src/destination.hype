@@ -17,7 +17,7 @@ pub fn of_program(
     graph: &mut PackageGraph,
     node: usize,
     target: Target,
-) -> Result[String, LoadError]
+) -> Result<String, LoadError>
         uses Fs {
     let name = graph.executable_name(node)?
     Ok(place(heap, graph.output_folder(node), name.as_str(), target))

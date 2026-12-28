@@ -1,11 +1,11 @@
 src/main.hype:13:21: error: `sum` is already declared
-impl Grid[u16] { fn sum(self: &Self) -> u32 { 2 } }
+impl Grid<u16> { fn sum(self: &Self) -> u32 { 2 } }
                     ^^^
 src/main.hype:7:8: note: declared here
     fn sum(self: &Self) -> u32 { 1 }
        ^^^
 src/main.hype:15:22: error: `zero` is already declared
-impl[T] Grid[T] { fn zero() -> i32 { 0 } }
+impl<T> Grid<T> { fn zero() -> i32 { 0 } }
                      ^^^^
 src/main.hype:9:8: note: declared here
     fn zero() -> Self { Self(cell: 0) }
@@ -20,40 +20,40 @@ src/main.hype:33:34: error: this is behind a reference, and what is not copyable
     fn first(self: &Self) -> T { self.a }
                                  ^^^^^^
 src/main.hype:37:9: error: `U` is a parameter of the impl that its header does not name
-impl[T, U] Pair[T, i32] { fn unused(self: &Self) { } }
+impl<T, U> Pair<T, i32> { fn unused(self: &Self) { } }
         ^
 src/main.hype:43:10: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
-impl Row[WIDE] { fn wide(self: &Self) { } }
+impl Row<WIDE> { fn wide(self: &Self) { } }
          ^^^^
-src/main.hype:48:31: error: `sum` is declared for `Grid[u8]`, not for `Grid[i32]`
+src/main.hype:48:31: error: `sum` is declared for `Grid<u8>`, not for `Grid<i32>`
     let a = Grid(cell: 1_i32).sum()
                               ^^^
 src/main.hype:7:8: note: declared here
     fn sum(self: &Self) -> u32 { 1 }
        ^^^
-src/main.hype:49:23: error: `zero` is declared for `Grid[u8]`, not for `Grid[u16]`
-    let b = Grid[u16].zero()
+src/main.hype:49:23: error: `zero` is declared for `Grid<u8>`, not for `Grid<u16>`
+    let b = Grid<u16>.zero()
                       ^^^^
 src/main.hype:9:8: note: declared here
     fn zero() -> Self { Self(cell: 0) }
        ^^^^
-src/main.hype:50:23: error: expected `Grid[u8]`, found `Grid[bool]`
+src/main.hype:50:23: error: expected `Grid<u8>`, found `Grid<bool>`
     let c = Grid.sum(&Grid(cell: true))
                       ^^^^^^^^^^^^^^^^
-src/main.hype:52:10: error: `pick` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
+src/main.hype:52:10: error: `pick` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.pick().drop()
          ^^^^
 src/main.hype:31:8: note: declared here
     fn pick(self: &Self) -> &T { &self.a }
        ^^^^
-src/main.hype:53:24: error: `three` is declared for `Row[3]`, not for `Row[2]`
+src/main.hype:53:24: error: `three` is declared for `Row<3>`, not for `Row<2>`
     Row(cells: [1, 2]).three()
                        ^^^^^
 src/main.hype:45:18: note: declared here
-impl Row[3] { fn three(self: &Self) { } }
+impl Row<3> { fn three(self: &Self) { } }
                  ^^^^^
-src/main.hype:56:45: error: `sum` is declared for `Grid[u8]`, not for `Grid[T]`
-fn generic[T](grid: &Grid[T]) -> u32 { grid.sum() }
+src/main.hype:56:45: error: `sum` is declared for `Grid<u8>`, not for `Grid<T>`
+fn generic<T>(grid: &Grid<T>) -> u32 { grid.sum() }
                                             ^^^
 src/main.hype:7:8: note: declared here
     fn sum(self: &Self) -> u32 { 1 }
@@ -64,7 +64,7 @@ src/main.hype:61:33: error: the result refers to `short`, which ends with the ca
 src/main.hype:63:1: note: it ends here
 }
 ^
-src/main.hype:67:20: error: `sum` is declared for `Grid[u8]`, not for `Grid[u16]`
+src/main.hype:67:20: error: `sum` is declared for `Grid<u8>`, not for `Grid<u16>`
     let sum = made.sum()
                    ^^^
 src/main.hype:7:8: note: declared here

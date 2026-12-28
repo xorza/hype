@@ -14,7 +14,7 @@ fn three_times(p: Pack) -> (a: Pack, b: Pack, c: Pack) { (a: p.move(), b: p.move
 fn in_a_loop(p: Pack) { loop { p.move().drop() } }
 
 // A body with something wrong in it is not run, so an instance that it alone calls is not made.
-fn reflected[T](value: T) {
+fn reflected<T>(value: T) {
     let name = T.name
     missing.call()
 }

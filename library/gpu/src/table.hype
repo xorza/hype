@@ -15,8 +15,8 @@ pub comptime SAMPLERS_MAX = 128_u32
 pub struct Places {
     /// Each from this one on was never taken.
     next: u32,
-    free: Vec[u32],
-    samplers: Vec[Sampler],
+    free: Vec<u32>,
+    samplers: Vec<Sampler>,
 }
 
 struct Sampler { options: SamplerOptions, handle: SamplerHandle }
@@ -38,7 +38,7 @@ impl Places {
         driver: &dyn Driver,
         view: ViewHandle,
         is_written: bool,
-    ) -> Option[u32] {
+    ) -> Option<u32> {
         let place = match self.free.pop() {
             Some(place) => place,
             None => {
@@ -62,7 +62,7 @@ impl Places {
         self: &mut Self,
         driver: &dyn Driver,
         options: &SamplerOptions,
-    ) -> Result[u32, GpuError] {
+    ) -> Result<u32, GpuError> {
         for place in 0..self.samplers.len() {
             if self.samplers[place].options == *options {
                 return Ok(u32.from(place))

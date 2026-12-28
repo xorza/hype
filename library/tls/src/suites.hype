@@ -13,7 +13,7 @@ pub enum SupportedCipherSuite { Tls12(suite: Tls12CipherSuite), Tls13(suite: Tls
 
 impl SupportedCipherSuite {
     /// The one that `suite` names, where there is one.
-    pub fn of(suite: CipherSuite) -> Option[SupportedCipherSuite] {
+    pub fn of(suite: CipherSuite) -> Option<SupportedCipherSuite> {
         if Tls13CipherSuite.of(suite) is Some(known) {
             return SupportedCipherSuite.Tls13(known)
         }

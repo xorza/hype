@@ -28,7 +28,7 @@ impl Absent for Missing { }
 @intrinsic fn target_arch() -> Os
 @lang(os) enum Os { Linux, Macos, Windows }
 @cold unsafe extern fn outside() -> i32
-fn holds_a[@inline T](x: &T) { }
+fn holds_a<@inline T>(x: &T) { }
 
 fn main() {
     hinted()

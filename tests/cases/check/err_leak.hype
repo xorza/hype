@@ -20,7 +20,7 @@ fn of_local(heap: Heap) -> &[&i64] {
     list.into_box().leak()
 }
 
-fn as_static(number: Box[i64, &Arena]) -> &i64 from static { number.leak() }
+fn as_static(number: Box<i64, &Arena>) -> &i64 from static { number.leak() }
 
 @must_close
 struct File { fd: i32 }
@@ -29,7 +29,7 @@ fn unclosed(file: File) {
     forget(file.move())
 }
 
-fn used_after(number: Box[i64]) -> i64 {
+fn used_after(number: Box<i64>) -> i64 {
     forget(number.move())
     *number
 }

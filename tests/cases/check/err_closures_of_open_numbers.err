@@ -31,7 +31,7 @@ src/main.hype:22:40: error: this operator does not take a closure
 src/main.hype:25:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     mut v = [1, 2, 3]
              ^
-src/main.hype:26:31: error: a closure does not implement `AddAssign[{integer}]`
+src/main.hype:26:31: error: a closure does not implement `AddAssign<{integer}>`
     change_each(&mut v, |n| { run += 1 })
                               ^^^^^^^^
 src/main.hype:30:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one

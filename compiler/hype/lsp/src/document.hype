@@ -8,7 +8,7 @@ use source.uri
 pub struct Document {
     pub source: SourceFile,
     /// The editor's number for the text, where it gave one.
-    pub version: Option[i32],
+    pub version: Option<i32>,
     pub kind: FileKind,
     pub place: Place,
     pub home: Home,
@@ -47,7 +47,7 @@ pub enum Home {
 
 impl Document {
     /// The file that the editor calls `named`, with the text `text`. `None` for one of 4 GiB or more.
-    pub fn new(heap: Heap, named: &Str, version: Option[i32], text: &Str) -> Option[Document] {
+    pub fn new(heap: Heap, named: &Str, version: Option<i32>, text: &Str) -> Option<Document> {
         let path = uri.path_of(heap, named)
         let home = if path is None { Home.Alone } else { Home.Unasked }
         Some(
@@ -66,7 +66,7 @@ impl Document {
     }
 
     /// Gives it another text, or says that it is too long.
-    pub fn change(self: &mut Self, heap: Heap, version: Option[i32], text: &Str) -> Option[()] {
+    pub fn change(self: &mut Self, heap: Heap, version: Option<i32>, text: &Str) -> Option<()> {
         self.source = source(heap, self.source.name(), text)?
         self.version = version
         self.is_new = true
@@ -74,7 +74,7 @@ impl Document {
     }
 
     /// Takes what the disk says of it, which is nothing where it is in no package.
-    pub fn house(self: &mut Self, homed: Option[Homed]) {
+    pub fn house(self: &mut Self, homed: Option<Homed>) {
         match homed.move() {
             Some(Homed(folder:, kind:)) => {
                 self.kind = kind
@@ -99,7 +99,7 @@ fn kind_by_name(uri: &Str) -> FileKind {
     })
 }
 
-fn source(heap: Heap, uri: &Str, text: &Str) -> Option[SourceFile] {
+fn source(heap: Heap, uri: &Str, text: &Str) -> Option<SourceFile> {
     match SourceFile.new(heap, String.from(heap, uri), String.from(heap, text)) {
         Ok(source) => Some(source.move()),
         Err(_) => None,

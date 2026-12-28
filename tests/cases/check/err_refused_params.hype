@@ -3,17 +3,17 @@ name = "corpus.err_refused_params"
 //- src/main.hype
 // A generic parameter with a name of the language is told of alone: the name keeps what it means.
 trait Plain { }
-fn plain[Option, B: Plain](it: B) { }
+fn plain<Option, B: Plain>(it: B) { }
 fn a() { plain(|| 1_i32) }
 fn b() { plain(1_u8) }
 fn put(n: i32) { }
-fn apply[T, U](f: &fn(T, &U) -> T, a: T, b: &U) -> T { f(a.move(), b) }
-fn once[T](f: &fn() -> T) -> T { f() }
+fn apply<T, U>(f: &fn(T, &U) -> T, a: T, b: &U) -> T { f(a.move(), b) }
+fn once<T>(f: &fn() -> T) -> T { f() }
 fn c() { let k = apply(|a, t| a, &put, &U) }
 fn d() { let k = apply(|a, t| a, &put, &1_i32) }
 fn e() { let k = once(|| &put) }
 fn f() { let k = once(|| &put).lock(|x| x) }
-struct P[Array] { a: Array[u8, 3] }
-struct Q[comptime Array: usize] { a: Array[u8, 3] }
-struct R[Option] { a: Option[u8] }
+struct P<Array> { a: Array<u8, 3> }
+struct Q<comptime Array: usize> { a: Array<u8, 3> }
+struct R<Option> { a: Option<u8> }
 fn main() { }

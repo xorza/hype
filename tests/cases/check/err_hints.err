@@ -92,5 +92,5 @@ src/main.hype:27:24: error: this package does not allow unsafe code: its manifes
 @cold unsafe extern fn outside() -> i32
                        ^^^^^^^
 src/main.hype:28:12: error: `@inline` hints how fast a function should be, and stands on one with a body
-fn holds_a[@inline T](x: &T) { }
+fn holds_a<@inline T>(x: &T) { }
            ^^^^^^^

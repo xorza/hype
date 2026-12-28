@@ -89,7 +89,7 @@ fn fit(
     value: ValueId,
     from: ConvertTy,
     to: ConvertTy,
-) -> Option[(first: Test, second: Option[Test])] {
+) -> Option<(first: Test, second: Option<Test>)> {
     let to = match to {
         .Number(.Int(to)) => to,
         .Number(.Float(to)) => {
@@ -171,7 +171,7 @@ fn fit_f16(
     value: ValueId,
     from: IntType,
     to: FloatType,
-) -> Option[(first: Test, second: Option[Test])] {
+) -> Option<(first: Test, second: Option<Test>)> {
     if to != FloatType.F16 || largest(from) < PAST_F16 {
         return None
     }

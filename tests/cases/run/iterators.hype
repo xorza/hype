@@ -19,13 +19,13 @@ struct Counted { asked: &mut i32, last: i32 }
 impl Iterator for Counted {
     type Item = i32
 
-    fn next(self: &mut Self) -> Option[i32] {
+    fn next(self: &mut Self) -> Option<i32> {
         *self.asked += 1
         if *self.asked > self.last { None } else { Some(*self.asked) }
     }
 }
 
-struct Entries { values: Vec[u8], add: &u8 }
+struct Entries { values: Vec<u8>, add: &u8 }
 
 impl Entries {
     fn update(self: &mut Self) -> u8 {
@@ -163,7 +163,7 @@ fn backwards(heap: Heap) {
     assert(taken.next_back() == Some(String.from(heap, "b")))
     taken.drop()
 
-    mut map: Map[i32, i32] = Map.new(heap)
+    mut map: Map<i32, i32> = Map.new(heap)
     for key in 1..=3_i32 {
         map.insert(key, key * key).drop()
     }

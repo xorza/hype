@@ -19,7 +19,7 @@ fn main() { }
 fn k(it: &Big) -> Missing { if true { *it } else { return *it } }
 fn l(it: Big) -> Missing { if true { it } else { return it } }
 fn m(it: Big) { let a: Missing = if true { it } else { it } }
-fn n(it: Big) { let a: Array[Missing, 2] = [it, it] }
+fn n(it: Big) { let a: Array<Missing, 2> = [it, it] }
 fn o(it: Big) { let a: &[Missing] = &[it, it] }
 fn p(it: &mut Big) -> Missing { it }
 fn q(it: &mut Big) { let a: Missing = it }
@@ -27,7 +27,7 @@ fn r(it: Big) { let a: Missing = match 1_i32 { 1 => it, _ => it } }
 fn s(it: Big) { let a: Missing = (it) }
 fn t(it: Big) { let a: Missing = { it } }
 fn u(it: Big) { let a: (a: Missing, b: Big) = (a: it, b: it) }
-fn v(it: Big) { let a: Option[Missing] = Some(it) }
+fn v(it: Big) { let a: Option<Missing> = Some(it) }
 comptime W: Missing = Big(a: 1)
 fn y(it: Big) { mut a: Missing = 1
     a = it }

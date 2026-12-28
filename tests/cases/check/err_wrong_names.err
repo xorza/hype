@@ -1,32 +1,32 @@
 src/main.hype:4:29: error: `First` is not declared
-fn each_argument(pair: Pair[First, Second]) { }
+fn each_argument(pair: Pair<First, Second>) { }
                             ^^^^^
 src/main.hype:4:36: error: `Second` is not declared
-fn each_argument(pair: Pair[First, Second]) { }
+fn each_argument(pair: Pair<First, Second>) { }
                                    ^^^^^^
 src/main.hype:6:14: error: `Third` is not declared
-impl[A] Pair[Third, Third] { }
+impl<A> Pair<Third, Third> { }
              ^^^^^
 src/main.hype:6:21: error: `Third` is not declared
-impl[A] Pair[Third, Third] { }
+impl<A> Pair<Third, Third> { }
                     ^^^^^
 src/main.hype:8:29: error: `Player` is not declared
-struct Of { none: Array[u8, Player.NONE], of_value: Array[u8, SIZE.NONE] }
+struct Of { none: Array<u8, Player.NONE>, of_value: Array<u8, SIZE.NONE> }
                             ^^^^^^
 src/main.hype:8:63: error: `SIZE` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-struct Of { none: Array[u8, Player.NONE], of_value: Array[u8, SIZE.NONE] }
+struct Of { none: Array<u8, Player.NONE>, of_value: Array<u8, SIZE.NONE> }
                                                               ^^^^
 src/main.hype:14:26: error: `Player` is not declared
-impl Shown for Array[u8, Player.WIDE] { fn shown() { } }
+impl Shown for Array<u8, Player.WIDE> { fn shown() { } }
                          ^^^^^^
 src/main.hype:16:34: error: `Player` is not declared
-struct Bounded[T: Kept[Array[u8, Player.WIDE]]] { t: T }
+struct Bounded<T: Kept<Array<u8, Player.WIDE>>> { t: T }
                                  ^^^^^^
 src/main.hype:22:13: error: expected a function
     let _ = Array(1)
             ^^^^^
 src/main.hype:23:13: error: expected a function
-    let _ = Array[u8]()
+    let _ = Array<u8>()
             ^^^^^^^^^
 src/main.hype:24:13: error: expected a function
     let _ = i32(1)
@@ -47,7 +47,7 @@ src/main.hype:39:6: error: `Nobody` is not declared
 impl Nobody {
      ^^^^^^
 src/main.hype:40:14: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
-    comptime Row = Array[u8, 4]
+    comptime Row = Array<u8, 4>
              ^^^
 src/main.hype:42:8: error: `Array` is the language's name, and a program cannot declare it
     fn Array() { }
@@ -55,18 +55,18 @@ src/main.hype:42:8: error: `Array` is the language's name, and a program cannot 
 src/main.hype:51:27: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
         comptime Fields = [Field]
                           ^^^^^^^
-src/main.hype:57:13: note: found in the instance `reads[Point]`
+src/main.hype:57:13: note: found in the instance `reads<Point>`
 fn main() { reads(&Point(x: 1)) }
             ^^^^^^^^^^^^^^^^^^^
 src/main.hype:52:28: error: a field of a type has no `the`: `name`, `type`, `has_default` and `default` are read of one
         comptime Wrong = f.the
                            ^^^
-src/main.hype:57:13: note: found in the instance `reads[Point]`
+src/main.hype:57:13: note: found in the instance `reads<Point>`
 fn main() { reads(&Point(x: 1)) }
             ^^^^^^^^^^^^^^^^^^^
 src/main.hype:53:27: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
         comptime Wrongs = [Wrong]
                           ^^^^^^^
-src/main.hype:57:13: note: found in the instance `reads[Point]`
+src/main.hype:57:13: note: found in the instance `reads<Point>`
 fn main() { reads(&Point(x: 1)) }
             ^^^^^^^^^^^^^^^^^^^

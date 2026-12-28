@@ -35,31 +35,31 @@ impl Ord for Money {
 }
 
 // The library's default methods, `lt` and `ne`, each over the impl's own.
-fn largest[T: Ord](a: T, b: T) -> T {
+fn largest<T: Ord>(a: T, b: T) -> T {
     if a.lt(&b) { b.move() } else { a.move() }
 }
 
-fn differ[T: Eq](a: &T, b: &T) -> i64 {
+fn differ<T: Eq>(a: &T, b: &T) -> i64 {
     if a.ne(b) { 1 } else { 0 }
 }
 
 // A trait's method with a parameter of its own.
 trait Choose {
-    fn choose[U](self: &Self, a: U, b: U) -> U
+    fn choose<U>(self: &Self, a: U, b: U) -> U
 }
 
 impl Choose for Money {
-    fn choose[U](self: &Self, a: U, b: U) -> U {
+    fn choose<U>(self: &Self, a: U, b: U) -> U {
         if self.cents > 1 { a.move() } else { b.move() }
     }
 }
 
 @derive(Copy)
-struct Pair[T] { a: T, b: T }
+struct Pair<T> { a: T, b: T }
 
 struct Vec2 { x: i64, y: i64 }
 
-impl Mul[Vec2] for i64 {
+impl Mul<Vec2> for i64 {
     type Output = Vec2
 
     fn mul(self: Self, rhs: Vec2) -> Vec2 {
@@ -73,10 +73,10 @@ trait Paired {
     fn second(self: &mut Self) -> Self.Out
 }
 
-impl[I: Iterator] Paired for I {
-    type Out = Option[I.Item]
+impl<I: Iterator> Paired for I {
+    type Out = Option<I.Item>
 
-    fn second(self: &mut Self) -> Option[I.Item] {
+    fn second(self: &mut Self) -> Option<I.Item> {
         self.next().drop()
         self.next()
     }
@@ -86,17 +86,17 @@ trait Counted: Paired {
     fn both(self: &mut Self) -> (first: Self.Out, count: i64)
 }
 
-impl[I: Iterator] Counted for I {
-    fn both(self: &mut Self) -> (first: Option[I.Item], count: i64) {
+impl<I: Iterator> Counted for I {
+    fn both(self: &mut Self) -> (first: Option<I.Item>, count: i64) {
         (first: second_of(self), count: 2)
     }
 }
 
-fn second_of[P: Paired](from: &mut P) -> P.Out {
+fn second_of<P: Paired>(from: &mut P) -> P.Out {
     from.second()
 }
 
-fn given[I: Iterator](from: &mut I) -> Option[I.Item] {
+fn given<I: Iterator>(from: &mut I) -> Option<I.Item> {
     second_of(from)
 }
 

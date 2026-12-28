@@ -50,7 +50,7 @@ src/world.hype:1:12: note: declared here
 pub struct Tile { }
            ^^^^
 src/main.hype:30:6: error: `T` is a parameter of the impl that its header does not name
-impl[T] Player { fn generic() { } }
+impl<T> Player { fn generic() { } }
      ^
 src/main.hype:31:6: error: `Shape` is not declared
 impl Shape for Player { fn area() { } }

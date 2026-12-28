@@ -38,7 +38,7 @@ struct PutBody {
     of: FileId,
     body: NodeId,
     /// Whether each argument stands where its parameter is read, and is no `let`.
-    placed: Vec[bool],
+    placed: Vec<bool>,
     /// What the body writes for `self` where that is a `let`, and its text.
     this: NewName,
     this_text: String,
@@ -50,7 +50,7 @@ pub fn put_body(
     file: FileId,
     selection: Span,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
@@ -93,7 +93,7 @@ pub fn put_body(
         this_text: String.from(heap, rewrite.text_of(this)),
     )
     put.place()?
-    mut changes: Vec[Edit] = Vec.new(heap)
+    mut changes: Vec<Edit> = Vec.new(heap)
     put.rename(program.defs[code.def].module, &mut changes, rewrite)?
     let pieces = match put.expression() {
         Some(one) => put.in_expression(one, changes.move())?,
@@ -104,7 +104,7 @@ pub fn put_body(
 }
 
 /// The call whose function's name starts at `start`.
-fn call_of(ast: &Ast, start: usize) -> Option[NodeId] {
+fn call_of(ast: &Ast, start: usize) -> Option<NodeId> {
     for node in ast.ids() {
         let callee = match ast.node(node) {
             .Call(callee:, ..) => callee,
@@ -119,7 +119,7 @@ fn call_of(ast: &Ast, start: usize) -> Option[NodeId] {
 
 impl PutBody {
     /// Finds which arguments stand where their parameters are read. `None` where a `let` would hide what a later one names.
-    fn place(self: &mut Self) -> Option[()] {
+    fn place(self: &mut Self) -> Option<()> {
         for arg in &self.called.args {
             self.placed.push(arg.is_free)
         }
@@ -188,7 +188,7 @@ impl PutBody {
     }
 
     /// What the body is alone, where that may stand for the call with no block around it.
-    fn expression(self: &Self) -> Option[NodeId] {
+    fn expression(self: &Self) -> Option<NodeId> {
         let ast = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
         let statement = match ast.node(self.body) {
@@ -210,14 +210,14 @@ impl PutBody {
     /// Adds what stands where the body names its parameters. The node that is written for all of `one`, where one is.
     fn place_reads(
         self: &Self,
-        one: Option[NodeId],
-        changes: &mut Vec[Edit],
-    ) -> Option[Option[Node]] {
+        one: Option<NodeId>,
+        changes: &mut Vec<Edit>,
+    ) -> Option<Option<Node>> {
         let heap = self.program.heap
         let ast = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
         let parents = Parents.new(heap, ast)
-        mut written: Option[Node] = None
+        mut written: Option<Node> = None
         for nth in 0..self.placed.len() {
             let arg = &self.called.args[nth]
             let value = StandIn(
@@ -262,7 +262,7 @@ impl PutBody {
     }
 
     /// The call as `one`, the expression that the body is.
-    fn in_expression(self: &Self, one: NodeId, mut changes: Vec[Edit]) -> Option[Vec[Piece]] {
+    fn in_expression(self: &Self, one: NodeId, mut changes: Vec<Edit>) -> Option<Vec<Piece>> {
         let heap = self.program.heap
         let ast = self.program.sources.ast(self.file)
         let of = self.program.sources.ast(self.of)
@@ -272,7 +272,7 @@ impl PutBody {
             return None
         }
         let written = self.place_reads(Some(one), &mut changes)?
-        mut out: Vec[Piece] = Vec.new(heap)
+        mut out: Vec<Piece> = Vec.new(heap)
         let is_apart = is_open(ast, &self.parents, self.call, written else of.node(one))
         if is_apart {
             out.push(self.word("("))
@@ -285,7 +285,7 @@ impl PutBody {
     }
 
     /// The call as a block of the body, after a `let` for each argument that is one.
-    fn in_block(self: &Self, mut changes: Vec[Edit], rewrite: &mut Rewrite) -> Option[Vec[Piece]] {
+    fn in_block(self: &Self, mut changes: Vec<Edit>, rewrite: &mut Rewrite) -> Option<Vec<Piece>> {
         let ast = self.program.sources.ast(self.file)
         let of = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
@@ -293,7 +293,7 @@ impl PutBody {
             return None
         }
         self.place_reads(None, &mut changes)?.drop()
-        mut out: Vec[Piece] = Vec.new(self.program.heap)
+        mut out: Vec<Piece> = Vec.new(self.program.heap)
         let is_apart = is_open(ast, &self.parents, self.call, of.node(self.body))
         out.push(self.word(if is_apart { "({\n" } else { "{\n" }))
         for nth in 0..self.placed.len() {
@@ -318,8 +318,8 @@ impl PutBody {
         self: &Self,
         arg: &Argument,
         rewrite: &mut Rewrite,
-        out: &mut Vec[Piece],
-    ) -> Option[()] {
+        out: &mut Vec<Piece>,
+    ) -> Option<()> {
         let program = self.program
         let heap = program.heap
         out.push(self.word(binding_word(arg.mutability)))
@@ -348,16 +348,16 @@ impl PutBody {
     fn rename(
         self: &Self,
         module: ModuleId,
-        changes: &mut Vec[Edit],
+        changes: &mut Vec<Edit>,
         rewrite: &mut Rewrite,
-    ) -> Option[()] {
+    ) -> Option<()> {
         let program = self.program
         let ast = program.sources.ast(self.of)
         let text = program.sources.files()[self.of].text()
         let tokens = ast.tokens()
         let whole = ast.span(text, self.body)
         let is_here = program.defs[self.called.def].module == module
-        mut names: Vec[NameUse] = Vec.new(program.heap)
+        mut names: Vec<NameUse> = Vec.new(program.heap)
         for name in names_of(program, self.of)? {
             if whole.start() < name.start && name.start < whole.end() {
                 names.push(*name)

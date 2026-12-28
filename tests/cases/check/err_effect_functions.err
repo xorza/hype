@@ -23,10 +23,10 @@ src/main.hype:18:19: error: `Log.silent` does not declare `Log`, which `Log.flus
     fn silent() { Log.flush() }
                   ^^^^^^^^^^^
 src/main.hype:21:9: error: an `impl` block of an effect takes no generic parameters: each of its functions has its own
-impl[T] Log { fn generic(x: T) { } }
+impl<T> Log { fn generic(x: T) { } }
         ^^^
 src/main.hype:23:6: error: `Log` takes 0 generic arguments, and 1 is written
-impl Log[i32] { fn given() { } }
+impl Log<i32> { fn given() { } }
      ^^^^^^^^
 src/main.hype:26:6: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
 impl Log { fn marked() { } }
@@ -56,7 +56,7 @@ src/main.hype:51:9: error: `dyn Log` has no method `once`
     log.once()
         ^^^^
 src/main.hype:52:5: error: this takes no generic arguments
-    Log[i32].once()
+    Log<i32>.once()
     ^^^^^^^^^^^^^^^
 src/main.hype:53:9: error: `Log` has no method `missing`
     Log.missing()

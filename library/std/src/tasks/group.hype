@@ -9,20 +9,20 @@ pub struct Group {
     pub parent: *mut Task,
     /// The scope it was opened in, and the one opened there before it.
     pub scope: *mut Scope,
-    pub outer: Option[*mut Group],
+    pub outer: Option<*mut Group>,
     /// Those that have not ended, a list through `Task.after`.
-    pub first: Option[*mut Task],
+    pub first: Option<*mut Task>,
     pub count: usize,
     /// The parent is called where so many are left.
-    pub calls_at: Option[usize],
+    pub calls_at: Option<usize>,
     /// Whether the end of one stops the others.
     pub is_race: bool,
     /// Those that have ended, a list through `Task.after` too.
-    pub ended: Option[*mut Task],
+    pub ended: Option<*mut Task>,
 }
 
 impl Group {
-    pub unsafe fn new(parent: *mut Task, calls_at: Option[usize], is_race: bool) -> Group {
+    pub unsafe fn new(parent: *mut Task, calls_at: Option<usize>, is_race: bool) -> Group {
         Group(
             parent:,
             scope: unsafe { (*parent).scope },

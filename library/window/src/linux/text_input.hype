@@ -24,7 +24,7 @@ pub struct TextInput {
     heap: Heap,
     object: ZwpTextInputV3,
     /// The window that is typed into.
-    focus: Option[WindowId],
+    focus: Option<WindowId>,
     /// Whether the compositor was told of a text area of that window.
     is_on: bool,
     /// Whether the program shows a text that is not done.
@@ -34,9 +34,9 @@ pub struct TextInput {
 }
 
 struct Next {
-    composing: Option[String] = None,
-    caret: Option[Caret] = None,
-    text: Option[String] = None,
+    composing: Option<String> = None,
+    caret: Option<Caret> = None,
+    text: Option<String> = None,
     before: usize = 0,
     after: usize = 0,
 }
@@ -51,7 +51,7 @@ pub struct KeptArea {
     height: i32,
     hint: u32,
     purpose: u32,
-    around: Option[KeptAround],
+    around: Option<KeptAround>,
 }
 
 /// A text that ends with a zero.
@@ -63,7 +63,7 @@ impl TextInput {
         TextInput(heap:, object:, focus: None, is_on: false, is_composing: false, next: Next())
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
         mut input = self.move()
         input.leave(events)
         unsafe { input.object.destroy() }
@@ -73,7 +73,7 @@ impl TextInput {
         self: &mut Self,
         event: &ZwpTextInputV3Event,
         windows: &[Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe {
             match *event {
@@ -107,7 +107,7 @@ impl TextInput {
     }
 
     /// Tells what the last events said, in the order that the protocol has for them.
-    fn done(self: &mut Self, events: &mut Deque[Event]) {
+    fn done(self: &mut Self, events: &mut Deque<Event>) {
         let Next(composing:, caret:, text:, before:, after:) = mem.replace(&mut self.next, Next())
         let window = self.focus else { return }
         // Of a text area that is gone.
@@ -132,14 +132,14 @@ impl TextInput {
         }
     }
 
-    fn leave(self: &mut Self, events: &mut Deque[Event]) {
+    fn leave(self: &mut Self, events: &mut Deque<Event>) {
         self.end_composing(events)
         self.focus = None
         self.is_on = false
         self.next = Next()
     }
 
-    fn end_composing(self: &mut Self, events: &mut Deque[Event]) {
+    fn end_composing(self: &mut Self, events: &mut Deque<Event>) {
         if self.is_composing && self.focus is Some(window) {
             events.push_back(Event.Composing(window:, text: String.new(self.heap), caret: None))
         }
@@ -147,7 +147,7 @@ impl TextInput {
     }
 
     /// The window has another text area, or none.
-    pub unsafe fn set_area(self: &mut Self, window: &Toplevel, events: &mut Deque[Event]) {
+    pub unsafe fn set_area(self: &mut Self, window: &Toplevel, events: &mut Deque<Event>) {
         if self.focus != Some(window.id) {
             return
         }
@@ -233,7 +233,7 @@ fn purpose_of(purpose: TextPurpose) -> u32 {
 }
 
 /// The caret that the compositor says, or None for one that is hidden or no place in the text.
-fn caret_in(text: &Str, start: i32, end: i32) -> Option[Caret] {
+fn caret_in(text: &Str, start: i32, end: i32) -> Option<Caret> {
     let start = usize.checked_from(start)?
     let end = usize.checked_from(end)?
     if is_boundary(text, start) && is_boundary(text, end) {

@@ -31,13 +31,13 @@ test "each file is that of cjpeg, to the byte" fn(heap: Heap) {
     }
 }
 
-fn file_of(heap: Heap, image: &Image, quality: u8) -> Vec[u8] {
+fn file_of(heap: Heap, image: &Image, quality: u8) -> Vec<u8> {
     write(heap, image, quality) catch error { panic("${error}") }
 }
 
 /// A picture of 9 by 5 with these channels, whose alpha hides nothing.
 fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Image {
-    mut narrow: Vec[u8] = Vec.new(heap)
+    mut narrow: Vec<u8> = Vec.new(heap)
     for pixel in 0..45_usize {
         for nth in 0..channels.count() {
             narrow.push(
@@ -52,7 +52,7 @@ fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Image {
     if !is_wide {
         return Image.new(9, 5, channels, Samples.Bits8(narrow.move()))
     }
-    mut wide: Vec[u16] = Vec.new(heap)
+    mut wide: Vec<u16> = Vec.new(heap)
     for sample in &narrow {
         // It is 128 at the most from the middle, which is the same number of 8 bits.
         wide.push(if *sample == 255 { 0xffff } else { u16.from(*sample) * 257 + 128 })
@@ -127,7 +127,7 @@ test "a profile is written, in parts where it is long" fn(heap: Heap) {
         (len: 65_520, parts: 2),
         (len: 131_039, parts: 3),
     ] {
-        mut profile: Vec[u8] = Vec.new(heap)
+        mut profile: Vec<u8> = Vec.new(heap)
         for at in 0..*len {
             profile.push(u8.from(at % 251))
         }
@@ -142,11 +142,11 @@ test "a profile is written, in parts where it is long" fn(heap: Heap) {
     }
 }
 
-comptime COUNTS: Array[u8, 16] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 7]
+comptime COUNTS: Array<u8, 16> = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 7]
 
 test "no code is longer than 16 bits" fn(heap: Heap) {
     // Of 20 symbols each comes twice as often as the one before it, so by Huffman alone the first would have 20 bits. This is what libjpeg makes of them.
-    mut times: Array[u32, 256] = Array.filled(0)
+    mut times: Array<u32, 256> = Array.filled(0)
     for nth in 0..20_usize {
         times[nth] = 1 << u32.from(nth)
     }
@@ -157,7 +157,7 @@ test "no code is longer than 16 bits" fn(heap: Heap) {
         assert(made.symbols[nth] == 19 - u8.from(nth))
     }
     // One alone has a bit, as no code is all ones.
-    mut times: Array[u32, 256] = Array.filled(0)
+    mut times: Array<u32, 256> = Array.filled(0)
     times[7] = 5
     let made = MadeCodes.new(heap, &times)
     assert(made.symbols.as_slice() == &[7])

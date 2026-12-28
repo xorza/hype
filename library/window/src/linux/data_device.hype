@@ -23,7 +23,7 @@ pub struct DataDevice {
     manager: WlDataDeviceManager,
     object: WlDataDevice,
     /// What the compositor speaks of, until it says what it is of.
-    offered: Option[Offer],
+    offered: Option<Offer>,
     pub clipboard: Clipboard,
     drag: Drag,
 }
@@ -62,7 +62,7 @@ impl DataDevice {
         self: &mut Self,
         event: &wayland_protocol.Event,
         windows: &[Toplevel],
-        events: &mut Deque[Event],
+        events: &mut Deque<Event>,
     ) {
         unsafe {
             match event {
@@ -105,13 +105,13 @@ impl DataDevice {
     }
 
     /// Adds the pipes that something is to be done with to what `poll` waits for.
-    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
         self.clipboard.watch(files)
         self.drag.watch(files)
     }
 
     /// Goes on with each pipe that is ready.
-    pub unsafe fn go_on(self: &mut Self, events: &mut Deque[Event]) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut Deque<Event>) {
         unsafe {
             self.clipboard.go_on(events)
             self.drag.go_on(events)

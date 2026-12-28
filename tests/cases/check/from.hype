@@ -51,16 +51,16 @@ impl Named for View {
     fn into_name(self: Self) -> &Str { self.text }
 }
 
-struct Holder[T] { item: &T, count: i64 }
+struct Holder<T> { item: &T, count: i64 }
 
-impl[T: Named] Named for Holder[T] {
+impl<T: Named> Named for Holder<T> {
     fn name(self: &Self) -> &Str from inner(self) { self.item.name() }
     fn into_name(self: Self) -> &Str { self.item.name() }
 }
 
-fn named[T: Named](of: T) -> &Str from of { of.into_name() }
-fn lent[T: Named](of: &T) -> &Str { of.name() }
-fn all_named[T: Named](of: Holder[T], other: &Str) -> &Str from of { of.name() }
+fn named<T: Named>(of: T) -> &Str from of { of.into_name() }
+fn lent<T: Named>(of: &T) -> &Str { of.name() }
+fn all_named<T: Named>(of: Holder<T>, other: &Str) -> &Str from of { of.name() }
 
 fn holds_no_holder(view: &View) -> &Str {
     let holder = Holder(item: view, count: 1)
@@ -78,7 +78,7 @@ impl Pick for First {
     fn pick(self: &Self, a: &i64) -> &i64 from a { a }
 }
 
-fn picked[T: Pick](by: &T, a: &i64) -> &i64 from a { by.pick(a) }
+fn picked<T: Pick>(by: &T, a: &i64) -> &i64 from a { by.pick(a) }
 
 fn call(f: &fn(a: &i64, &i64) -> &i64 from a, a: &i64) -> &i64 from a {
     let own = 5_i64

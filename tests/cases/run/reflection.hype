@@ -13,7 +13,7 @@ struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
 
 // `DESIGN.md`'s two.
-fn debug[T](x: &T)
+fn debug<T>(x: &T)
         uses Out {
     Out.print(T.name)
     comptime fields = T.fields
@@ -23,12 +23,12 @@ fn debug[T](x: &T)
         debug(&x.get(member))
     }
 }
-fn show[T](x: &T)
+fn show<T>(x: &T)
         uses Out {
     comptime if T.is_number { Out.print("a number") } else { debug(x) }
 }
 
-fn largest[T: Show](x: &T) -> i64 {
+fn largest<T: Show>(x: &T) -> i64 {
     mut largest = 0_i64
     comptime for f in T.fields {
         comptime if f.type.name == "i64" {
@@ -45,12 +45,12 @@ fn largest[T: Show](x: &T) -> i64 {
 }
 
 // The bound's `show`, and not the type's own.
-fn text[T: Show](x: &T)
+fn text<T: Show>(x: &T)
         uses Out {
     Out.print("${T.name} ${x}")
 }
 
-fn copy_same[A, B](to: &mut A, from: &B) {
+fn copy_same<A, B>(to: &mut A, from: &B) {
     comptime for f in B.fields {
         to.field(f.name) = from.get(f)
     }
@@ -77,7 +77,7 @@ impl Sums {
         "its own"
     }
 }
-fn label_of[T: Label](x: &T)
+fn label_of<T: Label>(x: &T)
         uses Out {
     comptime if T.is_copy { Out.print("copied") } else { Out.print(x.label()) }
 }
@@ -91,14 +91,14 @@ impl Made for u16 {
         7
     }
 }
-fn made[T: Made](x: u8)
+fn made<T: Made>(x: u8)
         uses Out {
     comptime if T.is_number {
         Out.print(T.from(x))
         Out.print(T.wrapping_from(65_537_i32))
     }
 }
-fn narrowed[T](x: i32)
+fn narrowed<T>(x: i32)
         uses Out {
     comptime if T.is_number {
         Out.print(T.checked_from(x))
@@ -106,7 +106,7 @@ fn narrowed[T](x: i32)
 }
 // Each `else if` is of the `comptime`, so the sum is compiled for a number alone. A condition
 // after an `else` that asks something of `T` is enough for its body to be checked for each.
-fn next[T](x: &T)
+fn next<T>(x: &T)
         uses Out {
     comptime if IS_I32 == false {
         Out.print(missing)
@@ -120,7 +120,7 @@ fn next[T](x: &T)
 }
 
 enum Shape { Dot, Circle(r: f32), Rect(w: f32, h: f32) }
-fn variants[E]()
+fn variants<E>()
         uses Out {
     comptime for v in E.variants {
         Out.print("${v.index} ${v.name} ${v.fields.len()}")
@@ -134,13 +134,13 @@ trait Drawn {
     fn drawn(nth: usize) -> Self {
         comptime for v in Self.variants {
             if nth == v.index {
-                return v(comptime for f in v.fields { f.name: drawn_of[f.type](nth) })
+                return v(comptime for f in v.fields { f.name: drawn_of<f.type>(nth) })
             }
         }
         panic("no such variant")
     }
 }
-fn drawn_of[T: Drawn](nth: usize) -> T {
+fn drawn_of<T: Drawn>(nth: usize) -> T {
     T.drawn(nth)
 }
 impl Drawn for usize {
@@ -148,47 +148,47 @@ impl Drawn for usize {
         nth + 7
     }
 }
-impl[T: Drawn, E: Drawn] Drawn for Result[T, E] { }
+impl<T: Drawn, E: Drawn> Drawn for Result<T, E> { }
 
-fn is_named[T](name: &Str) -> bool {
+fn is_named<T>(name: &Str) -> bool {
     comptime NAME = T.name
     NAME == name
 }
-comptime IS_I32 = is_named[i32]("i32")
+comptime IS_I32 = is_named<i32>("i32")
 
 // In parentheses a parameter is asked what it is all the same.
-fn name_of[T]() -> &Str {
+fn name_of<T>() -> &Str {
     (T).name
 }
-fn counts[T]() -> bool {
+fn counts<T>() -> bool {
     (T).is_number
 }
 // Of a type's number nothing is known but which others have it.
-fn are_one[A, B]() -> bool {
+fn are_one<A, B>() -> bool {
     A.id == B.id
 }
-fn is_skipped[T]() -> bool {
+fn is_skipped<T>() -> bool {
     (T).has(Skipped)
 }
 struct Skipped { }
 
 // A name that a type gives declares nothing, so `Ok` and `Some` are fields here.
-struct Each[T] { comptime for v in T.variants { v.name: usize } }
+struct Each<T> { comptime for v in T.variants { v.name: usize } }
 
-fn places[T]() -> Each[T] {
-    Each[T](comptime for v in T.variants { v.name: v.index })
+fn places<T>() -> Each<T> {
+    Each<T>(comptime for v in T.variants { v.name: v.index })
 }
 
 fn main()
         uses Out {
-    Out.print(name_of[i64]())
-    Out.print(name_of[bool]())
-    Out.print(counts[i64]())
-    Out.print(counts[bool]())
-    Out.print(is_skipped[i64]())
-    Out.print("${are_one[i64, i64]()} ${are_one[i64, u64]()}")
-    Out.print("${are_one[Listed[Vec2], Listed[Vec2]]()} ${are_one[Listed[Vec2], Listed[Sums]]()}")
-    Out.print("${are_one[&Str, &Str]()} ${are_one[(a: u8), (b: u8)]()}")
+    Out.print(name_of<i64>())
+    Out.print(name_of<bool>())
+    Out.print(counts<i64>())
+    Out.print(counts<bool>())
+    Out.print(is_skipped<i64>())
+    Out.print("${are_one<i64, i64>()} ${are_one<i64, u64>()}")
+    Out.print("${are_one<Listed<Vec2>, Listed<Vec2>>()} ${are_one<Listed<Vec2>, Listed<Sums>>()}")
+    Out.print("${are_one<&Str, &Str>()} ${are_one<(a: u8), (b: u8)>()}")
     let p = Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann")
     show(&p)
     show(&5_i64)
@@ -200,33 +200,33 @@ fn main()
     text(&s)
     Out.print(Sums.label(&s))
     label_of(&s)
-    variants[Shape]()
-    let results = places[Result[u8, i8]]()
-    let options = places[Option[u8]]()
+    variants<Shape>()
+    let results = places<Result<u8, i8>>()
+    let options = places<Option<u8>>()
     Out.print("${options.field("None")} ${options.field("Some")}")
     Out.print("${results.field("Ok")} ${results.field("Err")}")
-    match Result[usize, usize].drawn(0), Result[usize, usize].drawn(1) {
+    match Result<usize, usize>.drawn(0), Result<usize, usize>.drawn(1) {
         Ok(first), Err(second) => Out.print("${first} ${second}"),
         _, _ => Out.print("another variant"),
     }
     Out.print(IS_I32)
-    Out.print(is_named[Vec2]("i32"))
-    made[u16](3)
-    narrowed[i8](127)
-    narrowed[i8](128)
-    narrowed[f32](2)
+    Out.print(is_named<Vec2>("i32"))
+    made<u16>(3)
+    narrowed<i8>(127)
+    narrowed<i8>(128)
+    narrowed<f32>(2)
     next(&6_u8)
     next(&true)
     next(&p)
     members.all()
     shown(&Kept.new(8))
-    let listed = Listed[Kept](seen: Some(1), own: None)
+    let listed = Listed<Kept>(seen: Some(1), own: None)
     Out.print(listed.seen else 0)
 }
 
 // Of a field another module keeps to itself the name and the type are read, and its value alone is
 // not.
-fn shown[T](x: &T)
+fn shown<T>(x: &T)
         uses Out {
     comptime for f in T.fields {
         Out.print("${f.name}: ${f.type.name}")
@@ -235,7 +235,7 @@ fn shown[T](x: &T)
         }
     }
 }
-struct Listed[T] { comptime for f in T.fields { f.name: Option[f.type] } }
+struct Listed<T> { comptime for f in T.fields { f.name: Option<f.type> } }
 //- src/kept.hype
 pub struct Kept { pub seen: i32, own: u8 }
 impl Kept {
@@ -275,8 +275,8 @@ impl Same for Tower { }
 impl Same for Vec2 { }
 impl Told for Tower { }
 
-struct Pair[A, B] { a: A, b: B }
-impl[A, B] Pair[A, B] {
+struct Pair<A, B> { a: A, b: B }
+impl<A, B> Pair<A, B> {
     fn sizes(self: &Self)
             uses Out {
         comptime for f in Self.fields {
@@ -288,7 +288,7 @@ impl[A, B] Pair[A, B] {
             Out.print(B.is_copy)
         })
     }
-    fn swap(self: Self) -> Pair[B, A] {
+    fn swap(self: Self) -> Pair<B, A> {
         comptime BOTH = A.is_copy && B.is_copy
         let Pair(a:, b:) = self
         if BOTH { Pair(a: b.move(), b: a.move()) } else { Pair(b: a.move(), a: b.move()) }
@@ -296,10 +296,10 @@ impl[A, B] Pair[A, B] {
 }
 
 /// Hands its own arguments on, where it is read for each type.
-fn numbers_of[T, comptime N: usize](a: &Array[T, N]) -> usize {
-    if T.is_number { count_of[T, N](a) } else { 0 }
+fn numbers_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
+    if T.is_number { count_of<T, N>(a) } else { 0 }
 }
-fn count_of[T, comptime N: usize](a: &Array[T, N]) -> usize {
+fn count_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
     N
 }
 fn each(f: &fn(i32) uses dyn Out)
@@ -307,10 +307,10 @@ fn each(f: &fn(i32) uses dyn Out)
     f(1)
 }
 
-fn by_box(b: &Box[Tower]) -> u8 {
-    level_of[Tower](&**b)
+fn by_box(b: &Box<Tower>) -> u8 {
+    level_of<Tower>(&**b)
 }
-fn level_of[T](b: &T) -> u8 {
+fn level_of<T>(b: &T) -> u8 {
     comptime for f in T.fields {
         comptime if f.name == "level" {
             return b.get(f)

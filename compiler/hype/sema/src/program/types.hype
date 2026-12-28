@@ -113,19 +113,19 @@ impl TyFacts {
 
 /// The types of a program, and the lists they are made of.
 export struct Types {
-    kinds: Interner[TyKind],
-    facts: SideTable[TyKind, TyFacts],
-    pub lists: SliceInterner[TyId],
-    pub tuples: SliceInterner[TupleField],
-    pub args: SliceInterner[Arg],
-    pub items: SliceInterner[DefId],
-    pub values: Interner[Value],
+    kinds: Interner<TyKind>,
+    facts: SideTable<TyKind, TyFacts>,
+    pub lists: SliceInterner<TyId>,
+    pub tuples: SliceInterner<TupleField>,
+    pub args: SliceInterner<Arg>,
+    pub items: SliceInterner<DefId>,
+    pub values: Interner<Value>,
     /// The effects each function uses.
-    pub effects: SliceInterner[UsedEffect],
+    pub effects: SliceInterner<UsedEffect>,
     /// Each function's run of the parameters its result depends on, by `Signature`.
-    pub result_sources: SliceInterner[ResultSource],
+    pub result_sources: SliceInterner<ResultSource>,
     /// Each list of regions of a `fn`'s result, or of its parameters, that `FnTy` names.
-    pub positions: SliceInterner[usize],
+    pub positions: SliceInterner<usize>,
 }
 
 impl Types {
@@ -165,7 +165,7 @@ impl Types {
     }
 
     /// The id of a type interned, or `None` where it is not.
-    export fn get(self: &Self, kind: &TyKind) -> Option[TyId] {
+    export fn get(self: &Self, kind: &TyKind) -> Option<TyId> {
         self.kinds.find(kind)
     }
 
@@ -240,7 +240,7 @@ impl Types {
     }
 
     /// Pushes to `out` each value of `arg` that is a `Value.Named`.
-    pub fn values_named(self: &Self, arg: Arg, out: &mut Vec[ValueId]) {
+    pub fn values_named(self: &Self, arg: Arg, out: &mut Vec<ValueId>) {
         if !self.arg_facts(arg).names_value {
             return
         }
@@ -320,7 +320,7 @@ impl Types {
     }
 }
 
-impl Index[TyId] for Types {
+impl Index<TyId> for Types {
     type Output = TyKind
 
     fn index(self: &Self, ty: TyId) -> &TyKind {

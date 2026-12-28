@@ -44,7 +44,7 @@ pub(parent) fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
     // A bit for each bucket, and one for the bucket past the last, which holds none.
     mut bitmap = Vec.filled(heap, BUCKET_COUNT / 32 + 1, 0_usize)
     mut starts = File.new(heap)
-    mut last: Option[usize] = None
+    mut last: Option<usize> = None
     for nth in 0..order.len() {
         let bucket = order[nth].bucket
         if last != Some(bucket) {

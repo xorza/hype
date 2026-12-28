@@ -6,16 +6,16 @@ main.DOUBLE() -> usize
     Literal 2: usize
 main.GREETING() -> &Str
   Literal "hi": &Str
-main.TABLE() -> Array[i32, 3]
-  Array: Array[i32, 3]
+main.TABLE() -> Array<i32, 3>
+  Array: Array<i32, 3>
     Literal 1: i32
     Literal 2: i32
     Literal 3: i32
 main.TOTAL() -> i32
   Call sum: i32
     Unsize: &[i32]
-      Ref: &Array[i32, 3]
-        Comptime main.TABLE: Array[i32, 3]
+      Ref: &Array<i32, 3>
+        Comptime main.TABLE: Array<i32, 3>
 main.checked() -> ()
   Block: ()
     Chosen 1: ()
@@ -91,7 +91,7 @@ main.comptime() -> usize
       Wild: bool
       Literal 2: usize
     Index: i32
-      Comptime main.TABLE: Array[i32, 3]
+      Comptime main.TABLE: Array<i32, 3>
       index: Literal 1: usize
     Eq: bool
       Literal 4: usize

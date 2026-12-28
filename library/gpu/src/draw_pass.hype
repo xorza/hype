@@ -19,7 +19,7 @@ export struct DrawPass {
     commands: CommandsHandle,
     formats: Formats,
     size: Pixels,
-    pipeline: Option[Kind],
+    pipeline: Option<Kind>,
 }
 
 /// What the pipeline that was set draws.
@@ -67,9 +67,9 @@ export comptime MESH_GROUPS_MAX = 4_194_304_u32
 
 /// The draws of a buffer, as many as a number says that the GPU reads too.
 @derive(Copy)
-export struct DrawList[T: GpuData] {
-    export draws: &Buffer[T],
-    export count: &Buffer[u32],
+export struct DrawList<T: GpuData> {
+    export draws: &Buffer<T>,
+    export count: &Buffer<u32>,
     /// Which number of `count` it is.
     export count_at: usize = 0,
     /// The most there may be, whatever the number says.
@@ -140,21 +140,21 @@ impl DrawPass {
     }
 
     /// As `Commands.give`.
-    export fn give[T: GpuData](self: &mut Self, items: &[T]) -> Address[T] {
+    export fn give<T: GpuData>(self: &mut Self, items: &[T]) -> Address<T> {
         self.recording.give(self.device, items)
     }
 
     /// Draws by the last pipeline that was set, whose shaders read `root` as their push constants.
-    export fn draw[R: GpuData](self: &mut Self, root: &R, draw: Draw) {
+    export fn draw<R: GpuData>(self: &mut Self, root: &R, draw: Draw) {
         self.prepare(root, Kind.Vertices)
         unsafe { self.driver().draw(self.commands, draw) }
     }
 
     /// As `draw`, where the numbers of the vertices are those in `indices`.
-    export fn draw_indexed[R: GpuData, I: Index](
+    export fn draw_indexed<R: GpuData, I: Index>(
         self: &mut Self,
         root: &R,
-        indices: &Buffer[I],
+        indices: &Buffer<I>,
         draw: IndexedDraw,
     ) {
         indices.check(usize.from(draw.first), usize.from(draw.indices))
@@ -163,7 +163,7 @@ impl DrawPass {
     }
 
     /// As `draw` for each of `list`, whose shaders know which it is by `gl_DrawID`.
-    export fn draw_list[R: GpuData](self: &mut Self, root: &R, list: &DrawList[DrawArguments]) {
+    export fn draw_list<R: GpuData>(self: &mut Self, root: &R, list: &DrawList<DrawArguments>) {
         list.check()
         self.prepare(root, Kind.Vertices)
         unsafe {
@@ -172,11 +172,11 @@ impl DrawPass {
     }
 
     /// As `draw_indexed` for each of `list`.
-    export fn draw_indexed_list[R: GpuData, I: Index](
+    export fn draw_indexed_list<R: GpuData, I: Index>(
         self: &mut Self,
         root: &R,
-        indices: &Buffer[I],
-        list: &DrawList[IndexedDrawArguments],
+        indices: &Buffer<I>,
+        list: &DrawList<IndexedDrawArguments>,
     ) {
         list.check()
         self.prepare(root, Kind.Vertices)
@@ -193,7 +193,7 @@ impl DrawPass {
 
     /// Draws by the last pipeline that was set, which is of `Geometry.Meshes`: `groups` along x, y and z of its task shader, or of its mesh
     /// shader where it has no other. They read `root` as their push constants. What an earlier group gives is under what a later one does.
-    export fn draw_meshes[R: GpuData](self: &mut Self, root: &R, groups: Array[u32, 3]) {
+    export fn draw_meshes<R: GpuData>(self: &mut Self, root: &R, groups: Array<u32, 3>) {
         mut all = 1_u64
         for count in &groups {
             if *count > GROUPS_MAX {
@@ -209,10 +209,10 @@ impl DrawPass {
     }
 
     /// As `draw_meshes`, of as many groups as the GPU reads at `index` of `groups`.
-    export fn draw_meshes_from[R: GpuData](
+    export fn draw_meshes_from<R: GpuData>(
         self: &mut Self,
         root: &R,
-        groups: &Buffer[DispatchArguments],
+        groups: &Buffer<DispatchArguments>,
         index: usize,
     ) {
         groups.check(index, 1)
@@ -224,7 +224,7 @@ impl DrawPass {
         self.device.driver
     }
 
-    fn prepare[R: GpuData](self: &mut Self, root: &R, kind: Kind) {
+    fn prepare<R: GpuData>(self: &mut Self, root: &R, kind: Kind) {
         let set = self.pipeline else { panic("a draw needs a pipeline, which `set_pipeline` sets") }
         if set != kind {
             panic(
@@ -235,11 +235,11 @@ impl DrawPass {
     }
 }
 
-fn indices_of[I: Index](indices: &Buffer[I]) -> Indices {
+fn indices_of<I: Index>(indices: &Buffer<I>) -> Indices {
     Indices(place: indices.place, size: I.index_size())
 }
 
-impl[T: GpuData] DrawList[T] {
+impl<T: GpuData> DrawList<T> {
     fn check(self: &Self) {
         if self.count_max > DRAWS_MAX {
             panic("a list has ${DRAWS_MAX} draws at most, not ${self.count_max}")

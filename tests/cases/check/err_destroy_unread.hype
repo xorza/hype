@@ -7,17 +7,17 @@ use core.ops.Destroy
 
 struct Two { n: i32 }
 
-struct Late[T: Two] { from: T }
-impl[T: Copy] Destroy for Late[T] { fn destroy(self: &mut Self) { } }
+struct Late<T: Two> { from: T }
+impl<T: Copy> Destroy for Late<T> { fn destroy(self: &mut Self) { } }
 
-struct Later[T] { from: T }
-impl[T: Copy] Destroy for Later[T] { fn destroy(self: &mut Self) { } }
+struct Later<T> { from: T }
+impl<T: Copy> Destroy for Later<T> { fn destroy(self: &mut Self) { } }
 
-struct Both[T: Two, U] { from: T, to: U }
-impl[T: Copy, U: Copy] Destroy for Both[T, U] { fn destroy(self: &mut Self) { } }
+struct Both<T: Two, U> { from: T, to: U }
+impl<T: Copy, U: Copy> Destroy for Both<T, U> { fn destroy(self: &mut Self) { } }
 
 trait Run { }
-struct Runs[R: Two] { it: R }
-impl[R: Run] Destroy for Runs[R] { fn destroy(self: &mut Self) { } }
+struct Runs<R: Two> { it: R }
+impl<R: Run> Destroy for Runs<R> { fn destroy(self: &mut Self) { } }
 
 fn main() { }

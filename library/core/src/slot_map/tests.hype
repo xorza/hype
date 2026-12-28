@@ -14,14 +14,14 @@ use string.String
 use sync.Atomic
 use vec.Vec
 
-struct Item { name: String, health: i32, own: Option[Id[Item]] }
+struct Item { name: String, health: i32, own: Option<Id<Item>> }
 
 fn made(heap: Heap, name: &Str, health: i32) -> Item {
     Item(name: String.from(heap, name), health:, own: None)
 }
 
 test "an id finds its value alone, also once its slot has another" fn(heap: Heap) {
-    mut items: SlotMap[Item] = SlotMap.new(heap)
+    mut items: SlotMap<Item> = SlotMap.new(heap)
     assert(items.is_empty())
     let orc = items.add(made(heap, "orc", 10))
     let sword = items.add(made(heap, "sword", 4))
@@ -49,8 +49,8 @@ test "an id finds its value alone, also once its slot has another" fn(heap: Heap
 }
 
 test "a map given another's id finds what stands there" fn(heap: Heap) {
-    mut one: SlotMap[i32] = SlotMap.new(heap)
-    let two: SlotMap[i32] = SlotMap.new(heap)
+    mut one: SlotMap<i32> = SlotMap.new(heap)
+    let two: SlotMap<i32> = SlotMap.new(heap)
     let id = one.add(1)
     assert(two.get(id) is None)
     assert(!two.contains(id))
@@ -59,8 +59,8 @@ test "a map given another's id finds what stands there" fn(heap: Heap) {
 /// 200 slots, so four words of bits: the first of 48, then two whole ones, and one of 24.
 test "a walk meets each value once, whatever is gone between them" fn(heap: Heap) {
     for apart in &[1_usize, 2, 7, 64, 199] {
-        mut map: SlotMap[usize] = SlotMap.new(heap)
-        mut ids: Vec[Id[usize]] = Vec.new(heap)
+        mut map: SlotMap<usize> = SlotMap.new(heap)
+        mut ids: Vec<Id<usize>> = Vec.new(heap)
         for nth in 0..200_usize {
             ids.push(map.add(nth))
         }
@@ -94,7 +94,7 @@ test "a walk meets each value once, whatever is gone between them" fn(heap: Heap
 }
 
 test "a walk starts where the first value is" fn(heap: Heap) {
-    mut map: SlotMap[usize] = SlotMap.new(heap)
+    mut map: SlotMap<usize> = SlotMap.new(heap)
     assert(map.iter().next() is None)
     for nth in 0..200_usize {
         map.add(nth).drop()
@@ -110,12 +110,12 @@ test "a walk starts where the first value is" fn(heap: Heap) {
     assert(map.iter().next() is None)
 }
 
-fn sent[T: Send](value: T) -> T {
+fn sent<T: Send>(value: T) -> T {
     value.move()
 }
 
 test "a walk may go on in another thread" fn(heap: Heap) {
-    mut map: SlotMap[u8] = SlotMap.new(heap)
+    mut map: SlotMap<u8> = SlotMap.new(heap)
     map.add(7).drop()
     assert(sent(map.iter()).count() == 1)
     assert(sent(map.iter_mut()).count() == 1)
@@ -123,7 +123,7 @@ test "a walk may go on in another thread" fn(heap: Heap) {
 }
 
 test "a value is changed beside the others" fn(heap: Heap) {
-    mut items: SlotMap[Item] = SlotMap.new(heap)
+    mut items: SlotMap<Item> = SlotMap.new(heap)
     let orc = items.add(made(heap, "orc", 10))
     let sword = items.add(made(heap, "sword", 4))
     let left = items.update(orc, |item, others| {
@@ -148,7 +148,7 @@ test "a value is changed beside the others" fn(heap: Heap) {
 }
 
 test "one value is lent within another's turn" fn(heap: Heap) {
-    mut map: SlotMap[i32] = SlotMap.new(heap)
+    mut map: SlotMap<i32> = SlotMap.new(heap)
     let one = map.add(1)
     let two = map.add(2)
     let sum = map.update(one, |one_value, others| {
@@ -167,7 +167,7 @@ test "one value is lent within another's turn" fn(heap: Heap) {
 
 test "a value ends where its map is cleared or replaced as it is lent" fn(heap: Heap) {
     let ends = Atomic.new(0_u64)
-    mut map: SlotMap[Ended] = SlotMap.new(heap)
+    mut map: SlotMap<Ended> = SlotMap.new(heap)
     let first = map.add(Ended.new(&ends, 1))
     let second = map.add(Ended.new(&ends, 2))
     map
@@ -213,9 +213,9 @@ test "a value ends where its map is cleared or replaced as it is lent" fn(heap: 
 test "a slot map is what a map by numbers is" fn(heap: Heap) {
     mut state = 1_u64
     let counted = Counted.new(heap)
-    mut map: SlotMap[u64, &Counted] = SlotMap.new(&counted)
-    mut model: Map[u64, u64] = Map.new(heap)
-    mut ids: Vec[Id[u64]] = Vec.new(heap)
+    mut map: SlotMap<u64, &Counted> = SlotMap.new(&counted)
+    mut model: Map<u64, u64> = Map.new(heap)
+    mut ids: Vec<Id<u64>> = Vec.new(heap)
     for step in 0..6000_u64 {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
         // More come than go at first, and more go than come at last.

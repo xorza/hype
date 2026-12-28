@@ -5,15 +5,15 @@ name = "hype.core"
 // an array or a slice it is lent, and calls `next` of any other value's `Iterator`, made one
 // first where its type implements `IntoIterator`.
 @lang(option)
-enum Option[@must_close T] { Some(value: T), None }
+enum Option<@must_close T> { Some(value: T), None }
 
 @lang(range)
-struct Range[T] { start: T, end: T }
+struct Range<T> { start: T, end: T }
 
 @lang(iterator)
 trait Iterator {
     type Item
-    fn next(self: &mut Self) -> Option[Self.Item]
+    fn next(self: &mut Self) -> Option<Self.Item>
 }
 
 @lang(into_iterator)
@@ -26,7 +26,7 @@ struct Countdown { left: u32 }
 
 impl Iterator for Countdown {
     type Item = u32
-    fn next(self: &mut Self) -> Option[u32] {
+    fn next(self: &mut Self) -> Option<u32> {
         if self.left == 0 { return None }
         self.left -= 1
         self.left
@@ -40,7 +40,7 @@ impl IntoIterator for Rocket {
     fn into_iter(self: Self) -> Countdown { Countdown(left: self.seconds) }
 }
 
-fn ranges(n: usize) -> Range[usize] {
+fn ranges(n: usize) -> Range<usize> {
     let empty = 0..0_i32
     for i in 0..n {
         if i == 2 { continue }
@@ -50,7 +50,7 @@ fn ranges(n: usize) -> Range[usize] {
     0..n
 }
 
-fn arrays(mut values: Array[i32, 3], slice: &[i32]) -> i32 {
+fn arrays(mut values: Array<i32, 3>, slice: &[i32]) -> i32 {
     mut sum = 0_i32
     for v in &values { sum += *v }
     for v in &mut values { *v = 0 }
@@ -65,7 +65,7 @@ fn iterators(countdown: Countdown, rocket: Rocket) -> u32 {
     sum
 }
 
-fn generic[I: Iterator](it: I) -> u32 {
+fn generic<I: Iterator>(it: I) -> u32 {
     mut count = 0_u32
     for _ in it.move() { count += 1 }
     count

@@ -20,16 +20,16 @@ export comptime BLOCK_SIZE = 64_usize
 
 pub comptime CHUNK = 64_usize
 
-comptime INIT: Array[u32, 8] = [
+comptime INIT: Array<u32, 8> = [
     0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19,
 ]
 
-comptime INIT_224: Array[u32, 8] = [
+comptime INIT_224: Array<u32, 8> = [
     0xC1059ED8, 0x367CD507, 0x3070DD17, 0xF70E5939, 0xFFC00B31, 0x68581511, 0x64F98FA7, 0xBEFA4FA4,
 ]
 
 /// A SHA-224 or a SHA-256 that is being computed.
-export struct Digest { pub h: Array[u32, 8], x: Array[u8, CHUNK], nx: usize, len: u64, is224: bool }
+export struct Digest { pub h: Array<u32, 8>, x: Array<u8, CHUNK>, nx: usize, len: u64, is224: bool }
 
 impl Digest {
     export fn new() -> Digest {
@@ -40,10 +40,10 @@ impl Digest {
         Digest(h: INIT_224, x: Array.filled(0), nx: 0, len: 0, is224: true)
     }
 
-    fn check_sum(self: &mut Self) -> Array[u8, SIZE] {
+    fn check_sum(self: &mut Self) -> Array<u8, SIZE> {
         let len = self.len
         // Padding. Add a 1 bit and 0 bits until 56 bytes mod 64.
-        mut tmp = Array[u8, 72].filled(0)
+        mut tmp = Array<u8, 72>.filled(0)
         tmp[0] = 0x80
         let t = usize.from(if len % 64 < 56 { 56 - len % 64 } else { 64 + 56 - len % 64 })
 
@@ -52,7 +52,7 @@ impl Digest {
         self.write(&tmp[..t + 8])
         assert(self.nx == 0)
 
-        mut digest = Array[u8, SIZE].filled(0)
+        mut digest = Array<u8, SIZE>.filled(0)
         for i in 0..8_usize {
             be_put_u32(&mut digest[i * 4..], self.h[i])
         }
@@ -111,7 +111,7 @@ impl Hash for Digest {
 }
 
 /// The SHA-256 of `data`.
-export fn sum256(data: &[u8]) -> Array[u8, SIZE] {
+export fn sum256(data: &[u8]) -> Array<u8, SIZE> {
     mut d = Digest.new()
     d.write(data)
     d.check_sum()

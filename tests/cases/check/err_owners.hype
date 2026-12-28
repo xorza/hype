@@ -4,11 +4,11 @@ name = "corpus.err_owners"
 // A name for a type that is no struct and no enum is no owner of a pattern, a variant or a marker.
 comptime N = Never
 comptime U = u8
-comptime A = Array[u8, 2]
+comptime A = Array<u8, 2>
 comptime T = (a: u8, b: u8)
 comptime R = &u8
 comptime F = fn(u8)
-comptime O = Option[u8]
+comptime O = Option<u8>
 comptime S = &Str
 fn a(n: u8) {
     let N(x: _) = n
@@ -67,104 +67,104 @@ fn t() { Val.Lost()
 let x = Val.Lost }
 //- src/receivers.hype
 // What is written in `[]` is read also for a function that takes no `self`.
-struct Slot[T] { it: T }
-impl[T] Slot[T] {
-    fn at[U](seliff: &Self, a: i32) { }
-    fn b[U](a: i32) { }
+struct Slot<T> { it: T }
+impl<T> Slot<T> {
+    fn at<U>(seliff: &Self, a: i32) { }
+    fn b<U>(a: i32) { }
     fn c(a: i32) { }
 }
-fn written_b() { Slot(it: 1_u8).at[Str](1) }
-fn w2() { Slot(it: 1_u8).b[Str](1) }
-fn w3() { Slot(it: 1_u8).b[Str, u8](1) }
-fn w4() { Slot(it: 1_u8).c[Str](1) }
-fn w5() { Slot(it: 1_u8).b[Nope](1) }
-fn w6() { Slot(it: 1_u8).b[u8](nope) }
-fn w7() { Slot(it: 1_u8).b[u8](1, 2, 3) }
+fn written_b() { Slot(it: 1_u8).at<Str>(1) }
+fn w2() { Slot(it: 1_u8).b<Str>(1) }
+fn w3() { Slot(it: 1_u8).b<Str, u8>(1) }
+fn w4() { Slot(it: 1_u8).c<Str>(1) }
+fn w5() { Slot(it: 1_u8).b<Nope>(1) }
+fn w6() { Slot(it: 1_u8).b<u8>(nope) }
+fn w7() { Slot(it: 1_u8).b<u8>(1, 2, 3) }
 //- src/bounded.hype
 // Whatever block the function is in.
-struct Slot[T] { it: T }
+struct Slot<T> { it: T }
 trait Small { }
-impl[T: Small] Slot[T] { fn b[U](a: i32) { } }
-trait Give { fn g[U](a: i32)
- fn gt[U: Small](a: i32) }
-impl Give for Slot[bool] { fn g[U](a: i32) { }
- fn gt[U: Small](a: i32) { } }
-impl Slot[i32] { fn c[U: Small](a: i32) { } 
- fn d[U, V](a: i32) { } }
-fn a() { Slot(it: 1_u8).b[Str](1) }
-fn b() { Slot(it: true).g[Str](1) }
+impl<T: Small> Slot<T> { fn b<U>(a: i32) { } }
+trait Give { fn g<U>(a: i32)
+ fn gt<U: Small>(a: i32) }
+impl Give for Slot<bool> { fn g<U>(a: i32) { }
+ fn gt<U: Small>(a: i32) { } }
+impl Slot<i32> { fn c<U: Small>(a: i32) { } 
+ fn d<U, V>(a: i32) { } }
+fn a() { Slot(it: 1_u8).b<Str>(1) }
+fn b() { Slot(it: true).g<Str>(1) }
 fn c() { Slot(it: true).g(1) }
-fn d() { Slot(it: true).gt[u8](1) }
-fn e() { Slot(it: 1_i32).c[u8](1) }
-fn f() { Slot(it: 1_i32).c[Str](1) }
-fn g() { Slot(it: 1_i32).d[Str, Str](1) }
+fn d() { Slot(it: true).gt<u8>(1) }
+fn e() { Slot(it: 1_i32).c<u8>(1) }
+fn f() { Slot(it: 1_i32).c<Str>(1) }
+fn g() { Slot(it: 1_i32).d<Str, Str>(1) }
 fn h() { Slot(it: 1_i32).d(1) }
-fn i() { Slot(it: None).b[u8](1) }
+fn i() { Slot(it: None).b<u8>(1) }
 //- src/constants.hype
 // In a type the owner of a constant has all of its arguments written.
-struct Held[T] { a: T }
-struct Two[A, B] { a: A, b: B }
+struct Held<T> { a: T }
+struct Two<A, B> { a: A, b: B }
 comptime K = 3_i32
-impl[T] Held[T] { comptime LEN: usize = 2 }
-impl Held[u8] { comptime ONLY: usize = 2 }
-fn a() { let a: Array[u8, Held.NONE] = [1] }
-fn b() { let a: Array[u8, Held.LEN] = [1] }
-fn c() { let a: Array[u8, Held[u8].NONE] = [1] }
-fn d() { let a: Array[u8, Held[u8, u8].LEN] = [1] }
-fn e() { let a: Array[u8, Two[u8].LEN] = [1] }
-fn f() { let a: Array[u8, Held.ONLY] = [1] }
-fn g() { let a: Array[u8, K.LEN] = [1] }
-fn h() { let a: Array[u8, u8.NONE] = [1] }
+impl<T> Held<T> { comptime LEN: usize = 2 }
+impl Held<u8> { comptime ONLY: usize = 2 }
+fn a() { let a: Array<u8, Held.NONE> = [1] }
+fn b() { let a: Array<u8, Held.LEN> = [1] }
+fn c() { let a: Array<u8, Held<u8>.NONE> = [1] }
+fn d() { let a: Array<u8, Held<u8, u8>.LEN> = [1] }
+fn e() { let a: Array<u8, Two<u8>.LEN> = [1] }
+fn f() { let a: Array<u8, Held.ONLY> = [1] }
+fn g() { let a: Array<u8, K.LEN> = [1] }
+fn h() { let a: Array<u8, u8.NONE> = [1] }
 fn i() { let a = Held.NONE }
 //- src/misnamed.hype
 // A name for a type that is wrong is told of where it is declared.
 comptime Alias = Missing
-struct n[T] { a: T }
-fn a() { Alias[u8][1]() }
-fn b() { Alias[u8] }
-fn c() { Alias[1]() }
-fn d() { Alias[u8]() }
-fn e() { Absent[u8][1]() }
-fn f() { n[u8][1]() }
-fn g() { Alias[u8][1] }
+struct n<T> { a: T }
+fn a() { (Alias<u8>)[1]() }
+fn b() { Alias<u8> }
+fn c() { Alias<1>() }
+fn d() { Alias<u8>() }
+fn e() { (Absent<u8>)[1]() }
+fn f() { (n<u8>)[1]() }
+fn g() { (Alias<u8>)[1] }
 //- src/patterns.hype
 // What stands before the dot of a pattern is told of before what is written after its name.
-fn h(o: Option[i32]) { match o { Never.Some[Str](x) => { }, None => { } } }
-fn i(o: Option[i32]) { match o { Never.Some(x) => { }, None => { } } }
-fn j(o: Option[i32]) { match o { i32.Some[Str](x) => { }, None => { } } }
-fn k(o: Option[i32]) { match o { Never[u8].Some(x) => { }, None => { } } }
-fn l(o: Option[i32]) { match o { Missing.Some[Str](x) => { }, None => { } } }
-fn m(o: Option[i32]) { match o { i32.Some(x) => { }, None => { } } }
-fn n() { let a = Never.Some[Str](1) }
-fn o(o: Option[i32]) { match o { Str.Some[Str] => { }, None => { } } }
+fn h(o: Option<i32>) { match o { Never.Some<Str>(x) => { }, None => { } } }
+fn i(o: Option<i32>) { match o { Never.Some(x) => { }, None => { } } }
+fn j(o: Option<i32>) { match o { i32.Some<Str>(x) => { }, None => { } } }
+fn k(o: Option<i32>) { match o { Never<u8>.Some(x) => { }, None => { } } }
+fn l(o: Option<i32>) { match o { Missing.Some<Str>(x) => { }, None => { } } }
+fn m(o: Option<i32>) { match o { i32.Some(x) => { }, None => { } } }
+fn n() { let a = Never.Some<Str>(1) }
+fn o(o: Option<i32>) { match o { Str.Some<Str> => { }, None => { } } }
 //- src/lengths.hype
 // What stands before the dot of a length is looked up by its first name.
-fn a() { let a: Array[u8, Two[u8].LEN] = [1] }
-fn b() { let a: Array[u8, Two.LEN] = [1] }
-fn c() { let a = Two[u8].LEN }
-fn d() { let a: Array[u8, i32[u8].LEN] = [1] }
-fn e() { let a: Array[u8, K[u8].LEN] = [1] }
-fn f() { let a: Array[u8, main[u8].LEN] = [1] }
-fn g() { let a: Array[u8, x[u8].LEN] = [1] }
+fn a() { let a: Array<u8, Two<u8>.LEN> = [1] }
+fn b() { let a: Array<u8, Two.LEN> = [1] }
+fn c() { let a = Two<u8>.LEN }
+fn d() { let a: Array<u8, i32[u8].LEN> = [1] }
+fn e() { let a: Array<u8, K<u8>.LEN> = [1] }
+fn f() { let a: Array<u8, main[u8].LEN> = [1] }
+fn g() { let a: Array<u8, x[u8].LEN> = [1] }
 comptime K = 1_i32
 //- src/kinds.hype
 // Whatever that names.
 struct S { a: i32 }
 comptime Alias = S
 comptime Al2 = Missing
-fn a[T](x: T) { let a: Array[u8, T[u8].LEN] = [1] }
-fn b[T](x: T) { let a: Array[u8, T.X.LEN] = [1] }
-fn c(x: i32) { let a: Array[u8, x[u8].LEN] = [1] }
-fn d(x: i32) { let a: Array[u8, x.y.LEN] = [1] }
-fn e(x: i32) { let a: Array[u8, Alias[u8].LEN] = [1] }
-fn f(x: i32) { let a: Array[u8, Al2[u8].LEN] = [1] }
-fn g(x: i32) { let a: Array[u8, Array[u8, 2].LEN] = [1] }
-fn h(x: i32) { let a: Array[u8, S[u8].LEN] = [1] }
-fn i(x: i32) { let a: Array[u8, i32.a.LEN] = [1] }
-fn j(x: i32) { let a: Array[u8, Zed.a.LEN] = [1] }
-fn k(x: i32) { let a: Array[u8, Zed.a[1].LEN] = [1] }
+fn a<T>(x: T) { let a: Array<u8, T<u8>.LEN> = [1] }
+fn b<T>(x: T) { let a: Array<u8, T.X.LEN> = [1] }
+fn c(x: i32) { let a: Array<u8, x[u8].LEN> = [1] }
+fn d(x: i32) { let a: Array<u8, x.y.LEN> = [1] }
+fn e(x: i32) { let a: Array<u8, Alias<u8>.LEN> = [1] }
+fn f(x: i32) { let a: Array<u8, Al2<u8>.LEN> = [1] }
+fn g(x: i32) { let a: Array<u8, Array<u8, 2>.LEN> = [1] }
+fn h(x: i32) { let a: Array<u8, S<u8>.LEN> = [1] }
+fn i(x: i32) { let a: Array<u8, i32.a.LEN> = [1] }
+fn j(x: i32) { let a: Array<u8, Zed.a.LEN> = [1] }
+fn k(x: i32) { let a: Array<u8, Zed.a[1].LEN> = [1] }
 fn l(x: a.b) { }
 fn m(x: a[u8].b) { }
-impl S { fn n() { let a: Array[u8, Self[u8].LEN] = [1] } }
+impl S { fn n() { let a: Array<u8, Self<u8>.LEN> = [1] } }
 //- src/main.hype
 fn main() { }

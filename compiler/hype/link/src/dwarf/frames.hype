@@ -75,7 +75,7 @@ struct Frames {
 comptime RECORD_LEN: usize = 16
 
 /// DWARF's number of each general register of x86-64, by an instruction's.
-comptime X64_NUMBERS: Array[u8, 16] = [0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15]
+comptime X64_NUMBERS: Array<u8, 16> = [0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15]
 
 impl Frames {
     fn of(arch: Arch) -> Self {
@@ -120,7 +120,7 @@ pub(parent) fn section(
     object: &Object,
     arch: Arch,
     text: usize,
-) -> Result[Vec[u8], LinkError] {
+) -> Result<Vec<u8>, LinkError> {
     let frames = Frames.of(arch)
     mut file = File.new(heap)
     let start = begin(&mut file, SHARED)
@@ -198,7 +198,7 @@ fn begin(file: &mut File, of: usize) -> usize {
 }
 
 /// Ends the entry at `start` at a multiple of an address's bytes, and states how long it is.
-fn end(file: &mut File, start: usize) -> Result[(), LinkError] {
+fn end(file: &mut File, start: usize) -> Result<(), LinkError> {
     while file.len() % 8 != 0 {
         file.put_u8(DW_CFA_NOP)
     }
@@ -245,7 +245,7 @@ fn saved(at: usize, kind: RegKind, number: u8, below: usize) -> SavedReg {
 
 test "a function's entry says where its caller's registers are" fn(
     heap: Heap,
-) -> Result[(), LinkError] {
+) -> Result<(), LinkError> {
     mut object = Object.new(heap)
     object.add_function("start", &[0, 0, 0, 0, 0, 0, 0, 0], Caller.Nobody).drop()
     object.add_function("handled", &[0, 0, 0, 0], Caller.Interrupted).drop()

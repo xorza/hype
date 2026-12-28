@@ -46,7 +46,7 @@ fn lists(os: Os) -> i32 {
 }
 
 // Where what a type is is asked, a branch may hold for that type alone.
-fn asks[T](value: &T) -> usize { comptime if T.is_number { 1 } else { value.fields_of() } }
+fn asks<T>(value: &T) -> usize { comptime if T.is_number { 1 } else { value.fields_of() } }
 
 impl Held {
     fn turns() {

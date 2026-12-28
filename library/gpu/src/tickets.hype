@@ -9,25 +9,25 @@ use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 
-pub struct Tickets[T] {
+pub struct Tickets<T> {
     next: u64,
     /// In the order they were begun, and as many as there are commands being recorded and run.
-    live: Vec[Live],
+    live: Vec<Live>,
     /// In the order they were let go of, so of tickets that do not fall.
-    retired: Deque[Retired[T]],
+    retired: Deque<Retired<T>>,
 }
 
 struct Live {
     ticket: u64,
     /// The point of the device's timeline at which the GPU is done with them, once they were submitted.
-    done_at: Option[u64],
+    done_at: Option<u64>,
 }
 
 /// What waits for each ticket below `before`.
-struct Retired[T] { before: u64, thing: T }
+struct Retired<T> { before: u64, thing: T }
 
-impl[T] Tickets[T] {
-    pub fn new(heap: Heap) -> Tickets[T] {
+impl<T> Tickets<T> {
+    pub fn new(heap: Heap) -> Tickets<T> {
         Tickets(next: 0, live: Vec.new(heap), retired: Deque.new(heap))
     }
 
@@ -71,7 +71,7 @@ impl[T] Tickets[T] {
     }
 
     /// The oldest of what nothing names any more, given away.
-    pub fn take_free(self: &mut Self) -> Option[T] {
+    pub fn take_free(self: &mut Self) -> Option<T> {
         let oldest = self.retired.first() else { return None }
         if self.live.first() is Some(live) && live.ticket < oldest.before {
             return None
@@ -84,7 +84,7 @@ impl[T] Tickets[T] {
 }
 
 test "a thing waits for the commands that were begun before it was let go of" fn(heap: Heap) {
-    mut tickets: Tickets[i32] = Tickets.new(heap)
+    mut tickets: Tickets<i32> = Tickets.new(heap)
     // Nothing was begun, so nothing names it.
     tickets.retire(1)
     assert(tickets.take_free() == Some(1))
@@ -111,7 +111,7 @@ test "a thing waits for the commands that were begun before it was let go of" fn
 test "commands that are still recorded hold back what is let go of, though later ones are done" fn(
     heap: Heap,
 ) {
-    mut tickets: Tickets[i32] = Tickets.new(heap)
+    mut tickets: Tickets<i32> = Tickets.new(heap)
     let slow = tickets.begin()
     let fast = tickets.begin()
     tickets.retire(1)

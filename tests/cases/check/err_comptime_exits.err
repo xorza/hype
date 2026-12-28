@@ -14,13 +14,13 @@ src/main.hype:6:23: error: `return` is outside a function
 comptime PAIR = (a: { return }, b: 1_i32)
                       ^^^^^^
 src/main.hype:7:39: error: `fail` returns an error, and what it leaves returns no `Result`
-comptime FAILED: Result[i32, i32] = { fail 1_i32 }
+comptime FAILED: Result<i32, i32> = { fail 1_i32 }
                                       ^^^^
-src/main.hype:8:38: error: nothing here states the argument of `T`: a call states it in `[]`
-comptime ASKED: Option[i32] = { Some(None?) }
+src/main.hype:8:38: error: nothing here states the argument of `T`: a call states it in `< >`
+comptime ASKED: Option<i32> = { Some(None?) }
                                      ^^^^
 src/main.hype:8:42: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
-comptime ASKED: Option[i32] = { Some(None?) }
+comptime ASKED: Option<i32> = { Some(None?) }
                                          ^
 src/main.hype:11:25: error: `return` is outside a function
 comptime WRONG: i32 = { return missing }

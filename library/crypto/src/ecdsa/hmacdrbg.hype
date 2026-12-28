@@ -8,27 +8,27 @@
 use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
 use hmac.Hmac
 
-pub struct HmacDrbg[H: Hash] {
+pub struct HmacDrbg<H: Hash> {
     /// With nothing written.
     hash: H,
-    hk: Hmac[H],
-    v: Array[u8, SIZE_MAX],
+    hk: Hmac<H>,
+    v: Array<u8, SIZE_MAX>,
 }
 
-impl[H: Hash] HmacDrbg[H] {
+impl<H: Hash> HmacDrbg<H> {
     /// By a hash that nothing was written to. Each entry of `personalization` is written to the HMAC at a block boundary, as
     /// specified in draft-irtf-cfrg-det-sigs-with-noise-04, Section 4.
-    pub fn new(hash: H, entropy: &[u8], nonce: &[u8], personalization: &[&[u8]]) -> HmacDrbg[H] {
+    pub fn new(hash: H, entropy: &[u8], nonce: &[u8], personalization: &[&[u8]]) -> HmacDrbg<H> {
         // HMAC_DRBG_Instantiate_algorithm, per Section 10.1.2.3.
         let hash = hash.move()
         let size = hash.size()
 
         // K = 0x00 0x00 0x00 ... 0x00
-        mut k = Array[u8, SIZE_MAX].filled(0)
+        mut k = Array<u8, SIZE_MAX>.filled(0)
         let k = &mut k[..size]
 
         // V = 0x01 0x01 0x01 ... 0x01
-        mut v = Array[u8, SIZE_MAX].filled(1)
+        mut v = Array<u8, SIZE_MAX>.filled(1)
 
         // HMAC_DRBG_Update, per Section 10.1.2.2.
         // K = HMAC (K, V || 0x00 || provided_data)
@@ -80,7 +80,7 @@ impl[H: Hash] HmacDrbg[H] {
         self.hk.reset()
         self.hk.write(v)
         self.hk.write(&[0])
-        mut k = Array[u8, SIZE_MAX].filled(0)
+        mut k = Array<u8, SIZE_MAX>.filled(0)
         self.hk.sum(&mut k[..size])
         // V = HMAC (K, V)
         self.hk = Hmac.new(self.hash.clone(), &k[..size])
@@ -89,10 +89,10 @@ impl[H: Hash] HmacDrbg[H] {
     }
 }
 
-fn pad000[H: Hash](h: &mut Hmac[H], written_so_far: usize) {
+fn pad000<H: Hash>(h: &mut Hmac<H>, written_so_far: usize) {
     let block_size = h.block_size()
     let rem = written_so_far % block_size
     if rem != 0 {
-        h.write(&Array[u8, BLOCK_SIZE_MAX].filled(0)[..block_size - rem])
+        h.write(&Array<u8, BLOCK_SIZE_MAX>.filled(0)[..block_size - rem])
     }
 }

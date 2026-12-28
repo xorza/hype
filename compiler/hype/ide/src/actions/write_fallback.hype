@@ -14,7 +14,7 @@ pub fn write_fallback(
     selection: Span,
     of: Fallible,
     rewrite: &mut Rewrite,
-) -> Option[()] {
+) -> Option<()> {
     let form = Form.new(program, file, selection, |node| node is .Match(..))?
     let arms = two_arms(&form.code, form.node)?
     if arms.fallible != Some(of) {
@@ -68,7 +68,7 @@ pub fn write_fallback(
 }
 
 /// The name of the error in `Err(name)`. `None` where it is taken apart there.
-fn error_of(form: &Form, pattern: NodeId) -> Option[NodeId] {
+fn error_of(form: &Form, pattern: NodeId) -> Option<NodeId> {
     let ast = form.ast()
     match ast.node(pattern) {
         .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == Node.Name => {

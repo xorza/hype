@@ -14,9 +14,9 @@ use syntax.node.{NodeId, NodeList}
 use value.symbol.Symbol
 
 pub(parent) struct UnrolledList {
-    steps: Vec[Step],
+    steps: Vec<Step>,
     /// What the names of the loops around each item stand for there.
-    names: Vec[(name: Symbol, local: Local)],
+    names: Vec<(name: Symbol, local: Local)>,
     /// Whether what picks each branch and what each loop goes over is known.
     pub is_whole: bool,
 }
@@ -54,7 +54,7 @@ impl UnrolledList {
         unrolled
     }
 
-    pub(parent) fn check[W: ListWork](self: &Self, checker: &mut Checker, work: &mut W) {
+    pub(parent) fn check<W: ListWork>(self: &Self, checker: &mut Checker, work: &mut W) {
         for step in &self.steps {
             match *step {
                 .Item(node:, names:, name_count:, known:) => {

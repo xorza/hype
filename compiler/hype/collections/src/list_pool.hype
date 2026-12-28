@@ -8,16 +8,16 @@ use core.vec.Vec
 use id.{Id, NO_RUN, Run, items_of}
 
 /// A run of a `ListPool`: the children of one node, the arguments of one call.
-export struct IdList[@unsized T] { run: Run }
+export struct IdList<@unsized T> { run: Run }
 
 /// The list of nothing.
-export fn no_ids[@unsized T]() -> IdList[T] {
+export fn no_ids<@unsized T>() -> IdList<T> {
     IdList(run: NO_RUN)
 }
 
-impl[@unsized T] IdList[T] {
+impl<@unsized T> IdList<T> {
     /// The list that is `run` of a pool, as where it is stored apart from it.
-    export fn of(run: Run) -> IdList[T] {
+    export fn of(run: Run) -> IdList<T> {
         IdList(run:)
     }
 
@@ -34,36 +34,36 @@ impl[@unsized T] IdList[T] {
     }
 }
 
-impl[@unsized T] Copy for IdList[T] { }
+impl<@unsized T> Copy for IdList<T> { }
 
-impl[@unsized T] Eq for IdList[T] {
+impl<@unsized T> Eq for IdList<T> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.run == other.run
     }
 }
 
 /// Every list of ids of one kind in one buffer, so a list costs no allocation of its own.
-export struct ListPool[@unsized T] { ids: Vec[Id[T]] }
+export struct ListPool<@unsized T> { ids: Vec<Id<T>> }
 
-impl[@unsized T] ListPool[T] {
-    export fn new(heap: Heap) -> ListPool[T] {
+impl<@unsized T> ListPool<T> {
+    export fn new(heap: Heap) -> ListPool<T> {
         ListPool(ids: Vec.new(heap))
     }
 
-    export fn push(self: &mut Self, ids: &[Id[T]]) -> IdList[T] {
+    export fn push(self: &mut Self, ids: &[Id<T>]) -> IdList<T> {
         let start = self.ids.len()
         self.ids.push_all(ids)
         IdList(run: Run.new(start, self.ids.len()))
     }
 
-    export fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {
+    export fn get(self: &Self, list: IdList<T>) -> &[Id<T>] {
         items_of(self.ids.as_slice(), list.run)
     }
 }
 
 test "a list is read back" fn(heap: Heap) {
-    mut pool: ListPool[i32] = ListPool.new(heap)
-    let ids = [Id[i32].new(3), Id[i32].new(5), Id[i32].new(3)]
+    mut pool: ListPool<i32> = ListPool.new(heap)
+    let ids = [Id<i32>.new(3), Id<i32>.new(5), Id<i32>.new(3)]
     let first = pool.push(&ids[..2])
     let second = pool.push(&ids[2..3])
     assert(pool.get(first) == &ids[..2])

@@ -20,15 +20,15 @@ pub comptime NO_BOUNDS: Run = Run.new(0, 0)
 /// The structs, the enums, the tuples and the closures that bodies hold.
 pub struct Layouts {
     /// As long as the last type that was asked for.
-    filled: SideTable[TyKind, Filled],
+    filled: SideTable<TyKind, Filled>,
     /// Those with a parameter or an associated type in them.
-    open: Map[OpenTy, Filled],
-    field_tys: Vec[TyId],
-    laid: Table[Laid],
+    open: Map<OpenTy, Filled>,
+    field_tys: Vec<TyId>,
+    laid: Table<Laid>,
     /// How many of `laid`, from the first, what is built needs: the others are there only to check the rest of a
     /// dependency.
     built_count: usize,
-    field_offsets: Vec[u64],
+    field_offsets: Vec<u64>,
 }
 
 /// A type whose fields' types go by the bounds in force in a body, which may say what an associated type is.
@@ -58,7 +58,7 @@ pub enum Lies {
     /// What it holds is being found, since `depth` values were being computed. Of one that is broken by now
     /// more values may turn out to need themselves until all of it is.
     Filling(depth: usize, is_broken: bool),
-    At(laid: Id[Laid]),
+    At(laid: Id<Laid>),
     /// It has no size, for what is reported.
     Nowhere,
     /// It is larger than any value may be, which is told of where a body holds one.
@@ -76,9 +76,9 @@ pub struct Laid {
     /// closure.
     pub field_offsets: Run,
     /// What a value of it never is.
-    pub spare: Option[Spare],
+    pub spare: Option<Spare>,
     /// An enum's.
-    pub tag: Option[Tag],
+    pub tag: Option<Tag>,
 }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
@@ -144,9 +144,9 @@ impl Layouts {
         ty: TyId,
         layout: Layout,
         offsets: &[u64],
-        spare: Option[Spare],
-        tag: Option[Tag],
-    ) -> Id[Laid] {
+        spare: Option<Spare>,
+        tag: Option<Tag>,
+    ) -> Id<Laid> {
         let start = self.field_offsets.len()
         for offset in offsets {
             self.field_offsets.push(*offset)
@@ -156,7 +156,7 @@ impl Layouts {
     }
 
     /// How the values of `ty` lie, or `None` where nobody asked or they have no layout.
-    pub fn laid(self: &Self, ty: TyId) -> Option[&Laid] {
+    pub fn laid(self: &Self, ty: TyId) -> Option<&Laid> {
         match self.get(ty) {
             .Held(lies: .At(laid), ..) => Some(&self.laid[laid]),
             _ => None,

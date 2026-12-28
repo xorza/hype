@@ -64,12 +64,12 @@ src/main.hype:152:36: error: `near` ends while a reference to it is still used
 src/main.hype:155:5: note: it ends here
     }
     ^
-src/main.hype:169:5: error: `Slot[&u8]` implements `Put[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:169:5: error: `Slot<&u8>` implements `Put<&u8>` for one reference alone, and a bound that writes a reference asks it of any
     put_local(&mut slot)
     ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:171:5: error: `Slot[&u8]` implements `Put[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:171:5: error: `Slot<&u8>` implements `Put<&u8>` for one reference alone, and a bound that writes a reference asks it of any
     local.swap()
     ^^^^^^^^^^^^
-src/main.hype:172:33: error: `Slot[&u8]` implements `Put[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+src/main.hype:172:33: error: `Slot<&u8>` implements `Put<&u8>` for one reference alone, and a bound that writes a reference asks it of any
     let hidden: &mut dyn Swap = &mut local
                                 ^^^^^^^^^^

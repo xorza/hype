@@ -2,7 +2,7 @@ src/main.hype:50:19: error: `dyn Generic` calls its trait's functions through a 
     let generic: &dyn Generic = square
                   ^^^^^^^^^^^
 src/main.hype:14:8: note: declared here
-    fn map[T](self: &Self, value: T) -> T
+    fn map<T>(self: &Self, value: T) -> T
        ^^^
 src/main.hype:51:16: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
     let made: &dyn Made = square
@@ -20,7 +20,7 @@ src/main.hype:55:40: error: `dyn Generic` calls its trait's functions through a 
 fn called(shape: &dyn Shape, generic: &dyn Generic) -> i64 {
                                        ^^^^^^^^^^^
 src/main.hype:14:8: note: declared here
-    fn map[T](self: &Self, value: T) -> T
+    fn map<T>(self: &Self, value: T) -> T
        ^^^
 src/main.hype:56:27: error: `dyn Shape` is reached through a reference alone, and a function that takes `self` by value is not called through one
     generic.map(1_i64) + (*shape).consume()
@@ -46,14 +46,14 @@ src/main.hype:75:39: error: `dyn Area` does not implement `Send`, as it does not
 src/main.hype:76:35: error: expected `&mut dyn Shape`, found `&dyn Area`
     let changed: &mut dyn Shape = area
                                   ^^^^
-src/main.hype:88:32: error: `dyn Numbers` does not implement `Puts[u8]`
-    let other: &dyn Puts[u8] = numbers
+src/main.hype:88:32: error: `dyn Numbers` does not implement `Puts<u8>`
+    let other: &dyn Puts<u8> = numbers
                                ^^^^^^^
-src/main.hype:93:36: error: expected `Box[dyn Shape, B]`, found `Box[dyn Area, A]`
-    let moved: Box[dyn Shape, B] = other.move()
+src/main.hype:93:36: error: expected `Box<dyn Shape, B>`, found `Box<dyn Area, A>`
+    let moved: Box<dyn Shape, B> = other.move()
                                    ^^^^^
-src/main.hype:94:35: error: expected `Box[dyn Area, Heap]`, found `Box[dyn Shape, Heap]`
-    let narrowed: Box[dyn Area] = down.move()
+src/main.hype:94:35: error: expected `Box<dyn Area, Heap>`, found `Box<dyn Shape, Heap>`
+    let narrowed: Box<dyn Area> = down.move()
                                   ^^^^
 src/main.hype:99:27: error: the result refers to `square`, which ends with the call
     let area: &dyn Area = &square
@@ -71,7 +71,7 @@ src/main.hype:117:43: error: expected `&dyn Runs`, found `&fn()`
 fn wide(f: &fn()) { let runs: &dyn Runs = f }
                                           ^
 src/main.hype:119:58: error: expected `&dyn Runs`, found `&T`
-fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
+fn unsized_param<@unsized T: Runs>(x: &T) -> &dyn Runs { x }
                                                          ^
 src/main.hype:126:24: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
 struct Holder { made: &dyn Made, absent: &dyn Missing, value: &dyn i32 }
@@ -92,10 +92,10 @@ src/main.hype:18:8: note: declared here
     fn new() -> i64
        ^^^
 src/main.hype:130:24: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
-comptime NONE: Option[&dyn Generic] = None
+comptime NONE: Option<&dyn Generic> = None
                        ^^^^^^^^^^^
 src/main.hype:14:8: note: declared here
-    fn map[T](self: &Self, value: T) -> T
+    fn map<T>(self: &Self, value: T) -> T
        ^^^
 src/main.hype:139:59: error: `Square` has no field `depth`
 impl Deep for Square { fn deep(self: &Self) -> i64 { self.depth } }
@@ -106,7 +106,7 @@ src/main.hype:152:12: error: a number needs a type here: a suffix, as `5_i32`, o
 src/main.hype:153:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     sent(&[4, 5, 6])
            ^
-src/main.hype:154:10: error: `Array[u8, 2]` does not implement `Area`
+src/main.hype:154:10: error: `Array<u8, 2>` does not implement `Area`
     side(&[4_u8, 5])
          ^^^^^^^^^^
 src/main.hype:159:16: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
@@ -119,31 +119,31 @@ src/main.hype:163:19: error: `dyn Generic` calls its trait's functions through a
     let generic: &dyn Generic = &Square(side: 1)
                   ^^^^^^^^^^^
 src/main.hype:14:8: note: declared here
-    fn map[T](self: &Self, value: T) -> T
+    fn map<T>(self: &Self, value: T) -> T
        ^^^
 src/main.hype:185:26: error: `dyn Both` calls its trait's functions through a table, and `main.Both` asks a trait that is given its `Self`
-fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside<Square>, called: &dyn Called) { }
                          ^^^^^^^^
 src/main.hype:174:7: note: declared here
-trait Both: Put[Self] { }
+trait Both: Put<Self> { }
       ^^^^
 src/main.hype:185:43: error: `dyn Over` calls its trait's functions through a table, and `main.Both` asks a trait that is given its `Self`
-fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside<Square>, called: &dyn Called) { }
                                           ^^^^^^^^
 src/main.hype:174:7: note: declared here
-trait Both: Put[Self] { }
+trait Both: Put<Self> { }
       ^^^^
 src/main.hype:185:62: error: `dyn Beside` calls its trait's functions through a table, and `main.Beside` asks a trait that is given its `Self`
-fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside<Square>, called: &dyn Called) { }
                                                              ^^^^^^^^^^^^^^^^^^
 src/main.hype:176:7: note: declared here
-trait Beside[T: Put[Self]] { fn beside(self: &Self, of: T) }
+trait Beside<T: Put<Self>> { fn beside(self: &Self, of: T) }
       ^^^^^^
 src/main.hype:185:91: error: `dyn Called` calls its trait's functions through a table, and `main.Called` asks a trait that is given its `Self`
-fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside<Square>, called: &dyn Called) { }
                                                                                           ^^^^^^^^^^
 src/main.hype:177:7: note: declared here
-trait Called: Put[&fn(Self)] { }
+trait Called: Put<&fn(Self)> { }
       ^^^^^^
 src/main.hype:186:20: error: `dyn Tagged` does not say what its `Tag` is
 fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
@@ -160,20 +160,20 @@ src/main.hype:179:10: note: declared here
 src/main.hype:191:5: error: a trait holds functions and associated types alone
     impl Square { }
     ^^^^^^^^^^^^^^^
-src/main.hype:210:13: error: `dyn Two` does not implement `Gives[i64]`
+src/main.hype:210:13: error: `dyn Two` does not implement `Gives<i64>`
     give_to(two, 1_i64)
             ^^^
-src/main.hype:211:13: error: `dyn One` does not implement `Gives[u8]`
+src/main.hype:211:13: error: `dyn One` does not implement `Gives<u8>`
     give_to(one, 1_u8)
             ^^^
-src/main.hype:212:5: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:212:5: error: nothing here states the argument of `T`: a call states it in `< >`
     none(two)
     ^^^^
-src/main.hype:213:5: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:213:5: error: nothing here states the argument of `T`: a call states it in `< >`
     none(one)
     ^^^^
-src/main.hype:214:34: error: `dyn Two` does not implement `Gives[i64]`
-    let other: &dyn Gives[i64] = two
+src/main.hype:214:34: error: `dyn Two` does not implement `Gives<i64>`
+    let other: &dyn Gives<i64> = two
                                  ^^^
 src/main.hype:227:42: error: `dyn Alike` calls its trait's functions through a table, and `main.Alike.alike` uses an effect with no `dyn`, compiled for each
 fn uses_log(logged: &dyn Logged, alike: &dyn Alike, kept: &dyn Kept) { }

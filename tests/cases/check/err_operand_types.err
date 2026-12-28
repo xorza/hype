@@ -1,4 +1,4 @@
-src/main.hype:21:46: error: expected an integer, found `Option[u8]`
+src/main.hype:21:46: error: expected an integer, found `Option<u8>`
     let b = away(|| { if n == 0 { 2 } else { Some(1_u8) } })
                                              ^^^^^^^^^^
 src/main.hype:22:17: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
@@ -31,13 +31,13 @@ src/main.hype:33:16: error: expected `i64`, found `u8`
 src/main.hype:36:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let g = Two(a: 1, b: m)
                    ^
-src/main.hype:38:27: error: expected `Two[u8, i64]`, found `Two[i64, {integer}]`
-    let i: Two[u8, i64] = Two(a: m, b: 2)
+src/main.hype:38:27: error: expected `Two<u8, i64>`, found `Two<i64, {integer}>`
+    let i: Two<u8, i64> = Two(a: m, b: 2)
                           ^^^^^^^^^^^^^^^
-src/main.hype:42:36: error: expected an integer, found `Option[u8]`
+src/main.hype:42:36: error: expected an integer, found `Option<u8>`
     let b = if n == 0 { 2 } else { Some(1_u8) }
                                    ^^^^^^^^^^
-src/main.hype:43:45: error: expected `Option[u8]`, found an integer
+src/main.hype:43:45: error: expected `Option<u8>`, found an integer
     let c = if n == 0 { Some(1_u8) } else { 2 }
                                             ^
 src/main.hype:47:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
@@ -76,17 +76,17 @@ src/main.hype:60:17: error: expected `f32`, found an integer
 src/main.hype:61:17: error: expected `f32`, found `bool`
     let d = s * true
                 ^^^^
-src/main.hype:62:16: error: `V` does not implement `Mul[f32]`
+src/main.hype:62:16: error: `V` does not implement `Mul<f32>`
     let e: V = s * V(x: 1.0) * s
                ^^^^^^^^^^^^^^^^^
 src/main.hype:64:10: error: expected `f32`, found `V`
     f *= w
          ^
 src/main.hype:71:36: error: this number does not fit `u8`
-fn case_h() -> Result[u8, u8] { Ok(300) }
+fn case_h() -> Result<u8, u8> { Ok(300) }
                                    ^^^
-src/main.hype:74:37: error: expected `Option[Option[u8]]`, found `Option[bool]`
-fn case_k() -> Option[Option[u8]] { Some(true) }
+src/main.hype:74:37: error: expected `Option<Option<u8>>`, found `Option<bool>`
+fn case_k() -> Option<Option<u8>> { Some(true) }
                                     ^^^^^^^^^^
 src/main.hype:77:31: error: expected `u8`, found `i32`
 fn case_m(n: i32) -> u8 { 1 + n }
@@ -104,12 +104,12 @@ src/main.hype:81:29: error: expected `i64`, found `i32`
 fn case_r(n: i32) -> i64 { -n }
                             ^
 src/main.hype:84:40: error: expected `i64`, found `i32`
-fn case_v(n: i32) -> Option[i64] { 1 + n }
+fn case_v(n: i32) -> Option<i64> { 1 + n }
                                        ^
 src/main.hype:85:40: error: expected `u8`, found `i32`
 fn case_w(n: i32) -> u8 { (loop { }) + n }
                                        ^
-src/main.hype:89:13: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:89:13: error: nothing here states the argument of `T`: a call states it in `< >`
     let a = Vec.new(heap)
             ^^^
 src/main.hype:91:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
@@ -178,6 +178,6 @@ src/main.hype:125:24: error: a number needs a type here: a suffix, as `5_i32`, o
 src/main.hype:126:24: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let e = b.move() * 2
                        ^
-src/main.hype:127:24: error: expected `Option[i64]`, found an integer
+src/main.hype:127:24: error: expected `Option<i64>`, found an integer
     let f = c.move() * 2
                        ^

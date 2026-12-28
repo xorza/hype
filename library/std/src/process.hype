@@ -25,14 +25,14 @@ export struct Command {
     /// What its environment has besides this program's, or in place of what that has of the name.
     export vars: &[Variable] = &[],
     /// The folder it runs in: this program's where there is none.
-    export folder: Option[&Str] = None,
+    export folder: Option<&Str> = None,
     export streams: Streams = Streams.Shared,
 }
 
 /// A variable of a child's environment, or one with no value, which it has none of the name of. A name that is empty, holds a
 /// `=` or a zero byte, or stands twice is an error, and so is a zero byte in the value.
 @derive(Copy)
-export struct Variable { export name: &Str, export value: Option[&Str] }
+export struct Variable { export name: &Str, export value: Option<&Str> }
 
 /// What a child reads and prints to. It has no other open file of this program.
 @derive(Copy, Eq)
@@ -82,33 +82,33 @@ export enum ChildRead {
 /// The children of the system. An implementation names one by numbers of its own, which `Child` alone
 /// passes to it. Its operations are `&Self`, so threads share it.
 export effect Processes {
-    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError]
+    fn start(self: &Self, command: &Command) -> Result<ChildFiles, IoError>
 
     /// As `Child.read`.
     fn read(
         self: &Self,
         child: &mut ChildFiles,
         into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError]
+        until: Option<Instant>,
+    ) -> Result<ChildRead, IoError>
 
     /// Reads no more of the child, and waits for its end.
-    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError]
+    fn wait(self: &Self, child: ChildFiles) -> Result<Ended, IoError>
 
     /// Kills the child, which `wait` then waits for.
-    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError]
+    fn kill(self: &Self, child: &ChildFiles) -> Result<(), IoError>
 }
 
 /// The numbers of a child.
 export struct ChildFiles {
     export process: i64,
     /// The file that says that it ended, where the system has one.
-    export end: Option[i32] = None,
+    export end: Option<i32> = None,
     /// The files its outputs are read from, each until it is at its end.
-    export output: Option[i32] = None,
-    export error: Option[i32] = None,
+    export output: Option<i32> = None,
+    export error: Option<i32> = None,
     /// What is left of the outputs once the child has ended.
-    export rest: Option[Rest] = None,
+    export rest: Option<Rest> = None,
 }
 
 /// How many bytes are left of each output of a child.
@@ -122,7 +122,7 @@ export struct Child { files: ChildFiles, processes: &dyn Processes }
 
 impl Child {
     /// Starts a program: an error where nothing of it ran.
-    export fn start(command: &Command) -> Result[Child, IoError] from Processes
+    export fn start(command: &Command) -> Result<Child, IoError> from Processes
             uses Processes {
         Ok(Child(files: Processes.start(command)?, processes: Processes))
     }
@@ -133,14 +133,14 @@ impl Child {
     export fn read(
         self: &mut Self,
         into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError]
+        until: Option<Instant>,
+    ) -> Result<ChildRead, IoError>
             uses Processes {
         self.processes.read(&mut self.files, into, until)
     }
 
     /// Waits for its end, and drops what is left to read.
-    export fn wait(self: Self) -> Result[Ended, IoError]
+    export fn wait(self: Self) -> Result<Ended, IoError>
             uses Processes {
         let Child(files:, processes:) = self.move()
         mut files = files.move()
@@ -157,7 +157,7 @@ impl Child {
 
     /// Kills it at once, and waits for its end. What is left to read is lost. One that may not be
     /// killed, as it runs for another user by then, is given back.
-    export fn stop(self: Self) -> Result[Ended, StopError]
+    export fn stop(self: Self) -> Result<Ended, StopError>
             uses Processes {
         if self.processes.kill(&self.files) is Err(why) {
             fail StopError.NotKilled(child: self.move(), why:)
@@ -181,7 +181,7 @@ export enum StopError {
 /// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists
 /// that has one this program may run, with an `.exe` after it on Windows. A folder that is not named from the root is passed
 /// over, or a file of the current one would be taken for a program.
-export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
+export fn find_program(heap: Heap, name: &Str) -> Result<Option<String>, VarError>
         uses Env, Fs {
     let file = String.from(heap, "${name}${PROGRAM_END}")
     let list = Env.var("PATH")? else { return Ok(None) }

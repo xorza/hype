@@ -36,15 +36,15 @@ export struct Manifest {
     name: PackageName,
     /// Where the name is written.
     name_at: Span,
-    version: Option[Version],
-    executable: Option[Executable],
+    version: Option<Version>,
+    executable: Option<Executable>,
     unsafe_code: UnsafeCode,
     is_windowed: bool,
-    macos: Option[u16],
+    macos: Option<u16>,
     /// `None` for a member, whose workspace states them.
-    rules: Option[RootRules],
-    dependencies: Vec[Dependency],
-    options: Vec[PackageOption],
+    rules: Option<RootRules>,
+    dependencies: Vec<Dependency>,
+    options: Vec<PackageOption>,
 }
 
 /// The name a package gives its executable.
@@ -80,7 +80,7 @@ enum Key {
 }
 
 impl Key {
-    fn from_name(name: &Str) -> Option[Self] {
+    fn from_name(name: &Str) -> Option<Self> {
         Some(match name {
             "name" => Key.Name,
             "version" => Key.Version,
@@ -108,8 +108,8 @@ impl Manifest {
         text: &Str,
         standing: Standing,
         symbols: &mut StrInterner,
-        errors: &mut Vec[ManifestError],
-    ) -> Option[Self] {
+        errors: &mut Vec<ManifestError>,
+    ) -> Option<Self> {
         mut reader = Reader.new(heap, ast, text, symbols, errors)
         let entries = reader.entries(ManifestFile.Package, |name| Key.from_name(name))
         let entries = entries.as_slice()
@@ -222,7 +222,7 @@ impl Manifest {
         self.name_at
     }
 
-    export fn version(self: &Self) -> Option[Version] {
+    export fn version(self: &Self) -> Option<Version> {
         self.version
     }
 
@@ -235,7 +235,7 @@ impl Manifest {
     }
 
     /// Where the name of the executable is written.
-    export fn executable_at(self: &Self) -> Option[Span] {
+    export fn executable_at(self: &Self) -> Option<Span> {
         self.executable.as_ref().map(|executable| executable.at)
     }
 
@@ -249,12 +249,12 @@ impl Manifest {
     }
 
     /// The first macOS that a program with this package in it runs on, where the package says one.
-    export fn macos(self: &Self) -> Option[u16] {
+    export fn macos(self: &Self) -> Option<u16> {
         self.macos
     }
 
     /// What it states for its own build: `None` for a member, whose workspace does.
-    export fn rules(self: &Self) -> Option[&RootRules] {
+    export fn rules(self: &Self) -> Option<&RootRules> {
         self.rules.as_ref()
     }
 
@@ -270,7 +270,7 @@ impl Manifest {
 }
 
 /// The first number of a version of macOS, digits alone. One that each program runs on is none to state.
-fn macos_version(text: &Str) -> Option[u16] {
+fn macos_version(text: &Str) -> Option<u16> {
     let number = parse_digits(text, 10) catch _ { return None }
     if number <= MACOS_OF_ALL || number > MACOS_MAX {
         return None

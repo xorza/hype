@@ -471,7 +471,7 @@ impl ResolveError {
                 (
                     message: String.from(
                         program.heap,
-                        "`Array` takes the type of its values and their number, as `Array[u8, 64]`, and ${found} ${shown} written",
+                        "`Array` takes the type of its values and their number, as `Array<u8, 64>`, and ${found} ${shown} written",
                     ),
                     location: at,
                 )

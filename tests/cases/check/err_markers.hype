@@ -4,7 +4,7 @@ name = "corpus.err_markers"
 struct Range { min: i32, max: i32 }
 struct Skip { }
 struct Opaque { }
-struct Of[T] { value: T }
+struct Of<T> { value: T }
 enum Kind { Dot }
 
 @skip
@@ -39,17 +39,17 @@ enum Marked {
 }
 fn invalid_variant() -> Marked { Marked.B(1) }
 enum Asked { @Skip Named, Bare(a: i32) }
-fn asks_variants[T]() {
+fn asks_variants<T>() {
     comptime for v in T.variants {
         comptime s = v.attr(Skip)
         comptime for f in v.fields { comptime s = f.attr(Skip) }
     }
 }
-fn ask_variants() { asks_variants[Asked]() }
+fn ask_variants() { asks_variants<Asked>() }
 
 struct Fine { @Range(min: 0, max: 9) a: i32, b: i32 }
 
-fn asks[T]() {
+fn asks<T>() {
     comptime for f in T.fields {
         comptime if f.has(Opaque) { }
         comptime r = f.attr(Range)
@@ -60,12 +60,12 @@ fn asks[T]() {
     }
     comptime r = T.attr(Range)
 }
-fn ask() { asks[Fine]() }
+fn ask() { asks<Fine>() }
 
 // A bound's own function is what `T.has` calls.
 trait Holds { fn has(n: i32) -> bool }
 impl Holds for Fine { fn has(n: i32) -> bool { n > 0 } }
-fn holds[T: Holds]() -> bool { T.has(1) }
+fn holds<T: Holds>() -> bool { T.has(1) }
 
 // A derive holds its type to what the default asks, called or not.
 trait Same { fn same(self: &Self, other: &Self) -> bool {
@@ -85,8 +85,8 @@ struct Bad { a: i32, b: Opaque }
 @derive(Same)
 enum Choice { A, B }
 @derive(Same)
-struct Pair[T] { a: T, b: Opaque }
-fn uses_pair(p: &Pair[i32]) { let is_same = p.same(p) }
+struct Pair<T> { a: T, b: Opaque }
+fn uses_pair(p: &Pair<i32>) { let is_same = p.same(p) }
 
 @Str(name)
 fn primitive_marker() { }
@@ -95,14 +95,14 @@ fn primitive_marker() { }
 @Range(min: 0, max: 1)
 struct Wide { @Range(min: 2, max: 3) a: i32 }
 fn widen(range: &mut Range) { range.max = 9 }
-fn changes[T]() {
+fn changes<T>() {
     widen(&mut T.attr(Range))
     T.attr(Range).max = 2
     comptime for f in T.fields { widen(&mut f.attr(Range)) }
     mut mine = T.attr(Range)
     widen(&mut mine)
 }
-fn change() { changes[Wide]() }
+fn change() { changes<Wide>() }
 
 // A wrong marker is told of where it stands, and not where it is asked for.
 struct Other { size: u8 }

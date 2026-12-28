@@ -10,10 +10,10 @@ use source.location.Location
 pub struct DynWritten {
     pub ty: DynTy,
     /// What writes it, whose own bounds its parameters have: `None` where none are in scope.
-    pub of: Option[BoundsOf],
+    pub of: Option<BoundsOf>,
     pub at: Location,
     /// Where each associated type that it states is.
-    pub stated_at: Vec[Location],
+    pub stated_at: Vec<Location>,
 }
 
 /// A bound that states associated types, told of what is wrong with them once every declaration is read.
@@ -21,5 +21,5 @@ pub struct StatedWritten {
     pub of: BoundsOf,
     pub asked: Asked,
     /// Where each is stated.
-    pub at: Vec[Location],
+    pub at: Vec<Location>,
 }

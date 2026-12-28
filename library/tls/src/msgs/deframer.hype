@@ -8,7 +8,7 @@ use error.InvalidMessage
 use msgs.message.{HEADER_SIZE, MessageSpan, OpaqueMessageHeader, read_opaque_message_header}
 
 /// The record that starts at `at` of `buf`, or `None` where not all of it was received: rustls' `DeframerIter`.
-pub fn next_record(buf: &[u8], at: usize) -> Result[Option[MessageSpan], InvalidMessage] {
+pub fn next_record(buf: &[u8], at: usize) -> Result<Option<MessageSpan>, InvalidMessage> {
     let OpaqueMessageHeader(typ:, version:, len:) = read_opaque_message_header(&buf[at..])? else {
         return None
     }
@@ -21,7 +21,7 @@ pub fn next_record(buf: &[u8], at: usize) -> Result[Option[MessageSpan], Invalid
 }
 
 test "a record is none before all of it was received" {
-    let record: Array[u8, 6] = [0x17, 0x03, 0x03, 0x00, 0x01, 0x00]
+    let record: Array<u8, 6> = [0x17, 0x03, 0x03, 0x00, 0x01, 0x00]
     for len in 0..record.len() {
         assert(next_record(&record[..len], 0) is Ok(None))
     }
@@ -33,7 +33,7 @@ test "a record is none before all of it was received" {
 }
 
 test "a record follows another" {
-    let records: Array[u8, 12] = [
+    let records: Array<u8, 12> = [
         0x16, 0x03, 0x01, 0x00, 0x01, 0x00, 0x17, 0x03, 0x03, 0x00, 0x01, 0x00,
     ]
     let first = next_record(&records, 0)

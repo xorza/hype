@@ -24,7 +24,7 @@ pub struct ByteSource {
     /// How many structs and variants are open.
     nested: usize,
     /// Where lists go by columns.
-    columns: Option[Columns],
+    columns: Option<Columns>,
 }
 
 /// What is left to read of one place.
@@ -37,11 +37,11 @@ struct Columns {
     depth: usize,
     /// Whether an item of a list follows.
     is_item: bool,
-    list: Option[OpenList],
+    list: Option<OpenList>,
     /// What is left of each column of the list.
-    parts: Vec[Span],
+    parts: Vec<Span>,
     /// Which of them is read, and `None` where it is what all else is in.
-    at: Option[usize],
+    at: Option<usize>,
     /// What is left of that.
     main: Span,
 }
@@ -52,7 +52,7 @@ struct OpenList {
     /// How deep its items stand.
     depth: usize,
     /// Which field is next of the struct that is open among its items.
-    next: Option[usize],
+    next: Option<usize>,
 }
 
 impl ByteSource {
@@ -77,7 +77,7 @@ impl ByteSource {
     }
 
     /// Nothing follows the value.
-    pub fn finish(self: &Self) -> Result[(), ReadError] {
+    pub fn finish(self: &Self) -> Result<(), ReadError> {
         if self.now.at < self.now.end {
             fail self.error(ReadErrorKind.MoreAfter)
         }
@@ -89,7 +89,7 @@ impl ByteSource {
     }
 
     /// The next `len` bytes.
-    pub fn take(self: &mut Self, len: usize) -> Result[&[u8], ReadError] from inner(self) {
+    pub fn take(self: &mut Self, len: usize) -> Result<&[u8], ReadError> from inner(self) {
         let at = self.now.at
         if self.now.end - at < len {
             fail self.error(ReadErrorKind.CutShort)
@@ -99,13 +99,13 @@ impl ByteSource {
     }
 
     /// As many bytes as it says first.
-    pub fn counted(self: &mut Self) -> Result[&[u8], ReadError] from inner(self) {
+    pub fn counted(self: &mut Self) -> Result<&[u8], ReadError> from inner(self) {
         let len = self.count()?
         self.take(len)
     }
 
     /// A text where it stands.
-    pub fn str(self: &mut Self) -> Result[&Str, ReadError] from inner(self) {
+    pub fn str(self: &mut Self) -> Result<&Str, ReadError> from inner(self) {
         let at = self.now.at
         Ok(Str.from_bytes(self.counted()?) else {
             fail ReadError.new(self.heap, ReadErrorKind.NotUtf8, at)
@@ -113,7 +113,7 @@ impl ByteSource {
     }
 
     /// The byte that stands for a value of which nothing is to be written.
-    fn nothing(self: &mut Self) -> Result[(), ReadError] {
+    fn nothing(self: &mut Self) -> Result<(), ReadError> {
         let at = self.now.at
         if self.byte()? != 0 {
             fail ReadError.new(self.heap, ReadErrorKind.Malformed, at)
@@ -122,7 +122,7 @@ impl ByteSource {
     }
 
     /// How many values follow, each of a byte or more.
-    fn count(self: &mut Self) -> Result[usize, ReadError] {
+    fn count(self: &mut Self) -> Result<usize, ReadError> {
         let at = self.now.at
         let count = self.unsigned()?
         if count > u64.from(self.now.end - self.now.at) {
@@ -145,7 +145,7 @@ impl ByteSource {
         }
     }
 
-    fn nest(self: &mut Self) -> Result[(), ReadError] {
+    fn nest(self: &mut Self) -> Result<(), ReadError> {
         if self.nested == DEPTH_MAX {
             fail self.error(ReadErrorKind.TooDeep)
         }
@@ -154,7 +154,7 @@ impl ByteSource {
     }
 
     /// Goes to the column `to`, or to what all else is in.
-    fn go(self: &mut Self, to: Option[usize]) {
+    fn go(self: &mut Self, to: Option<usize>) {
         let columns = self.columns.as_mut() else { return }
         let was = replace(&mut columns.at, to)
         *columns.slot(was) = self.now
@@ -162,7 +162,7 @@ impl ByteSource {
     }
 
     /// A struct starts, which is a row where it is an item of the list.
-    fn start_struct(self: &mut Self) -> Result[(), ReadError] {
+    fn start_struct(self: &mut Self) -> Result<(), ReadError> {
         let columns = self.columns.as_mut() else { return Ok(()) }
         if replace(&mut columns.is_item, false) {
             if columns.list is None {
@@ -178,7 +178,7 @@ impl ByteSource {
     }
 
     /// Goes past the lengths of the columns that follow, and the columns.
-    fn start_columns(self: &mut Self) -> Result[(), ReadError] {
+    fn start_columns(self: &mut Self) -> Result<(), ReadError> {
         let columns = self.columns.as_mut() else { return Ok(()) }
         mut parts = replace(&mut columns.parts, Vec.new(self.heap))
         parts.clear()
@@ -205,7 +205,7 @@ impl ByteSource {
     }
 
     /// The list ends, and with it its columns where it is the one that has them.
-    fn end_list(self: &mut Self) -> Result[(), ReadError] {
+    fn end_list(self: &mut Self) -> Result<(), ReadError> {
         if self.columns.as_mut() is Some(columns) {
             if columns.list is Some(list) && list.depth == columns.depth {
                 columns.list = None
@@ -222,7 +222,7 @@ impl ByteSource {
 }
 
 impl Columns {
-    fn slot(self: &mut Self, at: Option[usize]) -> &mut Span {
+    fn slot(self: &mut Self, at: Option<usize>) -> &mut Span {
         match at {
             Some(at) => &mut self.parts[at],
             None => &mut self.main,
@@ -243,7 +243,7 @@ impl Source for ByteSource {
         true
     }
 
-    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+    fn boolean(self: &mut Self) -> Result<bool, ReadError> {
         let at = self.now.at
         match self.byte()? {
             0 => Ok(false),
@@ -252,7 +252,7 @@ impl Source for ByteSource {
         }
     }
 
-    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+    fn byte(self: &mut Self) -> Result<u8, ReadError> {
         let at = self.now.at
         if at == self.now.end {
             fail self.error(ReadErrorKind.CutShort)
@@ -261,7 +261,7 @@ impl Source for ByteSource {
         Ok(self.bytes[at])
     }
 
-    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+    fn unsigned(self: &mut Self) -> Result<u64, ReadError> {
         let first = self.byte()?
         if first < 0x80 {
             return Ok(u64.from(first))
@@ -269,23 +269,23 @@ impl Source for ByteSource {
         Ok(number_of(first, self.take(more_of(first))?))
     }
 
-    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+    fn signed(self: &mut Self) -> Result<i64, ReadError> {
         Ok(of_zigzag(self.unsigned()?))
     }
 
-    fn signed_byte(self: &mut Self) -> Result[i8, ReadError] {
+    fn signed_byte(self: &mut Self) -> Result<i8, ReadError> {
         Ok(i8.wrapping_from(self.byte()?))
     }
 
-    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+    fn float32(self: &mut Self) -> Result<f32, ReadError> {
         Ok(f32_of(u32_at(self.take(4)?, 0)))
     }
 
-    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+    fn float64(self: &mut Self) -> Result<f64, ReadError> {
         Ok(f64_of(u64_at(self.take(8)?, 0)))
     }
 
-    fn character(self: &mut Self) -> Result[char, ReadError] {
+    fn character(self: &mut Self) -> Result<char, ReadError> {
         let at = self.now.at
         let value = self.unsigned()?
         if u32.checked_from(value) is Some(value) && char.checked_from(value) is Some(c) {
@@ -294,25 +294,25 @@ impl Source for ByteSource {
         fail ReadError.new(self.heap, ReadErrorKind.OutOfRange, at)
     }
 
-    fn text(self: &mut Self) -> Result[String, ReadError] {
+    fn text(self: &mut Self) -> Result<String, ReadError> {
         let text = self.str()?
         Ok(String.from(self.heap, text))
     }
 
-    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+    fn is_some(self: &mut Self) -> Result<bool, ReadError> {
         if self.columns.as_mut() is Some(columns) {
             columns.is_item = false
         }
         self.boolean()
     }
 
-    fn list(self: &mut Self) -> Result[usize, ReadError] {
+    fn list(self: &mut Self) -> Result<usize, ReadError> {
         let len = self.count()?
         self.open()
         Ok(len)
     }
 
-    fn array(self: &mut Self, len: usize) -> Result[(), ReadError] {
+    fn array(self: &mut Self, len: usize) -> Result<(), ReadError> {
         if len == 0 {
             self.nothing()?
         }
@@ -320,13 +320,13 @@ impl Source for ByteSource {
         Ok(())
     }
 
-    fn run(self: &mut Self, of: Run, len: usize) -> Result[Option[&[u8]], ReadError] {
+    fn run(self: &mut Self, of: Run, len: usize) -> Result<Option<&[u8]>, ReadError> {
         self.close()
         // An array of such a size cannot be, and a list says at most how many bytes there are.
         Ok(Some(self.take(len * of.size())?))
     }
 
-    fn has_item(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError] {
+    fn has_item(self: &mut Self, count: usize, len: usize) -> Result<bool, ReadError> {
         if count == len {
             self.end_list()?
             return Ok(false)
@@ -337,22 +337,22 @@ impl Source for ByteSource {
         Ok(true)
     }
 
-    fn map(self: &mut Self) -> Result[usize, ReadError] {
+    fn map(self: &mut Self) -> Result<usize, ReadError> {
         self.list()
     }
 
-    fn has_key(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError] {
+    fn has_key(self: &mut Self, count: usize, len: usize) -> Result<bool, ReadError> {
         if count == len {
             self.close()
         }
         Ok(count < len)
     }
 
-    fn value(self: &mut Self) -> Result[(), ReadError] {
+    fn value(self: &mut Self) -> Result<(), ReadError> {
         Ok(())
     }
 
-    fn fields(self: &mut Self, _name: &TypeName, count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, _name: &TypeName, count: usize) -> Result<(), ReadError> {
         self.nest()?
         if count == 0 {
             self.nothing()?
@@ -362,7 +362,7 @@ impl Source for ByteSource {
         self.start_struct()
     }
 
-    fn field(self: &mut Self) -> Result[(), ReadError] {
+    fn field(self: &mut Self) -> Result<(), ReadError> {
         let columns = self.columns.as_mut() else { return Ok(()) }
         let list = columns.list.as_mut() else { return Ok(()) }
         let nth = list.next else { return Ok(()) }
@@ -377,7 +377,7 @@ impl Source for ByteSource {
         Ok(())
     }
 
-    fn fields_end(self: &mut Self) -> Result[(), ReadError] {
+    fn fields_end(self: &mut Self) -> Result<(), ReadError> {
         self.nested -= 1
         self.close()
         let columns = self.columns.as_mut() else { return Ok(()) }
@@ -390,9 +390,9 @@ impl Source for ByteSource {
 
     fn next_field(
         self: &mut Self,
-        _tag: Option[Tag],
-        _place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Option[usize], ReadError] {
+        _tag: Option<Tag>,
+        _place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Option<usize>, ReadError> {
         Ok(None)
     }
 
@@ -401,8 +401,8 @@ impl Source for ByteSource {
         _name: &TypeName,
         _tag: &Str,
         count: usize,
-        _place_of: &fn(&Str) -> Option[usize],
-    ) -> Result[Found, ReadError] {
+        _place_of: &fn(&Str) -> Option<usize>,
+    ) -> Result<Found, ReadError> {
         let at = self.now.at
         let place = self.unsigned()?
         if place >= u64.from(count) {
@@ -413,11 +413,11 @@ impl Source for ByteSource {
         Ok(Found(place: usize.wrapping_from(place), tag_at: None, is_wrapped: false))
     }
 
-    fn variant_fields(self: &mut Self, _found: &Found, _count: usize) -> Result[bool, ReadError] {
+    fn variant_fields(self: &mut Self, _found: &Found, _count: usize) -> Result<bool, ReadError> {
         Ok(true)
     }
 
-    fn variant_end(self: &mut Self, _found: &Found) -> Result[(), ReadError] {
+    fn variant_end(self: &mut Self, _found: &Found) -> Result<(), ReadError> {
         self.nested -= 1
         self.close()
         Ok(())

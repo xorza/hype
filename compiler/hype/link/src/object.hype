@@ -19,34 +19,34 @@ use variable.{Base, ShownSpan, Variable, VariableKind}
 /// What a backend made of a program: all its code in one buffer and all its data in another,
 /// a function or a datum a run of one, and the places the linker fills with an address.
 export struct Object {
-    pub code: Vec[u8],
+    pub code: Vec<u8>,
     /// The first is where the program starts.
-    pub functions: Table[Function],
-    pub data: Vec[u8],
-    pub datums: Table[Datum],
+    pub functions: Table<Function>,
+    pub data: Vec<u8>,
+    pub datums: Table<Datum>,
     /// Those of the imports, once each, in the order the first of each was added.
-    pub libraries: Table[Library],
+    pub libraries: Table<Library>,
     /// What libraries hold for the program, found by name as it is loaded.
-    pub imports: Table[Import],
-    pub relocations: Vec[Relocation],
-    pub data_relocations: Vec[DataRelocation],
-    pub sources: Table[Source],
+    pub imports: Table<Import>,
+    pub relocations: Vec<Relocation>,
+    pub data_relocations: Vec<DataRelocation>,
+    pub sources: Table<Source>,
     /// By their offsets. Each function starts with one.
-    pub rows: Vec[Row],
+    pub rows: Vec<Row>,
     /// Those of each function in a row, each after the one it is in.
-    export scopes: Table[Scope],
-    pub inlinees: Table[Inlinee],
+    export scopes: Table<Scope>,
+    pub inlinees: Table<Inlinee>,
     /// Those of each function in a row, in the order it saves them.
-    pub saved: Vec[SavedReg],
+    pub saved: Vec<SavedReg>,
     /// Where the functions return, those of each in a row: how many bytes of its own are before the instruction.
-    pub returns: Vec[usize],
+    pub returns: Vec<usize>,
     /// Those of each function in a row: by their scopes, the function's own first.
-    pub variables: Vec[Variable],
+    pub variables: Vec<Variable>,
     /// Those of each variable in a row.
-    pub shown: Vec[ShownSpan],
-    pub types: Table[Type],
-    pub fields: Vec[Field],
-    pub variants: Vec[Variant],
+    pub shown: Vec<ShownSpan>,
+    pub types: Table<Type>,
+    pub fields: Vec<Field>,
+    pub variants: Vec<Variant>,
     /// The names of all of these, one after another.
     pub names: String,
 }
@@ -57,7 +57,7 @@ pub struct FunctionRows { object: &Object, function: usize, end: usize, row: usi
 impl Iterator for FunctionRows {
     type Item = (function: &Function, rows: &[Row])
 
-    fn next(self: &mut Self) -> Option[(function: &Function, rows: &[Row])] {
+    fn next(self: &mut Self) -> Option<(function: &Function, rows: &[Row])> {
         if self.function == self.end {
             return None
         }
@@ -149,7 +149,7 @@ impl Object {
     }
 
     /// Adds a source file, by a path no source added before has.
-    export fn add_source(self: &mut Self, path: &Str) -> Id[Source] {
+    export fn add_source(self: &mut Self, path: &Str) -> Id<Source> {
         assert(self.sources.iter().all(|source| self.text(source.name) != path))
         let name = self.add_name(path)
         self.sources.push(Source(name:))
@@ -165,13 +165,13 @@ impl Object {
     }
 
     /// Adds a function that stands in the place of a call.
-    export fn add_inlinee(self: &mut Self, name: &Str, declared: SourcePlace) -> Id[Inlinee] {
+    export fn add_inlinee(self: &mut Self, name: &Str, declared: SourcePlace) -> Id<Inlinee> {
         let name = self.add_name(name)
         self.inlinees.push(Inlinee(name:, declared:))
     }
 
     /// Adds a scope of the function added next, after the one it is in.
-    export fn add_scope(self: &mut Self, scope: Scope) -> Id[Scope] {
+    export fn add_scope(self: &mut Self, scope: Scope) -> Id<Scope> {
         self.scopes.push(scope)
     }
 
@@ -190,9 +190,9 @@ impl Object {
     export fn add_variable(
         self: &mut Self,
         name: Run,
-        ty: Id[Type],
+        ty: Id<Type>,
         kind: VariableKind,
-        scope: Option[Id[Scope]],
+        scope: Option<Id<Scope>>,
         shown_end: usize,
     ) {
         let first = if self.variables.last() is Some(last) { last.shown.end() } else { 0 }
@@ -212,7 +212,7 @@ impl Object {
 
     /// Has the place of a shown span start at `base`, or the span have no code where that is `None`: the
     /// program holds nothing it could start at.
-    export fn base_shown(self: &mut Self, nth: usize, base: Option[Base]) {
+    export fn base_shown(self: &mut Self, nth: usize, base: Option<Base>) {
         let span = &mut self.shown[nth]
         let base = base else {
             span.end = span.start
@@ -225,13 +225,13 @@ impl Object {
     }
 
     /// Adds a type of which nothing but its name and its size is known, up to [`describe`](Object.describe).
-    export fn add_type(self: &mut Self, name: &Str, size: usize) -> Id[Type] {
+    export fn add_type(self: &mut Self, name: &Str, size: usize) -> Id<Type> {
         let name = self.add_name(name)
         self.types.push(Type(name:, size:, kind: TypeKind.Unknown))
     }
 
     /// Says what a type is. Its fields and variants are those added last.
-    export fn describe(self: &mut Self, ty: Id[Type], kind: TypeKind) {
+    export fn describe(self: &mut Self, ty: Id<Type>, kind: TypeKind) {
         self.types[ty].kind = kind
     }
 
@@ -259,7 +259,7 @@ impl Object {
 
     /// The first source's path, the main file of the program, or none.
     pub fn main_source(self: &Self) -> &Str {
-        if self.sources.len() == 0 { "" } else { self.text(self.sources[Id[Source].new(0)].name) }
+        if self.sources.len() == 0 { "" } else { self.text(self.sources[Id<Source>.new(0)].name) }
     }
 
     /// Adds a datum, which starts at a multiple of `align`, a power of two no larger than
@@ -291,7 +291,7 @@ impl Object {
 
     /// Where a row is in the scope `within`, or where that is `None` in the function whose code it is: the
     /// call there, for the code of a call inside it.
-    pub fn place_in(self: &Self, row: Row, within: Option[Id[Scope]]) -> Option[SourcePlace] {
+    pub fn place_in(self: &Self, row: Row, within: Option<Id<Scope>>) -> Option<SourcePlace> {
         mut place = row.place
         mut at = row.scope
         // A scope is added after the one it is in, so this ends.
@@ -306,7 +306,7 @@ impl Object {
     }
 
     /// The variables of one scope of a function, or where that is `None` of the function itself.
-    pub fn variables_of(self: &Self, function: &Function, scope: Option[Id[Scope]]) -> &[Variable] {
+    pub fn variables_of(self: &Self, function: &Function, scope: Option<Id<Scope>>) -> &[Variable] {
         let variables = &self.variables[function.variables.start()..function.variables.end()]
         let from = variables.count_before(|variable| {
             match variable.scope, scope {
@@ -322,7 +322,7 @@ impl Object {
     }
 
     /// Whether anything is inside a scope of a function, `has_inside` where another scope is.
-    pub fn is_open(self: &Self, function: &Function, scope: Id[Scope], has_inside: bool) -> bool {
+    pub fn is_open(self: &Self, function: &Function, scope: Id<Scope>, has_inside: bool) -> bool {
         has_inside ||
             self.scopes[scope].call() is None ||
             !self.variables_of(function, Some(scope)).is_empty()
@@ -349,7 +349,7 @@ impl Object {
     }
 }
 
-fn appended[T: Copy](buffer: &mut Vec[T], bytes: &[T]) -> Run {
+fn appended<T: Copy>(buffer: &mut Vec<T>, bytes: &[T]) -> Run {
     let start = buffer.len()
     buffer.push_all(bytes)
     Run.new(start, buffer.len())

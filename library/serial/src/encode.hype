@@ -24,20 +24,20 @@ use sink.{Sink, VariantHead}
 /// A type whose values are written: `@derive(Encode)` writes each field of a struct, and the variant of an enum with its own.
 @unsized
 export trait Encode {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         self.encode_fields(to)
     }
 
     /// Writes what the type is made of, for an `encode` that does more than that.
-    fn encode_fields[S: Sink](self: &Self, to: &mut S) {
+    fn encode_fields<S: Sink>(self: &Self, to: &mut S) {
         comptime if Self.is_enum {
-            comptime VARIANTS: VariantNames[Self] = variant_names[Self]()
-            comptime TAG: &Str = tag_of[Self]()
+            comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
+            comptime TAG: &Str = tag_of<Self>()
             match self {
                 comptime for v in Self.variants {
                     v(a) => {
                         comptime AT: usize = v.index
-                        comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
+                        comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
                         let name = VARIANTS.field(v.name)
                         let names = &FIELDS
                         let head = VariantHead(
@@ -49,7 +49,7 @@ export trait Encode {
                         to.variant(&head)
                         comptime for f in v.fields {
                             comptime if f.has(JsonOmit) {
-                                if !is_omitted[f.type, S](&a.get(f)) {
+                                if !is_omitted<f.type, S>(&a.get(f)) {
                                     to.field(&names.field(f.name))
                                     a.get(f).encode(to)
                                 }
@@ -63,13 +63,13 @@ export trait Encode {
                 }
             }
         } else {
-            comptime FIELDS: FieldNames[Self] = field_names[Self]()
-            comptime NAME: TypeName = type_name[Self]()
+            comptime FIELDS: FieldNames<Self> = field_names<Self>()
+            comptime NAME: TypeName = type_name<Self>()
             let names = &FIELDS
             to.fields(NAME.own, Self.fields.len())
             comptime for f in Self.fields {
                 comptime if f.has(JsonOmit) {
-                    if !is_omitted[f.type, S](&self.get(f)) {
+                    if !is_omitted<f.type, S>(&self.get(f)) {
                         to.field(&names.field(f.name))
                         self.get(f).encode(to)
                     }
@@ -83,17 +83,17 @@ export trait Encode {
     }
 
     /// Tells `saved` what a value is made of. A type whose `encode` does not go by its fields gives here the shape of what it goes by, as
-    /// `encode.shape_of[String, A](to)` for one that is a text.
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    /// `encode.shape_of<String, A>(to)` for one that is a text.
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         if to.known(Self.id) is Some(known) {
             return known
         }
         comptime if Self.is_enum {
-            comptime VARIANTS: VariantNames[Self] = variant_names[Self]()
+            comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
             let whole = to.start_enum(Self.id, Self.variants.len())
             comptime for v in Self.variants {
                 comptime AT: usize = v.index
-                comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
+                comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
                 let fields = to.start_fields(v.fields.len())
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
@@ -103,7 +103,7 @@ export trait Encode {
                 )
                 mut nth = 0_usize
                 comptime for f in v.fields {
-                    let of = shape_of[f.type, A](to)
+                    let of = shape_of<f.type, A>(to)
                     let at = to.member_at(fields, nth)
                     to.members[at] = Member(
                         name: FIELDS.field(f.name).own,
@@ -115,11 +115,11 @@ export trait Encode {
             }
             whole
         } else {
-            comptime FIELDS: FieldNames[Self] = field_names[Self]()
+            comptime FIELDS: FieldNames<Self> = field_names<Self>()
             let whole = to.start_struct(Self.id, Self.fields.len())
             mut nth = 0_usize
             comptime for f in Self.fields {
-                let of = shape_of[f.type, A](to)
+                let of = shape_of<f.type, A>(to)
                 let at = to.member_at(whole, nth)
                 to.members[at] = Member(
                     name: FIELDS.field(f.name).own,
@@ -144,53 +144,53 @@ export trait Encode {
 
     /// Whether every value of it is a text, a whole number or the name of a variant, as a key in JSON is.
     fn is_key() -> bool {
-        comptime if Self.is_enum { has_only_names[Self]() } else { false }
+        comptime if Self.is_enum { has_only_names<Self>() } else { false }
     }
 }
 
 /// The shape of a `T`, for the `shape` of a type that goes by one.
-export fn shape_of[T: Encode, A: Alloc](to: &mut Shapes[A]) -> Shape {
+export fn shape_of<T: Encode, A: Alloc>(to: &mut Shapes<A>) -> Shape {
     T.shape(to)
 }
 
 /// Whether a field that is marked with `JsonOmit` has no member in `S`.
-fn is_omitted[T: Encode, S: Sink](value: &T) -> bool {
+fn is_omitted<T: Encode, S: Sink>(value: &T) -> bool {
     comptime CHECKED: () = hold_omit(T.is_like_none())
     S.may_omit() && value.is_none()
 }
 
 /// Whether a variant of an enum is written as its name alone, whichever it is.
-pub fn has_only_names[T]() -> bool {
+pub fn has_only_names<T>() -> bool {
     comptime for v in T.variants {
         comptime if v.fields.len() != 0 {
             return false
         }
     }
-    tag_of[T]().is_empty()
+    tag_of<T>().is_empty()
 }
 
 impl Encode for bool {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.boolean(*self)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Bool)
     }
 }
 
 impl Encode for char {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.character(*self)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Char)
     }
 }
 
 impl Encode for Str {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.text(self)
     }
 
@@ -198,13 +198,13 @@ impl Encode for Str {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Text)
     }
 }
 
 impl Encode for String {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.text(self.as_str())
     }
 
@@ -212,33 +212,33 @@ impl Encode for String {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Text)
     }
 }
 
 impl Encode for f32 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.float32(*self)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Float(32))
     }
 }
 
 impl Encode for f64 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.float64(*self)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Float(64))
     }
 }
 
 impl Encode for u8 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.byte(*self)
     }
 
@@ -246,13 +246,13 @@ impl Encode for u8 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(8))
     }
 }
 
 impl Encode for u16 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.unsigned(u64.from(*self))
     }
 
@@ -260,13 +260,13 @@ impl Encode for u16 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(16))
     }
 }
 
 impl Encode for u32 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.unsigned(u64.from(*self))
     }
 
@@ -274,13 +274,13 @@ impl Encode for u32 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(32))
     }
 }
 
 impl Encode for u64 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.unsigned(*self)
     }
 
@@ -288,13 +288,13 @@ impl Encode for u64 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(64))
     }
 }
 
 impl Encode for usize {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.unsigned(u64.from(*self))
     }
 
@@ -302,13 +302,13 @@ impl Encode for usize {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Unsigned(64))
     }
 }
 
 impl Encode for i8 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.signed_byte(*self)
     }
 
@@ -316,13 +316,13 @@ impl Encode for i8 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(8))
     }
 }
 
 impl Encode for i16 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.signed(i64.from(*self))
     }
 
@@ -330,13 +330,13 @@ impl Encode for i16 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(16))
     }
 }
 
 impl Encode for i32 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.signed(i64.from(*self))
     }
 
@@ -344,13 +344,13 @@ impl Encode for i32 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(32))
     }
 }
 
 impl Encode for i64 {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.signed(*self)
     }
 
@@ -358,13 +358,13 @@ impl Encode for i64 {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(64))
     }
 }
 
 impl Encode for isize {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.signed(i64.from(*self))
     }
 
@@ -372,26 +372,26 @@ impl Encode for isize {
         true
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.plain(Form.Signed(64))
     }
 }
 
 impl Encode for () {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.fields("", 0)
         to.fields_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         to.start_fields(0)
     }
 }
 
-impl[T: Encode, E: Encode] Encode for Result[T, E] { }
+impl<T: Encode, E: Encode> Encode for Result<T, E> { }
 
-impl[@unsized T: Encode] Encode for &T {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<@unsized T: Encode> Encode for &T {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         T.encode(*self, to)
     }
 
@@ -407,13 +407,13 @@ impl[@unsized T: Encode] Encode for &T {
         T.is_key()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         T.shape(to)
     }
 }
 
-impl[@unsized T: Encode] Encode for Box[T] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<@unsized T: Encode> Encode for Box<T> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         T.encode(&**self, to)
     }
 
@@ -429,13 +429,13 @@ impl[@unsized T: Encode] Encode for Box[T] {
         T.is_key()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         T.shape(to)
     }
 }
 
-impl[T: Encode] Encode for Option[T] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<T: Encode> Encode for Option<T> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         comptime CHECKED: () = hold_option(T.is_like_none())
         match self {
             Some(value) => {
@@ -455,7 +455,7 @@ impl[T: Encode] Encode for Option[T] {
         *self is None
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.maybe(of)
     }
@@ -482,23 +482,23 @@ pub fn hold_key(is_key: bool) {
     }
 }
 
-impl[T: Encode] Encode for [T] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<T: Encode> Encode for [T] {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.list(self.len())
         encode_items(self, to)
         to.list_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-fn encode_items[T: Encode, S: Sink](items: &[T], to: &mut S) {
-    let bytes: Option[&[u8]] = items.as_numbers()
-    let floats32: Option[&[f32]] = items.as_numbers()
-    let floats64: Option[&[f64]] = items.as_numbers()
+fn encode_items<T: Encode, S: Sink>(items: &[T], to: &mut S) {
+    let bytes: Option<&[u8]> = items.as_numbers()
+    let floats32: Option<&[f32]> = items.as_numbers()
+    let floats64: Option<&[f64]> = items.as_numbers()
     if bytes is Some(items) {
         to.bytes(items)
     } else if floats32 is Some(items) {
@@ -513,8 +513,8 @@ fn encode_items[T: Encode, S: Sink](items: &[T], to: &mut S) {
     }
 }
 
-impl[T: Encode] Encode for Deque[T] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<T: Encode> Encode for Deque<T> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.list(self.len())
         for item in self.iter() {
             to.item()
@@ -523,14 +523,14 @@ impl[T: Encode] Encode for Deque[T] {
         to.list_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-impl[T: Encode + Hash + Eq] Encode for Set[T] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<T: Encode + Hash + Eq> Encode for Set<T> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.list(self.len())
         for item in self.iter() {
             to.item()
@@ -539,38 +539,38 @@ impl[T: Encode + Hash + Eq] Encode for Set[T] {
         to.list_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-impl[T: Encode] Encode for Vec[T] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<T: Encode> Encode for Vec<T> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         self.as_slice().encode(to)
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.list(of)
     }
 }
 
-impl[T: Encode, comptime N: usize] Encode for Array[T, N] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<T: Encode, comptime N: usize> Encode for Array<T, N> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.array(N)
         encode_items(self.as_slice(), to)
         to.list_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let of = T.shape(to)
         to.row(of, N)
     }
 }
 
-impl[K: Encode + Hash + Eq, V: Encode] Encode for Map[K, V] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<K: Encode + Hash + Eq, V: Encode> Encode for Map<K, V> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
         to.map(self.len())
         for (key:, value:) in self.iter() {
@@ -582,15 +582,15 @@ impl[K: Encode + Hash + Eq, V: Encode] Encode for Map[K, V] {
         to.map_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let key = K.shape(to)
         let value = V.shape(to)
         to.map(key, value)
     }
 }
 
-impl[K: Encode + Ord, V: Encode] Encode for OrderedMap[K, V] {
-    fn encode[S: Sink](self: &Self, to: &mut S) {
+impl<K: Encode + Ord, V: Encode> Encode for OrderedMap<K, V> {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
         comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
         to.map(self.len())
         for (key:, value:) in self.iter() {
@@ -602,7 +602,7 @@ impl[K: Encode + Ord, V: Encode] Encode for OrderedMap[K, V] {
         to.map_end()
     }
 
-    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
         let key = K.shape(to)
         let value = V.shape(to)
         to.map(key, value)

@@ -119,13 +119,13 @@ impl Logged for &Str {
     }
 }
 
-impl[A: Alloc] Logged for String[A] {
+impl<A: Alloc> Logged for String<A> {
     fn logged(self: &Self) -> LogValue {
         LogValue.Text(self.as_str())
     }
 }
 
-impl[T: Logged] Logged for Option[T] {
+impl<T: Logged> Logged for Option<T> {
     fn logged(self: &Self) -> LogValue {
         match self {
             Some(value) => value.logged(),
@@ -135,16 +135,16 @@ impl[T: Logged] Logged for Option[T] {
 }
 
 /// A tuple whose names are the fields'.
-pub struct Named[T] { pub of: &T }
+pub struct Named<T> { pub of: &T }
 
-impl[T] Fields for Named[T] {
+impl<T> Fields for Named<T> {
     fn each(self: &Self, give: &mut fn(&Str, &LogValue)) {
         comptime for f in T.fields {
-            give(f.name, &logged_of[f.type](&self.of.get(f)))
+            give(f.name, &logged_of<f.type>(&self.of.get(f)))
         }
     }
 }
 
-fn logged_of[T: Logged](value: &T) -> LogValue {
+fn logged_of<T: Logged>(value: &T) -> LogValue {
     value.logged()
 }

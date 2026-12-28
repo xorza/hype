@@ -126,7 +126,7 @@ const GDB_SHOWS: [(&str, &str); 48] = [
     ("print *shape", "$6 = main.Shape::Rect{w: 3, h: 4}"),
     (
         "print maybe",
-        "$7 = hype.core/option.Option[u32]::Some{value: 9}",
+        "$7 = hype.core/option.Option<u32>::Some{value: 9}",
     ),
     ("print *link.value", "$8 = main.Point {x: 8, y: 9.5}"),
     ("continue", ""),

@@ -3,7 +3,7 @@ name = "hype.core"
 //- src/main.hype
 // Operators on types of the program that are refused.
 @lang(add)
-trait Add[Rhs] {
+trait Add<Rhs> {
     type Output
 
     fn add(self: Self, rhs: Rhs) -> Self.Output
@@ -17,19 +17,19 @@ trait Neg {
 }
 
 @lang(add_assign)
-trait AddAssign[Rhs] {
+trait AddAssign<Rhs> {
     fn add_assign(self: &mut Self, rhs: Rhs)
 }
 
 @lang(mul)
-trait Mul[Rhs] {
+trait Mul<Rhs> {
     type Output
 
     fn mul(self: Self, rhs: Rhs) -> Self.Output
 }
 
 @lang(mul_assign)
-trait MulAssign[Rhs] {
+trait MulAssign<Rhs> {
     fn mul_assign(self: &mut Self, rhs: Rhs)
 }
 
@@ -77,20 +77,20 @@ trait Ord: Eq {
 }
 
 @lang(index)
-trait Index[Idx] {
+trait Index<Idx> {
     type Output
 
     fn index(self: &Self, index: Idx) -> &Self.Output
 }
 
 @lang(index_mut)
-trait IndexMut[Idx]: Index[Idx] {
+trait IndexMut<Idx>: Index<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 
 struct Money { cents: i64 }
 
-impl Add[Money] for Money {
+impl Add<Money> for Money {
     type Output = Money
 
     fn add(self: Self, rhs: Money) -> Money { Money(cents: self.cents + rhs.cents) }
@@ -102,23 +102,23 @@ impl Eq for Money {
 
 struct Unit { hp: i32 }
 
-struct Army { units: Array[Unit, 2] }
+struct Army { units: Array<Unit, 2> }
 
-impl Index[usize] for Army {
+impl Index<usize> for Army {
     type Output = Unit
 
     fn index(self: &Self, index: usize) -> &Unit { &self.units[index] }
 }
 
-struct Grid { cells: Array[i32, 2] }
+struct Grid { cells: Array<i32, 2> }
 
-impl Index[usize] for Grid {
+impl Index<usize> for Grid {
     type Output = i32
 
     fn index(self: &Self, index: usize) -> &i32 { &self.cells[index] }
 }
 
-impl IndexMut[usize] for Grid {
+impl IndexMut<usize> for Grid {
     fn index_mut(self: &mut Self, index: usize) -> &mut i32 { &mut self.cells[index] }
 }
 
@@ -149,13 +149,13 @@ fn others(p: Point, a: Money, b: Money) {
     let u = &a == &b
 }
 
-impl Mul[Point] for f32 {
+impl Mul<Point> for f32 {
     type Output = Point
 
     fn mul(self: Self, rhs: Point) -> Point { rhs.move() }
 }
 
-impl MulAssign[Point] for f32 {
+impl MulAssign<Point> for f32 {
     fn mul_assign(self: &mut Self, rhs: Point) { }
 }
 
@@ -175,13 +175,13 @@ fn numbers(p: Point) {
 
 struct Counted { reads: i32, at: &mut i32 }
 
-impl Index[usize] for Counted {
+impl Index<usize> for Counted {
     type Output = &mut i32
 
     fn index(self: &Self, index: usize) -> &&mut i32 { &self.at }
 }
 
-impl IndexMut[usize] for Counted {
+impl IndexMut<usize> for Counted {
     fn index_mut(self: &mut Self, index: usize) -> &mut &mut i32 {
         self.reads += 1
         &mut self.at
@@ -200,7 +200,7 @@ fn written(mut grid: Grid, at: &mut i32) {
 
 // An operator with no impl is told of once, with a number beside it too, which has no type to take
 // from it.
-fn absent[T](a: T, b: T, c: T, d: Point, at: &Point) {
+fn absent<T>(a: T, b: T, c: T, d: Point, at: &Point) {
     let one: T = a.move() + b.move()
     let two: T = c.move() + 1
     let three: i32 = -d.move()

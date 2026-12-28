@@ -16,29 +16,29 @@ use value.symbol.Symbol
 export struct Cursor {
     pub name: Symbol,
     /// Found as the name is met, the first time.
-    export slot: Option[Slot],
+    export slot: Option<Slot>,
 }
 
 /// What a name stands in.
 export enum Slot {
     /// After the dot of a value or a type. `variants_of` is the enum, where it is one.
     Member(
-        fields: Vec[OfferedField],
+        fields: Vec<OfferedField>,
         /// `comptime` values of the type.
-        constants: Vec[DefId],
-        functions: Vec[OfferedFunction],
-        variants_of: Option[DefId],
+        constants: Vec<DefId>,
+        functions: Vec<OfferedFunction>,
+        variants_of: Option<DefId>,
     ),
     /// After the dot of a module.
     Module(module: ModuleId),
     /// In a `use`, after `path`, which is in `package`.
     Used(package: PackageId, path: PathId),
     /// Among the fields of a struct or a variant, those not written yet.
-    Field(fields: Vec[OfferedField]),
+    Field(fields: Vec<OfferedField>),
     /// After the dot of a pattern: a variant of the enum.
     Variant(def: DefId),
     /// Alone, where a body declares `locals`, the innermost first.
-    Name(locals: Vec[OfferedLocal], sense: Sense),
+    Name(locals: Vec<OfferedLocal>, sense: Sense),
 }
 
 /// What a name alone is read as.
@@ -55,7 +55,7 @@ export struct OfferedField {
     export name: Symbol,
     export ty: TyId,
     /// Its declaration: none of a tuple's.
-    export node: Option[NodeKey],
+    export node: Option<NodeKey>,
 }
 
 @derive(Copy, Eq)
@@ -71,7 +71,7 @@ export struct OfferedFunction {
 @derive(Copy, Eq)
 export struct OfferedLocal {
     export name: Symbol,
-    export binding: Option[BindingId],
+    export binding: Option<BindingId>,
     /// Of a binding, once the types of its body are known.
-    export holds: Option[Holds],
+    export holds: Option<Holds>,
 }

@@ -23,11 +23,11 @@ comptime SENDS_MAX = 16_usize
 pub struct Clipboard {
     heap: Heap,
     /// What another program gave.
-    selection: Option[Offer],
+    selection: Option<Offer>,
     /// What this one gave.
-    given: Option[Given],
-    reading: Option[Reading],
-    sendings: Vec[Sending],
+    given: Option<Given>,
+    reading: Option<Reading>,
+    sendings: Vec<Sending>,
 }
 
 struct Given { source: WlDataSource, text: String }
@@ -52,7 +52,7 @@ impl Clipboard {
     }
 
     /// Another program gave this, or nobody gives anything any more.
-    pub unsafe fn select(self: &mut Self, offer: Option[Offer]) {
+    pub unsafe fn select(self: &mut Self, offer: Option<Offer>) {
         if mem.replace(&mut self.selection, offer) is Some(earlier) {
             unsafe { earlier.end() }
         }
@@ -105,7 +105,7 @@ impl Clipboard {
     }
 
     /// Has `Event.ClipboardRead` told, once the text is there. One that is still being read is given up for it.
-    pub unsafe fn ask(self: &mut Self, events: &mut Deque[Event]) {
+    pub unsafe fn ask(self: &mut Self, events: &mut Deque<Event>) {
         self.reading = None
         if &self.given is Some(given) {
             let text = String.from(self.heap, given.text.as_str())
@@ -118,13 +118,13 @@ impl Clipboard {
         }
     }
 
-    unsafe fn start_reading(self: &Self) -> Option[Reading] {
+    unsafe fn start_reading(self: &Self) -> Option<Reading> {
         let offer = self.selection?
         unsafe { offer.read(self.heap, KINDS[offer.kind?]) }
     }
 
     /// Adds the pipes that something is to be done with to what `poll` waits for.
-    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+    pub fn watch(self: &Self, files: &mut Vec<pollfd>) {
         if &self.reading is Some(reading) {
             files.push(pollfd(fd: reading.pipe.number, events: system.POLLIN))
         }
@@ -134,7 +134,7 @@ impl Clipboard {
     }
 
     /// Goes on with each pipe that is ready.
-    pub unsafe fn go_on(self: &mut Self, events: &mut Deque[Event]) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut Deque<Event>) {
         if &mut self.reading is Some(reading) && unsafe { reading.go_on() } is Some(end) {
             let read = mem.replace(&mut self.reading, None)
             let text = match read.move() {
@@ -155,7 +155,7 @@ impl Clipboard {
 }
 
 impl Sending {
-    unsafe fn go_on(self: &mut Self) -> Option[End] {
+    unsafe fn go_on(self: &mut Self) -> Option<End> {
         let left = &self.text.as_str().as_bytes()[self.at..]
         if left.is_empty() {
             return Some(End.Whole)

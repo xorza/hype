@@ -39,9 +39,9 @@ impl Borrowck {
         same: &mut SameRegions,
         body: Body,
         lowered: &Lowered,
-        destroying: &BitSet[Block],
-        closures: &mut Map[DefId, ClosureFacts],
-        errors: &mut Vec[SemaError],
+        destroying: &BitSet<Block>,
+        closures: &mut Map<DefId, ClosureFacts>,
+        errors: &mut Vec<SemaError>,
     ) {
         let mir = &lowered.mir
         same.read(program, mir, declared(body, program))
@@ -82,7 +82,7 @@ impl Borrowck {
     }
 
     /// Those of what an operand reads, where it is no constant.
-    pub fn operand(self: &Self, operand: Operand) -> Option[TypedPlace] {
+    pub fn operand(self: &Self, operand: Operand) -> Option<TypedPlace> {
         Some(self.place(operand.place()?))
     }
 }

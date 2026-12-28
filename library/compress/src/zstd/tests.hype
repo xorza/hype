@@ -12,12 +12,12 @@ use zstd.test_data.{MADE, TURNED, WHOLE}
 use zstd.xxh64.Xxh64
 
 /// What an `Unpacker` gives that is given at most `len` bytes at once.
-fn by_parts(heap: Heap, bytes: &[u8], len: usize) -> Result[Vec[u8], UnpackError] {
+fn by_parts(heap: Heap, bytes: &[u8], len: usize) -> Result<Vec<u8>, UnpackError> {
     mut unpacker = Unpacker.new(heap, 1 << 23)
     fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)))
 }
 
-fn read_hex(heap: Heap, text: &Str) -> Vec[u8] {
+fn read_hex(heap: Heap, text: &Str) -> Vec<u8> {
     hex.read(heap, text) catch _ { panic("it is base 16") }
 }
 
@@ -58,7 +58,7 @@ test "no bit that is another one gives another text" fn(heap: Heap) {
                 continue
             }
             mut bytes = packed.bytes(heap)
-            mut taken: Vec[usize] = Vec.new(heap)
+            mut taken: Vec<usize> = Vec.new(heap)
             for bit in 0..bytes.len() * 8 {
                 let turned = 1_u8 << u8.from(bit % 8)
                 bytes[bit / 8] ^= turned

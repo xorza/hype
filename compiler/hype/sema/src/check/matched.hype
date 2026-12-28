@@ -24,7 +24,7 @@ pub enum Matched {
     Let(value: ExprId),
     /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
     /// variant, may each be left with none, by the type.
-    Match(expr: ExprId, looped: Option[usize]),
+    Match(expr: ExprId, looped: Option<usize>),
     /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
     /// be the only one of its type.
     Is(expr: ExprId, is_of_loop: bool),
@@ -59,18 +59,18 @@ pub(parent) fn settle_matched(checker: &mut Checker) {
 }
 
 /// The arms of a `match`, `expr`, cover every value, and each is reached.
-fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option[usize]) {
+fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
     let hir = &checker.body.hir
     let (scrutinees:, arms: list) = match hir.exprs[expr] {
         .Match(scrutinees:, arms:) => (scrutinees:, arms:),
         _ => panic("pushed as a `match`"),
     }
     let scrutinees = hir.lists.get(scrutinees)
-    mut tys: Vec[TyId] = Vec.new(checker.heap)
+    mut tys: Vec<TyId> = Vec.new(checker.heap)
     for scrutinee in scrutinees {
         tys.push(hir.tys[*scrutinee])
     }
-    mut arms: Vec[Arm] = Vec.new(checker.heap)
+    mut arms: Vec<Arm> = Vec.new(checker.heap)
     for nth in list {
         let arm = hir.arms[nth]
         arms.push(Arm(pats: hir.pat_lists.get(arm.pats), is_guarded: arm.guard is Some(_)))
@@ -155,10 +155,10 @@ fn settle_is(checker: &mut Checker, pat: PatId, is_of_loop: bool) {
 fn findings_of(
     checker: &Checker,
     arms: &[Arm],
-    looped: Option[usize],
+    looped: Option<usize>,
     tys: &[TyId],
     wanted: Wanted,
-) -> Vec[Finding] {
+) -> Vec<Finding> {
     let hir = &checker.body.hir
     let names = &checker.names
     let usefulness = Usefulness(
@@ -170,7 +170,7 @@ fn findings_of(
         lists: &hir.pat_lists,
         exprs: &hir.exprs,
     )
-    mut findings: Vec[Finding] = Vec.new(checker.heap)
+    mut findings: Vec<Finding> = Vec.new(checker.heap)
     usefulness.check(checker.heap, arms, looped, tys, wanted, &mut findings)
     findings
 }
@@ -179,8 +179,8 @@ fn findings_of(
 fn missing_of(
     names: &mut Resolver,
     value: &String,
-    grows: Option[DefId],
-) -> (missing: Symbol, grows: Option[Location]) {
+    grows: Option<DefId>,
+) -> (missing: Symbol, grows: Option<Location>) {
     let missing = names.program.symbols.intern(value.as_str())
     (missing:, grows: grows.map(|def| names.program.def_location(def)))
 }

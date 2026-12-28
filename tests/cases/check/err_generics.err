@@ -1,35 +1,35 @@
 src/main.hype:5:18: error: only a struct's or an enum's type parameter takes a default: a function's argument left out is inferred
-fn defaulted[T = i32](x: T) { }
+fn defaulted<T = i32>(x: T) { }
                  ^^^
 src/main.hype:6:23: error: a parameter after one with a default has one too
-struct Late[A = Heap, B] { a: A, b: B }
+struct Late<A = Heap, B> { a: A, b: B }
                       ^
 src/main.hype:6:13: note: a default is given here
-struct Late[A = Heap, B] { a: A, b: B }
+struct Late<A = Heap, B> { a: A, b: B }
             ^^^^^^^^
 src/main.hype:7:19: error: this default needs itself
-struct Circle[A = Circle] { a: A }
+struct Circle<A = Circle> { a: A }
                   ^^^^^^
 src/main.hype:8:25: error: a value parameter is of an integer type
-struct Flag[comptime N: bool] { }
+struct Flag<comptime N: bool> { }
                         ^^^^
 src/main.hype:10:16: error: `Boxed` takes 1 to 2 generic arguments, and 3 are written
-fn too_many(b: Boxed[i32, Heap, Heap]) { }
+fn too_many(b: Boxed<i32, Heap, Heap>) { }
                ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:15: error: `Boxed` takes 1 to 2 generic arguments, and 0 are written
 fn too_few(b: Boxed) { }
               ^^^^^
 src/main.hype:12:19: error: `Heap` takes 0 generic arguments, and 1 is written
-fn not_generic(x: Heap[u8]) { }
+fn not_generic(x: Heap<u8>) { }
                   ^^^^^^^^
 src/main.hype:13:18: error: this takes no generic arguments
-fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
                  ^^^^^^^^^
 src/main.hype:13:32: error: this takes no generic arguments
-fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
                                ^^^^^^
 src/main.hype:13:44: error: expected a type
-fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
                                            ^
 src/main.hype:15:17: error: `Boxed` has no field `wrong`
     let bad = x.wrong
@@ -41,31 +41,31 @@ src/main.hype:16:15: error: a pattern binds `A` to any value: a variant is `.A`,
     let Boxed(A:, ..) = x.move()
               ^
 src/main.hype:17:16: error: `Heap` takes 0 generic arguments, and 1 is written
-    let heap = Heap[u8]()
+    let heap = Heap<u8>()
                ^^^^^^^^
 src/main.hype:19:21: error: `NoType` is not declared
 fn unknown_input(n: NoType) { }
                     ^^^^^^
 src/main.hype:21:24: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn value_arg(b: Buffer[i32]) { }
+fn value_arg(b: Buffer<i32>) { }
                        ^^^
 src/main.hype:22:28: error: `CAPACITY` is not declared
-fn missing_value(b: Buffer[CAPACITY]) { }
+fn missing_value(b: Buffer<CAPACITY>) { }
                            ^^^^^^^^
 src/main.hype:23:49: error: `M` is not declared
-fn named_count[comptime N: usize](x: &Array[u8, M]) { }
+fn named_count<comptime N: usize>(x: &Array<u8, M>) { }
                                                 ^
-src/main.hype:26:19: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:26:19: error: nothing here states the argument of `T`: a call states it in `< >`
     let missing = ignored(1)
                   ^^^^^^^
 src/main.hype:26:27: error: expected `Never`, found an integer
     let missing = ignored(1)
                           ^
 src/main.hype:30:20: error: expected a type
-fn ty_arg(b: Boxed[4]) { }
+fn ty_arg(b: Boxed<4>) { }
                    ^
 src/main.hype:35:24: error: `Secret` is private to its module, and what is `pub` names it
-pub fn leak(list: List[Secret]) { }
+pub fn leak(list: List<Secret>) { }
                        ^^^^^^
 src/main.hype:33:8: note: declared here
 struct Secret { }
@@ -73,26 +73,26 @@ struct Secret { }
 src/main.hype:42:13: error: expected a value
     let t = T
             ^
-src/main.hype:47:16: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:47:16: error: nothing here states the argument of `T`: a call states it in `< >`
     let none = Maybe.Nothing
                ^^^^^^^^^^^^^
 src/main.hype:48:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let x = id(5)
                ^
 src/main.hype:49:13: error: `id` takes 1 generic argument, and 2 are written
-    let y = id[i32, i32](5)
+    let y = id<i32, i32>(5)
             ^^^^^^^^^^^^
 src/main.hype:50:16: error: expected a type
-    let z = id[4](5)
+    let z = id<4>(5)
                ^
 src/main.hype:55:20: error: this call makes an instance of `deep` deeper than the 128 instances a program may make inside one another
-fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
+fn deep<T>(x: T) { deep(Wrap(inner: x.move())) }
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:56:14: note: an instance of `deep` is made here
 fn start() { deep(1_i32) }
              ^^^^^^^^^^^
 src/main.hype:55:20: note: an instance of `deep` is made here
-fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
+fn deep<T>(x: T) { deep(Wrap(inner: x.move())) }
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:67:24: error: `b` ends while a reference to it is still used
         put(&mut cell, &b)
@@ -121,27 +121,27 @@ src/main.hype:82:15: error: a pattern binds `A` to any value: a variant is `.A`,
 src/main.hype:82:25: error: `missing` is not declared
     let Boxed(A:, ..) = missing
                         ^^^^^^^
-src/main.hype:83:9: error: expected `Boxed[i32, bool]`, found `Boxed[u8, _]`
-    let Boxed[u8](value:, ..) = boxed.move()
+src/main.hype:83:9: error: expected `Boxed<i32, bool>`, found `Boxed<u8, _>`
+    let Boxed<u8>(value:, ..) = boxed.move()
         ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:84:23: error: expected `i32`, found `u8`
     let number: i32 = value
                       ^^^^^
-src/main.hype:86:9: error: expected `Maybe[i64]`, found `Maybe[u8]`
-        Maybe[u8].Just(v) => v,
+src/main.hype:86:9: error: expected `Maybe<i64>`, found `Maybe<u8>`
+        Maybe<u8>.Just(v) => v,
         ^^^^^^^^^^^^^^^^^
 src/main.hype:86:30: error: expected `i64`, found `u8`
-        Maybe[u8].Just(v) => v,
+        Maybe<u8>.Just(v) => v,
                              ^
-src/main.hype:87:9: error: expected `Maybe[i64]`, found `Maybe[u16]`
-        Maybe[u16].Nothing => 0,
+src/main.hype:87:9: error: expected `Maybe<i64>`, found `Maybe<u16>`
+        Maybe<u16>.Nothing => 0,
         ^^^^^^^^^^^^^^^^^^
 src/main.hype:92:9: error: `Maybe` takes 1 generic argument, and 2 are written
-    let Maybe[i64, bool].Just(x) = item.move()
+    let Maybe<i64, bool>.Just(x) = item.move()
         ^^^^^^^^^^^^^^^^
 src/main.hype:97:19: error: `T` is not declared
-struct Itself[T = T] { value: T }
+struct Itself<T = T> { value: T }
                   ^
 src/main.hype:99:18: error: `B` is not declared
-struct Ahead[A = B, B = i32] { a: A, b: B }
+struct Ahead<A = B, B = i32> { a: A, b: B }
                  ^

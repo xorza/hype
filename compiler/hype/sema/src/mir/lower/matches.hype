@@ -97,7 +97,7 @@ pub(parent) fn lower_let(
 
 /// Lends the places among `subjects` that are read where they are, until what holds them,
 /// which goes to `held`, is released: nothing changes them in between.
-pub(parent) fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec[Held]) {
+pub(parent) fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec<Held>) {
     for subject in subjects {
         if subject.taking == Taking.Read {
             let lent = lowerer.lent_ty(subject.ty)
@@ -131,7 +131,7 @@ pub(parent) fn lower_match(
     let hir = lowerer.hir
     // The arms with no guard cover every value, so the last of them matches untested, and
     // none after it is reached.
-    mut last: Option[usize] = None
+    mut last: Option<usize> = None
     mut has_guard = false
     for nth in 0..arms.len() {
         if arms[nth].guard is None { last = Some(nth) } else { has_guard = true }
@@ -306,10 +306,10 @@ pub(parent) fn lower_cases(
     binds: Binds,
     matched: BlockId,
     is_last_arm: bool,
-) -> Option[BlockId] {
+) -> Option<BlockId> {
     let hir = lowerer.hir
     let count = cases_of_all(hir, pats)
-    mut untested: Option[BlockId] = None
+    mut untested: Option<BlockId> = None
     for case in 0..count {
         choose_all(lowerer, pats, case)
         let is_tested = !(is_last_arm && case + 1 == count)
@@ -387,9 +387,9 @@ fn lower_subjects(
     heap: Heap,
     scrutinees: &[ExprId],
     has_guard: bool,
-) -> Vec[Subject] {
-    mut subjects: Vec[Subject] = Vec.new(heap)
-    mut held: Vec[Held] = Vec.new(heap)
+) -> Vec<Subject> {
+    mut subjects: Vec<Subject> = Vec.new(heap)
+    mut held: Vec<Held> = Vec.new(heap)
     for nth in 0..scrutinees.len() {
         let scrutinee = scrutinees[nth]
         mut subject = lower_scrutinee(lowerer, heap, scrutinee)

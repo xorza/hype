@@ -9,7 +9,7 @@ use core.fmt.{Show, Writer}
 use core.ops.Destroy
 use std.out.Out
 
-struct Broken { part: i64, say: Option[&fn(i64)] }
+struct Broken { part: i64, say: Option<&fn(i64)> }
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function
 // that wrote it.
@@ -27,14 +27,14 @@ impl Show for Broken {
     }
 }
 
-fn load(part: i64, say: Option[&fn(i64)]) -> Result[i64, Broken] {
+fn load(part: i64, say: Option<&fn(i64)>) -> Result<i64, Broken> {
     if part > 1 {
         fail Broken(part:, say:)
     }
     part
 }
 
-fn main() -> Result[(), Broken]
+fn main() -> Result<(), Broken>
         uses Out {
     defer Out.print(0_i64)
     Out.print(load(1, None)?)

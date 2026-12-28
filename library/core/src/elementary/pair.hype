@@ -7,7 +7,7 @@ use marker.Copy
 pub struct Pair { pub high: f64, pub low: f64 }
 
 impl Pair {
-    pub fn new(parts: Array[f64, 2]) -> Pair {
+    pub fn new(parts: Array<f64, 2>) -> Pair {
         Pair(high: parts[0], low: parts[1])
     }
 
@@ -58,7 +58,7 @@ impl Pair {
     }
 
     /// `coefficients[0] + coefficients[1] * self + coefficients[2] * self^2` and so on.
-    pub fn polynomial(self: Self, coefficients: &[Array[f64, 2]]) -> Pair {
+    pub fn polynomial(self: Self, coefficients: &[Array<f64, 2>]) -> Pair {
         mut at = coefficients.len() - 1
         mut sum = Pair.new(coefficients[at])
         while at > 0 {
