@@ -1,0 +1,6 @@
+// wrong at 5: the number does not fit its type
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 4294967296,
+)

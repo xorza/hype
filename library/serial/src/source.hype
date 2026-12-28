@@ -144,10 +144,9 @@ export trait Source {
         place_of: &fn(&Str) -> Option<usize>,
     ) -> Result<Option<usize>, ReadError>
 
-    /// Which of the `count` variants of the enum `name` is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
+    /// Which of the `count` variants of an enum is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
     fn variant(
         self: &mut Self,
-        name: &TypeName,
         tag: &Str,
         count: usize,
         place_of: &fn(&Str) -> Option<usize>,

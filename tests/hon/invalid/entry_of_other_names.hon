@@ -1,0 +1,6 @@
+// wrong at 5: an entry is `(key: ..., value: ...)`
+Save(
+    level: 7,
+    name: "Ann",
+    scores: [(name: "Bo", value: 1)],
+)

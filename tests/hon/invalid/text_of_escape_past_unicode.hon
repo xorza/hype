@@ -1,0 +1,6 @@
+// wrong at 5: the last character is U+10FFFF
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: ["\u{110000}"],
+)

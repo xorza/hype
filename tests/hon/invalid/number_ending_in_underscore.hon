@@ -1,0 +1,6 @@
+// wrong at 5: an underscore stands between two digits
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 26_,
+)

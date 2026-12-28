@@ -1,0 +1,5 @@
+// wrong at 2: the file holds a `Package`
+Workspace(
+    name: "mona.game",
+    version: "0.3.0",
+)

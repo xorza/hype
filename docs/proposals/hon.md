@@ -1,6 +1,6 @@
 # `.hon`: one format for data
 
-Data that people write and read has one format, a value as it stands in Hype: the manifests, `package.hon` and `workspace.hon`, and the settings, assets and dumps that `hype.serial` writes. A `.hype` file is code and nothing else. That a file is one value, and its ending, are the user's choice. Nothing is built yet.
+Data that people write and read has one format, a value as it stands in Hype: the manifests, `package.hon` and `workspace.hon`, and the settings, assets and dumps that `hype.serial` writes. A `.hype` file is code and nothing else. That a file is one value, and its ending, are the user's choice. The format is built, and the manifests are not.
 
 ```
 // package.hon
@@ -30,30 +30,12 @@ Package(
 
 ## The format
 
-A file holds one value, in UTF-8, with the rules of a source file for characters that nobody sees, for comments and for line ends.
+It is in [`docs/HON.md`](../HON.md), with cases in `tests/hon/`, and `hype.serial` reads and writes it. The compiler and the bootstrap are still to be held to those cases, by the files of a `Package`.
 
-```
-value   = "true" | "false" | "None" | number | text | char | list | fields | named
-number  = [ "-" ] literal [ "_" type ] | [ "-" ] "inf" | "NaN"      a literal of Hype: 0xff, 1_000, 2.5e3
-text    = a text of Hype on one line, its escapes among it, with no ${ }
-char    = a character of Hype: 'a', '\n'
-list    = "[" [ value { "," value } [ "," ] ] "]"
-fields  = "(" [ field { "," field } [ "," ] ] ")"
-field   = name ":" value
-named   = name [ fields | "(" value ")" ]                            Save(level: 7), Key, Potion(20)
-name    = a name of Hype, and no word of the language
-```
-
-- **Each file is an expression that Hype's own parser takes**, so an editor, `hype fmt` and a reader of the language need learn nothing. It is less than Hype: no operator, no call, no name that is declared elsewhere and no `${ }`. So nothing in a file is run or looked up. Refused: a manifest that is a program, as Swift's `Package.swift` and Zig's `build.zig`, by which
+- **Each file is an expression that Hype's own parser takes**, so an editor, `hype fmt` and a reader of the language need learn nothing. Refused: a manifest that is a program, as Swift's `Package.swift` and Zig's `build.zig`, by which
   to look at a package is to run its code, and `hype add` cannot change what was computed; TOML and JSON, a second syntax, and JSON has no comment; [RON](https://github.com/ron-rs/ron/blob/master/docs/grammar.md), the same idea with Rust's syntax and with extensions that a file turns on.
-- **One value is a file, with the name of its type**, `Package(...)`, as `hype.serial` has it. So a file says what it is, and one in the wrong place is an error that names both. Refused: lines of `name = value`, shorter by a step to the right and the commas, and a second format; no name, as in Zig's ZON.
-- **What may be absent is its value or `None`**, `macos: 26`, and never `Some(26)`. So a field that becomes an `Option` breaks no file. Refused: `Some(26)` as `hype.serial` has it now, the same as in a program and longer in each file. An `Option` of an `Option` is an error as the program is compiled already. Cost: this one value is written another way than in code.
-- **A variant stands without its enum, always**: `Potion(20)`. `Item.Potion(20)`, which `hype.serial` reads now too, is an error, as a second spelling.
-- **A number has a type after it only where nothing else says the type**, which is an option of a package, and is an error anywhere else.
-- **A field written twice, and one that the type does not have, are errors.** One left out takes its default.
-- **Values nest 128 deep at most**, as `hype.serial` has it.
+- **One value is a file, with the name of its type**, `Package(...)`. So a file says what it is, and one in the wrong place is an error that names both. Refused: lines of `name = value`, shorter by a step to the right and the commas, and a second format; no name, as in Zig's ZON.
 - **The ending is `.hon`**, Hype object notation, for whatever is in the format. Zig parts [`.zig` and `.zon`](https://ziglang.org/documentation/0.17.1/#import) so. Refused: `.hype` for both.
-- **The specification is `docs/HON.md`**, the grammar above with an example of each rule, as others may write a reader. Cases in `tests/hon/`, each a file with the value or the error that is expected, are what the compiler, the bootstrap and `hype.serial` are all held to.
 
 ## The manifests
 
@@ -103,7 +85,6 @@ Workspace(
 
 ## The plan
 
-1. **The format**: `docs/HON.md`, `tests/hon/`, and `hype.serial` held to them: `None` or the value, no enum before a variant, a suffix refused, and `text` is called `hon`.
-2. **The compiler and the bootstrap read `package.hon` and `workspace.hon`**, by the structs above, with escapes read, and `hype add` and `hype update` write them. A workspace names its members. Every manifest of the repository, and those inside the tests, are rewritten in the same batch, by a script, as no compiler reads both. Tests: each error a manifest had, each field left out, a file of each old name, an entry added to an empty and to a full file with its comments kept, a member taken by its name here and in a fetched repository, and a name and a folder that two entries have.
-3. **The hash, `hype fmt`, the grammars of `editors/` and the language server**: a grammar for `.hon`, completion of fields and variants, and a jump from `options.audio`.
-4. **`DESIGN.md` has the rules**, its examples and those of each `AGENTS.md` are rewritten, and this file is deleted.
+1. **The compiler and the bootstrap read `package.hon` and `workspace.hon`**, by the structs above, with escapes read, and `hype add` and `hype update` write them. A workspace names its members. Every manifest of the repository, and those inside the tests, are rewritten in the same batch, by a script, as no compiler reads both. Tests: each error a manifest had, each field left out, a file of each old name, an entry added to an empty and to a full file with its comments kept, a member taken by its name here and in a fetched repository, and a name and a folder that two entries have.
+2. **The hash, `hype fmt`, the grammars of `editors/` and the language server**: a grammar for `.hon`, completion of fields and variants, and a jump from `options.audio`.
+3. **`DESIGN.md` has the rules**, its examples and those of each `AGENTS.md` are rewritten, and this file is deleted.

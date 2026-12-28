@@ -1,0 +1,6 @@
+// wrong at 5: digits follow `0x`
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 0x,
+)

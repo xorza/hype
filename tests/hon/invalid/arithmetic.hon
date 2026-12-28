@@ -1,0 +1,6 @@
+// wrong at 5: a file has no operators
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 20 + 6,
+)

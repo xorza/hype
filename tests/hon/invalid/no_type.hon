@@ -1,0 +1,5 @@
+// wrong at 2: the value has the name of its type
+(
+    name: "mona.game",
+    version: "0.3.0",
+)

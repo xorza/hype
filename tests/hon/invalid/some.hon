@@ -1,0 +1,6 @@
+// wrong at 5: what may be absent is its value or `None`
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: Some(26),
+)

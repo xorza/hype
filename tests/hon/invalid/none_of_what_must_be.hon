@@ -1,0 +1,6 @@
+// wrong at 5: only an `Option` may be `None`
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    has_unsafe: None,
+)

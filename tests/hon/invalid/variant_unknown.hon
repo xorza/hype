@@ -1,0 +1,6 @@
+// wrong at 5: the enum has no such variant
+Save(
+    level: 7,
+    name: "Ann",
+    items: [Sword],
+)

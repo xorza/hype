@@ -19,6 +19,10 @@ is a case. The file beside it holds the expected result, with its extension nami
   for `aarch64-linux`, whose system call numbers a case holds. Its status is 102 where the program does what has no meaning.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
+`hon/` holds the readers of [`.hon`](../docs/HON.md) to the format: `valid/` has files with the value of each in JSON beside it, as [`toml-test`](https://github.com/toml-lang/toml-test) has them, and `invalid/` files with the line of what is wrong in their first comment. It is no
+suite of the compilers, as others may take it for a reader of their own. Refused: what a reader says of a wrong file, which each words in its own way. The package there holds
+`hype.serial` to them. Refused: tests of `hype.serial` itself, as what stands under `@when(test)` counts among the effects of a package, and each user of it would have to allow it `Fs`.
+
 `harness/` is no suite: it is the package in Rust that runs both compilers over all of this.
 
 What holds a package of the library to another program is in the [`tests/` of that package](../library/AGENTS.md#its-tests-and-scripts), and `peers/` is what those have in common:

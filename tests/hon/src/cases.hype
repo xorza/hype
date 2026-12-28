@@ -1,0 +1,128 @@
+//! `hype.serial` over the files that every reader of `.hon` is held to.
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.number.Parse
+use core.ordered_map.OrderedMap
+use core.panic.{assert, panic}
+use core.path
+use core.string.String
+use core.vec.Vec
+use serial.decode.Decode
+use serial.encode.Encode
+use serial.{hon, json}
+use serial.layout.Layout
+use serial.read_error.ReadError
+use std.fs.{File, Fs, OpenMode}
+
+@derive(Decode, Encode, Eq, Show)
+enum Item { Key, Potion(heals: u32), Map(of: String, folds: Option<u8>) }
+
+@derive(Decode, Encode, Eq, Show)
+struct Place { x: f32, y: f32 }
+
+@derive(Decode, Encode, Eq, Show)
+struct Nothing { }
+
+@derive(Decode, Encode, Eq, Show)
+struct Package {
+    name: String,
+    version: String,
+    has_unsafe: bool = false,
+    macos: Option<u32>,
+    allow_unsafe: Option<Vec<String>>,
+}
+
+@derive(Decode, Encode, Eq, Show)
+struct Save {
+    level: u32,
+    name: String,
+    items: Option<Vec<Item>>,
+    place: Option<Place>,
+    scores: Option<OrderedMap<String, i64>>,
+    whole: Option<Vec<i64>>,
+    floats: Option<Vec<f64>>,
+    marks: Option<Vec<char>>,
+    nothing: Option<()>,
+    empty: Option<Nothing>,
+}
+
+fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> String {
+    let file = File.open{Fs}(path.join(heap, folder, name).as_str(), OpenMode.Read) catch error {
+        panic("${name}: ${error}")
+    }
+    defer file.close{Fs}()
+    file.read_text{Fs}(heap) catch error { panic("${name}: ${error}") }
+}
+
+/// The names of the files in `folder` that end with `.hon`.
+fn names{Fs}(heap: Heap, folder: &Str) -> Vec<String> {
+    mut names = Vec.new(heap)
+    let all = Fs.list(heap, folder) catch error { panic("${folder}: ${error}") }
+    for name in all.move() {
+        let name = name.move() catch _ { panic("each has a name in Unicode") }
+        if name.as_str().ends_with(".hon") {
+            names.push(name.move())
+        }
+    }
+    assert(!names.is_empty())
+    names.move()
+}
+
+/// `text` is the value that `expected` is in JSON, and that comes back from what is written of it.
+fn is_value<T: Decode + Encode + Eq + Show>(heap: Heap, name: &Str, text: &Str, expected: &Str) {
+    let value: T = hon.read(heap, text) catch error { panic("${name}: ${error}") }
+    let expected: T = json.read(heap, expected) catch error { panic("${name} in JSON: ${error}") }
+    if value != expected {
+        panic("${name} is read as ${value}, and not ${expected}")
+    }
+    for layout in &[Layout.OneLine, Layout.Pretty] {
+        let written = hon.write(heap, &value, *layout)
+        let back: T = hon.read(heap, written.as_str()) catch error { panic("${written}: ${error}") }
+        assert(back == value)
+    }
+}
+
+test "each valid file is the value beside it" fn{Fs}(heap: Heap) {
+    for name in names(heap, "valid") {
+        let text = text_of(heap, "valid", name.as_str())
+        let stem = name.as_str().strip_suffix(".hon") else panic("it ends so")
+        let beside = String.from(heap, "${stem}.json")
+        let expected = text_of(heap, "valid", beside.as_str())
+        if text.as_str().contains("Save(") {
+            is_value<Save>(heap, stem, text.as_str(), expected.as_str())
+        } else {
+            is_value<Package>(heap, stem, text.as_str(), expected.as_str())
+        }
+    }
+}
+
+/// `text` is refused, at the line that its first comment names.
+fn is_refused<T: Decode>(heap: Heap, name: &Str, text: &Str) {
+    let (after: head, ..) = text.split_once("// wrong at ") else panic("${name} says no line")
+    let (before: line, ..) = head.split_once(":") else panic("${name} says no line")
+    let line = usize.parse(line) catch _ { panic("${name} says no line") }
+    let read: Result<T, ReadError> = hon.read(heap, text)
+    let error = match read.move() {
+        Ok(_) => panic("${name} is read as a value"),
+        Err(error) => error.move(),
+    }
+    let found = (&text[..error.at()]).split('\n').count()
+    if found != line {
+        panic("${name} is refused at line ${found}, and not ${line}: ${error}")
+    }
+}
+
+test "each invalid file is refused where it says" fn{Fs}(heap: Heap) {
+    for name in names(heap, "invalid") {
+        let text = text_of(heap, "invalid", name.as_str())
+        if text.as_str().contains("Save(") {
+            is_refused<Save>(heap, name.as_str(), text.as_str())
+        } else {
+            is_refused<Package>(heap, name.as_str(), text.as_str())
+        }
+    }
+}

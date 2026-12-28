@@ -1,0 +1,6 @@
+// wrong at 5: a variant with no field is its name alone
+Save(
+    level: 7,
+    name: "Ann",
+    items: [Key()],
+)

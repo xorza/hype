@@ -123,7 +123,7 @@ impl OldSource {
                 self.bytes.fields_end()?
             },
             .Variants(start:, len:) => {
-                let found = self.bytes.variant(&NAMELESS, "", len, |_| None)?
+                let found = self.bytes.variant("", len, |_| None)?
                 if self.schema.nodes[self.schema.members[start + found.place].of.at] is
                         .Fields(start:, len:) {
                     self.pass_fields(start, len, depth)?
@@ -354,7 +354,6 @@ impl Source for OldSource {
 
     fn variant(
         self: &mut Self,
-        name: &TypeName,
         tag: &Str,
         _count: usize,
         place_of: &fn(&Str) -> Option<usize>,
@@ -364,7 +363,7 @@ impl Source for OldSource {
             _ => other_shape(),
         }
         let at = self.bytes.at()
-        let found = self.bytes.variant(name, tag, len, place_of)?
+        let found = self.bytes.variant(tag, len, place_of)?
         let to = self.plan.moved(start + found.place).to else {
             fail ReadError.new(self.bytes.heap(), ReadErrorKind.Unknown, at)
         }

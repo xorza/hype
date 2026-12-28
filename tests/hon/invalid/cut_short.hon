@@ -1,0 +1,5 @@
+// wrong at 6: the last bracket is missing
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 26,

@@ -1,4 +1,4 @@
-//! Values that are written in the syntax of Hype.
+//! Values that are written as `.hon`.
 
 use core.alloc.Heap
 use core.fmt.{Show, Writer}
@@ -74,13 +74,7 @@ impl Sink for HonSink {
         self.page.put("None")
     }
 
-    fn some(self: &mut Self) {
-        self.page.put("Some(")
-    }
-
-    fn some_end(self: &mut Self) {
-        self.page.put(")")
-    }
+    fn some(self: &mut Self) { }
 
     fn list(self: &mut Self, _len: usize) {
         self.page.open_list(self.heap)

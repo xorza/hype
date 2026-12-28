@@ -1,0 +1,6 @@
+// wrong at 5: `Potion` has a field
+Save(
+    level: 7,
+    name: "Ann",
+    items: [Potion],
+)

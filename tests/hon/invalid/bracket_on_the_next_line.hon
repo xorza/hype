@@ -1,0 +1,6 @@
+// wrong at 2: the bracket stands on the line of the name
+Package
+(
+    name: "mona.game",
+    version: "0.3.0",
+)

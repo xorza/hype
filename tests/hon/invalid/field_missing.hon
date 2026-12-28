@@ -1,0 +1,2 @@
+// wrong at 2: `version` has no default
+Package(name: "mona.game")

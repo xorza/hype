@@ -8,6 +8,10 @@ tests/cases/syntax/err_hidden.hype -text
 # Its line ends are what it tests.
 tests/cases/syntax/crlf.hype -text
 
+# As these two.
+tests/hon/invalid/carriage_return.hon -text
+tests/hon/valid/line_ends_of_windows.hon -text
+
 # What `tree-sitter generate` writes: generated, as `tree-sitter init` marks it, and out of diffs,
 # where one change to a grammar rewrites thousands of its lines.
 editors/*/src/grammar.json linguist-generated -diff

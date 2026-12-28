@@ -1,0 +1,6 @@
+// wrong at 5: `\u{}` has six digits at most
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: ["\u{0000041}"],
+)

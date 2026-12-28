@@ -1,0 +1,7 @@
+// wrong at 5: the colon stands on the line of the name
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos
+    : 26,
+)

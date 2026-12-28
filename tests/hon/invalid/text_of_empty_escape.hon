@@ -1,0 +1,6 @@
+// wrong at 5: `\u{}` has a digit at least
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: ["\u{}"],
+)

@@ -1,0 +1,7 @@
+// wrong at 6: `]` ends a list
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: [
+    "a.b"),
+)

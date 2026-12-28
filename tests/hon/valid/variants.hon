@@ -1,0 +1,6 @@
+Save(
+    level: 7,
+    name: "Ann",
+    items: [Key, Potion(20), Potion(20,), Map(of: "north", folds: 2), Map(of: "south", folds: None), Map(of: "west")],
+    place: Place(x: 1.5, y: -2),
+)

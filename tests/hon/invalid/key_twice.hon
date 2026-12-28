@@ -1,0 +1,6 @@
+// wrong at 5: a key is there once
+Save(
+    level: 7,
+    name: "Ann",
+    scores: [(key: "Bo", value: 1), (key: "Bo", value: 2)],
+)

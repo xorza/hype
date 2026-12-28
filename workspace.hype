@@ -50,6 +50,7 @@ members = [
     "examples/rerun",
     "tests/peers/support",
     "tests/kernels",
+    "tests/hon",
 ]
 dependencies = (
     std: (path: "library/std"),

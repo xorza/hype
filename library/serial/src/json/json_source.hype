@@ -552,7 +552,6 @@ impl Source for JsonSource {
 
     fn variant(
         self: &mut Self,
-        _name: &TypeName,
         tag: &Str,
         _count: usize,
         place_of: &fn(&Str) -> Option<usize>,

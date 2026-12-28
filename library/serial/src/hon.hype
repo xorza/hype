@@ -1,19 +1,19 @@
-//! The syntax of Hype, for what people write and read: settings, assets, a dump of a value.
+//! `.hon`, Hype object notation: a value as it stands in a program, for what people write and read, as settings, assets and a dump of a value.
 //!
 //! ```
 //! // A comment may stand anywhere.
 //! Save(
 //!     level: 7,
 //!     name: "Ann",
-//!     items: [Key, Potion(20), Map(of: "north", folds: Some(2))],
+//!     items: [Key, Potion(20), Map(of: "north", folds: 2)],
 //!     colors: [0xff, 0x20],
 //!     scores: [(key: "Bo", value: 1_000)],
+//!     place: None,
 //! )
 //! ```
 //!
-//! Each value stands as it does in a program: a struct with its name, a variant of one field without the name of that, and of no field as its
-//! name alone. `Item.Potion(20)` is read too. A map is a list of its entries, and a float may be `inf` or `NaN`. A number may be
-//! `0xff`, `0o17` or `0b11`, and have a `_` between two digits, and a comma may follow the last of a list or of the fields.
+//! [`docs/HON.md`](../../../docs/HON.md) has all of it. A struct stands with its name, a variant without its enum's, and one of one field without
+//! the name of that. An `Option` is its value or `None`, and a map a list of its entries.
 //!
 //! A name that the type has not is an error, a struct's own among them, as a person wrote it. A field that is left out is its
 //! default, and `None` where it is an `Option`.
@@ -36,6 +36,7 @@ export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> String {
 /// The value that `text` is.
 export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
     mut from = HonSource.new(heap, text)
+    from.hold_seen()?
     let value = T.decode(&mut from)?
     from.finish()?
     Ok(value.move())

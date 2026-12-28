@@ -1,0 +1,6 @@
+// wrong at 5: `0o` starts a number in base 8
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 026,
+)

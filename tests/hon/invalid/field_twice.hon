@@ -1,0 +1,6 @@
+// wrong at 5: a field is there once
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    name: "mona.game",
+)

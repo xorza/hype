@@ -1,0 +1,6 @@
+// wrong at 5: space is U+0020, a tab and a line end
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 26,
+)

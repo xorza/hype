@@ -1,0 +1,6 @@
+// wrong at 5: digits follow a point
+Save(
+    level: 7,
+    name: "Ann",
+    floats: [1.],
+)

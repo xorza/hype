@@ -1,0 +1,12 @@
+{
+  "name": "mona.game",
+  "version": "0.3.0",
+  "allow_unsafe": [
+    "",
+    " ",
+    "é 日本 😀",
+    "'",
+    "// no comment",
+    "a\tb"
+  ]
+}

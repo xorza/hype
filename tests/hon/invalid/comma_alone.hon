@@ -1,0 +1,6 @@
+// wrong at 5: a comma follows a value
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: [,],
+)

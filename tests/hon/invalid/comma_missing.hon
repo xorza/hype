@@ -1,0 +1,7 @@
+// wrong at 5: a comma stands between two fields
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 26
+    has_unsafe: true,
+)

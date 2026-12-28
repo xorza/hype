@@ -1,0 +1,7 @@
+// wrong at 5: U+0001 is a control character
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    // ab
+    macos: 26,
+)

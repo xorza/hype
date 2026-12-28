@@ -1,0 +1,3 @@
+// wrong at 2: a file is no list of `name = value`
+name = "mona.game"
+version = "0.3.0"

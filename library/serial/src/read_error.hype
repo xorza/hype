@@ -41,6 +41,8 @@ export enum ReadErrorKind {
     NotUtf8,
     /// It was written as a value of a type that is another one now, and that this one cannot be read from.
     OtherType(was: Form, now: Form),
+    /// A character that nobody sees, which stands there as itself and not as its escape.
+    Hidden,
     /// It breaks the rules of its format.
     Malformed,
     /// Something follows the value.
@@ -50,19 +52,7 @@ export enum ReadErrorKind {
 }
 
 @derive(Copy, Eq)
-export enum Kind {
-    Bool,
-    WholeNumber,
-    Number,
-    Char,
-    Text,
-    List,
-    Object,
-    Variant,
-    TypeName,
-    Maybe,
-    Nothing,
-}
+export enum Kind { Bool, WholeNumber, Number, Char, Text, List, Object, Variant, TypeName, Nothing }
 
 impl Show for Kind {
     fn show(self: &Self, out: &mut Writer) {
@@ -76,7 +66,6 @@ impl Show for Kind {
             .Object => "an object",
             .Variant => "the name of a variant",
             .TypeName => "the name of the type",
-            .Maybe => "`None` or `Some`",
             .Nothing => "`()`",
         })
     }
@@ -98,6 +87,7 @@ impl Show for ReadErrorKind {
             .TooDeep => out.write("more than 128 values are in each other"),
             .NotUtf8 => out.write("the text is not UTF-8"),
             .OtherType(was:, now:) => out.write("it was ${was}, and is ${now} now"),
+            .Hidden => out.write("a character that nobody sees stands there"),
             .Malformed => out.write("it is not written by the rules"),
             .MoreAfter => out.write("something follows the value"),
             .OtherFormat => out.write("it is of another format"),

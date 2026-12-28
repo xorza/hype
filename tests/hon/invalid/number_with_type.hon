@@ -1,0 +1,6 @@
+// wrong at 5: the field says the type
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 26_u32,
+)

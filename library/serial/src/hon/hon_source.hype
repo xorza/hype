@@ -1,4 +1,4 @@
-//! Values that are read from the syntax of Hype.
+//! Values that are read from `.hon`.
 
 use core.alloc.Heap
 use core.iter.Iterator
@@ -36,6 +36,24 @@ impl HonSource {
             plain: String.new(heap),
             bare: Vec.new(heap),
         )
+    }
+
+    /// Refuses a character that nobody sees, wherever it stands, as a source file has none.
+    pub fn hold_seen(self: &Self) -> Result<(), ReadError> {
+        let text = self.cursor.text
+        for at in 0..text.len() {
+            // The first byte of each, and of few others.
+            let byte = text.as_bytes()[at]
+            let is_seen = byte >= 0x20 || byte is 0x09 | 0x0a
+            if is_seen && !(byte is 0x7f | 0xc2 | 0xe2 | 0xef) {
+                continue
+            }
+            let c = text[at..].chars().next() else { continue }
+            if c.is_hidden() && !text[at..].starts_with("\r\n") {
+                fail ReadError.new(self.cursor.heap, ReadErrorKind.Hidden, at)
+            }
+        }
+        Ok(())
     }
 
     pub fn finish(self: &mut Self) -> Result<(), ReadError> {
@@ -91,12 +109,23 @@ impl HonSource {
 
     /// Opens the brackets that hold the fields of what was named.
     fn brackets(self: &mut Self) -> Result<(), ReadError> {
-        if self.cursor.open(0x28)? { Ok(()) } else { fail self.cursor.broken() }
+        self.cursor.skip_blank()
+        // Past a line's end `open` would find one that follows no name.
+        if self.cursor.peek() == Some(0x28) && self.cursor.open(0x28)? {
+            Ok(())
+        } else {
+            fail self.cursor.broken()
+        }
     }
 
     /// The type that is next is not `name`.
     fn other_type(self: &Self, name: &TypeName) -> ReadError {
-        self.other(Kind.TypeName).expecting(self.cursor.heap, name.own)
+        let error = self.other(Kind.TypeName)
+        if error.kind() is .WrongKind(_) {
+            error.move().expecting(self.cursor.heap, name.own)
+        } else {
+            error.move()
+        }
     }
 
     /// Reads the digits of `base` that are next to `plain`, and any `_` between two of them.
@@ -397,18 +426,7 @@ impl Source for HonSource {
 
     fn is_some(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
-        if self.eat_name("None") {
-            return Ok(false)
-        }
-        if !self.eat_name("Some") {
-            fail self.other(Kind.Maybe)
-        }
-        self.cursor.pass(0x28)?
-        Ok(true)
-    }
-
-    fn some_end(self: &mut Self) -> Result<(), ReadError> {
-        self.end()
+        Ok(!self.eat_name("None"))
     }
 
     fn list(self: &mut Self) -> Result<usize, ReadError> {
@@ -426,12 +444,14 @@ impl Source for HonSource {
 
     fn has_key(self: &mut Self, count: usize, _len: usize) -> Result<bool, ReadError> {
         if count > 0 {
-            self.end()?
+            self.entry_end()?
         }
         if !self.cursor.has_next(0x5d)? {
             return Ok(false)
         }
-        self.cursor.pass(0x28)?
+        if !self.cursor.open(0x28)? {
+            fail self.cursor.broken()
+        }
         self.label("key")?
         Ok(true)
     }
@@ -485,30 +505,17 @@ impl Source for HonSource {
 
     fn variant(
         self: &mut Self,
-        name: &TypeName,
         _tag: &Str,
         _count: usize,
         place_of: &fn(&Str) -> Option<usize>,
     ) -> Result<Found, ReadError> {
         self.cursor.skip_space()
-        mut found = self.peek_name()
+        let found = self.peek_name()
         if found.is_empty() {
             fail self.other(Kind.Variant)
         }
-        let start = self.cursor.at
+        let place = place_of(found) else { fail self.cursor.error(ReadErrorKind.Unknown) }
         self.cursor.at += found.len()
-        if self.cursor.eat(0x2e) {
-            if !is_type(name, found) {
-                self.cursor.at = start
-                fail self.other_type(name)
-            }
-            found = self.peek_name()
-            self.cursor.at += found.len()
-        }
-        let place = place_of(found) else {
-            self.cursor.at -= found.len()
-            fail self.cursor.error(ReadErrorKind.Unknown)
-        }
         Ok(Found(place:, tag_at: None, is_wrapped: false))
     }
 
@@ -529,10 +536,9 @@ impl Source for HonSource {
 }
 
 impl HonSource {
-    /// Goes past the bracket that ends one value, and a comma before it.
-    fn end(self: &mut Self) -> Result<(), ReadError> {
-        self.cursor.skip_space()
-        self.cursor.eat(0x2c).drop()
-        self.cursor.pass(0x29)
+    /// The entry of a map ends, whose two values were read.
+    fn entry_end(self: &mut Self) -> Result<(), ReadError> {
+        self.cursor.is_first = false
+        if self.cursor.has_next(0x29)? { fail self.cursor.broken() } else { Ok(()) }
     }
 }

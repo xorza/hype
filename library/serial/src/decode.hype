@@ -39,10 +39,8 @@ export trait Decode {
     fn decode_fields<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime if Self.is_enum {
             comptime TAG: &Str = tag_of<Self>()
-            comptime NAME: TypeName = type_name<Self>()
             let start = from.at()
             let found = from.variant(
-                &NAME,
                 TAG,
                 Self.variants.len(),
                 |name| variant_named<Self>(name, S.names()),

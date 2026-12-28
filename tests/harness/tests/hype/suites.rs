@@ -391,6 +391,8 @@ fn ir() {
 #[ignore = "`cargo gate-self` runs it"]
 fn the_packages_of_the_repository_pass_their_tests() {
     let above = repository_beside("self-tests");
+    let cases = Path::new("tests/hon");
+    copy_tree(&repository().join(cases), &above.join(cases), 0);
     let run = hype(&above, &["test"]);
     assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
     assert!(!run.stderr.contains(": warning: "), "{}", run.stderr);

@@ -1,0 +1,12 @@
+// Above the value.
+Package( // after a bracket
+    // Between two fields.
+    name: "mona.game", // after a comma
+    //// Four slashes.
+    version: // after a colon
+        "0.3.0", // with "quotes", and ) and ]
+    allow_unsafe: [
+        // Alone, before a bracket.
+    ],
+)
+// Below it, with no line end.

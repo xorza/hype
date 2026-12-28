@@ -1,0 +1,6 @@
+// wrong at 5: a colon follows the name of a field
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos = 26,
+)

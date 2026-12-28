@@ -1,4 +1,4 @@
-//! What a value is in Hype's syntax, and what is read as one.
+//! What a value is in `.hon`, and what is read as one.
 @when(test) module
 
 use core.alloc.Heap
@@ -118,7 +118,7 @@ test "each kind of value is written and comes back" fn(heap: Heap) {
     is_text(
         heap,
         &all,
-        "All(a: (), b: Nothing(), c: [], d: [0.1, -1.0, inf], e: '\\'', f: [(key: \"k\", value: [Right, Left]), (key: \"l\", value: [])], g: Err(-9223372036854775808), h: Some(Place(x: 1.5, y: -2.0)), i: Holder(of: Some(3)), j: [(key: 5, value: [(key: 1, value: 2), (key: 3, value: 4)])])",
+        "All(a: (), b: Nothing(), c: [], d: [0.1, -1.0, inf], e: '\\'', f: [(key: \"k\", value: [Right, Left]), (key: \"l\", value: [])], g: Err(-9223372036854775808), h: Place(x: 1.5, y: -2.0), i: Holder(of: 3), j: [(key: 5, value: [(key: 1, value: 2), (key: 3, value: 4)])])",
     )
     let pretty = hon.write(heap, &all, Layout.Pretty)
     let whole = "
@@ -136,12 +136,12 @@ test "each kind of value is written and comes back" fn(heap: Heap) {
                 (key: "l", value: []),
             ],
             g: Err(-9223372036854775808),
-            h: Some(Place(
+            h: Place(
                 x: 1.5,
                 y: -2.0,
-            )),
+            ),
             i: Holder(
-                of: Some(3),
+                of: 3,
             ),
             j: [
                 (key: 5, value: [
@@ -201,8 +201,8 @@ test "it reads what a person writes" fn(heap: Heap) {
         // The first.
         Save( // of Ann
             name : "\\x41nn\\u{21}", level: 0x1_f,//
-            items: [Item.Key, Potion ( 2_0 , ), Map(folds: Some(0b11,), of: "\\$",),],
-            place: Some(Place(y: -1e-1, x: 0)),
+            items: [Key, Potion ( 2_0 , ), Map(folds: 0b11, of: "\\$",),],
+            place: Place(y: -1e-1, x: 0),
         )
         // The last.
     "
@@ -238,8 +238,8 @@ enum Gear {
 test "what was called otherwise is read by its old name too" fn(heap: Heap) {
     reads(heap, "Hero(lvl: 1)", Champion(level: 1, note: None, lives: 3))
     reads(heap, "Champion(level: 1)", Champion(level: 1, note: None, lives: 3))
-    reads(heap, "Thing.Blade(cut: Some(1), weight: 2)", Gear.Sword(sharpness: Some(1), weight: 2))
-    reads(heap, "Gear.Sword(weight: 2)", Gear.Sword(sharpness: None, weight: 2))
+    reads(heap, "Blade(cut: 1, weight: 2)", Gear.Sword(sharpness: Some(1), weight: 2))
+    reads(heap, "Sword(weight: 2)", Gear.Sword(sharpness: None, weight: 2))
 }
 
 test "what is wrong is told with its place" fn(heap: Heap) {
@@ -249,6 +249,7 @@ test "what is wrong is told with its place" fn(heap: Heap) {
         "expected the name of the type, `Champion`, at 0",
     )
     is_wrong<Champion>(heap, " (level: 1)", "expected the name of the type, `Champion`, at 1")
+    is_wrong<Champion>(heap, "/// a", "it is not written by the rules, at 0")
     is_wrong<Champion>(heap, "Champion", "it ends within a value, at 8")
     is_wrong<Champion>(heap, "Champion[level: 1]", "it is not written by the rules, at 8")
     is_wrong<Champion>(heap, "Champion(levle: 1)", "levle: no field or variant has this name, at 9")
@@ -262,22 +263,22 @@ test "what is wrong is told with its place" fn(heap: Heap) {
         "Champion(level: 256)",
         "level: the number does not fit its type, at 16",
     )
-    is_wrong<Champion>(
-        heap,
-        "Champion(level: 1, note: \"a\")",
-        "note: expected `None` or `Some`, at 25",
-    )
+    is_wrong<Champion>(heap, "Champion(level: 1, note: 5)", "note: expected a text, at 25")
     is_wrong<Champion>(heap, "Champion(level: 1) 2", "something follows the value, at 19")
     is_wrong<Champion>(heap, "Champion(level: 1,,)", "it is not written by the rules, at 18")
     is_wrong<Vec<Gear>>(heap, "[Bow(1), Axe]", "[1]: no field or variant has this name, at 9")
-    is_wrong<Gear>(heap, "Item.Bow(1)", "expected the name of the type, `Gear`, at 0")
-    is_wrong<Gear>(heap, "Gear.Axe(1)", "no field or variant has this name, at 5")
+    is_wrong<Gear>(heap, "Gear.Bow(1)", "no field or variant has this name, at 0")
     is_wrong<Gear>(heap, "Bow", "it ends within a value, at 3")
     is_wrong<Gear>(heap, "Bow()", "arrows: it is not there, at 0")
     is_wrong<Gear>(heap, "Bow(1, 2)", "it is not written by the rules, at 7")
     is_wrong<Gear>(heap, "Bow(arrows: 1)", "arrows: expected a whole number, at 4")
     is_wrong<Gear>(heap, "7", "expected the name of a variant, at 0")
-    is_wrong<Option<u8>>(heap, "Some(1, 2)", "it is not written by the rules, at 8")
+    is_wrong<Option<u8>>(heap, "Some(1)", "expected a whole number, at 0")
+    is_wrong<Champion>(
+        heap,
+        "Champion(level: 1,\n// \u{202e}\n)",
+        "a character that nobody sees stands there, at 22",
+    )
     is_wrong<OrderedMap<u8, u8>>(
         heap,
         "[(key: 1, value: 2), (key: 1, value: 3)]",
@@ -349,11 +350,11 @@ test "a text is by the rules of a literal" fn(heap: Heap) {
 fn nested(heap: Heap, count: usize) -> String {
     mut line = String.new(heap)
     for _ in 0..count - 1 {
-        line.append("Tree(value: 1, under: [], next: Some(")
+        line.append("Tree(value: 1, under: [], next: ")
     }
     line.append("Tree(value: 1, under: [], next: None)")
     for _ in 0..count - 1 {
-        line.append("))")
+        line.append(")")
     }
     line.move()
 }
@@ -363,6 +364,31 @@ test "128 values in each other are read, and one more is an error" fn(heap: Heap
     let read: Result<Tree, ReadError> = hon.read(heap, nested(heap, 127).as_str())
     assert(read is Ok(_))
     let read: Result<Tree, ReadError> = hon.read(heap, nested(heap, 128).as_str())
+    assert(error_of(read.move()).kind() == ReadErrorKind.TooDeep)
+}
+
+/// One with a map of itself.
+@derive(Decode)
+struct Web { of: OrderedMap<u8, Web> }
+
+/// `count` of them, each in the one before it.
+fn webs(heap: Heap, count: usize) -> String {
+    mut line = String.new(heap)
+    for _ in 0..count - 1 {
+        line.append("Web(of: [(key: 1, value: ")
+    }
+    line.append("Web(of: [])")
+    for _ in 0..count - 1 {
+        line.append(")])")
+    }
+    line.move()
+}
+
+test "the brackets of an entry count too" fn(heap: Heap) {
+    // Three for each but the last, which has two: 3 * 42 + 2 is 128.
+    let read: Result<Web, ReadError> = hon.read(heap, webs(heap, 43).as_str())
+    assert(read is Ok(_))
+    let read: Result<Web, ReadError> = hon.read(heap, webs(heap, 44).as_str())
     assert(error_of(read.move()).kind() == ReadErrorKind.TooDeep)
 }
 

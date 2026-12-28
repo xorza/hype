@@ -1,0 +1,10 @@
+Save(
+    level: 7,
+    name: "Ann",
+    scores: [
+        (key: "Bo", value: 1_000),
+        (key: "", value: 0,),
+    ],
+    nothing: (),
+    empty: Nothing(),
+)

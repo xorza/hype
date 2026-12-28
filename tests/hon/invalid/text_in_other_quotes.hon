@@ -1,0 +1,6 @@
+// wrong at 5: one character stands in `'`
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: ['hype.std'],
+)

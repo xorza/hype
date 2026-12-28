@@ -1,0 +1,6 @@
+// wrong at 5: one field stands without its name
+Save(
+    level: 7,
+    name: "Ann",
+    items: [Potion(heals: 20)],
+)

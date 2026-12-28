@@ -1,0 +1,6 @@
+// wrong at 5: a variant stands without its enum
+Save(
+    level: 7,
+    name: "Ann",
+    items: [Item.Key],
+)

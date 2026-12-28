@@ -1,0 +1,6 @@
+// wrong at 5: a map is a list of its entries
+Save(
+    level: 7,
+    name: "Ann",
+    scores: {"Bo": 1},
+)

@@ -1,0 +1,7 @@
+// wrong at 5: a text ends on its line
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    allow_unsafe: ["hype.
+    std"],
+)

@@ -1,0 +1,6 @@
+// wrong at 5: 2 is no digit in base 2
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+    macos: 0b12,
+)

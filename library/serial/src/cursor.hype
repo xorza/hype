@@ -15,7 +15,8 @@ comptime DEPTH_MAX: usize = 128
 pub enum Rules {
     /// Space, and a comma between two values.
     Json,
-    /// Comments too, and a comma after the last value.
+    /// Comments too, and a comma after the last value. A comma and a colon stand on the line of what they follow, as a line's end ends a
+    /// value in Hype.
     Hon,
 }
 
@@ -48,10 +49,8 @@ impl Cursor {
 
     /// What stands here is by no rule of the format.
     pub fn broken(self: &Self) -> ReadError {
-        self.error(match self.peek() {
-            Some(_) => ReadErrorKind.Malformed,
-            None => ReadErrorKind.CutShort,
-        })
+        let is_cut = self.next_at() == self.text.len()
+        self.error(if is_cut { ReadErrorKind.CutShort } else { ReadErrorKind.Malformed })
     }
 
     pub fn peek(self: &Self) -> Option<u8> {
@@ -64,16 +63,27 @@ impl Cursor {
         loop {
             let rest = &self.text.as_bytes()[at..]
             at += rest.iter().position(|byte| !is_space(*byte)) else rest.len()
-            if self.rules == Rules.Json || !self.text[at..].starts_with("//") {
+            let rest = &self.text[at..]
+            // A fourth slash makes a comment of what is documentation in Hype.
+            let is_doc = rest.starts_with("//!") ||
+                rest.starts_with("///") && !rest.starts_with("////")
+            if self.rules == Rules.Json || !rest.starts_with("//") || is_doc {
                 return at
             }
-            let rest = &self.text.as_bytes()[at..]
+            let rest = rest.as_bytes()
             at += rest.iter().position(|byte| *byte == 0x0a) else rest.len()
         }
     }
 
     pub fn skip_space(self: &mut Self) {
         self.at = self.next_at()
+    }
+
+    /// Goes past space that leaves no line.
+    pub fn skip_blank(self: &mut Self) {
+        while self.peek() is Some(0x20 | 0x09) {
+            self.at += 1
+        }
     }
 
     /// Goes past `byte`, where it is next.
@@ -85,9 +95,12 @@ impl Cursor {
         is_there
     }
 
-    /// Goes past `byte`, which stands between values, and the space before it.
+    /// Goes past `byte`, which stands after a name or a value, and the space before it.
     pub fn pass(self: &mut Self, byte: u8) -> Result<(), ReadError> {
-        self.skip_space()
+        match self.rules {
+            .Json => self.skip_space(),
+            .Hon => self.skip_blank(),
+        }
         if self.eat(byte) { Ok(()) } else { fail self.broken() }
     }
 
@@ -117,6 +130,7 @@ impl Cursor {
 
     /// Whether something follows before `bracket`, which it goes past, as past the comma between two.
     pub fn has_next(self: &mut Self, bracket: u8) -> Result<bool, ReadError> {
+        let end = self.at
         self.skip_space()
         let is_first = replace(&mut self.is_first, false)
         if self.close(bracket) {
@@ -125,6 +139,7 @@ impl Cursor {
         if is_first {
             return Ok(true)
         }
+        self.at = end
         self.pass(0x2c)?
         self.skip_space()
         Ok(self.rules == Rules.Json || !self.close(bracket))

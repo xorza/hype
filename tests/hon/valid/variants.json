@@ -1,0 +1,39 @@
+{
+  "level": 7,
+  "name": "Ann",
+  "items": [
+    "Key",
+    {
+      "Potion": {
+        "heals": 20
+      }
+    },
+    {
+      "Potion": {
+        "heals": 20
+      }
+    },
+    {
+      "Map": {
+        "of": "north",
+        "folds": 2
+      }
+    },
+    {
+      "Map": {
+        "of": "south",
+        "folds": null
+      }
+    },
+    {
+      "Map": {
+        "of": "west",
+        "folds": null
+      }
+    }
+  ],
+  "place": {
+    "x": 1.5,
+    "y": -2.0
+  }
+}

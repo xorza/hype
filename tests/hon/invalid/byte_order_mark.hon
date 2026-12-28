@@ -1,0 +1,5 @@
+﻿// wrong at 1: the first character of a file is seen
+Package(
+    name: "mona.game",
+    version: "0.3.0",
+)
