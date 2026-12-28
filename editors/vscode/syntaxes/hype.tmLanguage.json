@@ -371,8 +371,8 @@
           }
         },
         {
-          "comment": "`local` is no keyword: it is one before a declaration.",
-          "match": "(?<![A-Za-z0-9_.])local(?=\\s+(?!(?:in|is|else|catch|as)\\b)[A-Za-z_])",
+          "comment": "`local` is no keyword: it is one before a declaration, and not before the `from` of a result.",
+          "match": "(?<![A-Za-z0-9_.])local(?=\\s+(?!(?:in|is|else|catch|as)\\b|from\\s+[a-z_(])[A-Za-z_])",
           "name": "storage.modifier.hype"
         },
         {
@@ -396,6 +396,9 @@
             {
               "match": "\\bself\\b",
               "name": "variable.language.self.hype"
+            },
+            {
+              "include": "#name"
             }
           ]
         },
@@ -506,6 +509,10 @@
         {
           "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
           "name": "entity.name.type.hype"
+        },
+        {
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b",
+          "name": "variable.other.hype"
         }
       ]
     },

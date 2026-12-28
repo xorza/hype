@@ -456,6 +456,8 @@ EXPECTATIONS = r"""
 (attribute value: (generic base: (name) @p03.entity.other.attribute-name))
 (attribute value: (call callee: (name) @p03.entity.other.attribute-name))
 (attribute value: (call callee: (generic base: (name) @p03.entity.other.attribute-name)))
+(attribute value: (field base: (name) @p03.entity.other.attribute-name))
+(attribute value: (generic base: (field base: (name) @p03.entity.other.attribute-name)))
 (when "@" @p03.punctuation.definition.attribute)
 (when "when" @p03.entity.other.attribute-name)
 (file "module" @p03.keyword.other)
@@ -502,6 +504,7 @@ EXPECTATIONS = r"""
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)
 ["->" "=>" (ellipsis) (rest)] @p09.keyword.operator
+((name) @p10.variable.other (#match? @p10.variable.other "^[a-z_]"))
 """
 
 CAPTURE = re.compile(

@@ -62,6 +62,8 @@ Decisions:
   spelling and the token beside it. Exact colors are the semantic tokens of `hype lsp`, which it does
   not start yet. Refused: tree-sitter compiled to wasm inside an
   extension of code, a dependency on `web-tree-sitter` and a build of its own.
+- **Every plain name in VS Code is `variable.other`**, a field before its `:` too, as in [Rust's grammar](https://github.com/microsoft/vscode/blob/main/extensions/rust/syntaxes/rust.tmLanguage.json),
+  so the fields of a `.hon` file have a color. Refused: a scope of a property there, as tokens alone do not tell a field from a parameter.
 - **The extension holds no code and no dependency**: a manifest and JSON, loaded as they are.
 - **`check_grammars.py` holds the TextMate grammar to the tree-sitter one**: each token the
   tree-sitter grammar finds in the corpus must carry the scope its kind expects. `textmate.py`
