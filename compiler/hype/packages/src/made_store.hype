@@ -3,9 +3,10 @@
 //! What cannot be read is a miss, and what cannot be written is not kept.
 
 use byte_size.ByteSize
-use collections.sha256.{DIGEST_LEN, digest}
+use collections.sha256.DIGEST_LEN
 use core.alloc.Heap
 use core.cmp.Eq
+use core.hash.Hasher
 use core.io_error.IoError
 use core.marker.Copy
 use core.number.Parse
@@ -38,8 +39,10 @@ comptime TAG: &Str = "Signature: 8a477f597d28d172789f06886806bc55\n"
 /// How old the time of the last use gets before a use sets it, and how old what a run left behind is.
 comptime HOUR_S: i64 = 3600
 
-/// What stands behind the bytes of an entry: their hash, and its key.
-comptime END_LEN: usize = 2 * DIGEST_LEN
+comptime CHECKSUM_LEN: usize = 8
+
+/// What stands behind the bytes of an entry: their checksum, and its key.
+comptime END_LEN: usize = CHECKSUM_LEN + DIGEST_LEN
 
 /// What an entry is, each kind in a folder of its own.
 @derive(Copy, Eq)
@@ -243,7 +246,12 @@ impl MadeStore {
     }
 
     fn end_of(self: &Self, bytes: &[u8], key: Key) -> Vec<u8> {
-        mut end = Vec.from_slice(self.heap, &digest(bytes))
+        mut hasher = Hasher.new()
+        hasher.add_bytes(bytes)
+        mut end = Vec.new(self.heap)
+        for nth in 0..CHECKSUM_LEN {
+            end.push(u8.wrapping_from(hasher.finish() >> 8 * u64.from(nth)))
+        }
         end.push_all(&key.digest)
         end
     }

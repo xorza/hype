@@ -114,6 +114,7 @@ By the text of each function after its last optimization, `check --dump ir`, whi
 
 - **To list 20,000 files in 256 folders and ask the size of each** takes 27 ms on an SSD, with what the system had of them in memory.
 - **SHA-256 of 4.5 MB** takes the compiler [23 ms](../../compiler/hype/driver/AGENTS.md) with one thread. Its own source is 5.7 MB, `core` and `std` 1.4 MB.
+- **A checksum in place of SHA-256 at the end of each entry**, 2026-12-28, by a package of 3 lines that uses `std`, whose record is 1.9 MB, on one core: a check takes 63 ms and not 71, a build 77 and not 85. SHA-256 had been a tenth of either, and the checksum is 0.7%.
 
 ## What others do
 

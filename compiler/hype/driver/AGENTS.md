@@ -18,8 +18,8 @@ It keeps what it found right, built and saw pass, and takes it again where nothi
 What is kept:
 
 - **A dependency that is known to be right has its bodies checked as they are reached**, as those of `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.
-- **The record of a dependency has its bodies as they were checked, and a build [takes them](../sema/AGENTS.md#the-bodies-of-a-dependency-that-is-right) in place of a check.** The editor leaves them too, as the build after it finds the record there. Read whole, by a thread for each package, as its hash is of all of it. Refused:
-  a file of their own beside the record, by which a package may be right with no bodies; a list with a hash for each body, so that only what is reached is read, as the hash of all is less than a twentieth of a build. Cost: 1.7 MB for `std`, 5.6 for the largest package here.
+- **The record of a dependency has its bodies as they were checked, and a build [takes them](../sema/AGENTS.md#the-bodies-of-a-dependency-that-is-right) in place of a check.** The editor leaves them too, as the build after it finds the record there. Read whole, by a thread for each package, as its checksum is of all of it. Refused:
+  a file of their own beside the record, by which a package may be right with no bodies; a list with a checksum for each body, so that only what is reached is read, as the checksum of all is a hundredth of a small build. Cost: 1.7 MB for `std`, 5.6 for the largest package here.
 - **A package is recorded only where its check is whole and tells nothing**: every body, every default and every instance its own bodies reach, with no error and no warning. So nothing is kept of what was told, and what is wrong is told each time.
 - **One that is asked for and one that is a dependency have two records**, as the warnings of a dependency are told to nobody. All that is asked for has one key together, as what a member of a workspace is told depends on who asks for it. Cost: an edit of one checks them all.
 - **The record of a dependency has the effects it uses**, as `allow_effects` is held to every body, reached or not.
@@ -35,7 +35,8 @@ What a key is made of:
 - **The compiler by the build id that the linker gives every executable**, which it reads of itself, first of all. Refused: its version, which two builds of one commit's changes share; a hash of its file at each start. Cost: on macOS and Windows one that is replaced between its start and that moment is taken for the new
   one. One with no such id, as the bootstrap builds the first `hype` for Linux, takes and keeps nothing.
 - **The target, whether a program, tests or benches are built, the value of each option by the text that sets it, and the keys of the package's dependencies**, `core`'s among them, which itself is made without its own.
-- **The whole key stands in the entry too, and a hash of it with the bytes ends it.** An entry that is cut short, damaged or of another key is a miss, told to nobody and written again. Refused: an error, as for a fetched package, which nobody can make again without a network.
+- **An entry ends with a checksum of its bytes and with the whole key.** One that is cut short, damaged or of another key is a miss, told to nobody and written again. The checksum is the 64 bits that a `Map` hashes by, as it is held against accidents alone: [ccache](https://github.com/ccache/ccache/blob/master/src/ccache/core/cacheentry.hpp) has XXH3 there.
+  Refused: SHA-256, [a tenth](../../../docs/research/2026-12-26-compiler-cache.md#the-disk) of a small build that uses `std`, as whoever can write the folder can make that too; an error, as for a fetched package, which nobody can make again without a network.
 
 Tests:
 
