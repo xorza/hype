@@ -19,7 +19,7 @@ use crate::compiler::scratch_left_in;
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS, debug_file, debug_path, executable, executable_name, mark};
 use crate::program::Program;
-use crate::run::{End, Run, ended, gave, printed, spawn};
+use crate::run::{End, Run, ended, gave, printed};
 
 fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
     let silent = printed("");
@@ -310,8 +310,8 @@ fn modes_and_pipes(asked: Compiler, above: &Path, target: &str) {
         assert_eq!(mode & 0o777, expected, "{mask}");
     }
     let pipe = above.join("pipe");
-    let mut made = spawn(Command::new("mkfifo").arg(&pipe)).unwrap();
-    assert!(made.wait().unwrap().success());
+    let made = ended(Command::new("mkfifo").arg(&pipe), above);
+    assert_eq!(made, printed(""));
     let args = ["build", "pong", "--target", target, "--output", "pipe"];
     let error = gave(1, "", "pipe: error: is no file\n");
     assert_eq!(asked.run(above, &args), error);

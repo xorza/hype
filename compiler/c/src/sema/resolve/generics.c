@@ -272,7 +272,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         if (c->checked->named.collecting && value->value.constant->references) {
             // Whether it is wrong itself hangs on the values it names.
             *out = value_parameter(c, value->value.constant, n, type);
-            return c->collect;
+            return c->collect != NULL;
         }
     } else if (value && value->node->kind == N_COMPTIME_LET) {
         constant = value->value.constant;

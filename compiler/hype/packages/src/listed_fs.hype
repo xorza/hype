@@ -14,7 +14,7 @@ use std.time.Time
 /// Files that are only read, by their paths, which are all there is. It keeps the path of each that was opened.
 export struct ListedFs {
     pub heap: Heap,
-    folder: String,
+    pub folder: String,
     files: Vec[Listed],
     opened: Mutex[Vec[Opened]],
 }

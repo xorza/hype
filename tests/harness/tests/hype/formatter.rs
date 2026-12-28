@@ -492,6 +492,8 @@ fn a_text_is_formatted_from_the_standard_input() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_is_formatted_with_its_members() {
     let root = workspace("formatter/workspace");
+    // The path of the repository is in its file, and how long that is says how the lines are laid out.
+    assert_eq!(hype(&root, &["fmt"]).end, End::Status(0));
     assert_eq!(hype(&root, &["fmt", "--check"]), gave(0, "", ""));
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     let file = fs::read_to_string(root.join("workspace.hype")).unwrap();

@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
 use core.panic.{assert, panic}
+use core.path.{join, parent}
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
@@ -77,6 +78,22 @@ impl GivenFs {
     export fn new(heap: Heap, given: &ListedFs, disk: &dyn Fs) -> GivenFs from (given, disk) {
         GivenFs(given:, disk:, opened: Mutex.new(Vec.new(heap)))
     }
+
+    /// How `disk` finds what is at `path`, or `None` where that is in the folder of what is given, of whose folders `disk`
+    /// knows none: a path through them is told from where it leaves.
+    fn on_disk(self: &Self, path: &Str) -> Option[String] {
+        if self.given.is_inside(path) {
+            return None
+        }
+        let heap = self.given.heap
+        mut inside = path
+        while !self.given.is_inside(inside) {
+            inside = parent(inside) else { return Some(String.from(heap, path)) }
+        }
+        let rest = &path[inside.len()..]
+        let rest = rest.strip_prefix('/') else { rest }
+        Some(join(heap, self.given.folder.as_str(), rest))
+    }
 }
 
 impl Fs for GivenFs
@@ -86,10 +103,9 @@ impl Fs for GivenFs
             fail IoError.NoPermission
         }
         let heap = self.given.heap
-        let bytes = if self.given.is_inside(path) {
-            with Fs = self.given { read_bytes(heap, path)? }
-        } else {
-            with Fs = self.disk { read_bytes(heap, path)? }
+        let bytes = match self.on_disk(path) {
+            Some(path) => with Fs = self.disk { read_bytes(heap, path.as_str())? },
+            None => with Fs = self.given { read_bytes(heap, path)? },
         }
         self.opened.lock(move |opened| {
             opened.push(Opened(bytes: bytes.move(), read_size: 0))
@@ -117,17 +133,17 @@ impl Fs for GivenFs
     }
 
     fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
-        if self.given.is_inside(path) {
-            return with Fs = self.given { Fs.info(path) }
+        match self.on_disk(path) {
+            Some(path) => self.disk.info(path.as_str()),
+            None => with Fs = self.given { Fs.info(path) },
         }
-        self.disk.info(path)
     }
 
     fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
-        if self.given.is_inside(path) {
-            return with Fs = self.given { Fs.is_program(path) }
+        match self.on_disk(path) {
+            Some(path) => self.disk.is_program(path.as_str()),
+            None => with Fs = self.given { Fs.is_program(path) },
         }
-        self.disk.is_program(path)
     }
 
     fn list(
@@ -135,17 +151,17 @@ impl Fs for GivenFs
         heap: Heap,
         path: &Str,
     ) -> Result[Vec[Result[String, NotUtf8Name]], IoError] {
-        if self.given.is_inside(path) {
-            return with Fs = self.given { Fs.list(heap, path) }
+        match self.on_disk(path) {
+            Some(path) => self.disk.list(heap, path.as_str()),
+            None => with Fs = self.given { Fs.list(heap, path) },
         }
-        self.disk.list(heap, path)
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
-        if self.given.is_inside(path) {
-            return with Fs = self.given { Fs.real_path(heap, path) }
+        match self.on_disk(path) {
+            Some(path) => self.disk.real_path(heap, path.as_str()),
+            None => with Fs = self.given { Fs.real_path(heap, path) },
         }
-        self.disk.real_path(heap, path)
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
@@ -243,6 +259,9 @@ test "what is given is all of its folder, and the rest is the disk's" fn(heap: H
                 (path: "gone", text: Err(IoError.NotFound)),
                 (path: "src", text: Err(IoError.IsAFolder)),
                 (path: "../ab/x", text: Ok("disk")),
+                (path: "src/../../ab/x", text: Ok("disk")),
+                (path: "/w/a/src/../../ab/x", text: Ok("disk")),
+                (path: "/w/ab/x", text: Ok("disk")),
             ] {
                 let found = match File.open(*path, OpenMode.Read) {
                     Ok(file) => {
