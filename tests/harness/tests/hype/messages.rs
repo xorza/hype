@@ -6,6 +6,7 @@ use std::path::Path;
 
 use harness::{Suite, hype_files, repository};
 
+use crate::asked::Compiler;
 use crate::texts::{Text, strings};
 
 /// What a file of the compiler starts its tests with, which come after its code.
@@ -48,7 +49,7 @@ fn expected() -> String {
     });
     let tests: Vec<String> = tests.collect();
     let tests: Vec<Text<'_>> = tests.iter().map(|code| Text::module(code)).collect();
-    for text in strings(&tests).concat() {
+    for text in strings(Compiler::Peer, &tests).concat() {
         all += &text;
         all.push('\n');
     }
@@ -84,7 +85,7 @@ fn each_text_of_an_error_is_shown_by_a_test() {
     });
     let codes: Vec<String> = codes.collect();
     let codes: Vec<Text<'_>> = codes.iter().map(|code| Text::module(code)).collect();
-    let texts = strings(&codes).concat();
+    let texts = strings(Compiler::Peer, &codes).concat();
     // It is the errors that were read.
     assert!(texts.len() > 500, "{}", texts.len());
     for text in texts {

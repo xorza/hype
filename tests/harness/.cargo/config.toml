@@ -13,5 +13,9 @@ gate-test = "test --tests --no-fail-fast --all-features"
 gate-self = "test --test hype --all-features -- --ignored --skip debugger:: --skip changed::"
 # What either compiler makes of changed copies of the cases: most of the work of these tests, and so apart.
 gate-changed = "test --test hype --all-features -- --ignored changed::"
+# The three as one run, by which none waits for another's last test. The gate of a machine; CI has a job or a step for each.
+gate-all = "test --tests --no-fail-fast --all-features -- --include-ignored --skip debugger::"
 # What the gate leaves out, and CI runs: the tests that start the system's debugger.
 gate-debug = "test --test hype --all-features -- --ignored debugger::"
+# The tables of what the tests started, from the file that `HYPE_METRICS` named for a lane.
+metrics = "run --quiet --bin metrics --"

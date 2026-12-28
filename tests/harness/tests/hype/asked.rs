@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use crate::SCRATCH;
-use crate::bootstrap::{BOOTSTRAP, test_tool};
+use crate::bootstrap::{Bootstrap, PEER, UNDER_TEST};
 use crate::compiler::COMPILER;
 use crate::host::HOST;
 use crate::run::{Run, ended, run_of, try_output_of};
@@ -16,25 +16,43 @@ pub(crate) static NOWHERE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Compiler {
+    /// The build that is under test.
     InC,
+    /// The one that `hype` is held to.
+    Peer,
     InHype,
 }
 
 impl Compiler {
-    pub(crate) const BOTH: [Self; 2] = [Self::InC, Self::InHype];
+    pub(crate) const BOTH: [Self; 2] = [Self::Peer, Self::InHype];
 
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::InC => "bootstrap-c",
+            Self::InC | Self::Peer => "bootstrap-c",
             Self::InHype => "hype",
         }
     }
 
     pub(crate) fn path(self) -> &'static Path {
-        match self {
-            Self::InC => &BOOTSTRAP,
-            Self::InHype => &COMPILER,
+        // Not `map_or`, by which the one in Hype is built whichever is asked.
+        match self.bootstrap() {
+            Some(bootstrap) => bootstrap.compiler(),
+            None => &COMPILER,
         }
+    }
+
+    /// `None` of the one in Hype.
+    fn bootstrap(self) -> Option<&'static Bootstrap> {
+        match self {
+            Self::InC => Some(&UNDER_TEST),
+            Self::Peer => Some(&PEER),
+            Self::InHype => None,
+        }
+    }
+
+    /// A test tool of one in C.
+    pub(crate) fn tool(self, name: &str) -> Command {
+        Command::new(self.bootstrap().unwrap().tool(name))
     }
 
     pub(crate) fn command(self) -> Command {
@@ -48,8 +66,8 @@ impl Compiler {
 
     pub(crate) fn runner(self, target: &str) -> Command {
         match self {
-            Self::InC => {
-                let mut command = Command::new(test_tool("interpret"));
+            Self::InC | Self::Peer => {
+                let mut command = self.tool("interpret");
                 command.args(["--target", target]);
                 command
             }
@@ -63,8 +81,8 @@ impl Compiler {
     }
 
     /// What the interpreter gives of the case whose files are `given`.
-    pub(crate) fn interpret_given(target: &str, given: &str, limit: Duration) -> Run {
-        let mut command = Self::InC.runner(target);
+    pub(crate) fn interpret_given(self, target: &str, given: &str, limit: Duration) -> Run {
+        let mut command = self.runner(target);
         command.args(["--stdin", "."]).current_dir(&*NOWHERE);
         run_of(try_output_of(&mut command, given.as_bytes(), limit).unwrap())
     }
@@ -76,7 +94,7 @@ impl Compiler {
     /// The folder `name` of a test that asks this one, as another may ask the other at once.
     pub(crate) fn place(self, name: &str) -> String {
         match self {
-            Self::InC => String::from(name),
+            Self::InC | Self::Peer => String::from(name),
             Self::InHype => format!("self/{name}"),
         }
     }

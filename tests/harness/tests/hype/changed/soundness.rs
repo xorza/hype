@@ -140,7 +140,7 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
         }
     }
     let texts: Vec<Text<'_>> = changed.iter().map(|it| Text::module(&it.text)).collect();
-    let mut facts = facts(&texts).into_iter();
+    let mut facts = facts(Compiler::Peer, &texts).into_iter();
     changed.retain(|_| facts.next().unwrap().parses);
     changed
 }
@@ -167,7 +167,7 @@ fn no_accepted_program_does_what_is_undefined() {
         let changed = changed(&cases, count);
         let runs = side_by_side(&changed, |_, it| {
             let case = it.case.with_text(it.file, &it.text);
-            Compiler::interpret_given(*HOST, &Program::given("", &case), LIMIT)
+            Compiler::Peer.interpret_given(*HOST, &Program::given("", &case), LIMIT)
         });
         run_count += runs.len();
         for (it, run) in changed.iter().zip(runs) {

@@ -19,7 +19,7 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": true,
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": false,
         "HYPE_SANITIZER": "none",
-        "BUILD_TESTING": true
+        "HYPE_TEST_TOOLS": true
       }
     },
     {
@@ -81,90 +81,61 @@
     { "name": "release-dev", "configurePreset": "release-dev", "configuration": "Release" },
     { "name": "release", "configurePreset": "release", "configuration": "Release" }
   ],
-  "testPresets": [
-    {
-      "name": "base",
-      "hidden": true,
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "jobs": "" }
-    },
-    { "name": "native", "inherits": "base", "configurePreset": "native", "configuration": "Debug" },
-    { "name": "tcc", "inherits": "base", "configurePreset": "tcc" },
-    { "name": "gcc", "inherits": "base", "configurePreset": "gcc" },
-    {
-      "name": "debug",
-      "inherits": "base",
-      "configurePreset": "debug",
-      "environment": { "MALLOC_PERTURB_": "165" }
-    },
-    { "name": "asan", "inherits": "base", "configurePreset": "asan" },
-    { "name": "msan", "inherits": "base", "configurePreset": "msan" },
-    { "name": "release-dev", "inherits": "base", "configurePreset": "release-dev", "configuration": "Release" },
-    { "name": "release", "inherits": "base", "configurePreset": "release", "configuration": "Release" }
-  ],
   "workflowPresets": [
     {
       "name": "native",
       "steps": [
         { "type": "configure", "name": "native" },
-        { "type": "build", "name": "native" },
-        { "type": "test", "name": "native" }
+        { "type": "build", "name": "native" }
       ]
     },
     {
       "name": "tcc",
       "steps": [
         { "type": "configure", "name": "tcc" },
-        { "type": "build", "name": "tcc" },
-        { "type": "test", "name": "tcc" }
+        { "type": "build", "name": "tcc" }
       ]
     },
     {
       "name": "gcc",
       "steps": [
         { "type": "configure", "name": "gcc" },
-        { "type": "build", "name": "gcc" },
-        { "type": "test", "name": "gcc" }
+        { "type": "build", "name": "gcc" }
       ]
     },
     {
       "name": "debug",
       "steps": [
         { "type": "configure", "name": "debug" },
-        { "type": "build", "name": "debug" },
-        { "type": "test", "name": "debug" }
+        { "type": "build", "name": "debug" }
       ]
     },
     {
       "name": "asan",
       "steps": [
         { "type": "configure", "name": "asan" },
-        { "type": "build", "name": "asan" },
-        { "type": "test", "name": "asan" }
+        { "type": "build", "name": "asan" }
       ]
     },
     {
       "name": "msan",
       "steps": [
         { "type": "configure", "name": "msan" },
-        { "type": "build", "name": "msan" },
-        { "type": "test", "name": "msan" }
+        { "type": "build", "name": "msan" }
       ]
     },
     {
       "name": "release-dev",
       "steps": [
         { "type": "configure", "name": "release-dev" },
-        { "type": "build", "name": "release-dev" },
-        { "type": "test", "name": "release-dev" }
+        { "type": "build", "name": "release-dev" }
       ]
     },
     {
       "name": "release",
       "steps": [
         { "type": "configure", "name": "release" },
-        { "type": "build", "name": "release" },
-        { "type": "test", "name": "release" }
+        { "type": "build", "name": "release" }
       ]
     }
   ]

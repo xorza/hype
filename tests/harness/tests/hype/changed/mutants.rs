@@ -5,6 +5,7 @@ use std::fs;
 
 use harness::{Fixture, Mutator, Suite, side_by_side};
 
+use crate::asked::Compiler;
 use crate::asked::NOWHERE;
 use crate::compared::{Batch, Check, Expects, Files, Given, hold};
 use crate::host::TARGETS;
@@ -50,14 +51,14 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
         .collect();
     let unparsed: HashSet<&str> = files
         .iter()
-        .zip(facts(&files))
+        .zip(facts(Compiler::Peer, &files))
         .filter(|(_, facts)| !facts.parses)
         .map(|(file, _)| file.text)
         .collect();
     let texts = written
         .iter()
         .map(|(case, _, file, text)| Text::of_case(case.files()[*file].0, text));
-    let facts = facts(&texts.collect::<Vec<_>>());
+    let facts = facts(Compiler::Peer, &texts.collect::<Vec<_>>());
     let mut mutants = Vec::new();
     for ((case, nth, file, text), facts) in written.into_iter().zip(facts) {
         let mut others = case.files().iter().enumerate();

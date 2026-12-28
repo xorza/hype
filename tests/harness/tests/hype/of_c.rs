@@ -1,0 +1,153 @@
+//! What the compiler in C alone is held to: the tests that are written in C, the order of its folders, and what a build of it says.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use harness::{repository, side_by_side};
+
+use crate::SCRATCH;
+use crate::asked::Compiler;
+use crate::bootstrap::UNDER_TEST;
+use crate::run::{End, ended, gave, printed};
+
+/// Each looks at what no command line reaches.
+#[test]
+fn the_tests_in_c_pass() {
+    let folder = SCRATCH.folder("of_c", &[]);
+    let tests = ["encoding_test", "float_test", "intern_test", "path_test"];
+    side_by_side(&tests, |_, name| {
+        let run = ended(&mut Command::new(UNDER_TEST.tool(name)), &folder);
+        assert_eq!(
+            run.end,
+            End::Status(0),
+            "{name}: {}{}",
+            run.stdout,
+            run.stderr
+        );
+    });
+}
+
+/// The arena tells a sanitizer what is no value's, where the build under test has one.
+#[test]
+fn a_sanitizer_knows_what_the_arena_gave() {
+    let tool = UNDER_TEST.tool("arena_test");
+    if !tool.exists() {
+        return;
+    }
+    let run = |way: &str| ended(Command::new(&tool).arg(way), &SCRATCH.folder("arena", &[]));
+    assert_eq!(run("in_bounds"), printed(""));
+    let after_rewind = run("after_rewind");
+    let address = "AddressSanitizer: use-after-poison";
+    let memory = "MemorySanitizer: use-of-uninitialized-value";
+    let (report, other) = if after_rewind.stderr.contains(address) {
+        (address, "past_end")
+    } else {
+        (memory, "unwritten")
+    };
+    for run in [after_rewind, run(other)] {
+        assert!(run.stderr.contains(report), "{}", run.stderr);
+        assert_ne!(run.end, End::Status(0));
+    }
+}
+
+/// A file of `core` whose name could stand for another in the text that is made of it.
+#[test]
+fn a_file_of_core_has_a_plain_name() {
+    let folder = SCRATCH.folder("embed", &[]);
+    let mut embed = Command::new(UNDER_TEST.tool("embed"));
+    let mut run = ended(embed.args(["core.inc", "src/No.hype"]), &folder);
+    // The C library of Windows ends a line so, which `embed` leaves as it is.
+    run.stderr = run.stderr.replace("\r\n", "\n");
+    let says = "src/No.hype: a name is of small letters, digits, `_`, `.` and `/`\n";
+    assert_eq!(run, gave(1, "", says));
+}
+
+/// Ninja is told which headers a file takes, by TinyCC too, or a change of one builds nothing.
+#[test]
+fn a_build_knows_the_headers_of_each_file() {
+    let build = UNDER_TEST.compiler().parent().unwrap();
+    if !build.join("build.ninja").exists() {
+        return;
+    }
+    let run = ended(
+        Command::new("cmake").args(["--build", ".", "--", "-t", "deps"]),
+        build,
+    );
+    let header = Path::new("src").join("sema").join("hir").join("hir.h");
+    let has_header =
+        run.stdout.contains(header.to_str().unwrap()) || run.stdout.contains("src/sema/hir/hir.h");
+    assert!(has_header, "{}{}", run.stdout, run.stderr);
+}
+
+/// The folders of its source, each after those that it includes from, so no two of them need each other.
+const LAYERS: [&str; 8] = [
+    "base", "source", "target", "syntax", "manifest", "sema", "codegen", "driver",
+];
+
+#[test]
+fn a_folder_includes_from_those_before_it() {
+    let root = repository().join("compiler/c/src");
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for (nth, layer) in LAYERS.iter().enumerate() {
+        let mut folders = vec![root.join(layer)];
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let text = fs::read_to_string(&path).unwrap();
+                let included = text.lines().filter_map(|line| {
+                    let (folder, _) = line.strip_prefix("#include \"")?.split_once('/')?;
+                    LAYERS.iter().position(|it| *it == folder)
+                });
+                for of in included {
+                    seen += 1;
+                    if of > nth {
+                        wrong.push(format!("{} includes from {}", path.display(), LAYERS[of]));
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 100, "{seen}");
+    assert_eq!(wrong, [""; 0]);
+}
+
+/// Of what the one in Hype has more, nothing is taken for a command, and of the forms it prints only its own.
+#[test]
+fn what_the_compiler_in_hype_alone_has_is_refused() {
+    let folder = SCRATCH.folder("refused", &[]);
+    let refused = |args: &[&str], command: &str, reason: &str| {
+        let says = format!("error: {reason}\nfor more: bootstrap-c{command} --help\n");
+        assert_eq!(
+            Compiler::InC.run(&folder, args),
+            gave(2, "", &says),
+            "{args:?}"
+        );
+    };
+    for command in [
+        "",
+        "help;extra",
+        "help",
+        "run",
+        "test",
+        "bench",
+        "fmt",
+        "add",
+        "update",
+        "cache",
+        "lsp",
+        "syntax",
+        "interpret",
+    ] {
+        refused(&[command], "", &format!("no command `{command}`"));
+    }
+    for form in ["ast", "ir"] {
+        let reason = format!("`--dump` takes `hir` or `mir`, not `{form}`");
+        refused(&["check", "--dump", form], " check", &reason);
+    }
+}

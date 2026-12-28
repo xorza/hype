@@ -1,6 +1,7 @@
 //! The packages that a command asks for, from their files to an executable. What is wrong is printed as it is found.
 
 use core.alloc.Heap
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use executable
@@ -12,9 +13,13 @@ use package_texts.PackageTexts
 use packages.package_graph.PackageGraph
 use packages.streams.{page, tell, tell_report}
 use sema.drive
+use sema.drive.read.read_program
 use sema.program.instance.InstanceId
+use sema.program.limits.RUN
 use sema.program.package.PackageId
 use session.Session
+use stages
+use stages.{Stage, Stages}
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -67,7 +72,7 @@ impl ReadPackages {
 
     /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. Its bodies are appended to
     /// `hir`, where one is given. `None` with anything wrong.
-    pub fn check{Clock, Fs, Out, Terminal, Threads}(
+    pub fn check{Clock, Fs, Out, Stages, Terminal, Threads}(
         self: Self,
         heap: Heap,
         graph: &PackageGraph,
@@ -80,9 +85,15 @@ impl ReadPackages {
         if &keys is Some(keys) {
             made.prove(&keys.dependencies, &mut session.program)
         }
-        match hir.move() {
-            Some(out) => drive.check_with_hir(&mut session.program, out),
-            None => drive.check(&mut session.program),
+        if hir is Some(_) {
+            drive.keep_hir(&mut session.program)
+        }
+        stages.begin(Stage.Declare)
+        read_program(&mut session.program, RUN)
+        stages.begin(Stage.Check)
+        assert(drive.check_more(&mut session.program, || false))
+        if hir.move() is Some(out) {
+            drive.append_hir(&mut session.program, out)
         }
         if &keys is Some(keys) {
             made.keep_proofs(&keys.dependencies, &session.program)
@@ -107,7 +118,7 @@ impl ReadPackages {
 impl CheckedPackages {
     /// Compiles the program from `entry` to an executable at `output`. `None` with anything in the way,
     /// which is printed.
-    pub fn write_executable{Clock, Fs, Out, Terminal, Threads}(
+    pub fn write_executable{Clock, Fs, Out, Stages, Terminal, Threads}(
         self: &Self,
         heap: Heap,
         entry: InstanceId,

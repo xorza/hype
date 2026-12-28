@@ -1,0 +1,135 @@
+//! How long the stages of the compiler take, which `--stages` tells of `check` and `build`.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
+use std.clock.{Clock, Instant}
+use std.time.Time
+
+/// What a command does one after another. The bootstrap has the same by these names, but for those that it has not.
+@derive(Copy, Eq)
+pub enum Stage {
+    /// The files are read and parsed.
+    Load,
+    /// What they declare is read.
+    Declare,
+    /// The bodies are checked and lowered.
+    Check,
+    Optimize,
+    /// Each function is written as machine code.
+    Encode,
+    Link,
+    Write,
+}
+
+impl Stage {
+    fn name(self: Self) -> &Str {
+        match self {
+            .Load => "load",
+            .Declare => "declare",
+            .Check => "check",
+            .Optimize => "optimize",
+            .Encode => "encode",
+            .Link => "link",
+            .Write => "write",
+        }
+    }
+}
+
+/// Who is told which stage is at work. An operation of an effect uses no other one, so it is given the time.
+pub effect Stages {
+    /// The one before it has ended.
+    pub fn change(self: &Self, stage: Stage, now: Instant)
+}
+
+/// Begins a stage, by which the one before it ends.
+pub fn begin{Clock, Stages}(stage: Stage) {
+    Stages.change(stage, Clock.now())
+}
+
+/// Of a command that is not asked for its times.
+pub struct Untimed { }
+
+@default
+impl Stages for Untimed {
+    fn change(self: &Self, stage: Stage, now: Instant) { }
+}
+
+pub struct StageTimes { at: Mutex<Times> }
+
+struct Times {
+    /// The one at work, and since when.
+    stage: Stage,
+    since: Instant,
+    /// Of each that was at work, all its times together: a workspace has each program go through all.
+    ended: Vec<(stage: Stage, ns: i64)>,
+}
+
+impl StageTimes {
+    /// Of a command that begins to load.
+    pub fn new{Clock}(heap: Heap) -> StageTimes {
+        let times = Times(stage: Stage.Load, since: Clock.now(), ended: Vec.new(heap))
+        StageTimes(at: Mutex.new(times.move()))
+    }
+
+    /// A line for each that was at work, in whole microseconds.
+    pub fn told{Clock}(self: Self, heap: Heap) -> String {
+        with Stages = &self {
+            begin(Stage.Load)
+        }
+        let StageTimes(at:) = self.move()
+        mut told = String.new(heap)
+        for (stage:, ns:) in &at.into_value().ended {
+            told.append("stage ${stage.name()}: ${*ns / 1000} us\n")
+        }
+        told
+    }
+}
+
+impl Stages for StageTimes {
+    fn change(self: &Self, stage: Stage, now: Instant) {
+        self.at.lock(|times| {
+            let ns = (now - times.since).ns
+            let ended = times.ended.iter().position(|ended| ended.stage == times.stage)
+            match ended {
+                Some(nth) => times.ended[nth].ns += ns,
+                None => times.ended.push((stage: times.stage, ns:)),
+            }
+            times.stage = stage
+            times.since = now
+        })
+    }
+}
+
+/// A clock that goes on by a millisecond and a half each time it is read.
+@when(test)
+struct SteadyClock { read_count: Atomic<i64> }
+
+impl Clock for SteadyClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: self.read_count.add(1) * 1_500_000)
+    }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(0, 0)
+    }
+}
+
+test "the times of a stage are one line" fn(heap: Heap) {
+    let clock = SteadyClock(read_count: Atomic.new(0_i64))
+    let told = with Clock = &clock {
+        let times = StageTimes.new(heap)
+        with Stages = &times {
+            for stage in &[Stage.Check, Stage.Write, Stage.Load, Stage.Check] {
+                begin(*stage)
+            }
+        }
+        times.move().told(heap)
+    }
+    assert(told.as_str() == "stage load: 3000 us\nstage check: 3000 us\nstage write: 1500 us\n")
+}

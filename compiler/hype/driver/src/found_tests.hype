@@ -20,6 +20,7 @@ use packages.reader.Reader
 use packages.streams.tell_report
 use sema.program.names.test_name
 use source.report.Report
+use stages.Stages
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -68,7 +69,7 @@ struct FoundPackage {
 impl FoundTests {
     /// Reads the packages of `folder` and finds their tests, or their benches, whose name holds `only`, by a check where they
     /// are not known. `None` with anything wrong, or where none has such a name, which is printed.
-    pub fn find{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
+    pub fn find{Clock, Env, Fs, Out, Processes, Stages, Terminal, Threads}(
         heap: Heap,
         folder: &Str,
         only: Option<&Str>,
@@ -189,7 +190,7 @@ impl FoundTests {
     }
 
     /// Writes the executable of each package that has something to run. `None` with anything in the way, which is printed.
-    pub fn build{Clock, Fs, Out, Terminal, Threads}(
+    pub fn build{Clock, Fs, Out, Stages, Terminal, Threads}(
         self: &mut Self,
         heap: Heap,
         made: &mut Made,

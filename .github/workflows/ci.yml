@@ -73,9 +73,13 @@ jobs:
   bootstrap-c:
     name: bootstrap-c (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # No status of a compiler's own: theirs, 1, is that of a program that is refused.
+      ASAN_OPTIONS: exitcode=99
+      UBSAN_OPTIONS: exitcode=99
+      MSAN_OPTIONS: exitcode=99
     strategy:
       fail-fast: false
       matrix:
@@ -107,7 +111,9 @@ jobs:
           export PATH="$PWD/tcc:$PATH"
           cd "$GITHUB_WORKSPACE/compiler/c"
           cmake --preset tcc -G Ninja
-          cmake --workflow tcc
+          cmake --build --preset tcc
+          cd ../../tests/harness
+          HYPE_BOOTSTRAP="$GITHUB_WORKSPACE/build/c/tcc/bootstrap-c.exe" cargo --locked gate-test
       # Ubuntu has no LLVM 23, whose formatter and checks the sources are held to, so they are LLVM's own packages.
       - name: what Ubuntu lacks
         if: matrix.os != 'windows-2025'
@@ -122,23 +128,33 @@ jobs:
           echo 'deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main' |
             sudo tee /etc/apt/sources.list.d/llvm.list
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends tcc clang-format-23 clang-tidy-23
+          sudo apt-get install --yes --no-install-recommends tcc musl-tools clang-format-23 clang-tidy-23
       - name: TinyCC
         if: matrix.os != 'windows-2025'
-        run: cmake --workflow tcc
+        run: cmake --workflow tcc && cd ../../tests/harness && cargo --locked gate-test
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format-23 --dry-run -Werror {} +
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow debug
+        env:
+          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/debug/bootstrap-c
+          # What `malloc` gives and `free` takes is filled, so nothing reads as zero by luck.
+          MALLOC_PERTURB_: 165
+        run: cmake --workflow debug && cd ../../tests/harness && cargo --locked gate-test
       # It reads how `debug` was compiled.
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: run-clang-tidy-23 -quiet -p ../../build/c/debug
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow asan
+        env:
+          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/asan/bootstrap-c
+        run: cmake --workflow asan && cd ../../tests/harness && cargo --locked gate-test
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow msan
+        env:
+          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/msan/bootstrap-c
+        run: cmake --workflow msan && cd ../../tests/harness && cargo --locked gate-test
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow release
+        env:
+          HYPE_BOOTSTRAP: ${{ github.workspace }}/build/c/release/bootstrap-c
+        run: cmake --workflow release && cd ../../tests/harness && cargo --locked gate-test
       # The last of them tells too of what it meets in all of the compiler.
       - name: one compiler by what TinyCC, Clang and the sanitizers make of the bootstrap
         if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}

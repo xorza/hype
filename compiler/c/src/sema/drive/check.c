@@ -116,7 +116,7 @@ static void finish_declaration(Checker *c, Item *item) {
         (void)named_type(c, item, item->node);
     }
 }
-bool check(Checked *checked) {
+bool check_declarations(Checked *checked) {
     Program *program = checked->program;
     if (!check_packages(program)) {
         return false;
@@ -214,6 +214,11 @@ bool check(Checked *checked) {
             warn_unread_imports(m);
         }
     }
+    return true;
+}
+void check_program(Checked *checked) {
+    Checker state = {.checked = checked, .arena = checked->program->arena};
+    Checker *c = &state;
     check_bodies(checked, checked->functions);
     validate_markers(c);
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {
@@ -240,7 +245,6 @@ bool check(Checked *checked) {
         }
     }
     start_entries(checked);
-    return true;
 }
 void check_bodies(Checked *checked, Function *first) {
     for (Function *f = first; f; f = f->next) {

@@ -13,7 +13,6 @@ use core.panic.assert
 use core.sync.Atomic
 use core.vec.Vec
 use error.CodegenError
-use ir.forms.Forms
 use ir.function.Function
 use ir.program.Functions
 use ir.verify.Verify
@@ -34,14 +33,14 @@ comptime WRITERS_MAX: usize = 64
 /// How many functions a thread is started for: writing them takes longer than starting it.
 comptime FUNCTIONS_PER_WRITER: usize = 8
 
-/// The code of a program that starts at `entry`, its `main`, for the target it is checked
+/// The code of a program that starts at `entry`, its `main`, and whose functions are these, for the target it is checked
 /// for. For a program that is checked and has no error.
 export fn compile{Threads}(
     heap: Heap,
     program: &Program,
+    functions: Functions,
     entry: InstanceId,
     verify: Verify,
-    forms: &mut Forms,
 ) -> Result<Object, CodegenError> {
     assert(program.is_sound())
     let target = program.target
@@ -50,10 +49,6 @@ export fn compile{Threads}(
         .Aarch64, .Macos => Os.Macos,
         .X86_64, .Windows => Os.Windows,
         _, _ => fail CodegenError.Unsupported(target),
-    }
-    let functions = match Functions.build{Threads}(heap, program, entry, verify, forms) {
-        Ok(functions) => functions.move(),
-        Err(cause) => fail CodegenError.Unbuilt(cause),
     }
     match target.arch {
         .Aarch64 => object_of<A64Assembler>(heap, system, program, functions.move(), entry, verify),

@@ -70,6 +70,8 @@ pub struct Check {
         help: "Take the files of the current folder from the standard input",
         is_hidden: true,
     ) pub stdin: bool,
+    /// By which the harness finds where the time of a run goes.
+    @Arg(help: "Tell how long each stage of the compiler took", is_hidden: true) pub stages: bool,
 }
 
 @derive(Args)
@@ -83,6 +85,8 @@ pub struct Build {
     ) pub output: Option<String>,
     /// Asked for by the compiler's own tests.
     @Arg(help: "Hold what the compiler makes to its own rules", is_hidden: true) pub verify: bool,
+    /// By which the harness finds where the time of a run goes.
+    @Arg(help: "Tell how long each stage of the compiler took", is_hidden: true) pub stages: bool,
 }
 
 @derive(Args)

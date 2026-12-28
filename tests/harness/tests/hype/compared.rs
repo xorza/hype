@@ -4,16 +4,14 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 use harness::{Corpus, Fixture, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE};
-use crate::compiler::hype;
 use crate::host::TARGETS;
 use crate::program::Program;
-use crate::run::{End, Run, ended, fed, transcript, whole_transcript};
+use crate::run::{End, Run, fed, whole_transcript};
 
 /// Where a check has the files that it is run on.
 #[derive(Debug)]
@@ -114,7 +112,7 @@ impl Check {
         let run = |asked: Compiler| fed(asked.command().args(&args), folder, input);
         Runs {
             given: run(Compiler::InHype),
-            expected: run(Compiler::InC),
+            expected: run(Compiler::Peer),
         }
     }
 
@@ -218,50 +216,6 @@ impl Batch {
     }
 }
 
-/// A build of a package by the compiler in Hype, and what that and the program give.
-#[derive(Debug)]
-pub(crate) struct Build {
-    /// Where it is run from, and the package's path from there.
-    pub(crate) above: PathBuf,
-    pub(crate) package: String,
-    pub(crate) target: &'static str,
-    /// Never where `build` puts it itself: that is the compiler these run.
-    pub(crate) output: PathBuf,
-    pub(crate) built: String,
-    /// What the executable gives, where it runs on this machine.
-    pub(crate) ran: Option<String>,
-}
-
-impl Build {
-    /// What is different from what is expected, or nothing. The compiler holds each register it
-    /// reads to what was put there.
-    pub(crate) fn difference(&self) -> String {
-        let Self {
-            above,
-            package,
-            target,
-            output,
-            built,
-            ran,
-        } = self;
-        let path = output.to_str().unwrap();
-        let args = ["build", "--verify", "--target", target, "--output", path];
-        let given = transcript(hype(above, &[&args[..], &[package]].concat()));
-        if given != *built {
-            return format!("{package} for {target}:\n{given}expected:\n{built}");
-        }
-        let Some(ran) = ran else {
-            return String::new();
-        };
-        let given = transcript(ended(&mut Command::new(output), above));
-        if given == *ran {
-            String::new()
-        } else {
-            format!("{package} on {target}:\n{given}expected:\n{ran}")
-        }
-    }
-}
-
 /// The first line that two runs do not share, with the few before it: a dump is long.
 pub(crate) fn first_difference(run: Run, expected: Run) -> String {
     const LINES_BEFORE: usize = 3;
@@ -295,10 +249,6 @@ pub(crate) struct Case {
 }
 
 impl Case {
-    pub(crate) fn above(&self) -> PathBuf {
-        self.folder.parent().unwrap().to_path_buf()
-    }
-
     pub(crate) fn name(&self) -> String {
         String::from(self.folder.file_name().unwrap().to_str().unwrap())
     }

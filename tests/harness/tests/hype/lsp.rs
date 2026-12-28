@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -15,6 +15,7 @@ use harness::repository;
 use crate::SCRATCH;
 use crate::compiler::COMPILER;
 use crate::run::{CACHE, End, fed, spawn};
+use crate::running::Running;
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())
@@ -150,7 +151,7 @@ const WAIT_MAX: Duration = Duration::from_secs(60);
 
 /// A server that has started, with its input open. It is stopped with the test that has it.
 pub(crate) struct Server {
-    child: Child,
+    child: Running,
     input: Option<ChildStdin>,
     said: Receiver<String>,
     reader: Option<JoinHandle<()>>,
@@ -166,7 +167,7 @@ impl Server {
         let mut command = Command::new(&*COMPILER);
         command.arg("lsp").env("HYPE_CACHE", cache);
         let mut child = spawn(command.stdin(Stdio::piped()).stdout(Stdio::piped())).unwrap();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let mut output = BufReader::new(child.take_stdout().unwrap());
         let (sender, said) = channel();
         let reader = thread::spawn(move || {
             while let Some(message) = read(&mut output) {
@@ -176,7 +177,7 @@ impl Server {
             }
         });
         let mut server = Self {
-            input: child.stdin.take(),
+            input: child.take_stdin(),
             child,
             said,
             reader: Some(reader),
@@ -216,15 +217,13 @@ impl Server {
     pub(crate) fn end(mut self) {
         drop(self.input.take());
         assert_eq!(self.next_or_end(), None);
-        assert_eq!(self.child.wait().unwrap().code(), Some(1));
+        assert_eq!(self.child.wait().code(), Some(1));
     }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        // One that ended is no error.
-        self.child.kill().unwrap();
-        self.child.wait().unwrap();
+        self.child.kill();
     }
 }
 

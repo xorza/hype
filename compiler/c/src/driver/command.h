@@ -10,6 +10,8 @@ typedef struct {
     CommandKind kind;
     const char *package;
     Target target;
+    // How long each stage took is told.
+    bool is_timed;
     union {
         struct {
             Dump dump;

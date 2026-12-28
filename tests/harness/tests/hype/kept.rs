@@ -8,7 +8,7 @@ use harness::{Fixture, Mutator, Suite, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::beside::workspace;
-use crate::compared::{cases, first_difference};
+use crate::compared::first_difference;
 use crate::compiler::COMPILER;
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, asked, opened, real, uri};
@@ -16,7 +16,7 @@ use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
 /// A folder in which a compiler keeps what it makes.
-struct Cache(PathBuf);
+pub(crate) struct Cache(PathBuf);
 
 impl Cache {
     fn empty(name: &str) -> Self {
@@ -24,13 +24,13 @@ impl Cache {
     }
 
     /// One in which nothing is kept.
-    fn of_nothing(name: &str) -> Self {
+    pub(crate) fn of_nothing(name: &str) -> Self {
         let cache = Self::empty(name);
         assert_eq!(cache.run(&cache.0, &["cache", "--limit", "0"]), printed(""));
         cache
     }
 
-    fn run(&self, folder: &Path, args: &[&str]) -> Run {
+    pub(crate) fn run(&self, folder: &Path, args: &[&str]) -> Run {
         let mut command = Command::new(&*COMPILER);
         ended(command.args(args).env("HYPE_CACHE", &self.0), folder)
     }
@@ -167,29 +167,6 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
     assert_eq!(wrong, "");
 }
 
-/// The programs of `tests/cases/run`, one after another with `std` found right once, are those of a build that keeps nothing.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_case_is_built_as_with_nothing_kept() {
-    let cases = cases("self/kept/run", &Suite::Run.corpus());
-    let nothing = Cache::of_nothing("self/kept/run_nothing");
-    let cache = Cache::empty("self/kept/run_cache");
-    let wrong = side_by_side(&cases, |_, case| {
-        let output = case.folder.join("program.exe");
-        let [given, expected] = [&cache, &nothing].map(|cache| {
-            let built = built(cache, &case.above(), &case.name(), &output);
-            fs::remove_file(&output).unwrap();
-            built
-        });
-        if given == expected {
-            String::new()
-        } else {
-            format!("{}\n", case.name())
-        }
-    });
-    assert_eq!(wrong.concat(), "");
-}
-
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_is_written_again_only_where_it_is_another() {
@@ -212,6 +189,11 @@ fn a_program_is_written_again_only_where_it_is_another() {
     assert_eq!(written(), first);
     assert_eq!(cache.run(&root, &["run", "app"]), gave(1, "", ""));
     assert_eq!(written(), first);
+
+    // One that is held to the compiler's rules is made, and is the same.
+    assert_eq!(cache.run(&root, &["build", "--verify", "app"]), printed(""));
+    assert_ne!(written(), first);
+    assert_eq!(fs::read(&output).unwrap(), bytes);
 
     // Another file is there, or none.
     fs::write(&output, b"changed").unwrap();

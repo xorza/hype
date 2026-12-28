@@ -71,7 +71,11 @@ fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
         .iter()
         .map(|(path, text)| Text::of_file(path, text))
         .collect();
-    for (nth, ((path, _), expected)) in texts.iter().zip(trees(&sources)).enumerate() {
+    for (nth, ((path, _), expected)) in texts
+        .iter()
+        .zip(trees(Compiler::Peer, &sources))
+        .enumerate()
+    {
         let errors = expected.matches(": error: ").count();
         let told = "error: nested deeper than 256 levels\n";
         let is_past = nth % 2 == 1;

@@ -9,55 +9,97 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use harness::{Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side, with_root};
+use harness::{
+    Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side, with_root, without_root,
+};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::beside::{self, copy_tree, repository_beside};
-use crate::bootstrap::{BOOTSTRAP, bootstrap};
-use crate::compared::{Build, Case, Check, Expects, Files, cases, hold};
+use crate::bootstrap::PEER;
+use crate::compared::{Check, Expects, Files, cases, hold};
 use crate::compiler::{COMPILER, hype};
-use crate::host::{HOST, TARGETS, executable, mark};
+use crate::host::{HOST, TARGETS, debug_file, executable, mark};
+use crate::kept::Cache;
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
-use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript};
-use crate::texts::{Text, facts, trees};
+use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript, without_library_lines};
+use crate::texts::{Text, trees};
+
+of_both! {
+    syntax,
+    check,
+    run,
+    target,
+    build,
+    a_case_on_the_standard_input_is_the_one_on_the_disk,
+    what_is_no_case_is_refused,
+    what_other_suites_only_check_runs,
+}
 
 /// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
-#[test]
-fn syntax() {
+fn syntax(asked: Compiler) {
     for suite in [Suite::Syntax, Suite::Hon] {
-        suite.corpus().check(Mode::from_env(), |case, text| {
-            let text = Text {
-                path: case,
-                text,
-                is_hon: suite == Suite::Hon,
+        let corpus = suite.corpus();
+        corpus.check(Mode::from_env(), |case, text| {
+            let tree = if asked == Compiler::InHype {
+                let run = asked.run(&corpus.folder, &["syntax", case]);
+                assert_eq!((run.end, &*run.stderr), (End::Status(0), ""), "{case}");
+                run.stdout
+            } else {
+                trees(asked, &[Text::of_file(case, text)]).remove(0)
             };
-            let parses = facts(&[text])[0].parses;
+            let is_wrong = tree.starts_with(&format!("{case}:"));
             vec![Outcome {
-                extension: if parses { "ast" } else { "err" },
-                text: trees(&[text]).remove(0),
+                extension: if is_wrong { "err" } else { "ast" },
+                text: tree,
             }]
         });
     }
 }
 
 /// The errors and the bodies of the packages that both compilers check.
-#[test]
-fn check() {
+fn check(asked: Compiler) {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
-        let group = format!("{}_{form}", suite.name());
+        let group = asked.place(&format!("{}_{form}", suite.name()));
         let corpus = suite.corpus();
         corpus.check(Mode::from_env(), |case, text| {
-            Program::of_case(&group, case, text).checked(&BOOTSTRAP, form)
+            let program = Program::of_case(&group, case, text);
+            let run = program.checked(asked, form);
+            // An expectation leaves out where in the library something is.
+            if asked == Compiler::InHype
+                && without_library_lines(&run.stderr) != without_root(&run.stderr)
+            {
+                assert_eq!(run, program.checked(Compiler::Peer, form), "{case}");
+            }
+            checked_outcomes(run, form)
         });
     }
 }
 
-fn check_programs(suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
-    let folder = suite.name();
+/// What a check gives: its bodies in `form` are there where no error is.
+fn checked_outcomes(run: Run, form: &'static str) -> Vec<Outcome> {
+    assert!(!run.is_unread(), "{}", run.stderr);
+    let mut outcomes = Vec::new();
+    if run.end == End::Status(0) {
+        outcomes.push(Outcome {
+            extension: form,
+            text: run.stdout,
+        });
+    }
+    if !run.stderr.is_empty() {
+        outcomes.push(Outcome {
+            extension: "err",
+            text: without_library_lines(&run.stderr),
+        });
+    }
+    outcomes
+}
+
+fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
+    let folder = asked.place(suite.name());
     suite.corpus().check(Mode::from_env(), |case, text| {
-        let program = Program::of_case(folder, case, text);
+        let program = Program::of_case(&folder, case, text);
         vec![Outcome {
             extension: "out",
             text: transcript(run(&program)),
@@ -65,25 +107,137 @@ fn check_programs(suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
     });
 }
 
-/// The executable gives the program's result even when it needs a platform library.
-#[test]
-fn run() {
-    Suite::Run.corpus().check(Mode::from_env(), |name, text| {
-        let program = Program::of_case("run", name, text);
-        program.build(Compiler::InC);
+/// Every way to have a program's result gives the same: its executable, even when that needs a platform library, and for the
+/// compiler in C the interpreter, which refuses what a real machine alone has as the case's `.interpret` says.
+fn run(asked: Compiler) {
+    let corpus = Suite::Run.corpus();
+    let cases = corpus.cases();
+    let nothing = (asked == Compiler::InHype).then(|| Cache::of_nothing("self/kept/run_nothing"));
+    let wrong = Mutex::new(String::new());
+    corpus.check(Mode::from_env(), |case, text| {
+        let program = Program::of_case(&asked.place("run"), case, text);
+        let path = corpus.folder.join(case);
+        let other = match &nothing {
+            Some(nothing) => {
+                let nth = cases.iter().position(|it| *it == path).unwrap();
+                built_by_the_one_in_hype(&program, nth, nothing);
+                None
+            }
+            None => Some(interpreted_and_built(asked, &program, &path, text)),
+        };
         executable(&program.executable(*HOST), mark(*HOST));
+        let ran = transcript(ended(&mut program.native(), &program.above));
+        if let Some(Interpreted { given, expected }) = other
+            && given != *expected.as_ref().unwrap_or(&ran)
+        {
+            let expected = expected.as_ref().unwrap_or(&ran);
+            let mut wrong = wrong.lock().unwrap();
+            writeln!(wrong, "{case}, interpreted:\n{given}expected:\n{expected}").unwrap();
+        }
+        // Most of what is written for a case, and made again by a build.
+        fs::remove_dir_all(program.folder().join("build")).unwrap();
         vec![Outcome {
             extension: "out",
-            text: transcript(ended(&mut program.native(), &program.above)),
+            text: ran,
         }]
     });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+struct Interpreted {
+    given: String,
+    /// `None` where it is what the executable gives.
+    expected: Option<String>,
+}
+
+/// Builds the program for this machine and has the interpreter run it, by one check where both are for one target.
+fn interpreted_and_built(
+    asked: Compiler,
+    program: &Program,
+    case: &Path,
+    text: &str,
+) -> Interpreted {
+    let refused = case.with_extension("interpret");
+    let expected = refused
+        .exists()
+        .then(|| fs::read_to_string(refused).unwrap());
+    // The number of a system call is the target's.
+    let target = if expected.is_some() {
+        "x86_64-linux"
+    } else {
+        *HOST
+    };
+    let mut interpret = asked.runner(target);
+    if target == *HOST {
+        interpret.arg("--build");
+    } else {
+        program.build(asked);
+    }
+    let run = ended(interpret.arg(&program.name), &program.above);
+    program.write_anew(&asked.place("run"), text);
+    Interpreted {
+        given: transcript(run),
+        expected,
+    }
+}
+
+/// The cases of `run/` whose instructions differ most between the targets: what C's rule has a function give back,
+/// vectors, and numbers at their bounds.
+const FOR_EVERY_TARGET: [&str; 3] = ["called_by_system", "integer_edges", "simd_instructions"];
+
+/// Builds the `nth` program for this machine, twice, and for one other target, which come in turn, or for all where it is one of
+/// [`FOR_EVERY_TARGET`]. The compiler holds each register it reads to what was put there, and takes `std` for right that an earlier build found so;
+/// with nothing kept, and nothing held, the bytes are the same.
+fn built_by_the_one_in_hype(program: &Program, nth: usize, nothing: &Cache) {
+    let Program { above, name } = program;
+    assert_eq!(
+        program.build_for(Compiler::InHype, *HOST),
+        printed(""),
+        "{name}"
+    );
+    let kept = program.executable(*HOST);
+    let folder = program.folder().join("build/anew");
+    let anew = folder.join(kept.file_name().unwrap());
+    let run = nothing.run(above, &["build", "--output", anew.to_str().unwrap(), name]);
+    assert_eq!(run, printed(""), "{name}");
+    let is_same = fs::read(&kept).unwrap() == fs::read(&anew).unwrap()
+        && debug_file(&kept, *HOST) == debug_file(&anew, *HOST);
+    assert!(is_same, "{name} is another program with nothing kept");
+
+    let others: Vec<&str> = TARGETS
+        .into_iter()
+        .map(|(target, _)| target)
+        .filter(|target| target != &*HOST)
+        .collect();
+    let others = if FOR_EVERY_TARGET.contains(&&**name) {
+        &*others
+    } else {
+        &others[nth % others.len()..][..1]
+    };
+    for target in others {
+        let run = program.build_for(Compiler::InHype, target);
+        assert_eq!(run, printed(""), "{name} for {target}");
+        executable(&program.executable(target), mark(target));
+    }
+}
+
+#[test]
+fn the_cases_for_every_target_are_there() {
+    let cases = Suite::Run.corpus().cases();
+    for name in FOR_EVERY_TARGET {
+        assert!(
+            cases.iter().any(|case| case.file_stem().unwrap() == name),
+            "{name}"
+        );
+    }
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has, for one
 /// target: the number of a system call in one is aarch64's.
 #[test]
 fn interpret() {
-    check_programs(Suite::Interpret, |program| {
+    check_programs(Compiler::InC, Suite::Interpret, |program| {
         ended(
             &mut program.run_by(Compiler::InC, "aarch64-linux"),
             &program.above,
@@ -91,9 +245,44 @@ fn interpret() {
     });
 }
 
-of_both! {
-    a_case_on_the_standard_input_is_the_one_on_the_disk,
-    what_is_no_case_is_refused,
+/// Cases of the suites that look at the forms of a program alone are programs too, whose asserts hold, or say that they are none.
+fn what_other_suites_only_check_runs(asked: Compiler) {
+    let programs = [
+        (Suite::Mir, &["loops", "branches", "defer", "structs"][..]),
+        (Suite::Check, &["statements"]),
+    ];
+    let others = [
+        (
+            Suite::Check,
+            &["empty", "control", "operators", "tuples"][..],
+        ),
+        (Suite::Mir, &["straight"]),
+    ];
+    let each = |(suite, names): (Suite, &[&'static str])| {
+        let names = names.iter();
+        names.map(|name| (suite, *name)).collect::<Vec<_>>()
+    };
+    let program = |(suite, name): (Suite, &str)| {
+        let path = suite.corpus().folder.join(format!("{name}.hype"));
+        let group = asked.place(&format!("lowered_{}", suite.name()));
+        Program::of_case(&group, name, &fs::read_to_string(path).unwrap())
+    };
+    side_by_side(&programs.map(each).concat(), |_, &case| {
+        let program = program(case);
+        for (target, mut run) in program.everywhere(asked) {
+            assert_eq!(
+                ended(&mut run, &program.above),
+                printed(""),
+                "{case:?} {target}"
+            );
+        }
+    });
+    side_by_side(&others.map(each).concat(), |_, &case| {
+        let program = program(case);
+        let run = asked.run(&program.folder(), &["build"]);
+        let says = "src/main.hype: error: no `fn main`\n";
+        assert_eq!((run.end, &*run.stderr), (End::Status(1), says), "{case:?}");
+    });
 }
 
 /// The files of a case are the same package on the standard input as on the disk, right or wrong.
@@ -160,8 +349,8 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
             given.as_bytes(),
         );
         assert_eq!(of_given, asked.run(&folder, &args), "{name}");
-        if asked == Compiler::InC {
-            let of_given = Compiler::interpret_given(*HOST, &given, Duration::from_mins(1));
+        if asked != Compiler::InHype {
+            let of_given = asked.interpret_given(*HOST, &given, Duration::from_mins(1));
             let of_disk = ended(asked.runner(*HOST).arg("."), &folder);
             assert_eq!(of_given, of_disk, "{name}");
         }
@@ -194,46 +383,49 @@ fn what_is_no_case_is_refused(asked: Compiler) {
         let mut check = asked.command();
         let run = fed(check.args(["check", "--stdin"]), &NOWHERE, text);
         assert_eq!(run, gave(1, "", &told), "{}", text.escape_ascii());
-        if asked == Compiler::InC {
+        if asked != Compiler::InHype {
             let run = fed(asked.runner(*HOST).arg("--stdin"), &NOWHERE, text);
             assert_eq!(run, gave(2, "", &told), "{}", text.escape_ascii());
         }
     }
 }
 
-/// The programs whose result is their target's: each is built for every target and, where
-/// it builds, run in the interpreter for it, with a part of the `.out` each. Where this
-/// machine is the target, the executable runs to what the interpreter gives, but where the
-/// interpreter refuses to: it alone knows the types of the functions it answers.
-#[test]
-fn target() {
+/// The programs whose result is their target's: each is built for every target and, where it builds, run in the interpreter
+/// for it, with a part of the `.out` each. Where this machine is the target, the executable runs to what the interpreter gives, but
+/// where that refuses to: it alone knows the types of the functions it answers. `hype` has none, so for it the parts are what the case says.
+fn target(asked: Compiler) {
     let wrong = Mutex::new(String::new());
     let corpus = Suite::Target.corpus();
     corpus.check(Mode::from_env(), |case, text| {
-        let program = Program::of_case("target", case, text);
+        let program = Program::of_case(&asked.place("target"), case, text);
         let Program { above, name } = &program;
+        let said = corpus.folder.join(case).with_extension("out");
+        let said = fs::read_to_string(said).unwrap_or_default();
         let mut out = String::new();
         for (target, _) in TARGETS {
-            let built = bootstrap(above, &["build", "--target", target, name]);
+            let built = program.build_for(asked, target);
             let is_built = built.end == End::Status(0);
             writeln!(out, "=== {target}: build").unwrap();
             out.push_str(&transcript(built));
             if !is_built {
                 continue;
             }
-            let interpreted = transcript(ended(&mut program.run_by(Compiler::InC, target), above));
+            let start = format!("=== {target}: interpret\n");
+            let interpreted = if asked == Compiler::InHype {
+                let part = said.split_once(&start).map_or("", |(_, part)| part);
+                String::from(part.split_once("=== ").map_or(part, |(part, _)| part))
+            } else {
+                transcript(ended(&mut program.run_by(asked, target), above))
+            };
             let is_refused = interpreted.contains("error: the interpreter ");
             if target == *HOST && !is_refused {
                 let native = transcript(ended(&mut program.native(), above));
                 if native != interpreted {
-                    writeln!(
-                        wrong.lock().unwrap(),
-                        "{name}:\n{native}expected:\n{interpreted}"
-                    )
-                    .unwrap();
+                    let mut wrong = wrong.lock().unwrap();
+                    writeln!(wrong, "{name}:\n{native}expected:\n{interpreted}").unwrap();
                 }
             }
-            writeln!(out, "=== {target}: interpret").unwrap();
+            out.push_str(&start);
             out.push_str(&interpreted);
         }
         vec![Outcome {
@@ -246,41 +438,12 @@ fn target() {
 }
 
 /// The programs that are no executable, whatever the target.
-#[test]
-fn build() {
+fn build(asked: Compiler) {
     for (target, _) in TARGETS {
-        check_programs(Suite::Build, |program| {
-            program.build_for(Compiler::InC, target)
+        check_programs(asked, Suite::Build, |program| {
+            program.build_for(asked, target)
         });
     }
-}
-
-/// The interpreter agrees unless a program calls a library it cannot simulate. In that case the
-/// exact refusal is checked too.
-#[test]
-fn run_interpreted() {
-    let wrong = side_by_side(&Suite::Run.corpus().cases(), |_, case| {
-        let text = fs::read_to_string(case).unwrap();
-        let alternate = case.with_extension("interpret");
-        let (target, expected) = if alternate.try_exists().unwrap() {
-            ("x86_64-linux", alternate)
-        } else {
-            (*HOST, case.with_extension("out"))
-        };
-        let expected = fs::read_to_string(expected).unwrap();
-        let file_name = case.file_name().unwrap().to_str().unwrap();
-        let program = Program::of_case("run_interpreted", file_name, &text);
-        let given = transcript(ended(
-            &mut program.run_by(Compiler::InC, target),
-            &program.above,
-        ));
-        if given == expected {
-            return String::new();
-        }
-        format!("{}:\n{given}expected:\n{expected}\n", program.name)
-    });
-    let wrong = wrong.concat();
-    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// The packages of `examples` that need no network run as their comments say. In the interpreter
@@ -316,7 +479,7 @@ fn the_examples_run() {
 
 /// The checks of a suite whose cases may be wrong, each alone, for the first target.
 fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
-    let cases = cases("self", &suite.corpus()).into_iter();
+    let cases = cases("self/together", &suite.corpus()).into_iter();
     let checks = cases.map(|case| Check {
         files: Files::On(case.folder),
         package: String::from("."),
@@ -331,7 +494,7 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
 /// with the library as one workspace, which has it checked once, and of every other case alone.
 /// What each lists as `allow_unsafe` is the workspace's to say.
 fn checks_together(suite: Suite) -> Vec<Check> {
-    let (together, alone): (Vec<_>, Vec<_>) = cases("self", &suite.corpus())
+    let (together, alone): (Vec<_>, Vec<_>) = cases("self/together", &suite.corpus())
         .into_iter()
         .partition(|case| case.has_library);
     let root = together[0].folder.parent().unwrap();
@@ -512,86 +675,11 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
         target: TARGETS[0].0,
         expects: Expects::Dump,
     });
-    for (suite, dump) in [
-        (Suite::Check, "hir"),
-        (Suite::Mir, "mir"),
-        (Suite::Build, "mir"),
-    ] {
-        checks.extend(checks_apart(suite, dump));
-    }
+    checks.extend(checks_apart(Suite::Build, "mir"));
     for suite in [Suite::Run, Suite::Target, Suite::Interpret] {
         checks.extend(checks_together(suite));
     }
     hold(&checks);
-}
-
-/// The cases of `run/` whose instructions differ most between the targets: what C's rule has a function give back,
-/// vectors, and numbers at their bounds.
-const FOR_EVERY_TARGET: [&str; 3] = ["called_by_system", "integer_edges", "simd_instructions"];
-
-/// Machine code and the executable around it: of each
-/// case that is no error, whose program gives what its `.out` says. A case of `run/` is built
-/// for this machine and for one other target, which come in turn, and those of [`FOR_EVERY_TARGET`] for all. Cost: a build that fails
-/// for one target alone is found only where the case has its turn, and what a program gives there is not
-/// known here: each target is a machine of CI's.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_program_gives_what_its_case_says() {
-    let targets = TARGETS.map(|(target, _)| target);
-    let is_host = |target: &str| target == *HOST;
-    let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
-    let output =
-        |above: &Path, name: &str, target: &str| above.join(format!("{name}-{target}.exe"));
-    let mut builds = Vec::new();
-    let mut for_every_target = 0;
-    for (nth, (case, expected)) in expected("self/executables", Suite::Run).enumerate() {
-        let others = if FOR_EVERY_TARGET.contains(&case.name().as_str()) {
-            for_every_target += 1;
-            &*others
-        } else {
-            &others[nth % others.len()..][..1]
-        };
-        builds.extend(here.iter().chain(others).map(|&target| Build {
-            above: case.above(),
-            package: case.name(),
-            target,
-            output: output(&case.above(), &case.name(), target),
-            built: String::from(WELL),
-            ran: is_host(target).then(|| expected.clone()),
-        }));
-    }
-    assert_eq!(for_every_target, FOR_EVERY_TARGET.len());
-    for (case, expected) in expected("self/executables", Suite::Build) {
-        builds.extend(targets.map(|target| Build {
-            above: case.above(),
-            package: case.name(),
-            target,
-            output: output(&case.above(), &case.name(), target),
-            built: expected.clone(),
-            ran: None,
-        }));
-    }
-    for (case, expected) in expected("self/executables", Suite::Target) {
-        for target in targets {
-            let part = |command: &str| {
-                let start = format!("=== {target}: {command}\n");
-                let (_, from) = expected.split_once(&start)?;
-                Some(from.split_once("=== ").map_or(from, |(part, _)| part))
-            };
-            // The interpreter alone knows the types of what it answers, and refuses some.
-            let ran = part("interpret").filter(|ran| !ran.contains("error: the interpreter "));
-            builds.push(Build {
-                above: case.above(),
-                package: case.name(),
-                target,
-                output: output(&case.above(), &case.name(), target),
-                built: String::from(part("build").unwrap()),
-                ran: ran.filter(|_| is_host(target)).map(String::from),
-            });
-        }
-    }
-    let wrong = side_by_side(&builds, |_, build| build.difference()).concat();
-    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// The same seeds give the same results with every compiler. Hype also builds the async form.
@@ -626,7 +714,7 @@ fn programs_made_at_random_do_the_same() {
             fs::remove_file(output).unwrap();
             transcript(result)
         };
-        let expected = run(&BOOTSTRAP, &plain);
+        let expected = run(PEER.compiler(), &plain);
         assert!(expected.ends_with(WELL), "{first}: {expected}");
         let count = usize::try_from(SEEDS_PER_PROGRAM).unwrap() * RandomPrograms::LINES_PER_SEED;
         assert_eq!(expected.lines().count(), count + 1, "{first}: {expected}");
@@ -649,14 +737,4 @@ fn programs_made_at_random_do_the_same() {
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
-}
-
-/// The cases of a suite, each with what its `.out` says.
-pub(crate) fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
-    let corpus = suite.corpus();
-    let paths = corpus.cases();
-    let expected = paths
-        .into_iter()
-        .map(|path| fs::read_to_string(path.with_extension("out")).unwrap());
-    cases(group, &corpus).into_iter().zip(expected)
 }

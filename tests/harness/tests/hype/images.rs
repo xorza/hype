@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
+use std::process::Command;
 
 use harness::{Executable, Mode, Stated, repository, sha256};
 
@@ -42,6 +43,12 @@ fn an_executable_states_what_it_needs(asked: Compiler) {
         assert_eq!(Executable::stated(&file), expected, "{target}");
         if target == WINDOWS {
             assert!(Executable::read(&file).section("rsrc").is_none());
+        }
+        if cfg!(target_os = "macos") && target.ends_with("macos") {
+            let mut verify = Command::new("codesign");
+            let verify = verify.args(["--verify", "--strict"]);
+            let run = ended(verify.arg(program.executable(target)), &program.above);
+            assert_eq!(run, printed(""));
         }
         if asked == Compiler::InC {
             assert!(

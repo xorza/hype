@@ -3,6 +3,8 @@
 The command line, and the order the stages run in: which commands there are, what each reads, builds and starts, and what it says. The files of a build and what is fetched are [`packages`](../packages/AGENTS.md)', and
 what runs a test or a bench is [`testing`](../testing/AGENTS.md)'s.
 
+- **`check` and `build` tell by `--stages`, which no help names, how long each stage took**, in lines behind all else on the standard error, which the harness [collects](../../../tests/harness/AGENTS.md#where-the-time-goes). The packages between tell of a stage only that it begins, by the effect `Stages`, and
+  what they call without it costs nothing. Refused: a clock handed down to each; a build of the compiler that times itself, which is not the one that is slow.
 - **A command changes a manifest as text**, at the places its tree gives, and `fmt` lays it out, so what a person wrote
   beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an
   `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.
@@ -45,5 +47,5 @@ Tests:
 - **The editor takes and leaves which dependencies are right**, by the same keys, made of the dependencies' files alone, as it reads a program at each change. It keeps no other record, as it tells of what is asked for each time.
   A program that it tries a change in takes for right [what the one before did](../lsp/AGENTS.md), and nothing from the cache, or the two would not know the same names.
 
-What takes nothing from it: the bootstrap; `check --dump`, `check --stdin` and `build --verify`, which hold the two compilers together. The bytes of what is built are those of a build with nothing kept, which
+What takes nothing from it: the bootstrap; `check --dump` and `check --stdin`, which hold the two compilers together. `build --verify` takes which dependencies are right and never a program, as no code is kept, so each function is built and held to the rules. The bytes of what is built are those of a build with nothing kept, which
 [the harness](../../../tests/harness/AGENTS.md) holds for the programs of the repository and for changed copies of the cases.

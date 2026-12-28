@@ -1,48 +1,20 @@
-#include "codegen/image.h"
 #include "command.h"
 #include "given.h"
 #include "prepare.h"
 #include "sema/mir/mir.h"
 #include <stdlib.h>
 
-static bool write_program(Checked *checked, const char *path) {
-    Program *program = checked->program;
-    if (!file_name(path).length) {
-        write_path(&program->diagnostics, path);
-        write_string(&program->diagnostics, ": error: not a valid path\n");
-        return false;
-    }
-    if (path_kind(program->arena, path) == PATH_OTHER) {
-        write_path(&program->diagnostics, path);
-        write_string(&program->diagnostics, ": error: is no file\n");
-        return false;
-    }
-    Buffer image = {.arena = program->arena};
-    if (!executable(checked, &image)) {
-        return false;
-    }
-    const WriteError error = write_file(
-        program->arena, path, (Text){.data = image.data, .length = image.length}, EXECUTABLE_FILE);
-    if (error.path) {
-        write_path(&program->diagnostics, error.path);
-        write_string(&program->diagnostics, ": error: ");
-        io_reason(&program->diagnostics, error.number);
-        write_string(&program->diagnostics, "\n");
-        return false;
-    }
-    return true;
-}
-
-static bool build(Arena *arena, Target target, const Request *requests, const char *output) {
+static bool build(Arena *arena, Target target, const Request *requests, const char *output,
+                  Stages *stages) {
     for (const Request *r = requests; r; r = r->next) {
         Arena own = {.exhausted = arena->exhausted};
         Program program = {.arena = &own, .target = target, .diagnostics = {.arena = &own}};
         Checked checked = {.program = &program};
         const Request one = {.folder = r->folder};
-        bool ok = prepare_entry(&checked, &one);
+        bool ok = prepare_entry(&checked, &one, stages);
         if (ok) {
             const char *path = output ? output : destination(&program, checked.entry->package);
-            ok = path && write_program(&checked, path);
+            ok = path && write_program(&checked, path, stages);
         }
         ok = flush(&program.diagnostics) && ok;
         arena_clear(&own);
@@ -52,9 +24,9 @@ static bool build(Arena *arena, Target target, const Request *requests, const ch
     }
     return true;
 }
-static bool check_sources(Program *program, const Request *requests, Dump form) {
+static bool check_sources(Program *program, const Request *requests, Dump form, Stages *stages) {
     Checked checked = {.program = program, .discard_mir = form != DUMP_MIR};
-    if (!prepare(&checked, requests)) {
+    if (!prepare(&checked, requests, stages)) {
         return false;
     }
     Buffer dump = {.arena = program->arena};
@@ -86,6 +58,7 @@ static int compile(Arena *arena, HostArguments args) {
     }
 
     Program program = {.arena = arena, .target = command.target, .diagnostics = {.arena = arena}};
+    Stages stages = stages_start();
     const char *path = host_path(arena, command.package);
     const char *output = command.kind == COMMAND_BUILD && command.options.output
                              ? host_path(arena, command.options.output)
@@ -99,8 +72,11 @@ static int compile(Arena *arena, HostArguments args) {
     ok = ok && packages_for(&program, path, selection, &requests);
     if (ok) {
         ok = command.kind == COMMAND_CHECK
-                 ? check_sources(&program, requests, command.options.check.dump)
-                 : build(arena, command.target, requests, output);
+                 ? check_sources(&program, requests, command.options.check.dump, &stages)
+                 : build(arena, command.target, requests, output, &stages);
+    }
+    if (command.is_timed) {
+        stages_tell(&stages, &program.diagnostics);
     }
     return flush(&program.diagnostics) && ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

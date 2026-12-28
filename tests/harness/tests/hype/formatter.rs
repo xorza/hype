@@ -6,6 +6,7 @@ use std::process::Command;
 use std::{fs, iter};
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::beside::workspace;
 use crate::compared::first_difference;
 use crate::compiler::{COMPILER, hype, scratch_left_in};
@@ -28,7 +29,7 @@ impl Source {
             text: &source.text,
             is_hon: source.is_hon,
         });
-        facts(&texts.collect::<Vec<_>>())
+        facts(Compiler::Peer, &texts.collect::<Vec<_>>())
     }
 }
 

@@ -13,8 +13,8 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
 - **Take every source file whole.** Removing a file or part of one by the tokens in it hides syntax errors, changes name
   resolution and prevents an independent check of the library. The [shared cases](../../tests/AGENTS.md) apply to both compilers.
 - **Build `interpret` and `texts` only for tests.** The harness checks program behavior against the MIR interpreter
-  and syntax against the parser. A build with `BUILD_TESTING=OFF` omits both tools. The compiler keeps
-  the MIR evaluator for `comptime`.
+  and syntax against the parser. A build with `HYPE_TEST_TOOLS=OFF` omits both tools. The compiler keeps
+  the MIR evaluator for `comptime`. `interpret --build` also writes the executable of the program that it runs, as `build` does, so a case is checked once for both.
 - **`driver/given.c` stands between a program's packages and the disk**, so that `check --stdin`, which no help names, and `interpret --stdin` take packages as one text on the standard input, in the
   [form of a case](../../tests/AGENTS.md). The files that are given are all that the current folder holds, and what lies outside it, as the library, is read of the disk. The thousands of changed packages
   that the harness checks and runs are so written nowhere. Go's [`-overlay`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies) and rustc's
@@ -43,7 +43,7 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
   on data in memory.
-- **Name of another folder of `src` only what stands before one's own**, which `tests/layers.cmake` holds: `base`,
+- **Name of another folder of `src` only what stands before one's own**, which `a_folder_includes_from_those_before_it` of the harness holds: `base`,
   `source`, `target`, `syntax`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
   handed to it, as the answers to system calls are to `interpret`.
 - **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name. Refused: an order held between them, or a project for each, as nearly all
@@ -79,7 +79,7 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
 
 ## Verification
 
-Run from this folder. Each workflow configures, builds and tests in `build/c/<preset>` of the repository.
+Run from this folder. Each workflow configures and builds in `build/c/<preset>` of the repository, and the [harness](../../tests/harness/AGENTS.md) tests what it built.
 CI takes clang-format and clang-tidy 23 of [LLVM's packages](https://apt.llvm.org), as each release judges anew. Both clang-tidy and clangd read the Clang debug compilation database.
 CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) on both Linux architectures,
 and its last release on Windows, with the headers of `winapi-full-for-0.9.27.zip`, which it is released beside, in its
@@ -89,26 +89,27 @@ with `cmake --preset tcc -G Ninja` before the first `cmake --workflow tcc`.
 
 ```sh
 find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + &&
-cmake --workflow tcc
+(cd ../../tests/harness && cargo gate-test)
 ```
 
-The workflow runs the [shared corpus](../../tests/AGENTS.md). A new feature takes a case for both compilers.
+A new feature takes a [case](../../tests/AGENTS.md) for both compilers.
+
+- **The harness alone tests this compiler**, by the same functions as the one in Hype. What is written in C, `encoding_test`, `float_test`, `intern_test`, `path_test` and, with a sanitizer, `arena_test`, are programs that it starts,
+  as they look at what no command line reaches. `HYPE_BOOTSTRAP` names another build to test: `HYPE_BOOTSTRAP=$PWD/../../build/c/asan/bootstrap-c cargo gate-test`. The user's choice. Refused: `ctest`, with a second reader of the cases in CMake. Cost: its tests need cargo.
+- **`--stages`, which no help names, ends what a command says with a line for each stage and the processor's time that it took**, by the names that the one in Hype has for them. The harness [collects them](../../tests/harness/AGENTS.md#where-the-time-goes).
 
 - **TinyCC's build is the one that a machine judges before a push**, as this compiler is there to shorten the chain of trust, and TinyCC is the
   link before it. CI judges Clang's `debug`, `asan`, `msan` and `release` and runs clang-tidy, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s
-  [of the gate](../../docs/research/2026-12-28-gate.md). Cost: what only another compiler or clang-tidy finds is told after the push. For a change that may hang on it, run `cmake --workflow debug` and
+  [of the gate](../../docs/research/2026-12-28-gate.md). Cost: what only another compiler or clang-tidy finds is told after the push. For a change that may hang on it, run `cmake --workflow debug`, the harness on it and
   `run-clang-tidy -p ../../build/c/debug` first.
-
-Then run the [harness](../../tests/harness/AGENTS.md#verification), which builds the `native` preset and
-holds the bootstrap to the cases, to the programs it builds and to the compiler in Hype.
 
 `encoding_test` holds each instruction of both processors to bytes that an assembler gave, on any host. A new form
 takes a row there, its bytes by `llvm-mc -show-encoding` and not by what the compiler writes.
 
-Run `cmake --workflow asan` for Clang's address and undefined behavior checks. CI also has that build compile the compiler in Hype, and holds what it writes to what
+Run `cmake --workflow asan` and the harness on it, with `ASAN_OPTIONS=exitcode=99 UBSAN_OPTIONS=exitcode=99`, for Clang's address and undefined behavior checks. CI also has that build compile the compiler in Hype, and holds what it writes to what
 TinyCC's and Clang's builds write.
 
-Run `cmake --workflow msan`, on Linux, for reads of memory that nothing wrote, by Clang's [MemorySanitizer](https://clang.llvm.org/docs/MemorySanitizer.html). CI does with that build what it does with `asan`'s.
+Run `cmake --workflow msan` and the harness on it, on Linux, with `MSAN_OPTIONS=exitcode=99`, for reads of memory that nothing wrote, by Clang's [MemorySanitizer](https://clang.llvm.org/docs/MemorySanitizer.html). CI does with that build what it does with `asan`'s.
 
 - **The arena tells both sanitizers what it gives and takes back**, as LLVM's [own does](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/Support/Allocator.h). Without it what a second object leaves unwritten reads as the first one's bytes, which were written. `arena_test` holds it to that.
 - **MemorySanitizer tells where a value is read and not where it was made.** Refused: `-fsanitize-memory-track-origins`, by which a check of the compiler in Hype takes 11.1 s of processor time and not 7.0. To look for one, add it by `CFLAGS` in a build folder of its own.

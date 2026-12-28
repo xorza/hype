@@ -384,6 +384,8 @@ Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *f
 Tag assignment_op(Tag op);
 bool check_packages(Program *program);
 void check_effect_grants(const Program *program);
-bool check(Checked *checked);
+// Reads what the program declares, before its bodies: false where nothing is left to check.
+bool check_declarations(Checked *checked);
+void check_program(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

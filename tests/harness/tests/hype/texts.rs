@@ -2,11 +2,10 @@
 //! `compiler/c/tests/texts.c` answers for many.
 
 use std::fmt::Write as _;
-use std::process::Command;
 
 use harness::{is_hon_path, side_by_side};
 
-use crate::bootstrap::test_tool;
+use crate::asked::Compiler;
 use crate::run::{End, output_of};
 
 /// A text, and the path that its errors name.
@@ -74,11 +73,15 @@ impl<'t> Answer<'t> {
     }
 }
 
-/// What `read` takes of the answer to `question` for each of the texts.
-fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) -> T) -> Vec<T> {
+/// What `read` takes of the answer of a compiler in C to `question` for each of the texts.
+fn asked<T: Send>(
+    of: Compiler,
+    question: &str,
+    texts: &[Text<'_>],
+    read: fn(&mut Answer<'_>) -> T,
+) -> Vec<T> {
     const TEXTS_PER_RUN: usize = 512;
     let runs: Vec<&[Text<'_>]> = texts.chunks(TEXTS_PER_RUN).collect();
-    let program = test_tool("texts");
     let answers = side_by_side(&runs, |_, texts| {
         let mut input = String::new();
         for text in *texts {
@@ -86,7 +89,7 @@ fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) 
             let length = text.text.len();
             write!(input, "{grammar} {length} {}\n{}", text.path, text.text).unwrap();
         }
-        let output = output_of(Command::new(&program).arg(question), input.as_bytes());
+        let output = output_of(of.tool("texts").arg(question), input.as_bytes());
         let errors = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.end, End::Status(0), "{question}: {errors}");
         let output = String::from_utf8(output.stdout).unwrap();
@@ -98,8 +101,8 @@ fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) 
     answers.into_iter().flatten().collect()
 }
 
-pub(crate) fn facts(texts: &[Text<'_>]) -> Vec<Facts> {
-    asked("facts", texts, |answer| {
+pub(crate) fn facts(of: Compiler, texts: &[Text<'_>]) -> Vec<Facts> {
+    asked(of, "facts", texts, |answer| {
         let line = answer.line().as_bytes();
         let [parses, has_block] = line else {
             panic!("expected two facts, got {line:?}")
@@ -116,13 +119,13 @@ pub(crate) fn facts(texts: &[Text<'_>]) -> Vec<Facts> {
     clippy::redundant_closure_for_method_calls,
     reason = "the method is of one lifetime, where the closure is of any"
 )]
-pub(crate) fn trees(texts: &[Text<'_>]) -> Vec<String> {
-    asked("tree", texts, |answer| answer.text())
+pub(crate) fn trees(of: Compiler, texts: &[Text<'_>]) -> Vec<String> {
+    asked(of, "tree", texts, |answer| answer.text())
 }
 
 /// The runs of text in the strings of each module, but for those of a `panic`.
-pub(crate) fn strings(texts: &[Text<'_>]) -> Vec<Vec<String>> {
-    asked("strings", texts, |answer| {
+pub(crate) fn strings(of: Compiler, texts: &[Text<'_>]) -> Vec<Vec<String>> {
+    asked(of, "strings", texts, |answer| {
         (0..answer.number()).map(|_| answer.text()).collect()
     })
 }
@@ -131,7 +134,7 @@ pub(crate) fn strings(texts: &[Text<'_>]) -> Vec<Vec<String>> {
 pub(crate) fn deepest(nested: impl Fn(usize) -> String) -> usize {
     let texts: Vec<String> = (1..=256).map(nested).collect();
     let texts: Vec<Text<'_>> = texts.iter().map(|text| Text::module(text)).collect();
-    facts(&texts).partition_point(|facts| facts.parses)
+    facts(Compiler::Peer, &texts).partition_point(|facts| facts.parses)
 }
 
 #[test]
@@ -144,9 +147,12 @@ fn a_text_is_told_by_its_grammar_and_its_path() {
         Text::module("let a = `"),
         Text::module(""),
     ];
-    let parses: Vec<bool> = facts(&texts).iter().map(|facts| facts.parses).collect();
+    let parses: Vec<bool> = facts(Compiler::InC, &texts)
+        .iter()
+        .map(|facts| facts.parses)
+        .collect();
     assert_eq!(parses, [true, false, true, false, false, true]);
-    let trees = trees(&texts);
+    let trees = trees(Compiler::InC, &texts);
     let first = trees[3].lines().next().unwrap();
     assert_eq!(
         first,
@@ -162,7 +168,7 @@ fn the_strings_of_a_text_are_those_that_somebody_reads() {
         "",
         "let a = \"\n    one\n    two\n\"\n",
     ];
-    let given = strings(&texts.map(Text::module));
+    let given = strings(Compiler::InC, &texts.map(Text::module));
     assert_eq!(given[0], ["a \"b\" ", " d"]);
     assert_eq!(given[1], [""; 0]);
     assert_eq!(given[2], ["one", "two"]);

@@ -11,7 +11,6 @@ use harness::side_by_side;
 
 use crate::asked::{Compiler, of_both};
 use crate::beside::children_beside;
-use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, executable_name};
 use crate::program::Program;
@@ -19,6 +18,8 @@ use crate::run::{End, Run, ended, ended_into, fed, gave, printed, transcript};
 
 of_both! {
     a_program_with_no_stack_left_says_so,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    a_large_frame_steps_over_no_guard_page,
     a_program_reads_its_arguments_and_its_environment,
     a_variable_is_found_by_its_name,
     a_child_is_waited_for,
@@ -106,23 +107,30 @@ fn check_env(
 }
 
 fn a_program_reads_its_arguments_and_its_environment(asked: Compiler) {
-    check_env(asked, "env", ENV_PROGRAM, &[], None, &printed("not set\n"));
-    let args = ["a", "", "é --target"].map(OsStr::new);
+    let several = ["a", "", "é --target"].map(OsStr::new);
+    let one = ["--"].map(OsStr::new);
     let lines = "a\n\né --target\n";
-    let given = printed(&format!("{lines}{lines}b=c\n"));
-    let var = Some(OsStr::new("b=c"));
-    check_env(asked, "env", ENV_PROGRAM, &args, var, &given);
-    let (args, var) = ([OsStr::new("--")], Some(OsStr::new("")));
-    let given = printed("--\n--\n\n");
-    check_env(asked, "env", ENV_PROGRAM, &args, var, &given);
-
-    // What `main` returns is the status.
-    check_env(asked, "env", ARGS_PROGRAM, &[], None, &printed(""));
-    let given = Run {
+    let failed = Run {
         end: End::Status(3),
         ..printed("")
     };
-    check_env(asked, "env", ARGS_PROGRAM, &args, None, &given);
+    let runs: [(&str, &[&OsStr], Option<&str>, Run); 5] = [
+        (ENV_PROGRAM, &[], None, printed("not set\n")),
+        (
+            ENV_PROGRAM,
+            &several,
+            Some("b=c"),
+            printed(&format!("{lines}{lines}b=c\n")),
+        ),
+        (ENV_PROGRAM, &one, Some(""), printed("--\n--\n\n")),
+        // What `main` returns is the status.
+        (ARGS_PROGRAM, &[], None, printed("")),
+        (ARGS_PROGRAM, &one, None, failed),
+    ];
+    side_by_side(&runs, |nth, (program, args, var, expected)| {
+        let group = format!("env_{nth}");
+        check_env(asked, &group, program, args, var.map(OsStr::new), expected);
+    });
 }
 
 /// The case of a variable's name counts where the system says so: not on Windows, for letters
@@ -213,7 +221,7 @@ three
 #[test]
 fn a_program_starts_others() {
     let package = children_beside("children");
-    assert_eq!(bootstrap(&package, &["build"]), printed(""));
+    assert_eq!(Compiler::InC.run(&package, &["build"]), printed(""));
     starts_others(&package);
 
     let run = Compiler::InC.run_program(&package, &[]);
@@ -282,8 +290,6 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
 /// The next file opened would have the number of the stream.
 #[cfg(unix)]
 fn a_stream_that_is_closed_is_no_other_file(asked: Compiler) {
-    use crate::bootstrap::test_tool;
-
     let program = Program::new(
         &asked.place("closed"),
         "closed",
@@ -327,7 +333,7 @@ fn main{Fs, In, Out}() -> Result<(), IoError> {
         }
         let mut command = Command::new("sh");
         command.args(["-c", &format!("exec \"$0\" closed {closed}")]);
-        command.arg(test_tool("interpret"));
+        command.arg(asked.tool("interpret").get_program());
         fs::remove_file(above.join("first")).unwrap();
         assert_eq!(ended(&mut command, above), expected, "{closed}");
         assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
@@ -472,4 +478,82 @@ fn main{Env, Out, Threads}() {
         let faulted = ended(program.native_of(target).arg("nowhere"), &program.above);
         assert_eq!((faulted.end, &*faulted.stderr), (End::FAULT, ""), "{name}");
     }
+}
+
+/// What lies below the page that guards a thread's stack is mapped here, so a frame that steps over the page writes there
+/// and nothing tells.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn a_large_frame_steps_over_no_guard_page(asked: Compiler) {
+    const PROGRAM: &str = r#"
+use core.cmp.{max, min}
+use core.panic.assert
+use std.out.Out
+use std.threads.Threads
+
+@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+
+comptime WORDS: usize = WORD_COUNT
+comptime PAGE: usize = 4096
+// A thread of `std` has so much of a stack, and a page below it that nothing reads or writes.
+comptime STACK: usize = 0x80_0000
+comptime BELOW: usize = 0x40_0000
+
+fn here() -> usize {
+    mut byte = 0_u8
+    let at: *mut u8 = &mut byte
+    at.address()
+}
+
+fn map_below(start: usize, end: usize) {
+    if start < end {
+        // MAP_FIXED_NOREPLACE keeps the test from replacing an unrelated mapping.
+        let placed = unsafe { syscall(9, start, end - start, 3, 0x10_0022, !0_usize, 0) }
+        assert(placed == isize.wrapping_from(start))
+    }
+}
+
+fn down{Out}(guard: usize, n: u64) -> u64 {
+    if here() < guard {
+        Out.print("below the guard page with no fault")
+        return 0
+    }
+    let rest = down(guard, n + 1)
+    let room: Array<u64, WORDS> = Array.filled(rest)
+    room[usize.from(n % 8192)]
+}
+
+fn main{Out, Threads}() {
+    let first = here()
+    Threads.run(2, |_| {
+        let top = (here() + PAGE - 1) / PAGE * PAGE
+        // The first thread, whose stack has no such page, waits for the other to end the program.
+        while max(first, top) - min(first, top) < PAGE * 2 && here() != 0 { }
+        let guard = top - STACK - PAGE
+        // The alternate signal stack may already occupy part of this range.
+        mut stack = [0_usize, 0, 0]
+        let at: *mut usize = &mut stack[0]
+        assert(unsafe { syscall(131, 0, at.address(), 0, 0, 0, 0) } == 0)
+        map_below(guard - BELOW, min(guard, stack[0]))
+        map_below(max(guard - BELOW, stack[0] + stack[2]), guard)
+        down(guard, 0).drop()
+        // `exit_group`.
+        unsafe { syscall(231, 0, 0, 0, 0, 0, 0) }.drop()
+    })
+}
+"#;
+    side_by_side(&["8192", "12288", "16384"], |_, words| {
+        let main = PROGRAM.replace("WORD_COUNT", words);
+        let name = format!("guard_{words}");
+        let text = format!(
+            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true, \
+             allow_unsafe: [\"hype.std\"], \
+             dependencies: (std: Path(\"{{repo}}/library/std\")))\n\
+             //- src/main.hype\n{main}"
+        );
+        let program = Program::of_case(&asked.place("guard"), &name, &text);
+        assert_eq!(program.build_for(asked, *HOST), printed(""));
+        let run = ended(&mut program.native(), &program.above);
+        assert_eq!(run, gave(101, "", "panic: out of stack\n"), "{words}");
+    });
 }

@@ -20,6 +20,7 @@ use packages.whole_file
 use sema.drive
 use session.Session
 use source.page.Page
+use stages.Stages
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{Fs, OpenMode}
@@ -55,7 +56,7 @@ comptime PROGRAM = "
 "
 
 /// Builds the tests or the benches of `PROGRAM` in `folder`, and gives the path of the executable.
-fn built{Clock, Env, Fs, Out, Processes, Threads}(
+fn built{Clock, Env, Fs, Out, Processes, Stages, Threads}(
     heap: Heap,
     folder: &Str,
     kind: TestKind,
@@ -116,7 +117,15 @@ fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> String {
     outcome.output.text(heap)
 }
 
-test "a case is made of the numbers that it is handed" fn{Clock, Env, Fs, Out, Processes, Threads}(
+test "a case is made of the numbers that it is handed" fn{
+    Clock,
+    Env,
+    Fs,
+    Out,
+    Processes,
+    Stages,
+    Threads,
+}(
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/protocol-tests"
@@ -164,6 +173,7 @@ test "a bench tells its name and what a turn of it found" fn{
     Fs,
     Out,
     Processes,
+    Stages,
     Threads,
 }(
     heap: Heap,

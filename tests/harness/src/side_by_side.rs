@@ -6,7 +6,7 @@ use std::thread;
 
 /// What `work` gives for the position of each item and the item, in the order of the items. A
 /// thread for each core takes the next item not begun, so a slow one holds up no other, and
-/// the longest test is not the sum of its cases. An item that panics stops no other: once all have run, one panic names each that
+/// the longest test is not the sum of its cases. Each has the name of the thread that asks, which is the test's. An item that panics stops no other: once all have run, one panic names each that
 /// did, with what it said.
 pub fn side_by_side<T: Sync + Debug, R: Send>(
     items: &[T],
@@ -31,7 +31,13 @@ pub fn side_by_side<T: Sync + Debug, R: Send>(
             reason = "every thread is started before the first is waited for"
         )]
         let running: Vec<_> = (0..threads.min(items.len()))
-            .map(|_| scope.spawn(take_items))
+            .map(|_| {
+                let mut thread = thread::Builder::new();
+                if let Some(name) = thread::current().name() {
+                    thread = thread.name(String::from(name));
+                }
+                thread.spawn_scoped(scope, take_items).unwrap()
+            })
             .collect();
         running
             .into_iter()

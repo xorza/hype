@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::fmt::{self, Write as _};
 use std::io::{self, Read, Write as _};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -13,6 +13,8 @@ use std::{env, mem, thread};
 use harness::{ENDED_BY_A_SIGNAL, NOT_ENDED, with_root, without_root};
 
 use crate::SCRATCH;
+use crate::running::Running;
+use crate::slots;
 
 /// End a stalled command in time to report which program held up the lane.
 pub(crate) const LIMIT: Duration = Duration::from_mins(10);
@@ -37,7 +39,7 @@ pub(crate) fn write_program(write: impl FnOnce() -> io::Result<()>) {
 }
 
 /// Starts a command, whose compilers keep what they make in [`CACHE`], where it says nothing of that.
-pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
+pub(crate) fn spawn(command: &mut Command) -> io::Result<Running> {
     let is_said = command
         .get_envs()
         .any(|(name, _)| name == OsStr::new("HYPE_CACHE"));
@@ -46,7 +48,7 @@ pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
     }
     // Once this gives a child, that is the other program.
     let _shared = PROGRAMS.read().unwrap();
-    command.spawn()
+    Running::start(command)
 }
 
 /// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
@@ -112,6 +114,12 @@ pub(crate) fn ended(command: &mut Command, folder: &Path) -> Run {
     fed(command, folder, b"")
 }
 
+/// As [`ended`], with no wait for a slot: of the few that the end of the run waits for.
+pub(crate) fn ended_first(command: &mut Command, folder: &Path) -> Run {
+    let child = start(command.current_dir(folder), b"");
+    run_of(raw_of(started(child, command), b"", LIMIT))
+}
+
 /// What a command run from `folder` gave that has `input` to read.
 pub(crate) fn fed(command: &mut Command, folder: &Path, input: &[u8]) -> Run {
     run_of(output_of(command.current_dir(folder), input))
@@ -120,6 +128,7 @@ pub(crate) fn fed(command: &mut Command, folder: &Path, input: &[u8]) -> Run {
 /// What a command run from `folder` gave that prints into `stdout`, so nothing of that is known.
 pub(crate) fn ended_into(command: &mut Command, folder: &Path, stdout: Stdio) -> Run {
     let child = command.current_dir(folder).stdin(Stdio::null());
+    let _slot = slots::take();
     let child = spawn(child.stdout(stdout).stderr(Stdio::piped()));
     run_of(raw_of(started(child, command), b"", LIMIT))
 }
@@ -141,14 +150,19 @@ pub(crate) fn try_output_of(
     input: &[u8],
     limit: Duration,
 ) -> io::Result<Raw> {
+    let _slot = slots::take();
+    Ok(raw_of(start(command, input)?, input, limit))
+}
+
+/// Starts a command whose streams are read here.
+fn start(command: &mut Command, input: &[u8]) -> io::Result<Running> {
     let stdin = if input.is_empty() {
         Stdio::null()
     } else {
         Stdio::piped()
     };
     let command = command.stdin(stdin);
-    let child = spawn(command.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
-    Ok(raw_of(child, input, limit))
+    spawn(command.stdout(Stdio::piped()).stderr(Stdio::piped()))
 }
 
 /// A stream of a program, which a thread of its own reads, so the program never waits for the reader of the other one.
@@ -182,34 +196,31 @@ impl Stream {
     }
 }
 
-fn raw_of(mut child: Child, input: &[u8], limit: Duration) -> Raw {
+fn raw_of(mut child: Running, input: &[u8], limit: Duration) -> Raw {
     let deadline = Instant::now() + limit;
-    if let Some(mut stdin) = child.stdin.take() {
+    if let Some(mut stdin) = child.take_stdin() {
         let input = input.to_vec();
         // One that does not read it all has closed it: what it says is of itself.
         thread::spawn(move || stdin.write_all(&input).ok());
     }
     let (ended, streams) = mpsc::channel();
-    let stdout = Stream::read(child.stdout.take(), &ended);
-    let stderr = Stream::read(child.stderr.take(), &ended);
+    let stdout = Stream::read(child.take_stdout(), &ended);
+    let stderr = Stream::read(child.take_stderr(), &ended);
     let mut open = 2;
     let mut pause = Duration::from_micros(50);
     // The status, and until when its streams are waited for.
     let mut status = None;
     loop {
         if status.is_none() {
-            status = child
-                .try_wait()
-                .unwrap()
-                .map(|status| (status, Instant::now() + STREAM_LIMIT));
+            let ended = child.try_wait();
+            status = ended.map(|status| (status, Instant::now() + STREAM_LIMIT));
         }
         let now = Instant::now();
         if status.is_some_and(|(_, until)| open == 0 || now >= until) {
             break;
         }
         if now >= deadline {
-            child.kill().unwrap();
-            child.wait().unwrap();
+            child.kill();
             break;
         }
         if open == 0 {
@@ -224,10 +235,12 @@ fn raw_of(mut child: Child, input: &[u8], limit: Duration) -> Raw {
         Some((status, _)) => status.code().map_or(End::Signal, End::Status),
         None => End::Late(limit),
     };
+    let mut stderr = stderr.take();
+    child.take_stages(&mut stderr);
     Raw {
         end,
         stdout: stdout.take(),
-        stderr: stderr.take(),
+        stderr,
     }
 }
 
@@ -400,7 +413,7 @@ hype.core/src/sync.hype:13: d
 }
 
 /// This executable, for one test of it.
-fn this_test(name: &str) -> Command {
+pub(crate) fn this_test(name: &str) -> Command {
     let mut command = Command::new(env::current_exe().unwrap());
     command.args(["--exact", "--ignored", "--nocapture", name]);
     command
@@ -413,8 +426,8 @@ fn it_sleeps() {
     out.write_all(b"it is there\n").unwrap();
     out.flush().unwrap();
     // Unless it is the lane of the ignored tests that has it.
-    if env::var_os("HYPE_SLEEPS").is_some() {
-        thread::sleep(Duration::from_mins(1));
+    if let Ok(sleep_ms) = env::var("HYPE_SLEEPS_MS") {
+        thread::sleep(Duration::from_millis(sleep_ms.parse().unwrap()));
     }
 }
 
@@ -423,7 +436,7 @@ fn a_program_that_does_not_end_is_killed() {
     let begun = Instant::now();
     let limit = Duration::from_millis(900);
     let mut command = this_test("run::it_sleeps");
-    let raw = try_output_of(command.env("HYPE_SLEEPS", "1"), b"", limit).unwrap();
+    let raw = try_output_of(command.env("HYPE_SLEEPS_MS", "60000"), b"", limit).unwrap();
     assert!(begun.elapsed() < Duration::from_secs(30));
     assert_eq!(raw.end, End::Late(limit));
     let text = transcript(run_of(raw));

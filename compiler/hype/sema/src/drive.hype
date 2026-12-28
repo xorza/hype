@@ -36,12 +36,17 @@ export fn check(program: &mut Program) {
     check_into(program, RUN)
 }
 
-/// [`check`], and appends the body of each function that has nothing wrong, with the type of every expression: what a
-/// test of the checker reads. A body lives no longer than its check, so it is written as it is checked.
-export fn check_with_hir(program: &mut Program, hir: &mut String) {
+/// Has each body that has nothing wrong written as it is checked, with the type of every expression, for [`append_hir`]: what a
+/// test of the checker reads. A body lives no longer than its check. It is asked for before the declarations are read, as a
+/// value of theirs has one.
+export fn keep_hir(program: &mut Program) {
+    assert(program.progress is .Unread)
     program.told.hir_dump = Some(Vec.new(program.heap))
-    check_into(program, RUN)
-    append_bodies((replace(&mut program.told.hir_dump, None) else { unreachable() }), hir)
+}
+
+/// Appends the bodies of a checked program for which [`keep_hir`] was asked.
+export fn append_hir(program: &mut Program, out: &mut String) {
+    append_bodies((replace(&mut program.told.hir_dump, None) else { unreachable() }), out)
 }
 
 /// As [`check`], to other limits: a test lowers one to reach it.

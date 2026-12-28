@@ -2,15 +2,16 @@
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::PathBuf;
 use std::process::Command;
 
-use harness::{Fixture, Outcome, is_hon_path, with_root};
+use harness::{Fixture, is_hon_path, with_root};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::{End, Run, ended, printed, without_library_lines};
+use crate::run::{Run, ended, printed};
 
 /// A package in a folder of its name. A run from the one above names an error's file
 /// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
@@ -82,30 +83,26 @@ impl Program {
         given
     }
 
+    /// Writes the package of the case again, as a program may leave files among its own, and leaves what is built of it.
+    pub(crate) fn write_anew(&self, group: &str, text: &str) {
+        let [build, aside] = [
+            self.folder().join("build"),
+            self.above.join("aside").join(&self.name),
+        ];
+        fs::create_dir_all(aside.parent().unwrap()).unwrap();
+        fs::rename(&build, &aside).unwrap();
+        Self::of_case(group, &self.name, text);
+        fs::rename(aside, build).unwrap();
+    }
+
     pub(crate) fn folder(&self) -> PathBuf {
         self.above.join(&self.name)
     }
 
-    /// What a check by `compiler` gives, the bodies in `form`: they are there where no error is.
-    pub(crate) fn checked(&self, compiler: &Path, form: &'static str) -> Vec<Outcome> {
-        let mut check = Command::new(compiler);
-        check.args(["check", "--dump", form, "--target", TARGETS[0].0, "."]);
-        let run = ended(&mut check, &self.folder());
-        assert!(!run.is_unread(), "{}", run.stderr);
-        let mut outcomes = Vec::new();
-        if run.end == End::Status(0) {
-            outcomes.push(Outcome {
-                extension: form,
-                text: run.stdout,
-            });
-        }
-        if !run.stderr.is_empty() {
-            outcomes.push(Outcome {
-                extension: "err",
-                text: without_library_lines(&run.stderr),
-            });
-        }
-        outcomes
+    /// What a check gives, the bodies in `form`.
+    pub(crate) fn checked(&self, asked: Compiler, form: &str) -> Run {
+        let args = ["check", "--dump", form, "--target", TARGETS[0].0, "."];
+        asked.run(&self.folder(), &args)
     }
 
     /// Where `build` writes its executable for `target`.
@@ -150,7 +147,7 @@ impl Program {
     pub(crate) fn everywhere(&self, asked: Compiler) -> Vec<(&'static str, Command)> {
         self.build(asked);
         let targets = match asked {
-            Compiler::InC => &TARGETS.map(|(target, _)| target)[..],
+            Compiler::InC | Compiler::Peer => &TARGETS.map(|(target, _)| target)[..],
             Compiler::InHype => &[*HOST],
         };
         let run = targets

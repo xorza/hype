@@ -11,9 +11,9 @@ use harness::side_by_side;
 
 use crate::SCRATCH;
 use crate::beside::repository_beside;
-use crate::bootstrap::BOOTSTRAP;
+use crate::bootstrap::PEER;
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::{Run, WELL, ended, printed, transcript, write_program};
+use crate::run::{Run, WELL, ended, ended_first, printed, transcript, write_program};
 
 type Digest = [u8; sha256::DIGEST_LEN];
 
@@ -55,7 +55,7 @@ pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
 /// The same compiler, started by the bootstrap.
 static BY_BOOTSTRAP: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| {
     let folder = SCRATCH.folder("self/by_bootstrap", &[]);
-    built_twice(&BOOTSTRAP, &folder)
+    built_twice(PEER.compiler(), &folder)
 });
 
 /// The copy of the repository's workspace that this process builds its compilers from.
@@ -146,7 +146,10 @@ fn built_twice(compiler: &Path, folder: &Path) -> Result<PathBuf, String> {
     let second = folder.join(executable_name("hype", *HOST));
     for (compiler, output) in [(compiler, &first), (&first, &second)] {
         let args = ["build", "--output", output.to_str().unwrap(), PACKAGE];
-        let built = transcript(ended(Command::new(compiler).args(args), &SOURCES.root));
+        let built = transcript(ended_first(
+            Command::new(compiler).args(args),
+            &SOURCES.root,
+        ));
         if built != WELL {
             return Err(built);
         }
@@ -232,11 +235,8 @@ pub(crate) fn hype(folder: &Path, args: &[&str]) -> Run {
     ended(Command::new(&*COMPILER).args(args), folder)
 }
 
-/// What the tests run is what the bootstrap leads to, whichever built it. The name of this module
-/// has it start among the first, so its long builds run while the others wait for theirs.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_kept_compiler_builds_the_one_the_bootstrap_builds() {
+/// What the tests run is what the bootstrap leads to, whichever built it.
+pub(crate) fn hold_to_the_bootstrap() {
     let by_bootstrap = fs::read(BY_BOOTSTRAP.as_ref().unwrap()).unwrap();
     let is_same = fs::read(&*COMPILER).unwrap() == by_bootstrap;
     if GIVEN.is_some() {

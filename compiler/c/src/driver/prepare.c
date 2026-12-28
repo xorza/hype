@@ -1,4 +1,5 @@
 #include "prepare.h"
+#include "codegen/image.h"
 #include "sema/mir/mir.h"
 #include "sema/types/frame.h"
 #include <stdlib.h>
@@ -54,15 +55,19 @@ static bool told(const Checked *checked) {
     }
     return true;
 }
-bool prepare(Checked *checked, const Request *requests) {
+bool prepare(Checked *checked, const Request *requests, Stages *stages) {
     Program *program = checked->program;
+    stage_begin(stages, STAGE_LOAD);
     if (!load_packages(program, requests)) {
         return false;
     }
-    if (!check(checked)) {
+    stage_begin(stages, STAGE_DECLARE);
+    if (!check_declarations(checked)) {
         report_errors(program);
         return false;
     }
+    stage_begin(stages, STAGE_CHECK);
+    check_program(checked);
     lower(checked, checked->functions);
     specialize(checked);
     for (Function *f = checked->functions; f; f = f->next) {
@@ -73,8 +78,8 @@ bool prepare(Checked *checked, const Request *requests) {
     return !report_errors(program) && told(checked) && flush(&program->diagnostics);
 }
 
-bool prepare_entry(Checked *checked, const Request *requests) {
-    if (!prepare(checked, requests)) {
+bool prepare_entry(Checked *checked, const Request *requests, Stages *stages) {
+    if (!prepare(checked, requests, stages)) {
         return false;
     }
     if (!checked->entry) {
@@ -85,5 +90,35 @@ bool prepare_entry(Checked *checked, const Request *requests) {
         return false;
     }
     lower_runs(checked);
+    return true;
+}
+
+bool write_program(Checked *checked, const char *path, Stages *stages) {
+    Program *program = checked->program;
+    if (!file_name(path).length) {
+        write_path(&program->diagnostics, path);
+        write_string(&program->diagnostics, ": error: not a valid path\n");
+        return false;
+    }
+    if (path_kind(program->arena, path) == PATH_OTHER) {
+        write_path(&program->diagnostics, path);
+        write_string(&program->diagnostics, ": error: is no file\n");
+        return false;
+    }
+    Buffer image = {.arena = program->arena};
+    stage_begin(stages, STAGE_ENCODE);
+    if (!executable(checked, &image)) {
+        return false;
+    }
+    stage_begin(stages, STAGE_WRITE);
+    const WriteError error = write_file(
+        program->arena, path, (Text){.data = image.data, .length = image.length}, EXECUTABLE_FILE);
+    if (error.path) {
+        write_path(&program->diagnostics, error.path);
+        write_string(&program->diagnostics, ": error: ");
+        io_reason(&program->diagnostics, error.number);
+        write_string(&program->diagnostics, "\n");
+        return false;
+    }
     return true;
 }

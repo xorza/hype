@@ -8,6 +8,7 @@ use std::slice;
 use harness::{Mutator, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::compared::first_difference;
 use crate::compiler::COMPILER;
 use crate::run::{ended, printed};
@@ -71,7 +72,7 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
         let texts: Vec<String> = paths.iter().map(read).collect();
         let texts = paths.iter().zip(&texts);
         let texts = texts.map(|(path, text)| Text::of_file(path, text));
-        let expected = trees(&texts.collect::<Vec<_>>());
+        let expected = trees(Compiler::Peer, &texts.collect::<Vec<_>>());
         if given(folder, paths) == printed(&expected.concat()) {
             return String::new();
         }

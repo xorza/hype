@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use harness::repository;
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::compiler::COMPILER;
 use crate::run::{ended, printed};
 use crate::texts::{Text, facts, trees};
@@ -125,7 +126,7 @@ fn as_texts(pieces: &[(usize, Piece)]) -> Vec<Text<'_>> {
 
 /// The lines of the fences of the blocks that do not parse.
 fn wrong(pieces: &[(usize, Piece)]) -> Vec<usize> {
-    let facts = facts(&as_texts(pieces));
+    let facts = facts(Compiler::Peer, &as_texts(pieces));
     pieces
         .iter()
         .zip(facts)
@@ -203,7 +204,7 @@ let = 1
 #[test]
 fn the_examples_of_the_design_parse() {
     let texts = as_texts(&PIECES);
-    let errors: String = trees(&texts)
+    let errors: String = trees(Compiler::Peer, &texts)
         .iter()
         .filter(|tree| tree.starts_with(DESIGN))
         .map(|tree| tree.split("\n\n").next().unwrap().to_owned() + "\n")
@@ -239,6 +240,6 @@ fn the_examples_of_the_design_are_parsed_as_the_bootstrap_parses_them() {
     command.arg("syntax").args(&names);
     assert_eq!(
         ended(&mut command, &folder),
-        printed(&trees(&texts).concat())
+        printed(&trees(Compiler::Peer, &texts).concat())
     );
 }

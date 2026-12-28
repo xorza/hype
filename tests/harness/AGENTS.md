@@ -5,8 +5,8 @@ cases of [`tests/`](../AGENTS.md), to the other compiler, and to what reads the 
 a compiler: `cargo` is needed to test Hype and not to build it. Every `cargo` command runs from this folder.
 
 - **`src/`** — a folder of cases with the expected output beside each, a case split into packages, the changes made to
-  a case, and readers of the executables and the debug info that are written.
-- **`tests/hype/`** — the compilers under test, a module for what is asked of them: `suites.rs` the folders of cases, `changed/`
+  a case, what a run cost, and readers of the executables and the debug info that are written.
+- **`tests/hype/`** — the compilers under test, a module for what is asked of them: `suites.rs` the folders of cases, `of_c.rs` what the compiler in C alone is held to, `changed/`
   changed copies of these, `images.rs` what is in an executable, `kept.rs` what the compiler keeps from one run to the next, `commands.rs` command lines, packages and workspaces, `processes.rs` what
   a program asks of the system, `limits.rs` what is long or deep, and a module for each tool. `beside.rs` and
   `compared.rs` are what they share.
@@ -16,7 +16,8 @@ Decisions:
 - **It is in Rust, and apart from both compilers.** So a mistake of the compiler in Hype cannot hide itself in the program
   that looks for it, and what reads an ELF, a Mach-O, a PE, a DWARF or a PDB file shares no code with what wrote it.
   Refused, for now: the harness in Hype, whose first test would be that it compiles.
-- **It starts from the bootstrap in C**, the one `HYPE_BOOTSTRAP` names or one it has CMake build, by the `native` preset.
+- **It has two builds of the bootstrap in C, one that is tested and one beside `hype`.** The first is TinyCC's on Linux, which has the [reason](../../compiler/c/AGENTS.md#verification), and the `native` one elsewhere. The second, `Compiler::Peer`, is `native`, as `hype` is started from it and held to it thousands of times,
+  for which TinyCC's takes 2.5 times as long. CMake builds both where nothing changed too, and `HYPE_BOOTSTRAP` names one that is there already, for both. Refused: one build for all, by which either the lanes take that much longer or TinyCC's is tested by CI alone.
   The harness needs the `interpret` and `texts` test executables beside it. Keeping them separate leaves the
   compiler with just `build` and `check`. Refused: a compiler kept in the repository, whose bytes no diff shows.
 - **Thousands of texts are asked of one run of `texts`**, a program the bootstrap's build has beside it. Refused: a run for each,
@@ -28,6 +29,7 @@ Decisions:
   compiler, by which `hype` is not asked what the bootstrap is.
 - **What a command line gives is a test of `commands.rs`, and no suite of cases.** Refused: a form of case with steps, a language of its own
   for some forty tests.
+- **As many programs run at a time as the machine has cores**, by the slots of `slots.rs`, whatever the tests ask for, so that none is slowed by a crowd and reaches a limit of time. The build that starts at the bootstrap takes none, as the whole run waits for it.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
 - **The `hype` processes that a run starts share one compiler cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for the
   many cases that name it. `kept.rs` holds what is built and told by it to what a cache of nothing gives.
@@ -38,15 +40,18 @@ Decisions:
 The gate is one chain of the aliases of `.cargo/config.toml`, and CI runs the same lanes on Linux, macOS and Windows:
 
 ```sh
-cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-test && cargo gate-self && cargo gate-changed
+cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-all
 ```
+
+`gate-all` is `gate-test`, `gate-self` and `gate-changed` as one run, by which the last test of a lane shares the machine with the next one
+([measured](../../docs/research/2026-12-28-gate.md#one-harness-for-both)). CI has a step or a job for each, so its log tells them apart.
 
 A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own test shape.
 
 - **A corpus test compares each case of a folder with the file beside it** and lists every one that differs.
   `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed.
   The bootstrap writes what both compilers are held to.
-- **The harness runs both compilers' builds of each `run/` case** and checks them against the C test interpreter. Where a library call needs
+- **Each compiler is asked for a build of each `run/` case, which runs**, and the C test interpreter gives what both are held to, from the same check as the C compiler's build. Where a library call needs
   a real machine, `.interpret` holds the expected refusal on x86-64 Linux so the system call number is fixed. Every executable runs on its own target in CI. Refused:
   every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
@@ -60,7 +65,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:
   `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/cases/fmt/` and the repository's own code anew.
 - **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every run, which is
-  most of what one costs. The cases with the library are checked as one workspace; the debug info is read of the compiler
+  most of what one costs. The cases with the library that are not built are checked as one workspace; the debug info is read of the compiler
   itself and of the tour, not of each case; and a case is built for this machine, where it runs, and for one other target in
   turn, the compiler itself and `FOR_EVERY_TARGET`, whose instructions differ most, for all. Refused: every case for every target, which takes the suite past the 30 seconds one may
   take. Cost: a build that fails for one other target alone may go unseen on this machine.
@@ -84,3 +89,14 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **`cargo gate-debug` runs the system's own debuggers**, gdb and LLDB on Linux and, on Windows, `dbghelp.dll` and
   `dbgeng.dll`, of which its debuggers are made, over an executable the compiler in Hype writes, and CI alone runs it: a
   machine needs none to build the compiler.
+
+## Where the time goes
+
+```sh
+HYPE_METRICS=run.tsv cargo gate-all; cargo metrics run.tsv
+```
+
+- **With `HYPE_METRICS=<file>` each program that a test starts adds a line to that file**: when it began, its time and the processor's, the bytes that it read, wrote and gave to the disk, the stages of a compiler, the test and the command. `cargo metrics <file>...` sums them up by the kind of command, by test,
+  by stage, and by how many cores were at work. The files of two runs side by side say what a change costs. Refused: a time for each test, as libtest has, which does not say which program took it.
+- **The system tells of a process that has ended and is not waited for yet**, in [`/proc/<pid>`](https://www.man7.org/linux/man-pages/man5/proc_pid_io.5.html), so nothing unsafe and no dependency is needed. A process counts the children that it waited for. Cost: Linux alone tells more than times.
+- **A compiler tells its stages by `--stages`**, as rustc its passes by [`-Ztime-passes`](https://rustc-dev-guide.rust-lang.org/profiling.html), since nothing outside can. The harness adds it to a `build` or a `check` where it means nothing else, and takes the lines away before a test reads what was said.

@@ -12,7 +12,6 @@ use harness::{repository, with_root};
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
 use crate::beside::{copy_tree, packages, std_and_a_program, workspace};
-use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, Files, hold};
 #[cfg(unix)]
 use crate::compiler::scratch_left_in;
@@ -188,6 +187,11 @@ of_both! {
     a_link_is_no_module,
     folders_nest_to_a_bound,
     a_package_reached_by_two_paths_is_loaded_once,
+    a_dependency_may_lie_at_a_whole_path,
+    a_manifest_of_the_old_kind_is_told,
+    the_stages_of_a_command_are_told,
+    #[cfg(target_os = "linux")]
+    what_cannot_be_told_is_a_failure,
     #[cfg(unix)]
     a_path_through_a_link_is_shown_as_it_is_written,
     packages_that_depend_on_each_other_are_not_loaded,
@@ -237,7 +241,7 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
         assert_eq!(executable(&built, mark), first);
 
         match asked {
-            Compiler::InC => {
+            Compiler::InC | Compiler::Peer => {
                 assert!(
                     !debug_path(&built, target).try_exists().unwrap(),
                     "{target}"
@@ -261,12 +265,12 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
             "build",
             "pong",
             "--output",
-            "out/bin/game",
+            "out/δ bin/game",
             "--target",
             target,
         ];
         assert_eq!(asked.run(&above, &args), silent);
-        assert_eq!(executable(&above.join("out/bin/game"), mark), first);
+        assert_eq!(executable(&above.join("out/δ bin/game"), mark), first);
         fs::remove_dir_all(package.join("build")).unwrap();
 
         #[cfg(unix)]
@@ -502,7 +506,7 @@ fn a_name_that_starts_with_a_dot_is_no_module(asked: Compiler) {
     #[cfg(unix)]
     std::os::unix::fs::symlink("somebody@a.1:2", folder.join("src/.#main.hype")).unwrap();
     let commands = match asked {
-        Compiler::InC => &["check"][..],
+        Compiler::InC | Compiler::Peer => &["check"][..],
         Compiler::InHype => &["check", "fmt"],
     };
     for command in commands {
@@ -625,6 +629,102 @@ export fn f() { 1_i32 }
 "
         )
     );
+}
+
+/// From the root of the disk, and on Windows by the share of that disk too, which has no folder above it to look for a
+/// workspace in.
+fn a_dependency_may_lie_at_a_whole_path(asked: Compiler) {
+    let root = SCRATCH.folder(
+        &asked.place("whole_path"),
+        &[
+            ("lib/package.hon", b"Package(name: \"mona.lib\")\n"),
+            ("lib/src/numbers.hype", b"export fn one() -> i32 { 1 }\n"),
+            (
+                "app/src/main.hype",
+                b"use lib.numbers.one\nfn main() { let _ = one() }\n",
+            ),
+        ],
+    );
+    let library = root.join("lib").to_str().unwrap().replace('\\', "/");
+    let manifest =
+        format!("Package(name: \"mona.app\", dependencies: (lib: Path(\"{library}\")))\n");
+    fs::write(root.join("app/package.hon"), manifest).unwrap();
+    assert_eq!(asked.run(&root.join("app"), &["check"]), printed(""));
+    if let Some((drive, path)) = library.split_once(':') {
+        let shared = format!("//localhost/{drive}${path}");
+        if Path::new(&shared).join("package.hon").exists() {
+            assert_eq!(asked.run(&root, &["check", &shared]), printed(""));
+        }
+    }
+}
+
+fn a_manifest_of_the_old_kind_is_told(asked: Compiler) {
+    for name in ["workspace.hype", "package.hype"] {
+        let folder = SCRATCH.folder(&asked.place("old_manifest"), &[(name, b"")]);
+        let says = format!(
+            "{name}: error: a manifest is a `package.hon` or a `workspace.hon`, as \
+             `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`\n"
+        );
+        assert_eq!(asked.run(&folder, &["check"]), gave(1, "", &says));
+    }
+}
+
+/// By `--stages`, which no help names, on the standard error behind what else is told there.
+fn the_stages_of_a_command_are_told(asked: Compiler) {
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hon", b"Package(name: \"mona.game\")"),
+        ("src/main.hype", b"fn main() { }"),
+    ];
+    let folder = SCRATCH.folder(&asked.place("stages"), &files);
+    let built = match asked {
+        Compiler::InC | Compiler::Peer => &["load", "declare", "check", "encode", "write"][..],
+        Compiler::InHype => &[
+            "load", "declare", "check", "optimize", "encode", "link", "write",
+        ],
+    };
+    let stages = |args: &[&str]| {
+        let run = asked.run(&folder, args);
+        let names = run.stderr.lines().filter_map(|line| {
+            let (name, took) = line.strip_prefix("stage ")?.split_once(": ")?;
+            let took: u64 = took.strip_suffix(" us")?.parse().unwrap();
+            assert!(took < 60_000_000, "{line}");
+            Some(String::from(name))
+        });
+        let names: Vec<String> = names.collect();
+        assert_eq!(names.len(), run.stderr.matches("stage ").count());
+        (run.end, names, run.stderr)
+    };
+    let (end, names, _) = stages(&["build", "--stages"]);
+    assert_eq!(
+        (end, &*names.iter().map(String::as_str).collect::<Vec<_>>()),
+        (End::Status(0), built)
+    );
+    let (end, names, _) = stages(&["check", "--stages", "--dump", "mir"]);
+    assert_eq!(
+        (end, &*names.iter().map(String::as_str).collect::<Vec<_>>()),
+        (End::Status(0), &built[..3])
+    );
+
+    fs::write(folder.join("src/main.hype"), "fn main() { 1_u8 }").unwrap();
+    let (end, names, said) = stages(&["build", "--stages"]);
+    assert_eq!(
+        (end, &*names.iter().map(String::as_str).collect::<Vec<_>>()),
+        (End::Status(1), &built[..3])
+    );
+    assert!(said.starts_with("src/main.hype:1:13: error: "), "{said}");
+}
+
+/// Where nothing can be written, a text that was asked for is not there, and an error is one all the same.
+#[cfg(target_os = "linux")]
+fn what_cannot_be_told_is_a_failure(asked: Compiler) {
+    use std::fs::File;
+
+    use crate::run::ended_into;
+
+    let folder = SCRATCH.folder(&asked.place("full"), &[]);
+    let full = || File::options().write(true).open("/dev/full").unwrap();
+    let run = ended_into(asked.command().arg("--help"), &folder, full().into());
+    assert_eq!(run.end, End::Status(1));
 }
 
 /// `a/..` is not left out where `a` is a link, as what is above it lies elsewhere.
@@ -1109,7 +1209,7 @@ fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
         ),
     ];
     let tools = match asked {
-        Compiler::InC => &[][..],
+        Compiler::InC | Compiler::Peer => &[][..],
         Compiler::InHype => &[
             (
                 &["run", "--output", "a"][..],
@@ -1160,7 +1260,7 @@ fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
         assert_eq!(asked.run(&folder, args), gave(2, "", &expected), "{args:?}");
     }
     let commands: &[&str] = match asked {
-        Compiler::InC => &["check", "build"],
+        Compiler::InC | Compiler::Peer => &["check", "build"],
         Compiler::InHype => &["check", "build", "run", "test", "bench"],
     };
     for &command in commands {
@@ -1552,7 +1652,7 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
         })
     };
     let same = |folder: &Path, args: &[&str]| {
-        let expected = (bootstrap(folder, args), programs());
+        let expected = (Compiler::Peer.run(folder, args), programs());
         let given = (hype(folder, args), programs());
         assert_eq!(given, expected, "{args:?}");
         expected

@@ -1,7 +1,7 @@
 name: Run the gate
 description: >
-  The gate of `tests/harness`, one step per command, and the tests of the C bootstrap that the harness does not make
-  itself. Runs after `compiler`.
+  The gate of `tests/harness`, one step per command, with the C compiler that the machine's own compiler builds. Runs
+  after `compiler`.
 runs:
   using: composite
   steps:
@@ -26,17 +26,19 @@ runs:
       shell: bash
       working-directory: tests/harness
       run: cargo --locked gate-doc
-    # The harness takes this same build, and holds it to the shared cases.
-    - name: Build and test the C bootstrap
+    # On Linux the harness tests TinyCC's build unless one is named, which the job `bootstrap-c` has it do.
+    - name: Build the C bootstrap
       if: ${{ !cancelled() }}
       shell: bash
       working-directory: compiler/c
       env:
         CMAKE_BUILD_PARALLEL_LEVEL: 3
-      run: |
-        cmake --preset native
-        cmake --build --preset native
-        ctest --preset native --exclude-regex '^(syntax|manifest|check|mir|run|build|interpret|target)\.'
+      # What is written is a path of the runner's own.
+      run: | # zizmor: ignore[github-env]
+        cmake --workflow native
+        if [ "$RUNNER_OS" = Linux ]; then
+          echo "HYPE_BOOTSTRAP=$GITHUB_WORKSPACE/build/c/native/bootstrap-c" >> "$GITHUB_ENV"
+        fi
     # The build apart from the run, so the log shows the time of each.
     - if: ${{ !cancelled() }}
       shell: bash

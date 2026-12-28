@@ -26,6 +26,7 @@ mod libraries;
 mod limits;
 mod lsp;
 mod messages;
+mod of_c;
 mod processes;
 mod processor;
 mod program;
@@ -35,7 +36,9 @@ mod random_program;
 mod releases;
 mod run;
 mod run_and_test;
+mod running;
 mod secrets;
+mod slots;
 mod suites;
 mod texts;
 

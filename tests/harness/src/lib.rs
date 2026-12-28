@@ -9,6 +9,7 @@ mod debug_info;
 mod dynamic;
 mod executable;
 mod fixture;
+pub mod metrics;
 mod mismatch;
 mod mutator;
 mod pdb;
