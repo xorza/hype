@@ -11,10 +11,9 @@ typedef struct {
 } Branches;
 
 // Whether the branches that are not chosen are left unchecked, as they may hold for no type but
-// theirs: in a turn, and in a function that reflects with the closures in it.
+// theirs: in a turn, and in a function that reflects with the closures and the constants in it.
 static bool is_chosen_alone(const Checker *c) {
-    const Function *f = c->function;
-    return c->turn || (f && (f->reflecting || (f->enclosing && f->enclosing->reflecting)));
+    return c->turn || (c->function && function_around(c->function)->reflecting);
 }
 static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
     if (is_chosen_alone(c)) {

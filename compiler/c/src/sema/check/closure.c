@@ -1,3 +1,4 @@
+#include "comptime.h"
 #include "effects.h"
 #include "inference.h"
 #include "names.h"
@@ -250,9 +251,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
     // Nothing names one that is wrong, so the next one has its number.
     parent->closure_count += f->told_wrong ? 0 : 1;
     // A constant is computed for each instance of the function it stands in.
-    const Function *instance =
-        parent->constant && parent->constant->enclosing ? parent->constant->enclosing : parent;
-    if (instance->origin) {
+    if (function_around(parent)->origin) {
         f->generics = (Generics){0};
     }
     Item *item = NEW(arena, Item, 1);

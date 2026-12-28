@@ -697,6 +697,15 @@ void declare_defaults(Checker *c, Record *record) {
         tail = &(*tail)->next;
     }
 }
+Function *function_around(Function *f) {
+    for (;;) {
+        Function *outer = f->enclosing ? f->enclosing : f->constant ? f->constant->enclosing : NULL;
+        if (!outer) {
+            return f;
+        }
+        f = outer;
+    }
+}
 static Constant *local_value(Checker *c, const Node *n, const Token *id) {
     const char *name = token_text(c->syntax, id);
     const char *parent = c->function->name;
@@ -710,7 +719,7 @@ static Constant *local_value(Checker *c, const Node *n, const Token *id) {
         name = combine(c->arena, owner, ".", name);
     }
     Constant *value = constant_definition(c, n, id, name);
-    value->enclosing = c->function;
+    value->enclosing = function_around(c->function);
     value->turn = c->turn;
     const Node *inner = n->kind == N_COMPTIME ? required(n, R_INNER) : n;
     compute_item(c, value->item, inner->kind == N_IF ? required(inner, R_CONDITION) : n);

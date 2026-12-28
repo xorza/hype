@@ -11,6 +11,9 @@ void add_errors_elsewhere(const Checked *checked, ErrorsElsewhere before);
 // Notes that the body being checked, where it is of the value being computed, calls `f`.
 void note_callee(const Checked *checked, Arena *arena, Function *f);
 bool standalone_constant(const Function *f);
+// The function that a body stands in, whose parameters it names: past each closure and each
+// constant of a body, itself for any other.
+Function *function_around(Function *f);
 Expr *keep_result(Checker *c);
 bool type_name(const Item *item);
 bool starts_type(Checker *c, const Node *n);

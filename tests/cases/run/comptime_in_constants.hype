@@ -1,0 +1,39 @@
+//- package.hype
+name = "corpus.comptime_in_constants"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "{repo}/library/std"))
+//- src/main.hype
+// A constant asks what a parameter of the function around it is, however many closures and constants are between.
+use core.ops.Destroy
+use std.out.Out
+
+fn read(f: fn(i64) -> i64) -> i64 {
+    f(1)
+}
+
+fn asked[T]() -> i64 {
+    comptime A: i64 = comptime if T.is_copy { 1 } else { 2 }
+    comptime B: i64 = {
+        comptime C: i64 = read(|x| x + comptime if T.is_copy { 10 } else { 20 })
+        C + comptime if T.is_copy { 100 } else { 200 }
+    }
+    let c = |x: i64| comptime if T.is_copy { x } else { 2 * x }
+    let d = |x: i64| {
+        comptime D: i64 = comptime if T.is_copy { 1000 } else { 2000 }
+        x + D
+    }
+    A + B + c(10_000) + d(0)
+}
+
+struct Closed { n: i32 }
+impl Destroy for Closed {
+    fn destroy(self: &mut Self) { }
+}
+
+fn main()
+        uses Out {
+    // 1 + (1 + 10 + 100) + 10,000 + 1,000
+    Out.print("${asked[i32]()}").drop()
+    // 2 + (1 + 20 + 200) + 20,000 + 2,000
+    Out.print("${asked[Closed]()}").drop()
+}
