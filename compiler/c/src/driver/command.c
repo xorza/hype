@@ -8,7 +8,7 @@ typedef enum {
     TARGET,
     DUMP,
     GIVEN,
-    STAGES,
+    METRICS,
     PROVEN,
     OUTPUT,
     HELP,
@@ -27,7 +27,7 @@ static const Named options[] = {
                  "the C library is musl: this machine where none is named"},
     [DUMP] = {.name = "dump", .value = "dump", .help = NULL},
     [GIVEN] = {.name = "stdin", .value = NULL, .help = NULL},
-    [STAGES] = {.name = "stages", .value = NULL, .help = NULL},
+    [METRICS] = {.name = "metrics", .value = NULL, .help = NULL},
     [PROVEN] = {.name = "proven", .value = "package", .help = NULL},
     [OUTPUT] =
         {.name = "output",
@@ -47,10 +47,10 @@ static const CommandShape commands[] = {
     [COMMAND_NONE] = {.name = "", .says = "The C compiler for Hype", .named = {HELP, VERSION}},
     [COMMAND_CHECK] = {.name = "check",
                        .says = "Report every error in a package",
-                       .named = {TARGET, DUMP, GIVEN, STAGES, PROVEN, HELP}},
+                       .named = {TARGET, DUMP, GIVEN, METRICS, PROVEN, HELP}},
     [COMMAND_BUILD] = {.name = "build",
                        .says = "Compile a package's program to an executable",
-                       .named = {TARGET, STAGES, PROVEN, OUTPUT, HELP}},
+                       .named = {TARGET, METRICS, PROVEN, OUTPUT, HELP}},
 };
 enum { COMMAND_COUNT = sizeof(commands) / sizeof(commands[0]) };
 
@@ -420,7 +420,7 @@ static void read_command(Command *command, Line *line) {
     const char *const *values = line->values;
     command->kind = line->kind;
     command->package = line->package ? line->package : ".";
-    command->is_timed = values[STAGES] != NULL;
+    command->is_measured = values[METRICS] != NULL;
     command->proven = values[PROVEN];
     if (values[TARGET] && !target_parse(values[TARGET], &command->target)) {
         invalid(line, TARGET, "a target, as `aarch64-linux`");

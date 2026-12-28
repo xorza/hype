@@ -5,19 +5,20 @@
 #include <stdlib.h>
 
 static bool build(Arena *arena, const Command *command, const Request *requests, const char *output,
-                  Stages *stages) {
+                  Metrics *metrics) {
     for (const Request *r = requests; r; r = r->next) {
-        Arena own = {.exhausted = arena->exhausted};
+        Arena own = {.memory = arena->memory};
         Program program = {.arena = &own,
+                           .files = &metrics->files,
                            .target = command->target,
                            .proven = command->proven,
                            .diagnostics = {.arena = &own}};
         Checked checked = {.program = &program};
         const Request one = {.folder = r->folder};
-        bool ok = prepare_entry(&checked, &one, stages);
+        bool ok = prepare_entry(&checked, &one, metrics);
         if (ok) {
             const char *path = output ? output : destination(&program, checked.entry->package);
-            ok = path && write_program(&checked, path, stages);
+            ok = path && write_program(&checked, path, metrics);
         }
         ok = flush(&program.diagnostics) && ok;
         arena_clear(&own);
@@ -27,9 +28,9 @@ static bool build(Arena *arena, const Command *command, const Request *requests,
     }
     return true;
 }
-static bool check_sources(Program *program, const Request *requests, Dump form, Stages *stages) {
+static bool check_sources(Program *program, const Request *requests, Dump form, Metrics *metrics) {
     Checked checked = {.program = program, .discard_mir = form != DUMP_MIR};
-    if (!prepare(&checked, requests, stages)) {
+    if (!prepare(&checked, requests, metrics)) {
         return false;
     }
     Buffer dump = {.arena = program->arena};
@@ -60,11 +61,12 @@ static int compile(Arena *arena, HostArguments args) {
         return flush(&out) && result == BAD_USAGE ? EXIT_USAGE : EXIT_FAILURE;
     }
 
+    Metrics metrics = metrics_start(arena->memory);
     Program program = {.arena = arena,
+                       .files = &metrics.files,
                        .target = command.target,
                        .proven = command.proven,
                        .diagnostics = {.arena = arena}};
-    Stages stages = stages_start();
     const char *path = host_path(arena, command.package);
     const char *output = command.kind == COMMAND_BUILD && command.options.output
                              ? host_path(arena, command.options.output)
@@ -78,11 +80,11 @@ static int compile(Arena *arena, HostArguments args) {
     ok = ok && packages_for(&program, path, selection, &requests);
     if (ok) {
         ok = command.kind == COMMAND_CHECK
-                 ? check_sources(&program, requests, command.options.check.dump, &stages)
-                 : build(arena, &command, requests, output, &stages);
+                 ? check_sources(&program, requests, command.options.check.dump, &metrics)
+                 : build(arena, &command, requests, output, &metrics);
     }
-    if (command.is_timed) {
-        stages_tell(&stages, &program.diagnostics);
+    if (command.is_measured) {
+        metrics_tell(&metrics, &program.diagnostics);
     }
     return flush(&program.diagnostics) && ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

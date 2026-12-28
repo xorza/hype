@@ -98,28 +98,28 @@ impl Seen {
     }
 }
 
-/// The files of the system. An implementation names an open file by a number of its own, which `File`
-/// alone passes to it. Its operations are `&Self`, so threads share it.
+/// The files of the system. An implementation names an open file by a number of its own, which `File`,
+/// or an implementation around it, alone passes to it. Its operations are `&Self`, so threads share it.
 export effect Fs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError>
+    pub fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError>
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError>
+    pub fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError>
 
     /// Writes every byte.
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError>
+    pub fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError>
 
-    fn close(self: &Self, file: i32)
+    pub fn close(self: &Self, file: i32)
 
     /// Returns once what a file was given is on the disk before whatever is written after.
-    fn flush(self: &Self, file: i32) -> Result<(), IoError>
+    pub fn flush(self: &Self, file: i32) -> Result<(), IoError>
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError>
+    pub fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError>
 
     /// As `open` by `WriteNew`, for a file that is to take the place of what is at `old`: with the rights of the file that is
     /// there. It is `AlreadyExists` where that is no file, `NoPermission` where the program may not write it, and `NotFound` where it
     /// is a link to nothing.
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError>
+    pub fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError>
 
     /// Makes a folder that no other user may look into, in one that is there.
     pub fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError>

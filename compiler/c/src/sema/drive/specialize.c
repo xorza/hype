@@ -396,7 +396,7 @@ void specialize(Checked *checked) {
             instantiate(checked, f);
         }
     }
-    Work work = {.checked = checked, .scratch = {.exhausted = checked->program->arena->exhausted}};
+    Work work = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
     work.tail = &work.first;
     Function **next = &work.first;
     for (int embedded = 0; embedded < 2; ++embedded) {

@@ -1,0 +1,195 @@
+//! What a program asks of its files, counted.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
+use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
+use fs.tests.{make_empty, names_in, read_whole, write_text}
+use random.Random
+use time.Time
+
+/// The files of another implementation, which counts what it is asked for: `let counted = CountedFs.new(Fs)`, and then
+/// `with Fs = &counted`. What fails is counted too.
+export struct CountedFs {
+    fs: &dyn Fs,
+    opened: Atomic<u64>,
+    looked_up: Atomic<u64>,
+    changed: Atomic<u64>,
+    flushed: Atomic<u64>,
+    read_bytes: Atomic<u64>,
+    written_bytes: Atomic<u64>,
+}
+
+@derive(Copy)
+export struct FileCounts {
+    /// Files, to read or to write them.
+    export opened: u64,
+    /// Paths that were asked about, and folders that were listed.
+    export looked_up: u64,
+    /// Files, folders and links that were made, moved or taken away, but for a file that was made by opening it.
+    export changed: u64,
+    /// Files that were waited for until the disk had them.
+    export flushed: u64,
+    export read_bytes: u64,
+    /// As they were given to the system, which may never write what is taken away soon after.
+    export written_bytes: u64,
+}
+
+impl CountedFs {
+    export fn new(fs: &dyn Fs) -> CountedFs {
+        CountedFs(
+            fs:,
+            opened: Atomic.new(0),
+            looked_up: Atomic.new(0),
+            changed: Atomic.new(0),
+            flushed: Atomic.new(0),
+            read_bytes: Atomic.new(0),
+            written_bytes: Atomic.new(0),
+        )
+    }
+
+    export fn counts(self: &Self) -> FileCounts {
+        FileCounts(
+            opened: self.opened.load(),
+            looked_up: self.looked_up.load(),
+            changed: self.changed.load(),
+            flushed: self.flushed.load(),
+            read_bytes: self.read_bytes.load(),
+            written_bytes: self.written_bytes.load(),
+        )
+    }
+}
+
+fn count_one(count: &Atomic<u64>) {
+    count.add(1).drop()
+}
+
+impl{Fs} Fs for CountedFs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+        count_one(&self.opened)
+        self.fs.open(path, mode)
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+        let len = self.fs.read(file, into)?
+        self.read_bytes.add(u64.from(len)).drop()
+        Ok(len)
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+        self.written_bytes.add(u64.from(bytes.len())).drop()
+        self.fs.write(file, bytes)
+    }
+
+    fn close(self: &Self, file: i32) {
+        self.fs.close(file)
+    }
+
+    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+        count_one(&self.flushed)
+        self.fs.flush(file)
+    }
+
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+        self.fs.set_modified(file, time)
+    }
+
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+        count_one(&self.opened)
+        self.fs.open_for(path, old)
+    }
+
+    fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.make_own_folder(path)
+    }
+
+    fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
+        self.fs.temp_folder(heap)
+    }
+
+    fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        count_one(&self.looked_up)
+        self.fs.info(path)
+    }
+
+    fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
+        count_one(&self.looked_up)
+        self.fs.is_program(path)
+    }
+
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+        count_one(&self.looked_up)
+        self.fs.list(heap, path)
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.make_folder(path)
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.make_link(path, to)
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.remove(path)
+    }
+
+    fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.remove_folder(path)
+    }
+
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.remove_all(heap, path)
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
+        count_one(&self.changed)
+        self.fs.rename(from, to)
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        count_one(&self.looked_up)
+        self.fs.real_path(heap, path)
+    }
+}
+
+test "what is asked of files is counted" fn{Fs, Random}(heap: Heap) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-counted")?
+    let counted = CountedFs.new(Fs)
+    with Fs = &counted {
+        Fs.make_folder("build/fs-counted/a")?
+        let one = "build/fs-counted/a/one"
+        write_text(one, "four")?
+        Fs.replace(heap, one, |file| file.write("newer".as_bytes()))?
+        assert(read_whole(heap, one)?.as_str() == "newer")
+        assert(Fs.info(one)?.size == 5)
+        assert(names_in(heap, "build/fs-counted/a")?.len() == 1)
+        assert(read_whole(heap, "build/fs-counted/none") is Err(IoError.NotFound))
+        Fs.remove(one)?
+    }
+    let counts = counted.counts()
+    // `one` written, written anew and read, and what is not there.
+    assert(counts.opened == 4)
+    // The real path of what is replaced, `info` and `list`.
+    assert(counts.looked_up == 3)
+    // The folder, the new file moved over the old one, and `one` taken away.
+    assert(counts.changed == 3)
+    assert(counts.flushed == 1)
+    assert(counts.read_bytes == 5)
+    assert(counts.written_bytes == 4 + 5)
+    Fs.remove_all(heap, "build/fs-counted")
+}

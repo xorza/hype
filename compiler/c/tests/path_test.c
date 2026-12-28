@@ -76,9 +76,9 @@ static const Rooted roots[] = {
 };
 
 int main(void) {
-    jmp_buf exhausted = {0};
-    Arena arena = {.exhausted = &exhausted};
-    if (setjmp(exhausted)) {
+    Memory memory = {0};
+    Arena arena = {.memory = &memory};
+    if (setjmp(memory.exhausted)) {
         return 2;
     }
     int status = 0;

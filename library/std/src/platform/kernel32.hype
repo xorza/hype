@@ -142,6 +142,13 @@ pub unsafe extern fn GetOverlappedResult(
     count: *mut u32,
     wait: i32,
 ) -> i32
+local unsafe extern fn GetProcessTimes(
+    process: isize,
+    made: *mut u64,
+    ended: *mut u64,
+    system: *mut u64,
+    own: *mut u64,
+) -> i32
 pub unsafe extern fn GetQueuedCompletionStatusEx(
     port: isize,
     entries: *mut u64,
@@ -161,6 +168,7 @@ local unsafe extern fn InitializeProcThreadAttributeList(
     flags: u32,
     size: *mut usize,
 ) -> i32
+local unsafe extern fn K32GetProcessMemoryInfo(process: isize, into: *mut u64, size: u32) -> i32
 local unsafe extern fn MoveFileExW(from: *u16, to: *u16, flags: u32) -> i32
 local unsafe extern fn PeekNamedPipe(
     pipe: isize,

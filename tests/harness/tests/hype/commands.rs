@@ -7,6 +7,7 @@ use std::process::Command;
 #[cfg(unix)]
 use std::thread;
 
+use harness::metrics::told::Told;
 use harness::{repository, with_root};
 
 use crate::SCRATCH;
@@ -15,7 +16,7 @@ use crate::beside::{copy_tree, packages, std_and_a_program, workspace};
 use crate::compared::{Check, Expects, Files, hold};
 #[cfg(unix)]
 use crate::compiler::scratch_left_in;
-use crate::compiler::{COMPILER, hype};
+use crate::compiler::{COMPILER, files_below, hype};
 use crate::host::{HOST, TARGETS, debug_file, debug_path, executable, executable_name, mark};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
@@ -189,7 +190,8 @@ of_both! {
     a_package_reached_by_two_paths_is_loaded_once,
     a_dependency_may_lie_at_a_whole_path,
     a_manifest_of_the_old_kind_is_told,
-    the_stages_of_a_command_are_told,
+    what_a_command_took_is_told,
+    what_was_checked_is_counted,
     #[cfg(target_os = "linux")]
     what_cannot_be_told_is_a_failure,
     #[cfg(unix)]
@@ -669,49 +671,156 @@ fn a_manifest_of_the_old_kind_is_told(asked: Compiler) {
     }
 }
 
-/// By `--stages`, which no help names, on the standard error behind what else is told there.
-fn the_stages_of_a_command_are_told(asked: Compiler) {
+/// By `--metrics`, which no help names, on the standard error behind what else is told there.
+fn what_a_command_took_is_told(asked: Compiler) {
     let files: [(&str, &[u8]); 2] = [
         ("package.hon", b"Package(name: \"mona.game\")"),
         ("src/main.hype", b"fn main() { }"),
     ];
-    let folder = SCRATCH.folder(&asked.place("stages"), &files);
+    let folder = SCRATCH.folder(&asked.place("metrics"), &files);
     let built = match asked {
         Compiler::InC | Compiler::Peer => &["load", "declare", "check", "encode", "write"][..],
         Compiler::InHype => &[
             "load", "declare", "check", "optimize", "encode", "link", "write",
         ],
     };
-    let stages = |args: &[&str]| {
+    let run = |args: &[&str], stages: &[&str]| {
         let run = asked.run(&folder, args);
-        let names = run.stderr.lines().filter_map(|line| {
-            let (name, took) = line.strip_prefix("stage ")?.split_once(": ")?;
-            let took: u64 = took.strip_suffix(" us")?.parse().unwrap();
-            assert!(took < 60_000_000, "{line}");
-            Some(String::from(name))
-        });
-        let names: Vec<String> = names.collect();
-        assert_eq!(names.len(), run.stderr.matches("stage ").count());
-        (run.end, names, run.stderr)
+        let mut said = run.stderr.into_bytes();
+        let told = Told::take_from(&mut said);
+        let of: Vec<&str> = told.iter().map(|told| &*told.of).collect();
+        let stages: Vec<String> = stages.iter().map(|name| format!("stage {name}")).collect();
+        let mut wanted: Vec<&str> = stages.iter().map(String::as_str).collect();
+        wanted.extend(["programs", "files", "process"]);
+        assert_eq!(of, wanted);
+        for told in &told {
+            let names: Vec<&str> = told.numbers.iter().map(|number| &*number.name).collect();
+            let wanted: &[&str] = match &*told.of {
+                "programs" => &["packages", "proven", "files", "lines", "instances"],
+                "files" => &[
+                    "opened",
+                    "looked_up",
+                    "changed",
+                    "flushed",
+                    "read_bytes",
+                    "written_bytes",
+                ],
+                "process" => &["memory_max"],
+                _ => &["us", "cpu_us", "blocks", "bytes", "heap_max"],
+            };
+            assert_eq!(names, wanted, "{told}");
+        }
+        (run.end, String::from_utf8(said).unwrap(), told)
     };
-    let (end, names, _) = stages(&["build", "--stages"]);
-    assert_eq!(
-        (end, &*names.iter().map(String::as_str).collect::<Vec<_>>()),
-        (End::Status(0), built)
-    );
-    let (end, names, _) = stages(&["check", "--stages", "--dump", "mir"]);
-    assert_eq!(
-        (end, &*names.iter().map(String::as_str).collect::<Vec<_>>()),
-        (End::Status(0), &built[..3])
-    );
+    let number = |told: &[Told], of: &str, name: &str| {
+        let told = told.iter().find(|told| told.of == of).unwrap();
+        told.number(name).unwrap()
+    };
+
+    let (end, said, told) = run(&["check", "--metrics", "--dump", "mir"], &built[..3]);
+    assert_eq!((end, &*said), (End::Status(0), ""));
+    // With `core`.
+    assert_eq!(number(&told, "programs", "packages"), 2);
+    let mut core = files_below(&repository().join("library/core/src"));
+    let manifest = repository().join("library/core/package.hon");
+    core.insert(manifest.clone(), fs::read(manifest).unwrap());
+    // The two files here have a line each. One that ends in a line end has another, with nothing in it.
+    let line_counts = core
+        .values()
+        .map(|text| text.split(|byte| *byte == b'\n').count());
+    let line_count = line_counts.sum::<usize>() + 2;
+    assert_eq!(number(&told, "programs", "files"), core.len() as u64 + 2);
+    assert_eq!(number(&told, "programs", "lines"), line_count as u64);
+    assert_eq!(number(&told, "files", "written_bytes"), 0);
+    assert!(number(&told, "stage load", "blocks") > 0);
+    assert!(number(&told, "stage load", "heap_max") > 1 << 20);
+    assert!(number(&told, "process", "memory_max") > 1 << 20);
+
+    let (end, said, told) = run(&["build", "--metrics"], built);
+    assert_eq!((end, &*said), (End::Status(0), ""));
+    let outputs = files_below(&folder.join("build"));
+    let size: usize = outputs.values().map(Vec::len).sum();
+    let written = number(&told, "files", "written_bytes");
+    match asked {
+        Compiler::InC | Compiler::Peer => assert_eq!(written, size as u64),
+        // It keeps in its cache that a package was right.
+        Compiler::InHype => assert!(written >= size as u64, "{written} of {size}"),
+    }
+    let size: usize = files.iter().map(|(_, text)| text.len()).sum();
+    let read = number(&told, "files", "read_bytes");
+    match asked {
+        Compiler::InC | Compiler::Peer => {
+            assert_eq!(read, size as u64);
+            // The two and the executable.
+            assert_eq!(number(&told, "files", "opened"), 3);
+        }
+        // It reads itself too.
+        Compiler::InHype => assert!(read > size as u64, "{read} of {size}"),
+    }
 
     fs::write(folder.join("src/main.hype"), "fn main() { 1_u8 }").unwrap();
-    let (end, names, said) = stages(&["build", "--stages"]);
-    assert_eq!(
-        (end, &*names.iter().map(String::as_str).collect::<Vec<_>>()),
-        (End::Status(1), &built[..3])
-    );
+    let (end, said, _) = run(&["build", "--metrics"], &built[..3]);
+    assert_eq!(end, End::Status(1));
     assert!(said.starts_with("src/main.hype:1:13: error: "), "{said}");
+}
+
+/// A function that runs is one instance for each type that it is called with, and a package that is known to be right is told apart.
+fn what_was_checked_is_counted(asked: Compiler) {
+    let folder = SCRATCH.folder(
+        &asked.place("checked"),
+        &[
+            ("lib/package.hon", b"Package(name: \"mona.lib\")"),
+            ("lib/src/lib.hype", b"export fn one() -> u8 { 1 }"),
+            (
+                "app/package.hon",
+                b"Package(name: \"mona.app\", dependencies: (lib: Path(\"../lib\")))",
+            ),
+            ("app/src/main.hype", b""),
+        ],
+    );
+    let run = |cache: &str, args: &[&str]| {
+        let mut command = asked.command();
+        ended(
+            command.args(args).env("HYPE_CACHE", folder.join(cache)),
+            &folder,
+        )
+    };
+    let checked = |cache: &str, main: &str, more: &[&str]| {
+        fs::write(folder.join("app/src/main.hype"), main).unwrap();
+        let run = run(cache, &[&["check", "app", "--metrics"], more].concat());
+        assert_eq!(run.end, End::Status(0), "{run:?}");
+        let told = Told::take_from(&mut run.stderr.into_bytes());
+        let programs = told.iter().find(|told| told.of == "programs").unwrap();
+        ["packages", "proven", "instances"].map(|name| programs.number(name).unwrap())
+    };
+    if asked == Compiler::InHype {
+        assert_eq!(run("nothing", &["cache", "--limit", "0"]), printed(""));
+    }
+    let [packages, proven, alone] = checked("nothing", "fn main() { }", &[]);
+    // With `core`.
+    assert_eq!((packages, proven), (3, 0));
+    for (calls, count) in [
+        ("", 0),
+        ("let _ = same(1_u8)", 1),
+        (
+            "let _ = [same(1_u8), same(2_u8), u8.wrapping_from(same(3_u16))]",
+            2,
+        ),
+    ] {
+        let main = format!("fn same<T>(x: T) -> T {{ x }}\nfn main() {{ {calls} }}");
+        let told = checked("nothing", &main, &[]);
+        assert_eq!(told, [3, 0, alone + count], "{calls}");
+    }
+
+    let known: &[&str] = match asked {
+        Compiler::InC | Compiler::Peer => &["--proven", "mona.lib"],
+        Compiler::InHype => {
+            assert_eq!(checked("kept", "fn main() { }", &[])[..2], [3, 0]);
+            &[]
+        }
+    };
+    let main = "use lib.lib.one\nfn main() { let _ = one() }";
+    assert_eq!(checked("kept", main, known)[..2], [3, 1]);
 }
 
 /// Where nothing can be written, a text that was asked for is not there, and an error is one all the same.

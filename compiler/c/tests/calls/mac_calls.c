@@ -75,7 +75,8 @@ bool mac_call(System *io, External call, Word *result) {
     } else if (returns_integer(call, "isize") && named(call, "read", 3)) {
         result->bits = read_file(io, a);
     } else if (returns_integer(call, "u64") && named(call, "clock_gettime_nsec_np", 1)) {
-        result->bits = number(io, a[0]) == 8 ? elapsed_ns(io) : 0;
+        const uint64_t clock = number(io, a[0]);
+        result->bits = clock == 8 ? elapsed_ns(io) : clock == 12 ? host_times().processor_ns : 0;
     } else if (returns_integer(call, "usize") && named(call, "opendir", 1)) {
         result->bits = read_folder(io, posix_path(io, a[0]));
     } else if (returns_integer(call, "usize") && named(call, "realpath", 2)) {

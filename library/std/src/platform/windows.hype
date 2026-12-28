@@ -899,6 +899,36 @@ local unsafe fn now_ns() -> i64 {
     count / per_s * 1_000_000_000 + count % per_s * 1_000_000_000 / per_s
 }
 
+local unsafe fn processor_ns() -> i64 {
+    // When it was made and when it ended, and then the system's code and its own, each in 100 nanoseconds.
+    mut times: Array<u64, 4> = Array.filled(0)
+    let start = times.as_mut_slice().as_mut_ptr()
+    unsafe {
+        kernel32
+            .GetProcessTimes(
+                kernel32.GetCurrentProcess(),
+                start,
+                start.add(1),
+                start.add(2),
+                start.add(3),
+            )
+            .drop()
+    }
+    i64.from((times[2] + times[3]) * 100)
+}
+
+local unsafe fn memory_max() -> Option<u64> {
+    // A `PROCESS_MEMORY_COUNTERS`: its size and the page faults, 4 bytes each, and `PeakWorkingSetSize` before seven more.
+    comptime SIZE = 72_u32
+    mut counters: Array<u64, 9> = Array.filled(0)
+    counters[0] = u64.from(SIZE)
+    let at = counters.as_mut_slice().as_mut_ptr()
+    let is_told = unsafe {
+        kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), at, SIZE)
+    }
+    if is_told != 0 { Some(counters[1]) } else { None }
+}
+
 local unsafe fn time() -> Time {
     mut now = 0_u64
     unsafe { kernel32.GetSystemTimePreciseAsFileTime(&mut now) }

@@ -16,6 +16,7 @@ use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, link}
 use link.linked.Linked
+use metrics.{Metrics, Stage}
 use one_thread.OneThread
 use package_loader.load
 use packages.listed_fs.ListedFs
@@ -29,8 +30,6 @@ use sema.program.package.PackageId
 use sema.program.package_proof.{PackageProof, leave_bodies, proofs, prove}
 use source.page.Page
 use source.report.Report
-use stages
-use stages.{Stage, Stages}
 use std.clock.Clock
 use std.env.Env
 use std.fs.{FileInfo, Fs, OpenMode}
@@ -90,7 +89,7 @@ impl RunError {
 
 /// Compiles the program from `entry` and writes its executable to `output`, and before it what a
 /// debugger reads, beside it, whose path it gives.
-pub fn write{Clock, Fs, Stages, Threads}(
+pub fn write{Clock, Fs, Metrics, Threads}(
     heap: Heap,
     program: &Program,
     entry: InstanceId,
@@ -106,7 +105,7 @@ pub fn write{Clock, Fs, Stages, Threads}(
         fail BuildError.NoFile(String.from(heap, output))
     }
     let linked = linked(heap, program, entry, name, verify, forms)?
-    stages.begin(Stage.Write)
+    Metrics.begin(Stage.Write)
     let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
     let folder = path.parent(debug.as_str()) else ""
     output_of(heap, folder, Fs.make_folders(folder))?
@@ -128,7 +127,7 @@ pub fn write{Clock, Fs, Stages, Threads}(
 }
 
 /// The bytes of the executable, whose file is `name`, and those that a debugger reads.
-fn linked{Clock, Stages, Threads}(
+fn linked{Clock, Metrics, Threads}(
     heap: Heap,
     program: &Program,
     entry: InstanceId,
@@ -136,16 +135,16 @@ fn linked{Clock, Stages, Threads}(
     verify: Verify,
     forms: &mut Forms,
 ) -> Result<Linked, BuildError> {
-    stages.begin(Stage.Optimize)
+    Metrics.begin(Stage.Optimize)
     let functions = match Functions.build{Threads}(heap, program, entry, verify, forms) {
         Ok(functions) => functions.move(),
         Err(cause) => fail BuildError.Codegen(CodegenError.Unbuilt(cause)),
     }
-    stages.begin(Stage.Encode)
+    Metrics.begin(Stage.Encode)
     let object = compile{Threads}(heap, program, functions.move(), entry, verify) catch cause {
         fail BuildError.Codegen(cause)
     }
-    stages.begin(Stage.Link)
+    Metrics.begin(Stage.Link)
     let output = Output(
         target: program.target,
         name:,
@@ -208,9 +207,9 @@ test "an executable is the same whichever thread writes each function" fn{
     Clock,
     Env,
     Fs,
+    Metrics,
     Out,
     Processes,
-    Stages,
     Threads,
 }(
     heap: Heap,
@@ -263,9 +262,9 @@ test "an executable is the same whether its dependencies are checked with it, pr
     Clock,
     Env,
     Fs,
+    Metrics,
     Out,
     Processes,
-    Stages,
     Threads,
 }(
     heap: Heap,

@@ -281,6 +281,11 @@ static bool windows_bool(System *io, External call, Word *result) {
         asked_information(io, a);
     } else if (named(call, "SetFileInformationByHandle", 4)) {
         change_information(io, a);
+    } else if (named(call, "GetProcessTimes", 5)) {
+        for (size_t i = 1; i < 5; ++i) {
+            // All of it is told as the program's own time.
+            fill_number(io, a[i], 8, i == 4 ? host_times().processor_ns / 100 : 0);
+        }
     } else if (named(call, "QueryPerformanceCounter", 1)) {
         fill_number(io, a[0], 8, elapsed_ns(io));
     } else if (named(call, "QueryPerformanceFrequency", 1)) {
@@ -314,7 +319,9 @@ bool windows_call(System *io, External call, Word *result) {
         }
     } else if (returns_integer(call, "isize")) {
         failure = UINT64_MAX;
-        if (named(call, "GetStdHandle", 1)) {
+        if (named(call, "GetCurrentProcess", 0)) {
+            result->bits = UINT64_MAX;
+        } else if (named(call, "GetStdHandle", 1)) {
             const uint64_t file = UINT64_C(0xfffffff6) - number(io, a[0]);
             result->bits = file <= 2 ? file : fail_call(io, IO_BAD_FILE);
         } else if (named(call, "CreateFileW", 7)) {

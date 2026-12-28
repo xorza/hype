@@ -179,7 +179,7 @@ fn other_files(built: &Path, given: &Path) -> Vec<String> {
 }
 
 /// The bytes of each file, by its path from `folder`.
-fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub(crate) fn files_below(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     // The repository's workspace has some 250.
     const FOLDERS_MAX: usize = 4096;
     let mut files = BTreeMap::new();

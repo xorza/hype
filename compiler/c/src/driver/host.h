@@ -1,6 +1,23 @@
 #pragma once
 #include "source/text.h"
 #include <stdio.h>
+typedef struct {
+    // From a start that the system chose, and of all threads in the program's code and the
+    // system's.
+    uint64_t elapsed_ns, processor_ns;
+} HostTimes;
+HostTimes host_times(void);
+// The most bytes of memory that the process had at once, or 0 where the system does not tell.
+size_t host_memory_max(void);
+// What was asked of the files of the disk, also what failed.
+typedef struct FileCounts {
+    size_t opened;
+    // Paths that were asked about, and folders that were listed.
+    size_t looked_up;
+    // Files and folders that were made or moved, but for a file that was made by opening it.
+    size_t changed;
+    size_t read_bytes, written_bytes;
+} FileCounts;
 typedef enum { PATH_MISSING, PATH_FILE, PATH_DIRECTORY, PATH_OTHER, PATH_ERROR } PathKind;
 typedef struct {
     const char *text;
@@ -54,4 +71,5 @@ typedef struct {
     int number;
 } WriteError;
 Text file_name(const char *path);
-WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode);
+WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode,
+                      FileCounts *counts);

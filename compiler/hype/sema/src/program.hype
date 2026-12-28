@@ -54,6 +54,7 @@ use program.named_values.NamedValues
 use program.names.{PathKind, args_text, args_ty, item_name}
 use program.options.{OPTIONS, Options, Shared}
 use program.package.{Package, PackageId, PackagePlace}
+use program.program_size.ProgramSize
 use program.progress.{Progress, Read}
 use program.record.Meaning
 use program.reported.Reported
@@ -672,6 +673,20 @@ impl Program {
         }
         let start = ast.tokens().get(def.name_token(ast)).start
         self.note(file, start, Meaning.Declared(NodeKey(file:, node: def.node)))
+    }
+
+    export fn size(self: &Self) -> ProgramSize {
+        mut lines = 0_usize
+        for file in self.sources.files() {
+            lines += file.line_count()
+        }
+        ProgramSize(
+            packages: self.sources.packages.len(),
+            proven: self.proven.len(),
+            files: self.sources.files().len(),
+            lines:,
+            instances: self.instances.made().len(),
+        )
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has

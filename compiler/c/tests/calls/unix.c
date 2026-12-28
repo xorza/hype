@@ -61,7 +61,7 @@ bool start_runtime(HostRuntime *runtime, Arena *arena) {
         return false;
     }
     runtime->environment = host_environment(arena);
-    runtime->started_ns = monotonic_ns();
+    runtime->started_ns = host_times().elapsed_ns;
     runtime->case_mapping = newlocale(LC_CTYPE_MASK, "C.UTF-8", NULL);
     if (!runtime->case_mapping) {
         runtime->case_mapping = newlocale(LC_CTYPE_MASK, "en_US.UTF-8", NULL);
@@ -150,13 +150,6 @@ bool host_file_info(HostFile file, HostInfo *info) {
     }
     *info = of_stat(&details);
     return true;
-}
-uint64_t monotonic_ns(void) {
-    struct timespec t = {0};
-    if (clock_gettime(CLOCK_MONOTONIC, &t)) {
-        abort();
-    }
-    return (uint64_t)t.tv_sec * 1000000000U + (uint64_t)t.tv_nsec;
 }
 UnixTime wall_clock(void) {
     struct timespec t = {0};

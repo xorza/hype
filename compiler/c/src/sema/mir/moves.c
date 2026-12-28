@@ -451,7 +451,7 @@ static void report_destroyed(const Function *f) {
 typedef enum { CHECK_BODY, CHECK_ALTERNATIVES, DROP_CHOSEN } FlowStage;
 static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Mir *mir = f->mir;
-    Arena scratch = {.exhausted = arena->exhausted};
+    Arena scratch = {.memory = arena->memory};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     if (mir->has_moves) {
         const size_t before = f->module->syntax->error_count;

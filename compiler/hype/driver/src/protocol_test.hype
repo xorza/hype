@@ -14,13 +14,13 @@ use executable
 use host.host
 use ir.forms.Forms
 use ir.verify.Verify
+use metrics.Metrics
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
 use packages.whole_file
 use sema.drive
 use session.Session
 use source.page.Page
-use stages.Stages
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{Fs, OpenMode}
@@ -56,7 +56,7 @@ comptime PROGRAM = "
 "
 
 /// Builds the tests or the benches of `PROGRAM` in `folder`, and gives the path of the executable.
-fn built{Clock, Env, Fs, Out, Processes, Stages, Threads}(
+fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
     heap: Heap,
     folder: &Str,
     kind: TestKind,
@@ -121,9 +121,9 @@ test "a case is made of the numbers that it is handed" fn{
     Clock,
     Env,
     Fs,
+    Metrics,
     Out,
     Processes,
-    Stages,
     Threads,
 }(
     heap: Heap,
@@ -171,9 +171,9 @@ test "a bench tells its name and what a turn of it found" fn{
     Clock,
     Env,
     Fs,
+    Metrics,
     Out,
     Processes,
-    Stages,
     Threads,
 }(
     heap: Heap,

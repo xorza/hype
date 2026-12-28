@@ -4,6 +4,7 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
+use core.cmp.min
 use core.io_error.IoError
 use core.iter.DoubleEndedIterator
 use core.panic.{assert, panic}
@@ -99,6 +100,7 @@ comptime MODE_RUN = 0o777_usize
 comptime MODE_OWN = 0o700_usize
 comptime CLOCK_REALTIME = 0_usize
 comptime CLOCK_MONOTONIC = 1_usize
+comptime CLOCK_PROCESS_CPUTIME_ID = 2_usize
 /// What a `struct stat` has too, the kind, the size and the times among it.
 comptime STATX_BASIC_STATS = 0x7ff_usize
 
@@ -736,6 +738,75 @@ local unsafe fn close(file: i32) {
 local unsafe fn now_ns() -> i64 {
     let (s:, ns:) = clock(CLOCK_MONOTONIC)
     s * 1_000_000_000 + ns
+}
+
+local unsafe fn processor_ns() -> i64 {
+    let (s:, ns:) = clock(CLOCK_PROCESS_CPUTIME_ID)
+    s * 1_000_000_000 + ns
+}
+
+/// By `/proc/self/status`, as `getrusage` has what the program that started this one took too.
+local unsafe fn memory_max() -> Option<u64> {
+    let file = unsafe { open_to_read("/proc/self/status") } catch _ { return None }
+    let kib = unsafe { most_kib(|into| read(file, into)) }
+    unsafe { close(file) }
+    Some(kib? * 1024)
+}
+
+/// The number in the line `VmHWM:` of what `read` gives part by part.
+fn most_kib(read: &mut fn(&mut [u8]) -> Result<usize, IoError>) -> Option<u64> {
+    let name = "\nVmHWM:".as_bytes()
+    mut buffer = new_buffer()
+    mut found = 0_usize
+    mut kib: Option<u64> = None
+    loop {
+        let len = read(buffer.as_mut_slice()) catch _ { return None }
+        if len == 0 {
+            return kib
+        }
+        for byte in &buffer.as_slice()[..len] {
+            let letter = char.from(*byte)
+            if found < name.len() {
+                found = if *byte == name[found] {
+                    found + 1
+                } else if letter == '\n' {
+                    1
+                } else {
+                    0
+                }
+            } else if letter >= '0' && letter <= '9' {
+                kib = Some((kib else 0) * 10 + u64.from(*byte - 48))
+            } else if kib is Some(_) {
+                return kib
+            }
+        }
+    }
+}
+
+test "the most memory is found in a status that comes part by part" {
+    let cases = [
+        (
+            status: "Name:\tVmHWM:\nVmPeak:\t 9 kB\nVmHWM:\t  473012 kB\nVmRSS:\t 7 kB\n",
+            kib: Some(473_012_u64),
+        ),
+        (status: "\n\nVmHWM: 5", kib: Some(5)),
+        (status: "Name:\ta\nVmRSS:\t7 kB\n", kib: None),
+        (status: "", kib: None),
+    ]
+    for (status:, kib:) in &cases {
+        for size in 1..9_usize {
+            mut rest = status.as_bytes()
+            let found = most_kib(|into| {
+                let len = min(size, rest.len())
+                for nth in 0..len {
+                    into[nth] = rest[nth]
+                }
+                rest = &rest[len..]
+                Ok(len)
+            })
+            assert(found == *kib)
+        }
+    }
 }
 
 local unsafe fn time() -> Time {

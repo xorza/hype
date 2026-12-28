@@ -10,8 +10,8 @@ typedef struct {
     CommandKind kind;
     const char *package;
     Target target;
-    // How long each stage took is told.
-    bool is_timed;
+    // What the command took is told.
+    bool is_measured;
     // The name of a package that is right where it is a dependency.
     const char *proven;
     union {

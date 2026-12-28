@@ -150,7 +150,7 @@ static FileSlot *vacant(System *io) {
     for (size_t i = 0; i < FILES_MAX; i++) {
         FileSlot *slot = &io->files[i];
         if (slot->kind == SLOT_EMPTY) {
-            slot->data.exhausted = io->storage->arena->exhausted;
+            slot->data.memory = io->storage->arena->memory;
             return slot;
         }
     }

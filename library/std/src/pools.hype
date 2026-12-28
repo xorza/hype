@@ -4,30 +4,101 @@
 use core.marker.Copy
 use core.mem.size_of
 use core.panic.{assert, panic}
+use intrinsics.{atomic_compare_swap, atomic_load}
+use options
 use platform.system
 use pool
-use pool.{PAGE, Pages, Pool, SystemPages, is_large, mark_of}
+use pool.{PAGE, Pages, Pool, is_large, mark_of}
 
 /// How many pools there are, a power of two.
 pub comptime COUNT = 64_usize
 
+/// Whether the heap counts what it gives.
+pub comptime IS_COUNTED = is_counted()
+
+fn is_counted() -> bool {
+    comptime if bench || test || options.counts_heap { true } else { false }
+}
+
 /// Every byte is zero where no pool has given a block yet.
-pub struct Pools<P> { slots: Array<Slot<P>, 64> }
+pub struct Pools { slots: Array<Slot, 64>, mapped: Mapped }
 
-/// A pool, once a call has made one, for whoever holds the lock.
-struct Slot<P> { lock: u64, is_started: bool, pool: Pool<P> }
+/// A pool, once a call has made one, for whoever holds the lock, and what it was asked for where that `IS_COUNTED`.
+struct Slot { lock: u64, is_started: bool, pool: Pool<SystemPages>, blocks: u64, bytes: u64 }
 
-/// What `Pool.alloc` gives, of the pool `nth`, one that maps its pages with `pages` as all do.
-pub unsafe fn alloc<P: Pages + Copy>(
-    pools: *mut Pools<P>,
-    nth: usize,
-    pages: P,
-    size: usize,
-    align: usize,
-) -> Option<*mut u8> {
+/// How many bytes of pages all pools have, and the most that they had at once.
+struct Mapped { now: u64, max: u64 }
+
+/// The pages of the system the program is compiled for, which are counted where that `IS_COUNTED`.
+struct SystemPages { mapped: *mut Mapped }
+
+impl Pages for SystemPages {
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
+        let pages = unsafe { system.map(size, align) } else { return None }
+        comptime if IS_COUNTED {
+            unsafe {
+                let now = system.add(&mut (*self.mapped).now, u64.from(size))
+                raise(&mut (*self.mapped).max, now)
+            }
+        }
+        Some(pages)
+    }
+
+    unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
+        unsafe {
+            comptime if IS_COUNTED {
+                system.add(&mut (*self.mapped).now, 0_u64.wrapping_sub(u64.from(size))).drop()
+            }
+            system.unmap(pointer, size)
+        }
+    }
+}
+
+/// Has the number at `word`, which threads change, be `least` or more.
+unsafe fn raise(word: *mut u64, least: u64) {
     unsafe {
-        let slot = locked(pools, nth, pages)
+        mut held = atomic_load(word)
+        while held < least {
+            let now = atomic_compare_swap(word, held, least)
+            if now == held {
+                return
+            }
+            held = now
+        }
+    }
+}
+
+/// What the pools were asked for up to now, and the most bytes of pages that they had at once.
+@derive(Copy)
+pub struct Counts { pub blocks: u64, pub bytes: u64, pub mapped_max: u64 }
+
+/// Each pool is asked by itself, so what other threads ask for meanwhile is in it or not.
+pub unsafe fn counts(pools: *mut Pools) -> Counts {
+    mut blocks = 0_u64
+    mut bytes = 0_u64
+    unsafe {
+        for nth in 0..COUNT {
+            let slot: *mut Slot = &mut (*pools).slots[nth]
+            system.lock(&mut (*slot).lock)
+            blocks += (*slot).blocks
+            bytes += (*slot).bytes
+            system.unlock(&mut (*slot).lock)
+        }
+        Counts(blocks:, bytes:, mapped_max: atomic_load(&mut (*pools).mapped.max))
+    }
+}
+
+/// What `Pool.alloc` gives, of the pool `nth`.
+pub unsafe fn alloc(pools: *mut Pools, nth: usize, size: usize, align: usize) -> Option<*mut u8> {
+    unsafe {
+        let slot = locked(pools, nth)
         let block = (*slot).pool.alloc(size, align)
+        comptime if IS_COUNTED {
+            if block is Some(_) {
+                (*slot).blocks += 1
+                (*slot).bytes += u64.from(size)
+            }
+        }
         system.unlock(&mut (*slot).lock)
         block
     }
@@ -35,29 +106,22 @@ pub unsafe fn alloc<P: Pages + Copy>(
 
 /// Gives back what `alloc` gave, of the size and the alignment it was asked, to the pool it came
 /// from. Pages of their own came from none, and go through the pool `nth`.
-pub unsafe fn free<P: Pages + Copy>(
-    pools: *mut Pools<P>,
-    nth: usize,
-    pages: P,
-    pointer: *mut u8,
-    size: usize,
-    align: usize,
-) {
+pub unsafe fn free(pools: *mut Pools, nth: usize, pointer: *mut u8, size: usize, align: usize) {
     unsafe {
         let owner = if is_large(size, align) { nth } else { mark_of(pointer) }
-        let slot = locked(pools, owner, pages)
+        let slot = locked(pools, owner)
         (*slot).pool.free(pointer, size, align)
         system.unlock(&mut (*slot).lock)
     }
 }
 
 /// The slot `nth` once its lock is held, with a pool in it.
-unsafe fn locked<P: Pages + Copy>(pools: *mut Pools<P>, nth: usize, pages: P) -> *mut Slot<P> {
+unsafe fn locked(pools: *mut Pools, nth: usize) -> *mut Slot {
     unsafe {
-        let slot: *mut Slot<P> = &mut (*pools).slots[nth]
+        let slot: *mut Slot = &mut (*pools).slots[nth]
         system.lock(&mut (*slot).lock)
         if !(*slot).is_started {
-            start(slot, nth, pages)
+            start(pools, slot, nth)
         }
         slot
     }
@@ -65,31 +129,31 @@ unsafe fn locked<P: Pages + Copy>(pools: *mut Pools<P>, nth: usize, pages: P) ->
 
 /// Makes the pool of a slot, once: its table has no place in the frame of every call.
 @cold
-unsafe fn start<P: Pages>(slot: *mut Slot<P>, nth: usize, pages: P) {
+unsafe fn start(pools: *mut Pools, slot: *mut Slot, nth: usize) {
     unsafe {
-        let pool: *mut Pool<P> = &mut (*slot).pool
-        pool.write(Pool.new(pages.move(), nth))
+        let pool: *mut Pool<SystemPages> = &mut (*slot).pool
+        pool.write(Pool.new(SystemPages(mapped: &mut (*pools).mapped), nth))
         (*slot).is_started = true
     }
 }
 
 /// What `alloc` gives, where there is memory.
 @when(test)
-unsafe fn given(pools: *mut Pools<SystemPages>, nth: usize, size: usize, align: usize) -> *mut u8 {
-    unsafe { alloc(pools, nth, SystemPages(), size, align) } else panic("no memory")
+unsafe fn given(pools: *mut Pools, nth: usize, size: usize, align: usize) -> *mut u8 {
+    unsafe { alloc(pools, nth, size, align) } else panic("no memory")
 }
 
 test "a block goes back to the pool it came from" {
     unsafe {
         let pages = system.map(65536, PAGE) else panic("no memory")
-        let pools: *mut Pools<SystemPages> = pages.cast()
-        assert(size_of<Pools<SystemPages>>() <= 65536)
+        let pools: *mut Pools = pages.cast()
+        assert(size_of<Pools>() <= 65536)
         let first = given(pools, 3, 24, 8)
         let other = given(pools, 63, 24, 8)
         assert(mark_of(first) == 3)
         assert(mark_of(other) == 63)
         let address = first.address()
-        free(pools, 63, SystemPages(), first, 24, 8)
+        free(pools, 63, first, 24, 8)
         let next = given(pools, 63, 24, 8)
         assert(next.address() == other.address() + 32)
         let again = given(pools, 3, 24, 8)
@@ -98,20 +162,26 @@ test "a block goes back to the pool it came from" {
         assert(mark_of(aligned) == 3)
         let start = aligned.address()
         assert(start % PAGE == 0)
-        free(pools, 7, SystemPages(), aligned, 1, PAGE)
+        free(pools, 7, aligned, 1, PAGE)
         let reused = given(pools, 3, PAGE, 8)
         assert(reused.address() == start)
         let large = given(pools, 3, PAGE + 1, 8)
         let own = large.address()
-        free(pools, 7, SystemPages(), large, PAGE + 1, 8)
+        free(pools, 7, large, PAGE + 1, 8)
         let cached = given(pools, 7, 8192, 8)
         assert(cached.address() == own)
-        system.unmap(cached, 8192)
-        assert(alloc(pools, 7, SystemPages(), 1, 3) is None)
-        free(pools, 7, SystemPages(), reused, PAGE, 8)
-        free(pools, 7, SystemPages(), again, 24, 8)
-        free(pools, 7, SystemPages(), other, 24, 8)
-        free(pools, 7, SystemPages(), next, 24, 8)
+        // 24 three times, 1 and 4096, and then 4097 and 8192, which take the same two pages.
+        let given = counts(pools)
+        assert(given.blocks == 8)
+        assert(given.bytes == 4 * 24 + 1 + 4096 + 4097 + 8192)
+        // A run of each of the two pools for 32 bytes, one for a page, and the two pages.
+        assert(given.mapped_max == 3 * 65536 + 8192)
+        free(pools, 7, cached, 8192, 8)
+        assert(alloc(pools, 7, 1, 3) is None)
+        free(pools, 7, reused, PAGE, 8)
+        free(pools, 7, again, 24, 8)
+        free(pools, 7, other, 24, 8)
+        free(pools, 7, next, 24, 8)
         pool.unmap_spare_runs(&mut (*pools).slots[3].pool)
         pool.unmap_spare_runs(&mut (*pools).slots[63].pool)
         system.unmap(pages, 65536)

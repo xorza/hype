@@ -101,7 +101,7 @@ A new feature takes a [case](../../tests/AGENTS.md) for both compilers.
 
 - **The harness alone tests this compiler**, by the same functions as the one in Hype. What is written in C, `encoding_test`, `float_test`, `intern_test`, `path_test` and, with a sanitizer, `arena_test`, are programs that it starts,
   as they look at what no command line reaches. `HYPE_BOOTSTRAP` names another build to test: `HYPE_BOOTSTRAP=$PWD/../../build/c/asan/bootstrap-c cargo gate-test`. The user's choice. Refused: `ctest`, with a second reader of the cases in CMake. Cost: its tests need cargo.
-- **`--stages`, which no help names, ends what a command says with a line for each stage and the processor's time that it took**, by the names that the one in Hype has for them. The harness [collects them](../../tests/harness/AGENTS.md#where-the-time-goes).
+- **`--metrics`, which no help names, ends what a command says with what each stage took**, in the lines and by the names that the one in Hype has. All arenas take from one `Memory`, which counts: a block is what one asks of an arena, and the heap is the chunks that they have. The harness [collects them](../../tests/harness/AGENTS.md#where-the-time-goes).
 
 - **TinyCC's build is the one that a machine judges before a push**, as this compiler is there to shorten the chain of trust, and TinyCC is the
   link before it. CI judges Clang's `debug`, `asan`, `msan` and `release`, each in a job, and runs clang-tidy in another, `checks-c`, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s

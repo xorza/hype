@@ -5,7 +5,8 @@
 #include <string.h>
 
 static int run(Arena *arena, HostArguments args) {
-    Program program = {.arena = arena, .diagnostics = {.arena = arena}};
+    Metrics metrics = metrics_start(arena->memory);
+    Program program = {.arena = arena, .files = &metrics.files, .diagnostics = {.arena = arena}};
     bool has_target = host_target(&program.target);
     bool is_given = false;
     // One check is of the executable too, which is written where `build` writes it.
@@ -50,12 +51,11 @@ static int run(Arena *arena, HostArguments args) {
     }
     Request *requests = NULL;
     Checked checked = {.program = &program};
-    Stages stages = stages_start();
     int status = EXIT_FAILURE;
     if (packages_for(&program, folder, ONE_PROGRAM, &requests) &&
-        prepare_entry(&checked, requests, &stages)) {
+        prepare_entry(&checked, requests, &metrics)) {
         const char *path = is_built ? destination(&program, checked.entry->package) : NULL;
-        if (!is_built || (path && write_program(&checked, path, &stages))) {
+        if (!is_built || (path && write_program(&checked, path, &metrics))) {
             // The program under test must see even arguments that are not UTF-8.
             const HostArguments rest = {.count = args.count - first, .values = args.values + first};
             status = run_program(&checked, rest);

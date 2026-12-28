@@ -152,11 +152,13 @@ Text file_name(const char *path) {
     return equals(name, ".") || equals(name, "..") ? (Text){0} : name;
 }
 
-static bool make_folder(Arena *arena, const char *path) {
+static bool make_folder(Arena *arena, const char *path, FileCounts *counts) {
+    ++counts->changed;
     if (host_mkdir(arena, path)) {
         return true;
     }
     const int error = errno;
+    ++counts->looked_up;
     if (path_kind(arena, path) == PATH_DIRECTORY) {
         return true;
     }
@@ -164,8 +166,8 @@ static bool make_folder(Arena *arena, const char *path) {
     return false;
 }
 
-static bool make_folders(Arena *arena, const char *folder) {
-    if (!*folder || make_folder(arena, folder)) {
+static bool make_folders(Arena *arena, const char *folder, FileCounts *counts) {
+    if (!*folder || make_folder(arena, folder, counts)) {
         return true;
     }
     if (errno != ENOENT) {
@@ -176,16 +178,17 @@ static bool make_folders(Arena *arena, const char *folder) {
     for (size_t i = path_root(path).length; i < length; ++i) {
         if (path[i] == '/' && i && path[i - 1] != '/') {
             path[i] = 0;
-            if (!make_folder(arena, path)) {
+            if (!make_folder(arena, path, counts)) {
                 return false;
             }
             path[i] = '/';
         }
     }
-    return make_folder(arena, path);
+    return make_folder(arena, path, counts);
 }
 
-WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
+WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode,
+                      FileCounts *counts) {
     const Text name = file_name(path);
     if (!name.length) {
         return (WriteError){.path = path, .number = EINVAL};
@@ -193,12 +196,16 @@ WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode)
     const size_t end = name_end(path, path_root(path).length, (size_t)(name.data - path));
     if (end) {
         const char *parent = copy_text(arena, (Text){.data = path, .length = end});
-        if (!make_folders(arena, parent)) {
+        if (!make_folders(arena, parent, counts)) {
             return (WriteError){.path = parent, .number = errno};
         }
     }
+    ++counts->opened;
+    ++counts->changed;
+    counts->written_bytes += bytes.length;
     if (!host_replace(arena, path, bytes, mode)) {
         const int saved = errno;
+        ++counts->looked_up;
         return (WriteError){.path = path,
                             .number = path_kind(arena, path) == PATH_DIRECTORY ? EEXIST : saved};
     }

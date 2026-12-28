@@ -1,0 +1,20 @@
+//- package.hon
+Package(
+    name: "corpus.usage",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+use core.alloc.Heap
+use core.string.String
+use std.out.Out
+use std.usage.Usage
+
+// No package here sets the option `counts_heap` of `std`, so nothing counts the heap.
+fn main{Out, Usage}(heap: Heap) {
+    let start = Usage.processor_time()
+    let text = String.from(heap, "a block")
+    let is_counted = Usage.heap() is Some(_)
+    let goes_on = Usage.processor_time().ns >= start.ns
+    Out.print("${text}: ${is_counted} ${goes_on}\n")
+}

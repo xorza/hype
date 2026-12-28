@@ -6,12 +6,11 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.{forget, hidden_address}
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
-use intrinsics.atomic_load
-use platform.system
+use runtime.heap_counts
 use test.{LINE_START, print}
 use time.Time
 
@@ -106,7 +105,8 @@ impl Reading {
 
 /// How many blocks this program has asked its heap for.
 pub fn allocation_count() -> u64 {
-    unsafe { atomic_load(system.shared_word(system.ALLOCATIONS)) }
+    let counts = unsafe { heap_counts() } else panic("a bench and a test count the heap")
+    counts.blocks
 }
 
 /// What a turn found.

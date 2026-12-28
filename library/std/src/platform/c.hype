@@ -27,6 +27,7 @@ local unsafe extern fn fsync(file: i32) -> i32
 local unsafe extern fn futimens(file: i32, times: *i64) -> i32
 local unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
 local unsafe extern fn getpid() -> i32
+local unsafe extern fn getrusage(who: i32, into: *mut i64) -> i32
 local unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32
 pub unsafe extern fn kevent(
     queue: i32,

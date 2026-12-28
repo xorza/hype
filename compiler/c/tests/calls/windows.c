@@ -41,7 +41,7 @@ static char **host_environment(Arena *arena) {
     return environment;
 }
 bool start_runtime(HostRuntime *runtime, Arena *arena) {
-    runtime->started_ns = monotonic_ns();
+    runtime->started_ns = host_times().elapsed_ns;
     runtime->environment = host_environment(arena);
     return runtime->environment != NULL;
 }
@@ -146,15 +146,6 @@ bool host_info(Arena *arena, const char *path, HostInfo *info) {
     const bool ok = host_file_info(file, info);
     host_close(file);
     return ok;
-}
-uint64_t monotonic_ns(void) {
-    LARGE_INTEGER ticks = {0}, frequency = {0};
-    if (!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&ticks)) {
-        abort();
-    }
-    const uint64_t count = (uint64_t)ticks.QuadPart;
-    const uint64_t hz = (uint64_t)frequency.QuadPart;
-    return count / hz * 1000000000U + (count % hz) * 1000000000U / hz;
 }
 UnixTime wall_clock(void) {
     FILETIME now = {0};

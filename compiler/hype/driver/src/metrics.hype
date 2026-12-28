@@ -1,0 +1,265 @@
+//! What a `check` or a `build` takes, which `--metrics` tells.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
+use sema.program.Program
+use sema.program.program_size.ProgramSize
+use std.clock.{Clock, Duration, Instant}
+use std.fs.counted.FileCounts
+use std.time.Time
+use std.usage.{HeapUsage, Usage}
+
+/// What a command does one after another. The bootstrap has the same by these names, but for those that it has not.
+@derive(Copy, Eq)
+pub enum Stage {
+    /// The files are read and parsed.
+    Load,
+    /// What they declare is read.
+    Declare,
+    /// The bodies are checked and lowered.
+    Check,
+    Optimize,
+    /// Each function is written as machine code.
+    Encode,
+    Link,
+    Write,
+}
+
+impl Stage {
+    fn name(self: Self) -> &Str {
+        match self {
+            .Load => "load",
+            .Declare => "declare",
+            .Check => "check",
+            .Optimize => "optimize",
+            .Encode => "encode",
+            .Link => "link",
+            .Write => "write",
+        }
+    }
+}
+
+/// Who is told what the compiler is at.
+pub effect Metrics {
+    /// A stage begins, by which the one before it ends.
+    pub fn begin(self: &Self, stage: Stage)
+
+    /// A program was checked.
+    pub fn checked(self: &Self, program: &Program)
+}
+
+/// Of a command that is not asked for them.
+pub struct Unmeasured { }
+
+@default
+impl Metrics for Unmeasured {
+    fn begin(self: &Self, stage: Stage) { }
+
+    fn checked(self: &Self, program: &Program) { }
+}
+
+pub struct Measured { clock: &dyn Clock, usage: &dyn Usage, at: Mutex<Taken> }
+
+struct Taken {
+    /// The stage at work, and what was taken as it began.
+    stage: Stage,
+    since: Reading,
+    /// Of each that was at work, all its times together: a workspace has each program go through all.
+    ended: Vec<StageCost>,
+    programs: ProgramSize,
+}
+
+/// What was taken up to a moment.
+@derive(Copy)
+struct Reading { at: Instant, processor: Duration, heap: Option<HeapUsage> }
+
+struct StageCost {
+    stage: Stage,
+    took: Duration,
+    processor: Duration,
+    /// What it asked for, and the most that the heap had up to its end.
+    heap: Option<HeapUsage>,
+}
+
+impl Measured {
+    /// Of a command that begins to load.
+    pub fn new{Clock, Usage}(heap: Heap) -> Measured from (Clock, Usage) {
+        let programs = ProgramSize(packages: 0, proven: 0, files: 0, lines: 0, instances: 0)
+        let taken = Taken(
+            stage: Stage.Load,
+            since: Reading(at: Clock.now(), processor: Usage.processor_time(), heap: Usage.heap()),
+            ended: Vec.new(heap),
+            programs: programs.move(),
+        )
+        Measured(clock: Clock, usage: Usage, at: Mutex.new(taken.move()))
+    }
+
+    /// A line for each stage that was at work, and one each for the programs, the files and the process: a name, and numbers with
+    /// theirs.
+    pub fn told{Clock, Usage}(self: Self, heap: Heap, files: &FileCounts) -> String {
+        with Metrics = &self {
+            Metrics.begin(Stage.Load)
+        }
+        let memory_max = self.usage.memory_max{Usage}()
+        let Measured(at:, ..) = self.move()
+        let Taken(ended:, programs:, ..) = at.into_value()
+        mut told = String.new(heap)
+        for StageCost(stage:, took:, processor:, heap:) in &ended {
+            told.append("stage ${stage.name()}: us=${took.ns / 1000} cpu_us=${processor.ns / 1000}")
+            if heap is Some(HeapUsage(blocks:, bytes:, mapped_max:, ..)) {
+                told.append(" blocks=${blocks} bytes=${bytes} heap_max=${mapped_max}")
+            }
+            told.append("\n")
+        }
+        let ProgramSize(packages:, proven:, files: sources, lines:, instances:, ..) = programs
+        told.append("programs: packages=${packages} proven=${proven} files=${sources}")
+        told.append(" lines=${lines} instances=${instances}\n")
+        told.append("files: opened=${files.opened} looked_up=${files.looked_up}")
+        told.append(" changed=${files.changed} flushed=${files.flushed}")
+        told.append(" read_bytes=${files.read_bytes} written_bytes=${files.written_bytes}\n")
+        if memory_max is Some(bytes) {
+            told.append("process: memory_max=${bytes}\n")
+        }
+        told
+    }
+}
+
+impl{Clock, Usage} Metrics for Measured {
+    fn begin(self: &Self, stage: Stage) {
+        let now = Reading(
+            at: self.clock.now{Clock}(),
+            processor: self.usage.processor_time{Usage}(),
+            heap: self.usage.heap{Usage}(),
+        )
+        self.at.lock(|taken| {
+            let since = taken.since
+            let index = match taken.ended.iter().position(|ended| ended.stage == taken.stage) {
+                Some(index) => index,
+                None => {
+                    taken.ended.push(
+                        StageCost(
+                            stage: taken.stage,
+                            took: Duration(ns: 0),
+                            processor: Duration(ns: 0),
+                            heap: None,
+                        ),
+                    )
+                    taken.ended.len() - 1
+                },
+            }
+            let cost = &mut taken.ended[index]
+            cost.took = cost.took + (now.at - since.at)
+            cost.processor = cost.processor + (now.processor - since.processor)
+            if now.heap is Some(now) && since.heap is Some(since) {
+                let before = match &cost.heap {
+                    Some(before) => *before,
+                    None => HeapUsage(blocks: 0, bytes: 0, mapped_max: 0),
+                }
+                cost.heap = Some(
+                    HeapUsage(
+                        blocks: before.blocks + now.blocks - since.blocks,
+                        bytes: before.bytes + now.bytes - since.bytes,
+                        mapped_max: now.mapped_max,
+                    ),
+                )
+            }
+            taken.stage = stage
+            taken.since = now
+        })
+    }
+
+    fn checked(self: &Self, program: &Program) {
+        self.at.lock(|taken| {
+            let programs = &mut taken.programs
+            let size = program.size()
+            programs.packages += size.packages
+            programs.proven += size.proven
+            programs.files += size.files
+            programs.lines += size.lines
+            programs.instances += size.instances
+        })
+    }
+}
+
+/// A clock that goes on by a millisecond and a half each time it is read.
+@when(test)
+struct SteadyClock { read_count: Atomic<i64> }
+
+impl Clock for SteadyClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: self.read_count.add(1) * 1_500_000)
+    }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(0, 0)
+    }
+}
+
+/// What takes 2 ms of a processor, 3 blocks and 100 bytes from one reading to the next, and 1000 bytes more of the system.
+@when(test)
+struct SteadyUsage { times: Atomic<i64>, heaps: Atomic<u64>, is_counted: bool }
+
+impl Usage for SteadyUsage {
+    fn processor_time(self: &Self) -> Duration {
+        Duration.from_ms(self.times.add(1) * 2)
+    }
+
+    fn memory_max(self: &Self) -> Option<u64> {
+        if self.is_counted { Some(77) } else { None }
+    }
+
+    fn heap(self: &Self) -> Option<HeapUsage> {
+        let nth = self.heaps.add(1)
+        if self.is_counted {
+            Some(HeapUsage(blocks: nth * 3, bytes: nth * 100, mapped_max: nth * 1000))
+        } else {
+            None
+        }
+    }
+}
+
+test "what each stage took is one line" fn(heap: Heap) {
+    let files = FileCounts(
+        opened: 1,
+        looked_up: 2,
+        changed: 3,
+        flushed: 4,
+        read_bytes: 5,
+        written_bytes: 6,
+    )
+    let rest =
+        "programs: packages=0 proven=0 files=0 lines=0 instances=0\nfiles: opened=1 looked_up=2 changed=3 flushed=4 read_bytes=5 written_bytes=6\n"
+    for is_counted in &[true, false] {
+        let clock = SteadyClock(read_count: Atomic.new(0_i64))
+        let usage = SteadyUsage(
+            times: Atomic.new(0_i64),
+            heaps: Atomic.new(0_u64),
+            is_counted: *is_counted,
+        )
+        let told = with Clock = &clock {
+            with Usage = &usage {
+                let measured = Measured.new(heap)
+                with Metrics = &measured {
+                    for stage in &[Stage.Check, Stage.Write, Stage.Load, Stage.Check] {
+                        Metrics.begin(*stage)
+                    }
+                }
+                measured.move().told(heap, &files)
+            }
+        }
+        // Six readings: load, check, write, load, check and the end.
+        let stages = if *is_counted {
+            "stage load: us=3000 cpu_us=4000 blocks=6 bytes=200 heap_max=4000\nstage check: us=3000 cpu_us=4000 blocks=6 bytes=200 heap_max=5000\nstage write: us=1500 cpu_us=2000 blocks=3 bytes=100 heap_max=3000\n"
+        } else {
+            "stage load: us=3000 cpu_us=4000\nstage check: us=3000 cpu_us=4000\nstage write: us=1500 cpu_us=2000\n"
+        }
+        let end = if *is_counted { "process: memory_max=77\n" } else { "" }
+        assert(told.as_str() == String.from(heap, "${stages}${rest}${end}").as_str())
+    }
+}

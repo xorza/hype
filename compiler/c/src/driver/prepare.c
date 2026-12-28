@@ -23,9 +23,9 @@ typedef struct {
 static void apply(void *data) {
     Process *process = data;
     process->status = EXIT_FAILURE;
-    jmp_buf exhausted = {0};
-    Arena arena = {.exhausted = &exhausted};
-    if (setjmp(exhausted)) {
+    Memory memory = {0};
+    Arena arena = {.memory = &memory};
+    if (setjmp(memory.exhausted)) {
         (void)fputs("error: out of memory\n", stderr);
         return;
     }
@@ -55,18 +55,18 @@ static bool told(const Checked *checked) {
     }
     return true;
 }
-bool prepare(Checked *checked, const Request *requests, Stages *stages) {
+bool prepare(Checked *checked, const Request *requests, Metrics *metrics) {
     Program *program = checked->program;
-    stage_begin(stages, STAGE_LOAD);
+    stage_begin(metrics, STAGE_LOAD);
     if (!load_packages(program, requests)) {
         return false;
     }
-    stage_begin(stages, STAGE_DECLARE);
+    stage_begin(metrics, STAGE_DECLARE);
     if (!check_declarations(checked)) {
         report_errors(program);
         return false;
     }
-    stage_begin(stages, STAGE_CHECK);
+    stage_begin(metrics, STAGE_CHECK);
     check_program(checked);
     lower(checked, checked->functions);
     specialize(checked);
@@ -75,11 +75,12 @@ bool prepare(Checked *checked, const Request *requests, Stages *stages) {
     }
     lay_out_frames(checked);
     check_effect_grants(program);
+    metrics_checked(metrics, checked);
     return !report_errors(program) && told(checked) && flush(&program->diagnostics);
 }
 
-bool prepare_entry(Checked *checked, const Request *requests, Stages *stages) {
-    if (!prepare(checked, requests, stages)) {
+bool prepare_entry(Checked *checked, const Request *requests, Metrics *metrics) {
+    if (!prepare(checked, requests, metrics)) {
         return false;
     }
     if (!checked->entry) {
@@ -93,26 +94,28 @@ bool prepare_entry(Checked *checked, const Request *requests, Stages *stages) {
     return true;
 }
 
-bool write_program(Checked *checked, const char *path, Stages *stages) {
+bool write_program(Checked *checked, const char *path, Metrics *metrics) {
     Program *program = checked->program;
     if (!file_name(path).length) {
         write_path(&program->diagnostics, path);
         write_string(&program->diagnostics, ": error: not a valid path\n");
         return false;
     }
+    ++metrics->files.looked_up;
     if (path_kind(program->arena, path) == PATH_OTHER) {
         write_path(&program->diagnostics, path);
         write_string(&program->diagnostics, ": error: is no file\n");
         return false;
     }
     Buffer image = {.arena = program->arena};
-    stage_begin(stages, STAGE_ENCODE);
+    stage_begin(metrics, STAGE_ENCODE);
     if (!executable(checked, &image)) {
         return false;
     }
-    stage_begin(stages, STAGE_WRITE);
-    const WriteError error = write_file(
-        program->arena, path, (Text){.data = image.data, .length = image.length}, EXECUTABLE_FILE);
+    stage_begin(metrics, STAGE_WRITE);
+    const WriteError error =
+        write_file(program->arena, path, (Text){.data = image.data, .length = image.length},
+                   EXECUTABLE_FILE, &metrics->files);
     if (error.path) {
         write_path(&program->diagnostics, error.path);
         write_string(&program->diagnostics, ": error: ");

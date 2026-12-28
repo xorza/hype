@@ -1,0 +1,27 @@
+//! What the program took of the machine up to now.
+
+use clock.Duration
+use core.marker.Copy
+
+/// Asked of the system, and of the program's own heap. Its operations are `&Self`, so threads share it.
+export effect Usage {
+    /// How long all threads together had a processor, in the program's code and the system's. Windows counts it in steps of some
+    /// 16 ms.
+    export fn processor_time(self: &Self) -> Duration
+
+    /// The most bytes of memory that the program had at once, or `None` where the system does not tell.
+    export fn memory_max(self: &Self) -> Option<u64>
+
+    /// `None` where nothing counts it: a build has the option `counts_heap` of this package set for that, or is one of tests or of
+    /// benches.
+    export fn heap(self: &Self) -> Option<HeapUsage>
+}
+
+/// What the heap was asked for since the program started.
+@derive(Copy)
+export struct HeapUsage {
+    export blocks: u64,
+    export bytes: u64,
+    /// The most that the heap had of the system at once, with what lay unused in it.
+    export mapped_max: u64,
+}

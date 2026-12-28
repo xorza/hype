@@ -59,14 +59,14 @@ test "a check is of a package for a target" fn(heap: Heap) {
         ),
         (args: &["check", "a", "--dump", "hir"], package: "a", target: "", dump: Some(Dump.Hir)),
         (args: &["check", "--dump", "mir"], package: ".", target: "", dump: Some(Dump.Mir)),
-        (args: &["check", "--dump=ir", "--stages"], package: ".", target: "", dump: Some(Dump.Ir)),
+        (args: &["check", "--dump=ir", "--metrics"], package: ".", target: "", dump: Some(Dump.Ir)),
     ] {
         match asked(heap, case.args) {
             .Check(check) => {
                 assert(folder(&check.package) == case.package)
                 assert(target(check.target) == Target.from_name(case.target))
                 assert(check.dump == case.dump)
-                assert(check.stages == case.args.contains(&"--stages"))
+                assert(check.metrics == case.args.contains(&"--metrics"))
             },
             _ => panic("a check is asked for"),
         }
@@ -84,7 +84,7 @@ test "a build is written where it is told" fn(heap: Heap) {
             verify: false,
         ),
         (
-            args: &["build", "--verify", "--stages"],
+            args: &["build", "--verify", "--metrics"],
             package: ".",
             target: "",
             output: None,
@@ -97,7 +97,7 @@ test "a build is written where it is told" fn(heap: Heap) {
                 assert(target(build.target) == Target.from_name(case.target))
                 assert(text(&build.output) == case.output)
                 assert(build.verify == case.verify)
-                assert(build.stages == case.args.contains(&"--stages"))
+                assert(build.metrics == case.args.contains(&"--metrics"))
             },
             _ => panic("a build is asked for"),
         }

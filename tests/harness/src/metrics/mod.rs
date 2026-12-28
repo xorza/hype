@@ -5,6 +5,12 @@ use std::fmt::{self, Write as _};
 use std::str::FromStr;
 use std::time::Duration;
 
+pub use compared::compared;
+use told::Told;
+
+mod compared;
+pub mod told;
+
 /// What a program took of the machine, with those it started and waited for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cost {
@@ -34,44 +40,7 @@ pub struct Row {
     /// `None` where the system does not tell it.
     pub cost: Option<Cost>,
     /// What a compiler tells of itself.
-    pub stages: Vec<Stage>,
-}
-
-/// One of the stages of a compiler, by the name it has for it, and how long it took: of the processor's time by the one in C.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stage {
-    pub name: String,
-    pub took: Duration,
-}
-
-impl Stage {
-    /// Takes the lines `stage check: 7 us`, which `--stages` has a compiler end with, from what it said.
-    pub fn take_from(said: &mut Vec<u8>) -> Vec<Self> {
-        let mut stages = Vec::new();
-        while let Some(rest) = said.strip_suffix(b"\n") {
-            let start = rest
-                .iter()
-                .rposition(|byte| *byte == b'\n')
-                .map_or(0, |at| at + 1);
-            let Some(stage) = Self::of_line(&rest[start..]) else {
-                break;
-            };
-            stages.push(stage);
-            said.truncate(start);
-        }
-        stages.reverse();
-        stages
-    }
-
-    fn of_line(line: &[u8]) -> Option<Self> {
-        let line = str::from_utf8(line).ok()?.strip_prefix("stage ")?;
-        let (name, took) = line.split_once(": ")?;
-        let took = took.strip_suffix(" us")?.parse().ok()?;
-        Some(Self {
-            name: String::from(name),
-            took: Duration::from_micros(took),
-        })
-    }
+    pub told: Vec<Told>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +60,7 @@ impl fmt::Display for Row {
             begun,
             took,
             cost,
-            stages,
+            told,
         } = self;
         write!(f, "{}\t{}\t", begun.as_micros(), took.as_micros())?;
         match cost {
@@ -107,12 +76,12 @@ impl fmt::Display for Row {
             None => f.write_str("\t-\t-\t-")?,
         }
         f.write_str("\t")?;
-        if stages.is_empty() {
+        if told.is_empty() {
             f.write_str("-")?;
         }
-        for (nth, Stage { name, took }) in stages.iter().enumerate() {
-            let before = if nth == 0 { "" } else { " " };
-            write!(f, "{before}{name}={}", took.as_micros())?;
+        for (nth, told) in told.iter().enumerate() {
+            let before = if nth == 0 { "" } else { "; " };
+            write!(f, "{before}{told}")?;
         }
         write!(f, "\t{test}\t{command}")
     }
@@ -124,7 +93,7 @@ impl FromStr for Row {
     fn from_str(line: &str) -> Result<Self, NoRow> {
         let wrong = || NoRow(String::from(line));
         let fields: Vec<&str> = line.split('\t').collect();
-        let &[begun, took, cpu, read, written, disk, stages, test, command] = &*fields else {
+        let &[begun, took, cpu, read, written, disk, told, test, command] = &*fields else {
             return Err(wrong());
         };
         let number = |field: &str| field.parse::<u64>().map_err(|_| wrong());
@@ -146,16 +115,10 @@ impl FromStr for Row {
                 bytes,
             })
         };
-        let stages = stages.split(' ').filter(|stage| *stage != "-");
-        let stages = stages.map(|stage| {
-            let (name, took) = stage.split_once('=').ok_or_else(wrong)?;
-            Ok(Stage {
-                name: String::from(name),
-                took: micros(took)?,
-            })
-        });
+        let told = told.split("; ").filter(|told| *told != "-");
+        let told = told.map(|told| told.parse().map_err(|_| wrong()));
         Ok(Self {
-            stages: stages.collect::<Result<_, _>>()?,
+            told: told.collect::<Result<_, _>>()?,
             test: String::from(test),
             command: String::from(command),
             begun: micros(begun)?,
@@ -328,7 +291,7 @@ pub fn summary(rows: &[Row]) -> String {
     tests.sort_by_key(|(_, sum)| std::cmp::Reverse(sum.ended));
     table("test, the last first", &tests[..tests.len().min(LINES_MAX)]);
 
-    write_stages(rows, &mut out);
+    write_told(rows, &mut out);
 
     let slice = (all.ended - all.begun).max(Duration::from_micros(1)) / SLICES;
     if all.cost.is_some() {
@@ -347,52 +310,90 @@ pub fn summary(rows: &[Row]) -> String {
     out
 }
 
-/// The stages of each kind of run in the order that they come in, with what part of its stages each is.
-fn write_stages(rows: &[Row], out: &mut String) {
-    let mut kinds: BTreeMap<String, Vec<(&str, usize, Duration)>> = BTreeMap::new();
-    for row in rows.iter().filter(|row| !row.stages.is_empty()) {
-        let stages = kinds.entry(row.kind()).or_default();
-        for Stage { name, took } in &row.stages {
-            if let Some((_, runs, sum)) = stages.iter_mut().find(|(it, ..)| it == name) {
-                *runs += 1;
-                *sum += *took;
-            } else {
-                stages.push((name, 1, *took));
-            }
+fn by_kind<'r>(rows: impl IntoIterator<Item = &'r Row>) -> BTreeMap<String, Vec<&'r Row>> {
+    let mut kinds: BTreeMap<String, Vec<&Row>> = BTreeMap::new();
+    for row in rows {
+        kinds.entry(row.kind()).or_default().push(row);
+    }
+    kinds
+}
+
+/// What the compilers told of some runs, line by line in the order that they come in, and of how many each is the sum.
+fn told_of<'r>(rows: impl IntoIterator<Item = &'r Row>) -> Vec<(usize, Told)> {
+    let mut sums: Vec<(usize, Told)> = Vec::new();
+    for told in rows.into_iter().flat_map(|row| &row.told) {
+        if let Some((runs, sum)) = sums.iter_mut().find(|(_, sum)| sum.of == told.of) {
+            *runs += 1;
+            sum.add(told);
+        } else {
+            sums.push((1, told.clone()));
         }
     }
-    let sum_of = |stages: &[(&str, usize, Duration)]| -> Duration {
-        stages.iter().map(|(.., took)| *took).sum()
-    };
-    let mut kinds: Vec<_> = kinds.into_iter().collect();
-    kinds.sort_by_key(|(_, stages)| std::cmp::Reverse(sum_of(stages)));
-    let width = |(kind, stages): &(String, Vec<(&str, usize, Duration)>)| {
-        let names = stages.iter().map(|(name, ..)| name.chars().count());
-        kind.chars().count() + ": ".len() + names.max().unwrap_or(0)
+    sums
+}
+
+/// Of each kind of run its stages, with what part of the time of all each is, and then the rest that a compiler tells.
+fn write_told(rows: &[Row], out: &mut String) {
+    let kinds = by_kind(rows.iter().filter(|row| !row.told.is_empty()));
+    let kinds = kinds.into_iter().map(|(kind, rows)| (kind, told_of(rows)));
+    let mut kinds: Vec<_> = kinds.collect();
+    let us_of = |told: &Told| told.stage().and_then(|_| told.number("us")).unwrap_or(0);
+    let sum_of = |told: &[(usize, Told)]| -> u64 { told.iter().map(|(_, it)| us_of(it)).sum() };
+    kinds.sort_by_key(|(_, told)| std::cmp::Reverse(sum_of(told)));
+    let width = |(kind, told): &(String, Vec<(usize, Told)>)| {
+        let names = told.iter().filter_map(|(_, it)| it.stage());
+        let name = names.map(|name| name.chars().count()).max().unwrap_or(0);
+        kind.chars().count() + ": ".len() + name
     };
     let Some(width) = kinds.iter().map(width).max() else {
         return;
     };
-    let heads = ("stage", "runs", "time s", "%");
-    writeln!(
-        out,
-        "{:width$} {:>9} {:>9} {:>6}",
-        heads.0, heads.1, heads.2, heads.3
-    )
-    .unwrap();
-    for (kind, stages) in &kinds {
-        let all = sum_of(stages).as_secs_f64().max(f64::MIN_POSITIVE);
-        for (name, runs, took) in stages {
-            let took = took.as_secs_f64();
-            let (place, took, part) = (
-                format!("{kind}: {name}"),
-                shown(took),
-                shown(took * 100.0 / all),
-            );
-            writeln!(out, "{place:width$} {runs:>9} {took:>9} {part:>6}").unwrap();
+    let mut line = |name: &str, cells: [&str; 7]| {
+        write!(out, "{name:width$}").unwrap();
+        for cell in cells {
+            write!(out, " {cell:>10}").unwrap();
         }
         out.push('\n');
+    };
+    let heads = [
+        "runs", "time s", "%", "cpu s", "blocks", "asked MB", "heap MB",
+    ];
+    line("stage", heads);
+    for (kind, told) in &kinds {
+        let all = (sum_of(told) as f64).max(f64::MIN_POSITIVE);
+        for (runs, told) in told {
+            let Some(stage) = told.stage() else { continue };
+            let us = us_of(told) as f64;
+            let cell = |name: &str, shown: fn(u64) -> String| {
+                told.number(name).map_or_else(|| String::from("-"), shown)
+            };
+            let cells = [
+                runs.to_string(),
+                shown(us / 1e6),
+                shown(us * 100.0 / all),
+                cell("cpu_us", |us| shown(us as f64 / 1e6)),
+                cell("blocks", |count| count.to_string()),
+                cell("bytes", megabytes),
+                cell("heap_max", megabytes),
+            ];
+            line(
+                &format!("{kind}: {stage}"),
+                cells.each_ref().map(String::as_str),
+            );
+        }
     }
+    out.push('\n');
+    for (kind, told) in &kinds {
+        for (_, told) in told.iter().filter(|(_, told)| told.stage().is_none()) {
+            write!(out, "{kind}: {}:", told.of).unwrap();
+            for number in &told.numbers {
+                let (name, value) = number.shown();
+                write!(out, " {name} {value}").unwrap();
+            }
+            out.push('\n');
+        }
+    }
+    out.push('\n');
 }
 
 /// How many processors the runs kept at work from one moment to another, each as much from its start to its end.
@@ -414,7 +415,7 @@ fn at_work(rows: &[Row], from: Duration, to: Duration) -> f64 {
 mod tests {
     use super::*;
 
-    fn row(test: &str, command: &str, begun_s: u64, took_s: u64, cpu_s: u64) -> Row {
+    pub(super) fn row(test: &str, command: &str, begun_s: u64, took_s: u64, cpu_s: u64) -> Row {
         Row {
             test: String::from(test),
             command: String::from(command),
@@ -428,41 +429,19 @@ mod tests {
                     disk_bytes: 10,
                 }),
             }),
-            stages: Vec::new(),
+            told: Vec::new(),
         }
     }
 
-    fn stage(name: &str, took_us: u64) -> Stage {
-        Stage {
-            name: String::from(name),
-            took: Duration::from_micros(took_us),
-        }
-    }
-
-    #[test]
-    fn what_a_compiler_tells_of_its_stages_is_taken_from_what_it_says() {
-        for (said, left, stages) in [
-            ("", "", vec![]),
-            ("stage load: 7 us", "stage load: 7 us", vec![]),
-            ("stage load: 7 us\n", "", vec![stage("load", 7)]),
-            (
-                "stage a: 1 us\nan error\nstage load: 7 us\nstage check: 80 us\n",
-                "stage a: 1 us\nan error\n",
-                vec![stage("load", 7), stage("check", 80)],
-            ),
-            ("stage load: x us\n", "stage load: x us\n", vec![]),
-        ] {
-            let mut said = Vec::from(said);
-            assert_eq!(Stage::take_from(&mut said), stages);
-            assert_eq!(said, left.as_bytes());
-        }
+    fn told(line: &str) -> Told {
+        line.parse().unwrap()
     }
 
     #[test]
     fn a_line_is_read_as_it_was_written() {
         let mut with_cost = row("suites::run", "/a/hype build --stdin .", 7, 2, 1);
-        with_cost.stages = vec![stage("load", 5), stage("check", 70)];
-        let line = "7000000\t2000000\t1000000\t1000000\t2500000\t10\tload=5 check=70\tsuites::run\t/a/hype build --stdin .";
+        with_cost.told = vec![told("stage load: us=5 blocks=2"), told("files: opened=3")];
+        let line = "7000000\t2000000\t1000000\t1000000\t2500000\t10\tstage load: us=5 blocks=2; files: opened=3\tsuites::run\t/a/hype build --stdin .";
         assert_eq!(with_cost.to_string(), line);
         assert_eq!(line.parse(), Ok(with_cost.clone()));
 
@@ -473,13 +452,13 @@ mod tests {
             }),
             ..with_cost.clone()
         };
-        let line = "7000000\t2000000\t1000000\t-\t-\t-\tload=5 check=70\tsuites::run\t/a/hype build --stdin .";
+        let line = "7000000\t2000000\t1000000\t-\t-\t-\tstage load: us=5 blocks=2; files: opened=3\tsuites::run\t/a/hype build --stdin .";
         assert_eq!(of_time.to_string(), line);
         assert_eq!(line.parse(), Ok(of_time));
 
         let without = Row {
             cost: None,
-            stages: Vec::new(),
+            told: Vec::new(),
             ..with_cost
         };
         let line = "7000000\t2000000\t-\t-\t-\t-\t-\tsuites::run\t/a/hype build --stdin .";
@@ -577,27 +556,38 @@ mod tests {
     }
 
     #[test]
-    fn the_stages_of_a_kind_of_run_are_summed_up() {
+    fn what_the_compilers_tell_is_summed_up_by_the_kind_of_run() {
         let mut rows = [
             row("a", "/x/hype check a", 0, 1, 1),
             row("a", "/x/hype check b", 0, 1, 1),
         ];
-        rows[0].stages = vec![stage("load", 1_000_000), stage("check", 2_000_000)];
-        rows[1].stages = vec![stage("load", 1_000_000)];
+        rows[0].told = vec![
+            told("stage load: us=1000000 cpu_us=3000000 blocks=5 bytes=2500000 heap_max=4000000"),
+            told("stage check: us=2000000"),
+            told("files: opened=2 read_bytes=1500000"),
+            told("process: memory_max=7000000"),
+        ];
+        rows[1].told = vec![
+            told("stage load: us=1000000 cpu_us=1000000 blocks=6 bytes=500000 heap_max=3000000"),
+            told("files: opened=4 read_bytes=500000"),
+            told("process: memory_max=6000000"),
+        ];
         let text = summary(&rows);
         let (_, table) = text.split_once("\nstage").unwrap();
         let table = table.lines().skip(1).take_while(|line| !line.is_empty());
         let widths: Vec<usize> = table.map(str::len).collect();
-        assert_eq!(widths, ["hype check: check".len() + 27; 2]);
+        assert_eq!(widths, ["hype check: check".len() + 7 * 11; 2]);
         let lines = text
             .lines()
-            .map(|line| line.split_whitespace().collect::<Vec<_>>());
-        let lines: Vec<_> = lines.filter(|line| line.contains(&"check:")).collect();
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "));
+        let lines: Vec<_> = lines.filter(|line| line.contains("check:")).collect();
         assert_eq!(
             lines,
             [
-                ["hype", "check:", "load", "2", "2.0", "50.0"],
-                ["hype", "check:", "check", "1", "2.0", "50.0"],
+                "hype check: load 2 2.0 50.0 4.0 11 3.0 4.0",
+                "hype check: check 1 2.0 50.0 - - - -",
+                "hype check: files: opened 6 read_bytes MB 2.0",
+                "hype check: process: memory_max MB 7.0",
             ]
         );
     }

@@ -16,6 +16,10 @@ What asks the system for something. `terminal` and `watch` are part of it and no
   another asked for leaves nothing behind. Refused: one lock over one pool, where every thread waits; a pool a
   thread, with no lock, which needs what is a thread's own and grows for ever between one that asks and one that
   frees. Cost: two atomic operations a call, in a program of one thread too, and a header in each run.
+- **The heap counts what it gives where the option `counts_heap` is set**, and in tests and benches, which `Usage.heap` tells: in each pool, under the lock that it holds anyway, and the pages as they are mapped. It is off unless who builds sets it, so no other program pays the
+  [0.3% of instructions](../../docs/research/2026-12-28-metrics.md) that it cost the compiler. The user's choice. Refused: always, as Go has [`MemStats`](https://go.dev/src/runtime/mstats.go); the bytes in use and their most, an atomic operation that all threads share at each call. Cost: `None` in a program that
+  did not ask for it, and the most counts what lies unused in the pools.
+- **What asks files of another implementation is counted by one around it, `CountedFs`**, which stands in `std` as the operations that take a file's number are seen by `std` alone.
 - **A lock is the system's: a futex, `os_unfair_lock`, an `SRWLOCK`**, each in 8 bytes that are zero where nobody
   holds it. Refused: `WaitOnAddress` on Windows, of another library than `kernel32.dll`; one lock of our own over
   a wait of each system, which macOS has in public since 14.4 alone.

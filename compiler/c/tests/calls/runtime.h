@@ -42,5 +42,4 @@ bool host_empty(HostFile file);
 bool host_remove(Arena *arena, const char *path);
 bool host_info(Arena *arena, const char *path, HostInfo *info);
 bool host_file_info(HostFile file, HostInfo *info);
-uint64_t monotonic_ns(void);
 UnixTime wall_clock(void);

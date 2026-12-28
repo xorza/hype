@@ -88,8 +88,8 @@ static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
 static void linux_clock(System *io, uint64_t clock, Word dest) {
     if (clock == 0) {
         fill_time(io, dest, wall_clock());
-    } else if (clock == 1) {
-        const uint64_t ns = elapsed_ns(io);
+    } else if (clock == 1 || clock == 2) {
+        const uint64_t ns = clock == 1 ? elapsed_ns(io) : host_times().processor_ns;
         fill_time(
             io, dest,
             (UnixTime){.seconds = (int64_t)(ns / 1000000000U), .ns = (uint32_t)(ns % 1000000000U)});

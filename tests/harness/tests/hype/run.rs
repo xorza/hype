@@ -236,7 +236,7 @@ fn raw_of(mut child: Running, input: &[u8], limit: Duration) -> Raw {
         None => End::Late(limit),
     };
     let mut stderr = stderr.take();
-    child.take_stages(&mut stderr);
+    child.take_metrics(&mut stderr);
     Raw {
         end,
         stdout: stdout.take(),

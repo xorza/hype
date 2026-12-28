@@ -44,6 +44,8 @@ comptime X_OK = 1_i32
 comptime W_OK = 2_i32
 comptime CLOCK_REALTIME = 0_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
+comptime CLOCK_PROCESS_CPUTIME_ID = 12_i32
+comptime RUSAGE_SELF = 0_i32
 comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
@@ -670,6 +672,18 @@ local unsafe fn close(file: i32) {
 /// The time the machine was awake.
 local unsafe fn now_ns() -> i64 {
     i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) })
+}
+
+local unsafe fn processor_ns() -> i64 {
+    i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) })
+}
+
+local unsafe fn memory_max() -> Option<u64> {
+    // A `struct rusage`: two times of 16 bytes, and 14 numbers of which `ru_maxrss` is the first, in bytes.
+    mut usage: Array<i64, 18> = Array.filled(0)
+    let at: *mut Array<i64, 18> = &mut usage
+    let given = unsafe { c.getrusage(RUSAGE_SELF, at.cast()) }
+    if given == 0 { Some(u64.from(usage[4])) } else { None }
 }
 
 local unsafe fn time() -> Time {

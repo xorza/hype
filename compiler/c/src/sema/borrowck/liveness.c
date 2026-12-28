@@ -134,7 +134,7 @@ void liveness(Loans *loans, const Drop *drops) {
     const Mir *mir = loans->function->mir;
     loans->regions = NEW(loans->arena, Region, mir->block_count);
     memset(loans->regions, 0, mir->block_count * sizeof(Region));
-    Arena scratch = {.exhausted = loans->arena->exhausted};
+    Arena scratch = {.memory = loans->arena->memory};
     const BasicBlock **blocks =
         (const BasicBlock **)NEW(&scratch, const BasicBlock *, mir->block_count);
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {

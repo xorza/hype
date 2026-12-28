@@ -189,8 +189,8 @@ pub unsafe fn start_words() -> *mut usize {
 /// Which of the words the program starts with is what, after the number of arguments.
 comptime ARGS = 1_usize
 pub comptime VARS = 2_usize
-/// How many blocks the heap was asked for, in an executable of tests or benches alone.
-pub comptime ALLOCATIONS = 3_usize
+/// Where the pools of the heap are, for whoever asks what they gave, 0 where nothing counts it or none was made yet.
+pub comptime HEAP = 3_usize
 /// The `thread_id` of the thread that panics, 0 while none does.
 pub comptime PANICKING = 4_usize
 /// How many threads may be started before each processor has one, and 1 more: 0 until the first is
@@ -211,14 +211,15 @@ pub unsafe fn shared_word(which: usize) -> *mut u64 {
     }
 }
 
-/// Has the number at `word`, which threads change, be 1 more.
-pub unsafe fn count_one(word: *mut u64) {
+/// Has the number at `word`, which threads change, be `by` more, around the end of a `u64`, and gives what it is then.
+pub unsafe fn add(word: *mut u64, by: u64) -> u64 {
     unsafe {
         mut held = atomic_load(word)
         loop {
-            let now = atomic_compare_swap(word, held, held + 1)
+            let sum = held.wrapping_add(by)
+            let now = atomic_compare_swap(word, held, sum)
             if now == held {
-                return
+                return sum
             }
             held = now
         }
@@ -814,6 +815,28 @@ pub unsafe fn now_ns() -> i64 {
             .Linux => linux.now_ns(),
             .Macos => macos.now_ns(),
             .Windows => windows.now_ns(),
+        }
+    }
+}
+
+/// The nanoseconds that all threads of the program had a processor for, in its code and the system's.
+pub unsafe fn processor_ns() -> i64 {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.processor_ns(),
+            .Macos => macos.processor_ns(),
+            .Windows => windows.processor_ns(),
+        }
+    }
+}
+
+/// The most bytes of memory that the program had at once, or `None` where the system does not tell.
+pub unsafe fn memory_max() -> Option<u64> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.memory_max(),
+            .Macos => macos.memory_max(),
+            .Windows => windows.memory_max(),
         }
     }
 }

@@ -562,8 +562,7 @@ static void substitution(Lexer *l) {
 }
 
 void lex(Syntax *s) {
-    Lexer lexer = {
-        .syntax = s, .text = s->file.text, .scratch = {.exhausted = s->arena->exhausted}};
+    Lexer lexer = {.syntax = s, .text = s->file.text, .scratch = {.memory = s->arena->memory}};
     Lexer *const l = &lexer;
     const size_t length = l->text.length;
     for (size_t i = 0; i < length;) {

@@ -97,9 +97,9 @@ int main(int argc, char **argv) {
     } answers[] = {{.name = "facts", .answer = facts},
                    {.name = "tree", .answer = tree},
                    {.name = "strings", .answer = strings}};
-    jmp_buf exhausted = {0};
-    Arena arena = {.exhausted = &exhausted};
-    if (setjmp(exhausted)) {
+    Memory memory = {0};
+    Arena arena = {.memory = &memory};
+    if (setjmp(memory.exhausted)) {
         return EXIT_FAILURE;
     }
     const HostArguments args = host_arguments(&arena, argc, argv);

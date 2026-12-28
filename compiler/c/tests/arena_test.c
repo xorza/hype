@@ -1,13 +1,14 @@
 #include "base/arena.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
 // Each but `in_bounds` reaches a byte that is no value's or that nothing wrote, which ends the
 // process where the sanitizer sees it.
 int main(int count, char **arguments) {
-    jmp_buf exhausted = {0};
-    Arena arena = {.exhausted = &exhausted};
-    if (count != 2 || setjmp(exhausted)) {
+    Memory memory = {0};
+    Arena arena = {.memory = &memory};
+    if (count != 2 || setjmp(memory.exhausted)) {
         return 2;
     }
     const ArenaMark mark = arena_mark(&arena);
@@ -32,8 +33,16 @@ int main(int count, char **arguments) {
         bytes = NEW(&arena, char, 3);
         bytes[2] = kept[0];
         arena_rewind(&arena, mark);
+        // What is given back was still asked for.
+        const bool is_counted = memory.blocks == 3 && memory.bytes == 8 + 8 + 3;
+        // More than a chunk has, by which there are two at once.
+        const size_t first = memory.held, large = (size_t)1 << 24U;
+        (void)NEW(&arena, char, 1);
+        (void)NEW(&arena, char, large);
+        const bool is_held = memory.held > first + large && memory.held_max == memory.held;
+        const size_t most = memory.held_max;
         arena_clear(&arena);
-        return 0;
+        return is_counted && is_held && !memory.held && memory.held_max == most ? 0 : 1;
     }
     arena_clear(&arena);
     return 1;

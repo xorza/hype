@@ -10,7 +10,8 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use std::{env, fs, thread};
 
-use harness::metrics::{Cost, Row, Stage};
+use harness::metrics::told::Told;
+use harness::metrics::{Cost, Row};
 
 use crate::SCRATCH;
 use crate::run::{End, output_of, this_test};
@@ -33,7 +34,7 @@ pub(crate) struct Running {
     measured: Option<Measured>,
     /// Its line, once it has ended, which is written as this is dropped.
     row: Option<Row>,
-    tells_stages: bool,
+    tells_metrics: bool,
 }
 
 #[derive(Debug)]
@@ -45,9 +46,9 @@ struct Measured {
 
 impl Running {
     pub(crate) fn start(command: &mut Command) -> io::Result<Self> {
-        let tells_stages = LOG.is_some() && may_tell_stages(command);
-        if tells_stages {
-            command.arg("--stages");
+        let tells_metrics = LOG.is_some() && may_tell_metrics(command);
+        if tells_metrics {
+            command.arg("--metrics");
         }
         let measured = LOG.is_some().then(|| Measured {
             command: shown(command),
@@ -59,7 +60,7 @@ impl Running {
             child,
             measured,
             row: None,
-            tells_stages,
+            tells_metrics,
         })
     }
 
@@ -103,11 +104,11 @@ impl Running {
     }
 
     /// Takes from what it said on its standard error what a test did not ask for.
-    pub(crate) fn take_stages(&mut self, said: &mut Vec<u8>) {
-        if self.tells_stages
+    pub(crate) fn take_metrics(&mut self, said: &mut Vec<u8>) {
+        if self.tells_metrics
             && let Some(row) = &mut self.row
         {
-            row.stages = Stage::take_from(said);
+            row.told = Told::take_from(said);
         }
     }
 
@@ -127,8 +128,8 @@ impl Drop for Running {
     }
 }
 
-/// Whether a command is one of a compiler that takes `--stages`, and takes it at its end, where it means nothing else.
-fn may_tell_stages(command: &Command) -> bool {
+/// Whether a command is one of a compiler that takes `--metrics`, and takes it at its end, where it means nothing else.
+fn may_tell_metrics(command: &Command) -> bool {
     let name = Path::new(command.get_program()).file_stem();
     let args: Vec<&OsStr> = command.get_args().collect();
     let (Some(name), [asked, rest @ ..]) = (name, &*args) else {
@@ -139,7 +140,7 @@ fn may_tell_stages(command: &Command) -> bool {
         && ["build", "check"].iter().any(|it| it == asked)
         && !rest
             .iter()
-            .any(|arg| ["--", "--stages"].iter().any(|it| it == arg))
+            .any(|arg| ["--", "--metrics"].iter().any(|it| it == arg))
         && rest.last().is_none_or(|last| {
             is_value(last) || ["--stdin", "--verify"].iter().any(|it| it == last)
         })
@@ -155,7 +156,7 @@ impl Measured {
             begun: self.begun.duration_since(SystemTime::UNIX_EPOCH).unwrap(),
             took: self.since.elapsed(),
             cost,
-            stages: Vec::new(),
+            told: Vec::new(),
         }
     }
 }
@@ -170,7 +171,7 @@ fn shown(command: &Command) -> String {
 }
 
 #[test]
-fn a_compiler_is_asked_for_its_stages_where_that_changes_nothing_else() {
+fn a_compiler_is_asked_what_it_takes_where_that_changes_nothing_else() {
     for (line, may) in [
         ("/b/hype check", true),
         ("/b/hype check a --stdin", true),
@@ -178,7 +179,7 @@ fn a_compiler_is_asked_for_its_stages_where_that_changes_nothing_else() {
         ("/b/bootstrap-c build a --output b", true),
         // It would be taken for the option's value, or be asked for twice.
         ("/b/hype check --dump", false),
-        ("/b/hype check --stages a", false),
+        ("/b/hype check --metrics a", false),
         ("/b/hype check -- a", false),
         ("/b/hype run a", false),
         ("/b/hype", false),
@@ -186,7 +187,7 @@ fn a_compiler_is_asked_for_its_stages_where_that_changes_nothing_else() {
     ] {
         let mut words = line.split(' ');
         let mut command = Command::new(words.next().unwrap());
-        assert_eq!(may_tell_stages(command.args(words)), may, "{line}");
+        assert_eq!(may_tell_metrics(command.args(words)), may, "{line}");
     }
 }
 

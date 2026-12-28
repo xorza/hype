@@ -5,4 +5,7 @@ Package(
 
     // Its pointers, its allocators and its system calls are unsafe code.
     has_unsafe: true,
+
+    // Whether the heap counts what it gives, which `Usage.heap` tells. In tests and benches it does either way.
+    options: (counts_heap: false),
 )

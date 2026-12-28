@@ -1195,7 +1195,7 @@ static bool build_body(Function *f, Builder b) {
     f->mir = NEW(arena, Mir, 1);
     *f->mir = (Mir){0};
     b.mir = f->mir;
-    b.scratch.exhausted = arena->exhausted;
+    b.scratch.memory = arena->memory;
     local(&b, f->result, NULL);
     for (size_t i = 0; i < f->arity; i++) {
         local(&b, f->params[i].type, f->params[i].name);

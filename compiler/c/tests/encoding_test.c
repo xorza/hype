@@ -132,9 +132,9 @@ const Checked *checked_with(Arena *arena, Function *runtime) {
 }
 
 int main(void) {
-    jmp_buf exhausted = {0};
-    Arena arena = {.exhausted = &exhausted};
-    if (setjmp(exhausted)) {
+    Memory memory = {0};
+    Arena arena = {.memory = &memory};
+    if (setjmp(memory.exhausted)) {
         return 2;
     }
     size_t offsets[] = {[NEAR] = FRAME_SIZE - 4095, [FAR] = FRAME_SIZE - 4096};

@@ -50,6 +50,8 @@ typedef struct {
     size_t package_count;
     // What `driver/given.c` reads instead of the current folder.
     const struct Given *given;
+    // What the driver counts of the disk.
+    struct FileCounts *files;
     // The name of the package that `--proven` gives, or none.
     const char *proven;
     Buffer diagnostics;

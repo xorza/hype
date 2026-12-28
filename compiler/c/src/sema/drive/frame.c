@@ -467,8 +467,7 @@ void lay_out_frames(Checked *checked) {
         return;
     }
     Arena *arena = checked->program->arena;
-    Frames frames = {
-        .checked = checked, .arena = arena, .scratch = {.exhausted = arena->exhausted}};
+    Frames frames = {.checked = checked, .arena = arena, .scratch = {.memory = arena->memory}};
     for (Function *f = checked->reached; f; f = f->next_reached) {
         if (f->waits) {
             (void)frame(&frames, f);

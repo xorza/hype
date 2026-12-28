@@ -9,9 +9,9 @@ use core.target.Os
 use erased.Erased
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, panic_end}
 use platform.{linux_child, system}
-use pool.{PAGE, SystemPages, pages_of}
+use pool.{PAGE, pages_of}
 use pools
-use pools.Pools
+use pools.{Counts, IS_COUNTED, Pools}
 use thread_start.ThreadStart
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the
@@ -21,11 +21,8 @@ struct Runtime { pools: u64 }
 @lang(runtime_alloc)
 fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option<*mut u8> {
     unsafe {
-        comptime if bench || test {
-            system.count_one(system.shared_word(system.ALLOCATIONS))
-        }
         match started(state) {
-            Some(all) => pools.alloc(all, pool_here(), SystemPages(), size, align),
+            Some(all) => pools.alloc(all, pool_here(), size, align),
             None => None,
         }
     }
@@ -36,25 +33,28 @@ fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize
     unsafe {
         let all = pools_at(atomic_load(&mut (*state).pools))
         let all = all else { panic("what is given back was given") }
-        pools.free(all, pool_here(), SystemPages(), pointer, size, align)
+        pools.free(all, pool_here(), pointer, size, align)
     }
 }
 
 /// The program's pools, or `None` where the system has no pages for them.
-unsafe fn started(state: *mut Runtime) -> Option<*mut Pools<SystemPages>> {
+unsafe fn started(state: *mut Runtime) -> Option<*mut Pools> {
     unsafe {
         let word: *mut u64 = &mut (*state).pools
         if pools_at(atomic_load(word)) is Some(found) {
             return Some(found)
         }
         // The system's new pages are zeros.
-        let size = pages_of(size_of<Pools<SystemPages>>())
+        let size = pages_of(size_of<Pools>())
         let made = match system.map(size, PAGE) {
             Some(made) => made,
             None => return None,
         }
         let found = pools_at(atomic_compare_swap(word, 0, u64.from(made.address())))
         if found is None {
+            comptime if IS_COUNTED {
+                atomic_store(system.shared_word(system.HEAP), u64.from(made.address()))
+            }
             return Some(made.cast())
         }
         // Another thread was first.
@@ -64,8 +64,21 @@ unsafe fn started(state: *mut Runtime) -> Option<*mut Pools<SystemPages>> {
 }
 
 /// What a word of the runtime's block says.
-fn pools_at(word: u64) -> Option<*mut Pools<SystemPages>> {
+fn pools_at(word: u64) -> Option<*mut Pools> {
     from_address(usize.from(word))
+}
+
+/// What the program's heap gave up to now, or `None` where nothing counts it.
+pub unsafe fn heap_counts() -> Option<Counts> {
+    comptime if !IS_COUNTED {
+        return None
+    }
+    unsafe {
+        Some(match pools_at(atomic_load(system.shared_word(system.HEAP))) {
+            Some(all) => pools.counts(all),
+            None => Counts(blocks: 0, bytes: 0, mapped_max: 0),
+        })
+    }
 }
 
 /// The pool of this thread: by the 8 MiB of addresses that it is at in its stack, as most stacks are as large.
@@ -117,7 +130,7 @@ pub fn take_place() -> bool {
 
 /// Gives back a place that `take_place` took, or that of the first thread.
 pub fn give_place() {
-    unsafe { system.count_one(free_places()) }
+    unsafe { system.add(free_places(), 1).drop() }
 }
 
 /// Starts a thread where a processor has none of the program's. The place it has is its own to give back. One that

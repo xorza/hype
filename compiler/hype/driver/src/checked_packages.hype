@@ -8,6 +8,7 @@ use executable
 use ir.forms.Forms
 use ir.verify.Verify
 use made.Made
+use metrics.{Metrics, Stage}
 use package_key.PackageKeys
 use package_texts.PackageTexts
 use packages.package_graph.PackageGraph
@@ -18,8 +19,6 @@ use sema.program.instance.InstanceId
 use sema.program.limits.RUN
 use sema.program.package.PackageId
 use session.Session
-use stages
-use stages.{Stage, Stages}
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -72,7 +71,7 @@ impl ReadPackages {
 
     /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. Its bodies are appended to
     /// `hir`, where one is given. `None` with anything wrong.
-    pub fn check{Clock, Fs, Out, Stages, Terminal, Threads}(
+    pub fn check{Clock, Fs, Metrics, Out, Terminal, Threads}(
         self: Self,
         heap: Heap,
         graph: &PackageGraph,
@@ -88,10 +87,11 @@ impl ReadPackages {
         if hir is Some(_) {
             drive.keep_hir(&mut session.program)
         }
-        stages.begin(Stage.Declare)
+        Metrics.begin(Stage.Declare)
         read_program(&mut session.program, RUN)
-        stages.begin(Stage.Check)
+        Metrics.begin(Stage.Check)
         assert(drive.check_more(&mut session.program, || false))
+        Metrics.checked(&session.program)
         if hir.move() is Some(out) {
             drive.append_hir(&mut session.program, out)
         }
@@ -118,7 +118,7 @@ impl ReadPackages {
 impl CheckedPackages {
     /// Compiles the program from `entry` to an executable at `output`. `None` with anything in the way,
     /// which is printed.
-    pub fn write_executable{Clock, Fs, Out, Stages, Terminal, Threads}(
+    pub fn write_executable{Clock, Fs, Metrics, Out, Terminal, Threads}(
         self: &Self,
         heap: Heap,
         entry: InstanceId,

@@ -53,4 +53,6 @@ Workspace(
         kernels: "tests/kernels",
         hon: "tests/hon",
     ),
+    // `--metrics` of the compiler tells what its heap gave.
+    set_options: (std: (counts_heap: true)),
 )

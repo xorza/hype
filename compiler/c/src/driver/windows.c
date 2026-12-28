@@ -13,6 +13,35 @@
 WINBASEAPI DWORD WINAPI GetFinalPathNameByHandleW(HANDLE handle, LPWSTR path, DWORD size,
                                                   DWORD flags);
 #endif
+// As `PROCESS_MEMORY_COUNTERS` of `psapi.h`, which TinyCC has no copy of.
+typedef struct {
+    DWORD size, page_faults;
+    SIZE_T resident_max, others[7];
+} MemoryCounters;
+WINBASEAPI BOOL WINAPI K32GetProcessMemoryInfo(HANDLE process, MemoryCounters *counters,
+                                               DWORD size);
+
+static uint64_t ticks(FILETIME time) {
+    return (uint64_t)time.dwHighDateTime << 32U | time.dwLowDateTime;
+}
+HostTimes host_times(void) {
+    LARGE_INTEGER count = {0}, per_s = {0};
+    QueryPerformanceCounter(&count);
+    QueryPerformanceFrequency(&per_s);
+    const uint64_t now = (uint64_t)count.QuadPart, second = (uint64_t)per_s.QuadPart;
+    FILETIME made = {0}, ended = {0}, kernel = {0}, own = {0};
+    GetProcessTimes(GetCurrentProcess(), &made, &ended, &kernel, &own);
+    return (HostTimes){
+        .elapsed_ns = now / second * 1000000000 + now % second * 1000000000 / second,
+        .processor_ns = (ticks(kernel) + ticks(own)) * 100,
+    };
+}
+size_t host_memory_max(void) {
+    MemoryCounters counters = {.size = sizeof counters};
+    return K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)
+               ? counters.resident_max
+               : 0;
+}
 
 #ifndef STACK_SIZE_PARAM_IS_A_RESERVATION
 #define STACK_SIZE_PARAM_IS_A_RESERVATION 0x00010000

@@ -63,7 +63,7 @@ static inline uint64_t number(System *io, Word arg) {
     return arg.address ? fail_call(io, IO_UNKNOWN) : arg.bits;
 }
 static inline uint64_t elapsed_ns(const System *io) {
-    return monotonic_ns() - io->host.started_ns;
+    return host_times().elapsed_ns - io->host.started_ns;
 }
 void start_system(System *io, Cells state);
 Word give_bytes(Storage *s, Text bytes, size_t alignment);

@@ -25,7 +25,7 @@ void start_names(Checker *c, BlockNames *block, const Node *statements) {
     if (count < 16) {
         return;
     }
-    block->scratch.exhausted = c->arena->exhausted;
+    block->scratch.memory = c->arena->memory;
     block->capacity = count;
     block->outer = c->names;
     block->visible = frame(block, c->bindings);

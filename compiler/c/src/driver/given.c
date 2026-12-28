@@ -28,6 +28,7 @@ bool take_given(Program *program) {
     Buffer input = {.arena = arena};
     struct Given *given = NEW(arena, struct Given, 1);
     *given = (struct Given){.real = canonical(arena, ".")};
+    ++program->files->looked_up;
     if (!given->real) {
         return refused(program, NULL);
     }
@@ -96,7 +97,10 @@ static PathKind given_kind(const struct Given *given, const char *path, Text *te
 InputError source_text(const Program *program, const char *path, Buffer *out) {
     const char *in = inside(program, path);
     if (!in) {
-        return read_text(path, out);
+        ++program->files->opened;
+        const InputError result = read_text(path, out);
+        program->files->read_bytes += out->length;
+        return result;
     }
     Text text = {0};
     const PathKind kind = given_kind(program->given, in, &text);
@@ -111,12 +115,17 @@ InputError source_text(const Program *program, const char *path, Buffer *out) {
 PathKind source_kind(const Program *program, const char *path) {
     const char *in = inside(program, path);
     Text text = {0};
-    return in ? given_kind(program->given, in, &text) : path_kind(program->arena, path);
+    if (in) {
+        return given_kind(program->given, in, &text);
+    }
+    ++program->files->looked_up;
+    return path_kind(program->arena, path);
 }
 
 const char *source_real(const Program *program, const char *path) {
     const char *in = inside(program, path);
     if (!in) {
+        ++program->files->looked_up;
         return canonical(program->arena, path);
     }
     Text text = {0};
@@ -128,6 +137,7 @@ const char *source_real(const Program *program, const char *path) {
 bool source_folder(const Program *program, const char *path, Directory *dir) {
     const char *in = inside(program, path);
     if (!in) {
+        ++program->files->looked_up;
         return directory_read(program->arena, path, dir);
     }
     Text text = {0};

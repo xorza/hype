@@ -7,7 +7,46 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/resource.h>
+#endif
+
+static uint64_t clock_ns(clockid_t which) {
+    struct timespec now = {0};
+    (void)clock_gettime(which, &now);
+    return (uint64_t)now.tv_sec * 1000000000 + (uint64_t)now.tv_nsec;
+}
+HostTimes host_times(void) {
+    return (HostTimes){.elapsed_ns = clock_ns(CLOCK_MONOTONIC),
+                       .processor_ns = clock_ns(CLOCK_PROCESS_CPUTIME_ID)};
+}
+#ifdef __APPLE__
+size_t host_memory_max(void) {
+    struct rusage usage = {0};
+    return getrusage(RUSAGE_SELF, &usage) ? 0 : (size_t)usage.ru_maxrss;
+}
+#else
+// By `/proc/self/status`, as `getrusage` has what the program that started this one took too.
+size_t host_memory_max(void) {
+    static const char name[] = "VmHWM:";
+    FILE *file = fopen("/proc/self/status", "r");
+    if (!file) {
+        return 0;
+    }
+    size_t kib = 0;
+    // A longer line comes in parts, none of which starts as this one.
+    char line[256] = {0};
+    while (!kib && fgets(line, sizeof line, file)) {
+        if (!strncmp(line, name, sizeof name - 1)) {
+            kib = (size_t)strtoull(line + sizeof name - 1, NULL, 10);
+        }
+    }
+    (void)fclose(file);
+    return kib * 1024;
+}
+#endif
 
 HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     (void)arena;

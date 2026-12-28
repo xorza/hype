@@ -81,7 +81,7 @@ bool hidden(uint32_t code) {
 
 static char *extend(Buffer *out, size_t n) {
     if (n > SIZE_MAX - out->length) {
-        longjmp(*out->arena->exhausted, 1);
+        longjmp(out->arena->memory->exhausted, 1);
     }
     const size_t end = out->length + n;
     if (end > out->capacity) {
@@ -191,7 +191,7 @@ void append_visible(Buffer *out, Text text, const char *tab) {
 const char *combine(Arena *arena, const char *a, const char *b, const char *c) {
     const size_t first = strlen(a), second = strlen(b), last = strlen(c) + 1;
     if (second > SIZE_MAX - first || last > SIZE_MAX - first - second) {
-        longjmp(*arena->exhausted, 1);
+        longjmp(arena->memory->exhausted, 1);
     }
     const size_t size = first + second + last;
     Buffer joined = {.arena = arena, .data = NEW(arena, char, size), .capacity = size};

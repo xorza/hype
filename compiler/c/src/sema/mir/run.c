@@ -391,7 +391,7 @@ void lower_runs(Checked *checked) {
         Mir *m = NEW(arena, Mir, 1);
         *m = (Mir){0};
         Run r = {.b = {.arena = arena,
-                       .scratch = {.exhausted = arena->exhausted},
+                       .scratch = {.memory = arena->memory},
                        .mir = m,
                        .function = f,
                        .checked = checked},

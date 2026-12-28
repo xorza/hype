@@ -95,9 +95,13 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 
 ```sh
 HYPE_METRICS=run.tsv cargo gate-all; cargo metrics run.tsv
+cargo metrics --against before.tsv run.tsv
 ```
 
-- **With `HYPE_METRICS=<file>` each program that a test starts adds a line to that file**: when it began, its time and the processor's, the bytes that it read, wrote and gave to the disk, the stages of a compiler, the test and the command. `cargo metrics <file>...` sums them up by the kind of command, by test,
+- **With `HYPE_METRICS=<file>` each program that a test starts adds a line to that file**: when it began, its time and the processor's, the bytes that it read, wrote and gave to the disk, what a compiler tells of itself, the test and the command. `cargo metrics <file>...` sums them up by the kind of command, by test,
   by stage, and by how many cores were at work. The files of two runs side by side say what a change costs. Refused: a time for each test, as libtest has, which does not say which program took it.
 - **The system tells of a process that has ended and is not waited for yet**, in [`/proc/<pid>`](https://www.man7.org/linux/man-pages/man5/proc_pid_io.5.html), so nothing unsafe and no dependency is needed. A process counts the children that it waited for. Cost: Linux alone tells more than times, and Ubuntu's 7.0 tells the bytes of one that has ended to root alone.
-- **A compiler tells its stages by `--stages`**, as rustc its passes by [`-Ztime-passes`](https://rustc-dev-guide.rust-lang.org/profiling.html), since nothing outside can. The harness adds it to a `build` or a `check` where it means nothing else, and takes the lines away before a test reads what was said.
+- **A compiler tells by `--metrics` what each of its stages took**, as rustc its passes by [`-Ztime-passes`](https://rustc-dev-guide.rust-lang.org/profiling.html): the time, the blocks and bytes asked of the heap and the most that it had; then how much the programs were, what was asked of
+  files, and the most memory of the process. Nothing outside can. The harness adds it to a `build` or a `check` where it means nothing else, and takes the lines away before a test reads what was said.
+- **`cargo metrics --against <before> <file>...` tells what differs between two runs**, by the kind of command. The blocks of one check are [the same to one in millions](../../docs/research/2026-12-28-metrics.md) however busy the machine is, and those of a gate to 0.3%, so they are what to compare first.
+  Refused: a bound for them that the gate holds, which each change of the compiler would move.

@@ -3,8 +3,9 @@
 The command line, and the order the stages run in: which commands there are, what each reads, builds and starts, and what it says. The files of a build and what is fetched are [`packages`](../packages/AGENTS.md)', and
 what runs a test or a bench is [`testing`](../testing/AGENTS.md)'s.
 
-- **`check` and `build` tell by `--stages`, which no help names, how long each stage took**, in lines behind all else on the standard error, which the harness [collects](../../../tests/harness/AGENTS.md#where-the-time-goes). The packages between tell of a stage only that it begins, by the effect `Stages`, and
-  what they call without it costs nothing. Refused: a clock handed down to each; a build of the compiler that times itself, which is not the one that is slow.
+- **`check` and `build` tell by `--metrics`, which no help names, what each stage took**, in lines behind all else on the standard error, which the harness [collects](../../../tests/harness/AGENTS.md#where-the-time-goes). The packages between say only which stage begins, by the effect `Metrics`; the
+  files are counted by `CountedFs` of `std`, and the heap by an [option of `std`](../../../library/std/AGENTS.md) that the workspace sets. Refused: a clock handed down to each; a build of the compiler that measures itself, which is not the one that is slow.
+- **All is counted whether it is told or not**, as each function that uses `Fs` is compiled for each implementation of it: with a second one the compiler was [5% larger](../../../docs/research/2026-12-28-metrics.md).
 - **A command changes a manifest as text**, at the places its tree gives, and `fmt` lays it out, so what a person wrote
   beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an
   `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.

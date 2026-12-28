@@ -1,0 +1,12 @@
+//! How much a program is.
+
+/// What a check of it takes hangs on.
+export struct ProgramSize {
+    export packages: usize,
+    /// Those of the packages that were known to be right.
+    export proven: usize,
+    export files: usize,
+    export lines: usize,
+    /// The functions that run, a generic one once for each of its arguments.
+    export instances: usize,
+}
