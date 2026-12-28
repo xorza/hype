@@ -131,7 +131,8 @@ bool implies(const BuildCondition *known, const BuildCondition *needed) {
     if (!gather(&set, known)) {
         set.count = count;
     }
-    for (unsigned answers = 0; answers < (1U << set.count); ++answers) {
+    const unsigned end = 1U << set.count;
+    for (unsigned answers = 0; answers < end; ++answers) {
         if (builds(known, &set, answers) & ~builds(needed, &set, answers)) {
             return false;
         }

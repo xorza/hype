@@ -15,8 +15,10 @@ typedef struct {
 } HostArguments;
 // Opens what is closed of the standard streams too, as the next file would have the number of one.
 HostArguments host_arguments(Arena *arena, int argc, char **argv);
-typedef struct {
-    intptr_t value;
+// A descriptor on Unix and a handle on Windows.
+typedef union {
+    int descriptor;
+    void *handle;
 } HostFile;
 HostFile host_stream(unsigned file);
 bool host_write(HostFile file, Text bytes);

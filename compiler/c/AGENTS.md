@@ -85,6 +85,7 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
 
 Run from this folder. Each workflow configures and builds in `build/c/<preset>` of the repository, and the [harness](../../tests/harness/AGENTS.md) tests what it built.
 CI takes clang-format and clang-tidy 23 of [LLVM's packages](https://apt.llvm.org), as each release judges anew. Both clang-tidy and clangd read the Clang debug compilation database.
+On Windows it takes both of [LLVM's archive](https://github.com/llvm/llvm-project/releases), at a version and held to a hash, and gives clang-tidy the two sources that are for Windows alone.
 CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) on both Linux architectures,
 and its last release on Windows, with the headers of `winapi-full-for-0.9.27.zip`, which it is released beside, in its
 `include`.
@@ -117,6 +118,9 @@ Run `cmake --workflow msan` and the harness on it, on Linux, with `MSAN_OPTIONS=
 
 - **The arena tells both sanitizers what it gives and takes back**, as LLVM's [own does](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/Support/Allocator.h). Without it what a second object leaves unwritten reads as the first one's bytes, which were written. `arena_test` holds it to that.
 - **MemorySanitizer tells where a value is read and not where it was made.** Refused: `-fsanitize-memory-track-origins`, by which a check of the compiler in Hype takes 11.1 s of processor time and not 7.0. To look for one, add it by `CFLAGS` in a build folder of its own.
+- **Every build of GCC and Clang has `-fstrict-flex-arrays=3`**, as UBSan else takes [any array that ends a struct](https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fstrict-flex-arrays) for one of no fixed length and checks no index into it.
+- **No other analyzer runs.** Of what they told of this compiler, none that was looked into was a mistake. Refused: GCC's `-fanalyzer` and MSVC's `/analyze`, some 30 each, nearly all of pointers that are never null;
+  `-fsanitize=integer`, which ends at a hash that wraps as it is meant to; TypeSanitizer, for which memory that the arena gives a second time keeps the type of its first object; AddressSanitizer's pairs of pointers, which end at a loop that compares none.
 - **`-Wconditional-uninitialized` is on beside the sanitizer**, as each finds what the other does not: the one a path that no case takes, the other a read through a pointer. Neither can tell a zero that is wrong.
 - **No lane checks for data races**, as the compiler works on one thread. ThreadSanitizer comes with the second one.
 

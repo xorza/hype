@@ -127,7 +127,7 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
     a->message.arena = out->arena;
     trap_text(&a->message, a->function, i->at, trap);
     panic_exit(a, (Text){.data = a->message.data, .length = a->message.length});
-    patch(out, at, 0x54000000U | ((out->length - at) << 3U) | (condition ^ 1U), 4);
+    patch(out, at, 0x54000000U | ((out->length - at) << 3U) | ((unsigned)condition ^ 1U), 4);
 }
 
 static void local_address(Arm *a, unsigned reg, size_t slot) {

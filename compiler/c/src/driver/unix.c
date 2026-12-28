@@ -124,7 +124,7 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (fd < 0) {
         return false;
     }
-    const bool finished = host_write((HostFile){.value = fd}, bytes);
+    const bool finished = host_write((HostFile){.descriptor = fd}, bytes);
     int saved = errno;
     const int result = close(fd);
     if (finished) {
@@ -138,12 +138,12 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     return false;
 }
 HostFile host_stream(unsigned file) {
-    return (HostFile){.value = (intptr_t)file};
+    return (HostFile){.descriptor = (int)file};
 }
 bool host_write(HostFile file, Text bytes) {
     size_t done = 0;
     while (done < bytes.length) {
-        const ssize_t count = write((int)file.value, bytes.data + done, bytes.length - done);
+        const ssize_t count = write(file.descriptor, bytes.data + done, bytes.length - done);
         if (count < 0 && errno == EINTR) {
             continue;
         }

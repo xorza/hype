@@ -1,7 +1,7 @@
 #include "windows_io.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <io.h>
+#include <io.h> // NOLINT(misc-include-cleaner): what declares `_setmode` is a header it includes
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -109,12 +109,12 @@ HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     for (int i = 0; i < argc; i++) {
         args[i] = win_utf8(arena, wide[i]);
         if (!args[i]) {
-            LocalFree(wide);
+            LocalFree((void *)wide);
             return (HostArguments){0};
         }
     }
     args[argc] = NULL;
-    LocalFree(wide);
+    LocalFree((void *)wide);
     return (HostArguments){.count = argc, .values = args};
 }
 
@@ -311,7 +311,7 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
         return error == ERROR_FILE_NOT_FOUND || win_path_error(glob, error);
     }
     do {
-        if (wcscmp(data.cFileName, L".") && wcscmp(data.cFileName, L"..")) {
+        if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0) {
             const char *name = win_utf8(arena, data.cFileName);
             if (!name) {
                 FindClose(it);
@@ -363,7 +363,7 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (file == INVALID_HANDLE_VALUE) {
         return win_error(ERROR_FILE_EXISTS);
     }
-    bool finished = host_write((HostFile){.value = (intptr_t)file}, bytes);
+    bool finished = host_write((HostFile){.handle = file}, bytes);
     int saved = errno;
     if (!CloseHandle(file) && finished) {
         finished = win_error(GetLastError());
@@ -382,9 +382,9 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
 }
 HostFile host_stream(unsigned file) {
     const DWORD streams[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
-    return (HostFile){.value = (intptr_t)GetStdHandle(streams[file])};
+    return (HostFile){.handle = GetStdHandle(streams[file])};
 }
-enum { CONSOLE_BLOCK = 4096, WRITE_BLOCK = 1 << 30 };
+enum { CONSOLE_BLOCK = 4096, WRITE_BLOCK = 1U << 30U };
 // A console takes bytes in a code page that may lack the characters, so it is given UTF-16.
 static bool print(HANDLE console, Text bytes) {
     for (size_t done = 0; done < bytes.length;) {
@@ -419,15 +419,15 @@ static bool print(HANDLE console, Text bytes) {
 }
 bool host_write(HostFile file, Text bytes) {
     DWORD mode = 0;
-    if (GetConsoleMode((HANDLE)file.value, &mode)) {
-        return print((HANDLE)file.value, bytes);
+    if (GetConsoleMode(file.handle, &mode)) {
+        return print(file.handle, bytes);
     }
     size_t done = 0;
     while (done < bytes.length) {
         const size_t left = bytes.length - done;
         const DWORD block = left > WRITE_BLOCK ? WRITE_BLOCK : (DWORD)left;
         DWORD count = 0;
-        if (!WriteFile((HANDLE)file.value, bytes.data + done, block, &count, NULL)) {
+        if (!WriteFile(file.handle, bytes.data + done, block, &count, NULL)) {
             return win_error(GetLastError());
         }
         if (!count) {

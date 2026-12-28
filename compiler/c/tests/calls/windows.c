@@ -1,6 +1,5 @@
 #include "driver/windows_io.h"
 #include "runtime.h"
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -83,15 +82,15 @@ bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out) {
     if (handle == INVALID_HANDLE_VALUE) {
         return win_path_error(name, GetLastError());
     }
-    *out = (HostFile){.value = (intptr_t)handle};
+    *out = (HostFile){.handle = handle};
     return true;
 }
 void host_close(HostFile file) {
-    (void)CloseHandle((HANDLE)file.value);
+    (void)CloseHandle(file.handle);
 }
 bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count) {
     DWORD count = 0;
-    if (!ReadFile((HANDLE)file.value, room, (DWORD)capacity, &count, NULL)) {
+    if (!ReadFile(file.handle, room, (DWORD)capacity, &count, NULL)) {
         const DWORD error = GetLastError();
         if (error != ERROR_BROKEN_PIPE && error != ERROR_HANDLE_EOF) {
             return win_error(error);
@@ -102,9 +101,8 @@ bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count) {
     return true;
 }
 bool host_empty(HostFile file) {
-    const HANDLE handle = (HANDLE)file.value;
-    return (SetFilePointerEx(handle, (LARGE_INTEGER){0}, NULL, FILE_BEGIN) &&
-            SetEndOfFile(handle)) ||
+    return (SetFilePointerEx(file.handle, (LARGE_INTEGER){0}, NULL, FILE_BEGIN) &&
+            SetEndOfFile(file.handle)) ||
            win_error(GetLastError());
 }
 bool host_remove(Arena *arena, const char *path) {
@@ -112,24 +110,24 @@ bool host_remove(Arena *arena, const char *path) {
     return name && (DeleteFileW(name) || win_path_error(name, GetLastError()));
 }
 static UnixTime unix_time(FILETIME time) {
-    const uint64_t ticks = ((uint64_t)time.dwHighDateTime << 32) | time.dwLowDateTime;
+    const uint64_t ticks = ((uint64_t)time.dwHighDateTime << 32U) | time.dwLowDateTime;
     return (UnixTime){.seconds = (int64_t)(ticks / 10000000U) - INT64_C(11644473600),
                       .ns = (uint32_t)(ticks % 10000000U) * 100U};
 }
 bool host_file_info(HostFile file, HostInfo *info) {
     // The file system supplies no directory entry for a device or pipe.
-    const DWORD kind = GetFileType((HANDLE)file.value);
+    const DWORD kind = GetFileType(file.handle);
     if (kind == FILE_TYPE_CHAR || kind == FILE_TYPE_PIPE) {
         *info = (HostInfo){.mode = MODE_OTHER};
         return true;
     }
     BY_HANDLE_FILE_INFORMATION data = {0};
-    if (!GetFileInformationByHandle((HANDLE)file.value, &data)) {
+    if (!GetFileInformationByHandle(file.handle, &data)) {
         return win_error(GetLastError());
     }
     *info = (HostInfo){.mode = data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? MODE_DIRECTORY
                                                                                 : MODE_REGULAR,
-                       .size = ((uint64_t)data.nFileSizeHigh << 32) | data.nFileSizeLow,
+                       .size = ((uint64_t)data.nFileSizeHigh << 32U) | data.nFileSizeLow,
                        .modified = unix_time(data.ftLastWriteTime)};
     return true;
 }
@@ -144,7 +142,7 @@ bool host_info(Arena *arena, const char *path, HostInfo *info) {
     if (handle == INVALID_HANDLE_VALUE) {
         return win_path_error(name, GetLastError());
     }
-    const HostFile file = {.value = (intptr_t)handle};
+    const HostFile file = {.handle = handle};
     const bool ok = host_file_info(file, info);
     host_close(file);
     return ok;

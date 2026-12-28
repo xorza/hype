@@ -160,7 +160,7 @@ static Bound thread_goal(Arena *arena, const Checked *checked, Lang lang, Type t
 }
 bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks) {
     for (unsigned bit = CAN_SEND; bit <= CAN_SHARE; bit *= 2) {
-        if (marks & bit) {
+        if ((unsigned)marks & bit) {
             Bound goal =
                 thread_goal(c->arena, c->checked, bit == CAN_SEND ? LI_SEND : LI_SYNC, type);
             if (goal.trait && !check_requirement(c, n, &goal)) {

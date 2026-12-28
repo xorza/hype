@@ -114,6 +114,27 @@ jobs:
           cmake --build --preset tcc
           cd ../../tests/harness
           HYPE_BOOTSTRAP="$GITHUB_WORKSPACE/build/c/tcc/bootstrap-c.exe" cargo --locked gate-test
+      # The sources for Windows alone, which the checks on Linux below never read. What its image has is an older LLVM.
+      - name: Clang and clang-tidy on Windows
+        if: ${{ !cancelled() && matrix.os == 'windows-2025' }}
+        env:
+          VERSION: 23.1.7
+          SHA256: 525654af41500b4ead89a02f1657d23fc1351ffb3950a936155fd19bf77c5322
+        run: |
+          cd "$RUNNER_TEMP"
+          llvm="clang+llvm-$VERSION-x86_64-pc-windows-msvc"
+          curl --fail --silent --show-error --location --retry 5 --remote-name \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION/$llvm.tar.zst"
+          echo "$SHA256 *$llvm.tar.zst" | sha256sum --check
+          # Its window is over what the `tar` of Windows and CMake's take.
+          zstd --decompress --long=31 --stdout "$llvm.tar.zst" | tar --extract \
+            "$llvm/bin/clang.exe" "$llvm/bin/clang-tidy.exe" "$llvm/bin/lld-link.exe" "$llvm/bin/llvm-rc.exe" \
+            "$llvm/lib/clang"
+          export PATH="$PWD/$llvm/bin:$PATH"
+          cd "$GITHUB_WORKSPACE/compiler/c"
+          cmake --preset debug -G Ninja
+          cmake --build --preset debug
+          clang-tidy -quiet -p ../../build/c/debug src/driver/windows.c tests/calls/windows.c
       # Ubuntu has no LLVM 23, whose formatter and checks the sources are held to, so they are LLVM's own packages.
       - name: what Ubuntu lacks
         if: matrix.os != 'windows-2025'

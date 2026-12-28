@@ -193,7 +193,7 @@ static Expr *piece(Checker *c, const Node *n, Type type, PieceKind kind, Expr *v
             }
         }
     }
-    return make_variant(c, n, type, kind, value);
+    return make_variant(c, n, type, (size_t)kind, value);
 }
 static Expr *substitution(Checker *c, const Node *p, Type type) {
     assert(record_if_any(type));

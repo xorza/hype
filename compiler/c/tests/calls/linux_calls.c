@@ -16,7 +16,7 @@ static void statx(System *io, const char *path, Word dest) {
     HostInfo info = {0};
     if (path_info(io, path, &info)) {
         unsigned char bytes[256] = {0};
-        write_bits(bytes + 28, 2, info.mode);
+        write_bits(bytes + 28, 2, (uint64_t)info.mode);
         write_bits(bytes + 40, 8, info.size);
         write_bits(bytes + 112, 8, (uint64_t)info.modified.seconds);
         write_bits(bytes + 120, 4, info.modified.ns);

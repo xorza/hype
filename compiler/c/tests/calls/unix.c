@@ -94,16 +94,16 @@ bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out) {
                            (unsigned)O_CLOEXEC | (mode.append ? (unsigned)O_APPEND : 0U) |
                            (mode.create ? (unsigned)O_CREAT : 0U) |
                            (mode.truncate ? (unsigned)O_TRUNC : 0U);
-    out->value = open(path, (int)flags, mode.executable ? 0777 : 0666);
-    return out->value >= 0;
+    out->descriptor = open(path, (int)flags, mode.executable ? 0777 : 0666);
+    return out->descriptor >= 0;
 }
 void host_close(HostFile file) {
-    (void)close((int)file.value);
+    (void)close(file.descriptor);
 }
 bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count) {
     ssize_t count = 0;
     do {
-        count = read((int)file.value, room, capacity);
+        count = read(file.descriptor, room, capacity);
     } while (count < 0 && errno == EINTR);
     if (count < 0) {
         return false;
@@ -114,7 +114,7 @@ bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count) {
 bool host_empty(HostFile file) {
     int done = 0;
     do {
-        done = ftruncate((int)file.value, 0);
+        done = ftruncate(file.descriptor, 0);
     } while (done && errno == EINTR);
     return !done;
 }
@@ -145,7 +145,7 @@ bool host_info(Arena *arena, const char *path, HostInfo *info) {
 }
 bool host_file_info(HostFile file, HostInfo *info) {
     struct stat details = {0};
-    if (fstat((int)file.value, &details)) {
+    if (fstat(file.descriptor, &details)) {
         return false;
     }
     *info = of_stat(&details);

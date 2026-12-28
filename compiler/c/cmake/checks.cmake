@@ -15,7 +15,12 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
         -Wall -Wextra -Wpedantic -Wshadow -Wundef -Wcast-qual -Wconversion
         -Wdouble-promotion -Wnull-dereference -Wimplicit-fallthrough -Wformat=2
         -Wstrict-prototypes -Wmissing-prototypes -Wwrite-strings -Wvla
-        "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wextra-semi;-Wconditional-uninitialized>"
+        -Wformat-signedness -Wmissing-variable-declarations -Wunused-macros
+        "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wextra-semi;-Wconditional-uninitialized;-Wassign-enum;-Wcast-align>"
+        "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wcast-function-type-strict;-Wcomma;-Wunreachable-code-aggressive>"
+        "$<$<C_COMPILER_ID:GNU>:-Wcast-align=strict;-Wduplicated-branches;-Wduplicated-cond;-Wlogical-op>"
+        # Without it UBSan takes any array that ends a struct for one of no fixed length, and does not check its bounds.
+        -fstrict-flex-arrays=3
         -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
         $<$<CONFIG:Debug>:-O2>
         $<$<CONFIG:Release>:-g>)
@@ -23,7 +28,6 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
         target_compile_options(checks INTERFACE
             $<$<CONFIG:Release>:-fstack-protector-strong>
             $<$<CONFIG:Release>:-fstack-clash-protection>
-            $<$<CONFIG:Release>:-fstrict-flex-arrays=3>
             "$<$<CONFIG:Release>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=3>")
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
             target_compile_options(checks INTERFACE $<$<CONFIG:Release>:-fcf-protection=full>)
@@ -40,7 +44,12 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
         endif()
     endif()
 elseif(MSVC)
-    target_compile_options(checks INTERFACE /W4)
+    # What `/W4` leaves off, by https://learn.microsoft.com/en-us/cpp/preprocessor/compiler-warnings-that-are-off-by-default:
+    # an enumerator that a `switch` lacks, conversions, comparisons, format strings, an expression of no effect and a
+    # `case` that falls through.
+    # C4200 calls the array without a length that ends a struct an extension, which C99 has.
+    target_compile_options(checks INTERFACE /W4 /wd4200
+        /w14062 /w14191 /w14242 /w14254 /w14287 /w14296 /w14388 /w14555 /w14774 /w14777 /w15262)
 endif()
 
 set(CACHE{HYPE_SANITIZER} TYPE STRING HELP "Runtime checks for a Clang build" VALUE none)

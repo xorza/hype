@@ -42,6 +42,10 @@ foreach(module IN LISTS modules)
 endforeach()
 add_executable(embed tools/embed.c)
 target_link_libraries(embed PRIVATE checks)
+if(WIN32)
+    # The C library of Windows marks `fopen` as deprecated for a function that no other system has.
+    target_compile_definitions(embed PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
 add_custom_command(OUTPUT core.inc
     COMMAND embed "${CMAKE_CURRENT_BINARY_DIR}/core.inc" package.hon ${modules}
     WORKING_DIRECTORY "${core}"

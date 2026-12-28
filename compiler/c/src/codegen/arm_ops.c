@@ -3,7 +3,7 @@
 #include <stdlib.h>
 
 static void result(Arm *a, Condition condition) {
-    inst(a, 0x9a9f07e0U | ((condition ^ 1U) << 12U));
+    inst(a, 0x9a9f07e0U | (((unsigned)condition ^ 1U) << 12U));
 }
 static void text_equal(Arm *a, const Instruction *i) {
     arm_operand_address(a, i->args[0]);
@@ -40,8 +40,8 @@ void arm_float_in(Arm *a, unsigned bits, unsigned to, unsigned from) {
     inst(a, move | float_width(bits) | (from << 5U) | to);
 }
 static void float_args(Arm *a, unsigned bits, size_t count) {
-    for (unsigned reg = 0; reg < count; reg++) {
-        arm_float_in(a, bits, reg, reg);
+    for (size_t reg = 0; reg < count; reg++) {
+        arm_float_in(a, bits, (unsigned)reg, (unsigned)reg);
     }
 }
 void arm_float_out(Arm *a, unsigned bits) {
@@ -238,8 +238,8 @@ void arm_intrinsic(Arm *a, const Instruction *i) {
     const Builtin op = i->at->value.operation.op;
     const Type type = i->args[0].type;
     const size_t count = input_count(i);
-    for (unsigned reg = 0; reg < count; ++reg) {
-        arm_load(a, reg, i->args[reg]);
+    for (size_t reg = 0; reg < count; ++reg) {
+        arm_load(a, (unsigned)reg, i->args[reg]);
     }
     switch (op) {
     case FITS:

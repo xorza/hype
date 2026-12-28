@@ -3,7 +3,7 @@
 
 static void mac_stat(System *io, HostInfo info, Word dest) {
     unsigned char bytes[144] = {0};
-    write_bits(bytes + 4, 2, info.mode);
+    write_bits(bytes + 4, 2, (uint64_t)info.mode);
     write_bits(bytes + 48, 8, (uint64_t)info.modified.seconds);
     write_bits(bytes + 56, 8, info.modified.ns);
     write_bits(bytes + 96, 8, info.size);
