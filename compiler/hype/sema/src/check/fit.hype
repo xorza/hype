@@ -23,8 +23,9 @@ use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
-use program.ty.{AssocTy, 
-    ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, TysId, VarKind,
+use program.ty.{
+    ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, TysId,
+    VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
