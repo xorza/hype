@@ -31,7 +31,6 @@ use check.statement.{
 use check.unread.warn_unread_results
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
-use collections.bit_set.BitSet
 use collections.id.Run
 use collections.list_pool.IdList
 use core.alloc.Heap
@@ -45,7 +44,7 @@ use drive.check
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, HirTables, Init, Role}
 use hir.dump.dump
 use mir.{Mir, keep_mir}
-use mir.dataflow.{Dataflow, MovedUse, Unclosed}
+use mir.dataflow.{CheckedMoves, Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
 use mir.lower.{Branches, Lowerer}
 use mir.lowered.Root
@@ -573,10 +572,8 @@ impl Checker {
         closures: &mut Map<DefId, ClosureFacts>,
     ) -> Option<Mir> {
         mut lowered_mir = None
-        mut moved_uses: Vec<MovedUse> = Vec.new(self.heap)
         // Where the body moves a part out of a value with a destructor, and its type.
         mut destroyed_moves: Vec<(node: NodeId, ty: TyId)> = Vec.new(self.heap)
-        mut unclosed: Vec<Unclosed> = Vec.new(self.heap)
         mut borrow_errors: Vec<SemaError> = Vec.new(self.heap)
         let env = self.names.scope.env
         let program = &mut *self.names.program
@@ -588,14 +585,12 @@ impl Checker {
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths.has_ends(&lowered.mir)
             .then(|| Dataflow.run(program.heap, &lowered.mir))
-        // A body with no end has no drop.
-        mut destroying = BitSet.new(self.heap, lowered.mir.blocks.len())
+        mut moves = CheckedMoves.new(self.heap, lowered.mir.blocks.len())
         if &flow is Some(flow) {
-            flow.uses_after_moves(self.heap, &lowered, &mut moved_uses)
-            flow.unclosed(program, &lowered.mir, &mut unclosed)
-            flow.destroying_drops(program, &lowered.mir, &mut destroying)
+            flow.check(program, &lowered, &mut moves)
             lowered.moves_out_of_destroyed(program, &mut destroyed_moves)
         }
+        let CheckedMoves(moved_uses:, unclosed:, destroying:) = moves.move()
         // Borrows are checked on the body as lowered, as rustc checks them before it
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.

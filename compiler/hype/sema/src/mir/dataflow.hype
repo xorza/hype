@@ -62,6 +62,28 @@ pub struct MovedUse {
     pub is_of_earlier_turn: bool,
 }
 
+/// What one walk over a body finds of its moves.
+pub struct CheckedMoves {
+    pub moved_uses: Vec<MovedUse>,
+    /// As `DESIGN.md` has it, a must-close value is closed, taken apart or passed on, and never dropped.
+    pub unclosed: Vec<Unclosed>,
+    /// Each block whose end is a drop that may run a destructor: of a value whose type may have one, where
+    /// its place may hold the value. A destructor reads what the value refers to, so the drop uses it, as
+    /// rustc's drop-liveness does where the place may be initialized.
+    pub destroying: BitSet<Block>,
+}
+
+impl CheckedMoves {
+    /// Of a body of `block_count` blocks that neither moves nor ends a value.
+    pub fn new(heap: Heap, block_count: usize) -> CheckedMoves {
+        CheckedMoves(
+            moved_uses: Vec.new(heap),
+            unclosed: Vec.new(heap),
+            destroying: BitSet.new(heap, block_count),
+        )
+    }
+}
+
 /// What a path holds that holds these on two ways to one point: one it has not come into scope on
 /// gives it nothing.
 fn join(a: Option<Holding>, b: Option<Holding>) -> Holding {
@@ -167,21 +189,32 @@ impl Dataflow {
         self.entry.visit(block_count, &mut state, pass)
     }
 
-    /// Each block whose end is a drop that may run a destructor to `found`: of a value whose
-    /// type may have one, where its place may hold the value. A destructor reads what the
-    /// value refers to, so the drop uses it, as rustc's drop-liveness does where the place
-    /// may be initialized.
-    pub fn destroying_drops(self: &Self, program: &Program, mir: &Mir, found: &mut BitSet<Block>) {
-        self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
-            .Drop(place) => {
-                // A place no statement moves is what its nearest path holds.
-                let path = self.paths.find(mir, place).path
-                if may_destroy(program, mir.place_ty(program, place)) &&
-                        self.paths.with_inner(path).any(|inner| may_hold(state, inner)) {
-                    found.insert(at.block)
+    /// What is wrong with the moves of the body, and what its borrows are checked by, to `found`, which holds
+    /// nothing of another body.
+    pub fn check(self: &Self, program: &Program, lowered: &Lowered, found: &mut CheckedMoves) {
+        assert(found.moved_uses.is_empty())
+        assert(found.unclosed.is_empty())
+        let mir = &lowered.mir
+        self.walk(program.heap, mir, |at, nth, effect_def, state| {
+            if self.moved_use(program.heap, lowered, at, nth, effect_def, state) is Some(use_def) {
+                // The first after each move, as rustc reports a move's uses once.
+                if found.moved_uses.iter().all(|earlier| earlier.moved != use_def.moved) {
+                    found.moved_uses.push(use_def)
                 }
-            },
-            _ => { },
+            }
+            if effect_def is .Drop(place) {
+                let held = self.paths.find(mir, place)
+                let ty = mir.place_ty(program, place)
+                // A place no statement moves is what its nearest path holds.
+                if may_destroy(program, ty) &&
+                        self.paths.with_inner(held.path).any(|inner| may_hold(state, inner)) {
+                    found.destroying.insert(at.block)
+                }
+                if self.is_open(program, held, ty, &mir.env, state) {
+                    let name = mir.locals[place.local].name.map(|name| name.text())
+                    found.unclosed.push(Unclosed(name:, ended: mir.blocks[at.block].node))
+                }
+            }
         })
     }
 
@@ -213,40 +246,20 @@ impl Dataflow {
         may_lack(state, path).then(|| path)
     }
 
-    /// The body's uses of a place that may hold no value, to `found`, which holds none of
-    /// another body: the first after each move, as rustc reports a move's uses once.
-    pub fn uses_after_moves(self: &Self, heap: Heap, lowered: &Lowered, found: &mut Vec<MovedUse>) {
-        assert(found.is_empty())
-        let mir = &lowered.mir
-        self.walk(heap, mir, |at, nth, effect_def, state| {
-            if self.missing(mir, effect_def, state) is Some(path) {
-                let used = match Dataflow.written(lowered, at, nth, effect_def) {
-                    Some(node) => node,
-                    None => return,
-                }
-                let (moved:, is_of_earlier_turn:) = self.mover(heap, lowered, at, nth, path)
-                if found.iter().all(|earlier| earlier.moved != moved) {
-                    found.push(MovedUse(used:, moved:, is_of_earlier_turn:))
-                }
-            }
-        })
-    }
-
-    /// The body's ends of a must-close value that may hold one, to `found`, which holds none
-    /// of another body: as `DESIGN.md` has it, such a value is closed, taken apart or passed
-    /// on, and never dropped.
-    pub fn unclosed(self: &Self, program: &Program, mir: &Mir, found: &mut Vec<Unclosed>) {
-        assert(found.is_empty())
-        self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
-            .Drop(place) => {
-                let ty = mir.place_ty(program, place)
-                if self.is_open(program, self.paths.find(mir, place), ty, &mir.env, state) {
-                    let name = mir.locals[place.local].name.map(|name| name.text())
-                    found.push(Unclosed(name:, ended: mir.blocks[at.block].node))
-                }
-            },
-            _ => { },
-        })
+    /// The use that the effect at position `nth` of a point is, where its place may hold no value.
+    fn moved_use(
+        self: &Self,
+        heap: Heap,
+        lowered: &Lowered,
+        at: Point,
+        nth: usize,
+        effect_def: Effect,
+        state: &State,
+    ) -> Option<MovedUse> {
+        let path = self.missing(&lowered.mir, effect_def, state)?
+        let used = Dataflow.written(lowered, at, nth, effect_def)?
+        let (moved:, is_of_earlier_turn:) = self.mover(heap, lowered, at, nth, path)
+        Some(MovedUse(used:, moved:, is_of_earlier_turn:))
     }
 
     /// Whether a place of the type `ty`, at `at`, may hold a must-close value where `state`
